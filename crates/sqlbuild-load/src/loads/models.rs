@@ -8,6 +8,8 @@ pub struct LoadDeclaration {
     pub settings: toml::Table,
     /// The sources the file lists that the load fills.
     pub sources: Vec<FilledSource>,
+    /// The `depends_on` entries, each `kind:name`, which SQLBuild reads and SQLLoad does not.
+    pub depends_on: Vec<String>,
 }
 
 /// A listed source a load fills: its name, the table it reads and its declared column types.

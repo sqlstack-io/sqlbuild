@@ -82,6 +82,7 @@ pub(crate) fn declaration(
         });
     }
     Ok(LoadDeclaration {
+        depends_on: native_field(load, "depends_on")?.extract()?,
         name,
         settings,
         sources,

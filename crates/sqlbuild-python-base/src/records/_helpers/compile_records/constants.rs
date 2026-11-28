@@ -862,6 +862,9 @@ const R_COMPILED_LOAD: RecordSpec = RecordSpec {
         FieldSpec::required("settings"),
         FieldSpec::new("sources", FieldDefault::EmptyTuple),
         FieldSpec::required("fingerprint"),
+        FieldSpec::new("depends_on", FieldDefault::EmptyTuple),
+        FieldSpec::new("deps", FieldDefault::EmptyTuple),
+        FieldSpec::new("python_deps", FieldDefault::EmptyTuple),
     ],
 };
 const R_DISCOVERED_LOAD: RecordSpec = RecordSpec {

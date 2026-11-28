@@ -14934,6 +14934,9 @@ class CompiledLoad(NativeRecord):
     settings: dict[str, object]
     sources: tuple[str, ...]
     fingerprint: str
+    depends_on: tuple[str, ...]
+    deps: tuple[CompiledObjectKey, ...]
+    python_deps: tuple[str, ...]
     def __init__(
         self,
         key: CompiledObjectKey,
@@ -14942,6 +14945,9 @@ class CompiledLoad(NativeRecord):
         settings: dict[str, object],
         fingerprint: str,
         sources: tuple[str, ...] = ...,
+        depends_on: tuple[str, ...] = ...,
+        deps: tuple[CompiledObjectKey, ...] = ...,
+        python_deps: tuple[str, ...] = ...,
     ) -> None: ...
 
 class DiscoveredSourceFile(NativeRecord):
