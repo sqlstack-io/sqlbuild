@@ -122,7 +122,14 @@ pub(crate) fn selection_graph(graph: &Bound<'_, PyAny>) -> PyResult<PythonSelect
 pub(crate) fn project_sources(
     project: &Bound<'_, PyAny>,
 ) -> PyResult<Vec<(String, Option<String>)>> {
-    native_field(project, "sources")?
+    source_loaders(&native_field(project, "sources")?)
+}
+
+/// `(name, loader)` of each of `sources`, the loader that fills it if one does.
+pub(crate) fn source_loaders(
+    sources: &Bound<'_, PyAny>,
+) -> PyResult<Vec<(String, Option<String>)>> {
+    sources
         .try_iter()?
         .map(|source| {
             let source: Bound<'_, PyAny> = source?;

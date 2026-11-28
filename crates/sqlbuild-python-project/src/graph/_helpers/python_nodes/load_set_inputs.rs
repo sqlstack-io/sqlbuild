@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use crate::graph::_helpers::project::record_rows::{
     DescribeResource, function_tags, model_tags, resource_rows, seed_tags, source_tags,
 };
+use crate::graph::_helpers::python_nodes::python_selection::source_loaders;
 use crate::graph::models::ResourceRow;
 use crate::job_settings::main::declared_jobs::declared_jobs;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
@@ -33,20 +34,6 @@ pub(crate) fn resources(
         None => Vec::new(),
     };
     Ok((rows, sources))
-}
-
-/// Each source's name and the loader that fills it, if one does.
-fn source_loaders(sources: &Bound<'_, PyAny>) -> PyResult<Vec<(String, Option<String>)>> {
-    let mut loaders: Vec<(String, Option<String>)> = Vec::new();
-    for source in sources.try_iter()? {
-        let source: Bound<'_, PyAny> = source?;
-        let entry: Bound<'_, PyAny> = native_field(&source, "source_entry")?;
-        loaders.push((
-            native_field(&source, "name")?.extract()?,
-            native_field(&entry, "loader")?.extract()?,
-        ));
-    }
-    Ok(loaders)
 }
 
 /// The project's declared jobs; none when discovery ran without a project directory.

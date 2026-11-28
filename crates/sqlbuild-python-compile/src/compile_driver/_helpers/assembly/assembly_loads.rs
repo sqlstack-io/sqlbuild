@@ -16,8 +16,8 @@ use sqlbuild_load::loads::models::LoadDeclaration;
 use sqlbuild_python_base::boundary::main::json_value_to_python::json_value_to_python;
 use sqlbuild_python_base::compile_context::main::delta::delta_unsupported::delta_unsupported;
 use sqlbuild_python_base::compile_context::main::delta::injection::injection;
-use sqlbuild_python_base::records::main::construct::enum_member::enum_member;
 use sqlbuild_python_base::records::main::construct::new_error::new_error;
+use sqlbuild_python_base::records::main::construct::new_object_key::new_object_key;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::{ErrorId, RecordId};
@@ -109,25 +109,6 @@ fn set_dependencies(entries: &[String]) -> Vec<NodeSetDependency> {
         .collect()
 }
 
-/// A `CompiledObjectKey` record for the graph key `(kind, name)`.
-fn object_key<'py>(py: Python<'py>, (kind, name): &ObjectKey) -> PyResult<Bound<'py, PyAny>> {
-    new_record_with(
-        py,
-        RecordId::CompiledObjectKey,
-        &[
-            (
-                "resource_type",
-                enum_member(
-                    py,
-                    RecordId::CompiledResourceType,
-                    &kind.to_ascii_uppercase(),
-                )?,
-            ),
-            ("name", PyString::new(py, name).into_any()),
-        ],
-    )
-}
-
 /// `load`'s `depends_on` entries as SQL resource keys and Python node names, refusing one that names nothing; `sets` holds the end nodes of its `job:` and `tag:` entries, in order.
 fn load_dependencies<'py>(
     file: &Bound<'py, PyAny>,
@@ -183,7 +164,7 @@ fn load_dependencies<'py>(
     }
     let keys: Vec<Bound<'py, PyAny>> = sql
         .iter()
-        .map(|key| object_key(py, key))
+        .map(|(kind, name)| new_object_key(py, (kind, name)))
         .collect::<PyResult<_>>()?;
     Ok((keys, python))
 }
@@ -234,17 +215,7 @@ pub(crate) fn compiled_loads<'py>(
     .map_err(PyValueError::new_err)?;
     for (file, declaration) in declared {
         let name: Bound<'py, PyAny> = PyString::new(py, &declaration.name).into_any();
-        let key: Bound<'py, PyAny> = new_record_with(
-            py,
-            RecordId::CompiledObjectKey,
-            &[
-                (
-                    "resource_type",
-                    enum_member(py, RecordId::CompiledResourceType, "LOAD")?,
-                ),
-                ("name", name.clone()),
-            ],
-        )?;
+        let key: Bound<'py, PyAny> = new_object_key(py, ("load", &declaration.name))?;
         let sources: Vec<&str> = declaration
             .sources
             .iter()

@@ -4232,3 +4232,7 @@ reason = "Each freezes Python values into its own crate's records: captured outp
 [[dupes.allowlist]]
 paths = ["crates/sqlbuild-python-compile/src/rules/_helpers/fact/fact_replay.rs"]
 reason = "project_attribute falls back to a record field or getattr, project_field to the fact encoder's record field; only the native project view lookup before the fallback is alike. The pyo3 0.29 upgrade only renamed its downcast call to cast."
+
+[[dupes.allowlist]]
+paths = ["crates/sqlbuild-python-project/src/graph/_helpers/python_nodes/python_selection.rs", "crates/sqlbuild-python-planner/src/planner_resolution/_helpers/references/sources.rs", "crates/sqlbuild-python-project/src/references/_helpers/reference_facts.rs"]
+reason = "source_loaders reads each source's name and loader, the planner's rows a column's name and type, ref_keys a reference's kind and name; only the iterate-and-extract-two-fields shape is alike."

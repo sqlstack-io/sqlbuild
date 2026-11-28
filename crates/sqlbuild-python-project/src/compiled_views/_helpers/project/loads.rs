@@ -6,7 +6,7 @@ use pyo3::IntoPyObject;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::{PyString, PyTuple};
 use sqlbuild_python_base::boundary::main::json_value_to_python::json_value_to_python;
-use sqlbuild_python_base::records::main::construct::enum_member::enum_member;
+use sqlbuild_python_base::records::main::construct::new_object_key::new_object_key;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::RecordId;
@@ -56,17 +56,7 @@ pub(crate) fn load_records<'py>(
     let mut records: Vec<Bound<'py, PyAny>> = Vec::with_capacity(loads.len());
     for load in loads {
         let name: Bound<'py, PyAny> = PyString::new(py, &load.name).into_any();
-        let key: Bound<'py, PyAny> = new_record_with(
-            py,
-            RecordId::CompiledObjectKey,
-            &[
-                (
-                    "resource_type",
-                    enum_member(py, RecordId::CompiledResourceType, "LOAD")?,
-                ),
-                ("name", name.clone()),
-            ],
-        )?;
+        let key: Bound<'py, PyAny> = new_object_key(py, ("load", &load.name))?;
         records.push(new_record_with(
             py,
             RecordId::CompiledLoad,
@@ -90,7 +80,7 @@ pub(crate) fn load_records<'py>(
                         py,
                         load.deps
                             .iter()
-                            .map(|(kind, name)| object_key(py, (kind, name)))
+                            .map(|(kind, name)| new_object_key(py, (kind, name)))
                             .collect::<PyResult<Vec<_>>>()?,
                     )?
                     .into_any(),
@@ -103,23 +93,4 @@ pub(crate) fn load_records<'py>(
         )?);
     }
     PyTuple::new(py, records)
-}
-
-/// A `CompiledObjectKey` record for the graph key `(kind, name)`, its kind a lower-case resource type.
-fn object_key<'py>(py: Python<'py>, (kind, name): (&str, &str)) -> PyResult<Bound<'py, PyAny>> {
-    new_record_with(
-        py,
-        RecordId::CompiledObjectKey,
-        &[
-            (
-                "resource_type",
-                enum_member(
-                    py,
-                    RecordId::CompiledResourceType,
-                    &kind.to_ascii_uppercase(),
-                )?,
-            ),
-            ("name", PyString::new(py, name).into_any()),
-        ],
-    )
 }
