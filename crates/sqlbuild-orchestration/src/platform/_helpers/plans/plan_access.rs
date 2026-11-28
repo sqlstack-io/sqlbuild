@@ -18,7 +18,7 @@ pub(crate) async fn read_person_plan_with_sql(
     (location_id, target, request_id): (Uuid, &str, Uuid),
 ) -> Result<Option<(LocationWorkRecord, bool)>, ControlError> {
     let (transaction, context) = authorize_listing(
-        begin(store, TransactionMode::Write).await?,
+        begin(store, TransactionMode::Read).await?,
         (context, principal_id),
         (location_id, target),
         DefaultRole::None,
