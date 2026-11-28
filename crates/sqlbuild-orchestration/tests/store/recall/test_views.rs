@@ -1,8 +1,17 @@
 //! Durable Recall views preserve the published execution records.
 
+use crate::runs::models::RunStatementRecord;
+use crate::store::main::begin::begin;
+use crate::store::main::commit::commit;
+use crate::store::main::decode_row::decode_row;
 use crate::store::main::migrate_store::migrate_store;
+use crate::store::main::query::query;
 use crate::store::main::read_recall_view::read_recall_view;
-use serde_json::json;
+use crate::store::models::{Parameter, TransactionMode};
+use crate::warehouse_history::_helpers::run_recall::{
+    RunRecallScope, invocation_filter, run_statements_in, statement_sql_in,
+};
+use serde_json::{Value, json};
 use sqlbuild_recall::records::main::artifact_rows::artifact_rows;
 use sqlbuild_recall::records::main::delivery_row::delivery_row;
 use sqlbuild_recall::records::main::event_object_row::event_object_row;
@@ -12,11 +21,16 @@ use sqlbuild_recall::records::main::output_row::output_row;
 use sqlbuild_recall::records::models::{
     ArtifactInput, DeliveryCounts, InvocationContext, OutputChunk, OutputStream, RowEnvelope,
 };
+use sqlbuild_recall::schema::main::scoped_statements::scoped_statements;
 
-use crate::store::tests::helpers::{publish_recall, read_recall_events};
+use crate::store::tests::helpers::{
+    RUN_STATEMENTS, publish_recall, read_recall_events, scoped_statement_rows,
+};
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
-use crate::store::tests::test_types::RecallViewTestCase;
+use crate::store::tests::test_types::{
+    RecallViewTestCase, ScopedStatementsTestCase, StatementPlanTestCase,
+};
 
 #[test]
 fn given_native_context_output_and_audits_when_reading_views_then_both_databases_preserve_their_meaning()
@@ -220,6 +234,146 @@ fn given_native_context_output_and_audits_when_reading_views_then_both_databases
             assert_eq!(artifacts[0]["text"], json!("orders\u{0}\u{fffd}"));
             assert_eq!(artifacts[0]["content"], json!(b"orders\x00\xff".to_vec()));
             assert_eq!(artifacts[0]["available"], json!(1));
+            close_test_store(fixture).await;
+        });
+    }
+}
+
+#[test]
+fn given_runs_with_neighbouring_invocation_ids_when_reading_one_runs_statements_then_rows_match_the_view()
+ {
+    let test_cases = [
+        ScopedStatementsTestCase {
+            description: "SQLite run statements",
+            backend: Backend::Sqlite,
+            expected_statements: RUN_STATEMENTS,
+        },
+        ScopedStatementsTestCase {
+            description: "PostgreSQL run statements",
+            backend: Backend::Postgres,
+            expected_statements: RUN_STATEMENTS,
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let Some(fixture) = open_test_store(test_case.backend).await else {
+                return;
+            };
+            let store = &fixture.store;
+            migrate_store(store)
+                .await
+                .expect("migrate statements store");
+            publish_recall(store, &scoped_statement_rows())
+                .await
+                .expect("publish statements");
+            let scope = RunRecallScope::of_invocations(vec!["worker/orders".into()]);
+            let transaction = begin(store, TransactionMode::Read).await.expect("begin");
+            let (transaction, scoped) = run_statements_in(transaction, &scope, 100)
+                .await
+                .expect("run statements");
+            // The view, filtered after its windows as the read was before, is the reference.
+            let (transaction, viewed) = query(transaction,
+                "SELECT invocation_id, statement_id, resource_id, resource_name, resource_kind, intent, statement_kind, purpose, query_id, \
+                 started_at, ended_at, outcome, error_type, error_code, duration_ms, row_count, affected_rows, \
+                 sql_available = 1 AS sql_available, sql_unavailable_reason \
+                 FROM statements WHERE invocation_id=$1 OR invocation_id LIKE $2 ORDER BY started_at, statement_id",
+                vec![Parameter::Text("worker/orders".into()), Parameter::Text("worker/orders/%".into())]).await.expect("view");
+            let viewed: Vec<RunStatementRecord> = viewed
+                .into_iter()
+                .map(|mut row| {
+                    let available =
+                        row["sql_available"] == json!(true) || row["sql_available"] == json!(1);
+                    row.insert("sql_available".into(), Value::Bool(available));
+                    decode_row(row).expect("view row")
+                })
+                .collect();
+            assert_eq!(scoped, viewed, "{}", test_case.description);
+            let mut named: Vec<(&str, &str, &str)> = scoped
+                .iter()
+                .map(|s| {
+                    (
+                        s.statement_id.as_str(),
+                        s.resource_name.as_deref().unwrap_or_default(),
+                        s.outcome.as_deref().unwrap_or_default(),
+                    )
+                })
+                .collect();
+            named.sort_unstable();
+            assert_eq!(
+                named, test_case.expected_statements,
+                "{}",
+                test_case.description
+            );
+            let (transaction, outside) =
+                statement_sql_in(transaction, &scope, "worker/orders0#finished")
+                    .await
+                    .expect("statement outside the run");
+            assert_eq!(outside, None, "{}", test_case.description);
+            let (transaction, inside) =
+                statement_sql_in(transaction, &scope, "worker/orders/session#finished")
+                    .await
+                    .expect("statement inside the run");
+            assert!(inside.is_some(), "{}", test_case.description);
+            commit(transaction).await.expect("commit");
+            close_test_store(fixture).await;
+        });
+    }
+}
+
+#[test]
+fn given_a_runs_statements_read_when_planning_on_sqlite_then_every_events_read_uses_the_invocation_index()
+ {
+    let test_cases = [StatementPlanTestCase {
+        description: "SQLite run statements plan",
+        expected_index: "INDEX recall_events_invocation",
+    }];
+    for test_case in test_cases {
+        run(async {
+            let fixture = open_test_store(Backend::Sqlite)
+                .await
+                .expect("SQLite store");
+            let store = &fixture.store;
+            migrate_store(store)
+                .await
+                .expect("migrate statements store");
+            publish_recall(store, &scoped_statement_rows())
+                .await
+                .expect("publish statements");
+            let (filter, parameters) = invocation_filter(
+                &RunRecallScope::of_invocations(vec!["worker/orders".into()]),
+                1,
+            );
+            let transaction = begin(store, TransactionMode::Read).await.expect("begin");
+            let (transaction, plan) = query(
+                transaction,
+                &format!(
+                    "EXPLAIN QUERY PLAN SELECT statement_id FROM ({}) AS statements",
+                    scoped_statements(false, &filter)
+                ),
+                parameters,
+            )
+            .await
+            .expect("plan");
+            commit(transaction).await.expect("commit");
+            // Work done, not time: every read of the events searches the invocation index, never scans.
+            let reads: Vec<&str> = plan
+                .iter()
+                .filter_map(|row| row["detail"].as_str())
+                .filter(|detail| detail.contains("recall_events"))
+                .collect();
+            assert!(
+                !reads.is_empty(),
+                "{}: the plan reads the events",
+                test_case.description
+            );
+            assert!(
+                reads
+                    .iter()
+                    .all(|detail| detail.starts_with("SEARCH recall_events USING")
+                        && detail.contains(test_case.expected_index)),
+                "{}: {reads:?}",
+                test_case.description
+            );
             close_test_store(fixture).await;
         });
     }

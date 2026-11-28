@@ -6,6 +6,7 @@ use std::time::Duration;
 use serde_json::{Value, json};
 use sqlbuild_core::event_export::constants::INVOCATION_START_EVENT_TYPE as INVOCATION_STARTED_EVENT;
 use sqlbuild_recall::records::constants::AUDIT_COMPLETED_EVENT;
+use sqlbuild_recall::schema::main::scoped_statements::scoped_statements;
 use uuid::Uuid;
 
 use crate::authorization::main::decisions::authorize_listing::authorize_listing;
@@ -24,7 +25,9 @@ use crate::store::errors::ControlError;
 use crate::store::main::decode_row::decode_row;
 use crate::store::main::query::query;
 use crate::store::main::{begin::begin, commit::commit};
-use crate::store::models::{ControlStore, ControlTransaction, Parameter, TransactionMode};
+use crate::store::models::{
+    Connection, ControlStore, ControlTransaction, Parameter, TransactionMode,
+};
 use crate::store::types::Row;
 use crate::warehouse_history::_helpers::audit_repeats::{audit_due, record_audit};
 
@@ -482,6 +485,7 @@ pub(crate) async fn run_statements_in(
     scope: &RunRecallScope,
     limit: u32,
 ) -> Result<(ControlTransaction, Vec<RunStatementRecord>), ControlError> {
+    let postgres = matches!(transaction.connection, Some(Connection::Postgres(_)));
     recall_records(
         transaction,
         scope,
@@ -489,7 +493,8 @@ pub(crate) async fn run_statements_in(
             |filter: &str, next: usize| {
                 format!("SELECT invocation_id, statement_id, resource_id, resource_name, resource_kind, intent, statement_kind, \
                  purpose, query_id, started_at, ended_at, outcome, error_type, error_code, duration_ms, row_count, affected_rows, \
-                 sql_available, sql_unavailable_reason FROM statements WHERE {filter} ORDER BY started_at, statement_id LIMIT ${next}")
+                 sql_available, sql_unavailable_reason FROM ({}) AS statements ORDER BY started_at, statement_id LIMIT ${next}",
+                 scoped_statements(postgres, filter))
             },
             vec![Parameter::Integer(i64::from(limit.min(5000)))],
         ),
@@ -513,9 +518,13 @@ pub(crate) async fn statement_sql_in(
     let (filter, mut parameters) = invocation_filter(scope, 1);
     let next = parameters.len() + 1;
     parameters.push(Parameter::Text(statement_id.into()));
+    let postgres = matches!(transaction.connection, Some(Connection::Postgres(_)));
     let (transaction, statements) = query(
         transaction,
-        &format!("SELECT sql_digest FROM statements WHERE {filter} AND statement_id=${next}"),
+        &format!(
+            "SELECT sql_digest FROM ({}) AS statements WHERE statement_id=${next}",
+            scoped_statements(postgres, &filter)
+        ),
         parameters.clone(),
     )
     .await?;
@@ -586,7 +595,7 @@ pub(crate) async fn run_output_in(
     Ok((transaction, RunOutput { lines, errors }))
 }
 
-/// Exact scheduler and worker invocations, plus the worker's nested invocations.
+/// Exact scheduler and worker invocations, plus the worker's nested invocations as an index range.
 pub(crate) fn invocation_filter(scope: &RunRecallScope, first: usize) -> (String, Vec<Parameter>) {
     let mut clauses: Vec<String> = Vec::new();
     let mut parameters: Vec<Parameter> = Vec::new();
@@ -594,8 +603,13 @@ pub(crate) fn invocation_filter(scope: &RunRecallScope, first: usize) -> (String
         clauses.push(format!("invocation_id=${}", first + parameters.len()));
         parameters.push(Parameter::Text(namespace.clone()));
         if namespace.starts_with("worker/") {
-            clauses.push(format!("invocation_id LIKE ${}", first + parameters.len()));
-            parameters.push(Parameter::Text(format!("{namespace}/%")));
+            let next = first + parameters.len();
+            clauses.push(format!(
+                "(invocation_id>=${next} AND invocation_id<${})",
+                next + 1
+            ));
+            parameters.push(Parameter::Text(format!("{namespace}/")));
+            parameters.push(Parameter::Text(format!("{namespace}0")));
         }
     }
     (format!("({})", clauses.join(" OR ")), parameters)

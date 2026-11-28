@@ -18,3 +18,15 @@ pub(crate) struct CommitCancellationTestCase {
     pub(crate) description: &'static str,
     pub(crate) expected_body: &'static [u8],
 }
+
+pub(crate) struct ScopedStatementsTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// The run's statements: id, resource name and outcome, by id.
+    pub(crate) expected_statements: &'static [(&'static str, &'static str, &'static str)],
+}
+
+pub(crate) struct StatementPlanTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) expected_index: &'static str,
+}
