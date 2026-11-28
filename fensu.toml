@@ -1396,6 +1396,10 @@ paths = ["crates/sqlbuild-orchestration/src/runs/main/listings/list_person_runs.
 reason = "Each person read hands its own target read to listing_read, which authorizes and reads in one read transaction; only the delegating call shape is alike."
 
 [[dupes.allowlist]]
+paths = ["crates/sqlbuild-orchestration/src/warehouse_history/main/checks/read_person_run_ignored_audits.rs", "crates/sqlbuild-orchestration/src/warehouse_history/main/runs/read_person_run_events.rs", "crates/sqlbuild-orchestration/src/warehouse_history/main/runs/read_person_run_statements.rs"]
+reason = "Each person run read hands its own read (events of some types, statements up to a limit, ignored audit failures) to run_read, which finds the run and authorizes it in one read transaction; only the delegating call shape is alike."
+
+[[dupes.allowlist]]
 paths = ["crates/sqlbuild-orchestration/src/authorization/main/roles/assign_builtin_role.rs", "crates/sqlbuild-orchestration/src/authorization/main/roles/list_role_definitions.rs", "crates/sqlbuild-orchestration/src/health/main/read_health_details.rs"]
 reason = "Each authorizes its own action through begin_authorized in the transaction mode its work needs, then does different work: assign a role, list role definitions, report health details. Only the authorize call shape is alike."
 
