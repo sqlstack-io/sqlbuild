@@ -8,6 +8,7 @@ pub mod ddl_statements;
 pub mod render_script;
 pub mod retention_fix_statements;
 pub mod schema_age;
+pub mod scoped_statements;
 pub mod sqlite_retention_sql;
 pub mod store_version_with_views;
 pub mod table_columns;

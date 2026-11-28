@@ -13,6 +13,15 @@ use sqlbuild_recall::records::main::artifact_rows::artifact_rows;
 use sqlbuild_recall::records::main::event_object_row::event_object_row;
 use sqlbuild_recall::records::models::{ArtifactInput, RecallRow, RowEnvelope};
 
+/// A run's worker invocation and session, beside ids that sort next to them: `orders.`, `orders0`, `orders2`.
+pub(crate) const SCOPED_INVOCATIONS: [&str; 5] = [
+    "worker/orders",
+    "worker/orders/session",
+    "worker/orders.",
+    "worker/orders0",
+    "worker/orders2",
+];
+
 use crate::store::tests::replica_helpers::second_store;
 use crate::store::tests::store_helpers::{close_store, close_test_store, open_test_store};
 use crate::store::tests::store_test_types::Backend;
@@ -176,4 +185,57 @@ pub(crate) async fn recall_contract(backend: Backend) -> Option<Vec<String>> {
     close_store(second).await;
     close_test_store(fixture).await;
     Some(ids)
+}
+
+/// The run `worker/orders` and its session, as the view lists them.
+pub(crate) const RUN_STATEMENTS: &[(&str, &str, &str)] = &[
+    (
+        "worker/orders#finished",
+        "worker/orders orders",
+        "completed",
+    ),
+    (
+        "worker/orders#running",
+        "worker/orders orders",
+        "no_terminal",
+    ),
+    (
+        "worker/orders/session#finished",
+        "worker/orders/session orders",
+        "completed",
+    ),
+    (
+        "worker/orders/session#running",
+        "worker/orders/session orders",
+        "no_terminal",
+    ),
+];
+
+/// Each invocation's statements, one finished and one running, on one resource id each names differently.
+pub(crate) fn scoped_statement_rows() -> Vec<RecallRow> {
+    SCOPED_INVOCATIONS
+        .iter()
+        .flat_map(|invocation_id| {
+            let envelope = RowEnvelope {
+                invocation_id: (*invocation_id).into(),
+                invocation_started_at: "2026-01-02T00:00:00Z".into(),
+                producer_version: "test".into(),
+            };
+            let named = format!("{invocation_id} orders");
+            [
+                ("finished", "statement_started", 1, json!({"intent": "execute", "statement_kind": "CREATE", "resource_name": named, "resource_kind": "model"})),
+                ("finished", "statement_completed", 2, json!({"row_count": 7, "duration_ms": 1.5})),
+                ("running", "statement_started", 3, json!({"intent": "execute", "statement_kind": "INSERT"})),
+            ]
+            .into_iter()
+            .map(move |(statement, event_type, sequence, payload)| {
+                let statement_id = format!("{invocation_id}#{statement}");
+                event_object_row(&envelope, json!({"event_id": format!("{statement_id}-{event_type}"), "event_type": event_type,
+                    "schema_version": 1, "occurred_at": format!("2026-01-02T00:00:0{sequence}Z"), "producer": "sqlbuild",
+                    "invocation_sequence": sequence, "statement_id": statement_id, "resource_id": "resource-orders", "payload": payload})
+                    .as_object().expect("event object")).expect("statement fact")
+            })
+            .collect::<Vec<_>>()
+        })
+        .collect()
 }
