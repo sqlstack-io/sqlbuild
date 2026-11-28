@@ -15,7 +15,7 @@ use crate::store::errors::ControlError;
 use crate::store::main::{begin::begin, commit::commit};
 use crate::store::models::{ControlStore, TransactionMode};
 
-/// The target's republish, read again until it finishes or `wait` (capped) seconds pass.
+/// The target's republish, read again until it finishes or `wait` (capped) seconds pass, each look authorized in its own read.
 pub async fn read_republish(
     store: &ControlStore,
     (context, credentials): (&AuditContext, Option<Uuid>),
@@ -25,7 +25,6 @@ pub async fn read_republish(
     let deadline =
         tokio::time::Instant::now() + Duration::from_secs(wait.min(MAX_REPUBLISH_WAIT_SECONDS));
     loop {
-        // Each look is authorized in the read transaction that reads the request.
         let mut transaction = begin(store, TransactionMode::Read).await?;
         if let Some(principal_id) = credentials {
             (transaction, _) = authorize_person(

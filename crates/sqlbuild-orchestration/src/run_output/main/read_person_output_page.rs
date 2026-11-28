@@ -32,7 +32,6 @@ pub async fn read_person_output_page(
             .clamp(1, MAX_PAGE_ROWS),
     )
     .unwrap_or(1);
-    // The page is read in the transaction that authorized it, before its audit record commits.
     let Some(page) = read_run_evidence(
         store,
         credentials,

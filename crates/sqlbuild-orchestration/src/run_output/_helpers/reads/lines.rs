@@ -13,8 +13,7 @@ use crate::store::errors::ControlError;
 use crate::store::models::ControlTransaction;
 
 impl<'a> ViewReader<'a> {
-    /// Read `view` from `bound`: forwards from that line, or backwards from just before it, in the
-    /// transaction that authorized the read.
+    /// Read `view` from `bound`, forwards or backwards from just before it, in the authorizing transaction.
     pub(crate) async fn open(
         (transaction, output): (ControlTransaction, &'a OutputStore),
         view: &'a OutputView,
