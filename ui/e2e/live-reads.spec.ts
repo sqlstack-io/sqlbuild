@@ -44,7 +44,7 @@ test('a group run page reads again only the job run that moved, and nothing when
 	const from = fake.requested.length;
 	fake.advance(moving);
 	fake.advance(moving);
-	const reads = await readsAfter(page, fake, from, `runs/<${moving.jobKey}>/statements`);
+	const reads = await readsAfter(page, fake, from, `runs/<${moving.jobKey}>/statements?limit=5000`);
 	const others = run.members.filter((m) => m !== moving).map((m) => `<${m.jobKey}>`);
 	expect(Object.keys(reads).filter((k) => others.some((o) => k.includes(o)))).toEqual([]);
 	expect(Object.keys(reads).filter((k) => k.startsWith('runs?') && !k.startsWith('runs?run='))).toEqual([]);

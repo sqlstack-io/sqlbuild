@@ -1,12 +1,12 @@
 import { to } from '$lib/paths';
-import type { RunEvent, RunNode, RunNodeError } from '$lib/api';
+import { STATEMENT_LIMIT, type RunEvent, type RunNode, type RunNodeError } from '$lib/api';
 import { untrack } from 'svelte';
 import { followEvents, followOutput, newFollow, type RunFollow } from './api/follow';
 import { errorMessage } from '$lib/platform/labels';
 import { app } from '$lib/state/app.svelte';
 import { createResource } from '$lib/state/resource.svelte';
 import { createSelection } from '$lib/state/selection.svelte';
-import { nodeLabel } from '$lib/operate/labels';
+import { nodeLabel, shortRunId } from '$lib/operate/labels';
 import { planHref } from '$lib/run/command';
 import { pageMemory } from './utils/page-memory';
 import { runFailures, summaryOf, withNameToggled, type RunFailure } from './utils';
@@ -136,6 +136,13 @@ export function createRunDetailState(runId: string) {
 			: []
 	);
 	const statements = $derived(statementsRes.data ?? []);
+	/** The page's runs, by job, whose statements reached the read's limit: only their first ones are listed. */
+	const cappedStatements = $derived.by(() => {
+		const counts = new Map<string, number>();
+		for (const s of statements) counts.set(s.runId, (counts.get(s.runId) ?? 0) + 1);
+		const runs = [detailRes.data?.run, ...(detailRes.data?.children ?? [])];
+		return [...counts].filter(([, n]) => n >= STATEMENT_LIMIT).map(([id]) => runs.find((r) => r?.id === id)?.jobKey ?? shortRunId(id));
+	});
 	const cost = $derived(costRes.data ? runCostOf(costRes.data) : null);
 	// Progress reported by a run with no signal is stale, so the live card only shows while it's running.
 	const runningStatements = $derived(run?.status === 'running' ? statements.filter((s) => s.status === 'running') : []);
@@ -160,17 +167,19 @@ export function createRunDetailState(runId: string) {
 	 * and ticking it again takes the exclude back out.
 	 */
 	function selectNode(key: string) {
-		tick(nodeLabel(key), selected.includes(key));
+		tick([nodeLabel(key)], selected.includes(key));
 	}
 	/**
-	 * A tree row's tick box does the same with the row's selector (`job:x`, `path:<dir>` or a node's
-	 * name): `covered` says every node under the row is selected already.
+	 * A tree row's tick box does the same with the row's selector words (`job:x`, `path:<dir>` or node
+	 * names): `covered` says every node under the row is selected already.
 	 */
-	function tick(word: string, covered: boolean) {
-		const words = (text: string) => text.split(/\s+/).filter(Boolean);
-		if (words(selection.exclude).includes(word)) selection.exclude = withNameToggled(selection.exclude, word);
-		else if (words(selection.select).includes(word) || !covered) selection.select = withNameToggled(selection.select, word);
-		else selection.exclude = withNameToggled(selection.exclude, word);
+	function tick(selector: readonly string[], covered: boolean) {
+		const has = (text: string, word: string) => text.split(/\s+/).includes(word);
+		const set = (text: string, on: boolean) => selector.reduce((t, w) => (has(t, w) === on ? t : withNameToggled(t, w)), text);
+		if (selector.every((w) => has(selection.exclude, w))) selection.exclude = set(selection.exclude, false);
+		else if (selector.every((w) => has(selection.select, w))) selection.select = set(selection.select, false);
+		else if (!covered) selection.select = set(selection.select, true);
+		else selection.exclude = set(selection.exclude, true);
 	}
 
 	/** A quick filter's click: its words go into the log's filter text, or come out again; the log shows. */
@@ -358,6 +367,9 @@ export function createRunDetailState(runId: string) {
 		},
 		get statements() {
 			return statements;
+		},
+		get cappedStatements() {
+			return cappedStatements;
 		},
 		get runningStatements() {
 			return runningStatements;

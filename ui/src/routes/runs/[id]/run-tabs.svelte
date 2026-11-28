@@ -142,7 +142,7 @@
 <div class="log-area">
 <PageBody padding="0" bind:scroller {onscroll}>
 	{#if view.tab === 'statements'}
-		<StatementsTab {statements} total={view.statements.length} {grouped} focusId={view.statementFocus} />
+		<StatementsTab {statements} total={view.statements.length} {grouped} focusId={view.statementFocus} capped={view.cappedStatements} />
 	{:else if view.tab === 'cost'}
 		{#if view.cost}
 			<CostTab cost={view.cost} filteredBy={filterKeys} onnode={(key) => view.focusNode(key, 'cost')} />

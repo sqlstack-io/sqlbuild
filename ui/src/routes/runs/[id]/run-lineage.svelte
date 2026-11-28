@@ -73,7 +73,16 @@
 		edges = g.edges;
 	}
 	$effect(() => {
-		if (isGroup || !runCatalog.length) return;
+		if (isGroup) return;
+		if (!runCatalog.length) {
+			// Nothing to draw, such as a narrowing that matches no node: no cards left from before.
+			untrack(() => {
+				nodes = [];
+				edges = [];
+				laidOut = '';
+			});
+			return;
+		}
 		void view.selected;
 		void view.excluded;
 		const data = runCatalog;
@@ -142,6 +151,8 @@
 			<div class="wait">Loading the group's lineage…</div>
 		{/if}
 	</div>
+{:else if narrowed && !runCatalog.length}
+	<div class="wait" data-testid="graph-nothing">No node matches what the tree is narrowed to.</div>
 {:else}
 	<div class="run-graph sb-flow relative flex-1" style="background: var(--sb-inset)">
 		<!-- Opens at a zoom where the cards' names read (the shared readable fit); Reset view returns there.

@@ -6,6 +6,7 @@
 import type { CatalogNode, Run, RunEdge, RunNode } from '$lib/api';
 import { folderOf } from '$lib/lineage/catalog-graph';
 import { nodeLabel } from '$lib/operate/labels';
+import { canSelectByPath } from '$lib/project-layout';
 
 /** The states a row can be in, worst first: a row takes the worst state inside it. */
 export const ROW_STATES = ['failed', 'running', 'skipped', 'waiting', 'built'] as const;
@@ -30,12 +31,15 @@ export function stateOfNode(n: RunNode): RowState {
 export type RowCounts = Record<RowState, number> & { total: number };
 
 export type TreeRow = {
-	/** Stable across rebuilds: `j:<run>`, `f:<run>:<dir>` or `n:<run>:<node key>`. */
+	/** Stable across rebuilds: `j:<run>`, `f:<run>:<folder names from the job down>` or `n:<run>:<node key>`. */
 	id: string;
 	kind: 'job' | 'folder' | 'node';
 	label: string;
-	/** What ticking the row adds to the selection: `job:x`, `path:<dir>` or the node's name. */
-	selector: string;
+	/**
+	 * The words ticking the row adds to the selection: `job:x`, the node's name, or for a folder
+	 * `path:<dir>` when that directory holds exactly the folder's nodes, else their names.
+	 */
+	selector: string[];
 	runId: string;
 	/** The member run, on a job row. */
 	run: Run | null;
@@ -60,7 +64,11 @@ export function countsText(c: RowCounts, live: boolean): string {
 
 /** The nodes under a row. */
 export function keysUnder(row: TreeRow): string[] {
-	return row.node ? [row.node.nodeKey] : row.children.flatMap(keysUnder);
+	return nodesUnder(row).map((n) => n.nodeKey);
+}
+
+function nodesUnder(row: TreeRow): RunNode[] {
+	return row.node ? [row.node] : row.children.flatMap(nodesUnder);
 }
 
 export const FOLDERLESS_BELOW = 50;
@@ -78,7 +86,7 @@ function leaf(runId: string, n: RunNode): TreeRow {
 		id: `n:${runId}:${n.nodeKey}`,
 		kind: 'node',
 		label: nodeLabel(n.nodeKey),
-		selector: nodeLabel(n.nodeKey),
+		selector: [nodeLabel(n.nodeKey)],
 		runId,
 		run: null,
 		node: n,
@@ -115,6 +123,7 @@ type Folder = { name: string; dir: string; folders: Map<string, Folder>; nodes: 
 function memberRows(runId: string, nodes: RunNode[], catalog: ReadonlyMap<string, CatalogNode>): TreeRow[] {
 	if (nodes.length < FOLDERLESS_BELOW) return [...nodes].sort(byStart).map((n) => leaf(runId, n));
 	const root: Folder = { name: '', dir: '', folders: new Map(), nodes: [] };
+	const fileOf = (n: RunNode) => catalog.get(n.nodeKey)?.path ?? '';
 	for (const n of nodes) {
 		const c = catalog.get(n.nodeKey);
 		const parts = c ? folderOf(c).split('/').filter(Boolean) : [];
@@ -130,16 +139,21 @@ function memberRows(runId: string, nodes: RunNode[], catalog: ReadonlyMap<string
 		});
 		at.nodes.push(n);
 	}
-	function emit(f: Folder, names: string[]): TreeRow {
+	function emit(f: Folder, names: string[], trail: string[]): TreeRow {
 		// A folder holding one folder and nothing else is one row with both names.
 		if (f.folders.size === 1 && !f.nodes.length) {
 			const only = f.folders.values().next().value!;
-			return emit(only, [...names, only.name]);
+			return emit(only, [...names, only.name], [...trail, only.name]);
 		}
-		const children = [...[...f.folders.values()].map((sub) => emit(sub, [sub.name])), ...f.nodes.sort(byStart).map((n) => leaf(runId, n))];
-		return branch({ id: `f:${runId}:${f.dir}`, kind: 'folder', label: names.join('/'), selector: `path:${f.dir}`, runId, run: null }, children);
+		const children = [...[...f.folders.values()].map((sub) => emit(sub, [sub.name], [...trail, sub.name])), ...f.nodes.sort(byStart).map((n) => leaf(runId, n))];
+		// `path:` only where it selects exactly these nodes: a declared group, a root folder or seeds name them instead.
+		const under = children.flatMap(nodesUnder);
+		const inDir = (n: RunNode) => fileOf(n).startsWith(`${f.dir}/`);
+		const byPath = canSelectByPath(f.dir) && under.every(inDir) && nodes.filter(inDir).length === under.length;
+		const selector = byPath ? [`path:${f.dir}`] : under.map((n) => nodeLabel(n.nodeKey));
+		return branch({ id: `f:${runId}:${trail.join('/')}`, kind: 'folder', label: names.join('/'), selector, runId, run: null }, children);
 	}
-	const top = emit(root, []);
+	const top = emit(root, [], []);
 	// The job's own chain of folders needs no row: its folders sit right under the job, named in full.
 	return top.children.map((c) => (c.kind === 'folder' && top.label ? { ...c, label: `${top.label}/${c.label}` } : c));
 }
@@ -160,7 +174,7 @@ export function runTree(members: readonly Run[], nodes: readonly RunNode[], cata
 		else byRun.set(n.runId, [n]);
 	}
 	return members
-		.map((run) => branch({ id: `j:${run.id}`, kind: 'job', label: run.jobKey ?? run.id, selector: `job:${run.jobKey ?? run.id}`, runId: run.id, run }, memberRows(run.id, byRun.get(run.id) ?? [], catalog)))
+		.map((run) => branch({ id: `j:${run.id}`, kind: 'job', label: run.jobKey ?? run.id, selector: [`job:${run.jobKey ?? run.id}`], runId: run.id, run }, memberRows(run.id, byRun.get(run.id) ?? [], catalog)))
 		.sort((a, b) => runRank(a.run!.status) - runRank(b.run!.status) || (b.end ?? 0) - (a.end ?? 0) || (a.start ?? Infinity) - (b.start ?? Infinity) || a.label.localeCompare(b.label));
 }
 
