@@ -178,8 +178,11 @@ export function createRunDetailState(runId: string) {
 		const set = (text: string, on: boolean) => selector.reduce((t, w) => (has(t, w) === on ? t : withNameToggled(t, w)), text);
 		if (selector.every((w) => has(selection.exclude, w))) selection.exclude = set(selection.exclude, false);
 		else if (selector.every((w) => has(selection.select, w))) selection.select = set(selection.select, false);
-		else if (!covered) selection.select = set(selection.select, true);
-		else selection.exclude = set(selection.exclude, true);
+		else if (!covered) {
+			// An exclude outranks a select, so words left in the exclude would keep the row half ticked.
+			selection.exclude = set(selection.exclude, false);
+			selection.select = set(selection.select, true);
+		} else selection.exclude = set(selection.exclude, true);
 	}
 
 	/** A quick filter's click: its words go into the log's filter text, or come out again; the log shows. */

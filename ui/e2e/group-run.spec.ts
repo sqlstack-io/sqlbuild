@@ -179,6 +179,32 @@ test("a narrowing that matches no node leaves the graph empty, not the whole gro
 	await expect(page.locator('.svelte-flow__node').filter({ hasText: 'load_orders' }).first()).toBeVisible();
 });
 
+test('a folder that shares its directory with another job ticks its own nodes, and ticks fully again after a node came back', async ({ page }) => {
+	// Two jobs of 60 models each, both in sql/models/shared/part_0 and part_1: 30 of each job per folder.
+	const { fake, run } = server(['load_orders', 'stage_orders'], 60);
+	await fake.install(page);
+	await page.goto(`/runs/${run.id}`);
+	const tree = page.getByTestId('run-tree');
+	const plan = page.getByTestId('plan-these');
+	await tree.getByLabel('Open load_orders', { exact: true }).click({ timeout: 20_000 });
+	await page.getByTestId('show-every-node').check();
+	const folder = tree.getByLabel('Select shared/part_0', { exact: true });
+
+	await tree.getByLabel('Select load_orders', { exact: true }).check();
+	await expect(plan).toContainText('Plan these 60');
+	// The folder's own 30, not the other job's 30 that `path:` would add.
+	await folder.uncheck();
+	await expect(plan).toContainText('Plan these 30');
+	// One node comes back by removing its except chip; the tree then shows the folder half ticked.
+	await page.getByRole('button', { name: 'Remove load_orders_0', exact: true }).click();
+	await expect(plan).toContainText('Plan these 31');
+	await expect(folder).toHaveJSProperty('indeterminate', true);
+	await folder.check();
+	await expect(plan).toContainText('Plan these 60');
+	await expect(folder).toBeChecked();
+	expect(await plan.getAttribute('href')).not.toContain('path');
+});
+
 test("a member whose statements reach the read's limit says only its first are listed, and the page asks for the limit", async ({ page }) => {
 	const { fake, run } = server(['load_orders', 'stage_orders']);
 	await fake.install(page);

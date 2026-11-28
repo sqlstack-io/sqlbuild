@@ -151,7 +151,7 @@
 			<div class="wait">Loading the group's lineage…</div>
 		{/if}
 	</div>
-{:else if narrowed && !runCatalog.length}
+{:else if narrowed?.size === 0}
 	<div class="wait" data-testid="graph-nothing">No node matches what the tree is narrowed to.</div>
 {:else}
 	<div class="run-graph sb-flow relative flex-1" style="background: var(--sb-inset)">

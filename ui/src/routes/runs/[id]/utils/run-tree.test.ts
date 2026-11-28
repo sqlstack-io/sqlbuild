@@ -65,6 +65,17 @@ describe('runTree', () => {
 		expect(rows.get('seeds')!.selector).toHaveLength(10);
 		expect(new Set(mix.children.map((r) => r.id)).size).toBe(3);
 	});
+
+	it('ticks node names where the directory also holds another job\'s nodes or nodes this run did not build', () => {
+		// Another job built one staging node; the project has one marts node no job in this run built.
+		const other = node('other', 'stg_other', 'success', 1, 2);
+		const shared = new Map([...catalog, entry('stg_other', 'sql/models/core/staging/x.sql'), entry('mart_unbuilt', 'sql/models/core/marts/x.sql')]);
+		const [big] = runTree([run('big', 'big_job', 'failed'), run('other', 'other_job', 'success')], [...staging, ...marts, other], shared);
+		const rows = new Map(big.children.map((r) => [r.label, r.selector]));
+		expect(rows.get('core/staging')).toEqual(staging.map((n) => n.nodeKey.slice(6)).sort((a, b) => a.localeCompare(b)));
+		expect(rows.get('core/marts')).toHaveLength(10);
+		expect(rows.get('core/marts')!.some((w) => w.startsWith('path:'))).toBe(false);
+	});
 });
 
 describe('attentionKeys', () => {

@@ -120,7 +120,7 @@ const byStart = (a: RunNode, b: RunNode) => (a.startedAt ?? '\uffff').localeComp
 type Folder = { name: string; dir: string; folders: Map<string, Folder>; nodes: RunNode[] };
 
 /** One member's rows under its job: folders by the Catalog's grouping, or its nodes alone. */
-function memberRows(runId: string, nodes: RunNode[], catalog: ReadonlyMap<string, CatalogNode>): TreeRow[] {
+function memberRows(runId: string, nodes: RunNode[], catalog: ReadonlyMap<string, CatalogNode>, inProject: ReadonlyMap<string, number>): TreeRow[] {
 	if (nodes.length < FOLDERLESS_BELOW) return [...nodes].sort(byStart).map((n) => leaf(runId, n));
 	const root: Folder = { name: '', dir: '', folders: new Map(), nodes: [] };
 	const fileOf = (n: RunNode) => catalog.get(n.nodeKey)?.path ?? '';
@@ -146,10 +146,11 @@ function memberRows(runId: string, nodes: RunNode[], catalog: ReadonlyMap<string
 			return emit(only, [...names, only.name], [...trail, only.name]);
 		}
 		const children = [...[...f.folders.values()].map((sub) => emit(sub, [sub.name], [...trail, sub.name])), ...f.nodes.sort(byStart).map((n) => leaf(runId, n))];
-		// `path:` only where it selects exactly these nodes: a declared group, a root folder or seeds name them instead.
+		// `path:` only where it selects exactly these nodes in the whole project: a declared group, a root
+		// folder, seeds, or a directory shared with other jobs or unbuilt nodes name them instead.
 		const under = children.flatMap(nodesUnder);
 		const inDir = (n: RunNode) => fileOf(n).startsWith(`${f.dir}/`);
-		const byPath = canSelectByPath(f.dir) && under.every(inDir) && nodes.filter(inDir).length === under.length;
+		const byPath = canSelectByPath(f.dir) && under.every(inDir) && inProject.get(f.dir) === under.length;
 		const selector = byPath ? [`path:${f.dir}`] : under.map((n) => nodeLabel(n.nodeKey));
 		return branch({ id: `f:${runId}:${trail.join('/')}`, kind: 'folder', label: names.join('/'), selector, runId, run: null }, children);
 	}
@@ -173,8 +174,15 @@ export function runTree(members: readonly Run[], nodes: readonly RunNode[], cata
 		if (own) own.push(n);
 		else byRun.set(n.runId, [n]);
 	}
+	const inProject = new Map<string, number>();
+	for (const c of catalog.values()) {
+		for (let at = c.path.lastIndexOf('/'); at > 0; at = c.path.lastIndexOf('/', at - 1)) {
+			const dir = c.path.slice(0, at);
+			inProject.set(dir, (inProject.get(dir) ?? 0) + 1);
+		}
+	}
 	return members
-		.map((run) => branch({ id: `j:${run.id}`, kind: 'job', label: run.jobKey ?? run.id, selector: [`job:${run.jobKey ?? run.id}`], runId: run.id, run }, memberRows(run.id, byRun.get(run.id) ?? [], catalog)))
+		.map((run) => branch({ id: `j:${run.id}`, kind: 'job', label: run.jobKey ?? run.id, selector: [`job:${run.jobKey ?? run.id}`], runId: run.id, run }, memberRows(run.id, byRun.get(run.id) ?? [], catalog, inProject)))
 		.sort((a, b) => runRank(a.run!.status) - runRank(b.run!.status) || (b.end ?? 0) - (a.end ?? 0) || (a.start ?? Infinity) - (b.start ?? Infinity) || a.label.localeCompare(b.label));
 }
 

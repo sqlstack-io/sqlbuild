@@ -185,93 +185,96 @@
 		{#if columnMode}
 			<div class="tree-column" data-testid="tree-column"><RunTree {tree} {attention} {origin} now={app.now} live={view.active} mode="filter" bind:ui={treeState} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} ontick={(row, all) => view.tick(row.selector, all)} onopennode={(key) => view.openDrawer(key)} onopenjob={openJob} /></div>
 		{/if}
-		<div bind:this={splitEl} class="flex min-h-0 min-w-0 flex-1 flex-col" class:select-none={dragging}>
-			<div class="flex min-h-0 flex-col" style:flex={hasBottom ? topFrac : 1}>
-				{#if nodes.length}
-					<!-- One toolbar row above the chart: the view, the selection to plan, and Plan these. -->
-					<div class="pick">
-						<SelectionBar selection={view.selection} {names} total={nodes.length} build={false} copy={false}>
-							{#snippet leading()}
-								<SegmentedFilter label="View" bind:value={topView} options={[{ value: 'timeline', label: 'Timeline' }, { value: 'graph', label: 'Graph' }]} />
-							{/snippet}
-							{#snippet trailing()}
-								{#if isGroup}<Button variant="ghost" size="sm" aria-pressed={treeColumn} data-testid="tree-column-toggle" title="Temporary: compare the tree as a full-height column with the 40/60 layout" onclick={toggleTreeColumn}>Tree column</Button>{/if}
-								{#if view.planLink && planCount}
-									<a class="plan" href={to(view.planLink)} data-testid="plan-these" title="Open the plan page for this selection{view.run?.jobKey && view.run.kind !== 'group' ? ` as ${view.run.jobKey} builds it` : ''}">Plan these {planCount} →</a>
-								{:else}
-									<span class="plan off" title="Select nodes first">Plan these →</span>
-								{/if}
-							{/snippet}
-						</SelectionBar>
-					</div>
-				{/if}
-				<div class="flex min-h-0 flex-1">
-					<div class="relative flex min-h-0 flex-1 flex-col">
-						{#if !nodes.length}
-							<div class="empty">{detail.children.length ? 'No nodes yet.' : 'Not started.'}</div>
-						{:else if columnMode && topView === 'timeline'}
-							{#if columnNodes.length > COLUMN_ROWS}<div class="capped">The first {COLUMN_ROWS} of {columnNodes.length.toLocaleString('en-GB')} nodes; narrow the tree to see the rest.</div>{/if}
-							<RunGantt nodes={columnNodes.slice(0, COLUMN_ROWS)} {origin} {preparing} now={app.now} active={view.active} selected={view.selected} excluded={view.excluded} tag={(n) => memberOf(n.runId)} skipText={causeOf} onselect={(key) => view.selectNode(key)} onopen={(key) => view.clickNode(key)} />
-						{:else if columnMode}
-							<div class="graph"><RunLineage {view} {narrowed} /></div>
-						{:else if isGroup && topView === 'timeline'}
-							<RunTree {tree} {attention} {origin} now={app.now} live={view.active} bind:ui={treeState} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} ontick={(row, all) => view.tick(row.selector, all)} onopennode={(key) => view.openDrawer(key)} onopenjob={openJob} />
-						{:else if isGroup}
-							<div class="graph-with-tree">
-								<div class="tree-filter"><RunTree {tree} {attention} {origin} now={app.now} live={view.active} mode="filter" bind:ui={treeState} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} ontick={(row, all) => view.tick(row.selector, all)} onopennode={(key) => view.openDrawer(key)} onopenjob={openJob} /></div>
+		<div class="flex min-h-0 min-w-0 flex-1 flex-col" class:select-none={dragging}>
+			{#if nodes.length}
+				<!-- One toolbar row above the chart: the view, the selection to plan, and Plan these. -->
+				<div class="pick">
+					<SelectionBar selection={view.selection} {names} total={nodes.length} build={false} copy={false}>
+						{#snippet leading()}
+							<SegmentedFilter label="View" bind:value={topView} options={[{ value: 'timeline', label: 'Timeline' }, { value: 'graph', label: 'Graph' }]} />
+						{/snippet}
+						{#snippet trailing()}
+							{#if isGroup}<Button variant="ghost" size="sm" aria-pressed={treeColumn} data-testid="tree-column-toggle" title="Temporary: compare the tree as a full-height column with the 40/60 layout" onclick={toggleTreeColumn}>Tree column</Button>{/if}
+							{#if view.planLink && planCount}
+								<a class="plan" href={to(view.planLink)} data-testid="plan-these" title="Open the plan page for this selection{view.run?.jobKey && view.run.kind !== 'group' ? ` as ${view.run.jobKey} builds it` : ''}">Plan these {planCount} →</a>
+							{:else}
+								<span class="plan off" title="Select nodes first">Plan these →</span>
+							{/if}
+						{/snippet}
+					</SelectionBar>
+				</div>
+			{/if}
+			<!-- The split shares out the space below the toolbar, so a long selection never takes the view's share. -->
+			<div bind:this={splitEl} class="flex min-h-0 flex-1 flex-col">
+				<div class="flex min-h-0 flex-col" style:flex={hasBottom ? topFrac : 1}>
+					<div class="flex min-h-0 flex-1">
+						<div class="relative flex min-h-0 flex-1 flex-col">
+							{#if !nodes.length}
+								<div class="empty">{detail.children.length ? 'No nodes yet.' : 'Not started.'}</div>
+							{:else if columnMode && topView === 'timeline'}
+								{#if columnNodes.length > COLUMN_ROWS}<div class="capped">The first {COLUMN_ROWS} of {columnNodes.length.toLocaleString('en-GB')} nodes; narrow the tree to see the rest.</div>{/if}
+								<RunGantt nodes={columnNodes.slice(0, COLUMN_ROWS)} {origin} {preparing} now={app.now} active={view.active} selected={view.selected} excluded={view.excluded} tag={(n) => memberOf(n.runId)} skipText={causeOf} onselect={(key) => view.selectNode(key)} onopen={(key) => view.clickNode(key)} />
+							{:else if columnMode}
 								<div class="graph"><RunLineage {view} {narrowed} /></div>
-							</div>
-						{:else if topView === 'timeline' || !hasGraph}
-							<RunGantt nodes={view.shownNodes} {origin} {preparing} now={app.now} active={view.active} selected={view.selected} excluded={view.excluded} tag={detail.children.length ? (n) => memberOf(n.runId) : undefined} skipText={causeOf} onselect={(key) => view.selectNode(key)} onopen={(key) => view.clickNode(key)} />
-						{:else}
-							<RunLineage {view} />
-						{/if}
+							{:else if isGroup && topView === 'timeline'}
+								<RunTree {tree} {attention} {origin} now={app.now} live={view.active} bind:ui={treeState} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} ontick={(row, all) => view.tick(row.selector, all)} onopennode={(key) => view.openDrawer(key)} onopenjob={openJob} />
+							{:else if isGroup}
+								<div class="graph-with-tree">
+									<div class="tree-filter"><RunTree {tree} {attention} {origin} now={app.now} live={view.active} mode="filter" bind:ui={treeState} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} ontick={(row, all) => view.tick(row.selector, all)} onopennode={(key) => view.openDrawer(key)} onopenjob={openJob} /></div>
+									<div class="graph"><RunLineage {view} {narrowed} /></div>
+								</div>
+							{:else if topView === 'timeline' || !hasGraph}
+								<RunGantt nodes={view.shownNodes} {origin} {preparing} now={app.now} active={view.active} selected={view.selected} excluded={view.excluded} tag={detail.children.length ? (n) => memberOf(n.runId) : undefined} skipText={causeOf} onselect={(key) => view.selectNode(key)} onopen={(key) => view.clickNode(key)} />
+							{:else}
+								<RunLineage {view} />
+							{/if}
+						</div>
 					</div>
 				</div>
-			</div>
 
-			{#if hasBottom}
-			<!-- A focusable separator is a keyboard-resizable widget (WAI-ARIA window splitter). -->
-			<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
-			<div
-				class="splitter"
-				onpointerdown={(e) => {
-					dragging = true;
-					(e.target as HTMLElement).setPointerCapture(e.pointerId);
-				}}
-				onpointermove={onDrag}
-				onpointerup={() => {
-					dragging = false;
-					keepSplit();
-				}}
-				onkeydown={onKey}
-				role="separator"
-				aria-orientation="horizontal"
-				aria-label="Resize the timeline and the tabs below"
-				aria-valuenow={Math.round(topFrac * 100)}
-				tabindex="0"
-			><span></span></div>
+				{#if hasBottom}
+				<!-- A focusable separator is a keyboard-resizable widget (WAI-ARIA window splitter). -->
+				<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+				<div
+					class="splitter"
+					onpointerdown={(e) => {
+						dragging = true;
+						(e.target as HTMLElement).setPointerCapture(e.pointerId);
+					}}
+					onpointermove={onDrag}
+					onpointerup={() => {
+						dragging = false;
+						keepSplit();
+					}}
+					onkeydown={onKey}
+					role="separator"
+					aria-orientation="horizontal"
+					aria-label="Resize the timeline and the tabs below"
+					aria-valuenow={Math.round(topFrac * 100)}
+					tabindex="0"
+				><span></span></div>
 
-			<div class="flex min-h-0 flex-col" style:flex={1 - topFrac}>
-				{#if jobRow}
-					<section class="job-detail" data-testid="job-detail" aria-label="Job {jobRow.label}">
-						<div class="jd-head">
-							<b class="mono">{jobRow.label}</b>
-							<span class="faint">{jobRow.run?.status ?? ''} · {countsText(jobRow.counts, view.active)}</span>
-							<a class="faint" href={to(`/runs/${jobRow.runId}`)}>Open its run ↗</a>
-							<Button variant="ghost" size="icon-xs" class="jd-close" aria-label="Close the job's detail" onclick={() => openJob(jobRow.runId)}><XIcon /></Button>
-						</div>
-						{#if jobFailures.length}
-							<p class="jd-error" data-testid="job-error">{jobFailures[0].errorMessage ?? `${nodeLabel(jobFailures[0].nodeKey)} failed`}{#if jobFailures.length > 1}<span class="faint"> · and on {jobFailures.length - 1} more of its nodes</span>{/if}</p>
-						{:else if jobRow.run?.statusReason && jobRow.run.status === 'failed'}
-							<p class="jd-error" data-testid="job-error">{jobRow.run.statusReason}</p>
-						{/if}
-					</section>
+				<div class="flex min-h-0 flex-col" style:flex={1 - topFrac}>
+					{#if jobRow}
+						<section class="job-detail" data-testid="job-detail" aria-label="Job {jobRow.label}">
+							<div class="jd-head">
+								<b class="mono">{jobRow.label}</b>
+								<span class="faint">{jobRow.run?.status ?? ''} · {countsText(jobRow.counts, view.active)}</span>
+								<a class="faint" href={to(`/runs/${jobRow.runId}`)}>Open its run ↗</a>
+								<Button variant="ghost" size="icon-xs" class="jd-close" aria-label="Close the job's detail" onclick={() => openJob(jobRow.runId)}><XIcon /></Button>
+							</div>
+							{#if jobFailures.length}
+								<p class="jd-error" data-testid="job-error">{jobFailures[0].errorMessage ?? `${nodeLabel(jobFailures[0].nodeKey)} failed`}{#if jobFailures.length > 1}<span class="faint"> · and on {jobFailures.length - 1} more of its nodes</span>{/if}</p>
+							{:else if jobRow.run?.statusReason && jobRow.run.status === 'failed'}
+								<p class="jd-error" data-testid="job-error">{jobRow.run.statusReason}</p>
+							{/if}
+						</section>
+					{/if}
+					<LiveStatements statements={view.runningStatements} onpick={(key) => view.focusNode(key, 'statements')} />
+					<RunTabs {view} />
+				</div>
 				{/if}
-				<LiveStatements statements={view.runningStatements} onpick={(key) => view.focusNode(key, 'statements')} />
-				<RunTabs {view} />
 			</div>
-			{/if}
 		</div>
 		</div>
 
