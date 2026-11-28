@@ -18,3 +18,8 @@ pub(crate) struct CommitCancellationTestCase {
     pub(crate) description: &'static str,
     pub(crate) expected_body: &'static [u8],
 }
+
+pub(crate) struct ScopedStatementsTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+}
