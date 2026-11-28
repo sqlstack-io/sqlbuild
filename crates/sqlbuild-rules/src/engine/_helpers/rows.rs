@@ -3,6 +3,7 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 
+use sqlbuild_analysis::analysis_route::main::same_column_type::same_column_type;
 use sqlbuild_analysis::type_system::errors::TypeNormalizationError;
 use sqlbuild_analysis::type_system::main::normalize_type::normalize_type;
 use sqlbuild_analysis::type_system::models::NormalizedType;
@@ -203,7 +204,7 @@ fn schema_facts(
     })
 }
 
-/// Python's `types_equal`, normalizing each type once; Python raises what normalization rejects.
+/// Python's `types_equal`, normalizing each type once, with the dialect's defaults met when the spellings differ; Python raises what normalization rejects.
 struct Comparer<'a> {
     dialect: &'a str,
     normalized: RefCell<HashMap<String, Result<NormalizedType, TypeNormalizationError>>>,
@@ -213,7 +214,8 @@ struct Comparer<'a> {
 impl Comparer<'_> {
     fn equal(&self, left: &str, right: &str) -> Result<bool, String> {
         match (self.normalized(left), self.normalized(right)) {
-            (Ok(left), Ok(right)) => Ok(left == right),
+            (Ok(normalized_left), Ok(normalized_right)) => Ok(normalized_left == normalized_right
+                || same_column_type(Some(self.dialect), left, right)),
             _ => (self.fallback.borrow_mut())(left, right),
         }
     }

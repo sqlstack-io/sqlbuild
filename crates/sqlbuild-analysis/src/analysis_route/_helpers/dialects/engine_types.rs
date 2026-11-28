@@ -1,6 +1,10 @@
 //! The type each engine stores for a normalized type: its documented synonyms and defaults met.
 
-use crate::analysis_route::constants::{BARE_TIME_NAME, BLANK_PADDED_CHAR_NAME, DATETIME_NAME};
+use crate::analysis_route::constants::{
+    BARE_TIME_NAME, BIGQUERY_DEFAULT_DECIMALS, BLANK_PADDED_CHAR_NAME, DATETIME_NAME,
+    SNOWFLAKE_DEFAULT_PRECISION, TSQL_DEFAULT_PRECISION, TSQL_TEMPORAL_PRECISION,
+    TSQL_TEMPORAL_TYPES,
+};
 use crate::type_system::models::{NormalizedType, PythonInteger, TypeFamily};
 
 /// DuckDB's integer, float, boolean, timestamp and blob aliases, by the type DuckDB stores.
@@ -62,17 +66,20 @@ pub(crate) fn snowflake_engine_type(normalized: &NormalizedType) -> NormalizedTy
     if SNOWFLAKE_INTEGER_NAMES.contains(&name) {
         return decimal(PythonInteger::from(38), PythonInteger::from(0));
     }
-    if normalized.family == TypeFamily::Decimal
-        && normalized.scale.is_none()
-        && let Some(precision) = &normalized.precision
-    {
-        return decimal(precision.clone(), PythonInteger::from(0));
+    if normalized.family == TypeFamily::Decimal {
+        return decimal(
+            normalized
+                .precision
+                .clone()
+                .unwrap_or_else(|| PythonInteger::from(SNOWFLAKE_DEFAULT_PRECISION)),
+            normalized
+                .scale
+                .clone()
+                .unwrap_or_else(|| PythonInteger::from(0)),
+        );
     }
     if SNOWFLAKE_FLOATS.contains(&name) {
         return named("FLOAT", TypeFamily::Float);
-    }
-    if name == DATETIME_NAME {
-        return named("TIMESTAMP_NTZ", TypeFamily::Timestamp);
     }
     if name == BARE_TIME_NAME {
         return named(SNOWFLAKE_TIME_PRECISION, normalized.family);
@@ -94,6 +101,54 @@ pub(crate) fn snowflake_engine_type(normalized: &NormalizedType) -> NormalizedTy
         };
     }
     normalized.clone()
+}
+
+/// The type BigQuery stores for `normalized`: a NUMERIC or BIGNUMERIC with its default precision and scale.
+pub(crate) fn bigquery_engine_type(normalized: &NormalizedType) -> NormalizedType {
+    let name: &str = &normalized.normalized_name;
+    let Some((_, precision, scale)) = BIGQUERY_DEFAULT_DECIMALS
+        .iter()
+        .find(|(base, _, _)| name.split('(').next() == Some(*base))
+    else {
+        return normalized.clone();
+    };
+    match (&normalized.precision, &normalized.scale) {
+        (None, _) => decimal(PythonInteger::from(*precision), PythonInteger::from(*scale)),
+        (Some(precision), scale) => decimal(
+            precision.clone(),
+            scale.clone().unwrap_or_else(|| PythonInteger::from(0)),
+        ),
+    }
+}
+
+/// The type SQL Server stores for `normalized`: a DECIMAL's default precision and scale, and the default fractional seconds of its time types.
+pub(crate) fn tsql_engine_type(normalized: &NormalizedType) -> NormalizedType {
+    if normalized.family == TypeFamily::Decimal {
+        return decimal(
+            normalized
+                .precision
+                .clone()
+                .unwrap_or_else(|| PythonInteger::from(TSQL_DEFAULT_PRECISION)),
+            normalized
+                .scale
+                .clone()
+                .unwrap_or_else(|| PythonInteger::from(0)),
+        );
+    }
+    let name: &str = &normalized.normalized_name;
+    let (base, precision): (&str, Option<&str>) = match name.split_once('(') {
+        Some((base, rest)) => (base, rest.strip_suffix(')')),
+        None => (name, None),
+    };
+    let Some((stored, family)) = TSQL_TEMPORAL_TYPES
+        .iter()
+        .find(|(stored, _)| *stored == base)
+    else {
+        return normalized.clone();
+    };
+    let precision: String =
+        precision.map_or_else(|| TSQL_TEMPORAL_PRECISION.to_string(), str::to_owned);
+    named(&format!("{stored}({precision})"), *family)
 }
 
 fn named(name: &str, family: TypeFamily) -> NormalizedType {

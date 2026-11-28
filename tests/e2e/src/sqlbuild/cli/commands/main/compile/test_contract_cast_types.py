@@ -9,6 +9,7 @@ import pytest
 
 from tests.e2e.src.sqlbuild.cli.commands.main.compile._test_types import (
     ContractCastTypeTestCase,
+    DefaultPrecisionContractTestCase,
     TypedCallContractTestCase,
 )
 from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import prepare_inline_project, run_sqb
@@ -53,6 +54,24 @@ _TYPED_MACRO: str = (
     "  returns {returns},\n"
     ");\n\n"
     "{body}\n"
+)
+
+_PLACED_ORDERS_MODEL: str = (
+    'MODEL (description "Orders with their placement time.");\n\n'
+    "SELECT CAST(1 AS INTEGER) AS order_id, "
+    "CAST('2026-01-02 03:04:05 +00:00' AS {upstream_type}) AS placed_at\n"
+)
+_PLACED_CONTRACT_MODEL: str = (
+    "MODEL (\n"
+    '  description "Order placement times.",\n'
+    "  contract enforced,\n"
+    "  columns (\n"
+    "    order_id (type INTEGER),\n"
+    "    placed_at (type {contract_type}),\n"
+    "  ),\n"
+    ");\n\n"
+    "SELECT o.order_id, {projection} AS placed_at\n"
+    'FROM __ref("orders") AS o\n'
 )
 
 
@@ -185,6 +204,93 @@ def test_given_typed_macro_call_on_contract_output_when_compiling_then_only_a_bo
             ),
             "sql/models/orders.sql": _ORDERS_MODEL,
             "sql/models/labels.sql": _LABELS_MODEL.format(projection=test_case.projection),
+        },
+    )
+
+    compiled: subprocess.CompletedProcess[str] = run_sqb(
+        project_dir=project_dir, command=("--no-color", "compile")
+    )
+    report: str = compiled.stdout + compiled.stderr
+
+    assert compiled.returncode == test_case.expected_exit_code, report
+    assert [fragment in report for fragment in test_case.expected_fragments] == [
+        True for _ in test_case.expected_fragments
+    ], report
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        DefaultPrecisionContractTestCase(
+            description="an explicit default timestamp precision meets a contract without it",
+            upstream_type="TIMESTAMP_TZ(9)",
+            contract_type="TIMESTAMP_TZ",
+            projection="CAST(o.placed_at AS TIMESTAMP_TZ(9))",
+            expected_exit_code=0,
+            expected_fragments=("0 errors",),
+        ),
+        DefaultPrecisionContractTestCase(
+            description="a timestamp without its precision meets a contract with the default",
+            upstream_type="TIMESTAMP_NTZ",
+            contract_type="TIMESTAMP_NTZ(9)",
+            projection="CAST(o.placed_at AS TIMESTAMP_NTZ)",
+            expected_exit_code=0,
+            expected_fragments=("0 errors",),
+        ),
+        DefaultPrecisionContractTestCase(
+            description="a bare NUMBER meets a contract of its default precision and scale",
+            upstream_type="NUMBER",
+            contract_type="NUMBER(38,0)",
+            projection="CAST(o.placed_at AS NUMBER)",
+            expected_exit_code=0,
+            expected_fragments=("0 errors",),
+        ),
+        DefaultPrecisionContractTestCase(
+            description="a real precision difference is still flagged",
+            upstream_type="TIMESTAMP_TZ(3)",
+            contract_type="TIMESTAMP_TZ",
+            projection="CAST(o.placed_at AS TIMESTAMP_TZ(3))",
+            expected_exit_code=1,
+            expected_fragments=(
+                'output "placed_at" has an outer cast to TIMESTAMP_TZ(3), which is not its '
+                "declared contract type TIMESTAMP_TZ",
+            ),
+        ),
+        DefaultPrecisionContractTestCase(
+            description="a passthrough without its default precision is proven against it",
+            upstream_type="TIMESTAMP_TZ",
+            contract_type="TIMESTAMP_TZ(9)",
+            projection="o.placed_at",
+            expected_exit_code=0,
+            expected_fragments=("0 errors",),
+        ),
+        DefaultPrecisionContractTestCase(
+            description="a passthrough of another precision is still flagged",
+            upstream_type="TIMESTAMP_NTZ(3)",
+            contract_type="TIMESTAMP_NTZ",
+            projection="o.placed_at",
+            expected_exit_code=1,
+            expected_fragments=(
+                "column 'placed_at' inferred as TIMESTAMPNTZ(3) but declared type is TIMESTAMP_NTZ",
+            ),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_default_precision_spelt_one_side_when_compiling_contract_then_types_are_equal(
+    test_case: DefaultPrecisionContractTestCase, tmp_path: Path
+) -> None:
+    project_dir: Path = prepare_inline_project(
+        tmp_path=tmp_path,
+        project_name="shop",
+        repo_files={
+            "sqlbuild_project.toml": _PROJECT_TOML,
+            "sql/models/orders.sql": _PLACED_ORDERS_MODEL.format(
+                upstream_type=test_case.upstream_type
+            ),
+            "sql/models/placements.sql": _PLACED_CONTRACT_MODEL.format(
+                contract_type=test_case.contract_type, projection=test_case.projection
+            ),
         },
     )
 
