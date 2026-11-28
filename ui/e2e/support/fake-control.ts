@@ -42,7 +42,7 @@ export type TargetState = {
 export type FakeJob = { key: string; kind: 'job' | 'group'; concurrency: number | null; limit: number };
 
 /** A job run of a live group run: its event cursor, and its nodes' states, which `advance` moves on. */
-export type FakeMemberRun = { id: string; jobKey: string; cursor: number; nodes: Record<string, 'pending' | 'running' | 'success'> };
+export type FakeMemberRun = { id: string; jobKey: string; cursor: number; nodes: Record<string, 'pending' | 'running' | 'success' | 'failed'> };
 /** A group run under way on `shop`, with one job run per job. */
 export type FakeGroupRun = { id: string; jobKey: string; members: FakeMemberRun[] };
 
@@ -95,11 +95,15 @@ export class FakeControl {
 		this.#notices.push(topic);
 	}
 
-	/** Starts a group run of `group` on `shop`: one job run per job, each with every model pending. */
-	startGroupRun(group: string): FakeGroupRun {
+	/**
+	 * Starts a group run of `group` on `shop`: one job run per job, each with every model pending. With `models`,
+	 * each job run has that many models of its own, named after its job, as a large group run has.
+	 */
+	startGroupRun(group: string, models?: number): FakeGroupRun {
 		const id = (n: number) => `0190d1a0-0000-7000-8000-${String(n).padStart(12, '0')}`;
 		const jobs = this.targets.shop.jobs.filter((j) => j.kind === 'job');
-		this.groupRun = { id: id(0x100), jobKey: group, members: jobs.map((j, i) => ({ id: id(0x101 + i), jobKey: j.key, cursor: 1, nodes: Object.fromEntries(MODELS.map((m) => [`model:${m}`, 'pending' as const])) })) };
+		const keys = (job: string) => (models ? Array.from({ length: models }, (_, i) => `model:${job}_${i}`) : MODELS.map((m) => `model:${m}`));
+		this.groupRun = { id: id(0x100), jobKey: group, members: jobs.map((j, i) => ({ id: id(0x101 + i), jobKey: j.key, cursor: 1, nodes: Object.fromEntries(keys(j.key).map((k) => [k, 'pending' as const])) })) };
 		return this.groupRun;
 	}
 
@@ -261,7 +265,7 @@ export class FakeControl {
 			run_id: run.id, location_id: LOCATIONS.shop, target: 'dev', snapshot_id: SNAPSHOT, snapshot_generation: 1, git_revision: null, git_dirty: false, sqb_version: '0.0.0', image_id: null,
 			job_key: run.jobKey, kind: member ? 'job' : 'group', origin: 'manual', parent_run_id: member ? live.id : null, root_run_id: live.id, trigger_id: null, trigger_name: null, tick_id: null, rerun_of_run_id: null,
 			requested_by: 'principal:tester', requester_name: 'tester', priority: 0, rewrite_history: false, status: 'running', status_reason: null,
-			queued_at: at, launched_at: at, started_at: at, ended_at: null, cancel_requested_at: null, selection_json: MODELS.map((m) => `model:${m}`), node_counts_json: counts,
+			queued_at: at, launched_at: at, started_at: at, ended_at: null, cancel_requested_at: null, selection_json: member ? Object.keys(run.nodes) : MODELS.map((m) => `model:${m}`), node_counts_json: counts,
 			ignored_audit_failures: 0, last_event_storage_id: member ? run.cursor : 1, narrowing: null
 		};
 	}
