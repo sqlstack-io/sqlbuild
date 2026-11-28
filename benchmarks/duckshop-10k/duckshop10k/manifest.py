@@ -43,11 +43,13 @@ def write_project(files: dict[str, str], out: Path) -> None:
 
 
 def read_project(out: Path) -> dict[str, str]:
-    """Every generated file below `out`, skipping local build output, which holds the manifest."""
+    """Every generated file below `out`, skipping local build output, which holds the manifest, and
+    the DuckDB warehouse a build writes."""
     local = ("target/", "logs/", ".sqlbuild/", "sqlbuild_local.toml")
+    warehouse = (".duckdb", ".duckdb.wal")
     files: dict[str, str] = {}
     for path in sorted(out.rglob("*")):
         relative = path.relative_to(out).as_posix()
-        if path.is_file() and not relative.startswith(local):
+        if path.is_file() and not relative.startswith(local) and not relative.endswith(warehouse):
             files[relative] = path.read_bytes().decode("utf-8")
     return files

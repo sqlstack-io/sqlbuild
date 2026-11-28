@@ -236,6 +236,10 @@ jobs:
                 performance=true
                 rules_performance=true
                 ;;
+              benchmarks/duckshop-scale/*)
+                # The 1,000-model dense job runs its tests; nothing else reads the folder.
+                performance=true
+                ;;
               benchmarks/duckshop-10k/*|src/sqlbuild/executor/testing/*|scripts/cold_compile_performance/*|scripts/compile_performance_ratio/*|scripts/compare_compile_performance.py|tests/e2e/src/sqlbuild/cli/commands/main/compile/*)
                 broad=true
                 performance=true
