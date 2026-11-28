@@ -114,6 +114,8 @@ export function createRunDetailState(runId: string) {
 	let logQuery = $state<string>(remembered('logQuery', ''));
 	/** A group run's header figure narrows its tree, timeline and graph to one state, as well as the log. */
 	let treeFilter = $state<RowState | null>(remembered('treeFilter', null));
+	/** On a group run, the member job whose detail is open above the log. */
+	let memberRun = $state<string | null>(remembered('memberRun', null));
 	const cause = $derived(outputRes.data?.find((l) => l.error)?.text ?? null);
 	// The failure summary leads when it knows what failed; the worker's own end line is never a reason.
 	const housekeeping = (text: string | null) => !!text && /worker executor completed|closed its connections/.test(text);
@@ -200,6 +202,16 @@ export function createRunDetailState(runId: string) {
 		tab = nextTab;
 	}
 
+	/** A group run's job: its detail opens above the log, which gets `job:<name>`, and statements and cost follow its nodes. Again closes it. */
+	function openJob(runId: string, jobKey: string, keys: string[]) {
+		const closing = memberRun === runId;
+		memberRun = closing ? null : runId;
+		const others = logQuery.split(/\s+/).filter((w) => w && !w.toLowerCase().startsWith('job:'));
+		const next = closing ? others : [...others, `job:${jobKey}`];
+		logQuery = next.length ? `${next.join(' ')} ` : '';
+		focus = closing ? null : { label: jobKey, keys };
+	}
+
 	function switchTab(next: BottomTab) {
 		if (focus?.tab && focus.tab !== next) focus = null;
 		if (next !== 'statements') statementFocus = null;
@@ -249,7 +261,7 @@ export function createRunDetailState(runId: string) {
 	/** A line of the drawer's node's code to show, from a traceback frame. */
 	let codeLine = $state<number | null>(remembered('codeLine', null));
 	$effect(() => {
-		Object.assign(memory, { treeFilter, select: selection.select, exclude: selection.exclude, tab, focus: $state.snapshot(focus), logQuery, drawer, codeLine });
+		Object.assign(memory, { treeFilter, memberRun, select: selection.select, exclude: selection.exclude, tab, focus: $state.snapshot(focus), logQuery, drawer, codeLine });
 	});
 
 	const summary = $derived(summaryOf(nodes, events, active));
@@ -313,6 +325,10 @@ export function createRunDetailState(runId: string) {
 			return shownNodes;
 		},
 		/** The log's filter text: the one filter the log has. */
+		get memberRun() {
+			return memberRun;
+		},
+		openJob,
 		get treeFilter() {
 			return treeFilter;
 		},

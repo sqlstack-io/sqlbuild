@@ -51,6 +51,18 @@ export type TreeRow = {
 };
 
 /** Jobs smaller than this list their nodes with no folder level. */
+/** A row's counts in a line, problems first: "1 failed · 2 skipped · 93 built"; waiting only while the run is live. */
+export function countsText(c: RowCounts, live: boolean): string {
+	return [c.failed && `${c.failed} failed`, c.running && `${c.running} running`, c.skipped && `${c.skipped} skipped`, live && c.waiting && `${c.waiting.toLocaleString('en')} waiting`, c.built && `${c.built.toLocaleString('en')} built`]
+		.filter(Boolean)
+		.join(' · ');
+}
+
+/** The nodes under a row. */
+export function keysUnder(row: TreeRow): string[] {
+	return row.node ? [row.node.nodeKey] : row.children.flatMap(keysUnder);
+}
+
 export const FOLDERLESS_BELOW = 50;
 
 const emptyCounts = (): RowCounts => ({ failed: 0, running: 0, skipped: 0, waiting: 0, built: 0, total: 0 });
