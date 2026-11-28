@@ -3,6 +3,7 @@
 	import type { Edge, Node } from '@xyflow/svelte';
 	import { untrack } from 'svelte';
 	import GraphCanvas from '$lib/components/graph/graph-canvas.svelte';
+	import Button from '$lib/components/ui/button/button.svelte';
 	import AssetNode from '$lib/components/lineage/asset-node.svelte';
 	import FolderNode from '$lib/components/lineage/folder-node.svelte';
 	import StubNode from '$lib/components/lineage/stub-node.svelte';
@@ -131,6 +132,12 @@
 		{#if groupJob.data?.groupMembers && memberNodes.data && catalog.data}
 			<!-- The failed members open in place, showing their nodes by folder; the others stay closed. -->
 			<MemberGraph members={groupJob.data.groupMembers} {info} catalog={runCatalog} bind:selection={memberSelection} initialExpanded={failedMembers} fitWhole />
+		{:else if groupJob.error || memberNodes.error || catalog.error}
+			<!-- A read that failed says so, with a way to read it again, instead of waiting forever. -->
+			<div class="wait" role="alert">
+				Couldn't load the group's lineage: {groupJob.error ?? memberNodes.error ?? catalog.error}
+				<Button variant="link" size="inline" onclick={() => [groupJob, memberNodes, catalog].forEach((r) => r.error && r.refresh())}>Try again</Button>
+			</div>
 		{:else}
 			<div class="wait">Loading the group's lineage…</div>
 		{/if}
@@ -164,5 +171,8 @@
 		color: var(--sb-text-faint);
 		font-size: 12.5px;
 		text-align: center;
+	}
+	.wait[role='alert'] {
+		color: var(--sb-error);
 	}
 </style>
