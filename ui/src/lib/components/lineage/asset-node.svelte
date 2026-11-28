@@ -39,6 +39,8 @@
 		stale?: 'changed' | 'compiled' | 'upstream' | 'behind';
 		/** The node is in an active run, so its status is that run's, not its last build's. */
 		live?: boolean;
+		/** MOCK-UP: when the running node started. */
+		runningSince?: string;
 		checks?: string;
 		checksColor?: string;
 		dimmed?: boolean;
@@ -113,7 +115,12 @@
 		return nameOnlyText(label, zoom, discoveredStep(id) ? (tails?.lead(id) ?? 0) : 0, measureText);
 	});
 	const tone = $derived(statusColor[d.status] ?? statusColor.none);
-	const when = $derived(d.lastBuiltAt ? (d.status === 'src' ? `loaded ${formatAgo(d.lastBuiltAt, app.now)}` : formatAgo(d.lastBuiltAt, app.now)) : '');
+	// MOCK-UP: a running card's elapsed time, as the timeline writes it.
+	const elapsed = (from: number) => {
+		const s = Math.max(0, Math.round((app.now - from) / 1000));
+		return s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s` : `${Math.floor(s / 3600)}h ${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}m`;
+	};
+	const when = $derived(d.runningSince ? `${elapsed(Date.parse(d.runningSince))} so far` : d.lastBuiltAt ? (d.status === 'src' ? `loaded ${formatAgo(d.lastBuiltAt, app.now)}` : formatAgo(d.lastBuiltAt, app.now)) : '');
 
 	// Zoomed out, the card's state is its colour: a failure or a run first, then staleness, then the outcome.
 	const faceTone = $derived(
@@ -141,7 +148,7 @@
 	);
 </script>
 
-<div class="node" class:selected class:dimmed={d.dimmed} style:--face={faceTone}>
+<div class="node" class:selected class:dimmed={d.dimmed} class:running={d.status === 'run'} class:waiting={(d.status as string) === 'wait'} style:--face={faceTone}>
 	<Handle type="target" position={Position.Left} class="node-handle" />
 
 	<div class="head">
@@ -193,6 +200,22 @@
 	}
 	.node:hover {
 		border-color: color-mix(in srgb, var(--foreground) 35%, transparent);
+	}
+	/* MOCK-UP (mock/group-run-ui): a running card carries the running accent down its left edge and a
+	   faint ring; a card still waiting in the run is muted, so what moves stands out. */
+	.node.running {
+		border-color: color-mix(in srgb, var(--sb-running) 70%, var(--node-border));
+		box-shadow:
+			inset 3px 0 0 var(--sb-running),
+			0 0 0 2px color-mix(in srgb, var(--sb-running) 16%, transparent);
+	}
+	.node.running .when {
+		color: var(--sb-running);
+		font-variant-numeric: tabular-nums;
+	}
+	.node.waiting {
+		border-style: dashed;
+		opacity: 0.5;
 	}
 	.node.selected {
 		border-color: var(--primary);

@@ -36,8 +36,10 @@
 	const filtering = $derived(sel.size > 0);
 	// One line per node outcome, with its checks folded in; `app.now` keeps a building node's line current.
 	const edges = $derived(view.detail?.edges ?? []);
-	const entries = $derived(withoutAuditQueries(logEntries(view.events, view.outputRes.data ?? [], { nodes: view.nodes, skipCause: (n) => skipCause(n, view.nodes, edges), now: app.now })));
-	const statements = $derived(filtering ? view.statements.filter((s) => sel.has(s.nodeKey)) : view.statements);
+	// MOCK-UP: the log and statements follow the job rail's member run.
+	const entries = $derived(withoutAuditQueries(logEntries(view.inMember(view.events), view.inMember(view.outputRes.data ?? []), { nodes: view.memberNodes, skipCause: (n) => skipCause(n, view.nodes, edges), now: app.now })));
+	const memberStatements = $derived(view.inMember(view.statements));
+	const statements = $derived(filtering ? memberStatements.filter((s) => sel.has(s.nodeKey)) : memberStatements);
 	const grouped = $derived((view.detail?.children.length ?? 0) > 0);
 	// Kept here so the choice survives switching tabs, and the Log count matches the rows shown.
 	// Events | Output: the log opens on its events, one line per node; Output is what sqb printed.

@@ -73,6 +73,10 @@ export function createRunDetailState(runId: string) {
 	const detail = $derived(detailRes.data ?? null);
 	const run = $derived(detail?.run ?? null);
 	const nodes = $derived(detail?.nodes ?? []);
+	// MOCK-UP (mock/group-run-ui): the job rail's member run; null is "All". The timeline, graph and log follow it.
+	let memberRun = $state<string | null>(remembered('memberRun', null));
+	const inMember = <T extends { runId: string }>(items: T[]): T[] => (memberRun ? items.filter((i) => i.runId === memberRun) : items);
+	const memberNodes = $derived(inMember(nodes));
 	const active = $derived(!!run && isActiveRun(run.status));
 	const progress = $derived(progressOf(nodes));
 	const nodeGroups = $derived(groupNodes(nodes, active));
@@ -211,7 +215,7 @@ export function createRunDetailState(runId: string) {
 	/** A line of the drawer's node's code to show, from a traceback frame. */
 	let codeLine = $state<number | null>(remembered('codeLine', null));
 	$effect(() => {
-		Object.assign(memory, { select: selection.select, exclude: selection.exclude, tab, focus: $state.snapshot(focus), logQuery, drawer, codeLine });
+		Object.assign(memory, { select: selection.select, exclude: selection.exclude, tab, focus: $state.snapshot(focus), logQuery, drawer, codeLine, memberRun });
 	});
 
 	const summary = $derived(summaryOf(nodes, events, active));
@@ -248,6 +252,19 @@ export function createRunDetailState(runId: string) {
 	}
 
 	return {
+		/** MOCK-UP: the job rail's member run, null for All. */
+		get memberRun() {
+			return memberRun;
+		},
+		set memberRun(id: string | null) {
+			memberRun = id;
+		},
+		/** MOCK-UP: the run's nodes, within the rail's member when one is picked. */
+		get memberNodes() {
+			return memberNodes;
+		},
+		/** MOCK-UP: rows of a member run's events, lines or statements, within the rail's member. */
+		inMember,
 		detailRes,
 		eventsRes,
 		get events() {

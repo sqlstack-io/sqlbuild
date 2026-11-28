@@ -282,9 +282,9 @@
 					{:else}
 						{#if e.category === 'nodes' && e.id.startsWith('node-')}
 							<!-- A node's outcome line: its glyph in its colour, then what it did. -->
-							<span><b class="glyph" style:color={e.tone}>{e.text.slice(0, 1)}</b>{e.text.slice(1)}</span>
+							<span class="msg"><b class="glyph" style:color={e.tone}>{e.text.slice(0, 1)}</b>{e.text.slice(1)}</span>
 						{:else}
-							<span>{e.text}</span>
+							<span class="msg">{e.text}</span>
 						{/if}
 						{#if e.details?.length}<span class="caret" class:open={detailOpen.has(e.id)} aria-hidden="true">▸</span>{/if}
 						{#if queriesOf(e).length}
@@ -415,6 +415,15 @@
 	}
 	.grow {
 		flex: 1;
+	}
+	/* MOCK-UP (mock/group-run-ui): a live line's "so far" grows every second; figures of one width and a
+	   message of a fixed least width keep its row and the controls after it from moving. */
+	:global(.sb-table.log) td {
+		font-variant-numeric: tabular-nums;
+	}
+	.msg {
+		display: inline-block;
+		min-width: 34ch;
 	}
 	:global(.sb-table.log) td {
 		border-bottom-color: transparent;

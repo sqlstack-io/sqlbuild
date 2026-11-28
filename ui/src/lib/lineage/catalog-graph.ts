@@ -64,6 +64,8 @@ export function cardData(node: CatalogNode): Record<string, unknown> {
 		// A node the active run is building, or has just built, shows that, not whether it was stale.
 		stale: node.liveStatus ? undefined : staleBadge(node),
 		live: !!node.liveStatus,
+		// MOCK-UP (mock/group-run-ui): when a running node started, for its elapsed time on the card.
+		runningSince: node.liveStatus === 'run' ? (node.statusAt ?? undefined) : undefined,
 		icon: nodeIconKey(node),
 		lastBuiltAt: node.kind === 'source' ? (node.sourceFreshness?.loadedAt ?? undefined) : (node.statusAt ?? undefined),
 		description: node.description || undefined,

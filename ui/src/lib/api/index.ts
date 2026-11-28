@@ -8,6 +8,7 @@ import { awkward } from "./mock/awkward";
 import { missingSecrets } from "./mock/missing-secrets";
 import { calm } from "./mock/calm";
 import { SYNC_SCENARIOS, syncScenario, type SyncScenario } from "./mock/sync-scenarios";
+import { NIGHTLY_SCENARIOS, nightlyClient, type NightlyScenario } from "./mock/nightly-client";
 import { replayFetch, type Recording } from "./replay";
 import { LocalChangeBus } from "./signals";
 import { to } from "$lib/paths";
@@ -109,7 +110,9 @@ export function createClient(
   const quiet = search.has("calm") ? calm(stretched) : stretched;
   // `?scenario=<name>`: the shop location's sync, test and check-ins, and the live feed, in one state of the sync-controls proposal.
   const scenario = mockScenario(search);
-  return countedReads(scenario ? syncScenario(quiet, scenario) : quiet);
+  // MOCK-UP (mock/group-run-ui): `?scenario=nightly|history`, a nightly group run of about 3,260 nodes.
+  const nightly = NIGHTLY_SCENARIOS.find((s) => s === search.get("scenario")) as NightlyScenario | undefined;
+  return countedReads(nightly ? nightlyClient(quiet, nightly) : scenario ? syncScenario(quiet, scenario) : quiet);
 }
 
 /** The mock is in use: `?mock`, or `VITE_SQB_MOCK=1`. */

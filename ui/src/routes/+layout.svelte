@@ -14,6 +14,8 @@
 	import { appPath } from '$lib/paths';
 	import { DEMO } from '$lib/api';
 	import favicon from '$website/public/favicon.png';
+	import MockReplay from '$lib/components/shell/mock-replay.svelte';
+	import type { MockReplay as Replay } from '$lib/api/mock/nightly-client';
 
 	let { children } = $props();
 
@@ -23,6 +25,8 @@
 	const statusPage = $derived(path === '/status');
 	/** Nothing that reads the control database works: every page but Status says why and waits. */
 	const blocked = $derived(health.outage !== null || app.bootWaiting);
+	// MOCK-UP (mock/group-run-ui): the nightly scenario's replay control.
+	const replay = $derived((app.client as unknown as { mockReplay?: Replay | null }).mockReplay ?? null);
 
 	onMount(() => {
 		if (!signingIn) void app.start();
@@ -76,6 +80,7 @@
 	{/if}
 	<div class="flex overflow-hidden {DEMO ? 'mt-8 h-[calc(100vh-2rem)]' : 'h-screen'}">
 		<AppSidebar />
+		{#if replay}<MockReplay {replay} />{/if}
 		<div class="flex min-w-0 flex-1 flex-col">
 			{#if pageAvailable(app.client, appPath(page.url.pathname))}
 				{@render children()}

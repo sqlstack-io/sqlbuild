@@ -25,6 +25,11 @@
 	import { page } from '$app/state';
 	import { bottomTabs } from './utils';
 	import { preparingSpan } from './utils/preparing';
+	import JobRail from './job-rail.svelte';
+	import GroupOverview from './group-overview.svelte';
+	import GroupFailures from './group-failures.svelte';
+	import GroupTimeline from './group-timeline.svelte';
+	import { memberSummaries } from './utils/group-members';
 
 	let { runId }: { runId: string } = $props();
 
@@ -39,18 +44,24 @@
 	const nodes = $derived(view.nodes);
 	// Back to the page restores the view and the split as they were.
 	const mem = view.memory;
-	let topView = $state<'timeline' | 'graph'>((mem.topView as 'timeline' | 'graph') ?? 'timeline');
-	// A group run opens on its Graph: when groups get big, the graph is how you see them.
-	let viewChosen = 'topView' in mem;
+	let topView = $state<'overview' | 'timeline' | 'graph'>((mem.topView as 'overview' | 'timeline' | 'graph') ?? 'timeline');
+	// MOCK-UP (mock/group-run-ui): a group run opens on its selective timeline, beside its job rail.
+	const isGroup = $derived(!!detail?.children.length);
+	const members = $derived(isGroup && detail ? memberSummaries(detail.children, nodes, detail.edges) : []);
+	const scopedMembers = $derived(view.memberRun ? members.filter((m) => m.run.id === view.memberRun) : members);
+	const runOrigin = $derived(view.run?.startedAt ? Date.parse(view.run.startedAt) : app.now);
+	function pickMember(runId: string, failedOnly = false) {
+		view.memberRun = runId;
+		if (topView === 'overview') topView = 'timeline';
+		if (failedOnly || members.find((m) => m.run.id === runId)?.counts.failed) {
+			view.logQuery = 'level:error ';
+			view.tab = 'log';
+		}
+	}
 	$effect(() => {
-		if (viewChosen || !detail) return;
-		viewChosen = true;
-		if (detail.run.kind === 'group') topView = 'graph';
+		if (!view.memberRun && view.logQuery === 'level:error ') untrack(() => (view.logQuery = ''));
 	});
-	// A graph needs room: choosing it gives the top pane most of the height.
-	$effect(() => {
-		if (topView === 'graph') untrack(() => (topFrac = Math.max(topFrac, 0.68)));
-	});
+	// MOCK-UP: the top pane keeps about 40% and the log 60%, whichever view; the divider moves it.
 	/** The graph is always offered: the run's nodes on their lineage, by folder. */
 	const hasGraph = $derived(nodes.length > 0);
 	const names = $derived([...new Map(nodes.map((n) => [nodeLabel(n.nodeKey), { value: nodeLabel(n.nodeKey), hint: n.jobKey ?? '' }])).values()]);
@@ -87,7 +98,7 @@
 		if (sized || !splitEl || !nodes.length || !hasBottom || !splitEl.clientHeight) return;
 		sized = true;
 		const rows = nodes.length;
-		topFrac = untrack(() => topView) === 'graph' ? 0.68 : Math.min(0.6, Math.max(0.22, (125 + rows * 32) / splitEl.clientHeight));
+		topFrac = isGroup ? 0.4 : untrack(() => topView) === 'graph' ? 0.68 : Math.min(0.6, Math.max(0.22, (125 + rows * 32) / splitEl.clientHeight));
 	});
 	function onDrag(e: PointerEvent) {
 		if (!dragging || !splitEl) return;
@@ -108,8 +119,13 @@
 	<RunHeader {view} {runId} />
 
 	{#if detail}
-		<FailureSummary {view} />
-		<RunBanners banners={view.banners} />
+		{#if isGroup}
+			<GroupFailures {members} onpick={pickMember} />
+			<RunBanners banners={view.banners.filter((b) => b.key !== 'failed')} />
+		{:else}
+			<FailureSummary {view} />
+			<RunBanners banners={view.banners} />
+		{/if}
 		{#if cantRun.length}
 			<div class="cant-run" data-testid="run-cant-run">
 				{#each cantRun as entry (`${entry.provider}:${entry.variables}`)}<CantRunProblem {entry} title="Couldn't run:" then="the next run works" />{/each}
@@ -117,14 +133,16 @@
 		{/if}
 		<IgnoredAuditsPanel {view} />
 
-		<div bind:this={splitEl} class="flex min-h-0 flex-1 flex-col" class:select-none={dragging}>
+		<div class="flex min-h-0 flex-1 border-t border-[var(--border-subtle)]">
+		{#if isGroup}<JobRail {members} bind:value={view.memberRun} total={nodes.length} />{/if}
+		<div bind:this={splitEl} class="flex min-h-0 min-w-0 flex-1 flex-col" class:select-none={dragging}>
 			<div class="flex min-h-0 flex-col" style:flex={hasBottom ? topFrac : 1}>
 				{#if nodes.length}
 					<!-- One toolbar row above the chart: the view, the selection to plan, and Plan these. -->
 					<div class="pick">
 						<SelectionBar selection={view.selection} {names} total={nodes.length} build={false} copy={false}>
 							{#snippet leading()}
-								<SegmentedFilter label="View" bind:value={topView} options={[{ value: 'timeline', label: 'Timeline' }, { value: 'graph', label: 'Graph' }]} />
+								<SegmentedFilter label="View" bind:value={topView} options={[...(isGroup ? [{ value: 'overview' as const, label: 'Overview' }] : []), { value: 'timeline' as const, label: 'Timeline' }, { value: 'graph' as const, label: 'Graph' }]} />
 							{/snippet}
 							{#snippet trailing()}
 								{#if view.planLink && planCount}
@@ -140,6 +158,10 @@
 					<div class="relative flex min-h-0 flex-1 flex-col">
 						{#if !nodes.length}
 							<div class="empty">{detail.children.length ? 'No nodes yet.' : 'Not started.'}</div>
+						{:else if isGroup && topView === 'overview'}
+							<GroupOverview members={scopedMembers} onpick={pickMember} />
+						{:else if isGroup && topView === 'timeline'}
+							<GroupTimeline members={scopedMembers} edges={detail.edges} origin={runOrigin} now={app.now} single={!!view.memberRun} selected={view.selected} onopen={(key) => view.clickNode(key)} />
 						{:else if topView === 'timeline' || !hasGraph}
 							<RunGantt nodes={view.shownNodes} {origin} {preparing} now={app.now} active={view.active} selected={view.selected} excluded={view.excluded} tag={detail.children.length ? (n) => memberOf(n.runId) : undefined} skipText={causeOf} onselect={(key) => view.selectNode(key)} onopen={(key) => view.clickNode(key)} />
 						{:else}
@@ -173,6 +195,7 @@
 				<RunTabs {view} />
 			</div>
 			{/if}
+		</div>
 		</div>
 
 	{:else if view.detailRes.loading}

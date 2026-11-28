@@ -23,10 +23,19 @@
 	const faceTone = $derived(
 		d.lastRun && !['success', 'warn'].includes(d.lastRun.status) ? tone : d.needs.changed ? 'var(--sb-stale)' : d.needs.behind ? 'var(--sb-behind)' : tone
 	);
-	const when = $derived(d.lastRun?.startedAt ? formatAgo(d.lastRun.startedAt, app.now) : '');
+	// MOCK-UP (mock/group-run-ui): a running member shows how long it has run, not when it started.
+	const runningNow = $derived(!!d.lastRun && ['running', 'launched'].includes(d.lastRun.status));
+	const queuedNow = $derived(d.lastRun?.status === 'queued');
+	const when = $derived(
+		runningNow && d.lastRun?.startedAt
+			? `${((s) => (s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s` : `${Math.floor(s / 3600)}h ${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}m`))(Math.max(0, Math.round((app.now - Date.parse(d.lastRun.startedAt)) / 1000)))} so far`
+			: d.lastRun?.startedAt
+				? formatAgo(d.lastRun.startedAt, app.now)
+				: ''
+	);
 </script>
 
-<div class="node" class:selected class:expandable={d.expandable} title={d.expandable ? `Show the nodes of ${d.jobKey}` : d.jobKey}>
+<div class="node" class:selected class:expandable={d.expandable} class:running={runningNow} class:queued={queuedNow} title={d.expandable ? `Show the nodes of ${d.jobKey}` : d.jobKey}>
 	<Handle type="target" position={Position.Left} class="node-handle" />
 	<div class="head">
 		<WorkflowIcon size={14} strokeWidth={1.75} class="glyph" />
@@ -58,6 +67,21 @@
 </div>
 
 <style>
+	/* MOCK-UP: the running accent, as on node cards; a queued member is muted. */
+	.node.running {
+		border-color: color-mix(in srgb, var(--sb-running) 70%, var(--border));
+		box-shadow:
+			inset 3px 0 0 var(--sb-running),
+			0 0 0 2px color-mix(in srgb, var(--sb-running) 16%, transparent);
+	}
+	.node.running .when {
+		color: var(--sb-running);
+		font-variant-numeric: tabular-nums;
+	}
+	.node.queued {
+		border-style: dashed;
+		opacity: 0.55;
+	}
 	.node {
 		position: relative;
 		width: 236px;
