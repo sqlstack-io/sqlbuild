@@ -7,26 +7,25 @@ from collections.abc import Callable, Mapping
 from dataclasses import replace
 from typing import Any
 
-from sqlload_api import Connection
-
 from sqlbuild._native import CostContext, DiscoveredLoaderFunction, SourceEntry
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
 from sqlbuild.adapter.relations.main.resolve_qualified_name_parts import (
     resolve_qualified_name_parts,
 )
+from sqlbuild.executor.load._helpers.cursor_window import self_managed_cursor_read
 from sqlbuild.executor.load._helpers.execution import load_resource_kind
 from sqlbuild.executor.load._helpers.loader_invocation import (
-    build_loader_context,
     build_loader_relation_guard,
+    build_loader_run_state,
     interpret_loader_return,
 )
-from sqlbuild.executor.load.classes.loader_run_context import LoaderRunContext
+from sqlbuild.executor.load.classes.loader_context import LoaderContext
 from sqlbuild.executor.load.main._run_on_engine import run_on_engine
 from sqlbuild.executor.load.models import (
-    LoaderContext,
     LoaderDestination,
     LoaderRefBindings,
+    LoaderRunState,
     LoadExecutionResult,
     LoadRuntimeParams,
 )
@@ -110,7 +109,7 @@ def _execute_source_load(
                 schema=source_entry.schema,
                 statement_recorder=statement_recorder,
             )
-        context: LoaderContext = build_loader_context(
+        context: LoaderRunState = build_loader_run_state(
             source_entry=source_entry,
             loader_function=loader_function,
             adapter=adapter,
@@ -131,6 +130,13 @@ def _execute_source_load(
                 runtime=runtime,
                 sqlbuild=context,
             )
+        cursor: dict[str, object] = self_managed_cursor_read(
+            source_entry=source_entry,
+            runtime=runtime,
+            adapter=adapter,
+            connection=connection,
+            statement_recorder=statement_recorder,
+        )
         with (
             CostContext.resource_scope(
                 resource_type="loader", resource_name=loader_function.name, phase="load"
@@ -139,13 +145,15 @@ def _execute_source_load(
         ):
             returned: object = invoke_with_providers(
                 function=loader_function.function,
-                context=LoaderRunContext(
-                    sqlbuild=context,
-                    table=loader_function.name,
-                    source=loader_function.name,
-                    connection=Connection({}, {}),
+                context=LoaderContext.from_read(
+                    {
+                        "table": loader_function.name,
+                        "source": loader_function.name,
+                        "cursor": cursor,
+                        "is_reload": runtime.is_reload,
+                    },
                     logger=context.logger,
-                    is_reload=runtime.is_reload,
+                    sqlbuild=context,
                 ),
                 providers=runtime.providers,
             )

@@ -3,6 +3,7 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 
+use sqlbuild_analysis::analysis_route::main::same_column_type::same_column_type;
 use sqlbuild_analysis::type_system::errors::TypeNormalizationError;
 use sqlbuild_analysis::type_system::main::normalize_type::normalize_type;
 use sqlbuild_analysis::type_system::models::NormalizedType;
@@ -40,6 +41,7 @@ pub(crate) fn build_models(
     let comparer: Comparer<'_> = Comparer {
         dialect: context.dialect,
         normalized: RefCell::new(HashMap::new()),
+        same_stored: RefCell::new(HashMap::new()),
         fallback: RefCell::new(&mut fallback),
     };
     rows.into_iter()
@@ -203,19 +205,31 @@ fn schema_facts(
     })
 }
 
-/// Python's `types_equal`, normalizing each type once; Python raises what normalization rejects.
+/// Python's `types_equal`, normalizing each type once, with the dialect's defaults met when the spellings differ; Python raises what normalization rejects.
 struct Comparer<'a> {
     dialect: &'a str,
     normalized: RefCell<HashMap<String, Result<NormalizedType, TypeNormalizationError>>>,
+    same_stored: RefCell<HashMap<(String, String), bool>>,
     fallback: RefCell<&'a mut TypeEquality<'a>>,
 }
 
 impl Comparer<'_> {
     fn equal(&self, left: &str, right: &str) -> Result<bool, String> {
         match (self.normalized(left), self.normalized(right)) {
-            (Ok(left), Ok(right)) => Ok(left == right),
+            (Ok(normalized_left), Ok(normalized_right)) => {
+                Ok(normalized_left == normalized_right || self.same_stored(left, right))
+            }
             _ => (self.fallback.borrow_mut())(left, right),
         }
+    }
+
+    fn same_stored(&self, left: &str, right: &str) -> bool {
+        let dialect: &str = self.dialect;
+        *self
+            .same_stored
+            .borrow_mut()
+            .entry((left.to_owned(), right.to_owned()))
+            .or_insert_with(|| same_column_type(Some(dialect), left, right))
     }
 
     fn normalized(&self, type_sql: &str) -> Result<NormalizedType, TypeNormalizationError> {

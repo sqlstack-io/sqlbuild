@@ -410,7 +410,7 @@ fn record_run_state<'py>(
     )
 }
 
-/// Run ingress loaders and read-side dependencies, then the checks themselves.
+/// Run ingress loaders and read-side dependencies, then the checks themselves; `sqb check` takes no cursor window, so it names no SQL-stage sources for the window refusal.
 fn run_checks<'py>(
     invocation: &Bound<'py, PyAny>,
     prepared: &Prepared<'py>,
@@ -440,6 +440,7 @@ fn run_checks<'py>(
                 native_field(invocation, "discovered_inputs")?.getattr("loader_functions")?,
             ),
             ("source_map", source_map.clone()),
+            ("sql_stage_sources", PyTuple::empty(py).into_any()),
             (
                 "runtime",
                 node_runtime(invocation, prepared, (connection, providers, false))?,

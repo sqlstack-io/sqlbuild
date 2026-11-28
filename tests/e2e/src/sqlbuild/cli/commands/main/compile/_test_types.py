@@ -1365,6 +1365,18 @@ class TypedCallContractTestCase:
 
 
 @dataclass(frozen=True)
+class DefaultPrecisionContractTestCase:
+    """A Snowflake type spelt with or without its default precision on each side of a contract."""
+
+    description: str
+    upstream_type: str
+    contract_type: str
+    projection: str
+    expected_exit_code: int
+    expected_fragments: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class MacroDictKeyCompileE2ETestCase:
     """A macro call whose dict argument has a key, and the compile outcome it must give."""
 

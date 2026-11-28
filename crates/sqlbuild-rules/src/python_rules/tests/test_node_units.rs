@@ -369,6 +369,38 @@ def quality(ctx: AssetContext) -> bool:
             ],
         },
         PythonRunTestCase {
+            description: "signature: a loader takes LoaderContext, the one context every loader receives",
+            files: &[
+                (
+                    "python/nodes/orders/raw/loader.py",
+                    r#"from .main import main
+
+
+@loader
+def raw(ctx: LoaderContext) -> list:
+    return main(ctx=ctx)
+"#,
+                ),
+                (
+                    "python/nodes/orders/events/loader.py",
+                    r#"from .main import main
+
+
+@loader
+def events(ctx: Context) -> list:
+    return main(ctx=ctx)
+"#,
+                ),
+            ],
+            config: json!({ "select": ["SQBRPYTHON007"] }),
+            expected_faults: vec![(
+                "SQBRPYTHON007",
+                "python/nodes/orders/events/loader.py",
+                5,
+                5,
+            )],
+        },
+        PythonRunTestCase {
             description: "imports: another unit's main, role files and helpers, a domain module, and a node used outside depends_on report",
             files: &[
                 ("python/providers/store/provider.py", ""),

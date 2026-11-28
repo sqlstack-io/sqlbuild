@@ -3,12 +3,14 @@
 use sqlload::column_types::models::Warehouse;
 
 use crate::loads::_helpers::column_types::sqlload_column_type;
-use crate::loads::_helpers::naming::literal_tables;
+use crate::loads::_helpers::naming::known_tables;
 use crate::loads::constants::{
-    COLUMNS, CONNECTION, FILES_KIND, INCLUDE, KIND, ON_SCHEMA_CHANGE, TABLE_NAME, TABLES,
+    COLUMNS, CONNECTION, FILES_KIND, INCLUDE, KIND, NAME, ON_SCHEMA_CHANGE, TABLE_NAME, TABLES,
     TEMPLATE_OPEN,
 };
-use crate::loads::models::{FilledSource, LoadCheck, LoadDeclaration, LoadProblem};
+use crate::loads::models::{
+    FilledSource, KnownTable, KnownTables, LoadCheck, LoadDeclaration, LoadProblem,
+};
 
 /// A problem at `path` in the `load:` mapping.
 pub(crate) fn at(path: &[&str], message: String) -> LoadProblem {
@@ -81,15 +83,25 @@ pub(crate) fn with_source_columns(
                 .to_owned(),
         ));
     }
-    if let Some(known) = literal_tables(&load.name, &load.settings) {
+    if let Some((key, table)) = one_named_table(load) {
+        let known: KnownTables = KnownTables {
+            tables: vec![KnownTable {
+                key,
+                destination: table.to_owned(),
+                renamed: false,
+            }],
+            complete: false,
+            prefix: None,
+        };
+        for source in load.sources.iter().filter(|source| source.table == table) {
+            tables = with_columns(tables, (&load.name, &known), (source, warehouse))?;
+        }
+    } else {
+        let known: KnownTables = known_tables(&load.name, &load.settings);
         for source in &load.sources {
             tables = with_columns(tables, (&load.name, &known), (source, warehouse))?;
         }
-    } else if let Some((key, table)) = one_named_table(load) {
-        let known: [(String, String); 1] = [(key, table.to_owned())];
-        for source in load.sources.iter().filter(|source| source.name == table) {
-            tables = with_columns(tables, (&load.name, &known), (source, warehouse))?;
-        }
+        refuse_unread_tables(load, &known)?;
     }
     if !tables.is_empty() {
         settings.insert(TABLES.to_owned(), toml::Value::Table(tables));
@@ -97,26 +109,37 @@ pub(crate) fn with_source_columns(
     Ok(settings)
 }
 
-/// `tables` with `source`'s column types and `on_schema_change` on the included table it loads from, or refusing a source no included table loads into.
+/// `tables` with `source`'s column types and `on_schema_change` on the table it reads, or refusing a source no table of the load loads into.
 fn with_columns(
     mut tables: toml::Table,
-    (load, known): (&str, &[(String, String)]),
+    (load, known): (&str, &KnownTables),
     (source, warehouse): (&FilledSource, Warehouse),
 ) -> Result<toml::Table, LoadProblem> {
-    let Some((key, _)) = known
+    let Some(KnownTable { key, .. }) = known
+        .tables
         .iter()
-        .find(|(_, destination)| *destination == source.name)
+        .find(|table| table.destination == source.table)
     else {
-        let loads_into: Vec<&str> = known
-            .iter()
-            .map(|(_, destination)| destination.as_str())
-            .collect();
+        let unprefixed: bool = known.prefix.as_ref().is_some_and(|prefix| {
+            !source
+                .table
+                .to_ascii_lowercase()
+                .starts_with(&prefix.to_ascii_lowercase())
+        });
+        if !known.complete && !unprefixed {
+            return Ok(tables);
+        }
+        let reads: String = match source.table == source.name {
+            true => String::new(),
+            false => format!(" (table '{}')", source.table),
+        };
         return Err(at(
             &[INCLUDE],
             format!(
-                "source '{}' matches no table the load '{load}' includes; its tables load into {}",
+                "source '{}'{reads} matches no table the load '{load}' includes; its tables load \
+                 into {}",
                 source.name,
-                loads_into.join(", ")
+                destinations(known)
             ),
         ));
     };
@@ -152,6 +175,48 @@ fn with_columns(
         tables.remove(key);
     }
     Ok(tables)
+}
+
+/// Refuse a table `load.tables` names that no source of the load reads.
+fn refuse_unread_tables(load: &LoadDeclaration, known: &KnownTables) -> Result<(), LoadProblem> {
+    let Some(unread) = known
+        .tables
+        .iter()
+        .find(|table| table.renamed && !read_by_a_source(load, table))
+    else {
+        return Ok(());
+    };
+    Err(at(
+        &[TABLES, &unread.key, NAME],
+        format!(
+            "the load's table '{}' loads into '{}', which no source reads; list a source named \
+             '{}', or one with `table: {}`, under `sources:`",
+            unread.key, unread.destination, unread.destination, unread.destination
+        ),
+    ))
+}
+
+/// Whether a source of `load` reads `table`'s destination.
+fn read_by_a_source(load: &LoadDeclaration, table: &KnownTable) -> bool {
+    load.sources
+        .iter()
+        .any(|source| source.table == table.destination)
+}
+
+/// The destinations of `known`'s tables, and the template the rest load under.
+fn destinations(known: &KnownTables) -> String {
+    let mut named: Vec<String> = known
+        .tables
+        .iter()
+        .map(|table| table.destination.clone())
+        .collect();
+    if let Some(prefix) = known.prefix.as_ref().filter(|_| !known.complete) {
+        named.push(format!("{prefix}<table>"));
+    }
+    match named.is_empty() {
+        true => "no table".to_owned(),
+        false => named.join(", "),
+    }
 }
 
 /// The one table of a files load naming it with a literal `table_name`, keyed by the source as SQLLoad keys it, which is the load; a source it doesn't fill is S304's to report.

@@ -622,6 +622,11 @@ pub(crate) fn prepare_direct_python_lifecycle<'py>(
     let mut ingress_python: Bound<'py, PyAny> = tuple(py, &[])?;
     let mut ingress_loads: Bound<'py, PyAny> = tuple(py, &[])?;
     if ingress_names.is_truthy()? {
+        let sql_stage_sources: Vec<Bound<'py, PyAny>> =
+            native_field(&plan_output, "source_load_entries")?
+                .try_iter()?
+                .map(|entry| native_field(&native_field(&entry?, "key")?, "name"))
+                .collect::<PyResult<_>>()?;
         let connection: Bound<'py, PyAny> =
             adapter.call_method1("connect", (connection_config.clone(),))?;
         let executed: PyResult<Bound<'py, PyAny>> = (|| {
@@ -645,6 +650,7 @@ pub(crate) fn prepare_direct_python_lifecycle<'py>(
                         native_field(&discovered, "loader_functions")?,
                     ),
                     ("source_map", lifecycle.source_map.clone()),
+                    ("sql_stage_sources", tuple(py, &sql_stage_sources)?),
                     (
                         "runtime",
                         node_runtime(&parts, (&connection, &on_log), &loader_projects)?,

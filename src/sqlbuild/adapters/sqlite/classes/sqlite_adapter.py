@@ -193,6 +193,8 @@ class SqliteAdapter(
         latest_version=SnapshotLatestVersionStyle.DERIVED_TABLE,
         historical_close=HistoricalSnapshotCloseStyle.CORRELATED,
         historical_insert=HistoricalSnapshotInsertStyle.WITH_INSERT,
+        null_keeps_column_type=False,
+        comparable_timestamp="julianday({})",
     )
 
     def __init__(self) -> None:

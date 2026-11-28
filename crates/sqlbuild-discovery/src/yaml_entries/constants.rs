@@ -9,13 +9,12 @@ pub(crate) const LOAD_KEY: &str = "load";
 /// What joins a load's name to its table's in the name of a source it fills.
 pub(crate) const LOAD_NAME_SEPARATOR: &str = "__";
 /// The source entry keys a load decides for the sources it fills, and what each message says to do instead.
-pub(crate) const LOAD_OWNED_KEYS: [(&str, &str); 9] = [
+pub(crate) const LOAD_OWNED_KEYS: [(&str, &str); 8] = [
     ("database", "the load writes into the target's database"),
     (
         "schema",
         "the load writes into the target's loader_schema, or its own destination_schema",
     ),
-    ("table", "the load decides its table"),
     ("expression", "the load decides its table"),
     ("managed", "the load fills it"),
     (
@@ -35,6 +34,16 @@ pub(crate) const LOAD_OWNED_KEYS: [(&str, &str); 9] = [
         "set it in the load, with SQLLoad's keys, under `load` or `load.tables`",
     ),
 ];
+/// The source entry key naming its physical table, which a load-filled source may set to the table the load names.
+pub(crate) const TABLE_KEY: &str = "table";
+/// The source entry keys that place a source outside any load, so its `table:` alone doesn't point at one.
+pub(crate) const LOCATION_KEYS: [&str; 4] = ["database", "schema", "expression", "managed"];
+/// A load's per-table settings, by `schema.table`.
+pub(crate) const LOAD_TABLES_KEY: &str = "tables";
+/// A load table's own destination name.
+pub(crate) const LOAD_TABLE_NAME_KEY: &str = "name";
+/// How a name template marks a placeholder, which makes it no literal table name.
+pub(crate) const TEMPLATE_OPEN: char = '{';
 /// The load setting naming the schema its tables land in, which the sources it fills read.
 pub(crate) const DESTINATION_SCHEMA_KEY: &str = "destination_schema";
 /// The loading settings of a source a `@loader` fills, and what to do instead of each.

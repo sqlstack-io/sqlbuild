@@ -379,3 +379,11 @@ pub(super) struct SameUnquotedNameTestCase {
     pub(super) right: &'static str,
     pub(super) expected_same_name: bool,
 }
+
+pub(super) struct DialectTypeMatchTestCase {
+    pub(super) description: &'static str,
+    pub(super) dialect: &'static str,
+    pub(super) declared: &'static str,
+    pub(super) listed: &'static str,
+    pub(super) expected_same_type: bool,
+}

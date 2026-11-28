@@ -19,7 +19,7 @@ use crate::semantic_shapes::_helpers::shapes::model_inputs;
 use crate::semantic_shapes::_helpers::shapes::project_shapes;
 use crate::semantic_shapes::_helpers::shapes::published_shape;
 use crate::semantic_shapes::constants::SOURCE_REBINDING_ANALYSES;
-use sqlbuild_analysis::analysis_route::main::same_column_type::same_column_type;
+use sqlbuild_analysis::analysis_route::main::same_listed_column_type::same_listed_column_type;
 use sqlbuild_analysis::source_drift::main::reads_added_columns::reads_added_columns;
 use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::boundary::models::Request;
@@ -513,7 +513,11 @@ impl Comparison {
                 Some(known_type) => {
                     let listed_type: &str = listed_type.as_deref().unwrap_or_default();
                     if !listed_type.is_empty()
-                        && !same_column_type(self.dialect.as_deref(), known_type, listed_type)
+                        && !same_listed_column_type(
+                            self.dialect.as_deref(),
+                            known_type,
+                            listed_type,
+                        )
                     {
                         return Ok(Some(Drift::Changed));
                     }

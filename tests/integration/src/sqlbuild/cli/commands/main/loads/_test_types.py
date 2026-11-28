@@ -29,3 +29,23 @@ class MissingTableTestCase:
     description: str
     command: str
     expected_fragment: str
+
+
+@dataclass(frozen=True)
+class PhysicalTableTestCase:
+    """A source the load fills by its physical table, and the model reading it after a build."""
+
+    description: str
+    sources_yml: str
+    source: str
+    expected_edge: tuple[str, str]
+    expected_rows: tuple[tuple[int, str], ...]
+
+
+@dataclass(frozen=True)
+class UnmatchedTableTestCase:
+    """A load table and a source that don't meet, refused when compiling."""
+
+    description: str
+    sources_yml: str
+    expected_fragment: str

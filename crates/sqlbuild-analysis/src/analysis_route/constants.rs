@@ -492,6 +492,48 @@ pub(crate) const CLICKHOUSE_DECIMAL_WIDTHS: [(&str, u32); 4] = [
 ];
 /// Snowflake's precision of a fixed-point type written without one.
 pub(crate) const SNOWFLAKE_DEFAULT_PRECISION: i64 = 38;
+/// Snowflake's timestamp types, each with the spellings it is stored under, `TIMESTAMP` as its default mapping.
+pub(crate) const SNOWFLAKE_TIMESTAMPS: [(&str, &[&str]); 3] = [
+    (
+        "TIMESTAMP_TZ",
+        &["TIMESTAMP_TZ", "TIMESTAMPTZ", "TIMESTAMP WITH TIME ZONE"],
+    ),
+    (
+        "TIMESTAMP_LTZ",
+        &[
+            "TIMESTAMP_LTZ",
+            "TIMESTAMPLTZ",
+            "TIMESTAMP WITH LOCAL TIME ZONE",
+        ],
+    ),
+    (
+        "TIMESTAMP_NTZ",
+        &[
+            "TIMESTAMP_NTZ",
+            "TIMESTAMPNTZ",
+            "TIMESTAMP WITHOUT TIME ZONE",
+            "TIMESTAMP",
+            "DATETIME",
+        ],
+    ),
+];
+/// The fractional-second precision PostgreSQL gives a time or timestamp written without one.
+pub(crate) const POSTGRES_TEMPORAL_PRECISION: u32 = 6;
+/// BigQuery's precision and scale of each fixed-point type written without them.
+pub(crate) const BIGQUERY_DEFAULT_DECIMALS: [(&str, i64, i64); 2] =
+    [("BIGNUMERIC", 76, 38), ("NUMERIC", 38, 9)];
+/// SQL Server's precision of a DECIMAL written without one.
+pub(crate) const TSQL_DEFAULT_PRECISION: i64 = 18;
+/// SQL Server's time types whose fractional-second precision defaults to 7, and the family each is compared as.
+pub(crate) const TSQL_TEMPORAL_TYPES: [(&str, TypeFamily); 3] = [
+    ("DATETIME2", TypeFamily::Timestamp),
+    ("DATETIMEOFFSET", TypeFamily::Timestamp),
+    ("TIME", TypeFamily::Other),
+];
+/// The fractional-second precision SQL Server gives those types written without one.
+pub(crate) const TSQL_TEMPORAL_PRECISION: u32 = 7;
+/// The fractional-second precision Snowflake gives a timestamp written without one, and the largest it takes.
+pub(crate) const SNOWFLAKE_TIMESTAMP_PRECISION: u32 = 9;
 /// The base type names each dialect's warehouse knows, upper-cased, for dialects whose type text SQLBuild does not respell itself.
 pub(crate) const DIALECT_TYPE_NAMES: &[(&str, &[&str])] = &[
     (

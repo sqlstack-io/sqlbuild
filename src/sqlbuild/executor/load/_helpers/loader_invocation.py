@@ -24,10 +24,10 @@ from sqlbuild.executor.load._helpers.relation_refs import (
     build_source_relation_refs,
 )
 from sqlbuild.executor.load.models import (
-    LoaderContext,
     LoaderDestination,
     LoaderRefBindings,
     LoaderResult,
+    LoaderRunState,
     LoaderSkipResult,
     LoadExecutionResult,
     LoadRuntimeParams,
@@ -41,7 +41,7 @@ from sqlbuild.python_nodes.types import SqlResourceRefKind
 from sqlbuild.runtime.contracts.types import ExecutionResourceKind
 
 
-def build_loader_context(
+def build_loader_run_state(
     *,
     source_entry: SourceEntry,
     loader_function: DiscoveredLoaderFunction,
@@ -53,12 +53,12 @@ def build_loader_context(
     statement_recorder: StatementRecorder,
     ref_bindings: LoaderRefBindings,
     on_progress: Callable[[str], None] | None,
-) -> LoaderContext:
-    """Assemble the runtime context handed to one loader function."""
+) -> LoaderRunState:
+    """SQLBuild's side of one loader function's run, which its `LoaderContext` wraps."""
 
     destination_relation: str = destination.relation
     destination_name: str = destination.name
-    return LoaderContext(
+    return LoaderRunState(
         adapter=adapter,
         connection_config=connection_config,
         connection=connection,

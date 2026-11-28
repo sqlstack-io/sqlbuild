@@ -233,3 +233,9 @@ class SqliteCursorRowCountTestCase:
     description: str
     unique_key: tuple[str, ...]
     expected_inserted: int
+
+
+@dataclass(frozen=True)
+class SqliteReturningSnapshotKeyTestCase:
+    description: str
+    expected_versions: tuple[tuple[object, ...], ...]

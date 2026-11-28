@@ -214,7 +214,8 @@ def raw_order_events(ctx):
 
 `ctx.cursor_value` is the current `MAX(cursor_column)` of the target, or `None` on the first load,
 so the loader fetches only new or updated data. `--start-cursor` and `--end-cursor` on
-[`sqb load`](/docs/cli/load) and `sqb build` set the window instead. A row outside the window fails
+[`sqb load`](/docs/cli/load) and `sqb build` set the window instead; every loader the run loads
+then needs a `cursor_column`, and one without fails the run before anything loads. A row outside the window fails
 the load, so a loader fetches only what the window covers. The source it fills declares its columns
 as any managed source does:
 
@@ -322,7 +323,15 @@ sources:
         type: VARCHAR
 ```
 
-Self-managed loaders are useful when you want to use adapter-specific SQL (e.g. `COPY INTO`, external tables), call an external ingestion tool, or handle writes in a way that doesn't fit returning rows. SQLLoad doesn't run them, so they have no cursor window, saved state or `ctx.http()`.
+Self-managed loaders are useful when you want to use adapter-specific SQL (e.g. `COPY INTO`, external tables), call an external ingestion tool, or handle writes in a way that doesn't fit returning rows. SQLLoad doesn't run them, so they have no saved state or `ctx.http()`. With a `cursor_column`, they read their cursor window in `ctx.cursor_value` and `ctx.cursor_end` and write only that window themselves:
+
+- `ctx.cursor_value` is the `--start-cursor` value, else the target's `MAX(cursor_column)`; `None` on a first load or with `--reload` alone
+- `ctx.cursor_end` is the `--end-cursor` value, or `None` for open
+- a timestamp flag written without an offset arrives as an aware time in UTC, as it does for other loaders
+
+`cursor_start`, `lookback` and `timezone` shape the window SQLLoad gives a loader it runs, so a
+self-managed loader can't set them: compiling fails naming the loader. Add a `write_strategy` so
+SQLLoad runs it, or drop the setting.
 
 Details:
 
@@ -332,8 +341,18 @@ Details:
 
 ## Loader context
 
-Every loader function receives a context as its first argument: SQLLoad's table context, with
-SQLBuild's warehouse, references and results added.
+Every loader function receives a `LoaderContext` as its first argument: SQLLoad's table context,
+with SQLBuild's warehouse, references and results added. Annotate `ctx` with it, as Rule
+`SQBRPYTHON007` requires, and type checkers see every member below without a cast:
+
+```python
+from sqlbuild.loaders import LoaderContext, loader
+
+@loader(write_strategy="append", cursor_column="updated_at")
+def raw_events(ctx: LoaderContext):
+    ctx.log.info(f"loading from {ctx.cursor_value} to {ctx.cursor_end}")
+    return fetch_events_since(ctx.cursor_value)
+```
 
 **Coming from SQLLoad.** `ctx.connection` is the warehouse connection, as everywhere in SQLBuild.
 The source connection SQLLoad's `ctx.connection` holds is `ctx.loader_connection`, and

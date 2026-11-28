@@ -1886,3 +1886,49 @@ def rolling_window_rows(project_dir: Path, today: date) -> dict[int, int]:
         sql="SELECT event_date, value FROM main.daily_events ORDER BY event_date",
     )
     return {(today - row[0]).days: row[1] for row in rows}
+
+
+SNAPSHOT_VALIDITY_DATABASE: str = "validity_types.duckdb"
+
+
+def load_raw_customers(db_path: Path, updated_at_type: str, rows: str) -> None:
+    """Replace the source table with `rows`, typing updated_at as `updated_at_type`."""
+
+    connection: duckdb.DuckDBPyConnection = duckdb.connect(str(db_path))
+    connection.execute(
+        f"CREATE OR REPLACE TABLE main.raw_customers AS SELECT customer_id, plan, "
+        f"CAST(updated_at AS {updated_at_type}) AS updated_at "
+        f"FROM (VALUES {rows}) AS rows (customer_id, plan, updated_at)"
+    )
+    connection.close()
+
+
+def snapshot_validity_project(tmp_path: Path, strategy_config: str) -> Path:
+    """A project with one hard-delete-invalidating snapshot over raw_customers."""
+
+    model: str = dedent(
+        """
+        MODEL (
+          description "Customer plans over time",
+          materialized snapshot,
+          unique_key [customer_id],
+          {strategy}
+          invalidate_hard_deletes true
+        );
+
+        SELECT customer_id, plan, updated_at FROM __source("raw_customers")
+        """
+    ).format(strategy=strategy_config.replace("\n", "\n  "))
+    return prepare_inline_project(
+        tmp_path=tmp_path,
+        project_name="validity_types",
+        repo_files={
+            "sqlbuild_project.toml": 'name = "validity_types"\nadapter = "duckdb"\n\n'
+            f'[connection]\ndatabase = "{SNAPSHOT_VALIDITY_DATABASE}"\n',
+            "sql/sources/raw.yml": (
+                "sources:\n  - name: raw_customers\n    description: Customer plans.\n"
+                "    schema: main\n    table: raw_customers\n"
+            ),
+            "sql/models/customer_plans.sql": model.strip() + "\n",
+        },
+    )

@@ -225,6 +225,7 @@ def run_ingress(
         selected_python_names=frozenset(graph.nodes_by_name),
         loader_functions=(),
         source_map={},
+        sql_stage_sources=(),
         runtime=item_runtime(adapter=adapter, probe=probe),
         callbacks=IngressCallbacks(
             on_node_complete=probe.report,
@@ -313,6 +314,7 @@ def run_writing_ingress(
         selected_python_names=frozenset(graph.nodes_by_name),
         loader_functions=(),
         source_map={},
+        sql_stage_sources=(),
         runtime=runtime,
     ).python_results
 

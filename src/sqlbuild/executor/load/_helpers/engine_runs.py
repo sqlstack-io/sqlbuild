@@ -14,7 +14,7 @@ from sqlload_api import Context, literal_paths
 from sqlbuild._native import DiscoveredLoaderFunction, SourceEntry
 from sqlbuild.executor.load._helpers.execution import load_resource_kind
 from sqlbuild.executor.load.classes.engine_loader_run import EngineLoaderRun
-from sqlbuild.executor.load.classes.loader_run_context import LoaderRunContext
+from sqlbuild.executor.load.classes.loader_context import LoaderContext
 from sqlbuild.executor.load.constants import (
     HTTP_CONTEXT_CLIENTS,
     INTERMEDIATE_WRITE_STRATEGY,
@@ -23,7 +23,7 @@ from sqlbuild.executor.load.constants import (
 )
 from sqlbuild.executor.load.models import (
     EngineLoaderInputs,
-    LoaderContext,
+    LoaderRunState,
     LoadExecutionResult,
     LoadRuntimeParams,
 )
@@ -36,7 +36,7 @@ def engine_run(
     source_entry: SourceEntry,
     loader_function: DiscoveredLoaderFunction,
     runtime: LoadRuntimeParams,
-    sqlbuild: LoaderContext,
+    sqlbuild: LoaderRunState,
     returned: object,
 ) -> EngineLoaderRun:
     """The loader's run: its compiled project and source with this run's destination and cursors."""
@@ -47,9 +47,9 @@ def engine_run(
     )
 
     def started(read: Mapping[str, Any]) -> tuple[Context, object]:
-        context: LoaderRunContext = cast(
-            LoaderRunContext,
-            LoaderRunContext.from_read(
+        context: LoaderContext = cast(
+            LoaderContext,
+            LoaderContext.from_read(
                 read,
                 logger=sqlbuild.logger,
                 sqlbuild=sqlbuild,
@@ -88,7 +88,7 @@ def engine_result(
     report: Mapping[str, Any],
     run: EngineLoaderRun,
     source_entry: SourceEntry,
-    sqlbuild: LoaderContext,
+    sqlbuild: LoaderRunState,
     started_at: float,
 ) -> LoadExecutionResult:
     """The loader's result from its engine run's `report`: loaded, failed, or skipped."""

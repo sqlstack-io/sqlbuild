@@ -11,13 +11,14 @@ use sqlquack_tokenize::TokenizeFailure;
 use crate::analysis_route::_helpers::dialects::engine_types::snowflake_engine_type;
 use crate::analysis_route::_helpers::dialects::type_spelling::respelt;
 use crate::analysis_route::constants::{
-    SNOWFLAKE_DIALECT, SNOWFLAKE_TYPE_SPELLING, UNQUOTED_STUB_PREFIX, UNSCANNED_CONSTRUCT,
+    SNOWFLAKE_DIALECT, SNOWFLAKE_TIMESTAMP_PRECISION, SNOWFLAKE_TIMESTAMPS,
+    SNOWFLAKE_TYPE_SPELLING, UNQUOTED_STUB_PREFIX, UNSCANNED_CONSTRUCT,
 };
 use crate::analysis_route::models::{AnalysisInput, ParserGap, SnowflakeDialect};
 use crate::analysis_route::types::NativeDialect;
 use crate::parse_guard::main::sqlquack_parse_options::sqlquack_parse_options;
 use crate::type_system::main::normalize_text_type::normalize_text_type;
-use crate::type_system::models::{NormalizedType, TypeDialect, TypeFamily};
+use crate::type_system::models::{NormalizedType, PythonInteger, TypeDialect, TypeFamily};
 
 impl NativeDialect for SnowflakeDialect {
     fn name(&self) -> &'static str {
@@ -44,8 +45,11 @@ impl NativeDialect for SnowflakeDialect {
         }
     }
 
-    /// The type as Polyglot normalised it, or `None` (unknown) where the text fallback can't match it.
+    /// A timestamp as the type Snowflake stores, its precision defaulted; else the type as Polyglot normalised it, or `None` (unknown) where the text fallback can't match it.
     fn normalize_type(&self, spelling: &str) -> Option<NormalizedType> {
+        if let Some(timestamp) = snowflake_timestamp(spelling) {
+            return timestamp;
+        }
         respelt(spelling, &SNOWFLAKE_TYPE_SPELLING)
             .map(|respelt| normalize_text_type(&respelt, Some(TypeDialect::Snowflake)))
     }
@@ -65,6 +69,34 @@ impl NativeDialect for SnowflakeDialect {
             _ => false,
         }
     }
+}
+
+/// `Some` when `spelling` names a Snowflake timestamp: the stored type with its precision, 9 when unstated, or `None` for a precision Snowflake refuses.
+fn snowflake_timestamp(spelling: &str) -> Option<Option<NormalizedType>> {
+    let written: String = spelling.trim().to_ascii_uppercase();
+    let (name, precision): (&str, Option<&str>) = match written.split_once('(') {
+        Some((name, rest)) => (name.trim_end(), Some(rest.strip_suffix(')')?.trim())),
+        None => (written.as_str(), None),
+    };
+    let stored: &str = SNOWFLAKE_TIMESTAMPS
+        .iter()
+        .find(|(_, spellings)| spellings.contains(&name))?
+        .0;
+    let precision: Option<u32> = match precision {
+        None => Some(SNOWFLAKE_TIMESTAMP_PRECISION),
+        Some(digits) => match digits.parse::<u32>() {
+            Ok(precision) if precision <= SNOWFLAKE_TIMESTAMP_PRECISION => Some(precision),
+            Ok(_above_nanoseconds) => None,
+            Err(_not_digits) => None,
+        },
+    };
+    Some(precision.map(|precision| NormalizedType {
+        normalized_name: format!("{stored}({precision})"),
+        family: TypeFamily::Timestamp,
+        precision: Some(PythonInteger::from(i64::from(precision))),
+        scale: None,
+        length: None,
+    }))
 }
 
 /// Every statement the shared parser reads from `sql`, or its first refusal, never marked syntax.

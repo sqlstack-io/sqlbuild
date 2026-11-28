@@ -7,9 +7,8 @@ and they never touch the core tables, so core outputs and expectations stay the 
 from python.nodes.loaders._edge_cases import DELIVERY_BATCH_VAR, TABLES, delivery_updates
 from python.nodes.loaders._writer import statements
 
-from sqlbuild.executor.load.models import LoaderContext
 from sqlbuild.factories import factory
-from sqlbuild.loaders import loader
+from sqlbuild.loaders import LoaderContext, loader
 
 
 def _load(ctx: LoaderContext, source_name: str) -> object:

@@ -71,8 +71,11 @@ pub(crate) fn declaration(
                 columns.push((native_field(&column, "name")?.extract()?, kind));
             }
         }
+        let name: String = native_field(&entry, "name")?.extract()?;
+        let table: Option<String> = native_field(&entry, "table")?.extract()?;
         sources.push(FilledSource {
-            name: native_field(&entry, "name")?.extract()?,
+            table: table.unwrap_or_else(|| name.clone()),
+            name,
             columns,
             on_schema_change: native_field(&entry, "on_schema_change")?.extract()?,
         });

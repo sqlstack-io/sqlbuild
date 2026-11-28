@@ -1,4 +1,4 @@
-//! Sources a load fills because SQL reads them: `__source("shop__orders")` with no entry listed.
+//! Sources a load fills because SQL reads them: `__source("shop__orders")`, or a table `load.tables` names, with no entry listed.
 
 use std::collections::{BTreeSet, HashSet};
 
@@ -29,6 +29,11 @@ const SOURCE_RELATION_PREFIX: &str = "source:";
 const DESTINATION_SCHEMA_KEY: &str = "destination_schema";
 /// Between a load's name and the table it loads in a source's name.
 const LOAD_SEPARATOR: &str = "__";
+/// A load's per-table settings, and a table's own destination name there.
+const TABLES_KEY: &str = "tables";
+const TABLE_NAME_KEY: &str = "name";
+/// How a name template marks a placeholder, which makes it no literal table name.
+const TEMPLATE_OPEN: char = '{';
 
 /// Give each load's sources file an entry for every unlisted `{load}__{table}` source SQL reads.
 pub(crate) fn with_implicit_load_sources(
@@ -40,12 +45,15 @@ pub(crate) fn with_implicit_load_sources(
         return Ok(());
     };
     let files: Vec<Bound<'_, PyAny>> = files.try_iter()?.collect::<PyResult<_>>()?;
-    let mut loads: Vec<String> = Vec::new();
+    let mut loads: Vec<(String, Vec<String>)> = Vec::new();
     let mut listed: HashSet<String> = HashSet::new();
     for file in &files {
         let load: Bound<'_, PyAny> = native_field(file, "load")?;
         if !load.is_none() {
-            loads.push(native_field(&load, "name")?.extract()?);
+            loads.push((
+                native_field(&load, "name")?.extract()?,
+                renamed_tables(&native_field(&load, "settings")?)?,
+            ));
         }
         for entry in native_field(file, "source_entries")?.try_iter()? {
             listed.insert(native_field(&entry?, "name")?.extract()?);
@@ -132,16 +140,50 @@ fn source_references(sql: &str, dialect: &str) -> Vec<String> {
         .collect()
 }
 
-/// The load whose name and `__` begin `name`, the longest when several do.
-fn filling_load<'a>(name: &str, loads: &'a [String]) -> Option<&'a String> {
+/// The load that names the table `name` in `load.tables`, else the one whose name and `__` begin `name`, the longest when several do.
+fn filling_load<'a>(name: &str, loads: &'a [(String, Vec<String>)]) -> Option<&'a String> {
+    if let Some((load, _)) = loads.iter().find(|(_, renamed)| names_table(renamed, name)) {
+        return Some(load);
+    }
     loads
         .iter()
+        .map(|(load, _)| load)
         .filter(|load| {
             name.strip_prefix(load.as_str())
                 .and_then(|rest| rest.strip_prefix(LOAD_SEPARATOR))
                 .is_some_and(|table| !table.is_empty())
         })
         .max_by_key(|load| load.len())
+}
+
+/// Whether one of a load's `renamed` tables is `name`, as SQLLoad's case-folded names compare.
+fn names_table(renamed: &[String], name: &str) -> bool {
+    renamed
+        .iter()
+        .any(|renamed| renamed.eq_ignore_ascii_case(name))
+}
+
+/// The literal destination names a load's `load.tables` entries give their tables with `name`.
+fn renamed_tables(settings: &Bound<'_, PyAny>) -> PyResult<Vec<String>> {
+    let Some(tables) = settings.cast::<PyDict>()?.get_item(TABLES_KEY)? else {
+        return Ok(Vec::new());
+    };
+    let Ok(tables) = tables.cast::<PyDict>() else {
+        return Ok(Vec::new());
+    };
+    let mut renamed: Vec<String> = Vec::new();
+    for (_, table) in tables.iter() {
+        let Ok(table) = table.cast::<PyDict>() else {
+            continue;
+        };
+        if let Some(name) = table.get_item(TABLE_NAME_KEY)?
+            && let Ok(name) = name.extract::<String>()
+            && !name.contains(TEMPLATE_OPEN)
+        {
+            renamed.push(name);
+        }
+    }
+    Ok(renamed)
 }
 
 /// The source entry of `name`, which the load `load` fills into `schema` and nothing lists.

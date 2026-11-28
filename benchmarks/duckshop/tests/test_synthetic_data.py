@@ -436,7 +436,9 @@ def test_given_special_characters_when_rendering_literals_then_they_are_escaped(
 
 
 def test_given_edge_sources_when_listing_fixed_tables_then_each_has_rows_and_a_loader() -> None:
-    loaders = (PROJECT_DIR / "python" / "nodes" / "loaders" / "edge_cases.py").read_text()
+    loaders = (
+        PROJECT_DIR / "python" / "nodes" / "loaders" / "edge_cases" / "loaders.py"
+    ).read_text()
 
     assert EDGE_MANAGED
     assert sorted(_edge_cases.TABLES) == EDGE_MANAGED

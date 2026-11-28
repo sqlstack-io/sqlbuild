@@ -10,7 +10,7 @@ use sqlbuild_python_base::records::types::ErrorId;
 use crate::compile_driver::_helpers::declared_types::declared_type_problem;
 use crate::compile_driver::_helpers::loaders::loader_declaration;
 use crate::compile_driver::_helpers::loads::load_check;
-use crate::compile_driver::constants::WRITE_STRATEGY_KEY;
+use crate::compile_driver::constants::{ENGINE_WINDOW_KEYS, WRITE_STRATEGY_KEY};
 use crate::compile_driver::models::ProjectConfiguration;
 
 /// Reject the first loader SQLLoad refuses, or any loader when the project's warehouse can't hold one.
@@ -43,6 +43,16 @@ pub fn reject_invalid_loaders(
         };
         let self_managed: bool =
             declaration.fills_source && !declaration.settings.contains_key(WRITE_STRATEGY_KEY);
+        if let Some(key) = ENGINE_WINDOW_KEYS
+            .iter()
+            .find(|key| self_managed && declaration.settings.contains_key(**key))
+        {
+            return Err(fail(format!(
+                "{place}: {key} shapes the cursor window SQLLoad gives a loader it runs, and \
+                 this loader writes its own table; add a write_strategy so SQLLoad runs it, or \
+                 drop {key}"
+            )));
+        }
         let columns: &[(String, String)] = match self_managed {
             true => &[],
             false => &declaration.columns,

@@ -283,3 +283,38 @@ class RecordingCursorSqliteAdapter(SqliteAdapter):
         cursor: Any = super()._execute(connection=connection, sql=sql)
         self.executed.append((sql, cursor))
         return cursor
+
+
+def load_customers(*, adapter: SqliteAdapter, connection: Any, rows: str) -> None:
+    """Replace `customers` with `rows` of (customer_id, plan, updated_at)."""
+
+    run_sql(
+        adapter=adapter,
+        connection=connection,
+        statements=(
+            "DROP TABLE IF EXISTS customers",
+            "CREATE TABLE customers AS SELECT column1 AS customer_id, column2 AS plan, "
+            f"column3 AS updated_at FROM (VALUES {rows})",
+        ),
+    )
+
+
+def apply_customer_plan_changes(*, adapter: SqliteAdapter, connection: Any) -> None:
+    """Apply `customers` to the hard-delete timestamp snapshot `customer_plans`."""
+
+    run_sql(
+        adapter=adapter,
+        connection=connection,
+        statements=adapter.render_apply_timestamp_snapshot_changes(
+            destination="customer_plans",
+            origin="customers",
+            unique_key=("customer_id",),
+            updated_at_column="updated_at",
+            observed_at_column=None,
+            valid_from_column="valid_from",
+            valid_to_column="valid_to",
+            initial_valid_from=None,
+            output_columns=("customer_id", "plan", "updated_at"),
+            invalidate_hard_deletes=True,
+        ),
+    )
