@@ -596,3 +596,80 @@ fn given_published_python_nodes_when_planned_then_selectors_resolve_as_on_the_co
         );
     }
 }
+
+#[test]
+fn given_a_published_load_with_depends_on_when_planned_then_it_runs_after_its_asset_and_model() {
+    let resources = [
+        resource("model:prep", &[], &[], Some("sql/models")),
+        resource(
+            "asset:export_orders",
+            &[],
+            &[],
+            Some("python/nodes/export_orders"),
+        ),
+        resource(
+            "load:shop",
+            &["model:prep", "asset:export_orders"],
+            &[],
+            None,
+        ),
+        resource("source:shop__orders", &["load:shop"], &[], None),
+        resource(
+            "model:order_names",
+            &["source:shop__orders"],
+            &[],
+            Some("sql/models"),
+        ),
+    ];
+    let test_cases = [
+        AdhocPlanTestCase {
+            description: "a load alone leaves what it runs after out",
+            command: &["build", "--select", "load:shop"],
+            expected_plan: Ok((&["load:shop"], json!({}))),
+        },
+        AdhocPlanTestCase {
+            description: "upstream of a load adds its asset and model",
+            command: &["build", "--select", "+load:shop"],
+            expected_plan: Ok((
+                &["asset:export_orders", "load:shop", "model:prep"],
+                json!({}),
+            )),
+        },
+        AdhocPlanTestCase {
+            description: "downstream of the asset reaches the load and what reads it",
+            command: &["build", "--select", "asset:export_orders+"],
+            expected_plan: Ok((
+                &[
+                    "asset:export_orders",
+                    "load:shop",
+                    "model:order_names",
+                    "source:shop__orders",
+                ],
+                json!({}),
+            )),
+        },
+    ];
+    let publication = adhoc_planner().prepare(resources.to_vec(), PublishedJobs::default());
+    for test_case in test_cases {
+        let command: Vec<String> = test_case
+            .command
+            .iter()
+            .map(|token| (*token).to_owned())
+            .collect();
+        let actual = publication
+            .plan(&command, &PastRuns::new())
+            .map(|plan| {
+                (
+                    plan.selection.into_iter().collect::<Vec<String>>(),
+                    json!(plan.settings),
+                )
+            })
+            .map_err(|error| error.clone());
+        assert_eq!(
+            actual,
+            owned_plan(&test_case.expected_plan),
+            "{}",
+            test_case.description
+        );
+    }
+}

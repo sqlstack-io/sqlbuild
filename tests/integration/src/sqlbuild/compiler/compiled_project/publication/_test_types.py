@@ -652,6 +652,9 @@ class AdhocVerbTestCase:
     expected_status: str = "success"
     # Files that replace the published project's own before publication.
     files: dict[str, str] = field(default_factory=dict)
+    # A warehouse query after the final run, and its rows.
+    warehouse_query: str = "SELECT 1"
+    expected_warehouse_rows: list[tuple[Any, ...]] = field(default_factory=lambda: [(1,)])
 
 
 @dataclass(frozen=True)

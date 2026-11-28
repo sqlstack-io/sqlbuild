@@ -15,7 +15,7 @@ use crate::native_commands::_helpers::location::execution::{
     plan_error, plan_failure, without_diffs,
 };
 use crate::native_commands::_helpers::location::plan_document::plan_document;
-use crate::native_commands::constants::CHANGED_SETTING;
+use crate::native_commands::constants::{CHANGED_SETTING, LOAD_KIND};
 use crate::native_commands::constants::{PLAN_COMMAND, PLAN_NOT_PRODUCED};
 use crate::native_commands::models::{LocationPlanRequest, LocationRuntimeRequest, LocationServe};
 use crate::native_commands::types::LocationPlan;
@@ -72,9 +72,10 @@ pub(crate) fn selected_names(
     Ok(names)
 }
 
-/// The name of one frozen node key, such as `model:orders`.
+/// The name of one frozen node key, such as `model:orders`; a load keeps its key, since its bare name selects nothing.
 fn selected_name(key: &str) -> Result<String, String> {
     match key.split_once(':') {
+        Some((LOAD_KIND, _)) => Ok(key.to_owned()),
         Some((_, name)) => Ok(name.to_owned()),
         None => Err("the plan request names an invalid node".to_owned()),
     }
