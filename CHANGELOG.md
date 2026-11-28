@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.265.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.265.0...v0.265.1) (2026-11-28)
+
+
+### Bug Fixes
+
+* reload only what changed while a run is under way ([#1648](https://github.com/sqlstack-io/sqlbuild/issues/1648)) ([7b9ff6f](https://github.com/sqlstack-io/sqlbuild/commit/7b9ff6f9ce13583b5eb4a4e5ab96cc3fa7b1e6c3))
+
 ## [0.265.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.264.0...v0.265.0) (2026-11-28)
 
 
