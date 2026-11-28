@@ -273,8 +273,9 @@
 	}
 	.bar {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
-		gap: 10px;
+		gap: 6px 10px;
 		padding: 6px 12px;
 		border-bottom: 1px solid var(--border-subtle);
 	}
