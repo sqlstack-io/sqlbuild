@@ -16,6 +16,7 @@ from sqlbuild.executor.loads.main._run_load import run_load
 from sqlbuild.executor.loads.models import LoadedTable, LoadProject
 from sqlbuild.executor.node_results.classes.direct_store import DirectNodeResultStore
 from sqlbuild.executor.node_results.main._direct_store import build_direct_node_result_store
+from sqlbuild.compiler.python_nodes.types import SkipMode
 from sqlbuild.executor.scheduling.types import ExecutionStatus
 from sqlbuild.runtime.contracts.types import ExecutionResourceKind
 
@@ -91,6 +92,19 @@ def failed_load_result(*, key: CompiledObjectKey, error_message: str) -> LoadExe
         target=key.name,
         resource_kind=ExecutionResourceKind.LOAD,
         error_message=error_message,
+    )
+
+
+def skipped_build_load_result(*, key: CompiledObjectKey) -> LoadExecutionResult:
+    """The result of the load `key` when an upstream failure keeps it from running."""
+
+    return LoadExecutionResult(
+        source_name=key.name,
+        loader_name="",
+        status=ExecutionStatus.SKIPPED,
+        target=key.name,
+        resource_kind=ExecutionResourceKind.LOAD,
+        skip_mode=SkipMode.HARD,
     )
 
 

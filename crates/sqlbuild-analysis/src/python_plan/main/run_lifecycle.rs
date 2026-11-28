@@ -8,12 +8,12 @@ use crate::python_plan::main::upstream_closure::upstream_closure;
 use crate::python_plan::models::{LifecycleNode, RoundTripLoader, RunLifecycle};
 use crate::python_selection::constants::{ASSET_KIND, LOADER_KIND};
 
-/// Ingress is each selected loader whose selected upstream reads no SQL, with that upstream; the rest load after the SQL.
+/// Ingress is each selected loader whose selected upstream reads no SQL, and each selected Python node a load depends on (`load_deps`), with their selected upstream; the rest load after the SQL.
 #[must_use]
 pub fn run_lifecycle(
     selected: &BTreeSet<String>,
     nodes: &HashMap<String, LifecycleNode>,
-    upstream: &HashMap<String, Vec<String>>,
+    (upstream, load_deps): (&HashMap<String, Vec<String>>, &BTreeSet<String>),
 ) -> RunLifecycle {
     let kind = |name: &str| nodes.get(name).map_or("", |node| node.kind.as_str());
     let runs = |name: &str| kind(name) == ASSET_KIND;
@@ -43,7 +43,12 @@ pub fn run_lifecycle(
         });
     }
     let mut ingress: BTreeSet<String> = ingress_loaders.clone();
-    for loader in &ingress_loaders {
+    let roots: BTreeSet<&String> = ingress_loaders
+        .iter()
+        .chain(load_deps.iter().filter(|name| selected.contains(*name)))
+        .collect();
+    ingress.extend(roots.iter().map(|name| (*name).clone()));
+    for loader in roots {
         for name in upstream_closure(loader, upstream) {
             if selected.contains(&name) && [ASSET_KIND, LOADER_KIND].contains(&kind(&name)) {
                 ingress.insert(name);

@@ -65,6 +65,7 @@ pub fn resolve_load_sets(
     let sql: SqlSelectionGraph<'_> = SqlSelectionGraph {
         graph: native.graph(),
         sources: &sources,
+        loads: &[],
         allow_warehouse_round_trips,
     };
     compiler_guard(|| {

@@ -583,7 +583,7 @@ fn resolve_name(context: &SelectionContext<'_>, raw: &str, value: &str) -> Resol
     Ok(atoms)
 }
 
-/// Python's `_required_terminal_loader_atoms`: loaders of selected sources and their upstream.
+/// Python's `_required_terminal_loader_atoms`: loaders of selected sources and the Python selected loads depend on, with their upstream.
 fn terminal_loader_atoms(context: &SelectionContext<'_>, atoms: &Atoms) -> Atoms {
     let loaders: HashMap<&str, &str> = source_loaders(context.sql).into_iter().collect();
     let mut required: Atoms = Atoms::new();
@@ -591,6 +591,22 @@ fn terminal_loader_atoms(context: &SelectionContext<'_>, atoms: &Atoms) -> Atoms
         let Atom::Sql((resource, source)) = atom else {
             continue;
         };
+        if resource == LOAD_KIND {
+            let deps = context
+                .sql
+                .loads
+                .iter()
+                .filter(|(load, _)| load == source)
+                .flat_map(|(_, deps)| deps.iter().map(String::as_str))
+                .filter(|dep| context.nodes.node(dep).is_some());
+            for dep in deps {
+                required.insert(Atom::Python(dep.to_owned()));
+                required.extend(python_atoms(
+                    context.nodes.closure([dep], EdgeDirection::Upstream),
+                ));
+            }
+            continue;
+        }
         if resource != SOURCE_RESOURCE {
             continue;
         }

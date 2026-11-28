@@ -723,6 +723,7 @@ const R_LOAD_PLAN_ENTRY: RecordSpec = RecordSpec {
         FieldSpec::required("fingerprint"),
         FieldSpec::new("is_reload", FieldDefault::False),
         FieldSpec::new("plan_lines", FieldDefault::EmptyTuple),
+        FieldSpec::new("python_deps", FieldDefault::EmptyTuple),
     ],
 };
 const R_SOURCE_LOAD_PLAN_ENTRY: RecordSpec = RecordSpec {

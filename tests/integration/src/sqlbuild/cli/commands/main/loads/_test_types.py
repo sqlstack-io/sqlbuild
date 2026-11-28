@@ -49,3 +49,23 @@ class UnmatchedTableTestCase:
     description: str
     sources_yml: str
     expected_fragment: str
+
+
+@dataclass(frozen=True)
+class DependsOnEdgeTestCase:
+    """A load's `depends_on` and the edges into the load the project's DAG then has, and lacks."""
+
+    description: str
+    depends_on: str
+    models: tuple[tuple[str, str], ...]
+    expected_edges: frozenset[tuple[str, str]]
+    unexpected_edges: frozenset[tuple[str, str]]
+
+
+@dataclass(frozen=True)
+class DependsOnRefusalTestCase:
+    """A load's `depends_on` that compiling refuses, and what the error says."""
+
+    description: str
+    depends_on: str
+    expected_fragment: str

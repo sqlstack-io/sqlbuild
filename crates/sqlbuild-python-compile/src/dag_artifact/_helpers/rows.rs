@@ -4,7 +4,7 @@ use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
 use pyo3::types::{PyDict, PyDictMethods, PyList, PyTuple};
 use sqlbuild_analysis::assembly::project::types::ObjectKey;
 use sqlbuild_analysis::dag_artifact::models::{
-    DagAuditInput, DagColumnInput, DagFunctionInput, DagLoaderInput, DagModelInput,
+    DagAuditInput, DagColumnInput, DagFunctionInput, DagLoadInput, DagLoaderInput, DagModelInput,
     DagModelSchemaInput, DagProjectInput, DagPythonAssetInput, DagPythonGraphInput,
     DagPythonNodeInput, DagRelationInput, DagScenarioInput, DagSeedInput, DagSourceEntryInput,
     DagSourceInput, DagSqlTestCaseInput, DagSqlTestInput,
@@ -322,6 +322,16 @@ pub(crate) fn project_input(project: &Bound<'_, PyAny>) -> PyResult<DagProjectIn
             .map(source)
             .collect::<PyResult<_>>()?,
         loaders: loaders(project)?,
+        loads: items(project, "loads")?
+            .iter()
+            .map(|load| {
+                Ok(DagLoadInput {
+                    name: text(load, "name")?,
+                    path: path_text(load, "relative_path")?,
+                    python_deps: attribute(load, "python_deps")?.extract()?,
+                })
+            })
+            .collect::<PyResult<_>>()?,
         seeds: items(project, "seeds")?
             .iter()
             .map(seed)

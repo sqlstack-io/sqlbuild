@@ -6,12 +6,10 @@ use crate::graph::errors::SelectorError;
 use crate::graph::models::{JobSelection, ProjectGraph};
 use crate::node_set_dependencies::_helpers::combined::Combined;
 use crate::node_set_dependencies::_helpers::sets::{end_nodes, members};
+use crate::node_set_dependencies::constants::LOAD_KIND;
 use crate::node_set_dependencies::models::{DependantNode, GraphNode, NodeSetDependency};
 use crate::python_selection::main::attach_python_jobs::attach_python_jobs;
 use crate::python_selection::models::{PythonSelectionGraph, SqlSelectionGraph};
-
-/// The kind a load has in a set dependency's messages.
-const LOAD_KIND: &str = "load";
 
 /// Each of `load`'s `sets` reduced to the end nodes of its members, in order, or the first set naming none.
 pub fn resolve_load_sets(

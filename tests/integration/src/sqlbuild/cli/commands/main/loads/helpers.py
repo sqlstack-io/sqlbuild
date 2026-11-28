@@ -23,8 +23,14 @@ class CliRun:
     stdout: str
 
 
-def write_project(*, root: Path, sources_yml: str, models: dict[str, str]) -> Path:
-    """A DuckDB project whose `landing` connection reads `root / "landing"`, beside the project."""
+def write_project(
+    *,
+    root: Path,
+    sources_yml: str,
+    models: dict[str, str],
+    files: tuple[tuple[str, str], ...] = (),
+) -> Path:
+    """A DuckDB project whose `landing` connection reads `root / "landing"`, beside the project, with `files` at their project paths."""
 
     project_dir: Path = root / "project"
     landing: Path = root / "landing" / "orders"
@@ -55,6 +61,10 @@ def write_project(*, root: Path, sources_yml: str, models: dict[str, str]) -> Pa
     (project_dir / "sql" / "sources" / "shop.yml").write_text(sources_yml)
     for name, sql in models.items():
         (project_dir / "sql" / "models" / f"{name}.sql").write_text(sql)
+    for relative_path, text in files:
+        path: Path = project_dir / relative_path
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
     return project_dir
 
 

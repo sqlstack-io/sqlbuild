@@ -9,6 +9,8 @@ pub(crate) const DAG_INDENT: usize = 2;
 pub(crate) const SOURCE_KIND: &str = "source";
 pub(crate) const LOADER_KIND: &str = "loader";
 pub(crate) const SEED_KIND: &str = "seed";
+/// A load node, which orchestrators step past to the load's own upstream.
+pub(crate) const LOAD_KIND: &str = "load";
 pub(crate) const MODEL_KIND: &str = "model";
 pub(crate) const UDF_KIND: &str = "udf";
 pub(crate) const TABLE_FUNCTION_KIND: &str = "table_fn";

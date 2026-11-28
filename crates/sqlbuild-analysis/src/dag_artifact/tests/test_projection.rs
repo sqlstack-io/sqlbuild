@@ -8,9 +8,9 @@ use crate::dag_artifact::main::dag_check_plans::dag_check_plans;
 use crate::dag_artifact::models::{
     AssetNodePlan, AssetProjectionPolicy, AssetSpecKindPolicy, CheckKindFilter, CheckPlan,
 };
-use crate::dag_artifact::tests::helpers::{asset_kinds, projection_graph};
+use crate::dag_artifact::tests::helpers::{asset_kinds, load_projection_graph, projection_graph};
 use crate::dag_artifact::tests::test_types::{
-    AssetPlansTestCase, CheckPlansTestCase, SpecKindsTestCase,
+    AssetPlansTestCase, CheckPlansTestCase, LoadPassThroughTestCase, SpecKindsTestCase,
 };
 
 #[test]
@@ -33,10 +33,74 @@ fn given_artifact_graph_when_planning_assets_then_keeps_edge_order_and_last_dupl
             upstream_asset_kinds_only: test_case.upstream_asset_kinds_only,
         };
         let plans: Vec<(usize, Vec<usize>)> = dag_asset_plans(&projection_graph(), &policy)
+            .expect("plans")
             .into_iter()
             .map(|plan: AssetNodePlan| (plan.node, plan.upstream))
             .collect();
         assert_eq!(plans, test_case.expected_plans, "{}", test_case.description);
+    }
+}
+
+#[test]
+fn given_loads_upstream_of_assets_when_planning_assets_then_steps_past_them_to_their_upstream() {
+    let test_cases = [
+        LoadPassThroughTestCase {
+            description: "a load chain's upstream, and nothing for a load without one",
+            missing: false,
+            upstream_asset_kinds_only: false,
+            expected: Ok(vec![
+                (0, vec![]),
+                (3, vec![0, 7]),
+                (4, vec![3]),
+                (6, vec![]),
+                (7, vec![]),
+            ]),
+        },
+        LoadPassThroughTestCase {
+            description: "the same with upstream asset nodes only",
+            missing: false,
+            upstream_asset_kinds_only: true,
+            expected: Ok(vec![
+                (0, vec![]),
+                (3, vec![0, 7]),
+                (4, vec![3]),
+                (6, vec![]),
+                (7, vec![]),
+            ]),
+        },
+        LoadPassThroughTestCase {
+            description: "an upstream of a load the artifact lacks is refused",
+            missing: true,
+            upstream_asset_kinds_only: false,
+            expected: Err("'load:shop' depends on 'asset:gone', which the SQLBuild DAG artifact"),
+        },
+    ];
+    for test_case in test_cases {
+        let policy: AssetProjectionPolicy = AssetProjectionPolicy {
+            asset_kinds: ["asset", "source", "model"].map(str::to_owned).into(),
+            upstream_asset_kinds_only: test_case.upstream_asset_kinds_only,
+        };
+        let planned =
+            dag_asset_plans(&load_projection_graph(test_case.missing), &policy).map(|plans| {
+                plans
+                    .into_iter()
+                    .map(|plan: AssetNodePlan| (plan.node, plan.upstream))
+                    .collect::<Vec<_>>()
+            });
+        match (planned, test_case.expected) {
+            (Ok(plans), Ok(expected)) => assert_eq!(plans, expected, "{}", test_case.description),
+            (Err(message), Err(fragment)) => {
+                assert!(
+                    message.contains(fragment),
+                    "{}: {message}",
+                    test_case.description
+                );
+            }
+            (planned, expected) => panic!(
+                "{}: planned {planned:?}, expected {expected:?}",
+                test_case.description
+            ),
+        }
     }
 }
 

@@ -7,6 +7,8 @@ from typing import Any
 import pytest
 
 from tests.integration.src.sqlbuild.cli.commands.main.loads._test_types import (
+    DependsOnEdgeTestCase,
+    DependsOnRefusalTestCase,
     LoadBuildTestCase,
     LoadPlanTestCase,
     MissingTableTestCase,
@@ -269,6 +271,119 @@ def test_given_a_load_table_and_source_that_dont_meet_when_compiling_then_both_a
     test_case: UnmatchedTableTestCase, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     project_dir: Path = write_project(root=tmp_path, sources_yml=test_case.sources_yml, models={})
+
+    run: CliRun = run_sqb(project_dir=project_dir, args=("compile",), capsys=capsys)
+
+    assert run.exit_code != 0, run.output
+    assert test_case.expected_fragment in run.output, run.output
+
+
+_PREP: str = """MODEL (
+  materialized view,
+  description "Prepared orders",
+  tags [nightly]
+);
+
+select 1 as id
+"""
+_PREP_TOTALS: str = """MODEL (
+  materialized view,
+  description "Prepared order totals",
+  tags [nightly]
+);
+
+select id from __ref("prep")
+"""
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        DependsOnEdgeTestCase(
+            description="a model entry runs the load after the model",
+            depends_on="[model:prep]",
+            models=(("prep", _PREP),),
+            expected_edges=frozenset({("model:prep", "load:shop")}),
+            unexpected_edges=frozenset(),
+        ),
+        DependsOnEdgeTestCase(
+            description="a tag entry runs the load after the tag's end nodes only",
+            depends_on="[tag:nightly]",
+            models=(("prep", _PREP), ("prep_totals", _PREP_TOTALS)),
+            expected_edges=frozenset({("model:prep_totals", "load:shop")}),
+            unexpected_edges=frozenset({("model:prep", "load:shop")}),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_load_depending_on_nodes_when_reading_the_dag_then_the_load_follows_them(
+    test_case: DependsOnEdgeTestCase, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    sources_yml: str = _SOURCES.replace(
+        "sources:\n", f"  depends_on: {test_case.depends_on}\nsources:\n", 1
+    )
+    project_dir: Path = write_project(
+        root=tmp_path,
+        sources_yml=sources_yml,
+        models={"order_names": _ORDER_NAMES, **dict(test_case.models)},
+    )
+
+    dag: CliRun = run_sqb(project_dir=project_dir, args=("dag", "--json"), capsys=capsys)
+
+    edges: set[tuple[str, str]] = {
+        (str(edge["from_id"]), str(edge["to_id"])) for edge in json.loads(dag.stdout)["edges"]
+    }
+    assert dag.exit_code == 0, dag.output
+    assert test_case.expected_edges <= edges, edges
+    assert not test_case.unexpected_edges & edges, edges
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        DependsOnRefusalTestCase(
+            description="an entry naming no node",
+            depends_on="[model:missing]",
+            expected_fragment=(
+                "shop.yml:11 load 'shop': depends_on entry 'model:missing' names no model "
+                "'missing' in the project"
+            ),
+        ),
+        DependsOnRefusalTestCase(
+            description="a depends_on that isn't a list",
+            depends_on="model:prep",
+            expected_fragment="load 'shop': depends_on must be a list of `kind:name` entries",
+        ),
+        DependsOnRefusalTestCase(
+            description="an entry of a kind a load can't follow",
+            depends_on="[table:prep]",
+            expected_fragment="load 'shop': depends_on entry 'table:prep' isn't `kind:name`",
+        ),
+        DependsOnRefusalTestCase(
+            description="a job the project doesn't declare",
+            depends_on="[job:nightly]",
+            expected_fragment=(
+                "shop.yml:11 load 'shop' depends on job 'nightly', which the project does not "
+                "declare"
+            ),
+        ),
+        DependsOnRefusalTestCase(
+            description="a tag no node carries",
+            depends_on="[tag:hourly]",
+            expected_fragment="load 'shop' depends on tag 'hourly', which no node carries",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_load_depends_on_naming_nothing_when_compiling_then_it_is_refused_at_its_line(
+    test_case: DependsOnRefusalTestCase, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    sources_yml: str = _SOURCES.replace(
+        "sources:\n", f"  depends_on: {test_case.depends_on}\nsources:\n", 1
+    )
+    project_dir: Path = write_project(
+        root=tmp_path, sources_yml=sources_yml, models={"prep": _PREP}
+    )
 
     run: CliRun = run_sqb(project_dir=project_dir, args=("compile",), capsys=capsys)
 

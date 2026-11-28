@@ -1,4 +1,5 @@
 pub mod build_python_sql_run_lifecycle;
+pub mod load_python_deps;
 pub mod native_run_lifecycle;
 pub mod project_graph_error;
 pub mod python_node_graph;

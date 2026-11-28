@@ -14,6 +14,7 @@ use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::replaced::replaced;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_project::graph::main::python_nodes::build_python_sql_run_lifecycle::build_python_sql_run_lifecycle;
+use sqlbuild_python_project::graph::main::python_nodes::load_python_deps::load_python_deps;
 
 /// Attach python-aware selection warnings and plan entries to the plan output.
 #[pyfunction]
@@ -73,7 +74,8 @@ pub fn build_python_run_plan_outputs<'py>(
             ("python_node_names", selected.clone()),
         ],
     )?;
-    let lifecycle: Bound<'py, PyAny> = build_python_sql_run_lifecycle(&selection, &graph)?;
+    let lifecycle: Bound<'py, PyAny> =
+        build_python_sql_run_lifecycle(&selection, &graph, load_python_deps(&plan_output)?)?;
     let entries: Bound<'py, PyTuple> = plan_entries(
         &lifecycle,
         (&graph, &kinds),

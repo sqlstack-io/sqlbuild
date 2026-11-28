@@ -71,6 +71,7 @@ pub(crate) fn planned_loads<'py>(
                 ),
                 ("fingerprint", native_field(&load, "fingerprint")?),
                 ("is_reload", PyBool::new(py, reload).to_owned().into_any()),
+                ("python_deps", native_field(&load, "python_deps")?),
             ],
         )?);
     }

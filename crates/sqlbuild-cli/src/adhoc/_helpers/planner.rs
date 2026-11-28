@@ -404,6 +404,7 @@ pub(crate) fn selected_keys(
         SqlSelectionGraph {
             graph,
             sources,
+            loads: &[],
             allow_warehouse_round_trips: true,
         },
         &python.graph,
