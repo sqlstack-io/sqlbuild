@@ -1818,3 +1818,13 @@ class RollingWindowBuildTestCase:
     cursor_start_days_ago: int
     expected_first_build: dict[int, int]
     expected_second_build: dict[int, int]
+
+
+@dataclass(frozen=True)
+class SnapshotValidityTypeTestCase:
+    """A snapshot's strategy and updated_at type, and the types its validity columns must take."""
+
+    description: str
+    strategy_config: str
+    updated_at_type: str
+    expected_validity_types: tuple[str, str]
