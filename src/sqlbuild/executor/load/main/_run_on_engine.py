@@ -11,7 +11,7 @@ from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.executor.load._helpers.engine_runs import engine_result, engine_run
 from sqlbuild.executor.load.classes.engine_loader_run import EngineLoaderRun
 from sqlbuild.executor.load.constants import LOADER_SESSION, NOT_CALLED
-from sqlbuild.executor.load.models import LoaderContext, LoadExecutionResult, LoadRuntimeParams
+from sqlbuild.executor.load.models import LoaderRunState, LoadExecutionResult, LoadRuntimeParams
 from sqlbuild.executor.loads.main._load_sessions import load_sessions
 
 
@@ -22,7 +22,7 @@ def run_on_engine(
     adapter: BaseAdapter,
     connection_config: dict[str, object],
     runtime: LoadRuntimeParams,
-    sqlbuild: LoaderContext,
+    sqlbuild: LoaderRunState,
     returned: object = NOT_CALLED,
 ) -> LoadExecutionResult:
     """Load the loader's rows through SQLLoad: the engine calls it, or loads what it `returned`."""

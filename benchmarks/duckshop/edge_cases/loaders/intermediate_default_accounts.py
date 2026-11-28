@@ -4,8 +4,7 @@ raw_accounts is an intermediate loader without a write_strategy that returns row
 them to __loader__raw_accounts as a table.
 """
 
-from sqlbuild.executor.load.models import LoaderContext
-from sqlbuild.loaders import loader
+from sqlbuild.loaders import LoaderContext, loader
 
 
 @loader

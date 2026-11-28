@@ -14,10 +14,9 @@ from sqlbuild._native import (
 )
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
 from sqlbuild.cost.models import CostResourceContext
-from sqlbuild.executor.load.classes.loader_run_context import LoaderRunContext
+from sqlbuild.executor.load.classes.loader_context import LoaderContext
 from sqlbuild.executor.load.main._execute import execute_source_load
 from sqlbuild.executor.load.models import (
-    LoaderContext,
     LoadExecutionResult,
     LoadRuntimeParams,
 )
@@ -58,10 +57,10 @@ from tests.unit.src.sqlbuild.executor.python_nodes._helpers.helpers import Execu
 def test_given_source_loader_when_executing_then_context_includes_runtime_metadata(
     test_case: SourceLoadExecutionContextTestCase,
 ) -> None:
-    observed_contexts: list[LoaderRunContext] = []
+    observed_contexts: list[LoaderContext] = []
     observed_cost_contexts: list[CostResourceContext | None] = []
 
-    def raw_orders_loader(ctx: LoaderRunContext) -> None:
+    def raw_orders_loader(ctx: LoaderContext) -> None:
         observed_contexts.append(ctx)
         observed_cost_contexts.append(CostContext.current())
         return None
@@ -99,7 +98,7 @@ def test_given_source_loader_when_executing_then_context_includes_runtime_metada
             ),
         )
 
-    context: LoaderRunContext = observed_contexts[0]
+    context: LoaderContext = observed_contexts[0]
     assert result.status == test_case.expected_status
     assert result.rows_loaded == test_case.expected_rows_loaded
     assert context.destination == test_case.expected_target

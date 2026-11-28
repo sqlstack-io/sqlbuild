@@ -6,8 +6,7 @@ the target's schema for the asset to find them.
 """
 
 from sqlbuild.assets import asset
-from sqlbuild.executor.load.models import LoaderContext
-from sqlbuild.loaders import loader
+from sqlbuild.loaders import LoaderContext, loader
 from sqlbuild.refs import source
 
 
