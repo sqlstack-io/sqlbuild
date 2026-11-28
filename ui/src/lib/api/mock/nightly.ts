@@ -25,7 +25,7 @@ export const MEMBERS: MemberPlan[] = [
 	{ key: 'raw_inventory', area: 'raw/inventory', size: 58, waits: [], lanes: 4, description: 'Load stock levels from the warehouses' },
 	{ key: 'raw_web_events', area: 'raw/web_events', size: 87, waits: [], lanes: 4, description: 'Load web sessions and events' },
 	{ key: 'housekeeping', area: 'ops/housekeeping', size: 2, waits: [], lanes: 1, description: 'Drop expired temporary tables' },
-	{ key: 'core_models', area: 'core', size: 1300, waits: ['raw_orders', 'raw_customers', 'raw_payments', 'raw_web_events'], lanes: 10, description: 'The core warehouse: staging, cleaned and joined models' },
+	{ key: 'core_models', area: 'core', size: 1300, waits: ['raw_orders', 'raw_customers', 'raw_payments', 'raw_web_events'], lanes: 16, description: 'The core warehouse: staging, cleaned and joined models' },
 	{ key: 'finance_staging', area: 'finance/staging', size: 236, waits: ['raw_payments'], lanes: 4, description: 'Stage payments, refunds and invoices' },
 	{ key: 'partner_exports', area: 'exports/partners', size: 22, waits: ['raw_payments'], lanes: 4, description: 'Export settlements to partners over SFTP' },
 	{ key: 'finance_marts', area: 'finance/marts', size: 412, waits: ['core_models', 'finance_staging'], lanes: 4, description: 'Revenue, margin and ledger marts' },
@@ -55,6 +55,12 @@ export const SLOWING_MEMBER = 'ml_features';
 function hash(text: string): number {
 	let h = 2166136261;
 	for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
+	// A finaliser, so keys differing only in their last character don't give neighbouring values.
+	h ^= h >>> 16;
+	h = Math.imul(h, 0x85ebca6b);
+	h ^= h >>> 13;
+	h = Math.imul(h, 0xc2b2ae35);
+	h ^= h >>> 16;
 	return h >>> 0;
 }
 const unit = (text: string) => hash(text) / 4294967296;
@@ -74,9 +80,11 @@ function upstreamWithin(keys: string[], i: number, member: string): string[] {
 	// The exports: two setup nodes, 16 exports that each read one of them, then 4 summaries of the exports.
 	if (member === FAILING_MEMBER) return i < 2 ? [] : i < 18 ? [keys[i % 2]] : [keys[2 + ((i * 5) % 16)], keys[2 + ((i * 7) % 16)]];
 	if (i < 4) return [];
-	const a = i - 1 - (hash(`${keys[i]}/a`) % Math.min(i, 12));
-	const b = i - 1 - (hash(`${keys[i]}/b`) % Math.min(i, 40));
-	return [...new Set([keys[a], keys[b]])];
+	// Reads from well back in the job, so a large job is wide, as a warehouse's staging layer is.
+	const a = i - 1 - (hash(`${keys[i]}/a`) % Math.min(i, 60));
+	const b = i - 1 - (hash(`${keys[i]}/b`) % Math.min(i, 240));
+	// Nothing reads the long rebuild, so the rest of its job carries on around it.
+	return [...new Set([keys[a], keys[b]])].map((k) => (k === LONG_NODE ? keys[keys.indexOf(k) - 1] : k));
 }
 
 export type NightlyPlan = {
@@ -171,7 +179,7 @@ function failure(member: string, keys: string[], i: number, night: number, live:
 	// Tonight the exports fail on a missing credential: the 16 that connect to the partner's server.
 	if (live && member === FAILING_MEMBER && i >= 2 && i < 18) return MISSING;
 	// The last three nights of the history, one inventory mart times out.
-	if (!live && member === FLAKY_MEMBER && night >= 11 && i === 140) return TIMEOUT;
+	if (!live && member === FLAKY_MEMBER && night >= 12 && i === 140) return TIMEOUT;
 	void keys;
 	return null;
 }
@@ -185,26 +193,42 @@ export function scheduleNight(plan: NightlyPlan, night: number, live: boolean): 
 		const m = plan.members.find((x) => x.key === jobKey)!;
 		const start = Math.max(0, ...m.waits.map((w) => members.get(w)!.end)) + 4 + (hash(`${jobKey}/${night}`) % 6);
 		const keys = plan.nodes.get(jobKey)!;
+		// List scheduling: whichever node became ready first takes the next free slot.
+		const index = new Map(keys.map((k, i) => [k, i]));
+		const ups = keys.map((k) => (plan.upstream.get(k) ?? []).filter((u) => index.has(u)).map((u) => index.get(u)!));
+		const downs: number[][] = keys.map(() => []);
+		ups.forEach((us, i) => us.forEach((u) => downs[u].push(i)));
+		const left = ups.map((us) => us.length);
+		const ready: number[] = keys.map(() => start);
+		const done: (NodePlan | undefined)[] = keys.map(() => undefined);
 		const lanes: number[] = Array(m.lanes).fill(start);
-		const nodes: NodePlan[] = [];
-		keys.forEach((key, i) => {
-			const ups = (plan.upstream.get(key) ?? []).filter((u) => plan.memberOf.get(u) === jobKey).map((u) => all.get(u)!);
-			const blocked = ups.find((u) => u.status === 'failed' || u.status === 'skipped');
+		const queue: number[] = keys.map((_, i) => i).filter((i) => left[i] === 0);
+		const finish = (i: number, n: NodePlan) => {
+			done[i] = n;
+			all.set(n.key, n);
+			for (const d of downs[i]) {
+				ready[d] = Math.max(ready[d], n.end ?? start);
+				if (--left[d] === 0) queue.push(d);
+			}
+		};
+		while (queue.length) {
+			let best = 0;
+			for (let q = 1; q < queue.length; q++) if (ready[queue[q]] < ready[queue[best]] || (ready[queue[q]] === ready[queue[best]] && queue[q] < queue[best])) best = q;
+			const i = queue.splice(best, 1)[0];
+			const key = keys[i];
+			const blocked = ups[i].map((u) => done[u]!).find((u) => u.status === 'failed' || u.status === 'skipped');
 			if (blocked) {
-				const n: NodePlan = { key, member: jobKey, start: null, end: blocked.end, status: 'skipped', error: null, skippedBy: blocked.status === 'failed' ? blocked.key : blocked.skippedBy };
-				nodes.push(n);
-				all.set(key, n);
-				return;
+				finish(i, { key, member: jobKey, start: null, end: blocked.end, status: 'skipped', error: null, skippedBy: blocked.status === 'failed' ? blocked.key : blocked.skippedBy });
+				continue;
 			}
 			const lane = lanes.indexOf(Math.min(...lanes));
-			const s = Math.max(lanes[lane], ...ups.map((u) => u.end ?? 0));
+			const s0 = Math.max(lanes[lane], ready[i]);
 			const error = failure(jobKey, keys, i, night, live);
-			const e = s + (error ? 1.5 + unit(`${key}/f`) * 2 : duration(key, jobKey, night));
+			const e = s0 + (error ? 1.5 + unit(`${key}/f`) * 2 : duration(key, jobKey, night));
 			lanes[lane] = e;
-			const n: NodePlan = { key, member: jobKey, start: s, end: e, status: error ? 'failed' : 'success', error, skippedBy: null };
-			nodes.push(n);
-			all.set(key, n);
-		});
+			finish(i, { key, member: jobKey, start: s0, end: e, status: error ? 'failed' : 'success', error, skippedBy: null });
+		}
+		const nodes = done.filter((n): n is NodePlan => !!n);
 		const end = Math.max(start, ...nodes.map((n) => n.end ?? start));
 		members.set(jobKey, { key: jobKey, start, end, status: nodes.some((n) => n.status === 'failed') ? 'failed' : 'success', nodes });
 	}

@@ -42,7 +42,8 @@
 	// ---- the view: a time window, in seconds from the start ----
 	let v0 = $state(0);
 	let vspan = $state(0);
-	const fullSpan = $derived(total * 1.04);
+	// Room after the last bar for its label: a live run's bars all end at now.
+	const fullSpan = $derived(total + Math.max(60, total * 0.22));
 	const span = $derived(vspan || fullSpan);
 	const zoomed = $derived(vspan !== 0 || v0 !== 0);
 	function zoomAt(factor: number, at = v0 + span / 2) {
@@ -363,6 +364,7 @@
 		height: 100%;
 	}
 	.row.member {
+		--label-w: 330px;
 		height: 34px;
 		background: var(--card);
 	}
@@ -454,7 +456,11 @@
 	.label {
 		position: absolute;
 		top: 50%;
-		left: calc((var(--e) - var(--v0)) / var(--vspan) * 100% + 8px);
+		/* After its bar, or kept inside the track's right edge, over the bar's end, when the bar runs to it. */
+		left: min(calc((var(--e) - var(--v0)) / var(--vspan) * 100% + 8px), calc(100% - var(--label-w, 250px)));
+		padding: 0 4px;
+		border-radius: 2px;
+		background: color-mix(in srgb, var(--card) 88%, transparent);
 		color: var(--muted-foreground);
 		font-size: 11.5px;
 		font-variant-numeric: tabular-nums;

@@ -36,6 +36,8 @@
 	import BreakableName from '$lib/components/names/breakable-name.svelte';
 	import PathTail from '$lib/components/names/path-tail.svelte';
 	import DiscoveredFacts from './discovered/discovered-facts.svelte';
+	import GroupGrid from './group-grid.svelte';
+	import { page } from '$app/state';
 	import { discoveredBoxes, itemOf, setsInJob } from './discovered/utils';
 
 	let { name }: { name: string } = $props();
@@ -70,7 +72,8 @@
 	function run(keys: string[]) {
 		void goto(to(planHref(keys, 'build', { job: name })));
 	}
-	let tab = $state<'overview' | 'runs' | 'code'>('overview');
+	// MOCK-UP (mock/group-run-ui): a group's Grid tab; `?tab=grid` opens on it.
+	let tab = $state<'overview' | 'runs' | 'code' | 'grid'>((page.url.searchParams.get('tab') as 'grid' | null) === 'grid' ? 'grid' : 'overview');
 	// Nodes picked in the graph, by catalog key. A job runs with or without them; a group's pick runs as an ad-hoc command.
 	let picked = $state<string[]>([]);
 	let graph = $state<{ clear: () => void }>();
@@ -195,7 +198,7 @@
 	{#if actionError}<div class="msg err">{actionError}</div>{/if}
 
 	{#if def}
-		<PageTabs bind:value={tab} tabs={[{ value: 'overview', label: 'Overview' }, { value: 'runs', label: 'Runs', count: runs.length || undefined }, ...(def.declaration ? [{ value: 'code' as const, label: 'Code' }] : [])]} />
+		<PageTabs bind:value={tab} tabs={[{ value: 'overview', label: 'Overview' }, ...(def.kind === 'group' ? [{ value: 'grid' as const, label: 'Grid' }] : []), { value: 'runs', label: 'Runs', count: runs.length || undefined }, ...(def.declaration ? [{ value: 'code' as const, label: 'Code' }] : [])]} />
 
 		{#if tab === 'overview'}
 			<div class="flex min-h-0 flex-1">
@@ -383,6 +386,8 @@
 				</aside>
 				{/if}
 			</div>
+		{:else if tab === 'grid'}
+			<GroupGrid group={name} members={def.members ?? []} />
 		{:else if tab === 'runs'}
 			<DataTable columns={runColumns} rows={runs} key={(r) => r.id} resource={jobRuns} empty="No runs yet.">
 				{#snippet row(r)}
