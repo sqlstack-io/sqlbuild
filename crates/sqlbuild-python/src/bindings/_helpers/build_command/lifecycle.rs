@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex};
 
 use pyo3::exceptions::PyRuntimeError;
 use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyResult, Python};
-use pyo3::types::{PyDict, PyDictMethods};
+use pyo3::types::{PyDict, PyDictMethods, PyTuple};
 use pyo3::{pyclass, pymethods};
 use sqlbuild_analysis::assembly::project::types::ObjectKey;
 use sqlbuild_analysis::python_plan::models::RoundTripLoader;
@@ -520,6 +520,15 @@ fn asset_names(
     Ok(names)
 }
 
+/// The names of the sources `plan_output` loads in the SQL stage, after ingress.
+fn sql_stage_sources<'py>(plan_output: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
+    let names: Vec<Bound<'py, PyAny>> = native_field(plan_output, "source_load_entries")?
+        .try_iter()?
+        .map(|entry| native_field(&native_field(&entry?, "key")?, "name"))
+        .collect::<PyResult<_>>()?;
+    Ok(PyTuple::new(plan_output.py(), names)?.into_any())
+}
+
 /// Execute ingress Python and prepare read-side dispatch for a direct build.
 pub(crate) fn prepare_direct_python_lifecycle<'py>(
     context: &crate::bindings::_helpers::build_command::invocation::BuildContext<'py>,
@@ -645,6 +654,7 @@ pub(crate) fn prepare_direct_python_lifecycle<'py>(
                         native_field(&discovered, "loader_functions")?,
                     ),
                     ("source_map", lifecycle.source_map.clone()),
+                    ("sql_stage_sources", sql_stage_sources(&plan_output)?),
                     (
                         "runtime",
                         node_runtime(&parts, (&connection, &on_log), &loader_projects)?,

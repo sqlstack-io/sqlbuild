@@ -144,9 +144,10 @@ class NativeColumnTypesE2ETestCase:
 
 @dataclass(frozen=True)
 class SelfManagedCursorWindowE2ETestCase:
-    """Two loads of a self-managed cursor loader, and the window each one saw."""
+    """Two loads of a self-managed cursor loader on `cursor_column`, and the window each one saw."""
 
     description: str
+    cursor_column: str
     first_command: tuple[str, ...]
     second_command: tuple[str, ...]
     expected_windows: tuple[tuple[object, ...], ...]
@@ -157,7 +158,17 @@ class LoaderCursorWindowRefusalE2ETestCase:
     """A window flag on a selection with a loader that declares no cursor_column."""
 
     description: str
+    repo_files: dict[str, str]
     command: tuple[str, ...]
     expected_return_code: int
     expected_error_fragment: str
     expected_loaded_tables: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
+class LoaderWindowSettingE2ETestCase:
+    """A `@loader` option shaping SQLLoad's window on a loader that writes its own table."""
+
+    description: str
+    option: str
+    expected_error_fragment: str
