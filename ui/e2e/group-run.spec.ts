@@ -147,3 +147,20 @@ test("a group run's page reads only the event types it shows, for the group and 
 	// Each statement comes from the statements read; operations and node projections are never shown.
 	expect(asked.filter((t) => /^(statement_(submitted|started|completed)|operation_|run_node_)/.test(t))).toEqual([]);
 });
+
+test("a group run's graph says when the group's lineage couldn't be read, and reads it again on request", async ({ page }) => {
+	const { fake, run } = server(['load_orders', 'stage_orders']);
+	await fake.install(page);
+	let refuse = true;
+	await page.route(/\/jobs\/nightly(\?|$)/, (route) => (refuse ? route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'the control store is unavailable' }) }) : route.fallback()));
+	await page.goto(`/runs/${run.id}`);
+	await page.getByRole('tablist', { name: 'View' }).getByRole('tab', { name: 'Graph' }).click();
+	const alert = page.getByRole('alert').filter({ hasText: "Couldn't load the group's lineage" });
+	await expect(alert).toContainText('the control store is unavailable', { timeout: 20_000 });
+	await expect(page.getByText("Loading the group's lineage…")).toHaveCount(0);
+
+	refuse = false;
+	await alert.getByRole('button', { name: 'Try again' }).click();
+	await expect(alert).toHaveCount(0);
+	await expect(page.locator('.svelte-flow__node').filter({ hasText: 'load_orders' }).first()).toBeVisible({ timeout: 20_000 });
+});
