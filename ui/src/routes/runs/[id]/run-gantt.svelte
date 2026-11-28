@@ -271,6 +271,8 @@
 
 <style>
 	.gantt {
+		/* Figures that tick (durations, counts) keep their width, so a row's text never shifts as they change. */
+		font-variant-numeric: tabular-nums;
 		position: relative;
 		display: flex;
 		min-height: 0;

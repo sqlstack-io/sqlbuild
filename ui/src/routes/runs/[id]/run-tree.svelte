@@ -260,6 +260,8 @@
 
 <style>
 	.run-tree {
+		/* Figures that tick (durations, counts) keep their width, so a row's text never shifts as they change. */
+		font-variant-numeric: tabular-nums;
 		display: flex;
 		min-height: 0;
 		flex: 1;
