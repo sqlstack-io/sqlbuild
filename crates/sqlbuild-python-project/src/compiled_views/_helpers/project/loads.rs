@@ -12,7 +12,7 @@ use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::RecordId;
 
 use crate::compiled_project::main::plain_value::plain_value;
-use crate::graph::main::nodes::native_key::native_key;
+use crate::graph::main::nodes::native_keys::native_keys;
 use sqlbuild_analysis::assembly::project::types::ObjectKey;
 
 /// One load the project compiles, as its `CompiledLoad` record carries it.
@@ -41,10 +41,7 @@ pub(crate) fn load_facts(records: &Bound<'_, PyAny>) -> PyResult<Vec<LoadFact>> 
                 sources: native_field(&record, "sources")?.extract()?,
                 fingerprint: native_field(&record, "fingerprint")?.extract()?,
                 depends_on: native_field(&record, "depends_on")?.extract()?,
-                deps: native_field(&record, "deps")?
-                    .try_iter()?
-                    .map(|key| native_key(&key?))
-                    .collect::<PyResult<_>>()?,
+                deps: native_keys(&native_field(&record, "deps")?)?,
                 python_deps: native_field(&record, "python_deps")?.extract()?,
             })
         })

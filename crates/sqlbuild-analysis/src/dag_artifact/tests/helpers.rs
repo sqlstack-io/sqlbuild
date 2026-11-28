@@ -158,9 +158,9 @@ pub(crate) fn asset_kinds() -> std::collections::BTreeSet<String> {
     ["seed", "model"].map(str::to_owned).into()
 }
 
-/// A load chain fed by an asset and a model, filling a source a model reads, and a load with no upstream; `missing` adds an upstream of the chain the artifact has no node for.
+/// A load chain fed by an asset and a model, filling a source a model reads, and a load with no upstream, plus `extra_edges`.
 pub(crate) fn load_projection_graph(
-    missing: bool,
+    extra_edges: &[(&str, &str)],
 ) -> crate::dag_artifact::models::DagProjectionGraph {
     use crate::dag_artifact::models::{DagProjectionGraph, DagProjectionNode};
     let node = |id: &str, kind: &str| DagProjectionNode {
@@ -168,17 +168,17 @@ pub(crate) fn load_projection_graph(
         kind: kind.to_owned(),
     };
     let edge = |from: &str, to: &str| (from.to_owned(), to.to_owned());
-    let mut edges = vec![
+    let edges = [
         edge("asset:export_orders", "load:landing"),
         edge("model:prep", "load:landing"),
         edge("load:landing", "load:shop"),
         edge("load:shop", "source:orders"),
         edge("source:orders", "model:order_names"),
         edge("load:archive", "source:archived_orders"),
-    ];
-    if missing {
-        edges.push(edge("asset:gone", "load:shop"));
-    }
+    ]
+    .into_iter()
+    .chain(extra_edges.iter().map(|(from, to)| edge(from, to)))
+    .collect();
     DagProjectionGraph {
         nodes: vec![
             node("asset:export_orders", "asset"),

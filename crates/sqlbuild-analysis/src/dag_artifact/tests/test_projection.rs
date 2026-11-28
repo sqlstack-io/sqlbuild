@@ -46,9 +46,9 @@ fn given_loads_upstream_of_assets_when_planning_assets_then_steps_past_them_to_t
     let test_cases = [
         LoadPassThroughTestCase {
             description: "a load chain's upstream, and nothing for a load without one",
-            missing: false,
+            extra_edges: &[],
             upstream_asset_kinds_only: false,
-            expected: Ok(vec![
+            expected_plans: Ok(vec![
                 (0, vec![]),
                 (3, vec![0, 7]),
                 (4, vec![3]),
@@ -58,9 +58,9 @@ fn given_loads_upstream_of_assets_when_planning_assets_then_steps_past_them_to_t
         },
         LoadPassThroughTestCase {
             description: "the same with upstream asset nodes only",
-            missing: false,
+            extra_edges: &[],
             upstream_asset_kinds_only: true,
-            expected: Ok(vec![
+            expected_plans: Ok(vec![
                 (0, vec![]),
                 (3, vec![0, 7]),
                 (4, vec![3]),
@@ -70,9 +70,12 @@ fn given_loads_upstream_of_assets_when_planning_assets_then_steps_past_them_to_t
         },
         LoadPassThroughTestCase {
             description: "an upstream of a load the artifact lacks is refused",
-            missing: true,
+            extra_edges: &[("asset:gone", "load:shop")],
             upstream_asset_kinds_only: false,
-            expected: Err("'load:shop' depends on 'asset:gone', which the SQLBuild DAG artifact"),
+            expected_plans: Err(concat!(
+                "'load:shop' depends on 'asset:gone', which the SQLBuild DAG artifact has no ",
+                "node for; regenerate the artifact with `sqb dag`"
+            )),
         },
     ];
     for test_case in test_cases {
@@ -80,27 +83,19 @@ fn given_loads_upstream_of_assets_when_planning_assets_then_steps_past_them_to_t
             asset_kinds: ["asset", "source", "model"].map(str::to_owned).into(),
             upstream_asset_kinds_only: test_case.upstream_asset_kinds_only,
         };
-        let planned =
-            dag_asset_plans(&load_projection_graph(test_case.missing), &policy).map(|plans| {
+        let planned: Result<Vec<(usize, Vec<usize>)>, String> =
+            dag_asset_plans(&load_projection_graph(test_case.extra_edges), &policy).map(|plans| {
                 plans
                     .into_iter()
                     .map(|plan: AssetNodePlan| (plan.node, plan.upstream))
-                    .collect::<Vec<_>>()
+                    .collect()
             });
-        match (planned, test_case.expected) {
-            (Ok(plans), Ok(expected)) => assert_eq!(plans, expected, "{}", test_case.description),
-            (Err(message), Err(fragment)) => {
-                assert!(
-                    message.contains(fragment),
-                    "{}: {message}",
-                    test_case.description
-                );
-            }
-            (planned, expected) => panic!(
-                "{}: planned {planned:?}, expected {expected:?}",
-                test_case.description
-            ),
-        }
+        assert_eq!(
+            planned,
+            test_case.expected_plans.map_err(str::to_owned),
+            "{}",
+            test_case.description
+        );
     }
 }
 

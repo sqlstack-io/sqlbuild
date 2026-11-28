@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from textwrap import dedent
@@ -10,6 +11,8 @@ import pytest
 from _pytest.capture import CaptureResult
 
 from sqlbuild._native import run_cli as main
+from sqlbuild.integrations.dagster import SqlBuildDagsterTranslator
+from sqlbuild.integrations.dagster._helpers.assets import build_asset_specs
 
 DATABASE_FILE: str = "shop.duckdb"
 
@@ -30,7 +33,7 @@ def write_project(
     models: dict[str, str],
     files: tuple[tuple[str, str], ...] = (),
 ) -> Path:
-    """A DuckDB project whose `landing` connection reads `root / "landing"`, beside the project, with `files` at their project paths."""
+    """A DuckDB project reading `root / "landing"` as connection `landing`, with `files` added."""
 
     project_dir: Path = root / "project"
     landing: Path = root / "landing" / "orders"
@@ -93,3 +96,22 @@ def query(*, project_dir: Path, sql: str) -> list[tuple[Any, ...]]:
         return connection.sql(sql).fetchall()
     finally:
         connection.close()
+
+
+def dagster_key_path(node: Mapping[str, Any]) -> tuple[str, ...]:
+    """The Dagster asset key path of one SQLBuild DAG node."""
+
+    return tuple(SqlBuildDagsterTranslator().get_asset_key(node).path)
+
+
+def dagster_dependencies(
+    dag: Mapping[str, Any],
+) -> dict[tuple[str, ...], frozenset[tuple[str, ...]]]:
+    """Each Dagster asset spec of `dag` by its key path, with the key paths it depends on."""
+
+    dependencies: dict[tuple[str, ...], frozenset[tuple[str, ...]]] = {}
+    for spec in build_asset_specs(dag=dag, translator=SqlBuildDagsterTranslator()):
+        dependencies[tuple(spec.key.path)] = frozenset(
+            tuple(dep.asset_key.path) for dep in spec.deps
+        )
+    return dependencies

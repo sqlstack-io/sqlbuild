@@ -18,10 +18,10 @@ pub(crate) struct AssetPlansTestCase {
 
 pub(crate) struct LoadPassThroughTestCase {
     pub(crate) description: &'static str,
-    pub(crate) missing: bool,
+    /// Edges added to the load chain's graph.
+    pub(crate) extra_edges: &'static [(&'static str, &'static str)],
     pub(crate) upstream_asset_kinds_only: bool,
-    /// The plans, or a fragment of the error.
-    pub(crate) expected: Result<Vec<(usize, Vec<usize>)>, &'static str>,
+    pub(crate) expected_plans: Result<Vec<(usize, Vec<usize>)>, &'static str>,
 }
 
 pub(crate) struct CheckPlansTestCase {

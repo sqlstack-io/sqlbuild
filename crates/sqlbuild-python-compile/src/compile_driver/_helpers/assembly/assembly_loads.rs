@@ -26,6 +26,16 @@ use sqlbuild_python_front::compile_driver::models::ProjectConfiguration;
 use sqlbuild_python_project::graph::main::python_nodes::resolve_load_sets::resolve_load_sets;
 use sqlload::column_types::models::Warehouse;
 
+/// The `depends_on` kind naming a source, whose existence a compile with filtered sources can't check.
+const SOURCE_DEPENDENCY_KIND: &str = "source";
+/// The `depends_on` kinds naming one SQL resource, by its graph resource type.
+const SQL_DEPENDENCY_KINDS: [&str; 4] = ["model", "source", "seed", "load"];
+/// The `depends_on` kinds naming a set of nodes, reduced to the set's end nodes.
+const SET_DEPENDENCY_KINDS: [&str; 2] = ["job", "tag"];
+/// The Python node kinds a load's `depends_on` entry names, with the discovered functions of each.
+const PYTHON_DEPENDENCY_KINDS: [(&str, &str); 2] =
+    [("asset", "asset_functions"), ("loader", "loader_functions")];
+
 /// `load`'s settings as SQLLoad reads them in `warehouse`, with its sources' column types.
 fn sqlload_settings<'py>(
     py: Python<'py>,
@@ -37,14 +47,6 @@ fn sqlload_settings<'py>(
     .map_err(|error| PyValueError::new_err(error.to_string()))?;
     json_value_to_python(py, &value)
 }
-
-/// The `depends_on` kinds naming one SQL resource, by its graph resource type.
-const SQL_DEPENDENCY_KINDS: [&str; 4] = ["model", "source", "seed", "load"];
-/// The `depends_on` kinds naming a set of nodes, reduced to the set's end nodes.
-const SET_DEPENDENCY_KINDS: [&str; 2] = ["job", "tag"];
-/// The Python node kinds a load's `depends_on` entry names, with the discovered functions of each.
-const PYTHON_DEPENDENCY_KINDS: [(&str, &str); 2] =
-    [("asset", "asset_functions"), ("loader", "loader_functions")];
 
 /// Every `kind:name` a load's `depends_on` entry can name: the project's models, sources, seeds and loads, and its assets and loaders.
 fn dependable<'py>(
@@ -153,7 +155,7 @@ fn load_dependencies<'py>(
             sets.next().into_iter().flatten().for_each(&mut add);
             continue;
         }
-        let skipped_source: bool = kind == "source" && sources_filtered;
+        let skipped_source: bool = kind == SOURCE_DEPENDENCY_KIND && sources_filtered;
         if !dependable.contains(entry) && !skipped_source {
             return Err(refused(
                 file,

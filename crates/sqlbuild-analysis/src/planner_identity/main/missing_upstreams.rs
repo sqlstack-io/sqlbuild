@@ -8,7 +8,7 @@ use crate::planner_identity::constants::{
 };
 use crate::planner_identity::models::{AvailableUpstreams, GraphKey, MissingUpstream};
 
-/// Missing upstreams, most dependents first; a deferring plan checks unselected models and seeds in the deferred target.
+/// Missing upstreams, most dependents first, skipping loads, whose dependencies only order them; a deferring plan checks unselected models and seeds in the deferred target.
 pub fn missing_upstreams(
     selected_keys: &[GraphKey],
     upstream_deps: &HashMap<GraphKey, Vec<GraphKey>>,
@@ -17,6 +17,9 @@ pub fn missing_upstreams(
     let selected: HashSet<&GraphKey> = selected_keys.iter().collect();
     let mut missing: HashMap<GraphKey, Vec<GraphKey>> = HashMap::new();
     for selected_key in selected_keys {
+        if selected_key.kind == LOAD_RESOURCE {
+            continue;
+        }
         for dep_key in upstream_deps.get(selected_key).into_iter().flatten() {
             if [
                 SQL_TEST_RESOURCE,

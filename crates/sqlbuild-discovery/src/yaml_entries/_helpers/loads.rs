@@ -58,21 +58,31 @@ fn load_dependencies<N: AuthoredNode>(
     declared
         .items()
         .iter()
-        .map(|item| {
-            let entry: Option<String> = item.text().filter(|entry| {
-                entry.split_once(':').is_some_and(|(kind, name)| {
-                    LOAD_DEPENDENCY_KINDS.contains(&kind) && !name.trim().is_empty()
-                })
-            });
-            entry.ok_or_else(|| {
-                ConfigError::compile(format!(
-                    "{path} load '{load}': {LOAD_DEPENDS_ON_KEY} entry {} isn't `kind:name`; \
-                     kinds are {kinds}",
-                    item.python_repr()
-                ))
-            })
-        })
+        .map(|item| dependency(item, (load, path), &kinds))
         .collect()
+}
+
+/// One `depends_on` entry's text, refusing one that isn't `kind:name` of a kind a load can follow.
+fn dependency<N: AuthoredNode>(
+    item: &N,
+    (load, path): (&str, &str),
+    kinds: &str,
+) -> Result<String, ConfigError> {
+    match item.text() {
+        Some(entry) if is_dependency(&entry) => Ok(entry),
+        _ => Err(ConfigError::compile(format!(
+            "{path} load '{load}': {LOAD_DEPENDS_ON_KEY} entry {} isn't `kind:name`; \
+             kinds are {kinds}",
+            item.python_repr()
+        ))),
+    }
+}
+
+/// Whether `entry` is `kind:name` with a kind a load can follow and a non-blank name.
+fn is_dependency(entry: &str) -> bool {
+    entry.split_once(':').is_some_and(|(kind, name)| {
+        LOAD_DEPENDENCY_KINDS.contains(&kind) && !name.trim().is_empty()
+    })
 }
 
 /// The load that fills the source `name`, refusing the keys the load decides: its table (`table:`, else its name) is `{load}__{table}` or a `load.tables` entry's `name`, or `table:` alone points it at the load.

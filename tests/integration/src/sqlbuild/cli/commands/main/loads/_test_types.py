@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Any
 
 
 @dataclass(frozen=True)
@@ -64,8 +65,31 @@ class DependsOnEdgeTestCase:
 
 @dataclass(frozen=True)
 class DependsOnRefusalTestCase:
-    """A load's `depends_on` that compiling refuses, and what the error says."""
+    """A load's `depends_on` that compiling refuses, with any files and settings it needs."""
 
     description: str
     depends_on: str
     expected_fragment: str
+    files: tuple[tuple[str, str], ...] = ()
+    project_settings: str = ""
+
+
+@dataclass(frozen=True)
+class AssetDependencyBuildTestCase:
+    """A build of a load depending on an asset and a model: its selection, what ran and loaded."""
+
+    description: str
+    args: tuple[str, ...]
+    asset_file: str
+    expected_summary: str
+    expected_python_results: frozenset[tuple[str, str]]
+    rows_sql: str
+    expected_rows: tuple[tuple[Any, ...], ...]
+
+
+@dataclass(frozen=True)
+class DagsterLoadPassThroughTestCase:
+    """A Dagster definition over a project whose loads depend on an asset, through a chain."""
+
+    description: str
+    expected_dependencies: tuple[tuple[str, str], ...]
