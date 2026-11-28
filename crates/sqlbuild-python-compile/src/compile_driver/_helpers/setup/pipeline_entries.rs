@@ -23,10 +23,11 @@ pub(crate) const SQL_PHASE_ENTRIES: [&str; 8] = [
     "table_type_entries",
 ];
 /// Plan entry lists that are runtime work.
-pub(crate) const PLAN_WORK_ENTRIES: [&str; 6] = [
+pub(crate) const PLAN_WORK_ENTRIES: [&str; 7] = [
     "model_entries",
     "seed_entries",
     "source_load_entries",
+    "load_entries",
     "function_entries",
     "audit_entries",
     "test_entries",
