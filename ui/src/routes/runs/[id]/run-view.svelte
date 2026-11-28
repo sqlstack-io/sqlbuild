@@ -23,7 +23,7 @@
 	import SelectionBar from '$lib/components/selection/selection-bar.svelte';
 	import { to } from '$lib/paths';
 	import { nodeLabel, shortRunId } from '$lib/operate/labels';
-	import { skipCause } from './utils';
+	import { skipCauses } from './utils';
 	import DetailsDrawer from './details-drawer.svelte';
 	import RunBanners from './run-banners.svelte';
 	import RunGantt from './run-gantt.svelte';
@@ -58,9 +58,11 @@
 	/** The graph is always offered: the run's nodes on their lineage, by folder. */
 	const hasGraph = $derived(nodes.length > 0);
 	const names = $derived([...new Map(nodes.map((n) => [nodeLabel(n.nodeKey), { value: nodeLabel(n.nodeKey), hint: n.jobKey ?? '' }])).values()]);
+	const skipCause = $derived(skipCauses(nodes, detail?.edges ?? []));
+	const nodeByKey = $derived(new Map(nodes.map((n) => [n.nodeKey, n])));
 	const causeOf = (key: string) => {
-		const n = nodes.find((x) => x.nodeKey === key);
-		return n ? skipCause(n, nodes, detail?.edges ?? []) : null;
+		const n = nodeByKey.get(key);
+		return n ? skipCause(n) : null;
 	};
 	const planCount = $derived(view.selection.evaluation?.count ?? 0);
 	const hasBottom = $derived(bottomTabs(app.client, (c) => app.can(c)).length > 0);

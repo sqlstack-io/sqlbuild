@@ -20,7 +20,7 @@
 	import TracebackPanel from './traceback-panel.svelte';
 	import { checksOf } from './utils/checks';
 	import { formatQueryCost } from './utils';
-	import { errorHeadline, errorTextOf, fullStamp, rowsText, skipCause, tracebackOf, warehouseQueryUrl } from './utils';
+	import { errorHeadline, errorTextOf, fullStamp, rowsText, skipCauses, tracebackOf, warehouseQueryUrl } from './utils';
 
 	// A node in this run, in a drawer from the right, modelled on the Lineage sidebar but
 	// scoped to the run: what it did here, its SQL as it ran, its last builds, what it printed, and where
@@ -30,7 +30,7 @@
 	const key = $derived(view.drawer);
 	const n = $derived(key ? (view.nodes.find((x) => x.nodeKey === key) ?? null) : null);
 	const name = $derived(key ? nodeLabel(key) : '');
-	const cause = $derived(n ? skipCause(n, view.nodes, view.detail?.edges ?? []) : null);
+	const cause = $derived(n ? skipCauses(view.nodes, view.detail?.edges ?? [])(n) : null);
 	const checks = $derived(key ? view.events.filter((e) => e.type === 'audit_completed' && e.nodeKey === key) : []);
 	const statements = $derived(key ? view.statements.filter((s) => s.nodeKey === key && s.runId === n?.runId) : []);
 	const running = $derived(statements.find((s) => s.status === 'running') ?? null);

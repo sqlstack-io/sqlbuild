@@ -12,7 +12,7 @@
 	import { bottomTabs, logEntries, withoutAuditQueries } from './utils';
 	import { tick, untrack } from 'svelte';
 	import { plural } from '$lib/format/plural';
-	import { skipCause } from './utils';
+	import { skipCauses } from './utils';
 
 	let { view }: { view: RunDetailState } = $props();
 
@@ -36,7 +36,8 @@
 	const filtering = $derived(sel.size > 0);
 	// One line per node outcome, with its checks folded in; `app.now` keeps a building node's line current.
 	const edges = $derived(view.detail?.edges ?? []);
-	const entries = $derived(withoutAuditQueries(logEntries(view.events, view.outputRes.data ?? [], { nodes: view.nodes, skipCause: (n) => skipCause(n, view.nodes, edges), now: app.now })));
+	const skipCause = $derived(skipCauses(view.nodes, edges));
+	const entries = $derived(withoutAuditQueries(logEntries(view.events, view.outputRes.data ?? [], { nodes: view.nodes, skipCause, now: app.now })));
 	const statements = $derived(filtering ? view.statements.filter((s) => sel.has(s.nodeKey)) : view.statements);
 	const grouped = $derived((view.detail?.children.length ?? 0) > 0);
 	// Kept here so the choice survives switching tabs, and the Log count matches the rows shown.
