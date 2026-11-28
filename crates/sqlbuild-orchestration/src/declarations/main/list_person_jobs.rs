@@ -2,13 +2,12 @@
 
 use uuid::Uuid;
 
-use crate::authorization::main::decisions::authorize_listing::authorize_listing;
 use crate::credentials::models::{AuditContext, DefaultRole};
 use crate::declarations::_helpers::reads::jobs_in;
 use crate::declarations::models::{JobRecord, ServerPoolCaps};
+use crate::snapshots::main::reads::listing_read::listing_read;
 use crate::store::errors::ControlError;
-use crate::store::main::{begin::begin, commit::commit};
-use crate::store::models::{ControlStore, TransactionMode};
+use crate::store::models::ControlStore;
 
 pub async fn list_person_jobs(
     store: &ControlStore,
@@ -16,19 +15,13 @@ pub async fn list_person_jobs(
     (location_id, target): (Uuid, &str),
     (default_role, caps): (DefaultRole, &ServerPoolCaps),
 ) -> Result<Vec<JobRecord>, ControlError> {
-    let (transaction, _) = authorize_listing(
-        begin(store, TransactionMode::Write).await?,
-        (context, credentials),
+    let pool_caps = caps.on((location_id, target));
+    let jobs = listing_read(
+        store,
+        ((context, credentials), default_role),
         (location_id, target),
-        default_role,
+        |transaction| jobs_in(transaction, (location_id, target), &pool_caps),
     )
     .await?;
-    let (transaction, jobs) = jobs_in(
-        transaction,
-        (location_id, target),
-        &caps.on((location_id, target)),
-    )
-    .await?;
-    commit(transaction).await?;
     Ok(jobs)
 }

@@ -122,6 +122,8 @@ mod test_proxy_hosts;
 mod test_proxy_provisioning;
 #[path = "test_publish_encoding.rs"]
 mod test_publish_encoding;
+#[path = "test_read_transactions.rs"]
+mod test_read_transactions;
 #[path = "test_reads.rs"]
 mod test_reads;
 #[path = "test_republish.rs"]

@@ -8,6 +8,7 @@ use crate::platform::_helpers::maintenance::watchdog::store_bytes;
 use crate::platform::models::{InstallationRecord, StorageKind, StoredInstallation};
 use crate::store::errors::ControlError;
 use crate::store::main::{commit::commit, query_records::query_records};
+use crate::store::models::TransactionMode;
 use crate::store::models::{ControlStore, ControlTransaction};
 
 /// Requires `user.manage` everywhere, as the people list does.
@@ -16,7 +17,7 @@ pub async fn read_installation(
     credentials: (&AuditContext, Uuid),
 ) -> Result<InstallationRecord, ControlError> {
     let (transaction, _) = begin_authorized(
-        store,
+        (store, TransactionMode::Read),
         credentials,
         &PermissionScope::action(Action::UserManage, None),
         DefaultRole::None,

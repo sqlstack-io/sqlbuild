@@ -16,7 +16,7 @@ pub async fn read_person_connection_test(
     (location_id, target, request_id): (Uuid, &str, Uuid),
 ) -> Result<Option<LocationWorkRecord>, ControlError> {
     let (transaction, _) = authorize_connection_test(
-        begin(store, TransactionMode::Write).await?,
+        begin(store, TransactionMode::Read).await?,
         (context, Some(credentials)),
         (location_id, target),
     )

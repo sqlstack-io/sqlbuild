@@ -30,7 +30,7 @@ pub async fn read_person_location_health(
     (default_role, caps): (DefaultRole, &ServerPoolCaps),
 ) -> Result<PersonLocationHealth, ControlError> {
     let (transaction, _) = authorize_listing(
-        begin(store, TransactionMode::Write).await?,
+        begin(store, TransactionMode::Read).await?,
         (context, credentials),
         (location_id, target),
         default_role,

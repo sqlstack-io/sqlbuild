@@ -27,7 +27,7 @@ use crate::authorization::main::decisions::begin_authorized::begin_authorized;
 use crate::credentials::models::{Action, AuditContext, DefaultRole, PermissionScope};
 use crate::store::errors::ControlError;
 use crate::store::main::commit::commit;
-use crate::store::models::ControlStore;
+use crate::store::models::{ControlStore, TransactionMode};
 use crate::tls::main::client_builder::client_builder;
 
 pub(crate) async fn start_provider() -> TestProvider {
@@ -309,8 +309,13 @@ pub(crate) async fn authorize_in(
         target: Some("development".into()),
         nodes: Default::default(),
     };
-    let (transaction, context) =
-        begin_authorized(store, (&context, person), &scope, DefaultRole::None).await?;
+    let (transaction, context) = begin_authorized(
+        (store, TransactionMode::Read),
+        (&context, person),
+        &scope,
+        DefaultRole::None,
+    )
+    .await?;
     commit(transaction).await?;
     Ok(context.granting_role)
 }

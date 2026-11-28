@@ -15,6 +15,7 @@ use crate::snapshots::main::reads::read_snapshot_documents::read_snapshot_docume
 use crate::store::errors::ControlError;
 use crate::store::main::commit::commit;
 use crate::store::models::ControlStore;
+use crate::store::models::TransactionMode;
 
 /// Each set's status, fetch time, digest and tags in the current snapshot; `None` before a publication.
 pub async fn read_person_discovered(
@@ -24,7 +25,7 @@ pub async fn read_person_discovered(
     default_role: DefaultRole,
 ) -> Result<Option<DiscoveredReadback>, ControlError> {
     let (transaction, _) = begin_authorized(
-        store,
+        (store, TransactionMode::Read),
         credentials,
         &PermissionScope::action(Action::View, Some((location_id, target))),
         default_role,

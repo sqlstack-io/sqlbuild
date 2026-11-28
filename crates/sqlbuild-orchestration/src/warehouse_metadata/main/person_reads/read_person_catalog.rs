@@ -2,11 +2,10 @@
 
 use uuid::Uuid;
 
-use crate::authorization::main::decisions::authorize_listing::authorize_listing;
 use crate::credentials::models::{AuditContext, DefaultRole};
+use crate::snapshots::main::reads::listing_read::listing_read;
 use crate::store::errors::ControlError;
-use crate::store::main::{begin::begin, commit::commit};
-use crate::store::models::{ControlStore, TransactionMode};
+use crate::store::models::ControlStore;
 use crate::warehouse_metadata::_helpers::catalog::read_catalog_page;
 use crate::warehouse_metadata::models::{CatalogPage, CatalogQuery};
 
@@ -16,15 +15,12 @@ pub async fn read_person_catalog(
     (location_id, target, options): (Uuid, &str, &CatalogQuery),
     default_role: DefaultRole,
 ) -> Result<CatalogPage, ControlError> {
-    let (transaction, _) = authorize_listing(
-        begin(store, TransactionMode::Write).await?,
-        (context, credentials),
+    let page = listing_read(
+        store,
+        ((context, credentials), default_role),
         (location_id, target),
-        default_role,
+        |transaction| read_catalog_page(transaction, (location_id, target), options),
     )
     .await?;
-    let (transaction, page) =
-        read_catalog_page(transaction, (location_id, target), options).await?;
-    commit(transaction).await?;
     Ok(page)
 }

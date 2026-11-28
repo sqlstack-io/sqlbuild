@@ -10,6 +10,7 @@ use crate::runs::models::{RunChange, RunChangeRequest, RunNodeFailure};
 use crate::snapshots::main::reads::read_snapshot_nodes::read_snapshot_nodes;
 use crate::store::errors::ControlError;
 use crate::store::main::{commit::commit, query::query};
+use crate::store::models::TransactionMode;
 use crate::store::models::{ControlStore, Parameter};
 
 /// `None` when the node is not in that run of this location and target; refusal comes first either way.
@@ -25,8 +26,13 @@ pub async fn read_person_run_node_error(
         target: Some(target.into()),
         nodes: [node_key.into()].into(),
     };
-    let (transaction, context) =
-        begin_authorized(store, credentials, &scope, DefaultRole::None).await?;
+    let (transaction, context) = begin_authorized(
+        (store, TransactionMode::Read),
+        credentials,
+        &scope,
+        DefaultRole::None,
+    )
+    .await?;
     let (mut transaction, rows) = query(
         transaction,
         "SELECT r.snapshot_id, n.error_code, e.payload FROM sqb_runs r \

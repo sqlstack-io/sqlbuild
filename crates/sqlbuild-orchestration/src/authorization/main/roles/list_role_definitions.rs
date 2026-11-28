@@ -10,6 +10,7 @@ use crate::credentials::models::{
 use crate::store::errors::ControlError;
 use crate::store::main::commit::commit;
 use crate::store::models::ControlStore;
+use crate::store::models::TransactionMode;
 
 /// Built-in roles first, then custom roles by key; requires `role.assign` everywhere.
 pub async fn list_role_definitions(
@@ -18,7 +19,7 @@ pub async fn list_role_definitions(
     (location_id, target): (Uuid, &str),
 ) -> Result<Vec<RoleOverview>, ControlError> {
     let (transaction, _) = begin_authorized(
-        store,
+        (store, TransactionMode::Read),
         (context, credentials),
         &PermissionScope::action(Action::RoleAssign, None),
         DefaultRole::None,

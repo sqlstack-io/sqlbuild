@@ -83,6 +83,8 @@ pub(crate) struct ControlTransaction {
     /// The store it began on, for reads that run in their own short transactions, such as a whole snapshot's nodes.
     pub(crate) store: ControlStore,
     pub(crate) now: DateTime<Utc>,
+    /// How it began: a read transaction never writes, and takes no turn on the writer gate.
+    pub(crate) mode: TransactionMode,
     pub(crate) changes: BTreeSet<Change>,
     pub(crate) notifications: Option<broadcast::Sender<ChangeMessage>>,
     /// This process's turn to write a SQLite store, held until the transaction ends.

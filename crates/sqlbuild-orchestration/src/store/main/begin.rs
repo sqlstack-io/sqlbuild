@@ -71,6 +71,7 @@ pub(crate) async fn begin(
         connection: Some(connection),
         store: store.clone(),
         now: Utc::now(),
+        mode,
         changes: Default::default(),
         notifications,
         _writer: writer,

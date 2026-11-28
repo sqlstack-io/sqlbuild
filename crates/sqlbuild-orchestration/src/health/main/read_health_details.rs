@@ -9,6 +9,7 @@ use crate::health::models::{HealthDetails, ServerHealth};
 use crate::store::errors::ControlError;
 use crate::store::main::commit::commit;
 use crate::store::models::ControlStore;
+use crate::store::models::TransactionMode;
 
 /// `health`'s details, once the person is authorized to manage people.
 pub async fn read_health_details(
@@ -16,7 +17,7 @@ pub async fn read_health_details(
     credentials: (&AuditContext, Uuid),
 ) -> Result<HealthDetails, ControlError> {
     let (transaction, _) = begin_authorized(
-        store,
+        (store, TransactionMode::Read),
         credentials,
         &PermissionScope::action(Action::UserManage, None),
         DefaultRole::None,

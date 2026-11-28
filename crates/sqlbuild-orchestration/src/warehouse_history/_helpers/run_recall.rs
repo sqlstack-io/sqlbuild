@@ -85,7 +85,7 @@ pub(crate) async fn begin_run_recall(
     (default_role, sensitive): (DefaultRole, Option<Action>),
 ) -> Result<Option<RunRecallRead>, ControlError> {
     let (transaction, context) = authorize_listing(
-        begin(store, TransactionMode::Write).await?,
+        begin(store, TransactionMode::Read).await?,
         (context, credentials),
         (location_id, target),
         default_role,
