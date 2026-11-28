@@ -34,7 +34,6 @@ pub async fn search_person_output(
         query.from.unwrap_or(1).max(1),
         query.direction.unwrap_or_default(),
     );
-    // The output is searched in the transaction that authorized it, before its audit record commits.
     read_run_evidence(
         store,
         credentials,

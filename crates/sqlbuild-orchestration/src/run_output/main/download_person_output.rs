@@ -28,8 +28,6 @@ pub async fn download_person_output(
         node: Some(query.node.clone()),
         stream: query.stream,
     };
-    // The first batch is read in the transaction that authorized and audited the download; each
-    // later batch in a transaction that authorizes it again.
     let Some((_, first)) = read_run_evidence(
         store,
         credentials,

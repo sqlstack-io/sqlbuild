@@ -1,5 +1,4 @@
-//! A further part of a run read that `read_run_evidence` authorized and audited, such as the next
-//! batch of a download: authorized again in the transaction that reads it, and not audited again.
+//! A later part of an audited run read, such as a download's next batch, authorized again and not audited again.
 
 use uuid::Uuid;
 
@@ -8,8 +7,7 @@ use crate::store::errors::ControlError;
 use crate::store::models::{ControlStore, ControlTransaction};
 use crate::warehouse_history::_helpers::run_recall::run_read;
 
-/// `None` when the run is no longer in the location and target; a person who lost the permission is
-/// refused, and the refusal audited, as on the first read.
+/// `None` when the run is gone; a person who lost the permission is refused and audited, as on the first read.
 pub(crate) async fn read_more_run_evidence<T>(
     store: &ControlStore,
     credentials: (&AuditContext, Uuid),
