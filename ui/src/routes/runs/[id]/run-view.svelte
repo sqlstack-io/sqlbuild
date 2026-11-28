@@ -28,9 +28,8 @@
 	import RunBanners from './run-banners.svelte';
 	import RunGantt from './run-gantt.svelte';
 	import RunTree, { treeUi, type TreeUi } from './run-tree.svelte';
-	import { attentionKeys, runTree, stateOfNode, type RowState } from './utils/run-tree';
+	import { attentionKeys, countsText, keysUnder, runTree, stateOfNode } from './utils/run-tree';
 	import { useCatalogNodes } from '$lib/state/catalog.svelte';
-	import { goto } from '$app/navigation';
 	import RunHeader from './run-header.svelte';
 	import RunTabs from './run-tabs.svelte';
 	import { createRunDetailState } from './state.svelte';
@@ -104,6 +103,13 @@
 			.join(',');
 	});
 	const narrowed = $derived(narrowKey ? new Set(narrowKey.split(',')) : null);
+	const openJob = (id: string) => {
+		const row = tree.find((r) => r.runId === id);
+		if (row) view.openJob(id, row.label, keysUnder(row));
+	};
+	/** The job whose detail is open: its error once, then its log and statements below. */
+	const jobRow = $derived(view.memberRun ? (tree.find((r) => r.runId === view.memberRun) ?? null) : null);
+	const jobFailures = $derived(jobRow ? nodes.filter((n) => n.runId === jobRow.runId && n.status === 'failed') : []);
 	/** Temporary, to compare with the 40/60 layout: the tree as a full-height column beside the view and the log. */
 	let treeColumn = $state(browser && localStorage.getItem(TREE_COLUMN_KEY) === '1');
 	function toggleTreeColumn() {
@@ -173,7 +179,7 @@
 
 		<div class="flex min-h-0 flex-1">
 		{#if columnMode}
-			<div class="tree-column" data-testid="tree-column"><RunTree {tree} {attention} {origin} now={app.now} live={view.active} mode="filter" bind:ui={treeState} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} ontick={(row, all) => view.tick(row.selector, all)} onopennode={(key) => view.openDrawer(key)} onopenjob={(id) => goto(to(`/runs/${id}`))} /></div>
+			<div class="tree-column" data-testid="tree-column"><RunTree {tree} {attention} {origin} now={app.now} live={view.active} mode="filter" bind:ui={treeState} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} ontick={(row, all) => view.tick(row.selector, all)} onopennode={(key) => view.openDrawer(key)} onopenjob={openJob} /></div>
 		{/if}
 		<div bind:this={splitEl} class="flex min-h-0 min-w-0 flex-1 flex-col" class:select-none={dragging}>
 			<div class="flex min-h-0 flex-col" style:flex={hasBottom ? topFrac : 1}>
@@ -205,10 +211,10 @@
 						{:else if columnMode}
 							<div class="graph"><RunLineage {view} {narrowed} /></div>
 						{:else if isGroup && topView === 'timeline'}
-							<RunTree {tree} {attention} {origin} now={app.now} live={view.active} bind:ui={treeState} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} ontick={(row, all) => view.tick(row.selector, all)} onopennode={(key) => view.openDrawer(key)} onopenjob={(id) => goto(to(`/runs/${id}`))} />
+							<RunTree {tree} {attention} {origin} now={app.now} live={view.active} bind:ui={treeState} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} ontick={(row, all) => view.tick(row.selector, all)} onopennode={(key) => view.openDrawer(key)} onopenjob={openJob} />
 						{:else if isGroup}
 							<div class="graph-with-tree">
-								<div class="tree-filter"><RunTree {tree} {attention} {origin} now={app.now} live={view.active} mode="filter" bind:ui={treeState} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} ontick={(row, all) => view.tick(row.selector, all)} onopennode={(key) => view.openDrawer(key)} onopenjob={(id) => goto(to(`/runs/${id}`))} /></div>
+								<div class="tree-filter"><RunTree {tree} {attention} {origin} now={app.now} live={view.active} mode="filter" bind:ui={treeState} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} ontick={(row, all) => view.tick(row.selector, all)} onopennode={(key) => view.openDrawer(key)} onopenjob={openJob} /></div>
 								<div class="graph"><RunLineage {view} {narrowed} /></div>
 							</div>
 						{:else if topView === 'timeline' || !hasGraph}
@@ -243,6 +249,21 @@
 			><span></span></div>
 
 			<div class="flex min-h-0 flex-col" style:flex={1 - topFrac}>
+				{#if jobRow}
+					<section class="job-detail" data-testid="job-detail" aria-label="Job {jobRow.label}">
+						<div class="jd-head">
+							<b class="mono">{jobRow.label}</b>
+							<span class="faint">{jobRow.run?.status ?? ''} · {countsText(jobRow.counts, view.active)}</span>
+							<a class="faint" href={to(`/runs/${jobRow.runId}`)}>Open its run ↗</a>
+							<button type="button" class="jd-close" aria-label="Close the job's detail" onclick={() => openJob(jobRow.runId)}>×</button>
+						</div>
+						{#if jobFailures.length}
+							<p class="jd-error" data-testid="job-error">{jobFailures[0].errorMessage ?? `${nodeLabel(jobFailures[0].nodeKey)} failed`}{#if jobFailures.length > 1}<span class="faint"> · and on {jobFailures.length - 1} more of its nodes</span>{/if}</p>
+						{:else if jobRow.run?.statusReason && jobRow.run.status === 'failed'}
+							<p class="jd-error" data-testid="job-error">{jobRow.run.statusReason}</p>
+						{/if}
+					</section>
+				{/if}
 				<LiveStatements statements={view.runningStatements} onpick={(key) => view.focusNode(key, 'statements')} />
 				<RunTabs {view} />
 			</div>
@@ -333,6 +354,30 @@
 		transform: translate(-50%, -50%);
 		border-radius: 999px;
 		background: var(--border-strong);
+	}
+	.job-detail {
+		flex: none;
+		padding: 8px 24px;
+		border-bottom: 1px solid var(--border-subtle);
+		background: var(--sb-surface-low);
+		font-size: 12.5px;
+	}
+	.jd-head {
+		display: flex;
+		align-items: baseline;
+		gap: 12px;
+	}
+	.jd-close {
+		margin-left: auto;
+		color: var(--sb-text-faint);
+	}
+	.jd-error {
+		margin-top: 4px;
+		color: var(--sb-error);
+		overflow-wrap: anywhere;
+	}
+	.faint {
+		color: var(--sb-text-faint);
 	}
 	.tree-column {
 		display: flex;

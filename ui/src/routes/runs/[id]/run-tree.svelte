@@ -30,7 +30,7 @@
 	import Button from '$lib/components/ui/button/button.svelte';
 	import { untrack } from 'svelte';
 	import { axisTicks, formatSpan, formatTick, tickStep } from './utils';
-	import { failureBranches, visibleRows, type RowCounts, type RowState, type TreeRow, type VisibleRow } from './utils/run-tree';
+	import { countsText, failureBranches, visibleRows, type RowCounts, type RowState, type TreeRow, type VisibleRow } from './utils/run-tree';
 
 	let {
 		tree,
@@ -165,8 +165,7 @@
 		}
 	}
 
-	const countsText = (c: RowCounts) =>
-		[c.failed && `${c.failed} failed`, c.running && `${c.running} running`, c.skipped && `${c.skipped} skipped`, live && c.waiting && `${c.waiting.toLocaleString('en')} waiting`, c.built && `${c.built.toLocaleString('en')} built`].filter(Boolean).join(' · ');
+	const countsOf = (c: RowCounts) => countsText(c, live);
 	const foldText = (c: RowCounts) => [c.built && `${c.built.toLocaleString('en')} built`, c.skipped && `${c.skipped} skipped`, c.waiting && `${c.waiting.toLocaleString('en')} waiting`].filter(Boolean).join(' · ') || `${c.total} nodes`;
 	function barOf(r: TreeRow): { s: number; e: number; label: string; before: boolean } | null {
 		const s = sec(r.start);
@@ -233,11 +232,11 @@
 								<div class="track">
 									{#if bar}
 										<span class="span" style:--s={bar.s} style:--e={bar.e}></span>
-										<span class="note" class:before={bar.before} style:--s={bar.s} style:--e={bar.e}>{r.kind === 'node' ? bar.label : `${countsText(r.counts)} · ${bar.label}`}</span>
+										<span class="note" class:before={bar.before} style:--s={bar.s} style:--e={bar.e}>{r.kind === 'node' ? bar.label : `${countsOf(r.counts)} · ${bar.label}`}</span>
 									{:else if r.kind === 'node' && attention.has(r.node!.nodeKey) && r.worst === 'waiting'}
 										<span class="note waiting">ready · waiting for a free slot</span>
 									{:else if r.kind !== 'node'}
-										<span class="note waiting">{countsText(r.counts)}</span>
+										<span class="note waiting">{countsOf(r.counts)}</span>
 									{/if}
 								</div>
 							{/if}

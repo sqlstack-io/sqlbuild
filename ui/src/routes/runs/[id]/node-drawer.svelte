@@ -93,14 +93,6 @@
 			<a class="link" href={to(`/lineage?focus=${encodeURIComponent(key)}`)} title="Open {key} on Lineage">Lineage ↗</a>
 		{/snippet}
 			<InspectorSection title="In this run">
-				<div class="status-top"><StatusLabel tone={nodeStatusTone[n.status]} label={STATUS[n.status] ?? n.status} /></div>
-				<div class="stats">
-					<div><span>Duration</span><b>{n.startedAt ? `${formatDuration(n.startedAt, n.endedAt, app.now)}${n.status === 'running' ? ' so far' : ''}` : '—'}</b></div>
-					<div><span>Rows</span><b>{rows ?? '—'}</b></div>
-					<div><span>Checks</span><b>{checks.length ? `${checks.filter((c) => c.level === 'info').length}/${checks.length} passed` : '—'}</b></div>
-					<div><span>Cost</span><b>{cost ? formatQueryCost(cost) : '—'}</b></div>
-				</div>
-				{#if cause}<p class="why">{cause}</p>{/if}
 				{#if traceback}
 					<!-- The exception and the last of its traceback; the output viewer has the rest. -->
 					<div class="tb-wrap"><TracebackPanel detail={traceback} file={n.errorLocation?.file ?? null} runId={n.runId} nodeKey={key} onframe={(line) => view.openCode(key, line)} /></div>
@@ -110,6 +102,14 @@
 						{#if n.errorLocation}<div class="faint mono">{n.errorLocation.file}{n.errorLocation.line != null ? `:${n.errorLocation.line}` : ''}</div>{/if}
 					</div>
 				{/if}
+				<div class="status-top"><StatusLabel tone={nodeStatusTone[n.status]} label={STATUS[n.status] ?? n.status} /></div>
+				<div class="stats">
+					<div><span>Duration</span><b>{n.startedAt ? `${formatDuration(n.startedAt, n.endedAt, app.now)}${n.status === 'running' ? ' so far' : ''}` : '—'}</b></div>
+					<div><span>Rows</span><b>{rows ?? '—'}</b></div>
+					<div><span>Checks</span><b>{checks.length ? `${checks.filter((c) => c.level === 'info').length}/${checks.length} passed` : '—'}</b></div>
+					<div><span>Cost</span><b>{cost ? formatQueryCost(cost) : '—'}</b></div>
+				</div>
+				{#if cause}<p class="why">{cause}</p>{/if}
 				<dl class="kv">
 					{#if n.startedAt}<div><dt>Started</dt><dd class="mono">{fullStamp(n.startedAt)}</dd></div>{/if}
 					{#if running?.queryId}
