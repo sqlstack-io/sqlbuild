@@ -146,8 +146,6 @@ export type LogEntry = {
 	stream: 'stdout' | 'stderr' | null;
 	/** Query rows link to their statement's SQL. */
 	statementId: string | null;
-	/** A node's finished queries, folded under its outcome row. */
-	queries: LogEntry[];
 	/** Shown even with printed output hidden: a failing run's last printed block, which ends with its failures. */
 	pinned: boolean;
 	/** A short tag in plain words (built, failed, skipped, check, queued, ready, finished) and its colour; `repeats` when the text already says it. */
@@ -212,7 +210,6 @@ function loadTimes(events: readonly RunEvent[]): Map<string, number> {
 	return loads;
 }
 
-const QUERY_DONE = new Set(['statement_completed', 'statement_failed']);
 const NODE_ENDS = new Set(['resource_attempt_completed', 'resource_attempt_failed', 'resource_attempt_skipped']);
 
 function entryOf(e: RunEvent, loads?: ReadonlyMap<string, number>): LogEntry {
@@ -230,7 +227,6 @@ function entryOf(e: RunEvent, loads?: ReadonlyMap<string, number>): LogEntry {
 		tone: eventTone(e),
 		stream: null,
 		statementId: e.statementId,
-		queries: [],
 		pinned: false,
 		tag: tag && { ...tag, repeats: repeats(tag, text, e.nodeKey) },
 		outcome: e.type === 'audit_completed' ? (e.check?.outcome ?? (e.level === 'error' ? 'failed' : e.level === 'warn' ? 'warned' : 'passed')) : EVENT_OUTCOME[e.type],
@@ -240,21 +236,14 @@ function entryOf(e: RunEvent, loads?: ReadonlyMap<string, number>): LogEntry {
 
 /**
  * The run's story in time order: run and node milestones, checks, failures, and printed output.
- * A node's finished queries fold under its outcome row, and its start row goes once it has one;
- * a failed query keeps its own row. Run-level bookkeeping queries and query progress are left to
- * the Statements tab.
+ * A node's start row goes once it has an outcome row; a failed query keeps its own row. Other
+ * queries come from the statements read, under their node's row and in the Statements tab.
  */
 export function logEntries(events: readonly RunEvent[], output: readonly (RunOutputLine & { runId: string })[], outcomes?: NodeOutcomes): LogEntry[] {
 	if (outcomes) return withOutcomes(events, output, outcomes);
 	const nodeOf = (e: RunEvent) => `${e.runId}|${e.nodeKey}`;
 	const loads = loadTimes(events);
-	const queries = new Map<string, LogEntry[]>();
-	const ended = new Set<string>();
-	for (const e of events) {
-		if (!e.nodeKey) continue;
-		if (QUERY_DONE.has(e.type)) queries.set(nodeOf(e), [...(queries.get(nodeOf(e)) ?? []), entryOf(e)]);
-		if (NODE_ENDS.has(e.type)) ended.add(nodeOf(e));
-	}
+	const ended = new Set(events.filter((e) => e.nodeKey && NODE_ENDS.has(e.type)).map(nodeOf));
 
 	const fromEvents = events.flatMap((e): LogEntry[] => {
 		if (e.type.startsWith('statement_')) return e.type === 'statement_failed' ? [entryOf(e)] : [];
@@ -262,7 +251,7 @@ export function logEntries(events: readonly RunEvent[], output: readonly (RunOut
 		const entry = entryOf(e, loads);
 		if (!NODE_ENDS.has(e.type)) return [entry];
 		const text = e.type === 'resource_attempt_completed' ? ['Finished', entry.text].filter(Boolean).join(' · ') : entry.text;
-		return [{ ...entry, text, queries: queries.get(nodeOf(e)) ?? [] }];
+		return [{ ...entry, text }];
 	});
 
 	const failing = new Set(fromEvents.filter((e) => e.level === 'error').map((e) => e.runId));
@@ -281,7 +270,6 @@ export function logEntries(events: readonly RunEvent[], output: readonly (RunOut
 			tone: l.error ? 'var(--sb-error)' : l.stream === 'stderr' ? 'var(--sb-warning)' : 'var(--sb-text-faint)',
 			stream: l.stream,
 			statementId: null,
-			queries: [],
 			pinned: l.error || lastStderr.get(l.runId) === i
 		})
 	);
@@ -410,7 +398,6 @@ function withOutcomes(events: readonly RunEvent[], output: readonly (RunOutputLi
 				tone: o.tone,
 				stream: null,
 				statementId: null,
-				queries: evs.filter((e) => QUERY_DONE.has(e.type)).map((e) => entryOf(e)),
 				pinned: false,
 				tag: nodeTag(n, checks),
 				details,
@@ -437,7 +424,6 @@ function withOutcomes(events: readonly RunEvent[], output: readonly (RunOutputLi
 			tone: l.error ? 'var(--sb-error)' : l.stream === 'stderr' ? 'var(--sb-warning)' : 'var(--sb-text-faint)',
 			stream: l.stream,
 			statementId: null,
-			queries: [],
 			pinned: l.error || lastStderr.get(l.runId) === i
 		})
 	);

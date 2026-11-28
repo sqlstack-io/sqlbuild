@@ -49,7 +49,7 @@ test('a group run page reads again only the job run that moved, and nothing when
 	expect(Object.keys(reads).filter((k) => others.some((o) => k.includes(o)))).toEqual([]);
 	expect(Object.keys(reads).filter((k) => k.startsWith('runs?') && !k.startsWith('runs?run='))).toEqual([]);
 	expect(reads[`runs/<${moving.jobKey}>/nodes`]).toBeGreaterThanOrEqual(1);
-	expect(reads[`runs/<${moving.jobKey}>/events?after=0&limit=5000`] ?? reads[`runs/<${moving.jobKey}>/events?limit=5000`]).toBeGreaterThanOrEqual(1);
+	expect(Object.keys(reads).filter((k) => k.startsWith(`runs/<${moving.jobKey}>/events?`))).not.toEqual([]);
 	// The group run itself has no news, so its own reads stay as they were.
 	expect(Object.keys(reads).filter((k) => k.startsWith(`runs/<${GROUP}>/`))).toEqual([]);
 	// A burst of signals is one reload of each read, not one per signal.

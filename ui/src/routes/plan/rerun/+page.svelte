@@ -52,7 +52,7 @@
 	// Reruns of several runs rerun all or from failure; any other mode in the address falls back to all.
 	let mode = $state<RerunMode>(requested === 'from_failure' ? 'from_failure' : 'all');
 	// One run: what it failed on, the presets (the run page's Rerun menu), and an editable selection they fill.
-	const runEvents = createResource((client, scope) => (single && client.supports('listRunEvents') ? client.listRunEvents(scope, runIds[0], { limit: 5000 }).then((p) => p.events) : Promise.resolve([])), runIds.map((id) => `run:${id}`));
+	const runEvents = createResource((client, scope) => (single && client.supports('listRunEvents') ? client.listRunEvents(scope, runIds[0], { limit: 5000, types: ['audit_completed'] }).then((p) => p.events) : Promise.resolve([])), runIds.map((id) => `run:${id}`));
 	const runStatements = createResource((client, scope) => (single && client.supports('listRunStatements') ? client.listRunStatements(scope, runIds[0]) : Promise.resolve([])), runIds.map((id) => `run:${id}`));
 	const failures = $derived(first ? runFailures(first.nodes, runEvents.data ?? [], runStatements.data ?? [], first.run.target, { node: () => null, audit: () => null }) : []);
 	const presets = $derived(first ? rerunRows({ failures, unfinished: first.rerunFromFailureNodes, total: first.nodes.length, jobKey: first.run.jobKey }) : []);

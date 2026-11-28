@@ -130,3 +130,20 @@ test('a 3,000-node group run draws only the rows in view, with or without every 
 	expect(tasks.length, `long tasks: ${tasks.map(Math.round).join(', ')}`).toBeLessThanOrEqual(10);
 	expect(Math.max(0, ...tasks)).toBeLessThan(500);
 });
+
+test("a group run's page reads only the event types it shows, for the group and every member", async ({ page }) => {
+	const { fake, run } = server(['load_orders', 'stage_orders', 'orders_mart']);
+	await fake.install(page);
+	await page.goto(`/runs/${run.id}`);
+	await expect(page.getByTestId('run-tree').getByRole('treeitem', { name: /load_orders/ }).first()).toBeVisible({ timeout: 20_000 });
+	const reads = fake.requested.filter((r) => /^runs\/[^/]+\/events\?/.test(r));
+	const runsRead = new Set(reads.map((r) => r.split('/')[1]));
+	expect([...runsRead].sort()).toEqual([run.id, ...run.members.map((m) => m.id)].sort());
+	const types = new Set(reads.map((r) => new URLSearchParams(r.split('?')[1]).get('types')));
+	expect(types.size, `every read asks for the same types: ${[...types].join(' | ')}`).toBe(1);
+	const asked = [...types][0]!.split(',');
+	// What the log, the summary and the checks show, scheduler facts by their stored names.
+	expect(asked).toEqual(expect.arrayContaining(['audit_completed', 'resource_attempt_failed', 'statement_failed', 'node_log', 'run_launched', 'run_terminated']));
+	// Each statement comes from the statements read; operations and node projections are never shown.
+	expect(asked.filter((t) => /^(statement_(submitted|started|completed)|operation_|run_node_)/.test(t))).toEqual([]);
+});

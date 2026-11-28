@@ -469,7 +469,7 @@ fn given_published_locations_and_scheduled_work_when_read_through_http_then_reso
             let run_events = read_person_run_events(
                 store,
                 (&audit, viewer),
-                (run, (0, 1000)),
+                (run, (0, 1000, &[])),
                 DefaultRole::None,
             )
             .await
@@ -502,7 +502,7 @@ fn given_published_locations_and_scheduled_work_when_read_through_http_then_reso
             let page = read_person_run_events(
                 store,
                 (&audit, viewer),
-                (run, (run_events[0].storage_id, 1)),
+                (run, (run_events[0].storage_id, 1, &[])),
                 DefaultRole::None,
             )
             .await
@@ -514,6 +514,32 @@ fn given_published_locations_and_scheduled_work_when_read_through_http_then_reso
                     .collect::<Vec<_>>(),
                 [run_events[1].storage_id],
                 "the cursor resumes after the last event"
+            );
+            let wanted = ["run_claimed".to_owned(), "invocation_started".to_owned()];
+            let typed = read_person_run_events(
+                store,
+                (&audit, viewer),
+                (run, (0, 1000, &wanted)),
+                DefaultRole::None,
+            )
+            .await
+            .expect("typed events")
+            .expect("claimed run");
+            assert_eq!(
+                typed
+                    .iter()
+                    .map(|event| event.storage_id)
+                    .collect::<Vec<_>>(),
+                run_events
+                    .iter()
+                    .filter(|event| wanted.contains(&event.event_type))
+                    .map(|event| event.storage_id)
+                    .collect::<Vec<_>>(),
+                "a types filter returns exactly the run's events of those types"
+            );
+            assert!(
+                typed.len() < run_events.len(),
+                "the filter leaves other types out"
             );
             let mut statements: Vec<(String, Option<f64>)> =
                 read_person_run_statements(store, (&audit, viewer), (run, 100), DefaultRole::None)
@@ -604,7 +630,7 @@ fn given_published_locations_and_scheduled_work_when_read_through_http_then_reso
                 read_person_run_events(
                     store,
                     (&audit, administrator),
-                    (elsewhere, (0, 10)),
+                    (elsewhere, (0, 10, &[])),
                     DefaultRole::None
                 )
                 .await

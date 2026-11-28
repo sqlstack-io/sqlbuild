@@ -285,6 +285,9 @@ export type SchedulerFact = (typeof SCHEDULER_FACTS)[number];
 
 export type RunEventLevel = 'debug' | 'info' | 'warn' | 'error';
 
+/** A page of a run's events: after a storage cursor, at most `limit`, and only of `types` when given. */
+export type RunEventQuery = { after?: number; limit?: number; types?: readonly (RecallEventType | SchedulerFact)[] };
+
 export type RunEvent = {
 	id: string;
 	/** Storage order; equal to commit order, used for paging. */

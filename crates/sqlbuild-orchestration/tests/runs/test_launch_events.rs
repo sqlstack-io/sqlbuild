@@ -95,7 +95,10 @@ fn given_a_launched_run_when_its_events_are_read_then_the_launch_names_a_contain
             let events = read_person_run_events(
                 store,
                 (&context, admin),
-                ((location, "development", claim.request.run_id), (0, 1000)),
+                (
+                    (location, "development", claim.request.run_id),
+                    (0, 1000, &[]),
+                ),
                 DefaultRole::None,
             )
             .await
