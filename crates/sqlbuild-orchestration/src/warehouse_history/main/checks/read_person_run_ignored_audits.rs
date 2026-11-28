@@ -18,7 +18,7 @@ pub async fn read_person_run_ignored_audits(
     run_read(
         store,
         credentials,
-        (run, default_role),
+        (run, default_role, None),
         async |transaction, _| ignored_audits_in(transaction, run.2).await,
     )
     .await
