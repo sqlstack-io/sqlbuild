@@ -25,8 +25,8 @@ describe('runTree', () => {
 		expect(tree.map((r) => r.label)).toEqual(['big_job', 'small_job']);
 		// core/staging and core/marts share `core`, which is the job's own chain: no row of its own.
 		expect(tree[0].children.map((r) => [r.label, r.selector])).toEqual([
-			['core/staging', 'path:sql/models/core/staging'],
-			['core/marts', 'path:sql/models/core/marts']
+			['core/staging', ['path:sql/models/core/staging']],
+			['core/marts', ['path:sql/models/core/marts']]
 		]);
 		expect(tree[1].children.map((r) => r.kind)).toEqual(['node', 'node', 'node']);
 	});
@@ -42,7 +42,28 @@ describe('runTree', () => {
 	});
 
 	it('opens only the branches holding a failure', () => {
-		expect([...failureBranches(tree)].sort()).toEqual(['f:big:sql/models/core/marts', 'j:big']);
+		expect([...failureBranches(tree)].sort()).toEqual(['f:big:core/marts', 'j:big']);
+	});
+
+	it('ticks node names where a path would select other nodes or is refused, and keeps folder IDs apart', () => {
+		// 50 nodes in sql/models/shop: 30 in a declared group `orders`, 20 plain; and 10 seeds.
+		const grouped = Array.from({ length: 30 }, (_, i) => node('mix', `ord_${i}`, 'success', 1, 2));
+		const plain = Array.from({ length: 20 }, (_, i) => node('mix', `shop_${i}`, 'success', 1, 2));
+		const seeds = Array.from({ length: 10 }, (_, i) => ({ ...node('mix', `seed_${i}`, 'success', 1, 2), nodeKey: `seed:seed_${i}` }) as RunNode);
+		const mixCatalog = new Map<string, CatalogNode>([
+			...grouped.map((n) => [n.nodeKey, { key: n.nodeKey, kind: 'table', path: 'sql/models/shop/x.sql', group: 'orders' } as unknown as CatalogNode] as const),
+			...plain.map((n) => [n.nodeKey, { key: n.nodeKey, kind: 'table', path: 'sql/models/shop/x.sql', group: null } as unknown as CatalogNode] as const),
+			...seeds.map((n) => [n.nodeKey, { key: n.nodeKey, kind: 'seed', path: 'sql/seeds/x.csv', group: null } as unknown as CatalogNode] as const)
+		]);
+		const [mix] = runTree([run('mix', 'mix_job', 'success')], [...grouped, ...plain, ...seeds], mixCatalog);
+		const rows = new Map(mix.children.map((r) => [r.label, r]));
+		expect([...rows.keys()].sort()).toEqual(['orders', 'seeds', 'shop']);
+		// `path:sql/models/shop` would take the group's 30 as well; seeds are outside the path roots.
+		expect(rows.get('shop')!.selector).toEqual(plain.map((n) => n.nodeKey.slice(6)).sort((a, b) => a.localeCompare(b)));
+		expect(rows.get('orders')!.selector).toHaveLength(30);
+		expect(rows.get('orders')!.selector.some((w) => w.startsWith('path:'))).toBe(false);
+		expect(rows.get('seeds')!.selector).toHaveLength(10);
+		expect(new Set(mix.children.map((r) => r.id)).size).toBe(3);
 	});
 });
 
@@ -67,7 +88,7 @@ describe('visibleRows', () => {
 	});
 
 	it('opens a folded line on request', () => {
-		const rows = visibleRows(tree, view({ open, attention, unfolded: new Set(['f:big:sql/models/core/marts:folded']) }));
+		const rows = visibleRows(tree, view({ open, attention, unfolded: new Set(['f:big:core/marts:folded']) }));
 		expect(rows.filter((r) => r.kind === 'row' && r.depth === 2)).toHaveLength(10);
 	});
 
@@ -84,7 +105,7 @@ describe('visibleRows', () => {
 
 	it('keeps only the selection, folding its nodes that need no look', () => {
 		const selected = new Set(['model:mart_running', 'model:mart_0', 'model:mart_1']);
-		const rows = visibleRows(tree, view({ open: new Set(['j:big', 'f:big:sql/models/core/marts']), attention, selected }));
+		const rows = visibleRows(tree, view({ open: new Set(['j:big', 'f:big:core/marts']), attention, selected }));
 		expect(labels(rows)).toEqual(['big_job', '  core/marts', '    mart_running', '    [2 folded]']);
 	});
 

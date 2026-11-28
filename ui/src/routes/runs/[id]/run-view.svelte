@@ -91,20 +91,21 @@
 	const stateFilter = $derived(view.treeFilter);
 	/**
 	 * What the graph draws on a group run: nothing narrowed is the whole group; a state, a search or a
-	 * selection narrows it to those nodes. A string, so opening a branch or ticking the same nodes again
+	 * selection narrows it to those nodes (null: nothing narrows). A string, so opening a branch or ticking the same nodes again
 	 * never draws the graph again.
 	 */
 	const narrowKey = $derived.by(() => {
 		const search = treeState.search.trim().toLowerCase();
 		const keys = view.selection.keys;
-		if (!stateFilter && !search && !keys) return '';
+		if (!stateFilter && !search && !keys) return null;
 		return nodes
 			.filter((n) => (!keys || keys.has(n.nodeKey)) && (!search || n.nodeKey.toLowerCase().includes(search)) && (!stateFilter || stateOfNode(n) === stateFilter))
 			.map((n) => n.nodeKey)
 			.sort()
 			.join(',');
 	});
-	const narrowed = $derived(narrowKey ? new Set(narrowKey.split(',')) : null);
+	/** Null when nothing narrows; an empty set when the narrowing matches nothing. */
+	const narrowed = $derived(narrowKey === null ? null : new Set(narrowKey ? narrowKey.split(',') : []));
 	const openJob = (id: string) => {
 		const row = tree.find((r) => r.runId === id);
 		if (row) view.openJob(id, row.label, keysUnder(row));

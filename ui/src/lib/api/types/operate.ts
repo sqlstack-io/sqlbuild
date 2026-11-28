@@ -482,6 +482,9 @@ export type NodeBuildCost = {
 	queryCount: number;
 };
 
+/** The most statements one read of a run returns, the server's cap; a run with more lists its first this many. */
+export const STATEMENT_LIMIT = 5000;
+
 export type RunStatement = {
 	id: string;
 	runId: string;

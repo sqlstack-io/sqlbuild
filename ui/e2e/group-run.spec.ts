@@ -164,3 +164,32 @@ test("a group run's graph says when the group's lineage couldn't be read, and re
 	await expect(alert).toHaveCount(0);
 	await expect(page.locator('.svelte-flow__node').filter({ hasText: 'load_orders' }).first()).toBeVisible({ timeout: 20_000 });
 });
+
+test("a narrowing that matches no node leaves the graph empty, not the whole group", async ({ page }) => {
+	const { fake, run } = server(['load_orders', 'stage_orders']);
+	await fake.install(page);
+	await page.goto(`/runs/${run.id}`);
+	await page.getByRole('tablist', { name: 'View' }).getByRole('tab', { name: 'Graph' }).click({ timeout: 20_000 });
+	await expect(page.locator('.svelte-flow__node').filter({ hasText: 'load_orders' }).first()).toBeVisible({ timeout: 20_000 });
+	await page.getByPlaceholder('Find a job, folder or node').fill('no_such_node');
+	await expect(page.getByTestId('graph-nothing')).toBeVisible();
+	await expect(page.locator('.svelte-flow__node')).toHaveCount(0);
+	// Clearing the search draws the whole group again.
+	await page.getByPlaceholder('Find a job, folder or node').fill('');
+	await expect(page.locator('.svelte-flow__node').filter({ hasText: 'load_orders' }).first()).toBeVisible();
+});
+
+test("a member whose statements reach the read's limit says only its first are listed, and the page asks for the limit", async ({ page }) => {
+	const { fake, run } = server(['load_orders', 'stage_orders']);
+	await fake.install(page);
+	const big = run.members[1];
+	// One member with as many statements as one read returns: the server's cap.
+	const records = Array.from({ length: 5000 }, (_, i) => ({ statement_id: `s${i}`, invocation_id: `worker/${big.id}/execution`, started_at: new Date(Date.now() - 60_000 + i).toISOString(), ended_at: new Date(Date.now() - 59_000 + i).toISOString(), outcome: 'completed', statement_kind: 'INSERT', resource_kind: 'table', resource_name: 'payments', sql_available: false }));
+	await page.route(new RegExp(`/runs/${big.id}/statements`), (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(records) }));
+	await page.goto(`/runs/${run.id}`);
+	await page.getByRole('tab', { name: /^Statements/ }).click({ timeout: 20_000 });
+	await expect(page.getByTestId('statements-capped')).toContainText('Only the first 5,000 queries of stage_orders are listed');
+	const reads = fake.requested.filter((r) => /^runs\/[^/]+\/statements/.test(r));
+	expect(reads.length).toBeGreaterThan(0);
+	expect(reads.every((r) => r.endsWith('?limit=5000')), reads.join(' ')).toBe(true);
+});
