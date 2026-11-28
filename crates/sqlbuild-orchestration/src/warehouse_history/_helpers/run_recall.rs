@@ -30,6 +30,7 @@ use crate::store::models::{
 };
 use crate::store::types::Row;
 use crate::warehouse_history::_helpers::audit_repeats::{audit_due, record_audit};
+use crate::warehouse_history::types::RunEventPage;
 
 /// Events whose node may be named only in their payload: older node and check events, and audit results.
 const NODE_EVENTS: &str = "'run_node_started','run_node_finished','run_check_started','run_check_finished','audit_completed'";
@@ -266,7 +267,7 @@ pub(crate) async fn ignored_audits_in(
 pub(crate) async fn run_events_in(
     transaction: ControlTransaction,
     scope: &RunRecallScope,
-    (after, limit, types): (i64, u32, &[String]),
+    (after, limit, types): RunEventPage<'_>,
 ) -> Result<(ControlTransaction, Vec<RunEventRecord>), ControlError> {
     let mut extra = vec![
         Parameter::Integer(after),
