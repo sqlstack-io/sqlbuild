@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.266.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.265.1...v0.266.0) (2026-11-28)
+
+
+### ⚠ BREAKING CHANGES
+
+* loads at scale: cursor windows, physical tables, default precision, typed loader context ([#1650](https://github.com/sqlstack-io/sqlbuild/issues/1650))
+
+### Features
+
+* add DuckShop Scale, a production-sized DuckDB project for UI scale work ([#1653](https://github.com/sqlstack-io/sqlbuild/issues/1653)) ([e8d002a](https://github.com/sqlstack-io/sqlbuild/commit/e8d002a9ea4ff9cd07090f915f509bdbb22c5162))
+* loads at scale: cursor windows, physical tables, default precision, typed loader context ([#1650](https://github.com/sqlstack-io/sqlbuild/issues/1650)) ([24ada99](https://github.com/sqlstack-io/sqlbuild/commit/24ada9931facffc7685ac0eca86df92d233d01fb))
+
+
+### Bug Fixes
+
+* answer person reads in read transactions, beside writers ([#1652](https://github.com/sqlstack-io/sqlbuild/issues/1652)) ([8984fee](https://github.com/sqlstack-io/sqlbuild/commit/8984fee7a1b923488089a3b499c05d95b2e58e3e))
+* **server:** read a run's statements from its own events, not the whole history ([#1651](https://github.com/sqlstack-io/sqlbuild/issues/1651)) ([2e155e7](https://github.com/sqlstack-io/sqlbuild/commit/2e155e7dcd6b05f38bb5c9bec9b3ef66345cf765))
+
 ## [0.265.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.265.0...v0.265.1) (2026-11-28)
 
 
