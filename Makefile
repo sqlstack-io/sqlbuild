@@ -378,10 +378,12 @@ test-e2e-dense-compile-performance:
 		-n auto --dist loadfile \
 		-m cold_compile_performance -k "models_$(SQLBUILD_BENCHMARK_MODELS)_" \
 		-vv -rP --log-level=INFO --log-cli-level=INFO --color=yes
-# DuckShop 10K runs after the dense guards, alone, so its compile never overlaps theirs; then its
-# plan preview guard, which serves the project on a location.
+# DuckShop 10K runs after the dense guards, alone, so its compile never overlaps theirs; then the
+# DuckShop Scale generator, which builds on it; then 10K's plan preview guard, which serves the
+# project on a location.
 	if [ "$(SQLBUILD_BENCHMARK_MODELS)" = "10000" ]; then \
 		env PYTHONUNBUFFERED=1 uv run pytest benchmarks/duckshop-10k/tests -q --color=yes && \
+		env PYTHONUNBUFFERED=1 uv run pytest benchmarks/duckshop-scale/tests -q --color=yes && \
 		env PYTHONUNBUFFERED=1 SQLBUILD_CONCURRENCY=4 uv run pytest \
 			tests/e2e/src/sqlbuild/cli/commands/main/compile/test_duckshop_10k_compile.py \
 			-m cold_compile_performance -k "models_$(SQLBUILD_BENCHMARK_MODELS)_" \
