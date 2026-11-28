@@ -196,6 +196,35 @@ fn given_a_member_with_retry_when_it_fails_in_a_group_then_it_retries_inside_the
                 "{}: the group keeps running",
                 test_case.description
             );
+            // A run's page lists it with the runs beside it: a group run with all its members, a member
+            // with its group and its retry, and not its fellow members.
+            let around = |run_id| async move {
+                let transaction = begin(store, TransactionMode::Read).await.expect("begin");
+                let (transaction, listed) =
+                    list_runs_in(transaction, scope, RunsListing::Around(run_id))
+                        .await
+                        .expect("around");
+                commit(transaction).await.expect("commit");
+                listed
+                    .into_iter()
+                    .map(|record| record.run_id)
+                    .collect::<std::collections::BTreeSet<_>>()
+            };
+            assert_eq!(
+                around(group).await,
+                runs.iter()
+                    .filter(|r| r.run_id == group || r.parent_run_id == Some(group))
+                    .map(|r| r.run_id)
+                    .collect(),
+                "{}: a group run with every member",
+                test_case.description
+            );
+            assert_eq!(
+                around(first.request.run_id).await,
+                [first.request.run_id, group, retry.run_id].into(),
+                "{}: a member with its group and its retry only",
+                test_case.description
+            );
 
             wait_out_retry_delay(
                 store,

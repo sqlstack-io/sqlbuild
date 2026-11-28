@@ -51,11 +51,11 @@ pub(crate) async fn resolve_changes(
                 location_id: *location_id,
                 target: target.clone(),
             },
-            Change::Run(id) | Change::Trigger(id) => {
-                let sql = if matches!(change, Change::Run(_)) {
-                    "SELECT location_id, target FROM sqb_runs WHERE run_id=$1"
-                } else {
+            Change::Run(id) | Change::RunProgress(id) | Change::Trigger(id) => {
+                let sql = if matches!(change, Change::Trigger(_)) {
                     "SELECT location_id, target FROM sqb_triggers WHERE trigger_id=$1"
+                } else {
+                    "SELECT location_id, target FROM sqb_runs WHERE run_id=$1"
                 };
                 let rows;
                 (transaction, rows) = query(transaction, sql, vec![Parameter::Id(*id)]).await?;
@@ -72,6 +72,7 @@ pub(crate) async fn resolve_changes(
                 ChangeTopic::Run(id),
                 ChangeTopic::NodeStatus,
             ],
+            Change::RunProgress(id) => vec![ChangeTopic::Run(id), ChangeTopic::NodeStatus],
             Change::Trigger(_) => vec![ChangeTopic::Ticks],
             Change::Snapshot(..) => vec![ChangeTopic::Snapshot, ChangeTopic::NodeStatus],
             Change::NodeStatus(..) => vec![ChangeTopic::NodeStatus],

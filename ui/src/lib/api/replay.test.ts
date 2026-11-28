@@ -40,6 +40,21 @@ describe('demo replay', () => {
 		expect(await (await get(fetch, '/api/nothing-recorded')).json()).toEqual({ message: 'This demo has no recording of this page.' });
 	});
 
+	it('lists a run with its group, job runs and reruns from the recorded listing, as the server does', async () => {
+		const at = '2026-11-13T11:00:00.000Z';
+		const runs = [
+			{ run_id: 'rerun', rerun_of_run_id: 'group', queued_at: at },
+			{ run_id: 'member', parent_run_id: 'group', queued_at: at },
+			{ run_id: 'other', queued_at: at },
+			{ run_id: 'group', queued_at: at }
+		];
+		const fetch = replayFetch(async () => ({ recordedAt: '2026-11-13T12:00:00.000Z', responses: [ok('GET', '/api/l/runs?limit=1000', runs), ok('GET', '/api/l/runs?queued=true&limit=1000', [])] }), () => now);
+		const ids = async (url: string) => ((await (await get(fetch, url)).json()) as { run_id: string }[]).map((r) => r.run_id);
+		expect(await ids('/api/l/runs?run=group')).toEqual(['rerun', 'member', 'group']);
+		expect(await ids('/api/l/runs?run=member')).toEqual(['member', 'group']);
+		expect(await ids('/api/l/runs?run=missing')).toEqual([]);
+	});
+
 	it('refuses every write with the read-only message', async () => {
 		const response = await post(replay(), '/api/control/runs', { run_id: 'x', job_key: 'nightly' });
 		expect(response.status).toBe(403);

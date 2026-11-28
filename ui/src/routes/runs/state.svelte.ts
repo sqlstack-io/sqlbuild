@@ -8,10 +8,13 @@ import { app } from '$lib/state/app.svelte';
 import type { BulkAction, DisplayRow, Freshness, ListParams } from './types';
 import { eligibleIds, readParams, toQuery, writeParams } from './utils';
 import { plural } from '$lib/format/plural';
+import { isActiveRun } from '$lib/status';
 
 const PAGE = 50;
 /** Live signals refetch at most this often: the first immediately, then one trailing. */
 const SIGNAL_GAP_MS = 300;
+/** A shown run's progress, such as its node counts, refetches at most this often: a busy run moves many times a second. */
+const PROGRESS_GAP_MS = 3000;
 /** Safety refresh in case a signal was missed. */
 const SAFETY_MS = 5 * 60_000;
 
@@ -140,23 +143,31 @@ export function createRunsState() {
 	// Live signals, rate-capped, paused while the tab is hidden; plus a slow safety refresh.
 	$effect(() => {
 		let last = 0;
-		let trailing: ReturnType<typeof setTimeout> | null = null;
+		let trailing: { timer: ReturnType<typeof setTimeout>; due: number } | null = null;
 		let missed = false;
 		const fire = () => {
+			if (trailing) clearTimeout(trailing.timer);
+			trailing = null;
 			last = Date.now();
 			refresh();
 		};
-		const onSignal = () => {
+		const onSignal = (gap: number) => {
 			if (document.hidden) {
 				missed = true;
 				return;
 			}
-			const wait = SIGNAL_GAP_MS - (Date.now() - last);
-			if (wait <= 0) fire();
-			else if (!trailing) trailing = setTimeout(() => ((trailing = null), fire()), wait);
+			const due = last + gap;
+			if (due <= Date.now()) fire();
+			else if (!trailing || due < trailing.due) {
+				if (trailing) clearTimeout(trailing.timer);
+				trailing = { timer: setTimeout(fire, due - Date.now()), due };
+			}
 		};
+		// Runs change state under `runs`; a shown run under way also moves on under its own topic.
+		const shownActive = (id: string) => [...rows, ...[...expanded].flatMap((parent) => children[parent] ?? [])].some((r) => r.run.id === id && isActiveRun(r.run.status));
 		const off = app.client.changes.subscribe((signal) => {
-			if (channelMatches(signal.channel, ['runs'])) onSignal();
+			if (channelMatches(signal.channel, ['runs'])) onSignal(SIGNAL_GAP_MS);
+			else if (signal.channel.startsWith('run:') && shownActive(signal.channel.slice(4))) onSignal(PROGRESS_GAP_MS);
 		});
 		const onVisible = () => {
 			if (!document.hidden && missed) {
@@ -170,7 +181,7 @@ export function createRunsState() {
 			off();
 			document.removeEventListener('visibilitychange', onVisible);
 			clearInterval(safety);
-			if (trailing) clearTimeout(trailing);
+			if (trailing) clearTimeout(trailing.timer);
 		};
 	});
 
