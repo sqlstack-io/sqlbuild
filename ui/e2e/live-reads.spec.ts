@@ -80,7 +80,7 @@ test('a group run page under a steady stream of progress reads its run at most o
 	// A job run's node states come with the run, its statements with the bulky reads.
 	for (const member of run.members) {
 		expect(reads[`runs/<${member.jobKey}>/nodes`] ?? 0).toBeLessThanOrEqual(Math.floor(seconds) + 1);
-		expect(reads[`runs/<${member.jobKey}>/statements`] ?? 0).toBeLessThanOrEqual(Math.floor(seconds / 3) + 1);
+		expect(reads[`runs/<${member.jobKey}>/statements?limit=5000`] ?? 0).toBeLessThanOrEqual(Math.floor(seconds / 3) + 1);
 	}
 	console.log(`steady stream: ${seconds.toFixed(1)} s, ${Object.values(reads).reduce((a, b) => a + b, 0)} reads`, JSON.stringify(reads));
 });
