@@ -129,6 +129,8 @@ pub struct ParsedLoad<N> {
     pub name: String,
     /// The whole `load:` mapping, `name` included.
     pub block: N,
+    /// The `depends_on` entries, each `kind:name`, in the order authored.
+    pub depends_on: Vec<String>,
 }
 
 /// What one sources file declares: its sources, and the load that fills some of them.

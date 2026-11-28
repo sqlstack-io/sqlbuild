@@ -14920,7 +14920,10 @@ class DiscoveredLoad(NativeRecord):
 
     name: str
     settings: dict[str, object]
-    def __init__(self, name: str, settings: dict[str, object]) -> None: ...
+    depends_on: tuple[str, ...]
+    def __init__(
+        self, name: str, settings: dict[str, object], depends_on: tuple[str, ...] = ()
+    ) -> None: ...
 
 class CompiledLoad(NativeRecord):
     """A load the project compiles: the SQLLoad source that fills the sources named after it."""

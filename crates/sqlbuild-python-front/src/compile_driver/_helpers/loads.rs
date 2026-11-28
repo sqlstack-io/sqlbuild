@@ -4,6 +4,7 @@ use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
 use pyo3::types::{PyDict, PyDictMethods};
 use sqlbuild_load::loads::models::{FilledSource, LoadCheck, LoadDeclaration};
 use sqlbuild_load::warehouses::main::load_warehouse::load_warehouse;
+use sqlbuild_discovery::constants::LOAD_DEPENDS_ON_KEY;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 
 use crate::compile_driver::_helpers::source_connections::{connection_roles, toml_value};
@@ -47,7 +48,7 @@ pub(crate) fn declaration(
     let mut settings = toml::Table::new();
     for (key, value) in native_field(load, "settings")?.cast::<PyDict>()?.iter() {
         let key: String = key.str()?.to_string();
-        if key == LOAD_NAME_KEY {
+        if key == LOAD_NAME_KEY || key == LOAD_DEPENDS_ON_KEY {
             continue;
         }
         if let Some(value) = toml_value(&value)? {

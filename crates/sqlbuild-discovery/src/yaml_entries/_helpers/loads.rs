@@ -3,11 +3,12 @@
 use sqlbuild_model_config::errors::ConfigError;
 use sqlbuild_model_config::types::{AuthoredNode, NodeKind};
 
+use crate::constants::LOAD_DEPENDS_ON_KEY;
 use crate::yaml_entries::_helpers::fields::{Site, get, required_text};
 use crate::yaml_entries::_helpers::sources::source_entry;
 use crate::yaml_entries::constants::{
-    LOAD_KEY, LOAD_NAME_SEPARATOR, LOAD_OWNED_KEYS, LOAD_TABLE_NAME_KEY, LOAD_TABLES_KEY,
-    LOCATION_KEYS, TABLE_KEY, TEMPLATE_OPEN,
+    LOAD_DEPENDENCY_KINDS, LOAD_KEY, LOAD_NAME_SEPARATOR, LOAD_OWNED_KEYS, LOAD_TABLE_NAME_KEY,
+    LOAD_TABLES_KEY, LOCATION_KEYS, TABLE_KEY, TEMPLATE_OPEN,
 };
 use crate::yaml_entries::models::{ParsedLoad, ParsedSourceEntry};
 
@@ -31,10 +32,47 @@ pub(crate) fn sources_load<N: AuthoredNode>(
     let name: String = required_text(&block.entries(), "name", site)?
         .text()
         .unwrap_or_default();
+    let depends_on: Vec<String> = load_dependencies(block, (&name, path))?;
     Ok(Some(ParsedLoad {
         name,
         block: block.clone(),
+        depends_on,
     }))
+}
+
+/// The load's `depends_on` entries, refusing one that isn't a `kind:name` text of a kind a load can follow.
+fn load_dependencies<N: AuthoredNode>(
+    block: &N,
+    (load, path): (&str, &str),
+) -> Result<Vec<String>, ConfigError> {
+    let Some(declared) = get(&block.entries(), LOAD_DEPENDS_ON_KEY).cloned() else {
+        return Ok(Vec::new());
+    };
+    let kinds: String = LOAD_DEPENDENCY_KINDS.join(", ");
+    if declared.kind() != NodeKind::List {
+        return Err(ConfigError::compile(format!(
+            "{path} load '{load}': {LOAD_DEPENDS_ON_KEY} must be a list of `kind:name` \
+             entries, such as `asset:export_orders`; kinds are {kinds}"
+        )));
+    }
+    declared
+        .items()
+        .iter()
+        .map(|item| {
+            let entry: Option<String> = item.text().filter(|entry| {
+                entry.split_once(':').is_some_and(|(kind, name)| {
+                    LOAD_DEPENDENCY_KINDS.contains(&kind) && !name.trim().is_empty()
+                })
+            });
+            entry.ok_or_else(|| {
+                ConfigError::compile(format!(
+                    "{path} load '{load}': {LOAD_DEPENDS_ON_KEY} entry {} isn't `kind:name`; \
+                     kinds are {kinds}",
+                    item.python_repr()
+                ))
+            })
+        })
+        .collect()
 }
 
 /// The load that fills the source `name`, refusing the keys the load decides: its table (`table:`, else its name) is `{load}__{table}` or a `load.tables` entry's `name`, or `table:` alone points it at the load.

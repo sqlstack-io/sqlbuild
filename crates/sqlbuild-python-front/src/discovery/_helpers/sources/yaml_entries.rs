@@ -297,6 +297,7 @@ pub(crate) fn parsed_sources_file<'py>(
             &[
                 ("name", PyString::new(py, &load.name).into_any()),
                 ("settings", load.block.0.clone()),
+                ("depends_on", PyTuple::new(py, &load.depends_on)?.into_any()),
             ],
         )?,
         None => py.None().into_bound(py),

@@ -184,3 +184,5 @@ pub const SQL_SCENARIO_HEADER_KEYS: [&str; 4] =
 pub const SCENARIO_EXPECTED_COLUMNS_KEY: &str = "expected_columns";
 pub const SCENARIO_EXPECTED_COLUMNS_VALUES: [&str; 2] = ["listed", "all"];
 pub const SCENARIO_EXPECTED_COLUMNS_ALL: &str = "all";
+/// The `load:` key listing what the load runs after, which SQLBuild reads and SQLLoad does not.
+pub const LOAD_DEPENDS_ON_KEY: &str = "depends_on";
