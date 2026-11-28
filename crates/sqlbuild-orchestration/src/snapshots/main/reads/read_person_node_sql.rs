@@ -16,6 +16,7 @@ use crate::snapshots::main::reads::read_snapshot_nodes::read_snapshot_nodes;
 use crate::snapshots::models::NodeSql;
 use crate::store::errors::ControlError;
 use crate::store::main::{commit::commit, query::query};
+use crate::store::models::TransactionMode;
 use crate::store::models::{ControlStore, Parameter};
 
 pub async fn read_person_node_sql(
@@ -29,8 +30,13 @@ pub async fn read_person_node_sql(
         target: Some(target.into()),
         nodes: [node_key.into()].into(),
     };
-    let (transaction, context) =
-        begin_authorized(store, credentials, &scope, DefaultRole::None).await?;
+    let (transaction, context) = begin_authorized(
+        (store, TransactionMode::Read),
+        credentials,
+        &scope,
+        DefaultRole::None,
+    )
+    .await?;
     let (mut transaction, record) = read_current_record(transaction, (location_id, target)).await?;
     let mut result = None;
     if let Some(record) = record {

@@ -17,7 +17,7 @@ pub async fn list_person_jobs(
     (default_role, caps): (DefaultRole, &ServerPoolCaps),
 ) -> Result<Vec<JobRecord>, ControlError> {
     let (transaction, _) = authorize_listing(
-        begin(store, TransactionMode::Write).await?,
+        begin(store, TransactionMode::Read).await?,
         (context, credentials),
         (location_id, target),
         default_role,

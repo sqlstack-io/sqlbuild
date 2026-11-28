@@ -45,8 +45,13 @@ pub(crate) async fn authorized(
     (context, actor): (&AuditContext, Uuid),
     scopes: &[PermissionScope],
 ) -> Result<(ControlTransaction, AuditContext), ControlError> {
-    let (mut transaction, mut authorized) =
-        begin_authorized(store, (context, actor), &scopes[0], DefaultRole::None).await?;
+    let (mut transaction, mut authorized) = begin_authorized(
+        (store, TransactionMode::Write),
+        (context, actor),
+        &scopes[0],
+        DefaultRole::None,
+    )
+    .await?;
     for scope in &scopes[1..] {
         (transaction, authorized) =
             authorize_person(transaction, (context, actor), scope, DefaultRole::None).await?;

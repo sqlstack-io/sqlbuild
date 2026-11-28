@@ -18,7 +18,7 @@ pub async fn read_person_node_runs(
     (limit, default_role): (u32, DefaultRole),
 ) -> Result<Vec<NodeRunRecord>, ControlError> {
     let (transaction, _) = authorize_listing(
-        begin(store, TransactionMode::Write).await?,
+        begin(store, TransactionMode::Read).await?,
         (context, credentials),
         (location_id, target),
         default_role,

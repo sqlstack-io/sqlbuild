@@ -17,7 +17,7 @@ pub async fn read_person_microbatch_coverage(
     default_role: DefaultRole,
 ) -> Result<Option<MicrobatchCoverage>, ControlError> {
     let (transaction, _) = authorize_listing(
-        begin(store, TransactionMode::Write).await?,
+        begin(store, TransactionMode::Read).await?,
         credentials,
         (location_id, target),
         default_role,

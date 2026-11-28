@@ -17,7 +17,7 @@ pub async fn read_person_statistics(
     (default_role, retention): (DefaultRole, StatisticsRetention),
 ) -> Result<StatisticsPage, ControlError> {
     let (transaction, _) = authorize_listing(
-        begin(store, TransactionMode::Write).await?,
+        begin(store, TransactionMode::Read).await?,
         (context, credentials),
         (location_id, target),
         default_role,

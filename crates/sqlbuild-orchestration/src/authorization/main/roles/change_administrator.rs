@@ -9,6 +9,7 @@ use crate::credentials::models::{
 };
 use crate::store::errors::ControlError;
 use crate::store::models::ControlStore;
+use crate::store::models::TransactionMode;
 
 pub async fn change_administrator(
     store: &ControlStore,
@@ -16,7 +17,7 @@ pub async fn change_administrator(
     (principal_id, change): (Uuid, AdministratorChange),
 ) -> Result<bool, ControlError> {
     let (transaction, context) = begin_authorized(
-        store,
+        (store, TransactionMode::Write),
         (context, actor),
         &PermissionScope::action(
             match change {

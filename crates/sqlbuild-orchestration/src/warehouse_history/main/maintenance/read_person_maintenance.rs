@@ -17,7 +17,7 @@ pub async fn read_person_maintenance(
     default_role: DefaultRole,
 ) -> Result<MaintenanceHistory, ControlError> {
     let (transaction, _) = authorize_listing(
-        begin(store, TransactionMode::Write).await?,
+        begin(store, TransactionMode::Read).await?,
         credentials,
         (location_id, target),
         default_role,

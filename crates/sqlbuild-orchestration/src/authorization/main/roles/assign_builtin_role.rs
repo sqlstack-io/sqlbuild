@@ -9,6 +9,7 @@ use crate::credentials::models::{
 };
 use crate::store::errors::ControlError;
 use crate::store::models::ControlStore;
+use crate::store::models::TransactionMode;
 
 pub async fn assign_builtin_role(
     store: &ControlStore,
@@ -16,7 +17,7 @@ pub async fn assign_builtin_role(
     request: &RoleAssignmentRequest,
 ) -> Result<bool, ControlError> {
     let (transaction, context) = begin_authorized(
-        store,
+        (store, TransactionMode::Write),
         (context, credentials),
         &PermissionScope::action(Action::RoleAssign, None),
         DefaultRole::None,

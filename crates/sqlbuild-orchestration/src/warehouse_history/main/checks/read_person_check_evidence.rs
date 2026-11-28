@@ -16,7 +16,7 @@ pub async fn read_person_check_evidence(
     event_id: Uuid,
 ) -> Result<Option<CheckEvidence>, ControlError> {
     let (transaction, row) =
-        check_result(begin(store, TransactionMode::Write).await?, check, event_id).await?;
+        check_result(begin(store, TransactionMode::Read).await?, check, event_id).await?;
     sensitive_check_read(
         (transaction, credentials),
         check,

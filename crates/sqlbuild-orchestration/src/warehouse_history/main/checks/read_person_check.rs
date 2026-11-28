@@ -17,7 +17,7 @@ pub async fn read_person_check(
     (limit, default_role): (u32, DefaultRole),
 ) -> Result<Vec<CheckResult>, ControlError> {
     let (transaction, _) = authorize_listing(
-        begin(store, TransactionMode::Write).await?,
+        begin(store, TransactionMode::Read).await?,
         credentials,
         (location_id, target),
         default_role,

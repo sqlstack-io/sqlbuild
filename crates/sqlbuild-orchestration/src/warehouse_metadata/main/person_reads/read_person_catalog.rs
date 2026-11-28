@@ -17,7 +17,7 @@ pub async fn read_person_catalog(
     default_role: DefaultRole,
 ) -> Result<CatalogPage, ControlError> {
     let (transaction, _) = authorize_listing(
-        begin(store, TransactionMode::Write).await?,
+        begin(store, TransactionMode::Read).await?,
         (context, credentials),
         (location_id, target),
         default_role,

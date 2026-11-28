@@ -7,6 +7,7 @@ use crate::credentials::models::{Action, AuditContext, DefaultRole, PermissionSc
 use crate::store::errors::ControlError;
 use crate::store::main::commit::commit;
 use crate::store::models::ControlStore;
+use crate::store::models::TransactionMode;
 use crate::warehouse_metadata::_helpers::fingerprint_reads::latest_fingerprint;
 use crate::warehouse_metadata::models::{FingerprintObservation, FingerprintQuery};
 
@@ -17,7 +18,7 @@ pub async fn read_person_fingerprint(
     default_role: DefaultRole,
 ) -> Result<Option<FingerprintObservation>, ControlError> {
     let (transaction, _) = begin_authorized(
-        store,
+        (store, TransactionMode::Read),
         credentials,
         &PermissionScope {
             action: Action::View,

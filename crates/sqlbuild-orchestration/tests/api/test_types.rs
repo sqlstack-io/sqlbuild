@@ -765,3 +765,8 @@ pub(crate) struct RepublishLoad {
     pub(crate) longest_idle_in_transaction_ms: u64,
     pub(crate) caught_up: bool,
 }
+
+pub(crate) struct ReadTransactionTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+}

@@ -16,20 +16,30 @@ pub(crate) async fn deny<T>(
     reason: &str,
 ) -> Result<T, ControlError> {
     let decision_id = Uuid::now_v7();
-    commit(
-        append_audit(
-            transaction,
-            context,
-            (decision_id, "authorization.denied"),
-            (
-                scope,
-                json!(null),
-                json!({"decision_id":decision_id,"allowed":false,"reason":reason}),
-            ),
+    let recorded = async {
+        commit(
+            append_audit(
+                transaction,
+                context,
+                (decision_id, "authorization.denied"),
+                (
+                    scope.clone(),
+                    json!(null),
+                    json!({"decision_id":decision_id,"allowed":false,"reason":reason}),
+                ),
+            )
+            .await?,
         )
-        .await?,
-    )
-    .await?;
+        .await
+    }
+    .await;
+    if let Err(error) = recorded {
+        eprintln!(
+            "Authorization denied for {} without its audit record {decision_id}: {error}; scope {scope}",
+            context.actor
+        );
+        return Err(error);
+    }
     Err(ControlError::Denied {
         reason: reason.into(),
         decision_id,

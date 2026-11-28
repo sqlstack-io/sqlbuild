@@ -9,6 +9,7 @@ use crate::snapshots::main::reads::read_snapshot_nodes::read_snapshot_nodes;
 use crate::store::errors::ControlError;
 use crate::store::main::commit::commit;
 use crate::store::models::ControlStore;
+use crate::store::models::TransactionMode;
 use crate::warehouse_metadata::_helpers::fingerprint_reads::latest_fingerprint;
 use crate::warehouse_metadata::_helpers::node_status::{
     destination, node_definition_evidence, physical_evidence,
@@ -24,7 +25,7 @@ pub async fn read_person_node_status(
     default_role: DefaultRole,
 ) -> Result<Option<NodeStatus>, ControlError> {
     let (transaction, _) = begin_authorized(
-        store,
+        (store, TransactionMode::Read),
         credentials,
         &PermissionScope {
             action: Action::View,
