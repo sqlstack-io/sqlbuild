@@ -1,5 +1,6 @@
 """Public decorator API for SQLBuild source loaders."""
 
+from sqlbuild.executor.load.classes.loader_context import LoaderContext as LoaderContext
 from sqlbuild.python_nodes._helpers.loader_authoring import (
     LoaderColumnSpec as LoaderColumnSpec,
 )
@@ -21,6 +22,7 @@ from sqlbuild.python_nodes._helpers.loader_authoring import (
 
 __all__ = (
     "LoaderColumnSpec",
+    "LoaderContext",
     "LoaderDefinition",
     "SourceColumnEntry",
     "SourceWriteStrategy",

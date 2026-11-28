@@ -84,8 +84,8 @@ class LoaderResult:
 
 
 @dataclass(frozen=True)
-class LoaderContext(DependencyResultReader):
-    """Runtime context passed to a source loader function."""
+class LoaderRunState(DependencyResultReader):
+    """SQLBuild's side of one loader run: its warehouse, destination, references and results."""
 
     adapter: BaseAdapter
     connection_config: dict[str, object]

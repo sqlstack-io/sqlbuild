@@ -9,7 +9,7 @@ import pytest
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
 from sqlbuild.adapter.contract.models import LifeCycleEvent
 from sqlbuild.errors.contracts.exceptions import ExecutorInputError
-from sqlbuild.executor.load.models import LoaderContext, LoaderRelationRef
+from sqlbuild.executor.load.models import LoaderRelationRef, LoaderRunState
 from tests.unit.src.sqlbuild.executor.load._test_types import (
     LoaderContextHelperTestCase,
     LoaderReferenceRejectionTestCase,
@@ -49,7 +49,7 @@ def test_given_loader_context_when_using_helpers_then_records_and_qualifies_name
 ) -> None:
     adapter: LoaderContextTestAdapter = LoaderContextTestAdapter()
     statement_recorder: StatementRecorder = StatementRecorder()
-    context: LoaderContext = LoaderContext(
+    context: LoaderRunState = LoaderRunState(
         adapter=adapter,
         connection_config={},
         connection=object(),
@@ -138,7 +138,7 @@ def test_given_loader_context_when_resolving_relation_refs_then_returns_cursor_v
         connection=object(),
         statement_recorder=statement_recorder,
     )
-    context: LoaderContext = LoaderContext(
+    context: LoaderRunState = LoaderRunState(
         adapter=adapter,
         connection_config={},
         connection=object(),
@@ -193,7 +193,7 @@ def test_given_loader_context_when_resolving_relation_refs_then_returns_cursor_v
 def test_given_a_non_loader_when_passed_to_ctx_loader_then_the_error_names_what_to_use(
     test_case: LoaderReferenceRejectionTestCase,
 ) -> None:
-    context: LoaderContext = LoaderContext(
+    context: LoaderRunState = LoaderRunState(
         adapter=LoaderContextTestAdapter(),
         connection_config={},
         connection=object(),

@@ -363,8 +363,18 @@ Details:
 
 ## Loader context
 
-Every loader function receives a context as its first argument: SQLLoad's table context, with
-SQLBuild's warehouse, references and results added.
+Every loader function receives a `LoaderContext` as its first argument: SQLLoad's table context,
+with SQLBuild's warehouse, references and results added. Annotate `ctx` with it, as Rule
+`SQBRPYTHON007` requires, and type checkers see every member below without a cast:
+
+```python
+from sqlbuild.loaders import LoaderContext, loader
+
+@loader(write_strategy="append", cursor_column="updated_at")
+def raw_events(ctx: LoaderContext):
+    ctx.log.info(f"loading from {ctx.cursor_value} to {ctx.cursor_end}")
+    return fetch_events_since(ctx.cursor_value)
+```
 
 **Coming from SQLLoad.** `ctx.connection` is the warehouse connection, as everywhere in SQLBuild.
 The source connection SQLLoad's `ctx.connection` holds is `ctx.loader_connection`, and
