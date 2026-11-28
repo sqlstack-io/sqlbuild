@@ -193,3 +193,24 @@ test("a member whose statements reach the read's limit says only its first are l
 	expect(reads.length).toBeGreaterThan(0);
 	expect(reads.every((r) => r.endsWith('?limit=5000')), reads.join(' ')).toBe(true);
 });
+
+test("a job group's History opens a member to its nodes, and says when its runs couldn't be read", async ({ page }) => {
+	const { fake, run } = server(['load_orders', 'stage_orders']);
+	const member = run.members[1];
+	member.nodes['model:payments'] = 'failed';
+	await fake.install(page);
+	let refuse = true;
+	await page.route(new RegExp(`/runs/${member.id}/nodes`), (route) => (refuse ? route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'the control store is unavailable' }) }) : route.fallback()));
+	await page.goto(`/jobs/${GROUP}?tab=history`);
+	const grid = page.getByTestId('group-grid');
+	await grid.getByRole('button', { name: 'stage_orders' }).click({ timeout: 20_000 });
+	const alert = grid.getByRole('alert');
+	await expect(alert).toContainText("Couldn't read the runs of stage_orders: the control store is unavailable");
+
+	refuse = false;
+	await grid.getByRole('button', { name: 'Try again' }).click();
+	await expect(alert).toHaveCount(0);
+	const payments = grid.locator('tr.nodes').filter({ hasText: 'payments' });
+	await expect(payments).toHaveCount(1);
+	await expect(payments.locator('.sq.small[title*="failed"]')).toHaveCount(1);
+});
