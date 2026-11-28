@@ -1,6 +1,6 @@
 // Reading a run's events and output on from where the last read stopped. Side effects: the client.
 
-import type { ApiClient, RunEvent, RunOutputLine, Scope } from '$lib/api';
+import { RECALL_EVENT_TYPES, SCHEDULER_FACTS, type ApiClient, type RunEvent, type RunOutputLine, type Scope } from '$lib/api';
 
 /** A read under way, and whether the run had ended when it started. */
 type Reading = { ended: boolean; done: Promise<void> };
@@ -19,6 +19,12 @@ export type RunFollow = {
 	/** The reads under way: one at most of the events and one of the output, as each appends from the cursor it started at. */
 	reading: { events?: Reading; output?: Reading };
 };
+
+/**
+ * The events the run page shows. A statement's own events are left out: the statements read carries each
+ * statement, and on a big run they are most of its events.
+ */
+export const PAGE_EVENTS: readonly RunEvent['type'][] = [...RECALL_EVENT_TYPES.filter((t) => !['statement_submitted', 'statement_started', 'statement_completed'].includes(t)), ...SCHEDULER_FACTS];
 
 /** Pages of events one refresh reads at most for a run, so a long catch-up is spread over refreshes. */
 const EVENT_PAGES = 5;
@@ -49,7 +55,7 @@ async function readAlone(follow: RunFollow, what: 'events' | 'output', ended: bo
 export async function followEvents(client: ApiClient, scope: Scope, follow: RunFollow, { id, ended }: { id: string; ended: boolean }): Promise<RunEvent[]> {
 	await readAlone(follow, 'events', ended, async () => {
 		for (let page = 0; page < EVENT_PAGES; page++) {
-			const read = await client.listRunEvents(scope, id, { after: follow.cursor ?? undefined, limit: EVENT_PAGE });
+			const read = await client.listRunEvents(scope, id, { after: follow.cursor ?? undefined, limit: EVENT_PAGE, types: PAGE_EVENTS });
 			follow.events.push(...read.events);
 			follow.cursor = read.events.reduce((last, e) => Math.max(last, e.storageId), follow.cursor ?? 0) || follow.cursor;
 			if (read.nextCursor == null) {

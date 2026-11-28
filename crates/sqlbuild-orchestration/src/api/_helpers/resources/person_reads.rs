@@ -168,7 +168,8 @@ pub(crate) async fn node_runs(
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/events", operation_id = "listPersonRunEvents",
     params(("location_id" = Uuid, Path), ("target" = String, Path), ("run_id" = Uuid, Path),
         ("after" = Option<i64>, Query, description = "Return events after this storage cursor"),
-        ("limit" = Option<u32>, Query, description = "Maximum events; defaults to 1000, capped at 5000")),
+        ("limit" = Option<u32>, Query, description = "Maximum events; defaults to 1000, capped at 5000"),
+        ("types" = Option<String>, Query, description = "Comma-separated event types to return, such as `audit_completed`; every type when absent")),
     responses((status = 200, body = Vec<RunEventRecord>, description = "Event metadata oldest first, without payloads"),
         (status = 401, description = "Session rejected"), (status = 403, body = crate::api::models::ApiErrorBody),
         (status = 404, description = "Run not found for a person who may view the whole target")),
@@ -182,12 +183,23 @@ pub(crate) async fn run_events(
     ),
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
 ) -> Result<Json<Vec<RunEventRecord>>, ApiError> {
+    let types: Vec<String> = options
+        .types
+        .split(',')
+        .map(str::trim)
+        .filter(|kind| !kind.is_empty())
+        .map(str::to_owned)
+        .collect();
     read_person_run_events(
         &store,
         (&context, principal),
         (
             (location_id, &target, run_id),
-            (options.after.unwrap_or(0), options.limit.unwrap_or(1000)),
+            (
+                options.after.unwrap_or(0),
+                options.limit.unwrap_or(1000),
+                &types,
+            ),
         ),
         default_role,
     )

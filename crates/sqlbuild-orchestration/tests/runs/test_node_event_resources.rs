@@ -254,7 +254,10 @@ fn given_node_and_check_reports_when_stored_and_read_then_each_event_names_its_n
             let events = read_person_run_events(
                 store,
                 (&context, admin),
-                ((location, "development", claim.request.run_id), (0, 1000)),
+                (
+                    (location, "development", claim.request.run_id),
+                    (0, 1000, &[]),
+                ),
                 DefaultRole::None,
             )
             .await
@@ -302,7 +305,10 @@ fn given_node_and_check_reports_when_stored_and_read_then_each_event_names_its_n
             let events = read_person_run_events(
                 store,
                 (&context, admin),
-                ((location, "development", claim.request.run_id), (0, 1000)),
+                (
+                    (location, "development", claim.request.run_id),
+                    (0, 1000, &[]),
+                ),
                 DefaultRole::None,
             )
             .await

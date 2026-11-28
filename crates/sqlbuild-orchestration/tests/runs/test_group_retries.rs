@@ -285,7 +285,7 @@ fn given_a_member_with_retry_when_it_fails_in_a_group_then_it_retries_inside_the
             let events = read_person_run_events(
                 store,
                 (&context, admin),
-                ((location, "development", group), (0, 1000)),
+                ((location, "development", group), (0, 1000, &[])),
                 DefaultRole::None,
             )
             .await
