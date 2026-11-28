@@ -168,12 +168,13 @@
 	const countsText = (c: RowCounts) =>
 		[c.failed && `${c.failed} failed`, c.running && `${c.running} running`, c.skipped && `${c.skipped} skipped`, live && c.waiting && `${c.waiting.toLocaleString('en')} waiting`, c.built && `${c.built.toLocaleString('en')} built`].filter(Boolean).join(' · ');
 	const foldText = (c: RowCounts) => [c.built && `${c.built.toLocaleString('en')} built`, c.skipped && `${c.skipped} skipped`, c.waiting && `${c.waiting.toLocaleString('en')} waiting`].filter(Boolean).join(' · ') || `${c.total} nodes`;
-	function barOf(r: TreeRow): { s: number; e: number; label: string } | null {
+	function barOf(r: TreeRow): { s: number; e: number; label: string; before: boolean } | null {
 		const s = sec(r.start);
 		if (s === null) return null;
 		const e = sec(r.end) ?? nowSec;
 		const length = formatSpan(Math.max(0, e - s));
-		return { s, e, label: r.end === null ? `${length} so far` : length };
+		// A bar ending in the window's last third has its words before it, where there is room.
+		return { s, e, label: r.end === null ? `${length} so far` : length, before: (e - ui.v0) / span > 0.66 };
 	}
 	const key = (l: VisibleRow) => (l.kind === 'row' ? l.row.id : l.id);
 </script>
@@ -203,7 +204,7 @@
 		<span class="name">Job · folder · node</span>
 		{#if mode === 'timeline'}
 			<div class="axis" bind:clientWidth={trackWidth}>
-				{#each ticks as t (t)}<span class="tick" style:--t={t}>{formatTick(t, step)}</span>{/each}
+				{#each ticks as t (t)}<span class="tick" class:first={t === 0} style:--t={t}>{formatTick(t, step)}</span>{/each}
 			</div>
 		{/if}
 	</div>
@@ -232,7 +233,7 @@
 								<div class="track">
 									{#if bar}
 										<span class="span" style:--s={bar.s} style:--e={bar.e}></span>
-										<span class="note" style:--e={bar.e}>{r.kind === 'node' ? bar.label : `${countsText(r.counts)} · ${bar.label}`}</span>
+										<span class="note" class:before={bar.before} style:--s={bar.s} style:--e={bar.e}>{r.kind === 'node' ? bar.label : `${countsText(r.counts)} · ${bar.label}`}</span>
 									{:else if r.kind === 'node' && attention.has(r.node!.nodeKey) && r.worst === 'waiting'}
 										<span class="note waiting">ready · waiting for a free slot</span>
 									{:else if r.kind !== 'node'}
@@ -347,6 +348,9 @@
 		left: calc((var(--t) - var(--v0)) / var(--vspan) * 100%);
 		transform: translateX(-50%);
 	}
+	.tick.first {
+		transform: none;
+	}
 	.rows {
 		position: relative;
 		min-height: 0;
@@ -433,6 +437,10 @@
 		color: var(--sb-text-muted);
 		font-size: 11.5px;
 		white-space: nowrap;
+	}
+	.note.before {
+		right: calc((1 - (var(--s) - var(--v0)) / var(--vspan)) * 100% + 6px);
+		left: auto;
 	}
 	.note.waiting {
 		left: 8px;

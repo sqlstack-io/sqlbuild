@@ -19,6 +19,10 @@
 	import DetailsDrawer from './details-drawer.svelte';
 	import RunBanners from './run-banners.svelte';
 	import RunGantt from './run-gantt.svelte';
+	import RunTree, { treeUi, type TreeUi } from './run-tree.svelte';
+	import { attentionKeys, runTree, stateOfNode, type RowState } from './utils/run-tree';
+	import { useCatalogNodes } from '$lib/state/catalog.svelte';
+	import { goto } from '$app/navigation';
 	import RunHeader from './run-header.svelte';
 	import RunTabs from './run-tabs.svelte';
 	import { createRunDetailState } from './state.svelte';
@@ -40,13 +44,6 @@
 	// Back to the page restores the view and the split as they were.
 	const mem = view.memory;
 	let topView = $state<'timeline' | 'graph'>((mem.topView as 'timeline' | 'graph') ?? 'timeline');
-	// A group run opens on its Graph: when groups get big, the graph is how you see them.
-	let viewChosen = 'topView' in mem;
-	$effect(() => {
-		if (viewChosen || !detail) return;
-		viewChosen = true;
-		if (detail.run.kind === 'group') topView = 'graph';
-	});
 	// A graph needs room: choosing it gives the top pane most of the height.
 	$effect(() => {
 		if (topView === 'graph') untrack(() => (topFrac = Math.max(topFrac, 0.68)));
@@ -74,10 +71,36 @@
 	// A group run's nodes carry their member job as a quiet tag; the timeline is not split into sections.
 	const memberOf = (runId: string) => detail?.children.find((c) => c.id === runId)?.jobKey ?? null;
 
+	// ---- a group run: one tree of its member jobs, their folders and nodes ----
+	const isGroup = $derived(!!detail?.children.length);
+	const catalog = useCatalogNodes();
+	const catalogByKey = $derived(new Map((catalog.data ?? []).map((n) => [n.key, n])));
+	const tree = $derived(isGroup && detail ? runTree(detail.children, nodes, catalogByKey) : []);
+	const attention = $derived(attentionKeys(nodes, detail?.edges ?? [], view.active));
+	let treeState = $state<TreeUi>((mem.tree as TreeUi) ?? treeUi());
+	/** A header figure's state: the tree, timeline and graph show only nodes in it. */
+	const stateFilter = $derived(view.treeFilter);
+	/**
+	 * What the graph draws on a group run: nothing narrowed is the whole group; a state, a search or a
+	 * selection narrows it to those nodes. A string, so opening a branch or ticking the same nodes again
+	 * never draws the graph again.
+	 */
+	const narrowKey = $derived.by(() => {
+		const search = treeState.search.trim().toLowerCase();
+		const keys = view.selection.keys;
+		if (!stateFilter && !search && !keys) return '';
+		return nodes
+			.filter((n) => (!keys || keys.has(n.nodeKey)) && (!search || n.nodeKey.toLowerCase().includes(search)) && (!stateFilter || stateOfNode(n) === stateFilter))
+			.map((n) => n.nodeKey)
+			.sort()
+			.join(',');
+	});
+	const narrowed = $derived(narrowKey ? new Set(narrowKey.split(',')) : null);
+
 	// ---- resizable split between the timeline and the bottom tabs ----
 	let topFrac = $state((mem.topFrac as number) ?? 0.5);
 	$effect(() => {
-		Object.assign(mem, { topView, topFrac });
+		Object.assign(mem, { topView, topFrac, tree: treeState });
 	});
 	let dragging = $state(false);
 	let splitEl = $state<HTMLDivElement>();
@@ -108,7 +131,8 @@
 	<RunHeader {view} {runId} />
 
 	{#if detail}
-		<FailureSummary {view} />
+		<!-- A group run has no failure line: its header figures filter the tree, and an error shows at the top of its job's or node's detail. -->
+		{#if !isGroup}<FailureSummary {view} />{/if}
 		<RunBanners banners={view.banners} />
 		{#if cantRun.length}
 			<div class="cant-run" data-testid="run-cant-run">
@@ -140,6 +164,13 @@
 					<div class="relative flex min-h-0 flex-1 flex-col">
 						{#if !nodes.length}
 							<div class="empty">{detail.children.length ? 'No nodes yet.' : 'Not started.'}</div>
+						{:else if isGroup && topView === 'timeline'}
+							<RunTree {tree} {attention} {origin} now={app.now} live={view.active} bind:ui={treeState} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} ontick={(row, all) => view.tick(row.selector, all)} onopennode={(key) => view.openDrawer(key)} onopenjob={(id) => goto(to(`/runs/${id}`))} />
+						{:else if isGroup}
+							<div class="graph-with-tree">
+								<div class="tree-filter"><RunTree {tree} {attention} {origin} now={app.now} live={view.active} mode="filter" bind:ui={treeState} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} ontick={(row, all) => view.tick(row.selector, all)} onopennode={(key) => view.openDrawer(key)} onopenjob={(id) => goto(to(`/runs/${id}`))} /></div>
+								<div class="graph"><RunLineage {view} {narrowed} /></div>
+							</div>
 						{:else if topView === 'timeline' || !hasGraph}
 							<RunGantt nodes={view.shownNodes} {origin} {preparing} now={app.now} active={view.active} selected={view.selected} excluded={view.excluded} tag={detail.children.length ? (n) => memberOf(n.runId) : undefined} skipText={causeOf} onselect={(key) => view.selectNode(key)} onopen={(key) => view.clickNode(key)} />
 						{:else}
@@ -258,6 +289,26 @@
 		transform: translate(-50%, -50%);
 		border-radius: 999px;
 		background: var(--border-strong);
+	}
+	.graph-with-tree {
+		display: flex;
+		min-height: 0;
+		flex: 1;
+	}
+	.tree-filter {
+		display: flex;
+		width: 340px;
+		min-height: 0;
+		flex: none;
+		flex-direction: column;
+		border-right: 1px solid var(--border-subtle);
+	}
+	.graph {
+		position: relative;
+		display: flex;
+		min-width: 0;
+		flex: 1;
+		flex-direction: column;
 	}
 	.empty {
 		padding: 32px;

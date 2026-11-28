@@ -14,6 +14,7 @@ import { holdsText, QUICK, toggleText } from './utils/log-query';
 import { isActiveRun } from '$lib/status';
 import type { BottomTab } from './types';
 import { bannersFor, groupNodes, progressOf, runCostOf } from './utils';
+import type { RowState } from './utils/run-tree';
 
 function message(error: unknown): string {
 	return error instanceof Error ? error.message : String(error);
@@ -111,6 +112,8 @@ export function createRunDetailState(runId: string) {
 	// The header's figures, the Errors chip and the Pick chips only add their words to it or take them out;
 	// what is shown, what is pressed and the "Showing …" line are read back from it.
 	let logQuery = $state<string>(remembered('logQuery', ''));
+	/** A group run's header figure narrows its tree, timeline and graph to one state, as well as the log. */
+	let treeFilter = $state<RowState | null>(remembered('treeFilter', null));
 	const cause = $derived(outputRes.data?.find((l) => l.error)?.text ?? null);
 	// The failure summary leads when it knows what failed; the worker's own end line is never a reason.
 	const housekeeping = (text: string | null) => !!text && /worker executor completed|closed its connections/.test(text);
@@ -246,7 +249,7 @@ export function createRunDetailState(runId: string) {
 	/** A line of the drawer's node's code to show, from a traceback frame. */
 	let codeLine = $state<number | null>(remembered('codeLine', null));
 	$effect(() => {
-		Object.assign(memory, { select: selection.select, exclude: selection.exclude, tab, focus: $state.snapshot(focus), logQuery, drawer, codeLine });
+		Object.assign(memory, { treeFilter, select: selection.select, exclude: selection.exclude, tab, focus: $state.snapshot(focus), logQuery, drawer, codeLine });
 	});
 
 	const summary = $derived(summaryOf(nodes, events, active));
@@ -310,6 +313,12 @@ export function createRunDetailState(runId: string) {
 			return shownNodes;
 		},
 		/** The log's filter text: the one filter the log has. */
+		get treeFilter() {
+			return treeFilter;
+		},
+		set treeFilter(state: RowState | null) {
+			treeFilter = state;
+		},
 		get logQuery() {
 			return logQuery;
 		},

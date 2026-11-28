@@ -21,7 +21,8 @@
 	// The run's Graph: the Lineage page's own graph, by folder, with each card coloured
 	// by what happened to it in this run. A group run draws the group's lineage instead, its member jobs as
 	// boxes, as the group's job page does, coloured by this run's member runs and nodes.
-	let { view }: { view: RunDetailState } = $props();
+	// The run page's tree can narrow it to some nodes: they are drawn by folder, as a job run's are.
+	let { view, narrowed = null }: { view: RunDetailState; narrowed?: ReadonlySet<string> | null } = $props();
 
 	const catalog = useCatalogNodes();
 	const LIVE: Record<RunNode['status'], string> = { success: 'ok', warn: 'warn', failed: 'fail', running: 'run', skipped: 'skip', pending: 'wait', not_run: 'notrun', cancelled: 'notrun' };
@@ -29,11 +30,13 @@
 	const runCatalog = $derived.by((): CatalogNode[] => {
 		const byKey = new Map((catalog.data ?? []).map((n) => [n.key, n]));
 		return view.nodes.flatMap((r) => {
+			if (narrowed && !narrowed.has(r.nodeKey)) return [];
 			const c = byKey.get(r.nodeKey);
 			return c ? [{ ...c, liveStatus: LIVE[r.status] as CatalogNode['liveStatus'], stale: [], lastBuild: r.endedAt ? { ...(c.lastBuild ?? { fingerprintRunId: r.runId, runId: r.runId, jobKey: r.jobKey, fingerprint: '' }), builtAt: r.endedAt } : c.lastBuild }] : [];
 		});
 	});
-	const isGroup = $derived(view.run?.kind === 'group');
+	/** A group run narrowed to some nodes draws those nodes, not the member jobs. */
+	const isGroup = $derived(view.run?.kind === 'group' && !narrowed);
 
 	// ---- a job run: its nodes by folder ----
 	const nodeTypes = { asset: AssetNode, folder: FolderNode, folderBox: JobBoxNode, stub: StubNode };
