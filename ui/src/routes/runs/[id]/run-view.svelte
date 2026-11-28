@@ -1,5 +1,13 @@
+<script lang="ts" module>
+	const GROUP_SPLIT_KEY = 'sqlbuild.run.groupSplit';
+	/** Rows the timeline beside the tree column draws at most: it is not virtualised. */
+	const COLUMN_ROWS = 300;
+	const TREE_COLUMN_KEY = 'sqlbuild.run.treeColumn';
+</script>
+
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import { browser } from '$app/environment';
 	import SegmentedFilter from '$lib/components/list/segmented-filter.svelte';
 	import Button from '$lib/components/ui/button/button.svelte';
 	import Loading from '$lib/components/loading.svelte';
@@ -44,9 +52,9 @@
 	// Back to the page restores the view and the split as they were.
 	const mem = view.memory;
 	let topView = $state<'timeline' | 'graph'>((mem.topView as 'timeline' | 'graph') ?? 'timeline');
-	// A graph needs room: choosing it gives the top pane most of the height.
+	// A graph needs room: choosing it gives the top pane most of the height. A group run keeps its split.
 	$effect(() => {
-		if (topView === 'graph') untrack(() => (topFrac = Math.max(topFrac, 0.68)));
+		if (topView === 'graph' && !isGroup) untrack(() => (topFrac = Math.max(topFrac, 0.68)));
 	});
 	/** The graph is always offered: the run's nodes on their lineage, by folder. */
 	const hasGraph = $derived(nodes.length > 0);
@@ -96,9 +104,26 @@
 			.join(',');
 	});
 	const narrowed = $derived(narrowKey ? new Set(narrowKey.split(',')) : null);
+	/** Temporary, to compare with the 40/60 layout: the tree as a full-height column beside the view and the log. */
+	let treeColumn = $state(browser && localStorage.getItem(TREE_COLUMN_KEY) === '1');
+	function toggleTreeColumn() {
+		treeColumn = !treeColumn;
+		localStorage.setItem(TREE_COLUMN_KEY, treeColumn ? '1' : '0');
+	}
+	const columnMode = $derived(isGroup && treeColumn);
+	/** Beside the tree column, the timeline draws what the tree narrows to, by default the nodes needing attention. */
+	const columnNodes = $derived(columnMode ? nodes.filter((n) => (narrowed ? narrowed.has(n.nodeKey) : attention.has(n.nodeKey))) : []);
 
 	// ---- resizable split between the timeline and the bottom tabs ----
 	let topFrac = $state((mem.topFrac as number) ?? 0.5);
+	/** A group run's split as this person last left it in this browser, else 40/60. */
+	const savedSplit = (): number => {
+		const saved = browser ? Number(localStorage.getItem(GROUP_SPLIT_KEY)) : NaN;
+		return saved >= 0.15 && saved <= 0.85 ? saved : 0.4;
+	};
+	function keepSplit() {
+		if (isGroup) localStorage.setItem(GROUP_SPLIT_KEY, String(topFrac));
+	}
 	$effect(() => {
 		Object.assign(mem, { topView, topFrac, tree: treeState });
 	});
@@ -109,6 +134,10 @@
 	$effect(() => {
 		if (sized || !splitEl || !nodes.length || !hasBottom || !splitEl.clientHeight) return;
 		sized = true;
+		if (untrack(() => isGroup)) {
+			topFrac = savedSplit();
+			return;
+		}
 		const rows = nodes.length;
 		topFrac = untrack(() => topView) === 'graph' ? 0.68 : Math.min(0.6, Math.max(0.22, (125 + rows * 32) / splitEl.clientHeight));
 	});
@@ -120,6 +149,7 @@
 	function onKey(e: KeyboardEvent) {
 		if (e.key === 'ArrowUp') topFrac = Math.max(0.15, topFrac - 0.05);
 		if (e.key === 'ArrowDown') topFrac = Math.min(0.85, topFrac + 0.05);
+		keepSplit();
 	}
 </script>
 
@@ -141,7 +171,11 @@
 		{/if}
 		<IgnoredAuditsPanel {view} />
 
-		<div bind:this={splitEl} class="flex min-h-0 flex-1 flex-col" class:select-none={dragging}>
+		<div class="flex min-h-0 flex-1">
+		{#if columnMode}
+			<div class="tree-column" data-testid="tree-column"><RunTree {tree} {attention} {origin} now={app.now} live={view.active} mode="filter" bind:ui={treeState} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} ontick={(row, all) => view.tick(row.selector, all)} onopennode={(key) => view.openDrawer(key)} onopenjob={(id) => goto(to(`/runs/${id}`))} /></div>
+		{/if}
+		<div bind:this={splitEl} class="flex min-h-0 min-w-0 flex-1 flex-col" class:select-none={dragging}>
 			<div class="flex min-h-0 flex-col" style:flex={hasBottom ? topFrac : 1}>
 				{#if nodes.length}
 					<!-- One toolbar row above the chart: the view, the selection to plan, and Plan these. -->
@@ -151,6 +185,7 @@
 								<SegmentedFilter label="View" bind:value={topView} options={[{ value: 'timeline', label: 'Timeline' }, { value: 'graph', label: 'Graph' }]} />
 							{/snippet}
 							{#snippet trailing()}
+								{#if isGroup}<button type="button" class="layout-toggle" aria-pressed={treeColumn} data-testid="tree-column-toggle" title="Temporary: compare the tree as a full-height column with the 40/60 layout" onclick={toggleTreeColumn}>Tree column</button>{/if}
 								{#if view.planLink && planCount}
 									<a class="plan" href={to(view.planLink)} data-testid="plan-these" title="Open the plan page for this selection{view.run?.jobKey && view.run.kind !== 'group' ? ` as ${view.run.jobKey} builds it` : ''}">Plan these {planCount} →</a>
 								{:else}
@@ -164,6 +199,11 @@
 					<div class="relative flex min-h-0 flex-1 flex-col">
 						{#if !nodes.length}
 							<div class="empty">{detail.children.length ? 'No nodes yet.' : 'Not started.'}</div>
+						{:else if columnMode && topView === 'timeline'}
+							{#if columnNodes.length > COLUMN_ROWS}<div class="capped">The first {COLUMN_ROWS} of {columnNodes.length.toLocaleString('en-GB')} nodes; narrow the tree to see the rest.</div>{/if}
+							<RunGantt nodes={columnNodes.slice(0, COLUMN_ROWS)} {origin} {preparing} now={app.now} active={view.active} selected={view.selected} excluded={view.excluded} tag={(n) => memberOf(n.runId)} skipText={causeOf} onselect={(key) => view.selectNode(key)} onopen={(key) => view.clickNode(key)} />
+						{:else if columnMode}
+							<div class="graph"><RunLineage {view} {narrowed} /></div>
 						{:else if isGroup && topView === 'timeline'}
 							<RunTree {tree} {attention} {origin} now={app.now} live={view.active} bind:ui={treeState} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} ontick={(row, all) => view.tick(row.selector, all)} onopennode={(key) => view.openDrawer(key)} onopenjob={(id) => goto(to(`/runs/${id}`))} />
 						{:else if isGroup}
@@ -190,7 +230,10 @@
 					(e.target as HTMLElement).setPointerCapture(e.pointerId);
 				}}
 				onpointermove={onDrag}
-				onpointerup={() => (dragging = false)}
+				onpointerup={() => {
+					dragging = false;
+					keepSplit();
+				}}
 				onkeydown={onKey}
 				role="separator"
 				aria-orientation="horizontal"
@@ -204,6 +247,7 @@
 				<RunTabs {view} />
 			</div>
 			{/if}
+		</div>
 		</div>
 
 	{:else if view.detailRes.loading}
@@ -289,6 +333,32 @@
 		transform: translate(-50%, -50%);
 		border-radius: 999px;
 		background: var(--border-strong);
+	}
+	.tree-column {
+		display: flex;
+		width: 360px;
+		min-height: 0;
+		flex: none;
+		flex-direction: column;
+		border-right: 1px solid var(--border-subtle);
+	}
+	.layout-toggle {
+		flex: none;
+		padding: 2px 8px;
+		border: 1px dashed var(--border-strong);
+		border-radius: 2px;
+		color: var(--sb-text-faint);
+		font-size: 12px;
+	}
+	.layout-toggle[aria-pressed='true'] {
+		border-style: solid;
+		background: var(--muted);
+		color: var(--foreground);
+	}
+	.capped {
+		padding: 4px 14px;
+		color: var(--sb-text-faint);
+		font-size: 12px;
 	}
 	.graph-with-tree {
 		display: flex;
