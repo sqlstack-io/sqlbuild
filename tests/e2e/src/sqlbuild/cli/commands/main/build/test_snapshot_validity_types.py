@@ -1,66 +1,25 @@
 """DuckDB E2E coverage: snapshot validity column types and where a returning hard-deleted key opens."""
 
+import subprocess
 from pathlib import Path
-from textwrap import dedent
 from typing import Any
 
-import duckdb
 import pytest
 
 from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
+    ReturningSnapshotKeyTestCase,
     SnapshotValidityTypeTestCase,
+)
+from tests.e2e.src.sqlbuild.cli.commands.main.build.helpers import (
+    SNAPSHOT_VALIDITY_DATABASE,
+    load_raw_customers,
+    snapshot_validity_project,
 )
 from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
     assert_snapshot_scd2_invariants,
-    prepare_inline_project,
     query_duckdb,
     run_sqb,
 )
-
-_DATABASE: str = "validity_types.duckdb"
-
-
-def _load(db_path: Path, updated_at_type: str, rows: str) -> None:
-    """Replace the source table with `rows`, typing updated_at as `updated_at_type`."""
-
-    connection: duckdb.DuckDBPyConnection = duckdb.connect(str(db_path))
-    connection.execute(
-        f"CREATE OR REPLACE TABLE main.raw_customers AS SELECT customer_id, plan, "
-        f"CAST(updated_at AS {updated_at_type}) AS updated_at "
-        f"FROM (VALUES {rows}) AS rows (customer_id, plan, updated_at)"
-    )
-    connection.close()
-
-
-def _project(tmp_path: Path, strategy_config: str) -> Path:
-    """A project with one hard-delete-invalidating snapshot over raw_customers."""
-
-    model: str = dedent(
-        """
-        MODEL (
-          description "Customer plans over time",
-          materialized snapshot,
-          unique_key [customer_id],
-          {strategy}
-          invalidate_hard_deletes true
-        );
-
-        SELECT customer_id, plan, updated_at FROM __source("raw_customers")
-        """
-    ).format(strategy=strategy_config.replace("\n", "\n  "))
-    return prepare_inline_project(
-        tmp_path=tmp_path,
-        project_name="validity_types",
-        repo_files={
-            "sqlbuild_project.toml": 'name = "validity_types"\nadapter = "duckdb"\n\n'
-            f'[connection]\ndatabase = "{_DATABASE}"\n',
-            "sql/sources/raw.yml": (
-                "sources:\n  - name: raw_customers\n    description: Customer plans.\n"
-                "    schema: main\n    table: raw_customers\n"
-            ),
-            "sql/models/customer_plans.sql": model.strip() + "\n",
-        },
-    )
 
 
 @pytest.mark.parametrize(
@@ -93,20 +52,24 @@ def _project(tmp_path: Path, strategy_config: str) -> Path:
     ],
     ids=lambda case: case.description,
 )
-def test_given_a_snapshot_when_building_then_validity_columns_take_dbts_types(
+def test_given_a_snapshot_when_building_then_validity_columns_take_the_strategy_type(
     test_case: SnapshotValidityTypeTestCase, tmp_path: Path
 ) -> None:
-    project_dir: Path = _project(tmp_path, test_case.strategy_config)
-    db_path: Path = project_dir / _DATABASE
-    _load(
+    project_dir: Path = snapshot_validity_project(tmp_path, test_case.strategy_config)
+    db_path: Path = project_dir / SNAPSHOT_VALIDITY_DATABASE
+    load_raw_customers(
         db_path,
         test_case.updated_at_type,
         "(1, 'basic', '2026-01-01 10:00:00'), (2, 'basic', '2026-01-01 10:00:00')",
     )
-    first = run_sqb(command=("--no-color", "build"), project_dir=project_dir)
+    first: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "build"), project_dir=project_dir
+    )
     assert first.returncode == 0, first.stdout + first.stderr
-    _load(db_path, test_case.updated_at_type, "(1, 'pro', '2026-01-02 10:00:00')")
-    second = run_sqb(command=("--no-color", "build"), project_dir=project_dir)
+    load_raw_customers(db_path, test_case.updated_at_type, "(1, 'pro', '2026-01-02 10:00:00')")
+    second: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "build"), project_dir=project_dir
+    )
     assert second.returncode == 0, second.stdout + second.stderr
 
     types: list[tuple[Any, ...]] = query_duckdb(
@@ -128,21 +91,35 @@ def test_given_a_snapshot_when_building_then_validity_columns_take_dbts_types(
     assert versions == [(1, "basic", False), (1, "pro", True), (2, "basic", False)]
 
 
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        ReturningSnapshotKeyTestCase(
+            description="a key returning before its close opens after it, one returning later opens at updated_at",
+            rounds=(
+                "(1, 'basic', '2026-01-01 10:00:00'), (2, 'basic', '2026-01-01 10:00:00'), "
+                "(3, 'basic', '2026-01-01 10:00:00')",
+                "(1, 'basic', '2026-01-01 10:00:00')",
+                "(1, 'basic', '2026-01-01 10:00:00'), (2, 'pro', '2026-01-03 11:00:00'), "
+                "(3, 'pro', '2099-01-05 09:00:00')",
+            ),
+            expected_stale_valid_from="2026-01-03 11:00",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
 def test_given_hard_deleted_keys_when_they_return_then_each_opens_after_its_close(
-    tmp_path: Path,
+    test_case: ReturningSnapshotKeyTestCase, tmp_path: Path
 ) -> None:
-    project_dir: Path = _project(tmp_path, "snapshot_strategy timestamp,\n  updated_at updated_at,")
-    db_path: Path = project_dir / _DATABASE
-    rounds: tuple[str, ...] = (
-        "(1, 'basic', '2026-01-01 10:00:00'), (2, 'basic', '2026-01-01 10:00:00'), "
-        "(3, 'basic', '2026-01-01 10:00:00')",
-        "(1, 'basic', '2026-01-01 10:00:00')",
-        "(1, 'basic', '2026-01-01 10:00:00'), (2, 'pro', '2026-01-03 11:00:00'), "
-        "(3, 'pro', '2099-01-05 09:00:00')",
+    project_dir: Path = snapshot_validity_project(
+        tmp_path, "snapshot_strategy timestamp,\n  updated_at updated_at,"
     )
-    for rows in rounds:
-        _load(db_path, "TIMESTAMP", rows)
-        built = run_sqb(command=("--no-color", "build"), project_dir=project_dir)
+    db_path: Path = project_dir / SNAPSHOT_VALIDITY_DATABASE
+    for rows in test_case.rounds:
+        load_raw_customers(db_path, "TIMESTAMP", rows)
+        built: subprocess.CompletedProcess[str] = run_sqb(
+            command=("--no-color", "build"), project_dir=project_dir
+        )
         assert built.returncode == 0, built.stdout + built.stderr
 
     versions: list[tuple[Any, ...]] = query_duckdb(
@@ -161,7 +138,7 @@ def test_given_hard_deleted_keys_when_they_return_then_each_opens_after_its_clos
         (3, "basic", "2026-01-01 10:00", None, False),
         (3, "pro", "2099-01-05 09:00", True, True),
     ]
-    assert returned_early_from != "2026-01-03 11:00"
+    assert returned_early_from != test_case.expected_stale_valid_from, test_case.description
     assert_snapshot_scd2_invariants(
         db_path=db_path, table_name="customer_plans", key_columns=("customer_id",)
     )

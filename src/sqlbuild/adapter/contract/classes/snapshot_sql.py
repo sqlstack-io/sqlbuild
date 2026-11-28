@@ -73,7 +73,6 @@ class SnapshotSql:
         )
         valid_to_expr: str = f"CAST(NULL AS {self.dialect.timestamp_type})"
         if typed_by_updated_at and self.dialect.null_keeps_column_type:
-            # A timestamp snapshot's validity columns take updated_at's type, such as DATE.
             valid_to_expr = f"CASE WHEN 1 = 0 THEN {updated_at_column} END"
         return (
             f"SELECT *, {valid_from_expr} AS {valid_from_column}, "
@@ -122,10 +121,14 @@ class SnapshotSql:
             history_condition: str = self.key_condition(
                 left_alias="__history", right_alias="__source", unique_key=target.unique_key
             )
-            # A returning key opens at updated_at only after its close, so versions never overlap.
+            comparable: str = self.dialect.comparable_timestamp
+            reopens_later_sql: str = (
+                f"{comparable.format(f'__source.{updated_at_column}')} "
+                f"> {comparable.format('__history.__closed_at')}"
+            )
             version_valid_from_expr = (
                 f"CASE WHEN __active.{first_key} IS NULL AND __history.__closed_at IS NOT NULL "
-                f"AND __source.{updated_at_column} > __history.__closed_at "
+                f"AND {reopens_later_sql} "
                 f"THEN __source.{updated_at_column} "
                 f"WHEN __active.{first_key} IS NULL AND __history.__closed_at IS NOT NULL "
                 f"THEN {current_timestamp} "
