@@ -72,7 +72,7 @@
 	function run(keys: string[]) {
 		void goto(to(planHref(keys, 'build', { job: name })));
 	}
-	// MOCK-UP (mock/group-run-ui): a group's Grid tab; `?tab=grid` opens on it.
+	// MOCK-UP (mock/group-run-ui): a group's History tab, members × its last 14 runs; `?tab=grid` opens on it.
 	let tab = $state<'overview' | 'runs' | 'code' | 'grid'>((page.url.searchParams.get('tab') as 'grid' | null) === 'grid' ? 'grid' : 'overview');
 	// Nodes picked in the graph, by catalog key. A job runs with or without them; a group's pick runs as an ad-hoc command.
 	let picked = $state<string[]>([]);
@@ -198,7 +198,7 @@
 	{#if actionError}<div class="msg err">{actionError}</div>{/if}
 
 	{#if def}
-		<PageTabs bind:value={tab} tabs={[{ value: 'overview', label: 'Overview' }, ...(def.kind === 'group' ? [{ value: 'grid' as const, label: 'Grid' }] : []), { value: 'runs', label: 'Runs', count: runs.length || undefined }, ...(def.declaration ? [{ value: 'code' as const, label: 'Code' }] : [])]} />
+		<PageTabs bind:value={tab} tabs={[{ value: 'overview', label: 'Overview' }, ...(def.kind === 'group' ? [{ value: 'grid' as const, label: 'History' }] : []), { value: 'runs', label: 'Runs', count: runs.length || undefined }, ...(def.declaration ? [{ value: 'code' as const, label: 'Code' }] : [])]} />
 
 		{#if tab === 'overview'}
 			<div class="flex min-h-0 flex-1">

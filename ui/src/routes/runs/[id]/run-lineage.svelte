@@ -17,12 +17,12 @@
 	import { useCatalogNodes } from '$lib/state/catalog.svelte';
 	import { createResource } from '$lib/state/resource.svelte';
 	import type { RunDetailState } from './state.svelte';
-	import SegmentedFilter from '$lib/components/list/segmented-filter.svelte';
 
 	// The run's Graph: the Lineage page's own graph, by folder, with each card coloured
 	// by what happened to it in this run. A group run draws the group's lineage instead, its member jobs as
 	// boxes, as the group's job page does, coloured by this run's member runs and nodes.
-	let { view }: { view: RunDetailState } = $props();
+	// MOCK-UP: `keep` is what the run tree beside the graph narrows it to; null is the whole group.
+	let { view, keep = null }: { view: RunDetailState; keep?: ReadonlySet<string> | null } = $props();
 
 	const catalog = useCatalogNodes();
 	const LIVE: Record<RunNode['status'], string> = { success: 'ok', warn: 'warn', failed: 'fail', running: 'run', skipped: 'skip', pending: 'wait', not_run: 'notrun', cancelled: 'notrun' };
@@ -116,29 +116,21 @@
 	const failedMembers = $derived((view.detail?.children ?? []).filter((c) => c.status === 'failed').filter((c) => view.nodes.some((n) => n.runId === c.id && n.status === 'failed')).flatMap((c) => (c.jobKey ? [c.jobKey] : [])));
 	let memberSelection = $state<MemberSelection | null>(null);
 
-	// ---- MOCK-UP (mock/group-run-ui): Show running · failed · all, and the job rail's member ----
-	let show = $state<'running' | 'failed' | 'all'>('all');
+	// ---- MOCK-UP (mock/group-run-ui): the run tree on the left narrows the graph ----
 	const childOf = $derived(new Map((view.detail?.children ?? []).map((c) => [c.id, c.jobKey ?? c.id])));
-	const scopedJob = $derived(view.memberRun ? (childOf.get(view.memberRun) ?? null) : null);
 	const jobsWith = (test: (n: RunNode) => boolean) => new Set(view.nodes.filter(test).map((n) => childOf.get(n.runId) ?? ''));
-	const shownJobs = $derived.by((): Set<string> | null => {
-		if (scopedJob) return new Set([scopedJob]);
-		if (show === 'running') return jobsWith((n) => n.status === 'running');
-		if (show === 'failed') return jobsWith((n) => n.status === 'failed');
-		return null;
-	});
+	const shownJobs = $derived.by((): Set<string> | null => (keep ? jobsWith((n) => keep.has(n.nodeKey)) : null));
 	const shownMembers = $derived.by(() => {
 		const all = groupJob.data?.groupMembers ?? [];
 		if (!shownJobs) return all;
 		return all.filter((m) => shownJobs.has(m.jobKey)).map((m) => ({ ...m, upstream: m.upstream.filter((u) => shownJobs.has(u.jobKey)), reasons: m.reasons.filter((r) => shownJobs.has(r.upstreamJob)) }));
 	});
 	const shownCatalog = $derived.by(() => {
-		const keep = show === 'running' ? new Set(['run']) : show === 'failed' ? new Set(['fail', 'skip']) : null;
-		const inJob = scopedJob ? new Set(view.nodes.filter((n) => childOf.get(n.runId) === scopedJob).map((n) => n.nodeKey)) : null;
-		return runCatalog.filter((n) => (!keep || keep.has(n.liveStatus as string)) && (!inJob || inJob.has(n.key)));
+		return keep ? runCatalog.filter((n) => keep.has(n.key)) : runCatalog;
 	});
+	/** The graph is redrawn when what it keeps changes, not on every tick of a live run. */
+	const keepKey = $derived(keep ? `${keep.size}:${[...keep].slice(0, 50).join(',')}` : 'all');
 	const shownExpanded = $derived(shownJobs ? [...shownJobs] : failedMembers);
-	const showCounts = $derived({ running: jobsWith((n) => n.status === 'running').size, failed: jobsWith((n) => n.status === 'failed').size });
 	$effect(() => {
 		const node = memberSelection?.node;
 		if (node) untrack(() => view.clickNode(node));
@@ -150,15 +142,11 @@
 		<!-- Drawn once its members' nodes and the catalog are in, so its first fit is the whole graph. -->
 		{#if groupJob.data?.groupMembers && memberNodes.data && catalog.data}
 			<!-- The failed members open in place, showing their nodes by folder; the others stay closed. -->
-			<div class="show">
-				<SegmentedFilter label="Show" bind:value={show} options={[{ value: 'running', label: `Running${showCounts.running ? ` · ${showCounts.running}` : ''}` }, { value: 'failed', label: `Failed${showCounts.failed ? ` · ${showCounts.failed}` : ''}` }, { value: 'all', label: 'All' }]} />
-				{#if scopedJob}<span class="scoped">{scopedJob} only · pick All jobs on the left for the whole group</span>{/if}
-			</div>
-			{#key `${show}|${scopedJob}`}
+			{#key keepKey}
 				{#if shownMembers.length}
 					<MemberGraph members={shownMembers} {info} catalog={shownCatalog} bind:selection={memberSelection} initialExpanded={shownExpanded} fitWhole={!shownJobs} />
 				{:else}
-					<div class="wait">{show === 'running' ? 'Nothing is running.' : 'Nothing failed.'}</div>
+					<div class="wait">Nothing in the tree's filter.</div>
 				{/if}
 			{/key}
 		{:else}
@@ -188,23 +176,6 @@
 	/* Only the innermost open folders show a count; an outer box keeps its header, so counts never overlap. */
 	.run-graph :global(.graph-canvas[data-stage='dot'] .svelte-flow__node-folderBox:not(.has-boxes) .zoomed-out) {
 		display: flex;
-	}
-	.show {
-		position: absolute;
-		top: 6px;
-		right: 12px;
-		z-index: 10;
-		display: flex;
-		align-items: center;
-		gap: 10px;
-		padding: 3px 6px;
-		border: 1px solid var(--border-subtle);
-		border-radius: 2px;
-		background: var(--card);
-	}
-	.scoped {
-		color: var(--sb-text-faint);
-		font-size: 11.5px;
 	}
 	.wait {
 		padding: 32px;

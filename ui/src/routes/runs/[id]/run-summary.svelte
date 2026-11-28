@@ -13,6 +13,10 @@
 	const members = $derived(view.detail?.children ?? []);
 	const jobsLine = $derived(members.length && members.every((c) => !['queued', 'launched', 'running', 'unresponsive'].includes(c.status)) ? `${members.filter((c) => c.status === 'success' || c.status === 'warn').length} of ${members.length} jobs succeeded` : null);
 	const rows = (n: number) => n.toLocaleString('en-GB');
+	// MOCK-UP (mock/group-run-ui): on a group run a figure filters the run tree and timeline to its state.
+	const isGroup = $derived(members.length > 0);
+	const TREE_STATE: Record<string, 'failed' | 'running' | 'skipped' | 'waiting' | 'built'> = { failed: 'failed', running: 'running', skipped: 'skipped', not_run: 'skipped', waiting: 'waiting', succeeded: 'built' };
+	const pressed = (f: { key: string; filter: QuickFilter }) => (isGroup && TREE_STATE[f.key] ? view.treeState === TREE_STATE[f.key] : view.logHolds(f.filter.text));
 	type Fig = { key: string; text: string; filter: QuickFilter; tone?: 'err' | 'warn' | 'run' | 'muted'; note?: string };
 	const figs = $derived.by((): Fig[] => {
 		// Problems first, then what happened: "1 failed · 1 warning · 1 skipped · 7 built". Only failures
@@ -43,12 +47,17 @@
 		<span class="part"
 			><a
 				class="fig {f.tone ?? ''}"
-				class:on={view.logHolds(f.filter.text)}
-				aria-current={view.logHolds(f.filter.text) ? 'true' : undefined}
+				class:on={pressed(f)}
+				aria-current={pressed(f) ? 'true' : undefined}
+				data-testid="fig-{f.key}"
 				href="?show={f.key}"
 				onclick={(ev) => {
 					ev.preventDefault();
-					view.toggleLog(f.filter.text);
+					if (isGroup && TREE_STATE[f.key]) {
+						const on = view.treeState === TREE_STATE[f.key];
+						view.treeState = on ? null : TREE_STATE[f.key];
+						if (view.logHolds(f.filter.text) === on) view.toggleLog(f.filter.text);
+					} else view.toggleLog(f.filter.text);
 				}}
 				title={view.logHolds(f.filter.text) ? `Take ${f.filter.text} out of the log filter` : `Filter the log: ${f.filter.text}`}>{f.text}</a
 			>{#if f.note}<span class="faint">{` ${f.note}`}</span>{/if}</span

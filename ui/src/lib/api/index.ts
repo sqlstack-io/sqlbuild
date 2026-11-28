@@ -111,7 +111,9 @@ export function createClient(
   // `?scenario=<name>`: the shop location's sync, test and check-ins, and the live feed, in one state of the sync-controls proposal.
   const scenario = mockScenario(search);
   // MOCK-UP (mock/group-run-ui): `?scenario=nightly|history`, a nightly group run of about 3,260 nodes.
-  const nightly = NIGHTLY_SCENARIOS.find((s) => s === search.get("scenario")) as NightlyScenario | undefined;
+  // A static build of the mock-ups sets VITE_SQB_SCENARIO, so a link without `?scenario=` opens on it too.
+  const asked = search.get("scenario") ?? import.meta.env.VITE_SQB_SCENARIO ?? null;
+  const nightly = NIGHTLY_SCENARIOS.find((s) => s === asked) as NightlyScenario | undefined;
   return countedReads(nightly ? nightlyClient(quiet, nightly) : scenario ? syncScenario(quiet, scenario) : quiet);
 }
 

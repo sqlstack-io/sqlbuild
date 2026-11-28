@@ -25,11 +25,11 @@
 	import { page } from '$app/state';
 	import { bottomTabs } from './utils';
 	import { preparingSpan } from './utils/preparing';
-	import JobRail from './job-rail.svelte';
-	import GroupOverview from './group-overview.svelte';
-	import GroupFailures from './group-failures.svelte';
-	import GroupTimeline from './group-timeline.svelte';
-	import { memberSummaries } from './utils/group-members';
+	import RunTree, { type TreeUi } from './run-tree.svelte';
+	import { countsText } from './utils/group-members';
+	import { runTree, stateOfNode, stateTone, type TreeRow } from './utils/run-tree';
+	import { useCatalogNodes } from '$lib/state/catalog.svelte';
+	import XIcon from '@lucide/svelte/icons/x';
 
 	let { runId }: { runId: string } = $props();
 
@@ -44,22 +44,41 @@
 	const nodes = $derived(view.nodes);
 	// Back to the page restores the view and the split as they were.
 	const mem = view.memory;
-	let topView = $state<'overview' | 'timeline' | 'graph'>((mem.topView as 'overview' | 'timeline' | 'graph') ?? 'timeline');
-	// MOCK-UP (mock/group-run-ui): a group run opens on its selective timeline, beside its job rail.
+	let topView = $state<'timeline' | 'graph'>(mem.topView === 'graph' ? 'graph' : 'timeline');
+	// MOCK-UP (mock/group-run-ui): a group run is one tree, jobs → folders → nodes: the timeline's left
+	// column, and the filter beside the graph. Its tick boxes write the selection, which drives the
+	// timeline, the graph and the log; the header's figures filter it to one state.
 	const isGroup = $derived(!!detail?.children.length);
-	const members = $derived(isGroup && detail ? memberSummaries(detail.children, nodes, detail.edges) : []);
-	const scopedMembers = $derived(view.memberRun ? members.filter((m) => m.run.id === view.memberRun) : members);
+	const catalogRes = useCatalogNodes();
+	const catalogByKey = $derived(new Map((catalogRes.data ?? []).map((n) => [n.key, n])));
+	const tree = $derived(isGroup && detail ? runTree(detail.children, nodes, catalogByKey) : []);
 	const runOrigin = $derived(view.run?.startedAt ? Date.parse(view.run.startedAt) : app.now);
-	function pickMember(runId: string, failedOnly = false) {
-		view.memberRun = runId;
-		if (topView === 'overview') topView = 'timeline';
-		if (failedOnly || members.find((m) => m.run.id === runId)?.counts.failed) {
-			view.logQuery = 'level:error ';
-			view.tab = 'log';
+	let treeUi = $state<TreeUi>({ open: new Set(), closed: new Set(), folds: new Set(), showAll: false, search: '', v0: 0, vspan: 0 });
+	const selectedKeys = $derived(view.selection.select.trim() && view.selection.keys ? new Set(view.selected) : null);
+	/** Ticking a row puts its selector into the selection, or takes it out; one covered by a wider pick is excluded instead. */
+	function tickRow(row: TreeRow, selected: boolean) {
+		const words = (s: string) => s.split(/\s+/).filter(Boolean);
+		const sel = words(view.selection.select);
+		const exc = words(view.selection.exclude);
+		if (selected) {
+			if (sel.includes(row.selector)) view.selection.select = sel.filter((w) => w !== row.selector).join(' ');
+			else view.selection.exclude = [...exc, row.selector].join(' ');
+		} else {
+			if (exc.includes(row.selector)) view.selection.exclude = exc.filter((w) => w !== row.selector).join(' ');
+			else view.selection.select = [...sel, row.selector].join(' ');
 		}
 	}
-	$effect(() => {
-		if (!view.memberRun && view.logQuery === 'level:error ') untrack(() => (view.logQuery = ''));
+	/** A job's label opens its detail: the log, the statements and the graph narrow to it. */
+	const openJob = (runId: string) => (view.memberRun = view.memberRun === runId ? null : runId);
+	const jobRow = $derived(view.memberRun ? (tree.find((r) => r.runId === view.memberRun) ?? null) : null);
+	/** What the graph keeps, read from the tree: a state, a search, the selection, or a job; null is everything. */
+	const graphKeep = $derived.by((): Set<string> | null => {
+		const q = treeUi.search.trim().toLowerCase();
+		if (view.treeState) return new Set(nodes.filter((n) => stateOfNode(n) === view.treeState).map((n) => n.nodeKey));
+		if (q) return new Set(nodes.filter((n) => n.nodeKey.toLowerCase().includes(q) || (n.jobKey ?? '').toLowerCase().includes(q)).map((n) => n.nodeKey));
+		if (selectedKeys) return selectedKeys;
+		if (view.memberRun) return new Set(nodes.filter((n) => n.runId === view.memberRun).map((n) => n.nodeKey));
+		return null;
 	});
 	// MOCK-UP: the top pane keeps about 40% and the log 60%, whichever view; the divider moves it.
 	/** The graph is always offered: the run's nodes on their lineage, by folder. */
@@ -120,8 +139,8 @@
 
 	{#if detail}
 		{#if isGroup}
-			<GroupFailures {members} onpick={pickMember} />
-			<RunBanners banners={view.banners.filter((b) => b.key !== 'failed')} />
+			<!-- MOCK-UP: no failure banner; the header's figures filter the tree, and the error sits in the detail. -->
+			<RunBanners banners={view.banners.filter((b) => b.key !== 'failed' && b.tone !== 'error')} />
 		{:else}
 			<FailureSummary {view} />
 			<RunBanners banners={view.banners} />
@@ -134,7 +153,9 @@
 		<IgnoredAuditsPanel {view} />
 
 		<div class="flex min-h-0 flex-1 border-t border-[var(--border-subtle)]">
-		{#if isGroup}<JobRail {members} bind:value={view.memberRun} total={nodes.length} />{/if}
+		{#if isGroup && topView === 'graph' && nodes.length}
+			<RunTree {tree} edges={detail.edges} origin={runOrigin} now={app.now} live={view.active} mode="filter" bind:ui={treeUi} {selectedKeys} stateFilter={view.treeState} onstate={(s) => (view.treeState = s)} ontick={tickRow} onopennode={(key) => view.clickNode(key)} onopenjob={openJob} focus={view.drawer ?? view.memberRun} />
+		{/if}
 		<div bind:this={splitEl} class="flex min-h-0 min-w-0 flex-1 flex-col" class:select-none={dragging}>
 			<div class="flex min-h-0 flex-col" style:flex={hasBottom ? topFrac : 1}>
 				{#if nodes.length}
@@ -142,7 +163,7 @@
 					<div class="pick">
 						<SelectionBar selection={view.selection} {names} total={nodes.length} build={false} copy={false}>
 							{#snippet leading()}
-								<SegmentedFilter label="View" bind:value={topView} options={[...(isGroup ? [{ value: 'overview' as const, label: 'Overview' }] : []), { value: 'timeline' as const, label: 'Timeline' }, { value: 'graph' as const, label: 'Graph' }]} />
+								<SegmentedFilter label="View" bind:value={topView} options={[{ value: 'timeline' as const, label: 'Timeline' }, { value: 'graph' as const, label: 'Graph' }]} />
 							{/snippet}
 							{#snippet trailing()}
 								{#if view.planLink && planCount}
@@ -158,14 +179,12 @@
 					<div class="relative flex min-h-0 flex-1 flex-col">
 						{#if !nodes.length}
 							<div class="empty">{detail.children.length ? 'No nodes yet.' : 'Not started.'}</div>
-						{:else if isGroup && topView === 'overview'}
-							<GroupOverview members={scopedMembers} onpick={pickMember} />
 						{:else if isGroup && topView === 'timeline'}
-							<GroupTimeline members={scopedMembers} edges={detail.edges} origin={runOrigin} now={app.now} single={!!view.memberRun} selected={view.selected} onopen={(key) => view.clickNode(key)} />
+							<RunTree {tree} edges={detail.edges} origin={runOrigin} now={app.now} live={view.active} bind:ui={treeUi} {selectedKeys} stateFilter={view.treeState} onstate={(s) => (view.treeState = s)} ontick={tickRow} onopennode={(key) => view.clickNode(key)} onopenjob={openJob} focus={view.drawer ?? view.memberRun} />
 						{:else if topView === 'timeline' || !hasGraph}
 							<RunGantt nodes={view.shownNodes} {origin} {preparing} now={app.now} active={view.active} selected={view.selected} excluded={view.excluded} tag={detail.children.length ? (n) => memberOf(n.runId) : undefined} skipText={causeOf} onselect={(key) => view.selectNode(key)} onopen={(key) => view.clickNode(key)} />
 						{:else}
-							<RunLineage {view} />
+							<RunLineage {view} keep={isGroup ? graphKeep : null} />
 						{/if}
 					</div>
 				</div>
@@ -191,6 +210,23 @@
 			><span></span></div>
 
 			<div class="flex min-h-0 flex-col" style:flex={1 - topFrac}>
+				{#if jobRow}
+					<!-- MOCK-UP: a job's detail, its error once at the top; the log and statements below are its own. -->
+					<div class="job-detail" data-testid="job-detail">
+						<div class="jd-head">
+							<i class="dot" style:background={stateTone[jobRow.worst]}></i>
+							<b class="mono">{jobRow.label}</b>
+							<span class="faint">{jobRow.run?.status} · {countsText(jobRow.counts, jobRow.end == null)}</span>
+							<span class="spacer"></span>
+							<a class="faint" href={to(`/runs/${jobRow.runId}`)}>Open its run ↗</a>
+							<Button variant="ghost" size="icon-sm" onclick={() => (view.memberRun = null)} aria-label="Back to the whole group" title="Back to the whole group"><XIcon /></Button>
+						</div>
+						{#if jobRow.counts.failed}
+							{@const first = jobRow.nodes.find((n) => n.status === 'failed')}
+							<p class="jd-error">{first?.errorMessage ?? 'Failed'}{#if jobRow.counts.failed > 1}<span class="faint"> · and on {jobRow.counts.failed - 1} more of its nodes</span>{/if}</p>
+						{/if}
+					</div>
+				{/if}
 				<LiveStatements statements={view.runningStatements} onpick={(key) => view.focusNode(key, 'statements')} />
 				<RunTabs {view} />
 			</div>
@@ -281,6 +317,38 @@
 		transform: translate(-50%, -50%);
 		border-radius: 999px;
 		background: var(--border-strong);
+	}
+	.job-detail {
+		flex: none;
+		padding: 6px 14px;
+		border-bottom: 1px solid var(--border-subtle);
+		background: var(--card);
+		font-size: 12.5px;
+	}
+	.jd-head {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+	}
+	.jd-head .dot {
+		width: 8px;
+		height: 8px;
+		border-radius: 50%;
+	}
+	.jd-head .spacer {
+		flex: 1;
+	}
+	.jd-error {
+		margin: 4px 0 2px 16px;
+		color: var(--sb-error);
+		font-family: var(--font-mono, ui-monospace, monospace);
+		font-size: 12px;
+	}
+	.faint {
+		color: var(--sb-text-faint);
+	}
+	.mono {
+		font-family: var(--font-mono, ui-monospace, monospace);
 	}
 	.empty {
 		padding: 32px;

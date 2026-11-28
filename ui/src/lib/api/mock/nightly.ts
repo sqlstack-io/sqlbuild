@@ -26,8 +26,8 @@ export const MEMBERS: MemberPlan[] = [
 	{ key: 'raw_web_events', area: 'raw/web_events', size: 87, waits: [], lanes: 4, description: 'Load web sessions and events' },
 	{ key: 'housekeeping', area: 'ops/housekeeping', size: 2, waits: [], lanes: 1, description: 'Drop expired temporary tables' },
 	{ key: 'core_models', area: 'core', size: 1300, waits: ['raw_orders', 'raw_customers', 'raw_payments', 'raw_web_events'], lanes: 16, description: 'The core warehouse: staging, cleaned and joined models' },
-	{ key: 'finance_staging', area: 'finance/staging', size: 236, waits: ['raw_payments'], lanes: 4, description: 'Stage payments, refunds and invoices' },
-	{ key: 'partner_exports', area: 'exports/partners', size: 22, waits: ['raw_payments'], lanes: 4, description: 'Export settlements to partners over SFTP' },
+	{ key: 'finance_staging', area: 'finance/staging', size: 186, waits: ['raw_payments'], lanes: 4, description: 'Stage payments, refunds and invoices' },
+	{ key: 'partner_exports', area: 'exports/partners', size: 72, waits: ['raw_payments'], lanes: 4, description: 'Export settlements to partners over SFTP' },
 	{ key: 'finance_marts', area: 'finance/marts', size: 412, waits: ['core_models', 'finance_staging'], lanes: 4, description: 'Revenue, margin and ledger marts' },
 	{ key: 'marketing_marts', area: 'marketing/marts', size: 356, waits: ['core_models'], lanes: 4, description: 'Campaign, channel and attribution marts' },
 	{ key: 'inventory_marts', area: 'inventory/marts', size: 298, waits: ['core_models', 'raw_inventory'], lanes: 4, description: 'Stock, turnover and forecast marts' },
@@ -77,8 +77,14 @@ export function memberNodes(m: MemberPlan): string[] {
 
 /** A node's upstream within its member: one or two nodes a little earlier, so the job builds in waves. */
 function upstreamWithin(keys: string[], i: number, member: string): string[] {
-	// The exports: two setup nodes, 16 exports that each read one of them, then 4 summaries of the exports.
-	if (member === FAILING_MEMBER) return i < 2 ? [] : i < 18 ? [keys[i % 2]] : [keys[2 + ((i * 5) % 16)], keys[2 + ((i * 7) % 16)]];
+	// The exports: two setup nodes, 16 exports that each read one of them, 4 summaries of the exports,
+	// then the partner reference tables, built from the setup nodes and each other.
+	if (member === FAILING_MEMBER) {
+		if (i < 2) return [];
+		if (i < 18) return [keys[i % 2]];
+		if (i < 22) return [keys[2 + ((i * 5) % 16)], keys[2 + ((i * 7) % 16)]];
+		return i < 26 ? [keys[i % 2]] : [keys[22 + (hash(`${keys[i]}/a`) % (i - 22))]];
+	}
 	if (i < 4) return [];
 	// Reads from well back in the job, so a large job is wide, as a warehouse's staging layer is.
 	const a = i - 1 - (hash(`${keys[i]}/a`) % Math.min(i, 60));
@@ -126,7 +132,8 @@ export function nightlyCatalog(plan: NightlyPlan, template: CatalogNode): Catalo
 	return plan.members.flatMap((m) =>
 		plan.nodes.get(m.key)!.map((key): CatalogNode => {
 			const loader = m.key.startsWith('raw_');
-			const sub = key.split('__').length > 3 ? key.split('__')[key.split('__').length - 2] : '';
+			const prefix = m.area.replace(/\//g, '__');
+			const sub = SUBS.find((x) => key.startsWith(`${prefix}__${x}__`)) ?? '';
 			return {
 				...template,
 				key,

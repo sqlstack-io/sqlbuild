@@ -75,6 +75,8 @@ export function createRunDetailState(runId: string) {
 	const nodes = $derived(detail?.nodes ?? []);
 	// MOCK-UP (mock/group-run-ui): the job rail's member run; null is "All". The timeline, graph and log follow it.
 	let memberRun = $state<string | null>(remembered('memberRun', null));
+	/** MOCK-UP: the run tree's state filter, set by a header figure; null shows every state. */
+	let treeState = $state<'failed' | 'running' | 'skipped' | 'waiting' | 'built' | null>(null);
 	const inMember = <T extends { runId: string }>(items: T[]): T[] => (memberRun ? items.filter((i) => i.runId === memberRun) : items);
 	const memberNodes = $derived(inMember(nodes));
 	const active = $derived(!!run && isActiveRun(run.status));
@@ -253,6 +255,12 @@ export function createRunDetailState(runId: string) {
 
 	return {
 		/** MOCK-UP: the job rail's member run, null for All. */
+		get treeState() {
+			return treeState;
+		},
+		set treeState(s: 'failed' | 'running' | 'skipped' | 'waiting' | 'built' | null) {
+			treeState = s;
+		},
 		get memberRun() {
 			return memberRun;
 		},

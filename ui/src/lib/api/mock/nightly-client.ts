@@ -4,7 +4,7 @@
 // Times are wall times: at 20× a node that builds in 20 s on the warehouse takes 1 s here.
 
 import { ApiError, type ApiClient } from '../client';
-import type { CatalogNode, Job, JobDetail, Run, RunDetail, RunEventPage, RunNode, RunOutputFollow, RunOutputLine, RunStatus, Scope } from '../types';
+import type { CatalogNode, Job, JobDetail, Run, RunDetail, RunEventPage, RunNode, RunOutputFollow, RunOutputLine, RunStatus, Scope, SelectionEvaluation, SelectionRequest } from '../types';
 import {
 	MEMBERS,
 	NIGHTLY_GROUP,
@@ -301,6 +301,28 @@ export function nightlyClient(client: ApiClient, scenario: NightlyScenario): Api
 		mockReplay: replay,
 		async listCatalogNodes(scope: Scope) {
 			return (await base(scope)).catalog;
+		},
+		// The run tree's tick boxes write `job:x`, `path:<dir>` and node names; read them over this catalog.
+		async evaluateSelection(scope: Scope, request: SelectionRequest): Promise<SelectionEvaluation> {
+			const { catalog } = await base(scope);
+			const pick = (text: string) => {
+				const out = new Set<string>();
+				for (const word of text.split(/\s+/).filter(Boolean)) {
+					if (word.startsWith('job:')) for (const k of plan.nodes.get(word.slice(4)) ?? []) out.add(k);
+					else if (word.startsWith('path:')) {
+						const dir = word.slice(5).replace(/\/$/, '');
+						for (const n of catalog) if (n.path.startsWith(`${dir}/`)) out.add(n.key);
+					} else for (const n of catalog) if (n.key === word || n.key.split('.').pop() === word) out.add(n.key);
+				}
+				return out;
+			};
+			const out = pick(request.select);
+			for (const k of pick(request.exclude)) out.delete(k);
+			const keys = [...out].sort();
+			const offset = request.offset ?? 0;
+			const limit = request.limit ?? 1000;
+			const page = keys.slice(offset, offset + limit);
+			return { snapshotId: null, count: keys.length, audits: 0, keys: page, nextOffset: offset + limit < keys.length ? offset + limit : null, error: null };
 		},
 		async getCatalogNode(scope: Scope, key: string) {
 			return (await base(scope)).catalog.find((n) => n.key === key) ?? client.getCatalogNode(scope, key);

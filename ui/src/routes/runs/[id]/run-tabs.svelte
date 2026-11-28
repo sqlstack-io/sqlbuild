@@ -37,7 +37,9 @@
 	// One line per node outcome, with its checks folded in; `app.now` keeps a building node's line current.
 	const edges = $derived(view.detail?.edges ?? []);
 	// MOCK-UP: the log and statements follow the job rail's member run.
-	const entries = $derived(withoutAuditQueries(logEntries(view.inMember(view.events), view.inMember(view.outputRes.data ?? []), { nodes: view.memberNodes, skipCause: (n) => skipCause(n, view.nodes, edges), now: app.now })));
+	const allEntries = $derived(withoutAuditQueries(logEntries(view.inMember(view.events), view.inMember(view.outputRes.data ?? []), { nodes: view.memberNodes, skipCause: (n) => skipCause(n, view.nodes, edges), now: app.now })));
+	// MOCK-UP: on a group run the run tree's selection narrows the log as well: its nodes' lines only.
+	const entries = $derived((view.detail?.children.length ?? 0) > 0 && filtering ? allEntries.filter((e) => e.nodeKey != null && sel.has(e.nodeKey)) : allEntries);
 	const memberStatements = $derived(view.inMember(view.statements));
 	const statements = $derived(filtering ? memberStatements.filter((s) => sel.has(s.nodeKey)) : memberStatements);
 	const grouped = $derived((view.detail?.children.length ?? 0) > 0);
