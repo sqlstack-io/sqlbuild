@@ -72,10 +72,11 @@ def execute_ingress_python_loader_nodes(
     selected_python_names: frozenset[str],
     loader_functions: tuple[DiscoveredLoaderFunction, ...],
     source_map: Mapping[str, SourceEntry],
+    sql_stage_sources: tuple[str, ...],
     runtime: PythonNodeRuntime,
     callbacks: IngressCallbacks | None = None,
 ) -> PythonIngressLoaderExecutorResult:
-    """Execute Python ingress asset and loader nodes in lifecycle topological order."""
+    """Run ingress nodes in lifecycle order, first refusing a window any run loader can't apply."""
 
     resolved_callbacks: IngressCallbacks = IngressCallbacks() if callbacks is None else callbacks
     run_state: PythonNodeRunState = PythonNodeRunState()
@@ -90,11 +91,19 @@ def execute_ingress_python_loader_nodes(
         for name in selected_python_names
         if python_graph.nodes_by_name[name].kind == PythonNodeKind.LOADER
     )
+    sql_stage_loaded: list[SourceEntry] = [source_map[name] for name in sql_stage_sources]
     _ = refuse_loaders_without_cursor(
         loaders=(
-            (name, loader_by_name[name].cursor_column)
-            for name in ingress_loader_names
-            if name in loader_by_name
+            *(
+                (name, loader_by_name[name].cursor_column)
+                for name in ingress_loader_names
+                if name in loader_by_name
+            ),
+            *(
+                (source.loader, source.cursor_column)
+                for source in sql_stage_loaded
+                if source.loader is not None
+            ),
         ),
         window=(
             runtime.start_cursor_ts,

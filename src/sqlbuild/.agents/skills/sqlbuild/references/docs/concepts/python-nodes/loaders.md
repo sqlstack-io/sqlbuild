@@ -345,7 +345,15 @@ sources:
         type: VARCHAR
 ```
 
-Self-managed loaders are useful when you want to use adapter-specific SQL (e.g. `COPY INTO`, external tables), call an external ingestion tool, or handle writes in a way that doesn't fit returning rows. SQLLoad doesn't run them, so they have no saved state or `ctx.http()`. With a `cursor_column`, they read the same cursor window as other loaders, in `ctx.cursor_value` and `ctx.cursor_end`, and write only that window themselves.
+Self-managed loaders are useful when you want to use adapter-specific SQL (e.g. `COPY INTO`, external tables), call an external ingestion tool, or handle writes in a way that doesn't fit returning rows. SQLLoad doesn't run them, so they have no saved state or `ctx.http()`. With a `cursor_column`, they read their cursor window in `ctx.cursor_value` and `ctx.cursor_end` and write only that window themselves:
+
+- `ctx.cursor_value` is the `--start-cursor` value, else the target's `MAX(cursor_column)`; `None` on a first load or with `--reload` alone
+- `ctx.cursor_end` is the `--end-cursor` value, or `None` for open
+- a timestamp flag written without an offset arrives as an aware time in UTC, as it does for other loaders
+
+`cursor_start`, `lookback` and `timezone` shape the window SQLLoad gives a loader it runs, so a
+self-managed loader can't set them: compiling fails naming the loader. Add a `write_strategy` so
+SQLLoad runs it, or drop the setting.
 
 Details:
 

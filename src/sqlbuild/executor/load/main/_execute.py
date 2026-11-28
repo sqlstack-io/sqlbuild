@@ -7,15 +7,13 @@ from collections.abc import Callable, Mapping
 from dataclasses import replace
 from typing import Any
 
-from sqlload_api import Connection
-
 from sqlbuild._native import CostContext, DiscoveredLoaderFunction, SourceEntry
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
 from sqlbuild.adapter.relations.main.resolve_qualified_name_parts import (
     resolve_qualified_name_parts,
 )
-from sqlbuild.executor.load._helpers.cursor_window import self_managed_cursor_window
+from sqlbuild.executor.load._helpers.cursor_window import self_managed_cursor_read
 from sqlbuild.executor.load._helpers.execution import load_resource_kind
 from sqlbuild.executor.load._helpers.loader_invocation import (
     build_loader_context,
@@ -132,7 +130,7 @@ def _execute_source_load(
                 runtime=runtime,
                 sqlbuild=context,
             )
-        cursor_value, cursor_end = self_managed_cursor_window(
+        cursor: dict[str, object] = self_managed_cursor_read(
             source_entry=source_entry,
             runtime=runtime,
             adapter=adapter,
@@ -147,16 +145,15 @@ def _execute_source_load(
         ):
             returned: object = invoke_with_providers(
                 function=loader_function.function,
-                context=LoaderRunContext(
-                    sqlbuild=context,
-                    table=loader_function.name,
-                    source=loader_function.name,
-                    connection=Connection({}, {}),
+                context=LoaderRunContext.from_read(
+                    {
+                        "table": loader_function.name,
+                        "source": loader_function.name,
+                        "cursor": cursor,
+                        "is_reload": runtime.is_reload,
+                    },
                     logger=context.logger,
-                    cursor_column=source_entry.cursor_column,
-                    cursor_value=cursor_value,
-                    cursor_end=cursor_end,
-                    is_reload=runtime.is_reload,
+                    sqlbuild=context,
                 ),
                 providers=runtime.providers,
             )

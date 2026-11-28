@@ -72,6 +72,7 @@ def test_given_an_unusable_job_warehouse_when_running_ingress_then_only_that_nod
         selected_python_names=frozenset({"prepare_ingress_orders", "load_ingress_orders"}),
         loader_functions=(ingress_loader_function(),),
         source_map=ingress_source_map(),
+        sql_stage_sources=(),
         runtime=missing_warehouse_runtime(adapter=adapter, node=test_case.missing_warehouse_node),
         callbacks=IngressCallbacks(),
     )

@@ -83,6 +83,7 @@ def test_given_ingress_task_to_loader_when_executing_then_runs_in_lifecycle_orde
             selected_python_names=test_case.selected_names,
             loader_functions=(ingress_loader_function(),),
             source_map=ingress_source_map(),
+            sql_stage_sources=(),
             runtime=PythonNodeRuntime(
                 adapter=PythonNodeContextTestAdapter(),
                 connection_config={},
@@ -174,6 +175,7 @@ def test_given_ingress_task_and_asset_when_executing_then_each_completion_follow
             selected_python_names=test_case.selected_names,
             loader_functions=(),
             source_map={},
+            sql_stage_sources=(),
             runtime=PythonNodeRuntime(
                 adapter=PythonNodeContextTestAdapter(),
                 connection_config={},

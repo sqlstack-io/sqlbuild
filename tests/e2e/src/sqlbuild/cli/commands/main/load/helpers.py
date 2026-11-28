@@ -473,23 +473,42 @@ def build_native_column_project_files(
 _SELF_MANAGED_CURSOR_LOADER: str = '''from sqlbuild.loaders import loader
 
 
-@loader(cursor_column="load_seq")
+@loader(cursor_column="{column}"{options})
 def raw_events(ctx):
     """Events the loader writes itself, with the window each load saw."""
     ctx.execute_sql(
-        f"CREATE TABLE IF NOT EXISTS {ctx.destination} "
-        "(load_seq BIGINT, seen_start VARCHAR, seen_end VARCHAR)"
+        f"CREATE TABLE IF NOT EXISTS {{ctx.destination}} "
+        '("{column}" BIGINT, seen_start VARCHAR, seen_end VARCHAR)'
     )
     ctx.execute_sql(
-        f"INSERT INTO {ctx.destination} SELECT COALESCE(MAX(load_seq), 0) + 1, "
-        f"'{ctx.cursor_value}', '{ctx.cursor_end}' FROM {ctx.destination}"
+        f'INSERT INTO {{ctx.destination}} SELECT COALESCE(MAX("{column}"), 0) + 1, '
+        f"'{{ctx.cursor_value}}', '{{ctx.cursor_end}}' FROM {{ctx.destination}}"
     )
+'''
+_ROUND_TRIP_LOADER: str = '''from sqlbuild.loaders import loader
+
+from ...assets.fetch_scores.asset import fetch_scores
+
+
+@loader(write_strategy="replace", depends_on=[fetch_scores])
+def raw_scores(ctx):
+    """Scores read after an asset that reads a model, so it loads in the SQL stage."""
+    return [{"order_id": 1, "score": 10}]
+'''
+_FETCH_SCORES_ASSET: str = '''from sqlbuild.assets import asset
+from sqlbuild.refs import model
+
+
+@asset(depends_on=model("orders"))
+def fetch_scores(ctx):
+    """Scores fetched for the orders model."""
+    return ctx.result(payload={"scores": [[1, 10]]})
 '''
 
 
-def build_self_managed_cursor_project_files() -> dict[str, str]:
-    """A self-managed loader with a cursor_column that records its window, and a replace loader
-    without one."""
+def build_self_managed_cursor_project_files(*, cursor_column: str, options: str) -> dict[str, str]:
+    """A self-managed loader with `cursor_column` and the `@loader` `options` that records its
+    window, and a replace loader without one."""
 
     return build_schema_behavior_project_files(
         source_yaml=(
@@ -499,7 +518,9 @@ def build_self_managed_cursor_project_files() -> dict[str, str]:
             "  - name: raw_codes\n    description: Status codes.\n    managed: true\n"
         ),
         node_files={
-            "python/nodes/loaders/raw_events/loader.py": _SELF_MANAGED_CURSOR_LOADER,
+            "python/nodes/loaders/raw_events/loader.py": _SELF_MANAGED_CURSOR_LOADER.format(
+                column=cursor_column, options=options
+            ),
             "python/nodes/loaders/raw_codes/loader.py": (
                 "from sqlbuild.loaders import loader\n\n\n"
                 "@loader(write_strategy='replace')\n"
@@ -513,3 +534,30 @@ def build_self_managed_cursor_project_files() -> dict[str, str]:
             ),
         },
     )
+
+
+def build_round_trip_cursor_project_files() -> dict[str, str]:
+    """A self-managed cursor loader that loads first, and a loader without a cursor that loads in
+    the SQL stage, after an asset that reads a model."""
+
+    files: dict[str, str] = build_self_managed_cursor_project_files(
+        cursor_column="load_seq", options=""
+    )
+    files["sqlbuild_project.toml"] += "\n[settings]\nallow_warehouse_round_trips = true\n"
+    files["sql/sources/raw.yml"] = (
+        "sources:\n"
+        "  - name: raw_events\n    description: Events the loader writes itself.\n"
+        "    managed: true\n"
+        "  - name: raw_scores\n    description: Scores.\n    managed: true\n"
+    )
+    files["sql/models/orders.sql"] = (
+        'MODEL (description "Orders.", materialized table);\n\nSELECT 1 AS order_id\n'
+    )
+    del files["python/nodes/loaders/raw_codes/loader.py"]
+    files["python/nodes/loaders/raw_scores/loader.py"] = _ROUND_TRIP_LOADER
+    files["python/nodes/loaders/__init__.py"] = (
+        "from .raw_events.loader import raw_events\nfrom .raw_scores.loader import raw_scores\n"
+    )
+    files["python/nodes/assets/fetch_scores/asset.py"] = _FETCH_SCORES_ASSET
+    files["python/nodes/assets/__init__.py"] = "from .fetch_scores.asset import fetch_scores\n"
+    return files

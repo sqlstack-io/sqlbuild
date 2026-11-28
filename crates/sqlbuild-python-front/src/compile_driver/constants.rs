@@ -8,3 +8,5 @@ pub(crate) const LOADER_SCHEMA: &str = "main";
 pub(crate) const LOCAL_OVERRIDES_DIR: &str = "tests/overrides";
 /// The `@loader` option that makes SQLLoad write a loader's rows; without it a loader that fills a source writes its own table.
 pub(crate) const WRITE_STRATEGY_KEY: &str = "write_strategy";
+/// The `@loader` options that shape SQLLoad's cursor window, which only a loader SQLLoad runs gets.
+pub(crate) const ENGINE_WINDOW_KEYS: [&str; 3] = ["cursor_start", "lookback", "timezone"];

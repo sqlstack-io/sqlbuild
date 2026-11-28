@@ -21,6 +21,7 @@ def run_ingress_python_loader_nodes(
     selected_python_names: frozenset[str],
     loader_functions: tuple[DiscoveredLoaderFunction, ...],
     source_map: Mapping[str, SourceEntry],
+    sql_stage_sources: tuple[str, ...],
     runtime: PythonNodeRuntime,
     callbacks: IngressCallbacks | None = None,
 ) -> PythonIngressLoaderExecutorResult:
@@ -31,6 +32,7 @@ def run_ingress_python_loader_nodes(
         selected_python_names=selected_python_names,
         loader_functions=loader_functions,
         source_map=source_map,
+        sql_stage_sources=sql_stage_sources,
         runtime=runtime,
         callbacks=callbacks,
     )
