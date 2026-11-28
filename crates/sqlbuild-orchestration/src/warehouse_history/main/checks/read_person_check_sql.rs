@@ -15,7 +15,7 @@ pub async fn read_person_check_sql(
     check: (Uuid, &str, &str),
 ) -> Result<Option<CheckSql>, ControlError> {
     let (transaction, mut rows) =
-        check_results(begin(store, TransactionMode::Write).await?, check, 1).await?;
+        check_results(begin(store, TransactionMode::Read).await?, check, 1).await?;
     sensitive_check_read(
         (transaction, credentials),
         check,

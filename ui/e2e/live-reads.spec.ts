@@ -56,6 +56,35 @@ test('a group run page reads again only the job run that moved, and nothing when
 	expect(Math.max(...Object.values(without(reads)))).toBeLessThanOrEqual(2);
 });
 
+test('a group run page under a steady stream of progress reads its run at most once a second and each job run at most every 3 s', async ({ page }) => {
+	const { fake, run } = server();
+	await fake.install(page);
+	await page.goto(`/runs/${run.id}`);
+	await expect(page.getByText(run.members[0].jobKey).first()).toBeVisible({ timeout: 20_000 });
+	await page.waitForTimeout(4000);
+
+	// Every job run moves on, one notice every 50 ms in turn, for 12 s: far more notices than reads.
+	const from = fake.requested.length;
+	const began = Date.now();
+	for (let i = 0; i < 240; i++) {
+		fake.advance(run.members[i % run.members.length]);
+		await page.waitForTimeout(50);
+	}
+	// A read already due starts within the pause after the last notice.
+	await page.waitForTimeout(3500);
+	const seconds = (Date.now() - began) / 1000;
+	const reads = fake.readsSince(from);
+	// Each reload starts at least `every` after the one before it, however soon that one answered:
+	// one more than the stretch holds whole intervals, as the first reload needs no wait.
+	expect(reads[`runs?run=<${GROUP}>`]).toBeLessThanOrEqual(Math.floor(seconds) + 1);
+	// A job run's node states come with the run, its statements with the bulky reads.
+	for (const member of run.members) {
+		expect(reads[`runs/<${member.jobKey}>/nodes`] ?? 0).toBeLessThanOrEqual(Math.floor(seconds) + 1);
+		expect(reads[`runs/<${member.jobKey}>/statements`] ?? 0).toBeLessThanOrEqual(Math.floor(seconds / 3) + 1);
+	}
+	console.log(`steady stream: ${seconds.toFixed(1)} s, ${Object.values(reads).reduce((a, b) => a + b, 0)} reads`, JSON.stringify(reads));
+});
+
 test('a group page with its run under way reads only that run as a job run moves, not the jobs or runs listings', async ({ page }) => {
 	const { fake, run } = server();
 	await fake.install(page);

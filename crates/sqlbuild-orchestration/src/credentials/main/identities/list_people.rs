@@ -12,6 +12,7 @@ use crate::credentials::models::{
 };
 use crate::store::errors::ControlError;
 use crate::store::main::{commit::commit, decode_row::decode_row, query::query};
+use crate::store::models::TransactionMode;
 use crate::store::models::{ControlStore, Parameter};
 use crate::store::types::Row;
 
@@ -22,7 +23,7 @@ pub async fn list_people(
     now: DateTime<Utc>,
 ) -> Result<Vec<PersonSummary>, ControlError> {
     let (transaction, _) = begin_authorized(
-        store,
+        (store, TransactionMode::Read),
         (context, credentials),
         &PermissionScope::action(Action::UserManage, None),
         DefaultRole::None,

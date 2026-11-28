@@ -5,9 +5,10 @@ use uuid::Uuid;
 
 use crate::credentials::models::AuditContext;
 use crate::store::errors::ControlError;
-use crate::store::main::query::query;
-use crate::store::models::{ControlTransaction, Parameter};
+use crate::store::main::{begin::begin, commit::commit, query::query};
+use crate::store::models::{ControlTransaction, Parameter, TransactionMode};
 
+/// A read's record goes in a write of its own once the read ends; the caller commits it before answering.
 pub(crate) async fn append_audit(
     transaction: ControlTransaction,
     context: &AuditContext,
@@ -19,6 +20,13 @@ pub(crate) async fn append_audit(
             "audit actor and granting role are required".into(),
         ));
     }
+    let transaction = if transaction.mode == TransactionMode::Read {
+        let store = transaction.store.clone();
+        commit(transaction).await?;
+        begin(&store, TransactionMode::Write).await?
+    } else {
+        transaction
+    };
     let (transaction, rows) = query(
         transaction,
         "SELECT COALESCE(MAX(storage_id),0) AS last_storage_id FROM sqb_security_audit",

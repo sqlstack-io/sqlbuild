@@ -11,6 +11,7 @@ use crate::credentials::models::{
 use crate::store::errors::ControlError;
 use crate::store::main::commit::commit;
 use crate::store::models::ControlStore;
+use crate::store::models::TransactionMode;
 
 pub async fn read_security_audit(
     store: &ControlStore,
@@ -18,7 +19,7 @@ pub async fn read_security_audit(
     (cursor, limit): ((i64, Option<i64>), u32),
 ) -> Result<Vec<SecurityAuditEvent>, ControlError> {
     let (transaction, _) = begin_authorized(
-        store,
+        (store, TransactionMode::Read),
         (context, credentials),
         &PermissionScope::action(Action::AuditView, None),
         DefaultRole::None,

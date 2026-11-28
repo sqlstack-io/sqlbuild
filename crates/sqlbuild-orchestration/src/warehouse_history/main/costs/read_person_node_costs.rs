@@ -25,7 +25,7 @@ pub async fn read_person_node_costs(
     };
     let since = Utc::now() - Duration::days(i64::from(days));
     let (transaction, _) = authorize_listing(
-        begin(store, TransactionMode::Write).await?,
+        begin(store, TransactionMode::Read).await?,
         (context, credentials),
         (location_id, target),
         default_role,

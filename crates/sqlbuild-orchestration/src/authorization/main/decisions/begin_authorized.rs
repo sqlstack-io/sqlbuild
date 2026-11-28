@@ -1,4 +1,4 @@
-//! A person operation authorizes inside its own writer transaction, under one store lock.
+//! A person operation authorizes inside its own transaction: a read for a read, under one store lock for a write.
 
 use uuid::Uuid;
 
@@ -9,16 +9,10 @@ use crate::store::main::begin::begin;
 use crate::store::models::{ControlStore, ControlTransaction, TransactionMode};
 
 pub(crate) async fn begin_authorized(
-    store: &ControlStore,
+    (store, mode): (&ControlStore, TransactionMode),
     credentials: (&AuditContext, Uuid),
     scope: &PermissionScope,
     default_role: DefaultRole,
 ) -> Result<(ControlTransaction, AuditContext), ControlError> {
-    authorize_person(
-        begin(store, TransactionMode::Write).await?,
-        credentials,
-        scope,
-        default_role,
-    )
-    .await
+    authorize_person(begin(store, mode).await?, credentials, scope, default_role).await
 }

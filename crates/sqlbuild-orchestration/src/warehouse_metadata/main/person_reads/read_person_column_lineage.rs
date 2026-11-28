@@ -23,7 +23,7 @@ pub async fn read_person_column_lineage(
     default_role: DefaultRole,
 ) -> Result<ColumnLineageRead, ControlError> {
     let (transaction, _) = authorize_listing(
-        begin(store, TransactionMode::Write).await?,
+        begin(store, TransactionMode::Read).await?,
         credentials,
         (location_id, target),
         default_role,

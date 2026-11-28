@@ -2,12 +2,11 @@
 
 use uuid::Uuid;
 
-use crate::authorization::main::decisions::authorize_listing::authorize_listing;
 use crate::credentials::models::{AuditContext, DefaultRole};
 use crate::runs::models::NodeRunRecord;
+use crate::snapshots::main::reads::listing_read::listing_read;
 use crate::store::errors::ControlError;
-use crate::store::main::{begin::begin, commit::commit};
-use crate::store::models::{ControlStore, TransactionMode};
+use crate::store::models::ControlStore;
 use crate::warehouse_history::_helpers::node_runs::node_runs_in;
 
 /// The runs that built one node in this target, newest first; a key no run built returns an empty list.
@@ -17,15 +16,12 @@ pub async fn read_person_node_runs(
     (location_id, target, node_key): (Uuid, &str, &str),
     (limit, default_role): (u32, DefaultRole),
 ) -> Result<Vec<NodeRunRecord>, ControlError> {
-    let (transaction, _) = authorize_listing(
-        begin(store, TransactionMode::Write).await?,
-        (context, credentials),
+    let runs = listing_read(
+        store,
+        ((context, credentials), default_role),
         (location_id, target),
-        default_role,
+        |transaction| node_runs_in(transaction, (location_id, target, node_key), limit),
     )
     .await?;
-    let (transaction, runs) =
-        node_runs_in(transaction, (location_id, target, node_key), limit).await?;
-    commit(transaction).await?;
     Ok(runs)
 }

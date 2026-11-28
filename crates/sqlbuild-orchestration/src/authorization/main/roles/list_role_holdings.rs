@@ -9,6 +9,7 @@ use crate::credentials::models::{
 use crate::store::errors::ControlError;
 use crate::store::main::{commit::commit, decode_row::decode_row, query::query};
 use crate::store::models::ControlStore;
+use crate::store::models::TransactionMode;
 
 /// Assignments by person name, then group mappings by group; requires `role.assign` everywhere.
 pub async fn list_role_holdings(
@@ -16,7 +17,7 @@ pub async fn list_role_holdings(
     (context, credentials): (&AuditContext, Uuid),
 ) -> Result<RoleHoldings, ControlError> {
     let (transaction, _) = begin_authorized(
-        store,
+        (store, TransactionMode::Read),
         (context, credentials),
         &PermissionScope::action(Action::RoleAssign, None),
         DefaultRole::None,

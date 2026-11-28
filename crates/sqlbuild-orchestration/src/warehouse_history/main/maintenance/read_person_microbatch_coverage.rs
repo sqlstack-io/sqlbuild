@@ -2,11 +2,10 @@
 
 use uuid::Uuid;
 
-use crate::authorization::main::decisions::authorize_listing::authorize_listing;
 use crate::credentials::models::{AuditContext, DefaultRole};
+use crate::snapshots::main::reads::listing_read::listing_read;
 use crate::store::errors::ControlError;
-use crate::store::main::{begin::begin, commit::commit};
-use crate::store::models::{ControlStore, TransactionMode};
+use crate::store::models::ControlStore;
 use crate::warehouse_history::_helpers::coverage::microbatch_coverage;
 use crate::warehouse_history::models::{CoverageQuery, MicrobatchCoverage};
 
@@ -16,19 +15,18 @@ pub async fn read_person_microbatch_coverage(
     ((location_id, target), (model, options)): ((Uuid, &str), (&str, &CoverageQuery)),
     default_role: DefaultRole,
 ) -> Result<Option<MicrobatchCoverage>, ControlError> {
-    let (transaction, _) = authorize_listing(
-        begin(store, TransactionMode::Write).await?,
-        credentials,
+    let coverage = listing_read(
+        store,
+        (credentials, default_role),
         (location_id, target),
-        default_role,
+        |transaction| {
+            microbatch_coverage(
+                transaction,
+                (location_id, target),
+                (model, options.limit.unwrap_or(200)),
+            )
+        },
     )
     .await?;
-    let (transaction, coverage) = microbatch_coverage(
-        transaction,
-        (location_id, target),
-        (model, options.limit.unwrap_or(200)),
-    )
-    .await?;
-    commit(transaction).await?;
     Ok(coverage)
 }

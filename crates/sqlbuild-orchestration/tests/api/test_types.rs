@@ -765,3 +765,14 @@ pub(crate) struct RepublishLoad {
     pub(crate) longest_idle_in_transaction_ms: u64,
     pub(crate) caught_up: bool,
 }
+
+pub(crate) struct ReadTransactionTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// A read the person may not make, and one after their role is revoked.
+    pub(crate) expected_refused: reqwest::StatusCode,
+    /// A read whose audit record could not be written: no data.
+    pub(crate) expected_unaudited: reqwest::StatusCode,
+    /// A permitted read, including one made while a writer holds the store.
+    pub(crate) expected_answered: reqwest::StatusCode,
+}
