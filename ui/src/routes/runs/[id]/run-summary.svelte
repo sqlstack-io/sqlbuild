@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { RowState } from './utils/run-tree';
 	import { plural } from '$lib/format/plural';
 	import type { RunDetailState } from './state.svelte';
 	import { QUICK, type QuickFilter } from './utils/log-query';
@@ -14,6 +15,9 @@
 	const jobsLine = $derived(members.length && members.every((c) => !['queued', 'launched', 'running', 'unresponsive'].includes(c.status)) ? `${members.filter((c) => c.status === 'success' || c.status === 'warn').length} of ${members.length} jobs succeeded` : null);
 	const rows = (n: number) => n.toLocaleString('en-GB');
 	type Fig = { key: string; text: string; filter: QuickFilter; tone?: 'err' | 'warn' | 'run' | 'muted'; note?: string };
+	/** On a group run, the tree state each figure narrows to. */
+	const TREE: Record<string, RowState> = { failed: 'failed', running: 'running', skipped: 'skipped', not_run: 'skipped', waiting: 'waiting', succeeded: 'built' };
+	const group = $derived(view.run?.kind === 'group');
 	const figs = $derived.by((): Fig[] => {
 		// Problems first, then what happened: "1 failed · 1 warning · 1 skipped · 7 built". Only failures
 		// are red and warnings amber; skipped and not run are muted; built is plain text, never green.
@@ -48,7 +52,9 @@
 				href="?show={f.key}"
 				onclick={(ev) => {
 					ev.preventDefault();
+					const on = view.logHolds(f.filter.text);
 					view.toggleLog(f.filter.text);
+					if (group && TREE[f.key]) view.treeFilter = on ? null : TREE[f.key];
 				}}
 				title={view.logHolds(f.filter.text) ? `Take ${f.filter.text} out of the log filter` : `Filter the log: ${f.filter.text}`}>{f.text}</a
 			>{#if f.note}<span class="faint">{` ${f.note}`}</span>{/if}</span
