@@ -24,16 +24,45 @@ export function createRunDetailState(runId: string) {
 	// Back to this page restores it as it was.
 	const memory = pageMemory(runId);
 	const remembered = <T>(key: string, fallback: T): T => (key in memory ? (memory[key] as T) : fallback);
-	const topics = [`run:${runId}`, 'runs'];
-	// A running run changes about once a second. Its node states are small and reload after each burst;
-	// its log, statements, output and cost read the whole run each time, so they reload at most every
-	// few seconds, and the page keeps up instead of falling ever further behind.
+	// A running job run changes many times a second. Its node states are small and reload at most every
+	// second; its log, statements, output and cost at most every few seconds, so the page keeps up
+	// instead of falling ever further behind.
 	const BULKY = { every: 3000 };
-	const detailRes = createResource((client, scope) => client.getRunDetail(scope, runId), topics);
+	// `runs` too: a job run or rerun of this run is queued as a run of its own.
+	const detailRes = createResource((client, scope) => client.getRunDetail(scope, runId), (): string[] => ['runs', ...runTopics()], { every: 1000 });
 	// A group run's own reads are nearly empty, so its log and statements gather its job runs' too.
 	// A string, so the reads below reload only when the set of runs changes, not on every detail reload.
 	const runKey = $derived([runId, ...(detailRes.data?.children ?? []).map((c) => c.id)].join(','));
-	const eachRun = async <T>(read: (id: string) => Promise<T[]>): Promise<T[]> => (await Promise.all(runKey.split(',').map(read))).flat();
+	/** Each of the page's runs changes under its own topic: the bulky reads follow those, not the location's runs. */
+	const runTopics = (): string[] => runKey.split(',').map((id) => `run:${id}`);
+	// How many signals each run had, and how many of each other kind, such as `all` (a reconnect, which may
+	// have missed any) and `warehouse_sync` (which brings cost): a read is repeated only when its count moved.
+	const signalled = new Map<string, number>();
+	$effect(() =>
+		app.client.changes.subscribe(({ channel }) => {
+			const key = channel.startsWith('run:') ? channel.slice(4) : channel.split(':')[0];
+			signalled.set(key, (signalled.get(key) ?? 0) + 1);
+		})
+	);
+	/**
+	 * Reads `read` for each of the page's runs, again only for a run with signals on `topics(id)` since this reading
+	 * last read it: a group run's page reads the job runs that moved, not every member on every change.
+	 */
+	function perRun<T>(read: (id: string) => Promise<T[]>, topics: (id: string) => string[] = (id) => [id]) {
+		const held = new Map<string, { seen: string; rows: T[] }>();
+		return async (): Promise<T[]> => {
+			const parts = runKey.split(',').map(async (id) => {
+				const seen = ['all', ...topics(id)].map((key) => signalled.get(key) ?? 0).join('/');
+				const key = `${app.scope?.locationId}|${id}`;
+				const kept = held.get(key);
+				if (kept?.seen === seen) return kept.rows;
+				const rows = await read(id);
+				held.set(key, { seen, rows });
+				return rows;
+			});
+			return (await Promise.all(parts)).flat();
+		};
+	}
 	// Each run's events and output carry on from where the last read stopped, and a run read once
 	// after it ended is not read again: its record cannot change.
 	const follows = new Map<string, RunFollow>();
@@ -44,31 +73,31 @@ export function createRunDetailState(runId: string) {
 		return new Set([d?.run, ...(d?.children ?? [])].filter((r) => r && !isActiveRun(r.status)).map((r) => r!.id));
 	};
 	let nodeLogs = $state<RunEvent[]>([]);
+	const eventsOf = perRun((id) => followEvents(app.client, app.scope!, followOf(id), { id, ended: endedRuns().has(id) }));
 	const eventsRes = createResource(
-		(client, scope) => {
-			if (!client.supports('listRunEvents')) return Promise.resolve([]);
-			const ended = endedRuns();
-			return eachRun((id) => followEvents(client, scope, followOf(id), { id, ended: ended.has(id) })).then((events) => events.sort((a, b) => a.occurredAt.localeCompare(b.occurredAt)));
-		},
-		topics,
+		(client) => (client.supports('listRunEvents') ? eventsOf().then((events) => events.sort((a, b) => a.occurredAt.localeCompare(b.occurredAt))) : Promise.resolve([])),
+		runTopics,
 		BULKY
 	);
+	const outputOf = perRun((id) => followOutput(app.client, app.scope!, followOf(id), { id, ended: endedRuns().has(id) }));
 	const outputRes = createResource(
-		(client, scope) => {
+		(client) => {
 			if (!client.supports('listRunOutput') || !app.can('view.evidence')) return Promise.resolve([]);
-			const ended = endedRuns();
-			return eachRun((id) => followOutput(client, scope, followOf(id), { id, ended: ended.has(id) })).then((lines) => {
+			return outputOf().then((lines) => {
 				nodeLogs = runKey.split(',').flatMap((id) => followOf(id).logs);
 				return lines.sort((a, b) => a.at.localeCompare(b.at));
 			});
 		},
-		topics,
+		runTopics,
 		BULKY
 	);
 	/** The runs' events with the lines their nodes logged with `ctx.log`, in time order. */
 	const events = $derived(nodeLogs.length ? [...(eventsRes.data ?? []), ...nodeLogs].sort((a, b) => a.occurredAt.localeCompare(b.occurredAt)) : (eventsRes.data ?? []));
-	const statementsRes = createResource((client, scope) => (client.supports('listRunStatements') ? eachRun((id) => client.listRunStatements(scope, id)) : Promise.resolve([])), topics, BULKY);
-	const costRes = createResource((client, scope) => (client.supports('listRunCost') ? eachRun((id) => client.listRunCost(scope, id)) : Promise.resolve([])), topics, BULKY);
+	const statementsOf = perRun((id) => app.client.listRunStatements(app.scope!, id));
+	const statementsRes = createResource((client) => (client.supports('listRunStatements') ? statementsOf() : Promise.resolve([])), runTopics, BULKY);
+	// A run's cost arrives only with a warehouse sync, not as the run moves.
+	const costOf = perRun((id) => app.client.listRunCost(app.scope!, id), () => ['warehouse_sync']);
+	const costRes = createResource((client) => (client.supports('listRunCost') ? costOf() : Promise.resolve([])), ['warehouse_sync'], BULKY);
 
 	const detail = $derived(detailRes.data ?? null);
 	const run = $derived(detail?.run ?? null);

@@ -35,7 +35,7 @@ pub async fn publish_run_recall(
         .collect::<Result<Vec<_>, _>>()?;
     let (mut transaction, result) = append_records(transaction, &envelope, &rows).await?;
     if !rows.is_empty() {
-        transaction.changes.insert(Change::Run(identity.0));
+        transaction.changes.insert(Change::RunProgress(identity.0));
     }
     commit(transaction).await?;
     Ok(result)

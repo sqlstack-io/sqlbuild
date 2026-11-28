@@ -285,6 +285,8 @@ export function channelOf(topic: string, scope: Scope): ChangedChannel {
 	if (topic.startsWith('node_status:')) return `node_status:${scope.locationId}`;
 	if (topic.startsWith('warehouse_sync:')) return `warehouse_sync:${scope.locationId}`;
 	if (topic.startsWith('location_health:')) return `location_health:${scope.locationId}`;
+	// A run's own topic names the run, which is the same on the server and here.
+	if (topic.startsWith('run:')) return topic as `run:${string}`;
 	return topic === 'runs' || topic === 'ticks' ? topic : 'all';
 }
 
@@ -405,9 +407,14 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, fetch: answer, 
 		async getRunDetail(scope: Scope, runId: string): Promise<RunDetail | null> {
 			const found = await findRun(scope, runId);
 			if (!found) return null;
-			const { run, wire, listed } = found;
-			const owners = [run, ...listed.filter((r) => r.parentRunId === run.id)];
-			const [own, ...children] = await Promise.all(owners.map(async (owner) => (await runNodes(scope, owner.id)).map((n) => toRunNode(n, owner))));
+			const { run, wire, listed, wires } = found;
+			const owners = [wire, ...wires.filter((w) => w.parent_run_id === run.id)];
+			const [own, ...children] = await Promise.all(
+				owners.map(async (owner) => {
+					const as = listed.find((r) => r.id === owner.run_id)!;
+					return (await nodesAt(scope, owner)).map((n) => toRunNode(n, as));
+				})
+			);
 			const detail = runDetailOf(run, wire, listed, groupRunNodes(own, children.flat()));
 			if (run.status === 'queued') detail.waits = (await queueEntries(scope)).find((q) => q.run.id === run.id)?.waits ?? [];
 			return detail;
@@ -1522,11 +1529,41 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, fetch: answer, 
 		return data;
 	}
 
+	/** The run with its job runs, reruns, parent and the run it reran: what its page shows, whatever its age. */
+	const runAround = (scope: Scope, runId: string) =>
+		shared(`run ${scope.locationId} ${runId}`, async () => {
+			const { locationId, target } = parseLocationKey(scope.locationId);
+			const { data, error, response } = await http.GET('/api/control/locations/{location_id}/targets/{target}/runs', {
+				params: { path: { location_id: locationId, target }, query: { run: runId } }
+			});
+			if (response.status === 401) onUnauthorized();
+			if (!data) throw new ApiError(errorText(error, response), response.status);
+			return data;
+		});
+
 	async function findRun(scope: Scope, runId: string) {
-		const wires = await listedRuns(scope);
+		const wires = await runAround(scope, runId);
 		const listed = toRuns(wires, scope.locationId);
 		const index = listed.findIndex((r) => r.id === runId);
-		return index < 0 ? null : { run: listed[index], wire: wires[index], listed };
+		return index < 0 ? null : { run: listed[index], wire: wires[index], listed, wires };
+	}
+
+	/**
+	 * Each run's node rows with the event cursor they were read at. A run's rows change only with an event of its own,
+	 * which moves the cursor, so a group run's page reads again only the job runs that moved.
+	 */
+	const nodeReads = new Map<string, { cursor: number; read: Promise<Wire['RunNodeRecord'][]> }>();
+	const NODE_READS_KEPT = 200;
+	function nodesAt(scope: Scope, wire: Wire['RunRecord']) {
+		const key = `${scope.locationId} ${wire.run_id}`;
+		const held = nodeReads.get(key);
+		if (held && held.cursor === wire.last_event_storage_id) return held.read;
+		const read = runNodes(scope, wire.run_id);
+		nodeReads.delete(key);
+		nodeReads.set(key, { cursor: wire.last_event_storage_id, read });
+		if (nodeReads.size > NODE_READS_KEPT) nodeReads.delete(nodeReads.keys().next().value!);
+		read.catch(() => nodeReads.get(key)?.read === read && nodeReads.delete(key));
+		return read;
 	}
 
 	/** A window makes it a backfill; the server checks either against `run.rewrite_history` and refuses both together. */

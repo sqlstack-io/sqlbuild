@@ -72,7 +72,9 @@ pub(crate) async fn record_chunk(
         vec![Parameter::Id(chunk.run_id), Parameter::Integer(run_lines)],
     )
     .await?;
-    transaction.changes.insert(Change::Run(chunk.run_id));
+    transaction
+        .changes
+        .insert(Change::RunProgress(chunk.run_id));
     match half {
         Some(half) if part == TAIL_PART => {
             drop_oldest_tail(transaction, (chunk.run_id, number), half).await

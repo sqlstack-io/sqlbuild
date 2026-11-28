@@ -42,7 +42,8 @@ export type Resource<T> = {
  */
 export function createResource<T>(
 	load: (client: ApiClient, scope: Scope) => Promise<T>,
-	topics: readonly string[] = [],
+	/** The topics, or a function giving them as they are when a signal arrives, such as a group run's member runs. */
+	topics: readonly string[] | (() => readonly string[]) = [],
 	/**
 	 * `every`: the least time between reloads a stream of change signals starts, for a large read.
 	 * `raw`: the answer is kept as it came, not made deeply reactive, for large reads replaced whole.
@@ -123,9 +124,10 @@ export function createResource<T>(
 	});
 
 	$effect(() => {
-		if (!topics.length) return;
+		if (typeof topics !== 'function' && !topics.length) return;
+		const current = typeof topics === 'function' ? topics : () => topics;
 		const unsubscribe = app.client.changes.subscribe((signal) => {
-			if (channelMatches(signal.channel, topics)) signalled();
+			if (channelMatches(signal.channel, current())) signalled();
 		});
 		return () => {
 			unsubscribe();

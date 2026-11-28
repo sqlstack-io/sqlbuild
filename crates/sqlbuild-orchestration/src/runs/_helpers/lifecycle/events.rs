@@ -7,10 +7,30 @@ use crate::store::errors::ControlError;
 use crate::store::main::append_control_event::append_control_event;
 use crate::store::models::{Change, ControlEvent, ControlTransaction};
 
+/// An event that changes the run itself, such as its status; listings of runs reload on it.
 pub(crate) async fn append_run_event(
     transaction: ControlTransaction,
-    (run_id, event_id): (Uuid, Uuid),
+    ids: (Uuid, Uuid),
     kind: &str,
+    payload: Value,
+) -> Result<(ControlTransaction, i64), ControlError> {
+    append(transaction, ids, (kind, Change::Run), payload).await
+}
+
+/// An event about work inside the run, such as a node finishing; only pages following the run hear of it.
+pub(crate) async fn append_run_progress(
+    transaction: ControlTransaction,
+    ids: (Uuid, Uuid),
+    kind: &str,
+    payload: Value,
+) -> Result<(ControlTransaction, i64), ControlError> {
+    append(transaction, ids, (kind, Change::RunProgress), payload).await
+}
+
+async fn append(
+    transaction: ControlTransaction,
+    (run_id, event_id): (Uuid, Uuid),
+    (kind, change): (&str, fn(Uuid) -> Change),
     payload: Value,
 ) -> Result<(ControlTransaction, i64), ControlError> {
     let event = ControlEvent {
@@ -32,7 +52,7 @@ pub(crate) async fn append_run_event(
         .storage_id
         .ok_or_else(|| ControlError::Invalid("run event has no storage cursor".into()))?;
     if outcome.inserted {
-        transaction.changes.insert(Change::Run(run_id));
+        transaction.changes.insert(change(run_id));
     }
     Ok((transaction, cursor))
 }

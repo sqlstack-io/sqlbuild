@@ -59,6 +59,8 @@ pub enum RunsListing {
     Newest(u32, Option<(chrono::DateTime<chrono::Utc>, uuid::Uuid)>),
     /// Queued runs in claim order, at most this many, each with its queue state.
     Queue(u32),
+    /// One run with its group run, member runs, reruns and the run it reran, newest first.
+    Around(uuid::Uuid),
 }
 
 /// What the API hands runs to workers with: their Docker images and the command planner.

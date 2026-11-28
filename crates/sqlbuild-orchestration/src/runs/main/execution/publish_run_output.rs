@@ -32,7 +32,7 @@ pub async fn publish_run_output(
         }
     }
     if published.inserted > 0 || published.conflicts > 0 {
-        transaction.changes.insert(Change::Run(run_id));
+        transaction.changes.insert(Change::RunProgress(run_id));
     }
     commit(transaction).await?;
     Ok(published)
