@@ -3,7 +3,7 @@
 	// history. Rows are member jobs, opening to their nodes; columns are the group's last 14 runs, oldest on
 	// the left; each cell is a status square with its duration in the tooltip. Sort by the order the group
 	// declares, by failing most, or by the slowest trend (how much longer each run took than the one before).
-	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
+	import DisclosureButton from '$lib/components/disclosure-button.svelte';
 	import SegmentedFilter from '$lib/components/list/segmented-filter.svelte';
 	import Loading from '$lib/components/loading.svelte';
 	import Button from '$lib/components/ui/button/button.svelte';
@@ -114,6 +114,7 @@
 		<div class="pad"><Loading lines={6} /></div>
 	{:else}
 		<div class="scroll sb-scroll">
+			<!-- raw-table: a status matrix of member jobs by run, like a calendar, not a list of records -->
 			<table style:--cols={cols.length}>
 				<thead>
 					<tr>
@@ -130,7 +131,7 @@
 					{#each sorted as row (row.key)}
 						{@const o = open.has(row.key)}
 						<tr class="member">
-							<td class="name"><button onclick={() => toggle(row)} aria-expanded={o}><span class="chev" class:o><ChevronRightIcon size={13} /></span><span class="mono">{row.key}</span></button></td>
+							<td class="name"><DisclosureButton open={o} tone="default" onclick={() => toggle(row)}><span class="mono">{row.key}</span></DisclosureButton></td>
 							{#each row.runs as r, i (i)}
 								<td class="sq-cell">{#if r}<a class="sq" href={to(`/runs/${r.id}`)} style:background={runStatusTone[r.status]} title="{row.key} · {day(cols[i].run.queuedAt)} · {runStatusLabel[r.status]} · {span(dur(r))}{r.nodeCounts.failed ? ` · ${r.nodeCounts.failed} nodes failed` : ''}" aria-label="{row.key} on {day(cols[i].run.queuedAt)}: {runStatusLabel[r.status]}"></a>{:else}<span class="sq none" title="Not in this run"></span>{/if}</td>
 							{/each}
@@ -157,8 +158,8 @@
 										<td class="num" class:slower={n.trend > 0.03}>{trendText(n.trend)}</td>
 									</tr>
 								{/each}
-								{#if nrows.length > NODES_SHOWN}
-									<tr class="nodes"><td class="name sub" colspan={cols.length + 4}><button class="more" onclick={() => (showAllNodes = new Set([...showAllNodes, row.key]))}>{showAllNodes.has(row.key) ? '' : `Show all ${nrows.length.toLocaleString('en')} nodes, failing and slowing first`}</button></td></tr>
+								{#if nrows.length > NODES_SHOWN && !showAllNodes.has(row.key)}
+									<tr class="nodes"><td class="sub note" colspan={cols.length + 4}><Button variant="link" size="inline" onclick={() => (showAllNodes = new Set([...showAllNodes, row.key]))}>Show all {nrows.length.toLocaleString('en')} nodes, failing and slowing first</Button></td></tr>
 								{/if}
 							{/if}
 						{/if}
@@ -245,12 +246,6 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 	}
-	.name button {
-		display: inline-flex;
-		align-items: center;
-		gap: 6px;
-		color: var(--foreground);
-	}
 	.member td {
 		border-top: 1px solid var(--border-subtle);
 		padding-block: 5px;
@@ -265,14 +260,6 @@
 	}
 	.member .mono {
 		font-weight: 500;
-	}
-	.chev {
-		display: inline-flex;
-		color: var(--sb-text-faint);
-		transition: transform 0.12s;
-	}
-	.chev.o {
-		transform: rotate(90deg);
 	}
 	.sq-cell {
 		text-align: center;
@@ -310,10 +297,6 @@
 	}
 	.faint {
 		color: var(--sb-text-faint);
-		font-size: 12px;
-	}
-	.more {
-		color: var(--primary);
 		font-size: 12px;
 	}
 </style>

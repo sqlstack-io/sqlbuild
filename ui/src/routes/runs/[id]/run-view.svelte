@@ -10,6 +10,7 @@
 	import { browser } from '$app/environment';
 	import SegmentedFilter from '$lib/components/list/segmented-filter.svelte';
 	import Button from '$lib/components/ui/button/button.svelte';
+	import XIcon from '@lucide/svelte/icons/x';
 	import Loading from '$lib/components/loading.svelte';
 	import AppTopbar from '$lib/components/app-topbar.svelte';
 	import { app } from '$lib/state/app.svelte';
@@ -194,7 +195,7 @@
 								<SegmentedFilter label="View" bind:value={topView} options={[{ value: 'timeline', label: 'Timeline' }, { value: 'graph', label: 'Graph' }]} />
 							{/snippet}
 							{#snippet trailing()}
-								{#if isGroup}<button type="button" class="layout-toggle" aria-pressed={treeColumn} data-testid="tree-column-toggle" title="Temporary: compare the tree as a full-height column with the 40/60 layout" onclick={toggleTreeColumn}>Tree column</button>{/if}
+								{#if isGroup}<Button variant="ghost" size="sm" aria-pressed={treeColumn} data-testid="tree-column-toggle" title="Temporary: compare the tree as a full-height column with the 40/60 layout" onclick={toggleTreeColumn}>Tree column</Button>{/if}
 								{#if view.planLink && planCount}
 									<a class="plan" href={to(view.planLink)} data-testid="plan-these" title="Open the plan page for this selection{view.run?.jobKey && view.run.kind !== 'group' ? ` as ${view.run.jobKey} builds it` : ''}">Plan these {planCount} →</a>
 								{:else}
@@ -258,7 +259,7 @@
 							<b class="mono">{jobRow.label}</b>
 							<span class="faint">{jobRow.run?.status ?? ''} · {countsText(jobRow.counts, view.active)}</span>
 							<a class="faint" href={to(`/runs/${jobRow.runId}`)}>Open its run ↗</a>
-							<button type="button" class="jd-close" aria-label="Close the job's detail" onclick={() => openJob(jobRow.runId)}>×</button>
+							<Button variant="ghost" size="icon-xs" class="jd-close" aria-label="Close the job's detail" onclick={() => openJob(jobRow.runId)}><XIcon /></Button>
 						</div>
 						{#if jobFailures.length}
 							<p class="jd-error" data-testid="job-error">{jobFailures[0].errorMessage ?? `${nodeLabel(jobFailures[0].nodeKey)} failed`}{#if jobFailures.length > 1}<span class="faint"> · and on {jobFailures.length - 1} more of its nodes</span>{/if}</p>
@@ -370,9 +371,8 @@
 		align-items: baseline;
 		gap: 12px;
 	}
-	.jd-close {
+	:global(.jd-close) {
 		margin-left: auto;
-		color: var(--sb-text-faint);
 	}
 	.jd-error {
 		margin-top: 4px;
@@ -389,19 +389,6 @@
 		flex: none;
 		flex-direction: column;
 		border-right: 1px solid var(--border-subtle);
-	}
-	.layout-toggle {
-		flex: none;
-		padding: 2px 8px;
-		border: 1px dashed var(--border-strong);
-		border-radius: 2px;
-		color: var(--sb-text-faint);
-		font-size: 12px;
-	}
-	.layout-toggle[aria-pressed='true'] {
-		border-style: solid;
-		background: var(--muted);
-		color: var(--foreground);
 	}
 	.capped {
 		padding: 4px 14px;

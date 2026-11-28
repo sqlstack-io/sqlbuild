@@ -246,7 +246,7 @@
 							<div class="name" style:--depth={line.depth}>
 								<span class="caret"></span>
 								<!-- raw-button: lists the nodes folded into this line -->
-								<button class="label" data-testid="folded-line" onclick={() => toggleFold(line.id)}>{foldText(line.counts)} ▸</button>
+								<button class="label" data-testid="folded-line" onclick={() => toggleFold(line.id)}>{foldText(line.counts)} <ChevronRightIcon size={12} /></button>
 							</div>
 							{#if mode === 'timeline'}<div class="track"></div>{/if}
 						</div>
