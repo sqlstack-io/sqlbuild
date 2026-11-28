@@ -10,14 +10,34 @@ pub struct LoadDeclaration {
     pub sources: Vec<FilledSource>,
 }
 
-/// A listed source a load fills: its name and its declared column types.
+/// A listed source a load fills: its name, the table it reads and its declared column types.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FilledSource {
     pub name: String,
+    /// The table it reads, which the load fills: its `table:`, else its name.
+    pub table: String,
     /// Each column with a declared `type`.
     pub columns: Vec<(String, String)>,
     /// How the load meets new and missing columns, as the source declares it.
     pub on_schema_change: Option<String>,
+}
+
+/// A table of a load that compile can name: its `schema.table` key, the destination it loads into, and whether `load.tables` names it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct KnownTable {
+    pub key: String,
+    pub destination: String,
+    pub renamed: bool,
+}
+
+/// A load's tables as compile knows them, before SQLLoad lists any.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct KnownTables {
+    pub tables: Vec<KnownTable>,
+    /// Whether `tables` is every table the load includes.
+    pub complete: bool,
+    /// What every other table's destination starts with, when SQLLoad's default template names it.
+    pub prefix: Option<String>,
 }
 
 /// A declared column type SQLLoad creates as another type.

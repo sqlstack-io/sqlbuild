@@ -167,19 +167,42 @@ first schema of:
 
 This is the order SQLLoad uses, and the sources the load fills read the same schema.
 
-**Sources it fills.** A load names each destination table as SQLLoad does, `{load}__{table}` by
-default, and the source of the same name is filled by it. Listing the source adds what a source
-can say: a description, column types, audits, freshness and contracts. A source the load fills
-can't set `database`, `schema`, `table`, `expression`, `managed` or a loading setting such as
-`write_strategy`; those belong to the load. Column types are declared on the sources, not under
+**Sources it fills.** A load names each destination table as SQLLoad does: `{load}__{table}` by
+default, or the `name` a table sets under `load.tables`. The source that reads a destination table
+is filled by the load: the source of the same name, or one whose `table:` names it. A source in
+the load's file that sets `table:` and no `database`, `schema` or `expression` reads a table of the
+load. Listing the source adds what a source can say: a description, column types, audits,
+freshness and contracts. A source the load fills can't set `database`, `schema`, `expression`,
+`managed` or a loading setting such as `write_strategy`; those belong to the load. Column types are declared on the sources, not under
 `load.tables`, and SQLLoad uses them as the table's pinned types. A source's
 [`on_schema_change`](python-nodes/loaders.md#schema-changes) goes to its table the same
 way, and the load's `tables` can't set it for that table too.
 
-A model may read a table of the load without listing it: `__source("shop__customers")` makes the
-source, filled by `shop`. Compiling never connects to the load's connection. With a literal
-`include`, compiling fails when a source names a table the load doesn't include; with a pattern,
-the plan checks it once SQLLoad has listed the tables, and fails with `S304`.
+```yaml
+load:
+  name: shop
+  kind: postgres
+  connection: shop_db
+  include: [public.entry_state, public.orders]
+  tables:
+    public.entry_state:
+      name: entry_state
+sources:
+  - name: entry_state
+  - name: orders
+    table: shop__orders
+```
+
+A model may read a table of the load without listing it: `__source("shop__customers")` or
+`__source("entry_state")` makes the source, filled by `shop`. Compiling never connects to the
+load's connection, and fails when:
+
+- a source reads a table the load doesn't load into: with a literal `include`, any table it
+  doesn't include; with a pattern, a table neither named under `load.tables` nor `{load}__...`
+- a table named under `load.tables` has no source reading it
+
+With a pattern or a `table_name` template, the plan checks the rest once SQLLoad has listed the
+tables, and fails with `S304`.
 
 **Planning and building.** A load is one node in the graph, upstream of the sources it fills.
 `sqb plan` shows SQLLoad's plan of each load it runs, the routes, column types and write

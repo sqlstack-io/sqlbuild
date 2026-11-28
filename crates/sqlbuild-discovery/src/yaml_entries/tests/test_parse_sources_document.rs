@@ -139,6 +139,38 @@ fn given_sources_documents_when_parsing_then_matches_python_sources_and_errors()
             ]),
         },
         SourcesDocumentTestCase {
+            description: "a load fills a source by its physical table: a renamed table, or table:",
+            document: loaded_sources(
+                vec![
+                    ("name", text("shop")),
+                    (
+                        "tables",
+                        map(vec![(
+                            "public.entry_state",
+                            map(vec![("name", text("Entry_State"))]),
+                        )]),
+                    ),
+                ],
+                vec![
+                    vec![("name", text("entry_state"))],
+                    vec![("name", text("orders")), ("table", text("shop__orders"))],
+                    vec![("name", text("carts")), ("table", text("shop_carts"))],
+                    vec![
+                        ("name", text("partners")),
+                        ("schema", text("raw")),
+                        ("table", text("partner_list")),
+                    ],
+                ],
+            ),
+            expected_sources: lines(&[
+                "load shop",
+                "entry_state loader=- managed=false schema=- table=- load=shop",
+                "orders loader=- managed=false schema=- table=shop__orders load=shop",
+                "carts loader=- managed=false schema=- table=shop_carts load=shop",
+                "partners loader=- managed=false schema=raw table=partner_list",
+            ]),
+        },
+        SourcesDocumentTestCase {
             description: "a source a load fills can't set what the load decides",
             document: loaded_sources(
                 vec![("name", text("shop"))],

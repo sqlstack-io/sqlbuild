@@ -5,7 +5,10 @@ use sqlbuild_model_config::types::{AuthoredNode, NodeKind};
 
 use crate::yaml_entries::_helpers::fields::{Site, get, required_text};
 use crate::yaml_entries::_helpers::sources::source_entry;
-use crate::yaml_entries::constants::{LOAD_KEY, LOAD_NAME_SEPARATOR, LOAD_OWNED_KEYS};
+use crate::yaml_entries::constants::{
+    LOAD_KEY, LOAD_NAME_SEPARATOR, LOAD_OWNED_KEYS, LOAD_TABLE_NAME_KEY, LOAD_TABLES_KEY,
+    LOCATION_KEYS, TABLE_KEY, TEMPLATE_OPEN,
+};
 use crate::yaml_entries::models::{ParsedLoad, ParsedSourceEntry};
 
 /// The file's `load:`, its `name` checked; SQLLoad reads the rest.
@@ -34,31 +37,58 @@ pub(crate) fn sources_load<N: AuthoredNode>(
     }))
 }
 
-/// The load that fills the source `name` (its name is `{load}__{table}`), refusing the keys the load decides.
+/// The load that fills the source `name`, refusing the keys the load decides: its table (`table:`, else its name) is `{load}__{table}` or a `load.tables` entry's `name`, or `table:` alone points it at the load.
 fn filling_load<N: AuthoredNode>(
     entry: &[(N, N)],
-    (name, load): (&str, Option<&str>),
+    (name, load): (&str, Option<&ParsedLoad<N>>),
     path: &str,
 ) -> Result<Option<String>, ConfigError> {
     let Some(load) = load else {
         return Ok(None);
     };
-    let filled = name
-        .strip_prefix(load)
+    let table: Option<String> = get(entry, TABLE_KEY).and_then(AuthoredNode::text);
+    let physical: &str = table.as_deref().unwrap_or(name);
+    let named: bool = physical
+        .strip_prefix(load.name.as_str())
         .and_then(|rest| rest.strip_prefix(LOAD_NAME_SEPARATOR))
         .is_some_and(|table| !table.is_empty());
-    if !filled {
+    let renamed: bool = renamed_tables(&load.block)
+        .iter()
+        .any(|renamed| renamed.eq_ignore_ascii_case(physical));
+    let pointed: bool =
+        table.is_some() && LOCATION_KEYS.iter().all(|key| get(entry, key).is_none());
+    if !(named || renamed || pointed) {
         return Ok(None);
     }
     for (key, instead) in LOAD_OWNED_KEYS {
         if get(entry, key).is_some() {
             return Err(ConfigError::compile(format!(
-                "{path} source '{name}' is filled by the load '{load}', so it can't set {key}; \
-                 {instead}"
+                "{path} source '{name}' is filled by the load '{}', so it can't set {key}; \
+                 {instead}",
+                load.name
             )));
         }
     }
-    Ok(Some(load.to_owned()))
+    Ok(Some(load.name.clone()))
+}
+
+/// The literal destination names `load.tables` entries give their tables with `name`.
+fn renamed_tables<N: AuthoredNode>(block: &N) -> Vec<String> {
+    let Some(tables) = get(&block.entries(), LOAD_TABLES_KEY).cloned() else {
+        return Vec::new();
+    };
+    if tables.kind() != NodeKind::Map {
+        return Vec::new();
+    }
+    tables
+        .entries()
+        .into_iter()
+        .filter(|(_, table)| table.kind() == NodeKind::Map)
+        .filter_map(|(_, table)| {
+            get(&table.entries(), LOAD_TABLE_NAME_KEY).and_then(AuthoredNode::text)
+        })
+        .filter(|renamed| !renamed.contains(TEMPLATE_OPEN))
+        .collect()
 }
 
 /// Refuse an `on_schema_change` on the source `name` when no load or `@loader` fills it.
@@ -79,13 +109,13 @@ fn refuse_unfilled_schema_policy<N: AuthoredNode>(
 /// One `sources:` entry, linked to the file's load when it fills it, which then names its schema.
 pub(crate) fn document_source<N: AuthoredNode>(
     entries: &[(N, N)],
-    (load_name, destination_schema): (Option<&str>, Option<&N>),
+    (load, destination_schema): (Option<&ParsedLoad<N>>, Option<&N>),
     path: &str,
 ) -> Result<ParsedSourceEntry<N>, ConfigError> {
     let name: String = get(entries, "name")
         .and_then(AuthoredNode::text)
         .unwrap_or_default();
-    let load: Option<String> = filling_load(entries, (&name, load_name), path)?;
+    let load: Option<String> = filling_load(entries, (&name, load), path)?;
     let mut source: ParsedSourceEntry<N> = source_entry(entries, path)?;
     if load.is_some() {
         source.schema = destination_schema.cloned();
