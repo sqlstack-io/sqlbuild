@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { RunStatus } from '$lib/api';
 	import type { RowState } from './utils/run-tree';
 	import { plural } from '$lib/format/plural';
 	import type { RunDetailState } from './state.svelte';
@@ -10,9 +11,17 @@
 	let { view }: { view: RunDetailState } = $props();
 
 	const s = $derived(view.summary);
-	/** A job group's members: how many of its jobs succeeded, as a plain fact before the node counts. */
+	/** A job group's members by outcome, problems first, adding up to every job: "21 jobs: 9 failed · 12 succeeded". */
 	const members = $derived(view.detail?.children ?? []);
-	const jobsLine = $derived(members.length && members.every((c) => !['queued', 'launched', 'running', 'unresponsive'].includes(c.status)) ? `${members.filter((c) => c.status === 'success' || c.status === 'warn').length} of ${members.length} jobs succeeded` : null);
+	const JOB_OUTCOMES: { text: string; of: readonly RunStatus[]; tone?: 'err' | 'run' | 'muted' }[] = [
+		{ text: 'failed', of: ['failed', 'presumed_failed'], tone: 'err' },
+		{ text: 'running', of: ['launched', 'running', 'unresponsive'], tone: 'run' },
+		{ text: 'queued', of: ['queued'], tone: 'muted' },
+		{ text: 'cancelled', of: ['cancelled'], tone: 'muted' },
+		{ text: 'skipped', of: ['skipped'], tone: 'muted' },
+		{ text: 'succeeded', of: ['success', 'warn'] }
+	];
+	const jobFigs = $derived(JOB_OUTCOMES.map((o) => ({ ...o, n: members.filter((c) => o.of.includes(c.status)).length })).filter((o) => o.n));
 	const rows = (n: number) => n.toLocaleString('en-GB');
 	type Fig = { key: string; text: string; filter: QuickFilter; tone?: 'err' | 'warn' | 'run' | 'muted'; note?: string };
 	/** On a group run, the tree state each figure narrows to. */
@@ -22,16 +31,16 @@
 		// Problems first, then what happened: "1 failed · 1 warning · 1 skipped · 7 built". Only failures
 		// are red and warnings amber; skipped and not run are muted; built is plain text, never green.
 		const out: (Fig | null)[] = [
-			s.failed ? { key: 'failed', text: `${s.failed} failed`, filter: QUICK.failed, tone: 'err' } : null,
+			s.failed ? { key: 'failed', text: `${rows(s.failed)} failed`, filter: QUICK.failed, tone: 'err' } : null,
 			s.checksFailed ? { key: 'checks_failed', text: `${plural(s.checksFailed, 'audit')} failed`, filter: QUICK.auditsFailed, tone: 'err' } : null,
 			s.warned ? { key: 'warned', text: plural(s.warned, 'warning'), filter: QUICK.warnings, tone: 'warn' } : null,
-			s.skipped ? { key: 'skipped', text: `${s.skipped} skipped`, filter: QUICK.skipped, tone: 'muted' } : null,
-			s.notRun ? { key: 'not_run', text: `${s.notRun} not run`, filter: QUICK.notRun, tone: 'muted' } : null,
+			s.skipped ? { key: 'skipped', text: `${rows(s.skipped)} skipped`, filter: QUICK.skipped, tone: 'muted' } : null,
+			s.notRun ? { key: 'not_run', text: `${rows(s.notRun)} not run`, filter: QUICK.notRun, tone: 'muted' } : null,
 			s.checksNotRun ? { key: 'checks_not_run', text: `${plural(s.checksNotRun, 'audit')} not run`, filter: QUICK.auditsNotRun, tone: 'muted' } : null,
-			s.running ? { key: 'running', text: `${s.running} running`, filter: QUICK.running, tone: 'run' } : null,
-			s.waiting ? { key: 'waiting', text: `${s.waiting} waiting`, filter: QUICK.waiting, tone: 'muted' } : null,
+			s.running ? { key: 'running', text: `${rows(s.running)} running`, filter: QUICK.running, tone: 'run' } : null,
+			s.waiting ? { key: 'waiting', text: `${rows(s.waiting)} waiting`, filter: QUICK.waiting, tone: 'muted' } : null,
 			// The note sits only after its figure: no parenthesis without the count it explains.
-			s.built ? { key: 'succeeded', text: `${s.built} built`, filter: QUICK.built, note: s.incremental ? `(${s.incremental} incremental, +${rows(s.incrementalRows)} rows)` : undefined } : null
+			s.built ? { key: 'succeeded', text: `${rows(s.built)} built`, filter: QUICK.built, note: s.incremental ? `(${s.incremental} incremental, +${rows(s.incrementalRows)} rows)` : undefined } : null
 		];
 
 		return out.filter((f): f is Fig => !!f);
@@ -39,7 +48,12 @@
 </script>
 
 <div class="summary" data-testid="run-summary">
-	{#if jobsLine && figs.length}<span class="jobs">{jobsLine}</span><span class="sep">{' · '}</span>{/if}
+	{#if members.length}
+		<!-- Jobs and nodes each lead with their unit, so no count reads as the other's. -->
+		<span class="unit">{plural(members.length, 'job')}:</span>
+		{#each jobFigs as j, i (j.text)}{#if i}<span class="sep">{' · '}</span>{/if}<span class="fig static {j.tone ?? ''}">{j.n} {j.text}</span>{/each}
+		{#if figs.length}<span class="unit gap">{plural(view.nodes.length, 'node')}:</span>{/if}
+	{/if}
 	{#each figs as f, i (f.key)}
 		<!-- Separators and spaces are real text, so the line reads the same copied or read aloud. -->
 		{#if i}<span class="sep">{' · '}</span>{/if}
@@ -112,8 +126,19 @@
 		--tone: var(--sb-running);
 		color: var(--sb-running);
 	}
-	.jobs {
-		color: var(--foreground);
+	/* A job count is a fact, not a filter: no pill room, no hover. */
+	.fig.static {
+		margin: 0;
+		padding: 0;
+		cursor: default;
+		text-decoration: none;
+	}
+	.unit {
+		margin-right: 6px;
+		color: var(--muted-foreground);
+	}
+	.gap {
+		margin-left: 18px;
 	}
 	/* The separators keep clear of a pill's reserved room either side. */
 	.sep {
