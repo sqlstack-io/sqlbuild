@@ -155,11 +155,17 @@ export function createRunDetailState(runId: string) {
 	 * and ticking it again takes the exclude back out.
 	 */
 	function selectNode(key: string) {
-		const name = nodeLabel(key);
+		tick(nodeLabel(key), selected.includes(key));
+	}
+	/**
+	 * A tree row's tick box does the same with the row's selector (`job:x`, `path:<dir>` or a node's
+	 * name): `covered` says every node under the row is selected already.
+	 */
+	function tick(word: string, covered: boolean) {
 		const words = (text: string) => text.split(/\s+/).filter(Boolean);
-		if (words(selection.exclude).includes(name)) selection.exclude = withNameToggled(selection.exclude, name);
-		else if (words(selection.select).includes(name) || !selected.includes(key)) selection.select = withNameToggled(selection.select, name);
-		else selection.exclude = withNameToggled(selection.exclude, name);
+		if (words(selection.exclude).includes(word)) selection.exclude = withNameToggled(selection.exclude, word);
+		else if (words(selection.select).includes(word) || !covered) selection.select = withNameToggled(selection.select, word);
+		else selection.exclude = withNameToggled(selection.exclude, word);
 	}
 
 	/** A quick filter's click: its words go into the log's filter text, or come out again; the log shows. */
@@ -419,6 +425,7 @@ export function createRunDetailState(runId: string) {
 			switchTab(value);
 		},
 		selectNode,
+		tick,
 		clearSelection,
 		focusNode,
 		get busy() {
