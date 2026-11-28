@@ -14,6 +14,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.build.helpers import (
     SNAPSHOT_VALIDITY_DATABASE,
     load_raw_customers,
     snapshot_validity_project,
+    warehouse_now,
 )
 from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
     assert_snapshot_scd2_invariants,
@@ -95,7 +96,10 @@ def test_given_a_snapshot_when_building_then_validity_columns_take_the_strategy_
     "test_case",
     [
         ReturningSnapshotKeyTestCase(
-            description="a key returning before its close opens after it, one returning later opens at updated_at",
+            description=(
+                "a key returning before its close opens at the run that sees it return, "
+                "one returning later opens at updated_at"
+            ),
             rounds=(
                 "(1, 'basic', '2026-01-01 10:00:00'), (2, 'basic', '2026-01-01 10:00:00'), "
                 "(3, 'basic', '2026-01-01 10:00:00')",
@@ -115,21 +119,29 @@ def test_given_hard_deleted_keys_when_they_return_then_each_opens_after_its_clos
         tmp_path, "snapshot_strategy timestamp,\n  updated_at updated_at,"
     )
     db_path: Path = project_dir / SNAPSHOT_VALIDITY_DATABASE
+    run_stamps: list[Any] = []
     for rows in test_case.rounds:
         load_raw_customers(db_path, "TIMESTAMP", rows)
+        run_stamps.append(warehouse_now(db_path))
         built: subprocess.CompletedProcess[str] = run_sqb(
             command=("--no-color", "build"), project_dir=project_dir
         )
         assert built.returncode == 0, built.stdout + built.stderr
+    run_stamps.append(warehouse_now(db_path))
 
     versions: list[tuple[Any, ...]] = query_duckdb(
         db_path=db_path,
         sql=(
             "SELECT customer_id, plan, strftime(valid_from, '%Y-%m-%d %H:%M'), "
-            "valid_from >= LAG(valid_to) OVER (PARTITION BY customer_id ORDER BY valid_from), "
+            "valid_from > LAG(valid_to) OVER (PARTITION BY customer_id ORDER BY valid_from), "
             "valid_to IS NULL FROM main.customer_plans ORDER BY customer_id, valid_from"
         ),
     )
+    reopened_at: Any = query_duckdb(
+        db_path=db_path,
+        sql="SELECT valid_from FROM main.customer_plans WHERE customer_id = 2 AND valid_to IS NULL",
+    )[0][0]
+    assert run_stamps[-2] <= reopened_at <= run_stamps[-1], test_case.description
     returned_early_from: str = versions[2][2]
     assert versions == [
         (1, "basic", "2026-01-01 10:00", None, True),

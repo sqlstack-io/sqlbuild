@@ -189,7 +189,7 @@ When enabled, active target rows whose keys are missing from the source are clos
 
 Hard deletes are not allowed with `historical_input changes` because change-record batches are not complete source snapshots - a missing key just means no change, not deletion.
 
-A key that reappears gets a new active version. With the timestamp strategy on current-state input, the version starts at its `updated_at` when that is later than the time its previous version was closed, and at the execution time otherwise, so a key's versions never overlap.
+A key that reappears gets a new active version that never starts before its previous version was closed, so a key's versions never overlap and a point-in-time query finds at most one row per key. With the timestamp strategy on current-state input, the version starts at its `updated_at` when that is later than the close. Otherwise it starts at the run that sees the key return.
 
 ## Configuration reference
 
