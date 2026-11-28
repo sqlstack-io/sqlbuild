@@ -354,6 +354,10 @@
 </DataTable>
 
 <style>
+	:global(.log) {
+		/* Figures that tick (durations, counts) keep their width, so a row's text never shifts as they change. */
+		font-variant-numeric: tabular-nums;
+	}
 	/* Calmer: no rules between rows, one text size, muted secondary text, room around the toolbar. */
 	.log-head {
 		position: sticky;
