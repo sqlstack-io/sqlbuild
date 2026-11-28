@@ -411,7 +411,6 @@ pub(crate) struct StoredGap {
 /// Reads a view's lines one at a time in one direction, a batch of segments at a time, each chunk once.
 #[derive(Debug)]
 pub(crate) struct ViewReader<'a> {
-    pub(crate) store: &'a crate::store::models::ControlStore,
     pub(crate) output: &'a OutputStore,
     pub(crate) view: &'a OutputView,
     pub(crate) direction: SearchDirection,

@@ -10,21 +10,18 @@ use crate::run_output::models::{
     OutputLine, OutputStore, OutputView, SearchDirection, StoredSegment, ViewReader,
 };
 use crate::store::errors::ControlError;
-use crate::store::main::{begin::begin, commit::commit};
-use crate::store::models::{ControlStore, TransactionMode};
+use crate::store::models::ControlTransaction;
 
 impl<'a> ViewReader<'a> {
-    /// Read `view` from `bound`: forwards from that line, or backwards from just before it.
+    /// Read `view` from `bound`: forwards from that line, or backwards from just before it, in the
+    /// transaction that authorized the read.
     pub(crate) async fn open(
-        (store, output): (&'a ControlStore, &'a OutputStore),
+        (transaction, output): (ControlTransaction, &'a OutputStore),
         view: &'a OutputView,
         (direction, bound): (SearchDirection, i64),
-    ) -> Result<Self, ControlError> {
-        let transaction = begin(store, TransactionMode::Read).await?;
+    ) -> Result<(ControlTransaction, Self), ControlError> {
         let (transaction, gap) = view_gap(transaction, view).await?;
-        commit(transaction).await?;
-        Ok(Self {
-            store,
+        let reader = Self {
             output,
             view,
             direction,
@@ -34,19 +31,25 @@ impl<'a> ViewReader<'a> {
             exhausted: false,
             cached: None,
             chunks_read: 0,
-        })
+        };
+        Ok((transaction, reader))
     }
 
     /// The next line in the reader's direction, or `None` past the view's end.
-    pub(crate) async fn next_line(&mut self) -> Result<Option<OutputLine>, ControlError> {
+    pub(crate) async fn next_line(
+        &mut self,
+        mut transaction: ControlTransaction,
+    ) -> Result<(ControlTransaction, Option<OutputLine>), ControlError> {
         while self.pending.is_empty() && !self.exhausted {
-            self.fill().await?;
+            transaction = self.fill(transaction).await?;
         }
-        Ok(self.pending.pop_front())
+        Ok((transaction, self.pending.pop_front()))
     }
 
-    async fn fill(&mut self) -> Result<(), ControlError> {
-        let transaction = begin(self.store, TransactionMode::Read).await?;
+    async fn fill(
+        &mut self,
+        transaction: ControlTransaction,
+    ) -> Result<ControlTransaction, ControlError> {
         let (transaction, segments) = view_segments(
             transaction,
             self.view,
@@ -54,7 +57,6 @@ impl<'a> ViewReader<'a> {
             SEGMENT_BATCH,
         )
         .await?;
-        commit(transaction).await?;
         self.exhausted = segments.is_empty();
         for segment in segments {
             let chunk: Arc<String> = self.chunk(&segment).await?;
@@ -65,7 +67,7 @@ impl<'a> ViewReader<'a> {
                 SearchDirection::Backward => segment.first_line,
             };
         }
-        Ok(())
+        Ok(transaction)
     }
 
     /// The segment's lines on the reader's side of its bound, in the reader's direction.

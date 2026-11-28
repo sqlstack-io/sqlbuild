@@ -74,7 +74,7 @@ pub(crate) async fn subscribe_person(
     ),
     (Path((location_id, target)), headers): (Path<(Uuid, String)>, HeaderMap),
 ) -> Result<Response, ApiError> {
-    let transaction = begin(&store, TransactionMode::Write).await?;
+    let transaction = begin(&store, TransactionMode::Read).await?;
     let (transaction, _) = authorize_listing(
         transaction,
         (&context, principal_id),

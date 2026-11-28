@@ -6,7 +6,7 @@ use sqlbuild_core::redaction::main::redact_text::redact_text;
 use uuid::Uuid;
 
 use crate::authorization::main::decisions::authorize_listing::authorize_listing;
-use crate::authorization::main::decisions::person_holds_target::person_holds_target;
+use crate::authorization::main::decisions::person_holds_target::holds_target_in;
 use crate::credentials::models::{Action, AuditContext, DefaultRole};
 use crate::sensors::_helpers::ticks::facts::definition_fingerprint;
 use crate::sensors::_helpers::ticks::unreadable::{with_requested_runs, with_unreadable};
@@ -29,17 +29,18 @@ pub async fn read_person_sensor(
     ((location_id, target), (trigger_id, limit)): ((Uuid, &str), (Uuid, u32)),
     default_role: DefaultRole,
 ) -> Result<Option<PersonSensorState>, ControlError> {
-    let evidence = person_holds_target(
-        store,
-        credentials,
-        (Action::ViewEvidence, location_id, target),
-        default_role,
-    )
-    .await?;
     let (transaction, _) = authorize_listing(
         begin(store, TransactionMode::Read).await?,
         (context, credentials),
         (location_id, target),
+        default_role,
+    )
+    .await?;
+    // Evidence is decided in the same read as the listing check and the sensor's state.
+    let (transaction, evidence) = holds_target_in(
+        transaction,
+        credentials,
+        (Action::ViewEvidence, location_id, target),
         default_role,
     )
     .await?;

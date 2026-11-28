@@ -1,19 +1,38 @@
-//! Person reads never queue behind writers, never use a revoked role, and never answer without their audit record.
+//! Person reads never queue behind writers, never use a revoked role, never answer without their audit record, and check and read in one read transaction.
 
+use std::cell::RefCell;
+use std::future::Future;
 use std::time::Duration;
 
+use futures_util::StreamExt;
 use reqwest::{StatusCode, header};
 use serde_json::Value;
+use uuid::Uuid;
 
+use crate::acknowledgements::main::list_person_acknowledgements::list_person_acknowledgements;
 use crate::api::models::{ApiAuthentication, HumanLogin};
 use crate::api::tests::helpers::{start_api_with_authentication, stop_api};
 use crate::api::tests::test_types::ReadTransactionTestCase;
-use crate::credentials::models::{BuiltinRole, RoleAssignmentRequest};
-use crate::credentials::tests::role_helpers::{assign, role_fixture};
+use crate::credentials::models::{BuiltinRole, DefaultRole, RoleAssignmentRequest};
+use crate::credentials::tests::role_helpers::{assign, credentials, role_fixture};
+use crate::declarations::main::list_triggers::list_triggers;
+use crate::platform::main::person_reads::read_person_plan::read_person_plan;
+use crate::platform::main::work::read_republish::read_republish;
+use crate::run_output::main::download_person_output::download_person_output;
+use crate::run_output::main::publish_output_batch::publish_output_batch;
+use crate::run_output::main::read_person_output_page::read_person_output_page;
+use crate::run_output::main::search_person_output::search_person_output;
+use crate::run_output::models::{OutputDownloadQuery, OutputSearchQuery, OutputStream};
+use crate::run_output::tests::helpers::{
+    batch, claimed_run, output_store, page_query, reader, segment,
+};
+use crate::run_output::tests::test_types::PageStart;
 use crate::runs::tests::helpers::snapshot;
+use crate::sensors::main::read_person_sensor::read_person_sensor;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
+use crate::store::_helpers::statement_count::TRANSACTIONS;
 use crate::store::main::{begin::begin, commit::commit, migrate_store::migrate_store};
-use crate::store::models::TransactionMode;
+use crate::store::models::TransactionMode::{self, Read, Write};
 use crate::store::tests::fault_helpers::{install_fault, remove_fault};
 use crate::store::tests::fault_types::TransactionFault;
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
@@ -200,9 +219,250 @@ fn given_person_reads_when_roles_change_audits_fail_or_a_writer_holds_the_store_
                 "{}",
                 test_case.description
             );
+            // Subscribing to the change feed is a read too: its check answers beside the writer.
+            let subscribed = tokio::time::timeout(
+                Duration::from_secs(20),
+                client
+                    .get(format!(
+                        "{}/api/control/locations/{}/targets/development/changes",
+                        api.url, roles.location_id
+                    ))
+                    .header(header::HOST, "control.example.com")
+                    .header(
+                        header::COOKIE,
+                        format!("__Host-sqb-session={}", roles.administrator.bearer),
+                    )
+                    .send(),
+            )
+            .await
+            .unwrap_or_else(|_| {
+                panic!(
+                    "{}: the change feed's check queued behind the writer",
+                    test_case.description
+                )
+            })
+            .expect("subscribe beside a writer");
+            assert_eq!(
+                subscribed.status(),
+                StatusCode::OK,
+                "{}",
+                test_case.description
+            );
+            drop(subscribed);
             commit(writer).await.expect("writer commits after the read");
 
             stop_api(api).await;
+            close_test_store(fixture).await;
+        });
+    }
+}
+
+/// What `read` returns, and the transactions it began in order.
+async fn begun<T>(read: impl Future<Output = T>) -> (T, Vec<TransactionMode>) {
+    TRANSACTIONS
+        .scope(RefCell::new(Vec::new()), async {
+            let value = read.await;
+            (value, TRANSACTIONS.with(RefCell::take))
+        })
+        .await
+}
+
+#[test]
+fn given_person_reads_when_recording_their_transactions_then_each_checks_and_reads_in_one_read_transaction_and_writes_only_its_audit_record()
+ {
+    let test_cases = [
+        ReadTransactionTestCase {
+            description: "SQLite one read per check",
+            backend: Backend::Sqlite,
+        },
+        ReadTransactionTestCase {
+            description: "PostgreSQL one read per check",
+            backend: Backend::Postgres,
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let Some(fixture) = open_test_store(test_case.backend).await else {
+                return;
+            };
+            let store = &fixture.store;
+            let what = test_case.description;
+
+            // A run's output: a page, a search and a download read it in the transaction that
+            // authorized them; the audit record is the only write. A download's next batch is
+            // authorized again in the read that finds nothing more.
+            let folder = tempfile::tempdir().expect("output folder");
+            let output = output_store(store, folder.path(), None);
+            let (location, claim) = claimed_run(store).await;
+            let worker = (claim.request.run_id, claim.claim_id);
+            let printed = "loading orders\nloaded 4 orders\n";
+            publish_output_batch(
+                store,
+                &output,
+                worker,
+                batch(
+                    0,
+                    vec![segment(Some("model:orders"), OutputStream::Stdout, printed)],
+                ),
+            )
+            .await
+            .expect("batch");
+            let (context, admin) = reader(store).await;
+            let person = (
+                (&context, admin),
+                (location, "development", claim.request.run_id),
+                DefaultRole::None,
+            );
+            let page_start = || PageStart {
+                from: Some(1),
+                before: None,
+                tail: false,
+            };
+            // An audited page whose record cannot be written answers nothing; pages are audited once a
+            // window, so this comes before the first page is audited.
+            let fault = TransactionFault {
+                description: "output page requires durable audit",
+                table: "sqb_security_audit",
+                operation: "INSERT",
+                condition: "WHEN NEW.action='output.page'",
+                sqlite_body: "SELECT RAISE(ABORT, 'synthetic output audit failure')",
+                postgres_body: "RAISE EXCEPTION 'synthetic output audit failure'",
+            };
+            install_fault(store, &fault).await;
+            let other = (
+                (&context, admin),
+                (location, "development", claim.request.run_id),
+                DefaultRole::None,
+            );
+            let unaudited = read_person_output_page(
+                store,
+                &output,
+                other,
+                &page_query((None, None), page_start(), (100, false, None)),
+            )
+            .await;
+            assert!(
+                unaudited.is_err(),
+                "{what}: no page without its audit record"
+            );
+            remove_fault(store, &fault).await;
+
+            let query = page_query(
+                (Some("model:orders"), None),
+                page_start(),
+                (100, false, None),
+            );
+            let (page, modes) =
+                begun(read_person_output_page(store, &output, person, &query)).await;
+            let page = page.expect("page").expect("run");
+            assert_eq!(
+                page.rows.len(),
+                2,
+                "{what}: the page holds the printed lines"
+            );
+            assert_eq!(
+                modes,
+                [Read, Write],
+                "{what}: a page reads once, then audits"
+            );
+
+            let search = OutputSearchQuery {
+                node: "model:orders".into(),
+                stream: None,
+                text: "LOADED".into(),
+                from: None,
+                direction: None,
+            };
+            let (found, modes) = begun(search_person_output(store, &output, person, &search)).await;
+            assert_eq!(found.expect("search").expect("run").line, Some(2), "{what}");
+            assert_eq!(
+                modes,
+                [Read, Write],
+                "{what}: a search reads once, then audits"
+            );
+
+            let download = OutputDownloadQuery {
+                node: "model:orders".into(),
+                stream: None,
+            };
+            let (text, modes) = begun(async {
+                download_person_output(store, &output, person, &download)
+                    .await
+                    .expect("download")
+                    .expect("run")
+                    .map(|part| part.expect("batch"))
+                    .collect::<Vec<String>>()
+                    .await
+                    .concat()
+            })
+            .await;
+            assert_eq!(text, printed, "{what}: the download is the whole output");
+            assert_eq!(
+                modes,
+                [Read, Write, Read],
+                "{what}: the first batch in the audited read, the next authorized in its own"
+            );
+
+            close_test_store(fixture).await;
+
+            // A target's sensor, plan, republish and acknowledgements: each one read transaction.
+            let Some(fixture) = open_test_store(test_case.backend).await else {
+                return;
+            };
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let roles = role_fixture(store).await;
+            let mut sensors = crate::sensors::tests::helpers::snapshot(roles.location_id);
+            sensors.generation = 2;
+            publish_snapshot(store, &sensors).await.expect("publish");
+            let trigger = list_triggers(store, roles.location_id, "development")
+                .await
+                .expect("triggers")
+                .remove(0);
+            let administrator = (&roles.context, credentials(&roles.administrator));
+            let scope = (roles.location_id, "development");
+            let (sensor, modes) = begun(read_person_sensor(
+                store,
+                administrator,
+                (scope, (trigger.trigger_id, 10)),
+                DefaultRole::None,
+            ))
+            .await;
+            assert!(sensor.expect("sensor read").is_some(), "{what}");
+            assert_eq!(
+                modes,
+                [Read],
+                "{what}: a sensor decides evidence in the read it shows"
+            );
+
+            let unknown = (roles.location_id, "development", Uuid::now_v7());
+            let (plan, modes) = begun(read_person_plan(store, administrator, unknown)).await;
+            assert!(plan.expect("plan read").is_none(), "{what}");
+            assert_eq!(modes, [Read], "{what}: a plan read");
+
+            let (republish, modes) = begun(read_republish(
+                store,
+                (&roles.context, Some(credentials(&roles.administrator))),
+                unknown,
+                0,
+            ))
+            .await;
+            assert!(republish.expect("republish read").is_none(), "{what}");
+            assert_eq!(
+                modes,
+                [Read],
+                "{what}: a republish look authorizes in its read"
+            );
+
+            let (acks, modes) = begun(list_person_acknowledgements(
+                store,
+                administrator,
+                scope,
+                DefaultRole::None,
+            ))
+            .await;
+            assert!(acks.expect("acknowledgements").is_empty(), "{what}");
+            assert_eq!(modes, [Read], "{what}: an acknowledgement listing");
             close_test_store(fixture).await;
         });
     }

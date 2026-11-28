@@ -9,16 +9,30 @@ use crate::credentials::models::{Action, DefaultRole, PermissionScope};
 use crate::snapshots::main::reads::read_snapshot_keys::read_snapshot_keys;
 use crate::store::errors::ControlError;
 use crate::store::main::{begin::begin, commit::commit, query::query};
-use crate::store::models::{ControlStore, Parameter, TransactionMode};
+use crate::store::models::{ControlStore, ControlTransaction, Parameter, TransactionMode};
 
 /// Whether an active person holds `action` on every current node of the target; with view, as listings require.
 pub(crate) async fn person_holds_target(
     store: &ControlStore,
     principal_id: Uuid,
-    (action, location_id, target): (Action, Uuid, &str),
+    scope: (Action, Uuid, &str),
     default_role: DefaultRole,
 ) -> Result<bool, ControlError> {
     let transaction = begin(store, TransactionMode::Read).await?;
+    let (transaction, holds) =
+        holds_target_in(transaction, principal_id, scope, default_role).await?;
+    commit(transaction).await?;
+    Ok(holds)
+}
+
+/// The same answer inside the caller's transaction, so a read can decide what to show by the
+/// permission it holds in the snapshot it reads.
+pub(crate) async fn holds_target_in(
+    transaction: ControlTransaction,
+    principal_id: Uuid,
+    (action, location_id, target): (Action, Uuid, &str),
+    default_role: DefaultRole,
+) -> Result<(ControlTransaction, bool), ControlError> {
     let (transaction, current) = query(
         transaction,
         "SELECT c.snapshot_id FROM sqb_current_snapshots c JOIN sqb_locations l \
@@ -27,8 +41,7 @@ pub(crate) async fn person_holds_target(
     )
     .await?;
     let Some(snapshot_id) = current.first() else {
-        commit(transaction).await?;
-        return Ok(false);
+        return Ok((transaction, false));
     };
     let (transaction, nodes) = read_snapshot_keys(
         transaction,
@@ -38,9 +51,8 @@ pub(crate) async fn person_holds_target(
     .await?;
     let (transaction, rows) =
         person_role_rows(transaction, principal_id, Some(target.into())).await?;
-    commit(transaction).await?;
     let Some(rows) = rows else {
-        return Ok(false);
+        return Ok((transaction, false));
     };
     let scope = PermissionScope {
         action,
@@ -48,8 +60,9 @@ pub(crate) async fn person_holds_target(
         target: Some(target.into()),
         nodes,
     };
-    Ok(matches!(
+    let holds = matches!(
         decide_grant(&rows, &scope, default_role),
         GrantDecision::Granted(_)
-    ))
+    );
+    Ok((transaction, holds))
 }
