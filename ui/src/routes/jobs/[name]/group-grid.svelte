@@ -6,7 +6,9 @@
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import SegmentedFilter from '$lib/components/list/segmented-filter.svelte';
 	import Loading from '$lib/components/loading.svelte';
+	import Button from '$lib/components/ui/button/button.svelte';
 	import type { Run, RunNode } from '$lib/api';
+	import { untrack } from 'svelte';
 	import { app } from '$lib/state/app.svelte';
 	import { createResource } from '$lib/state/resource.svelte';
 	import { to } from '$lib/paths';
@@ -52,22 +54,46 @@
 	const sorted = $derived(sort === 'failing' ? [...rows].sort((a, b) => b.failures - a.failures || b.trend - a.trend) : sort === 'trend' ? [...rows].sort((a, b) => b.trend - a.trend) : rows);
 	const trendText = (t: number) => (Math.abs(t) < 0.01 ? 'steady' : `${t > 0 ? '+' : '−'}${Math.round(Math.abs(t) * 100)}% a run`);
 
-	// ---- a member opened to its nodes: each run's detail, read once on opening ----
+	// ---- a member opened to its nodes: each of its runs' detail, read once per run and status ----
 	let open = $state<Set<string>>(new Set());
-	let nodeRuns = $state<Record<string, (RunNode[] | null)[]>>({});
+	/** Nodes by member run and the status they were read at, so the columns can move on and a run that ends is read again. */
+	let nodeRuns = $state<Record<string, RunNode[] | null>>({});
+	/** Why a member's runs couldn't be read, by member job. */
+	let readError = $state<Record<string, string>>({});
 	let showAllNodes = $state<Set<string>>(new Set());
-	async function toggle(row: Row) {
+	const readKey = (r: Run) => `${r.id}:${r.status}`;
+	const unread = (row: Row) => row.runs.filter((r): r is Run => !!r && !(readKey(r) in nodeRuns));
+	function toggle(row: Row) {
 		const next = new Set(open);
 		if (!next.delete(row.key)) next.add(row.key);
 		open = next;
-		if (nodeRuns[row.key] || !app.scope) return;
+	}
+	/** Runs being read now, so a reload of the columns doesn't read them twice. */
+	const reading = new Set<string>();
+	// An open member reads the runs its columns show and it has not read yet; Try again clears its error and reads again.
+	$effect(() => {
 		const scope = app.scope;
-		nodeRuns[row.key] = await Promise.all(row.runs.map(async (r) => (r ? ((await app.client.getRunDetail(scope, r.id))?.nodes ?? null) : null)));
+		if (!scope) return;
+		for (const row of rows) {
+			if (!open.has(row.key) || readError[row.key]) continue;
+			const missing = untrack(() => unread(row)).filter((r) => !reading.has(readKey(r)));
+			if (!missing.length) continue;
+			for (const r of missing) reading.add(readKey(r));
+			Promise.all(missing.map(async (r) => [readKey(r), (await app.client.getRunDetail(scope, r.id))?.nodes ?? null] as const))
+				.then(
+					(read) => (nodeRuns = { ...nodeRuns, ...Object.fromEntries(read) }),
+					(e) => (readError = { ...readError, [row.key]: e instanceof Error ? e.message : String(e) })
+				)
+				.finally(() => missing.forEach((r) => reading.delete(readKey(r))));
+		}
+	});
+	function retry(member: string) {
+		const { [member]: _, ...rest } = readError;
+		readError = rest;
 	}
 	type NodeRow = { key: string; cells: (RunNode | undefined)[]; failures: number; trend: number };
-	function nodeRows(member: string): NodeRow[] {
-		const per = nodeRuns[member];
-		if (!per) return [];
+	function nodeRows(row: Row): NodeRow[] {
+		const per = row.runs.map((r) => (r ? (nodeRuns[readKey(r)] ?? null) : null));
 		const byKey = new Map<string, (RunNode | undefined)[]>();
 		per.forEach((nodes, i) => {
 			for (const n of nodes ?? []) (byKey.get(n.nodeKey) ?? byKey.set(n.nodeKey, Array(per.length).fill(undefined)).get(n.nodeKey)!)[i] = n;
@@ -113,10 +139,12 @@
 							<td class="num" class:slower={row.trend > 0.03}>{trendText(row.trend)}</td>
 						</tr>
 						{#if o}
-							{#if !nodeRuns[row.key]}
-								<tr class="nodes"><td class="name sub faint" colspan={cols.length + 4}>Reading {row.runs.filter(Boolean).length} runs of {row.key}…</td></tr>
+							{#if readError[row.key]}
+								<tr class="nodes"><td class="sub note error" colspan={cols.length + 4}><span role="alert">Couldn't read the runs of {row.key}: {readError[row.key]}</span> <Button variant="link" size="inline" onclick={() => retry(row.key)}>Try again</Button></td></tr>
+							{:else if unread(row).length}
+								<tr class="nodes"><td class="sub note faint" colspan={cols.length + 4}>Reading {row.runs.filter(Boolean).length} runs of {row.key}…</td></tr>
 							{:else}
-								{@const nrows = nodeRows(row.key)}
+								{@const nrows = nodeRows(row)}
 								{@const shown = showAllNodes.has(row.key) ? nrows : nrows.slice(0, NODES_SHOWN)}
 								{#each shown as n (n.key)}
 									<tr class="nodes">
@@ -142,6 +170,13 @@
 </div>
 
 <style>
+	.note.error {
+		color: var(--sb-error);
+	}
+	/* A message across a member's row: it wraps, and nothing in it is cut off or covered. */
+	.note {
+		white-space: normal;
+	}
 	.grid-view {
 		display: flex;
 		min-height: 0;
