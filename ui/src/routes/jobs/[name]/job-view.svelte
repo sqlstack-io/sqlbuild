@@ -6,6 +6,8 @@
 	import type { TableColumn } from '$lib/components/list/table-columns';
 	import Button from '$lib/components/ui/button/button.svelte';
 	import PageTabs from '$lib/components/platform/page-tabs.svelte';
+	import GroupGrid from './group-grid.svelte';
+	import { page } from '$app/state';
 	import Loading from '$lib/components/loading.svelte';
 	import PlayIcon from '@lucide/svelte/icons/play';
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
@@ -75,7 +77,8 @@
 	function run(keys: string[]) {
 		void goto(to(planHref(keys, 'build', { job: name })));
 	}
-	let tab = $state<'overview' | 'runs' | 'code'>('overview');
+	// A group's History tab: its members × its last 14 runs; `?tab=history` opens on it.
+	let tab = $state<'overview' | 'runs' | 'code' | 'history'>(page.url.searchParams.get('tab') === 'history' ? 'history' : 'overview');
 	// Nodes picked in the graph, by catalog key. A job runs with or without them; a group's pick runs as an ad-hoc command.
 	let picked = $state<string[]>([]);
 	let graph = $state<{ clear: () => void }>();
@@ -206,7 +209,7 @@
 	{#if actionError}<div class="msg err">{actionError}</div>{/if}
 
 	{#if def}
-		<PageTabs bind:value={tab} tabs={[{ value: 'overview', label: 'Overview' }, { value: 'runs', label: 'Runs', count: runs.length || undefined }, ...(def.declaration ? [{ value: 'code' as const, label: 'Code' }] : [])]} />
+		<PageTabs bind:value={tab} tabs={[{ value: 'overview', label: 'Overview' }, ...(def.kind === 'group' ? [{ value: 'history' as const, label: 'History' }] : []), { value: 'runs', label: 'Runs', count: runs.length || undefined }, ...(def.declaration ? [{ value: 'code' as const, label: 'Code' }] : [])]} />
 
 		{#if tab === 'overview'}
 			<div class="flex min-h-0 flex-1">
@@ -394,6 +397,8 @@
 				</aside>
 				{/if}
 			</div>
+		{:else if tab === 'history'}
+			<GroupGrid group={name} members={def.members ?? []} />
 		{:else if tab === 'runs'}
 			<DataTable columns={runColumns} rows={runs} key={(r) => r.id} resource={jobRuns} empty="No runs yet.">
 				{#snippet row(r)}
