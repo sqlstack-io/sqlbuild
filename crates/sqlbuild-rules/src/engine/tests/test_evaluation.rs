@@ -738,6 +738,7 @@ fn given_enforced_contract_outputs_when_evaluating_explicit_type_rule_then_retur
     let test_cases = [
         test_types::ExplicitOutputTypeTestCase {
             description: "proven direct passthrough in final CTE",
+            dialect: "duckdb",
             query_sql: "WITH final AS (SELECT order_id FROM orders) SELECT order_id FROM final",
             columns: json!([{"name": "order_id", "type": "INTEGER", "type_proven": true}]),
             contract: "enforced",
@@ -746,6 +747,7 @@ fn given_enforced_contract_outputs_when_evaluating_explicit_type_rule_then_retur
         },
         test_types::ExplicitOutputTypeTestCase {
             description: "calculated output without outer cast",
+            dialect: "duckdb",
             query_sql: "WITH final AS (SELECT amount + 1 AS total FROM orders) SELECT total FROM final",
             columns: json!([{"name": "total", "type": "INTEGER", "type_proven": true}]),
             contract: "enforced",
@@ -754,6 +756,7 @@ fn given_enforced_contract_outputs_when_evaluating_explicit_type_rule_then_retur
         },
         test_types::ExplicitOutputTypeTestCase {
             description: "proven outer cast",
+            dialect: "duckdb",
             query_sql: "WITH final AS (SELECT CAST(amount + 1 AS INTEGER) AS total FROM orders) SELECT total FROM final",
             columns: json!([{"name": "total", "type": "INTEGER", "type_proven": true}]),
             contract: "enforced",
@@ -762,6 +765,7 @@ fn given_enforced_contract_outputs_when_evaluating_explicit_type_rule_then_retur
         },
         test_types::ExplicitOutputTypeTestCase {
             description: "exact outer cast establishes type when inference remains unproven",
+            dialect: "duckdb",
             query_sql: "SELECT CAST(amount AS INTEGER) AS total FROM orders",
             columns: json!([{"name": "total", "type": "INTEGER", "type_proven": false}]),
             contract: "enforced",
@@ -770,6 +774,7 @@ fn given_enforced_contract_outputs_when_evaluating_explicit_type_rule_then_retur
         },
         test_types::ExplicitOutputTypeTestCase {
             description: "outer cast targets a different declared type",
+            dialect: "duckdb",
             query_sql: "SELECT CAST(amount AS BIGINT) AS total FROM orders",
             columns: json!([{"name": "total", "type": "INTEGER", "type_proven": true}]),
             contract: "enforced",
@@ -778,6 +783,7 @@ fn given_enforced_contract_outputs_when_evaluating_explicit_type_rule_then_retur
         },
         test_types::ExplicitOutputTypeTestCase {
             description: "unproven direct passthrough",
+            dialect: "duckdb",
             query_sql: "SELECT order_id FROM orders",
             columns: json!([{"name": "order_id", "type": "INTEGER", "type_proven": false}]),
             contract: "enforced",
@@ -786,6 +792,7 @@ fn given_enforced_contract_outputs_when_evaluating_explicit_type_rule_then_retur
         },
         test_types::ExplicitOutputTypeTestCase {
             description: "contract declarations map by output name rather than declaration order",
+            dialect: "duckdb",
             query_sql: "SELECT 'ready' AS label, CAST(1 AS INTEGER) AS order_id",
             columns: json!([
                 {"name": "order_id", "type": "INTEGER", "type_proven": true},
@@ -797,6 +804,7 @@ fn given_enforced_contract_outputs_when_evaluating_explicit_type_rule_then_retur
         },
         test_types::ExplicitOutputTypeTestCase {
             description: "wildcard output boundary",
+            dialect: "duckdb",
             query_sql: "SELECT * FROM orders",
             columns: json!([{"name": "order_id", "type": "INTEGER", "type_proven": true}]),
             contract: "enforced",
@@ -805,6 +813,7 @@ fn given_enforced_contract_outputs_when_evaluating_explicit_type_rule_then_retur
         },
         test_types::ExplicitOutputTypeTestCase {
             description: "proven dependency import wildcard",
+            dialect: "duckdb",
             query_sql: "WITH final AS (SELECT * FROM __ref(\"orders\")) SELECT order_id FROM final",
             columns: json!([{"name": "order_id", "type": "INTEGER", "type_proven": true}]),
             contract: "enforced",
@@ -813,6 +822,7 @@ fn given_enforced_contract_outputs_when_evaluating_explicit_type_rule_then_retur
         },
         test_types::ExplicitOutputTypeTestCase {
             description: "unproven dependency import wildcard",
+            dialect: "duckdb",
             query_sql: "WITH final AS (SELECT * FROM __ref(\"orders\")) SELECT order_id FROM final",
             columns: json!([{"name": "order_id", "type": "INTEGER", "type_proven": false}]),
             contract: "enforced",
@@ -821,6 +831,7 @@ fn given_enforced_contract_outputs_when_evaluating_explicit_type_rule_then_retur
         },
         test_types::ExplicitOutputTypeTestCase {
             description: "positional set branches require casts",
+            dialect: "duckdb",
             query_sql: "SELECT order_id FROM current_orders UNION ALL SELECT order_id FROM archived_orders",
             columns: json!([{"name": "order_id", "type": "INTEGER", "type_proven": true}]),
             contract: "enforced",
@@ -829,6 +840,7 @@ fn given_enforced_contract_outputs_when_evaluating_explicit_type_rule_then_retur
         },
         test_types::ExplicitOutputTypeTestCase {
             description: "positional set branches with proven casts",
+            dialect: "duckdb",
             query_sql: "SELECT CAST(order_id AS INTEGER) AS order_id FROM current_orders UNION ALL SELECT CAST(order_id AS INTEGER) AS order_id FROM archived_orders",
             columns: json!([{"name": "order_id", "type": "INTEGER", "type_proven": true}]),
             contract: "enforced",
@@ -837,6 +849,7 @@ fn given_enforced_contract_outputs_when_evaluating_explicit_type_rule_then_retur
         },
         test_types::ExplicitOutputTypeTestCase {
             description: "exact set branch casts establish types when inference remains unproven",
+            dialect: "duckdb",
             query_sql: "SELECT CAST(order_id AS INTEGER) AS order_id FROM current_orders UNION ALL SELECT CAST(order_id AS INTEGER) AS order_id FROM archived_orders",
             columns: json!([{"name": "order_id", "type": "INTEGER", "type_proven": false}]),
             contract: "enforced",
@@ -845,6 +858,7 @@ fn given_enforced_contract_outputs_when_evaluating_explicit_type_rule_then_retur
         },
         test_types::ExplicitOutputTypeTestCase {
             description: "by-name set branches map reordered outputs",
+            dialect: "duckdb",
             query_sql: "SELECT CAST(order_id AS INTEGER) AS order_id, CAST(amount AS DECIMAL(18, 2)) AS amount FROM current_orders UNION ALL BY NAME SELECT CAST(amount AS DECIMAL(18, 2)) AS amount, CAST(order_id AS INTEGER) AS order_id FROM archived_orders",
             columns: json!([
                 {"name": "order_id", "type": "INTEGER", "type_proven": true},
@@ -856,6 +870,7 @@ fn given_enforced_contract_outputs_when_evaluating_explicit_type_rule_then_retur
         },
         test_types::ExplicitOutputTypeTestCase {
             description: "cast inside conditional is not outer cast",
+            dialect: "duckdb",
             query_sql: "SELECT CASE WHEN active THEN CAST(amount AS INTEGER) ELSE 0 END AS total FROM orders",
             columns: json!([{"name": "total", "type": "INTEGER", "type_proven": true}]),
             contract: "enforced",
@@ -864,6 +879,7 @@ fn given_enforced_contract_outputs_when_evaluating_explicit_type_rule_then_retur
         },
         test_types::ExplicitOutputTypeTestCase {
             description: "contract-none model is outside rule scope",
+            dialect: "duckdb",
             query_sql: "SELECT amount + 1 AS total FROM orders",
             columns: json!([{"name": "total", "type": "INTEGER", "type_proven": true}]),
             contract: "none",
@@ -872,6 +888,7 @@ fn given_enforced_contract_outputs_when_evaluating_explicit_type_rule_then_retur
         },
         test_types::ExplicitOutputTypeTestCase {
             description: "renamed and reordered terminal columns map to the final CTE",
+            dialect: "duckdb",
             query_sql: "WITH final AS (SELECT CAST(amount AS DECIMAL(18, 2)) AS amount, CAST(order_id AS INTEGER) AS order_id FROM orders) SELECT order_id AS id, amount AS total FROM final",
             columns: json!([
                 {"name": "id", "type": "INTEGER", "type_proven": true},
@@ -883,6 +900,7 @@ fn given_enforced_contract_outputs_when_evaluating_explicit_type_rule_then_retur
         },
         test_types::ExplicitOutputTypeTestCase {
             description: "final CTE maps contract declarations by terminal output name",
+            dialect: "duckdb",
             query_sql: "WITH final AS (SELECT 'ready' AS label, CAST(1 AS INTEGER) AS order_id) SELECT label, order_id FROM final",
             columns: json!([
                 {"name": "order_id", "type": "INTEGER", "type_proven": true},
@@ -894,6 +912,7 @@ fn given_enforced_contract_outputs_when_evaluating_explicit_type_rule_then_retur
         },
         test_types::ExplicitOutputTypeTestCase {
             description: "wildcard terminal maps contract declarations to final CTE output order",
+            dialect: "duckdb",
             query_sql: "WITH final AS (SELECT 'ready' AS label, CAST(1 AS INTEGER) AS order_id) SELECT * FROM final",
             columns: json!([
                 {"name": "order_id", "type": "INTEGER", "type_proven": true},
@@ -905,6 +924,7 @@ fn given_enforced_contract_outputs_when_evaluating_explicit_type_rule_then_retur
         },
         test_types::ExplicitOutputTypeTestCase {
             description: "wildcard terminal maps explicit final CTE column aliases by name",
+            dialect: "duckdb",
             query_sql: "WITH final(order_id, amount) AS (SELECT CAST(raw_id AS INTEGER) AS raw_id, CAST(raw_amount AS DECIMAL(18, 2)) AS raw_amount FROM orders) SELECT * FROM final",
             columns: json!([
                 {"name": "amount", "type": "DECIMAL(18, 2)", "type_proven": true},
@@ -916,6 +936,7 @@ fn given_enforced_contract_outputs_when_evaluating_explicit_type_rule_then_retur
         },
         test_types::ExplicitOutputTypeTestCase {
             description: "renamed and reordered terminal columns map through positional set branches",
+            dialect: "duckdb",
             query_sql: "WITH final AS (SELECT CAST(amount AS DECIMAL(18, 2)) AS amount, CAST(order_id AS INTEGER) AS order_id FROM current_orders UNION ALL SELECT CAST(amount AS DECIMAL(18, 2)) AS amount, CAST(order_id AS INTEGER) AS order_id FROM archived_orders) SELECT order_id AS id, amount AS total FROM final",
             columns: json!([
                 {"name": "id", "type": "INTEGER", "type_proven": true},
@@ -927,6 +948,7 @@ fn given_enforced_contract_outputs_when_evaluating_explicit_type_rule_then_retur
         },
         test_types::ExplicitOutputTypeTestCase {
             description: "terminal subset ignores extra final CTE outputs",
+            dialect: "duckdb",
             query_sql: "WITH final AS (SELECT CAST(order_id AS INTEGER) AS order_id, ignored_count + 1, ignored_label, CAST(amount AS DECIMAL(18, 2)) AS amount FROM orders) SELECT order_id AS id, amount AS total FROM final",
             columns: json!([
                 {"name": "id", "type": "INTEGER", "type_proven": true},
@@ -938,6 +960,7 @@ fn given_enforced_contract_outputs_when_evaluating_explicit_type_rule_then_retur
         },
         test_types::ExplicitOutputTypeTestCase {
             description: "terminal subset reports the selected calculated final CTE output",
+            dialect: "duckdb",
             query_sql: "WITH final AS (SELECT CAST(order_id AS INTEGER) AS order_id, ignored_count, ignored_label, amount + 1 AS amount FROM orders) SELECT order_id AS id, amount AS total FROM final",
             columns: json!([
                 {"name": "id", "type": "INTEGER", "type_proven": true},
@@ -949,6 +972,7 @@ fn given_enforced_contract_outputs_when_evaluating_explicit_type_rule_then_retur
         },
         test_types::ExplicitOutputTypeTestCase {
             description: "terminal subset maps outputs introduced by right by-name branch",
+            dialect: "duckdb",
             query_sql: "WITH final AS (SELECT CAST(1 AS INTEGER) AS ignored UNION ALL BY NAME SELECT 2 + 1 AS amount) SELECT amount AS total FROM final",
             columns: json!([
                 {"name": "total", "type": "INTEGER", "type_proven": true}
@@ -959,6 +983,7 @@ fn given_enforced_contract_outputs_when_evaluating_explicit_type_rule_then_retur
         },
         test_types::ExplicitOutputTypeTestCase {
             description: "terminal subset maps explicit final CTE column aliases",
+            dialect: "duckdb",
             query_sql: "WITH final(order_id, ignored) AS (SELECT 1 + 1 AS raw_id, 3 AS extra) SELECT order_id AS id FROM final",
             columns: json!([
                 {"name": "id", "type": "INTEGER", "type_proven": true}
@@ -967,12 +992,31 @@ fn given_enforced_contract_outputs_when_evaluating_explicit_type_rule_then_retur
             expected_fault_count: 1,
             expected_message_fragment: "output \"raw_id\" is calculated without an outer explicit cast",
         },
+        test_types::ExplicitOutputTypeTestCase {
+            description: "a Snowflake cast to the default timestamp precision meets the unsized contract type",
+            dialect: "snowflake",
+            query_sql: "SELECT CAST(loaded_at AS TIMESTAMP_TZ(9)) AS loaded_at FROM orders",
+            columns: json!([{"name": "loaded_at", "type": "TIMESTAMP_TZ", "type_proven": true}]),
+            contract: "enforced",
+            expected_fault_count: 0,
+            expected_message_fragment: "",
+        },
+        test_types::ExplicitOutputTypeTestCase {
+            description: "a Snowflake cast to another timestamp precision is not the contract type",
+            dialect: "snowflake",
+            query_sql: "SELECT CAST(loaded_at AS TIMESTAMP_TZ(3)) AS loaded_at FROM orders",
+            columns: json!([{"name": "loaded_at", "type": "TIMESTAMP_TZ", "type_proven": true}]),
+            contract: "enforced",
+            expected_fault_count: 1,
+            expected_message_fragment: "which is not its declared contract type TIMESTAMP_TZ",
+        },
     ];
     for test_case in test_cases {
         let project_dir = TempDir::new().map_err(|error| error.to_string())?;
         let config = json!({"select": ["SQBRCONTRACT105"], "cache": {"enabled": false}});
         let mut request: Value = serde_json::from_str(&helpers::request(&project_dir, &config))
             .map_err(|error| error.to_string())?;
+        request["dialect"] = json!(test_case.dialect);
         request["models"][0]["query_sql"] = json!(test_case.query_sql);
         request["models"][0]["authored_sql"] = json!(test_case.query_sql);
         request["models"][0]["config"] = json!({"contract": test_case.contract});

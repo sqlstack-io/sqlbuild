@@ -1,3 +1,4 @@
+use sqlbuild_analysis::analysis_route::main::same_column_type::same_column_type;
 use sqlbuild_analysis::sql_macros::models::TypedCall;
 use sqlbuild_analysis::type_system::main::normalize_type::normalize_type;
 
@@ -475,9 +476,9 @@ fn set_expression_output_names_with_missing(set_expr: &SetFacts) -> Option<Vec<O
     }
 }
 
-/// Whether two type spellings name one type in `dialect`, such as Snowflake `VARCHAR` and `STRING`.
+/// Whether two type spellings name one type in `dialect`, such as Snowflake `VARCHAR` and `STRING`, or `TIMESTAMP_TZ` and its default `TIMESTAMP_TZ(9)`.
 fn same_type(left: &str, right: &str, dialect: &str) -> bool {
-    if type_spelling_equal(left, right) {
+    if type_spelling_equal(left, right) || same_column_type(Some(dialect), left, right) {
         return true;
     }
     match (

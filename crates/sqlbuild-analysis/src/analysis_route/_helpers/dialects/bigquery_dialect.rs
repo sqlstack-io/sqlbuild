@@ -8,6 +8,7 @@ use sqlquack_syntax::{DataType, Expression};
 use sqlquack_syntax_bigquery::{Parsed, StrictFailure, parse_strict};
 
 use crate::analysis_route::_helpers::analysis::native_analysis::native_analysis;
+use crate::analysis_route::_helpers::dialects::engine_types::bigquery_engine_type;
 use crate::analysis_route::_helpers::dialects::type_spelling::family_session_type;
 use crate::analysis_route::constants::{
     BIGNUMERIC_DIGITS, BIGQUERY_DIALECT, CAST_TYPE_PREFIX, DECIMAL_RADIX, NUMERIC_DIGITS,
@@ -77,6 +78,11 @@ impl NativeDialect for BigQueryDialect {
                 (TypeFamily::Date, "DATE"),
             ],
         )
+    }
+
+    /// Whether the engine stores both types as one, its defaults met.
+    fn same_type(&self, declared: &NormalizedType, inferred: &NormalizedType) -> bool {
+        bigquery_engine_type(declared) == bigquery_engine_type(inferred)
     }
 
     fn normalize_type(&self, spelling: &str) -> Option<NormalizedType> {

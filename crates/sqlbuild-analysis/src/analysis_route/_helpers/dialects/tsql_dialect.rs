@@ -5,6 +5,7 @@ use sqlquack_semantics::dialects::types::DialectProfile;
 use sqlquack_syntax::{DataType, Expression, Gap, Parsed};
 use sqlquack_syntax_sqlserver::parse_strict;
 
+use crate::analysis_route::_helpers::dialects::engine_types::tsql_engine_type;
 use crate::analysis_route::constants::{
     LOGICAL_TYPES, TSQL_BUILT_IN_TYPES, TSQL_DIALECT, TSQL_STUB_PREFIX, TSQL_TYPE_ALIASES,
     TSQL_TYPE_SYNONYMS,
@@ -50,6 +51,11 @@ impl NativeDialect for TsqlDialect {
 
     fn profile(&self) -> &'static dyn DialectProfile {
         &SQL_SERVER
+    }
+
+    /// Whether the engine stores both types as one, its defaults met.
+    fn same_type(&self, declared: &NormalizedType, inferred: &NormalizedType) -> bool {
+        tsql_engine_type(declared) == tsql_engine_type(inferred)
     }
 
     /// The type spelt with Polyglot's T-SQL canonical names; `None` for a type neither SQL Server nor SQLBuild knows.
