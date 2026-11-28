@@ -17,7 +17,7 @@ const catalog = new Map([...staging.map((n) => entry(n.nodeKey.slice(6), 'sql/mo
 const members = [run('small', 'small_job', 'queued'), run('big', 'big_job', 'failed')];
 const tree = runTree(members, [...staging, ...marts, ...small], catalog);
 
-const view = (over: Partial<TreeView> = {}): TreeView => ({ open: new Set(), attention: new Set(), every: false, state: null, search: '', unfolded: new Set(), ...over });
+const view = (over: Partial<TreeView> = {}): TreeView => ({ open: new Set(), attention: new Set(), every: false, state: null, search: '', selected: null, unfolded: new Set(), ...over });
 const labels = (rows: VisibleRow[]) => rows.map((r) => (r.kind === 'row' ? `${'  '.repeat(r.depth)}${r.row.label}` : `${'  '.repeat(r.depth)}[${r.counts.total} folded]`));
 
 describe('runTree', () => {
@@ -80,6 +80,12 @@ describe('visibleRows', () => {
 
 	it('narrows to one state, opening the branches that hold it', () => {
 		expect(labels(visibleRows(tree, view({ attention, state: 'failed' })))).toEqual(['big_job', '  core/marts', '    mart_failed']);
+	});
+
+	it('keeps only the selection, folding its nodes that need no look', () => {
+		const selected = new Set(['model:mart_running', 'model:mart_0', 'model:mart_1']);
+		const rows = visibleRows(tree, view({ open: new Set(['j:big', 'f:big:sql/models/core/marts']), attention, selected }));
+		expect(labels(rows)).toEqual(['big_job', '  core/marts', '    mart_running', '    [2 folded]']);
 	});
 
 	it('narrows to a search, keeping the ancestors of what matches', () => {

@@ -204,26 +204,38 @@ export type TreeView = {
 	state: RowState | null;
 	/** Only rows whose name holds this text, lower-cased, with their ancestors. */
 	search: string;
+	/** The node keys the selection holds, or null when nothing is selected: the tree narrows to them. */
+	selected: ReadonlySet<string> | null;
 	/** Folded summary rows the reader opened, by id. */
 	unfolded: ReadonlySet<string>;
 };
 
 /**
  * The lines to draw, top to bottom. Under an open branch, nodes outside the attention set fold into
- * one summary line unless it was unfolded; folders whose nodes are all folded stay closed. A state or
- * search narrows rows to those with a matching node and their ancestors.
+ * one summary line unless it was unfolded; folders stay as they were opened. A state or search narrows
+ * rows to those with a matching node and their ancestors, opened; a selection keeps only its nodes.
  */
 export function visibleRows(rows: readonly TreeRow[], view: TreeView): VisibleRow[] {
 	const out: VisibleRow[] = [];
+	const narrowed = !!view.state || !!view.search;
+	const memo = new Map<TreeRow, boolean>();
+	/** A node matching every filter set, or a branch holding one; a search also keeps a branch it names. */
 	const matches = (r: TreeRow): boolean => {
-		if (view.state && !r.counts[view.state]) return false;
-		if (!view.search) return true;
-		if (r.label.toLowerCase().includes(view.search)) return true;
-		return r.children.some(matches);
+		if (!narrowed && !view.selected) return true;
+		let hit = memo.get(r);
+		if (hit !== undefined) return hit;
+		if (r.kind === 'node') {
+			const key = r.node!.nodeKey;
+			hit = (!view.state || r.worst === view.state) && (!view.selected || view.selected.has(key)) && (!view.search || r.label.toLowerCase().includes(view.search));
+		} else {
+			hit = r.children.some(matches) || (!!view.search && !view.state && !view.selected && r.label.toLowerCase().includes(view.search));
+		}
+		memo.set(r, hit);
+		return hit;
 	};
-	const shown = (r: TreeRow): boolean => r.kind !== 'node' || view.every || view.attention.has(r.node!.nodeKey) || !!view.state || !!view.search;
+	const shown = (r: TreeRow): boolean => r.kind !== 'node' || view.every || view.attention.has(r.node!.nodeKey) || narrowed;
 	const walk = (r: TreeRow, depth: number, jobOpen: boolean) => {
-		const open = r.kind !== 'node' && (view.open.has(r.id) || (view.every && jobOpen && r.kind === 'folder') || ((!!view.state || !!view.search) && r.kind !== 'node'));
+		const open = r.kind !== 'node' && (view.open.has(r.id) || (view.every && jobOpen && r.kind === 'folder') || narrowed);
 		out.push({ kind: 'row', row: r, depth, open });
 		if (!open) return;
 		const visible = r.children.filter(matches);
