@@ -5,6 +5,9 @@ use std::collections::HashSet;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult, Python};
 use pyo3::types::{PyDict, PyDictMethods, PyString, PyTuple};
+use sqlbuild_analysis::assembly::project::types::ObjectKey;
+use sqlbuild_analysis::graph::errors::SelectorError;
+use sqlbuild_analysis::node_set_dependencies::models::{GraphNode, NodeSetDependency};
 use sqlbuild_discovery::constants::LOAD_DEPENDS_ON_KEY;
 use sqlbuild_load::loads::main::load_fingerprint::load_fingerprint;
 use sqlbuild_load::loads::main::load_settings::load_settings;
@@ -20,6 +23,7 @@ use sqlbuild_python_base::records::types::{ErrorId, RecordId};
 use sqlbuild_python_front::compile_driver::main::discovered_loads::discovered_loads;
 use sqlbuild_python_front::compile_driver::main::project_load_warehouse::project_load_warehouse;
 use sqlbuild_python_front::compile_driver::models::ProjectConfiguration;
+use sqlbuild_python_project::graph::main::python_nodes::resolve_load_sets::resolve_load_sets;
 use sqlload::column_types::models::Warehouse;
 
 /// `load`'s settings as SQLLoad reads them in `warehouse`, with its sources' column types.
@@ -34,13 +38,10 @@ fn sqlload_settings<'py>(
     json_value_to_python(py, &value)
 }
 
-/// The SQL resource types a load's `depends_on` entry kind names, as `CompiledResourceType` members.
-const SQL_DEPENDENCY_KINDS: [(&str, &str); 4] = [
-    ("model", "MODEL"),
-    ("source", "SOURCE"),
-    ("seed", "SEED"),
-    ("load", "LOAD"),
-];
+/// The `depends_on` kinds naming one SQL resource, by its graph resource type.
+const SQL_DEPENDENCY_KINDS: [&str; 4] = ["model", "source", "seed", "load"];
+/// The `depends_on` kinds naming a set of nodes, reduced to the set's end nodes.
+const SET_DEPENDENCY_KINDS: [&str; 2] = ["job", "tag"];
 /// The Python node kinds a load's `depends_on` entry names, with the discovered functions of each.
 const PYTHON_DEPENDENCY_KINDS: [(&str, &str); 2] =
     [("asset", "asset_functions"), ("loader", "loader_functions")];
@@ -73,61 +74,106 @@ fn dependable<'py>(
     Ok(names)
 }
 
-/// The D006 refusing `entry` of `load`'s `depends_on`, at the file and line that declares it.
-fn unresolved(file: &Bound<'_, PyAny>, (load, entry): (&str, &str)) -> PyResult<PyErr> {
+/// The D006 refusing `load`'s `depends_on` with `message`, at the file and line that declares it.
+fn refused(file: &Bound<'_, PyAny>, message: &str) -> PyResult<PyErr> {
     let shown: String = native_field(file, "file_path")?.str()?.to_string();
     let contents: String = native_field(file, "contents")?.extract()?;
     let line: String = match yaml_line(&contents, &[LOAD_DEPENDS_ON_KEY.to_owned()]) {
         Ok(Some(line)) => format!(":{line}"),
         Ok(None) | Err(_) => String::new(),
     };
-    let (kind, name) = entry.split_once(':').unwrap_or((entry, ""));
     Ok(new_error(
         file.py(),
         ErrorId::SourceParse,
-        &format!(
-            "{shown}{line} load '{load}': {LOAD_DEPENDS_ON_KEY} entry '{entry}' names no {kind} \
-             '{name}' in the project"
-        ),
+        &format!("{shown}{line} {message}"),
         (None, None),
     ))
 }
 
-/// `load`'s `depends_on` entries as SQL resource keys and Python node names, refusing one that names nothing.
+/// The `job:` and `tag:` entries of `entries`, in order, as set dependencies.
+fn set_dependencies(entries: &[String]) -> Vec<NodeSetDependency> {
+    entries
+        .iter()
+        .filter_map(|entry| entry.split_once(':'))
+        .filter(|(kind, _)| SET_DEPENDENCY_KINDS.contains(kind))
+        .map(|(kind, name)| NodeSetDependency {
+            kind: kind.to_owned(),
+            name: name.to_owned(),
+            exclude: None,
+        })
+        .collect()
+}
+
+/// A `CompiledObjectKey` record for the graph key `(kind, name)`.
+fn object_key<'py>(py: Python<'py>, (kind, name): &ObjectKey) -> PyResult<Bound<'py, PyAny>> {
+    new_record_with(
+        py,
+        RecordId::CompiledObjectKey,
+        &[
+            (
+                "resource_type",
+                enum_member(
+                    py,
+                    RecordId::CompiledResourceType,
+                    &kind.to_ascii_uppercase(),
+                )?,
+            ),
+            ("name", PyString::new(py, name).into_any()),
+        ],
+    )
+}
+
+/// `load`'s `depends_on` entries as SQL resource keys and Python node names, refusing one that names nothing; `sets` holds the end nodes of its `job:` and `tag:` entries, in order.
 fn load_dependencies<'py>(
     file: &Bound<'py, PyAny>,
     (load, entries): (&str, &[String]),
-    dependable: &HashSet<String>,
+    (dependable, sets): (&HashSet<String>, Result<Vec<Vec<GraphNode>>, SelectorError>),
 ) -> PyResult<(Vec<Bound<'py, PyAny>>, Vec<String>)> {
     let py: Python<'py> = file.py();
+    let mut sets = match sets {
+        Ok(sets) => sets.into_iter(),
+        Err(error) => {
+            let help: String = error
+                .help
+                .map(|help| format!("; {help}"))
+                .unwrap_or_default();
+            return Err(refused(file, &format!("{}{help}", error.message))?);
+        }
+    };
     let sources_filtered: bool = injection().is_some_and(|delta| delta.source_names.is_some());
-    let (mut sql, mut python): (Vec<Bound<'py, PyAny>>, Vec<String>) = (Vec::new(), Vec::new());
+    let (mut sql, mut python): (Vec<ObjectKey>, Vec<String>) = (Vec::new(), Vec::new());
+    let mut add = |node: GraphNode| match node {
+        GraphNode::Sql(key) if !sql.contains(&key) => sql.push(key),
+        GraphNode::Python(name) if !python.contains(&name) => python.push(name),
+        GraphNode::Sql(_) | GraphNode::Python(_) => {}
+    };
     for entry in entries {
         let (kind, name) = entry.split_once(':').unwrap_or((entry, ""));
+        if SET_DEPENDENCY_KINDS.contains(&kind) {
+            sets.next().into_iter().flatten().for_each(&mut add);
+            continue;
+        }
         let skipped_source: bool = kind == "source" && sources_filtered;
         if !dependable.contains(entry) && !skipped_source {
-            return Err(unresolved(file, (load, entry))?);
-        }
-        if let Some((_, resource_type)) = SQL_DEPENDENCY_KINDS
-            .iter()
-            .find(|(sql_kind, _)| *sql_kind == kind)
-        {
-            sql.push(new_record_with(
-                py,
-                RecordId::CompiledObjectKey,
-                &[
-                    (
-                        "resource_type",
-                        enum_member(py, RecordId::CompiledResourceType, resource_type)?,
-                    ),
-                    ("name", PyString::new(py, name).into_any()),
-                ],
+            return Err(refused(
+                file,
+                &format!(
+                    "load '{load}': {LOAD_DEPENDS_ON_KEY} entry '{entry}' names no {kind} \
+                     '{name}' in the project"
+                ),
             )?);
-        } else {
-            python.push(name.to_owned());
         }
+        add(if SQL_DEPENDENCY_KINDS.contains(&kind) {
+            GraphNode::Sql((kind.to_owned(), name.to_owned()))
+        } else {
+            GraphNode::Python(name.to_owned())
+        });
     }
-    Ok((sql, python))
+    let keys: Vec<Bound<'py, PyAny>> = sql
+        .iter()
+        .map(|key| object_key(py, key))
+        .collect::<PyResult<_>>()?;
+    Ok((keys, python))
 }
 
 /// A `CompiledLoad` for each load the discovered source files declare, in file order.
@@ -142,6 +188,16 @@ pub(crate) fn compiled_loads<'py>(
         return PyTuple::new(py, loads);
     }
     let names: Vec<String> = declared.iter().map(|(_, load)| load.name.clone()).collect();
+    let set_loads: Vec<(String, Vec<NodeSetDependency>)> = declared
+        .iter()
+        .map(|(_, load)| (load.name.clone(), set_dependencies(&load.depends_on)))
+        .collect();
+    let mut set_ends = if set_loads.iter().any(|(_, sets)| !sets.is_empty()) {
+        resolve_load_sets((discovered, fields), &set_loads)?
+    } else {
+        Vec::new()
+    }
+    .into_iter();
     let dependable: HashSet<String> = if declared.iter().all(|(_, load)| load.depends_on.is_empty())
     {
         HashSet::new()
@@ -180,7 +236,10 @@ pub(crate) fn compiled_loads<'py>(
         let (deps, python_deps) = load_dependencies(
             &file,
             (&declaration.name, &declaration.depends_on),
-            &dependable,
+            (
+                &dependable,
+                set_ends.next().unwrap_or_else(|| Ok(Vec::new())),
+            ),
         )?;
         loads.push(new_record_with(
             py,
