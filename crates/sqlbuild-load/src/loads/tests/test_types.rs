@@ -6,6 +6,8 @@ pub(super) struct CheckLoadTestCase {
     pub(super) description: &'static str,
     pub(super) settings: &'static str,
     pub(super) sources: ListedSources,
+    /// Each listed source that sets `table:`, and that table.
+    pub(super) source_tables: &'static [(&'static str, &'static str)],
     /// The `on_schema_change` every listed source declares.
     pub(super) on_schema_change: Option<&'static str>,
     pub(super) expected_result: Result<&'static str, (&'static str, &'static [&'static str])>,

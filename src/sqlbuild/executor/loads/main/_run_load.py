@@ -40,7 +40,7 @@ def run_load(
                 database=database,
             ),
             tables=(
-                selected_tables(entry=entry),
+                selected_tables(entry=entry, source_map=source_map),
                 required_tables(entry=entry, source_map=source_map),
             ),
             reload=entry.is_reload,

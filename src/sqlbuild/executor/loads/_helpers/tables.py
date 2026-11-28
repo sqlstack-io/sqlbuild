@@ -23,14 +23,20 @@ def missing_help(*, lines: list[str]) -> str:
 
 
 def required_tables(*, entry: LoadPlanEntry, source_map: Mapping[str, SourceEntry]) -> list[str]:
-    """The tables `entry` must load: every source its load fills, or only its selected ones."""
+    """The tables `entry` must load: those of every source its load fills, or its selected ones."""
     if not entry.every_table:
-        return list(entry.sources)
-    return sorted(name for name, source in source_map.items() if source.load == entry.name)
+        return _source_tables(names=entry.sources, source_map=source_map)
+    return sorted(
+        source.table or name for name, source in source_map.items() if source.load == entry.name
+    )
 
 
-def selected_tables(*, entry: LoadPlanEntry) -> list[str]:
+def selected_tables(*, entry: LoadPlanEntry, source_map: Mapping[str, SourceEntry]) -> list[str]:
     """What SQLLoad selects: nothing, which is every table, or the selected sources' tables."""
     if entry.every_table:
         return []
-    return list(entry.sources)
+    return _source_tables(names=entry.sources, source_map=source_map)
+
+
+def _source_tables(*, names: tuple[str, ...], source_map: Mapping[str, SourceEntry]) -> list[str]:
+    return [source_map[name].table or name for name in names]

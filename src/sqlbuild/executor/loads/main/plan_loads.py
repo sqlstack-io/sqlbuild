@@ -69,7 +69,7 @@ def _planned_entry(
             project=project.text,
             sessions=sessions,
             tables=(
-                selected_tables(entry=entry),
+                selected_tables(entry=entry, source_map=plan.source_map),
                 required_tables(entry=entry, source_map=plan.source_map),
             ),
             reload=entry.is_reload,

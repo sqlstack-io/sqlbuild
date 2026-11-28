@@ -10,6 +10,8 @@ from tests.integration.src.sqlbuild.cli.commands.main.loads._test_types import (
     LoadBuildTestCase,
     LoadPlanTestCase,
     MissingTableTestCase,
+    PhysicalTableTestCase,
+    UnmatchedTableTestCase,
 )
 from tests.integration.src.sqlbuild.cli.commands.main.loads.helpers import (
     CliRun,
@@ -43,6 +45,35 @@ _ORDER_NAMES: str = """MODEL (
 
 select id, name from __source("shop__orders")
 """
+_FILES_LOAD: str = """load:
+  name: shop
+  kind: files
+  connection: landing
+  path: orders/
+  format: csv
+  write_strategy: merge
+  unique_key: [id]
+  order: path
+"""
+_TABLE_OVERRIDE: str = (
+    _FILES_LOAD
+    + """  table_name: shop__orders
+sources:
+  - name: orders
+    description: Orders
+    table: shop__orders
+"""
+)
+_RENAMED_TABLE: str = (
+    _FILES_LOAD
+    + """  tables:
+    shop:
+      name: entry_state
+sources:
+  - name: entry_state
+    description: Entry states
+"""
+)
 _REFUND_IDS: str = """MODEL (
   materialized view,
   description "Refund ids"
@@ -163,6 +194,83 @@ def test_given_a_model_reading_a_table_the_load_lacks_when_running_then_it_fails
     land_file(root=tmp_path, name="1.csv", text="id,name\n1,first\n")
 
     run: CliRun = run_sqb(project_dir=project_dir, args=(test_case.command,), capsys=capsys)
+
+    assert run.exit_code != 0, run.output
+    assert test_case.expected_fragment in run.output, run.output
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        PhysicalTableTestCase(
+            description="a source's table: reads the table the load names",
+            sources_yml=_TABLE_OVERRIDE,
+            source="orders",
+            expected_edge=("load:shop", "source:orders"),
+            expected_rows=((1, "first"), (2, "second")),
+        ),
+        PhysicalTableTestCase(
+            description="a load table's name fills the source named after it",
+            sources_yml=_RENAMED_TABLE,
+            source="entry_state",
+            expected_edge=("load:shop", "source:entry_state"),
+            expected_rows=((1, "first"), (2, "second")),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_source_named_apart_from_its_table_when_building_then_the_load_fills_it(
+    test_case: PhysicalTableTestCase, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    model: str = _ORDER_NAMES.replace('__source("shop__orders")', f'__source("{test_case.source}")')
+    project_dir: Path = write_project(
+        root=tmp_path, sources_yml=test_case.sources_yml, models={"order_names": model}
+    )
+    land_file(root=tmp_path, name="1.csv", text="id,name\n1,first\n2,second\n")
+
+    dag: CliRun = run_sqb(project_dir=project_dir, args=("dag", "--json"), capsys=capsys)
+    build: CliRun = run_sqb(project_dir=project_dir, args=("build",), capsys=capsys)
+    rows: list[tuple[Any, ...]] = query(
+        project_dir=project_dir, sql="SELECT id, name FROM dev.order_names ORDER BY id"
+    )
+
+    edges: set[tuple[str, str]] = {
+        (str(edge["from_id"]), str(edge["to_id"])) for edge in json.loads(dag.stdout)["edges"]
+    }
+    assert (dag.exit_code, build.exit_code) == (0, 0), dag.output + build.output
+    assert test_case.expected_edge in edges, edges
+    assert tuple(rows) == test_case.expected_rows
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        UnmatchedTableTestCase(
+            description="a load table's name no source reads",
+            sources_yml=_FILES_LOAD + "  tables:\n    shop:\n      name: entry_state\n",
+            expected_fragment=(
+                "the load's table 'shop' loads into 'entry_state', which no source reads; list a "
+                "source named 'entry_state', or one with `table: entry_state`, under `sources:`"
+            ),
+        ),
+        UnmatchedTableTestCase(
+            description="a source's table: no table of the load loads into",
+            sources_yml=_RENAMED_TABLE
+            + "  - name: orders\n    description: Orders\n    table: orders_raw\n",
+            expected_fragment=(
+                "source 'orders' (table 'orders_raw') matches no table the load 'shop' includes; "
+                "its tables load into entry_state, shop__<table>"
+            ),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_load_table_and_source_that_dont_meet_when_compiling_then_both_are_named(
+    test_case: UnmatchedTableTestCase, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    project_dir: Path = write_project(root=tmp_path, sources_yml=test_case.sources_yml, models={})
+
+    run: CliRun = run_sqb(project_dir=project_dir, args=("compile",), capsys=capsys)
 
     assert run.exit_code != 0, run.output
     assert test_case.expected_fragment in run.output, run.output

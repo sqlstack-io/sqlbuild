@@ -33,7 +33,6 @@ pub fn parse_sources_document<N: AuthoredNode>(
         },
     )?;
     let load: Option<ParsedLoad<N>> = sources_load(&payload, path)?;
-    let load_name: Option<&str> = load.as_ref().map(|load| load.name.as_str());
     let destination_schema: Option<N> = load
         .as_ref()
         .and_then(|load| get(&load.block.entries(), DESTINATION_SCHEMA_KEY).cloned());
@@ -52,7 +51,7 @@ pub fn parse_sources_document<N: AuthoredNode>(
             }
             let source: ParsedSourceEntry<N> = document_source(
                 &item.entries(),
-                (load_name, destination_schema.as_ref()),
+                (load.as_ref(), destination_schema.as_ref()),
                 path,
             )?;
             sources.push(source);
