@@ -217,7 +217,8 @@ change what the load loads, and editing it doesn't make the load a `--changed` n
 An asset or loader a load depends on runs before the SQL, with the Python upstream selected with
 it, so the load reads what it writes. It can't read SQL, itself or upstream, even with
 `allow_warehouse_round_trips`; compiling fails. When it fails, the load and what reads its tables
-are skipped. `load:shop` selects the load alone, and `+load:shop` adds what it runs after.
+are skipped. `load:shop` selects the load alone, `+load:shop` adds what it runs after, and
+`asset:export_orders+` reaches the load and what reads it.
 
 Each run records the load's report, the rows and changes of each table, as the load's node result.
 SQLLoad keeps its own state in its `_sqlload_*` tables beside the loaded ones.

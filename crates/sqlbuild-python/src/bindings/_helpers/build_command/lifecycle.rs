@@ -265,21 +265,22 @@ impl DirectPythonLifecycle {
         self.ingress_keys(py, false)
     }
 
-    /// Plan keys of SQL source loads Python ingress ran without success, and of loads whose Python dependency failed or hard-skipped there.
+    /// Plan keys of SQL source loads Python ingress ran without success, and of loads whose asset or loader dependency failed or hard-skipped there.
     pub(crate) fn blocked_keys<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
         let mut keys: Vec<Bound<'py, PyAny>> = self
             .ingress_keys(py, true)?
             .try_iter()?
             .collect::<PyResult<_>>()?;
         let mut blocking: HashSet<String> = HashSet::new();
-        for result in self.ingress_python_results.bind(py).try_iter()? {
-            let result: Bound<'py, PyAny> = result?;
-            let status: String = native_field(&result, "status")?.str()?.extract()?;
-            let skip_mode: Bound<'py, PyAny> = native_field(&result, "skip_mode")?;
-            let soft_skip: bool =
-                !skip_mode.is_none() && skip_mode.str()?.extract::<String>()? == SOFT_SKIP_MODE;
-            if status == FAILED_STATUS || (status == SKIPPED_STATUS && !soft_skip) {
-                blocking.insert(native_field(&result, "node_name")?.extract()?);
+        for (results, name) in [
+            (self.ingress_python_results.bind(py), "node_name"),
+            (self.ingress_load_results.bind(py), "loader_name"),
+        ] {
+            for result in results.try_iter()? {
+                let result: Bound<'py, PyAny> = result?;
+                if blocks_dependents(&result)? {
+                    blocking.insert(native_field(&result, name)?.extract()?);
+                }
             }
         }
         if blocking.is_empty() {
@@ -873,4 +874,13 @@ impl SourceLoadGate {
         }
         Ok(soft_reason.map(|reason| (reason, SOFT_SKIP)))
     }
+}
+
+/// Whether an ingress result failed or hard-skipped, so what depends on its node can't run.
+fn blocks_dependents(result: &Bound<'_, PyAny>) -> PyResult<bool> {
+    let status: String = native_field(result, "status")?.str()?.extract()?;
+    let skip_mode: Bound<'_, PyAny> = native_field(result, "skip_mode")?;
+    let soft_skip: bool =
+        !skip_mode.is_none() && skip_mode.str()?.extract::<String>()? == SOFT_SKIP_MODE;
+    Ok(status == FAILED_STATUS || (status == SKIPPED_STATUS && !soft_skip))
 }

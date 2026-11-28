@@ -292,6 +292,8 @@ fn downstream_closure(context: &SelectionContext<'_>, mut atoms: Atoms) -> Atoms
         atoms.extend(filled);
         let dependents: Atoms = sql_dependent_python(context, &atoms);
         atoms.extend(dependents);
+        let loads: Atoms = python_dependent_loads(context, &atoms);
+        atoms.extend(loads);
         if atoms.len() == before {
             return atoms;
         }
@@ -308,6 +310,25 @@ fn filled_source_downstream(context: &SelectionContext<'_>, atoms: &Atoms) -> At
             Atom::Sql(_) => None,
         })
         .map(|source| (SOURCE_RESOURCE.to_owned(), (*source).to_owned()))
+        .collect();
+    sql_atoms(reachable_graph_keys(
+        &starts,
+        context.sql.graph,
+        EdgeDirection::Downstream,
+    ))
+}
+
+/// The loads whose `depends_on` names a selected Python node, with every SQL resource downstream of them.
+fn python_dependent_loads(context: &SelectionContext<'_>, atoms: &Atoms) -> Atoms {
+    let starts: Vec<ObjectKey> = context
+        .sql
+        .loads
+        .iter()
+        .filter(|(_, deps)| {
+            deps.iter()
+                .any(|dep| atoms.contains(&Atom::Python(dep.clone())))
+        })
+        .map(|(load, _)| (LOAD_KIND.to_owned(), load.clone()))
         .collect();
     sql_atoms(reachable_graph_keys(
         &starts,

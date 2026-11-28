@@ -14,6 +14,7 @@ use sqlbuild_load::loads::main::load_settings::load_settings;
 use sqlbuild_load::loads::main::yaml_line::yaml_line;
 use sqlbuild_load::loads::models::LoadDeclaration;
 use sqlbuild_python_base::boundary::main::json_value_to_python::json_value_to_python;
+use sqlbuild_python_base::compile_context::main::delta::delta_unsupported::delta_unsupported;
 use sqlbuild_python_base::compile_context::main::delta::injection::injection;
 use sqlbuild_python_base::records::main::construct::enum_member::enum_member;
 use sqlbuild_python_base::records::main::construct::new_error::new_error;
@@ -28,6 +29,8 @@ use sqlload::column_types::models::Warehouse;
 
 /// The `depends_on` kind naming a source, whose existence a compile with filtered sources can't check.
 const SOURCE_DEPENDENCY_KIND: &str = "source";
+/// The `depends_on` kind naming a model, which a delta compile checks against the whole project's models.
+const MODEL_DEPENDENCY_KIND: &str = "model";
 /// The `depends_on` kinds naming one SQL resource, by its graph resource type.
 const SQL_DEPENDENCY_KINDS: [&str; 4] = ["model", "source", "seed", "load"];
 /// The `depends_on` kinds naming a set of nodes, reduced to the set's end nodes.
@@ -142,7 +145,10 @@ fn load_dependencies<'py>(
             return Err(refused(file, &format!("{}{help}", error.message))?);
         }
     };
-    let sources_filtered: bool = injection().is_some_and(|delta| delta.source_names.is_some());
+    let delta = injection();
+    let sources_filtered: bool = delta
+        .as_ref()
+        .is_some_and(|delta| delta.source_names.is_some());
     let (mut sql, mut python): (Vec<ObjectKey>, Vec<String>) = (Vec::new(), Vec::new());
     let mut add = |node: GraphNode| match node {
         GraphNode::Sql(key) if !sql.contains(&key) => sql.push(key),
@@ -156,7 +162,11 @@ fn load_dependencies<'py>(
             continue;
         }
         let skipped_source: bool = kind == SOURCE_DEPENDENCY_KIND && sources_filtered;
-        if !dependable.contains(entry) && !skipped_source {
+        let delta_model: bool = kind == MODEL_DEPENDENCY_KIND
+            && delta
+                .as_ref()
+                .is_some_and(|delta| delta.model_names.iter().any(|model| model == name));
+        if !dependable.contains(entry) && !skipped_source && !delta_model {
             return Err(refused(
                 file,
                 &format!(
@@ -195,6 +205,11 @@ pub(crate) fn compiled_loads<'py>(
         .map(|(_, load)| (load.name.clone(), set_dependencies(&load.depends_on)))
         .collect();
     let mut set_ends = if set_loads.iter().any(|(_, sets)| !sets.is_empty()) {
+        if injection().is_some() {
+            return Err(delta_unsupported(
+                "a load's job: or tag: depends_on needs the whole project's nodes",
+            ));
+        }
         resolve_load_sets((discovered, fields), &set_loads)?
     } else {
         Vec::new()

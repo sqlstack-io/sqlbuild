@@ -85,6 +85,8 @@ class AssetDependencyBuildTestCase:
     expected_python_results: frozenset[tuple[str, str]]
     rows_sql: str
     expected_rows: tuple[tuple[Any, ...], ...]
+    depends_on: str = "[asset:export_orders, model:prep]"
+    fixture_files: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -93,3 +95,12 @@ class DagsterLoadPassThroughTestCase:
 
     description: str
     expected_dependencies: tuple[tuple[str, str], ...]
+
+
+@dataclass(frozen=True)
+class DeltaCompileTestCase:
+    """A load's `depends_on`, and what a compile after an unrelated model edit says it did."""
+
+    description: str
+    depends_on: str
+    expected_line: str
