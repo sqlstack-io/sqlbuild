@@ -111,7 +111,10 @@ impl ControlTransaction {
 /// Transaction-local invalidations, not another durable lifecycle or event log.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Change {
+    /// The run itself changed: queued, claimed, started, ended, cancelled, retried or acknowledged.
     Run(Uuid),
+    /// Work inside the run moved on, such as a node finishing; run listings never hear of it.
+    RunProgress(Uuid),
     Trigger(Uuid),
     Snapshot(Uuid, String),
     NodeStatus(Uuid, String),

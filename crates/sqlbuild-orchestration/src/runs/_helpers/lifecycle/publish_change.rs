@@ -3,7 +3,7 @@
 use serde_json::{Value, json};
 
 use crate::platform::models::PlatformEvent;
-use crate::runs::_helpers::lifecycle::events::append_run_event;
+use crate::runs::_helpers::lifecycle::events::{append_run_event, append_run_progress};
 use crate::runs::_helpers::lifecycle::projection::project_change;
 use crate::runs::_helpers::lifecycle::retries::{QueuedRetry, queue_retry, record_member_recovery};
 use crate::runs::_helpers::lifecycle::run_failure::publish_run_failure;
@@ -33,13 +33,13 @@ pub(crate) async fn publish_change(
     (request, state): (&RunChangeRequest, &ChangingRun),
     origin: Option<&str>,
 ) -> Result<ControlTransaction, ControlError> {
-    let (mut transaction, mut cursor) = append_run_event(
-        transaction,
-        (request.run_id, request.event_id),
-        request.change.event_type(),
-        change_payload(request),
-    )
-    .await?;
+    let ids = (request.run_id, request.event_id);
+    let (kind, payload) = (request.change.event_type(), change_payload(request));
+    let (mut transaction, mut cursor) = if request.change.is_progress() {
+        append_run_progress(transaction, ids, kind, payload).await?
+    } else {
+        append_run_event(transaction, ids, kind, payload).await?
+    };
     if let (RunChange::LaunchFailed { code }, Some(claim_id)) = (&request.change, request.claim_id)
     {
         let platform = PlatformEvent::LaunchFailed {

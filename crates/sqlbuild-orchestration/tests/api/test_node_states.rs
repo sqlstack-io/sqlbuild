@@ -275,9 +275,10 @@ fn given_held_node_states_when_people_revalidate_and_builds_land_then_only_chang
                     .expect("queue job")
             );
             assert_eq!(
-                notices(&mut feed, 2).await,
+                notices(&mut feed, 3).await,
                 vec![
                     json!({"topic": "node_status:development", "version": 3, "previous_version": 3, "states": {}}),
+                    json!({"topic": format!("run:{}", request.run_id)}),
                     json!({"topic": "runs"}),
                 ],
                 "{}: a signal that changes no state keeps the version and pushes no states",

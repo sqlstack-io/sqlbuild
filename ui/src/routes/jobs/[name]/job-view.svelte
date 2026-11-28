@@ -41,7 +41,12 @@
 	let { name }: { name: string } = $props();
 
 	const job = createResource((client, scope) => client.getJob(scope, name), ['jobs', 'runs', 'snapshot']);
-	const jobRuns = createResource((client, scope) => client.listRuns(scope, { jobKey: name, limit: 50 }), ['runs']);
+	// Runs change state under `runs`; a run under way also moves on, its node counts with it, under its own topic.
+	const jobRuns = createResource(
+		(client, scope) => client.listRuns(scope, { jobKey: name, limit: 50 }),
+		(): string[] => ['runs', ...(jobRuns.data ?? []).flatMap((r) => (isActiveRun(r.status) ? [`run:${r.id}`] : []))],
+		{ every: 3000 }
+	);
 	const triggers = createResource((client, scope) => client.listTriggers(scope), ['triggers', 'ticks']);
 	const catalog = useCatalogNodes();
 	// A group's members as the jobs list reports them: node count and last run, for the member graph.
@@ -95,7 +100,13 @@
 	const latest = $derived(runs[0] ?? null);
 	// While the job's latest run is active, its nodes show that run's progress: running, succeeded, failed.
 	const liveRunId = $derived(latest && isActiveRun(latest.status) ? latest.id : null);
-	const liveRun = createResource((client, scope) => (liveRunId ? client.getRunDetail(scope, liveRunId) : Promise.resolve(null)), ['runs']);
+	// The live run's nodes move under its own topic and, for a group, under each job run's; a busy job run
+	// changes many times a second, so they reload at most every second.
+	const liveRun = createResource(
+		(client, scope) => (liveRunId ? client.getRunDetail(scope, liveRunId) : Promise.resolve(null)),
+		(): string[] => ['runs', ...[liveRunId, ...(liveRun.data?.children ?? []).map((c) => c.id)].flatMap((id) => (id ? [`run:${id}`] : []))],
+		{ every: 1000 }
+	);
 	const LIVE: Partial<Record<RunNode['status'], NonNullable<CatalogNode['liveStatus']>>> = { running: 'run', success: 'ok', warn: 'warn', failed: 'fail' };
 	const liveCatalog = $derived.by(() => {
 		const states = liveRunId && liveRun.data?.run.id === liveRunId ? new Map(liveRun.data.nodes.flatMap((n) => (LIVE[n.status] ? [[n.nodeKey, LIVE[n.status]!] as const] : []))) : null;

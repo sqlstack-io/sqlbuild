@@ -20,6 +20,7 @@ pub(crate) async fn list_runs_in(
     let (limit, before) = match listing {
         RunsListing::Newest(limit, before) => (limit, before),
         RunsListing::Queue(limit) => (limit, None),
+        RunsListing::Around(_) => (1000, None),
     };
     let mut parameters = vec![
         Parameter::Id(location_id),
@@ -27,6 +28,15 @@ pub(crate) async fn list_runs_in(
         Parameter::Integer(i64::from(limit.min(1000))),
     ];
     let filter = match (listing, before) {
+        (RunsListing::Around(run_id), _) => {
+            parameters.push(Parameter::Id(run_id));
+            "AND r.run_id IN (SELECT run_id FROM sqb_runs WHERE run_id=$4 \
+             UNION SELECT run_id FROM sqb_runs WHERE parent_run_id=$4 \
+             UNION SELECT run_id FROM sqb_runs WHERE rerun_of_run_id=$4 \
+             UNION SELECT parent_run_id FROM sqb_runs WHERE run_id=$4 \
+             UNION SELECT rerun_of_run_id FROM sqb_runs WHERE run_id=$4) \
+             ORDER BY r.queued_at DESC, r.run_id DESC"
+        }
         (RunsListing::Queue(_), _) => {
             "AND r.status='queued' AND r.worker_instance IS NULL ORDER BY r.priority DESC, r.queued_at, r.run_id"
         }

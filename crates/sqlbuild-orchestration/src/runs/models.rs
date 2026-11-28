@@ -830,6 +830,22 @@ pub struct SinkDelivery {
 }
 
 impl RunChange {
+    /// Work inside the run moved on, leaving the run's own status as it was.
+    pub(crate) const fn is_progress(&self) -> bool {
+        matches!(
+            self,
+            Self::NodeStarted { .. }
+                | Self::NodeProgress { .. }
+                | Self::NodeLog { .. }
+                | Self::NodeFinished { .. }
+                | Self::CheckStarted { .. }
+                | Self::CheckFinished { .. }
+                | Self::Compiled { .. }
+                | Self::AuditFailuresIgnored { .. }
+                | Self::SinkDeliveries { .. }
+        )
+    }
+
     pub(crate) const fn event_type(&self) -> &'static str {
         match self {
             Self::Launched { .. } => RUN_LAUNCHED_EVENT,

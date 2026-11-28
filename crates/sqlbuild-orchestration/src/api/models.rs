@@ -156,6 +156,7 @@ pub(crate) struct RunsQuery {
     pub(crate) queued: bool,
     pub(crate) before_queued_at: Option<chrono::DateTime<chrono::Utc>>,
     pub(crate) before_run_id: Option<uuid::Uuid>,
+    pub(crate) run: Option<uuid::Uuid>,
 }
 
 /// A page of platform events, newest first; `before` is the last storage ID of the previous page.

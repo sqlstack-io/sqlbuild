@@ -1143,7 +1143,6 @@ export class MockOperate {
 	#emit(rec: RunRecord) {
 		this.#ctx.changes.emit('runs');
 		this.#ctx.changes.emit(`run:${rec.run.id}`);
-		if (rec.run.parentRunId) this.#ctx.changes.emit(`run:${rec.run.parentRunId}`);
 	}
 
 	#ordered(): RunRecord[] {

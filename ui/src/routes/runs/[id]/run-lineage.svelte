@@ -105,8 +105,10 @@
 	}
 
 	// ---- a group run: the group's lineage, coloured by this run ----
-	const groupJob = createResource((client, scope) => (view.run?.kind === 'group' && view.run.jobKey ? client.getJob(scope, view.run.jobKey) : Promise.resolve(null)), ['jobs', 'snapshot']);
-	const memberNodes = createResource(async (client, scope) => (view.run?.kind === 'group' ? new Map((await client.listJobs(scope)).map((j) => [j.key, j.nodes ?? null])) : null), ['jobs', 'snapshot']);
+	// The group's key alone, not the run: the run is read again whenever a member moves, the group's job only when it is published.
+	const groupKey = $derived(view.run?.kind === 'group' ? (view.run.jobKey ?? '') : null);
+	const groupJob = createResource((client, scope) => (groupKey ? client.getJob(scope, groupKey) : Promise.resolve(null)), ['jobs', 'snapshot']);
+	const memberNodes = createResource(async (client, scope) => (groupKey !== null ? new Map((await client.listJobs(scope)).map((j) => [j.key, j.nodes ?? null])) : null), ['jobs', 'snapshot']);
 	const info = $derived(
 		new Map<string, MemberInfo>(
 			(view.detail?.children ?? []).flatMap((c) => (c.jobKey ? [[c.jobKey, { nodeCount: view.nodes.filter((n) => n.runId === c.id).length || null, lastRun: { id: c.id, status: c.status, startedAt: c.startedAt, endedAt: c.endedAt }, nodes: memberNodes.data?.get(c.jobKey) ?? null }]] : []))

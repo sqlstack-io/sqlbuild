@@ -16,7 +16,8 @@ use crate::runs::main::requests::request_job_run::request_job_run;
 use crate::runs::models::JobRunRequest;
 use crate::runs::tests::helpers::snapshot;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
-use crate::store::main::migrate_store::migrate_store;
+use crate::store::main::{begin::begin, commit::commit, migrate_store::migrate_store};
+use crate::store::models::{Change, TransactionMode};
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
 use crate::tls::main::client_builder::client_builder;
@@ -181,9 +182,21 @@ fn given_people_with_different_roles_when_they_bootstrap_and_subscribe_then_only
             );
             expect_topics(
                 &mut feed,
-                &["runs".into(), "node_status:development".into()],
+                &[
+                    "runs".into(),
+                    format!("run:{}", request.run_id),
+                    "node_status:development".into(),
+                ],
             )
             .await;
+            // Progress inside a run, such as a node finishing, reaches the pages that follow that run but
+            // not listings of runs: `runs` sorts first, so it would arrive first if it were sent.
+            let mut transaction = begin(store, TransactionMode::Write).await.expect("write");
+            transaction
+                .changes
+                .insert(Change::RunProgress(request.run_id));
+            commit(transaction).await.expect("commit progress");
+            expect_topics(&mut feed, &[format!("run:{}", request.run_id)]).await;
             let mut other = snapshot(inventory);
             other.generation = 2;
             publish_snapshot(store, &other)

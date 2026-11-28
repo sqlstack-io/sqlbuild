@@ -41,6 +41,11 @@ export type TargetState = {
 /** A published job or group: its key, kind, own `concurrency` setting and the limit its runs get; a group's members are the target's jobs. */
 export type FakeJob = { key: string; kind: 'job' | 'group'; concurrency: number | null; limit: number };
 
+/** A job run of a live group run: its event cursor, and its nodes' states, which `advance` moves on. */
+export type FakeMemberRun = { id: string; jobKey: string; cursor: number; nodes: Record<string, 'pending' | 'running' | 'success'> };
+/** A group run under way on `shop`, with one job run per job. */
+export type FakeGroupRun = { id: string; jobKey: string; members: FakeMemberRun[] };
+
 const MODELS = ['orders', 'order_items', 'customers', 'payments', 'refunds'];
 /** A failing sync's first failure, and its reason as the location reports it. */
 export const SYNC_FAILING_SINCE = new Date(Date.now() - 50 * 60_000).toISOString();
@@ -70,6 +75,10 @@ export class FakeControl {
 	signedOut = false;
 	/** Health reads answered so far. */
 	healthReads = 0;
+	/** Every read the page sent to a target, as `<path after the target>?<query>`, in order; the change feed left out. */
+	readonly requested: string[] = [];
+	/** A group run under way on `shop`, from `startGroupRun`. */
+	groupRun: FakeGroupRun | null = null;
 
 	constructor(overrides: Partial<Record<TargetName, Partial<TargetState>>> = {}) {
 		const base = (): TargetState => ({ changed: [], sync: 'settled', schedulerLeader: true, acks: [], failedRun: false, readDelayMs: 0, failReads: false, failWithdrawals: false, healthDelayMs: 0, jobs: [], failingSync: null });
@@ -84,6 +93,33 @@ export class FakeControl {
 	/** Tells the page something changed, as the server's change feed does, so it reads again; e.g. `warehouse_sync:<location id>`. */
 	notify(topic: string = 'runs') {
 		this.#notices.push(topic);
+	}
+
+	/** Starts a group run of `group` on `shop`: one job run per job, each with every model pending. */
+	startGroupRun(group: string): FakeGroupRun {
+		const id = (n: number) => `0190d1a0-0000-7000-8000-${String(n).padStart(12, '0')}`;
+		const jobs = this.targets.shop.jobs.filter((j) => j.kind === 'job');
+		this.groupRun = { id: id(0x100), jobKey: group, members: jobs.map((j, i) => ({ id: id(0x101 + i), jobKey: j.key, cursor: 1, nodes: Object.fromEntries(MODELS.map((m) => [`model:${m}`, 'pending' as const])) })) };
+		return this.groupRun;
+	}
+
+	/** One job run's next node moves on, as a node starting or finishing does, and the feed names that run only. */
+	advance(member: FakeMemberRun) {
+		const next = Object.entries(member.nodes).find(([, status]) => status !== 'success');
+		if (next) member.nodes[next[0]] = next[1] === 'pending' ? 'running' : 'success';
+		member.cursor += 1;
+		this.notify(`run:${member.id}`);
+	}
+
+	/** Reads since `from` (an index into `requested`), counted by endpoint, run IDs named by their job. */
+	readsSince(from: number): Record<string, number> {
+		const names = new Map([this.groupRun, ...(this.groupRun?.members ?? [])].flatMap((r) => (r ? [[r.id, r.jobKey] as const] : [])));
+		const counts: Record<string, number> = {};
+		for (const read of this.requested.slice(from)) {
+			const key = [...names].reduce((text, [id, job]) => text.replaceAll(id, `<${job}>`), read);
+			counts[key] = (counts[key] ?? 0) + 1;
+		}
+		return counts;
 	}
 
 	/** A new scheduler outage: the lease that ran out is a new one. */
@@ -152,6 +188,9 @@ export class FakeControl {
 			return route.fulfill({ status: 200, contentType: 'text/event-stream', body: `retry: 200\n\n${events.join('')}` });
 		}
 		if (request.method() === 'POST') return this.#write(route, name, rest, request.postDataJSON() as Record<string, unknown>);
+		if (rest !== 'health') this.requested.push(url.search ? `${rest}${url.search}` : rest);
+		const group = name === 'shop' ? this.#groupRunRead(rest, url.searchParams) : undefined;
+		if (group !== undefined) return group === null ? json(route, { error: 'not found' }, 404) : json(route, group);
 		if (rest === 'health') {
 			if (target.healthDelayMs) await later(target.healthDelayMs);
 			return json(route, this.#health(target));
@@ -187,6 +226,44 @@ export class FakeControl {
 		await reply;
 		if (reading) this.reads[name].answered += 1;
 		return;
+	}
+
+	/** The group run's reads: undefined for any other read, null for a run it doesn't hold. */
+	#groupRunRead(rest: string, query: URLSearchParams): unknown {
+		const live = this.groupRun;
+		if (!live) return undefined;
+		const all = [live, ...live.members];
+		const record = (run: FakeGroupRun | FakeMemberRun) => this.#liveRunRecord(live, run);
+		if (rest === 'runs') {
+			if (query.get('queued')) return [];
+			const around = query.get('run');
+			// As the server: the run with its job runs, or a job run with its group run.
+			if (around) return all.filter((r) => r.id === around || around === live.id || r.id === live.id && all.some((m) => m.id === around)).map(record).reverse();
+			return all.map(record).reverse();
+		}
+		const scoped = /^runs\/([^/]+)\/(.+)$/.exec(rest);
+		if (!scoped) return undefined;
+		const run = all.find((r) => r.id === scoped[1]);
+		if (!run) return null;
+		const [, , part] = scoped;
+		if (part === 'nodes') return 'nodes' in run ? Object.entries(run.nodes).map(([node_key, status]) => ({ node_key, status, started_at: status === 'pending' ? null : new Date(Date.now() - 60_000).toISOString(), ended_at: status === 'success' ? new Date().toISOString() : null })) : [];
+		if (part === 'output/index') return { dropped_bytes: 0, line_count: 0, logs: [], marks: [], nodes: [], omitted_bytes: 0, omitted_lines: 0 };
+		if (part === 'output/lines') return { from: 0, to: 0, line_count: 0, rows: [] };
+		return [];
+	}
+
+	#liveRunRecord(live: FakeGroupRun, run: FakeGroupRun | FakeMemberRun) {
+		const at = new Date(Date.now() - 120_000).toISOString();
+		const member = 'nodes' in run;
+		const counts: Record<string, number> = {};
+		for (const status of member ? Object.values(run.nodes) : []) counts[status] = (counts[status] ?? 0) + 1;
+		return {
+			run_id: run.id, location_id: LOCATIONS.shop, target: 'dev', snapshot_id: SNAPSHOT, snapshot_generation: 1, git_revision: null, git_dirty: false, sqb_version: '0.0.0', image_id: null,
+			job_key: run.jobKey, kind: member ? 'job' : 'group', origin: 'manual', parent_run_id: member ? live.id : null, root_run_id: live.id, trigger_id: null, trigger_name: null, tick_id: null, rerun_of_run_id: null,
+			requested_by: 'principal:tester', requester_name: 'tester', priority: 0, rewrite_history: false, status: 'running', status_reason: null,
+			queued_at: at, launched_at: at, started_at: at, ended_at: null, cancel_requested_at: null, selection_json: MODELS.map((m) => `model:${m}`), node_counts_json: counts,
+			ignored_audit_failures: 0, last_event_storage_id: member ? run.cursor : 1, narrowing: null
+		};
 	}
 
 	#write(route: Route, name: TargetName, rest: string, body: Record<string, unknown>) {
