@@ -1245,11 +1245,23 @@ class BaseAdapter(RetentionAdapterMixin, RunsTableMixin, StrictAdapter):
         config: dict[str, Any] | None = None,
         statement_recorder: StatementRecorder,
     ) -> None:
-        statements: tuple[str, ...] = self.render_create_table_as(destination=destination, sql=sql)
+        self._run_create_table_as(
+            connection=connection,
+            statements=self.render_create_table_as(destination=destination, sql=sql),
+            statement_recorder=statement_recorder,
+        )
+
+    def _run_create_table_as(
+        self, *, connection: Any, statements: tuple[str, ...], statement_recorder: StatementRecorder
+    ) -> None:
+        """Run a rendered create, keeping the rows the driver reported its last statement wrote."""
+
         statement_recorder.record_many(statements)
+        result: Any = None
         stmt: str
         for stmt in statements:
-            self.execute(connection=connection, sql=stmt)
+            result = self.execute(connection=connection, sql=stmt)
+        statement_recorder.record_created_rows(self.affected_row_count(cursor=result))
 
     def create_view_as(
         self,

@@ -18,7 +18,9 @@ from sqlbuild._native import (
     PlanAction,
     PlanReason,
 )
+from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.models import ColumnInfo
+from sqlbuild.adapter.contract.types import TablePromotionMode
 from sqlbuild.adapters.duckdb.classes.duckdb_adapter import DuckDbAdapter
 from sqlbuild.compiler.auditing.types import (
     AuditAttachmentKind,
@@ -143,7 +145,7 @@ def build_declared_columns(
 def run_success_test(
     *,
     test_case: TableSuccessTestCase,
-    adapter: DuckDbAdapter,
+    adapter: BaseAdapter,
     connection: Any,
 ) -> ModelExecutionResult:
     """Execute a success test case and return the result."""
@@ -153,6 +155,35 @@ def run_success_test(
     )
     assert result.status == ExecutionStatus.SUCCESS
     return result
+
+
+def run_table_model(
+    *,
+    adapter: BaseAdapter,
+    connection: Any,
+    setup_sql: tuple[str, ...],
+    model_sql: str,
+    target_schema: str,
+    promotion_mode: TablePromotionMode,
+    declared_columns: tuple[tuple[str, str], ...],
+) -> ModelExecutionResult:
+    """Build one table model named `orders` that must succeed, with types enforced if declared."""
+
+    return run_success_test(
+        test_case=TableSuccessTestCase(
+            description="orders",
+            setup_sql=setup_sql,
+            model_sql=model_sql,
+            target_schema=target_schema,
+            target_name="orders",
+            promotion_mode=promotion_mode,
+            expected_row_count=0,
+            type_enforcement=bool(declared_columns),
+            declared_columns=declared_columns,
+        ),
+        adapter=adapter,
+        connection=connection,
+    )
 
 
 def run_failure_test(
@@ -219,7 +250,7 @@ def verify_failure_warehouse_state(
 def _execute_test(
     *,
     test_case: TableSuccessTestCase | TableFailureTestCase,
-    adapter: DuckDbAdapter,
+    adapter: BaseAdapter,
     connection: Any,
 ) -> ModelExecutionResult:
     """Set up and execute a table entry test case."""

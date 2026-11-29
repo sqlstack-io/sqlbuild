@@ -9,6 +9,7 @@ from sqlbuild.adapter.contract.models import (
     RowDiffTolerances,
     SchemaDiffResult,
 )
+from sqlbuild.adapter.contract.types import TablePromotionMode
 
 
 @dataclass(frozen=True)
@@ -104,3 +105,13 @@ class SqlServerRowDiffErrorTestCase:
     value_sql: str
     expected_error_fragment: str
     tolerances: RowDiffTolerances | None = None
+
+
+@dataclass(frozen=True)
+class SqlServerRebuiltRowsTestCase:
+    description: str
+    setup_sql: tuple[str, ...]
+    model_sql: str
+    promotion_mode: TablePromotionMode
+    declared_columns: tuple[tuple[str, str], ...]
+    expected_table_rows: int | None

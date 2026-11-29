@@ -21,12 +21,14 @@ from sqlbuild.adapter.contract.models import (
     RowDiffTolerances,
     SchemaDiffResult,
 )
-from sqlbuild.adapter.contract.types import CursorKind
+from sqlbuild.adapter.contract.types import CursorKind, TablePromotionMode
 from sqlbuild.adapters.sqlserver.classes.sqlserver_adapter import SqlServerAdapter
+from sqlbuild.executor.run.models import ModelExecutionResult
 from tests.integration.src.sqlbuild.adapters.sqlserver._test_types import (
     SqlServerBuildFlowTestCase,
     SqlServerMergeTestCase,
     SqlServerQueryTestCase,
+    SqlServerRebuiltRowsTestCase,
     SqlServerRollbackPreservationTestCase,
     SqlServerRowDiffErrorTestCase,
     SqlServerRowDiffSamplingTestCase,
@@ -42,6 +44,7 @@ from tests.integration.src.sqlbuild.adapters.sqlserver.helpers import (
     qualified_name,
     write_seed_file,
 )
+from tests.integration.src.sqlbuild.executor.run.helpers import run_table_model
 
 
 @pytest.mark.parametrize(
@@ -707,3 +710,54 @@ def test_given_invalid_comparison_when_diffing_then_sqlserver_reports_column_err
             unique_key=("id",),
             tolerances=test_case.tolerances,
         )
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        SqlServerRebuiltRowsTestCase(
+            "a staged rebuild reports the rows SELECT INTO wrote",
+            (),
+            "SELECT 1 AS id UNION ALL SELECT 2 UNION ALL SELECT 3",
+            TablePromotionMode.STAGED,
+            (),
+            3,
+        ),
+        SqlServerRebuiltRowsTestCase(
+            "a session with NOCOUNT on reports no count",
+            ("SET NOCOUNT ON",),
+            "SELECT 1 AS id UNION ALL SELECT 2 UNION ALL SELECT 3",
+            TablePromotionMode.STAGED,
+            (),
+            None,
+        ),
+        SqlServerRebuiltRowsTestCase(
+            "a rebuild over an existing table reports the new rows, not the old",
+            (
+                "SELECT * INTO {schema}.orders FROM (SELECT 1 AS id UNION ALL SELECT 2) AS old_orders",
+            ),
+            "SELECT 1 AS id UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT 4 UNION ALL SELECT 5",
+            TablePromotionMode.STAGED,
+            (),
+            5,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_rebuilt_table_when_executing_then_sqlserver_reports_the_rows_its_driver_counted(
+    test_case: SqlServerRebuiltRowsTestCase,
+    adapter: SqlServerAdapter,
+    connection: Any,
+    sqlserver_schema: str,
+) -> None:
+    result: ModelExecutionResult = run_table_model(
+        adapter=adapter,
+        connection=connection,
+        setup_sql=tuple(sql.format(schema=sqlserver_schema) for sql in test_case.setup_sql),
+        model_sql=test_case.model_sql,
+        target_schema=sqlserver_schema,
+        promotion_mode=test_case.promotion_mode,
+        declared_columns=test_case.declared_columns,
+    )
+
+    assert result.table_rows == test_case.expected_table_rows

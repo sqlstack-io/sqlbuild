@@ -20,6 +20,8 @@ class StatementRecorder:
         self.events = events if events is not None else []
         self.on_log: Callable[[LogLevel, str], None] | None = on_log
         self._log_lock: threading.Lock = threading.Lock()
+        self.created_rows: int | None = None
+        """Rows the driver reported the latest `create_table_as` statement wrote, if any."""
 
     def record(self, statement: str) -> None:
         self.events.append(LifeCycleEvent(kind=LifeCycleEventKind.SQL, content=statement))
@@ -28,6 +30,11 @@ class StatementRecorder:
         statement: str
         for statement in statements:
             self.events.append(LifeCycleEvent(kind=LifeCycleEventKind.SQL, content=statement))
+
+    def record_created_rows(self, rows: int | None) -> None:
+        """Keep the rows the driver reported the latest `create_table_as` statement wrote."""
+
+        self.created_rows = rows
 
     def log(self, *, message: str, level: LogLevel | None = None) -> None:
         """Keep the line; a `ctx.log` line also goes to `on_log` at once, in the order kept."""

@@ -9,6 +9,7 @@ from sqlbuild.adapter.contract.models import (
     RowDiffTolerances,
     SchemaDiffResult,
 )
+from sqlbuild.adapter.contract.types import TablePromotionMode
 
 
 @dataclass(frozen=True)
@@ -112,3 +113,13 @@ class PostgresLoadBuildTestCase:
     expected_orders: tuple[tuple[int, str], ...]
     expected_customers: tuple[tuple[int, str], ...]
     expected_loaded: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class PostgresRebuiltRowsTestCase:
+    description: str
+    setup_sql: tuple[str, ...]
+    model_sql: str
+    promotion_mode: TablePromotionMode
+    declared_columns: tuple[tuple[str, str], ...]
+    expected_table_rows: int | None
