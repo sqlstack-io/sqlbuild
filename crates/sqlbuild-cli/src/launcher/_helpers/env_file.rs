@@ -1,5 +1,6 @@
 //! Load the project's env file once, before anything reads the environment or starts a child.
 
+use sqlbuild_core::process_environment::main::state_project_dir::state_project_dir;
 use std::ffi::OsString;
 use std::io::Write;
 use std::path::Path;
@@ -45,7 +46,8 @@ pub(crate) fn load_project_env_file(arguments: &[OsString]) -> Result<(), i32> {
     let Ok(cwd) = std::env::current_dir() else {
         return Ok(());
     };
-    let project_dir = named_dir.map_or_else(|| cwd.clone(), |named| cwd.join(named));
+    let project_dir =
+        state_project_dir(&named_dir.map_or_else(|| cwd.clone(), |named| cwd.join(named)));
     if !project_dir
         .join(sqlbuild_core::constants::PROJECT_CONFIG_FILENAME)
         .is_file()

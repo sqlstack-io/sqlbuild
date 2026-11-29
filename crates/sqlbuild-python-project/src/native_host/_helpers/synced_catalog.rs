@@ -1,5 +1,6 @@
 //! Reads and writes a plan from synced state shares: the control store's mirrored catalog and stderr notes.
 
+use sqlbuild_core::process_environment::main::state_project_dir::state_project_dir;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -55,6 +56,7 @@ pub(crate) fn synced_relations(
     project_dir: &Path,
     target: &str,
 ) -> Result<Vec<SyncedCatalogRelation>, String> {
+    let project_dir: &Path = &state_project_dir(project_dir);
     let url: String = match std::env::var(CONTROL_STORE_VARIABLE) {
         Ok(url) => url,
         Err(_) => {

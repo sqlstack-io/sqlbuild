@@ -11,5 +11,5 @@ pub(crate) mod read_snapshot_documents;
 pub(crate) mod read_snapshot_keys;
 pub(crate) mod read_snapshot_nodes;
 pub mod snapshot_cell;
-pub(crate) mod snapshot_nodes;
 pub mod snapshot_files_kept;
+pub(crate) mod snapshot_nodes;

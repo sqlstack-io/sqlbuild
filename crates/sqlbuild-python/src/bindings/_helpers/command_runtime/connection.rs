@@ -1,5 +1,6 @@
 //! Connection config resolution for CLI commands.
 
+use sqlbuild_core::process_environment::main::state_project_dir::state_project_dir;
 use sqlbuild_python_base::native_host::main::host_error::host_error;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -132,6 +133,9 @@ pub(crate) fn anchor_local_database_path(
     else {
         return Ok(());
     };
+    let state_dir: PathBuf = state_project_dir(&project_dir.extract::<PathBuf>()?);
+    let project_dir: &Bound<'_, PyAny> =
+        &PyString::new(config.py(), &state_dir.to_string_lossy()).into_any();
     if adapter_name == DUCKDB_ADAPTER {
         anchor_attach_paths(config, project_dir)?;
     }
