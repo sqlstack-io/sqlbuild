@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.269.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.268.0...v0.269.0) (2026-11-29)
+
+
+### Features
+
+* check rows and match counts from a real server ([#1664](https://github.com/sqlstack-io/sqlbuild/issues/1664)) ([b2dbbf9](https://github.com/sqlstack-io/sqlbuild/commit/b2dbbf9dc8e42521a98b34ffc79928b15062349d))
+
 ## [0.268.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.267.0...v0.268.0) (2026-11-29)
 
 
