@@ -1,0 +1,22 @@
+//! A person retries a failed or cancelled member job inside its group run while the group run is still going.
+
+use uuid::Uuid;
+
+use crate::credentials::models::AuditContext;
+use crate::runs::_helpers::requests::member_retry::member_retry_in;
+use crate::runs::models::RetryMemberRequest;
+use crate::store::errors::ControlError;
+use crate::store::main::write::write;
+use crate::store::models::ControlStore;
+
+/// Whether the retry was new; replaying the same request returns false.
+pub async fn request_member_retry(
+    store: &ControlStore,
+    credentials: (&AuditContext, Uuid),
+    request: &RetryMemberRequest,
+) -> Result<bool, ControlError> {
+    write(store, |transaction| {
+        member_retry_in(transaction, credentials, request)
+    })
+    .await
+}

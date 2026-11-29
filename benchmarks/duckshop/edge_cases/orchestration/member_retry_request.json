@@ -1,0 +1,40 @@
+{
+  "description": "A nightly group stages customers, inventory and products, then builds orders from customers. Inventory reads customers. When staging fails, a person retries it inside the still-running group run, either its unfinished nodes or the whole job, while marts waits; the person's attempt takes the place of a queued automatic retry and leaves the retry count alone.",
+  "jobs": {
+    "staging_job": {
+      "description": "Stage customers, inventory and products",
+      "selection": [
+        "customers",
+        "inventory",
+        "products"
+      ],
+      "on_failure": {
+        "retries": 1,
+        "retry_delay_seconds": 900
+      }
+    },
+    "marts_job": {
+      "description": "Build orders",
+      "selection": [
+        "orders"
+      ]
+    }
+  },
+  "groups": {
+    "nightly_job_group": {
+      "description": "Stage then build orders",
+      "selection": [
+        "customers",
+        "inventory",
+        "orders",
+        "products"
+      ],
+      "jobs": {
+        "staging_job": [],
+        "marts_job": [
+          "staging_job"
+        ]
+      }
+    }
+  }
+}

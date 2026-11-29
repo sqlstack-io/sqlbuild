@@ -83,3 +83,128 @@ pub(crate) async fn messages_of(
     .filter_map(|event| event.message)
     .collect()
 }
+
+/// DuckShop's member-retry group published for the roles fixture's location, its group run started and its staging member claimed. Without `retries` the staging job has no `[retry]` policy; the support person holds `support_grants`.
+pub(crate) async fn start_member_retry_group(
+    store: &ControlStore,
+    (retries, support_grants): (bool, serde_json::Value),
+) -> crate::runs::tests::test_types::MemberRetryGroup {
+    use std::collections::BTreeMap;
+
+    use serde_json::json;
+
+    use crate::credentials::tests::role_helpers::{SUPPORT_ROLE, credentials, role_fixture};
+    use crate::runs::main::execution::{
+        advance_groups::advance_groups, claim_next_run::claim_next_run,
+    };
+    use crate::runs::main::requests::request_job_run::request_job_run;
+    use crate::runs::models::JobRunRequest;
+    use crate::scheduler::tests::contracts::helpers::acquire_lease;
+    use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
+
+    let roles = role_fixture(store).await;
+    let mut input = crate::runs::tests::helpers::snapshot(roles.location_id);
+    input.generation = 2;
+    for node in ["inventory", "orders"] {
+        input.nodes.get_mut(node).expect("node").definition["deps"] = json!(["customers"]);
+    }
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../benchmarks/duckshop/edge_cases/orchestration/member_retry_request.json");
+    let mut case: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(path).expect("DuckShop case"))
+            .expect("member retry case");
+    case["jobs"]["staging_job"]
+        .as_object_mut()
+        .expect("staging job")
+        .retain(|key, _| retries || key != "on_failure");
+    input.documents.insert("jobs".into(), case["jobs"].clone());
+    input
+        .documents
+        .insert("groups".into(), case["groups"].clone());
+    input.documents.insert(
+        "roles".into(),
+        json!({SUPPORT_ROLE: {"description": "Answer order questions", "grants": support_grants}}),
+    );
+    publish_snapshot(store, &input).await.expect("publish");
+    let group = Uuid::now_v7();
+    request_job_run(
+        store,
+        (&roles.context, None),
+        &JobRunRequest {
+            run_id: group,
+            location_id: roles.location_id,
+            target: "development".into(),
+            job_key: "nightly_job_group".into(),
+            reason: "Build the nightly group".into(),
+            priority: 0,
+            window: None,
+            full_refresh: false,
+            select: Vec::new(),
+            exclude: Vec::new(),
+        },
+    )
+    .await
+    .expect("request group");
+    let lease = acquire_lease(store, (Uuid::now_v7(), None))
+        .await
+        .expect("elect")
+        .expect("leader");
+    let scope = (roles.location_id, "development");
+    advance_groups(store, &lease, (&BTreeMap::new(), scope))
+        .await
+        .expect("start group");
+    let staging = claim_next_run(store, &lease, &BTreeMap::new(), Some(scope))
+        .await
+        .expect("claim staging")
+        .expect("staging ready");
+    crate::runs::tests::test_types::MemberRetryGroup {
+        people: (
+            credentials(&roles.administrator),
+            credentials(&roles.member),
+        ),
+        context: roles.context,
+        location_id: roles.location_id,
+        group,
+        lease,
+        staging,
+    }
+}
+
+/// A person's retry of `job_key` inside the group run, as its administrator or as the support person.
+pub(crate) fn member_retry(
+    group: &crate::runs::tests::test_types::MemberRetryGroup,
+    (job_key, scope): (&str, crate::runs::models::RetryMemberScope),
+) -> crate::runs::models::RetryMemberRequest {
+    crate::runs::models::RetryMemberRequest {
+        run_id: Uuid::now_v7(),
+        group_run_id: group.group,
+        job_key: job_key.into(),
+        scope,
+        reason: "Retried from the web UI".into(),
+    }
+}
+
+/// How a member retry was refused, without a denial's decision ID; empty when it wasn't.
+pub(crate) fn refusal(result: Result<bool, crate::store::errors::ControlError>) -> String {
+    result
+        .err()
+        .map(|error| error.to_string())
+        .and_then(|text| text.split("; decision ").next().map(str::to_owned))
+        .unwrap_or_default()
+}
+
+/// The support person may only view orders.
+pub(crate) fn view_only() -> serde_json::Value {
+    serde_json::json!([crate::credentials::tests::role_helpers::orders_grant(
+        serde_json::json!(["view"]),
+        &["orders"]
+    )])
+}
+
+/// The support person may view and rerun only `nodes`.
+pub(crate) fn rerun_only(nodes: &[&str]) -> serde_json::Value {
+    serde_json::json!([crate::credentials::tests::role_helpers::orders_grant(
+        serde_json::json!(["view", "run.rerun"]),
+        nodes
+    )])
+}

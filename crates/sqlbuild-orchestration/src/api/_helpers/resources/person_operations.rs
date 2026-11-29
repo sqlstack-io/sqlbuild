@@ -23,11 +23,12 @@ use crate::declarations::main::change_person_trigger::change_person_trigger;
 use crate::declarations::models::TriggerChangeRequest;
 use crate::runs::main::listings::list_person_runs::list_person_runs;
 use crate::runs::main::requests::check_adhoc_run::check_adhoc_run;
+use crate::runs::main::requests::request_member_retry::request_member_retry;
 use crate::runs::main::requests::request_person_run::request_person_run;
 use crate::runs::main::requests::request_rerun::request_rerun;
 use crate::runs::models::{
     AdhocCheck, AdhocCheckRequest, AdhocRunRequest, CancelRunRequest, JobRunRequest,
-    PersonRunRequest, RerunRequest, RunRecord,
+    PersonRunRequest, RerunRequest, RetryMemberRequest, RunRecord,
 };
 use crate::runs::types::{CommandPlanner, RunsListing};
 use crate::store::errors::ControlError;
@@ -165,6 +166,22 @@ pub(crate) async fn rerun(
 ) -> Result<Json<MutationResponse>, ApiError> {
     Ok(Json(MutationResponse {
         applied: request_rerun(&store, (&context, Some(principal)), &request).await?,
+    }))
+}
+
+#[utoipa::path(post, path = "/api/control/runs/retry-member", operation_id = "retryGroupMember",
+    params(("x-sqb-csrf" = String, Header)), request_body = RetryMemberRequest,
+    responses((status = 200, body = MutationResponse, description = "Whether the member's next attempt was new; replaying the same request returns false"),
+        (status = 400, body = crate::api::models::ApiErrorBody, description = "The group run has ended, the job is still queued or running or isn't a member, or it has no unfinished nodes"),
+        (status = 401, description = "Session rejected"),
+        (status = 403, body = crate::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
+pub(crate) async fn retry_member(
+    (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
+    Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
+    Json(request): Json<RetryMemberRequest>,
+) -> Result<Json<MutationResponse>, ApiError> {
+    Ok(Json(MutationResponse {
+        applied: request_member_retry(&store, (&context, principal), &request).await?,
     }))
 }
 
