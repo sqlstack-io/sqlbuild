@@ -125,6 +125,7 @@ from sqlbuild.adapters.databricks._helpers.grants import (
     render_databricks_view_revokes,
     show_grants_object_kind,
 )
+from sqlbuild.adapters.databricks._helpers.rebuilt_rows import rebuilt_rows
 from sqlbuild.adapters.databricks._helpers.relation_usage import read_relation_usage
 from sqlbuild.adapters.databricks.classes.databricks_connection import _DatabricksConnection
 from sqlbuild.adapters.databricks.constants import (
@@ -138,6 +139,7 @@ from sqlbuild.adapters.databricks.constants import (
     DETAILED_TABLE_INFORMATION_MARKER,
     MERGE_OPERATION_COLUMN,
     NON_ROW_RESULT_COLUMN_NAMES,
+    REBUILT_TABLE_HISTORY_LIMIT,
     RELATION_NOT_FOUND_ERROR_CLASSES,
     SERVER_OPERATION_ERROR_CLASS_NAME,
     STRING_LITERAL_ESCAPES,
@@ -2592,6 +2594,23 @@ class DatabricksAdapter(
         statement: str
         for statement in statements:
             self.execute(connection=connection, sql=statement)
+
+    def rebuilt_table_row_count(
+        self, *, connection: Any, database: str | None, schema: str | None, name: str
+    ) -> int | None:
+        """The rows the rebuild's ``CREATE OR REPLACE TABLE ... AS`` wrote, from the Delta log."""
+
+        target: str = ".".join(
+            self.render_identifier(part) for part in (database, schema, name) if part is not None
+        )
+        cursor: Any = connection.cursor()
+        try:
+            cursor.execute(f"DESCRIBE HISTORY {target} LIMIT {REBUILT_TABLE_HISTORY_LIMIT}")
+            columns: list[str] = [str(column[0]) for column in cursor.description or ()]
+            rows: list[tuple[Any, ...]] = cursor.fetchall()
+        finally:
+            cursor.close()
+        return rebuilt_rows(columns=columns, rows=rows)
 
     def estimate_relation_row_count(
         self,

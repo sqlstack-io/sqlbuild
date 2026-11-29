@@ -224,3 +224,10 @@ class RebuiltTableRowCountTestCase:
     engine: str
     total_rows: int | None
     expected_row_count: int | None
+
+
+@dataclass(frozen=True)
+class DatabricksRebuiltRowCountTestCase:
+    description: str
+    history: tuple[tuple[object, ...], ...]
+    expected_row_count: int | None
