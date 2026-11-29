@@ -118,6 +118,8 @@ export function createRunDetailState(runId: string) {
 	// The versions a group's members started on, when more than one, and when each was published: read only
 	// for such a run, and again only when its versions change.
 	const versions = $derived(memberVersions(detail?.children ?? []));
+	/** The newest version the run or any of its started jobs is on, whether or not its jobs differ. */
+	const newestStarted = $derived(Math.max(run?.snapshotGeneration ?? 0, ...(detail?.children ?? []).flatMap((c) => (c.startedAt && c.snapshotGeneration !== null ? [c.snapshotGeneration] : []))));
 	// A skipped version's publication is read too, for the header's note.
 	const versionKey = $derived([...versions, ...(run?.skippedVersions ?? []).map((s) => s.generation)].join(','));
 	const publishedRes = createResource((client, scope) => (versionKey ? client.listSnapshotChanges(scope, { limit: 20 }) : Promise.resolve([])), ['snapshot']);
@@ -385,6 +387,9 @@ export function createRunDetailState(runId: string) {
 		/** The versions a group's members started on, oldest first, when more than one; empty otherwise. */
 		get versions() {
 			return versions;
+		},
+		get newestStarted() {
+			return newestStarted;
 		},
 		/** When a version was published, once read; null until then or when it's older than the read reaches. */
 		publishedAt(generation: number | null) {

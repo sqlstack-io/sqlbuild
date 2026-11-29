@@ -551,3 +551,22 @@ test('a job that read a node built on an older version and changed since is mark
 	await expect(page.getByTestId('job-stale-reads')).toContainText('Read a node built on an older version:');
 	await expect(page.getByTestId('job-stale-reads').getByRole('listitem')).toHaveText(/orders\s+built on v1 by load_orders, changed in v2/);
 });
+
+test('a group run whose jobs all started on a newer version than its own counts that version as in use', async ({ page }) => {
+	const { fake, run } = server(['load_orders', 'stage_orders']);
+	// v2 came out before any job started, so every job is on it, and it is the newest.
+	for (const m of run.members) m.generation = 2;
+	run.published = 2;
+	await fake.install(page);
+	await page.goto(`/runs/${run.id}`);
+	await expect(page.getByTestId('run-tree').getByRole('treeitem', { name: /load_orders/ }).first()).toBeVisible({ timeout: 20_000 });
+	await expect(page.getByText(/jobs starting now use it/)).toHaveCount(0);
+
+	// Then v3 was passed over: the jobs stay on v2, not on the run's own v1.
+	run.skippedVersions = [{ generation: 3, reason_code: 'writes_more', message: 'writes 2 more nodes in stage_orders' }];
+	await page.reload();
+	const note = page.getByTestId('skipped-versions');
+	await expect(note).toHaveText('v3 not used', { timeout: 20_000 });
+	await note.click();
+	await expect(page.getByText('Jobs stay on v2 until a newer version fits.')).toBeVisible();
+});

@@ -11,7 +11,7 @@
 	let { run, view }: { run: Run; view: RunDetailState } = $props();
 	const skipped = $derived([...run.skippedVersions].sort((a, b) => b.generation - a.generation));
 	/** The newest version any job started on: a skip older than it is history, not a warning. */
-	const newestUsed = $derived(Math.max(run.snapshotGeneration ?? 0, ...view.versions));
+	const newestUsed = $derived(view.newestStarted);
 	const current = $derived(skipped.find((s) => s.generation > newestUsed) ?? null);
 </script>
 

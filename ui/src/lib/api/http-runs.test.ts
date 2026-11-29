@@ -259,8 +259,9 @@ describe('run Recall reads', () => {
 			event('resource_attempt_failed', { severity: 'error', error_type: 'ExecutionFailed', error_code: 'R002', resource_id: `["${inv}","model:orders"]` }),
 			event('operation_started'),
 			event('location_health', { invocation_id: 'scheduler/r1' }),
-			event('run_member_retrying', { invocation_id: 'scheduler/r1', message: 'partner_export_job failed, retrying in 15 min (attempt 2 of 3)' }),
-			event('run_member_recovered', { invocation_id: 'scheduler/r1', message: 'partner_export_job succeeded on attempt 2' }),
+			// As the server records them on the group run: about a job, not a node.
+			event('run_member_retrying', { invocation_id: 'scheduler/r1', resource_kind: 'job', resource_name: 'partner_export_job', message: 'partner_export_job failed, retrying in 15 min (attempt 2 of 3)' }),
+			event('run_member_recovered', { invocation_id: 'scheduler/r1', resource_kind: 'job', resource_name: 'partner_export_job', message: 'partner_export_job succeeded on attempt 2' }),
 			event('run_retrying', { invocation_id: 'scheduler/r1', message: 'orders failed, retrying in 10 min (attempt 2 of 3)' }),
 			event('run_node_waits', { invocation_id: 'scheduler/r1', node_waits: [{ node_key: 'orders', run_id: 'r9' }, { node_key: 'customers', run_id: null }] })
 		].flatMap((e) => toRunEvent(e, 'r1') ?? []);
@@ -274,6 +275,7 @@ describe('run Recall reads', () => {
 			['node_waits', 'scheduler', 'info', null, null, '']
 		]);
 		expect(mapped.map((e) => e.nodeWaits)).toEqual([undefined, undefined, undefined, undefined, undefined, undefined, [{ nodeKey: 'orders', runId: 'r9' }, { nodeKey: 'customers', runId: null }]]);
+		expect(mapped.map((e) => e.jobKey ?? null)).toEqual([null, null, null, 'partner_export_job', 'partner_export_job', null, null]);
 	});
 
 	it("names the job, not a node, that a group run's version facts are about", () => {

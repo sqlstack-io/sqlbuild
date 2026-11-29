@@ -59,7 +59,7 @@
 				? { text: `pinned to v${run.snapshotGeneration}`, title: `Every job runs on v${run.snapshotGeneration}, the version the run started on (pin_version in the group's file); a newer version is used from the next run` }
 				: null,
 			run.skippedVersions.length ? { text: '', skipped: true } : null,
-			run.versionPolicy === 'newest' && view.active && newest && run.snapshotGeneration !== null && newest.generation > Math.max(run.snapshotGeneration, ...view.versions) && !run.skippedVersions.some((s) => s.generation === newest.generation)
+			run.versionPolicy === 'newest' && view.active && newest && run.snapshotGeneration !== null && newest.generation > view.newestStarted && !run.skippedVersions.some((s) => s.generation === newest.generation)
 				? { text: `v${newest.generation} published ${formatAgo(newest.publishedAt, app.now)} · jobs starting now use it`, title: `Jobs already running finish on their version; jobs that start from now on, retries included, run on v${newest.generation}, published ${formatStamp(newest.publishedAt)}` }
 				: null,
 			{ text: `by ${run.requestedBy.displayName}`, title: run.requestedBy.name },
