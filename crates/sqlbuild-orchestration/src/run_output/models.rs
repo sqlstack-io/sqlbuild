@@ -502,3 +502,14 @@ pub(crate) struct NodeLogState {
     pub(crate) flushing: usize,
     pub(crate) closing: bool,
 }
+
+/// What a download needs to read its later batches, owned so the stream outlives the request.
+#[derive(Debug)]
+pub(crate) struct OutputDownload {
+    pub(crate) store: crate::store::models::ControlStore,
+    pub(crate) output: OutputStore,
+    pub(crate) view: OutputView,
+    pub(crate) reader: (crate::credentials::models::AuditContext, uuid::Uuid),
+    pub(crate) run: (uuid::Uuid, String, uuid::Uuid),
+    pub(crate) default_role: crate::credentials::models::DefaultRole,
+}

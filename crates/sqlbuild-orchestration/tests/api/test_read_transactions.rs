@@ -1,7 +1,5 @@
 //! Person reads never queue behind writers, never use a revoked role, never answer without their audit record, and check and read in one read transaction.
 
-use std::cell::RefCell;
-use std::future::Future;
 use std::time::Duration;
 
 use futures_util::StreamExt;
@@ -11,8 +9,8 @@ use uuid::Uuid;
 
 use crate::acknowledgements::main::list_person_acknowledgements::list_person_acknowledgements;
 use crate::api::models::{ApiAuthentication, HumanLogin};
-use crate::api::tests::helpers::{start_api_with_authentication, stop_api};
-use crate::api::tests::test_types::ReadTransactionTestCase;
+use crate::api::tests::helpers::{begun, start_api_with_authentication, stop_api};
+use crate::api::tests::test_types::{ReadTransactionTestCase, RecordedTransactionsTestCase};
 use crate::credentials::models::{BuiltinRole, DefaultRole, RoleAssignmentRequest};
 use crate::credentials::tests::role_helpers::{assign, credentials, role_fixture};
 use crate::declarations::main::list_triggers::list_triggers;
@@ -30,7 +28,6 @@ use crate::run_output::tests::test_types::PageStart;
 use crate::runs::tests::helpers::snapshot;
 use crate::sensors::main::read_person_sensor::read_person_sensor;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
-use crate::store::_helpers::statement_count::TRANSACTIONS;
 use crate::store::main::{begin::begin, commit::commit, migrate_store::migrate_store};
 use crate::store::models::TransactionMode::{self, Read, Write};
 use crate::store::tests::fault_helpers::{install_fault, remove_fault};
@@ -257,27 +254,23 @@ fn given_person_reads_when_roles_change_audits_fail_or_a_writer_holds_the_store_
     }
 }
 
-/// What `read` returns, and the transactions it began in order.
-async fn begun<T>(read: impl Future<Output = T>) -> (T, Vec<TransactionMode>) {
-    TRANSACTIONS
-        .scope(RefCell::new(Vec::new()), async {
-            let value = read.await;
-            (value, TRANSACTIONS.with(RefCell::take))
-        })
-        .await
-}
-
 #[test]
 fn given_person_reads_when_recording_their_transactions_then_each_checks_and_reads_in_one_read_transaction_and_writes_only_its_audit_record()
  {
     let test_cases = [
-        ReadTransactionTestCase {
+        RecordedTransactionsTestCase {
             description: "SQLite one read per check",
             backend: Backend::Sqlite,
+            expected_audited_read: [Read, Write],
+            expected_download: [Read, Write, Read],
+            expected_plain_read: [Read],
         },
-        ReadTransactionTestCase {
+        RecordedTransactionsTestCase {
             description: "PostgreSQL one read per check",
             backend: Backend::Postgres,
+            expected_audited_read: [Read, Write],
+            expected_download: [Read, Write, Read],
+            expected_plain_read: [Read],
         },
     ];
     for test_case in test_cases {
@@ -286,7 +279,6 @@ fn given_person_reads_when_recording_their_transactions_then_each_checks_and_rea
                 return;
             };
             let store = &fixture.store;
-            let what = test_case.description;
 
             // A run's output: a page, a search and a download read it in the transaction that
             // authorized them; the audit record is the only write. A download's next batch is
@@ -343,7 +335,8 @@ fn given_person_reads_when_recording_their_transactions_then_each_checks_and_rea
             .await;
             assert!(
                 unaudited.is_err(),
-                "{what}: no page without its audit record"
+                "{}: no page without its audit record",
+                test_case.description
             );
             remove_fault(store, &fault).await;
 
@@ -358,12 +351,13 @@ fn given_person_reads_when_recording_their_transactions_then_each_checks_and_rea
             assert_eq!(
                 page.rows.len(),
                 2,
-                "{what}: the page holds the printed lines"
+                "{}: the page holds the printed lines",
+                test_case.description
             );
             assert_eq!(
-                modes,
-                [Read, Write],
-                "{what}: a page reads once, then audits"
+                modes, test_case.expected_audited_read,
+                "{}: a page reads once, then audits",
+                test_case.description
             );
 
             let search = OutputSearchQuery {
@@ -374,11 +368,16 @@ fn given_person_reads_when_recording_their_transactions_then_each_checks_and_rea
                 direction: None,
             };
             let (found, modes) = begun(search_person_output(store, &output, person, &search)).await;
-            assert_eq!(found.expect("search").expect("run").line, Some(2), "{what}");
             assert_eq!(
-                modes,
-                [Read, Write],
-                "{what}: a search reads once, then audits"
+                found.expect("search").expect("run").line,
+                Some(2),
+                "{}",
+                test_case.description
+            );
+            assert_eq!(
+                modes, test_case.expected_audited_read,
+                "{}: a search reads once, then audits",
+                test_case.description
             );
 
             let download = OutputDownloadQuery {
@@ -396,11 +395,15 @@ fn given_person_reads_when_recording_their_transactions_then_each_checks_and_rea
                     .concat()
             })
             .await;
-            assert_eq!(text, printed, "{what}: the download is the whole output");
             assert_eq!(
-                modes,
-                [Read, Write, Read],
-                "{what}: the first batch in the audited read, the next authorized in its own"
+                text, printed,
+                "{}: the download is the whole output",
+                test_case.description
+            );
+            assert_eq!(
+                modes, test_case.expected_download,
+                "{}: the first batch in the audited read, the next authorized in its own",
+                test_case.description
             );
 
             close_test_store(fixture).await;
@@ -428,17 +431,29 @@ fn given_person_reads_when_recording_their_transactions_then_each_checks_and_rea
                 DefaultRole::None,
             ))
             .await;
-            assert!(sensor.expect("sensor read").is_some(), "{what}");
+            assert!(
+                sensor.expect("sensor read").is_some(),
+                "{}",
+                test_case.description
+            );
             assert_eq!(
-                modes,
-                [Read],
-                "{what}: a sensor decides evidence in the read it shows"
+                modes, test_case.expected_plain_read,
+                "{}: a sensor decides evidence in the read it shows",
+                test_case.description
             );
 
             let unknown = (roles.location_id, "development", Uuid::now_v7());
             let (plan, modes) = begun(read_person_plan(store, administrator, unknown)).await;
-            assert!(plan.expect("plan read").is_none(), "{what}");
-            assert_eq!(modes, [Read], "{what}: a plan read");
+            assert!(
+                plan.expect("plan read").is_none(),
+                "{}",
+                test_case.description
+            );
+            assert_eq!(
+                modes, test_case.expected_plain_read,
+                "{}: a plan read",
+                test_case.description
+            );
 
             let (republish, modes) = begun(read_republish(
                 store,
@@ -447,11 +462,15 @@ fn given_person_reads_when_recording_their_transactions_then_each_checks_and_rea
                 0,
             ))
             .await;
-            assert!(republish.expect("republish read").is_none(), "{what}");
+            assert!(
+                republish.expect("republish read").is_none(),
+                "{}",
+                test_case.description
+            );
             assert_eq!(
-                modes,
-                [Read],
-                "{what}: a republish look authorizes in its read"
+                modes, test_case.expected_plain_read,
+                "{}: a republish look authorizes in its read",
+                test_case.description
             );
 
             let (acks, modes) = begun(list_person_acknowledgements(
@@ -461,8 +480,16 @@ fn given_person_reads_when_recording_their_transactions_then_each_checks_and_rea
                 DefaultRole::None,
             ))
             .await;
-            assert!(acks.expect("acknowledgements").is_empty(), "{what}");
-            assert_eq!(modes, [Read], "{what}: an acknowledgement listing");
+            assert!(
+                acks.expect("acknowledgements").is_empty(),
+                "{}",
+                test_case.description
+            );
+            assert_eq!(
+                modes, test_case.expected_plain_read,
+                "{}: an acknowledgement listing",
+                test_case.description
+            );
             close_test_store(fixture).await;
         });
     }
