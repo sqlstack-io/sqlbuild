@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.273.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.272.0...v0.273.0) (2026-11-29)
+
+
+### ⚠ BREAKING CHANGES
+
+* name skip causes, group skipped nodes, lean compile output and split build JSON counts ([#1682](https://github.com/sqlstack-io/sqlbuild/issues/1682))
+
+### Features
+
+* a job retries a failed node while the rest of its run goes on ([#1684](https://github.com/sqlstack-io/sqlbuild/issues/1684)) ([4facad4](https://github.com/sqlstack-io/sqlbuild/commit/4facad4ee1e76f546fb3e0c5ff48c4cbbddf9d1c))
+* name skip causes, group skipped nodes, lean compile output and split build JSON counts ([#1682](https://github.com/sqlstack-io/sqlbuild/issues/1682)) ([24091b2](https://github.com/sqlstack-io/sqlbuild/commit/24091b285fe58c04aa9211c01d689fdce3df8353))
+* **ui:** show which project version each job of a group run started on ([#1683](https://github.com/sqlstack-io/sqlbuild/issues/1683)) ([dceccdd](https://github.com/sqlstack-io/sqlbuild/commit/dceccdd97d6940d5241eea3d574295d645fa941e))
+
 ## [0.272.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.271.0...v0.272.0) (2026-11-29)
 
 
