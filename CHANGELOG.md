@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.268.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.267.0...v0.268.0) (2026-11-29)
+
+
+### ⚠ BREAKING CHANGES
+
+* loads run after the nodes their depends_on names ([#1660](https://github.com/sqlstack-io/sqlbuild/issues/1660))
+
+### Features
+
+* loads run after the nodes their depends_on names ([#1660](https://github.com/sqlstack-io/sqlbuild/issues/1660)) ([255c5e2](https://github.com/sqlstack-io/sqlbuild/commit/255c5e2573418472504287b83faa8884478701c0))
+
 ## [0.267.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.266.0...v0.267.0) (2026-11-29)
 
 
