@@ -657,7 +657,7 @@ def test_given_parameterized_test_when_selecting_case_then_only_named_case_runs(
                 "test      calculates_line_total_cents",
                 "test      detects_completed_orders",
                 "test      returns_customer_orders",
-                "PASS   warehouse",
+                "PASS     warehouse",
             ),
             expected_ordered_stdout_fragments=(
                 "Compiling project...",

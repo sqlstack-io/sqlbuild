@@ -1,15 +1,16 @@
 //! `compile_project_phase` with resolved arguments.
 
 use crate::compile_driver::_helpers::setup::compiled::publish_compiled;
-use crate::compile_driver::_helpers::setup::pipeline::reject_compile_errors;
+use crate::compile_driver::_helpers::setup::pipeline::{COMPILE_PHASE, reject_compile_errors};
 use crate::compile_driver::_helpers::setup::pipeline_entries::compile_analysis_selection;
 use crate::compile_driver::main::setup::build_compiled_project::build_compiled_project;
-use crate::compile_driver::main::setup::progress::progress;
+use crate::compile_driver::main::setup::phase_progress::phase_progress;
 use crate::compile_driver::main::setup::timing_tracker::timing_tracker;
 use crate::compile_driver::main::stages::monotonic::monotonic;
 use pyo3::IntoPyObject;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use sqlbuild_python_base::boundary::main::keywords::keywords;
+use sqlbuild_python_base::build_progress::models::PhaseProgress;
 use sqlbuild_python_base::records::main::construct::new_record::new_record;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
@@ -41,7 +42,7 @@ pub fn compiled_phase<'py>(
     } else {
         configured
     };
-    progress(on_progress, "Compiling project...")?;
+    phase_progress(on_progress, PhaseProgress::started(COMPILE_PHASE))?;
     let started: f64 = monotonic(py)?;
     let compiled: PyResult<Bound<'py, PyAny>> = (|| {
         let selection: Bound<'py, PyAny> = compile_analysis_selection(&options, discovered)?;
@@ -85,11 +86,11 @@ pub fn compiled_phase<'py>(
         tracker.setattr("compile_seconds", compile_seconds)?;
     }
     let project: Bound<'py, PyAny> = compiled?;
-    reject_compile_errors(&project, &options, on_progress)?;
+    reject_compile_errors(&project, &options, (on_progress, compile_seconds))?;
     publish_compiled(&project, compile_seconds)?;
-    progress(
+    phase_progress(
         on_progress,
-        &format!("Compiled project. ({compile_seconds:.2}s)"),
+        PhaseProgress::ended(COMPILE_PHASE, compile_seconds, model_count(&project)?),
     )?;
     new_record_with(
         py,
@@ -103,4 +104,13 @@ pub fn compiled_phase<'py>(
             ),
         ],
     )
+}
+
+/// `<N> models`: how many models the compiled project holds.
+fn model_count(project: &Bound<'_, PyAny>) -> PyResult<String> {
+    let count: usize = native_field(project, "models")?.len()?;
+    Ok(format!(
+        "{count} {}",
+        if count == 1 { "model" } else { "models" }
+    ))
 }

@@ -136,3 +136,13 @@ pub struct RunHeader {
     /// The `[N] reason` rows, shown with `--explain`.
     pub explain: Vec<ExplainRow>,
 }
+
+/// The live area of a run on a terminal: the footer lines on screen, rows waiting to print above it, and the last frame's time.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct LiveArea {
+    /// The footer lines on the terminal now; the cursor is at the end of the last one.
+    pub drawn: Vec<String>,
+    /// Finished rows that the next frame prints once, above the footer.
+    pub pending: String,
+    pub last_frame: Option<std::time::Instant>,
+}

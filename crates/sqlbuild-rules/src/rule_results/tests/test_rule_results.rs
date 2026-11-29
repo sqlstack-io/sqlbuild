@@ -131,38 +131,58 @@ fn given_rules_result_when_formatting_then_matches_python_text_and_json() {
 }
 
 #[test]
-fn given_rules_run_when_formatting_progress_then_reports_phase_wall_time_first() {
+fn given_rules_run_when_formatting_progress_then_counts_rules_and_findings_per_group() {
     let test_cases = [
         ProgressTestCase {
-            description: "wall time leads concurrent built-in and custom rule time",
-            elapsed_seconds: 14.5,
-            timings_ms: (5_600, 13_400),
+            description: "built-in rules alone give the totals and no group lines",
+            built_in: (5_600, 205, 2),
+            custom: (0, 0, 0),
             skipped_rules: None,
-            expected_message: "Evaluated rules. (14.50s; built-in 5.60s, custom 13.40s)",
+            expected_facts: "205 rules, 2 findings",
+            expected_details: vec![],
         },
         ProgressTestCase {
-            description: "skipped type-proof rules follow the timings when requested",
-            elapsed_seconds: 0.25,
-            timings_ms: (100, 0),
+            description: "project rules add a line per group, each with its own time and counts",
+            built_in: (5_600, 205, 0),
+            custom: (13_400, 7, 1),
+            skipped_rules: None,
+            expected_facts: "212 rules, 1 finding",
+            expected_details: vec![
+                "built-in rules  (5.60s)  205 rules, 0 findings",
+                "project rules  (13.40s)  7 rules, 1 finding",
+            ],
+        },
+        ProgressTestCase {
+            description: "skipped type-proof rules follow as their own line",
+            built_in: (100, 1, 0),
+            custom: (0, 0, 0),
             skipped_rules: Some(vec!["SQBRCONTRACT105".into()]),
-            expected_message: "Evaluated rules. (0.25s; built-in 0.10s, custom 0.00s); skipped type-proof rules (SQBRCONTRACT105) because SQL analysis is disabled",
+            expected_facts: "1 rule, 0 findings",
+            expected_details: vec![
+                "skipped type-proof rules (SQBRCONTRACT105) because SQL analysis is disabled",
+            ],
         },
         ProgressTestCase {
-            description: "no skipped rules add no note",
-            elapsed_seconds: 1.0,
-            timings_ms: (0, 0),
+            description: "an empty skipped list adds no line",
+            built_in: (0, 3, 0),
+            custom: (0, 0, 0),
             skipped_rules: Some(vec![]),
-            expected_message: "Evaluated rules. (1.00s; built-in 0.00s, custom 0.00s)",
+            expected_facts: "3 rules, 0 findings",
+            expected_details: vec![],
         },
     ];
     for test_case in test_cases {
-        let message: String = format_rules_progress(
-            test_case.elapsed_seconds,
-            test_case.timings_ms,
+        let (facts, details): (String, Vec<String>) = format_rules_progress(
+            test_case.built_in,
+            test_case.custom,
             test_case.skipped_rules.as_deref(),
         );
         assert_eq!(
-            message, test_case.expected_message,
+            (
+                facts.as_str(),
+                details.iter().map(String::as_str).collect::<Vec<_>>()
+            ),
+            (test_case.expected_facts, test_case.expected_details),
             "{}",
             test_case.description
         );

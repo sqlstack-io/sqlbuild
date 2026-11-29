@@ -117,18 +117,15 @@ pub(crate) fn bypass_attempt<'py>(
     )
 }
 
-/// The interactive status line, shown only on a terminal without `--json`.
+/// The phase status: a spinner on a terminal and phase lines elsewhere, none with `--json`.
 pub(crate) fn compile_status<'py>(request: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
     let py: Python<'py> = request.py();
-    let none: Bound<'py, PyAny> = py.None().into_bound(py);
     if native_field(request, "json_output")?.is_truthy()? {
-        return Ok(none);
+        return Ok(py.None().into_bound(py));
     }
     let stdout: Bound<'py, PyAny> = py.import("sys")?.getattr("stdout")?;
-    if !stdout.hasattr("isatty")? || !stdout.call_method0("isatty")?.is_truthy()? {
-        return Ok(none);
-    }
-    let use_color: bool = !native_field(request, "no_color")?.is_truthy()?;
+    let use_color: bool =
+        !native_field(request, "no_color")?.is_truthy()? && stdout_supports_color(py)?;
     status_reporter(&stdout, use_color)
 }
 

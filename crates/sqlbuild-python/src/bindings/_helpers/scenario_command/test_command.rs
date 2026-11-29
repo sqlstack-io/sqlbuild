@@ -685,10 +685,10 @@ pub(crate) fn run_scenario_test_command(
             })
             .collect::<PyResult<_>>()?
     };
-    let local_names: Vec<&str> = decisions
+    let local_names: Vec<String> = decisions
         .iter()
         .filter(|decision| mode == RunOn::Local || decision.local())
-        .map(|decision| decision.name.as_str())
+        .map(|decision| decision.name.clone())
         .collect();
     let header: RunHeader = run_on_header(
         &decisions,
@@ -761,45 +761,62 @@ pub(crate) fn run_scenario_test_command(
         projector.call_method0("quiet_enriched_resources")?;
     }
     let started: Instant = Instant::now();
-    let mut results: Vec<ScenarioRunResult<Bound<'_, PyAny>>> = Vec::new();
-    let mut local_statements: StatementSummary = StatementSummary::default();
-    if run.local {
-        let before: StatementSummary = statement_summary(py)?;
-        let ran = execute_batch(
-            request,
-            &run,
-            (&pipeline, &named(&scenarios, &local_names)?),
-            (&section, mode == RunOn::Auto, &rows),
-        )?;
-        results.extend(split_scenario_fallbacks(ran, (&mut decisions, mode))?);
-        local_statements = statement_summary_delta(&before, &statement_summary(py)?);
-    }
-    let warehouse_names: Vec<&str> = decisions
-        .iter()
-        .filter(|decision| mode != RunOn::Local && !decision.local())
-        .map(|decision| decision.name.as_str())
-        .collect();
-    let reporting: TestRun<'_> = if warehouse_names.is_empty() || !run.local {
-        if !run.local {
-            results.extend(execute_batch(
+    #[allow(clippy::type_complexity)]
+    let ran: PyResult<(
+        Vec<ScenarioRunResult<Bound<'_, PyAny>>>,
+        StatementSummary,
+        TestRun<'_>,
+    )> = (|| {
+        let mut results: Vec<ScenarioRunResult<Bound<'_, PyAny>>> = Vec::new();
+        let mut local_statements: StatementSummary = StatementSummary::default();
+        if run.local {
+            let before: StatementSummary = statement_summary(py)?;
+            let ran = execute_batch(
                 request,
                 &run,
+                (
+                    &pipeline,
+                    &named(
+                        &scenarios,
+                        &local_names.iter().map(String::as_str).collect::<Vec<_>>(),
+                    )?,
+                ),
+                (&section, mode == RunOn::Auto, &rows),
+            )?;
+            results.extend(split_scenario_fallbacks(ran, (&mut decisions, mode))?);
+            local_statements = statement_summary_delta(&before, &statement_summary(py)?);
+        }
+        let warehouse_names: Vec<&str> = decisions
+            .iter()
+            .filter(|decision| mode != RunOn::Local && !decision.local())
+            .map(|decision| decision.name.as_str())
+            .collect();
+        let reporting: TestRun<'_> = if warehouse_names.is_empty() || !run.local {
+            if !run.local {
+                results.extend(execute_batch(
+                    request,
+                    &run,
+                    (&pipeline, &named(&scenarios, &warehouse_names)?),
+                    (&section, false, &rows),
+                )?);
+            }
+            run
+        } else {
+            let mut remote: TestRun<'_> = prepare(request, run.project.clone(), false)?;
+            remote.since_json = run.since_json.clone();
+            results.extend(execute_batch(
+                request,
+                &remote,
                 (&pipeline, &named(&scenarios, &warehouse_names)?),
                 (&section, false, &rows),
             )?);
-        }
-        run
-    } else {
-        let mut remote: TestRun<'_> = prepare(request, run.project.clone(), false)?;
-        remote.since_json = run.since_json.clone();
-        results.extend(execute_batch(
-            request,
-            &remote,
-            (&pipeline, &named(&scenarios, &warehouse_names)?),
-            (&section, false, &rows),
-        )?);
-        remote
-    };
+            remote
+        };
+        Ok((results, local_statements, reporting))
+    })();
+    let closed: PyResult<Bound<'_, PyAny>> = rows.progress.call_method0("close");
+    let (results, local_statements, reporting) = ran?;
+    closed?;
     let succeeded: bool = finish(
         request,
         &reporting,

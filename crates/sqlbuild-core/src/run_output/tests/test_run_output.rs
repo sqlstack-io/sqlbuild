@@ -2,6 +2,7 @@
 
 use crate::cli_text::models::CliStyle;
 use crate::run_output::main::cut_middle::cut_middle;
+use crate::run_output::main::live_frame::{clear_live_area, live_frame};
 use crate::run_output::main::render_cant_run_rollup::render_cant_run_rollup;
 use crate::run_output::main::render_failed_list::render_failed_list;
 use crate::run_output::main::render_failures::render_failures;
@@ -11,6 +12,7 @@ use crate::run_output::main::render_progress_heartbeat::render_progress_heartbea
 use crate::run_output::main::render_run_completion::render_run_completion;
 use crate::run_output::main::render_run_header::render_run_header;
 use crate::run_output::main::short_reason::short_reason;
+use crate::run_output::models::LiveArea;
 use crate::run_output::models::RunCounts;
 use crate::run_output::models::RunHeader;
 use crate::run_output::tests::helpers::{
@@ -18,8 +20,9 @@ use crate::run_output::tests::helpers::{
 };
 use crate::run_output::tests::test_types::{
     CauseLineTestCase, CompletionTestCase, CutTestCase, FailedListTestCase, FailuresTestCase,
-    FooterTestCase, HeaderTestCase, HeartbeatTestCase, ReasonTestCase,
+    FooterTestCase, HeaderTestCase, HeartbeatTestCase, LiveFrameTestCase, ReasonTestCase,
 };
+use std::time::{Duration, Instant};
 
 const PLAIN: CliStyle = CliStyle { use_color: false };
 const FRAME: &str = "\u{280b}";
@@ -346,6 +349,7 @@ fn given_causes_when_rendering_rollup_and_moved_note_then_names_at_most_five() {
         CauseLineTestCase {
             description: "the rollup counts what could not run locally",
             causes: causes(2),
+            outcome: "moved to the warehouse while running",
             count: 11,
             expected_rollup: "\n  Can't run locally (11): fn:FUNCTION_0 6, fn:FUNCTION_1 5; see below\n",
             expected_note: "\n  note: 11 tests moved to the warehouse while running: fn:FUNCTION_0 6, fn:FUNCTION_1 5 (--verbose for why)\n",
@@ -353,9 +357,10 @@ fn given_causes_when_rendering_rollup_and_moved_note_then_names_at_most_five() {
         CauseLineTestCase {
             description: "past five causes the rest are counted",
             causes: causes(6),
+            outcome: "could not run locally after all",
             count: 1,
             expected_rollup: "\n  Can't run locally (1): fn:FUNCTION_0 6, fn:FUNCTION_1 5, fn:FUNCTION_2 4, fn:FUNCTION_3 3, fn:FUNCTION_4 2, +1 more; see below\n",
-            expected_note: "\n  note: 1 test moved to the warehouse while running: fn:FUNCTION_0 6, fn:FUNCTION_1 5, fn:FUNCTION_2 4, fn:FUNCTION_3 3, fn:FUNCTION_4 2, +1 more (--verbose for why)\n",
+            expected_note: "\n  note: 1 test could not run locally after all: fn:FUNCTION_0 6, fn:FUNCTION_1 5, fn:FUNCTION_2 4, fn:FUNCTION_3 3, fn:FUNCTION_4 2, +1 more (--verbose for why)\n",
         },
     ];
 
@@ -367,10 +372,157 @@ fn given_causes_when_rendering_rollup_and_moved_note_then_names_at_most_five() {
             test_case.description
         );
         assert_eq!(
-            render_moved_note(test_case.count, &test_case.causes, ("test", "tests"), PLAIN),
+            render_moved_note(
+                (test_case.count, test_case.outcome),
+                &test_case.causes,
+                ("test", "tests"),
+                PLAIN
+            ),
             test_case.expected_note,
             "{}",
             test_case.description
         );
     }
+}
+
+#[test]
+fn given_live_area_when_drawing_frame_then_writes_only_what_changed_in_one_synchronized_update() {
+    let test_cases = [
+        LiveFrameTestCase {
+            description: "the first frame draws the whole footer",
+            drawn: vec![],
+            pending: "",
+            footer: vec!["Testing 1/3", "  1 running"],
+            since_last_ms: None,
+            force: false,
+            expected: Some("\x1b[?2026hTesting 1/3\x1b[K\n  1 running\x1b[K\x1b[?2026l"),
+        },
+        LiveFrameTestCase {
+            description: "an unchanged footer with no new rows writes nothing",
+            drawn: vec!["Testing 1/3", "  1 running"],
+            pending: "",
+            footer: vec!["Testing 1/3", "  1 running"],
+            since_last_ms: Some(500),
+            force: false,
+            expected: None,
+        },
+        LiveFrameTestCase {
+            description: "a change in the last line rewrites that line alone",
+            drawn: vec!["Testing 1/3", "  1 running", "  └── a"],
+            pending: "",
+            footer: vec!["Testing 1/3", "  1 running", "  └── b"],
+            since_last_ms: Some(500),
+            force: false,
+            expected: Some("\x1b[?2026h\r  └── b\x1b[K\x1b[?2026l"),
+        },
+        LiveFrameTestCase {
+            description: "a change in the first line rewrites from there down",
+            drawn: vec!["Testing 1/3", "  1 running"],
+            pending: "",
+            footer: vec!["Testing 2/3", "  1 running"],
+            since_last_ms: Some(500),
+            force: false,
+            expected: Some("\x1b[?2026h\r\x1b[1ATesting 2/3\x1b[K\n  1 running\x1b[K\x1b[?2026l"),
+        },
+        LiveFrameTestCase {
+            description: "new rows print once above the footer, which is drawn below them",
+            drawn: vec!["Testing 1/3", "  1 running"],
+            pending: "  1/3  test  a  PASS\n",
+            footer: vec!["Testing 1/3", "  1 running"],
+            since_last_ms: Some(500),
+            force: false,
+            expected: Some(
+                "\x1b[?2026h\r\x1b[1A\x1b[J  1/3  test  a  PASS\nTesting 1/3\x1b[K\n  1 running\x1b[K\x1b[?2026l",
+            ),
+        },
+        LiveFrameTestCase {
+            description: "a frame asked for within a tenth of a second waits",
+            drawn: vec!["Testing 1/3"],
+            pending: "  1/3  test  a  PASS\n",
+            footer: vec!["Testing 2/3"],
+            since_last_ms: Some(40),
+            force: false,
+            expected: None,
+        },
+        LiveFrameTestCase {
+            description: "a forced frame draws at once, and an empty footer is erased",
+            drawn: vec!["Testing 2/3", "  1 running"],
+            pending: "  3/3  test  c  PASS\n",
+            footer: vec![],
+            since_last_ms: Some(10),
+            force: true,
+            expected: Some("\x1b[?2026h\r\x1b[1A\x1b[J  3/3  test  c  PASS\n\x1b[J\x1b[?2026l"),
+        },
+        LiveFrameTestCase {
+            description: "a longer footer adds its new line below the last",
+            drawn: vec!["Testing 1/3"],
+            pending: "",
+            footer: vec!["Testing 1/3", "  1 running"],
+            since_last_ms: Some(500),
+            force: false,
+            expected: Some("\x1b[?2026h\n  1 running\x1b[K\x1b[?2026l"),
+        },
+    ];
+    for test_case in test_cases {
+        let now: Instant = Instant::now() + Duration::from_secs(10);
+        let mut area: LiveArea = LiveArea {
+            drawn: test_case
+                .drawn
+                .iter()
+                .map(|line| (*line).to_owned())
+                .collect(),
+            pending: test_case.pending.to_owned(),
+            last_frame: test_case
+                .since_last_ms
+                .map(|ms| now - Duration::from_millis(ms)),
+        };
+        let footer: Vec<String> = test_case
+            .footer
+            .iter()
+            .map(|line| (*line).to_owned())
+            .collect();
+        let frame: Option<String> = live_frame(&mut area, &footer, (now, test_case.force));
+        assert_eq!(
+            frame.as_deref(),
+            test_case.expected,
+            "{}",
+            test_case.description
+        );
+        if frame.is_some() {
+            assert_eq!(area.drawn, footer, "{}", test_case.description);
+            assert!(area.pending.is_empty(), "{}", test_case.description);
+        } else {
+            assert_eq!(area.pending, test_case.pending, "{}", test_case.description);
+        }
+    }
+}
+
+#[test]
+fn given_two_thousand_results_in_one_second_when_drawing_then_at_most_eleven_frames_print_each_row_once()
+ {
+    let start: Instant = Instant::now();
+    let mut area: LiveArea = LiveArea::default();
+    let mut frames: Vec<String> = Vec::new();
+    let results: usize = 2_000;
+    for done in 1..=results {
+        let now: Instant = start + Duration::from_micros(500 * done as u64);
+        area.pending
+            .push_str(&format!("  {done}/{results}  test  t{done}  PASS\n"));
+        let footer: Vec<String> = vec![format!("Testing {done}/{results}"), "  1 running".into()];
+        frames.extend(live_frame(&mut area, &footer, (now, false)));
+    }
+    frames.push(clear_live_area(&mut area));
+    let output: String = frames.concat();
+    assert!(frames.len() <= 12, "{} frames", frames.len());
+    assert!(
+        frames
+            .iter()
+            .all(|frame| frame.starts_with("\x1b[?2026h") && frame.ends_with("\x1b[?2026l")),
+        "every frame is one synchronized update"
+    );
+    for done in 1..=results {
+        let row: String = format!("  {done}/{results}  test  t{done}  PASS\n");
+        assert_eq!(output.matches(&row).count(), 1, "row {done} prints once");
+    }
+    assert!(output.len() < 120_000, "{} bytes", output.len());
 }
