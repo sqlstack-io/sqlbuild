@@ -38,3 +38,12 @@ USAGE_UNAVAILABLE_SQLSTATES: frozenset[str] = frozenset({"42501", "42P01", "4270
 LINEAGE_VIEW_SOURCE_TYPES: tuple[str, ...] = ("VIEW", "MATERIALIZED_VIEW", "METRIC_VIEW")
 CURRENT_CATALOG_INFORMATION_SCHEMA: str = "information_schema"
 STRING_LITERAL_ESCAPES: dict[int, str] = str.maketrans({"\\": "\\\\", "'": "\\'"})
+FULL_WRITE_HISTORY_OPERATIONS: frozenset[str] = frozenset(
+    {"CREATE TABLE AS SELECT", "REPLACE TABLE AS SELECT", "CREATE OR REPLACE TABLE AS SELECT"}
+)
+ROW_PRESERVING_HISTORY_OPERATIONS: frozenset[str] = frozenset({"SET TBLPROPERTIES"})
+REBUILT_TABLE_HISTORY_LIMIT: int = 4
+HISTORY_OPERATION_COLUMN: str = "operation"
+HISTORY_METRICS_COLUMN: str = "operationMetrics"
+OUTPUT_ROWS_METRIC: str = "numOutputRows"
+METRIC_PAIR_WIDTH: int = 2
