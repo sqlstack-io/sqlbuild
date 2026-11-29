@@ -15,27 +15,26 @@ use crate::store::errors::ControlError;
 use crate::store::main::{begin::begin, commit::commit};
 use crate::store::models::{ControlStore, TransactionMode};
 
-/// The target's republish, read again until it finishes or `wait` (capped) seconds pass.
+/// The target's republish, read again until it finishes or `wait` (capped) seconds pass, each look authorized in its own read.
 pub async fn read_republish(
     store: &ControlStore,
     (context, credentials): (&AuditContext, Option<Uuid>),
     (location_id, target, request_id): (Uuid, &str, Uuid),
     wait: u64,
 ) -> Result<Option<RepublishStatus>, ControlError> {
-    if let Some(principal_id) = credentials {
-        let (transaction, _) = authorize_person(
-            begin(store, TransactionMode::Write).await?,
-            (context, principal_id),
-            &PermissionScope::action(Action::LocationRepublish, Some((location_id, target))),
-            DefaultRole::None,
-        )
-        .await?;
-        commit(transaction).await?;
-    }
     let deadline =
         tokio::time::Instant::now() + Duration::from_secs(wait.min(MAX_REPUBLISH_WAIT_SECONDS));
     loop {
-        let transaction = begin(store, TransactionMode::Read).await?;
+        let mut transaction = begin(store, TransactionMode::Read).await?;
+        if let Some(principal_id) = credentials {
+            (transaction, _) = authorize_person(
+                transaction,
+                (context, principal_id),
+                &PermissionScope::action(Action::LocationRepublish, Some((location_id, target))),
+                DefaultRole::None,
+            )
+            .await?;
+        }
         let (transaction, record) =
             read_target_work(transaction, (location_id, target, request_id)).await?;
         commit(transaction).await?;

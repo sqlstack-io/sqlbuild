@@ -6,7 +6,7 @@ use serde_json::json;
 use crate::credentials::models::Action;
 use crate::run_output::_helpers::reads::pages::text_after;
 use crate::run_output::_helpers::reads::views::view_line_count;
-use crate::run_output::models::{OutputDownloadQuery, OutputStore, OutputView};
+use crate::run_output::models::{OutputDownload, OutputDownloadQuery, OutputStore, OutputView};
 use crate::run_output::types::PersonRunRead;
 use crate::store::errors::ControlError;
 use crate::store::models::ControlStore;
@@ -25,15 +25,19 @@ pub async fn download_person_output(
         node: Some(query.node.clone()),
         stream: query.stream,
     };
-    let Some(_) = read_run_evidence(
+    let Some((_, first)) = read_run_evidence(
         store,
         credentials,
         (run, default_role, Action::ViewEvidence),
         (
             (
                 "output.download",
-                async |transaction, _| view_line_count(transaction, &view).await,
-                |lines: &i64| json!({"node": query.node, "stream": query.stream, "lines": lines}),
+                async |transaction, _| {
+                    let (transaction, lines) = view_line_count(transaction, &view).await?;
+                    let (transaction, first) = text_after((transaction, output), &view, 1).await?;
+                    Ok((transaction, (lines, first)))
+                },
+                |(lines, _): &(i64, Option<(String, i64)>)| json!({"node": query.node, "stream": query.stream, "lines": lines}),
             ),
             None,
         ),
@@ -42,14 +46,26 @@ pub async fn download_person_output(
     else {
         return Ok(None);
     };
+    let download = OutputDownload {
+        store: store.clone(),
+        output: output.clone(),
+        view,
+        reader: (credentials.0.clone(), credentials.1),
+        run: (run.0, run.1.to_owned(), run.2),
+        default_role,
+    };
     Ok(Some(futures_util::stream::unfold(
-        (store.clone(), output.clone(), view, Some(1_i64)),
-        async |(store, output, view, bound)| {
-            let read = text_after((&store, &output), &view, bound?).await;
-            match read {
-                Ok(Some((text, next))) => Some((Ok(text), (store, output, view, Some(next)))),
+        (download, Some(Ok(first)), None::<i64>),
+        async |(download, ready, after)| {
+            let batch = match (ready, after) {
+                (Some(batch), _) => batch,
+                (None, Some(bound)) => download.batch_after(bound).await,
+                (None, None) => return None,
+            };
+            match batch {
+                Ok(Some((text, next))) => Some((Ok(text), (download, None, Some(next)))),
                 Ok(None) => None,
-                Err(error) => Some((Err(error), (store, output, view, None))),
+                Err(error) => Some((Err(error), (download, None, None))),
             }
         },
     )))

@@ -30,38 +30,45 @@ pub async fn search_person_output(
         node: Some(query.node.clone()),
         stream: query.stream,
     };
-    let Some(chunks) = read_run_evidence(
+    let (from, direction) = (
+        query.from.unwrap_or(1).max(1),
+        query.direction.unwrap_or_default(),
+    );
+    read_run_evidence(
         store,
         credentials,
         (run, default_role, Action::ViewEvidence),
         (
             (
                 "output.search",
-                async |transaction, _| view_chunk_count(transaction, &view).await,
-                |_: &i64| json!({"node": query.node, "stream": query.stream}),
+                async |transaction, _| {
+                    let (transaction, chunks) = view_chunk_count(transaction, &view).await?;
+                    if chunks <= i64::try_from(SEARCH_CHUNKS).unwrap_or(i64::MAX) {
+                        let (transaction, mut reader) = ViewReader::open(
+                            (transaction, output),
+                            &view,
+                            (SearchDirection::Forward, 1),
+                        )
+                        .await?;
+                        return search_whole(
+                            (transaction, &mut reader),
+                            &needle,
+                            (from, direction),
+                        )
+                        .await;
+                    }
+                    let bound: i64 = match direction {
+                        SearchDirection::Forward => from,
+                        SearchDirection::Backward => from + 1,
+                    };
+                    let (transaction, mut reader) =
+                        ViewReader::open((transaction, output), &view, (direction, bound)).await?;
+                    search_part((transaction, &mut reader), &needle).await
+                },
+                |_: &OutputSearch| json!({"node": query.node, "stream": query.stream}),
             ),
             None,
         ),
     )
-    .await?
-    else {
-        return Ok(None);
-    };
-    let (from, direction) = (
-        query.from.unwrap_or(1).max(1),
-        query.direction.unwrap_or_default(),
-    );
-    if chunks <= i64::try_from(SEARCH_CHUNKS).unwrap_or(i64::MAX) {
-        let mut reader =
-            ViewReader::open((store, output), &view, (SearchDirection::Forward, 1)).await?;
-        return Ok(Some(
-            search_whole(&mut reader, &needle, (from, direction)).await?,
-        ));
-    }
-    let bound: i64 = match direction {
-        SearchDirection::Forward => from,
-        SearchDirection::Backward => from + 1,
-    };
-    let mut reader = ViewReader::open((store, output), &view, (direction, bound)).await?;
-    Ok(Some(search_part(&mut reader, &needle).await?))
+    .await
 }

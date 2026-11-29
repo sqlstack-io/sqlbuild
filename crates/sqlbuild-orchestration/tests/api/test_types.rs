@@ -776,3 +776,15 @@ pub(crate) struct ReadTransactionTestCase {
     /// A permitted read, including one made while a writer holds the store.
     pub(crate) expected_answered: reqwest::StatusCode,
 }
+
+/// The transactions each person read begins, in order, on one backend.
+pub(crate) struct RecordedTransactionsTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// A page or a search of a run's output: one read, then its audit record.
+    pub(crate) expected_audited_read: [crate::store::models::TransactionMode; 2],
+    /// A download: the first batch in the audited read, the next authorized in its own read.
+    pub(crate) expected_download: [crate::store::models::TransactionMode; 3],
+    /// A sensor, plan, republish or acknowledgement read: one read transaction.
+    pub(crate) expected_plain_read: [crate::store::models::TransactionMode; 1],
+}
