@@ -6,6 +6,7 @@
 	import CalendarClockIcon from '@lucide/svelte/icons/calendar-clock';
 	import RadarIcon from '@lucide/svelte/icons/radar';
 	import UserIcon from '@lucide/svelte/icons/user';
+	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
 	import DataTable from '$lib/components/list/data-table.svelte';
 	import type { TableColumn } from '$lib/components/list/table-columns';
 	import type { RunRow } from '$lib/api';
@@ -111,6 +112,7 @@
 					</td>
 					<td>
 						<RunStatusPill status={r.status} ignored={r.ignoredAuditFailures} />
+						{#if r.skippedVersions.length}{@const s = r.skippedVersions.at(-1)!}<span class="skip-mark" title="v{s.generation} not used · {s.message}" data-testid="skipped-mark"><TriangleAlertIcon size={12} /></span>{/if}
 						<div class="status-line" style:color={toneColor[line.tone]} title={line.title ?? line.text}>{line.text}</div>
 					</td>
 					<td>
@@ -148,6 +150,13 @@
 </DataTable>
 
 <style>
+	/* A group run whose jobs passed over a newer version. */
+	.skip-mark {
+		display: inline-flex;
+		margin-left: 6px;
+		vertical-align: middle;
+		color: var(--sb-warning);
+	}
 	tr.checked td {
 		background: color-mix(in srgb, var(--primary) 7%, transparent);
 	}

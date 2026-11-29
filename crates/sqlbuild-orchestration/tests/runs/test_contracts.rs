@@ -30,6 +30,8 @@ mod test_group_dependencies;
 mod test_group_retries;
 #[path = "test_group_round_trips.rs"]
 mod test_group_round_trips;
+#[path = "test_group_versions.rs"]
+mod test_group_versions;
 #[path = "test_groups.rs"]
 mod test_groups;
 #[path = "test_job_detail.rs"]
@@ -68,6 +70,8 @@ mod test_rerun_bounds;
 mod test_reruns;
 #[path = "test_retries.rs"]
 mod test_retries;
+#[path = "test_run_edges.rs"]
+mod test_run_edges;
 #[path = "test_run_failure_event.rs"]
 mod test_run_failure_event;
 #[path = "test_run_logs.rs"]

@@ -109,6 +109,21 @@
 		{:else if run?.statusReason && run.status === 'failed'}
 			<p class="error" data-testid="job-error">{run.statusReason}</p>
 		{/if}
+		{#if run?.staleReads.length}
+			<div class="stale" data-testid="job-stale-reads">
+				<p>Read {run.staleReads.length === 1 ? 'a node' : `${run.staleReads.length} nodes`} built on an older version:</p>
+				<ul>
+					{#each run.staleReads as s (s.nodeKey)}
+						{@const by = view.detail?.children.find((c) => c.id === s.builtByRunId)?.jobKey ?? `run ${shortRunId(s.builtByRunId)}`}
+						<li>
+							<!-- raw-button: a node name in the list that opens the node in the panel -->
+							<button class="node-link" onclick={() => view.clickNode(s.nodeKey)}>{nodeLabel(s.nodeKey)}</button>
+							<span class="faint">v{s.builtOn} by {by}, changed v{s.changedIn}</span>
+						</li>
+					{/each}
+				</ul>
+			</div>
+		{/if}
 		<div class="bar" title={countsText(job.counts, view.active)} aria-hidden="true">
 			{#each BAR as [k, colour] (k)}{#if job.counts[k]}<i style:flex-grow={job.counts[k]} style:background={colour}></i>{/if}{/each}
 		</div>
@@ -183,6 +198,22 @@
 	}
 	.o-running {
 		color: var(--sb-running);
+	}
+	.stale {
+		margin: 0 0 10px;
+		padding: 8px 10px;
+		border-left: 2px solid var(--sb-warning);
+		font-size: 12.5px;
+	}
+	.stale ul {
+		margin-top: 4px;
+	}
+	.node-link {
+		font-family: var(--font-mono);
+		font-size: 12px;
+	}
+	.node-link:hover {
+		color: var(--primary);
 	}
 	.version {
 		font-family: var(--font-mono);

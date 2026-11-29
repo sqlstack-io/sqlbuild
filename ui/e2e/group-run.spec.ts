@@ -188,6 +188,46 @@ test("Rerun replaces a failed job's automatic retry that is still waiting out it
 	await expect(page.getByTestId('rerun-menu')).toHaveCount(0);
 });
 
+// What a running node has written so far is on its own row of the timeline, beside its time.
+test("a running node's rows so far show on its timeline row", async ({ page }) => {
+	const { fake, run } = server(['load_orders'], 3);
+	const member = run.members[0];
+	const [first, second] = Object.keys(member.nodes);
+	member.nodes[first] = 'running';
+	member.nodes[second] = 'running';
+	member.rowsSoFar = { [first]: 12_345 };
+	await fake.install(page);
+	await page.goto(`/runs/${run.id}`);
+	const tree = page.getByTestId('run-tree');
+	await tree.getByRole('button', { name: 'Open load_orders' }).click({ timeout: 20_000 });
+	await expect(tree.locator(`[data-row$="${first}"] .note`)).toHaveText(/ so far · 12,345 rows$/);
+	// A node the server reports no rows for shows only its time.
+	await expect(tree.locator(`[data-row$="${second}"] .note`)).toHaveText(/ so far$/);
+});
+
+test("a running bar that fills its track keeps its words inside the track, never cut off at its left", async ({ page }) => {
+	// Every node started when the run did, two minutes ago, and is still going: each bar runs from the left edge to now.
+	const { fake, run } = server(['load_orders', 'stage_orders'], 3);
+	for (const m of run.members) {
+		m.nodesStartedAgoMs = 120_000;
+		for (const k of Object.keys(m.nodes)) m.nodes[k] = 'running';
+	}
+	await fake.install(page);
+	await page.goto(`/runs/${run.id}`);
+	const tree = page.getByTestId('run-tree');
+	await tree.getByRole('button', { name: 'Open load_orders' }).click({ timeout: 20_000 });
+	const notes = tree.locator('.track .note');
+	await expect(notes.first()).toBeVisible();
+	const outside = await notes.evaluateAll((els) =>
+		els.flatMap((el) => {
+			const note = el.getBoundingClientRect();
+			const track = el.closest('.track')!.getBoundingClientRect();
+			return note.left < track.left - 0.5 || note.right > track.right + 0.5 ? [el.textContent] : [];
+		})
+	);
+	expect(outside).toEqual([]);
+});
+
 // A node's error text is an audited read, not part of the run's nodes: the group's log reads it for its failed
 // rows, so the error is there without opening the job's own run.
 test("a group run's log says why a node failed, and names its job in a labelled column", async ({ page }) => {
@@ -571,4 +611,78 @@ test("a retried job's panel lists its attempts with the version each started on"
 	const retry = page.getByTestId('run-tree').getByRole('treeitem', { name: /stage_orders v2/ });
 	await retry.getByRole('button', { name: 'stage_orders', exact: true }).click({ timeout: 20_000 });
 	await expect(page.getByTestId('job-attempts').getByRole('listitem')).toHaveText([/Attempt 1\s*running\s*v1/, /Attempt 2\s*running\s*v2/]);
+});
+
+test('a group run taking the newest version says when a newer one is out, and a pinned one says it is pinned', async ({ page }) => {
+	const { fake, run } = server(['load_orders', 'stage_orders']);
+	run.published = 2;
+	await fake.install(page);
+	await page.goto(`/runs/${run.id}`);
+	await expect(page.getByText(/^v2 published .* · jobs starting now use it$/)).toBeVisible({ timeout: 20_000 });
+	await expect(page.getByText(/^pinned to v/)).toHaveCount(0);
+
+	run.versionPolicy = 'pinned';
+	await page.reload();
+	await expect(page.getByText('pinned to v1', { exact: true })).toBeVisible({ timeout: 20_000 });
+	await expect(page.getByText(/jobs starting now use it/)).toHaveCount(0);
+});
+
+test('a group run that passed over a version says which and why, in its header, its log and the runs list', async ({ page }) => {
+	const { fake, run } = server(['load_orders', 'stage_orders']);
+	run.skippedVersions = [{ generation: 2, reason_code: 'member_removed', message: 'removes stage_orders from the group' }];
+	const at = new Date(Date.now() - 30_000).toISOString();
+	// The scheduler's fact names the job it is about, not a node.
+	fake.runEvents[run.id] = [{ storage_id: 1, event_id: 'skip-1', invocation_id: `scheduler/${run.id}`, occurred_at: at, event_type: 'run_version_skipped', severity: 'warning', producer: 'sqlbuild', resource_kind: 'job', resource_name: 'load_orders', resource_id: null, message: 'load_orders skipped version 2, which removes stage_orders from the group' }];
+	await fake.install(page);
+	await page.goto(`/runs/${run.id}`);
+	const note = page.getByTestId('skipped-versions');
+	await expect(note).toHaveText('v2 not used', { timeout: 20_000 });
+	await note.click();
+	await expect(page.getByText('Not used: removes stage_orders from the group')).toBeVisible();
+	await expect(page.getByText('Jobs stay on v1 until a newer version fits.')).toBeVisible();
+	await page.keyboard.press('Escape');
+
+	const line = page.locator('.log tbody tr').filter({ hasText: 'skipped version 2' });
+	await expect(line).toHaveCount(1);
+	await expect(line.locator('.jobcell')).toHaveText('load_orders');
+	await page.getByPlaceholder(/^Filter/).fill('job:load_orders');
+	await expect(line).toHaveCount(1);
+
+	await page.goto('/runs');
+	await expect(page.getByTestId('skipped-mark')).toHaveAttribute('title', 'v2 not used · removes stage_orders from the group', { timeout: 20_000 });
+});
+
+test('a job that read a node built on an older version and changed since is marked, and its panel names the node', async ({ page }) => {
+	const { fake, run } = server(['load_orders', 'stage_orders']);
+	const [loaded, staged] = run.members;
+	staged.generation = 2;
+	staged.staleReads = [{ node_key: 'model:orders', built_on_generation: 1, changed_in_generation: 2, built_by_run_id: loaded.id }];
+	await fake.install(page);
+	await page.goto(`/runs/${run.id}`);
+	const tree = page.getByTestId('run-tree');
+	const row = (job: string) => tree.getByRole('treeitem', { name: new RegExp(job) }).first();
+	await expect(row('stage_orders').getByTestId('stale-mark')).toBeVisible({ timeout: 20_000 });
+	await expect(row('load_orders').getByTestId('stale-mark')).toHaveCount(0);
+	await row('stage_orders').getByRole('button', { name: 'stage_orders', exact: true }).click();
+	await expect(page.getByTestId('job-stale-reads')).toContainText('Read a node built on an older version:');
+	await expect(page.getByTestId('job-stale-reads').getByRole('listitem')).toHaveText(/orders\s+v1 by load_orders, changed v2/);
+});
+
+test('a group run whose jobs all started on a newer version than its own counts that version as in use', async ({ page }) => {
+	const { fake, run } = server(['load_orders', 'stage_orders']);
+	// v2 came out before any job started, so every job is on it, and it is the newest.
+	for (const m of run.members) m.generation = 2;
+	run.published = 2;
+	await fake.install(page);
+	await page.goto(`/runs/${run.id}`);
+	await expect(page.getByTestId('run-tree').getByRole('treeitem', { name: /load_orders/ }).first()).toBeVisible({ timeout: 20_000 });
+	await expect(page.getByText(/jobs starting now use it/)).toHaveCount(0);
+
+	// Then v3 was passed over: the jobs stay on v2, not on the run's own v1.
+	run.skippedVersions = [{ generation: 3, reason_code: 'writes_more', message: 'writes 2 more nodes in stage_orders' }];
+	await page.reload();
+	const note = page.getByTestId('skipped-versions');
+	await expect(note).toHaveText('v3 not used', { timeout: 20_000 });
+	await note.click();
+	await expect(page.getByText('Jobs stay on v2 until a newer version fits.')).toBeVisible();
 });

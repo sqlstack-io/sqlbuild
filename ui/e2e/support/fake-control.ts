@@ -52,12 +52,18 @@ export type FakeMemberRun = {
 	queued?: boolean;
 	/** The project version it started on; the group's, 1, when unset. */
 	generation?: number;
+	/** How long ago its started nodes started; a minute when unset, a minute after the group run. */
+	nodesStartedAgoMs?: number;
 	/** A retry: the attempt it retries, its attempt number from 2, and whether the server's automatic retry queued it. */
 	retry?: { of: string; attempt: number; automatic?: boolean };
 	/** Cancelled: a person's retry replaced this waiting automatic one. */
 	replaced?: boolean;
 	/** The job run has ended failed. */
 	failed?: boolean;
+	/** Nodes it read that an earlier job built on an older version and that changed since, as the server sends them. */
+	staleReads?: { node_key: string; built_on_generation: number; changed_in_generation: number; built_by_run_id: string }[];
+	/** Rows a running node has written so far, as the server reports them, by node key. */
+	rowsSoFar?: Record<string, number>;
 };
 /** A group run under way on `shop`, with one job run per job. */
 export type FakeGroupRun = {
@@ -66,6 +72,12 @@ export type FakeGroupRun = {
 	members: FakeMemberRun[];
 	/** When a person asked to cancel the group run, which is still stopping. */
 	cancelRequestedAt?: string;
+	/** How its jobs pick their version; `newest` when unset. */
+	versionPolicy?: 'newest' | 'pinned';
+	/** Newer versions its jobs could not start on, as the server sends them. */
+	skippedVersions?: { generation: number; reason_code: string; message: string }[];
+	/** The newest published version, when newer than any its jobs started on. */
+	published?: number;
 };
 
 const MODELS = ['orders', 'order_items', 'customers', 'payments', 'refunds'];
@@ -253,7 +265,8 @@ export class FakeControl {
 		}
 		if (rest.startsWith('snapshots') && name === 'shop' && this.groupRun) {
 			// Each version the group run's jobs started on, newest first, each published on its own day.
-			const versions = [...new Set([1, ...this.groupRun.members.map((m) => m.generation ?? 1)])].sort((a, b) => b - a);
+			const live = this.groupRun;
+			const versions = [...new Set([1, ...live.members.map((m) => m.generation ?? 1), ...(live.skippedVersions ?? []).map((s) => s.generation), ...(live.published ? [live.published] : [])])].sort((a, b) => b - a);
 			return json(route, versions.map((generation) => ({ snapshot_id: `${SNAPSHOT}-${generation}`, generation, git_revision: null, git_dirty: false, git_author: null, environment_hash: 'e'.repeat(64), sqb_version: '0.0.0', published_at: `2026-11-${String(10 + generation)}T02:00:00Z`, changes: [], connection: null })));
 		}
 		if (rest.startsWith('snapshots')) return json(route, [{ snapshot_id: SNAPSHOT, generation: 1, git_revision: null, git_dirty: false, git_author: null, environment_hash: 'e'.repeat(64), sqb_version: '0.0.0', published_at: '2026-11-01T00:00:00Z', changes: [], connection: null }]);
@@ -299,7 +312,7 @@ export class FakeControl {
 		const run = all.find((r) => r.id === scoped[1]);
 		if (!run) return null;
 		const [, , part] = scoped;
-		if (part === 'nodes') return 'nodes' in run ? Object.entries(run.nodes).map(([node_key, status]) => ({ node_key, status, started_at: status === 'pending' ? null : new Date(Date.now() - 60_000).toISOString(), ended_at: status === 'success' ? new Date().toISOString() : null })) : [];
+		if (part === 'nodes') return 'nodes' in run ? Object.entries(run.nodes).map(([node_key, status]) => ({ node_key, status, started_at: status === 'pending' ? null : new Date(Date.now() - (run.nodesStartedAgoMs ?? 60_000)).toISOString(), ended_at: status === 'success' ? new Date().toISOString() : null, rows_so_far: status === 'running' ? (run.rowsSoFar?.[node_key] ?? null) : null })) : [];
 		const output = this.#outputRead(this.outputs[`${run.id}/${query.get('node')}`], part, query);
 		if (output !== undefined) return output;
 		if (part === 'output/index') return { dropped_bytes: 0, line_count: 0, logs: [], marks: [], nodes: [], omitted_bytes: 0, omitted_lines: 0 };
@@ -372,7 +385,8 @@ export class FakeControl {
 			job_key: run.jobKey, kind: member ? 'job' : 'group', origin: 'manual', parent_run_id: member ? live.id : null, root_run_id: live.id, trigger_id: null, trigger_name: null, tick_id: null, rerun_of_run_id: (member && run.retry?.of) || null,
 			requested_by: member && run.retry?.automatic ? 'system:retry' : 'principal:tester', requester_name: member && run.retry?.automatic ? null : 'tester', priority: 0, rewrite_history: false, status: member && run.replaced ? 'cancelled' : queued ? 'queued' : member && run.failed ? 'failed' : 'running', status_reason: null,
 			queued_at: at, launched_at: queued ? null : at, started_at: queued ? null : at, ended_at: member && run.failed ? at : null, cancel_requested_at: member ? null : (live.cancelRequestedAt ?? null), selection_json: member ? Object.keys(run.nodes) : MODELS.map((m) => `model:${m}`), node_counts_json: counts,
-			ignored_audit_failures: 0, last_event_storage_id: member ? run.cursor : 1, narrowing: null, member_attempt: (member && run.retry?.attempt) || null
+			ignored_audit_failures: 0, last_event_storage_id: member ? run.cursor : 1, narrowing: null, member_attempt: (member && run.retry?.attempt) || null,
+			version_policy: member ? null : (live.versionPolicy ?? 'newest'), skipped_versions: member ? [] : (live.skippedVersions ?? []), stale_reads: (member && run.staleReads) || []
 		};
 	}
 

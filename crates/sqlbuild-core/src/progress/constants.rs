@@ -67,6 +67,10 @@ pub(crate) const VERBOSE_OPERATIONS: [&str; 8] = [
 ];
 /// Operations that are a command phase of their own, ending in a phase line in both modes.
 pub(crate) const PHASE_OPERATIONS: [&str; 1] = ["project_discovery"];
+/// Steps that run alongside other phases: no start row, and an indented terminal row.
+pub(crate) const BACKGROUND_OPERATIONS: [&str; 1] = ["sql_test_planning"];
+/// Indent of a background step's terminal row, matching a phase's detail lines.
+pub(crate) const BACKGROUND_PREFIX: &str = "  ";
 /// Resource-scoped operations a live result owner shows on a terminal.
 pub(crate) const TTY_RESOURCE_OWNER_OPERATIONS: [&str; 2] =
     ["audit_evaluation", "sql_test_assertion"];

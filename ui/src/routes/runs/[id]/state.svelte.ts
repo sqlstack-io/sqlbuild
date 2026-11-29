@@ -128,9 +128,12 @@ export function createRunDetailState(runId: string) {
 	// The versions a group's members started on, when more than one, and when each was published: read only
 	// for such a run, and again only when its versions change.
 	const versions = $derived(memberVersions(detail?.children ?? []));
-	const versionKey = $derived(versions.join(','));
+	/** The newest version the run or any of its started jobs is on, whether or not its jobs differ. */
+	const newestStarted = $derived(Math.max(run?.snapshotGeneration ?? 0, ...(detail?.children ?? []).flatMap((c) => (c.startedAt && c.snapshotGeneration !== null ? [c.snapshotGeneration] : []))));
+	// A skipped version's publication is read too, for the header's note.
+	const versionKey = $derived([...versions, ...(run?.skippedVersions ?? []).map((s) => s.generation)].join(','));
 	const publishedRes = createResource((client, scope) => (versionKey ? client.listSnapshotChanges(scope, { limit: 20 }) : Promise.resolve([])), ['snapshot']);
-	const published = $derived(new Map((publishedRes.data ?? []).map((c) => [c.generation, c.publishedAt])));
+	const published = $derived(new Map((publishedRes.data ?? []).map((c) => [c.generation, c])));
 	const nodes = $derived(detail?.nodes ?? []);
 	const active = $derived(!!run && isActiveRun(run.status));
 	const progress = $derived(progressOf(nodes));
@@ -175,8 +178,6 @@ export function createRunDetailState(runId: string) {
 		return [...counts].filter(([, n]) => n >= STATEMENT_LIMIT).map(([id]) => runs.find((r) => r?.id === id)?.jobKey ?? shortRunId(id));
 	});
 	const cost = $derived(costRes.data ? runCostOf(costRes.data) : null);
-	// Progress reported by a run with no signal is stale, so the live card only shows while it's running.
-	const runningStatements = $derived(run?.status === 'running' ? statements.filter((s) => s.status === 'running') : []);
 	let showDetails = $state(false);
 
 	// ---- the selection to plan: the Lineage page's own selection, typed or picked ----
@@ -415,9 +416,16 @@ export function createRunDetailState(runId: string) {
 		get versions() {
 			return versions;
 		},
+		get newestStarted() {
+			return newestStarted;
+		},
 		/** When a version was published, once read; null until then or when it's older than the read reaches. */
 		publishedAt(generation: number | null) {
-			return generation === null ? null : (published.get(generation) ?? null);
+			return generation === null ? null : (published.get(generation)?.publishedAt ?? null);
+		},
+		/** When and by whom a version was published, once read. */
+		publication(generation: number) {
+			return published.get(generation) ?? null;
 		},
 		get nodes() {
 			return nodes;
@@ -471,9 +479,6 @@ export function createRunDetailState(runId: string) {
 		},
 		get cappedStatements() {
 			return cappedStatements;
-		},
-		get runningStatements() {
-			return runningStatements;
 		},
 		get selected() {
 			return selected;
