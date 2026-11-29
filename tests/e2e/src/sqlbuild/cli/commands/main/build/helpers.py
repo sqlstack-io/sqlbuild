@@ -1903,6 +1903,16 @@ def load_raw_customers(db_path: Path, updated_at_type: str, rows: str) -> None:
     connection.close()
 
 
+def warehouse_now(db_path: Path) -> Any:
+    """The warehouse's current time as a snapshot stamps a TIMESTAMP validity column with it."""
+
+    connection: duckdb.DuckDBPyConnection = duckdb.connect(str(db_path))
+    try:
+        return connection.execute("SELECT CAST(CURRENT_TIMESTAMP AS TIMESTAMP)").fetchall()[0][0]
+    finally:
+        connection.close()
+
+
 def snapshot_validity_project(tmp_path: Path, strategy_config: str) -> Path:
     """A project with one hard-delete-invalidating snapshot over raw_customers."""
 
