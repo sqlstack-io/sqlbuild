@@ -129,6 +129,8 @@ export function createRunDetailState(runId: string) {
 	let treeFilter = $state<RowState | null>(remembered('treeFilter', null));
 	/** On a group run, the member job whose detail is open above the log. */
 	let memberRun = $state<string | null>(remembered('memberRun', null));
+	/** Session option: a header job count narrows a group run's tree to the jobs with that outcome. */
+	let jobFilter = $state<string | null>(remembered('jobFilter', null));
 	const cause = $derived(outputRes.data?.find((l) => l.error)?.text ?? null);
 	// The failure summary leads when it knows what failed; the worker's own end line is never a reason.
 	const housekeeping = (text: string | null) => !!text && /worker executor completed|closed its connections/.test(text);
@@ -286,7 +288,7 @@ export function createRunDetailState(runId: string) {
 	/** A line of the drawer's node's code to show, from a traceback frame. */
 	let codeLine = $state<number | null>(remembered('codeLine', null));
 	$effect(() => {
-		Object.assign(memory, { treeFilter, memberRun, select: selection.select, exclude: selection.exclude, tab, focus: $state.snapshot(focus), logQuery, drawer, codeLine });
+		Object.assign(memory, { treeFilter, jobFilter, memberRun, select: selection.select, exclude: selection.exclude, tab, focus: $state.snapshot(focus), logQuery, drawer, codeLine });
 	});
 
 	const summary = $derived(summaryOf(nodes, events, active));
@@ -374,6 +376,12 @@ export function createRunDetailState(runId: string) {
 		},
 		set treeFilter(state: RowState | null) {
 			treeFilter = state;
+		},
+		get jobFilter() {
+			return jobFilter;
+		},
+		set jobFilter(outcome: string | null) {
+			jobFilter = outcome;
 		},
 		get logQuery() {
 			return logQuery;

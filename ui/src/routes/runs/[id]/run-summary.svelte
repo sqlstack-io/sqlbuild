@@ -1,9 +1,10 @@
 <script lang="ts">
-	import type { RunStatus } from '$lib/api';
 	import type { RowState } from './utils/run-tree';
 	import { plural } from '$lib/format/plural';
 	import type { RunDetailState } from './state.svelte';
 	import { QUICK, type QuickFilter } from './utils/log-query';
+	import { JOB_OUTCOMES } from './utils/job-outcomes';
+	import { sessionOptions } from '$lib/session/options.svelte';
 
 	// What the run did, in one line: problems first, then what it built. Each figure writes its words into
 	// the log's filter (`outcome:built`, `kind:audit outcome:failed`…) and takes them out again; it reads as
@@ -11,16 +12,8 @@
 	let { view }: { view: RunDetailState } = $props();
 
 	const s = $derived(view.summary);
-	/** A job group's members by outcome, problems first, adding up to every job: "21 jobs: 9 failed · 12 succeeded". */
+	/** A job group's members, counted by outcome. */
 	const members = $derived(view.detail?.children ?? []);
-	const JOB_OUTCOMES: { text: string; of: readonly RunStatus[]; tone?: 'err' | 'run' | 'muted' }[] = [
-		{ text: 'failed', of: ['failed', 'presumed_failed'], tone: 'err' },
-		{ text: 'running', of: ['launched', 'running', 'unresponsive'], tone: 'run' },
-		{ text: 'queued', of: ['queued'], tone: 'muted' },
-		{ text: 'cancelled', of: ['cancelled'], tone: 'muted' },
-		{ text: 'skipped', of: ['skipped'], tone: 'muted' },
-		{ text: 'succeeded', of: ['success', 'warn'] }
-	];
 	const jobFigs = $derived(JOB_OUTCOMES.map((o) => ({ ...o, n: members.filter((c) => o.of.includes(c.status)).length })).filter((o) => o.n));
 	const rows = (n: number) => n.toLocaleString('en-GB');
 	type Fig = { key: string; text: string; filter: QuickFilter; tone?: 'err' | 'warn' | 'run' | 'muted'; note?: string };
@@ -51,7 +44,18 @@
 	{#if members.length}
 		<!-- Jobs and nodes each lead with their unit, so no count reads as the other's. -->
 		<span class="unit">{plural(members.length, 'job')}:</span>
-		{#each jobFigs as j, i (j.text)}{#if i}<span class="sep">{' · '}</span>{/if}<span class="fig static {j.tone ?? ''}">{j.n} {j.text}</span>{/each}
+		{#each jobFigs as j, i (j.text)}{#if i}<span class="sep">{' · '}</span>{/if}{#if sessionOptions.on('job-count-filters')}<a
+					class="fig {j.tone ?? ''}"
+					class:on={view.jobFilter === j.text}
+					aria-current={view.jobFilter === j.text ? 'true' : undefined}
+					data-testid="job-count"
+					href="?jobs={j.text}"
+					onclick={(ev) => {
+						ev.preventDefault();
+						view.jobFilter = view.jobFilter === j.text ? null : j.text;
+					}}
+					title={view.jobFilter === j.text ? 'Show every job in the tree' : `Show only the ${j.text} jobs in the tree`}>{j.n} {j.text}</a
+				>{:else}<span class="fig static {j.tone ?? ''}">{j.n} {j.text}</span>{/if}{/each}
 		{#if figs.length}<span class="unit gap">{plural(view.nodes.length, 'node')}:</span>{/if}
 	{/if}
 	{#each figs as f, i (f.key)}

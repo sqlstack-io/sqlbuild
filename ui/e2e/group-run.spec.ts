@@ -87,11 +87,11 @@ test("a failed node's Show in log narrows the log to that node", async ({ page }
 	await expect(page.getByRole('row', { name: /payments/ }).first()).toBeVisible();
 });
 
-test('the temporary tree column puts the tree beside both the view and the log, and is remembered', async ({ page }) => {
+test('the tree column option puts the tree beside both the view and the log, and is remembered', async ({ page }) => {
 	const { fake, run } = server(['load_orders', 'stage_orders']);
 	await fake.install(page);
 	await page.goto(`/runs/${run.id}`);
-	const toggle = page.getByTestId('tree-column-toggle');
+	const toggle = page.getByTestId('try-tree-column');
 	await toggle.click({ timeout: 20_000 });
 	await expect(toggle).toHaveAttribute('aria-pressed', 'true');
 	const column = page.getByTestId('tree-column');
@@ -100,13 +100,13 @@ test('the temporary tree column puts the tree beside both the view and the log, 
 	// The column runs down past the log's tabs, and the log sits to its right.
 	expect(columnBox!.y + columnBox!.height).toBeGreaterThan(logBox!.y + logBox!.height);
 	expect(logBox!.x).toBeGreaterThanOrEqual(columnBox!.x + columnBox!.width);
-	expect(await page.evaluate(() => localStorage.getItem('sqlbuild.run.treeColumn'))).toBe('1');
+	expect(await page.evaluate(() => localStorage.getItem('sqlbuild.session.tree-column'))).toBe('1');
 });
 
 test('a browser that chose the tree column opens group runs with it', async ({ page }) => {
 	const { fake, run } = server(['load_orders', 'stage_orders']);
 	await fake.install(page);
-	await saved(page, { 'sqlbuild.run.treeColumn': '1' });
+	await saved(page, { 'sqlbuild.session.tree-column': '1' });
 	await page.goto(`/runs/${run.id}`);
 	await expect(page.getByTestId('tree-column')).toBeVisible({ timeout: 20_000 });
 });

@@ -4,7 +4,7 @@
 	import Button from '$lib/components/ui/button/button.svelte';
 	import { to } from '$lib/paths';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
-	import { onMount } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import type { RunNode } from '$lib/api';
 	import { nodeLabel, nodeStatusTone } from '$lib/operate/labels';
 	import { axisTicks as ticksFor, formatSpan, formatTick, rowsText, tickStep as stepFor } from './utils';
@@ -24,7 +24,8 @@
 		skipText: causeOf = () => null,
 		tag = () => null,
 		onselect,
-		onopen
+		onopen,
+		focus = null
 	}: {
 		nodes: RunNode[];
 		/** Time zero of the axis (ms): the worker's launch, else the first node's start. */
@@ -43,6 +44,8 @@
 		tag?: (n: RunNode) => string | null;
 		/** Why a node was skipped, on one line, chain included; null for the plain status. */
 		skipText?: (nodeKey: string) => string | null;
+		/** A window to zoom to, in ms since the epoch, such as an opened job's; null for the whole run. */
+		focus?: { start: number; end: number } | null;
 		/** The tick box: adds the node to the selection, or takes it out. */
 		onselect: (nodeKey: string) => void;
 		/** A click on the row or its bar: selects the node and shows it in the drawer. */
@@ -109,6 +112,18 @@
 		ro.observe(sc);
 		measure();
 		return () => ro.disconnect();
+	});
+
+	// A focus window fits the track and scrolls to its start; a cleared one shows the whole run again.
+	let focused = false;
+	$effect(() => {
+		const win = focus;
+		untrack(() => {
+			if (!win && !focused) return;
+			focused = !!win;
+			zoom = win ? Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, (total * 1.08) / Math.max(1, (win.end - win.start) / 1000))) : 1;
+			void tick().then(() => ganttEl && (ganttEl.scrollLeft = win ? xOf((win.start - origin) / 1000) : 0));
+		});
 	});
 
 	function zoomBy(f: number) {
