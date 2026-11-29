@@ -54,6 +54,8 @@ export type FakeMemberRun = {
 	generation?: number;
 	/** A retry: the attempt it retries, and its attempt number from 2. */
 	retry?: { of: string; attempt: number };
+	/** Rows a running node has written so far, as the server reports them, by node key. */
+	rowsSoFar?: Record<string, number>;
 };
 /** A group run under way on `shop`, with one job run per job. */
 export type FakeGroupRun = { id: string; jobKey: string; members: FakeMemberRun[] };
@@ -288,7 +290,7 @@ export class FakeControl {
 		const run = all.find((r) => r.id === scoped[1]);
 		if (!run) return null;
 		const [, , part] = scoped;
-		if (part === 'nodes') return 'nodes' in run ? Object.entries(run.nodes).map(([node_key, status]) => ({ node_key, status, started_at: status === 'pending' ? null : new Date(Date.now() - 60_000).toISOString(), ended_at: status === 'success' ? new Date().toISOString() : null })) : [];
+		if (part === 'nodes') return 'nodes' in run ? Object.entries(run.nodes).map(([node_key, status]) => ({ node_key, status, started_at: status === 'pending' ? null : new Date(Date.now() - 60_000).toISOString(), ended_at: status === 'success' ? new Date().toISOString() : null, rows_so_far: status === 'running' ? (run.rowsSoFar?.[node_key] ?? null) : null })) : [];
 		const output = this.#outputRead(this.outputs[`${run.id}/${query.get('node')}`], part, query);
 		if (output !== undefined) return output;
 		if (part === 'output/index') return { dropped_bytes: 0, line_count: 0, logs: [], marks: [], nodes: [], omitted_bytes: 0, omitted_lines: 0 };

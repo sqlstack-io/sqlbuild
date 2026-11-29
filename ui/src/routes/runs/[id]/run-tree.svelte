@@ -24,7 +24,7 @@
 	import XIcon from '@lucide/svelte/icons/x';
 	import Button from '$lib/components/ui/button/button.svelte';
 	import { untrack } from 'svelte';
-	import { axisTicks, formatSpan, formatTick, memberVersionTag, tickStep } from './utils';
+	import { axisTicks, formatSpan, formatTick, memberVersionTag, rowsText, tickStep } from './utils';
 	import { formatStamp } from '$lib/format/time';
 	import type { Run } from '$lib/api';
 	import { countsText, QUEUED_FOLD, visibleRows, type RowCounts, type RowState, type TreeRow, type VisibleRow } from './utils/run-tree';
@@ -203,7 +203,9 @@
 		const e = sec(r.end) ?? nowSec;
 		const length = formatSpan(Math.max(0, e - s));
 		// A bar ending in the window's last third has its words before it, where there is room.
-		return { s, e, label: r.end === null ? `${length} so far` : length, before: (e - ui.v0) / span > 0.66 };
+		// A building node's rows so far ride on its bar.
+		const rows = r.node?.status === 'running' ? rowsText(r.node) : null;
+		return { s, e, label: r.end === null ? `${length} so far${rows ? ` · ${rows.replace(/ so far$/, '')}` : ''}` : length, before: (e - ui.v0) / span > 0.66 };
 	}
 	/** A running job none of whose nodes has started: its worker is discovering and compiling the project. */
 	const preparing = (r: TreeRow) => r.kind === 'job' && r.worst === 'running' && r.counts.running + r.counts.built + r.counts.failed === 0;

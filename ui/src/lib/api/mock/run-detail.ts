@@ -35,6 +35,9 @@ const protoRate = (key: string) => 37 + (hash(key) % 400);
  * warehouse statement reports none until it finishes, so other nodes show elapsed time only.
  */
 const reportsRowsWhileRunning = (key: string) => snapshotNode(key)?.kind === 'loader' || !!NODE_SPECS[key]?.microbatch;
+/** Rows a running node reports so far: in a prototype run only loaders and microbatches report them, as their statements do; elsewhere every node but a view. */
+const runningRows = (runId: string, key: string, ms: number): number | null =>
+	PROTO.test(runId) ? (reportsRowsWhileRunning(key) ? Math.round((ms / 1000) * protoRate(key)) : null) : snapshotNode(key)?.kind === 'view' ? null : Math.round(ms / 1000) * protoRate(key);
 /** Rows a finished node reports: added rows for incrementals and loaders, the table's count from metadata after a rebuild, none for views and tasks. */
 const finishedRows = (key: string, ms: number): number | null => {
 	const kind = snapshotNode(key)?.kind;
@@ -195,7 +198,7 @@ export function computeNodes(record: RunRecord, siblings: RunRecord[], now: numb
 		if (e <= clock) return finish();
 		if (s <= clock) {
 			// A prototype run reports rows so far while a node builds, for the timeline bar and the drawer.
-			if (!terminal) return { ...base(key, 'running'), startedAt: iso(s), rowsAffected: PROTO.test(run.id) && reportsRowsWhileRunning(key) ? Math.round(((clock - s) / 1000) * protoRate(key)) : null };
+			if (!terminal) return { ...base(key, 'running'), startedAt: iso(s), rowsAffected: PROTO.test(run.id) && reportsRowsWhileRunning(key) ? Math.round(((clock - s) / 1000) * protoRate(key)) : null, rowsSoFar: runningRows(run.id, key, clock - s) };
 			if (script.end === 'presumed_failed')
 				return {
 					...base(key, 'failed'),

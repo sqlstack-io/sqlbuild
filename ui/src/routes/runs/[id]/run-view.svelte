@@ -16,7 +16,6 @@
 	import CantRunProblem from '$lib/run/cant-run-problem.svelte';
 	import { runDetailCantRun } from '$lib/run/cant-run';
 	import IgnoredAuditsPanel from './ignored-audits-panel.svelte';
-	import LiveStatements from './live-statements.svelte';
 	import NodeDrawer from './node-drawer.svelte';
 	import JobDrawer from './job-drawer.svelte';
 	import { to } from '$lib/paths';
@@ -307,7 +306,6 @@
 				><span></span></div>
 
 				<div class="flex min-h-0 flex-col" style:flex={1 - topFrac}>
-					<LiveStatements statements={view.runningStatements} onpick={(key) => view.focusNode(key, 'statements')} />
 					<RunTabs {view} />
 				</div>
 				{/if}
