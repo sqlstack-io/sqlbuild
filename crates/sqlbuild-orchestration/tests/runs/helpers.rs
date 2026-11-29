@@ -649,6 +649,11 @@ pub(crate) fn beyond_rerun(reason: &str) -> Option<&str> {
         .and_then(|(_, beyond)| beyond.split("; decision ").next())
 }
 
+/// Make `name` read `deps` in `input`, as a compiled model's `ref` calls do.
+pub(crate) fn set_deps(input: &mut SnapshotInput, name: &str, deps: &[&str]) {
+    input.nodes.get_mut(name).expect("node").definition["deps"] = json!(deps);
+}
+
 /// DuckShop's group version case: its jobs, its group, and the group once a version drops `marts_job`.
 pub(crate) fn group_version_case() -> Value {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))

@@ -1,14 +1,19 @@
 //! Bounded metadata projection; it never includes SQL, sampled rows or captured output.
 
+use std::collections::{BTreeMap, BTreeSet};
+
+use serde_json::Value;
 use uuid::Uuid;
 
 use crate::runs::_helpers::groups::versions::{skipped_versions, version_policies};
 use crate::runs::_helpers::lifecycle::missing_secrets::with_missing_secrets;
 use crate::runs::_helpers::lifecycle::waits::{node_waits, queue_states};
 
-use crate::runs::models::{RunNodeRecord, RunRecord};
+use crate::runs::models::{RunEdgeRecord, RunNodeRecord, RunRecord};
 use crate::runs::types::RunsListing;
+use crate::snapshots::main::reads::read_snapshot_nodes::read_snapshot_nodes;
 use crate::store::errors::ControlError;
+use crate::store::main::query::query;
 use crate::store::main::query_records::query_records;
 use crate::store::models::{ControlTransaction, Parameter};
 
@@ -79,4 +84,60 @@ pub(crate) async fn run_nodes_in(
          materialization, error_code, skipped_because_of FROM sqb_run_nodes WHERE run_id=$1 AND kind='node' ORDER BY node_key",
         vec![Parameter::Id(run_id)]).await?;
     with_missing_secrets(transaction, run_id, nodes).await
+}
+
+/// Edges between the nodes of the run and its member runs, from the snapshot each was pinned to.
+pub(crate) async fn run_edges_in(
+    mut transaction: ControlTransaction,
+    run_id: Uuid,
+) -> Result<(ControlTransaction, Vec<RunEdgeRecord>), ControlError> {
+    let by_snapshot: BTreeMap<Uuid, BTreeSet<String>>;
+    (transaction, by_snapshot) = pinned_node_keys(transaction, run_id).await?;
+    let mut edges: BTreeSet<RunEdgeRecord> = BTreeSet::new();
+    for (snapshot_id, keys) in by_snapshot {
+        let nodes;
+        (transaction, nodes) = read_snapshot_nodes(transaction, snapshot_id, &keys).await?;
+        for (to, node) in &nodes {
+            let Some(Value::Array(deps)) = node.definition.get("deps") else {
+                continue;
+            };
+            let from = deps.iter().filter_map(Value::as_str);
+            edges.extend(
+                from.filter(|from| keys.contains(*from))
+                    .map(|from| RunEdgeRecord {
+                        from: from.into(),
+                        to: to.clone(),
+                    }),
+            );
+        }
+    }
+    Ok((transaction, edges.into_iter().collect()))
+}
+
+/// The node keys of the run and its member runs, by the snapshot each run was pinned to.
+async fn pinned_node_keys(
+    transaction: ControlTransaction,
+    run_id: Uuid,
+) -> Result<(ControlTransaction, BTreeMap<Uuid, BTreeSet<String>>), ControlError> {
+    let (transaction, rows) = query(
+        transaction,
+        "SELECT DISTINCT r.snapshot_id, n.node_key FROM sqb_runs r \
+         JOIN sqb_run_nodes n ON n.run_id=r.run_id AND n.kind='node' \
+         WHERE r.run_id=$1 OR r.parent_run_id=$1",
+        vec![Parameter::Id(run_id)],
+    )
+    .await?;
+    let mut by_snapshot: BTreeMap<Uuid, BTreeSet<String>> = BTreeMap::new();
+    for row in rows {
+        let snapshot_id: Uuid = serde_json::from_value(row["snapshot_id"].clone())
+            .map_err(|error| ControlError::Invalid(error.to_string()))?;
+        let Some(node_key) = row["node_key"].as_str() else {
+            return Err(ControlError::Invalid("run node without a key".into()));
+        };
+        by_snapshot
+            .entry(snapshot_id)
+            .or_default()
+            .insert(node_key.into());
+    }
+    Ok((transaction, by_snapshot))
 }

@@ -28,7 +28,7 @@ import type { ChangeSubscription, ChangedChannel, ChangedSignal, ConnectionState
 import type { AuthMode, Bootstrap, BuiltInRole, Capability, DiscoveredSet, Location, NavCounts, PlatformEvent, RepublishResult, Scope, Snapshot, WarehouseSync } from './types';
 import type { Account, AuditEntry, AuditQuery, ConnectionTest, IssuedToken, KeyRotation, LocationDetail, NewPasswordAccount, NewServiceAccount, ServiceAccount, ServerSettings, WarehouseConnection, LocationSummary, PlatformEventQuery, PlatformEventRecord, PlatformHealth, ServerHealth, HealthComponentDetails, MaintenanceHistory, ProviderConnection, RoleAssignment, RoleAssignmentRequest, RoleDefinition, RoleDetail } from './types/platform';
 import type { Acknowledgement, CatalogNode, CatalogNodeDetail, Check, CheckDetail, CheckEvidence, CheckSql, NodeStates, NodeStatusDelta, Overview, SnapshotChange, ColumnLineage, AttentionAcknowledgement, ConditionShape, AutomaticWithdrawal } from './types/build';
-import type { NodeOutputIndex, NodeOutputMatches, NodeOutputPage, NodeOutputSearch, RunNode, RunOutputFollow, AdhocRunCheck, AdhocRunRequest, BulkRunResult, SelectionEvaluation, SelectionRequest, SelectionVocabulary, PlanDiff, PlanPage, PlanPageSection, PlanResult, QueueEntry, Timeline, Job, JobDetail, JobLaunchOptions, SnapshotNode, Run, RunDetail, RunListQuery, RunRowPage, RunRowQuery, RunTabCounts, Trigger, TriggerDetail, TriggerState, RunEventPage, RunEventQuery, RunNodeError, RunOutputLine, RunStatement, IgnoredAuditFailure, RunCostRow, CostSummary, CostSelection, CostSelectionQuery, CostSeriesGroup, NodeBuildCost, StatementSql } from './types/operate';
+import type { NodeOutputIndex, NodeOutputMatches, NodeOutputPage, NodeOutputSearch, RunNode, RunEdge, RunOutputFollow, AdhocRunCheck, AdhocRunRequest, BulkRunResult, SelectionEvaluation, SelectionRequest, SelectionVocabulary, PlanDiff, PlanPage, PlanPageSection, PlanResult, QueueEntry, Timeline, Job, JobDetail, JobLaunchOptions, SnapshotNode, Run, RunDetail, RunListQuery, RunRowPage, RunRowQuery, RunTabCounts, Trigger, TriggerDetail, TriggerState, RunEventPage, RunEventQuery, RunNodeError, RunOutputLine, RunStatement, IgnoredAuditFailure, RunCostRow, CostSummary, CostSelection, CostSelectionQuery, CostSeriesGroup, NodeBuildCost, StatementSql } from './types/operate';
 import { newRequestId } from '$lib/browser/request-id';
 
 type Wire = components['schemas'];
@@ -406,7 +406,7 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, fetch: answer, 
 		},
 		runTabCounts: async (scope: Scope, query: RunRowQuery = {}): Promise<RunTabCounts> => runTabCountsOf(await listedRuns(scope), scope.locationId, query),
 		getRun: async (scope: Scope, runId: string): Promise<Run | null> => (await findRun(scope, runId))?.run ?? null,
-		async getRunDetail(scope: Scope, runId: string): Promise<RunDetail | null> {
+		async getRunDetail(scope: Scope, runId: string, { lineage = true } = {}): Promise<RunDetail | null> {
 			const found = await findRun(scope, runId);
 			if (!found) return null;
 			const { run, wire, listed, wires } = found;
@@ -418,6 +418,7 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, fetch: answer, 
 				})
 			);
 			const detail = runDetailOf(run, wire, listed, groupRunNodes(own, children.flat()));
+			if (lineage) detail.edges = await runEdges(scope, run.id, detail.nodes.length);
 			if (run.status === 'queued') detail.waits = (await queueEntries(scope)).find((q) => q.run.id === run.id)?.waits ?? [];
 			return detail;
 		},
@@ -1600,6 +1601,31 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, fetch: answer, 
 		const found = await findRun(scope, runId);
 		if (!found) throw new ApiError('The run is not in the recent runs of this location', 404);
 		return found.run;
+	}
+
+	/**
+	 * A run's lineage, and its members' for a group, from the snapshots they were pinned to. It only changes
+	 * when nodes join the run, so a live run's reloads read it again only when its node count moves.
+	 */
+	const edgeReads = new Map<string, { count: number; read: Promise<RunEdge[]> }>();
+	function runEdges(scope: Scope, runId: string, count: number): Promise<RunEdge[]> {
+		const key = `${scope.locationId}:${runId}`;
+		const held = edgeReads.get(key);
+		if (held?.count === count) return held.read;
+		edgeReads.delete(key);
+		const read = (async () => {
+			const { locationId, target } = parseLocationKey(scope.locationId);
+			const { data, error, response } = await http.GET('/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/edges', {
+				params: { path: { location_id: locationId, target, run_id: runId } }
+			});
+			if (response.status === 401) onUnauthorized();
+			if (!data) throw new ApiError(errorText(error, response), response.status);
+			return data.map((e) => ({ from: e.from, to: e.to }));
+		})();
+		edgeReads.set(key, { count, read });
+		if (edgeReads.size > NODE_READS_KEPT) edgeReads.delete(edgeReads.keys().next().value!);
+		read.catch(() => edgeReads.get(key)?.read === read && edgeReads.delete(key));
+		return read;
 	}
 
 	async function runNodes(scope: Scope, runId: string) {

@@ -42,10 +42,11 @@ use crate::run_output::models::{
     OutputDownloadQuery, OutputIndexQuery, OutputMatches, OutputMatchesQuery, OutputPage,
     OutputPageQuery, OutputSearch, OutputSearchQuery, OutputStream, RunOutputIndex,
 };
+use crate::runs::main::listings::list_person_run_edges::list_person_run_edges;
 use crate::runs::main::listings::list_person_run_nodes::list_person_run_nodes;
 use crate::runs::models::{
-    NodeRunRecord, RunEventRecord, RunIgnoredAuditFailure, RunNodeFailure, RunNodeRecord,
-    RunOutput, RunStatementRecord, RunStatementSql,
+    NodeRunRecord, RunEdgeRecord, RunEventRecord, RunIgnoredAuditFailure, RunNodeFailure,
+    RunNodeRecord, RunOutput, RunStatementRecord, RunStatementSql,
 };
 use crate::scheduler::main::list_person_ticks::list_person_ticks;
 use crate::scheduler::models::TickRecord;
@@ -86,6 +87,29 @@ pub(crate) async fn run_nodes(
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
 ) -> Result<Json<Vec<RunNodeRecord>>, ApiError> {
     list_person_run_nodes(
+        &store,
+        (&context, principal),
+        (location_id, &target, run_id),
+        default_role,
+    )
+    .await?
+    .map(Json)
+    .ok_or_else(|| not_found("run not found"))
+}
+
+#[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/edges", operation_id = "listPersonRunEdges",
+    params(("location_id" = Uuid, Path), ("target" = String, Path), ("run_id" = Uuid, Path)),
+    responses((status = 200, body = Vec<RunEdgeRecord>, description = "Lineage between the run's nodes, and its member runs' for a group, from the snapshots they were pinned to"),
+        (status = 401, description = "Session rejected"), (status = 403, body = crate::api::models::ApiErrorBody),
+        (status = 404, description = "Run not found for a person who may view the whole target")),
+    security(("session" = []), ("cliSession" = [])))]
+pub(crate) async fn run_edges(
+    (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
+    Extension(default_role): Extension<DefaultRole>,
+    Path((location_id, target, run_id)): Path<(Uuid, String, Uuid)>,
+    Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
+) -> Result<Json<Vec<RunEdgeRecord>>, ApiError> {
+    list_person_run_edges(
         &store,
         (&context, principal),
         (location_id, &target, run_id),

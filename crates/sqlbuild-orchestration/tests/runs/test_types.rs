@@ -823,6 +823,22 @@ pub(crate) struct WaitingHeartbeatTestCase {
     pub(crate) expected_statuses: [RunStatus; 2],
 }
 
+/// Who reads a run's lineage in a run-edges case, as an index into the test's readers.
+#[derive(Clone, Copy)]
+pub(crate) enum EdgeReader {
+    Administrator = 0,
+    OrdersMember = 1,
+}
+
+/// A read of a run's lineage by `reader`, of the claimed run or of a run that does not exist.
+pub(crate) struct RunEdgesTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) reader: EdgeReader,
+    pub(crate) run_id: fn(Uuid) -> Uuid,
+    pub(crate) expected_edges: Option<&'static [(&'static str, &'static str)]>,
+    pub(crate) expected_denied: bool,
+}
+
 /// A job retrying a node that fails while the rest of its run goes on.
 pub(crate) struct MidRunRetryTestCase {
     pub(crate) description: &'static str,
