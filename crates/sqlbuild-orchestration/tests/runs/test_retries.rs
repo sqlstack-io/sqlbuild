@@ -654,14 +654,20 @@ fn given_a_claimed_retry_a_failed_input_or_a_group_retry_when_more_fails_or_a_pe
             assert_eq!(
                 (
                     retries_of(store, source.run_id).await,
-                    retry.request.selection.iter().cloned().collect::<Vec<_>>()
+                    rows(
+                        store,
+                        "SELECT cancel_requested_at FROM sqb_runs WHERE run_id=$1",
+                        vec![Parameter::Id(retry.request.run_id)],
+                    )
+                    .await[0]["cancel_requested_at"]
+                        .is_null()
                 ),
                 (
                     vec![
                         ("queued".to_owned(), vec!["orders".to_owned()]),
                         ("queued".to_owned(), vec!["customers".to_owned()])
                     ],
-                    vec!["orders".to_owned()]
+                    true
                 ),
                 "{description}: a rerun leaves a claimed retry as its worker holds it"
             );
