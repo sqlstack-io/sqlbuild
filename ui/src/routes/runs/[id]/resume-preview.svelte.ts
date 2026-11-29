@@ -21,13 +21,10 @@ export type SnapshotChoice = {
 
 export type JobPlan = { runId: string; jobKey: string; tag: SnapTag; onOld: number; onNew: number; failed: boolean };
 
-/**
- * What a Resume rebuilds, by node lineage: the failed nodes (or every node of a failed job) and every node
- * that reads from them, in any job. Nothing else moves to the new snapshot.
- */
-export function resumePlan(members: readonly Run[], nodes: readonly RunNode[], edges: readonly RunEdge[], scope: ResumeScope): JobPlan[] {
+/** The nodes a rerun starts from (failed nodes, or every node of a failed job) and every run node that reads from them. */
+export function rerunKeys(nodes: readonly RunNode[], edges: readonly RunEdge[], scope: ResumeScope): { seeds: Set<string>; affected: Set<string> } {
 	const failedRuns = new Set(nodes.filter((n) => n.status === 'failed').map((n) => n.runId));
-	const seeds = nodes.filter((n) => (scope === 'job' ? failedRuns.has(n.runId) : n.status === 'failed')).map((n) => n.nodeKey);
+	const seeds = new Set(nodes.filter((n) => (scope === 'job' ? failedRuns.has(n.runId) : n.status === 'failed')).map((n) => n.nodeKey));
 	const down = new Map<string, string[]>();
 	for (const e of edges) {
 		const list = down.get(e.from);
@@ -37,6 +34,13 @@ export function resumePlan(members: readonly Run[], nodes: readonly RunNode[], e
 	const affected = new Set(seeds);
 	const queue = [...seeds];
 	while (queue.length) for (const next of down.get(queue.pop()!) ?? []) if (!affected.has(next)) affected.add(next), queue.push(next);
+	return { seeds, affected };
+}
+
+/** What a rerun moves to the new snapshot, job by job; nothing else moves. */
+export function resumePlan(members: readonly Run[], nodes: readonly RunNode[], edges: readonly RunEdge[], scope: ResumeScope): JobPlan[] {
+	const { affected } = rerunKeys(nodes, edges, scope);
+	const failedRuns = new Set(nodes.filter((n) => n.status === 'failed').map((n) => n.runId));
 	const plans: JobPlan[] = [];
 	for (const m of members) {
 		const own = nodes.filter((n) => n.runId === m.id);

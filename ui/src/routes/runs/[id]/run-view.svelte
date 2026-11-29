@@ -33,7 +33,7 @@
 	import { attentionKeys, keysUnder, runTree, stateOfNode } from './utils/run-tree';
 	import { useCatalogNodes } from '$lib/state/catalog.svelte';
 	import RunHeader from './run-header.svelte';
-	import ResumeDialog from './resume-dialog.svelte';
+	import RerunReview from './rerun-review.svelte';
 	import { ResumePreview, provideResumePreview } from './resume-preview.svelte';
 	import { createResource } from '$lib/state/resource.svelte';
 	import RunTabs from './run-tabs.svelte';
@@ -232,7 +232,7 @@
 <AppTopbar title="Runs" subject={`Run ${shortRunId(runId)} · ${view.run ? (view.run.jobKey ?? 'ad hoc') : ''}`.replace(/ · $/, '')} />
 
 <!-- The drawer sits beside the page and pushes it aside, so the toolbar and Plan these stay in view. -->
-<div class="flex min-h-0 min-w-0 flex-1">
+<div class="relative flex min-h-0 min-w-0 flex-1">
 <div class="flex min-h-0 min-w-0 flex-1 flex-col">
 	<RunHeader {view} {runId} />
 
@@ -340,7 +340,7 @@
 <NodeDrawer {view} />
 {#if jobRow && !view.drawer && !view.showDetails}<JobDrawer {view} job={jobRow} outcome={outcomes.get(jobRow.runId) ?? jobRow.run?.status ?? ''} failures={jobFailures} blocker={jobBlocker} nodes={nodes.filter((n) => n.runId === jobRow.runId)} onclose={() => openJob(jobRow.runId, false)} />{/if}
 <DetailsDrawer {view} />
-{#if preview && isGroup && view.run}<ResumeDialog {preview} groupKey={view.run.jobKey ?? 'group'} startedOn={view.run.snapshotId} members={detail?.children ?? []} {nodes} edges={detail?.edges.length ? detail.edges : lineageEdges} snapshots={snapshots.data ?? []} />{/if}
+{#if preview?.open && isGroup && view.run}<RerunReview {preview} groupKey={view.run.jobKey ?? 'group'} runId={view.run.id} startedOn={view.run.snapshotId} members={detail?.children ?? []} {nodes} edges={detail?.edges.length ? detail.edges : lineageEdges} snapshots={snapshots.data ?? []} />{/if}
 </div>
 
 <style>
