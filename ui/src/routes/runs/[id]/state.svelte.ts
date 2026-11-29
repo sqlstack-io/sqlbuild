@@ -65,7 +65,8 @@ export function createRunDetailState(runId: string) {
 				return rows;
 			});
 			const rows = (await Promise.all(parts)).flat();
-			answered = asked;
+			// Only an answer for the runs followed now can make the read whole; an older one finishing late cannot undo it.
+			if (asked === runKey) answered = asked;
 			return rows;
 		};
 		return {
