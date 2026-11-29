@@ -777,6 +777,16 @@ pub(crate) struct ReadTransactionTestCase {
     pub(crate) expected_answered: reqwest::StatusCode,
 }
 
+pub(crate) struct RunCheckEvidenceTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// Each check result's name, count, what the count counts and how many rows were kept, by name.
+    pub(crate) expected_checks: Vec<(&'static str, i64, &'static str, Option<i64>)>,
+    /// The kept rows of the `unique` result: every key in sorted order, and the cells aligned to them.
+    pub(crate) expected_columns: Vec<&'static str>,
+    pub(crate) expected_rows: serde_json::Value,
+}
+
 /// The transactions each person read begins, in order, on one backend.
 pub(crate) struct RecordedTransactionsTestCase {
     pub(crate) description: &'static str,

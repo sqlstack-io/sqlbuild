@@ -1,4 +1,5 @@
 pub mod bounded_log_message;
+pub mod count_person_output_matches;
 pub mod download_person_output;
 pub mod enter_output_node;
 pub mod finish_output_upload;

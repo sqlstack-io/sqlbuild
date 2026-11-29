@@ -325,6 +325,10 @@ pub(crate) fn person_routes() -> Router<ControlStore> {
             get(crate::api::_helpers::resources::person_reads::run_statement_sql),
         )
         .route(
+            "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/checks/{result_id}/evidence",
+            get(crate::api::_helpers::resources::person_reads::run_check_evidence),
+        )
+        .route(
             "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/output",
             get(crate::api::_helpers::resources::person_reads::run_output),
         )
@@ -339,6 +343,10 @@ pub(crate) fn person_routes() -> Router<ControlStore> {
         .route(
             "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/output/search",
             get(crate::api::_helpers::resources::person_reads::run_output_search),
+        )
+        .route(
+            "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/output/matches",
+            get(crate::api::_helpers::resources::person_reads::run_output_matches),
         )
         .route(
             "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/output/download",

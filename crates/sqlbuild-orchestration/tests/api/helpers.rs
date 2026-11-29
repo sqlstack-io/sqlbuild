@@ -11,6 +11,7 @@ use crate::store::models::ControlStore;
 use crate::tls::main::client_builder::client_builder;
 use crate::warehouse_metadata::models::{WarehouseHistoryKind, WarehouseStateLocation};
 use chrono::Utc;
+use serde_json::{Value, json};
 use uuid::Uuid;
 
 pub(crate) async fn start_api(store: &ControlStore) -> TestApi {
@@ -254,6 +255,27 @@ pub(crate) async fn check_in(store: &ControlStore, location_id: Uuid, target: &s
     )
     .await
     .expect("check in");
+}
+
+/// One audit result as the executor publishes it, its kept rows in `evidence`.
+pub(crate) fn audit_completed_event(
+    (name, definition, result_id): (&str, &str, &str),
+    (outcome, violations): (&str, i64),
+    evidence: Value,
+) -> String {
+    let payload = json!({
+        "audit_name": name, "audit_definition_name": definition, "binding_key": format!("b-{name}"),
+        "result_id": result_id, "outcome": outcome, "severity": "error", "evaluation_mode": "violations",
+        "attachment_kind": "column", "attached_target_kind": "model", "attached_target_name": "orders",
+        "violation_count": violations, "executed_sql": "SELECT 1", "sql_digest": "d", "reused": false,
+        "evidence_count": evidence.as_array().map_or(0, Vec::len),
+        "evidence_truncated": violations > 2, "evidence": evidence,
+    });
+    json!({
+        "event_id": format!("event-{result_id}"), "occurred_at": "2026-01-02T03:04:05Z",
+        "event_type": "audit_completed", "producer": "sqlbuild", "schema_version": 1, "payload": payload,
+    })
+    .to_string()
 }
 
 /// What `read` returns, and the transactions it began in order.

@@ -39,7 +39,7 @@ import type {
 	NodeOutputIndex,
 	NodeOutputPage,
 	NodeOutputSearch,
-	CheckSample,
+	CheckEvidence,
 	RunStatement,
 	RunCostRow,
 	IgnoredAuditFailure,
@@ -344,9 +344,9 @@ export class MockApiClient implements ApiClient {
 	nodeOutputDownloadUrl(scope: Scope, runId: string, nodeKey: string): string {
 		return this.#operate.nodeOutputDownloadUrl(scope, runId, nodeKey);
 	}
-	async getCheckSample(scope: Scope, runId: string, statementId: string): Promise<CheckSample | null> {
+	async getRunCheckEvidence(scope: Scope, runId: string, resultId: string): Promise<CheckEvidence> {
 		this.#location(scope);
-		return this.#operate.getCheckSample(scope, runId, statementId);
+		return this.#operate.getRunCheckEvidence(scope, runId, resultId);
 	}
 
 	async getRunNodeError(scope: Scope, runId: string, nodeKey: string): Promise<RunNodeError> {

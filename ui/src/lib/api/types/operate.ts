@@ -323,7 +323,11 @@ export type RunEventCheck = {
 	/** `not-run`: an end-of-build audit whose reads the target doesn't have; its event's message says which. */
 	outcome: 'passed' | 'warned' | 'failed' | 'skipped' | 'not-run';
 	rows: number | null;
-	/** The check's ID on the Checks page and this result's, to read the rows it found once they are synced. */
+	/** What `rows` counts, as the server words it for the check, such as `duplicated values`; null without a count. */
+	rowsAre: string | null;
+	/** How many of those rows the run kept, which `getRunCheckEvidence` reads; null when it kept none. */
+	evidenceRows: number | null;
+	/** The check's ID on the Checks page and this result's, which names its kept rows in the run. */
 	bindingKey: string | null;
 	resultId: string | null;
 };
@@ -567,8 +571,8 @@ export type NodeOutputSearch = {
 	/** Where to search on, when this search stopped part-way through a large output without a match. */
 	continueFrom?: number | null;
 };
-/** The rows a failing check found: a sample, and how many there were in all. */
-export type CheckSample = { columns: string[]; rows: (string | number | null)[][]; total: number };
+/** Lines of a node's output that match, counted from a line on for a bounded part: how many, and where to count on (null at the end). */
+export type NodeOutputMatches = { count: number; continueFrom: number | null };
 
 export type RunInvocation = {
 	invocationId: string;

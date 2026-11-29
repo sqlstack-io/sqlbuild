@@ -1,12 +1,12 @@
 <script lang="ts">
 	import Button from '$lib/components/ui/button/button.svelte';
 	import QueryPanel from './query-panel.svelte';
-	import type { CheckSample, RunStatement } from '$lib/api';
+	import type { CheckEvidence, RunStatement } from '$lib/api';
 	import { app } from '$lib/state/app.svelte';
 	import type { CheckResult } from './utils/checks';
 
 	// A node's checks as a small table: problems first, each with its SQL as it ran and, for
-	// a problem, the failing rows it found. Used in a log line's details and in the drawer.
+	// a problem, the rows it found that the run kept. Used in a log line's details and in the drawer.
 	let {
 		checks,
 		runId,
@@ -29,7 +29,7 @@
 	const hidden = $derived(checks.length - shown.length);
 
 	type Loaded<T> = { state: 'loading' } | { state: 'ok'; value: T } | { state: 'error'; message: string };
-	let sample = $state<Record<string, Loaded<CheckSample | null>>>({});
+	let kept = $state<Record<string, Loaded<CheckEvidence>>>({});
 	let openSql = $state<Set<string>>(new Set());
 	let openRows = $state<Set<string>>(new Set());
 
@@ -44,15 +44,22 @@
 	}
 	async function showRows(c: CheckResult) {
 		openRows = toggled(openRows, c.id);
-		const id = c.statementId;
-		if (!id || !app.scope || !app.client.getCheckSample || sample[id]) return;
-		sample = { ...sample, [id]: { state: 'loading' } };
+		const id = c.resultId;
+		if (!id || !app.scope || kept[id]) return;
+		kept = { ...kept, [id]: { state: 'loading' } };
 		try {
-			sample = { ...sample, [id]: { state: 'ok', value: await app.client.getCheckSample(app.scope, runId, id) } };
+			kept = { ...kept, [id]: { state: 'ok', value: await app.client.getRunCheckEvidence(app.scope, runId, id) } };
 		} catch (e) {
-			sample = { ...sample, [id]: { state: 'error', message: e instanceof Error ? e.message : String(e) } };
+			kept = { ...kept, [id]: { state: 'error', message: e instanceof Error ? e.message : String(e) } };
 		}
 	}
+	/** A kept cell as text: null, a scalar, or a structured warehouse value as JSON. */
+	const cell = (v: unknown) => (v == null ? 'null' : typeof v === 'object' ? JSON.stringify(v) : String(v));
+	/** How many rows are shown of how many the check found, in the server's words for them. */
+	const keptText = (shown: number, c: CheckResult) => {
+		const all = `${(c.count ?? shown).toLocaleString('en-GB')} ${c.noun ?? 'rows'}`;
+		return c.count != null && shown < c.count ? `${shown.toLocaleString('en-GB')} of ${all}` : all;
+	};
 	const statementOf = (c: CheckResult) => statements.find((s) => s.id === c.statementId) ?? null;
 	const GLYPH = { failed: '✗', warned: '⚠', passed: '✓', skipped: '–', 'not-run': '○' } as const;
 	const SEVERITY = { failed: 'error', warned: 'warn', passed: '', skipped: '', 'not-run': '' } as const;
@@ -67,26 +74,26 @@
 			<span class="what">{c.outcome === 'not-run' ? `not run${c.reason ? ` · ${c.reason}` : ''}` : c.outcome}{#if c.count != null}{` · ${c.count.toLocaleString('en-GB')} ${c.noun} (${SEVERITY[c.outcome]})`}{/if}</span>
 			<span class="acts">
 				{#if c.statementId}<Button variant="link" size="inline" class="text-[12px]" onclick={() => showSql(c)} aria-expanded={openSql.has(c.id)}>SQL {openSql.has(c.id) ? '▾' : '▸'}</Button>{/if}
-				{#if (c.outcome === 'failed' || c.outcome === 'warned') && c.statementId && app.client.getCheckSample}<Button variant="link" size="inline" class="text-[12px]" onclick={() => showRows(c)} aria-expanded={openRows.has(c.id)}>rows {openRows.has(c.id) ? '▾' : '▸'}</Button>{/if}
+				{#if c.keptRows}<Button variant="link" size="inline" class="text-[12px]" onclick={() => showRows(c)} aria-expanded={openRows.has(c.id)}>rows {openRows.has(c.id) ? '▾' : '▸'}</Button>{/if}
 			</span>
 		</div>
 		{#if openSql.has(c.id) && st}
 			<!-- The check's query, in place: as it ran, with its query ID and duration. -->
 			<div class="panel q"><QueryPanel statement={st} onstatements={onstatement ? () => onstatement(c.statementId!) : undefined} /></div>
 		{/if}
-		{#if openRows.has(c.id) && c.statementId}
-			{@const got = sample[c.statementId]}
-			<div class="panel">
-				{#if got?.state === 'ok' && got.value}
-					<!-- raw-table: a check's sample of failing rows, whose columns come from the check -->
+		{#if openRows.has(c.id) && c.resultId}
+			{@const got = kept[c.resultId]}
+			<div class="panel" data-testid="check-rows">
+				{#if got?.state === 'ok' && got.value.rows.length}
+					<!-- raw-table: the rows a check found, whose columns come from the check -->
 					<table>
 						<thead><tr>{#each got.value.columns as col (col)}<th>{col}</th>{/each}</tr></thead>
 						<tbody>
-							{#each got.value.rows as row, i (i)}<tr>{#each row as v, j (j)}<td class:null={v == null}>{v ?? 'null'}</td>{/each}</tr>{/each}
+							{#each got.value.rows as row, i (i)}<tr>{#each row as v, j (j)}<td class:null={v == null}>{cell(v)}</td>{/each}</tr>{/each}
 						</tbody>
 					</table>
-					<p class="faint">{got.value.rows.length < got.value.total ? `${got.value.rows.length} of ${got.value.total.toLocaleString('en-GB')} failing rows` : `${got.value.total.toLocaleString('en-GB')} failing rows`}</p>
-				{:else if got?.state === 'ok'}<p class="faint">No sample was kept.</p>
+					<p class="faint">{keptText(got.value.rows.length, c)}</p>
+				{:else if got?.state === 'ok'}<p class="faint">The run kept none of these rows.</p>
 				{:else if got?.state === 'error'}<p class="faint">Couldn't load the rows: {got.message}</p>
 				{:else}<p class="faint">Loading…</p>{/if}
 			</div>

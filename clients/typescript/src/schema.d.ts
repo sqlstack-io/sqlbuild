@@ -953,6 +953,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/checks/{result_id}/evidence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readPersonRunCheckEvidence"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/cost": {
         parameters: {
             query?: never;
@@ -1089,6 +1105,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["readPersonRunOutputLines"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/output/matches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["countPersonRunOutputMatches"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3534,6 +3566,13 @@ export interface components {
             /** @description The line's text, at most 300 bytes. */
             text: string;
         };
+        /** @description How many lines matched in the part counted, and `from` for counting on; `None` once the count reached the output's end. */
+        OutputMatches: {
+            /** Format: int64 */
+            continue_from?: number | null;
+            /** Format: int64 */
+            count: number;
+        };
         /** @description Rows covering lines `from` up to `to`, and where the pages before and after start. */
         OutputPage: {
             /**
@@ -4555,11 +4594,18 @@ export interface components {
             /** Format: int64 */
             affected_rows?: number | null;
             check_binding_key?: string | null;
-            /** @description For a check's result: its name as declared, its ID and this result's, and the rows it found; never its SQL or rows. */
+            /**
+             * Format: int64
+             * @description How many of those rows the run kept, which `view.evidence` reads; absent when it kept none.
+             */
+            check_evidence_rows?: number | null;
+            /** @description For a check's result: its name as declared, its ID and this result's, and how many rows it found; never its SQL or rows. */
             check_name?: string | null;
             check_result_id?: string | null;
             /** Format: int64 */
             check_rows?: number | null;
+            /** @description What `check_rows` counts, agreeing with it, such as `duplicated values` or `rows with a null`. */
+            check_rows_are?: string | null;
             /** Format: double */
             duration_ms?: number | null;
             error_code?: string | null;
@@ -8622,6 +8668,55 @@ export interface operations {
             };
         };
     };
+    readPersonRunCheckEvidence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                location_id: string;
+                target: string;
+                run_id: string;
+                /** @description One check result of this run, as its `audit_completed` event names it */
+                result_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The rows the run kept of the check's result; none when it kept none */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CheckEvidence"];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Needs view.evidence on every node the run selected */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Run or check result not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     readPersonRunCost: {
         parameters: {
             query?: never;
@@ -9048,6 +9143,76 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OutputPage"];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Needs view.evidence on every node the run selected */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Run not found for a person who may view the whole target */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The server keeps no run output */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    countPersonRunOutputMatches: {
+        parameters: {
+            query: {
+                node: string;
+                stream?: components["schemas"]["OutputStream"];
+                text: string;
+                /** @description Count from this line on. */
+                from?: number;
+            };
+            header?: never;
+            path: {
+                location_id: string;
+                target: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutputMatches"];
+                };
+            };
+            /** @description Empty search text */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
                 };
             };
             /** @description Session rejected */

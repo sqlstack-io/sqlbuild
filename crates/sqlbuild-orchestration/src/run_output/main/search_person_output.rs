@@ -4,7 +4,7 @@ use serde_json::json;
 
 use crate::credentials::models::Action;
 use crate::run_output::_helpers::reads::pages::{search_part, search_whole};
-use crate::run_output::_helpers::reads::views::view_chunk_count;
+use crate::run_output::_helpers::reads::views::{searched_view, view_chunk_count};
 use crate::run_output::constants::SEARCH_CHUNKS;
 use crate::run_output::models::{
     OutputSearch, OutputSearchQuery, OutputStore, OutputView, SearchDirection, ViewReader,
@@ -21,15 +21,8 @@ pub async fn search_person_output(
     (credentials, run, default_role): PersonRunRead<'_>,
     query: &OutputSearchQuery,
 ) -> Result<Option<OutputSearch>, ControlError> {
-    let needle: String = query.text.to_lowercase();
-    if needle.is_empty() {
-        return Err(ControlError::Invalid("search text is empty".into()));
-    }
-    let view = OutputView {
-        run_id: run.2,
-        node: Some(query.node.clone()),
-        stream: query.stream,
-    };
+    let (needle, view): (String, OutputView) =
+        searched_view(run.2, (&query.node, query.stream), &query.text)?;
     let (from, direction) = (
         query.from.unwrap_or(1).max(1),
         query.direction.unwrap_or_default(),

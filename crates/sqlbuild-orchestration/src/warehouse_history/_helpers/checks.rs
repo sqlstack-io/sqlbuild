@@ -61,10 +61,22 @@ pub(crate) async fn check_result(
 
 /// Stored evidence rows as columns in sorted key order and aligned cells.
 pub(crate) fn evidence(row: AuditRow) -> Result<CheckEvidence, ControlError> {
-    let objects: Vec<serde_json::Map<String, serde_json::Value>> = row
-        .record
-        .evidence_json
-        .as_deref()
+    let (columns, rows) = evidence_table(row.record.evidence_json.as_deref())?;
+    Ok(CheckEvidence {
+        event_id: row.event_id,
+        binding_key: row.record.binding_key,
+        columns,
+        rows,
+        truncated: row.record.evidence_truncated,
+        execution_error: row.record.execution_error.as_deref().map(redact_error_text),
+    })
+}
+
+/// A JSON array of evidence rows as every key in sorted order and each row's cells aligned to them; a row without a key holds null there.
+pub(crate) fn evidence_table(
+    text: Option<&str>,
+) -> Result<(Vec<String>, Vec<Vec<serde_json::Value>>), ControlError> {
+    let objects: Vec<serde_json::Map<String, serde_json::Value>> = text
         .map(serde_json::from_str)
         .transpose()
         .map_err(|_| {
@@ -77,22 +89,22 @@ pub(crate) fn evidence(row: AuditRow) -> Result<CheckEvidence, ControlError> {
         .collect::<BTreeSet<String>>()
         .into_iter()
         .collect();
-    let mut rows: Vec<Vec<serde_json::Value>> = Vec::with_capacity(objects.len());
-    for object in &objects {
-        let mut cells: Vec<serde_json::Value> = Vec::with_capacity(columns.len());
-        for column in &columns {
-            cells.push(object.get(column).cloned().unwrap_or_default());
-        }
-        rows.push(cells);
-    }
-    Ok(CheckEvidence {
-        event_id: row.event_id,
-        binding_key: row.record.binding_key,
-        columns,
-        rows,
-        truncated: row.record.evidence_truncated,
-        execution_error: row.record.execution_error.as_deref().map(redact_error_text),
-    })
+    let rows: Vec<Vec<serde_json::Value>> = objects
+        .iter()
+        .map(|object| aligned_cells(object, &columns))
+        .collect();
+    Ok((columns, rows))
+}
+
+/// One evidence row's cells in `columns` order, null where it has no such key.
+fn aligned_cells(
+    object: &serde_json::Map<String, serde_json::Value>,
+    columns: &[String],
+) -> Vec<serde_json::Value> {
+    columns
+        .iter()
+        .map(|column| object.get(column).cloned().unwrap_or_default())
+        .collect()
 }
 
 /// One check's results, newest first.

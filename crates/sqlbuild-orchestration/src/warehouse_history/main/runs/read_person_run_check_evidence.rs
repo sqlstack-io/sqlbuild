@@ -1,0 +1,31 @@
+//! A check result's kept rows in a run need view.evidence on every node the run selected, and each read is audited like a check's evidence.
+
+use serde_json::json;
+use uuid::Uuid;
+
+use crate::credentials::models::{Action, AuditContext, DefaultRole};
+use crate::store::errors::ControlError;
+use crate::store::models::ControlStore;
+use crate::warehouse_history::_helpers::run_recall::{check_evidence_in, sensitive_run_read};
+use crate::warehouse_history::models::CheckEvidence;
+
+/// `None` when the run is not here or the result is not one of its own.
+pub async fn read_person_run_check_evidence(
+    store: &ControlStore,
+    credentials: (&AuditContext, Uuid),
+    (run, result_id): ((Uuid, &str, Uuid), &str),
+    default_role: DefaultRole,
+) -> Result<Option<CheckEvidence>, ControlError> {
+    Ok(sensitive_run_read(
+        store,
+        credentials,
+        (run, default_role, Action::ViewEvidence),
+        ((
+            "evidence.read",
+            async |transaction, scope| check_evidence_in(transaction, scope, result_id).await,
+            |evidence: &Option<CheckEvidence>| json!({"result_id": result_id, "rows": evidence.as_ref().map(|e| e.rows.len())}),
+        ), None),
+    )
+    .await?
+    .flatten())
+}

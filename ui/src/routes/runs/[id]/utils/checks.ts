@@ -8,12 +8,14 @@ export type CheckResult = {
 	/** As declared, such as `not_null(payment_id)`. */
 	name: string;
 	outcome: CheckOutcome;
-	/** Rows it found, and what they are, such as `14` and `duplicate rows`; null when it passed. */
+	/** Rows it found, and what they are as the server words them, such as `14` and `duplicated values`; null when it passed. */
 	count: number | null;
 	noun: string | null;
-	/** The check's own query, for its SQL, query ID and failing rows. */
+	/** How many of those rows the run kept, to show; null when it kept none. */
+	keptRows: number | null;
+	/** The check's own query, for its SQL and query ID. */
 	statementId: string | null;
-	/** The check's ID and this result's, for the rows it found. */
+	/** The check's ID and this result's, which names its kept rows. */
 	bindingKey: string | null;
 	resultId: string | null;
 	/** Why it was not run, such as `reads payments, which doesn't exist in the target`; null otherwise. */
@@ -27,14 +29,15 @@ export function checksOf(events: readonly RunEvent[]): CheckResult[] {
 	return events
 		.filter((e) => e.type === 'audit_completed')
 		.map((e): CheckResult => {
-			const check = e.check ?? { name: e.message || 'check', outcome: e.level === 'error' ? 'failed' : e.level === 'warn' ? 'warned' : 'passed', rows: null, bindingKey: null, resultId: null };
+			const check = e.check ?? { name: e.message || 'check', outcome: e.level === 'error' ? 'failed' : e.level === 'warn' ? 'warned' : 'passed', rows: null, rowsAre: null, evidenceRows: null, bindingKey: null, resultId: null };
 			const problem = check.outcome === 'failed' || check.outcome === 'warned';
 			return {
 				id: e.id,
 				name: check.name,
 				outcome: check.outcome,
 				count: problem ? check.rows : null,
-				noun: problem ? (check.name.startsWith('unique') ? 'duplicate rows' : 'failing rows') : null,
+				noun: problem ? check.rowsAre : null,
+				keptRows: problem && check.resultId ? check.evidenceRows : null,
 				statementId: e.statementId,
 				bindingKey: check.bindingKey,
 				resultId: check.resultId,
@@ -49,7 +52,7 @@ export function worstCheck(checks: readonly CheckResult[]): CheckOutcome | null 
 	return checks.length ? checks.reduce((w, c) => (RANK[c.outcome] < RANK[w] ? c.outcome : w), 'passed' as CheckOutcome) : null;
 }
 
-const rows = (c: CheckResult) => `${(c.count ?? 0).toLocaleString('en-GB')} ${c.count === 1 ? 'row' : 'rows'}`;
+const rows = (c: CheckResult) => `${(c.count ?? 0).toLocaleString('en-GB')} ${c.noun ?? (c.count === 1 ? 'row' : 'rows')}`;
 
 /**
  * The checks on a node's one line: all passing is counted ("5 checks passed"); one or two problems are

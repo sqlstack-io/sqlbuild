@@ -57,10 +57,12 @@ use crate::api::_helpers::resources::{
     person_cost::cost_series,
     person_reads::node_costs,
     person_reads::run_statement_sql,
+    person_reads::run_check_evidence,
     person_reads::run_output,
     person_reads::run_output_index,
     person_reads::run_output_lines,
     person_reads::run_output_search,
+    person_reads::run_output_matches,
     person_reads::run_output_download,
     person_reads::run_node_error,
     person_reads::jobs,
@@ -255,6 +257,14 @@ pub(crate) struct RunNodePath {
     pub(crate) target: String,
     pub(crate) run_id: uuid::Uuid,
     pub(crate) node_key: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub(crate) struct RunCheckResultPath {
+    pub(crate) location_id: uuid::Uuid,
+    pub(crate) target: String,
+    pub(crate) run_id: uuid::Uuid,
+    pub(crate) result_id: String,
 }
 
 #[derive(Debug, Deserialize)]

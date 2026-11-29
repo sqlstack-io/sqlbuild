@@ -46,7 +46,7 @@ import type {
 	NodeOutputIndex,
 	NodeOutputPage,
 	NodeOutputSearch,
-	CheckSample,
+	CheckEvidence,
 	RunRow,
 	RunRowPage,
 	RunRowQuery,
@@ -111,7 +111,7 @@ import {
 	isTerminal,
 	liveness,
 	sqlFor,
-	auditSample,
+	auditEvidence,
 	auditSql,
 	statusReason,
 	type RunRecord
@@ -560,11 +560,14 @@ export class MockOperate {
 		return this.#ctx.reply({ statementId, sql: statement.sqlRecorded ? sql : null });
 	}
 
-	getCheckSample(_scope: Scope, runId: string, statementId: string): Promise<CheckSample | null> {
+	/** This mock names a check result by its check's statement, and keeps every problem's rows. */
+	getRunCheckEvidence(_scope: Scope, runId: string, resultId: string): Promise<CheckEvidence> {
+		this.#need('view.evidence');
 		const rec = this.#require(runId);
 		const now = Date.now();
-		const statement = execution(rec, this.#nodesOf(rec, now), now).statements.find((st) => st.id === statementId);
-		return this.#ctx.reply(statement?.kind === 'audit' && statement.rowsAffected ? auditSample(statement.nodeKey, statementId, statement.rowsAffected) : null);
+		const statement = execution(rec, this.#nodesOf(rec, now), now).statements.find((st) => st.id === resultId && st.kind === 'audit');
+		if (!statement) throw new ApiError(`Unknown check result ${resultId}`, 404);
+		return this.#ctx.reply(auditEvidence(statement.nodeKey, resultId, statement.rowsAffected ?? 0));
 	}
 
 	/** How much of a node's bulk output exists now (CHI-1597): only the notebook runner prints enough to page. */

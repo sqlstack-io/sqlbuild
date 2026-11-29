@@ -1,4 +1,6 @@
-use crate::run_output::models::{OutputMark, OutputRow, OutputSearch, SearchDirection};
+use crate::run_output::models::{
+    OutputMark, OutputMatches, OutputRow, OutputSearch, SearchDirection,
+};
 use crate::store::tests::store_test_types::Backend;
 
 /// Where a page starts: forwards from a line, backwards from before one, or from the end.
@@ -67,6 +69,10 @@ pub(crate) struct OutputSearchTestCase {
     pub(crate) searches: Vec<SearchRead>,
     /// What each search finds, in order.
     pub(crate) expected_results: Vec<OutputSearch>,
+    /// Counts of matching lines, each its text and the line to count from.
+    pub(crate) counts: Vec<(&'static str, i64)>,
+    /// What each count finds, in order: a large output's parts each stop within the chunk budget.
+    pub(crate) expected_counts: Vec<OutputMatches>,
 }
 
 pub(crate) struct OutputCapTestCase {

@@ -7,7 +7,7 @@ import { summaryOf } from './summary';
 import { checksOf } from './checks';
 
 const node = (nodeKey: string, status: RunNode['status'], extra: Partial<RunNode> = {}) => ({ nodeKey, status, runId: 'r', kind: 'table', rowsAffected: null, skippedBecauseOf: null, ...extra }) as RunNode;
-const check = (level: RunEvent['level'], outcome: NonNullable<RunEvent['check']>['outcome'] = 'passed') => ({ type: 'audit_completed', level, check: { name: 'a', outcome, rows: null, bindingKey: null, resultId: null } }) as RunEvent;
+const check = (level: RunEvent['level'], outcome: NonNullable<RunEvent['check']>['outcome'] = 'passed') => ({ type: 'audit_completed', level, check: { name: 'a', outcome, rows: null, rowsAre: null, evidenceRows: null, bindingKey: null, resultId: null } }) as RunEvent;
 
 describe('a run’s summary line', () => {
 	it('counts what it built, what incrementals added, and its problems and checks, an audit not run on its own', () => {
