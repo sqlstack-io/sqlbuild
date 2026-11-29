@@ -33,7 +33,7 @@ _TYPED_CUSTOMER_COLUMNS: str = "    contract: enforced\n" + _OPEN_CUSTOMER_COLUM
             customer_columns_yaml=_TYPED_CUSTOMER_COLUMNS,
             expected_exit_code=0,
             expected_fragments=(
-                "PASS   warehouse",
+                "PASS     warehouse",
                 "PASS=1  FAIL=0  TOTAL=1",
             ),
         ),

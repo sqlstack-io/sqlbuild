@@ -50,7 +50,7 @@ _CONFLICT_FRAGMENTS: tuple[str, ...] = (
             model_columns=_MATCHING_COLUMNS,
             expected_exit_code=0,
             expected_stdout_fragments=(
-                "PASS   warehouse",
+                "PASS     warehouse",
                 "PASS=1  FAIL=0  TOTAL=1",
             ),
             expect_staged_promotion=True,

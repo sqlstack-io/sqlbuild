@@ -109,6 +109,8 @@ const R_RULES_RUN_RESULT: RecordSpec = RecordSpec {
         FieldSpec::new("skipped_type_proof_rules", FieldDefault::EmptyTuple),
         FieldSpec::new("custom_rule_timings", FieldDefault::EmptyTuple),
         FieldSpec::new("skipped_models", FieldDefault::EmptyTuple),
+        FieldSpec::new("built_in_rule_count", FieldDefault::Int(0)),
+        FieldSpec::new("custom_rule_codes", FieldDefault::EmptyTuple),
     ],
 };
 const R_NATIVE_RULES_EVALUATION: RecordSpec = RecordSpec {

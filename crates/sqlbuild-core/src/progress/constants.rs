@@ -9,7 +9,7 @@ pub(crate) const VISIBLE_OPERATION_LABELS: [(&str, &str); 29] = [
     ("discovery_python_import", "Python discovery"),
     ("external_manifest_discovery", "External manifest discovery"),
     ("project_discovery", "Project discovery"),
-    ("project_compile", "Project compile"),
+    ("project_compile", "Project graph"),
     ("sql_test_planning", "SQL test planning"),
     ("dbt_command", "dbt command"),
     ("adbc_driver_install", "DuckDB driver install"),
@@ -54,6 +54,19 @@ pub(crate) const TTY_TRANSIENT_OWNER_OPERATIONS: [&str; 16] = [
     "sql_hook",
     "sql_test_setup",
 ];
+/// Operations that are part of a larger phase, shown only with `--verbose` or `--debug`.
+pub(crate) const VERBOSE_OPERATIONS: [&str; 8] = [
+    "discovery_declaration_parse",
+    "discovery_filesystem_walk",
+    "discovery_project_assembly",
+    "discovery_python_import",
+    "external_manifest_discovery",
+    "project_compile",
+    "sql_test_planning",
+    "sql_test_setup",
+];
+/// Operations that are a command phase of their own, ending in a phase line in both modes.
+pub(crate) const PHASE_OPERATIONS: [&str; 1] = ["project_discovery"];
 /// Resource-scoped operations a live result owner shows on a terminal.
 pub(crate) const TTY_RESOURCE_OWNER_OPERATIONS: [&str; 2] =
     ["audit_evaluation", "sql_test_assertion"];

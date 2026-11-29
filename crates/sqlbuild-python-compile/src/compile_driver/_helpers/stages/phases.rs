@@ -5,6 +5,7 @@ use crate::compile_driver::main::stages::monotonic::monotonic;
 use pyo3::IntoPyObject;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::PyTuple;
+use sqlbuild_python_base::build_progress::models::PhaseProgress;
 
 use crate::compile_command::main::artifacts::planning_diagnostics::planning_diagnostics;
 use crate::compile_command::main::artifacts::write_static_target::write_static_target;
@@ -30,16 +31,17 @@ const EMPTY_DAG_PATH: &str = "";
 const TARGET_DIRECTORY: &str = "target";
 const DEFAULT_DAG_FILE: &str = "sqlbuild_dag.json";
 
-/// Seconds since a `time.monotonic()` reading, formatted `{:.2f}`.
-fn seconds_since(py: Python<'_>, started: f64) -> PyResult<String> {
-    let now: f64 = imported(py, "time", "monotonic")?.call0()?.extract()?;
-    Ok(format!("{:.2}", now - started))
-}
-
 /// `project_dir / "target"`.
 pub(crate) fn target_dir<'py>(project_dir: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
     project_dir.call_method1("__truediv__", (TARGET_DIRECTORY,))
 }
+
+/// The phase that builds the manifest, as progress names it.
+const MANIFEST_PHASE: &str = "Manifest";
+/// The phase that writes the DAG artifact, as progress names it.
+const DAG_PHASE: &str = "DAG artifact";
+/// The phase that writes the compiled artifacts, as progress names it.
+const ARTIFACTS_PHASE: &str = "Compiled artifacts";
 
 /// The manifest payload, when requested.
 pub(crate) fn manifest_payload<'py>(
@@ -52,7 +54,7 @@ pub(crate) fn manifest_payload<'py>(
         return Ok(py.None().into_bound(py));
     }
     let started: f64 = monotonic(py)?;
-    status.start("Building manifest...")?;
+    status.phase(PhaseProgress::started(MANIFEST_PHASE))?;
     let discovered: Bound<'py, PyAny> = native_field(analysis, "discovered_inputs")?;
     let project_config: Bound<'py, PyAny> = native_field(&discovered, "project_config")?;
     let graph: Bound<'py, PyAny> = native_field(analysis, "graph")?;
@@ -72,9 +74,10 @@ pub(crate) fn manifest_payload<'py>(
     )?))?
     .into_bound(py)
     .into_any();
-    status.complete(&format!(
-        "Built manifest. ({}s)",
-        seconds_since(py, started)?
+    status.phase(PhaseProgress::ended(
+        MANIFEST_PHASE,
+        monotonic(py)? - started,
+        String::new(),
     ))?;
     Ok(payload)
 }
@@ -106,7 +109,7 @@ pub(crate) fn write_dag_artifact<'py>(
     }
     let py: Python<'py> = analysis.py();
     let started: f64 = monotonic(py)?;
-    status.start("Writing DAG artifact...")?;
+    status.phase(PhaseProgress::started(DAG_PHASE))?;
     let discovered: Bound<'py, PyAny> = native_field(analysis, "discovered_inputs")?;
     let python_graph: Bound<'py, PyAny> = python_node_graph(&discovered)?;
     let path: Bound<'py, PyAny> = resolved_dag_path(project_dir, dag_path)?;
@@ -121,9 +124,10 @@ pub(crate) fn write_dag_artifact<'py>(
     let mut batch: ArtifactBatch = ArtifactBatch::new(false, recorder);
     batch.queue(&path, dag_json.into_bytes())?;
     batch.flush(py)?;
-    status.complete(&format!(
-        "Wrote DAG artifact. ({}s)",
-        seconds_since(py, started)?
+    status.phase(PhaseProgress::ended(
+        DAG_PHASE,
+        monotonic(py)? - started,
+        String::new(),
     ))
 }
 
@@ -214,7 +218,7 @@ pub(crate) fn write_artifacts<'py>(
             ],
         )?
     } else {
-        status.start("Writing compiled artifacts...")?;
+        status.phase(PhaseProgress::started(ARTIFACTS_PHASE))?;
         let staged: Bound<'py, PyAny> = if prepared_artifacts.is_none() {
             py.None().into_bound(py)
         } else {
@@ -245,9 +249,10 @@ pub(crate) fn write_artifacts<'py>(
     };
     let write_ms: i64 = elapsed_ms(py, started)?;
     if !skip_write {
-        status.complete(&format!(
-            "Wrote compiled artifacts. ({:.2}s)",
-            write_ms as f64 / 1000.0
+        status.phase(PhaseProgress::ended(
+            ARTIFACTS_PHASE,
+            write_ms as f64 / 1000.0,
+            String::new(),
         ))?;
     }
     Ok((written, write_ms))

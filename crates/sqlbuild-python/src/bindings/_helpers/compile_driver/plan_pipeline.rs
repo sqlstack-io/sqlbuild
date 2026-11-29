@@ -20,6 +20,7 @@ use crate::bindings::_helpers::compile_driver::rules_at_load::rules_ran_at_load;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
+use sqlbuild_python_base::build_progress::models::PhaseProgress;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::records::main::construct::error_class::error_class;
 use sqlbuild_python_base::records::main::construct::new_annotated_error::new_annotated_error;
@@ -29,6 +30,7 @@ use sqlbuild_python_base::records::main::fields::replaced::replaced;
 use sqlbuild_python_base::records::types::ErrorId;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_compile::compile_driver::main::setup::compiled_phase::compiled_phase;
+use sqlbuild_python_compile::compile_driver::main::setup::phase_progress::phase_progress;
 use sqlbuild_python_compile::compile_driver::main::setup::progress::progress;
 use sqlbuild_python_compile::compile_driver::main::setup::project_graph::project_graph;
 use sqlbuild_python_compile::compile_driver::main::setup::project_target_settings::project_target_settings;
@@ -42,7 +44,7 @@ use sqlbuild_python_compile::provider_check::main::secret_block_error::secret_bl
 use sqlbuild_python_compile::provider_check::main::selection_secret_blocks::selection_secret_blocks;
 use sqlbuild_python_compile::rules::constants::DEFAULT_RULES_NOTICE_ATTR;
 use sqlbuild_python_compile::rules::main::checking::format_rules_result::format_rules_result;
-use sqlbuild_python_compile::rules::main::checking::rules_progress::rules_progress;
+use sqlbuild_python_compile::rules::main::checking::rules_progress::{RULES_PHASE, rules_progress};
 use sqlbuild_python_compile::rules::main::configuration::load_rules_config_with_cache::load_rules_config_with_cache;
 use sqlbuild_python_compile::rules::main::rule::evaluate_rules::evaluate_rules;
 use sqlbuild_python_compile::rules::models::EarlySqlLint;
@@ -239,7 +241,7 @@ pub(crate) fn configured_rule_failures<'py>(
         !native_field(options, "no_cache")?.is_truthy()?,
     )?
     .into_bound(py);
-    progress(on_progress, "Evaluating configured rules...")?;
+    phase_progress(on_progress, PhaseProgress::started(RULES_PHASE))?;
     let started: f64 = monotonic(py)?;
     let dialect: Bound<'py, PyAny> = adapter.call_method0("sql_analysis_dialect")?;
     let dialect: Bound<'py, PyAny> = if dialect.is_truthy()? {
@@ -270,14 +272,15 @@ pub(crate) fn configured_rule_failures<'py>(
     )?;
     if !on_progress.is_none() {
         let elapsed: f64 = monotonic(py)? - started;
-        let message: String = rules_progress(elapsed, &result, true)?;
-        let note: Option<String> = format_skipped_models(
-            &native_field(&result, "skipped_models")?.extract::<Vec<_>>()?,
-            native_field(options, "verbose")?.is_truthy()?,
+        let mut ended: PhaseProgress = rules_progress(elapsed, &result, true)?;
+        ended.details.extend(
+            format_skipped_models(
+                &native_field(&result, "skipped_models")?.extract::<Vec<_>>()?,
+                native_field(options, "verbose")?.is_truthy()?,
+            )
+            .map(|note| format!("note: {note}")),
         );
-        for line in std::iter::once(message).chain(note.map(|note| format!("note: {note}"))) {
-            on_progress.call1((line,))?;
-        }
+        phase_progress(on_progress, ended)?;
     }
     let mut failing: Vec<Bound<'py, PyAny>> = Vec::new();
     for finding in native_field(&result, "findings")?.try_iter()? {

@@ -1,6 +1,6 @@
 //! One transient status line with a spinner on a terminal and plain lines elsewhere.
 
-use crate::build_progress::models::TransientStatusReporter;
+use crate::build_progress::models::{PhaseProgress, TransientStatusReporter};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::Duration;
 
@@ -92,5 +92,6 @@ pub(crate) fn status_reporter<'py>(
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_class::<TransientStatusReporter>()
+    module.add_class::<TransientStatusReporter>()?;
+    module.add_class::<PhaseProgress>()
 }

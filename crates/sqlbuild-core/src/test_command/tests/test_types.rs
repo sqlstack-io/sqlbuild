@@ -1,5 +1,5 @@
-use crate::run_output::models::RunCounts;
 use crate::progress::models::ExpectationStep;
+use crate::run_output::models::RunCounts;
 use crate::test_command::models::{
     TestFailureFacts, TestInspectionEntry, TestParameter, TestPlanWarning,
 };

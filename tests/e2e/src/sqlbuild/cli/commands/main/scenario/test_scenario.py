@@ -614,7 +614,7 @@ SCENARIO_LOCAL_DUCKDB_CASE_FIXTURES: tuple[ScenarioLocalRetainE2ETestCase, ...] 
                 "Execution  sqb scenario test  (target: order_totals_pass, concurrency: 1)",
                 "Scenarios ready  1 selected",
                 "order_totals_pass",
-                "PASS   warehouse",
+                "PASS     warehouse",
                 "PASS=1  FAIL=0  TOTAL=1",
             ),
             expected_retained_prefix_count=0,
@@ -626,7 +626,7 @@ SCENARIO_LOCAL_DUCKDB_CASE_FIXTURES: tuple[ScenarioLocalRetainE2ETestCase, ...] 
             expected_stdout_fragments=(
                 "Scenarios ready  1 selected",
                 "orders_assert_pass",
-                "PASS   warehouse",
+                "PASS     warehouse",
                 "PASS=1  FAIL=0  TOTAL=1",
             ),
             expected_retained_prefix_count=0,
@@ -643,7 +643,7 @@ SCENARIO_LOCAL_DUCKDB_CASE_FIXTURES: tuple[ScenarioLocalRetainE2ETestCase, ...] 
             expected_stdout_fragments=(
                 "Scenarios ready  1 selected",
                 "orders_assert_pass",
-                "PASS   warehouse",
+                "PASS     warehouse",
                 "PASS=1  FAIL=0  TOTAL=1",
             ),
             expected_retained_prefix_count=0,
@@ -662,7 +662,7 @@ SCENARIO_LOCAL_DUCKDB_CASE_FIXTURES: tuple[ScenarioLocalRetainE2ETestCase, ...] 
                 "Scenarios ready  2 selected",
                 "order_totals_pass",
                 "orders_assert_pass",
-                "PASS   warehouse",
+                "PASS     warehouse",
                 "PASS=2  FAIL=0  TOTAL=2",
             ),
             expected_retained_prefix_count=0,
@@ -674,7 +674,7 @@ SCENARIO_LOCAL_DUCKDB_CASE_FIXTURES: tuple[ScenarioLocalRetainE2ETestCase, ...] 
             expected_stdout_fragments=(
                 "Scenarios ready  1 selected",
                 "orders_assert_pass",
-                "PASS   warehouse",
+                "PASS     warehouse",
                 "PASS=1  FAIL=0  TOTAL=1",
             ),
             expected_retained_prefix_count=0,
@@ -686,7 +686,7 @@ SCENARIO_LOCAL_DUCKDB_CASE_FIXTURES: tuple[ScenarioLocalRetainE2ETestCase, ...] 
             expected_stdout_fragments=(
                 "Scenarios ready  1 selected",
                 "orders_assert_pass",
-                "PASS   warehouse",
+                "PASS     warehouse",
                 "PASS=1  FAIL=0  TOTAL=1",
             ),
             expected_retained_prefix_count=0,
@@ -801,7 +801,7 @@ def test_given_scenario_project_with_python_hooks_when_running_cli_then_hooks_ex
             expected_exit_code=0,
             expected_stdout_fragments=(
                 "order_totals_pass",
-                "PASS   warehouse",
+                "PASS     warehouse",
                 "  1 on the warehouse\n",
                 "PASS=1  FAIL=0  TOTAL=1",
             ),
@@ -1923,7 +1923,7 @@ def test_given_waffle_shop_fixture_when_running_scenario_test_then_scenarios_pas
             expected_stdout_fragments=(
                 "Scenarios ready  1 selected",
                 "fact_order_retained_artifacts",
-                "PASS   warehouse",
+                "PASS     warehouse",
                 "Retained (1):",
                 "source    raw_orders -> __sqb_",
                 "ref       stg_payments -> __sqb_",

@@ -244,7 +244,7 @@ fn prepare<'py>(
     let started: Instant = Instant::now();
     let prepared: PyResult<(Bound<'py, PyAny>, PhaseTimings)> =
         within(&lifecycle(py, ("project", "project_compile"))?, |_| {
-            progress.get().on_progress(py, "Preparing clone plan...")?;
+            progress.get().on_message(py, "Preparing clone plan...")?;
             let resolver: Bound<'py, PyAny> = resolve_external_sql_reference_resolver(
                 invocation.project_dir.clone(),
                 invocation.discovered.clone(),
@@ -280,7 +280,7 @@ fn prepare<'py>(
                     &text(py, &invocation.destination),
                 ),
             )?;
-            progress.get().on_progress(
+            progress.get().on_message(
                 py,
                 &format!(
                     "Prepared clone plan. ({:.2}s)",

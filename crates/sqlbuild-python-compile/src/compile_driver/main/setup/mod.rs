@@ -9,6 +9,7 @@ pub mod build_static_pipeline_result;
 pub mod compile_adapter_context;
 pub mod compile_project_phase;
 pub mod compiled_phase;
+pub mod phase_progress;
 pub mod plan_has_executable_work;
 pub mod progress;
 pub mod project_graph;

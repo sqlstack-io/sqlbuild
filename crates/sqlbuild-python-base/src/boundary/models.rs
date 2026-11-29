@@ -5,6 +5,7 @@ use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::{PyBool, PyDict, PyDictMethods, PyString};
 
 use crate::boundary::_helpers::python_calls::call_with;
+use crate::build_progress::models::PhaseProgress;
 
 /// Keyword arguments of one call, each required.
 #[derive(Debug)]
@@ -56,6 +57,14 @@ impl Status<'_> {
     pub fn start(&self, message: &str) -> PyResult<()> {
         if !self.0.is_none() {
             self.0.call_method1("start", (message,))?;
+        }
+        Ok(())
+    }
+
+    /// Start or end a phase on the status line, when one is shown.
+    pub fn phase(&self, progress: PhaseProgress) -> PyResult<()> {
+        if !self.0.is_none() {
+            self.0.call_method1("phase", (progress,))?;
         }
         Ok(())
     }

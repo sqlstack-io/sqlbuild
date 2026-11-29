@@ -50,7 +50,7 @@ _PASSED_ASSERTION: dict[str, object] = {
             ),
             expected_exit_code=0,
             expected_stdout_fragments=(
-                "PASS   warehouse",
+                "PASS     warehouse",
                 "PASS=1  FAIL=0  TOTAL=1",
             ),
             expected_json_assertion_results=(_PASSED_ASSERTION,),
