@@ -18,6 +18,7 @@ import type {
 	Job,
 	JobDetail,
 	JobLaunchOptions,
+	MemberRetryScope,
 	NavCounts,
 	Overview,
 	PlatformEvent,
@@ -168,6 +169,11 @@ export interface ApiClient extends PlatformApi {
 	dismissSkippedEvents(scope: Scope, storageIds: number[]): Promise<void>;
 	/** Writes a `cancel_requested` fact; the scheduler then signals the worker. */
 	cancelRun(scope: Scope, runId: string): Promise<Run>;
+	/**
+	 * Retries a job of a group run still under way inside that group run: the job's next attempt, on the version
+	 * the group's jobs start on. Resolves to the attempt's run ID. The job's latest attempt must have ended.
+	 */
+	retryGroupMember(scope: Scope, groupRunId: string, jobKey: string, retry: MemberRetryScope): Promise<string>;
 
 	listSnapshotNodes(scope: Scope): Promise<SnapshotNode[]>;
 	/** Resolves a selection exactly as `sqb build` would; a refused selection is a result with its error, not a throw. */
