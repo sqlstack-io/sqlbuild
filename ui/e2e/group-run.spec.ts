@@ -94,6 +94,8 @@ test("a live run's jobs keep their order while the pointer is over the tree, and
 	const { fake, run } = server(['load_orders', 'stage_orders'], 3);
 	// load_orders is still queued: the running stage_orders comes first.
 	run.members[0].queued = true;
+	// The page's timers run on a clock the test can move past the order's let-go delay.
+	await page.clock.install();
 	await fake.install(page);
 	await page.goto(`/runs/${run.id}`);
 	const tree = page.getByTestId('run-tree');
@@ -102,13 +104,22 @@ test("a live run's jobs keep their order while the pointer is over the tree, and
 
 	// load_orders starts, which puts it first by name; the reader is pointing at the rows, and has
 	// clicked a job's name, which leaves focus in the tree: a click's focus must not hold the order.
-	await tree.getByRole('button', { name: 'stage_orders', exact: true }).click();
+	// The click opens the job's panel, which narrows the page and moves the rows down from under the
+	// pointer: the pointer has not moved, so the order stays held however long it rests there.
+	const name = tree.getByRole('button', { name: 'stage_orders', exact: true });
+	const pointerY = (await name.boundingBox())!.y;
+	await name.click();
+	await expect(page.getByTestId('job-detail')).toBeVisible();
+	expect((await tree.getByRole('tree').boundingBox())!.y, 'the rows moved down from under the pointer').toBeGreaterThan(pointerY + 20);
 	run.members[0].queued = false;
 	fake.advance(run.members[0]);
 	await expect(tree.getByRole('treeitem', { name: /load_orders/ }).first()).toContainText('1 running');
+	await page.clock.runFor(5_000);
 	expect(await order()).toEqual(['stage_orders', 'load_orders']);
 
+	// Moving off the rows lets the order go a second later.
 	await page.mouse.move(0, 0);
+	await page.clock.runFor(1_000);
 	await expect.poll(order).toEqual(['load_orders', 'stage_orders']);
 });
 
