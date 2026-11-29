@@ -27,13 +27,13 @@
 
 	const catalog = useCatalogNodes();
 	const LIVE: Record<RunNode['status'], string> = { success: 'ok', warn: 'warn', failed: 'fail', running: 'run', skipped: 'skip', pending: 'wait', not_run: 'notrun', cancelled: 'notrun' };
-	/** The run's nodes as catalog nodes, with this run's outcome as their status. */
+	/** The run's nodes as catalog nodes, with this run's outcome as their status: whether they are stale now is Lineage's question, not the run's. */
 	const runCatalog = $derived.by((): CatalogNode[] => {
 		const byKey = new Map((catalog.data ?? []).map((n) => [n.key, n]));
 		return view.nodes.flatMap((r) => {
 			if (narrowed && !narrowed.has(r.nodeKey)) return [];
 			const c = byKey.get(r.nodeKey);
-			return c ? [{ ...c, liveStatus: LIVE[r.status] as CatalogNode['liveStatus'], stale: [], lastBuild: r.endedAt ? { ...(c.lastBuild ?? { fingerprintRunId: r.runId, runId: r.runId, jobKey: r.jobKey, fingerprint: '' }), builtAt: r.endedAt } : c.lastBuild }] : [];
+			return c ? [{ ...c, liveStatus: LIVE[r.status] as CatalogNode['liveStatus'], status: null, stale: [], lastBuild: r.endedAt ? { ...(c.lastBuild ?? { fingerprintRunId: r.runId, runId: r.runId, jobKey: r.jobKey, fingerprint: '' }), builtAt: r.endedAt } : c.lastBuild }] : [];
 		});
 	});
 	/** A group run narrowed to some nodes draws those nodes, not the member jobs. */
@@ -127,7 +127,6 @@
 			(view.detail?.children ?? []).flatMap((c) => (c.jobKey ? [[c.jobKey, { nodeCount: view.nodes.filter((n) => n.runId === c.id).length || null, lastRun: { id: c.id, status: c.status, startedAt: c.startedAt, endedAt: c.endedAt }, nodes: memberNodes.data?.get(c.jobKey) ?? null }]] : []))
 		)
 	);
-	const failedMembers = $derived((view.detail?.children ?? []).filter((c) => c.status === 'failed').filter((c) => view.nodes.some((n) => n.runId === c.id && n.status === 'failed')).flatMap((c) => (c.jobKey ? [c.jobKey] : [])));
 	let memberSelection = $state<MemberSelection | null>(null);
 	$effect(() => {
 		const node = memberSelection?.node;
@@ -139,8 +138,8 @@
 	<div class="sb-flow relative flex min-h-0 flex-1 flex-col">
 		<!-- Drawn once its members' nodes and the catalog are in, so its first fit is the whole graph. -->
 		{#if groupJob.data?.groupMembers && memberNodes.data && catalog.data}
-			<!-- The failed members open in place, showing their nodes by folder; the others stay closed. -->
-			<MemberGraph members={groupJob.data.groupMembers} {info} catalog={runCatalog} bind:selection={memberSelection} initialExpanded={failedMembers} fitWhole />
+			<!-- Every member starts closed; one opens in place, showing its nodes by folder, when clicked. -->
+			<MemberGraph members={groupJob.data.groupMembers} {info} catalog={runCatalog} bind:selection={memberSelection} fitWhole />
 		{:else if groupJob.error || memberNodes.error || catalog.error}
 			<!-- A read that failed says so, with a way to read it again, instead of waiting forever. -->
 			<div class="wait" role="alert">

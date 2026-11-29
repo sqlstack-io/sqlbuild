@@ -8,8 +8,12 @@ import { folderOf } from '$lib/lineage/catalog-graph';
 import { nodeLabel } from '$lib/operate/labels';
 import { canSelectByPath } from '$lib/project-layout';
 
-/** The states a row can be in, worst first: a row takes the worst state inside it. */
-export const ROW_STATES = ['failed', 'running', 'skipped', 'waiting', 'built'] as const;
+/**
+ * The states a row can be in, the one it shows first: a row takes the first state inside it. Running
+ * comes before failed, because what is running is what a reader looks for; a row's failures still show
+ * in its counts, and the row turns failed once nothing inside it runs.
+ */
+export const ROW_STATES = ['running', 'failed', 'skipped', 'waiting', 'built'] as const;
 export type RowState = (typeof ROW_STATES)[number];
 
 export function stateOfNode(n: RunNode): RowState {
@@ -159,6 +163,16 @@ function memberRows(runId: string, nodes: RunNode[], catalog: ReadonlyMap<string
 	return top.children.map((c) => (c.kind === 'folder' && top.label ? { ...c, label: `${top.label}/${c.label}` } : c));
 }
 
+/**
+ * A job still under way is running from its worker's start, though no node of it runs yet while the worker
+ * prepares, so it reads as running, not as its waiting nodes or a failure it goes on past.
+ */
+function jobRow(run: Run, row: TreeRow): TreeRow {
+	if (runRank(run.status) !== 1 || !run.startedAt) return row;
+	const started = Date.parse(run.startedAt);
+	return { ...row, start: row.start === null ? started : Math.min(row.start, started), end: null, worst: 'running' };
+}
+
 /** Failed first, then running, then those that ended, then those still queued. */
 function runRank(status: Run['status']): number {
 	if (status === 'failed' || status === 'presumed_failed') return 0;
@@ -182,7 +196,7 @@ export function runTree(members: readonly Run[], nodes: readonly RunNode[], cata
 		}
 	}
 	return members
-		.map((run) => branch({ id: `j:${run.id}`, kind: 'job', label: run.jobKey ?? run.id, selector: [`job:${run.jobKey ?? run.id}`], runId: run.id, run }, memberRows(run.id, byRun.get(run.id) ?? [], catalog, inProject)))
+		.map((run) => jobRow(run, branch({ id: `j:${run.id}`, kind: 'job', label: run.jobKey ?? run.id, selector: [`job:${run.jobKey ?? run.id}`], runId: run.id, run }, memberRows(run.id, byRun.get(run.id) ?? [], catalog, inProject))))
 		.sort((a, b) => runRank(a.run!.status) - runRank(b.run!.status) || (b.end ?? 0) - (a.end ?? 0) || (a.start ?? Infinity) - (b.start ?? Infinity) || a.label.localeCompare(b.label));
 }
 
@@ -210,44 +224,24 @@ export function attentionKeys(nodes: readonly RunNode[], edges: readonly RunEdge
 	return out;
 }
 
-/** Job and folder rows with a failure inside: they open by themselves. */
-export function failureBranches(rows: readonly TreeRow[]): Set<string> {
-	const out = new Set<string>();
-	const walk = (r: TreeRow) => {
-		if (r.kind === 'node' || !r.counts.failed) return;
-		out.add(r.id);
-		r.children.forEach(walk);
-	};
-	rows.forEach(walk);
-	return out;
-}
-
-/** One drawn line of the tree: a row at its depth, or the nodes folded under an open branch. */
-export type VisibleRow =
-	| { kind: 'row'; row: TreeRow; depth: number; open: boolean }
-	| { kind: 'folded'; id: string; parent: TreeRow; depth: number; counts: RowCounts; nodes: TreeRow[] };
+/** One drawn line of the tree: a row at its depth, and whether it is open. */
+export type VisibleRow = { kind: 'row'; row: TreeRow; depth: number; open: boolean };
 
 export type TreeView = {
-	/** Rows the reader opened, with failure branches already added. */
+	/** Rows the reader opened. */
 	open: ReadonlySet<string>;
-	/** Node keys the default view shows; every node when `every` is set. */
-	attention: ReadonlySet<string>;
-	/** Show every node: open the folders of open jobs, and fold nothing. */
-	every: boolean;
 	/** Only nodes in this state, from a header figure. */
 	state: RowState | null;
 	/** Only rows whose name holds this text, lower-cased, with their ancestors. */
 	search: string;
 	/** The node keys the selection holds, or null when nothing is selected: the tree narrows to them. */
 	selected: ReadonlySet<string> | null;
-	/** Folded summary rows the reader opened, by id. */
-	unfolded: ReadonlySet<string>;
 };
 
 /**
- * The lines to draw, top to bottom. Under an open branch, nodes outside the attention set fold into
- * one summary line unless it was unfolded; folders stay as they were opened. A state or search narrows
- * rows to those with a matching node and their ancestors, opened; a selection keeps only its nodes.
+ * The lines to draw, top to bottom: each row, and under an open branch all of its children, since a
+ * folder is the tree's natural limit on how many nodes show at once. A state or search narrows rows to
+ * those with a matching node and their ancestors, opened; a selection keeps only its nodes.
  */
 export function visibleRows(rows: readonly TreeRow[], view: TreeView): VisibleRow[] {
 	const out: VisibleRow[] = [];
@@ -267,31 +261,12 @@ export function visibleRows(rows: readonly TreeRow[], view: TreeView): VisibleRo
 		memo.set(r, hit);
 		return hit;
 	};
-	const shown = (r: TreeRow): boolean => r.kind !== 'node' || view.every || view.attention.has(r.node!.nodeKey) || narrowed;
-	const walk = (r: TreeRow, depth: number, jobOpen: boolean) => {
-		const open = r.kind !== 'node' && (view.open.has(r.id) || (view.every && jobOpen && r.kind === 'folder') || narrowed);
+	const walk = (r: TreeRow, depth: number) => {
+		const open = r.kind !== 'node' && (view.open.has(r.id) || narrowed);
 		out.push({ kind: 'row', row: r, depth, open });
 		if (!open) return;
-		const visible = r.children.filter(matches);
-		const folded: TreeRow[] = [];
-		for (const c of visible) {
-			if (c.kind === 'node' && !shown(c)) folded.push(c);
-			// A folder holding only folded nodes stays one closed row the reader can open.
-			else walk(c, depth + 1, r.kind === 'job' ? open : jobOpen);
-		}
-		if (!folded.length) return;
-		const id = `${r.id}:folded`;
-		if (view.unfolded.has(id)) {
-			for (const c of folded) out.push({ kind: 'row', row: c, depth: depth + 1, open: false });
-			return;
-		}
-		const counts = emptyCounts();
-		for (const c of folded) {
-			for (const s of ROW_STATES) counts[s] += c.counts[s];
-			counts.total += 1;
-		}
-		out.push({ kind: 'folded', id, parent: r, depth: depth + 1, counts, nodes: folded });
+		for (const c of r.children) if (matches(c)) walk(c, depth + 1);
 	};
-	for (const r of rows) if (matches(r)) walk(r, 0, false);
+	for (const r of rows) if (matches(r)) walk(r, 0);
 	return out;
 }

@@ -34,7 +34,7 @@
 		label?: string;
 		kind: string;
 		/** The last build outcome; staleness is shown separately. */
-		status: 'ok' | 'fail' | 'warn' | 'run' | 'src' | 'none';
+		status: 'ok' | 'fail' | 'warn' | 'run' | 'src' | 'none' | 'skip' | 'wait' | 'notrun';
 		/** The main stale reason, if any. */
 		stale?: 'changed' | 'compiled' | 'upstream' | 'behind';
 		/** The node is in an active run, so its status is that run's, not its last build's. */
@@ -77,6 +77,8 @@
 		wait: 'Waiting',
 		notrun: 'Not run'
 	};
+	/** A run's states share the run tree's marks (`.sb-mark`). */
+	const markState: Record<string, string | undefined> = { run: 'running', wait: 'waiting', skip: 'skipped' };
 	const staleLabel: Record<string, string> = { changed: 'changed', compiled: 'changed', upstream: 'upstream', behind: 'behind' };
 	const staleTitle: Record<string, string> = {
 		changed: 'Stale · changed: the definition differs from what was last built in this target',
@@ -141,7 +143,7 @@
 	);
 </script>
 
-<div class="node" class:selected class:dimmed={d.dimmed} style:--face={faceTone}>
+<div class="node" class:selected class:dimmed={d.dimmed} class:running={d.status === 'run'} class:skipped={d.status === 'skip'} style:--face={faceTone}>
 	<Handle type="target" position={Position.Left} class="node-handle" />
 
 	<div class="head">
@@ -160,7 +162,7 @@
 	{#if showStatus}
 		<div class="status" style:--tone={tone}>
 			{#if f.status}
-				<i title={statusLabel[d.status]}></i>
+				<i class="sb-mark" data-state={markState[d.status]} title={statusLabel[d.status]}></i>
 				{#if fit.label}<span class="label">{statusLabel[d.status]}</span>{/if}
 			{/if}
 			{#if f.lastBuilt && when}<span class="when" class:first={!f.status || !fit.label}>{when}</span>{/if}
@@ -173,7 +175,7 @@
 		</div>
 	{/if}
 
-	<CompactFace {id} title={d.label ?? d.name} tone={faceTone} kind="asset" />
+	<CompactFace {id} title={d.label ?? d.name} tone={faceTone} kind="asset" running={d.status === 'run'} />
 	<Handle type="source" position={Position.Right} class="node-handle" />
 </div>
 
@@ -303,12 +305,36 @@
 	.status > :global(*) {
 		flex-shrink: 0;
 	}
-	.status i {
-		width: 7px;
-		height: 7px;
-		flex: 0 0 7px;
-		border-radius: 50%;
-		background: var(--tone);
+	/* A running card's border breathes, so running work stands out from across the graph; a skipped
+	   card's border is dashed, so it never reads as waiting. */
+	.node.running::after {
+		position: absolute;
+		inset: 0;
+		border: 2px solid var(--sb-running);
+		border-radius: inherit;
+		content: '';
+		pointer-events: none;
+		animation: node-breathe 1.6s ease-in-out infinite;
+	}
+	@keyframes node-breathe {
+		0%,
+		100% {
+			opacity: 1;
+		}
+		50% {
+			opacity: 0.3;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.node.running::after {
+			animation: none;
+		}
+	}
+	.node.skipped {
+		border-style: dashed;
+	}
+	.node.skipped .name {
+		color: var(--muted-foreground);
 	}
 	.label {
 		color: var(--foreground);

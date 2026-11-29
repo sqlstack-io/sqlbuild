@@ -73,7 +73,6 @@
 							{#if i}<span class="sep">{' · '}</span>{/if}
 							{#if f.href}<a href={to(f.href)} title={f.title}>{f.text}</a>{:else}<span class:live={f.live} title={f.title}>{f.text}</span>{/if}
 						{/each}
-						<span class="sep before-figures">{' · '}</span><RunSummary {view} />
 					</span>
 				</div>
 				<div class="actions">
@@ -98,6 +97,7 @@
 					</Button>
 				</div>
 			</div>
+			<div class="figures"><RunSummary {view} /></div>
 		{:else if view.detailRes.error}
 			<p class="err">Couldn't load this run: {view.detailRes.error}</p>
 		{:else if view.detailRes.data === null}
@@ -180,9 +180,9 @@
 	.sep {
 		color: var(--sb-text-faint);
 	}
-	/* Clear of the first figure's reserved pill room, as between the figures. */
-	.before-figures {
-		margin-right: 6px;
+	/* What the run did: its own line, so the facts above never wrap into it. */
+	.figures {
+		margin-top: 8px;
 	}
 	.live {
 		color: var(--sb-running);

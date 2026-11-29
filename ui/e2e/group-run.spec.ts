@@ -53,13 +53,15 @@ test('a group run opens at the split this browser saved', async ({ page }) => {
 	await expect(page.getByRole('separator', { name: 'Resize the timeline and the tabs below' })).toHaveAttribute('aria-valuenow', '55', { timeout: 20_000 });
 });
 
-test("a job's name opens its detail above the log and narrows the log to it; again closes it", async ({ page }) => {
+test("a job's name opens the job and its detail above the log and narrows the log to it; again closes both", async ({ page }) => {
 	const { fake, run } = server(['load_orders', 'stage_orders', 'orders_mart']);
 	run.members[1].nodes['model:payments'] = 'failed';
 	await fake.install(page);
 	await page.goto(`/runs/${run.id}`);
 	const tree = page.getByTestId('run-tree');
 	await tree.getByRole('button', { name: 'stage_orders', exact: true }).click({ timeout: 20_000 });
+	const row = tree.getByRole('treeitem', { name: /stage_orders/ }).first();
+	await expect(row).toHaveAttribute('aria-expanded', 'true');
 	const detail = page.getByTestId('job-detail');
 	await expect(detail).toContainText('stage_orders');
 	await expect(detail.getByTestId('job-error')).toContainText('payments failed');
@@ -67,6 +69,7 @@ test("a job's name opens its detail above the log and narrows the log to it; aga
 	await expect(page).toHaveURL(new RegExp(`/runs/${run.id}`));
 
 	await tree.getByRole('button', { name: 'stage_orders', exact: true }).click();
+	await expect(row).toHaveAttribute('aria-expanded', 'false');
 	await expect(detail).toHaveCount(0);
 	await expect(page.getByPlaceholder(/^Filter/)).toHaveValue('');
 });
@@ -111,7 +114,7 @@ test('a browser that chose the tree column opens group runs with it', async ({ p
 	await expect(page.getByTestId('tree-column')).toBeVisible({ timeout: 20_000 });
 });
 
-test('a 3,000-node group run draws only the rows in view, with or without every node shown', async ({ page }) => {
+test('a 3,000-node group run draws only the rows in view, collapsed or with every branch open', async ({ page }) => {
 	const jobs = Array.from({ length: 20 }, (_, i) => `job_${String(i).padStart(2, '0')}`);
 	const { fake, run } = server(jobs, 150);
 	// Most nodes built, one job failing, a few running, the rest waiting: the shape of a live nightly.
@@ -130,8 +133,9 @@ test('a 3,000-node group run draws only the rows in view, with or without every 
 	expect(await domNodes(page)).toBeLessThan(3000);
 	expect(await page.getByTestId('run-tree').getByRole('treeitem').count()).toBeLessThan(80);
 
-	// Every node of the open jobs: the rows drawn stay a window, not thousands.
-	await page.getByTestId('show-every-node').check();
+	// A search every node matches opens every branch: the rows drawn stay a window, not thousands.
+	await page.getByLabel('Find a job, folder or node').fill('job_');
+	await expect(page.getByTestId('nodes-drawn')).toContainText('3,000 of 3,000 nodes drawn');
 	await page.waitForTimeout(2000);
 	expect(await page.getByTestId('run-tree').getByRole('treeitem').count()).toBeLessThan(80);
 	expect(await domNodes(page)).toBeLessThan(3000);
@@ -200,14 +204,16 @@ test('a folder that shares its directory with another job ticks its own nodes, a
 	const { fake, run } = server(['load_orders', 'stage_orders'], 60);
 	await fake.install(page);
 	await page.goto(`/runs/${run.id}`);
+	// Tick boxes belong to the tree as a filter, beside the graph: ticking narrows the graph, never the tree.
+	await page.getByRole('tablist', { name: 'View' }).getByRole('tab', { name: 'Graph' }).click({ timeout: 20_000 });
 	const tree = page.getByTestId('run-tree');
 	const plan = page.getByTestId('plan-these');
 	await tree.getByLabel('Open load_orders', { exact: true }).click({ timeout: 20_000 });
-	await page.getByTestId('show-every-node').check();
 	const folder = tree.getByLabel('Select shared/part_0', { exact: true });
 
 	await tree.getByLabel('Select load_orders', { exact: true }).check();
 	await expect(plan).toContainText('Plan these 60');
+	await expect(tree.getByRole('treeitem', { name: /stage_orders/ }).first()).toBeVisible();
 	// The folder's own 30, not the other job's 30 that `path:` would add.
 	await folder.uncheck();
 	await expect(plan).toContainText('Plan these 30');
@@ -227,8 +233,9 @@ test("a group run's header counts jobs and nodes apart, each with its unit, and 
 	await page.goto(`/runs/${run.id}`);
 	const summary = page.getByTestId('run-summary');
 	// Every job is accounted for: the two running jobs, then the 120 nodes they hold.
-	await expect(summary).toContainText('2 jobs: 2 running', { timeout: 20_000 });
-	await expect(summary).toContainText('120 nodes: 120 waiting');
+	await expect(summary.getByTestId('job-count')).toHaveText(['2 running'], { timeout: 20_000 });
+	await expect(summary).toContainText('2 jobs');
+	await expect(summary).toContainText('120 nodes');
 	await summary.getByRole('link', { name: '120 waiting' }).click();
 	await expect(summary.getByRole('link', { name: '120 waiting' })).toHaveAttribute('aria-current', 'true');
 });

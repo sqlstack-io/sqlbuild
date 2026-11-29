@@ -1,27 +1,22 @@
 <script lang="ts" module>
 	/** What the reader changed in the tree: kept with the page, so Back restores it. */
 	export type TreeUi = {
-		/** Rows opened, and rows closed by hand (which a failure no longer opens). */
+		/** Rows opened, and rows closed by hand. */
 		open: Set<string>;
 		closed: Set<string>;
-		/** Folded lines opened. */
-		unfolded: Set<string>;
-		/** Show every node. */
-		every: boolean;
 		search: string;
 		/** The time window in seconds from the run's start; a span of 0 is the whole run. */
 		v0: number;
 		vspan: number;
 	};
-	export const treeUi = (): TreeUi => ({ open: new Set(), closed: new Set(), unfolded: new Set(), every: false, search: '', v0: 0, vspan: 0 });
+	export const treeUi = (): TreeUi => ({ open: new Set(), closed: new Set(), search: '', v0: 0, vspan: 0 });
 </script>
 
 <script lang="ts">
 	// A run's one tree: member jobs, their folders, their nodes. In the Timeline it is the chart's left
-	// column, each row with its bar; beside the Graph it is the filter. By default only what needs a look
-	// shows; branches with a failure open by themselves and the rest of a folder's nodes fold into one
-	// line. Only the lines in view are drawn, so Show every node on a 1,300-node job draws a screenful.
-	// Zoom and pan change two CSS variables, not the rows.
+	// column, each row with its bar; beside the Graph it is the filter. It opens collapsed and nothing
+	// opens by itself: an open folder shows all its nodes, and only the lines in view are drawn. Zoom and
+	// pan change two CSS variables, not the rows.
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import MinusIcon from '@lucide/svelte/icons/minus';
 	import PlusIcon from '@lucide/svelte/icons/plus';
@@ -30,7 +25,7 @@
 	import Button from '$lib/components/ui/button/button.svelte';
 	import { untrack } from 'svelte';
 	import { axisTicks, formatSpan, formatTick, tickStep } from './utils';
-	import { countsText, failureBranches, visibleRows, type RowCounts, type RowState, type TreeRow, type VisibleRow } from './utils/run-tree';
+	import { countsText, visibleRows, type RowCounts, type RowState, type TreeRow, type VisibleRow } from './utils/run-tree';
 
 	let {
 		tree,
@@ -64,10 +59,11 @@
 		selectedKeys: ReadonlySet<string> | null;
 		stateFilter: RowState | null;
 		onstate: (state: RowState | null) => void;
-		/** A row's tick box; `all` says whether every node under it is selected already. */
-		ontick: (row: TreeRow, all: boolean) => void;
+		/** As a filter, a row's tick box: `all` says whether every node under it is selected already. */
+		ontick?: (row: TreeRow, all: boolean) => void;
 		onopennode: (key: string) => void;
-		onopenjob: (runId: string) => void;
+		/** A job's name opened (true) or closed its branch: its detail follows. */
+		onopenjob: (runId: string, show: boolean) => void;
 		/** The row open in a drawer, highlighted. */
 		focus?: string | null;
 	} = $props();
@@ -75,18 +71,6 @@
 	const ROW = 27;
 	const OVERSCAN = 8;
 
-	// ---- branches with a failure open by themselves, once, unless closed by hand ----
-	const autoOpened = new Set<string>();
-	$effect(() => {
-		const fresh = [...failureBranches(tree)].filter((id) => !autoOpened.has(id));
-		if (!fresh.length) return;
-		for (const id of fresh) autoOpened.add(id);
-		untrack(() => {
-			const open = new Set(ui.open);
-			for (const id of fresh) if (!ui.closed.has(id)) open.add(id);
-			ui.open = open;
-		});
-	});
 	function toggleOpen(id: string, isOpen: boolean) {
 		const open = new Set(ui.open);
 		const closed = new Set(ui.closed);
@@ -95,20 +79,31 @@
 		ui.open = open;
 		ui.closed = closed;
 	}
-	function toggleFold(id: string) {
-		const unfolded = new Set(ui.unfolded);
-		if (!unfolded.delete(id)) unfolded.add(id);
-		ui.unfolded = unfolded;
-	}
-	/** Back to the default: what needs a look, failure branches open, the whole run in view. */
+	/** Back to the default: every branch closed, no search or state filter, the whole run in view. */
 	export function resetView() {
-		ui = { ...treeUi(), open: failureBranches(tree) };
+		ui = treeUi();
 		onstate(null);
 		if (scroller) scroller.scrollTop = 0;
 	}
 
 	// ---- the lines, and the few in view ----
-	const lines = $derived(visibleRows(tree, { open: ui.open, attention, every: ui.every, state: stateFilter, search: ui.search.trim().toLowerCase(), selected: selectedKeys, unfolded: ui.unfolded }));
+	// As a filter the tree stays whole and its ticks narrow the view beside it; as the timeline's column it
+	// is the view, so a selection narrows it.
+	const ticking = $derived(mode === 'filter' && !!ontick);
+	const lines = $derived(visibleRows(tree, { open: ui.open, state: stateFilter, search: ui.search.trim().toLowerCase(), selected: ticking ? null : selectedKeys }));
+
+	// ---- tick boxes: from the selection's keys, counted once per selection ----
+	const tickOf = $derived.by(() => {
+		const states = new Map<string, 'all' | 'some'>();
+		if (!ticking || !selectedKeys) return states;
+		const walk = (r: TreeRow): number => {
+			const n = r.kind === 'node' ? (selectedKeys.has(r.node!.nodeKey) ? 1 : 0) : r.children.reduce((sum, c) => sum + walk(c), 0);
+			if (n) states.set(r.id, n === r.counts.total ? 'all' : 'some');
+			return n;
+		};
+		tree.forEach(walk);
+		return states;
+	});
 	const drawnNodes = $derived(lines.reduce((n, l) => n + (l.kind === 'row' && l.row.kind === 'node' ? 1 : 0), 0));
 	const totalNodes = $derived(tree.reduce((n, r) => n + r.counts.total, 0));
 	let scroller = $state<HTMLDivElement>();
@@ -125,19 +120,6 @@
 			if (scroller) scrollTop = scroller.scrollTop;
 		});
 	}
-
-	// ---- tick boxes: from the selection's keys, counted once per selection ----
-	const tickOf = $derived.by(() => {
-		const states = new Map<string, 'all' | 'some'>();
-		if (!selectedKeys) return states;
-		const walk = (r: TreeRow): number => {
-			const n = r.kind === 'node' ? (selectedKeys.has(r.node!.nodeKey) ? 1 : 0) : r.children.reduce((sum, c) => sum + walk(c), 0);
-			if (n) states.set(r.id, n === r.counts.total ? 'all' : 'some');
-			return n;
-		};
-		tree.forEach(walk);
-		return states;
-	});
 
 	// ---- the time window ----
 	const sec = (ms: number | null) => (ms === null ? null : (ms - origin) / 1000);
@@ -169,7 +151,6 @@
 	}
 
 	const countsOf = (c: RowCounts) => countsText(c, live);
-	const foldText = (c: RowCounts) => [c.built && `${c.built.toLocaleString('en')} built`, c.skipped && `${c.skipped} skipped`, c.waiting && `${c.waiting.toLocaleString('en')} waiting`].filter(Boolean).join(' · ') || `${c.total} nodes`;
 	function barOf(r: TreeRow): { s: number; e: number; label: string; before: boolean } | null {
 		const s = sec(r.start);
 		if (s === null) return null;
@@ -178,7 +159,9 @@
 		// A bar ending in the window's last third has its words before it, where there is room.
 		return { s, e, label: r.end === null ? `${length} so far` : length, before: (e - ui.v0) / span > 0.66 };
 	}
-	const key = (l: VisibleRow) => (l.kind === 'row' ? l.row.id : l.id);
+	/** A running job none of whose nodes has started: its worker is discovering and compiling the project. */
+	const preparing = (r: TreeRow) => r.kind === 'job' && r.worst === 'running' && r.counts.running + r.counts.built + r.counts.failed === 0;
+	const key = (l: VisibleRow) => l.row.id;
 </script>
 
 <div class="run-tree" class:filter={mode === 'filter'} data-testid="run-tree" style:--v0={ui.v0} style:--vspan={span}>
@@ -193,7 +176,6 @@
 				<button aria-label="Show every state" onclick={() => onstate(null)}><XIcon size={12} /></button>
 			</span>
 		{/if}
-		<label class="every"><input type="checkbox" bind:checked={ui.every} data-testid="show-every-node" /> Show every node</label>
 		<span class="faint" data-testid="nodes-drawn">{(drawn ?? drawnNodes).toLocaleString('en')} of {totalNodes.toLocaleString('en')} nodes drawn</span>
 		<span class="grow"></span>
 		{#if mode === 'timeline'}
@@ -215,27 +197,29 @@
 		<div style:height="{lines.length * ROW}px" class="space">
 			<div style:transform="translateY({first * ROW}px)">
 				{#each inView as line (key(line))}
-					{#if line.kind === 'row'}
 						{@const r = line.row}
-						{@const tick = tickOf.get(r.id)}
 						{@const bar = mode === 'timeline' ? barOf(r) : null}
-						<div class="line {r.kind} s-{r.worst}" class:focus={focus === r.id} role="treeitem" aria-level={line.depth + 1} aria-expanded={r.kind === 'node' ? undefined : line.open} aria-selected={tick === 'all'} data-row={r.id}>
+						<div class="line {r.kind} s-{r.worst}" class:focus={focus === r.id} role="treeitem" aria-selected={focus === r.id} aria-level={line.depth + 1} aria-expanded={r.kind === 'node' ? undefined : line.open} data-row={r.id}>
 							<div class="name" style:--depth={line.depth}>
 								{#if r.kind !== 'node'}
 									<!-- raw-button: opens or closes a branch of the tree -->
 									<button class="caret" aria-label={line.open ? `Close ${r.label}` : `Open ${r.label}`} onclick={() => toggleOpen(r.id, line.open)}><ChevronRightIcon size={13} class={line.open ? 'open' : ''} /></button>
 								{:else}<span class="caret"></span>{/if}
-								<input type="checkbox" checked={tick === 'all'} indeterminate={tick === 'some'} aria-label="Select {r.label}" onchange={() => ontick(r, tick === 'all')} />
-								<span class="dot"></span>
-								<!-- raw-button: opens the job's or node's detail -->
-								<button class="label" title={r.label} onclick={() => (r.kind === 'node' ? onopennode(r.node!.nodeKey) : r.kind === 'job' ? onopenjob(r.runId) : toggleOpen(r.id, line.open))}>{r.label}</button>
+								{#if ticking}{@const tick = tickOf.get(r.id)}<input type="checkbox" checked={tick === 'all'} indeterminate={tick === 'some'} aria-label="Select {r.label}" title="Add to the selection, which narrows the view beside the tree, or take it out" onchange={() => ontick!(r, tick === 'all')} />{/if}
+								<span class="sb-mark" data-state={r.worst}></span>
+								<!-- raw-button: a node's detail; a job or folder opens or closes, and a job's detail follows -->
+								<button class="label" title={r.label} onclick={() => {
+										if (r.kind === 'node') return onopennode(r.node!.nodeKey);
+										toggleOpen(r.id, line.open);
+										if (r.kind === 'job') onopenjob(r.runId, !line.open);
+									}}>{r.label}</button>
 								{#if r.kind !== 'node'}<span class="counts">{#if r.counts.failed}<b>{r.counts.failed} failed</b> · {/if}{r.counts.total.toLocaleString('en')}</span>{/if}
 							</div>
 							{#if mode === 'timeline'}
 								<div class="track">
 									{#if bar}
 										<span class="span" style:--s={bar.s} style:--e={bar.e}></span>
-										<span class="note" class:before={bar.before} style:--s={bar.s} style:--e={bar.e}>{r.kind === 'node' ? bar.label : `${countsOf(r.counts)} · ${bar.label}`}</span>
+										<span class="note" class:before={bar.before} style:--s={bar.s} style:--e={bar.e}>{r.kind === 'node' ? bar.label : [preparing(r) && 'preparing', countsOf(r.counts), bar.label].filter(Boolean).join(' · ')}</span>
 									{:else if r.kind === 'node' && attention.has(r.node!.nodeKey) && r.worst === 'waiting'}
 										<span class="note waiting">ready · waiting for a free slot</span>
 									{:else if r.kind !== 'node'}
@@ -244,16 +228,6 @@
 								</div>
 							{/if}
 						</div>
-					{:else}
-						<div class="line folded" role="treeitem" aria-level={line.depth + 1} aria-selected="false">
-							<div class="name" style:--depth={line.depth}>
-								<span class="caret"></span>
-								<!-- raw-button: lists the nodes folded into this line -->
-								<button class="label" data-testid="folded-line" onclick={() => toggleFold(line.id)}>{foldText(line.counts)} <ChevronRightIcon size={12} /></button>
-							</div>
-							{#if mode === 'timeline'}<div class="track"></div>{/if}
-						</div>
-					{/if}
 				{/each}
 			</div>
 		</div>
@@ -309,12 +283,6 @@
 		border-radius: 999px;
 		background: var(--muted);
 	}
-	.every {
-		display: inline-flex;
-		align-items: center;
-		gap: 6px;
-		white-space: nowrap;
-	}
 	.faint {
 		color: var(--sb-text-faint);
 		font-size: 11.5px;
@@ -369,7 +337,8 @@
 		border-bottom: 1px solid var(--border-subtle);
 	}
 	.line.focus {
-		background: var(--muted);
+		background: color-mix(in srgb, var(--primary) 12%, var(--background));
+		box-shadow: inset 2px 0 0 var(--primary);
 	}
 	.line .name {
 		display: flex;
@@ -387,13 +356,6 @@
 	}
 	.caret :global(.open) {
 		transform: rotate(90deg);
-	}
-	.dot {
-		width: 7px;
-		height: 7px;
-		flex: none;
-		border-radius: 999px;
-		background: var(--tone);
 	}
 	.label {
 		min-width: 0;
@@ -418,9 +380,6 @@
 		color: var(--sb-error);
 		font-weight: 500;
 	}
-	.folded .label {
-		color: var(--sb-text-faint);
-	}
 	.track {
 		position: relative;
 		height: 100%;
@@ -439,7 +398,7 @@
 		position: absolute;
 		top: 6px;
 		left: calc((var(--e) - var(--v0)) / var(--vspan) * 100% + 6px);
-		color: var(--sb-text-muted);
+		color: var(--muted-foreground);
 		font-size: 11.5px;
 		white-space: nowrap;
 	}
@@ -469,14 +428,19 @@
 		--tone: var(--sb-running);
 	}
 	.s-skipped {
-		--tone: var(--sb-warning);
+		--tone: var(--muted-foreground);
+		color: var(--muted-foreground);
 	}
 	.s-waiting {
 		--tone: var(--sb-text-faint);
-		color: var(--sb-text-muted);
+		color: var(--muted-foreground);
 	}
 	.s-built {
 		--tone: var(--sb-success);
+	}
+	/* Running is what a reader looks for first: its whole row is tinted, not only its mark. */
+	.s-running {
+		background: color-mix(in srgb, var(--sb-running) 8%, transparent);
 	}
 	.s-running.job,
 	.s-running.folder {

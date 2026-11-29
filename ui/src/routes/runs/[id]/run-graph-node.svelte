@@ -6,17 +6,19 @@
 	let { data, selected }: NodeProps = $props();
 	const n = $derived((data as { node: RunNode; ownRunId: string }).node);
 	const ownRunId = $derived((data as { node: RunNode; ownRunId: string }).ownRunId);
-	const dim = $derived(n.status === 'skipped' || n.status === 'not_run' || n.status === 'cancelled' || n.status === 'pending');
+	// Waiting is quiet but solid; what will not build this run is dashed, so the two never read alike.
+	const dim = $derived(n.status === 'skipped' || n.status === 'not_run' || n.status === 'cancelled');
+	const mark: Partial<Record<RunNode['status'], string>> = { running: 'running', pending: 'waiting', skipped: 'skipped' };
 </script>
 
-<div class="rn" class:selected class:dim style:--tone={nodeStatusTone[n.status]}>
+<div class="rn" class:selected class:dim class:running={n.status === 'running'} style:--tone={nodeStatusTone[n.status]}>
 	<Handle type="target" position={Position.Left} class="node-handle" />
 	<div class="head">
 		<span class="name" title={n.nodeKey}>{n.nodeKey}</span>
 		<span class="kind">{n.kind}</span>
 	</div>
 	<div class="status">
-		<i></i>{nodeStatusLabel[n.status]}
+		<i class="sb-mark" data-state={mark[n.status]}></i>{nodeStatusLabel[n.status]}
 		{#if n.jobKey && n.runId !== ownRunId}<span class="job">{n.jobKey}</span>{/if}
 	</div>
 	{#if n.skippedBecauseOf}
@@ -40,6 +42,33 @@
 	.rn.selected {
 		border-color: var(--primary);
 		box-shadow: 0 0 0 1px var(--primary);
+	}
+	.rn {
+		position: relative;
+	}
+	/* Running breathes, as on the Lineage cards. */
+	.rn.running::after {
+		position: absolute;
+		inset: -1px;
+		border: 2px solid var(--sb-running);
+		border-radius: inherit;
+		content: '';
+		pointer-events: none;
+		animation: rn-breathe 1.6s ease-in-out infinite;
+	}
+	@keyframes rn-breathe {
+		0%,
+		100% {
+			opacity: 1;
+		}
+		50% {
+			opacity: 0.3;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.rn.running::after {
+			animation: none;
+		}
 	}
 	.rn.dim {
 		border-style: dashed;
@@ -74,12 +103,6 @@
 		padding: 0 9px 7px;
 		color: var(--muted-foreground);
 		font-size: 11.5px;
-	}
-	.status i {
-		width: 7px;
-		height: 7px;
-		border-radius: 50%;
-		background: var(--tone);
 	}
 	.why {
 		overflow: hidden;

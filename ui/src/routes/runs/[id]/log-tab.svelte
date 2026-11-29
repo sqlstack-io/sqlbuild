@@ -447,6 +447,11 @@
 		font-size: 12px;
 		vertical-align: top;
 	}
+	/* Every one-line event is as tall as the tallest (a status tag or a queries button), so the list keeps
+	   one row height as lines stream in; an opened row's details and multi-line output still grow. */
+	tr:not(.detail) > td {
+		height: 32px;
+	}
 	tr:hover td {
 		background: var(--sb-hover);
 	}

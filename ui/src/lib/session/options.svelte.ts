@@ -6,7 +6,7 @@ import { browser } from '$app/environment';
 export const SESSION_OPTIONS = [
 	{ key: 'tree-column', label: 'Tree column', title: 'The tree as a full-height column beside the view and the log, in place of the 40/60 split' },
 	{ key: 'zoom-to-job', label: 'Zoom to job', title: 'Opening a job zooms the timeline to its start and end' },
-	{ key: 'job-count-filters', label: 'Job count filters', title: 'The job counts in the header filter the tree to the jobs in that state' }
+	{ key: 'quiet-header', label: 'Quiet header', title: "The run's figures name only failures and what runs; the bars carry the rest" }
 ] as const;
 export type SessionOption = (typeof SESSION_OPTIONS)[number]['key'];
 

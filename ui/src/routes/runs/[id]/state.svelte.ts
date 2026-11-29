@@ -220,6 +220,19 @@ export function createRunDetailState(runId: string) {
 		tab = 'log';
 	}
 
+	/**
+	 * A node opened in the drawer (or none): the log narrows to it with `node:<name>` in its filter text, in
+	 * place of the node it narrowed to before, and closing the drawer takes the word back out.
+	 */
+	function openDrawer(key: string | null) {
+		const words = logQuery.split(/\s+/).filter((w) => w && !(drawer && w === `node:${nodeLabel(drawer)}`));
+		if (key) words.push(`node:${nodeLabel(key)}`);
+		logQuery = words.length ? `${[...new Set(words)].join(' ')} ` : '';
+		drawer = key;
+		if (key) showDetails = false;
+		codeLine = null;
+	}
+
 	/** A node picked for a tab: the log gets `node:<name>` in its text; Statements and Cost follow it as before. */
 	function focusNode(key: string, nextTab: BottomTab) {
 		if (nextTab === 'log') {
@@ -446,11 +459,7 @@ export function createRunDetailState(runId: string) {
 		get drawer() {
 			return drawer;
 		},
-		openDrawer(key: string | null) {
-			drawer = key;
-			if (key) showDetails = false;
-			codeLine = null;
-		},
+		openDrawer,
 		get codeLine() {
 			return codeLine;
 		},
@@ -473,13 +482,8 @@ export function createRunDetailState(runId: string) {
 			statementFocus = statementId;
 			tab = 'statements';
 		},
-		/** A click on a node's row, bar or card: ticks it in the selection (or unticks it) and shows it in the drawer. */
-		clickNode(key: string) {
-			selectNode(key);
-			drawer = key;
-			showDetails = false;
-			codeLine = null;
-		},
+		/** A click on a node's row, bar or card opens it: the drawer, and the log narrowed to it. The selection is its tick box's. */
+		clickNode: openDrawer,
 		get summary() {
 			return summary;
 		},
@@ -492,7 +496,7 @@ export function createRunDetailState(runId: string) {
 		/** Details and the node drawer share the right-hand panel: opening one closes the other. */
 		toggleDetails() {
 			showDetails = !showDetails;
-			if (showDetails) drawer = null;
+			if (showDetails && drawer) openDrawer(null);
 		},
 		get tab() {
 			return tab;

@@ -29,7 +29,7 @@
 	import RunGantt from './run-gantt.svelte';
 	import RunTree, { treeUi, type TreeUi } from './run-tree.svelte';
 	import { SESSION_OPTIONS, sessionOptions } from '$lib/session/options.svelte';
-	import { jobOutcome } from './utils/job-outcomes';
+	import { memberOutcomes } from './utils/job-outcomes';
 	import { attentionKeys, countsText, keysUnder, runTree, stateOfNode } from './utils/run-tree';
 	import { useCatalogNodes } from '$lib/state/catalog.svelte';
 	import RunHeader from './run-header.svelte';
@@ -108,17 +108,31 @@
 	});
 	/** Null when nothing narrows; an empty set when the narrowing matches nothing. */
 	const narrowed = $derived(narrowKey === null ? null : new Set(narrowKey ? narrowKey.split(',') : []));
-	const openJob = (id: string) => {
+	/** Shows or hides a job's detail; `view.openJob` toggles, so only call it when the state changes. */
+	const openJob = (id: string, show: boolean) => {
 		const row = tree.find((r) => r.runId === id);
-		if (row) view.openJob(id, row.label, keysUnder(row));
+		if (row && show !== (view.memberRun === id)) view.openJob(id, row.label, keysUnder(row));
 	};
+	/** The tree row of the node open in the drawer, marked as the one shown. */
+	const openedRow = $derived.by(() => {
+		const n = view.drawer ? nodes.find((x) => x.nodeKey === view.drawer) : null;
+		return n ? `n:${n.runId}:${n.nodeKey}` : null;
+	});
 	/** The job whose detail is open: its error once, then its log and statements below. */
 	const jobRow = $derived(view.memberRun ? (tree.find((r) => r.runId === view.memberRun) ?? null) : null);
+	/** What blocked the open job: the first of its skipped nodes' causes, the failed node upstream and its job. */
+	const jobBlocker = $derived.by(() => {
+		const n = jobRow ? nodes.find((x) => x.runId === jobRow.runId && x.status === 'skipped') : null;
+		const why = n?.skippedBecauseOf;
+		if (why) return `${nodeLabel(why.nodeKey)} failed${why.jobKey && why.runId !== n!.runId ? ` in ${why.jobKey}` : ''}`;
+		return n ? (causeOf(n.nodeKey)?.replace(/^skipped: /, '') ?? null) : null;
+	});
 	const jobFailures = $derived(jobRow ? nodes.filter((n) => n.runId === jobRow.runId && n.status === 'failed') : []);
 	/** Session option: the tree as a full-height column beside the view and the log, in place of the 40/60 split. */
 	const columnMode = $derived(isGroup && sessionOptions.on('tree-column'));
-	/** Session option: a header job count shows only the jobs with that outcome. */
-	const shownTree = $derived(sessionOptions.on('job-count-filters') && view.jobFilter ? tree.filter((r) => r.run && jobOutcome(r.run.status) === view.jobFilter) : tree);
+	/** A header job count shows only the jobs with that outcome. */
+	const outcomes = $derived(memberOutcomes(view.detail?.children ?? [], nodes));
+	const shownTree = $derived(view.jobFilter ? tree.filter((r) => outcomes.get(r.runId) === view.jobFilter) : tree);
 	/**
 	 * Session option: opening a job zooms the timeline to it. The window is taken once, when the job opens, so a
 	 * job still running doesn't move it under the reader every second; closing the job shows the whole run again.
@@ -207,7 +221,7 @@
 
 		<div class="flex min-h-0 flex-1">
 		{#if columnMode}
-			<div class="tree-column" data-testid="tree-column"><RunTree tree={shownTree} {attention} {origin} now={app.now} live={view.active} mode="filter" drawn={besideTree} bind:ui={treeState} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} ontick={(row, all) => view.tick(row.selector, all)} onopennode={(key) => view.openDrawer(key)} onopenjob={openJob} /></div>
+			<div class="tree-column" data-testid="tree-column"><RunTree tree={shownTree} {attention} {origin} now={app.now} live={view.active} mode="filter" drawn={besideTree} ontick={(row, all) => view.tick(row.selector, all)} bind:ui={treeState} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} onopennode={(key) => view.openDrawer(key)} focus={openedRow} onopenjob={openJob} /></div>
 		{/if}
 		<div class="flex min-h-0 min-w-0 flex-1 flex-col" class:select-none={dragging}>
 			{#if isGroup}
@@ -240,18 +254,18 @@
 								<div class="empty">{detail.children.length ? 'No nodes yet.' : 'Not started.'}</div>
 							{:else if columnMode && topView === 'timeline'}
 								{#if columnNodes.length > COLUMN_ROWS}<div class="capped">The first {COLUMN_ROWS} of {columnNodes.length.toLocaleString('en-GB')} nodes; narrow the tree to see the rest.</div>{/if}
-								<RunGantt nodes={columnNodes.slice(0, COLUMN_ROWS)} {origin} focus={jobWindow} {preparing} now={app.now} active={view.active} selected={view.selected} excluded={view.excluded} tag={(n) => memberOf(n.runId)} skipText={causeOf} onselect={(key) => view.selectNode(key)} onopen={(key) => view.clickNode(key)} />
+								<RunGantt nodes={columnNodes.slice(0, COLUMN_ROWS)} {origin} focus={jobWindow} {preparing} now={app.now} active={view.active} selected={view.selected} excluded={view.excluded} tag={(n) => memberOf(n.runId)} skipText={causeOf} onselect={(key) => view.selectNode(key)} onopen={(key) => view.clickNode(key)} opened={view.drawer} />
 							{:else if columnMode}
 								<div class="graph"><RunLineage {view} {narrowed} /></div>
 							{:else if isGroup && topView === 'timeline'}
-								<RunTree tree={shownTree} {attention} {origin} now={app.now} live={view.active} bind:ui={treeState} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} ontick={(row, all) => view.tick(row.selector, all)} onopennode={(key) => view.openDrawer(key)} onopenjob={openJob} />
+								<RunTree tree={shownTree} {attention} {origin} now={app.now} live={view.active} bind:ui={treeState} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} onopennode={(key) => view.openDrawer(key)} focus={openedRow} onopenjob={openJob} />
 							{:else if isGroup}
 								<div class="graph-with-tree">
-									<div class="tree-filter"><RunTree tree={shownTree} {attention} {origin} now={app.now} live={view.active} mode="filter" drawn={besideTree} bind:ui={treeState} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} ontick={(row, all) => view.tick(row.selector, all)} onopennode={(key) => view.openDrawer(key)} onopenjob={openJob} /></div>
+									<div class="tree-filter"><RunTree tree={shownTree} {attention} {origin} now={app.now} live={view.active} mode="filter" drawn={besideTree} ontick={(row, all) => view.tick(row.selector, all)} bind:ui={treeState} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} onopennode={(key) => view.openDrawer(key)} focus={openedRow} onopenjob={openJob} /></div>
 									<div class="graph"><RunLineage {view} {narrowed} /></div>
 								</div>
 							{:else if topView === 'timeline' || !hasGraph}
-								<RunGantt nodes={view.shownNodes} {origin} {preparing} now={app.now} active={view.active} selected={view.selected} excluded={view.excluded} tag={detail.children.length ? (n) => memberOf(n.runId) : undefined} skipText={causeOf} onselect={(key) => view.selectNode(key)} onopen={(key) => view.clickNode(key)} />
+								<RunGantt nodes={view.shownNodes} {origin} {preparing} now={app.now} active={view.active} selected={view.selected} excluded={view.excluded} tag={detail.children.length ? (n) => memberOf(n.runId) : undefined} skipText={causeOf} onselect={(key) => view.selectNode(key)} onopen={(key) => view.clickNode(key)} opened={view.drawer} />
 							{:else}
 								<RunLineage {view} />
 							{/if}
@@ -286,12 +300,15 @@
 						<section class="job-detail" data-testid="job-detail" aria-label="Job {jobRow.label}">
 							<div class="jd-head">
 								<b class="mono">{jobRow.label}</b>
-								<span class="faint">{jobRow.run?.status ?? ''} · {countsText(jobRow.counts, view.active)}</span>
+								<span class="faint">{outcomes.get(jobRow.runId) ?? jobRow.run?.status ?? ''} · {countsText(jobRow.counts, view.active)}</span>
 								<a class="faint" href={to(`/runs/${jobRow.runId}`)}>Open its run ↗</a>
-								<Button variant="ghost" size="icon-xs" class="jd-close" aria-label="Close the job's detail" onclick={() => openJob(jobRow.runId)}><XIcon /></Button>
+								<Button variant="ghost" size="icon-xs" class="jd-close" aria-label="Close the job's detail" onclick={() => openJob(jobRow.runId, false)}><XIcon /></Button>
 							</div>
 							{#if jobFailures.length}
 								<p class="jd-error" data-testid="job-error">{jobFailures[0].errorMessage ?? `${nodeLabel(jobFailures[0].nodeKey)} failed`}{#if jobFailures.length > 1}<span class="faint"> · and on {jobFailures.length - 1} more of its nodes</span>{/if}</p>
+							{:else if outcomes.get(jobRow.runId) === 'blocked'}
+								<!-- Blocked: nothing of its own failed, so what stopped it is upstream, in another job. -->
+								<p class="jd-blocked" data-testid="job-error">Blocked: {jobBlocker ?? 'an upstream node failed'}</p>
 							{:else if jobRow.run?.statusReason && jobRow.run.status === 'failed'}
 								<p class="jd-error" data-testid="job-error">{jobRow.run.statusReason}</p>
 							{/if}
@@ -403,6 +420,10 @@
 	}
 	:global(.jd-close) {
 		margin-left: auto;
+	}
+	.jd-blocked {
+		margin-top: 4px;
+		color: var(--muted-foreground);
 	}
 	.jd-error {
 		margin-top: 4px;
