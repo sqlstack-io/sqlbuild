@@ -244,6 +244,8 @@ pub struct CompileTextReport {
     pub failed_model_sql: Vec<String>,
     pub manifest: bool,
     pub lineage: LineageNote,
+    /// List every model, not only those with findings.
+    pub verbose: bool,
 }
 
 /// How many entries each bounded section of human output shows.

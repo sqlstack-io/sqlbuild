@@ -771,6 +771,8 @@ def test_given_shared_downstream_failure_when_building_then_blocks_all_source_ap
                 "python    asset     prepare_orders",
                 "SKIP",
                 "no input",
+                "fact_orders          SKIP     upstream raw_orders was skipped",
+                "Skipped (3):\n  1  upstream raw_orders was skipped: fact_orders\n",
             ),
             expected_absent_tables=("raw_orders", "fact_orders"),
         ),
@@ -1369,16 +1371,16 @@ def test_given_python_asset_with_json_output_when_building_then_json_includes_py
     assert assets["observed_orders"]["kind"] == "asset"
     assert assets["observed_orders"]["metadata"] == {"uri": "s3://orders"}
     assert assets["observed_orders"]["materialized"] is False
-    assert payload["summary"] == {
-        "success_count": 1,
-        "failure_count": 0,
+    assert payload["summary"]["nodes"] == {
+        "pass_count": 1,
+        "warn_count": 0,
+        "fail_count": 0,
         "timeout_count": 0,
-        "skipped_count": 0,
-        "warning_count": 0,
+        "skip_count": 0,
+        "ignored_count": 0,
+        "insufficient_count": 0,
         "not_run_count": 0,
-        "python_check_pass_count": 0,
-        "python_check_warn_count": 0,
-        "python_check_fail_count": 0,
+        "total_count": 1,
     }
 
 

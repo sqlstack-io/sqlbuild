@@ -65,7 +65,7 @@ def execute_dynamic_entry(*, context: ModelMaterializationContext) -> ModelExecu
         context=context,
         materialize=materialize,
         action_name=str(context.entry.action),
-        built="the dynamic model's refresh",
+        failure_consequence="dynamic model already refreshed",
     )
 
 

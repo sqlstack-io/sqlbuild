@@ -71,6 +71,7 @@ from sqlbuild.cursor_algebra.types import Bound, BoundSentinel, CursorScalar
 from sqlbuild.diagnostics.main.diagnostics_context import diagnostics_context
 from sqlbuild.diagnostics.main.log_debug_event import log_debug_event
 from sqlbuild.errors.contracts.exceptions import ExecutorInputError
+from sqlbuild.executor.auditing.main._audit_failure_message import audit_failure_message
 from sqlbuild.executor.auditing.models import AuditExecutionResult
 from sqlbuild.executor.run._helpers.execution.final_audits import (
     run_delta_scope_audits,
@@ -570,12 +571,14 @@ def execute_microbatch_entry(
             build_failed_result(
                 entry=context.entry,
                 phase=ExecutionPhase.AUDIT,
-                error=(
-                    f"final audit for '{context.entry.name}' failed before full-refresh promotion "
-                    if full_refresh_relations is not None
-                    else f"final audit for '{context.entry.name}' failed after target update "
-                )
-                + ("with severity level: error"),
+                error=audit_failure_message(
+                    audit_results=final_audit_run.results,
+                    consequence=(
+                        "full refresh not promoted"
+                        if full_refresh_relations is not None
+                        else "target already updated"
+                    ),
+                ),
                 promoted_relation=targets.target_qualified,
                 warnings=state.warnings,
                 audit_results=state.audit_results,
@@ -2996,9 +2999,9 @@ def _run_microbatch_delta_audits(
         failure=build_failed_result(
             entry=context.entry,
             phase=ExecutionPhase.AUDIT,
-            error=(
-                f"batch {batch.index}: delta audit for '{context.entry.name}' failed before "
-                "target update with severity level: error"
+            error=audit_failure_message(
+                audit_results=delta_audit_run.results,
+                consequence=f"batch {batch.index} not applied to the target",
             ),
             staging_relation=targets.delta_qualified,
             warnings=updated_state.warnings,

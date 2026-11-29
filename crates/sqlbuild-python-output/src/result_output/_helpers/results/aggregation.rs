@@ -12,7 +12,6 @@ use sqlbuild_host::models::{
     AuditExecutionResult, BuildExecutionResult, FunctionExecutionResult, LoadExecutionResult,
     ModelExecutionResult, SeedExecutionResult, SqlTestExecutionResult,
 };
-use sqlbuild_host::types::ResultEnum;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::models::Request;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
@@ -42,77 +41,6 @@ impl<'a, V> RetainedBuildResults<'a, V> {
             tests: projection.retained(&result.test_results)?,
             source_audits: projection.retained(&result.source_audit_results)?,
             end_audits: projection.retained(&result.end_audit_results)?,
-        })
-    }
-
-    pub(crate) fn is_partial(&self, result: &BuildExecutionResult<V>) -> bool {
-        [
-            self.models.len(),
-            self.seeds.len(),
-            self.functions.len(),
-            self.loads.len(),
-            self.tests.len(),
-            self.source_audits.len(),
-            self.end_audits.len(),
-        ] != [
-            result.model_results.len(),
-            result.seed_results.len(),
-            result.function_results.len(),
-            result.load_results.len(),
-            result.test_results.len(),
-            result.source_audit_results.len(),
-            result.end_audit_results.len(),
-        ]
-    }
-
-    pub(crate) fn counts(&self) -> BuildCounts {
-        let mut models: Vec<ModelResultFacts> = Vec::new();
-        for model in &self.models {
-            let audit_outcomes: Vec<String> = model.audit_results.iter().map(audit_fact).collect();
-            models.push(ModelResultFacts {
-                status: model.status.value().to_owned(),
-                error_code: model.error_code.clone(),
-                warning_count: model.warning_messages.len(),
-                audit_outcomes,
-            });
-        }
-        aggregate_build_counts(&BuildResultFacts {
-            models,
-            seed_statuses: self
-                .seeds
-                .iter()
-                .map(|result| result.status.value().to_owned())
-                .collect(),
-            functions: self
-                .functions
-                .iter()
-                .map(|result| {
-                    (
-                        result.status.value().to_owned(),
-                        result.warning_messages.len(),
-                    )
-                })
-                .collect(),
-            load_statuses: self
-                .loads
-                .iter()
-                .map(|result| result.status.value().to_owned())
-                .collect(),
-            test_outcomes: self
-                .tests
-                .iter()
-                .map(|result| result.outcome.value().to_owned())
-                .collect(),
-            source_audit_outcomes: self
-                .source_audits
-                .iter()
-                .map(|result| audit_fact(result))
-                .collect(),
-            end_audit_outcomes: self
-                .end_audits
-                .iter()
-                .map(|result| audit_fact(result))
-                .collect(),
         })
     }
 }
@@ -214,14 +142,6 @@ pub(crate) fn aggregate_build_result<'py>(
     aggregated_build_result(request.py(), &sections)
 }
 
-/// An audit's outcome as the aggregation counts it: an ignored failure is its own outcome.
-fn audit_fact<V>(audit: &AuditExecutionResult<V>) -> String {
-    if audit.ignored {
-        return IGNORED_AUDIT_FAILURE.to_owned();
-    }
-    audit.outcome.value().to_owned()
-}
-
 /// Each audit result's outcome as the aggregation counts it.
 fn audit_facts(results: &Bound<'_, PyAny>) -> PyResult<Vec<String>> {
     results
@@ -230,7 +150,7 @@ fn audit_facts(results: &Bound<'_, PyAny>) -> PyResult<Vec<String>> {
         .collect()
 }
 
-/// A Python audit result's outcome as [`audit_fact`] counts it.
+/// A Python audit result's outcome as the aggregation counts it: an ignored failure is its own outcome.
 fn audit_result_fact(result: &Bound<'_, PyAny>) -> PyResult<String> {
     if native_field(result, "ignored")?.is_truthy()? {
         return Ok(IGNORED_AUDIT_FAILURE.to_owned());

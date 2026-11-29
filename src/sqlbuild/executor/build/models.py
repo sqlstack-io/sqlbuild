@@ -154,7 +154,7 @@ class BuildInitialState:
     warehouse_relations: dict[str, RelationInfo] | None = None
     precompleted_keys: frozenset[CompiledObjectKey] = frozenset()
     initial_load_results: tuple[LoadExecutionResult, ...] = ()
-    initial_failed_keys: frozenset[CompiledObjectKey] = frozenset()
+    initial_blocked_causes: Mapping[CompiledObjectKey, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -169,6 +169,7 @@ class SeedExecutionResult:
     error_help: str | None = None
     error_message: str | None = None
     warning_messages: tuple[str, ...] = field(default_factory=tuple)
+    skip_reason: str | None = None
 
 
 @dataclass(frozen=True)
@@ -184,6 +185,7 @@ class FunctionExecutionResult:
     error_message: str | None = None
     warning_messages: tuple[str, ...] = field(default_factory=tuple)
     lifecycle_events: tuple[LifeCycleEvent, ...] = field(default_factory=tuple)
+    skip_reason: str | None = None
 
 
 @dataclass(frozen=True)
@@ -193,7 +195,8 @@ class SourceAuditRunResult:
     blocked: bool
     executed_source_names: tuple[str, ...] = field(default_factory=tuple)
     failed_source_names: tuple[str, ...] = field(default_factory=tuple)
-    newly_blocked_keys: tuple[CompiledObjectKey, ...] = field(default_factory=tuple)
+    newly_blocked: dict[CompiledObjectKey, str] = field(default_factory=dict)
+    """Each node a failed source audit blocks, with why."""
     audit_results: tuple[AuditExecutionResult, ...] = field(default_factory=tuple)
 
 

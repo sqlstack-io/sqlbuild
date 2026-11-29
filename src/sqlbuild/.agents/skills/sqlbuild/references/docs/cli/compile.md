@@ -32,20 +32,18 @@ sqb compile
 ```
 Compile ready  12 models
 
-├── daily_revenue                      OK   6 columns
-├── dim_customers                      OK   7 columns
-├── fact_orders                        OK   13 columns
-├── stg_customers                      OK   5 columns
-├── stg_orders                         OK   6 columns
-└── stg_payments                       OK   6 columns
-...
+└── fact_orders                        FAIL 13 columns
 
-✓ Project compiled  12 models, 1 seed, 2 functions, 0 errors, 0 warnings
+error[K001]: declared column 'customer_id' was not found in statically inferred output
+  ...
+
+✗ Project compiled  12 models, 1 seed, 2 functions, 1 error, 0 warnings
   Wrote: target/compiled/
 ```
 
-Each model shows its status (`OK` or `FAIL`) and column count. Compile exits with `1` when it
-finds any error, so it can gate CI.
+Only models with errors are listed, each with its column count. A clean compile lists none, and
+`--verbose` lists every model with `OK` or `FAIL`. Compile exits with `1` when it finds any error,
+so it can gate CI.
 
 ## Usage
 
@@ -72,7 +70,7 @@ Positional `SELECTOR` arguments work like `--select`, and both forms can be comb
 | `--json` | Print the full compile report as JSON |
 | `--manifest` | Also write `target/manifest.json` with project metadata |
 | `--lineage-mode` | Column lineage mode: `fast` (default), `rich` or `none` |
-| `--verbose`, `-v` | Also list the slowest project Rules and the time of each stage of the built-in Rules; see [Text output](#text-output) |
+| `--verbose`, `-v` | Also list every model, the models whose semantic checks were partial, the slowest project Rules and the time of each stage of the built-in Rules; see [Text output](#text-output) |
 
 ## What compile does
 
@@ -215,8 +213,13 @@ Rules  OK  (11.02s)  212 rules, 0 findings
     Python rules        0.15s
 ```
 
-The tree shown at the top of this page follows, then any diagnostics. Models with contract errors
-are marked `FAIL`.
+The tree shown at the top of this page follows, then any diagnostics. When some models' semantic
+checks were partial, one line gives their count; `--verbose` lists each model with its reason and
+the fix:
+
+```
+Semantic checks were partial for 4 models; --verbose or --json lists them.
+```
 
 ### JSON output
 

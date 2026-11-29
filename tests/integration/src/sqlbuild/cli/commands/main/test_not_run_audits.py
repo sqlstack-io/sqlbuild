@@ -150,7 +150,7 @@ def test_given_a_singular_audit_reading_an_unbuilt_model_when_building_json_then
 
     assert (
         exit_code,
-        summary["not_run_count"],
-        summary["skipped_count"],
-        summary["failure_count"],
+        summary["audits"]["not_run_count"],
+        summary["nodes"]["skip_count"],
+        summary["nodes"]["fail_count"],
     ) == (test_case.expected_exit_code, 1, 0, 0), test_case.description

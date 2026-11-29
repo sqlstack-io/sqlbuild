@@ -38,11 +38,21 @@ fn action(reason: &str) -> String {
     .to_owned()
 }
 
-/// The notice for each model's partial-check reasons, or `None` when every check was complete.
+/// The partial-checks notice: one count line, or every model's reasons with `verbose`.
 #[must_use]
-pub fn semantic_coverage_notice(reasons: &[(String, Vec<String>)]) -> Option<String> {
+pub fn semantic_coverage_notice(
+    reasons: &[(String, Vec<String>)],
+    verbose: bool,
+) -> Option<String> {
     if reasons.is_empty() {
         return None;
+    }
+    if !verbose {
+        let count: i64 = i64::try_from(reasons.len()).unwrap_or(i64::MAX);
+        return Some(format!(
+            "Semantic checks were partial for {}; --verbose or --json lists them.",
+            count_noun(count, "model", None)
+        ));
     }
     let mut by_model: Vec<&(String, Vec<String>)> = reasons.iter().collect();
     by_model.sort_by(|left, right| left.0.cmp(&right.0));

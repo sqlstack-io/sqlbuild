@@ -47,7 +47,7 @@ def run_pending_source_audits(
     any_blocked: bool = False
     executed_names: list[str] = []
     failed_names: list[str] = []
-    newly_blocked: set[CompiledObjectKey] = set()
+    newly_blocked: dict[CompiledObjectKey, str] = {}
     audit_results: list[AuditExecutionResult] = []
     dep_key: CompiledObjectKey
     for dep_key in source_keys:
@@ -95,26 +95,28 @@ def run_pending_source_audits(
             publish_completed_audit_results((result,))
             if result.blocks:
                 failed_names.append(source_name)
-                newly_blocked.update(
-                    downstream_blocked_keys(
-                        failed_key=dep_key,
-                        downstream_deps=plan.downstream_deps,
-                        selected_keys=plan.selected_keys,
+                blocked_key: CompiledObjectKey
+                for blocked_key in downstream_blocked_keys(
+                    failed_key=dep_key,
+                    downstream_deps=plan.downstream_deps,
+                    selected_keys=plan.selected_keys,
+                ):
+                    newly_blocked.setdefault(
+                        blocked_key, f"audit {audit.name} on source {source_name} failed"
                     )
-                )
                 any_blocked = True
                 if fail_fast:
                     return SourceAuditRunResult(
                         blocked=True,
                         executed_source_names=tuple(executed_names),
                         failed_source_names=tuple(failed_names),
-                        newly_blocked_keys=tuple(newly_blocked),
+                        newly_blocked=newly_blocked,
                         audit_results=tuple(audit_results),
                     )
     return SourceAuditRunResult(
         blocked=any_blocked,
         executed_source_names=tuple(executed_names),
         failed_source_names=tuple(failed_names),
-        newly_blocked_keys=tuple(newly_blocked),
+        newly_blocked=newly_blocked,
         audit_results=tuple(audit_results),
     )

@@ -46,7 +46,6 @@ from tests.unit.src.sqlbuild.cli.commands.main.compile.helpers import (
             expected_exit_code=0,
             expected_stdout_fragments=(
                 "Compile ready  1 model",
-                "orders                   OK   1 columns",
                 "\u2713 Project compiled  1 model, 0 seeds, 0 functions, 0 errors, 0 warnings",
                 "  Wrote: target/compiled/",
             ),

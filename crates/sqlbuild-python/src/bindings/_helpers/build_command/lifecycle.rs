@@ -233,45 +233,47 @@ impl DirectPythonLifecycle {
         tuple(py, &handoff)
     }
 
-    fn ingress_keys<'py>(&self, py: Python<'py>, failed_only: bool) -> PyResult<Bound<'py, PyAny>> {
+    /// Each ingress load's plan key with its status, in result order.
+    fn ingress_entries<'py>(&self, py: Python<'py>) -> PyResult<Vec<(Bound<'py, PyAny>, String)>> {
         let entries: Vec<Bound<'py, PyAny>> =
             native_field(self.plan.bind(py), "source_load_entries")?
                 .try_iter()?
                 .collect::<PyResult<_>>()?;
-        let mut keys: Vec<Bound<'py, PyAny>> = Vec::new();
+        let mut keys: Vec<(Bound<'py, PyAny>, String)> = Vec::new();
         for result in self.ingress_load_results.bind(py).try_iter()? {
             let result: Bound<'py, PyAny> = result?;
-            if failed_only
-                && native_field(&result, "status")?
-                    .str()?
-                    .extract::<String>()?
-                    == SUCCESS_STATUS
-            {
-                continue;
-            }
+            let status: String = native_field(&result, "status")?.str()?.extract()?;
             let name: Bound<'py, PyAny> = native_field(&result, "source_name")?;
             for entry in &entries {
                 if native_field(entry, "name")?.eq(&name)? {
-                    keys.push(native_field(entry, "key")?);
+                    keys.push((native_field(entry, "key")?, status));
                     break;
                 }
             }
         }
-        frozenset(py, &keys)
+        Ok(keys)
     }
 
     /// Plan keys of SQL source loads Python ingress already ran.
     pub(crate) fn precompleted_keys<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
-        self.ingress_keys(py, false)
+        let keys: Vec<Bound<'py, PyAny>> = self
+            .ingress_entries(py)?
+            .into_iter()
+            .map(|(key, _)| key)
+            .collect();
+        frozenset(py, &keys)
     }
 
-    /// Plan keys of SQL source loads Python ingress ran without success, and of loads whose asset or loader dependency failed or hard-skipped there.
-    pub(crate) fn blocked_keys<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
-        let mut keys: Vec<Bound<'py, PyAny>> = self
-            .ingress_keys(py, true)?
-            .try_iter()?
-            .collect::<PyResult<_>>()?;
-        let mut blocking: HashSet<String> = HashSet::new();
+    /// Why each blocked load and its readers are skipped: SQL source loads Python ingress ran without success, and loads whose asset or loader dependency failed or hard-skipped there.
+    pub(crate) fn blocked_causes<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
+        let causes: Bound<'py, PyDict> = PyDict::new(py);
+        for (key, status) in self.ingress_entries(py)? {
+            if status != SUCCESS_STATUS {
+                let name: String = native_field(&key, "name")?.extract()?;
+                causes.set_item(key, upstream_cause(&name, &status))?;
+            }
+        }
+        let mut blocking: HashMap<String, String> = HashMap::new();
         for (results, name) in [
             (self.ingress_python_results.bind(py), "node_name"),
             (self.ingress_load_results.bind(py), "loader_name"),
@@ -279,21 +281,22 @@ impl DirectPythonLifecycle {
             for result in results.try_iter()? {
                 let result: Bound<'py, PyAny> = result?;
                 if blocks_dependents(&result)? {
-                    blocking.insert(native_field(&result, name)?.extract()?);
+                    let status: String = native_field(&result, "status")?.str()?.extract()?;
+                    blocking.insert(native_field(&result, name)?.extract()?, status);
                 }
             }
         }
         if blocking.is_empty() {
-            return frozenset(py, &keys);
+            return Ok(causes);
         }
         for entry in native_field(self.plan.bind(py), "load_entries")?.try_iter()? {
             let entry: Bound<'py, PyAny> = entry?;
             let deps: Vec<String> = native_field(&entry, "python_deps")?.extract()?;
-            if deps.iter().any(|dep| blocking.contains(dep)) {
-                keys.push(native_field(&entry, "key")?);
+            if let Some(cause) = first_blocking_cause(&deps, &blocking) {
+                causes.set_item(native_field(&entry, "key")?, cause)?;
             }
         }
-        frozenset(py, &keys)
+        Ok(causes)
     }
 
     pub(crate) fn ingress_load_results<'py>(&self, py: Python<'py>) -> Bound<'py, PyAny> {
@@ -881,6 +884,25 @@ impl SourceLoadGate {
             return Ok(None);
         }
         Ok(soft_reason.map(|reason| (reason, SOFT_SKIP)))
+    }
+}
+
+/// The cause from the first of `deps` that blocks its dependents, if any does.
+fn first_blocking_cause(deps: &[String], blocking: &HashMap<String, String>) -> Option<String> {
+    for dep in deps {
+        if let Some(status) = blocking.get(dep) {
+            return Some(upstream_cause(dep, status));
+        }
+    }
+    None
+}
+
+/// Why a reader of `name` is skipped, from `name`'s status.
+fn upstream_cause(name: &str, status: &str) -> String {
+    if status == SKIPPED_STATUS {
+        format!("upstream {name} was skipped")
+    } else {
+        format!("upstream {name} failed")
     }
 }
 
