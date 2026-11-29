@@ -12,6 +12,8 @@
 	import RunDrawer from './run-drawer.svelte';
 	import type { RunDetailState } from './state.svelte';
 	import { countsText, type TreeRow } from './utils/run-tree';
+	import { snapName, useResumePreview } from './resume-preview.svelte';
+	import SnapTag from './snap-tag.svelte';
 
 	// A group run's job in the right-hand panel: how it went in this run (its nodes as a bar, what builds
 	// now, its slowest nodes), why it failed or was blocked, how its last runs went and how long it usually
@@ -39,6 +41,10 @@
 	} = $props();
 
 	const run = $derived(job.run);
+	const preview = useResumePreview();
+	/** PROTOTYPE: what a Resume moved of this job to the new snapshot. */
+	const plan = $derived(preview?.planOf(job.runId) ?? null);
+	const clock = (ms: number) => new Date(ms).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
 	// Its first failure's error, read when the panel shows it, as a job run's own failure summary does.
 	$effect(() => {
 		if (failures[0]) void view.loadNodeError(failures[0]);
@@ -104,6 +110,23 @@
 		</div>
 		<div class="counts">{countsText(job.counts, view.active) || `${job.counts.total} nodes`}</div>
 	</InspectorSection>
+	{#if plan && preview?.applied}
+		{@const fresh = snapName(preview.applied.snap)}
+		{@const old = snapName(preview.started)}
+		<!-- PROTOTYPE: a resumed job's nodes by snapshot, and one snapshot per attempt. -->
+		<InspectorSection title="Snapshots">
+			{#snippet meta()}<span>{plan.tag === 'mix' ? 'mixed' : `all on ${fresh}`}</span>{/snippet}
+			<div class="bar" aria-hidden="true">
+				{#if plan.onOld}<i style:flex-grow={plan.onOld} style:background="var(--sb-text-faint)"></i>{/if}
+				<i style:flex-grow={plan.onNew} style:background="color-mix(in srgb, var(--foreground) 70%, transparent)"></i>
+			</div>
+			<div class="counts" data-testid="job-snapshot-split">{plan.onOld ? `${plan.onOld.toLocaleString('en')} built on ${old} · ${plan.onNew.toLocaleString('en')} on ${fresh}` : `All ${plan.onNew.toLocaleString('en')} nodes build on ${fresh}`}</div>
+			<ul class="attempts">
+				<li><span class="an">Attempt 1</span><SnapTag name={old} /><span class="faint">{run?.startedAt ? clock(Date.parse(run.startedAt)) : 'not started'}{run?.endedAt ? `–${clock(Date.parse(run.endedAt))}` : ''}{plan.failed ? ` · ${job.counts.failed} failed` : ' · blocked'}</span></li>
+				<li><span class="an">Attempt 2, Resume</span><SnapTag name={fresh} fresh /><span class="faint">from {clock(preview.applied.at)} · {preview.applied.scope === 'job' ? 'whole job' : plan.failed ? 'from the failed nodes' : 'what reads from the failure'} · {plan.onNew.toLocaleString('en')} to build</span></li>
+			</ul>
+		</InspectorSection>
+	{/if}
 	{#if running.length}
 		<InspectorSection title="Building now">
 			{#snippet meta()}<span>{running.length}</span>{/snippet}
@@ -210,6 +233,23 @@
 		margin-top: 6px;
 		color: var(--muted-foreground);
 		font-size: 12px;
+	}
+	.attempts {
+		display: grid;
+		gap: 4px;
+		margin: 10px 0 0;
+		padding: 0;
+		list-style: none;
+		font-size: 12px;
+	}
+	.attempts li {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 6px;
+	}
+	.an {
+		font-weight: 500;
 	}
 	.nodes {
 		margin: 0;

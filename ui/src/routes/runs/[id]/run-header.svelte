@@ -13,8 +13,12 @@
 	import PanelRightIcon from '@lucide/svelte/icons/panel-right';
 	import { retriedMembers } from './utils';
 	import type { RunDetailState } from './state.svelte';
+	import PlayIcon from '@lucide/svelte/icons/play';
+	import { snapName, useResumePreview } from './resume-preview.svelte';
+	import SnapTag from './snap-tag.svelte';
 
 	let { view, runId }: { view: RunDetailState; runId: string } = $props();
+	const preview = useResumePreview();
 
 
 	const run = $derived(view.run);
@@ -62,6 +66,10 @@
 						{#if run.jobKey}<a href={to(`/jobs/${run.jobKey}`)}>{run.jobKey}</a>{:else}<span class="adhoc">ad hoc: <code>{what}</code></span>{/if}
 					</h2>
 					<RunStatusPill status={run.status} size="md" ignored={run.ignoredAuditFailures} notStarted={notStarted} />
+					{#if preview?.applied}
+						<!-- PROTOTYPE: a resumed run names both snapshots it built on. -->
+						<span class="snaps" data-testid="run-snapshots"><SnapTag name={snapName(preview.started)} title="The snapshot the group started on" /><SnapTag name={snapName(preview.applied.snap)} fresh title="Resumed on {snapName(preview.applied.snap)}, published {formatStamp(preview.applied.snap.publishedAt)}" /><span class="snaps-note">2 snapshots</span></span>
+					{/if}
 					<span class="meta">
 						{#each facts as f, i (i)}
 							{#if i}<span class="sep">{' · '}</span>{/if}
@@ -71,6 +79,9 @@
 					</span>
 				</div>
 				<div class="actions">
+					{#if preview?.resumable}
+						<Button variant="accent" size="sm" onclick={() => (preview.open = true)} title={view.active ? 'Try again from the failures on a snapshot you pick' : 'Resume works only while the group runs; shown here for the preview'} data-testid="resume-open"><PlayIcon />Resume…</Button>
+					{/if}
 					{#if !view.active}<RerunMenu {view} />{/if}
 					{#if view.active}
 						<span title={!app.can('run.cancel') ? "You don't have permission to cancel (run.cancel)" : cancelRequested ? 'Cancel already requested; see the progress below' : 'Stops the run: running queries are cancelled, then the run is stopped'}>
@@ -169,6 +180,15 @@
 	/* What the run did: its own line, so the facts above never wrap into it. */
 	.figures {
 		margin-top: 8px;
+	}
+	.snaps {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+	}
+	.snaps-note {
+		color: var(--muted-foreground);
+		font-size: 12px;
 	}
 	.live {
 		color: var(--sb-running);

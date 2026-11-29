@@ -24,6 +24,8 @@
 	import XIcon from '@lucide/svelte/icons/x';
 	import Button from '$lib/components/ui/button/button.svelte';
 	import { untrack } from 'svelte';
+	import { snapName, useResumePreview } from './resume-preview.svelte';
+	import SnapTag from './snap-tag.svelte';
 	import { axisTicks, formatSpan, formatTick, tickStep } from './utils';
 	import { countsText, QUEUED_FOLD, visibleRows, type RowCounts, type RowState, type TreeRow, type VisibleRow } from './utils/run-tree';
 
@@ -67,6 +69,7 @@
 		/** The row open in a drawer, highlighted. */
 		focus?: string | null;
 	} = $props();
+	const preview = useResumePreview();
 
 	const ROW = 27;
 	const OVERSCAN = 8;
@@ -295,6 +298,7 @@
 											onopenjob(r.runId, !showing);
 										}}>{r.label}</button>
 								{/if}
+								{#if r.kind === 'job' && preview?.applied}{@const tag = preview.tagOf(r.runId)}{#if tag}<!-- PROTOTYPE: only a job that differs from the group's snapshot carries a tag. --><span class="snaps">{#if tag === 'mix'}<SnapTag name={snapName(preview.started)} />{/if}<SnapTag name={snapName(preview.applied.snap)} fresh title={tag === 'mix' ? 'Some of its nodes built on each snapshot' : `All of it builds on ${snapName(preview.applied.snap)}`} /></span>{/if}{/if}
 								{#if r.kind !== 'node'}<span class="counts">{#if r.counts.failed}<b>{r.counts.failed} failed</b> · {/if}{r.counts.total.toLocaleString('en')}</span>{/if}
 							</div>
 							{#if mode === 'timeline'}
@@ -319,6 +323,12 @@
 </div>
 
 <style>
+	.snaps {
+		display: inline-flex;
+		flex: none;
+		gap: 3px;
+		margin-left: 4px;
+	}
 	.run-tree {
 		/* Figures that tick (durations, counts) keep their width, so a row's text never shifts as they change. */
 		font-variant-numeric: tabular-nums;

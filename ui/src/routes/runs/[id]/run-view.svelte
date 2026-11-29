@@ -33,6 +33,9 @@
 	import { attentionKeys, keysUnder, runTree, stateOfNode } from './utils/run-tree';
 	import { useCatalogNodes } from '$lib/state/catalog.svelte';
 	import RunHeader from './run-header.svelte';
+	import ResumeDialog from './resume-dialog.svelte';
+	import { ResumePreview, provideResumePreview } from './resume-preview.svelte';
+	import { createResource } from '$lib/state/resource.svelte';
 	import RunTabs from './run-tabs.svelte';
 	import { createRunDetailState } from './state.svelte';
 	import { page } from '$app/state';
@@ -148,6 +151,17 @@
 	const columnMode = $derived(isGroup && treeColumn);
 	/** A header job count shows only the jobs with that outcome. */
 	const outcomes = $derived(memberOutcomes(view.detail?.children ?? [], nodes));
+	// PROTOTYPE: `?preview=resume` shows how Resume on a group run would look; nothing runs.
+	const preview = page.url.searchParams.get('preview') === 'resume' ? new ResumePreview() : null;
+	provideResumePreview(preview);
+	/** The server's run detail carries no edges, so the preview reads lineage from the catalog. */
+	const lineageEdges = $derived(preview ? (catalog.data ?? []).flatMap((n) => n.upstream.map((u) => ({ from: u, to: n.key }))) : []);
+	const snapshots = createResource((client, scope) => (preview ? client.listSnapshotChanges(scope, { limit: 12 }) : Promise.resolve([])), ['snapshot']);
+	$effect(() => {
+		if (!preview) return;
+		preview.started = (snapshots.data ?? []).find((c) => c.snapshotId === view.run?.snapshotId) ?? null;
+		preview.resumable = isGroup && [...outcomes.values()].includes('failed');
+	});
 	const shownTree = $derived(view.jobFilter ? tree.filter((r) => outcomes.get(r.runId) === view.jobFilter) : tree);
 	/**
 	 * Opening a job zooms the timeline to it. The window is taken once, when the job opens, so a
@@ -326,6 +340,7 @@
 <NodeDrawer {view} />
 {#if jobRow && !view.drawer && !view.showDetails}<JobDrawer {view} job={jobRow} outcome={outcomes.get(jobRow.runId) ?? jobRow.run?.status ?? ''} failures={jobFailures} blocker={jobBlocker} nodes={nodes.filter((n) => n.runId === jobRow.runId)} onclose={() => openJob(jobRow.runId, false)} />{/if}
 <DetailsDrawer {view} />
+{#if preview && isGroup && view.run}<ResumeDialog {preview} groupKey={view.run.jobKey ?? 'group'} startedOn={view.run.snapshotId} members={detail?.children ?? []} {nodes} edges={detail?.edges.length ? detail.edges : lineageEdges} snapshots={snapshots.data ?? []} />{/if}
 </div>
 
 <style>
