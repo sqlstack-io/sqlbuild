@@ -13,7 +13,7 @@
 	import PanelRightIcon from '@lucide/svelte/icons/panel-right';
 	import { retriedMembers } from './utils';
 	import type { RunDetailState } from './state.svelte';
-	import PlayIcon from '@lucide/svelte/icons/play';
+	import RotateCcwIcon from '@lucide/svelte/icons/rotate-ccw';
 	import { snapName, useResumePreview } from './resume-preview.svelte';
 	import SnapTag from './snap-tag.svelte';
 
@@ -68,7 +68,7 @@
 					<RunStatusPill status={run.status} size="md" ignored={run.ignoredAuditFailures} notStarted={notStarted} />
 					{#if preview?.applied}
 						<!-- PROTOTYPE: a resumed run names both snapshots it built on. -->
-						<span class="snaps" data-testid="run-snapshots"><SnapTag name={snapName(preview.started)} title="The snapshot the group started on" /><SnapTag name={snapName(preview.applied.snap)} fresh title="Resumed on {snapName(preview.applied.snap)}, published {formatStamp(preview.applied.snap.publishedAt)}" /><span class="snaps-note">2 snapshots</span></span>
+						<span class="snaps" data-testid="run-snapshots"><SnapTag name={snapName(preview.started)} title="The snapshot the group started on" /><SnapTag name={snapName(preview.applied.snap)} fresh title="Rerun on {snapName(preview.applied.snap)}, published {formatStamp(preview.applied.snap.publishedAt)}" /><span class="snaps-note">2 snapshots</span></span>
 					{/if}
 					<span class="meta">
 						{#each facts as f, i (i)}
@@ -80,7 +80,7 @@
 				</div>
 				<div class="actions">
 					{#if preview?.resumable}
-						<Button variant="accent" size="sm" onclick={() => (preview.open = true)} title={view.active ? 'Try again from the failures on a snapshot you pick' : 'Resume works only while the group runs; shown here for the preview'} data-testid="resume-open"><PlayIcon />Resume…</Button>
+						<Button variant="accent" size="sm" onclick={() => (preview.open = true)} data-testid="resume-open"><RotateCcwIcon />Rerun failed…</Button>
 					{/if}
 					{#if !view.active}<RerunMenu {view} />{/if}
 					{#if view.active}

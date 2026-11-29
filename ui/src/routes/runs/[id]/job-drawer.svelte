@@ -123,7 +123,7 @@
 			<div class="counts" data-testid="job-snapshot-split">{plan.onOld ? `${plan.onOld.toLocaleString('en')} built on ${old} · ${plan.onNew.toLocaleString('en')} on ${fresh}` : `All ${plan.onNew.toLocaleString('en')} nodes build on ${fresh}`}</div>
 			<ul class="attempts">
 				<li><span class="an">Attempt 1</span><SnapTag name={old} /><span class="faint">{run?.startedAt ? clock(Date.parse(run.startedAt)) : 'not started'}{run?.endedAt ? `–${clock(Date.parse(run.endedAt))}` : ''}{plan.failed ? ` · ${job.counts.failed} failed` : ' · blocked'}</span></li>
-				<li><span class="an">Attempt 2, Resume</span><SnapTag name={fresh} fresh /><span class="faint">from {clock(preview.applied.at)} · {preview.applied.scope === 'job' ? 'whole job' : plan.failed ? 'from the failed nodes' : 'what reads from the failure'} · {plan.onNew.toLocaleString('en')} to build</span></li>
+				<li><span class="an">Attempt 2, rerun</span><SnapTag name={fresh} fresh /><span class="faint">from {clock(preview.applied.at)} · {preview.applied.scope === 'job' ? 'whole job' : plan.failed ? 'from the failed nodes' : 'what reads from the failure'} · {plan.onNew.toLocaleString('en')} to build</span></li>
 			</ul>
 		</InspectorSection>
 	{/if}

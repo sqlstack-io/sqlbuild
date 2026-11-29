@@ -269,7 +269,7 @@
 								<button class="caret" aria-label={line.open ? 'Close the queued jobs' : 'Open the queued jobs'} onclick={() => toggleOpen(QUEUED_FOLD, line.open)}><ChevronRightIcon size={13} class={line.open ? 'open' : ''} /></button>
 								<span class="sb-mark" data-state="waiting"></span>
 								<span class="label">{line.jobs} jobs queued</span>
-								<span class="counts">{line.nodes.toLocaleString('en')}</span>
+								<span class="counts"><span class="total">{line.nodes.toLocaleString('en')}</span></span>
 							</div>
 							{#if mode === 'timeline'}<div class="track"><span class="note waiting">waiting for a slot or their upstream jobs</span></div>{/if}
 						</div>
@@ -299,7 +299,7 @@
 										}}>{r.label}</button>
 								{/if}
 								{#if r.kind === 'job' && preview?.applied}{@const tag = preview.tagOf(r.runId)}{#if tag}<!-- PROTOTYPE: only a job that differs from the group's snapshot carries a tag. --><span class="snaps">{#if tag === 'mix'}<SnapTag name={snapName(preview.started)} />{/if}<SnapTag name={snapName(preview.applied.snap)} fresh title={tag === 'mix' ? 'Some of its nodes built on each snapshot' : `All of it builds on ${snapName(preview.applied.snap)}`} /></span>{/if}{/if}
-								{#if r.kind !== 'node'}<span class="counts">{#if r.counts.failed}<b>{r.counts.failed} failed</b> · {/if}{r.counts.total.toLocaleString('en')}</span>{/if}
+								{#if r.kind !== 'node'}<span class="counts">{#if r.counts.failed}<b>{r.counts.failed} failed</b>{/if}<span class="total">{r.counts.total.toLocaleString('en')}</span></span>{/if}
 							</div>
 							{#if mode === 'timeline'}
 								<div class="track">
@@ -476,11 +476,19 @@
 	.job .label {
 		font-weight: 500;
 	}
+	/* The total in a fixed right-hand column, so "N failed" lines up whatever the total's width. */
 	.counts {
+		display: inline-flex;
+		align-items: baseline;
+		gap: 8px;
 		margin-left: auto;
 		flex: none;
 		color: var(--sb-text-faint);
 		font-size: 11.5px;
+	}
+	.total {
+		min-width: 5ch;
+		text-align: right;
 	}
 	.counts b {
 		color: var(--sb-error);
