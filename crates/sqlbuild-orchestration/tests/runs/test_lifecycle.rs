@@ -19,6 +19,7 @@ use crate::store::tests::helpers::read_recall_events;
 use uuid::Uuid;
 
 use crate::credentials::tests::location_helpers::create_location;
+use crate::runs::tests::claim_helpers::holders;
 use crate::runs::tests::helpers::{queue, request, snapshot};
 use crate::runs::tests::test_types::{RunLifecycleTestCase, TransactionFault};
 use crate::store::tests::fault_helpers::{install_fault, remove_fault};
@@ -206,11 +207,10 @@ fn given_a_claimed_worker_when_reports_are_retried_and_fail_between_writes_then_
                     .status,
                 RunStatus::Running
             );
-            assert!(
-                claim_next_run(store, &lease, &limits, None)
-                    .await
-                    .expect("physical ownership retained")
-                    .is_none()
+            assert_eq!(
+                holders(store).await,
+                BTreeMap::from([("customers".to_owned(), 1), ("orders".to_owned(), 1)]),
+                "physical ownership retained"
             );
             let success = RunChangeRequest {
                 event_id: Uuid::now_v7(),
@@ -342,11 +342,10 @@ fn given_a_claimed_worker_when_reports_are_retried_and_fail_between_writes_then_
                         .expect("rolled back event"),
                     before
                 );
-                assert!(
-                    claim_next_run(store, &lease, &limits, None)
-                        .await
-                        .expect("claims retained")
-                        .is_none()
+                assert_eq!(
+                    holders(store).await,
+                    BTreeMap::from([("customers".to_owned(), 1), ("orders".to_owned(), 1)]),
+                    "claims retained"
                 );
             }
             let unresponsive = RunChangeRequest {
@@ -360,7 +359,8 @@ fn given_a_claimed_worker_when_reports_are_retried_and_fail_between_writes_then_
             assert!(
                 !heartbeat_run(store, (started.run_id, claim.claim_id))
                     .await
-                    .expect("heartbeat recovers the worker").cancel_requested
+                    .expect("heartbeat recovers the worker")
+                    .cancel_requested
             );
             assert!(
                 heartbeat_run(store, (started.run_id, Uuid::now_v7()))
@@ -386,19 +386,20 @@ fn given_a_claimed_worker_when_reports_are_retried_and_fail_between_writes_then_
             assert!(
                 heartbeat_run(store, (started.run_id, claim.claim_id))
                     .await
-                    .expect("heartbeat reports pending cancellation").cancel_requested
+                    .expect("heartbeat reports pending cancellation")
+                    .cancel_requested
             );
-            assert!(
-                claim_next_run(store, &lease, &limits, None)
-                    .await
-                    .expect("cancel request does not release an executing run's claims")
-                    .is_none()
+            assert_eq!(
+                holders(store).await,
+                BTreeMap::from([("customers".to_owned(), 1), ("orders".to_owned(), 1)]),
+                "cancel request does not release an executing run's claims"
             );
             assert!(
                 change_run(store, worker, &failed)
                     .await
                     .expect("terminal report atomically releases claims")
             );
+            assert!(holders(store).await.is_empty());
             assert!(
                 !change_run(store, worker, &failed)
                     .await
@@ -658,6 +659,14 @@ fn given_a_claimed_worker_when_reports_are_retried_and_fail_between_writes_then_
                 .expect("claim following run")
                 .expect("released capacity");
             assert_eq!(following.request.run_id, Uuid::from_u128(2));
+            assert!(
+                heartbeat_run(store, (following.request.run_id, following.claim_id))
+                    .await
+                    .expect("following heartbeat")
+                    .waiting_nodes
+                    .is_empty(),
+                "the released nodes are free, so the following run waits for none"
+            );
             close_test_store(fixture).await;
         });
     }

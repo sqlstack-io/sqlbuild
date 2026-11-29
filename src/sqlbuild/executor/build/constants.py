@@ -24,5 +24,5 @@ BUILD_UNKNOWN_RESOURCE_FAILED_CODE: str = "B002"
 BUILD_MODEL_ENTRY_MISSING_CODE: str = "B003"
 BUILD_CUSTOM_MATERIALIZATION_MISSING_CODE: str = "B004"
 BUILD_SOURCE_FRESHNESS_BLOCKED_CODE: str = "B005"
-# How long a worker build with ready nodes other runs hold waits for a completion before checking its claims again.
+# How long a worker build whose ready nodes other runs hold waits before checking its claims.
 CLAIM_POLL_SECONDS: float = 2.0

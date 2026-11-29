@@ -2,7 +2,6 @@
 
 use std::collections::BTreeMap;
 
-
 use uuid::Uuid;
 
 use crate::discovered_sets::constants::DISCOVERED_DOCUMENT;

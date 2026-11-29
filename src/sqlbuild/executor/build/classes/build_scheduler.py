@@ -8,7 +8,7 @@ import queue
 import threading
 import time
 from collections import deque
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from concurrent.futures import FIRST_COMPLETED, CancelledError, Future, ThreadPoolExecutor, wait
 from contextvars import copy_context
 from functools import partial
@@ -280,13 +280,7 @@ class BuildScheduler:
             callbacks.python_identity_recorder
         )
         self._max_concurrency: int = len(connections)
-        self._init_job_limits(runtime)
-        self._write_claims: WriteClaims | None = runtime.write_claims
-        self._end_audit_reads: frozenset[CompiledObjectKey] = frozenset(
-            key
-            for audit in (self._indexes.end_audits if runtime.run_audits else ())
-            for key in audit.scope_deps
-        )
+        self._init_start_limits(runtime)
         self._node_warehouses: Mapping[CompiledObjectKey, str] = runtime.node_warehouses
         self._session_warehouses: SessionWarehouses | None = (
             SessionWarehouses(
@@ -472,6 +466,7 @@ class BuildScheduler:
             )
         if self._fail_fast and self._initial_failed_keys:
             self._stop = True
+        self._release_claims(self._blocked_keys)
 
     def _run_serial(self) -> None:
         connection: Any = self._connection_pool.get()
@@ -628,8 +623,19 @@ class BuildScheduler:
         self._job_running: dict[str, int] = {}
         self._job_lock: threading.Lock = threading.Lock()
 
+    def _init_start_limits(self, runtime: BuildRuntimeParams) -> None:
+        """What a ready node waits for: job limits and, in a worker build, its write claims."""
+
+        self._init_job_limits(runtime)
+        self._write_claims: WriteClaims | None = runtime.write_claims
+        self._end_audit_reads: frozenset[CompiledObjectKey] = frozenset(
+            key
+            for audit in (self._indexes.end_audits if runtime.run_audits else ())
+            for key in audit.scope_deps
+        )
+
     def _take_ready_key(self) -> CompiledObjectKey | None:
-        """Remove and return the first ready node this run holds the claim of and whose named jobs all have a free slot."""
+        """Remove and return the first ready node with its claim granted and room in its jobs."""
 
         waiting: frozenset[str] = self._claim_waits()
         if not self._job_limits and not waiting:
@@ -647,7 +653,7 @@ class BuildScheduler:
         return None
 
     def _has_job_room(self, key: CompiledObjectKey) -> bool:
-        """Whether `key` can start: its claim is granted and each job limiting it has a free slot; a node to skip never waits."""
+        """Whether `key` has its claim and room in its jobs; a node to skip never waits."""
 
         if key in self._blocked_keys:
             return True
@@ -659,7 +665,9 @@ class BuildScheduler:
     def _claim_waits(self) -> frozenset[str]:
         """The nodes other runs held at this worker's latest heartbeat; none outside a worker."""
 
-        return frozenset(self._write_claims.waiting()) if self._write_claims is not None else frozenset()
+        if self._write_claims is None:
+            return frozenset()
+        return frozenset(self._write_claims.waiting())
 
     def _wait_for_claims(self) -> None:
         """Wait for another run to hand over a claim when every ready node waits for one."""
@@ -668,23 +676,49 @@ class BuildScheduler:
             raise ExecutorInputError("ready nodes cannot start without write claims")
         self._write_claims.wait()
 
-    def _release_claims(self, key: CompiledObjectKey) -> None:
-        """Give up `key` and each node it reads once that node and every reader of it in this run have ended."""
+    def _release_claims(self, keys: Iterable[CompiledObjectKey]) -> None:
+        """Give up `keys` and the nodes they read once each and all its in-run readers have ended.
+
+        A node a failure blocked has ended: this run will never write it.
+        """
 
         if self._write_claims is None:
             return
+        candidates: set[CompiledObjectKey] = set()
+        key: CompiledObjectKey
+        for key in keys:
+            candidates.add(key)
+            candidates.update(self._plan.upstream_deps.get(key, ()))
         ended: list[str] = [
             _claim_key(node)
-            for node in (key, *self._plan.upstream_deps.get(key, ()))
-            if node in self._completed_keys
-            and node not in self._end_audit_reads
+            for node in candidates
+            if self._ended(node)
+            and (node not in self._end_audit_reads or self._never_built(node))
             and all(
-                reader in self._completed_keys or reader not in self._selected_execution_keys
+                self._ended(reader) or reader not in self._selected_execution_keys
                 for reader in self._plan.downstream_deps.get(node, ())
             )
         ]
         if ended:
             self._write_claims.release(ended)
+
+    def _ended(self, key: CompiledObjectKey) -> bool:
+        """Whether `key` has finished in this run, or never will because a failure blocked it."""
+
+        return key in self._completed_keys or (
+            key in self._blocked_keys and key not in self._in_flight
+        )
+
+    def _never_built(self, key: CompiledObjectKey) -> bool:
+        """Whether `key` ends with no relation in the target, so no end-of-build audit reads it."""
+
+        return key in self._unbuilt_keys or (
+            key in self._blocked_keys
+            and not (
+                key.resource_type == CompiledResourceType.MODEL
+                and key.name in self._plan.existing_model_names
+            )
+        )
 
     def _jobs_have_room(self, jobs: tuple[str, ...]) -> bool:
         """Whether each of `jobs` runs fewer nodes than its limit; the caller holds `_job_lock`."""
@@ -1083,6 +1117,7 @@ class BuildScheduler:
         self._executed_source_audits.update(audit_run.executed_source_names)
         self._failed_sources.update(audit_run.failed_source_names)
         self._blocked_keys.update(audit_run.newly_blocked_keys)
+        self._release_claims(audit_run.newly_blocked_keys)
         self._source_audit_results.extend(audit_run.audit_results)
         return audit_run.blocked
 
@@ -1727,6 +1762,7 @@ class BuildScheduler:
         """Process a completed node: record result, propagate blocking, enqueue ready."""
 
         failed: bool = False
+        blocked_before: int = len(self._blocked_keys)
 
         if isinstance(result, SeedExecutionResult):
             self._source_audit_results.extend(self._seed_audit_results.pop(key, ()))
@@ -1787,6 +1823,8 @@ class BuildScheduler:
             if self._fail_fast:
                 self._stop = True
         self._mark_complete(key)
+        if len(self._blocked_keys) > blocked_before:
+            self._release_claims(self._blocked_keys)
 
     def _with_seed_audits(
         self, *, key: CompiledObjectKey, result: SeedExecutionResult, connection: Any
@@ -1825,7 +1863,7 @@ class BuildScheduler:
         """Mark a key complete and enqueue any downstream that become ready."""
 
         self._completed_keys.add(key)
-        self._release_claims(key)
+        self._release_claims((key,))
         downstream: tuple[CompiledObjectKey, ...] = self._plan.downstream_deps.get(key, ())
         neighbor: CompiledObjectKey
         for neighbor in downstream:

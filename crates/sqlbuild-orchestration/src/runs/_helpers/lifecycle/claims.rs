@@ -273,7 +273,10 @@ pub(crate) async fn release_nodes(
     };
     for chunk in chunks {
         let filter = if nodes.is_some() {
-            format!(" AND node_key IN ({})", Parameter::placeholders(2..=chunk.len() + 1))
+            format!(
+                " AND node_key IN ({})",
+                Parameter::placeholders(2..=chunk.len() + 1)
+            )
         } else {
             String::new()
         };

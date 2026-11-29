@@ -18,6 +18,7 @@ from sqlbuild.executor.scheduling.classes.session_warehouses import SessionWareh
 from sqlbuild.executor.scheduling.types import ExecutionStatus
 from sqlbuild.executor.testing.types import SqlTestOutcome
 from tests.unit.src.sqlbuild.executor.build.classes._test_types import (
+    ClaimReleaseBuildTestCase,
     JobLimitedBuildTestCase,
     SubworkerReservationTestCase,
 )
@@ -26,6 +27,8 @@ from tests.unit.src.sqlbuild.executor.scheduling.classes.helpers import Recordin
 # How long each stub node runs, long enough for the loop to start every node it may.
 _NODE_SECONDS: float = 0.05
 _ALL_NODES: str = "*"
+# How long the slow node waits for the build's first claim release before finishing anyway.
+_SLOW_NODE_GRACE_SECONDS: float = 5.0
 _STATUS_WHEN_FAILING: dict[bool, ExecutionStatus] = {
     True: ExecutionStatus.FAILED,
     False: ExecutionStatus.SUCCESS,
@@ -136,6 +139,75 @@ def run_job_limited_build(
         {group: peaks.get(group, 0) for group in test_case.expected_peaks},
         tuple(sorted(skipped)),
     )
+
+
+class _RecordingClaims:
+    """Write claims that grant every node and note, per node, whether the slow node was running."""
+
+    def __init__(self, slow_done: threading.Event) -> None:
+        self.slow_done: threading.Event = slow_done
+        self.released: dict[str, bool] = {}
+        self.first_release: threading.Event = threading.Event()
+        self.lock: threading.Lock = threading.Lock()
+
+    def waiting(self) -> set[str]:
+        return set()
+
+    def wait(self) -> None:
+        raise AssertionError("no node waits for a claim")
+
+    def release(self, node_keys: list[str]) -> None:
+        with self.lock:
+            running: bool = not self.slow_done.is_set()
+            for node in node_keys:
+                self.released.setdefault(node, running)
+        self.first_release.set()
+
+
+def run_claim_release_build(test_case: ClaimReleaseBuildTestCase) -> dict[str, bool]:
+    """Each node whose claim the build released, and whether the slow node was running then."""
+
+    upstream: dict[CompiledObjectKey, tuple[CompiledObjectKey, ...]] = {
+        model_key(name): tuple(map(model_key, reads)) for name, reads in test_case.upstream.items()
+    }
+    downstream: dict[CompiledObjectKey, tuple[CompiledObjectKey, ...]] = {
+        key: tuple(node for node, reads in upstream.items() if key in reads) for key in upstream
+    }
+    scheduler: Any = _bare_scheduler(job_limits={}, node_jobs={}, max_concurrency=4)
+    slow_done: threading.Event = threading.Event()
+    claims: _RecordingClaims = _RecordingClaims(slow_done)
+    scheduler._plan = SimpleNamespace(
+        upstream_deps=upstream,
+        downstream_deps=downstream,
+        existing_model_names=test_case.existing_models,
+    )
+    scheduler._selected_execution_keys = frozenset(upstream)
+    scheduler._completed_keys = set()
+    scheduler._unbuilt_keys = set()
+    scheduler._in_degree = {key: len(reads) for key, reads in upstream.items()}
+    scheduler._model_results = []
+    scheduler._on_node_complete = None
+    scheduler._fail_fast = False
+    scheduler._write_claims = claims
+    scheduler._end_audit_reads = frozenset(map(model_key, test_case.end_audit_reads))
+    scheduler._ready.extend(key for key, reads in upstream.items() if not reads)
+
+    def worker(key: CompiledObjectKey) -> None:
+        if key.name == test_case.slow:
+            _ = claims.first_release.wait(_SLOW_NODE_GRACE_SECONDS)
+            slow_done.set()
+        status: ExecutionStatus = _STATUS_WHEN_FAILING[key.name == test_case.failing]
+        scheduler._completion_queue.put(
+            NodeCompletion(key=key, result=ModelExecutionResult(model_name=key.name, status=status))
+        )
+
+    scheduler._worker = worker
+    scheduler._record_skipped = lambda _key: None
+    scheduler._pre_dispatch = lambda _key: True
+    scheduler._is_concurrent_microbatch = lambda _key: False
+    scheduler._report_scheduler_state = lambda: None
+    scheduler._run_concurrent()
+    return {node.removeprefix("model:"): running for node, running in claims.released.items()}
 
 
 def reserve_subworkers(test_case: SubworkerReservationTestCase) -> tuple[int, tuple[bool, ...]]:

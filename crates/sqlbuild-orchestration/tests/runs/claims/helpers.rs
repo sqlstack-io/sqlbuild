@@ -17,6 +17,43 @@ use sqlbuild_recall::records::models::RecallValue;
 use sqlbuild_recall::schema::models::Table;
 use uuid::Uuid;
 
+/// Each write-claimed node's holder, by run number.
+pub(crate) async fn holders(store: &ControlStore) -> BTreeMap<String, u128> {
+    claim_rows(store, "SELECT node_key, run_id FROM sqb_write_claims")
+        .await
+        .into_iter()
+        .collect()
+}
+
+/// Each node's waiting runs, by run number, in the order they were claimed.
+pub(crate) async fn waiters(store: &ControlStore) -> BTreeMap<String, Vec<u128>> {
+    let mut waiting: BTreeMap<String, Vec<u128>> = BTreeMap::new();
+    for (node, run) in claim_rows(
+        store,
+        "SELECT node_key, run_id FROM sqb_write_claim_waits ORDER BY claimed_storage_id",
+    )
+    .await
+    {
+        waiting.entry(node).or_default().push(run);
+    }
+    waiting
+}
+
+async fn claim_rows(store: &ControlStore, sql: &str) -> Vec<(String, u128)> {
+    crate::runs::tests::helpers::rows(store, sql, vec![])
+        .await
+        .into_iter()
+        .map(|row| {
+            (
+                row["node_key"].as_str().expect("node").to_owned(),
+                Uuid::parse_str(row["run_id"].as_str().expect("run"))
+                    .expect("run ID")
+                    .as_u128(),
+            )
+        })
+        .collect()
+}
+
 pub(crate) async fn slot_counts(store: &ControlStore) -> BTreeMap<String, i64> {
     let sql = "SELECT group_key, count(*) FROM sqb_concurrency_slots GROUP BY group_key";
     let ControlStore::Postgres(pool) = store else {

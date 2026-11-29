@@ -920,13 +920,11 @@ pub enum RunAuthority<'a> {
     Operator(&'a crate::credentials::models::AuditContext),
 }
 
-/// A running run's hold on a write-claimed node or a concurrency slot, with where the run is.
+/// A running run's hold on a concurrency slot.
 #[derive(Clone, Debug, Deserialize)]
 pub(crate) struct QueueHolder {
     pub(crate) held: String,
     pub(crate) run_id: Uuid,
-    pub(crate) location_id: Uuid,
-    pub(crate) target: String,
 }
 
 /// A run of a job that holds the job while it runs.

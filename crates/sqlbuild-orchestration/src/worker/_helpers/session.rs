@@ -24,16 +24,16 @@ impl WorkerSession {
 
     /// Take what a heartbeat sent outside the session's own loop.
     pub fn observe(&self, heartbeat: HeartbeatResponse) {
-        observe(
-            (&self.cancel_requested, &self.waiting_nodes),
-            heartbeat,
-        );
+        observe((&self.cancel_requested, &self.waiting_nodes), heartbeat);
     }
 }
 
 /// Cancellation only ever turns on; waits only ever shrink, so a stale response grants nothing back.
 pub(crate) fn observe(
-    (cancelled, waiting): (&std::sync::atomic::AtomicBool, &std::sync::Mutex<BTreeSet<String>>),
+    (cancelled, waiting): (
+        &std::sync::atomic::AtomicBool,
+        &std::sync::Mutex<BTreeSet<String>>,
+    ),
     heartbeat: HeartbeatResponse,
 ) {
     if heartbeat.cancel_requested {

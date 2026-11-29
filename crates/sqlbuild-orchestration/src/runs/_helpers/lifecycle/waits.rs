@@ -29,9 +29,12 @@ pub(crate) async fn queue_states(
         .into_iter()
         .map(|run| (run.request_json.run_id, run))
         .collect();
-    let (transaction, rows) = query(transaction,
-        "SELECT s.group_key AS held, s.run_id, r.location_id, r.target FROM sqb_concurrency_slots s JOIN sqb_runs r ON r.run_id=s.run_id",
-        vec![]).await?;
+    let (transaction, rows) = query(
+        transaction,
+        "SELECT group_key AS held, run_id FROM sqb_concurrency_slots",
+        vec![],
+    )
+    .await?;
     let slots: Vec<QueueHolder> = decoded(rows)?;
     let (mut transaction, rows) = query(transaction,
         "SELECT r.run_id, r.job_key FROM sqb_runs r WHERE r.location_id=$1 AND r.target=$2 AND r.job_key IS NOT NULL \
