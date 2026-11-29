@@ -122,8 +122,8 @@ export interface ApiClient extends PlatformApi {
 	/** Requests a cancel of every active run matching the query ("Cancel all"). `run.cancel` */
 	cancelMatchingRuns(scope: Scope, query: RunRowQuery): Promise<BulkRunResult>;
 	getRun(scope: Scope, runId: string): Promise<Run | null>;
-	/** Nodes, children, liveness, cancel progress and provenance for one run. */
-	getRunDetail(scope: Scope, runId: string): Promise<RunDetail | null>;
+	/** Nodes, children, liveness, cancel progress and provenance for one run; `lineage: false` leaves `edges` empty and skips their read. */
+	getRunDetail(scope: Scope, runId: string, options?: { lineage?: boolean }): Promise<RunDetail | null>;
 	/** Recall events and scheduler facts in storage order, paged by `after`. */
 	listRunEvents(scope: Scope, runId: string, query?: RunEventQuery): Promise<RunEventPage>;
 	listRunStatements(scope: Scope, runId: string): Promise<RunStatement[]>;
