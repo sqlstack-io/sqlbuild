@@ -3,16 +3,13 @@
 use futures_util::Stream;
 use serde_json::json;
 
-use uuid::Uuid;
-
-use crate::credentials::models::{Action, AuditContext, DefaultRole};
+use crate::credentials::models::Action;
 use crate::run_output::_helpers::reads::pages::text_after;
 use crate::run_output::_helpers::reads::views::view_line_count;
-use crate::run_output::models::{OutputDownloadQuery, OutputStore, OutputView};
+use crate::run_output::models::{OutputDownload, OutputDownloadQuery, OutputStore, OutputView};
 use crate::run_output::types::PersonRunRead;
 use crate::store::errors::ControlError;
 use crate::store::models::ControlStore;
-use crate::warehouse_history::main::runs::read_more_run_evidence::read_more_run_evidence;
 use crate::warehouse_history::main::runs::read_run_evidence::read_run_evidence;
 
 /// `None` when the run is not in this location and target.
@@ -49,7 +46,7 @@ pub async fn download_person_output(
     else {
         return Ok(None);
     };
-    let download = Download {
+    let download = OutputDownload {
         store: store.clone(),
         output: output.clone(),
         view,
@@ -72,38 +69,4 @@ pub async fn download_person_output(
             }
         },
     )))
-}
-
-/// What a download needs to read its later batches, owned so the stream outlives the request.
-struct Download {
-    store: ControlStore,
-    output: OutputStore,
-    view: OutputView,
-    reader: (AuditContext, Uuid),
-    run: (Uuid, String, Uuid),
-    default_role: DefaultRole,
-}
-
-impl Download {
-    /// The batch from `bound` on, authorized again in the transaction that reads it; a run gone
-    /// since the download began ends it with an error rather than a short file.
-    async fn batch_after(&self, bound: i64) -> Result<Option<(String, i64)>, ControlError> {
-        let (location_id, target, run_id) = (self.run.0, self.run.1.as_str(), self.run.2);
-        read_more_run_evidence(
-            &self.store,
-            (&self.reader.0, self.reader.1),
-            (
-                (location_id, target, run_id),
-                self.default_role,
-                Action::ViewEvidence,
-            ),
-            async |transaction| text_after((transaction, &self.output), &self.view, bound).await,
-        )
-        .await?
-        .ok_or_else(|| {
-            ControlError::Invalid(format!(
-                "run {run_id} was removed while its output downloaded"
-            ))
-        })
-    }
 }

@@ -255,3 +255,19 @@ pub(crate) async fn check_in(store: &ControlStore, location_id: Uuid, target: &s
     .await
     .expect("check in");
 }
+
+/// What `read` returns, and the transactions it began in order.
+pub(crate) async fn begun<T>(
+    read: impl std::future::Future<Output = T>,
+) -> (T, Vec<crate::store::models::TransactionMode>) {
+    crate::store::_helpers::statement_count::TRANSACTIONS
+        .scope(std::cell::RefCell::new(Vec::new()), async {
+            let value = read.await;
+            (
+                value,
+                crate::store::_helpers::statement_count::TRANSACTIONS
+                    .with(std::cell::RefCell::take),
+            )
+        })
+        .await
+}
