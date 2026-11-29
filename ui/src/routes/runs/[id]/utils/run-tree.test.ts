@@ -17,7 +17,7 @@ const catalog = new Map([...staging.map((n) => entry(n.nodeKey.slice(6), 'sql/mo
 const members = [run('small', 'small_job', 'queued'), run('big', 'big_job', 'failed')];
 const tree = runTree(members, [...staging, ...marts, ...small], catalog);
 
-const view = (over: Partial<TreeView> = {}): TreeView => ({ open: new Set(), state: null, search: '', selected: null, ...over });
+const view = (over: Partial<TreeView> = {}): TreeView => ({ open: new Set(), closed: new Set(), state: null, search: '', selected: null, ...over });
 const labels = (rows: VisibleRow[]) => rows.map((r) => `${'  '.repeat(r.depth)}${r.kind === 'fold' ? `[${r.jobs} jobs queued · ${r.nodes}]` : r.row.label}`);
 
 describe('runTree', () => {
@@ -137,6 +137,9 @@ describe('visibleRows', () => {
 
 	it('narrows to one state, opening the branches that hold it', () => {
 		expect(labels(visibleRows(tree, view({ state: 'failed' })))).toEqual(['big_job', '  core/marts', '    mart_failed']);
+		// What the reader closes under it stays closed.
+		expect(labels(visibleRows(tree, view({ state: 'failed', closed: new Set(['f:big:core/marts']) })))).toEqual(['big_job', '  core/marts']);
+		expect(labels(visibleRows(tree, view({ state: 'failed', closed: new Set(['j:big']) })))).toEqual(['big_job']);
 	});
 
 	it('keeps only the selection under the branches opened', () => {

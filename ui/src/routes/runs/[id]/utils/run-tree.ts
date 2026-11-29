@@ -236,6 +236,8 @@ export const QUEUED_FOLD = 'fold:queued';
 export type TreeView = {
 	/** Rows the reader opened. */
 	open: ReadonlySet<string>;
+	/** Rows the reader closed: a state or search opens what matches, but not these. */
+	closed: ReadonlySet<string>;
 	/** Only nodes in this state, from a header figure. */
 	state: RowState | null;
 	/** Only rows whose name holds this text, lower-cased, with their ancestors. */
@@ -247,7 +249,7 @@ export type TreeView = {
 /**
  * The lines to draw, top to bottom: each row, and under an open branch all of its children, since a
  * folder is the tree's natural limit on how many nodes show at once. A state or search narrows rows to
- * those with a matching node and their ancestors, opened; a selection keeps only its nodes.
+ * those with a matching node and their ancestors, opened unless the reader closed them; a selection keeps only its nodes.
  */
 export function visibleRows(rows: readonly TreeRow[], view: TreeView): VisibleRow[] {
 	const out: VisibleRow[] = [];
@@ -268,7 +270,7 @@ export function visibleRows(rows: readonly TreeRow[], view: TreeView): VisibleRo
 		return hit;
 	};
 	const walk = (r: TreeRow, depth: number) => {
-		const open = r.kind !== 'node' && (view.open.has(r.id) || narrowed);
+		const open = r.kind !== 'node' && (narrowed ? !view.closed.has(r.id) : view.open.has(r.id));
 		out.push({ kind: 'row', row: r, depth, open });
 		if (!open) return;
 		for (const c of r.children) if (matches(c)) walk(c, depth + 1);

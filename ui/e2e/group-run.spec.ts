@@ -336,6 +336,14 @@ test("a group run's header counts jobs and nodes apart, each with its unit, and 
 	await expect(summary.getByRole('link', { name: /waiting$/ })).toHaveCount(0);
 	await summary.getByRole('link', { name: '1 running' }).click();
 	await expect(summary.getByRole('link', { name: '1 running' })).toHaveAttribute('aria-current', 'true');
+
+	// The figure opens the branches holding what it shows; a branch closed under it stays closed.
+	const job = page.getByTestId('run-tree').getByRole('treeitem', { name: /load_orders/ }).first();
+	await expect(job).toHaveAttribute('aria-expanded', 'true');
+	await job.locator('.counts').click();
+	await expect(job).toHaveAttribute('aria-expanded', 'false');
+	await job.locator('.counts').click();
+	await expect(job).toHaveAttribute('aria-expanded', 'true');
 });
 
 test('a tab shows no count until its read has answered for every job run, never the part read so far', async ({ page }) => {

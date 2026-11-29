@@ -14,7 +14,7 @@
 	import { formatStamp } from '$lib/format/time';
 	import { nodeLabel, shortRunId } from '$lib/operate/labels';
 	import type { LogEntry } from './utils';
-	import { describeQuery, holdsText, kindOf, outcomeOf, OUTCOMES, QUICK, QUICK_LIST, toggleText } from './utils/log-query';
+	import { describeQuery, holdsText, kindOf, outcomeOf, OUTCOMES, QUICK, QUICK_LIST, toggleText, type QuickFilter } from './utils/log-query';
 	import { CHECK_FAILED_CODE, fullStamp, tracebackOf } from './utils';
 	import SegmentedFilter from '$lib/components/list/segmented-filter.svelte';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
@@ -67,15 +67,15 @@
 		onopenfailure?: (node: RunNode) => void;
 	} = $props();
 
-	// One choice each, like the Checks page's outcome filter: All, or a single level or kind.
-	const LEVELS: { value: RunEventLevel | 'all'; label: string }[] = [
-		{ value: 'all', label: 'All' },
-		{ value: 'error', label: 'Errors' },
-		{ value: 'warn', label: 'Warnings' },
-		{ value: 'info', label: 'Info' },
-		{ value: 'debug', label: 'Debug' }
+	// The levels, each its own button: one level at a time, pressed again for every level. Errors and
+	// warnings carry their counts; debug shows only when the run logged some.
+	const LEVELS: { value: RunEventLevel; quick: QuickFilter; label: string }[] = [
+		{ value: 'error', quick: QUICK.errors, label: 'Errors' },
+		{ value: 'warn', quick: QUICK.warnings, label: 'Warnings' },
+		{ value: 'info', quick: QUICK.info, label: 'Info' },
+		{ value: 'debug', quick: QUICK.debug, label: 'Debug' }
 	];
-	// One source of truth: the filter text. The Levels and Kinds menus and the counts only write
+	// One source of truth: the filter text. The level buttons and the Kinds menu only write
 	// `level:` and `kind:` into it.
 	// Back to the page restores the log as it was: its filter, stream and open rows.
 	const mem = <T>(key: string, fallback: T): T => (memory && key in memory ? (memory[key] as T) : fallback);
@@ -120,12 +120,7 @@
 	const matchesExcept = (e: LogEntry, skip: string | null) => terms.every((t) => t.key === skip || holds(e, t)) && (!printed || stream === 'all' || e.stream === stream);
 	const shown = $derived(modeEntries.filter((e) => matchesExcept(e, null)));
 	const termValue = (key: string) => terms.find((t) => t.key === key && t.value)?.value ?? null;
-	const level = $derived((termValue('level') === 'warning' ? 'warn' : termValue('level')) ?? 'all');
 	const kind = $derived(termValue('kind') ?? 'all');
-	/** The Errors chip: `level:error` into the text, or out again; whatever else is typed stays. */
-	const errorsOn = $derived(holdsText(query, QUICK.errors.text));
-	const warningsOn = $derived(holdsText(query, QUICK.warnings.text));
-	const toggleErrors = () => (query = toggleText(query, QUICK.errors.text));
 	/** The one "Showing …" line, read from the text alone: typed or clicked, the same words read the same. */
 	const showing = $derived(describeQuery(query, QUICK_LIST));
 	/** Writes `key:value` into the filter text, in place of any earlier one; null takes it out. */
@@ -143,16 +138,12 @@
 		{ prefix: 'job', hint: 'a member job', values: grouped ? uniq(entries.map((e) => memberOf(e.runId))) : [] },
 		{ prefix: 'stream', hint: 'stdout or stderr', values: printed ? uniq(entries.map((e) => e.stream)) : [] }
 	]);
-	// Counts for each menu choice: what the rest of the filter leaves, by level or by kind.
-	const levelCounts = $derived(countBy(modeEntries.filter((e) => matchesExcept(e, 'level') && !(e.level === 'error' && e.category === 'run')), (e) => e.level));
+	// Counts for each Kinds choice: what the rest of the filter leaves.
 	const kindCounts = $derived(countBy(modeEntries.filter((e) => matchesExcept(e, 'kind')), (e): string => kindOf(e)));
 	// A count shows only when it matters: errors and warnings in what the switch shows, none when zero.
 	// Counted over the whole stream, not what the filter leaves: the chips and their counts never come and go as it changes.
 	const streamLevels = $derived(countBy(modeEntries.filter((e) => !(e.level === 'error' && e.category === 'run')), (e) => e.level));
-	const errors = $derived(streamLevels.get('error') ?? 0);
-	const warnings = $derived(streamLevels.get('warn') ?? 0);
-	const levelText = $derived(LEVELS.find((l) => l.value === level)?.label ?? 'Levels');
-	const levelOptions = $derived(LEVELS.map((l) => ({ ...l, count: l.value === 'all' ? [...levelCounts.values()].reduce((a, b) => a + b, 0) : (levelCounts.get(l.value) ?? 0) })));
+	const levelButtons = $derived(LEVELS.filter((l) => l.value !== 'debug' || streamLevels.get('debug')).map((l) => ({ ...l, count: streamLevels.get(l.value) ?? 0, on: holdsText(query, l.quick.text) })));
 	const kindOptions = $derived([{ value: 'all', label: 'All kinds', count: [...kindCounts.values()].reduce((a, b) => a + b, 0) }, ...kindValues.map((k) => ({ value: k, label: k, count: kindCounts.get(k) ?? 0 }))]);
 	// Rows whose structured details are open in place; long text stays folded until "show more".
 	// svelte-ignore state_referenced_locally
@@ -243,14 +234,14 @@
 		/>
 	{/if}
 	<LogFilter bind:value={query} options={filterOptions} />
-	<DropdownMenu.Root>
-		<DropdownMenu.Trigger class={cn(buttonVariants({ variant: 'ghost', size: 'sm' }), 'menu-trigger')} aria-label="Levels">{level === 'all' ? 'Levels' : levelText} <ChevronDownIcon size={13} /></DropdownMenu.Trigger>
-		<DropdownMenu.Content class="w-44">
-			<DropdownMenu.RadioGroup value={level} onValueChange={(v) => setTerm('level', v === 'all' ? null : v)}>
-				{#each levelOptions as l (l.value)}<DropdownMenu.RadioItem value={l.value}>{l.label}<span class="menu-count">{l.count}</span></DropdownMenu.RadioItem>{/each}
-			</DropdownMenu.RadioGroup>
-		</DropdownMenu.Content>
-	</DropdownMenu.Root>
+	<!-- Each level its own button, writing `level:` into the filter or taking it out. Pressed is a background
+	     only, and errors and warnings always show their count, so the toolbar never moves. -->
+	<div class="levels" role="group" aria-label="Levels">
+		{#each levelButtons as l (l.value)}
+			{@const tone = l.value === 'error' && l.count ? 'err' : l.value === 'warn' && l.count ? 'warn' : ''}
+			<Button variant="ghost" size="sm" class={['count', tone, l.on && 'on sb-pressed']} aria-pressed={l.on} disabled={(l.value === 'error' || l.value === 'warn') && !l.count && !l.on} onclick={() => (query = toggleText(query, l.quick.text))} title={l.on ? `Take ${l.quick.text} out of the filter` : `Filter the log: ${l.quick.text}`}>{l.value === 'error' || l.value === 'warn' ? `${l.label} ${l.count}` : l.label}</Button>
+		{/each}
+	</div>
 	{#if !printed && kindValues.length > 1}
 		<DropdownMenu.Root>
 			<DropdownMenu.Trigger class={cn(buttonVariants({ variant: 'ghost', size: 'sm' }), 'menu-trigger')} aria-label="Kinds">{kind === 'all' ? 'Kinds' : kind} <ChevronDownIcon size={13} /></DropdownMenu.Trigger>
@@ -261,9 +252,6 @@
 			</DropdownMenu.Content>
 		</DropdownMenu.Root>
 	{/if}
-	<!-- The same button pressed or not: pressed is a background only, so the toolbar never moves. -->
-	{#if errors}<Button variant="ghost" size="sm" class={errorsOn ? 'count err on sb-pressed' : 'count err'} aria-pressed={errorsOn} onclick={toggleErrors} title={errorsOn ? 'Take level:error out of the filter' : 'Filter the log: level:error'}>Errors {errors}</Button>{/if}
-	{#if warnings}<Button variant="ghost" size="sm" class={warningsOn ? 'count warn on sb-pressed' : 'count warn'} aria-pressed={warningsOn} onclick={() => (query = toggleText(query, QUICK.warnings.text))} title={warningsOn ? 'Take level:warn out of the filter' : 'Filter the log: level:warn'}>Warnings {warnings}</Button>{/if}
 	<span class="grow"></span>
 	<Button variant="ghost" size="sm" onclick={download} disabled={!shown.length} title="Download the rows shown as a text file"><DownloadIcon />Download</Button>
 </div>
@@ -308,36 +296,39 @@
 						<span title={e.title}>{open.has(e.id) || lines.length <= FOLD ? e.text : lines.slice(0, FOLD).join('\n')}</span>
 						{#if lines.length > FOLD}<Button variant="link" size="inline" class="mt-0.5 flex font-sans text-[11.5px]" onclick={() => (open = toggle(open, e.id))}>{open.has(e.id) ? 'Show less' : `Show all ${lines.length} lines`}</Button>{/if}
 					{:else}
-						{#if e.category === 'nodes' && e.id.startsWith('node-')}
-							<!-- A node's outcome line: its glyph in its colour, then what it did. -->
-							<span><b class="glyph" style:color={e.tone}>{e.text.slice(0, 1)}</b>{e.text.slice(1)}</span>
-						{:else}
-							<span>{e.text}</span>
-						{/if}
-						{#if e.details?.length}<span class="caret" class:open={detailOpen.has(e.id)} aria-hidden="true">▸</span>{/if}
-						{#if queriesOf(e).length}
-							<!-- The node's queries open in place, under its line; only "In Statements" changes tab. -->
-							<DisclosureButton
-								open={expanded.has(e.id)}
-								onclick={(ev: MouseEvent) => {
-									ev.stopPropagation();
-									expanded = toggle(expanded, e.id);
-								}}
-								class="ml-2 gap-0.5 text-[11.5px]">{plural(queriesOf(e).length, 'query', 'queries')}</DisclosureButton
-							>
-						{/if}
-					{/if}
-					{#if e.statementId && e.category === 'queries' && queriesOf(e).length}
-						<Button
-							variant="link"
-							size="inline"
-							class="ml-2 font-mono text-[11px]"
-							onclick={(ev: MouseEvent) => {
-								ev.stopPropagation();
-								expanded = toggle(expanded, e.id);
-							}}
-							title="Show this query here">SQL {expanded.has(e.id) ? '▾' : '▸'}</Button
-						>
+						<!-- What happened, wrapping on the left; its caret and query buttons beside its first line. -->
+						<div class="what">
+							{#if e.category === 'nodes' && e.id.startsWith('node-')}
+								<!-- A node's outcome line: its glyph in its colour, then what it did. -->
+								<span class="said"><b class="glyph" style:color={e.tone}>{e.text.slice(0, 1)}</b>{e.text.slice(1)}</span>
+							{:else}
+								<span class="said">{e.text}</span>
+							{/if}
+							{#if e.details?.length}<span class="caret" class:open={detailOpen.has(e.id)} aria-hidden="true">▸</span>{/if}
+							{#if queriesOf(e).length}
+								<!-- The node's queries open in place, under its line; only "In Statements" changes tab. -->
+								<DisclosureButton
+									open={expanded.has(e.id)}
+									onclick={(ev: MouseEvent) => {
+										ev.stopPropagation();
+										expanded = toggle(expanded, e.id);
+									}}
+									class="gap-0.5 text-[11.5px]">{plural(queriesOf(e).length, 'query', 'queries')}</DisclosureButton
+								>
+							{/if}
+							{#if e.statementId && e.category === 'queries' && queriesOf(e).length}
+								<Button
+									variant="link"
+									size="inline"
+									class="font-mono text-[11px]"
+									onclick={(ev: MouseEvent) => {
+										ev.stopPropagation();
+										expanded = toggle(expanded, e.id);
+									}}
+									title="Show this query here">SQL {expanded.has(e.id) ? '▾' : '▸'}</Button
+								>
+							{/if}
+						</div>
 					{/if}
 				</td>
 			</tr>
@@ -427,9 +418,18 @@
 		color: var(--sb-text-faint);
 		font-size: 11.5px;
 	}
+	.levels {
+		display: flex;
+		gap: 2px;
+	}
 	.filters :global(.count) {
+		color: var(--muted-foreground);
 		font-size: 12px;
 		font-weight: 500;
+		font-variant-numeric: tabular-nums;
+	}
+	.filters :global(.count.on) {
+		color: var(--foreground);
 	}
 	.filters :global(.count.err) {
 		color: var(--sb-error);
@@ -508,6 +508,24 @@
 	}
 	.caret.open {
 		transform: rotate(90deg);
+	}
+	/* A row's caret and query buttons sit beside its text's first line, centred on it, never wrapped under it. */
+	.what {
+		display: flex;
+		align-items: flex-start;
+		gap: 8px;
+	}
+	.what .said {
+		min-width: 0;
+	}
+	.what > :global(:not(.said)) {
+		display: inline-flex;
+		flex: none;
+		height: 18px;
+		align-items: center;
+	}
+	.what .caret {
+		margin-left: 0;
 	}
 	tr.detail td {
 		padding-top: 0;

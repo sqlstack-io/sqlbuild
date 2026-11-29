@@ -96,7 +96,16 @@
 	// As a filter the tree stays whole and its ticks narrow the view beside it; as the timeline's column it
 	// is the view, so a selection narrows it.
 	const ticking = $derived(mode === 'filter' && !!ontick);
-	const lines = $derived(visibleRows(tree, { open: ui.open, state: stateFilter, search: ui.search.trim().toLowerCase(), selected: ticking ? null : selectedKeys }));
+	const lines = $derived(visibleRows(tree, { open: ui.open, closed: ui.closed, state: stateFilter, search: ui.search.trim().toLowerCase(), selected: ticking ? null : selectedKeys }));
+	// A new state or search opens everything it matches again, rows closed under the last one too.
+	// svelte-ignore state_referenced_locally
+	let narrowing = `${stateFilter}|${ui.search.trim()}`;
+	$effect(() => {
+		const now = `${stateFilter}|${ui.search.trim()}`;
+		if (now === narrowing) return;
+		narrowing = now;
+		if (ui.closed.size) untrack(() => (ui.closed = new Set()));
+	});
 
 	// ---- tick boxes: from the selection's keys, counted once per selection ----
 	const tickOf = $derived.by(() => {

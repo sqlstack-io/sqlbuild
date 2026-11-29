@@ -67,6 +67,8 @@ export function describeQuery(query: string, quick: readonly QuickFilter[]): { l
 export const QUICK = {
 	errors: { text: 'level:error', label: 'errors' },
 	warnings: { text: 'level:warn', label: 'warnings' },
+	info: { text: 'level:info', label: 'info' },
+	debug: { text: 'level:debug', label: 'debug' },
 	auditsFailed: { text: 'kind:audit outcome:failed', label: 'failed audits' },
 	auditsNotRun: { text: 'kind:audit outcome:not-run', label: 'audits not run' },
 	failed: { text: 'kind:node outcome:failed', label: 'failed nodes' },
