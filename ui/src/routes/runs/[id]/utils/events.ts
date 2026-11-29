@@ -116,6 +116,8 @@ export function eventSummary(e: RunEvent, loadMs?: number): string {
 		case 'member_recovered':
 		case 'retrying':
 		case 'retry_narrowed':
+		case 'version_skipped':
+		case 'member_newer_version':
 			return e.message;
 	}
 }
@@ -152,6 +154,8 @@ const EVENT_OUTCOME: Partial<Record<RunEvent['type'], string>> = {
 export type LogEntry = {
 	id: string;
 	runId: string;
+	/** The group's job a job-level fact names; other rows take their job from their run. */
+	jobKey?: string;
 	at: string;
 	nodeKey: string | null;
 	level: RunEventLevel;
@@ -198,6 +202,8 @@ const RUN_KINDS: Partial<Record<RunEvent['type'], string>> = {
 	retrying: 'retrying',
 	retry_narrowed: 'retrying',
 	member_recovered: 'recovered',
+	version_skipped: 'version',
+	member_newer_version: 'version',
 	node_waits: 'waiting',
 	node_waits_cleared: 'waiting'
 };
@@ -239,6 +245,7 @@ function entryOf(e: RunEvent, loads?: ReadonlyMap<string, number>): LogEntry {
 	return {
 		id: e.id,
 		runId: e.runId,
+		...(e.jobKey ? { jobKey: e.jobKey } : {}),
 		at: e.occurredAt,
 		nodeKey: e.nodeKey,
 		level: e.level,

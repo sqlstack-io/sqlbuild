@@ -391,7 +391,9 @@ const LEVEL: Record<RunEvent['type'], RunEventLevel> = {
 	retry_narrowed: 'info',
 	member_recovered: 'info',
 	node_waits: 'info',
-	node_waits_cleared: 'info'
+	node_waits_cleared: 'info',
+	version_skipped: 'warn',
+	member_newer_version: 'info'
 };
 
 export function invocationId(run: Run, attempt = 1): string {
@@ -485,6 +487,9 @@ export function execution(record: RunRecord, nodes: RunNode[], now?: number, wai
 		if (waits.length) drafts.push({ producer: 'scheduler', type: 'node_waits', occurredAt: iso(launched - 300), invocationId: null, nodeKey: null, statementId: null, attempt: null, message: '', nodeWaits: waits });
 		fact('launched', launched, PROTO.test(run.id) ? (script.nodes.length ? 'Worker started (local process)' : `Started ${run.childRunCount} member job runs in order`) : script.nodes.length ? `Container started from image ${script.imageId.slice(0, 19)}` : `Started ${run.childRunCount} child runs in order`);
 	}
+	// A version the group passed over, logged two minutes in, when it was published.
+	for (const s of run.skippedVersions)
+		if (run.launchedAt) drafts.push({ producer: 'scheduler', type: 'version_skipped', occurredAt: iso(Date.parse(run.launchedAt) + 120_000), invocationId: null, nodeKey: null, jobKey: 'activity_microbatch', statementId: null, attempt: null, message: `activity_microbatch skipped version ${s.generation}, which ${s.message}` });
 	if (script.cancel) fact('cancel_requested', script.cancel.requestedAt, `Cancel requested by ${script.cancel.requestedBy.displayName}`);
 
 	if (inv && run.startedAt && run.endedAt && (run.id === SEED_AUDIT_RUN_ID || run.id === NOT_RUN_AUDIT_RUN_ID)) {
@@ -594,7 +599,8 @@ export function execution(record: RunRecord, nodes: RunNode[], now?: number, wai
 			message: d.message,
 			...(d.type === 'audit_completed' ? { check: d.check ?? mockCheck(d.message) } : {}),
 			...(d.phase ? { phase: d.phase } : {}),
-			...(d.nodeWaits ? { nodeWaits: d.nodeWaits } : {})
+			...(d.nodeWaits ? { nodeWaits: d.nodeWaits } : {}),
+			...(d.jobKey ? { jobKey: d.jobKey } : {})
 		}));
 	return { events, statements, output: output.sort((a, b) => a.at.localeCompare(b.at)) };
 }

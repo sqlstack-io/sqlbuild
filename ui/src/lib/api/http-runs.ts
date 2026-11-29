@@ -183,7 +183,10 @@ export function toRun(wire: Wire['RunRecord'], locationId: string, childRunCount
 		endedAt: wire.ended_at ?? null,
 		nodeCounts: countsOf(wire),
 		cost: null,
-		ignoredAuditFailures: wire.ignored_audit_failures ?? 0
+		ignoredAuditFailures: wire.ignored_audit_failures ?? 0,
+		versionPolicy: wire.version_policy ?? null,
+		skippedVersions: (wire.skipped_versions ?? []).map((s) => ({ generation: s.generation, reason: s.reason_code, message: s.message })),
+		staleReads: (wire.stale_reads ?? []).map((s) => ({ nodeKey: s.node_key, builtOn: s.built_on_generation, changedIn: s.changed_in_generation, builtByRunId: s.built_by_run_id }))
 	};
 }
 
@@ -467,7 +470,9 @@ export function toRunEvent(wire: Wire['RunEventRecord'], runId: string): RunEven
 		occurredAt: wire.occurred_at,
 		level: levelOf(wire.severity),
 		invocationId: wire.invocation_id,
-		nodeKey: recallNodeKey(wire),
+		// A scheduler fact about one of a group's jobs names the job, not a node.
+		nodeKey: wire.resource_kind === 'job' ? null : recallNodeKey(wire),
+		...(wire.resource_kind === 'job' && wire.resource_name ? { jobKey: wire.resource_name } : {}),
 		statementId: wire.statement_id ?? null,
 		attempt: null,
 		message,

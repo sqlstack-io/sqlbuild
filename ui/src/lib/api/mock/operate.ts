@@ -974,7 +974,10 @@ export function createOperateFixtures(now: number): OperateFixtures {
 			endedAt: ended ? new Date(ended).toISOString() : null,
 			nodeCounts: { success: 0, warn: 0, failed: 0, skipped: 0, running: 0, pending: 0 },
 			cost: null,
-			ignoredAuditFailures: seed.ignored ?? 0
+			ignoredAuditFailures: seed.ignored ?? 0,
+			versionPolicy: null,
+			skippedVersions: [],
+			staleReads: []
 		};
 		const rec = { run, script };
 		records.push(rec);
@@ -1094,6 +1097,26 @@ export function createOperateFixtures(now: number): OperateFixtures {
 		const parentEnd = Date.parse(records.find((r) => r.run.id === 'run-pg40-act')!.run.endedAt!);
 		Object.assign(last.run, { status: 'skipped', startedAt: null, launchedAt: null, endedAt: new Date(parentEnd).toISOString(), statusReason: 'Not started: core_build failed earlier in this group run' });
 		last.script.end = 'never_started';
+	}
+
+	// Two group runs under way, started 8 minutes ago. run-pvskip takes the newest version for each job it starts:
+	// it passed over the next version, which removes one of its jobs, and activity_microbatch read a node that
+	// load_sources built on the version before, which changed since. run-pvpin keeps every job on its own version.
+	for (const [id, policy] of [['run-pvskip', 'newest'], ['run-pvpin', 'pinned']] as const) {
+		const v = SNAPSHOT_GENERATION - 1;
+		const later = policy === 'pinned' ? v : SNAPSHOT_GENERATION;
+		const group = record({ id, origin: 'manual', job: 'nightly_all', by: DEMO_USER, queuedAgo: 8.2, startedAgo: 8, running: true, generation: v });
+		group.run.versionPolicy = policy;
+		// Its jobs record no node builds, so the build state other fixtures set up stays as it is.
+		const by = { origin: 'manual' as const, by: DEMO_USER, parent: id, nodes: [] };
+		const loaded = record({ ...by, id: `${id}-loa`, job: 'load_sources', queuedAgo: 8, startedAgo: 7.8, durationMin: 2, generation: v });
+		record({ ...by, id: `${id}-cor`, job: 'core_build', queuedAgo: 5.7, startedAgo: 5.6, durationMin: 9, running: true, generation: later });
+		const activity = record({ ...by, id: `${id}-act`, job: 'activity_microbatch', queuedAgo: 5.7, startedAgo: 5.5, durationMin: 12, running: true, generation: later });
+		record({ ...by, id: `${id}-rep`, job: 'reporting_exports', queuedAgo: 5.7, generation: later });
+		if (policy === 'newest') {
+			group.run.skippedVersions = [{ generation: SNAPSHOT_GENERATION + 1, reason: 'member_removed', message: 'removes reporting_exports from the group' }];
+			activity.run.staleReads = [{ nodeKey: jobNodes('load_sources')[0], builtOn: v, changedIn: SNAPSHOT_GENERATION, builtByRunId: loaded.run.id }];
+		}
 	}
 
 	// ---- generated schedule history ----

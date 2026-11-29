@@ -81,7 +81,9 @@
 	const logEntriesShown = $derived.by(() => {
 		if (!logFollows) return entries;
 		const runs = new Set(view.nodes.filter((n) => sel.has(n.nodeKey)).map((n) => n.runId));
-		return entries.filter((e) => (e.nodeKey ? sel.has(e.nodeKey) : runs.has(e.runId)));
+		// A group's fact about one of its jobs follows that job.
+		const jobs = new Set(view.detail?.children.filter((c) => runs.has(c.id)).map((c) => c.jobKey));
+		return entries.filter((e) => (e.nodeKey ? sel.has(e.nodeKey) : e.jobKey ? jobs.has(e.jobKey) : runs.has(e.runId)));
 	});
 	const grouped = $derived((view.detail?.children.length ?? 0) > 0);
 	// Kept here so the choice survives switching tabs, and the Log count matches the rows shown.
