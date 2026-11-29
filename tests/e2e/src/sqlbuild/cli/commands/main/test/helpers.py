@@ -2669,6 +2669,94 @@ GUARDED_FILES: dict[str, str] = {
 }
 
 
+EVENT_FILES: dict[str, str] = {
+    "sqlbuild_project.toml": SNOWFLAKE_FILES["sqlbuild_project.toml"],
+    "sql/sources/raw_events.yml": (
+        "sources:\n"
+        "  - name: raw_events\n    description: Raw events.\n"
+        "    database: RAW\n    schema: shop\n    table: events\n"
+        "    columns:\n"
+        "      - name: event_id\n        type: NUMBER(38,0)\n"
+        "      - name: event_at\n        type: TIMESTAMP_NTZ\n"
+    ),
+    "sql/models/staging/stg_events.sql": (
+        "MODEL (description 'Events.');\n\n"
+        "SELECT e.event_id, e.event_at\n"
+        'FROM __source("raw_events") AS e\n'
+    ),
+    "sql/models/marts/events_window.sql": (
+        "MODEL (\n"
+        "  description 'Events up to a day after the window.',\n"
+        "  materialized incremental,\n"
+        "  incremental_strategy merge,\n"
+        "  unique_key [event_id],\n"
+        "  cursor event_at,\n"
+        "  cursor_type timestamp,\n"
+        "  cursor_grain second,\n"
+        "  cursor_inputs (raw_events event_at),\n"
+        ");\n\n"
+        "SELECT e.event_id, e.event_at\n"
+        'FROM __source("raw_events") AS e\n'
+        "WHERE\n"
+        "  e.event_at >= __cursor_start()\n"
+        "  AND e.event_at < DATEADD(DAY, 1, __cursor_end())\n"
+    ),
+    "sql/models/marts/event_ids.sql": (
+        "MODEL (description 'Event ids.');\n\n"
+        "SELECT s.event_id, s.event_at\n"
+        'FROM __ref("stg_events") AS s\n'
+    ),
+    "sql/models/marts/event_payloads.sql": (
+        "MODEL (description 'Event payloads.');\n\n"
+        "SELECT s.event_id, OBJECT_CONSTRUCT('at', s.event_at) AS payload\n"
+        'FROM __ref("stg_events") AS s\n'
+    ),
+    "tests/unit/test_events_window.sql": (
+        "TEST();\n\nWITH\n"
+        "__source__raw_events AS (\n"
+        "  SELECT 1 AS event_id, '2026-01-01 10:00:00'::TIMESTAMP_NTZ AS event_at\n"
+        "),\n"
+        "__expected__events_window AS (\n"
+        "  SELECT 1 AS event_id, '2026-01-01 10:00:00'::TIMESTAMP_NTZ AS event_at\n"
+        ")\n"
+        "SELECT 1\n"
+    ),
+    "tests/unit/test_events_window_asserted.sql": (
+        "TEST();\n\nWITH\n"
+        "__source__raw_events AS (\n"
+        "  SELECT 1 AS event_id, '2026-01-01 10:00:00'::TIMESTAMP_NTZ AS event_at\n"
+        "),\n"
+        "__assert__window_keeps_every_event AS (\n"
+        '  SELECT w.event_id FROM __ref("events_window") AS w WHERE w.event_id IS NULL\n'
+        ")\n"
+        "SELECT 1\n"
+    ),
+    "tests/unit/test_event_ids.sql": (
+        "TEST();\n\nWITH\n"
+        "__source__raw_events AS (\n"
+        "  SELECT 1 AS event_id, '2026-01-01 10:00:00'::TIMESTAMP_NTZ AS event_at\n"
+        "),\n"
+        "__expected__stg_events AS (SELECT 1 AS event_id),\n"
+        "__expected__event_ids AS (\n"
+        "  SELECT 1 AS event_id, '2026-01-01 10:00:00'::TIMESTAMP_NTZ AS event_at\n"
+        ")\n"
+        "SELECT 1\n"
+    ),
+    "tests/unit/test_event_payloads.sql": (
+        "TEST();\n\nWITH\n"
+        "__source__raw_events AS (\n"
+        "  SELECT 1 AS event_id, '2026-01-01 10:00:00'::TIMESTAMP_NTZ AS event_at\n"
+        "),\n"
+        "__expected__stg_events AS (SELECT 1 AS event_id),\n"
+        "__expected__event_payloads AS (\n"
+        "  SELECT 1 AS event_id,\n"
+        "    OBJECT_CONSTRUCT('at', '2026-01-01 10:00:00'::TIMESTAMP_NTZ) AS payload\n"
+        ")\n"
+        "SELECT 1\n"
+    ),
+}
+
+
 def run_on_precedence_files(test_case: RunOnPrecedenceE2ETestCase) -> dict[str, str]:
     """The DuckDB project with `test_run_on` set where the case sets it."""
 

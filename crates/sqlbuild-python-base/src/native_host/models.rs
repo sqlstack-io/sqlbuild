@@ -4,6 +4,7 @@ use crate::native_host::_helpers::dialect::syntax;
 use crate::native_host::_helpers::interrupt::INTERRUPTED;
 use crate::native_host::_helpers::interrupt::SIGINT;
 use crate::native_host::_helpers::interrupt::restore_signal_handler;
+use crate::native_host::constants::CONVERTED_DIALECT;
 use crate::native_host::types::Syntax;
 use crate::native_host::types::WakeupSocket;
 use pyo3::exceptions::PyAttributeError;
@@ -218,6 +219,8 @@ impl std::fmt::Debug for FamilyProjection {
 #[derive(Debug)]
 pub struct Dialect {
     adapter: Py<PyAny>,
+    /// Whether its plans run in the local DuckDB after conversion, not on the warehouse.
+    local: bool,
 }
 
 impl Dialect {
@@ -227,8 +230,28 @@ impl Dialect {
             adapter.py(),
             Dialect {
                 adapter: adapter.clone().unbind(),
+                local: false,
             },
         )
+    }
+
+    /// `adapter`'s dialect for plans converted to run in the local DuckDB; `None` if not converted.
+    pub fn local_of<'py>(adapter: &Bound<'py, PyAny>) -> PyResult<Option<Bound<'py, Dialect>>> {
+        let dialect: Option<String> = adapter.call_method0("sql_analysis_dialect")?.extract()?;
+        if dialect.as_deref() != Some(CONVERTED_DIALECT) {
+            return Ok(None);
+        }
+        let local: Dialect = Dialect {
+            adapter: adapter.clone().unbind(),
+            local: true,
+        };
+        Ok(Some(Bound::new(adapter.py(), local)?))
+    }
+
+    /// Whether its plans run in the local DuckDB after conversion.
+    #[must_use]
+    pub fn local(&self) -> bool {
+        self.local
     }
 
     /// A dialect passed as a keyword argument; an adapter or anything else is refused.
@@ -260,6 +283,7 @@ impl Dialect {
     fn new(adapter: Bound<'_, PyAny>) -> Self {
         Dialect {
             adapter: adapter.unbind(),
+            local: false,
         }
     }
 

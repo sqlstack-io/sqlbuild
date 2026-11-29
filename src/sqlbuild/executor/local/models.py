@@ -41,6 +41,8 @@ class LocalRefusal:
     """The macro the refused construct came from, as `@py.<name>` or `@sql.<name>`."""
     macro_place: MacroPlace | None = None
     """Where the macro's own source holds the construct; `None` when it can't be found there."""
+    generated: bool = False
+    """Whether only SQLBuild's generated comparison holds the construct, not the project's SQL."""
 
     @property
     def title(self) -> str:
@@ -76,13 +78,12 @@ class Segment:
 
 @dataclass(frozen=True)
 class TestSources:
-    """What a unit test's comparison SQL was built from: its test file, models and compiled file."""
+    """What a unit test's comparison SQL was built from: its test file and models."""
 
     sql: str
     segments: Sequence[Segment]
     test_path: str | None
     test_text: str | None
-    compiled_path: str
     mocked_models: frozenset[str]
     models: Mapping[str, Any]
     chain_sql: Mapping[str, str]

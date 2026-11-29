@@ -66,6 +66,8 @@ pub struct LocalRefusal {
     pub macro_name: Option<String>,
     /// Where the macro's own source holds the refused construct; `None` when it can't be found there.
     pub macro_place: Option<MacroPlace>,
+    /// Whether only SQLBuild's generated comparison holds the construct, not the project's SQL.
+    pub generated: bool,
 }
 
 /// The refused construct in a macro's own source file.

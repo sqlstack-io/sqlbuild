@@ -147,6 +147,19 @@ test('an Operator can run the default rerun of a failure whose downstream other 
 	await expect(page.getByRole('button', { name: 'Run', exact: true })).toBeDisabled();
 });
 
+// A selection over a run still under way takes what it had ended by the request: failed:<id> says what it had
+// failed so far and never takes the nodes still pending or running, and run:<id> is the run's whole selection.
+test('a plan over a run still running says what it had failed so far', async ({ page }) => {
+	await page.goto(`/plan?mock&cmd=${encodeURIComponent('sqb build -s run:run-9d21 failed:run-9d21')}`);
+	await expect(page.getByTestId('plan-still-running')).toHaveText("Run 9d21 is still running: failed so far (0) and what they block (0). What fails after you start this isn't included.", { timeout: 20_000 });
+	await page.goto(`/plan?mock&cmd=${encodeURIComponent('sqb build -s run:run-9d21')}`);
+	await expect(page.getByText(/Unchanged 9 nodes|9 nodes/).first()).toBeVisible({ timeout: 20_000 });
+	await expect(page.getByTestId('plan-still-running')).toHaveCount(0);
+	await page.goto(`/plan?mock&cmd=${encodeURIComponent('sqb build -s failed:run-9d21')}`);
+	await expect(page.getByTestId('adhoc-error')).toContainText('the selectors match no nodes', { timeout: 20_000 });
+	await expect(page.getByTestId('plan-still-running')).toHaveCount(0);
+});
+
 // Several runs rerun as one selection, not one plan per run.
 test('a rerun of several runs from the list opens one plan of their combined selection', async ({ page }) => {
 	await page.goto('/runs?mock');

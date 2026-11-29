@@ -50,3 +50,8 @@ CANNOT_RUN_LOCALLY_CODE: str = "T007"
 CANNOT_RUN_LOCALLY_HELP: str = "Run this test on the warehouse with --run-on warehouse."
 GUARD_CATEGORY: str = "SQLQuack guard"
 DUCKDB_ERROR_CATEGORY: str = "DuckDB internal error"
+
+GENERATED_SQL_NOTE: str = (
+    "SQLBuild wrote this construct in the comparison it generates for the test, not in the "
+    "project's SQL"
+)

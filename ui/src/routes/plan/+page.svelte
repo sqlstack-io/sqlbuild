@@ -335,6 +335,10 @@
 	const launchAction = $derived(job ? 'job.run' : fresh && check?.permissions[0]?.action === 'run.rerun' ? 'run.rerun' : 'run.adhoc');
 	/** Until the dry run of this command arrives, an ad-hoc command's permission is not known. */
 	const mayRun = $derived(job || fresh ? app.can(launchAction) : true);
+	/** Runs still under way that the command names with `failed:` or `skipped:`, which take only what they had failed and skipped so far; `run:` takes the whole run. */
+	const stillRunning = $derived(
+		(shown?.stillRunning ?? []).filter((run) => parts.select.some((term) => term.split(',').some((part) => /^(?:\d*\+)?(?:failed|skipped):([^+]+)/.exec(part)?.[1] === run.run)))
+	);
 	/** The runs a rerun preset keeps within (`failed:<id>+,run:<id>`); someone who may build by hand can widen it. */
 	const withinRuns = $derived(app.can('run.adhoc') ? parts.select.flatMap((term) => /^failed:([^,+]+)\+,run:\1$/.exec(term)?.[1] ?? []) : []);
 	/** For someone who may rerun but not start runs by hand, the server's refusal says how the command goes beyond the runs it names. */
@@ -457,6 +461,12 @@
 			{#if withinRuns.length === 1}Within run {shortRunId(withinRuns[0])}. Remove <code>,run:{withinRuns[0]}</code> to also rebuild downstream outside it.{:else}Within runs {withinRuns.map(shortRunId).join(', ')}. Remove each <code>,run:&lt;id&gt;</code> to also rebuild downstream outside them.{/if}
 		</p>
 	{/if}
+
+	{#each stillRunning as run (run.run)}
+		<p class="within faint" data-testid="plan-still-running">
+			Run {shortRunId(run.run)} is still running: failed so far ({run.failed}) and what they block ({run.skipped}). What fails after you start this isn't included.
+		</p>
+	{/each}
 
 	{#if job && jobDetail.data}
 		<div class="data"><span class="faint">Data</span><DataRange cursorType={jobDetail.data.cursorType} window={runWindow} {fullRefresh} onchange={(c) => (cmd = withFullRefresh(withWindow(cmd, c.window), c.fullRefresh))} /></div>

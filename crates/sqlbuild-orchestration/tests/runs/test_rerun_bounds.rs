@@ -10,13 +10,18 @@ use crate::runs::main::requests::check_adhoc_run::check_adhoc_run;
 use crate::runs::main::requests::request_person_run::request_person_run;
 use crate::runs::models::{AdhocRunRequest, PastRunResults, PersonRunRequest, RerunFit, RunKind};
 use crate::runs::tests::helpers::{
-    adhoc_check, adhoc_fixture, beyond_rerun, check_projection, queue, request, set_node_status,
+    adhoc_check, adhoc_fixture, adhoc_snapshot, beyond_rerun, check_projection, json_column, queue,
+    request, rows, set_node_status,
 };
 use crate::runs::tests::test_types::{
     AdhocCommandTestCase, AdhocPerson, ExactKeyPlanner, RerunAuditTestCase, RerunScopeTestCase,
+    RunSoFarTestCase,
 };
 use crate::runs::types::PastRuns;
+use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store::main::migrate_store::migrate_store;
+use crate::store::main::{begin::begin, commit::commit, query::query};
+use crate::store::models::{Parameter, TransactionMode};
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
 
@@ -26,6 +31,12 @@ const BOTH: u128 = 0x01a1_e000_0000_7000_8000_0000_0000_0001;
 const SOURCE_ONLY: u128 = 0x01a1_e000_0000_7000_8000_0000_0000_0002;
 /// An ad-hoc run of orders.
 const ADHOC: u128 = 0x01a1_e000_0000_7000_8000_0000_0000_0003;
+/// A job run still under way: its customers source failed, and customers, which reads it, and orders are pending.
+const UNDER_WAY: u128 = 0x01a1_e000_0000_7000_8000_0000_0000_0004;
+/// A group run still under way, whose own node rows stay pending until it ends.
+const GROUP_UNDER_WAY: u128 = 0x01a1_e000_0000_7000_8000_0000_0000_0005;
+/// The same group under way, whose marts member runs whether or not the load failed.
+const GROUP_REGARDLESS: u128 = 0x01a1_e000_0000_7000_8000_0000_0000_0006;
 
 const CUSTOMERS_WRITES: [&str; 3] = [
     "model:customers",
@@ -338,5 +349,225 @@ fn given_a_run_that_failed_an_audit_when_a_rerun_freezes_it_under_its_targets_th
             "{}",
             test_case.description
         );
+    }
+}
+
+#[test]
+fn given_a_run_still_under_way_when_a_rerun_names_it_then_it_freezes_what_had_failed_and_what_that_blocks()
+ {
+    let job = "01a1e000-0000-7000-8000-000000000004";
+    let group = "01a1e000-0000-7000-8000-000000000005";
+    let test_cases = [
+        RunSoFarTestCase {
+            description: "failed: takes the node that had failed, not the pending ones",
+            command: &["build", "failed:01a1e000-0000-7000-8000-000000000004"],
+            expected_selection: &["source:shop.customers"],
+            expected_so_far: (job, 1, 1),
+        },
+        RunSoFarTestCase {
+            description: "skipped: takes the pending node downstream of the failure, not orders, which nothing failed upstream of",
+            command: &["build", "skipped:01a1e000-0000-7000-8000-000000000004"],
+            expected_selection: &["model:customers"],
+            expected_so_far: (job, 1, 1),
+        },
+        RunSoFarTestCase {
+            description: "run: takes the run's selection as admitted, pending nodes too",
+            command: &["build", "run:01a1e000-0000-7000-8000-000000000004"],
+            expected_selection: &["model:customers", "model:orders", "source:shop.customers"],
+            expected_so_far: (job, 1, 1),
+        },
+        RunSoFarTestCase {
+            description: "a group run's failure so far is read from its member, though the group's own rows are pending",
+            command: &["build", "failed:01a1e000-0000-7000-8000-000000000005"],
+            expected_selection: &["source:shop.customers"],
+            expected_so_far: (group, 1, 1),
+        },
+        RunSoFarTestCase {
+            description: "what a group's failure blocks in a member still queued is skipped:, and the rest of that member is not",
+            command: &["build", "skipped:01a1e000-0000-7000-8000-000000000005"],
+            expected_selection: &["model:customers"],
+            expected_so_far: (group, 1, 1),
+        },
+        RunSoFarTestCase {
+            description: "a member that runs whether or not what it depends on failed is not blocked by its failure",
+            command: &["build", "run:01a1e000-0000-7000-8000-000000000006"],
+            expected_selection: &["model:customers", "model:orders", "source:shop.customers"],
+            expected_so_far: ("01a1e000-0000-7000-8000-000000000006", 1, 0),
+        },
+    ];
+    for backend in [Backend::Sqlite, Backend::Postgres] {
+        run(async {
+            let Some(fixture) = open_test_store(backend).await else {
+                return;
+            };
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let context = AuditContext {
+                actor: "local-control-store-owner".into(),
+                granting_role: "control-store-owner".into(),
+                request_id: Uuid::now_v7(),
+                ip_address: None,
+            };
+            let (location_id, snapshot_id, people) = adhoc_fixture(store, &context).await;
+            let operator = people.of(AdhocPerson::Operator);
+            let place = (location_id, snapshot_id);
+            let all = ["source:shop.customers", "model:customers", "model:orders"];
+            let under_way = Uuid::from_u128(UNDER_WAY);
+            let mut job_run = request(place, UNDER_WAY, 0, &all);
+            job_run.kind = RunKind::Job;
+            queue(store, &job_run).await;
+            let mut grouped = adhoc_snapshot(location_id);
+            grouped.generation = 2;
+            grouped.documents.insert(
+                "jobs".into(),
+                json!({
+                    "load_customers": {"description": "Load customers", "selection": ["source:shop.customers"]},
+                    "marts": {"description": "Build customers and orders", "selection": ["model:customers", "model:orders"]},
+                }),
+            );
+            grouped.documents.insert(
+                "groups".into(),
+                json!({
+                    "nightly": {"description": "Load, then build", "selection": all,
+                        "jobs": {"load_customers": [], "marts": ["load_customers"]}},
+                    "nightly_regardless": {"description": "Load, then build anyway", "selection": all,
+                        "jobs": {"load_customers": [], "marts": ["load_customers"]},
+                        "dependency_failure": {"marts": "run"}},
+                }),
+            );
+            let grouped = publish_snapshot(store, &grouped)
+                .await
+                .expect("publish the group");
+            let mut started = vec![under_way];
+            for (id, name) in [
+                (GROUP_UNDER_WAY, "nightly"),
+                (GROUP_REGARDLESS, "nightly_regardless"),
+            ] {
+                let mut group_run = request((location_id, grouped.snapshot_id), id, 0, &all);
+                (group_run.kind, group_run.job_key) = (RunKind::Group, Some(name.into()));
+                group_run.write_set.clear();
+                queue(store, &group_run).await;
+                let members = rows(
+                    store,
+                    "SELECT run_id FROM sqb_runs WHERE parent_run_id=$1 AND job_key='load_customers'",
+                    vec![Parameter::Id(Uuid::from_u128(id))],
+                )
+                .await;
+                let failed_member: Uuid =
+                    serde_json::from_value(members[0]["run_id"].clone()).expect("member run ID");
+                set_node_status(store, (failed_member, "source:shop.customers"), "failed").await;
+                started.push(Uuid::from_u128(id));
+                let transaction = begin(store, TransactionMode::Write).await.expect("begin");
+                let (transaction, _) = query(
+                    transaction,
+                    "UPDATE sqb_runs SET status='failed' WHERE run_id=$1",
+                    vec![Parameter::Id(failed_member)],
+                )
+                .await
+                .expect("fail the member");
+                commit(transaction).await.expect("commit");
+            }
+            for id in started {
+                let transaction = begin(store, TransactionMode::Write).await.expect("begin");
+                let (transaction, _) = query(
+                    transaction,
+                    "UPDATE sqb_runs SET status='running' WHERE run_id=$1",
+                    vec![Parameter::Id(id)],
+                )
+                .await
+                .expect("start the run");
+                commit(transaction).await.expect("commit");
+            }
+            set_node_status(store, (under_way, "source:shop.customers"), "failed").await;
+            let checked = |command: &'static [&'static str]| {
+                let check = AdhocCommandTestCase {
+                    description: "",
+                    person: AdhocPerson::Operator,
+                    command,
+                    priority: 0,
+                    reason: "Rerun what failed so far",
+                    expected_check: json!(null),
+                    expected_launch: Ok(true),
+                };
+                adhoc_check(location_id, &check)
+            };
+            for test_case in &test_cases {
+                let check = check_adhoc_run(
+                    store,
+                    (&context, operator),
+                    &ExactKeyPlanner,
+                    &checked(test_case.command),
+                )
+                .await
+                .expect("dry run");
+                assert_eq!(
+                    (
+                        check.selection.clone(),
+                        check
+                            .still_running
+                            .iter()
+                            .map(|run| (run.run.as_str(), run.failed, run.skipped))
+                            .collect::<Vec<_>>(),
+                        check.error.clone(),
+                    ),
+                    (
+                        test_case
+                            .expected_selection
+                            .iter()
+                            .map(|key| (*key).to_owned())
+                            .collect::<Vec<_>>(),
+                        vec![test_case.expected_so_far],
+                        None,
+                    ),
+                    "{backend:?}: {}",
+                    test_case.description
+                );
+            }
+            let rerun_id = Uuid::now_v7();
+            let request = checked(&["build", "failed:01a1e000-0000-7000-8000-000000000004+"]);
+            request_person_run(
+                store,
+                (&context, operator),
+                PersonRunRequest::Adhoc(
+                    &ExactKeyPlanner,
+                    &AdhocRunRequest {
+                        run_id: rerun_id,
+                        location_id,
+                        target: request.target.clone(),
+                        command: request.command.clone(),
+                        reason: "Rerun what failed so far".into(),
+                        priority: 0,
+                    },
+                ),
+            )
+            .await
+            .expect("launch the rerun mid-run");
+            set_node_status(store, (under_way, "model:orders"), "failed").await;
+            let stored = rows(
+                store,
+                "SELECT request_json FROM sqb_runs WHERE run_id=$1",
+                vec![Parameter::Id(rerun_id)],
+            )
+            .await;
+            assert_eq!(
+                json_column(&stored[0]["request_json"])["selection"],
+                json!(["model:customers", "source:shop.customers"]),
+                "{backend:?}: the stored request keeps the failure and what it blocks when it was made, not orders, which failed later"
+            );
+            let later = check_adhoc_run(
+                store,
+                (&context, operator),
+                &ExactKeyPlanner,
+                &checked(test_cases[0].command),
+            )
+            .await
+            .expect("dry run");
+            assert_eq!(
+                later.selection,
+                ["model:orders", "source:shop.customers"],
+                "{backend:?}: a request made after orders failed takes it too"
+            );
+            close_test_store(fixture).await;
+        });
     }
 }

@@ -13,7 +13,7 @@ use crate::platform::main::work::read_location_work::read_location_work;
 use crate::platform::models::{LocationWork, LocationWorkRequest, PlanRequest};
 use crate::runs::_helpers::requests::adhoc::frozen_adhoc_request;
 use crate::runs::constants::{LOAD_VERB, PLAN_IGNORED_SETTING, PLAN_REASON, VARS_SETTING};
-use crate::runs::models::{AdhocCheckRequest, RunCommand};
+use crate::runs::models::{AdhocCheckRequest, FrozenAdhoc, RunCommand};
 use crate::runs::types::CommandPlanner;
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
@@ -59,7 +59,11 @@ pub(in crate::runs) async fn request_plan_in(
         (&check, request.request_id),
     )
     .await?;
-    let (verb, frozen, _) = frozen.map_err(ControlError::Invalid)?;
+    let FrozenAdhoc {
+        verb,
+        request: frozen,
+        ..
+    } = frozen.map_err(ControlError::Invalid)?;
     if frozen.command != RunCommand::Build || verb == LOAD_VERB {
         return Err(ControlError::Invalid(format!(
             "sqb plan previews builds; sqb {verb} cannot be planned"
