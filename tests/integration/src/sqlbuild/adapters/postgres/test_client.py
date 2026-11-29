@@ -633,6 +633,14 @@ def test_given_seed_csv_when_loading_then_postgres_inserts_all_rows(
             (),
             0,
         ),
+        PostgresRebuiltRowsTestCase(
+            "a rebuild over an existing table reports the new rows, not the old",
+            ("CREATE TABLE {schema}.orders AS SELECT 1 AS id UNION ALL SELECT 2",),
+            "SELECT g AS id FROM generate_series(1, 5) AS g",
+            TablePromotionMode.STAGED,
+            (),
+            5,
+        ),
     ],
     ids=lambda case: case.description,
 )
@@ -645,7 +653,7 @@ def test_given_a_rebuilt_table_when_executing_then_postgres_reports_the_rows_its
     result: ModelExecutionResult = run_table_model(
         adapter=adapter,
         connection=connection,
-        setup_sql=test_case.setup_sql,
+        setup_sql=tuple(sql.format(schema=postgres_schema) for sql in test_case.setup_sql),
         model_sql=test_case.model_sql,
         target_schema=postgres_schema,
         promotion_mode=test_case.promotion_mode,

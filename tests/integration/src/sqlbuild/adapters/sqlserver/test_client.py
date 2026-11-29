@@ -731,6 +731,16 @@ def test_given_invalid_comparison_when_diffing_then_sqlserver_reports_column_err
             (),
             None,
         ),
+        SqlServerRebuiltRowsTestCase(
+            "a rebuild over an existing table reports the new rows, not the old",
+            (
+                "SELECT * INTO {schema}.orders FROM (SELECT 1 AS id UNION ALL SELECT 2) AS old_orders",
+            ),
+            "SELECT 1 AS id UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT 4 UNION ALL SELECT 5",
+            TablePromotionMode.STAGED,
+            (),
+            5,
+        ),
     ],
     ids=lambda case: case.description,
 )
@@ -743,7 +753,7 @@ def test_given_a_rebuilt_table_when_executing_then_sqlserver_reports_the_rows_it
     result: ModelExecutionResult = run_table_model(
         adapter=adapter,
         connection=connection,
-        setup_sql=test_case.setup_sql,
+        setup_sql=tuple(sql.format(schema=sqlserver_schema) for sql in test_case.setup_sql),
         model_sql=test_case.model_sql,
         target_schema=sqlserver_schema,
         promotion_mode=test_case.promotion_mode,
