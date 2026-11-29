@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.270.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.269.0...v0.270.0) (2026-11-29)
+
+
+### ⚠ BREAKING CHANGES
+
+* one plan page, where reruns are selections within their runs ([#1668](https://github.com/sqlstack-io/sqlbuild/issues/1668))
+
+### Features
+
+* one plan page, where reruns are selections within their runs ([#1668](https://github.com/sqlstack-io/sqlbuild/issues/1668)) ([652f32d](https://github.com/sqlstack-io/sqlbuild/commit/652f32dddc89ad305c9f11fd3f6d60a99fcf4225))
+
 ## [0.269.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.268.0...v0.269.0) (2026-11-29)
 
 
