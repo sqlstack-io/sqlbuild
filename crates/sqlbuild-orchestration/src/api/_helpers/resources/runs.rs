@@ -11,7 +11,7 @@ use sqlbuild_recall::store::models::InsertOutcome;
 use uuid::Uuid;
 
 use crate::api::errors::ApiError;
-use crate::api::models::{HeartbeatResponse, MutationResponse};
+use crate::api::models::MutationResponse;
 use crate::credentials::models::{CredentialScope, TokenIdentity};
 use crate::runs::main::execution::change_run_linked::change_run_linked;
 use crate::runs::main::execution::heartbeat_run::heartbeat_run;
@@ -19,7 +19,7 @@ use crate::runs::main::execution::publish_run_output::publish_run_output;
 use crate::runs::main::execution::publish_run_recall::publish_run_recall;
 use crate::runs::main::execution::run_execution::run_execution;
 use crate::runs::models::{
-    OutputPublication, RecallBatch, RunAuthority, RunChangeRequest, RunExecution,
+    HeartbeatResponse, OutputPublication, RecallBatch, RunAuthority, RunChangeRequest, RunExecution,
 };
 use crate::store::models::ControlStore;
 
@@ -81,9 +81,7 @@ pub(crate) async fn heartbeat(
     Path(run_id): Path<Uuid>,
 ) -> Result<Json<HeartbeatResponse>, ApiError> {
     let claim_id = require_worker(&identity, run_id)?;
-    Ok(Json(HeartbeatResponse {
-        cancel_requested: heartbeat_run(&store, (run_id, claim_id)).await?,
-    }))
+    Ok(Json(heartbeat_run(&store, (run_id, claim_id)).await?))
 }
 
 #[utoipa::path(post, path = "/api/runs/{run_id}/output", params(("run_id" = Uuid, Path)),

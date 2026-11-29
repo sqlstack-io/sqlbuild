@@ -3,7 +3,7 @@
 use uuid::Uuid;
 
 use crate::runs::_helpers::lifecycle::missing_secrets::with_missing_secrets;
-use crate::runs::_helpers::lifecycle::waits::queue_states;
+use crate::runs::_helpers::lifecycle::waits::{node_waits, queue_states};
 
 use crate::runs::models::{RunNodeRecord, RunRecord};
 use crate::runs::types::RunsListing;
@@ -58,6 +58,7 @@ pub(crate) async fn list_runs_in(
          WHERE r.location_id=$1 AND r.target=$2 {filter} LIMIT $3"),
         parameters).await?;
     if !matches!(listing, RunsListing::Queue(_)) {
+        let transaction = node_waits(transaction, (location_id, target), &mut runs).await?;
         return Ok((transaction, runs));
     }
     let transaction = queue_states(transaction, (location_id, target), &mut runs).await?;

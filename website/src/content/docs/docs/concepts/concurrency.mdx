@@ -66,9 +66,18 @@ The server's total is the sum of its launchers' `max_workers`. See
 
 ## Runs writing the same tables: write claims
 
-Nothing to configure. Before a run starts, it claims every node it writes in its target. A run that
-writes a node another run has claimed waits until that run ends, and its queue entry names the run
-and node it waits for. Runs that write different nodes run side by side.
+Nothing to configure. A run claims each node it writes in its target and builds a node only while it
+holds the claim. A run that writes nodes another run has claimed still starts: it builds the rest and
+waits for each held node, which passes to the run that has waited longest once the holder is done
+with it. The run page and the Overview name each node a run waits for and the run holding it, and
+the run's log records when it starts waiting and when a release hands it each node. Runs that write
+different nodes run side by side.
+
+A run gives up a node once the node and every node in the run that reads it have finished, or as
+soon as a failure means the run will never build it. So a rerun of a failed node and what it blocked
+can start while the original run still builds the rest. A build that runs Python assets reading its
+models keeps every node it holds until it ends, and a build that runs Python loaders waits for every
+source it writes before it starts.
 
 ## A job triggered while it runs: `overlap`
 

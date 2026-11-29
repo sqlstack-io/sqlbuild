@@ -1,7 +1,7 @@
 // Presentation of the overview's attention items. Pure; no side effects.
 
 import type { AttentionItem, ChangedBuild, QueueWait } from '$lib/api';
-import { describeWait, outcomeCounts } from '$lib/operate/labels';
+import { describeNodeWaits, describeWait, outcomeCounts } from '$lib/operate/labels';
 import { eventKindLabel, messageParts, problemHref, stopsRuns } from '$lib/platform/labels';
 import { formatAgo } from '$lib/format/time';
 import { runStatusLabel } from '$lib/status';
@@ -137,6 +137,19 @@ export function attentionView(item: AttentionItem, now: number, changedBuild: Ch
 				since: formatAgo(item.event.occurredAt, now),
 				href: problemHref(item.event),
 				action: item.event.locationId ? 'View location' : 'View server status',
+				consequences: []
+			};
+		case 'run_waiting':
+			return {
+				key: `waiting:${item.run.id}`,
+				tone: 'info',
+				title: `${item.run.jobKey ?? 'Ad-hoc run'} is waiting to write nodes another run holds`,
+				detail: describeNodeWaits(item.waitingFor)
+					.map((p) => p.text)
+					.join(''),
+				since: formatAgo(item.run.startedAt, now),
+				href: `/runs/${item.run.id}`,
+				action: 'View run',
 				consequences: []
 			};
 		case 'queue_blocked':

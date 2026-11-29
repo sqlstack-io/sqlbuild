@@ -34,6 +34,7 @@ from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from functools import partial
 from io import StringIO
+from itertools import pairwise
 from pathlib import Path
 from typing import Any, Literal, LiteralString, cast
 from urllib.error import HTTPError
@@ -1310,14 +1311,52 @@ def wait_for_run(
     return current
 
 
-def claimed_worker(directory: Path, api: SnapshotApi, publication: dict[str, Any]) -> ClaimedWorker:
-    """Provision only the launch boundary; verification and lifecycle reporting use real HTTP."""
+# Heartbeats closer than this come from a worker polling for a grant, not its 10-second loop.
+GRANT_POLL_GAP: timedelta = timedelta(seconds=5)
+
+
+def awaits_grant(control_store: Path, run_id: str, seconds: float) -> bool:
+    """Whether the run's worker polls for a grant, three heartbeats in a row, within `seconds`."""
+    beats: list[datetime] = []
+    deadline: float = time.monotonic() + seconds
+    while time.monotonic() < deadline and not _polling(beats):
+        with sqlite3.connect(control_store) as control:
+            sent: list[tuple[str]] = control.execute(
+                "SELECT last_heartbeat_at FROM sqb_runs "
+                "WHERE run_id=? AND last_heartbeat_at IS NOT NULL",
+                (run_id,),
+            ).fetchall()
+        beats = sorted({*beats, *(datetime.fromisoformat(beat) for (beat,) in sent)})
+        time.sleep(0.1)
+    return _polling(beats)
+
+
+def _polling(beats: list[datetime]) -> bool:
+    return len(beats) >= 4 and all(
+        later - earlier < GRANT_POLL_GAP for earlier, later in pairwise(beats[-4:])
+    )
+
+
+def run_and_node_status(control_store: Path, run_id: str, node_key: str) -> tuple[str, str]:
+    """The run's status and its `node_key`'s, as the control store holds them now."""
+    with sqlite3.connect(control_store) as control:
+        return control.execute(
+            "SELECT r.status, n.status FROM sqb_runs r JOIN sqb_run_nodes n "
+            "ON n.run_id=r.run_id WHERE r.run_id=? AND n.node_key=?",
+            (run_id, node_key),
+        ).fetchone()
+
+
+def claimed_worker(
+    directory: Path, api: SnapshotApi, publication: dict[str, Any], node: str = "model:orders"
+) -> ClaimedWorker:
+    """Provision only the launch boundary for a run claiming `node`; the rest uses real HTTP."""
     run_id: str = str(uuid4())
     claim_id: str = str(uuid4())
     token_id: str = str(uuid4())
     bearer: str = f"{token_id}.{secrets.token_hex(32)}"
     now: datetime = datetime.now(UTC)
-    selection: list[str] = ["model:orders"]
+    selection: list[str] = [node]
     request: dict[str, Any] = {
         "run_id": run_id,
         "location_id": api.location_id,
@@ -1362,13 +1401,12 @@ def claimed_worker(directory: Path, api: SnapshotApi, publication: dict[str, Any
             ),
         )
         _ = connection.execute(
-            "INSERT INTO sqb_run_nodes (run_id,node_key,status,writes) "
-            "VALUES (?,'model:orders','pending',TRUE)",
-            (run_id,),
+            "INSERT INTO sqb_run_nodes (run_id,node_key,status,writes) VALUES (?,?,'pending',TRUE)",
+            (run_id, node),
         )
         _ = connection.execute(
             "INSERT INTO sqb_write_claims (target,node_key,run_id) VALUES (?,?,?)",
-            (publication["target"], "model:orders", run_id),
+            (publication["target"], node, run_id),
         )
         _ = connection.execute(
             "UPDATE sqb_runs SET worker_instance=?, claimed_at=?, last_heartbeat_at=? "
@@ -2476,6 +2514,12 @@ def worker_printed(control_store: Path, run_id: str) -> tuple[str, frozenset[str
 
 def launch_adhoc(worker: ScheduledWorker, command: list[str]) -> dict[str, Any]:
     """Launch `command` as an admin's ad-hoc run on `worker`'s location: the run once it ends."""
+    run_id: str = request_adhoc(worker, command)
+    return wait_for_run(worker.api, worker.process, worker.log, run_id=run_id)
+
+
+def request_adhoc(worker: ScheduledWorker, command: list[str]) -> str:
+    """Request `command` as an admin's ad-hoc run without waiting for it: its run ID."""
     admin: dict[str, Any] = provision_person(
         worker.control_store.parent.parent, "create-user", "orders-admin"
     )
@@ -2494,7 +2538,42 @@ def launch_adhoc(worker: ScheduledWorker, command: list[str]) -> dict[str, Any]:
         },
         session=session,
     ) == {"applied": True}
-    return wait_for_run(worker.api, worker.process, worker.log, run_id=run_id)
+    return run_id
+
+
+def report_worker_change(api: SnapshotApi, claim: ClaimedWorker, change: dict[str, Any]) -> None:
+    """Report `change` as the claimed worker would, over its run-scoped API."""
+    request: Request = Request(
+        f"{api.url}/api/runs/{claim.run_id}/events",
+        data=json.dumps(
+            {
+                "event_id": str(uuid4()),
+                "run_id": claim.run_id,
+                "claim_id": claim.claim_id,
+                "change": change,
+            }
+        ).encode(),
+        headers={"Authorization": f"Bearer {claim.bearer}", "Content-Type": "application/json"},
+        method="POST",
+    )
+    with urlopen(request, timeout=5) as response:
+        assert response.status == 200, response.read()
+
+
+def run_event_order(control_store: Path, run_id: str, event_types: frozenset[str]) -> list[str]:
+    """The run's scheduler and worker events of `event_types`, in the order they happened."""
+    with sqlite3.connect(control_store) as control:
+        return [
+            event_type
+            for (event_type,) in control.execute(
+                "SELECT event_type FROM recall_events WHERE (invocation_id=? OR invocation_id IN ("
+                "SELECT invocation_id FROM recall_invocations WHERE invocation_id LIKE 'worker/%' "
+                "AND json_extract(external_context, '$.run_id')=?)) "
+                f"AND event_type IN ({','.join('?' * len(event_types))}) "
+                "ORDER BY julianday(occurred_at), storage_id",
+                (f"scheduler/{run_id}", run_id, *sorted(event_types)),
+            ).fetchall()
+        ]
 
 
 # A loader after the items tagged `fulfilment`, which a `+raw_steps` reload runs as ingress.

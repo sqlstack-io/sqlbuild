@@ -772,3 +772,53 @@ pub(crate) struct PastRunLookupTestCase {
     /// Each typed ID's run, or the refusal.
     pub(crate) expected_runs: Result<Vec<ExpectedPastRun>, &'static str>,
 }
+
+/// A rerun of a node that failed mid-run, and of what it blocked, while its job's run keeps building.
+pub(crate) struct MidRunRerunTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) expected_waiting: &'static [&'static str],
+    pub(crate) expected_handed_over: &'static [(&'static str, u128)],
+    pub(crate) expected_statuses: &'static [(u128, RunStatus)],
+    pub(crate) expected_still_held: &'static [(&'static str, u128)],
+}
+
+/// Each held node's holder, and each node's waiters in claim order, by run name.
+pub(crate) type ClaimStage = (
+    &'static [(&'static str, &'static str)],
+    &'static [(&'static str, &'static [&'static str])],
+);
+
+/// A job run, two runs overlapping it in a cycle, and the job's retry, which all finish without deadlock.
+pub(crate) struct OverlappingRunsTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) expected_admitted: ClaimStage,
+    pub(crate) expected_after_failure: ClaimStage,
+    pub(crate) expected_after_second: ClaimStage,
+    pub(crate) expected_after_third: ClaimStage,
+    pub(crate) expected_statuses: &'static [(&'static str, RunStatus)],
+}
+
+/// A run waiting on many nodes another run holds, as the holder gives them up.
+pub(crate) struct WaitingForTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) nodes: usize,
+    pub(crate) expected_last_node: &'static str,
+}
+
+/// A run waiting for a node a run in `holder_location` (0 the waiter's own, 1 another) holds, until it is released.
+pub(crate) struct WaitEventsTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) holder_location: usize,
+    pub(crate) expected_holder: Option<u128>,
+}
+
+/// A run waiting for nodes a silent run holds, heartbeating through the wait.
+pub(crate) struct WaitingHeartbeatTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) expected_statuses: [RunStatus; 2],
+}

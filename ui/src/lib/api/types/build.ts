@@ -8,7 +8,7 @@
 // (CLI, CI) show too.
 
 import type { Iso, PlatformEvent, Principal } from '../types';
-import type { NodeKind, QueueWait, Run, RunStatus, SensorFailing } from './operate';
+import type { NodeKind, NodeWait, QueueWait, Run, RunStatus, SensorFailing } from './operate';
 import type { MigrationEvent, OldNameView, RelationName } from './platform';
 
 // ---- node build state ----
@@ -439,6 +439,8 @@ export type AttentionItem =
 	| { kind: 'stale_models'; changed: string[]; behind: string[]; condition?: AttentionCondition }
 	| { kind: 'stale_sources'; sources: ({ key: string } & SourceFreshness)[]; condition?: AttentionCondition }
 	| { kind: 'platform_event'; event: PlatformEvent; condition?: AttentionCondition }
+	/** A started run waiting to write nodes other runs hold. */
+	| { kind: 'run_waiting'; run: AttentionRun; waitingFor: NodeWait[]; condition?: AttentionCondition }
 	| { kind: 'queue_blocked'; runId: string; jobKey: string | null; queuedAt: Iso; waits: QueueWait[]; condition?: AttentionCondition }
 	| { kind: 'calendar_low'; triggerId: string; triggerName: string; detail: string; condition?: AttentionCondition }
 	/** A sensor whose latest ticks failed; it leaves the list with the next good tick. */

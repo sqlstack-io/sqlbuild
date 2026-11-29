@@ -21,6 +21,7 @@ from sqlbuild._native import (
     SourceLoadPlanEntry,
     SqlTestPlanEntry,
     TargetSettings,
+    WriteClaims,
 )
 from sqlbuild.adapter.contract.models import LifeCycleEvent, RelationInfo
 from sqlbuild.adapter.contract.types import TablePromotionMode
@@ -113,6 +114,7 @@ class BuildRuntimeParams:
     job_limits: Mapping[str, int] = field(default_factory=dict)
     node_jobs: Mapping[CompiledObjectKey, tuple[str, ...]] = field(default_factory=dict)
     node_warehouses: Mapping[CompiledObjectKey, str] = field(default_factory=dict)
+    write_claims: WriteClaims | None = None
 
 
 @dataclass(frozen=True)

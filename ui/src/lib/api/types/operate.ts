@@ -61,6 +61,8 @@ export type Run = {
 	parentRunId: string | null;
 	rootRunId: string;
 	childRunCount: number;
+	/** Nodes a started run waits to write while another run holds them; empty when it waits for none. */
+	waitingFor: NodeWait[];
 	triggerId: string | null;
 	triggerName: string | null;
 	tickId: string | null;
@@ -279,7 +281,9 @@ export const SCHEDULER_FACTS = [
 	'presumed_failed',
 	'terminated',
 	'member_retrying',
-	'member_recovered'
+	'member_recovered',
+	'node_waits',
+	'node_waits_cleared'
 ] as const;
 export type SchedulerFact = (typeof SCHEDULER_FACTS)[number];
 
@@ -306,6 +310,8 @@ export type RunEvent = {
 	check?: RunEventCheck | null;
 	/** For `invocation_phase`: which step finished, how long it took, what it counted, what it is about and its sub-steps. */
 	phase?: RunEventPhase | null;
+	/** For `node_waits`: each node the run waits for and its holder; for `node_waits_cleared`: each node it got and the run that released it. */
+	nodeWaits?: NodeWait[];
 };
 
 /** One finished step of a worker's command before its nodes run. */
@@ -652,8 +658,10 @@ export type RunDetail = {
 // ---- queue ----
 
 /** Why the scheduler can't claim a queued run yet; a run in another location or target is never named (`runId` null). */
+/** A node a started run waits for and the run holding it; a run in another location or target is never named (`runId` null). */
+export type NodeWait = { nodeKey: string; runId: string | null };
+
 export type QueueWait =
-	| { kind: 'write_claim'; runId: string | null; nodeKey: string; otherNodes: number }
 	/** Running runs of the same location and target hold the slots of a pool this run takes. */
 	| { kind: 'pool_full'; pool: string; holders: string[] }
 	/** An earlier queued run takes the same pool, so it goes first. */

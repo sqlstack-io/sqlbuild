@@ -1,7 +1,8 @@
 //! A worker owns only an API credential, never a control-store connection.
 
-use std::sync::Arc;
+use std::collections::BTreeSet;
 use std::sync::atomic::AtomicBool;
+use std::sync::{Arc, Mutex};
 
 use uuid::Uuid;
 
@@ -21,6 +22,8 @@ pub struct WorkerClient {
 pub struct WorkerSession {
     pub execution: RunExecution,
     pub(crate) cancel_requested: Arc<AtomicBool>,
+    /// The nodes other runs still held at the latest heartbeat.
+    pub(crate) waiting_nodes: Arc<Mutex<BTreeSet<String>>>,
     pub(crate) stop: tokio::sync::watch::Sender<bool>,
     pub(crate) thread: Option<std::thread::JoinHandle<()>>,
 }

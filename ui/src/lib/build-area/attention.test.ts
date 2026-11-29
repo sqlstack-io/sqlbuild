@@ -11,6 +11,7 @@ const event = (id: string, kind: PlatformEvent['kind'], locationId: string | nul
 });
 const run = (id: string, jobKey: string | null): AttentionRun => ({ id, jobKey, kind: 'job', status: 'unresponsive', statusReason: null, nodeCounts: { success: 0, warn: 0, failed: 0, skipped: 0, running: 1, pending: 0 }, startedAt: ago(30), endedAt: null });
 const unresponsive = (id: string, jobKey: string | null, heardMinutesAgo: number): AttentionItem => ({ kind: 'run_unresponsive', run: run(id, jobKey), lastHeartbeatAt: ago(heardMinutesAgo), acknowledged: null });
+const waiting = (id: string, jobKey: string | null, waitingFor: Extract<AttentionItem, { kind: 'run_waiting' }>['waitingFor']): AttentionItem => ({ kind: 'run_waiting', run: { ...run(id, jobKey), status: 'running' }, waitingFor });
 const queued = (runId: string, jobKey: string | null, waits: Extract<AttentionItem, { kind: 'queue_blocked' }>['waits']): AttentionItem => ({ kind: 'queue_blocked', runId, jobKey, queuedAt: ago(20), waits });
 
 describe('overview alerts', () => {
@@ -48,22 +49,26 @@ describe('overview alerts', () => {
 		]);
 	});
 
-	it('lists a queued run under the unresponsive run of its job or the one it waits for, and the cause takes the more urgent tone', () => {
+	it('lists a queued run under the unresponsive run of its job, and a waiting run as its own alert even when its holder is unresponsive', () => {
 		const views = attentionViews(
 			[
 				unresponsive('r1', 'nightly', 1),
 				queued('q1', 'nightly', []),
 				unresponsive('r2', null, 1),
-				queued('q2', 'exports', [{ kind: 'write_claim', runId: 'r2', nodeKey: 'model:orders', otherNodes: 0 }]),
+				waiting('w2', 'exports', [{ nodeKey: 'model:orders', runId: 'r2' }]),
+				waiting('w3', 'other', [{ nodeKey: 'model:customers', runId: 'healthy' }]),
 				queued('q3', 'other', [])
 			],
 			now
 		);
 		expect(views.map(({ view }) => [view.key, view.tone, view.consequences.length])).toEqual([
 			['unresponsive:r1', 'warning', 1],
-			['unresponsive:r2', 'warning', 1],
-			['queue:q3', 'warning', 0]
+			['queue:q3', 'warning', 0],
+			['unresponsive:r2', 'info', 0],
+			['waiting:w2', 'info', 0],
+			['waiting:w3', 'info', 0]
 		]);
+		expect(views.find(({ view }) => view.key === 'waiting:w2')?.view.detail).toBe('Waiting for model:orders (run r2)');
 	});
 
 	it('keeps a queued run as its own alert when the unresponsive run that holds it up is acknowledged', () => {

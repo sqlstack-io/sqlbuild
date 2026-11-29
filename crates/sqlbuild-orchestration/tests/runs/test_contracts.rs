@@ -40,6 +40,8 @@ mod test_launch_events;
 mod test_lifecycle;
 #[path = "test_monitor.rs"]
 mod test_monitor;
+#[path = "test_node_claims.rs"]
+mod test_node_claims;
 #[path = "test_node_errors.rs"]
 mod test_node_errors;
 #[path = "test_node_event_resources.rs"]

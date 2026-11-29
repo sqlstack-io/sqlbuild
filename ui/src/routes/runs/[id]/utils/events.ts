@@ -1,7 +1,7 @@
 // Plain one-line summaries of run events; the raw type stays available as a tooltip.
 
 import type { RunEvent, RunEventLevel, RunEventPhase, RunNode, RunOutputLine } from '$lib/api';
-import { eventTone } from '$lib/operate/labels';
+import { describeNodeWaits, eventTone, shortRunId } from '$lib/operate/labels';
 import { fullStamp } from './stamps';
 import { CHECK_FAILED_CODE } from './failures';
 import { checksOf, checksText, worstCheck, type CheckResult } from './checks';
@@ -68,7 +68,13 @@ export function eventSummary(e: RunEvent, loadMs?: number): string {
 		case 'queued':
 			return 'Queued';
 		case 'claimed':
-			return 'Claimed write lock';
+			return 'Left the queue';
+		case 'node_waits':
+			return describeNodeWaits(e.nodeWaits ?? [])
+				.map((p) => p.text)
+				.join('');
+		case 'node_waits_cleared':
+			return releasedText(e.nodeWaits ?? []);
 		case 'launched':
 			return e.message || 'Worker started';
 		case 'cancel_requested':
@@ -110,6 +116,15 @@ export function eventSummary(e: RunEvent, loadMs?: number): string {
 		case 'member_recovered':
 			return e.message;
 	}
+}
+
+/** What a release handed the run, by the run that released it: `Run 9d21 released dim_customers, orders`. */
+function releasedText(waits: NonNullable<RunEvent['nodeWaits']>): string {
+	const byRun = new Map<string | null, string[]>();
+	for (const w of waits) byRun.set(w.runId, [...(byRun.get(w.runId) ?? []), w.nodeKey]);
+	return [...byRun]
+		.map(([runId, nodes]) => `${runId ? `Run ${shortRunId(runId)}` : 'A run elsewhere'} released ${nodes.join(', ')}`)
+		.join('; ');
 }
 
 /**
@@ -168,7 +183,7 @@ const TAG_TONE = { ok: 'var(--sb-success)', err: 'var(--sb-error)', warn: 'var(-
 const RUN_KINDS: Partial<Record<RunEvent['type'], string>> = {
 	requested: 'requested',
 	queued: 'queued',
-	claimed: 'queued',
+	claimed: 'starting',
 	launched: 'started',
 	invocation_started: 'ready',
 	invocation_phase: 'preparing',
@@ -178,7 +193,9 @@ const RUN_KINDS: Partial<Record<RunEvent['type'], string>> = {
 	presumed_failed: 'failed',
 	cancel_requested: 'cancelling',
 	member_retrying: 'retrying',
-	member_recovered: 'recovered'
+	member_recovered: 'recovered',
+	node_waits: 'waiting',
+	node_waits_cleared: 'waiting'
 };
 
 /** The tag an event's row carries: plain words, never the event type. */

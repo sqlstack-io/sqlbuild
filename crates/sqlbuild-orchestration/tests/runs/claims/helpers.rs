@@ -1,6 +1,6 @@
 //! Real slot accounting and successful completion through the public worker lifecycle.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU32;
 
 use crate::runs::main::execution::change_run::change_run;
@@ -16,6 +16,43 @@ use serde_json::json;
 use sqlbuild_recall::records::models::RecallValue;
 use sqlbuild_recall::schema::models::Table;
 use uuid::Uuid;
+
+/// Each write-claimed node's holder, by run number.
+pub(crate) async fn holders(store: &ControlStore) -> BTreeMap<String, u128> {
+    claim_rows(store, "SELECT node_key, run_id FROM sqb_write_claims")
+        .await
+        .into_iter()
+        .collect()
+}
+
+/// Each node's waiting runs, by run number, in the order they were claimed.
+pub(crate) async fn waiters(store: &ControlStore) -> BTreeMap<String, Vec<u128>> {
+    let mut waiting: BTreeMap<String, Vec<u128>> = BTreeMap::new();
+    for (node, run) in claim_rows(
+        store,
+        "SELECT node_key, run_id FROM sqb_write_claim_waits ORDER BY claimed_storage_id",
+    )
+    .await
+    {
+        waiting.entry(node).or_default().push(run);
+    }
+    waiting
+}
+
+async fn claim_rows(store: &ControlStore, sql: &str) -> Vec<(String, u128)> {
+    crate::runs::tests::helpers::rows(store, sql, vec![])
+        .await
+        .into_iter()
+        .map(|row| {
+            (
+                row["node_key"].as_str().expect("node").to_owned(),
+                Uuid::parse_str(row["run_id"].as_str().expect("run"))
+                    .expect("run ID")
+                    .as_u128(),
+            )
+        })
+        .collect()
+}
 
 pub(crate) async fn slot_counts(store: &ControlStore) -> BTreeMap<String, i64> {
     let sql = "SELECT group_key, count(*) FROM sqb_concurrency_slots GROUP BY group_key";
@@ -379,4 +416,90 @@ pub(crate) async fn wait_out_retry_delay(
     crate::store::main::commit::commit(transaction)
         .await
         .expect("commit");
+}
+
+/// The claimed run's worker reports `change`.
+pub(crate) async fn report(store: &ControlStore, claim: &RunClaim, change: RunChange) {
+    change_run(
+        store,
+        RunAuthority::Worker {
+            run_id: claim.request.run_id,
+            claim_id: claim.claim_id,
+        },
+        &RunChangeRequest {
+            event_id: Uuid::now_v7(),
+            run_id: claim.request.run_id,
+            claim_id: Some(claim.claim_id),
+            change,
+        },
+    )
+    .await
+    .expect("worker fact");
+}
+
+/// A worker's report that `node_key` ended with `outcome`.
+pub(crate) fn node_finished(node_key: &str, outcome: NodeOutcome) -> RunChange {
+    RunChange::NodeFinished {
+        node_key: node_key.into(),
+        outcome,
+        rows_affected: None,
+        table_rows: None,
+        no_change_reason: None,
+        error_code: None,
+        skipped_because_of: None,
+        error_message: None,
+        phase: None,
+    }
+}
+
+/// The named nodes as a set.
+pub(crate) fn keys(nodes: &[&str]) -> BTreeSet<String> {
+    nodes.iter().map(|node| (*node).to_owned()).collect()
+}
+
+/// Node holders by run number, keyed by owned node names.
+pub(crate) fn owned(holders: &[(&str, u128)]) -> BTreeMap<String, u128> {
+    holders
+        .iter()
+        .map(|(node, run)| ((*node).to_owned(), *run))
+        .collect()
+}
+
+/// The store's holders and waiters, each run named by `names`.
+pub(crate) async fn named_claims(
+    store: &ControlStore,
+    names: &BTreeMap<u128, &'static str>,
+) -> (
+    BTreeMap<String, &'static str>,
+    BTreeMap<String, Vec<&'static str>>,
+) {
+    let held = holders(store)
+        .await
+        .into_iter()
+        .map(|(node, run)| (node, names[&run]))
+        .collect();
+    let waiting = waiters(store)
+        .await
+        .into_iter()
+        .map(|(node, runs)| (node, runs.iter().map(|run| names[run]).collect()))
+        .collect();
+    (held, waiting)
+}
+
+/// An expected stage in the shape `named_claims` returns.
+pub(crate) fn stage(
+    (held, waiting): crate::runs::tests::test_types::ClaimStage,
+) -> (
+    BTreeMap<String, &'static str>,
+    BTreeMap<String, Vec<&'static str>>,
+) {
+    (
+        held.iter()
+            .map(|(node, run)| ((*node).to_owned(), *run))
+            .collect(),
+        waiting
+            .iter()
+            .map(|(node, runs)| ((*node).to_owned(), runs.to_vec()))
+            .collect(),
+    )
 }

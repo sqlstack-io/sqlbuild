@@ -161,7 +161,9 @@ test("a group run's page reads only the event types it shows, for the group and 
 	// What the log, the summary and the checks show, scheduler facts by their stored names.
 	expect(asked).toEqual(expect.arrayContaining(['audit_completed', 'resource_attempt_failed', 'statement_failed', 'node_log', 'run_launched', 'run_terminated']));
 	// Each statement comes from the statements read; operations and node projections are never shown.
-	expect(asked.filter((t) => /^(statement_(submitted|started|completed)|operation_|run_node_)/.test(t))).toEqual([]);
+	expect(asked.filter((t) => /^(statement_(submitted|started|completed)|operation_|run_node_(started|progress|log|finished)$)/.test(t))).toEqual([]);
+	// A member waiting for nodes another run holds, and their release, are scheduler facts the log shows.
+	expect(asked).toEqual(expect.arrayContaining(['run_node_waits', 'run_node_waits_cleared']));
 });
 
 test("a group run's graph says when the group's lineage couldn't be read, and reads it again on request", async ({ page }) => {

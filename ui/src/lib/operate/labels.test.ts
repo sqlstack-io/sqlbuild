@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { describeWait, onFailureText, overlapPlain, poolText, runConcurrencyHelp, triggerKindLabel, waitTechnical } from './labels';
+import { describeNodeWaits, describeWait, nodeWaitTechnical, onFailureText, overlapPlain, poolText, runConcurrencyHelp, triggerKindLabel, waitTechnical } from './labels';
 import type { QueueWait } from '$lib/api';
 
 const text = (w: QueueWait) => describeWait(w).map((p) => p.text).join('');
@@ -12,15 +12,22 @@ describe('operate labels are short facts', () => {
 	});
 
 	it('words queue waits as facts, keeping the scheduler’s wording for the tooltip', () => {
-		const write = { kind: 'write_claim', runId: 'run-7f3a', nodeKey: 'model:orders', otherNodes: 2 } as QueueWait;
-		expect(text(write)).toBe('Writing model:orders +2 · run 7f3a');
-		expect(waitTechnical(write)).toContain('write claim');
 		expect(text({ kind: 'pool_full', pool: 'warehouse_heavy', holders: ['run-1'] } as QueueWait)).toBe('warehouse_heavy pool full · run 1');
 		expect(waitTechnical({ kind: 'pool_full', pool: 'warehouse_heavy', holders: ['run-1'] } as QueueWait)).toBe('pool warehouse_heavy full, slots held by run-1');
 		expect(text({ kind: 'earlier_run', runId: 'run-2', pool: 'warehouse_heavy' } as QueueWait)).toBe('Behind run 2 · warehouse_heavy pool');
 		expect(text({ kind: 'job_running', runId: 'run-3' } as QueueWait)).toBe('Job running · run 3');
 		expect(text({ kind: 'upstream_job', runId: 'run-4', jobKey: 'orders', attempt: null } as QueueWait)).toBe('After orders');
 		expect(text({ kind: 'group_parent', runId: 'run-5' } as QueueWait)).toBe('Group run 5 not started');
+	});
+
+	it('words a started run’s node waits with each holder, never naming a run elsewhere', () => {
+		const waits = [
+			{ nodeKey: 'model:orders', runId: 'run-7f3a' },
+			{ nodeKey: 'model:customers', runId: null }
+		];
+		expect(describeNodeWaits(waits).map((p) => p.text).join('')).toBe('Waiting for model:orders (run 7f3a), model:customers (a run elsewhere)');
+		expect(describeNodeWaits(waits).filter((p) => p.href).map((p) => p.href)).toEqual(['/catalog/model:orders', '/runs/run-7f3a', '/catalog/model:customers']);
+		expect(nodeWaitTechnical(waits)).toBe('write claim on model:orders held by run-7f3a\nwrite claim on model:customers held by another location or target');
 	});
 
 	it('names policies and sensor kinds in a word or two', () => {

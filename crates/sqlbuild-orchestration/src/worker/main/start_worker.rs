@@ -27,7 +27,7 @@ pub async fn start_worker(
         expected => expected?,
     };
     verify_execution(baseline, &expected)?;
-    if client.heartbeat().await? {
+    if client.heartbeat().await?.cancel_requested {
         return Err(WorkerError::Cancelled);
     }
     let event_id = Uuid::new_v5(&expected.claim.claim_id, b"worker-started");

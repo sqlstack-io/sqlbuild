@@ -169,6 +169,7 @@ fn given_failures_during_claim_publication_when_retried_then_claims_slots_livene
                 !heartbeat_run(store, (input.run_id, claim.claim_id))
                     .await
                     .expect("workers remain alive through scheduler failover")
+                    .cancel_requested
             );
             close_test_store(fixture).await;
         });

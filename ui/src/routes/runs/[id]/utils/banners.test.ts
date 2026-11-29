@@ -3,7 +3,7 @@ import type { RunDetail } from '$lib/api';
 import { bannersFor } from './banners';
 
 const failed = (statusReason: string | null, failedNodes = 0) =>
-	({ run: { status: 'failed', statusReason, nodeCounts: { failed: failedNodes } }, liveness: null, cancel: null, waits: [] }) as unknown as RunDetail;
+	({ run: { status: 'failed', statusReason, nodeCounts: { failed: failedNodes }, waitingFor: [] }, liveness: null, cancel: null, waits: [] }) as unknown as RunDetail;
 const text = (detail: RunDetail, cause: string | null) => bannersFor(detail, 0, cause).find((b) => b.key === 'failed')?.body.map((p) => p.text).join('');
 
 describe('the banner of a run that failed as a whole', () => {
