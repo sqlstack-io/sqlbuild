@@ -175,8 +175,6 @@ export function createRunDetailState(runId: string) {
 		return [...counts].filter(([, n]) => n >= STATEMENT_LIMIT).map(([id]) => runs.find((r) => r?.id === id)?.jobKey ?? shortRunId(id));
 	});
 	const cost = $derived(costRes.data ? runCostOf(costRes.data) : null);
-	// Progress reported by a run with no signal is stale, so the live card only shows while it's running.
-	const runningStatements = $derived(run?.status === 'running' ? statements.filter((s) => s.status === 'running') : []);
 	let showDetails = $state(false);
 
 	// ---- the selection to plan: the Lineage page's own selection, typed or picked ----
@@ -451,9 +449,6 @@ export function createRunDetailState(runId: string) {
 		},
 		get cappedStatements() {
 			return cappedStatements;
-		},
-		get runningStatements() {
-			return runningStatements;
 		},
 		get selected() {
 			return selected;

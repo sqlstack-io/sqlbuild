@@ -5,6 +5,10 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 use sqlbuild_core::event_export::constants::INVOCATION_START_EVENT_TYPE as INVOCATION_STARTED_EVENT;
+use sqlbuild_core::event_export::constants::{
+    MEMBER_NEWER_VERSION_EVENT_TYPE as MEMBER_NEWER_VERSION_EVENT,
+    VERSION_SKIPPED_EVENT_TYPE as VERSION_SKIPPED_EVENT,
+};
 use sqlbuild_core::redaction::main::redact_error_text::redact_error_text;
 use sqlbuild_recall::records::constants::{
     ARTIFACT_DIGEST_PREFIX, AUDIT_COMPLETED_EVENT, AUDIT_EVIDENCE_KIND,
@@ -288,7 +292,7 @@ pub(crate) async fn run_events_in(
             |filter: &str, next: usize| {
                 format!("SELECT storage_id, event_id, invocation_id, occurred_at, event_type, severity, producer, resource_id, \
                  resource_kind, resource_name, resource_attempt_id, statement_id, error_type, error_code, duration_ms, outcome, \
-                 row_count, affected_rows, CASE WHEN event_type IN ('{MEMBER_RETRYING_EVENT}','{MEMBER_RECOVERED_EVENT}','{RUN_LAUNCHED_EVENT}','{RETRYING_EVENT}','{RETRY_NARROWED_EVENT}') \
+                 row_count, affected_rows, CASE WHEN event_type IN ('{MEMBER_RETRYING_EVENT}','{MEMBER_RECOVERED_EVENT}','{RUN_LAUNCHED_EVENT}','{RETRYING_EVENT}','{RETRY_NARROWED_EVENT}','{VERSION_SKIPPED_EVENT}','{MEMBER_NEWER_VERSION_EVENT}') \
                  THEN payload END AS member_payload, \
                  CASE WHEN event_type='{MEMBER_RETRYING_EVENT}' THEN (SELECT p.name FROM sqb_principals p \
                  WHERE 'principal:' || CAST(p.principal_id AS TEXT)=payload->'member'->>'requested_by') END AS requester_name, \
@@ -464,9 +468,29 @@ fn member_message(
     payload: &Value,
     requester: Option<&str>,
 ) -> Result<Option<String>, ControlError> {
-    Ok(event_payload(payload)?
-        .as_ref()
-        .and_then(|payload| member_summary(payload, requester).or_else(|| retry_summary(payload))))
+    Ok(event_payload(payload)?.as_ref().and_then(|payload| {
+        member_summary(payload, requester)
+            .or_else(|| retry_summary(payload))
+            .or_else(|| version_summary(payload))
+    }))
+}
+
+/// The summary a group member's version payload names: a version it passed over and why, or the newer version it started on.
+fn version_summary(payload: &Value) -> Option<String> {
+    let version = payload.get("version")?;
+    let job_key = version.get("job_key")?.as_str()?;
+    if let Some(skipped) = version.get("skipped") {
+        let generation = skipped.get("generation")?.as_i64()?;
+        let message = skipped.get("message")?.as_str()?;
+        return Some(format!(
+            "{job_key} skipped version {generation}, which {message}"
+        ));
+    }
+    let generation = version.get("generation")?.as_i64()?;
+    let group = version.get("group_generation")?.as_i64()?;
+    Some(format!(
+        "{job_key} starts on version {generation}, newer than the group's version {group}"
+    ))
 }
 
 /// The summary a run's retry payload names: the nodes that failed and when they build again, or the nodes a person's rerun took over.

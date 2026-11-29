@@ -13,6 +13,41 @@ use crate::runs::constants::{RUN_LAUNCHED_EVENT, SINK_DELIVERIES_EVENT};
 use crate::runs::types::{CommandPlanner, PreparedPublication};
 use crate::snapshots::models::WriterNode;
 
+/// Which published version a group run's members run.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum VersionPolicy {
+    /// Each member runs the newest published version when it starts; the group's default.
+    Newest,
+    /// Every member runs the version the group run started on: `pin_version = true`.
+    Pinned,
+}
+
+/// An input a group member read that an earlier member of its group run built on an older version, and whose content has changed since.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct StaleRead {
+    pub node_key: String,
+    /// The version the member that built it ran.
+    pub built_on_generation: i64,
+    /// The first published version after that one in which the node's content differs; never later than the reading member's own version.
+    pub changed_in_generation: i64,
+    pub built_by_run_id: Uuid,
+}
+
+/// A published version a member of a group run passed over as it started, because that version can't serve it; the member ran the newest version that could.
+#[derive(
+    Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, utoipa::ToSchema,
+)]
+#[serde(deny_unknown_fields)]
+pub struct SkippedVersion {
+    pub generation: i64,
+    /// Why: `group_removed`, `member_removed`, `selection_removed`, `writes_more`, `rewrites_history` or `unreadable`.
+    pub reason_code: String,
+    /// The reason as one plain sentence, such as `removes support_job from the group`.
+    pub message: String,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum RunKind {
@@ -185,6 +220,9 @@ pub struct RunRequest {
     /// The first run of this run's rerun chain, read as `ctx.root_run_id`; unset for the first run.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chain_run_id: Option<Uuid>,
+    /// A group member's stale inputs, found when it started; empty for every other run.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub stale_reads: Vec<StaleRead>,
 }
 
 /// Which retry of the job's `[retry]` policy a run is, and when it may start.
@@ -354,6 +392,18 @@ pub struct RunRecord {
     /// Each node a claimed run waits to write while another run holds it; empty when it waits for none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub waiting_for: Vec<NodeWait>,
+    /// A group run's, from its group in the snapshot it pinned: `newest` when each member runs the newest version as it starts, `pinned` when all run that snapshot; null for every other run.
+    #[serde(default)]
+    pub version_policy: Option<VersionPolicy>,
+    /// A group member's inputs built earlier in its group run on an older version that has changed since; empty when there are none.
+    #[serde(
+        default,
+        deserialize_with = "crate::runs::_helpers::lifecycle::narrowing::frozen_stale_reads"
+    )]
+    pub stale_reads: Vec<StaleRead>,
+    /// A group run's: each published version a member passed over as it started, by generation; empty for every other run.
+    #[serde(default)]
+    pub skipped_versions: Vec<SkippedVersion>,
 }
 
 /// A node a claimed run waits for and the run holding it, unnamed when that run is in another location or target.

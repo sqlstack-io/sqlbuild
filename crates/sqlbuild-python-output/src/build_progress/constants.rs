@@ -18,3 +18,10 @@ pub const GETTERS: &[GetterEntry] = &[
         read: read_transient_line_coordinator,
     },
 ];
+
+/// Planning messages that narrate a step of a phase, shown only with `--verbose` or `--debug`.
+pub(crate) const PLANNING_DETAIL_PREFIXES: [&str; 3] = [
+    "Inspecting cursor bounds",
+    "Inspected cursor bounds",
+    "Gathered cursor bounds",
+];

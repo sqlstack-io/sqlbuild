@@ -5,6 +5,10 @@ pub(crate) const NODE_RUNNING: &str = "running";
 pub(crate) const NODE_FAILED: &str = "failed";
 /// The node states a rerun from failure, an automatic retry and a group treat as unfinished, as a SQL list.
 pub(crate) const UNFINISHED_NODE_STATUSES: &str = "'failed','skipped','cancelled','not_run'";
+/// The node states of a node a run built, as a SQL list.
+pub(crate) const BUILT_NODE_STATUSES: &str = "'success','warn'";
+/// The most node keys one statement lists.
+pub(crate) const NODES_PER_STATEMENT: usize = 500;
 /// Who requests a run's automatic `[retry]` follow-ups.
 pub(crate) const RETRY_ACTOR: &str = "system:retry";
 
