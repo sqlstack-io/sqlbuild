@@ -455,3 +455,44 @@ test("a job group's History opens a member to its nodes, and says when its runs 
 	await expect(payments).toHaveCount(1);
 	await expect(payments.locator('.sq.small[title*="failed"]')).toHaveCount(1);
 });
+
+test('a group run whose jobs started on different versions names them, and tags only the jobs that differ', async ({ page }) => {
+	const { fake, run } = server(['load_orders', 'stage_orders', 'orders_mart']);
+	run.members[1].generation = 2;
+	run.members[2].generation = 2;
+	await fake.install(page);
+	await page.goto(`/runs/${run.id}`);
+	const tree = page.getByTestId('run-tree');
+	const row = (job: string) => tree.getByRole('treeitem', { name: new RegExp(job) }).first();
+	await expect(row('load_orders')).toBeVisible({ timeout: 20_000 });
+	await expect(page.getByText('on v1 and v2', { exact: true })).toBeVisible();
+	await expect(row('stage_orders').locator('.version')).toHaveText('v2');
+	await expect(row('orders_mart').locator('.version')).toHaveText('v2');
+	await expect(row('load_orders').locator('.version')).toHaveCount(0);
+	// When v2 was published, read once the run is known to be mixed.
+	await expect(row('stage_orders').locator('.version')).toHaveAttribute('title', /^Started on v2, published .*; the run started on v1$/);
+});
+
+test('a group run whose jobs all started on its version shows no version', async ({ page }) => {
+	const { fake, run } = server(['load_orders', 'stage_orders']);
+	await fake.install(page);
+	await page.goto(`/runs/${run.id}`);
+	const tree = page.getByTestId('run-tree');
+	await expect(tree.getByRole('treeitem', { name: /load_orders/ }).first()).toBeVisible({ timeout: 20_000 });
+	await expect(tree.locator('.version')).toHaveCount(0);
+	await expect(page.getByText(/^(ran )?on v\d/)).toHaveCount(0);
+	// Only the topbar's latest version: the run reads no version history when its jobs agree.
+	expect(fake.requested.filter((r) => r.startsWith('snapshots'))).toEqual(['snapshots?limit=1']);
+});
+
+test("a retried job's panel lists its attempts with the version each started on", async ({ page }) => {
+	const { fake, run } = server(['load_orders', 'stage_orders']);
+	const first = run.members[1];
+	// The group retried stage_orders after v2 was published, so the retry started on v2.
+	run.members.push({ id: `${first.id.slice(0, -3)}999`, jobKey: 'stage_orders', cursor: 1, nodes: { ...first.nodes }, generation: 2, retry: { of: first.id, attempt: 2 } });
+	await fake.install(page);
+	await page.goto(`/runs/${run.id}`);
+	const retry = page.getByTestId('run-tree').getByRole('treeitem', { name: /stage_orders v2/ });
+	await retry.getByRole('button', { name: 'stage_orders', exact: true }).click({ timeout: 20_000 });
+	await expect(page.getByTestId('job-attempts').getByRole('listitem')).toHaveText([/Attempt 1\s*running\s*v1/, /Attempt 2\s*running\s*v2/]);
+});

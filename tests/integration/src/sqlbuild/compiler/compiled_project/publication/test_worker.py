@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import signal
 import sqlite3
 import time
@@ -39,6 +40,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_
     HeldNodeRunTestCase,
     NodeResultsTestCase,
     ProviderSecretsHealthTestCase,
+    RetainedBaselineTestCase,
     SnapshotWorkerTestCase,
     UnclaimedLoadTestCase,
     WorkerExecutionTestCase,
@@ -784,25 +786,16 @@ def test_given_opposing_group_limits_when_scheduled_then_each_group_holds_every_
 @pytest.mark.parametrize(
     "test_case",
     [
-        SnapshotWorkerTestCase(
-            description="unselected dependency drift",
-            model_file="sql/models/stg_orders.sql",
-            original_sql="CAST(5 AS INTEGER)",
-            replacement_sql="CAST(17 AS INTEGER)",
-            expected_error="node content differs",
-        ),
-        SnapshotWorkerTestCase(
-            description="selected model drift",
-            model_file="sql/models/orders.sql",
-            original_sql="SELECT order_id, amount",
-            replacement_sql="SELECT order_id, amount * CAST(2 AS BIGINT) AS amount",
-            expected_error="node content differs",
+        RetainedBaselineTestCase(
+            description="the retained baseline starts, reports and resumes on its claim",
+            expected_selection=["model:orders"],
+            expected_hashed_nodes=frozenset({"model:orders", "model:stg_orders"}),
         ),
     ],
     ids=lambda case: case.description,
 )
 def test_given_a_retained_baseline_when_starting_a_worker_then_verification_and_claim_lifetime_are_native(
-    test_case: SnapshotWorkerTestCase,
+    test_case: RetainedBaselineTestCase,
     tmp_path: Path,
 ) -> None:
     project_dir: Path = tmp_path / "project"
@@ -821,37 +814,15 @@ def test_given_a_retained_baseline_when_starting_a_worker_then_verification_and_
         publication: dict[str, Any] = json.loads(baseline.publish(api.url, api.bearer))
         claim: ClaimedWorker = claimed_worker(tmp_path / "control", api, publication)
         identity: tuple[str, str] = (claim.run_id, claim.claim_id)
-        changed: dict[str, str] = TYPE_PROOF_FILES | {
-            test_case.model_file: TYPE_PROOF_FILES[test_case.model_file].replace(
-                test_case.original_sql, test_case.replacement_sql
-            )
-        }
-        write_files(project_dir=project_dir, files=changed)
-        discovered = discover_project_inputs(project_dir=project_dir)
-        drifted: CompiledProjectView = build_compiled_project(
-            discovered_inputs=discovered,
-            adapter=DuckDbAdapter(),
-            resolved_connection={"database": "warehouse", "schema": "main"},
-        )
-        wrong: NativeOrchestrationSnapshot = build_orchestration_snapshot(
-            drifted, json.dumps(metadata), project_dir, discovered_inputs=discovered
-        )
-        with pytest.raises(RuntimeError, match=test_case.expected_error):
-            _ = wrong.start_worker(api.url, claim.bearer, identity)
         runs_url: str = f"{api.url}/api/locations/{api.location_id}/targets/development/runs"
         location_headers: dict[str, str] = {"Authorization": f"Bearer {api.bearer}"}
-        with urlopen(Request(runs_url, headers=location_headers), timeout=5) as response:
-            assert json.load(response)[0]["status"] == "queued"
         with pytest.raises(RuntimeError, match="does not match"):
             _ = baseline.start_worker(api.url, claim.bearer, (claim.run_id, str(uuid4())))
         with baseline.start_worker(api.url, claim.bearer, identity) as worker:
             execution: dict[str, Any] = json.loads(worker.execution_json())
-            assert execution["claim"]["request"]["selection"] == ["model:orders"]
+            assert execution["claim"]["request"]["selection"] == test_case.expected_selection
             assert execution["claim"]["request"]["settings"] == {"full_refresh": True}
-            assert frozenset(execution["node_hashes"]) == {
-                "model:orders",
-                "model:stg_orders",
-            }
+            assert frozenset(execution["node_hashes"]) == test_case.expected_hashed_nodes
             assert not worker.cancel_requested()
             event_id: str = str(uuid4())
             change: str = json.dumps({"kind": "node_started", "node_key": "model:orders"})
@@ -898,6 +869,88 @@ def test_given_a_retained_baseline_when_starting_a_worker_then_verification_and_
             result: dict[str, Any] = json.load(response)[0]
         assert result["status"] == "success"
         assert result["node_counts_json"] == {"success": 1}
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        SnapshotWorkerTestCase(
+            description="unselected dependency drift",
+            model_file="sql/models/stg_orders.sql",
+            model_sql=TYPE_PROOF_FILES["sql/models/stg_orders.sql"].replace(
+                "CAST(5 AS INTEGER)", "CAST(17 AS INTEGER)"
+            ),
+            expected_reason="worker node content differs from the pinned snapshot: model:stg_orders",
+        ),
+        SnapshotWorkerTestCase(
+            description="selected model drift",
+            model_file="sql/models/orders.sql",
+            model_sql=TYPE_PROOF_FILES["sql/models/orders.sql"].replace(
+                "SELECT order_id, amount", "SELECT order_id, amount * CAST(2 AS BIGINT) AS amount"
+            ),
+            expected_reason="worker node content differs from the pinned snapshot: model:orders",
+        ),
+        SnapshotWorkerTestCase(
+            description="a model added after the snapshot was published",
+            model_file="sql/models/returns.sql",
+            model_sql=(
+                "MODEL (description 'Returned orders.',\n"
+                "  columns (order_id (type INTEGER)),\n"
+                ");\n\n"
+                "SELECT CAST(1 AS INTEGER) AS order_id\n"
+            ),
+            expected_reason=(
+                "worker node set differs from the pinned snapshot: model:returns is not in it"
+            ),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_project_changed_after_publishing_when_starting_a_worker_then_the_run_fails_naming_the_difference(
+    test_case: SnapshotWorkerTestCase,
+    tmp_path: Path,
+) -> None:
+    project_dir: Path = tmp_path / "project"
+    write_files(project_dir=project_dir, files=TYPE_PROOF_FILES)
+    discovered: DiscoveredProjectInputs = discover_project_inputs(project_dir=project_dir)
+    project: CompiledProjectView = build_compiled_project(
+        discovered_inputs=discovered,
+        adapter=DuckDbAdapter(),
+        resolved_connection={"database": "warehouse", "schema": "main"},
+    )
+    with snapshot_api(tmp_path / "control") as api:
+        metadata: dict[str, Any] = METADATA | {"location_id": api.location_id}
+        baseline: NativeOrchestrationSnapshot = build_orchestration_snapshot(
+            project, json.dumps(metadata), project_dir, discovered_inputs=discovered
+        )
+        publication: dict[str, Any] = json.loads(baseline.publish(api.url, api.bearer))
+        claim: ClaimedWorker = claimed_worker(tmp_path / "control", api, publication)
+        write_files(
+            project_dir=project_dir,
+            files=TYPE_PROOF_FILES | {test_case.model_file: test_case.model_sql},
+        )
+        discovered = discover_project_inputs(project_dir=project_dir)
+        drifted: CompiledProjectView = build_compiled_project(
+            discovered_inputs=discovered,
+            adapter=DuckDbAdapter(),
+            resolved_connection={"database": "warehouse", "schema": "main"},
+        )
+        wrong: NativeOrchestrationSnapshot = build_orchestration_snapshot(
+            drifted, json.dumps(metadata), project_dir, discovered_inputs=discovered
+        )
+
+        with pytest.raises(RuntimeError, match=re.escape(test_case.expected_reason)):
+            _ = wrong.start_worker(api.url, claim.bearer, (claim.run_id, claim.claim_id))
+
+        runs_url: str = f"{api.url}/api/locations/{api.location_id}/targets/development/runs"
+        location_headers: dict[str, str] = {"Authorization": f"Bearer {api.bearer}"}
+        with urlopen(Request(runs_url, headers=location_headers), timeout=5) as response:
+            run: dict[str, Any] = json.load(response)[0]
+        assert (run["status"], run["status_reason"]) == (
+            "failed",
+            "Couldn't run: the worker's project differs from the snapshot this run pinned "
+            f"({test_case.expected_reason}); nothing ran",
+        )
 
 
 @pytest.mark.parametrize(

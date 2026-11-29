@@ -1237,6 +1237,7 @@ export class MockOperate {
 				locationId: scope.locationId,
 				target: this.#ctx.target(scope),
 				snapshotId: 'snap-7d2e41a',
+				snapshotGeneration: SNAPSHOT_GENERATION,
 				gitRevision: '7d2e41a',
 				queuedAt: now,
 				launchedAt: null,

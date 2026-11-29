@@ -24,7 +24,9 @@
 	import XIcon from '@lucide/svelte/icons/x';
 	import Button from '$lib/components/ui/button/button.svelte';
 	import { untrack } from 'svelte';
-	import { axisTicks, formatSpan, formatTick, tickStep } from './utils';
+	import { axisTicks, formatSpan, formatTick, memberVersionTag, tickStep } from './utils';
+	import { formatStamp } from '$lib/format/time';
+	import type { Run } from '$lib/api';
 	import { countsText, QUEUED_FOLD, visibleRows, type RowCounts, type RowState, type TreeRow, type VisibleRow } from './utils/run-tree';
 
 	let {
@@ -43,6 +45,8 @@
 		onopenjob,
 		onreset,
 		focus = null,
+		group = null,
+		publishedAt = () => null
 	}: {
 		tree: TreeRow[];
 		/** Node keys the default view shows. */
@@ -66,6 +70,10 @@
 		onreset?: () => void;
 		/** The row open in a drawer, highlighted. */
 		focus?: string | null;
+		/** The group run, whose version a job's tag is compared with. */
+		group?: Run | null;
+		/** When a version was published, once read. */
+		publishedAt?: (generation: number | null) => string | null;
 	} = $props();
 
 	const ROW = 27;
@@ -294,6 +302,8 @@
 											if (!showing && !line.open) toggleOpen(r.id, false);
 											onopenjob(r.runId, !showing);
 										}}>{r.label}</button>
+									{@const version = r.kind === 'job' && r.run ? memberVersionTag(r.run, group) : null}
+									{#if version}{@const at = publishedAt(r.run!.snapshotGeneration)}<span class="version" title="Started on {version}{at ? `, published ${formatStamp(at)}` : ''}; the run started on v{group!.snapshotGeneration}">{version}</span>{/if}
 								{/if}
 								{#if r.kind !== 'node'}<span class="counts">{#if r.counts.failed}<b>{r.counts.failed} failed</b>{/if}<span class="total">{r.counts.total.toLocaleString('en')}</span></span>{/if}
 							</div>
@@ -319,6 +329,17 @@
 </div>
 
 <style>
+	/* A job that started on another version than its run: quiet, mono, beside its name. */
+	.version {
+		flex: none;
+		padding: 0 5px;
+		border: 1px solid var(--border);
+		border-radius: 3px;
+		color: var(--muted-foreground);
+		font-family: var(--font-mono);
+		font-size: 11px;
+		line-height: 16px;
+	}
 	.run-tree {
 		/* Figures that tick (durations, counts) keep their width, so a row's text never shifts as they change. */
 		font-variant-numeric: tabular-nums;

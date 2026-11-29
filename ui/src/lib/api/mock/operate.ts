@@ -966,6 +966,7 @@ export function createOperateFixtures(now: number): OperateFixtures {
 			locationId: '',
 			target: 'prod',
 			snapshotId: 'snap-7d2e41a',
+			snapshotGeneration: seed.generation ?? SNAPSHOT_GENERATION,
 			gitRevision: (seed.generation ?? SNAPSHOT_GENERATION) === SNAPSHOT_GENERATION ? '7d2e41a' : 'c31f0b9',
 			queuedAt: new Date(queued).toISOString(),
 			launchedAt: launched != null ? new Date(launched).toISOString() : null,
