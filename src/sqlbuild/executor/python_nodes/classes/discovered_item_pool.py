@@ -17,7 +17,6 @@ from sqlbuild.compiler.python_nodes.types import PythonNodeFanInAction, PythonNo
 from sqlbuild.executor.node_results.main._direct_store import build_direct_node_result_store
 from sqlbuild.executor.python_nodes._helpers.discovered_items import parallel_set
 from sqlbuild.executor.python_nodes._helpers.results import evaluate_python_node_fan_in
-from sqlbuild.executor.python_nodes._helpers.stops import wait_for_ended
 from sqlbuild.executor.python_nodes.constants import (
     ABANDONABLE_THREAD_PREFIX,
     ABANDONED_STEPS_NOTICE,
@@ -25,6 +24,7 @@ from sqlbuild.executor.python_nodes.constants import (
     CANCEL_REPEAT_SECONDS,
 )
 from sqlbuild.executor.python_nodes.main._ready import run_ready_python_node
+from sqlbuild.executor.python_nodes.main._wait_for_ended import wait_for_ended
 from sqlbuild.executor.python_nodes.models import (
     DiscoveredItemCallbacks,
     ItemSlot,

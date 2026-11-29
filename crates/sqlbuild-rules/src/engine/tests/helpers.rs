@@ -530,6 +530,7 @@ const SPECULATIVE_PYTHON_FILE: (&str, &str) = (
 );
 const SPECULATIVE_MEMO_FILE: &str = "target/rules-cache/bulk/native-response.json";
 
+/// The request for `models`; the project's Python file is written once, since a speculation still reading it must see the same text.
 pub(crate) fn speculative_rows_request(
     project_dir: &Path,
     cache_enabled: bool,
@@ -537,12 +538,13 @@ pub(crate) fn speculative_rows_request(
 ) -> Result<RowsRequest, String> {
     let (python_path, python_text) = SPECULATIVE_PYTHON_FILE;
     let python_file: PathBuf = project_dir.join(python_path);
-    // A speculation may still be reading the file; rewriting it would change what it digests.
-    if std::fs::read_to_string(&python_file).ok().as_deref() != Some(python_text) {
-        std::fs::create_dir_all(python_file.parent().unwrap_or(project_dir))
-            .map_err(|error| error.to_string())?;
-        std::fs::write(&python_file, python_text).map_err(|error| error.to_string())?;
-    }
+    std::fs::create_dir_all(python_file.parent().unwrap_or(project_dir))
+        .map_err(|error| error.to_string())?;
+    let _written_once = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&python_file)
+        .and_then(|mut file| std::io::Write::write_all(&mut file, python_text.as_bytes()));
     let mut request: Value = speculative_request_json(project_dir, cache_enabled);
     request["models"] = Value::Array(models.to_vec());
     let request: EvaluateRequest =

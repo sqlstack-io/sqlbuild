@@ -10,7 +10,7 @@ from sqlbuild.executor.python_nodes.constants import STOP_CHECK_SECONDS
 
 
 def wait_for_ended[ResultT](running: Collection[Future[ResultT]]) -> set[Future[ResultT]]:
-    """Wait until one of `running` ends; stop for Ctrl+C or SIGTERM, even one a callback caught."""
+    """Wait for one of `running` to end; stop for Ctrl+C or SIGTERM, even one a callback caught."""
 
     while True:
         if termination_requested():
