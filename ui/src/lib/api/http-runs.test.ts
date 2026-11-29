@@ -132,12 +132,10 @@ describe('run queue', () => {
 					queue: {
 						position: 2,
 						waits: [
-							{ kind: 'write_claim', run_id: null, node_key: 'model.orders', other_nodes: 3 },
 							{ kind: 'earlier_run', run_id: 'urgent', pool: 'warehouse' },
 							{ kind: 'upstream_job', run_id: 'stage', job_key: 'staging' },
 							{ kind: 'upstream_job', run_id: 'retry', job_key: 'partner_export', attempt: 2 },
-							{ kind: 'job_running', run_id: 'same' },
-							{ kind: 'write_claim', run_id: 'same', node_key: 'model.customers', other_nodes: 0 }
+							{ kind: 'job_running', run_id: 'same' }
 						]
 					}
 				})
@@ -150,12 +148,34 @@ describe('run queue', () => {
 		]);
 		expect(entries[0].waits).toEqual([{ kind: 'pool_full', pool: 'warehouse', holders: ['held'] }]);
 		expect(entries[1].waits).toEqual([
-			{ kind: 'write_claim', runId: null, nodeKey: 'model.orders', otherNodes: 3 },
 			{ kind: 'earlier_run', runId: 'urgent', pool: 'warehouse' },
 			{ kind: 'upstream_job', runId: 'stage', jobKey: 'staging', attempt: null },
 			{ kind: 'upstream_job', runId: 'retry', jobKey: 'partner_export', attempt: 2 },
 			{ kind: 'job_running', runId: 'same' }
 		]);
+	});
+});
+
+describe('node waits', () => {
+	it('names the run holding each node a started run waits for, and never a run elsewhere', () => {
+		const [waiting, free] = toRuns(
+			[
+				wire('waiting', {
+					status: 'running',
+					waiting_for: [
+						{ node_key: 'model.orders', run_id: 'holder' },
+						{ node_key: 'model.customers', run_id: null }
+					]
+				}),
+				wire('free', { status: 'running' })
+			],
+			LOCATION
+		);
+		expect(waiting.waitingFor).toEqual([
+			{ nodeKey: 'model.orders', runId: 'holder' },
+			{ nodeKey: 'model.customers', runId: null }
+		]);
+		expect(free.waitingFor).toEqual([]);
 	});
 });
 

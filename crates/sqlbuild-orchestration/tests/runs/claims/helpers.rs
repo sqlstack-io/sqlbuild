@@ -464,3 +464,42 @@ pub(crate) fn owned(holders: &[(&str, u128)]) -> BTreeMap<String, u128> {
         .map(|(node, run)| ((*node).to_owned(), *run))
         .collect()
 }
+
+/// The store's holders and waiters, each run named by `names`.
+pub(crate) async fn named_claims(
+    store: &ControlStore,
+    names: &BTreeMap<u128, &'static str>,
+) -> (
+    BTreeMap<String, &'static str>,
+    BTreeMap<String, Vec<&'static str>>,
+) {
+    let held = holders(store)
+        .await
+        .into_iter()
+        .map(|(node, run)| (node, names[&run]))
+        .collect();
+    let waiting = waiters(store)
+        .await
+        .into_iter()
+        .map(|(node, runs)| (node, runs.iter().map(|run| names[run]).collect()))
+        .collect();
+    (held, waiting)
+}
+
+/// An expected stage in the shape `named_claims` returns.
+pub(crate) fn stage(
+    (held, waiting): crate::runs::tests::test_types::ClaimStage,
+) -> (
+    BTreeMap<String, &'static str>,
+    BTreeMap<String, Vec<&'static str>>,
+) {
+    (
+        held.iter()
+            .map(|(node, run)| ((*node).to_owned(), *run))
+            .collect(),
+        waiting
+            .iter()
+            .map(|(node, runs)| ((*node).to_owned(), runs.to_vec()))
+            .collect(),
+    )
+}

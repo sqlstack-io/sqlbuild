@@ -2783,8 +2783,11 @@ export interface components {
          * @enum {string}
          */
         HealthStatus: "healthy" | "degraded" | "unavailable";
+        /** @description What a worker's heartbeat learns: whether to stop, and which nodes other runs still hold. */
         HeartbeatResponse: {
             cancel_requested: boolean;
+            /** @description The run writes each of these once a later heartbeat no longer lists it. */
+            waiting_nodes?: string[];
         };
         /** @description What one insert batch did, per table. */
         InsertOutcome: {
@@ -3447,6 +3450,12 @@ export interface components {
             /** Format: uuid */
             snapshot_id: string;
             source_data: components["schemas"]["SourceDataStatus"];
+        };
+        /** @description A node a claimed run waits for and the run holding it, unnamed when that run is in another location or target. */
+        NodeWait: {
+            node_key: string;
+            /** Format: uuid */
+            run_id?: string | null;
         };
         /** @description Output of one stream that was not recorded because it exceeded `max_output_bytes`. */
         OmittedOutput: {
@@ -4240,14 +4249,6 @@ export interface components {
             /** Format: uuid */
             run_id: string;
         } | {
-            /** @enum {string} */
-            kind: "write_claim";
-            node_key: string;
-            /** Format: int32 */
-            other_nodes: number;
-            /** Format: uuid */
-            run_id?: string | null;
-        } | {
             holders: string[];
             /** @enum {string} */
             kind: "pool_full";
@@ -4511,6 +4512,10 @@ export interface components {
             outcome: components["schemas"]["RunOutcome"];
             reason: string;
         } | {
+            /** @enum {string} */
+            kind: "claims_released";
+            node_keys: string[];
+        } | {
             /** Format: int32 */
             count: number;
             /** @enum {string} */
@@ -4603,6 +4608,8 @@ export interface components {
                 [key: string]: string;
             };
             sqb_version: string;
+            /** @description Nodes other runs still hold; the worker writes each once a heartbeat no longer lists it. */
+            waiting_nodes?: string[];
         };
         /** @description Why a run failed outside any node: where, the error's type or code, and its redacted, bounded text. */
         RunFailureCause: {
@@ -4851,6 +4858,8 @@ export interface components {
             /** Format: uuid */
             trigger_id?: string | null;
             trigger_name?: string | null;
+            /** @description Each node a claimed run waits to write while another run holds it; empty when it waits for none. */
+            waiting_for?: components["schemas"]["NodeWait"][];
             window?: null | components["schemas"]["RunWindow"];
         };
         /** @description The authorized selection and pinned execution inputs are immutable once requested. */

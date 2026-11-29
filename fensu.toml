@@ -1787,7 +1787,6 @@ reason = "The bindings helpers container is above the bucket limit; this caps it
 schema_paths = ["crates/sqlbuild-orchestration/src/store"]
 allowed = [
     "sqb_locations.created_by=Audit history read through audit exports: who created the location.",
-    "sqb_write_claims=Lock table: its primary key is read by INSERT ON CONFLICT when a run takes a node and by DELETE RETURNING when it hands a node to the next waiter.",
     "sqb_password_credentials.changed_at=Audit history read through audit exports: when a password last changed.",
     "sqb_platform_sink_deliveries.delivered_at=Audit history read through audit exports: when an event reached the platform sink.",
     "sqb_security_audit_deliveries.delivered_at=Audit history read through audit exports: when an event reached a security audit sink.",

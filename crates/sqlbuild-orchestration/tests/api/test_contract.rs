@@ -506,7 +506,7 @@ fn given_a_real_http_server_when_locations_and_workers_report_then_scopes_retrie
                     .json::<serde_json::Value>()
                     .await
                     .expect("heartbeat response"),
-                json!({"cancel_requested": false})
+                json!({"cancel_requested": false, "waiting_nodes": []})
             );
             change_run(store, RunAuthority::Operator(&audit), &cancellation)
                 .await
@@ -520,7 +520,10 @@ fn given_a_real_http_server_when_locations_and_workers_report_then_scopes_retrie
                 .json()
                 .await
                 .expect("cancel response");
-            assert_eq!(response, json!({"cancel_requested": true}));
+            assert_eq!(
+                response,
+                json!({"cancel_requested": true, "waiting_nodes": []})
+            );
             let terminal = RunChangeRequest {
                 event_id: Uuid::now_v7(),
                 change: RunChange::Finished {

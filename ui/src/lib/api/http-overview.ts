@@ -82,6 +82,9 @@ export function overviewOf({ runs, checks, nodes, changes, events, triggers, ack
 		...topLevel
 			.filter((r) => r.status === 'unresponsive')
 			.map((r): AttentionItem => ({ kind: 'run_unresponsive', run: attentionRun(r), lastHeartbeatAt: null, acknowledged: acknowledged(r) })),
+		...topLevel
+			.filter((r) => r.waitingFor.length)
+			.map((r): AttentionItem => ({ kind: 'run_waiting', run: attentionRun(r), waitingFor: r.waitingFor })),
 		...events.filter((e) => e.active).map((event): AttentionItem => ({ kind: 'platform_event', event })),
 		...triggers.flatMap((t): AttentionItem[] => {
 			const failing = toSensorFailing(t.sensor_failing);

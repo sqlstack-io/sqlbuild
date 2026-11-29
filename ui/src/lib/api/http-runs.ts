@@ -157,6 +157,7 @@ export function toRun(wire: Wire['RunRecord'], locationId: string, childRunCount
 		parentRunId: wire.parent_run_id ?? null,
 		rootRunId: wire.root_run_id,
 		childRunCount,
+		waitingFor: (wire.waiting_for ?? []).map((w) => ({ nodeKey: w.node_key, runId: w.run_id ?? null })),
 		triggerId: wire.trigger_id ?? null,
 		triggerName: wire.trigger_name ?? null,
 		tickId: wire.tick_id ?? null,
@@ -188,19 +189,11 @@ export function toRun(wire: Wire['RunRecord'], locationId: string, childRunCount
 /** The queue in claim order; a run the read sent without queue state (it started meanwhile) is left out. */
 export function queueEntriesOf(wires: Wire['RunRecord'][], locationId: string): QueueEntry[] {
 	const runs = toRuns(wires, locationId);
-	return wires.flatMap((wire, i) => (wire.queue ? [{ run: runs[i], position: wire.queue.position, waits: shownWaits(wire.queue.waits.map(toQueueWait)) }] : []));
-}
-
-/** A running run of the same job also holds the job's write claims; name it once. */
-function shownWaits(waits: QueueWait[]): QueueWait[] {
-	const sameJob = new Set(waits.flatMap((w) => (w.kind === 'job_running' ? [w.runId] : [])));
-	return waits.filter((w) => w.kind !== 'write_claim' || !w.runId || !sameJob.has(w.runId));
+	return wires.flatMap((wire, i) => (wire.queue ? [{ run: runs[i], position: wire.queue.position, waits: wire.queue.waits.map(toQueueWait) }] : []));
 }
 
 function toQueueWait(wait: Wire['QueueWait']): QueueWait {
 	switch (wait.kind) {
-		case 'write_claim':
-			return { kind: wait.kind, runId: wait.run_id ?? null, nodeKey: wait.node_key, otherNodes: wait.other_nodes };
 		case 'pool_full':
 			return { kind: wait.kind, pool: wait.pool, holders: wait.holders };
 		case 'earlier_run':

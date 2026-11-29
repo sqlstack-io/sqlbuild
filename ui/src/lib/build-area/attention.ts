@@ -1,7 +1,7 @@
 // Presentation of the overview's attention items. Pure; no side effects.
 
 import type { AttentionItem, ChangedBuild, QueueWait } from '$lib/api';
-import { describeWait, outcomeCounts } from '$lib/operate/labels';
+import { describeNodeWaits, describeWait, outcomeCounts } from '$lib/operate/labels';
 import { eventKindLabel, messageParts, problemHref, stopsRuns } from '$lib/platform/labels';
 import { formatAgo } from '$lib/format/time';
 import { runStatusLabel } from '$lib/status';
@@ -139,6 +139,19 @@ export function attentionView(item: AttentionItem, now: number, changedBuild: Ch
 				action: item.event.locationId ? 'View location' : 'View server status',
 				consequences: []
 			};
+		case 'run_waiting':
+			return {
+				key: `waiting:${item.run.id}`,
+				tone: 'info',
+				title: `${item.run.jobKey ?? 'Ad-hoc run'} is waiting to write nodes another run holds`,
+				detail: describeNodeWaits(item.waitingFor)
+					.map((p) => p.text)
+					.join(''),
+				since: formatAgo(item.run.startedAt, now),
+				href: `/runs/${item.run.id}`,
+				action: 'View run',
+				consequences: []
+			};
 		case 'queue_blocked':
 			return {
 				key: `queue:${item.runId}`,
@@ -192,6 +205,11 @@ function causeOf(item: AttentionItem, items: AttentionItem[]): string | null {
 		const scheduler = events.find((e) => e.kind === 'scheduler_no_leader');
 		const cause = location ?? scheduler;
 		return cause ? `event:${cause.id}` : null;
+	}
+	if (item.kind === 'run_waiting') {
+		const held = new Set(item.waitingFor.map((w) => w.runId));
+		const stuck = items.find((i) => i.kind === 'run_unresponsive' && !i.acknowledged && held.has(i.run.id));
+		return stuck && stuck.kind === 'run_unresponsive' ? `unresponsive:${stuck.run.id}` : null;
 	}
 	if (item.kind === 'queue_blocked') {
 		const held = new Set(item.waits.map(waitRun));

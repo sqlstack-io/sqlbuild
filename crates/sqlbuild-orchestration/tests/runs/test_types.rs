@@ -697,3 +697,28 @@ pub(crate) struct MidRunRerunTestCase {
     pub(crate) expected_statuses: &'static [(u128, RunStatus)],
     pub(crate) expected_still_held: &'static [(&'static str, u128)],
 }
+
+/// Each held node's holder, and each node's waiters in claim order, by run name.
+pub(crate) type ClaimStage = (
+    &'static [(&'static str, &'static str)],
+    &'static [(&'static str, &'static [&'static str])],
+);
+
+/// A job run, two runs overlapping it in a cycle, and the job's retry, which all finish without deadlock.
+pub(crate) struct OverlappingRunsTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) expected_admitted: ClaimStage,
+    pub(crate) expected_after_failure: ClaimStage,
+    pub(crate) expected_after_second: ClaimStage,
+    pub(crate) expected_after_third: ClaimStage,
+    pub(crate) expected_statuses: &'static [(&'static str, RunStatus)],
+}
+
+/// A run waiting on many nodes another run holds, as the holder gives them up.
+pub(crate) struct WaitingForTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) nodes: usize,
+    pub(crate) expected_last_node: &'static str,
+}

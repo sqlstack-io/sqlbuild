@@ -1,4 +1,4 @@
--- A claimed run waits for each node another run holds, in the order runs were claimed; the
+-- A claimed run waits for each node another run holds, in the order runs were claimed, and the
 -- holder's release hands the node to the earliest waiter.
 CREATE TABLE sqb_write_claim_waits (
     target TEXT NOT NULL,

@@ -7,7 +7,8 @@ use uuid::Uuid;
 use crate::runs::_helpers::groups::admission::{earlier_waiters, limit_waiters, slot_pool};
 use crate::runs::_helpers::groups::selection::child_waits;
 use crate::runs::models::{
-    LimitWaiter, QueueCandidate, QueueHolder, QueueWait, RunQueueState, RunRecord, RunningJob,
+    LimitWaiter, NodeWait, QueueCandidate, QueueHolder, QueueWait, RunQueueState, RunRecord,
+    RunningJob, WaitingNode,
 };
 use crate::store::errors::ControlError;
 use crate::store::main::{decode_row::decode_row, query::query};
@@ -71,6 +72,31 @@ pub(crate) async fn queue_states(
         waits.extend(held_limits(&slots, (request.run_id, &limits)));
         waits.extend(earlier_runs(&waiters, (candidate, &limits), &candidates));
         run.queue = Some(RunQueueState { position, waits });
+    }
+    Ok(transaction)
+}
+
+/// Set what each listed run waits to write, in one statement for the scope however many nodes wait.
+pub(crate) async fn node_waits(
+    transaction: ControlTransaction,
+    (location_id, target): (Uuid, &str),
+    runs: &mut [RunRecord],
+) -> Result<ControlTransaction, ControlError> {
+    let (transaction, rows) = query(transaction,
+        "SELECT w.run_id, w.node_key, CASE WHEN h.location_id=r.location_id AND h.target=r.target THEN c.run_id END AS holder \
+         FROM sqb_write_claim_waits w JOIN sqb_runs r ON r.run_id=w.run_id \
+         JOIN sqb_write_claims c ON c.target=w.target AND c.node_key=w.node_key JOIN sqb_runs h ON h.run_id=c.run_id \
+         WHERE r.location_id=$1 AND r.target=$2 ORDER BY w.run_id, w.node_key",
+        vec![Parameter::Id(location_id), Parameter::Text(target.into())]).await?;
+    let mut waits: BTreeMap<Uuid, Vec<NodeWait>> = BTreeMap::new();
+    for row in decoded::<WaitingNode>(rows)? {
+        waits.entry(row.run_id).or_default().push(NodeWait {
+            node_key: row.node_key,
+            run_id: row.holder,
+        });
+    }
+    for run in runs.iter_mut() {
+        run.waiting_for = waits.remove(&run.run_id).unwrap_or_default();
     }
     Ok(transaction)
 }

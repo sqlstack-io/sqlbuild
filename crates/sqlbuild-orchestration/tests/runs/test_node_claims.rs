@@ -1,19 +1,31 @@
 //! A run is admitted with the nodes that are free and waits for each held one; a node the run gives up passes at once to the run that waited longest.
 
+use std::cell::Cell;
 use std::collections::BTreeMap;
+
+use serde_json::json;
 
 use uuid::Uuid;
 
+use crate::credentials::models::AuditContext;
 use crate::credentials::tests::location_helpers::create_location;
 use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::main::execution::heartbeat_run::heartbeat_run;
 use crate::runs::main::listings::list_runs::list_runs;
-use crate::runs::models::{NodeOutcome, RunChange, RunOrigin, RunOutcome, RunStatus};
-use crate::runs::tests::claim_helpers::{holders, keys, node_finished, owned, report};
+use crate::runs::main::requests::request_job_run::request_job_run;
+use crate::runs::models::{
+    JobRunRequest, NodeOutcome, NodeWait, RunChange, RunOrigin, RunOutcome, RunStatus,
+};
+use crate::runs::tests::claim_helpers::{
+    finish, holders, keys, named_claims, node_finished, owned, report, stage, succeed,
+};
 use crate::runs::tests::helpers::{queue, request, snapshot};
-use crate::runs::tests::test_types::MidRunRerunTestCase;
+use crate::runs::tests::test_types::{
+    MidRunRerunTestCase, OverlappingRunsTestCase, WaitingForTestCase,
+};
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
+use crate::store::_helpers::statement_count::STATEMENTS;
 use crate::store::main::migrate_store::migrate_store;
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
@@ -150,6 +162,343 @@ fn given_a_node_failing_mid_run_when_a_rerun_of_it_and_its_blocked_descendant_ar
                 holders(store).await,
                 owned(test_case.expected_still_held),
                 "{}",
+                test_case.description
+            );
+            close_test_store(fixture).await;
+        });
+    }
+}
+
+#[test]
+fn given_runs_overlapping_in_a_cycle_when_one_fails_and_retries_then_every_run_gets_its_nodes_in_claim_order_and_finishes()
+ {
+    let test_cases = [
+        OverlappingRunsTestCase {
+            description: "SQLite runs overlapping in a cycle, with a retry, all finish",
+            backend: Backend::Sqlite,
+            expected_admitted: (
+                &[
+                    ("customers", "job"),
+                    ("orders", "job"),
+                    ("products", "second"),
+                ],
+                &[
+                    ("customers", &["third"]),
+                    ("orders", &["second"]),
+                    ("products", &["third"]),
+                ],
+            ),
+            expected_after_failure: (
+                &[
+                    ("customers", "third"),
+                    ("orders", "second"),
+                    ("products", "second"),
+                ],
+                &[
+                    ("customers", &["retry"]),
+                    ("orders", &["retry"]),
+                    ("products", &["third"]),
+                ],
+            ),
+            expected_after_second: (
+                &[
+                    ("customers", "third"),
+                    ("orders", "retry"),
+                    ("products", "third"),
+                ],
+                &[("customers", &["retry"])],
+            ),
+            expected_after_third: (&[("customers", "retry"), ("orders", "retry")], &[]),
+            expected_statuses: &[
+                ("job", RunStatus::Failed),
+                ("retry", RunStatus::Success),
+                ("second", RunStatus::Success),
+                ("third", RunStatus::Success),
+            ],
+        },
+        OverlappingRunsTestCase {
+            description: "PostgreSQL runs overlapping in a cycle, with a retry, all finish",
+            backend: Backend::Postgres,
+            expected_admitted: (
+                &[
+                    ("customers", "job"),
+                    ("orders", "job"),
+                    ("products", "second"),
+                ],
+                &[
+                    ("customers", &["third"]),
+                    ("orders", &["second"]),
+                    ("products", &["third"]),
+                ],
+            ),
+            expected_after_failure: (
+                &[
+                    ("customers", "third"),
+                    ("orders", "second"),
+                    ("products", "second"),
+                ],
+                &[
+                    ("customers", &["retry"]),
+                    ("orders", &["retry"]),
+                    ("products", &["third"]),
+                ],
+            ),
+            expected_after_second: (
+                &[
+                    ("customers", "third"),
+                    ("orders", "retry"),
+                    ("products", "third"),
+                ],
+                &[("customers", &["retry"])],
+            ),
+            expected_after_third: (&[("customers", "retry"), ("orders", "retry")], &[]),
+            expected_statuses: &[
+                ("job", RunStatus::Failed),
+                ("retry", RunStatus::Success),
+                ("second", RunStatus::Success),
+                ("third", RunStatus::Success),
+            ],
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let Some(fixture) = open_test_store(test_case.backend).await else {
+                return;
+            };
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let location = create_location(store, "orders", "test-admin")
+                .await
+                .expect("location");
+            let mut input = snapshot(location);
+            input.documents.insert(
+                "jobs".into(),
+                json!({"orders_job": {"description": "Build orders", "selection": ["customers", "orders"],
+                    "on_failure": {"retries": 1, "retry_delay_seconds": 0}}}),
+            );
+            let published = publish_snapshot(store, &input).await.expect("publish");
+            let scope = (location, published.snapshot_id);
+            let lease = acquire_lease(store, (Uuid::now_v7(), None))
+                .await
+                .expect("elect")
+                .expect("leader");
+            let limits = BTreeMap::new();
+            let context = AuditContext {
+                actor: "test-operator".into(),
+                granting_role: "control-store-owner".into(),
+                request_id: Uuid::now_v7(),
+                ip_address: None,
+            };
+            let job_run = JobRunRequest {
+                run_id: Uuid::now_v7(),
+                location_id: location,
+                target: "development".into(),
+                job_key: "orders_job".into(),
+                reason: "Build".into(),
+                priority: 0,
+                window: None,
+                full_refresh: false,
+                select: Vec::new(),
+                exclude: Vec::new(),
+            };
+            request_job_run(store, (&context, None), &job_run)
+                .await
+                .expect("request the job");
+            let job = claim_next_run(store, &lease, &limits, None)
+                .await
+                .expect("claim")
+                .expect("the job run starts");
+            queue(store, &request(scope, 2, 0, &["orders", "products"])).await;
+            let second = claim_next_run(store, &lease, &limits, None)
+                .await
+                .expect("claim")
+                .expect("the second run starts");
+            queue(store, &request(scope, 3, 0, &["products", "customers"])).await;
+            let third = claim_next_run(store, &lease, &limits, None)
+                .await
+                .expect("claim")
+                .expect("the third run starts");
+            let mut names = BTreeMap::from([
+                (job.request.run_id.as_u128(), "job"),
+                (2, "second"),
+                (3, "third"),
+            ]);
+            assert_eq!(
+                named_claims(store, &names).await,
+                stage(test_case.expected_admitted),
+                "{}: each run takes the free nodes and waits for the rest",
+                test_case.description
+            );
+
+            finish(store, &job, (NodeOutcome::Failed, RunOutcome::Failed)).await;
+            let retry = claim_next_run(store, &lease, &limits, None)
+                .await
+                .expect("claim")
+                .expect("the job's retry starts");
+            assert!(retry.request.retry.is_some(), "{}", test_case.description);
+            names.insert(retry.request.run_id.as_u128(), "retry");
+            assert_eq!(
+                named_claims(store, &names).await,
+                stage(test_case.expected_after_failure),
+                "{}: the failed run's nodes pass to their earliest waiters; the retry queues behind them",
+                test_case.description
+            );
+
+            succeed(store, &second).await;
+            assert_eq!(
+                named_claims(store, &names).await,
+                stage(test_case.expected_after_second),
+                "{}",
+                test_case.description
+            );
+            succeed(store, &third).await;
+            assert_eq!(
+                named_claims(store, &names).await,
+                stage(test_case.expected_after_third),
+                "{}: the retry ends up holding everything it writes",
+                test_case.description
+            );
+            succeed(store, &retry).await;
+            assert_eq!(
+                named_claims(store, &names).await,
+                stage((&[], &[])),
+                "{}",
+                test_case.description
+            );
+            let statuses: BTreeMap<&str, RunStatus> =
+                list_runs(store, (location, "development"), 10)
+                    .await
+                    .expect("runs")
+                    .into_iter()
+                    .map(|run| (names[&run.run_id.as_u128()], run.status))
+                    .collect();
+            assert_eq!(
+                statuses,
+                test_case.expected_statuses.iter().copied().collect(),
+                "{}",
+                test_case.description
+            );
+            close_test_store(fixture).await;
+        });
+    }
+}
+
+#[test]
+fn given_a_run_waiting_on_held_nodes_when_listing_runs_then_waiting_for_names_the_holder_in_one_statement_until_released()
+ {
+    let test_cases = [
+        WaitingForTestCase {
+            description: "SQLite run list names the holder of each node a run waits for",
+            backend: Backend::Sqlite,
+            nodes: 300,
+            expected_last_node: "node_299",
+        },
+        WaitingForTestCase {
+            description: "PostgreSQL run list names the holder of each node a run waits for",
+            backend: Backend::Postgres,
+            nodes: 300,
+            expected_last_node: "node_299",
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let Some(fixture) = open_test_store(test_case.backend).await else {
+                return;
+            };
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let location = create_location(store, "orders", "test-admin")
+                .await
+                .expect("location");
+            let names: Vec<String> = (0..test_case.nodes)
+                .map(|node| format!("node_{node:03}"))
+                .collect();
+            let mut input = snapshot(location);
+            let model = input.nodes["orders"].clone();
+            input
+                .nodes
+                .extend(names.iter().map(|node| (node.clone(), model.clone())));
+            let published = publish_snapshot(store, &input).await.expect("snapshot");
+            let scope = (location, published.snapshot_id);
+            let lease = acquire_lease(store, (Uuid::now_v7(), None))
+                .await
+                .expect("elect")
+                .expect("leader");
+            let limits = BTreeMap::new();
+            let nodes: Vec<&str> = names.iter().map(String::as_str).collect();
+            queue(store, &request(scope, 1, 0, &nodes)).await;
+            let holder = claim_next_run(store, &lease, &limits, None)
+                .await
+                .expect("claim")
+                .expect("the holder starts");
+            report(store, &holder, RunChange::Started).await;
+            queue(store, &request(scope, 2, 0, &nodes)).await;
+            claim_next_run(store, &lease, &limits, None)
+                .await
+                .expect("claim")
+                .expect("the waiting run starts");
+            let listed = || async {
+                STATEMENTS
+                    .scope(Cell::new(0), async {
+                        let runs = list_runs(store, (location, "development"), 10)
+                            .await
+                            .expect("runs");
+                        let waiting: Vec<NodeWait> = runs
+                            .into_iter()
+                            .find(|run| run.run_id.as_u128() == 2)
+                            .expect("waiting run")
+                            .waiting_for;
+                        (waiting, STATEMENTS.with(Cell::get))
+                    })
+                    .await
+            };
+            let (all, all_statements) = listed().await;
+            assert_eq!(
+                all,
+                names
+                    .iter()
+                    .map(|node| NodeWait {
+                        node_key: node.clone(),
+                        run_id: Some(holder.request.run_id)
+                    })
+                    .collect::<Vec<_>>(),
+                "{}: every waited-for node names its holder",
+                test_case.description
+            );
+            report(
+                store,
+                &holder,
+                RunChange::ClaimsReleased {
+                    node_keys: keys(&nodes[..test_case.nodes - 1]),
+                },
+            )
+            .await;
+            let (last, last_statements) = listed().await;
+            assert_eq!(
+                last,
+                vec![NodeWait {
+                    node_key: test_case.expected_last_node.into(),
+                    run_id: Some(holder.request.run_id)
+                }],
+                "{}: released nodes are no longer waited for",
+                test_case.description
+            );
+            assert_eq!(
+                all_statements, last_statements,
+                "{}: the run list reads waits in statements that do not grow per node",
+                test_case.description
+            );
+            report(
+                store,
+                &holder,
+                RunChange::ClaimsReleased {
+                    node_keys: keys(&[test_case.expected_last_node]),
+                },
+            )
+            .await;
+            assert!(
+                listed().await.0.is_empty(),
+                "{}: nothing is waited for once every claim is released",
                 test_case.description
             );
             close_test_store(fixture).await;

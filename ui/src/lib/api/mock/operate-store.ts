@@ -34,6 +34,7 @@ import type {
 	LaunchVerb,
 	Principal,
 	QueueEntry,
+	NodeWait,
 	QueueWait,
 	RerunMode,
 	Run,
@@ -1027,12 +1028,23 @@ export class MockOperate {
 		const nodes = this.#nodesOf(rec, Date.now());
 		const run = { ...rec.run, locationId: scope.locationId, target: this.#ctx.target(scope) };
 		run.nodeCounts = countNodes(nodes);
+		run.waitingFor = this.#waitingFor(rec);
 		run.cost = null;
 		if (run.endedAt && run.startedAt && this.#ctx.adapter(scope) === 'snowflake') {
 			const seconds = nodes.reduce((sum, n) => sum + (n.startedAt && n.endedAt ? (Date.parse(n.endedAt) - Date.parse(n.startedAt)) / 1000 : 0), 0);
 			if (seconds > 0) run.cost = { value: Math.round(seconds * 9) / 10_000, unit: 'credits', source: 'Busy-compute estimate from statement history' };
 		}
 		return run;
+	}
+
+	/** The nodes a started run writes that a run started before it still holds. */
+	#waitingFor(rec: RunRecord): NodeWait[] {
+		if (!HOLDING.has(rec.run.status)) return [];
+		const earlier = this.#records.filter((r) => r !== rec && HOLDING.has(r.run.status) && r.run.queuedAt < rec.run.queuedAt);
+		return rec.script.nodes.flatMap((nodeKey) => {
+			const holder = earlier.find((r) => r.script.nodes.includes(nodeKey));
+			return holder ? [{ nodeKey, runId: holder.run.id }] : [];
+		});
 	}
 
 	/** Brings a record's projected status in line with its facts at `now`. */
@@ -1160,12 +1172,6 @@ export class MockOperate {
 		const ahead: RunRecord[] = [];
 		for (const rec of this.#ordered()) {
 			const waits: QueueWait[] = [];
-			const mine = new Set(rec.script.nodes);
-			for (const h of holders) {
-				const overlap = h.script.nodes.filter((n) => mine.has(n));
-				if (overlap.length)
-					waits.push({ kind: 'write_claim', runId: h.run.id, nodeKey: overlap[0], otherNodes: overlap.length - 1 });
-			}
 			const fullPools: string[] = [];
 			for (const [pool, amount] of Object.entries(rec.script.pools)) {
 				const inPool = holders.filter((h) => pool in h.script.pools);
@@ -1235,6 +1241,7 @@ export class MockOperate {
 				parentRunId: spec.parent ?? null,
 				rootRunId: spec.parent ?? spec.id,
 				childRunCount: 0,
+				waitingFor: [],
 				triggerId: null,
 				triggerName: null,
 				tickId: null,

@@ -329,6 +329,16 @@ pub struct RunRecord {
         deserialize_with = "crate::runs::_helpers::lifecycle::narrowing::authored_command"
     )]
     pub command: Option<Vec<String>>,
+    /// Each node a claimed run waits to write while another run holds it; empty when it waits for none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub waiting_for: Vec<NodeWait>,
+}
+
+/// A node a claimed run waits for and the run holding it, unnamed when that run is in another location or target.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct NodeWait {
+    pub node_key: String,
+    pub run_id: Option<Uuid>,
 }
 
 /// A queued run's place in claim order within its location and target, and what holds it back.
@@ -918,6 +928,14 @@ pub enum RunAuthority<'a> {
     Scheduler(&'a crate::scheduler::models::SchedulerLease),
     Worker { run_id: Uuid, claim_id: Uuid },
     Operator(&'a crate::credentials::models::AuditContext),
+}
+
+/// A node a claimed run waits for, and the run holding it when that run shares its location and target.
+#[derive(Clone, Debug, Deserialize)]
+pub(crate) struct WaitingNode {
+    pub(crate) run_id: Uuid,
+    pub(crate) node_key: String,
+    pub(crate) holder: Option<Uuid>,
 }
 
 /// A running run's hold on a concurrency slot.
