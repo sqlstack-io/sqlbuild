@@ -89,6 +89,7 @@
 
 	// Events | Output: the run's events, or what sqb and the nodes printed (`printed`).
 	const hasOutput = $derived(entries.some((e) => e.category === 'output'));
+	const jobOf = (e: LogEntry) => e.jobKey ?? memberOf(e.runId);
 	const inMode = (e: LogEntry) => (printed ? e.category === 'output' : e.category !== 'output');
 	const modeEntries = $derived(entries.filter(inMode));
 	// svelte-ignore state_referenced_locally
@@ -113,7 +114,7 @@
 		if (t.key === 'outcome') return t.value.split(',').includes(outcomeOf(e) ?? '');
 		// Errors are failures: a failed node, check or query, not the run's own summary line.
 		if (t.key === 'level') return e.level === (t.value === 'warning' ? 'warn' : t.value) && (t.value !== 'error' || e.category !== 'run');
-		if (t.key === 'job') return memberOf(e.runId)?.toLowerCase() === t.value;
+		if (t.key === 'job') return jobOf(e)?.toLowerCase() === t.value;
 		if (t.key === 'stream') return e.stream === t.value;
 		return [e.nodeKey ?? '', e.text, e.title, ...queriesOf(e).map(queryText)].join(' ').toLowerCase().includes(t.value);
 	};
@@ -135,7 +136,7 @@
 		{ prefix: 'kind', hint: 'node, audit, query, run, log', values: kindValues },
 		{ prefix: 'outcome', hint: 'built, failed, skipped, not-run, passed…; a,b for either', values: OUTCOMES.filter((o) => modeEntries.some((e) => outcomeOf(e) === o)) },
 		{ prefix: 'level', hint: 'error, warn, info', values: uniq(modeEntries.map((e) => e.level)) },
-		{ prefix: 'job', hint: 'a member job', values: grouped ? uniq(entries.map((e) => memberOf(e.runId))) : [] },
+		{ prefix: 'job', hint: 'a member job', values: grouped ? uniq(entries.map(jobOf)) : [] },
 		{ prefix: 'stream', hint: 'stdout or stderr', values: printed ? uniq(entries.map((e) => e.stream)) : [] }
 	]);
 	// Counts for each Kinds choice: what the rest of the filter leaves.
@@ -280,7 +281,7 @@
 						>{:else}{e.nodeKey ? nodeLabel(e.nodeKey) : '—'}{/if}
 				</td>
 				{#if grouped}
-					<td class="jobcell">{#if memberOf(e.runId)}<a class="member" href={to(`/runs/${e.runId}`)} title="{memberOf(e.runId)}: open its run {shortRunId(e.runId)}">{memberOf(e.runId)}</a>{/if}</td>
+					<td class="jobcell">{#if memberOf(e.runId)}<a class="member" href={to(`/runs/${e.runId}`)} title="{memberOf(e.runId)}: open its run {shortRunId(e.runId)}">{memberOf(e.runId)}</a>{:else if e.jobKey}<span class="member">{e.jobKey}</span>{/if}</td>
 				{/if}
 				{#if !printed}<td class="tagcell">{#if e.tag && !e.tag.repeats}<span class="tag" style:--tone={e.tag.tone}>{e.tag.text}</span>{/if}</td>{/if}
 				<td class:out={e.stream} class:opens={!!e.details?.length} onclick={() => {

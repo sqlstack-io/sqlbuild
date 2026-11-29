@@ -276,6 +276,18 @@ describe('run Recall reads', () => {
 		expect(mapped.map((e) => e.nodeWaits)).toEqual([undefined, undefined, undefined, undefined, undefined, undefined, [{ nodeKey: 'orders', runId: 'r9' }, { nodeKey: 'customers', runId: null }]]);
 	});
 
+	it("names the job, not a node, that a group run's version facts are about", () => {
+		const about = { invocation_id: 'scheduler/r1', resource_kind: 'job', resource_name: 'marts_job' };
+		const mapped = [
+			event('run_version_skipped', { ...about, severity: 'warning', message: 'marts_job stays on v12: v13 removes marts_job from the group' }),
+			event('run_member_newer_version', { ...about, message: 'marts_job started on v13' })
+		].flatMap((e) => toRunEvent(e, 'r1') ?? []);
+		expect(mapped.map((e) => [e.type, e.level, e.nodeKey, e.jobKey])).toEqual([
+			['version_skipped', 'warn', null, 'marts_job'],
+			['member_newer_version', 'info', null, 'marts_job']
+		]);
+	});
+
 	it('names the node a seed build event is about, as the run keys its nodes, from the resource kind and name', () => {
 		// As the server sends them now: an opaque resource ID, with the resource's kind and name.
 		const seed = { resource_id: '3b7370f99e385665996e8f73523b4fd5', resource_kind: 'seed', resource_name: 'seed__order_type__alpha' };

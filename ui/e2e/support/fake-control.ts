@@ -54,9 +54,21 @@ export type FakeMemberRun = {
 	generation?: number;
 	/** A retry: the attempt it retries, and its attempt number from 2. */
 	retry?: { of: string; attempt: number };
+	/** Nodes it read that an earlier job built on an older version and that changed since, as the server sends them. */
+	staleReads?: { node_key: string; built_on_generation: number; changed_in_generation: number; built_by_run_id: string }[];
 };
 /** A group run under way on `shop`, with one job run per job. */
-export type FakeGroupRun = { id: string; jobKey: string; members: FakeMemberRun[] };
+export type FakeGroupRun = {
+	id: string;
+	jobKey: string;
+	members: FakeMemberRun[];
+	/** How its jobs pick their version; `newest` when unset. */
+	versionPolicy?: 'newest' | 'pinned';
+	/** Newer versions its jobs could not start on, as the server sends them. */
+	skippedVersions?: { generation: number; reason_code: string; message: string }[];
+	/** The newest published version, when newer than any its jobs started on. */
+	published?: number;
+};
 
 const MODELS = ['orders', 'order_items', 'customers', 'payments', 'refunds'];
 /** A failing sync's first failure, and its reason as the location reports it. */
@@ -242,7 +254,8 @@ export class FakeControl {
 		}
 		if (rest.startsWith('snapshots') && name === 'shop' && this.groupRun) {
 			// Each version the group run's jobs started on, newest first, each published on its own day.
-			const versions = [...new Set([1, ...this.groupRun.members.map((m) => m.generation ?? 1)])].sort((a, b) => b - a);
+			const live = this.groupRun;
+			const versions = [...new Set([1, ...live.members.map((m) => m.generation ?? 1), ...(live.skippedVersions ?? []).map((s) => s.generation), ...(live.published ? [live.published] : [])])].sort((a, b) => b - a);
 			return json(route, versions.map((generation) => ({ snapshot_id: `${SNAPSHOT}-${generation}`, generation, git_revision: null, git_dirty: false, git_author: null, environment_hash: 'e'.repeat(64), sqb_version: '0.0.0', published_at: `2026-11-${String(10 + generation)}T02:00:00Z`, changes: [], connection: null })));
 		}
 		if (rest.startsWith('snapshots')) return json(route, [{ snapshot_id: SNAPSHOT, generation: 1, git_revision: null, git_dirty: false, git_author: null, environment_hash: 'e'.repeat(64), sqb_version: '0.0.0', published_at: '2026-11-01T00:00:00Z', changes: [], connection: null }]);
@@ -361,7 +374,8 @@ export class FakeControl {
 			job_key: run.jobKey, kind: member ? 'job' : 'group', origin: 'manual', parent_run_id: member ? live.id : null, root_run_id: live.id, trigger_id: null, trigger_name: null, tick_id: null, rerun_of_run_id: (member && run.retry?.of) || null,
 			requested_by: 'principal:tester', requester_name: 'tester', priority: 0, rewrite_history: false, status: queued ? 'queued' : 'running', status_reason: null,
 			queued_at: at, launched_at: queued ? null : at, started_at: queued ? null : at, ended_at: null, cancel_requested_at: null, selection_json: member ? Object.keys(run.nodes) : MODELS.map((m) => `model:${m}`), node_counts_json: counts,
-			ignored_audit_failures: 0, last_event_storage_id: member ? run.cursor : 1, narrowing: null, member_attempt: (member && run.retry?.attempt) || null
+			ignored_audit_failures: 0, last_event_storage_id: member ? run.cursor : 1, narrowing: null, member_attempt: (member && run.retry?.attempt) || null,
+			version_policy: member ? null : (live.versionPolicy ?? 'newest'), skipped_versions: member ? [] : (live.skippedVersions ?? []), stale_reads: (member && run.staleReads) || []
 		};
 	}
 

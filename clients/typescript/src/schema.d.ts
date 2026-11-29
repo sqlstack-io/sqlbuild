@@ -4404,6 +4404,22 @@ export interface components {
             /** Format: uuid */
             source_run_id: string;
         };
+        SkippedVersion: {
+            /** Format: int64 */
+            generation: number;
+            message: string;
+            /** @enum {string} */
+            reason_code: "group_removed" | "member_removed" | "selection_removed" | "writes_more" | "rewrites_history" | "unreadable";
+        };
+        StaleRead: {
+            /** Format: uuid */
+            built_by_run_id: string;
+            /** Format: int64 */
+            built_on_generation: number;
+            /** Format: int64 */
+            changed_in_generation: number;
+            node_key: string;
+        };
         /** @description The most of a job's nodes a run of it builds at once on its target. */
         ResolvedConcurrency: {
             /** Format: int64 */
@@ -4837,6 +4853,15 @@ export interface components {
             waits: components["schemas"]["QueueWait"][];
         };
         RunRecord: {
+            /** @description Newer versions a group run's jobs could not start on, oldest first; empty for every other run. */
+            skipped_versions?: components["schemas"]["SkippedVersion"][];
+            /** @description Nodes a group's job run read that built earlier in the group run on an older version and changed since, by node key. */
+            stale_reads?: components["schemas"]["StaleRead"][];
+            /**
+             * @description A group run's: its jobs start on the newest published version, or all on the run's own (`pin_version`).
+             * @enum {string|null}
+             */
+            version_policy?: "newest" | "pinned" | null;
             /** Format: date-time */
             cancel_requested_at?: string | null;
             /** @description An ad-hoc run's command as the person typed it, as argument tokens after `sqb`; absent for every other run. */

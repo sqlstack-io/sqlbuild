@@ -118,9 +118,10 @@ export function createRunDetailState(runId: string) {
 	// The versions a group's members started on, when more than one, and when each was published: read only
 	// for such a run, and again only when its versions change.
 	const versions = $derived(memberVersions(detail?.children ?? []));
-	const versionKey = $derived(versions.join(','));
+	// A skipped version's publication is read too, for the header's note.
+	const versionKey = $derived([...versions, ...(run?.skippedVersions ?? []).map((s) => s.generation)].join(','));
 	const publishedRes = createResource((client, scope) => (versionKey ? client.listSnapshotChanges(scope, { limit: 20 }) : Promise.resolve([])), ['snapshot']);
-	const published = $derived(new Map((publishedRes.data ?? []).map((c) => [c.generation, c.publishedAt])));
+	const published = $derived(new Map((publishedRes.data ?? []).map((c) => [c.generation, c])));
 	const nodes = $derived(detail?.nodes ?? []);
 	const active = $derived(!!run && isActiveRun(run.status));
 	const progress = $derived(progressOf(nodes));
@@ -387,7 +388,11 @@ export function createRunDetailState(runId: string) {
 		},
 		/** When a version was published, once read; null until then or when it's older than the read reaches. */
 		publishedAt(generation: number | null) {
-			return generation === null ? null : (published.get(generation) ?? null);
+			return generation === null ? null : (published.get(generation)?.publishedAt ?? null);
+		},
+		/** When and by whom a version was published, once read. */
+		publication(generation: number) {
+			return published.get(generation) ?? null;
 		},
 		get nodes() {
 			return nodes;

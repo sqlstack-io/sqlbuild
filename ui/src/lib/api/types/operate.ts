@@ -98,7 +98,20 @@ export type Run = {
 	cost: RunCost | null;
 	/** Error-severity audit failures the run let through instead of stopping (`ignore_audit_failures`); a group sums its members'. */
 	ignoredAuditFailures: number;
+	/** A group run's: its jobs take the newest published version when each starts, or all keep the run's own (`pin_version`). Null on other runs. */
+	versionPolicy: 'newest' | 'pinned' | null;
+	/** Newer versions a group run's jobs could not start on, oldest first, and why; empty on other runs. */
+	skippedVersions: SkippedVersion[];
+	/** Nodes this job run read that an earlier job of its group run built on an older version, and that changed since. */
+	staleReads: StaleRead[];
 };
+
+/** Why a group run's jobs passed over a published version. */
+export type SkippedVersionReason = 'group_removed' | 'member_removed' | 'selection_removed' | 'writes_more' | 'rewrites_history' | 'unreadable';
+/** A published version a group run's jobs could not start on, with the reason in one sentence, such as `removes marts_job from the group`. */
+export type SkippedVersion = { generation: number; reason: SkippedVersionReason; message: string };
+/** A node a job run read that `builtByRunId` built on `builtOn` earlier in the group run, and that changed in `changedIn`. */
+export type StaleRead = { nodeKey: string; builtOn: number; changedIn: number; builtByRunId: string };
 
 export type RunListQuery = {
 	jobKey?: string;
@@ -287,7 +300,9 @@ export const SCHEDULER_FACTS = [
 	'retry_narrowed',
 	'member_recovered',
 	'node_waits',
-	'node_waits_cleared'
+	'node_waits_cleared',
+	'version_skipped',
+	'member_newer_version'
 ] as const;
 export type SchedulerFact = (typeof SCHEDULER_FACTS)[number];
 
@@ -316,6 +331,8 @@ export type RunEvent = {
 	phase?: RunEventPhase | null;
 	/** For `node_waits`: each node the run waits for and its holder; for `node_waits_cleared`: each node it got and the run that released it. */
 	nodeWaits?: NodeWait[];
+	/** For a group run's fact about one of its jobs (`version_skipped`, `member_newer_version`): that job. */
+	jobKey?: string;
 };
 
 /** One finished step of a worker's command before its nodes run. */
