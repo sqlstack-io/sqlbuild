@@ -175,7 +175,8 @@ schedule = { cron = "0 3 * * *", timezone = "UTC" }
 
 A group takes `name`, `description` and `jobs`, and the same `targets`, `owner`, `overlap`,
 `pools`, `schedule` and `[retry]` as a job. Its members are jobs, never other
-groups.
+groups. `pin_version` sets which version of the project its jobs run; see
+[Choose which version each job runs](#choose-which-version-each-job-runs).
 
 When a location publishes, it records why each member waits, node by node: a node of the earlier
 job feeds a node of the waiting job, directly or through nodes no member selects, such as a source
@@ -221,6 +222,37 @@ on_failure = "skip"
   [Retry failures](../cli/server.md#skip-overlapping-runs-and-retry-failures).
 - `wait_for = "node"`, which will start each node as soon as the nodes it reads are built, is
   planned but not available yet; `sqb compile` refuses it, so use `"job"` for now.
+
+### Choose which version each job runs
+
+Each job in a group run starts on the newest published version of the project, so a fix you publish
+while the group runs reaches every job that hasn't started yet. Set `pin_version = true` to run
+every job on the version the group run started on.
+
+```toml
+# orchestration/job_groups/daily_orders_job_group.toml
+name = "daily_orders_job_group"
+description = "Stage orders, then build the marts"
+jobs = ["staging_orders_job", "orders_marts_job"]
+pin_version = true
+```
+
+| `pin_version` | Each job runs |
+| --- | --- |
+| `false` (default) | The newest published version that can run it, when the job starts |
+| `true` | The version the group run started on |
+
+- A job that is already running finishes on its version. A retry of a job starts again on the
+  newest version.
+- A version can't run a job when it removes the group, removes the job from the group, or no longer
+  selects a node the job was queued with. The job then runs the newest version that can, and the
+  group run's log shows a warning naming the version it skipped and why, such as
+  `orders_marts_job skipped version 3, which removes orders_marts_job from the group`. The group
+  run lists each skipped version.
+- When a job starts on a newer version than its group run, the group run's log says so.
+- A job that reads a node an earlier job in the same group run built on an older version, which has
+  changed since, still runs. The job's run lists each such input as a stale read, with the version
+  it was built on and the version it changed in.
 
 ## Schedule a job
 

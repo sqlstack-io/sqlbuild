@@ -1,0 +1,21 @@
+{
+  "description": "A nightly group stages customers, then builds orders from them. While it runs, version 2 changes customers and version 3 drops the marts job from the group. The marts job skips version 3, runs version 2 and marks customers, built on version 1, as a stale read.",
+  "jobs": {
+    "staging_job": {"description": "Stage customers", "selection": ["customers"]},
+    "marts_job": {"description": "Build orders", "selection": ["orders"]}
+  },
+  "groups": {
+    "nightly_job_group": {
+      "description": "Stage then build orders",
+      "selection": ["customers", "orders"],
+      "jobs": {"staging_job": [], "marts_job": ["staging_job"]}
+    }
+  },
+  "groups_without_marts": {
+    "nightly_job_group": {
+      "description": "Stage customers",
+      "selection": ["customers"],
+      "jobs": {"staging_job": []}
+    }
+  }
+}

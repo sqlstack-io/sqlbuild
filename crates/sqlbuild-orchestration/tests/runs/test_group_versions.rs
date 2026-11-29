@@ -2,7 +2,6 @@
 
 use std::collections::BTreeMap;
 
-use serde_json::json;
 use uuid::Uuid;
 
 use crate::authorization::main::people::bootstrap_user::bootstrap_user;
@@ -12,7 +11,7 @@ use crate::runs::main::{
     execution::claim_next_run::claim_next_run, listings::list_runs::list_runs,
 };
 use crate::runs::models::{RunRecord, VersionPolicy};
-use crate::runs::tests::helpers::{group_after_staging, republish_customers};
+use crate::runs::tests::helpers::{group_after_staging, group_version_case, republish_customers};
 use crate::runs::tests::test_types::{GroupVersionTestCase, SkippedVersionTestCase};
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store::main::migrate_store::migrate_store;
@@ -170,10 +169,7 @@ fn given_a_version_that_removes_a_member_from_its_group_when_that_member_starts_
             input.generation = 3;
             input.documents.insert(
                 "groups".into(),
-                json!({"nightly_job_group": {
-                    "description": "Stage customers", "selection": ["customers"],
-                    "jobs": {"staging_job": []}
-                }}),
+                group_version_case()["groups_without_marts"].clone(),
             );
             publish_snapshot(store, &input)
                 .await

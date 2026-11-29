@@ -649,6 +649,14 @@ pub(crate) fn beyond_rerun(reason: &str) -> Option<&str> {
         .and_then(|(_, beyond)| beyond.split("; decision ").next())
 }
 
+/// DuckShop's group version case: its jobs, its group, and the group once a version drops `marts_job`.
+pub(crate) fn group_version_case() -> Value {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../benchmarks/duckshop/edge_cases/orchestration/group_version_skip.json");
+    serde_json::from_str(&std::fs::read_to_string(path).expect("DuckShop group versions"))
+        .expect("group version case")
+}
+
 /// A published `nightly_job_group` that stages customers with `staging_job` and then builds orders with `marts_job`, requested and started with `staging_job` built: the snapshot input it published, the group's run ID, the staging claim and the scheduler lease.
 pub(crate) async fn group_after_staging(
     store: &ControlStore,
@@ -657,21 +665,11 @@ pub(crate) async fn group_after_staging(
 ) -> (SnapshotInput, Uuid, RunClaim, SchedulerLease) {
     let mut input = snapshot(location);
     input.nodes.get_mut("orders").expect("orders").definition["deps"] = json!(["customers"]);
-    input.documents.insert(
-        "jobs".into(),
-        json!({
-            "staging_job": {"description": "Stage customers", "selection": ["customers"]},
-            "marts_job": {"description": "Build orders", "selection": ["orders"]}
-        }),
-    );
-    input.documents.insert(
-        "groups".into(),
-        json!({"nightly_job_group": {
-            "description": "Stage then build orders", "selection": ["customers", "orders"],
-            "jobs": {"staging_job": [], "marts_job": ["staging_job"]},
-            "pin_version": pin_version
-        }}),
-    );
+    let case: Value = group_version_case();
+    let mut groups: Value = case["groups"].clone();
+    groups["nightly_job_group"]["pin_version"] = json!(pin_version);
+    input.documents.insert("jobs".into(), case["jobs"].clone());
+    input.documents.insert("groups".into(), groups);
     publish_snapshot(store, &input).await.expect("publish");
     let context = AuditContext {
         actor: "test-operator".into(),
