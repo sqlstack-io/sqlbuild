@@ -12,7 +12,7 @@ use crate::runs::_helpers::lifecycle::events::append_run_event;
 use crate::runs::constants::{NODE_WAITS_CLEARED_EVENT, NODE_WAITS_EVENT};
 use crate::runs::models::{NodeWait, RunClaim, RunOrigin, RunRequest};
 use crate::store::errors::ControlError;
-use crate::store::main::{decode_row::decode_row, query::query};
+use crate::store::main::{decode_row::decode_row, query::query, query_records::query_records};
 use crate::store::models::{ControlTransaction, Parameter};
 use crate::store::types::Row;
 
@@ -280,18 +280,13 @@ pub(crate) async fn waiting_nodes(
     transaction: ControlTransaction,
     run_id: Uuid,
 ) -> Result<(ControlTransaction, BTreeSet<String>), ControlError> {
-    let (transaction, rows) = query(
+    let sql = "SELECT node_key FROM sqb_write_claim_waits WHERE run_id=$1";
+    let (transaction, waits) =
+        query_records::<NodeWait>(transaction, sql, vec![Parameter::Id(run_id)]).await?;
+    Ok((
         transaction,
-        "SELECT node_key FROM sqb_write_claim_waits WHERE run_id=$1",
-        vec![Parameter::Id(run_id)],
-    )
-    .await?;
-    let nodes: BTreeSet<String> = rows
-        .iter()
-        .filter_map(|row| row.get("node_key").and_then(serde_json::Value::as_str))
-        .map(str::to_owned)
-        .collect();
-    Ok((transaction, nodes))
+        waits.into_iter().map(|wait| wait.node_key).collect(),
+    ))
 }
 
 /// Release `nodes` the run holds or waits for, or all of them, handing each held node to its earliest waiter.
