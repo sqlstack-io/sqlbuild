@@ -60,8 +60,12 @@
 	} = $props();
 
 	const isWindowed = $derived(rows.length > windowAbove);
-	// Rows drawn, and the height they took: the average sizes the spacers for rows not drawn.
+	// Rows drawn, and the height they took: the average sizes the spacers for rows not drawn. It is the
+	// mean over every row measured so far and moves only by whole pixels, because the spacer above the
+	// window is that average times every row before it: a fraction of a pixel there moves the drawn rows
+	// by hundreds on a long live list.
 	let average = $state(44);
+	const measured = { rows: 0, height: 0 };
 	const fixed = untrack(() => rowHeight);
 	const win = createVirtualRows(fixed ?? (() => average), () => rows.length, untrack(() => overscan));
 	const first = $derived(isWindowed ? win.first : 0);
@@ -78,7 +82,11 @@
 			if (fixed !== undefined || !shown.length) return;
 			const spacers = [...tbody.rows].filter((r) => r.classList.contains('spacer') || r.classList.contains('load-row'));
 			const height = tbody.getBoundingClientRect().height - spacers.reduce((sum, r) => sum + r.getBoundingClientRect().height, 0);
-			if (height > 0) average = Math.max(20, height / shown.length);
+			if (height <= 0) return;
+			measured.rows += shown.length;
+			measured.height += height;
+			const mean = Math.max(20, measured.height / measured.rows);
+			if (Math.abs(mean - average) >= 1) average = Math.round(mean);
 		};
 		const ro = new ResizeObserver(measure);
 		ro.observe(tbody);

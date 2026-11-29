@@ -23,7 +23,7 @@ async function snapshot(page: Page) {
 		line: (await page.getByTestId('log-filter-active').count()) ? (await page.getByTestId('log-filter-active').textContent())?.trim() : null,
 		rows: await page.locator('.log tbody tr').evaluateAll((rows) => rows.slice(0, 40).map((r) => (r.textContent ?? '').replace(/\s+/g, ' ').trim())),
 		pressed: await page.locator('[aria-pressed="true"], [aria-current="true"]').evaluateAll((els) => els.map((e) => (e.textContent ?? '').trim()).filter(Boolean).sort()),
-		layout: [await logCount(page), await page.getByRole('radio', { name: 'Events' }).count(), await page.getByRole('button', { name: 'Levels' }).count(), await page.getByRole('button', { name: 'Kinds' }).count() + (await page.locator('.filters .menu-trigger').count())]
+		layout: [await logCount(page), await page.getByRole('radio', { name: 'Events' }).count(), await page.getByRole('group', { name: 'Levels' }).getByRole('button').count(), await page.getByRole('button', { name: 'Kinds' }).count() + (await page.locator('.filters .menu-trigger').count())]
 	};
 }
 
@@ -33,7 +33,8 @@ const QUICK_FILTERS: { run: string; name: string; control: (page: Page) => Retur
 	{ run: RUN, name: 'the failed-audits figure', control: (p) => summary(p).getByRole('link', { name: '1 audit failed' }), text: 'kind:audit outcome:failed' },
 	{ run: RUN, name: 'the built figure', control: (p) => summary(p).getByRole('link', { name: '1 built' }), text: 'outcome:built' },
 	{ run: '/runs/run-4f2a?mock', name: 'the skipped figure', control: (p) => summary(p).getByRole('link', { name: /^\d+ skipped$/ }), text: 'outcome:skipped' },
-	{ run: RUN, name: 'the Errors chip', control: (p) => p.getByRole('button', { name: /^Errors \d/ }), text: 'level:error' }
+	{ run: RUN, name: 'the Errors button', control: (p) => p.getByRole('button', { name: /^Errors \d/ }), text: 'level:error' },
+	{ run: RUN, name: 'the Info button', control: (p) => p.getByRole('group', { name: 'Levels' }).getByRole('button', { name: 'Info', exact: true }), text: 'level:info' }
 ];
 
 for (const q of QUICK_FILTERS) {

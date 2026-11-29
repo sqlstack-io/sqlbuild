@@ -129,6 +129,8 @@ export function createRunDetailState(runId: string) {
 	let treeFilter = $state<RowState | null>(remembered('treeFilter', null));
 	/** On a group run, the member job whose detail is open above the log. */
 	let memberRun = $state<string | null>(remembered('memberRun', null));
+	/** Session option: a header job count narrows a group run's tree to the jobs with that outcome. */
+	let jobFilter = $state<string | null>(remembered('jobFilter', null));
 	const cause = $derived(outputRes.data?.find((l) => l.error)?.text ?? null);
 	// The failure summary leads when it knows what failed; the worker's own end line is never a reason.
 	const housekeeping = (text: string | null) => !!text && /worker executor completed|closed its connections/.test(text);
@@ -218,6 +220,19 @@ export function createRunDetailState(runId: string) {
 		tab = 'log';
 	}
 
+	/**
+	 * A node opened in the drawer (or none): the log narrows to it with `node:<name>` in its filter text, in
+	 * place of the node it narrowed to before, and closing the drawer takes the word back out.
+	 */
+	function openDrawer(key: string | null) {
+		const words = logQuery.split(/\s+/).filter((w) => w && !(drawer && w === `node:${nodeLabel(drawer)}`));
+		if (key) words.push(`node:${nodeLabel(key)}`);
+		logQuery = words.length ? `${[...new Set(words)].join(' ')} ` : '';
+		drawer = key;
+		if (key) showDetails = false;
+		codeLine = null;
+	}
+
 	/** A node picked for a tab: the log gets `node:<name>` in its text; Statements and Cost follow it as before. */
 	function focusNode(key: string, nextTab: BottomTab) {
 		if (nextTab === 'log') {
@@ -231,6 +246,11 @@ export function createRunDetailState(runId: string) {
 	function openJob(runId: string, jobKey: string, keys: string[]) {
 		const closing = memberRun === runId;
 		memberRun = closing ? null : runId;
+		// The job takes the right-hand panel: a node or Details open there gives way.
+		if (!closing) {
+			if (drawer) openDrawer(null);
+			showDetails = false;
+		}
 		const others = logQuery.split(/\s+/).filter((w) => w && !w.toLowerCase().startsWith('job:'));
 		const next = closing ? others : [...others, `job:${jobKey}`];
 		logQuery = next.length ? `${next.join(' ')} ` : '';
@@ -286,7 +306,7 @@ export function createRunDetailState(runId: string) {
 	/** A line of the drawer's node's code to show, from a traceback frame. */
 	let codeLine = $state<number | null>(remembered('codeLine', null));
 	$effect(() => {
-		Object.assign(memory, { treeFilter, memberRun, select: selection.select, exclude: selection.exclude, tab, focus: $state.snapshot(focus), logQuery, drawer, codeLine });
+		Object.assign(memory, { treeFilter, jobFilter, memberRun, select: selection.select, exclude: selection.exclude, tab, focus: $state.snapshot(focus), logQuery, drawer, codeLine });
 	});
 
 	const summary = $derived(summaryOf(nodes, events, active));
@@ -375,6 +395,12 @@ export function createRunDetailState(runId: string) {
 		set treeFilter(state: RowState | null) {
 			treeFilter = state;
 		},
+		get jobFilter() {
+			return jobFilter;
+		},
+		set jobFilter(outcome: string | null) {
+			jobFilter = outcome;
+		},
 		get logQuery() {
 			return logQuery;
 		},
@@ -438,11 +464,7 @@ export function createRunDetailState(runId: string) {
 		get drawer() {
 			return drawer;
 		},
-		openDrawer(key: string | null) {
-			drawer = key;
-			if (key) showDetails = false;
-			codeLine = null;
-		},
+		openDrawer,
 		get codeLine() {
 			return codeLine;
 		},
@@ -465,13 +487,8 @@ export function createRunDetailState(runId: string) {
 			statementFocus = statementId;
 			tab = 'statements';
 		},
-		/** A click on a node's row, bar or card: ticks it in the selection (or unticks it) and shows it in the drawer. */
-		clickNode(key: string) {
-			selectNode(key);
-			drawer = key;
-			showDetails = false;
-			codeLine = null;
-		},
+		/** A click on a node's row, bar or card opens it: the drawer, and the log narrowed to it. The selection is its tick box's. */
+		clickNode: openDrawer,
 		get summary() {
 			return summary;
 		},
@@ -484,7 +501,7 @@ export function createRunDetailState(runId: string) {
 		/** Details and the node drawer share the right-hand panel: opening one closes the other. */
 		toggleDetails() {
 			showDetails = !showDetails;
-			if (showDetails) drawer = null;
+			if (showDetails && drawer) openDrawer(null);
 		},
 		get tab() {
 			return tab;

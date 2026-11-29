@@ -8,8 +8,8 @@
 
 	let { id, data }: NodeProps = $props();
 	const d = $derived(data as GroupCard);
-	// Zoomed out, the folder's colour is its worst state: any failure, then any stale node, then ok.
-	const tone = $derived(d.failed ? 'var(--sb-error)' : d.stale ? 'var(--sb-stale)' : d.ok ? 'var(--sb-success)' : 'var(--sb-text-faint)');
+	// Zoomed out, the folder's colour: anything running, as the run tree's rows do, then any failure, then any stale node, then ok.
+	const tone = $derived(d.running ? 'var(--sb-running)' : d.failed ? 'var(--sb-error)' : d.stale ? 'var(--sb-stale)' : d.ok ? 'var(--sb-success)' : 'var(--sb-text-faint)');
 </script>
 
 <!-- A closed folder; clicking it opens the folder into a box around its folders and nodes. -->
@@ -22,12 +22,14 @@
 		<span class="hit" aria-hidden="true"><ChevronRightIcon size={13} class="glyph" /></span>
 	</div>
 	<div class="status">
+		{#if d.running}<span><i class="sb-mark" data-state="running"></i>{d.running} running</span>{/if}
 		{#if d.ok}<span><i style:background="var(--sb-success)"></i>{d.ok} ok</span>{/if}
 		{#if d.stale}<span><i style:background="var(--sb-stale)"></i>{d.stale} stale</span>{/if}
 		{#if d.failed}<span><i style:background="var(--sb-error)"></i>{d.failed} failed</span>{/if}
-		{#if !d.ok && !d.stale && !d.failed}<span class="faint">{d.empty ?? 'No builds'}</span>{/if}
+		{#if d.skipped}<span><i class="sb-mark" data-state="skipped"></i>{d.skipped} skipped</span>{/if}
+		{#if !d.ok && !d.stale && !d.failed && !d.running && !d.skipped}<span class="faint">{d.empty ?? 'No builds'}</span>{/if}
 	</div>
-	<CompactFace {id} title={d.label ?? d.group} {tone} kind="group" badge={d.count} />
+	<CompactFace {id} title={d.label ?? d.group} {tone} kind="group" badge={d.count} running={!!d.running} />
 	<Handle type="source" position={Position.Right} class="node-handle" />
 </div>
 

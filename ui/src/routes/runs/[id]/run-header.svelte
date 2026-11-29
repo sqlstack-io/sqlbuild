@@ -33,6 +33,7 @@
 		if (!run) return [];
 		const out: (Fact | null)[] = [
 			{ text: runKindLabel[run.kind].toLowerCase() },
+			run.parentRunId ? { text: `in group ${shortRunId(run.parentRunId)}`, href: `/runs/${run.parentRunId}`, title: 'Open the group run this job ran in' } : null,
 			run.triggerId
 				? { text: `${runOriginLabel[run.origin].toLowerCase()}${run.triggerName ? `: ${run.triggerName}` : ''}`, href: `/triggers/${run.triggerId}`, title: 'Open what started this run' }
 				: run.rerunOfRunId
@@ -52,13 +53,6 @@
 
 <div class="head">
 	<div class="left">
-		<nav class="crumbs" aria-label="Breadcrumb">
-			<a href={to(`/runs`)}>Runs</a>
-			{#if run?.parentRunId}<span>/</span><a href={to(`/runs/${run.parentRunId}`)} title="Group run {run.parentRunId}">group {shortRunId(run.parentRunId)}</a>{/if}
-			<span>/</span>
-			<span class="mono" title={runId}>{shortRunId(runId)}</span>
-			<CopyButton value={runId} label="Copy run ID" />
-		</nav>
 		{#if run}
 			<!-- One line: what ran, how it ended, its facts and what it did; the actions on the right. On a
 			     narrow page the facts wrap under the title and the actions stay right. The rest is under Details. -->
@@ -73,7 +67,7 @@
 							{#if i}<span class="sep">{' · '}</span>{/if}
 							{#if f.href}<a href={to(f.href)} title={f.title}>{f.text}</a>{:else}<span class:live={f.live} title={f.title}>{f.text}</span>{/if}
 						{/each}
-						<span class="sep before-figures">{' · '}</span><RunSummary {view} />
+						<span class="sep">{' · '}</span><span class="run-id" title={runId}>run <span class="mono">{shortRunId(runId)}</span><CopyButton value={runId} label="Copy run ID" /></span>
 					</span>
 				</div>
 				<div class="actions">
@@ -98,6 +92,7 @@
 					</Button>
 				</div>
 			</div>
+			<div class="figures"><RunSummary {view} /></div>
 		{:else if view.detailRes.error}
 			<p class="err">Couldn't load this run: {view.detailRes.error}</p>
 		{:else if view.detailRes.data === null}
@@ -119,29 +114,15 @@
 		min-width: 0;
 		flex: 1;
 	}
-	.crumbs {
-		display: flex;
-		align-items: center;
-		gap: 6px;
-		color: var(--muted-foreground);
-		font-size: 12.5px;
-	}
-	.crumbs a:hover {
-		color: var(--foreground);
-	}
 	.mono,
 	code {
 		font-family: var(--font-mono);
 		font-size: 12px;
 	}
-	.crumbs .mono {
-		color: var(--foreground);
-	}
 	.title-row {
 		display: flex;
 		align-items: flex-start;
 		gap: 16px;
-		margin-top: 4px;
 	}
 	.title {
 		display: flex;
@@ -174,15 +155,20 @@
 		color: var(--muted-foreground);
 		font-size: 12.5px;
 	}
+	.run-id {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+	}
 	.meta a:hover {
 		color: var(--primary);
 	}
 	.sep {
 		color: var(--sb-text-faint);
 	}
-	/* Clear of the first figure's reserved pill room, as between the figures. */
-	.before-figures {
-		margin-right: 6px;
+	/* What the run did: its own line, so the facts above never wrap into it. */
+	.figures {
+		margin-top: 8px;
 	}
 	.live {
 		color: var(--sb-running);

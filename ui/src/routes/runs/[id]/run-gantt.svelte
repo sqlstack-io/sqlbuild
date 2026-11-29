@@ -4,7 +4,7 @@
 	import Button from '$lib/components/ui/button/button.svelte';
 	import { to } from '$lib/paths';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
-	import { onMount } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import type { RunNode } from '$lib/api';
 	import { nodeLabel, nodeStatusTone } from '$lib/operate/labels';
 	import { axisTicks as ticksFor, formatSpan, formatTick, rowsText, tickStep as stepFor } from './utils';
@@ -24,7 +24,9 @@
 		skipText: causeOf = () => null,
 		tag = () => null,
 		onselect,
-		onopen
+		onopen,
+		focus = null,
+		opened = null
 	}: {
 		nodes: RunNode[];
 		/** Time zero of the axis (ms): the worker's launch, else the first node's start. */
@@ -43,10 +45,14 @@
 		tag?: (n: RunNode) => string | null;
 		/** Why a node was skipped, on one line, chain included; null for the plain status. */
 		skipText?: (nodeKey: string) => string | null;
+		/** A window to zoom to, in ms since the epoch, such as an opened job's; null for the whole run. */
+		focus?: { start: number; end: number } | null;
 		/** The tick box: adds the node to the selection, or takes it out. */
 		onselect: (nodeKey: string) => void;
-		/** A click on the row or its bar: selects the node and shows it in the drawer. */
+		/** A click on the row, its name or its bar: opens the node (the drawer, and the log narrowed to it). */
 		onopen: (nodeKey: string) => void;
+		/** The node open in the drawer, marked on its row. */
+		opened?: string | null;
 	} = $props();
 
 	const startOf = (n: RunNode) => (n.startedAt ? (Date.parse(n.startedAt) - origin) / 1000 : null);
@@ -109,6 +115,18 @@
 		ro.observe(sc);
 		measure();
 		return () => ro.disconnect();
+	});
+
+	// A focus window fits the track and scrolls to its start; a cleared one shows the whole run again.
+	let focused = false;
+	$effect(() => {
+		const win = focus;
+		untrack(() => {
+			if (!win && !focused) return;
+			focused = !!win;
+			zoom = win ? Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, (total * 1.08) / Math.max(1, (win.end - win.start) / 1000))) : 1;
+			void tick().then(() => ganttEl && (ganttEl.scrollLeft = win ? xOf((win.start - origin) / 1000) : 0));
+		});
 	});
 
 	function zoomBy(f: number) {
@@ -229,7 +247,7 @@
 					{@const s = startOf(n)}
 					{@const e = endOf(n)}
 					<!-- A row of the chart: a click opens its node's details; its tick box selects it. -->
-					<div class="row" class:sel={selected.includes(n.nodeKey)} role="button" tabindex="0" onclick={() => onopen(n.nodeKey)} onkeydown={(ev) => (ev.key === 'Enter' || ev.key === ' ') && onopen(n.nodeKey)} title="Select {n.nodeKey} and show its details">
+					<div class="row" class:sel={selected.includes(n.nodeKey)} class:opened={opened === n.nodeKey} aria-current={opened === n.nodeKey ? 'true' : undefined} role="button" tabindex="0" onclick={() => onopen(n.nodeKey)} onkeydown={(ev) => (ev.key === 'Enter' || ev.key === ' ') && onopen(n.nodeKey)} title="Show {n.nodeKey}: its details, and the log narrowed to it">
 						<span
 							class="gutter cell"
 							class:shadow={scrolledX}
@@ -249,7 +267,7 @@
 								aria-label="Select {n.nodeKey}"
 								title="Add to the selection, or take it out"
 							/>
-							<a class="name" class:excluded={excluded.includes(n.nodeKey)} href={to(`/catalog/${n.nodeKey}`)} onclick={(ev) => ev.stopPropagation()} title="Open {n.nodeKey} in the Catalog">{nodeLabel(n.nodeKey)}</a>{#if tag(n)}<span class="mtag">{tag(n)}</span>{/if}{#if n.critical}<em title="Marked critical: if it fails, the whole group stops">critical</em>{/if}
+							<span class="name" class:excluded={excluded.includes(n.nodeKey)}>{nodeLabel(n.nodeKey)}</span>{#if tag(n)}<span class="mtag">{tag(n)}</span>{/if}{#if n.critical}<em title="Marked critical: if it fails, the whole group stops">critical</em>{/if}
 						</span>
 						<span class="track">
 							{#if s == null || e == null}
@@ -428,6 +446,14 @@
 	.row.sel,
 	.row.sel .gutter {
 		background: var(--sb-hover);
+	}
+	/* The node open in the drawer: held, with a primary edge, so the reader sees what the drawer and log show. */
+	.row.opened,
+	.row.opened .gutter {
+		background: color-mix(in srgb, var(--primary) 12%, var(--background));
+	}
+	.row.opened .gutter {
+		box-shadow: inset 2px 0 0 var(--primary);
 	}
 	.cell {
 		display: flex;
