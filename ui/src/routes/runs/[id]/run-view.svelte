@@ -123,6 +123,8 @@
 	const columnMode = $derived(isGroup && treeColumn);
 	/** Beside the tree column, the timeline draws what the tree narrows to, by default the nodes needing attention. */
 	const columnNodes = $derived(columnMode ? nodes.filter((n) => (narrowed ? narrowed.has(n.nodeKey) : attention.has(n.nodeKey))) : []);
+	/** What the view beside a filtering tree draws: the column's timeline rows, or the graph's nodes. */
+	const besideTree = $derived(columnMode && topView === 'timeline' ? Math.min(columnNodes.length, COLUMN_ROWS) : narrowed ? narrowed.size : nodes.length);
 
 	// ---- resizable split between the timeline and the bottom tabs ----
 	let topFrac = $state((mem.topFrac as number) ?? 0.5);
@@ -183,7 +185,7 @@
 
 		<div class="flex min-h-0 flex-1">
 		{#if columnMode}
-			<div class="tree-column" data-testid="tree-column"><RunTree {tree} {attention} {origin} now={app.now} live={view.active} mode="filter" bind:ui={treeState} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} ontick={(row, all) => view.tick(row.selector, all)} onopennode={(key) => view.openDrawer(key)} onopenjob={openJob} /></div>
+			<div class="tree-column" data-testid="tree-column"><RunTree {tree} {attention} {origin} now={app.now} live={view.active} mode="filter" drawn={besideTree} bind:ui={treeState} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} ontick={(row, all) => view.tick(row.selector, all)} onopennode={(key) => view.openDrawer(key)} onopenjob={openJob} /></div>
 		{/if}
 		<div class="flex min-h-0 min-w-0 flex-1 flex-col" class:select-none={dragging}>
 			{#if nodes.length}
@@ -220,7 +222,7 @@
 								<RunTree {tree} {attention} {origin} now={app.now} live={view.active} bind:ui={treeState} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} ontick={(row, all) => view.tick(row.selector, all)} onopennode={(key) => view.openDrawer(key)} onopenjob={openJob} />
 							{:else if isGroup}
 								<div class="graph-with-tree">
-									<div class="tree-filter"><RunTree {tree} {attention} {origin} now={app.now} live={view.active} mode="filter" bind:ui={treeState} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} ontick={(row, all) => view.tick(row.selector, all)} onopennode={(key) => view.openDrawer(key)} onopenjob={openJob} /></div>
+									<div class="tree-filter"><RunTree {tree} {attention} {origin} now={app.now} live={view.active} mode="filter" drawn={besideTree} bind:ui={treeState} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} ontick={(row, all) => view.tick(row.selector, all)} onopennode={(key) => view.openDrawer(key)} onopenjob={openJob} /></div>
 									<div class="graph"><RunLineage {view} {narrowed} /></div>
 								</div>
 							{:else if topView === 'timeline' || !hasGraph}

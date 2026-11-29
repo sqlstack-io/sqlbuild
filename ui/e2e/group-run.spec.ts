@@ -205,6 +205,54 @@ test('a folder that shares its directory with another job ticks its own nodes, a
 	expect(await plan.getAttribute('href')).not.toContain('path');
 });
 
+test("a group run's header counts jobs and nodes apart, each with its unit, and its node figures still filter", async ({ page }) => {
+	const { fake, run } = server(['load_orders', 'stage_orders'], 60);
+	await fake.install(page);
+	await page.goto(`/runs/${run.id}`);
+	const summary = page.getByTestId('run-summary');
+	// Every job is accounted for: the two running jobs, then the 120 nodes they hold.
+	await expect(summary).toContainText('2 jobs: 2 running', { timeout: 20_000 });
+	await expect(summary).toContainText('120 nodes: 120 waiting');
+	await summary.getByRole('link', { name: '120 waiting' }).click();
+	await expect(summary.getByRole('link', { name: '120 waiting' })).toHaveAttribute('aria-current', 'true');
+});
+
+test('a tab shows no count until its read has answered for every job run, never the part read so far', async ({ page }) => {
+	const { fake, run } = server(['load_orders', 'stage_orders']);
+	await fake.install(page);
+	let release = () => {};
+	const held = new Promise<void>((r) => (release = r));
+	// Registered after the fake, so it answers first: the group run's own statements answer at once (none),
+	// its job runs' wait until released, as a large group's do while the page reads them.
+	const members = run.members.map((m) => m.id).join('|');
+	await page.route(new RegExp(`/runs/(${members})/statements`), async (route) => {
+		await held;
+		await route.fallback();
+	});
+	await page.goto(`/runs/${run.id}`);
+	const tab = page.getByRole('tab', { name: /^Statements/ });
+	await expect(tab).toBeVisible({ timeout: 20_000 });
+	await page.waitForTimeout(1500);
+	await expect(tab).toHaveText('Statements');
+	release();
+	await expect(tab).toHaveText('Statements0');
+});
+
+test('beside the graph, the tree counts the nodes the graph draws, not its own rows', async ({ page }) => {
+	const { fake, run } = server(['load_orders', 'stage_orders'], 60);
+	await fake.install(page);
+	await page.goto(`/runs/${run.id}`);
+	const drawn = page.getByTestId('nodes-drawn');
+	// The timeline is the tree: it draws only what needs a look.
+	await expect(drawn).toContainText('of 120 nodes drawn', { timeout: 20_000 });
+	await expect(drawn).not.toContainText('120 of 120');
+	await page.getByRole('tablist', { name: 'View' }).getByRole('tab', { name: 'Graph' }).click();
+	await expect(drawn).toHaveText('120 of 120 nodes drawn');
+	// load_orders_1 and load_orders_10 to _19.
+	await page.getByPlaceholder('Find a job, folder or node').fill('load_orders_1');
+	await expect(drawn).toHaveText('11 of 120 nodes drawn');
+});
+
 test("a member whose statements reach the read's limit says only its first are listed, and the page asks for the limit", async ({ page }) => {
 	const { fake, run } = server(['load_orders', 'stage_orders']);
 	await fake.install(page);
