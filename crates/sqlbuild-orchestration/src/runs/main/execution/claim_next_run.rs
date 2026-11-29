@@ -114,22 +114,23 @@ async fn claim_once(
     }
 }
 
-/// Under the savepoint `candidate_claim`, the request `request` starts with and its reserved claims; none, with the savepoint rolled back and released, when they can't all be reserved.
+/// Under the savepoint `candidate_claim`, the request `request` starts with once its claims are reserved; none, with the savepoint rolled back and released, when they can't all be reserved. The claims come first: they depend only on the run's job, parent and pools, which the version a member moves to keeps, and a member waiting for them then does no version work.
 async fn reserved_start(
     transaction: ControlTransaction,
     request: &RunRequest,
     limits: &BTreeMap<String, NonZeroU32>,
 ) -> Result<(ControlTransaction, Option<RunRequest>), ControlError> {
     let (transaction, _) = query(transaction, "SAVEPOINT candidate_claim", vec![]).await?;
+    let (transaction, reserved) = reserve_claims(transaction, request, limits).await?;
+    if !reserved {
+        let (transaction, _) =
+            query(transaction, "ROLLBACK TO SAVEPOINT candidate_claim", vec![]).await?;
+        let (transaction, _) =
+            query(transaction, "RELEASE SAVEPOINT candidate_claim", vec![]).await?;
+        return Ok((transaction, None));
+    }
     let (transaction, starting) = member_on_newest(transaction, request)
         .await
         .map_err(|error| error.for_run(request.run_id))?;
-    let (transaction, reserved) = reserve_claims(transaction, &starting, limits).await?;
-    if reserved {
-        return Ok((transaction, Some(starting)));
-    }
-    let (transaction, _) =
-        query(transaction, "ROLLBACK TO SAVEPOINT candidate_claim", vec![]).await?;
-    let (transaction, _) = query(transaction, "RELEASE SAVEPOINT candidate_claim", vec![]).await?;
-    Ok((transaction, None))
+    Ok((transaction, Some(starting)))
 }

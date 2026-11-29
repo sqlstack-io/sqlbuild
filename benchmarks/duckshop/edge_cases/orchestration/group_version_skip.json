@@ -1,21 +1,60 @@
 {
-  "description": "A nightly group stages customers, then builds orders from them. While it runs, version 2 changes customers and version 3 drops the marts job from the group. The marts job skips version 3, runs version 2 and marks customers, built on version 1, as a stale read.",
+  "description": "A nightly group stages customers, then builds orders from them. While it runs, version 2 changes customers. Version 3 either drops the marts job from the group or makes it rebuild in full, which the run wasn't started to do. Either way the marts job skips version 3, runs version 2 and marks customers, built on version 1, as a stale read.",
   "jobs": {
-    "staging_job": {"description": "Stage customers", "selection": ["customers"]},
-    "marts_job": {"description": "Build orders", "selection": ["orders"]}
+    "staging_job": {
+      "description": "Stage customers",
+      "selection": [
+        "customers"
+      ]
+    },
+    "marts_job": {
+      "description": "Build orders",
+      "selection": [
+        "orders"
+      ]
+    }
   },
   "groups": {
     "nightly_job_group": {
       "description": "Stage then build orders",
-      "selection": ["customers", "orders"],
-      "jobs": {"staging_job": [], "marts_job": ["staging_job"]}
+      "selection": [
+        "customers",
+        "orders"
+      ],
+      "jobs": {
+        "staging_job": [],
+        "marts_job": [
+          "staging_job"
+        ]
+      }
     }
   },
   "groups_without_marts": {
     "nightly_job_group": {
       "description": "Stage customers",
-      "selection": ["customers"],
-      "jobs": {"staging_job": []}
+      "selection": [
+        "customers"
+      ],
+      "jobs": {
+        "staging_job": []
+      }
+    }
+  },
+  "jobs_with_full_refresh": {
+    "staging_job": {
+      "description": "Stage customers",
+      "selection": [
+        "customers"
+      ]
+    },
+    "marts_job": {
+      "description": "Build orders",
+      "selection": [
+        "orders"
+      ],
+      "settings": {
+        "full_refresh": true
+      }
     }
   }
 }

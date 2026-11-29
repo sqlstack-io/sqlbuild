@@ -19,12 +19,27 @@ use crate::store::tests::store_helpers::{close_test_store, open_test_store, run}
 use crate::store::tests::store_test_types::Backend;
 use crate::warehouse_history::main::runs::read_person_run_events::read_person_run_events;
 
-const SKIPPED: &[(i64, &str, &str)] = &[(3, "member_removed", "removes marts_job from the group")];
-const VERSION_LOG: &[(&str, &str, &str)] = &[
+const MEMBER_REMOVED: &[(i64, &str, &str)] =
+    &[(3, "member_removed", "removes marts_job from the group")];
+const MEMBER_REMOVED_LOG: &[(&str, &str, &str)] = &[
     (
         "run_version_skipped",
         "warning",
         "marts_job skipped version 3, which removes marts_job from the group",
+    ),
+    (
+        "run_member_newer_version",
+        "info",
+        "marts_job starts on version 2, newer than the group's version 1",
+    ),
+];
+const REWRITES_HISTORY: &[(i64, &str, &str)] =
+    &[(3, "rewrites_history", "makes marts_job rewrite history")];
+const REWRITES_HISTORY_LOG: &[(&str, &str, &str)] = &[
+    (
+        "run_version_skipped",
+        "warning",
+        "marts_job skipped version 3, which makes marts_job rewrite history",
     ),
     (
         "run_member_newer_version",
@@ -136,22 +151,40 @@ fn given_a_new_version_published_mid_group_run_when_a_later_member_starts_then_i
 }
 
 #[test]
-fn given_a_version_that_removes_a_member_from_its_group_when_that_member_starts_then_it_runs_the_newest_version_that_fits_and_the_group_warns()
+fn given_a_version_that_cant_serve_a_member_when_that_member_starts_then_it_runs_the_newest_version_that_fits_and_the_group_warns()
  {
     let test_cases = [
         SkippedVersionTestCase {
-            description: "SQLite",
+            description: "SQLite, version 3 drops marts_job from the group",
             backend: Backend::Sqlite,
+            version_three: ("groups", "groups_without_marts"),
             expected_generation: 2,
-            expected_skipped: SKIPPED,
-            expected_log: VERSION_LOG,
+            expected_skipped: MEMBER_REMOVED,
+            expected_log: MEMBER_REMOVED_LOG,
         },
         SkippedVersionTestCase {
-            description: "PostgreSQL",
-            backend: Backend::Postgres,
+            description: "SQLite, version 3 makes marts_job rebuild in full",
+            backend: Backend::Sqlite,
+            version_three: ("jobs", "jobs_with_full_refresh"),
             expected_generation: 2,
-            expected_skipped: SKIPPED,
-            expected_log: VERSION_LOG,
+            expected_skipped: REWRITES_HISTORY,
+            expected_log: REWRITES_HISTORY_LOG,
+        },
+        SkippedVersionTestCase {
+            description: "PostgreSQL, version 3 drops marts_job from the group",
+            backend: Backend::Postgres,
+            version_three: ("groups", "groups_without_marts"),
+            expected_generation: 2,
+            expected_skipped: MEMBER_REMOVED,
+            expected_log: MEMBER_REMOVED_LOG,
+        },
+        SkippedVersionTestCase {
+            description: "PostgreSQL, version 3 makes marts_job rebuild in full",
+            backend: Backend::Postgres,
+            version_three: ("jobs", "jobs_with_full_refresh"),
+            expected_generation: 2,
+            expected_skipped: REWRITES_HISTORY,
+            expected_log: REWRITES_HISTORY_LOG,
         },
     ];
     for test_case in test_cases {
@@ -167,13 +200,13 @@ fn given_a_version_that_removes_a_member_from_its_group_when_that_member_starts_
             let (mut input, group, _, lease) = group_after_staging(store, location, false).await;
             republish_customers(store, &mut input, 2).await;
             input.generation = 3;
-            input.documents.insert(
-                "groups".into(),
-                group_version_case()["groups_without_marts"].clone(),
-            );
+            let (document, entry) = test_case.version_three;
+            input
+                .documents
+                .insert(document.into(), group_version_case()[entry].clone());
             publish_snapshot(store, &input)
                 .await
-                .expect("publish without marts");
+                .expect("publish version 3");
             let scope = (location, "development");
             let marts = claim_next_run(store, &lease, &BTreeMap::new(), Some(scope))
                 .await
@@ -207,7 +240,7 @@ fn given_a_version_that_removes_a_member_from_its_group_when_that_member_starts_
                     test_case.expected_skipped,
                     true
                 ),
-                "{}: marts passes over version 3, which drops it from the group, and runs version 2; the group records the skip",
+                "{}: marts passes over version 3, which can't serve it, and runs version 2; the group records the skip",
                 test_case.description
             );
             let context = AuditContext {
