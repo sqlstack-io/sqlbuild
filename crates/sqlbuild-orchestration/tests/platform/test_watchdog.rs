@@ -1,5 +1,4 @@
 use std::collections::BTreeSet;
-use std::time::Duration;
 
 use crate::platform::_helpers::maintenance::retention::retain;
 use crate::platform::_helpers::maintenance::watchdog::scan_health;
@@ -17,7 +16,7 @@ use chrono::TimeDelta;
 use uuid::Uuid;
 
 use crate::credentials::tests::location_helpers::create_location;
-use crate::platform::tests::helpers::{retained_platform_facts, snapshot, wait_for_scans};
+use crate::platform::tests::helpers::{retained_platform_facts, snapshot, stopped, wait_for_scans};
 use crate::platform::tests::test_types::{LocationWatchdogTestCase, Observation, WatchdogTestCase};
 use crate::store::tests::replica_helpers::second_store;
 use crate::store::tests::store_helpers::{close_store, close_test_store, open_test_store, run};
@@ -168,13 +167,7 @@ fn given_two_server_replicas_when_scheduling_is_stalled_then_health_facts_are_du
                     .all(|row| row.occurred_at.timestamp().rem_euclid(30) == 0)
             );
             stop.send(true).expect("shutdown both replicas");
-            for task in tasks {
-                tokio::time::timeout(Duration::from_secs(2), task)
-                    .await
-                    .expect("prompt shutdown")
-                    .expect("join watchdog")
-                    .expect("watchdog stopped");
-            }
+            stopped(tasks, &replicas).await;
             let transaction = begin(store, TransactionMode::Write)
                 .await
                 .expect("age health facts");
@@ -388,13 +381,7 @@ fn given_stale_location_sessions_when_watchdogs_scan_then_latest_target_liveness
                 "replicas share observation keys"
             );
             stop.send(true).expect("stop replicas");
-            for task in tasks {
-                tokio::time::timeout(Duration::from_secs(2), task)
-                    .await
-                    .expect("prompt shutdown")
-                    .expect("join")
-                    .expect("watchdog stopped");
-            }
+            stopped(tasks, &replicas).await;
             let transaction = begin(store, TransactionMode::Write)
                 .await
                 .expect("age instances");
