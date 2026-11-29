@@ -12,6 +12,8 @@ pub(crate) const DEPENDABLE_SQL_KINDS: [&str; 3] = ["model", "seed", "source"];
 pub(crate) const DEPENDABLE_PYTHON_KINDS: [&str; 2] = ["loader", "asset"];
 /// The SQL resource type a loader fills.
 pub(crate) const SOURCE_KIND: &str = "source";
+/// The graph resource type of a load, and its kind in set dependency messages.
+pub(crate) const LOAD_KIND: &str = "load";
 /// What separates a code location from a job name in a cross-location dependency.
 pub(crate) const LOCATION_SEPARATOR: char = ':';
 /// Nodes a cycle error names one by one before summarising the rest.

@@ -4,11 +4,11 @@ use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 
 use sqlbuild_core::graph_walk::main::find_cycle::find_cycle;
 
-use crate::node_set_dependencies::constants::SOURCE_KIND;
+use crate::node_set_dependencies::constants::{LOAD_KIND, SOURCE_KIND};
 use crate::node_set_dependencies::models::GraphNode;
 use crate::python_selection::models::{PythonSelectionGraph, SqlSelectionGraph};
 
-/// Each node's upstream and downstream nodes, a source's loader upstream of it.
+/// Each node's upstream and downstream nodes, a source's loader and a load's Python dependencies upstream of it.
 pub(crate) struct Combined {
     upstream: HashMap<GraphNode, Vec<GraphNode>>,
     downstream: HashMap<GraphNode, Vec<GraphNode>>,
@@ -31,6 +31,12 @@ impl Combined {
                     .or_default()
                     .push(GraphNode::Python(loader.clone()));
             }
+        }
+        for (load, deps) in sql.loads {
+            upstream
+                .entry(GraphNode::Sql((LOAD_KIND.to_owned(), load.clone())))
+                .or_default()
+                .extend(deps.iter().cloned().map(GraphNode::Python));
         }
         for (name, dependencies) in &python.upstream {
             upstream

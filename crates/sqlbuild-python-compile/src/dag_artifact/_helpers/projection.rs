@@ -2,6 +2,7 @@
 
 use std::collections::BTreeSet;
 
+use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::{PyDict, PyDictMethods, PyList, PyMapping, PySet, PyTuple};
 use pyo3::{IntoPyObject, pyfunction};
@@ -158,6 +159,7 @@ pub(crate) fn dagster_asset_plans<'py>(dag: &Bound<'py, PyAny>) -> PyResult<Boun
         direct_kinds: kind_set(py, ThirdPartyHost::DagsterDirectKindNodeKinds)?,
     };
     let plans: Vec<Bound<'py, PyTuple>> = dag_asset_plans(&artifact.graph, &policy)
+        .map_err(PyValueError::new_err)?
         .iter()
         .map(|plan: &AssetNodePlan| {
             let node: &Bound<'py, PyAny> = &artifact.nodes[plan.node];
@@ -192,6 +194,7 @@ pub(crate) fn rivers_asset_plans<'py>(dag: &Bound<'py, PyAny>) -> PyResult<Bound
         upstream_asset_kinds_only: true,
     };
     let plans: Vec<Bound<'py, PyTuple>> = dag_asset_plans(&artifact.graph, &policy)
+        .map_err(PyValueError::new_err)?
         .iter()
         .map(|plan: &AssetNodePlan| {
             PyTuple::new(

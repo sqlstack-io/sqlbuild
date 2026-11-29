@@ -18,6 +18,7 @@ fn given_selection_when_classifying_lifecycle_then_matches_python_regions() {
                 ("check_orders", "check", &[]),
             ],
             upstream: &[("load_orders", &["fetch_rates", "unselected"])],
+            load_deps: &[],
             expected_ingress: &["fetch_rates", "load_orders"],
             expected_loaders: &["load_orders"],
             expected_read_side: &["report"],
@@ -31,6 +32,7 @@ fn given_selection_when_classifying_lifecycle_then_matches_python_regions() {
                 ("load_orders", "loader", &[]),
             ],
             upstream: &[("load_orders", &["sync_orders"])],
+            load_deps: &[],
             expected_ingress: &["load_orders", "sync_orders"],
             expected_loaders: &["load_orders", "sync_orders"],
             expected_read_side: &[],
@@ -48,6 +50,7 @@ fn given_selection_when_classifying_lifecycle_then_matches_python_regions() {
                 ("partner_scores", &["package_scores"]),
                 ("package_scores", &["score_orders"]),
             ],
+            load_deps: &[],
             expected_ingress: &[],
             expected_loaders: &[],
             expected_read_side: &["package_scores", "score_orders"],
@@ -76,6 +79,7 @@ fn given_selection_when_classifying_lifecycle_then_matches_python_regions() {
                 ("partner_scores", &["package_scores", "fetch_rates"]),
                 ("package_scores", &["score_orders"]),
             ],
+            load_deps: &[],
             expected_ingress: &[],
             expected_loaders: &[],
             expected_read_side: &["fetch_rates", "package_scores", "score_orders"],
@@ -94,9 +98,25 @@ fn given_selection_when_classifying_lifecycle_then_matches_python_regions() {
                 ("partner_scores", "loader", &[]),
             ],
             upstream: &[("partner_scores", &["score_orders"])],
+            load_deps: &[],
             expected_ingress: &["partner_scores"],
             expected_loaders: &["partner_scores"],
             expected_read_side: &[],
+            expected_round_trips: &[],
+        },
+        LifecycleTestCase {
+            description: "a selected asset a load depends on runs at ingress with its selected upstream",
+            selected: &["fetch_rates", "export_orders", "report"],
+            nodes: &[
+                ("fetch_rates", "asset", &[]),
+                ("export_orders", "asset", &[]),
+                ("report", "asset", &[("model", "orders")]),
+            ],
+            upstream: &[("export_orders", &["fetch_rates"])],
+            load_deps: &["export_orders", "unselected_export"],
+            expected_ingress: &["export_orders", "fetch_rates"],
+            expected_loaders: &[],
+            expected_read_side: &["report"],
             expected_round_trips: &[],
         },
     ];
@@ -111,7 +131,14 @@ fn given_selection_when_classifying_lifecycle_then_matches_python_regions() {
         let lifecycle: RunLifecycle = run_lifecycle(
             &selected,
             &lifecycle_nodes(test_case.nodes),
-            &edges(test_case.upstream),
+            (
+                &edges(test_case.upstream),
+                &test_case
+                    .load_deps
+                    .iter()
+                    .map(|name| (*name).to_owned())
+                    .collect(),
+            ),
         );
 
         assert_eq!(

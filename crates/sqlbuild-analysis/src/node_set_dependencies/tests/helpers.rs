@@ -159,6 +159,7 @@ pub(super) fn resolve(
     resolve_node_set_dependencies(
         SqlSelectionGraph {
             graph: &graph,
+            loads: &[],
             sources: &sources,
             allow_warehouse_round_trips: false,
         },

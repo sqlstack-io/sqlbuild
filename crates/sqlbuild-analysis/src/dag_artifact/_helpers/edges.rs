@@ -6,7 +6,7 @@ use crate::dag_artifact::_helpers::nodes::{
     loader_or_source_id, node_id, python_node_id, sources_by_loader,
 };
 use crate::dag_artifact::_helpers::values::{object, text};
-use crate::dag_artifact::constants::LOADER_KIND;
+use crate::dag_artifact::constants::{LOAD_KIND, LOADER_KIND};
 use crate::dag_artifact::models::{DagProjectInput, DagPythonGraphInput};
 use crate::dag_artifact::types::DagValue;
 use crate::graph::models::ProjectGraph;
@@ -70,6 +70,18 @@ pub(crate) fn edges(
     }
     if let Some(python) = python {
         edges.extend(python_edges(python, &sources));
+        let kinds: HashMap<&str, &str> = python_kinds(python);
+        for load in &project.loads {
+            let to: String = node_id(&(LOAD_KIND.to_owned(), load.name.clone()));
+            for dep in &load.python_deps {
+                let from: String = match kinds.get(dep.as_str()) {
+                    Some(&LOADER_KIND) => loader_or_source_id(dep, &sources),
+                    Some(kind) => python_node_id(kind, dep),
+                    None => continue,
+                };
+                edges.push((from, to.clone()));
+            }
+        }
     }
     edges.sort();
     DagValue::Array(

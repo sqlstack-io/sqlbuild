@@ -308,7 +308,7 @@ fn project_fields<'py>(
         )?,
     )?;
     fields.set_item("sql_scenarios", compiled_sql_scenarios(inputs)?)?;
-    fields.set_item("loads", compiled_loads(&discovered)?)?;
+    fields.set_item("loads", compiled_loads(&discovered, &fields)?)?;
     for name in ["loader_functions", "hook_functions"] {
         fields.set_item(name, native_field(&discovered, name)?)?;
     }

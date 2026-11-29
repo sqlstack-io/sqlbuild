@@ -58,7 +58,11 @@ from sqlbuild.executor.auditing.models import AuditExecutionResult
 from sqlbuild.executor.build._helpers.blocking import downstream_blocked_keys
 from sqlbuild.executor.build._helpers.end_audits import run_end_audits
 from sqlbuild.executor.build._helpers.indexes import build_execution_indexes
-from sqlbuild.executor.build._helpers.load_node import execute_build_load_node, failed_load_result
+from sqlbuild.executor.build._helpers.load_node import (
+    execute_build_load_node,
+    failed_load_result,
+    skipped_build_load_result,
+)
 from sqlbuild.executor.build._helpers.model_timeouts import (
     model_timeout_policy,
     timed_out_model_result,
@@ -443,6 +447,8 @@ class BuildScheduler:
     def _block_initial_failed_keys(self) -> None:
         key: CompiledObjectKey
         for key in self._initial_failed_keys:
+            if key not in self._completed_keys:
+                self._blocked_keys.add(key)
             self._blocked_keys.update(
                 downstream_blocked_keys(
                     failed_key=key,
@@ -1800,6 +1806,9 @@ class BuildScheduler:
                         function_kind=str(key.resource_type),
                     ),
                 )
+        elif key.resource_type == CompiledResourceType.LOAD:
+            if key in self._indexes.load_entries_by_key:
+                self._record_skipped_result(key=key, result=skipped_build_load_result(key=key))
         elif key.resource_type == CompiledResourceType.SOURCE:
             load_entry: SourceLoadPlanEntry | None = self._indexes.source_load_entries_by_key.get(
                 key

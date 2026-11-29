@@ -88,7 +88,7 @@ Each node represents a source, seed, model, or function:
 | Field | Description |
 |-------|-------------|
 | `id` | Unique identifier (`{kind}:{name}`) |
-| `kind` | `source`, `seed`, `model`, `udf` (scalar function), or `table_fn` (table function) |
+| `kind` | `source`, `seed`, `model`, `udf` (scalar function), `table_fn` (table function), or `load` (a [load](/docs/concepts/sources#loads), which has no `asset_key`) |
 | `name` | Resource name |
 | `asset_key` | Tuple used as the Dagster asset key (typically `[schema, name]` or `[database, schema, name]`) |
 | `target` | Warehouse identity (database, schema, name, qualified_name) |

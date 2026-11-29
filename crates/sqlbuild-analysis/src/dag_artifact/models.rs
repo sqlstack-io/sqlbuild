@@ -61,6 +61,16 @@ pub struct DagLoaderInput {
     pub dependency_names: Vec<String>,
 }
 
+/// A compiled load.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DagLoadInput {
+    pub name: String,
+    /// The sources file that declares it.
+    pub path: String,
+    /// The Python nodes its `depends_on` names.
+    pub python_deps: Vec<String>,
+}
+
 /// A compiled seed.
 #[derive(Clone, Debug, PartialEq)]
 pub struct DagSeedInput {
@@ -209,6 +219,7 @@ pub struct DagScenarioInput {
 pub struct DagProjectInput {
     pub sources: Vec<DagSourceInput>,
     pub loaders: Vec<DagLoaderInput>,
+    pub loads: Vec<DagLoadInput>,
     pub seeds: Vec<DagSeedInput>,
     pub functions: Vec<DagFunctionInput>,
     pub models: Vec<DagModelInput>,

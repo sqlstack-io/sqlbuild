@@ -862,12 +862,19 @@ const R_COMPILED_LOAD: RecordSpec = RecordSpec {
         FieldSpec::required("settings"),
         FieldSpec::new("sources", FieldDefault::EmptyTuple),
         FieldSpec::required("fingerprint"),
+        FieldSpec::new("depends_on", FieldDefault::EmptyTuple),
+        FieldSpec::new("deps", FieldDefault::EmptyTuple),
+        FieldSpec::new("python_deps", FieldDefault::EmptyTuple),
     ],
 };
 const R_DISCOVERED_LOAD: RecordSpec = RecordSpec {
     name: "DiscoveredLoad",
     doc: "A sources file's load: a SQLLoad source under SQLBuild's name, settings as authored.",
-    fields: &[FieldSpec::required("name"), FieldSpec::required("settings")],
+    fields: &[
+        FieldSpec::required("name"),
+        FieldSpec::required("settings"),
+        FieldSpec::new("depends_on", FieldDefault::EmptyTuple),
+    ],
 };
 const R_DISCOVERED_SQL_TEST_FILE: RecordSpec = RecordSpec {
     name: "DiscoveredSqlTestFile",

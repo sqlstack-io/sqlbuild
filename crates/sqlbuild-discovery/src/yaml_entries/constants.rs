@@ -6,6 +6,10 @@ pub(crate) const SEED_FILE_KEYS: [&str; 1] = ["seeds"];
 pub(crate) const SOURCE_FILE_KEYS: [&str; 2] = ["load", "sources"];
 /// The key of a sources file's load.
 pub(crate) const LOAD_KEY: &str = "load";
+/// The node kinds a load's `depends_on` entry may name, as `kind:name`.
+pub(crate) const LOAD_DEPENDENCY_KINDS: [&str; 8] = [
+    "model", "source", "seed", "load", "asset", "loader", "job", "tag",
+];
 /// What joins a load's name to its table's in the name of a source it fills.
 pub(crate) const LOAD_NAME_SEPARATOR: &str = "__";
 /// The source entry keys a load decides for the sources it fills, and what each message says to do instead.

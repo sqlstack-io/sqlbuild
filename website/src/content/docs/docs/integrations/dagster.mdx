@@ -28,7 +28,7 @@ This creates a Dagster code location with a `definitions.py` that includes asset
 ## How it works
 
 1. `sqb compile --dag` generates a static `sqlbuild_dag.json` artifact with your project's full graph (nodes, edges, checks)
-2. `@sqlbuild_assets()` reads the artifact and creates one Dagster `AssetSpec` per source, seed, model, function, loader, and asset, with dependency edges preserved
+2. `@sqlbuild_assets()` reads the artifact and creates one Dagster `AssetSpec` per source, seed, model, function, loader, and asset, with dependency edges preserved. A [load](/docs/concepts/sources#loads) isn't an asset: each source it fills depends on what the load runs after
 3. `SqlBuildCliResource` shells out to `sqb build`, `sqb test`, `sqb scenario test`, etc. as subprocesses
 4. Execution results (materializations, audit pass/fail, scenario outcomes) are read from SQLBuild's structured integration-result stream and emitted as Dagster `MaterializeResult` and `AssetCheckResult` events
 

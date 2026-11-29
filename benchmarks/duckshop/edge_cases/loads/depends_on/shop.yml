@@ -1,0 +1,17 @@
+load:
+  name: shop
+  kind: files
+  connection: landing
+  path: orders/
+  format: csv
+  write_strategy: merge
+  unique_key: [id]
+  order: path
+  table_name: shop__orders
+  depends_on: [asset:export_orders, model:prep]
+sources:
+  - name: shop__orders
+    description: Orders
+    columns:
+      - name: id
+        type: BIGINT

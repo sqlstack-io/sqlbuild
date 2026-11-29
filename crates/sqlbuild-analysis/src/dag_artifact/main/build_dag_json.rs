@@ -7,7 +7,8 @@ use std::collections::HashMap;
 use crate::dag_artifact::_helpers::checks::checks;
 use crate::dag_artifact::_helpers::edges::edges;
 use crate::dag_artifact::_helpers::nodes::{
-    function_node, loader_node, model_node, python_node, seed_node, source_node, sources_by_loader,
+    function_node, load_node, loader_node, model_node, python_node, seed_node, source_node,
+    sources_by_loader,
 };
 use crate::dag_artifact::_helpers::values::{drop_none, encoded, integer, object, text};
 use crate::dag_artifact::constants::{DAG_INDENT, DAG_VERSION, LOADER_KIND};
@@ -27,6 +28,7 @@ fn nodes(
             nodes.push(loader_node(loader, project)?);
         }
     }
+    nodes.extend(project.loads.iter().map(load_node));
     nodes.extend(project.seeds.iter().map(seed_node));
     nodes.extend(project.functions.iter().map(function_node));
     nodes.extend(project.models.iter().map(model_node));

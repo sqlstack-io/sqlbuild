@@ -8,13 +8,13 @@ use crate::dag_artifact::_helpers::values::{
     column, object, optional_text, text, texts, typed_column,
 };
 use crate::dag_artifact::constants::{
-    ASSET_KIND, DEFAULT_MATERIALIZATION_PYTHON_ASSET, LOADER_DESTINATION_PREFIX, LOADER_KIND,
-    LOADER_MAX_PARTS, LOADER_NODE_META_KEY, MODEL_KIND, SCALAR_RETURN_KIND, SEED_KIND, SOURCE_KIND,
-    TABLE_FUNCTION_KIND, TABLE_RETURN_KIND, UDF_KIND,
+    ASSET_KIND, DEFAULT_MATERIALIZATION_PYTHON_ASSET, LOAD_KIND, LOADER_DESTINATION_PREFIX,
+    LOADER_KIND, LOADER_MAX_PARTS, LOADER_NODE_META_KEY, MODEL_KIND, SCALAR_RETURN_KIND, SEED_KIND,
+    SOURCE_KIND, TABLE_FUNCTION_KIND, TABLE_RETURN_KIND, UDF_KIND,
 };
 use crate::dag_artifact::errors::DagArtifactError;
 use crate::dag_artifact::models::{
-    DagColumnInput, DagFunctionInput, DagLoaderInput, DagModelInput, DagProjectInput,
+    DagColumnInput, DagFunctionInput, DagLoadInput, DagLoaderInput, DagModelInput, DagProjectInput,
     DagPythonNodeInput, DagRelationInput, DagSeedInput, DagSourceEntryInput, DagSourceInput,
 };
 use crate::dag_artifact::types::DagColumnLineage;
@@ -292,6 +292,18 @@ pub(crate) fn loader_node(
         ..NodeFields::default()
     }
     .value())
+}
+
+/// The load node: no asset of its own, which orchestrators step past.
+pub(crate) fn load_node(load: &DagLoadInput) -> DagValue {
+    NodeFields {
+        id: node_id(&(LOAD_KIND.to_owned(), load.name.clone())),
+        kind: LOAD_KIND.to_owned(),
+        name: load.name.clone(),
+        path: Some(load.path.clone()),
+        ..NodeFields::default()
+    }
+    .value()
 }
 
 /// The seed node.

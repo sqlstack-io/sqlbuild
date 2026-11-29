@@ -1,0 +1,7 @@
+sources:
+  - name: landed_orders
+    description: Orders the landing loader stages
+    managed: true
+    columns:
+      - name: id
+        type: BIGINT

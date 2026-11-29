@@ -14,7 +14,7 @@ use sqlbuild_analysis::python_selection::models::{PublishedPythonNode, PythonSel
 use sqlbuild_orchestration::runs::models::PublishedJobs;
 use sqlbuild_orchestration::runs::models::{PlannerResource, SelectionVocabulary};
 
-use crate::adhoc::constants::SQL_TEST_KIND;
+use crate::adhoc::constants::{LOAD_KEY_PREFIX, SQL_TEST_KIND};
 
 /// A publication's resources and jobs with the indexes selector resolution reads.
 #[derive(Debug)]
@@ -27,6 +27,8 @@ pub(crate) struct IndexedPublication {
     pub(crate) audits: BTreeMap<String, Vec<String>>,
     /// `(source name, loader)` for every published source.
     pub(crate) sources: Vec<(String, Option<String>)>,
+    /// `(load name, Python node names)` for every published load: the assets and loaders its `depends_on` names.
+    pub(crate) loads: Vec<(String, Vec<String>)>,
     /// The SQL resources' graph without jobs; most commands never name one.
     pub(crate) graph: ProjectGraph,
     /// [`Self::graph`] with jobs attached, without and with their Python nodes, built when a command first names a job.
@@ -76,6 +78,11 @@ impl IndexedPublication {
             .filter(|resource| resource.key.starts_with("source:"))
             .map(|resource| (name_of(&resource.key).to_owned(), resource.loader.clone()))
             .collect();
+        let loads: Vec<(String, Vec<String>)> = sql
+            .iter()
+            .filter(|resource| resource.key.starts_with(LOAD_KEY_PREFIX))
+            .map(|resource| (name_of(&resource.key).to_owned(), python_deps(resource)))
+            .collect();
         let nodes: Vec<PublishedPythonNode> = python
             .iter()
             .filter_map(|resource| published_python_node(resource))
@@ -112,6 +119,7 @@ impl IndexedPublication {
             },
             python,
             sources,
+            loads,
             names,
             resources,
             jobs,
@@ -185,14 +193,26 @@ fn published_jobs(jobs: &PublishedJobs, include_python: bool) -> BTreeMap<String
     selections
 }
 
-/// A published node as the selector graph sees it; keys without a kind are not selectable.
+/// The Python node names a published load depends on.
+fn python_deps(resource: &PlannerResource) -> Vec<String> {
+    resource
+        .deps
+        .iter()
+        .filter(|dep| python_kind(dep).is_some())
+        .map(|dep| name_of(dep).to_owned())
+        .collect()
+}
+
+/// A published node as the selector graph sees it, without a load's Python dependencies, which [`IndexedPublication::loads`] holds; keys without a kind are not selectable.
 fn graph_resource(resource: &PlannerResource) -> Option<GraphResource> {
+    let load: bool = resource.key.starts_with(LOAD_KEY_PREFIX);
     Some(GraphResource {
         key: object_key(&resource.key)?,
         deps: resource
             .deps
             .iter()
             .map(String::as_str)
+            .filter(|dep| !load || python_kind(dep).is_none())
             .filter_map(object_key)
             .collect(),
         tags: resource.tags.clone(),

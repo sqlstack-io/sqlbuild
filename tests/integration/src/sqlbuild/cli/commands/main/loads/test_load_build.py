@@ -6,7 +6,12 @@ from typing import Any
 
 import pytest
 
+from sqlbuild._native import COMPILE_REUSE_DISABLE_ENV_VAR, DELTA_COMPILE_VERIFY_ENV_VAR
 from tests.integration.src.sqlbuild.cli.commands.main.loads._test_types import (
+    AssetDependencyBuildTestCase,
+    DeltaCompileTestCase,
+    DependsOnEdgeTestCase,
+    DependsOnRefusalTestCase,
     LoadBuildTestCase,
     LoadPlanTestCase,
     MissingTableTestCase,
@@ -81,6 +86,44 @@ _REFUND_IDS: str = """MODEL (
 
 select id from __source("shop__refunds")
 """
+
+
+_PREP: str = """MODEL (
+  materialized view,
+  description "Prepared orders",
+  tags [nightly]
+);
+
+select 1 as id
+"""
+_PREP_TOTALS: str = """MODEL (
+  materialized view,
+  description "Prepared order totals",
+  tags [nightly]
+);
+
+select id from __ref("prep")
+"""
+
+
+_SQL_READING_ASSET: str = '''from sqlbuild.assets import asset
+from sqlbuild.refs import model
+
+
+@asset(depends_on=model("prep"))
+def export_orders(ctx):
+    """Export prepared orders."""
+'''
+_OTHER: str = """MODEL (
+  materialized view,
+  description "A model no load depends on"
+);
+
+select {value} as id
+"""
+_DEPENDS_ON_FIXTURE: Path = (
+    Path(__file__).resolve().parents[8] / "benchmarks/duckshop/edge_cases/loads/depends_on"
+)
 
 
 @pytest.mark.parametrize(
@@ -274,3 +317,266 @@ def test_given_a_load_table_and_source_that_dont_meet_when_compiling_then_both_a
 
     assert run.exit_code != 0, run.output
     assert test_case.expected_fragment in run.output, run.output
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        DependsOnEdgeTestCase(
+            description="a model entry runs the load after the model",
+            depends_on="[model:prep]",
+            models=(("prep", _PREP),),
+            expected_edges=frozenset({("model:prep", "load:shop")}),
+            unexpected_edges=frozenset(),
+        ),
+        DependsOnEdgeTestCase(
+            description="a tag entry runs the load after the tag's end nodes only",
+            depends_on="[tag:nightly]",
+            models=(("prep", _PREP), ("prep_totals", _PREP_TOTALS)),
+            expected_edges=frozenset({("model:prep_totals", "load:shop")}),
+            unexpected_edges=frozenset({("model:prep", "load:shop")}),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_load_depending_on_nodes_when_reading_the_dag_then_the_load_follows_them(
+    test_case: DependsOnEdgeTestCase, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    sources_yml: str = _SOURCES.replace(
+        "sources:\n", f"  depends_on: {test_case.depends_on}\nsources:\n", 1
+    )
+    project_dir: Path = write_project(
+        root=tmp_path,
+        sources_yml=sources_yml,
+        models={"order_names": _ORDER_NAMES, **dict(test_case.models)},
+    )
+
+    dag: CliRun = run_sqb(project_dir=project_dir, args=("dag", "--json"), capsys=capsys)
+
+    edges: set[tuple[str, str]] = {
+        (str(edge["from_id"]), str(edge["to_id"])) for edge in json.loads(dag.stdout)["edges"]
+    }
+    assert dag.exit_code == 0, dag.output
+    assert test_case.expected_edges <= edges, edges
+    assert not test_case.unexpected_edges & edges, edges
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        DependsOnRefusalTestCase(
+            description="an entry naming no node",
+            depends_on="[model:missing]",
+            expected_fragment=(
+                "shop.yml:11 load 'shop': depends_on entry 'model:missing' names no model "
+                "'missing' in the project"
+            ),
+        ),
+        DependsOnRefusalTestCase(
+            description="a depends_on that isn't a list",
+            depends_on="model:prep",
+            expected_fragment="load 'shop': depends_on must be a list of `kind:name` entries",
+        ),
+        DependsOnRefusalTestCase(
+            description="an entry of a kind a load can't follow",
+            depends_on="[table:prep]",
+            expected_fragment="load 'shop': depends_on entry 'table:prep' isn't `kind:name`",
+        ),
+        DependsOnRefusalTestCase(
+            description="a job the project doesn't declare",
+            depends_on="[job:nightly]",
+            expected_fragment=(
+                "shop.yml:11 load 'shop' depends on job 'nightly', which the project does not "
+                "declare"
+            ),
+        ),
+        DependsOnRefusalTestCase(
+            description="a tag no node carries",
+            depends_on="[tag:hourly]",
+            expected_fragment="load 'shop' depends on tag 'hourly', which no node carries",
+        ),
+        DependsOnRefusalTestCase(
+            description="an asset that reads SQL, even with round trips allowed",
+            depends_on="[asset:export_orders]",
+            expected_fragment=(
+                "load 'shop' depends on asset 'export_orders', which reads SQL; a SQLLoad load "
+                "can't run that SQL upstream inline"
+            ),
+            files=(("python/nodes/export_orders/asset.py", _SQL_READING_ASSET),),
+            project_settings="\n[settings]\nallow_warehouse_round_trips = true\n",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_load_depends_on_naming_nothing_when_compiling_then_it_is_refused_at_its_line(
+    test_case: DependsOnRefusalTestCase, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    sources_yml: str = _SOURCES.replace(
+        "sources:\n", f"  depends_on: {test_case.depends_on}\nsources:\n", 1
+    )
+    project_dir: Path = write_project(
+        root=tmp_path, sources_yml=sources_yml, models={"prep": _PREP}, files=test_case.files
+    )
+    toml: Path = project_dir / "sqlbuild_project.toml"
+    toml.write_text(toml.read_text() + test_case.project_settings)
+
+    run: CliRun = run_sqb(project_dir=project_dir, args=("compile",), capsys=capsys)
+
+    assert run.exit_code != 0, run.output
+    assert test_case.expected_fragment in run.output, run.output
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        AssetDependencyBuildTestCase(
+            description="the asset and the model finish before the load starts",
+            args=("build",),
+            asset_file="export_orders.py",
+            expected_summary="PASS=4  WARN=0  FAIL=0  INSUFFICIENT=0  SKIP=0  TOTAL=4",
+            expected_python_results=frozenset({("export_orders", "success"), ("shop", "success")}),
+            rows_sql="SELECT id FROM dev.order_names ORDER BY id",
+            expected_rows=((1,), (2,)),
+        ),
+        AssetDependencyBuildTestCase(
+            description="selecting only the load leaves its unbuilt dependencies out",
+            args=("build", "--select", "load:shop"),
+            asset_file="export_orders.py",
+            expected_summary="PASS=1  WARN=0  FAIL=0  INSUFFICIENT=0  SKIP=0  TOTAL=1",
+            expected_python_results=frozenset({("shop", "success")}),
+            rows_sql="SELECT id FROM raw.shop__orders ORDER BY id",
+            expected_rows=((1,),),
+        ),
+        AssetDependencyBuildTestCase(
+            description="selecting the load's upstream runs its dependencies first",
+            args=("build", "--select", "+load:shop"),
+            asset_file="export_orders.py",
+            expected_summary="PASS=3  WARN=0  FAIL=0  INSUFFICIENT=0  SKIP=0  TOTAL=3",
+            expected_python_results=frozenset({("export_orders", "success"), ("shop", "success")}),
+            rows_sql="SELECT id FROM raw.shop__orders ORDER BY id",
+            expected_rows=((1,), (2,)),
+        ),
+        AssetDependencyBuildTestCase(
+            description="a failed asset skips the load and what reads it",
+            args=("build",),
+            asset_file="failing_export_orders.py",
+            expected_summary="PASS=1  WARN=0  FAIL=1  INSUFFICIENT=0  SKIP=2  TOTAL=4",
+            expected_python_results=frozenset({("export_orders", "failed")}),
+            rows_sql=(
+                "SELECT count(*) FROM information_schema.tables "
+                "WHERE table_name IN ('shop__orders', 'order_names')"
+            ),
+            expected_rows=((0,),),
+        ),
+        AssetDependencyBuildTestCase(
+            description="a failed loader skips the load and what reads it",
+            args=("build",),
+            asset_file="export_orders.py",
+            expected_summary="FAIL=1  INSUFFICIENT=0  SKIP=2",
+            expected_python_results=frozenset(
+                {("export_orders", "success"), ("landed_orders", "failed")}
+            ),
+            rows_sql=(
+                "SELECT count(*) FROM information_schema.tables "
+                "WHERE table_name IN ('shop__orders', 'order_names')"
+            ),
+            expected_rows=((0,),),
+            depends_on="[asset:export_orders, loader:landed_orders]",
+            fixture_files=(
+                ("python/nodes/landed_orders/loader.py", "failing_landed_orders.py"),
+                ("sql/sources/landed_orders.yml", "landed_orders.yml"),
+            ),
+        ),
+        AssetDependencyBuildTestCase(
+            description="selecting the asset's downstream runs the load and what reads it",
+            args=("build", "--select", "export_orders+"),
+            asset_file="export_orders.py",
+            expected_summary="PASS=3  WARN=0  FAIL=0  INSUFFICIENT=0  SKIP=0  TOTAL=3",
+            expected_python_results=frozenset({("export_orders", "success"), ("shop", "success")}),
+            rows_sql="SELECT id FROM dev.order_names ORDER BY id",
+            expected_rows=((1,), (2,)),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_load_depending_on_an_asset_when_building_then_the_asset_runs_first(
+    test_case: AssetDependencyBuildTestCase, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    project_dir: Path = write_project(
+        root=tmp_path,
+        sources_yml=(_DEPENDS_ON_FIXTURE / "shop.yml")
+        .read_text()
+        .replace("[asset:export_orders, model:prep]", test_case.depends_on),
+        models={
+            name: (_DEPENDS_ON_FIXTURE / f"{name}.sql").read_text()
+            for name in ("prep", "order_names")
+        },
+        files=(
+            (
+                "python/nodes/export_orders/asset.py",
+                (_DEPENDS_ON_FIXTURE / test_case.asset_file).read_text(),
+            ),
+            *(
+                (path, (_DEPENDS_ON_FIXTURE / name).read_text())
+                for path, name in test_case.fixture_files
+            ),
+        ),
+    )
+    land_file(root=tmp_path, name="1.csv", text="id,name\n1,first\n")
+
+    run: CliRun = run_sqb(project_dir=project_dir, args=test_case.args, capsys=capsys)
+    results: list[tuple[Any, ...]] = query(
+        project_dir=project_dir, sql="SELECT node_name, status FROM dev._sqlbuild_node_results"
+    )
+    rows: list[tuple[Any, ...]] = query(project_dir=project_dir, sql=test_case.rows_sql)
+
+    assert test_case.expected_summary in run.output, run.output
+    assert {(str(name), str(status)) for name, status in results} == (
+        test_case.expected_python_results
+    )
+    assert tuple(rows) == test_case.expected_rows
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        DeltaCompileTestCase(
+            description="a model entry keeps the delta compile, checked against a full one",
+            depends_on="[model:prep]",
+            expected_line="delta compile verified",
+        ),
+        DeltaCompileTestCase(
+            description="a tag entry, whose end nodes need the whole project, falls back",
+            depends_on="[tag:nightly]",
+            expected_line=(
+                "delta compile fell back: a load's job: or tag: depends_on needs the whole "
+                "project's nodes"
+            ),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_load_depends_on_when_an_unrelated_model_changes_then_compiling_says_how(
+    test_case: DeltaCompileTestCase,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv(COMPILE_REUSE_DISABLE_ENV_VAR, "0")
+    monkeypatch.setenv(DELTA_COMPILE_VERIFY_ENV_VAR, "1")
+    sources_yml: str = _SOURCES.replace(
+        "sources:\n", f"  depends_on: {test_case.depends_on}\nsources:\n", 1
+    )
+    project_dir: Path = write_project(
+        root=tmp_path,
+        sources_yml=sources_yml,
+        models={"prep": _PREP, "order_names": _ORDER_NAMES, "other": _OTHER.format(value=1)},
+    )
+    first: CliRun = run_sqb(project_dir=project_dir, args=("compile",), capsys=capsys)
+    (project_dir / "sql" / "models" / "other.sql").write_text(_OTHER.format(value=2))
+
+    second: CliRun = run_sqb(project_dir=project_dir, args=("compile",), capsys=capsys)
+
+    assert first.exit_code == 0, first.output
+    assert second.exit_code == 0, second.output
+    assert test_case.expected_line in second.output, second.output

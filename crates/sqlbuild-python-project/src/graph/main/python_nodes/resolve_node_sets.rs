@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use crate::graph::_helpers::python_nodes::python_node_graph::explicit_python_node_graph;
 use crate::graph::_helpers::python_nodes::python_selection::{
-    allows_round_trips, project_sources, selection_graph,
+    allows_round_trips, project_load_deps, project_sources, selection_graph,
 };
 use crate::graph::_helpers::python_nodes::set_dependencies::{dependants, record_set_tag_failures};
 use crate::graph::models::NativeProjectGraph;
@@ -31,6 +31,7 @@ pub fn resolve_node_sets(
         let native: Bound<'_, NativeProjectGraph> =
             native_field(project, "lineage_graph")?.cast_into()?;
         let sources: Vec<(String, Option<String>)> = project_sources(project)?;
+        let loads: Vec<(String, Vec<String>)> = project_load_deps(project)?;
         let python: PythonSelectionGraph =
             selection_graph(&explicit_python_node_graph(discovered)?)?;
         let project_dir: Bound<'_, PyAny> = native_field(discovered, "project_dir")?;
@@ -46,6 +47,7 @@ pub fn resolve_node_sets(
                 SqlSelectionGraph {
                     graph: native.get().graph(),
                     sources: &sources,
+                    loads: &loads,
                     allow_warehouse_round_trips,
                 },
                 &python,

@@ -8,6 +8,8 @@ pub const JOB_SETTING_COMMANDS: [&str; 2] = ["build", "plan"];
 pub const PLAN_COMMAND: &str = "plan";
 /// A SQL unit test's published kind; a frozen run selects it back with `test:<name>`.
 pub const SQL_TEST_NODE_KIND: &str = "sql_test";
+/// A load's published kind; a frozen run selects it back by its key, since its bare name selects nothing.
+pub const LOAD_NODE_KIND: &str = "load";
 /// The cursor settings a frozen run's window replaces.
 pub const WINDOW_CURSOR_SETTINGS: [&str; 6] = [
     "start_cursor",

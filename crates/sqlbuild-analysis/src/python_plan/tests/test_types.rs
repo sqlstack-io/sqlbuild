@@ -17,6 +17,8 @@ pub(crate) struct LifecycleTestCase {
     pub(crate) selected: &'static [&'static str],
     pub(crate) nodes: &'static [LifecycleNodeSpec],
     pub(crate) upstream: &'static [(&'static str, &'static [&'static str])],
+    /// The Python nodes the run's loads depend on.
+    pub(crate) load_deps: &'static [&'static str],
     pub(crate) expected_ingress: &'static [&'static str],
     pub(crate) expected_loaders: &'static [&'static str],
     pub(crate) expected_read_side: &'static [&'static str],

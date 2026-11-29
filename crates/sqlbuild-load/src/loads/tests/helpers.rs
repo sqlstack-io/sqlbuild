@@ -31,6 +31,7 @@ pub(super) fn checked(
 ) -> Result<String, (String, Vec<String>)> {
     let load = LoadDeclaration {
         name: "shop".to_owned(),
+        depends_on: Vec::new(),
         settings: toml::from_str(settings).expect("settings"),
         sources: sources
             .iter()

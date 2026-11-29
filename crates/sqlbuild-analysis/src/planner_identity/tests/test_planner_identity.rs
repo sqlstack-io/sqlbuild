@@ -547,6 +547,30 @@ fn given_selected_keys_when_checking_buildability_then_reports_missing_upstreams
             ),
         },
         BuildabilityTestCase {
+            description: "a load's dependencies only order it, so only the model's read is missing",
+            selected: vec![key("load", "shop"), model("report")],
+            upstream: HashMap::from([
+                (
+                    key("load", "shop"),
+                    vec![model("prep"), key("asset", "export")],
+                ),
+                (model("report"), vec![model("raw"), key("source", "orders")]),
+            ]),
+            available: AvailableUpstreams::default(),
+            origins: HashMap::new(),
+            fixes: MissingUpstreamFixes::default(),
+            expected_missing: vec![MissingUpstream {
+                key: model("raw"),
+                required_by: vec![model("report")],
+            }],
+            expected_message: concat!(
+                "1 upstream model this build reads doesn't exist in the warehouse\n",
+                "  raw\n",
+                "\n",
+                "  Build it too:  add + before your selection",
+            ),
+        },
+        BuildabilityTestCase {
             description: "only an audit read requires the upstream",
             selected: vec![model("a")],
             upstream: HashMap::from([(model("a"), vec![model("lookup")])]),

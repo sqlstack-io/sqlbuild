@@ -7,8 +7,8 @@ use crate::graph::_helpers::project::project_graph::dependency_edges;
 use crate::graph::_helpers::project::project_graph::outcome;
 use crate::graph::_helpers::project::views::lineage_graph_views;
 use crate::graph::_helpers::python_nodes::python_selection::allows_round_trips;
-use crate::graph::_helpers::python_nodes::python_selection::project_sources;
 use crate::graph::_helpers::python_nodes::python_selection::selection_graph;
+use crate::graph::_helpers::python_nodes::python_selection::{project_load_deps, project_sources};
 use crate::graph::constants::LOADER_KIND;
 use crate::graph::main::project::project_graph::project_graph;
 use crate::graph::main::python_nodes::python_node_graph::python_node_graph;
@@ -404,6 +404,7 @@ impl NativeProjectGraph {
 #[derive(Debug)]
 pub struct ProjectSelection {
     pub(crate) sources: Vec<(String, Option<String>)>,
+    pub(crate) loads: Vec<(String, Vec<String>)>,
     allow_warehouse_round_trips: bool,
     pub nodes: PythonSelectionGraph,
     /// Each Python node's resolved `job(...)` and `tag(...)` dependencies.
@@ -414,6 +415,7 @@ impl ProjectSelection {
     pub fn new(project: &Bound<'_, PyAny>, discovered_inputs: &Bound<'_, PyAny>) -> PyResult<Self> {
         Ok(Self {
             sources: project_sources(project)?,
+            loads: project_load_deps(project)?,
             allow_warehouse_round_trips: allows_round_trips(project)?,
             nodes: selection_graph(&python_node_graph(discovered_inputs)?)?,
             sets: match stored_node_sets(discovered_inputs)? {
@@ -540,6 +542,7 @@ impl ProjectSelection {
         SqlSelectionGraph {
             graph,
             sources: &self.sources,
+            loads: &self.loads,
             allow_warehouse_round_trips: self.allow_warehouse_round_trips,
         }
     }
@@ -576,6 +579,7 @@ pub struct GraphViewMappings<'a, 'py> {
 pub struct PythonAwareSelection<'g> {
     pub(crate) graph: Cow<'g, ProjectGraph>,
     pub(crate) sources: Vec<(String, Option<String>)>,
+    pub(crate) loads: Vec<(String, Vec<String>)>,
     pub(crate) allow_warehouse_round_trips: bool,
     pub(crate) nodes: PythonSelectionGraph,
 }

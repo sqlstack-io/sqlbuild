@@ -122,7 +122,14 @@ pub(crate) fn selection_graph(graph: &Bound<'_, PyAny>) -> PyResult<PythonSelect
 pub(crate) fn project_sources(
     project: &Bound<'_, PyAny>,
 ) -> PyResult<Vec<(String, Option<String>)>> {
-    native_field(project, "sources")?
+    source_loaders(&native_field(project, "sources")?)
+}
+
+/// `(name, loader)` of each of `sources`, the loader that fills it if one does.
+pub(crate) fn source_loaders(
+    sources: &Bound<'_, PyAny>,
+) -> PyResult<Vec<(String, Option<String>)>> {
+    sources
         .try_iter()?
         .map(|source| {
             let source: Bound<'_, PyAny> = source?;
@@ -134,6 +141,21 @@ pub(crate) fn project_sources(
             ))
         })
         .collect()
+}
+
+/// `(load name, Python deps)` of each compiled load that depends on Python nodes.
+pub(crate) fn project_load_deps(
+    project: &Bound<'_, PyAny>,
+) -> PyResult<Vec<(String, Vec<String>)>> {
+    let mut loads: Vec<(String, Vec<String>)> = Vec::new();
+    for load in native_field(project, "loads")?.try_iter()? {
+        let load: Bound<'_, PyAny> = load?;
+        let deps: Vec<String> = native_field(&load, "python_deps")?.extract()?;
+        if !deps.is_empty() {
+            loads.push((native_field(&load, "name")?.extract()?, deps));
+        }
+    }
+    Ok(loads)
 }
 
 /// `[settings] allow_warehouse_round_trips` of a compiled project.
@@ -168,6 +190,7 @@ impl<'g> PythonAwareSelection<'g> {
             project_sources(project_graph.get().project(py))?;
         let allow_warehouse_round_trips: bool =
             allows_round_trips(project_graph.get().project(py))?;
+        let loads: Vec<(String, Vec<String>)> = project_load_deps(project_graph.get().project(py))?;
         let nodes: PythonSelectionGraph = selection_graph(python_graph)?;
         let node_names: Vec<&str> = nodes.nodes.iter().map(|node| node.name.as_str()).collect();
         let graph: Cow<'g, ProjectGraph> = match needed_jobs(py, native, selectors, &node_names)? {
@@ -175,6 +198,7 @@ impl<'g> PythonAwareSelection<'g> {
                 SqlSelectionGraph {
                     graph: native,
                     sources: &sources,
+                    loads: &loads,
                     allow_warehouse_round_trips,
                 },
                 &nodes,
@@ -191,6 +215,7 @@ impl<'g> PythonAwareSelection<'g> {
         Ok(Self {
             graph,
             sources,
+            loads,
             allow_warehouse_round_trips,
             nodes,
         })
@@ -235,6 +260,7 @@ impl<'g> PythonAwareSelection<'g> {
         let sql = SqlSelectionGraph {
             graph: &self.graph,
             sources: &self.sources,
+            loads: &self.loads,
             allow_warehouse_round_trips: self.allow_warehouse_round_trips,
         };
         let mut selection = run_selection(sql, &self.nodes, select, exclude)?;

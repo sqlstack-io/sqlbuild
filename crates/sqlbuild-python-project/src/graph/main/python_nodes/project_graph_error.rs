@@ -1,7 +1,7 @@
 //! `project_graph_error(project_graph, discovered_inputs)`: the first whole-graph boundary error.
 
 use crate::graph::_helpers::python_nodes::python_selection::{
-    allows_round_trips, project_sources, selection_graph,
+    allows_round_trips, project_load_deps, project_sources, selection_graph,
 };
 use crate::graph::main::python_nodes::python_node_graph::python_node_graph;
 use crate::graph::main::python_nodes::resolve_node_sets::resolve_node_sets;
@@ -30,6 +30,7 @@ pub fn project_graph_error(
         return Ok(Some(error));
     }
     let sources: Vec<(String, Option<String>)> = project_sources(project)?;
+    let loads: Vec<(String, Vec<String>)> = project_load_deps(project)?;
     let nodes: PythonSelectionGraph = selection_graph(&python_node_graph(discovered_inputs)?)?;
     let native: &Bound<'_, NativeProjectGraph> = project_graph.get().native(py);
     compiler_guard(|| {
@@ -37,6 +38,7 @@ pub fn project_graph_error(
             SqlSelectionGraph {
                 graph: native.get().graph(),
                 sources: &sources,
+                loads: &loads,
                 allow_warehouse_round_trips: allows_round_trips(project)?,
             },
             &nodes,
