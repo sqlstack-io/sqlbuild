@@ -1109,6 +1109,23 @@ export function createOperateFixtures(now: number): OperateFixtures {
 		record({ ...by, id: 'run-pv41-act', job: 'activity_microbatch', queuedAgo: 200, startedAgo: 185.3, durationMin: 3 });
 		record({ ...by, id: 'run-pv41-rep', job: 'reporting_exports', queuedAgo: 200, startedAgo: 182.1, durationMin: 1 });
 	}
+	// PREVIEW: the group takes the newest version for each job it starts, and activity_microbatch, on v42, read what
+	// load_sources built on v41, which changed in v42.
+	{
+		records.find((r) => r.run.id === 'run-pv41')!.run.versionPolicy = 'newest';
+		const loaded = records.find((r) => r.run.id === 'run-pv41-loa')!.script.nodes[0];
+		records.find((r) => r.run.id === 'run-pv41-act')!.run.staleReads = [{ nodeKey: loaded, builtOn: SNAPSHOT_GENERATION - 1, changedIn: SNAPSHOT_GENERATION, jobKey: 'load_sources' }];
+	}
+	// PREVIEW: two group runs under way on v42 while v43 is the newest, one taking the newest version for the
+	// jobs it starts and one pinned to its own.
+	for (const [id, policy] of [['run-pvlive', 'newest'], ['run-pvpin', 'pinned']] as const) {
+		const group = record({ id, origin: 'manual', job: 'nightly_all', by: DEMO_USER, queuedAgo: 8.2, startedAgo: 8, running: true });
+		group.run.versionPolicy = policy;
+		record({ id: `${id}-loa`, origin: 'manual', job: 'load_sources', by: DEMO_USER, parent: id, queuedAgo: 8, startedAgo: 7.8, durationMin: 2 });
+		record({ id: `${id}-cor`, origin: 'manual', job: 'core_build', by: DEMO_USER, parent: id, queuedAgo: 5.7, startedAgo: 5.6, durationMin: 9, running: true });
+		record({ id: `${id}-act`, origin: 'manual', job: 'activity_microbatch', by: DEMO_USER, parent: id, queuedAgo: 5.7 });
+		record({ id: `${id}-rep`, origin: 'manual', job: 'reporting_exports', by: DEMO_USER, parent: id, queuedAgo: 5.7 });
+	}
 
 	// ---- generated schedule history ----
 
