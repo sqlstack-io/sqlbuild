@@ -70,7 +70,10 @@ pub(crate) fn settle(
     *active_watch() = None;
     send_stop(&session.watch.sender)?;
     let watcher = session.watcher;
-    match py.detach(|| watcher.join()) {
+    let joined = py.detach(|| watcher.join());
+    // A press belongs to this command only; what runs in the process afterwards was never interrupted.
+    WATCHED_INTERRUPT.store(false, Ordering::SeqCst);
+    match joined {
         Ok(watched) => watched?,
         Err(_panicked) => return Err(PyRuntimeError::new_err("the interrupt watcher panicked")),
     }

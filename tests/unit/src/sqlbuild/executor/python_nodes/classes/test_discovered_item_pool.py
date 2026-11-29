@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 import threading
 import time
 from collections.abc import Callable
@@ -12,6 +13,7 @@ import pytest
 
 from sqlbuild._native import PythonNodeGraph
 from sqlbuild.adapters.duckdb.classes.duckdb_adapter import DuckDbAdapter
+from sqlbuild.executor.python_nodes.classes import discovered_item_pool
 from sqlbuild.executor.python_nodes.models import PythonNodeExecutionResult, PythonNodeRuntime
 from tests.unit.src.sqlbuild.executor.python_nodes.classes._test_types import (
     ItemPoolCancelTestCase,
@@ -39,12 +41,14 @@ from tests.unit.src.sqlbuild.executor.python_nodes.classes.helpers import (
     interrupted_probe,
     item_graph,
     meet_at,
+    run_as_command,
     run_ingress,
     run_persisting_read_side,
     run_read_side,
     run_shape,
     run_writing_ingress,
     run_writing_read_side,
+    swallow_next_ctrl_c,
     twice_cancelled_probe,
     writing_graph,
 )
@@ -389,6 +393,39 @@ def test_given_an_interrupt_just_after_a_record_when_running_then_it_still_ends_
         (result.node_name, result.status.value) for result in probe.reported
     )
     assert reported == test_case.expected_reported
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Unix signals")
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        ItemPoolRecordedInterruptTestCase(
+            description="the report of the finished step catches the Ctrl+C",
+            items=("quick", "slow"),
+            expected_reported=frozenset({("quick", "success"), ("slow", "success")}),
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_report_that_catches_ctrl_c_when_a_step_still_runs_then_the_pool_cancels(
+    test_case: ItemPoolRecordedInterruptTestCase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for run_path in _PATHS:
+        release: threading.Event = threading.Event()
+        probe: ItemProbe = ignoring_probe(release)
+        swallow_next_ctrl_c(probe)
+        # The running step ends once the pool cancels the statements, as a driver's would.
+        monkeypatch.setattr(discovered_item_pool, "cancel_running_statements", release.set)
+        graph: PythonNodeGraph = item_graph(
+            tuple((name, "plan", len(test_case.items), ()) for name in test_case.items)
+        )
+
+        code, raised = run_as_command(run_path, graph=graph, probe=probe)
+
+        reported: frozenset[tuple[str, str]] = frozenset(
+            (result.node_name, result.status.value) for result in probe.reported
+        )
+        assert (code, raised, reported) == (130, 1, test_case.expected_reported)
 
 
 @pytest.mark.parametrize(

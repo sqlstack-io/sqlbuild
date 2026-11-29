@@ -11,6 +11,8 @@ TRACEBACK_HEADER: str = "Traceback (most recent call last):\n"
 TRACEBACK_ELIDED: str = "  ... {count} earlier lines\n"
 
 CANCEL_REPEAT_SECONDS: float = 1.0
+# How often a pool waiting on its steps looks for a Ctrl+C or SIGTERM that a callback caught.
+STOP_CHECK_SECONDS: float = 0.25
 CANCEL_GRACE_SECONDS: float = 5.0
 ABANDONABLE_THREAD_PREFIX: str = "sqlbuild-item"
 ABANDONED_STEPS_NOTICE: str = (

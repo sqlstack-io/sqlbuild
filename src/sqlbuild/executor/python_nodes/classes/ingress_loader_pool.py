@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
+from concurrent.futures import Future, ThreadPoolExecutor
 from contextvars import copy_context
 from dataclasses import replace
 from functools import partial
@@ -11,6 +11,7 @@ from threading import Lock
 from typing import Any, cast
 
 from sqlbuild.executor.node_results.main._direct_store import build_direct_node_result_store
+from sqlbuild.executor.python_nodes._helpers.stops import wait_for_ended
 from sqlbuild.executor.python_nodes.constants import ABANDONABLE_THREAD_PREFIX
 from sqlbuild.executor.python_nodes.models import PythonNodeRuntime
 from sqlbuild.executor.scheduling.classes.lifecycle_progress import LifecycleProgress
@@ -81,7 +82,7 @@ class IngressLoaderPool:
                     running[future] = (node, connection)
                 if not running:
                     break
-                done, _ = wait(running, return_when=FIRST_COMPLETED)
+                done: set[Future[LifecycleNodeResult]] = wait_for_ended(running)
                 for finished in done:
                     node, connection = running.pop(finished)
                     self._runtime.adapter.close(connection)

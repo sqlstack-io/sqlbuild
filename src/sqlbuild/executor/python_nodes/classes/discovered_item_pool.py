@@ -17,6 +17,7 @@ from sqlbuild.compiler.python_nodes.types import PythonNodeFanInAction, PythonNo
 from sqlbuild.executor.node_results.main._direct_store import build_direct_node_result_store
 from sqlbuild.executor.python_nodes._helpers.discovered_items import parallel_set
 from sqlbuild.executor.python_nodes._helpers.results import evaluate_python_node_fan_in
+from sqlbuild.executor.python_nodes._helpers.stops import wait_for_ended
 from sqlbuild.executor.python_nodes.constants import (
     ABANDONABLE_THREAD_PREFIX,
     ABANDONED_STEPS_NOTICE,
@@ -81,8 +82,7 @@ class DiscoveredItemPool:
             self._submit_ready(threads)
             if not self._running:
                 return
-            done: set[Future[PythonNodeExecutionResult]]
-            done, _ = wait(self._running, return_when=FIRST_COMPLETED)
+            done: set[Future[PythonNodeExecutionResult]] = wait_for_ended(self._running)
             for future in [future for future in self._running if future in done]:
                 self._settle(future=future, result=future.result())
 
@@ -176,8 +176,7 @@ class DiscoveredItemPool:
         try:
             _ = self._unstarted()
             while self._running:
-                done: set[Future[PythonNodeExecutionResult]]
-                done, _ = wait(self._running, return_when=FIRST_COMPLETED)
+                done: set[Future[PythonNodeExecutionResult]] = wait_for_ended(self._running)
                 for future in [future for future in self._running if future in done]:
                     if future.exception() is None:
                         self._settle(future=future, result=future.result())

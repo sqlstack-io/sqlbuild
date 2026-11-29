@@ -537,9 +537,12 @@ pub(crate) fn speculative_rows_request(
 ) -> Result<RowsRequest, String> {
     let (python_path, python_text) = SPECULATIVE_PYTHON_FILE;
     let python_file: PathBuf = project_dir.join(python_path);
-    std::fs::create_dir_all(python_file.parent().unwrap_or(project_dir))
-        .map_err(|error| error.to_string())?;
-    std::fs::write(&python_file, python_text).map_err(|error| error.to_string())?;
+    // A speculation may still be reading the file; rewriting it would change what it digests.
+    if std::fs::read_to_string(&python_file).ok().as_deref() != Some(python_text) {
+        std::fs::create_dir_all(python_file.parent().unwrap_or(project_dir))
+            .map_err(|error| error.to_string())?;
+        std::fs::write(&python_file, python_text).map_err(|error| error.to_string())?;
+    }
     let mut request: Value = speculative_request_json(project_dir, cache_enabled);
     request["models"] = Value::Array(models.to_vec());
     let request: EvaluateRequest =

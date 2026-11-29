@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import signal
 import threading
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import suppress
 from pathlib import Path
 from typing import Any, ClassVar, cast
 
@@ -18,6 +20,7 @@ from sqlbuild._native import (
     ProjectConfig,
     PythonNodeGraph,
     build_python_node_graph,
+    run_interruptible,
 )
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapters.duckdb.classes.duckdb_adapter import DuckDbAdapter
@@ -360,6 +363,41 @@ def interrupted_probe() -> ItemProbe:
 
     probe.after_report = interrupt
     return probe
+
+
+def run_as_command(
+    run_path: Callable[..., object], *, graph: PythonNodeGraph, probe: ItemProbe
+) -> tuple[int, int]:
+    """Run a path as `sqb` runs a command: its exit code, and the interrupts the path raised."""
+
+    raised: list[BaseException] = []
+
+    def run() -> int:
+        try:
+            _ = run_path(graph=graph, adapter=ItemPoolTestAdapter(), probe=probe)
+        except KeyboardInterrupt as error:
+            raised.append(error)
+            raise
+        return 0
+
+    previous: Any = signal.getsignal(signal.SIGINT)
+    try:
+        return run_interruptible(run), len(raised)
+    finally:
+        # The command left Ctrl+C ignored for the exit that follows it in `sqb`.
+        _ = signal.signal(signal.SIGINT, previous)
+
+
+def swallow_next_ctrl_c(probe: ItemProbe) -> None:
+    """Have the next report get a real Ctrl+C and catch it, as a callback into native code can."""
+
+    def swallow(name: str) -> None:
+        del name
+        probe.after_report = lambda reported: None
+        with suppress(KeyboardInterrupt):
+            signal.raise_signal(signal.SIGINT)
+
+    probe.after_report = swallow
 
 
 def interrupt_after_next_record(monkeypatch: pytest.MonkeyPatch) -> None:

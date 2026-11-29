@@ -1,7 +1,6 @@
 use std::collections::BTreeSet;
-use std::time::Duration;
 
-use chrono::{TimeDelta, Utc};
+use chrono::{DurationRound, TimeDelta, Utc};
 use serde_json::json;
 use uuid::Uuid;
 
@@ -20,6 +19,7 @@ use crate::sensors::tests::helpers::{complete_starting_job, drain_sensor};
 use crate::sensors::tests::test_types::SensorTestCase;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store::main::migrate_store::migrate_store;
+use crate::store::tests::clock_helpers::{set_database_clock, with_database_clock};
 use crate::store::tests::fault_helpers::{install_fault, remove_fault};
 use crate::store::tests::fault_types::TransactionFault;
 use crate::store::tests::replica_helpers::second_store;
@@ -47,134 +47,140 @@ fn given_paged_platform_events_when_sensor_publication_fails_then_retry_is_atomi
                 return;
             };
             let store = &fixture.store;
-            migrate_store(store).await.expect("migrate");
-            let location = create_location(store, "orders", "test-admin")
-                .await
-                .expect("location");
-            publish_snapshot(store, &snapshot(location))
-                .await
-                .expect("publish sensor");
-            let trigger = list_triggers(store, location, "development")
-                .await
-                .expect("triggers")
-                .remove(0);
-            let lease = acquire_lease(store, (Uuid::now_v7(), None))
-                .await
-                .expect("elect")
-                .expect("leader");
-            let now = Utc::now();
-            append_events(store, 0..105, now).await;
-            let requested = begin_sensor_evaluation(store, &lease, (trigger.trigger_id, None))
-                .await
-                .expect("request")
-                .expect("due");
-            let replica = second_store(store).await;
-            assert_eq!(
-                begin_sensor_evaluation(&replica, &lease, (trigger.trigger_id, None))
+            let now = Utc::now()
+                .duration_trunc(TimeDelta::seconds(1))
+                .expect("second");
+            // The database clock moves only when the test steps it, so the lease never expires mid-test.
+            with_database_clock(now, async {
+                migrate_store(store).await.expect("migrate");
+                let location = create_location(store, "orders", "test-admin")
                     .await
-                    .expect("recover pending"),
-                Some(requested.clone())
-            );
-            for table in [
-                "sqb_runs",
-                "sqb_run_requests",
-                "sqb_sensor_evaluation_events",
-            ] {
-                let point = TransactionFault {
-                    description: "fail sensor transaction",
-                    table,
-                    operation: "INSERT",
-                    condition: "",
-                    sqlite_body: "SELECT RAISE(ABORT, 'injected sensor failure')",
-                    postgres_body: "RAISE EXCEPTION 'injected sensor failure'",
-                };
-                install_fault(store, &point).await;
-                assert!(
-                    complete_starting_job(store, &lease, &requested)
+                    .expect("location");
+                publish_snapshot(store, &snapshot(location))
+                    .await
+                    .expect("publish sensor");
+                let trigger = list_triggers(store, location, "development")
+                    .await
+                    .expect("triggers")
+                    .remove(0);
+                let lease = acquire_lease(store, (Uuid::now_v7(), None))
+                    .await
+                    .expect("elect")
+                    .expect("leader");
+                append_events(store, 0..105, now).await;
+                let requested = begin_sensor_evaluation(store, &lease, (trigger.trigger_id, None))
+                    .await
+                    .expect("request")
+                    .expect("due");
+                let replica = second_store(store).await;
+                assert_eq!(
+                    begin_sensor_evaluation(&replica, &lease, (trigger.trigger_id, None))
                         .await
-                        .is_err(),
-                    "{table}"
+                        .expect("recover pending"),
+                    Some(requested.clone())
                 );
-                remove_fault(store, &point).await;
-                assert!(
-                    list_runs(store, (location, "development"), 1000)
+                for table in [
+                    "sqb_runs",
+                    "sqb_run_requests",
+                    "sqb_sensor_evaluation_events",
+                ] {
+                    let point = TransactionFault {
+                        description: "fail sensor transaction",
+                        table,
+                        operation: "INSERT",
+                        condition: "",
+                        sqlite_body: "SELECT RAISE(ABORT, 'injected sensor failure')",
+                        postgres_body: "RAISE EXCEPTION 'injected sensor failure'",
+                    };
+                    install_fault(store, &point).await;
+                    assert!(
+                        complete_starting_job(store, &lease, &requested)
+                            .await
+                            .is_err(),
+                        "{table}"
+                    );
+                    remove_fault(store, &point).await;
+                    assert!(
+                        list_runs(store, (location, "development"), 1000)
+                            .await
+                            .expect("rolled back runs")
+                            .is_empty(),
+                        "{table}"
+                    );
+                    assert_eq!(
+                        evaluations(store).await.len(),
+                        1,
+                        "only requested survives {table}"
+                    );
+                }
+                assert_eq!(
+                    complete_starting_job(&replica, &lease, &requested)
                         .await
-                        .expect("rolled back runs")
-                        .is_empty(),
-                    "{table}"
+                        .expect("retry first event"),
+                    1
                 );
                 assert_eq!(
-                    evaluations(store).await.len(),
-                    1,
-                    "only requested survives {table}"
+                    complete_starting_job(store, &lease, &requested)
+                        .await
+                        .expect("retry completion"),
+                    0
                 );
-            }
-            assert_eq!(
-                complete_starting_job(&replica, &lease, &requested)
+                assert_eq!(
+                    drain_sensor(store, &lease, trigger.trigger_id).await,
+                    52,
+                    "each remaining event is its own tick, due at once while events wait"
+                );
+                // Committed later, but its occurrence precedes every earlier event.
+                append_events(store, 106..107, now - TimeDelta::days(1)).await;
+                assert_eq!(
+                    drain_sensor(store, &lease, trigger.trigger_id).await,
+                    1,
+                    "a late arrival is delivered in storage order"
+                );
+                change(store, trigger.trigger_id, TriggerChange::ResetCursor).await;
+                set_database_clock(now + TimeDelta::seconds(1));
+                let replay = begin_sensor_evaluation(store, &lease, (trigger.trigger_id, None))
                     .await
-                    .expect("retry first event"),
-                1
-            );
-            assert_eq!(
-                complete_starting_job(store, &lease, &requested)
+                    .expect("replay")
+                    .expect("due");
+                assert_eq!(replay.cursor.event_storage_id, 0);
+                assert_eq!(
+                    complete_starting_job(store, &lease, &replay)
+                        .await
+                        .expect("replay the first event"),
+                    1
+                );
+                assert_eq!(
+                    drain_sensor(store, &lease, trigger.trigger_id).await,
+                    53,
+                    "a reset delivers every event again"
+                );
+                let runs = list_runs(store, (location, "development"), 1000)
                     .await
-                    .expect("retry completion"),
-                0
-            );
-            assert_eq!(
-                drain_sensor(store, &lease, trigger.trigger_id).await,
-                52,
-                "each remaining event is its own tick, due at once while events wait"
-            );
-            // Committed later, but its occurrence precedes every earlier event.
-            append_events(store, 106..107, now - TimeDelta::days(1)).await;
-            assert_eq!(
-                drain_sensor(store, &lease, trigger.trigger_id).await,
-                1,
-                "a late arrival is delivered in storage order"
-            );
-            change(store, trigger.trigger_id, TriggerChange::ResetCursor).await;
-            tokio::time::sleep(Duration::from_secs(1)).await;
-            let replay = begin_sensor_evaluation(store, &lease, (trigger.trigger_id, None))
-                .await
-                .expect("replay")
-                .expect("due");
-            assert_eq!(replay.cursor.event_storage_id, 0);
-            assert_eq!(
-                complete_starting_job(store, &lease, &replay)
-                    .await
-                    .expect("replay the first event"),
-                1
-            );
-            assert_eq!(
-                drain_sensor(store, &lease, trigger.trigger_id).await,
-                53,
-                "a reset delivers every event again"
-            );
-            let runs = list_runs(store, (location, "development"), 1000)
-                .await
-                .expect("queued runs");
-            assert_eq!(
-                runs.len(),
-                test_case.expected_runs,
-                "{}: reset never requeues an existing run key",
-                test_case.description
-            );
-            assert!(
-                runs.iter()
-                    .all(|run| run.selection_json == BTreeSet::from(["orders".into()]))
-            );
-            let facts = evaluations(store).await;
-            assert_eq!(
-                facts.len(),
-                2 * (1 + 52 + 1 + 1 + 53),
-                "each tick records its request and its completion"
-            );
-            assert!(facts.iter().all(|fact| matches!(
-                fact.outcome,
-                SensorEvaluationOutcome::Requested | SensorEvaluationOutcome::Completed { .. }
-            )));
-            close_store(replica).await;
+                    .expect("queued runs");
+                assert_eq!(
+                    runs.len(),
+                    test_case.expected_runs,
+                    "{}: reset never requeues an existing run key",
+                    test_case.description
+                );
+                assert!(
+                    runs.iter()
+                        .all(|run| run.selection_json == BTreeSet::from(["orders".into()]))
+                );
+                let facts = evaluations(store).await;
+                assert_eq!(
+                    facts.len(),
+                    2 * (1 + 52 + 1 + 1 + 53),
+                    "each tick records its request and its completion"
+                );
+                assert!(facts.iter().all(|fact| matches!(
+                    fact.outcome,
+                    SensorEvaluationOutcome::Requested | SensorEvaluationOutcome::Completed { .. }
+                )));
+                close_store(replica).await;
+            })
+            .await;
             close_test_store(fixture).await;
         });
     }

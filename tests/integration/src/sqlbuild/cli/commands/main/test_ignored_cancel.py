@@ -152,11 +152,14 @@ def test_given_steps_ignoring_cancel_when_signalled_then_the_command_exits_witho
     test_case: IgnoredCancelTestCase, tmp_path: Path
 ) -> None:
     project: Path = tmp_path / "project"
+    # A project's own adapter opens a relative database from the working directory, which
+    # parallel tests share, so each test names its own.
     write_files(
         project_dir=project,
         files={
             "sqlbuild_project.toml": f'name = "fulfilment"\nadapter = "{test_case.adapter}"\n'
-            'default_target = "development"\n\n[connection]\ndatabase = "warehouse.duckdb"\n\n'
+            'default_target = "development"\n\n[connection]\n'
+            f'database = "{project / "warehouse.duckdb"}"\n\n'
             '[targets.development]\nschema = "main"\n',
             "python/nodes/steps/asset.py": _STEPS.format(directory=str(tmp_path)),
             "python/providers/marker.py": _PROVIDER.format(directory=str(tmp_path)),
