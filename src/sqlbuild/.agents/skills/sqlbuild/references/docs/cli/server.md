@@ -1096,7 +1096,7 @@ delay_seconds = 600
 | --- | --- | --- | --- |
 | `owner` | Any non-blank text | None | Shown on the job's page and in the job list |
 | `overlap` | `queue` or `skip` | `queue` | With `skip`, a schedule tick or sensor request that arrives while a run of the job is queued or running starts no run |
-| `retry` | `attempts` from 2 to 11, `delay_seconds` from 0 to 86400 | None | A failed run nobody cancelled reruns its failed, cancelled and skipped nodes, and those it never reached, after the delay, until it succeeds or has run `attempts` times in all |
+| `retry` | `attempts` from 2 to 11, `delay_seconds` from 0 to 86400 | None | A node that fails is built again after the delay, with the nodes it skipped, until it succeeds or has run `attempts` times in all. The retry starts while the rest of the run still builds |
 
 A skipped tick shows as **skipped** in the trigger's tick log, with the run it yielded to, and
 creates no run. A sensor tick lists the requests it skipped the same way.
@@ -1113,7 +1113,15 @@ Details:
 - A tick that makes up for several missed times, after the scheduler was down or the trigger was
   paused, still queues.
 - A retry waits in the queue until its delay ends, and the run list shows it as a rerun of the run
-  that failed. Cancelling a run stops its retries.
+  that failed. The failed run's log shows each retry it queued, such as `orders failed, retrying in
+  10 min (attempt 2 of 3)`.
+- A retry starts before its run ends only when everything its nodes read has already been built.
+  Otherwise those nodes are retried once the run ends, together with the nodes it never reached.
+- Nodes that fail while a retry of the same run is still queued join that retry. Each node counts its
+  own attempts: a node that has run `attempts` times isn't retried, and neither are the nodes it
+  skipped.
+- Cancelling a run cancels its queued retries. A rerun you start takes its nodes out of a queued
+  retry, and a retry left with no nodes is cancelled.
 - A member job's `[retry]` also applies inside a group run. When the member fails, the group runs it
   again after `delay_seconds`, inside the same group run, and the jobs that depend on it wait
   instead of skipping. The group keeps its pool slots meanwhile.
