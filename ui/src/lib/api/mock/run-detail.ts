@@ -596,7 +596,8 @@ export function execution(record: RunRecord, nodes: RunNode[], now?: number, wai
 			message: d.message,
 			...(d.type === 'audit_completed' ? { check: d.check ?? mockCheck(d.message) } : {}),
 			...(d.phase ? { phase: d.phase } : {}),
-			...(d.nodeWaits ? { nodeWaits: d.nodeWaits } : {})
+			...(d.nodeWaits ? { nodeWaits: d.nodeWaits } : {}),
+			...(d.jobKey ? { jobKey: d.jobKey } : {})
 		}));
 	return { events, statements, output: output.sort((a, b) => a.at.localeCompare(b.at)) };
 }
