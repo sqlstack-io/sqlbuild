@@ -423,9 +423,11 @@ pub(crate) fn execute_build_plan<'py>(
                 (
                     "write_claims",
                     match &context.worker {
-                        Some(worker) => {
-                            Bound::new(py, WriteClaims::new(Arc::clone(worker)))?.into_any()
-                        }
+                        Some(worker) => Bound::new(
+                            py,
+                            WriteClaims::new(Arc::clone(worker), lifecycle.has_read_side()),
+                        )?
+                        .into_any(),
                         None => none(py),
                     },
                 ),

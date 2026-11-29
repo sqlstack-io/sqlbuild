@@ -378,6 +378,41 @@ impl WorkerBuild {
         Ok(())
     }
 
+    /// The nodes other runs held at the latest heartbeat.
+    pub fn waiting_nodes(&self, py: Python<'_>) -> PyResult<BTreeSet<String>> {
+        self.worker
+            .bind(py)
+            .get()
+            .with_owner(py, |owner| Ok(owner.session.waiting_nodes()))
+    }
+
+    /// Pause, then ask the server which nodes are still held; a failed heartbeat retries on the next wait.
+    pub fn await_grant(&self, py: Python<'_>) -> PyResult<()> {
+        py.detach(|| std::thread::sleep(GRANT_POLL));
+        let _ = self.worker.bind(py).get().refresh_cancellation(py);
+        self.check_cancelled(py)
+    }
+
+    /// The sources the run writes, which Python ingress may load before the build starts.
+    pub fn write_set_sources(&self) -> BTreeSet<String> {
+        self.execution
+            .claim
+            .request
+            .write_set
+            .iter()
+            .filter(|key| key.starts_with("source:"))
+            .cloned()
+            .collect()
+    }
+
+    /// Wait until the run holds each of `nodes`, for writes the build scheduler does not order.
+    pub fn wait_for_writes(&self, py: Python<'_>, nodes: &BTreeSet<String>) -> PyResult<()> {
+        while !self.waiting_nodes(py)?.is_disjoint(nodes) {
+            self.await_grant(py)?;
+        }
+        Ok(())
+    }
+
     /// Reject writers outside the frozen write set before any executor connection.
     pub fn enforce_writers(&self, py: Python<'_>, keys: &[String]) -> Result<(), pyo3::PyErr> {
         self.check_cancelled(py)?;
@@ -1157,11 +1192,13 @@ impl WorkerBuild {
 #[derive(Debug)]
 pub struct WriteClaims {
     build: Arc<WorkerBuild>,
+    /// Keep every claim until the run ends, for builds whose Python assets read nodes the scheduler can't see.
+    hold: bool,
 }
 
 impl WriteClaims {
-    pub fn new(build: Arc<WorkerBuild>) -> Self {
-        Self { build }
+    pub fn new(build: Arc<WorkerBuild>, hold: bool) -> Self {
+        Self { build, hold }
     }
 }
 
@@ -1169,22 +1206,19 @@ impl WriteClaims {
 impl WriteClaims {
     /// The nodes other runs held at the latest heartbeat.
     fn waiting(&self, py: Python<'_>) -> PyResult<BTreeSet<String>> {
-        self.build
-            .worker
-            .bind(py)
-            .get()
-            .with_owner(py, |owner| Ok(owner.session.waiting_nodes()))
+        self.build.waiting_nodes(py)
     }
 
-    /// Pause, then ask the server which nodes are still held; a failed heartbeat retries on the next wait.
+    /// Pause, then ask the server which nodes are still held.
     fn wait(&self, py: Python<'_>) -> PyResult<()> {
-        py.detach(|| std::thread::sleep(GRANT_POLL));
-        let _ = self.build.worker.bind(py).get().refresh_cancellation(py);
-        self.build.check_cancelled(py)
+        self.build.await_grant(py)
     }
 
     /// Give up each of `node_keys` this run writes, once.
     fn release(&self, py: Python<'_>, node_keys: Vec<String>) -> PyResult<()> {
+        if self.hold {
+            return Ok(());
+        }
         let writes = &self.build.execution.claim.request.write_set;
         let node_keys: BTreeSet<String> = {
             let mut released = self.build.released.lock().map_err(|_| poisoned())?;

@@ -471,6 +471,7 @@ pub(crate) fn run_seed<'py>(
             .map(|name| format!("seed:{name}"))
             .collect();
         worker.enforce_writers(py, &seeds)?;
+        worker.wait_for_writes(py, &seeds.iter().cloned().collect())?;
         for seed in &seeds {
             worker.start_key(py, seed)?;
         }

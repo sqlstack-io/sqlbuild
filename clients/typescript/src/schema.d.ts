@@ -4656,7 +4656,7 @@ export interface components {
                 [key: string]: string;
             };
             sqb_version: string;
-            /** @description Nodes other runs still hold; the worker writes each once a heartbeat no longer lists it. */
+            /** @description Nodes other runs still hold, left out when none so older workers still read the execution. */
             waiting_nodes?: string[];
         };
         /** @description Why a run failed outside any node: where, the error's type or code, and its redacted, bounded text. */

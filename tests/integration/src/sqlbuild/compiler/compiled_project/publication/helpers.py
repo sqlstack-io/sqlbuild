@@ -1279,12 +1279,16 @@ def cancel_running_statement(
     assert cancelled.returncode == 0, cancelled.stderr
 
 
+# Run statuses that are not yet an outcome.
+RUN_PENDING: frozenset[str] = frozenset({"queued", "launched", "running", "unresponsive"})
+
+
 def wait_for_run(
     api: SnapshotApi,
     process: subprocess.Popen[bytes],
     log: Path,
     *,
-    pending: frozenset[str] = frozenset({"queued", "launched", "running", "unresponsive"}),
+    pending: frozenset[str] = RUN_PENDING,
     job_key: str | None = None,
     run_id: str | None = None,
     target: str = "development",
@@ -1310,14 +1314,31 @@ def wait_for_run(
     return current
 
 
-def claimed_worker(directory: Path, api: SnapshotApi, publication: dict[str, Any]) -> ClaimedWorker:
-    """Provision only the launch boundary; verification and lifecycle reporting use real HTTP."""
+def run_within(api: SnapshotApi, run_id: str, seconds: float) -> dict[str, Any]:
+    """The run once it ends, or as it stands after `seconds` if it is still under way then."""
+    request: Request = Request(
+        f"{api.url}/api/locations/{api.location_id}/targets/development/runs",
+        headers={"Authorization": f"Bearer {api.bearer}"},
+    )
+    deadline: float = time.monotonic() + seconds
+    current: dict[str, Any] = {"status": "queued"}
+    while time.monotonic() < deadline and current["status"] in RUN_PENDING:
+        with urlopen(request, timeout=2) as response:
+            current = {run["run_id"]: run for run in json.load(response)}[run_id]
+        time.sleep(0.1)
+    return current
+
+
+def claimed_worker(
+    directory: Path, api: SnapshotApi, publication: dict[str, Any], node: str = "model:orders"
+) -> ClaimedWorker:
+    """Provision only the launch boundary for a run claiming `node`; the rest uses real HTTP."""
     run_id: str = str(uuid4())
     claim_id: str = str(uuid4())
     token_id: str = str(uuid4())
     bearer: str = f"{token_id}.{secrets.token_hex(32)}"
     now: datetime = datetime.now(UTC)
-    selection: list[str] = ["model:orders"]
+    selection: list[str] = [node]
     request: dict[str, Any] = {
         "run_id": run_id,
         "location_id": api.location_id,
@@ -1362,13 +1383,12 @@ def claimed_worker(directory: Path, api: SnapshotApi, publication: dict[str, Any
             ),
         )
         _ = connection.execute(
-            "INSERT INTO sqb_run_nodes (run_id,node_key,status,writes) "
-            "VALUES (?,'model:orders','pending',TRUE)",
-            (run_id,),
+            "INSERT INTO sqb_run_nodes (run_id,node_key,status,writes) VALUES (?,?,'pending',TRUE)",
+            (run_id, node),
         )
         _ = connection.execute(
             "INSERT INTO sqb_write_claims (target,node_key,run_id) VALUES (?,?,?)",
-            (publication["target"], "model:orders", run_id),
+            (publication["target"], node, run_id),
         )
         _ = connection.execute(
             "UPDATE sqb_runs SET worker_instance=?, claimed_at=?, last_heartbeat_at=? "
@@ -2476,6 +2496,12 @@ def worker_printed(control_store: Path, run_id: str) -> tuple[str, frozenset[str
 
 def launch_adhoc(worker: ScheduledWorker, command: list[str]) -> dict[str, Any]:
     """Launch `command` as an admin's ad-hoc run on `worker`'s location: the run once it ends."""
+    run_id: str = request_adhoc(worker, command)
+    return wait_for_run(worker.api, worker.process, worker.log, run_id=run_id)
+
+
+def request_adhoc(worker: ScheduledWorker, command: list[str]) -> str:
+    """Request `command` as an admin's ad-hoc run without waiting for it: its run ID."""
     admin: dict[str, Any] = provision_person(
         worker.control_store.parent.parent, "create-user", "orders-admin"
     )
@@ -2494,7 +2520,42 @@ def launch_adhoc(worker: ScheduledWorker, command: list[str]) -> dict[str, Any]:
         },
         session=session,
     ) == {"applied": True}
-    return wait_for_run(worker.api, worker.process, worker.log, run_id=run_id)
+    return run_id
+
+
+def report_worker_change(api: SnapshotApi, claim: ClaimedWorker, change: dict[str, Any]) -> None:
+    """Report `change` as the claimed worker would, over its run-scoped API."""
+    request: Request = Request(
+        f"{api.url}/api/runs/{claim.run_id}/events",
+        data=json.dumps(
+            {
+                "event_id": str(uuid4()),
+                "run_id": claim.run_id,
+                "claim_id": claim.claim_id,
+                "change": change,
+            }
+        ).encode(),
+        headers={"Authorization": f"Bearer {claim.bearer}", "Content-Type": "application/json"},
+        method="POST",
+    )
+    with urlopen(request, timeout=5) as response:
+        assert response.status == 200, response.read()
+
+
+def run_event_order(control_store: Path, run_id: str, event_types: frozenset[str]) -> list[str]:
+    """The run's scheduler and worker events of `event_types`, in the order they happened."""
+    with sqlite3.connect(control_store) as control:
+        return [
+            event_type
+            for (event_type,) in control.execute(
+                "SELECT event_type FROM recall_events WHERE (invocation_id=? OR invocation_id IN ("
+                "SELECT invocation_id FROM recall_invocations WHERE invocation_id LIKE 'worker/%' "
+                "AND json_extract(external_context, '$.run_id')=?)) "
+                f"AND event_type IN ({','.join('?' * len(event_types))}) "
+                "ORDER BY julianday(occurred_at), storage_id",
+                (f"scheduler/{run_id}", run_id, *sorted(event_types)),
+            ).fetchall()
+        ]
 
 
 # A loader after the items tagged `fulfilment`, which a `+raw_steps` reload runs as ingress.

@@ -705,8 +705,8 @@ pub struct RunExecution {
     /// The discovered sets the run's snapshot saved, which the worker compiles from.
     #[schema(value_type = Object)]
     pub discovered: DiscoveredSets,
-    /// Nodes other runs still hold; the worker writes each once a heartbeat no longer lists it.
-    #[serde(default)]
+    /// Nodes other runs still hold, left out when none so older workers still read the execution.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub waiting_nodes: BTreeSet<String>,
 }
 

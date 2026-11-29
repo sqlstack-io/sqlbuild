@@ -392,28 +392,39 @@ async fn hand_over(
                     node_key: node.to_owned(),
                     run_id: shares_location.then_some(from),
                 });
-                let parameters = vec![
-                    Parameter::Text(target.into()),
-                    Parameter::Text(node.into()),
-                    Parameter::Id(run_id),
-                ];
-                (transaction, _) = query(
-                    transaction,
-                    "DELETE FROM sqb_write_claim_waits WHERE target=$1 AND node_key=$2 AND run_id=$3",
-                    parameters.clone(),
-                )
-                .await?;
-                (transaction, _) = query(
-                    transaction,
-                    "INSERT INTO sqb_write_claims (target, node_key, run_id) VALUES ($1,$2,$3)",
-                    parameters,
-                )
-                .await?;
             }
+            let places = Parameter::placeholders(2..=chunk.len() + 1);
+            let mut parameters = vec![Parameter::Text(target.into())];
+            parameters.extend(chunk.iter().map(|node| Parameter::Text((*node).into())));
+            (transaction, _) = query(
+                transaction,
+                &format!(
+                    "INSERT INTO sqb_write_claims (target, node_key, run_id) \
+                     SELECT w.target, w.node_key, w.run_id FROM sqb_write_claim_waits w \
+                     WHERE w.target=$1 AND w.node_key IN ({places}) AND NOT EXISTS (\
+                     SELECT 1 FROM sqb_write_claim_waits v WHERE v.target=w.target \
+                     AND v.node_key=w.node_key AND v.claimed_storage_id<w.claimed_storage_id)"
+                ),
+                parameters.clone(),
+            )
+            .await?;
+            (transaction, _) = query(
+                transaction,
+                &format!(
+                    "DELETE FROM sqb_write_claim_waits WHERE target=$1 AND node_key IN ({places}) \
+                     AND EXISTS (SELECT 1 FROM sqb_write_claims c \
+                     WHERE c.target=sqb_write_claim_waits.target \
+                     AND c.node_key=sqb_write_claim_waits.node_key \
+                     AND c.run_id=sqb_write_claim_waits.run_id)"
+                ),
+                parameters,
+            )
+            .await?;
         }
     }
     for (run_id, waits) in cleared {
-        let nodes: Vec<&str> = waits.iter().map(|wait| wait.node_key.as_str()).collect();
+        let mut nodes: Vec<&str> = waits.iter().map(|wait| wait.node_key.as_str()).collect();
+        nodes.sort_unstable();
         let event_id = Uuid::new_v5(
             &run_id,
             format!("{NODE_WAITS_CLEARED_EVENT}\n{}", nodes.join("\n")).as_bytes(),

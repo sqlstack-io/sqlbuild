@@ -493,6 +493,18 @@ class WorkerReportTestCase:
 
 
 @dataclass(frozen=True)
+class HeldNodeRunTestCase:
+    description: str
+    execution: WorkerExecutionTestCase
+    # The ad-hoc command launched while another run holds `held_node`, one of the nodes it writes.
+    adhoc: list[str]
+    held_node: str
+    # What the ad-hoc run wrote, read from the warehouse once it ends.
+    warehouse_query: str
+    expected_rows: list[tuple[Any, ...]]
+
+
+@dataclass(frozen=True)
 class DevelopmentMissingSecretsTestCase:
     description: str
     first_env_file: str

@@ -75,7 +75,8 @@ different nodes run side by side.
 
 A run gives up a node once the node and every node in the run that reads it have finished, or as
 soon as a failure means the run will never build it. So a rerun of a failed node and what it blocked
-can start while the original run still builds the rest.
+can start while the original run still builds the rest. A build that runs Python assets reading its
+models keeps every node it holds until it ends.
 
 ## A job triggered while it runs: `overlap`
 

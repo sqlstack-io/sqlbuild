@@ -1,7 +1,7 @@
 //! A run is admitted with the nodes that are free and waits for each held one; a node the run gives up passes at once to the run that waited longest.
 
 use std::cell::Cell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::json;
 
@@ -471,14 +471,18 @@ fn given_a_run_waiting_on_held_nodes_when_listing_runs_then_waiting_for_names_th
                 "{}: every waited-for node names its holder",
                 test_case.description
             );
-            report(
-                store,
-                &holder,
-                RunChange::ClaimsReleased {
-                    node_keys: keys(&nodes[..test_case.nodes - 1]),
-                },
-            )
-            .await;
+            let released = |node_keys: BTreeSet<String>| {
+                let holder = &holder;
+                async move {
+                    STATEMENTS
+                        .scope(Cell::new(0), async {
+                            report(store, holder, RunChange::ClaimsReleased { node_keys }).await;
+                            STATEMENTS.with(Cell::get)
+                        })
+                        .await
+                }
+            };
+            let many_released = released(keys(&nodes[..test_case.nodes - 1])).await;
             let (last, last_statements) = listed().await;
             assert_eq!(
                 last,
@@ -494,14 +498,12 @@ fn given_a_run_waiting_on_held_nodes_when_listing_runs_then_waiting_for_names_th
                 "{}: the run list reads waits in statements that do not grow per node",
                 test_case.description
             );
-            report(
-                store,
-                &holder,
-                RunChange::ClaimsReleased {
-                    node_keys: keys(&[test_case.expected_last_node]),
-                },
-            )
-            .await;
+            assert_eq!(
+                released(keys(&[test_case.expected_last_node])).await,
+                many_released,
+                "{}: handing nodes over takes statements that do not grow per node",
+                test_case.description
+            );
             assert!(
                 listed().await.0.is_empty(),
                 "{}: nothing is waited for once every claim is released",

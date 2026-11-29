@@ -7,8 +7,8 @@ use uuid::Uuid;
 use crate::runs::_helpers::groups::admission::{earlier_waiters, limit_waiters, slot_pool};
 use crate::runs::_helpers::groups::selection::child_waits;
 use crate::runs::models::{
-    LimitWaiter, NodeWait, QueueCandidate, QueueHolder, QueueWait, RunQueueState, RunRecord,
-    RunningJob, WaitingNode,
+    LimitWaiter, NodeWait, QueueCandidate, QueueHolder, QueueWait, RunOrigin, RunQueueState,
+    RunRecord, RunningJob, WaitingNode,
 };
 use crate::store::errors::ControlError;
 use crate::store::main::{decode_row::decode_row, query::query};
@@ -59,7 +59,8 @@ pub(crate) async fn queue_states(
             running
                 .iter()
                 .filter(|job| {
-                    job.run_id != request.run_id
+                    request.origin != RunOrigin::Rerun
+                        && job.run_id != request.run_id
                         && request.job_key.as_deref() == Some(job.job_key.as_str())
                 })
                 .map(|job| QueueWait::JobRunning { run_id: job.run_id }),
