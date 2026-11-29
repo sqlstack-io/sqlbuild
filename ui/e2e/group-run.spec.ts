@@ -147,6 +147,30 @@ test("Rerun on a group run under way retries the failed job inside it, and says 
 	await expect(page.getByRole('alert')).toContainText("Couldn't rerun stage_orders: stage_orders is still queued or running");
 });
 
+test("Rerun replaces a failed job's automatic retry that is still waiting out its delay", async ({ page }) => {
+	const { fake, run } = server(['load_orders', 'stage_orders'], 3);
+	const [running, failing] = run.members;
+	fake.advance(running);
+	const [built, broken, held] = Object.keys(failing.nodes);
+	Object.assign(failing.nodes, { [built]: 'success', [broken]: 'failed', [held]: 'skipped' });
+	failing.failed = true;
+	// The server queued its automatic retry of the two unfinished nodes, which waits out its delay.
+	run.members.push({ id: `${failing.id.slice(0, -3)}998`, jobKey: 'stage_orders', cursor: 1, nodes: { [broken]: 'pending', [held]: 'pending' }, queued: true, retry: { of: failing.id, attempt: 2, automatic: true } });
+	await fake.install(page);
+	await page.goto(`/runs/${run.id}`);
+
+	await page.getByTestId('rerun-menu').click({ timeout: 20_000 });
+	const nodes = page.getByRole('menuitem', { name: /Rerun failed nodes/ });
+	await expect(nodes).toContainText('2 nodes');
+	await expect(page.getByRole('menuitem', { name: /Rerun all of stage_orders/ })).toContainText('3 nodes');
+	await nodes.click();
+	await expect.poll(() => fake.writes.filter((w) => w.path === '/runs/retry-member').length).toBe(1);
+	// The person's retry took the waiting one's place and number; the job has nothing left to retry.
+	expect(run.members.at(-1)).toMatchObject({ jobKey: 'stage_orders', retry: { attempt: 2 }, nodes: { [broken]: 'pending', [held]: 'pending' } });
+	expect(run.members.at(-2)).toMatchObject({ replaced: true });
+	await expect(page.getByTestId('rerun-menu')).toHaveCount(0);
+});
+
 // A node's error text is an audited read, not part of the run's nodes: the group's log reads it for its failed
 // rows, so the error is there without opening the job's own run.
 test("a group run's log says why a node failed, and names its job in a labelled column", async ({ page }) => {

@@ -52,8 +52,10 @@ export type FakeMemberRun = {
 	queued?: boolean;
 	/** The project version it started on; the group's, 1, when unset. */
 	generation?: number;
-	/** A retry: the attempt it retries, and its attempt number from 2. */
-	retry?: { of: string; attempt: number };
+	/** A retry: the attempt it retries, its attempt number from 2, and whether the server's automatic retry queued it. */
+	retry?: { of: string; attempt: number; automatic?: boolean };
+	/** Cancelled: a person's retry replaced this waiting automatic one. */
+	replaced?: boolean;
 	/** The job run has ended failed. */
 	failed?: boolean;
 };
@@ -362,7 +364,7 @@ export class FakeControl {
 		return {
 			run_id: run.id, location_id: LOCATIONS.shop, target: 'dev', snapshot_id: SNAPSHOT, snapshot_generation: (member && run.generation) || 1, git_revision: null, git_dirty: false, sqb_version: '0.0.0', image_id: null,
 			job_key: run.jobKey, kind: member ? 'job' : 'group', origin: 'manual', parent_run_id: member ? live.id : null, root_run_id: live.id, trigger_id: null, trigger_name: null, tick_id: null, rerun_of_run_id: (member && run.retry?.of) || null,
-			requested_by: 'principal:tester', requester_name: 'tester', priority: 0, rewrite_history: false, status: queued ? 'queued' : member && run.failed ? 'failed' : 'running', status_reason: null,
+			requested_by: member && run.retry?.automatic ? 'system:retry' : 'principal:tester', requester_name: member && run.retry?.automatic ? null : 'tester', priority: 0, rewrite_history: false, status: member && run.replaced ? 'cancelled' : queued ? 'queued' : member && run.failed ? 'failed' : 'running', status_reason: null,
 			queued_at: at, launched_at: queued ? null : at, started_at: queued ? null : at, ended_at: member && run.failed ? at : null, cancel_requested_at: null, selection_json: member ? Object.keys(run.nodes) : MODELS.map((m) => `model:${m}`), node_counts_json: counts,
 			ignored_audit_failures: 0, last_event_storage_id: member ? run.cursor : 1, narrowing: null, member_attempt: (member && run.retry?.attempt) || null
 		};
@@ -375,9 +377,14 @@ export class FakeControl {
 		const attempts = live?.members.filter((m) => m.jobKey === body.job_key) ?? [];
 		const latest = attempts.at(-1);
 		if (!live || live.id !== body.group_run_id || !latest) return json(route, { error: `${body.job_key} is not a member of this group run` }, 400);
-		if (!latest.failed) return json(route, { error: `${body.job_key} is still queued or running` }, 400);
-		const nodes = Object.entries(latest.nodes).filter(([, s]) => body.scope === 'whole_job' || s !== 'success').map(([k]) => [k, 'pending' as const]);
-		live.members.push({ id: String(body.run_id), jobKey: latest.jobKey, cursor: 1, nodes: Object.fromEntries(nodes), queued: true, retry: { of: latest.id, attempt: (latest.retry?.attempt ?? 1) + 1 } });
+		// An automatic retry still waiting out its delay is replaced: the new attempt takes its number and its nodes.
+		const waiting = !!latest.queued && !!latest.retry?.automatic && !latest.replaced;
+		if (!latest.failed && !waiting) return json(route, { error: `${body.job_key} is still queued or running` }, 400);
+		const source = waiting && body.scope === 'whole_job' ? attempts[0] : latest;
+		const nodes = Object.entries(source.nodes).filter(([, s]) => body.scope === 'whole_job' || s !== 'success').map(([k]) => [k, 'pending' as const]);
+		if (waiting) latest.replaced = true;
+		const attempt = waiting ? latest.retry!.attempt : (latest.retry?.attempt ?? 1) + 1;
+		live.members.push({ id: String(body.run_id), jobKey: latest.jobKey, cursor: 1, nodes: Object.fromEntries(nodes), queued: true, retry: { of: latest.id, attempt } });
 		return json(route, { applied: true });
 	}
 
