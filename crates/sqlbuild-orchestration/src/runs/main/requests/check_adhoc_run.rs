@@ -7,7 +7,7 @@ use uuid::Uuid;
 use crate::credentials::models::{Action, AuditContext};
 use crate::runs::_helpers::lifecycle::publications::current_publication;
 use crate::runs::_helpers::requests::adhoc::{frozen_publication_request, permission_decisions};
-use crate::runs::models::{AdhocCheck, AdhocCheckRequest};
+use crate::runs::models::{AdhocCheck, AdhocCheckRequest, FrozenAdhoc};
 use crate::runs::types::CommandPlanner;
 use crate::snapshots::main::write_sets::holds_on_nodes::holds_on_nodes;
 use crate::store::errors::ControlError;
@@ -54,7 +54,12 @@ pub async fn check_adhoc_run(
             Err("view on every node of this target is required".to_owned()),
         ),
     };
-    let (verb, frozen, fit) = match frozen {
+    let FrozenAdhoc {
+        verb,
+        request: frozen,
+        fit,
+        still_running,
+    } = match frozen {
         Ok(frozen) => frozen,
         Err(refusal) => {
             commit(transaction).await?;
@@ -67,6 +72,7 @@ pub async fn check_adhoc_run(
                 permissions: Vec::new(),
                 error: Some(refusal),
                 launchable: false,
+                still_running: Vec::new(),
             });
         }
     };
@@ -82,5 +88,6 @@ pub async fn check_adhoc_run(
         settings: frozen.settings,
         permissions,
         error: None,
+        still_running,
     })
 }

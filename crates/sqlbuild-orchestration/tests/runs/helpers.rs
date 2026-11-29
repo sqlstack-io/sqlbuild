@@ -159,14 +159,8 @@ pub(crate) fn json_column(value: &Value) -> Value {
 /// A project role that may view and build every node by hand, but not rerun.
 const BUILDER_ROLE: &str = "orders_builder";
 
-/// Two models, a seed, a read-only source, a customers source loaded after accounts and one person per role under test.
-pub(crate) async fn adhoc_fixture(
-    store: &ControlStore,
-    context: &AuditContext,
-) -> (Uuid, Uuid, AdhocPeople) {
-    let location_id = create_location(store, "orders", "test-owner")
-        .await
-        .expect("location");
+/// The ad-hoc fixture's snapshot: two models, a seed, a read-only source, a customers source loaded after accounts, and a role that may build by hand.
+pub(crate) fn adhoc_snapshot(location_id: Uuid) -> SnapshotInput {
     let mut input = snapshot(location_id);
     input.nodes = [
         "model:orders",
@@ -196,7 +190,20 @@ pub(crate) async fn adhoc_fixture(
             {"nodes": ["path:"], "permissions": ["view", "run.adhoc"], "resolved_nodes": {"path:": keys}},
         ]}}),
     );
-    let published = publish_snapshot(store, &input).await.expect("publish");
+    input
+}
+
+/// Two models, a seed, a read-only source, a customers source loaded after accounts and one person per role under test.
+pub(crate) async fn adhoc_fixture(
+    store: &ControlStore,
+    context: &AuditContext,
+) -> (Uuid, Uuid, AdhocPeople) {
+    let location_id = create_location(store, "orders", "test-owner")
+        .await
+        .expect("location");
+    let published = publish_snapshot(store, &adhoc_snapshot(location_id))
+        .await
+        .expect("publish");
     let admin = bootstrap_user(store, context, "orders-admin")
         .await
         .expect("administrator");

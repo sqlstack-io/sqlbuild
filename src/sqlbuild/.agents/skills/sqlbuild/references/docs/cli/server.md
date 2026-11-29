@@ -1272,6 +1272,13 @@ what failed:
 `failed:<id>+,run:<id>` selects what didn't succeed and what depends on it, within the run. Without
 `,run:<id>` it also selects downstream nodes other jobs build, which needs `run.adhoc`.
 
+A selection can name a run that is still running, such as a group run whose other jobs carry on.
+`failed:<id>` takes the nodes that had failed when you start the build. `skipped:<id>` takes the
+nodes those failures block: skipped already, or still to run but never to be built because of them,
+following each job's `[dependencies] on_failure`. The build keeps that set, so a node that fails
+later isn't added. `run:<id>` takes everything the run selected. The build waits in the queue until
+the running run releases the nodes it writes.
+
 | The build | Needs |
 | --- | --- |
 | Every selector names a run with `run:`, `failed:` or `skipped:`, alone, with `+` or intersected (`run:<id>,orders`), and every node it selects was selected, failed or skipped in those runs | `run.rerun` or `run.adhoc` on every node |

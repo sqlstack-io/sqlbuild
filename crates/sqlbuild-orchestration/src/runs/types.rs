@@ -69,13 +69,6 @@ pub type RunHandoff = (
     std::sync::Arc<dyn CommandPlanner>,
 );
 
-/// A frozen ad-hoc request with its verb, and how it fits a rerun of the runs it names.
-pub(crate) type FrozenAdhoc = (
-    String,
-    crate::runs::models::RunRequest,
-    crate::runs::models::RerunFit,
-);
-
 /// A permission a launch needs, and the pinned job whose settings it is needed for, if any.
 pub(crate) type ExecutionScope = (PermissionScope, Option<String>);
 

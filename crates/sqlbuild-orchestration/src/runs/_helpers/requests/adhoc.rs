@@ -23,16 +23,16 @@ use crate::runs::_helpers::requests::rerun_bounds::rerun_fit;
 use crate::runs::_helpers::requests::run_id::refuse_derived_run_id;
 use crate::runs::constants::{ADHOC_AUDIT_TAG, LOAD_VERB};
 use crate::runs::models::{
-    AdhocCheckRequest, AdhocPermission, AdhocRunRequest, CachedPublication, CommandPlan, RerunFit,
-    RunCommand, RunKind, RunOrigin, RunRequest,
+    AdhocCheckRequest, AdhocPermission, AdhocRunRequest, CachedPublication, CommandPlan,
+    FrozenAdhoc, RerunFit, RunCommand, RunKind, RunOrigin, RunRequest, RunSoFar, RunStatus,
 };
-use crate::runs::types::{CommandPlanner, FrozenAdhoc, PastRuns};
+use crate::runs::types::{CommandPlanner, PastRuns};
 use crate::snapshots::main::write_sets::held_write_set::held_write_set;
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
 use crate::store::models::{ControlTransaction, Parameter};
 
-/// The frozen request, its verb and its rerun fit, or why the command cannot run; `run_id` comes from the caller.
+/// The frozen request, its verb, its rerun fit and the named runs still under way, or why the command cannot run; `run_id` comes from the caller.
 pub(crate) async fn frozen_adhoc_request(
     transaction: ControlTransaction,
     (context, planner): (&AuditContext, &dyn CommandPlanner),
@@ -95,7 +95,7 @@ pub(crate) async fn frozen_publication_request(
         .first()
         .and_then(|row| row["image_id"].as_str())
         .map(str::to_owned);
-    let (transaction, adhoc) = adhoc_runs(transaction, &past).await?;
+    let (transaction, (adhoc, running)) = named_runs(transaction, &past).await?;
     let write_set: BTreeSet<String> = match plan.verb.as_str() {
         "build" | LOAD_VERB => writers,
         "seed" => writers
@@ -137,39 +137,64 @@ pub(crate) async fn frozen_publication_request(
     if fit == RerunFit::Within {
         frozen.origin = RunOrigin::Rerun;
     }
-    Ok((transaction, Ok((plan.verb, frozen, fit))))
+    let still_running: Vec<RunSoFar> = past
+        .iter()
+        .filter(|(_, run)| running.contains(&run.run_id))
+        .map(|(written, run)| RunSoFar {
+            run: written.clone(),
+            failed: run.failed.len(),
+            skipped: run.skipped.len(),
+        })
+        .collect();
+    Ok((
+        transaction,
+        Ok(FrozenAdhoc {
+            verb: plan.verb,
+            request: frozen,
+            fit,
+            still_running,
+        }),
+    ))
 }
 
-/// Which of the `past` runs are ad-hoc runs, whose reruns also need run.adhoc; a rerun launched within the runs it named reran no ad-hoc work.
-async fn adhoc_runs(
+/// Of the `past` runs, the ad-hoc ones, whose reruns also need run.adhoc (a rerun launched within the runs it named reran no ad-hoc work), and those still under way.
+async fn named_runs(
     transaction: ControlTransaction,
     past: &PastRuns,
-) -> Result<(ControlTransaction, BTreeSet<Uuid>), ControlError> {
+) -> Result<(ControlTransaction, (BTreeSet<Uuid>, BTreeSet<Uuid>)), ControlError> {
     if past.is_empty() {
-        return Ok((transaction, BTreeSet::new()));
+        return Ok((transaction, Default::default()));
     }
     let ids: BTreeSet<Uuid> = past.values().map(|run| run.run_id).collect();
     let places: Vec<String> = (1..=ids.len()).map(|n| format!("${n}")).collect();
     let (transaction, rows) = query(
         transaction,
         &format!(
-            "SELECT run_id FROM sqb_runs WHERE kind='adhoc' \
-             AND NOT (origin='rerun' AND rerun_of_run_id IS NULL) AND run_id IN ({})",
+            "SELECT run_id, kind, origin, rerun_of_run_id, status FROM sqb_runs WHERE run_id IN ({})",
             places.join(",")
         ),
         ids.into_iter().map(Parameter::Id).collect(),
     )
     .await?;
-    let mut adhoc: BTreeSet<Uuid> = BTreeSet::new();
+    let (mut adhoc, mut running) = (BTreeSet::new(), BTreeSet::new());
     for row in &rows {
         let Some(id) = row["run_id"].as_str() else {
             continue;
         };
         let run_id = Uuid::parse_str(id)
             .map_err(|error| ControlError::Schema(format!("stored run ID: {error}")))?;
-        adhoc.insert(run_id);
+        let launched_rerun =
+            row["origin"].as_str() == Some("rerun") && row["rerun_of_run_id"].is_null();
+        if row["kind"].as_str() == Some("adhoc") && !launched_rerun {
+            adhoc.insert(run_id);
+        }
+        let status: RunStatus = serde_json::from_value(row["status"].clone())
+            .map_err(|error| ControlError::Schema(format!("stored run status: {error}")))?;
+        if !status.is_terminal() {
+            running.insert(run_id);
+        }
     }
-    Ok((transaction, adhoc))
+    Ok((transaction, (adhoc, running)))
 }
 
 /// `command` planned over one publication's nodes and its jobs, or why the planner refuses it.
@@ -296,7 +321,12 @@ pub(in crate::runs) async fn request_adhoc_run_in(
     };
     let (transaction, frozen) =
         frozen_adhoc_request(transaction, (&context, planner), (&check, request.run_id)).await?;
-    let (verb, frozen, fit) = frozen.map_err(ControlError::Invalid)?;
+    let FrozenAdhoc {
+        verb,
+        request: frozen,
+        fit,
+        ..
+    } = frozen.map_err(ControlError::Invalid)?;
     let (transaction, decided) =
         permission_decisions(transaction, principal_id, (&frozen, &fit)).await?;
     let Some(launching) = decided.first() else {

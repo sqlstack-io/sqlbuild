@@ -98,7 +98,7 @@ import {
 import { SCHEDULER } from './principals';
 import { costFolder, costPeriod, costSelectionOf, costSeriesOf, type CostRowIn } from './cost-rows';
 import { resolveRunId, setRunResolver, type RunResults } from './operate-graph';
-import { ancestors, evaluateMockSelection, isWritable, mockVocabulary, resolveSelection, SNAPSHOT_NODES, snapshotNode, sortTopologically, edgesWithin, writeSetOf } from './operate-graph';
+import { ancestors, descendants, evaluateMockSelection, isWritable, mockVocabulary, resolveSelection, SNAPSHOT_NODES, snapshotNode, sortTopologically, edgesWithin, writeSetOf } from './operate-graph';
 import {
 	commandOf,
 	computeNodes,
@@ -179,6 +179,9 @@ const MOCK_PLAN_TIMINGS: PlanTimings = {
 	planned_from: 'synced_state'
 };
 
+
+/** The run a selector part names with `run:`, `failed:` or `skipped:`, as written; `null` for any other part. */
+const namedRun = (part: string) => /^(?:\d*\+)?(?:run|failed|skipped):([^+]+)(?:\+\d*)?$/.exec(part)?.[1] ?? null;
 export class MockOperate {
 	readonly #ctx: OperateContext;
 	readonly #fx: OperateFixtures;
@@ -1240,14 +1243,23 @@ export class MockOperate {
 		if (!this.#ctx.can(capability)) throw new ApiError(`Missing permission: ${capability}`, 403);
 	}
 
-	/** The server's dry run, simplified: the same shape, verbs and permission rules. */
 	/** What one run selected, failed and skipped, as `run:`, `failed:` and `skipped:` read it. */
 	#results(id: string): RunResults | null {
 		const rec = this.#byId(id);
 		if (!rec) return null;
 		const nodes = this.#nodesOf(rec, Date.now());
 		const of = (s: string[]) => nodes.filter((n) => s.includes(n.status)).map((n) => n.nodeKey);
-		return { selected: nodes.map((n) => n.nodeKey), failed: of(['failed', 'cancelled', 'not_run']), skipped: of(['skipped']), failedAudits: id === SEED_AUDIT_RUN_ID ? [SEED_AUDIT_CHECK] : [] };
+		const failed = of(['failed', 'cancelled', 'not_run']);
+		// As on the server: a run still under way also counts as skipped what its failures keep it from building.
+		const blocked = isActive(rec.run.status) ? ((down) => of(['pending', 'running']).filter((key) => down.has(key)))(new Set(failed.flatMap((key) => [...descendants(key)]))) : [];
+		return { selected: nodes.map((n) => n.nodeKey), failed, skipped: [...of(['skipped']), ...blocked], failedAudits: id === SEED_AUDIT_RUN_ID ? [SEED_AUDIT_CHECK] : [] };
+	}
+
+	/** The runs `terms` name with `run:`, `failed:` or `skipped:`, each as written and as the run it resolves to. */
+	#namedRuns(terms: string[]): { written: string; id: string }[] {
+		return [...new Set(terms.flatMap((t) => t.split(',').map(namedRun)).filter((v): v is string => !!v))].flatMap((written) =>
+			((r) => ('id' in r ? [{ written, id: r.id }] : []))(resolveRunId(written))
+		);
 	}
 
 	/**
@@ -1255,10 +1267,7 @@ export class MockOperate {
 	 * selected, failed or skipped, is a rerun that run.rerun covers; `null` when it names no run; otherwise how it goes beyond them.
 	 */
 	#rerunFit(parts: CommandParts, nodes: string[]): { beyond: string | null } | null {
-		const named = (part: string) => /^(?:\d*\+)?(?:run|failed|skipped):([^+]+)(?:\+\d*)?$/.exec(part)?.[1] ?? null;
-		const ids = [...new Set(parts.select.flatMap((t) => t.split(',').map(named)).filter((v): v is string => !!v))]
-			.map((text) => resolveRunId(text))
-			.flatMap((r) => ('id' in r ? [r.id] : []));
+		const ids = this.#namedRuns(parts.select).map((r) => r.id);
 		if (!ids.length) return null;
 		// A rerun launched within the runs it named reran no ad-hoc work.
 		const adhoc = ids.filter((id) => ((r) => r?.run.jobKey === null && !(r.run.origin === 'rerun' && !r.run.rerunOfRunId))(this.#byId(id)));
@@ -1266,7 +1275,7 @@ export class MockOperate {
 		if (parts.verb !== 'build') return { beyond: `a rerun is a build, not sqb ${parts.verb}` };
 		const options = Object.keys(parts.flags);
 		if (options.length) return { beyond: `${options.join(', ')} ${options.length === 1 ? 'changes' : 'change'} what a rerun writes` };
-		const unnamed = parts.select.filter((t) => !t.split(',').some(named));
+		const unnamed = parts.select.filter((t) => !t.split(',').some(namedRun));
 		if (unnamed.length) return { beyond: `${unnamed.join(', ')} ${unnamed.length === 1 ? 'names' : 'name'} no run` };
 		const within = new Set(ids.flatMap((id) => ((r) => (r ? [...r.selected, ...r.failed, ...r.skipped] : []))(this.#results(id))));
 		const outside = nodes.filter((n) => !within.has(n));
@@ -1276,9 +1285,10 @@ export class MockOperate {
 		return { beyond: `${listed.join(', ')}${more} ${outside.length === 1 ? 'was' : 'were'} not in the runs it names` };
 	}
 
+	/** The server's dry run, simplified: the same shape, verbs and permission rules. */
 	#check(scope: Scope, request: AdhocRunRequest): AdhocRunCheck {
 		void scope;
-		const refused = (error: string): AdhocRunCheck => ({ verb: null, selection: [], writeSet: [], settings: {}, permissions: [], error, launchable: false });
+		const refused = (error: string): AdhocRunCheck => ({ verb: null, selection: [], writeSet: [], settings: {}, permissions: [], error, launchable: false, stillRunning: [] });
 		const verbName = request.command[0] ?? '';
 		if (!VERBS.some((v) => v.name === verbName)) return refused(`sqb ${verbName} is not available for ad-hoc runs`);
 		const parts = parseCommand(request.command.join(' '));
@@ -1348,7 +1358,12 @@ export class MockOperate {
 			settings,
 			permissions,
 			error: null,
-			launchable: permissions.every((p) => p.allowed)
+			launchable: permissions.every((p) => p.allowed),
+			// As on the server: every run the command names, in --exclude too, that is still under way.
+			stillRunning: this.#namedRuns([...parts.select, ...parts.exclude]).flatMap(({ written, id }) => {
+				const results = isActive(this.#require(id).run.status) ? this.#results(id) : null;
+				return results ? [{ run: written, failed: results.failed.length + results.failedAudits.length, skipped: results.skipped.length }] : [];
+			})
 		};
 	}
 

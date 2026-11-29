@@ -807,6 +807,18 @@ export type AdhocRunCheck = {
 	/** Why the command cannot run regardless of permissions, such as a refused flag or a selection that matches nothing. */
 	error: string | null;
 	launchable: boolean;
+	/** The runs the selection names that are still under way: `failed:` and `skipped:` take only what ended before the request. */
+	stillRunning: RunSoFar[];
+};
+
+/** A run a selection names that is still under way, with what it had failed and skipped so far. */
+export type RunSoFar = {
+	/** The run's ID as the selection wrote it. */
+	run: string;
+	/** Nodes and audits it had failed, which `failed:` takes. */
+	failed: number;
+	/** Nodes those failures block: skipped, or still to run but never to be built because of them; `skipped:` takes them. */
+	skipped: number;
 };
 
 /** One model in `sqb plan --json`: what the build would do to it and why. */

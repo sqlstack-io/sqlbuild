@@ -1980,6 +1980,8 @@ export interface components {
             };
             /** Format: uuid */
             snapshot_id?: string | null;
+            /** @description The runs the selection names that are still under way, whose `failed:` and `skipped:` take only what ended before the request. */
+            still_running?: components["schemas"]["RunSoFar"][];
             verb?: string | null;
             write_set: string[];
         };
@@ -2094,7 +2096,7 @@ export interface components {
                 run_id: string;
                 /** @description Every node the run selected. */
                 selected: string[];
-                /** @description The nodes it skipped because something they depend on failed. */
+                /** @description The nodes it skipped because something they depend on failed; for a run still under way, also those its failures keep it from building. */
                 skipped: string[];
             };
         };
@@ -4963,6 +4965,15 @@ export interface components {
             attempt: number;
             /** Format: date-time */
             not_before: string;
+        };
+        /** @description A run a selection names that is still under way: the launch freezes what it had failed and skipped by then. */
+        RunSoFar: {
+            /** @description Its nodes and audits that had failed, which `failed:` takes. */
+            failed: number;
+            /** @description The run's ID as the selection wrote it. */
+            run: string;
+            /** @description Its nodes those failures block: skipped, or still to run but never to be built because of them; `skipped:` takes them. */
+            skipped: number;
         };
         /** @description Warehouse statement metadata of a run: kind, timing, counts and outcome, never the SQL text. */
         RunStatementRecord: {
