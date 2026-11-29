@@ -6,20 +6,21 @@ use chrono::TimeDelta;
 use serde_json::json;
 use uuid::Uuid;
 
+use crate::credentials::models::AuditContext;
 use crate::declarations::main::frozen_definitions::frozen_definitions;
 use crate::declarations::models::OnFailure;
 use crate::runs::_helpers::lifecycle::events::append_run_event;
 use crate::runs::_helpers::lifecycle::pinned_jobs::narrow_pinned_jobs;
 use crate::runs::_helpers::lifecycle::queued::extend_queued_run;
 use crate::runs::_helpers::requests::past_runs::blocked_nodes;
-use crate::runs::_helpers::requests::rerun::{frozen_retry, rerun_write_set};
+use crate::runs::_helpers::requests::rerun::{frozen_rerun, frozen_retry, rerun_write_set};
 use crate::runs::constants::{MEMBER_RECOVERED_EVENT, MEMBER_RETRYING_EVENT, RETRYING_EVENT};
 use crate::runs::constants::{
     NODE_FAILED, NODE_PENDING, NODE_RUNNING, RETRY_ACTOR, SKIPPED_RUN_NODE_STATUS,
     UNFINISHED_NODE_STATUSES,
 };
 use crate::runs::main::requests::queue_run::queue_run;
-use crate::runs::models::{RunCommand, RunKind, RunOrigin, RunRequest, RunRetry};
+use crate::runs::models::{RerunRequest, RunCommand, RunKind, RunOrigin, RunRequest, RunRetry};
 use crate::snapshots::constants::SOURCE_KEY_PREFIX;
 use crate::snapshots::main::reads::snapshot_nodes::snapshot_nodes;
 use crate::snapshots::main::write_sets::job_write_set::job_write_set;
@@ -86,6 +87,9 @@ pub(crate) async fn queue_retry(
     let Some(policy) = policy else {
         return Ok((transaction, QueuedRetry::None));
     };
+    if source.kind == RunKind::Group {
+        return queue_group_retry(transaction, &source, policy).await;
+    }
     let (transaction, rows) = query(
         transaction,
         &format!(
@@ -124,6 +128,51 @@ pub(crate) async fn queue_retry(
             QueuedRetry::None
         },
     ))
+}
+
+/// A group run's next attempt when it ends: one rerun of its unfinished nodes after the policy's delay, unless it used up its retries or its retry's ID is already taken.
+async fn queue_group_retry(
+    transaction: ControlTransaction,
+    source: &RunRequest,
+    policy: OnFailure,
+) -> Result<(ControlTransaction, QueuedRetry), ControlError> {
+    let attempt = source
+        .retry
+        .map_or(1, |retry| retry.attempt.saturating_add(1));
+    if attempt > policy.retries {
+        return Ok((transaction, QueuedRetry::None));
+    }
+    let retry_id = Uuid::new_v5(&source.run_id, b"retry");
+    let (transaction, taken) = query(
+        transaction,
+        "SELECT 1 FROM sqb_runs WHERE run_id=$1",
+        vec![Parameter::Id(retry_id)],
+    )
+    .await?;
+    if !taken.is_empty() {
+        return Ok((transaction, QueuedRetry::None));
+    }
+    let context = AuditContext {
+        actor: RETRY_ACTOR.into(),
+        granting_role: "system:scheduler".into(),
+        request_id: retry_id,
+        ip_address: None,
+    };
+    let request = RerunRequest {
+        run_id: retry_id,
+        source_run_id: source.run_id,
+        from_failure: true,
+        reason: format!("retry {attempt} of {}", policy.retries),
+        priority: source.priority,
+        nodes: Vec::new(),
+    };
+    let (transaction, (_, mut frozen)) =
+        frozen_rerun(transaction, (&context, None), &request).await?;
+    frozen.retry = Some(RunRetry {
+        attempt,
+        not_before: transaction.now + TimeDelta::seconds(i64::from(policy.retry_delay_seconds)),
+    });
+    Ok((queue_run(transaction, &frozen).await?, QueuedRetry::Run))
 }
 
 /// Retry a node of a top-level job run that failed while the run goes on, with the nodes its failure blocks, once the policy's delay passes; they join the run's automatic retry while it is still queued.
