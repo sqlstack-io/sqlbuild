@@ -21,7 +21,12 @@ pub fn format_compile_text(report: &CompileTextReport) -> String {
         ),
         String::new(),
     ];
-    let visible: &[ModelLine] = &report.models[..report.models.len().min(HUMAN_MODEL_LIMIT)];
+    let listed: Vec<&ModelLine> = report
+        .models
+        .iter()
+        .filter(|model| report.verbose || model.failed)
+        .collect();
+    let visible: &[&ModelLine] = &listed[..listed.len().min(HUMAN_MODEL_LIMIT)];
     let name_width: usize = visible
         .iter()
         .map(|model| model.name.chars().count())
@@ -41,14 +46,14 @@ pub fn format_compile_text(report: &CompileTextReport) -> String {
             style.muted(&format!("{} columns", model.column_count))
         ));
     }
-    if report.models.len() > visible.len() {
+    if listed.len() > visible.len() {
         lines.push(String::new());
         lines.push(format!(
             "  {}",
             style.muted(&format!(
                 "Showing {} of {} models.",
                 visible.len(),
-                report.models.len()
+                listed.len()
             ))
         ));
         lines.push(format!(
@@ -56,7 +61,9 @@ pub fn format_compile_text(report: &CompileTextReport) -> String {
             style.muted("Use --json for the full compile report.")
         ));
     }
-    lines.push(String::new());
+    if !visible.is_empty() {
+        lines.push(String::new());
+    }
     if let Some(notice) = report
         .semantic_notice
         .as_deref()

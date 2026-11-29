@@ -524,7 +524,10 @@ pub(crate) fn execute_build_plan<'py>(
                 with_skipped_keys(&plan, lifecycle.precompleted_keys(py)?, &prepared)?,
             ),
             ("initial_load_results", lifecycle.ingress_load_results(py)),
-            ("initial_failed_keys", lifecycle.blocked_keys(py)?),
+            (
+                "initial_blocked_causes",
+                lifecycle.blocked_causes(py)?.into_any(),
+            ),
         ],
     )?;
     let result: Bound<'py, PyAny> = call_with(

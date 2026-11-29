@@ -95,9 +95,7 @@ from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
             },
             command=("--no-color", "build", "--select", "orders"),
             expected_exit_code=1,
-            expected_failure_fragment=(
-                "delta audit for 'orders' failed before target update with severity level: error"
-            ),
+            expected_failure_fragment="amount_is_negative found 2 rows, severity error; target not updated",
             expected_retained_relation_fragment="delta table kept for inspection: main.orders__delta",
         ),
         AuditFailureBuildE2ETestCase(
@@ -170,7 +168,7 @@ from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
             command=("--no-color", "build", "--select", "orders"),
             expected_exit_code=1,
             expected_failure_fragment=(
-                "final audit for 'orders' failed after target update with severity level: error"
+                "amount_is_negative found 2 rows, severity error; target already updated"
             ),
             expected_retained_relation_fragment="delta table kept for inspection: main.orders__delta",
         ),

@@ -207,7 +207,7 @@ def test_given_orders_project_when_building_twice_on_clickhouse_then_every_strat
             ),
             expected_failure_fragments=(
                 "current_customer_snapshot",
-                "delta audit for 'current_customer_snapshot' failed before target update",
+                "severity error; target not updated",
             ),
         )
     ],

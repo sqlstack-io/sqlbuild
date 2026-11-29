@@ -113,6 +113,7 @@ def test_given_model_selection_when_compiling_then_limits_offline_analysis_and_r
             "compile",
             *test_case.selection_args,
             "--no-sql-validation",
+            "--verbose",
         ),
         project_dir=project_dir,
         working_dir=project_dir,
