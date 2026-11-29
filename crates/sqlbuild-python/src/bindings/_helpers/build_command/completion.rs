@@ -418,6 +418,7 @@ fn check_node_text(check: &CheckResultText) -> PythonNodeText {
             Vec::new()
         },
         error_message: message,
+        skip_reason: None,
     }
 }
 

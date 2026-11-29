@@ -250,7 +250,7 @@ def test_given_slow_unit_test_when_limit_expires_then_test_times_out_and_run_con
                 "[C417] Model 'order_scans' timed out after",
                 "Limit set by:  max_duration in MODEL() header",
                 "Cancellation:  confirmed; the running statement stopped",
-                "Skipped (1): order_scan_summary",
+                "Skipped (1):\n  1  upstream order_scans timed out: order_scan_summary",
                 "FAIL=0  TIMEOUT=1  SKIP=1  TOTAL=3",
             ),
             expected_tables=(
@@ -290,13 +290,14 @@ def test_given_model_max_duration_when_building_then_slow_model_times_out_and_de
     "test_case",
     [
         ModelTimeoutJsonE2ETestCase(
-            description="build JSON counts the timeout within failures",
+            description="build JSON counts the timeout apart from failures, as the footer does",
             expected_status="failed",
             expected_summary_counts={
-                "success_count": 1,
-                "failure_count": 1,
+                "pass_count": 1,
+                "fail_count": 0,
                 "timeout_count": 1,
-                "skipped_count": 1,
+                "skip_count": 1,
+                "total_count": 3,
             },
         ),
     ],
@@ -317,7 +318,7 @@ def test_given_model_max_duration_when_building_as_json_then_summary_counts_time
     assert result.returncode == 1, result.stderr
     assert payload["status"] == test_case.expected_status
     for key, expected_count in test_case.expected_summary_counts.items():
-        assert payload["summary"][key] == expected_count, payload["summary"]
+        assert payload["summary"]["nodes"][key] == expected_count, payload["summary"]
 
 
 @pytest.mark.parametrize(

@@ -186,6 +186,7 @@ record!(SeedExecutionResult {
     error_help,
     error_message,
     warning_messages,
+    skip_reason,
 });
 record!(FunctionExecutionResult {
     function_name,
@@ -197,6 +198,7 @@ record!(FunctionExecutionResult {
     error_message,
     warning_messages,
     lifecycle_events,
+    skip_reason,
 });
 record!(SqlTestDifferenceSample { values });
 record!(SqlTestColumnDifference {

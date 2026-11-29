@@ -1,10 +1,11 @@
 //! What a build prints after it runs: warnings, failures, not run, skipped, failed, then the completion line last.
 
-use crate::build_progress::_helpers::footer::{
-    ResultCounts, count_results, footer_sections, ignored_label, summary_counts,
-};
+use crate::build_progress::_helpers::footer::{footer_sections, ignored_label, summary_counts};
 use crate::build_progress::constants::{CHECKS_LABEL, FAILED};
-use crate::build_progress::models::{BuildResultText, PythonNodeText};
+use crate::build_progress::main::count_build_results::count_build_results;
+use crate::build_progress::models::{
+    BuildResultCounts, BuildResultText, PythonNodeText, StatusCounts,
+};
 use crate::cli_text::main::format_completion_line::format_completion_line;
 use crate::cli_text::main::format_summary_footer::format_summary_footer;
 use crate::cli_text::models::{CliStyle, CompletionState};
@@ -17,7 +18,8 @@ pub fn format_build_footer(
     elapsed: f64,
     style: CliStyle,
 ) -> String {
-    let ResultCounts { nodes, checks } = count_results(result, python);
+    let counts: BuildResultCounts = count_build_results(result, python);
+    let (nodes, checks): (StatusCounts, StatusCounts) = (counts.nodes, counts.checks());
     let summary: String = format_summary_footer(
         style,
         &summary_counts(&nodes, &["PASS", "WARN", "FAIL", "SKIP", "TOTAL"]),

@@ -118,6 +118,16 @@ def test_given_large_hook_integer_when_formatting_json_then_preserves_value(
             ),
             unexpected_fragments=("model_100",),
         ),
+        CompileTextOutputTestCase(
+            description="without verbose a clean compile lists no models",
+            model_count=3,
+            expected_fragments=(
+                "Compile ready  3 models",
+                "\u2713 Project compiled  3 models, 0 seeds, 0 functions, 0 errors, 0 warnings",
+            ),
+            unexpected_fragments=("short", "OK   0 columns", "Showing"),
+            verbose=False,
+        ),
     ),
     ids=lambda case: case.description,
 )
@@ -141,6 +151,7 @@ def test_given_compiled_project_when_formatting_compile_text_then_matches_expect
         lineage=None,
         diagnostics=(),
         use_color=False,
+        verbose=test_case.verbose,
     )
 
     for fragment in test_case.expected_fragments:
@@ -190,6 +201,7 @@ def test_given_compile_selection_when_formatting_text_then_reports_only_selected
         diagnostics=(),
         use_color=False,
         selected_keys=selected_keys,
+        verbose=True,
     )
 
     for fragment in test_case.expected_fragments:
@@ -358,6 +370,7 @@ def test_given_compiled_project_when_formatting_compile_text_with_color_then_sty
         lineage=None,
         diagnostics=(),
         use_color=True,
+        verbose=True,
     )
 
     for fragment in test_case.expected_fragments:

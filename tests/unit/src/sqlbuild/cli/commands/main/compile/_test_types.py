@@ -69,6 +69,7 @@ class CompileTextOutputTestCase:
     model_count: int
     expected_fragments: tuple[str, ...]
     unexpected_fragments: tuple[str, ...] = ()
+    verbose: bool = True
 
 
 @dataclass(frozen=True)
