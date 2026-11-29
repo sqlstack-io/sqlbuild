@@ -21,6 +21,7 @@ from sqlbuild.adapter.relations.main.resolve_relation_location_qualified_name im
 )
 from sqlbuild.compiler.auditing.types import AuditRunScope
 from sqlbuild.diagnostics.main.diagnostics_context import diagnostics_context
+from sqlbuild.executor.auditing.main._audit_failure_message import audit_failure_message
 from sqlbuild.executor.auditing.main._execute import execute_audit
 from sqlbuild.executor.auditing.models import AuditExecutionResult
 from sqlbuild.executor.run._helpers.execution.hook_phases import build_model_hook_run
@@ -55,7 +56,10 @@ def execute_view_entry(
         )
 
     return execute_in_place_entry(
-        context=context, materialize=materialize, action_name="create_view", built="view creation"
+        context=context,
+        materialize=materialize,
+        action_name="create_view",
+        failure_consequence="view already created",
     )
 
 
@@ -64,7 +68,7 @@ def execute_in_place_entry(
     context: ModelMaterializationContext,
     materialize: Callable[..., None],
     action_name: str,
-    built: str,
+    failure_consequence: str,
 ) -> ModelExecutionResult:
     """Hooks, schema, `materialize` on the destination, final audits and the fingerprint."""
 
@@ -170,8 +174,8 @@ def execute_in_place_entry(
         return build_failed_result(
             entry=entry,
             phase=ExecutionPhase.AUDIT,
-            error=(
-                f"final audit for '{entry.name}' failed after {built} with severity level: error"
+            error=audit_failure_message(
+                audit_results=audit_results, consequence=failure_consequence
             ),
             promoted_relation=target_qualified,
             warnings=warnings,

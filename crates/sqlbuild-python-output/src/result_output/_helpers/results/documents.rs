@@ -12,6 +12,7 @@ use sqlbuild_host::models::{
     ScenarioLocalRunStatus, ScenarioRunResult, SqlTestExecutionResult,
 };
 
+use crate::build_progress::models::BuildResultRefs;
 use crate::result_output::_helpers::results::aggregation::RetainedBuildResults;
 use crate::result_output::_helpers::results::assets::function_assets;
 use crate::result_output::_helpers::results::assets::load_assets;
@@ -26,6 +27,7 @@ use crate::result_output::_helpers::results::checks::scenario_result;
 use crate::result_output::_helpers::results::checks::sql_test_checks;
 use crate::result_output::_helpers::results::projection::Projection;
 use crate::result_output::_helpers::results::projection::rounded;
+use sqlbuild_core::build_progress::models::{BuildResultCounts, StatusCounts};
 use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::compile_outputs::main::indented_json::indented_json;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
@@ -38,7 +40,6 @@ use sqlbuild_python_planner::plan_output::main::text::text;
 const JSON_VERSION: i64 = 1;
 pub(crate) const FAILED: &str = "failed";
 const SUCCESS: &str = "success";
-const SKIPPED: &str = "skipped";
 pub(crate) const BUILD_OPTIONS: (&[&str], &[&str]) = (
     &["result", "plan"],
     &[
@@ -168,6 +169,32 @@ pub(crate) fn summary<'py>(
     )
 }
 
+/// One group of the build summary, with the same keys for nodes, tests and audits.
+fn status_summary<'py>(py: Python<'py>, counts: &StatusCounts) -> PyResult<Bound<'py, PyDict>> {
+    dict(
+        py,
+        [
+            ("pass_count", counts.pass),
+            ("warn_count", counts.warn),
+            ("fail_count", counts.fail),
+            ("timeout_count", counts.timeout),
+            ("skip_count", counts.skip),
+            ("ignored_count", counts.ignored),
+            ("insufficient_count", counts.insufficient),
+            ("not_run_count", counts.not_run),
+            ("total_count", counts.total()),
+        ]
+        .into_iter()
+        .map(|(key, value)| Ok((key, any(py, value)?)))
+        .collect::<PyResult<_>>()?,
+    )
+}
+
+fn count_i64(value: usize) -> PyResult<i64> {
+    i64::try_from(value)
+        .map_err(|_| pyo3::exceptions::PyOverflowError::new_err("count does not fit in i64"))
+}
+
 pub(crate) fn outcome_status(fail_count: usize) -> String {
     if fail_count == 0 { SUCCESS } else { FAILED }.to_owned()
 }
@@ -184,12 +211,6 @@ pub(crate) fn passed<'py>(
 /// A sequence argument that defaults to empty.
 fn sequence<'py>(py: Python<'py>, value: Option<Bound<'py, PyAny>>) -> Bound<'py, PyAny> {
     value.unwrap_or_else(|| PyTuple::empty(py).into_any())
-}
-
-pub(crate) fn count(value: i64) -> PyResult<usize> {
-    usize::try_from(value).map_err(|_| {
-        pyo3::exceptions::PyOverflowError::new_err("can't convert negative int to unsigned")
-    })
 }
 
 /// The build document with its audit-history projection, or a minimal degraded document.
@@ -270,24 +291,10 @@ pub(crate) fn build_json<'py>(
     let retained = RetainedBuildResults::new(result, &projection)?;
     let nodes: Vec<Bound<'py, PyAny>> = projection.terminal_results(&python_node_results)?;
     let checks_run: Vec<Bound<'py, PyAny>> = projection.terminal_results(&python_check_results)?;
-    let partial = retained.is_partial(result)
-        || nodes.len() != python_node_results.len()?
-        || checks_run.len() != python_check_results.len()?;
     let python_fail: usize = count_status(&nodes, "status", FAILED)?;
-    let python_success: usize = count_status(&nodes, "status", SUCCESS)?;
-    let python_skipped: usize = count_status(&nodes, "status", SKIPPED)?;
     let check_fail: usize = count_truthy(&checks_run, "failed")?;
     let check_warn: usize = count_truthy(&checks_run, "warned")?;
     let check_pass: usize = count_truthy(&checks_run, "passed")?;
-    let mut python_warnings: usize = 0;
-    for warned in nodes.iter().chain(&checks_run) {
-        python_warnings += native_field(warned, "warning_messages")?.len()?;
-    }
-    python_warnings += retained
-        .loads
-        .iter()
-        .map(|result| result.warning_messages.len())
-        .sum::<usize>();
     let status: String =
         if result.status == BuildStatus::Failed || python_fail > 0 || check_fail > 0 {
             FAILED.to_owned()
@@ -316,38 +323,27 @@ pub(crate) fn build_json<'py>(
     )?);
     assets.extend(load_assets(&projection, &retained.loads)?);
     assets.extend(python_node_assets(&projection, &nodes)?);
-    let counted: [usize; 6] = if partial {
-        let counts = retained.counts();
-        [
-            counts.success,
-            counts.failure,
-            counts.timeout,
-            counts.skipped,
-            counts.warning,
-            counts.not_run,
-        ]
-    } else {
-        [
-            count(result.success_count)?,
-            count(result.failure_count)?,
-            count(result.timeout_count)?,
-            count(result.skipped_count)?,
-            count(result.warning_count)?,
-            count(result.not_run_count)?,
-        ]
-    };
-    let summary: Bound<'py, PyDict> = summary(
+    let mut counts: BuildResultCounts = BuildResultRefs {
+        failed: result.status == BuildStatus::Failed,
+        warning_count: result.warning_count,
+        models: retained.models,
+        seeds: retained.seeds,
+        functions: retained.functions,
+        loads: retained.loads,
+        tests: retained.tests,
+        source_audits: retained.source_audits,
+        end_audits: retained.end_audits,
+    }
+    .counts(py, &nodes)?;
+    counts.nodes.pass += count_i64(check_pass)?;
+    counts.nodes.warn += count_i64(check_warn)?;
+    counts.nodes.fail += count_i64(check_fail)?;
+    let summary: Bound<'py, PyDict> = dict(
         py,
-        &[
-            ("success_count", counted[0] + python_success),
-            ("failure_count", counted[1] + python_fail + check_fail),
-            ("timeout_count", counted[2]),
-            ("skipped_count", counted[3] + python_skipped),
-            ("warning_count", counted[4] + check_warn + python_warnings),
-            ("not_run_count", counted[5]),
-            ("python_check_pass_count", check_pass),
-            ("python_check_warn_count", check_warn),
-            ("python_check_fail_count", check_fail),
+        vec![
+            ("nodes", status_summary(py, &counts.nodes)?.into_any()),
+            ("tests", status_summary(py, &counts.tests)?.into_any()),
+            ("audits", status_summary(py, &counts.audits)?.into_any()),
         ],
     )?;
     emitted(

@@ -50,6 +50,7 @@ from sqlbuild.cost.models import StatementExecutionTelemetry
 from sqlbuild.diagnostics.main.diagnostics_context import diagnostics_context
 from sqlbuild.diagnostics.main.log_debug_event import log_debug_event
 from sqlbuild.errors.contracts.exceptions import ExecutorInputError
+from sqlbuild.executor.auditing.main._audit_failure_message import audit_failure_message
 from sqlbuild.executor.auditing.main._record_audit_progress_outcome import (
     record_audit_progress_outcome,
 )
@@ -149,6 +150,7 @@ from sqlbuild.microbatches.types import MicrobatchEventStore
 from sqlbuild.provider.main.runtime import ProviderContainer
 from sqlbuild.runtime.contracts.types import ExecutionResourceKind, NodeStartCallback
 from sqlbuild.runtime.execution_limits.classes.connection_recovery import ConnectionRecovery
+from sqlbuild.runtime.execution_limits.constants import ITEM_TIMEOUT_CODE
 from sqlbuild.runtime.execution_limits.main.enforce_execution_deadline import (
     enforce_execution_deadline,
 )
@@ -290,10 +292,12 @@ class BuildScheduler:
             if runtime.node_warehouses
             else None
         )
-        self._blocked_keys: set[CompiledObjectKey] = set()
-        self._unbuilt_keys: set[CompiledObjectKey] = set(initial_state.initial_failed_keys)
+        self._blocked_by: dict[CompiledObjectKey, str] = {}
+        self._unbuilt_keys: set[CompiledObjectKey] = set(initial_state.initial_blocked_causes)
         self._completed_keys: set[CompiledObjectKey] = set(initial_state.precompleted_keys)
-        self._initial_failed_keys: frozenset[CompiledObjectKey] = initial_state.initial_failed_keys
+        self._initial_blocked_causes: Mapping[CompiledObjectKey, str] = (
+            initial_state.initial_blocked_causes
+        )
         self._in_flight: set[CompiledObjectKey] = set()
         self._microbatch_coordinators: set[CompiledObjectKey] = set()
         self._microbatch_coordinator_demand: int = 0
@@ -456,23 +460,18 @@ class BuildScheduler:
 
     def _block_initial_failed_keys(self) -> None:
         key: CompiledObjectKey
-        for key in self._initial_failed_keys:
+        cause: str
+        for key, cause in self._initial_blocked_causes.items():
             if key not in self._completed_keys:
-                self._blocked_keys.add(key)
-            self._blocked_keys.update(
-                downstream_blocked_keys(
-                    failed_key=key,
-                    downstream_deps=self._plan.downstream_deps,
-                    selected_keys=self._selected_execution_keys,
-                )
-            )
-        if self._fail_fast and self._initial_failed_keys:
+                self._block(keys=(key,), cause=cause)
+            self._block_downstream(failed_key=key, cause=cause)
+        if self._fail_fast and self._initial_blocked_causes:
             self._stop = True
 
     def _release_settled_claims(self) -> None:
         """Before the build, give up what preparation settled: ingress loads and what they block."""
 
-        self._release_claims(self._completed_keys | self._blocked_keys)
+        self._release_claims(self._completed_keys | self._blocked_by.keys())
 
     def _run_serial(self) -> None:
         connection: Any = self._connection_pool.get()
@@ -487,7 +486,7 @@ class BuildScheduler:
                     continue
                 key: CompiledObjectKey = next_key
                 if key.resource_type == CompiledResourceType.SOURCE:
-                    if key in self._blocked_keys:
+                    if key in self._blocked_by:
                         self._record_skipped(key)
                         self._mark_complete(key)
                         continue
@@ -500,7 +499,7 @@ class BuildScheduler:
                     )
                     self._handle_completion(key=key, result=result)
                     continue
-                if key in self._blocked_keys:
+                if key in self._blocked_by:
                     self._record_skipped(key)
                     self._mark_complete(key)
                     continue
@@ -538,7 +537,7 @@ class BuildScheduler:
                         break
                     key: CompiledObjectKey = next_key
                     if key.resource_type == CompiledResourceType.SOURCE:
-                        if key in self._blocked_keys:
+                        if key in self._blocked_by:
                             self._record_skipped(key)
                             self._mark_complete(key)
                             continue
@@ -548,7 +547,7 @@ class BuildScheduler:
                         self._start_in_flight(key)
                         pool.submit(copy_context().run, self._worker, key)
                         continue
-                    if key in self._blocked_keys:
+                    if key in self._blocked_by:
                         self._record_skipped(key)
                         self._mark_complete(key)
                         continue
@@ -651,7 +650,7 @@ class BuildScheduler:
         key: CompiledObjectKey
         with self._job_lock:
             for index, key in enumerate(self._ready):
-                if key in self._blocked_keys or (
+                if key in self._blocked_by or (
                     _claim_key(key) not in waiting
                     and self._jobs_have_room(self._node_jobs.get(key, ()))
                 ):
@@ -662,7 +661,7 @@ class BuildScheduler:
     def _has_job_room(self, key: CompiledObjectKey) -> bool:
         """Whether `key` has its claim and room in its jobs; a node to skip never waits."""
 
-        if key in self._blocked_keys:
+        if key in self._blocked_by:
             return True
         if _claim_key(key) in self._claim_waits():
             return False
@@ -714,14 +713,14 @@ class BuildScheduler:
         """Whether `key` has finished in this run, or never will because a failure blocked it."""
 
         return key in self._completed_keys or (
-            key in self._blocked_keys and key not in self._in_flight
+            key in self._blocked_by and key not in self._in_flight
         )
 
     def _never_built(self, key: CompiledObjectKey) -> bool:
         """Whether `key` ends with no relation in the target, so no end-of-build audit reads it."""
 
         return key in self._unbuilt_keys or (
-            key in self._blocked_keys
+            key in self._blocked_by
             and not (
                 key.resource_type == CompiledResourceType.MODEL
                 and key.name in self._plan.existing_model_names
@@ -1015,11 +1014,13 @@ class BuildScheduler:
             if model_entry is None:
                 return False
             if self._run_source_audits(source_keys=self._plan.upstream_deps.get(key, ())):
-                self._blocked_keys.add(key)
+                self._block(keys=(key,), cause="an audit on one of its sources failed")
                 self._record_skipped_result(
                     key=key,
                     result=ModelExecutionResult(
-                        model_name=model_entry.name, status=ExecutionStatus.SKIPPED
+                        model_name=model_entry.name,
+                        status=ExecutionStatus.SKIPPED,
+                        skip_reason=self._blocked_by[key],
                     ),
                 )
                 if self._fail_fast:
@@ -1124,8 +1125,8 @@ class BuildScheduler:
         )
         self._executed_source_audits.update(audit_run.executed_source_names)
         self._failed_sources.update(audit_run.failed_source_names)
-        self._blocked_keys.update(audit_run.newly_blocked_keys)
-        self._release_claims(audit_run.newly_blocked_keys)
+        self._block_each(audit_run.newly_blocked)
+        self._release_claims(audit_run.newly_blocked)
         self._source_audit_results.extend(audit_run.audit_results)
         return audit_run.blocked
 
@@ -1770,7 +1771,7 @@ class BuildScheduler:
         """Process a completed node: record result, propagate blocking, enqueue ready."""
 
         failed: bool = False
-        blocked_before: int = len(self._blocked_keys)
+        blocked_before: int = len(self._blocked_by)
 
         if isinstance(result, SeedExecutionResult):
             self._source_audit_results.extend(self._seed_audit_results.pop(key, ()))
@@ -1789,13 +1790,9 @@ class BuildScheduler:
                 if test_entry is not None:
                     dep_key: CompiledObjectKey
                     for dep_key in test_entry.scope_deps:
-                        self._blocked_keys.add(dep_key)
-                        self._blocked_keys.update(
-                            downstream_blocked_keys(
-                                failed_key=dep_key,
-                                downstream_deps=self._plan.downstream_deps,
-                                selected_keys=self._selected_execution_keys,
-                            )
+                        self._block(keys=(dep_key,), cause=f"test {result.test_name} failed")
+                        self._block_downstream(
+                            failed_key=dep_key, cause=f"test {result.test_name} failed"
                         )
 
         elif isinstance(result, FunctionExecutionResult):
@@ -1821,18 +1818,12 @@ class BuildScheduler:
 
         if failed:
             self._mark_unbuilt(key=key)
-            self._blocked_keys.update(
-                downstream_blocked_keys(
-                    failed_key=key,
-                    downstream_deps=self._plan.downstream_deps,
-                    selected_keys=self._selected_execution_keys,
-                )
-            )
+            self._block_downstream(failed_key=key, cause=_upstream_cause(key=key, result=result))
             if self._fail_fast:
                 self._stop = True
         self._mark_complete(key)
-        if len(self._blocked_keys) > blocked_before:
-            self._release_claims(self._blocked_keys)
+        if len(self._blocked_by) > blocked_before:
+            self._release_claims(self._blocked_by)
 
     def _with_seed_audits(
         self, *, key: CompiledObjectKey, result: SeedExecutionResult, connection: Any
@@ -1861,9 +1852,8 @@ class BuildScheduler:
             result,
             status=ExecutionStatus.FAILED,
             error_code=RUN_AUDIT_FAILED_CODE,
-            error_message=(
-                f"audit for seed '{result.seed_name}' failed after loading "
-                "with severity level: error"
+            error_message=audit_failure_message(
+                audit_results=results, consequence="seed already loaded"
             ),
         )
 
@@ -1883,6 +1873,37 @@ class BuildScheduler:
             if self._in_degree[neighbor] <= 0:
                 self._ready.append(neighbor)
 
+    def _block(self, *, keys: Iterable[CompiledObjectKey], cause: str) -> None:
+        """Block `keys`, each keeping the first cause that blocked it."""
+
+        self._block_each({key: cause for key in keys})
+
+    def _block_each(self, causes: Mapping[CompiledObjectKey, str]) -> None:
+        """Block each key for its cause, keeping a cause recorded earlier."""
+
+        key: CompiledObjectKey
+        cause: str
+        for key, cause in causes.items():
+            self._blocked_by.setdefault(key, cause)
+
+    def _block_downstream(self, *, failed_key: CompiledObjectKey, cause: str) -> None:
+        """Block every selected node downstream of `failed_key`."""
+
+        self._block(
+            keys=downstream_blocked_keys(
+                failed_key=failed_key,
+                downstream_deps=self._plan.downstream_deps,
+                selected_keys=self._selected_execution_keys,
+            ),
+            cause=cause,
+        )
+
+    def _node_skip_reason(self, key: CompiledObjectKey) -> str:
+        """Why `key` is skipped: what blocked it, or the stopped build."""
+
+        stopped: str = "--fail-fast stopped the build" if self._fail_fast else "the build stopped"
+        return self._blocked_by.get(key, stopped)
+
     def _record_skipped(self, key: CompiledObjectKey) -> None:
         if key.resource_type == CompiledResourceType.MODEL:
             entry: ModelPlanEntry | None = self._indexes.model_entries_by_key.get(key)
@@ -1890,7 +1911,9 @@ class BuildScheduler:
                 self._record_skipped_result(
                     key=key,
                     result=ModelExecutionResult(
-                        model_name=entry.name, status=ExecutionStatus.SKIPPED
+                        model_name=entry.name,
+                        status=ExecutionStatus.SKIPPED,
+                        skip_reason=self._node_skip_reason(key),
                     ),
                 )
         elif key.resource_type == CompiledResourceType.SEED:
@@ -1899,7 +1922,9 @@ class BuildScheduler:
                 self._record_skipped_result(
                     key=key,
                     result=SeedExecutionResult(
-                        seed_name=seed_entry.name, status=ExecutionStatus.SKIPPED
+                        seed_name=seed_entry.name,
+                        status=ExecutionStatus.SKIPPED,
+                        skip_reason=self._node_skip_reason(key),
                     ),
                 )
         elif key.resource_type in {CompiledResourceType.UDF, CompiledResourceType.TABLE_FN}:
@@ -1913,11 +1938,15 @@ class BuildScheduler:
                         function_name=function_entry.name,
                         status=ExecutionStatus.SKIPPED,
                         function_kind=str(key.resource_type),
+                        skip_reason=self._node_skip_reason(key),
                     ),
                 )
         elif key.resource_type == CompiledResourceType.LOAD:
             if key in self._indexes.load_entries_by_key:
-                self._record_skipped_result(key=key, result=skipped_build_load_result(key=key))
+                self._record_skipped_result(
+                    key=key,
+                    result=skipped_build_load_result(key=key, reason=self._node_skip_reason(key)),
+                )
         elif key.resource_type == CompiledResourceType.SOURCE:
             load_entry: SourceLoadPlanEntry | None = self._indexes.source_load_entries_by_key.get(
                 key
@@ -1925,7 +1954,10 @@ class BuildScheduler:
             if load_entry is not None:
                 self._record_skipped_result(
                     key=key,
-                    result=skipped_load_result(source=self._plan.source_map[load_entry.name]),
+                    result=skipped_load_result(
+                        source=self._plan.source_map[load_entry.name],
+                        reason=self._node_skip_reason(key),
+                    ),
                 )
 
     def _record_skipped_result(
@@ -1971,3 +2003,25 @@ class BuildScheduler:
             if key in self._in_flight:
                 continue
             self._record_skipped(key)
+
+
+def _upstream_cause(
+    *,
+    key: CompiledObjectKey,
+    result: (
+        ModelExecutionResult
+        | SeedExecutionResult
+        | FunctionExecutionResult
+        | SqlTestExecutionResult
+        | LoadExecutionResult
+    ),
+) -> str:
+    """Why a node downstream of `key` is skipped: its upstream failed, timed out or was skipped."""
+
+    if isinstance(result, SqlTestExecutionResult):
+        return f"upstream {key.name} failed"
+    if result.status == ExecutionStatus.SKIPPED:
+        return f"upstream {key.name} was skipped"
+    if isinstance(result, ModelExecutionResult) and result.error_code == ITEM_TIMEOUT_CODE:
+        return f"upstream {key.name} timed out"
+    return f"upstream {key.name} failed"

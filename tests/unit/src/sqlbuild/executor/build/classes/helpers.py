@@ -49,7 +49,7 @@ def _bare_scheduler(
     scheduler: Any = object.__new__(BuildScheduler)
     scheduler._ready = deque()
     scheduler._in_flight = set()
-    scheduler._blocked_keys = set()
+    scheduler._blocked_by = {}
     scheduler._max_concurrency = max_concurrency
     scheduler._stop = False
     scheduler._microbatch_coordinator_lock = threading.Lock()
@@ -101,8 +101,8 @@ def run_job_limited_build(
         ready: tuple[str, ...] = tuple(
             filter(lambda node: set(test_case.upstream[node]) <= finished, dependents[name])
         )
-        scheduler._blocked_keys.update(
-            model_key(node)
+        scheduler._blocked_by.update(
+            (model_key(node), "upstream failed")
             for node in filter(lambda node: bool(unbuilt & set(test_case.upstream[node])), ready)
         )
         scheduler._ready.extend(model_key(node) for node in ready)

@@ -81,7 +81,7 @@ pub(crate) fn audit_text(audit: &Bound<'_, PyAny>) -> PyResult<AuditResultText> 
     Ok(audit_result_text(&AuditExecutionResult::read(audit)?))
 }
 
-fn audit_result_text(audit: &AuditExecutionResult<Bound<'_, PyAny>>) -> AuditResultText {
+pub(crate) fn audit_result_text(audit: &AuditExecutionResult<Bound<'_, PyAny>>) -> AuditResultText {
     AuditResultText {
         audit_name: audit.audit_name.clone(),
         attached_column_name: audit.attached_column_name.clone(),
@@ -184,7 +184,7 @@ pub(crate) fn seed_result_text(seed: &SeedExecutionResult) -> NodeResultText {
         (&seed.seed_name, "seed"),
         (seed.status, seed.duration_ms),
         error(&seed.error_code, &seed.error_message, &seed.error_help),
-        &[],
+        (&[], seed.skip_reason.as_ref()),
     )
 }
 
@@ -203,7 +203,7 @@ pub(crate) fn function_result_text(function: &FunctionExecutionResult) -> NodeRe
             &function.error_message,
             &function.error_help,
         ),
-        &function.warning_messages,
+        (&function.warning_messages, function.skip_reason.as_ref()),
     )
 }
 
@@ -211,7 +211,7 @@ fn node_result_text(
     (name, kind): (&str, &str),
     (status, duration_ms): (ExecutionStatus, Option<i64>),
     error: ErrorText,
-    warnings: &[String],
+    (warnings, skip_reason): (&[String], Option<&String>),
 ) -> NodeResultText {
     NodeResultText {
         name: name.to_owned(),
@@ -221,6 +221,7 @@ fn node_result_text(
         error,
         warnings: warnings.to_vec(),
         audits: Vec::new(),
+        skip_reason: skip_reason.cloned(),
     }
 }
 
@@ -305,6 +306,7 @@ pub(crate) fn python_node_text(node: &Bound<'_, PyAny>) -> PyResult<PythonNodeTe
         status: text(node, "status")?,
         error_message: optional(node, "error_message")?,
         warnings: texts(node, "warning_messages")?,
+        skip_reason: optional(node, "skip_reason")?,
     })
 }
 

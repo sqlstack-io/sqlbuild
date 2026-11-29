@@ -838,7 +838,7 @@ def test_given_snowflake_dbt_scenario_capture_when_replaying_locally_then_transp
             ),
             expected_failure_fragments=(
                 "current_customer_snapshot",
-                "delta audit for 'current_customer_snapshot' failed before target update",
+                "severity error; target not updated",
             ),
         )
     ],

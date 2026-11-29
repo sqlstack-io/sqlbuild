@@ -1223,7 +1223,7 @@ def test_given_reconciliation_reduces_work_when_enforcing_limit_then_final_set_e
             audit_severity="error",
             audit_run_scope=AuditRunScope.FINAL,
             expected_failed_phase=ExecutionPhase.AUDIT,
-            expected_error_fragment="final audit for 'orders' failed after target update",
+            expected_error_fragment="found 3 rows, severity error; target already updated",
             expected_audit_count=1,
             expected_row_count=3,
         ),

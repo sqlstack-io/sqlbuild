@@ -21,7 +21,7 @@ _REPO_ROOT: Path = Path(__file__).resolve().parents[4]
             scene="compile",
             arguments=("--no-color",),
             expected_return_code=0,
-            expected_fragments=("compile: compile summary", "Compile ready", "stg_orders"),
+            expected_fragments=("compile: compile summary", "Compile ready", "Project compiled"),
             unexpected_fragments=("\033[",),
         ),
         PreviewCliTestCase(

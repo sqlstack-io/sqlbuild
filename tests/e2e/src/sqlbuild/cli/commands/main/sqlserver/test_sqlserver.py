@@ -427,7 +427,7 @@ def test_given_waffle_shop_when_running_full_build_on_sqlserver_then_expected_ta
             ),
             expected_failure_fragments=(
                 "current_customer_snapshot",
-                "delta audit for 'current_customer_snapshot' failed before target update",
+                "severity error; target not updated",
             ),
         )
     ],

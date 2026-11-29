@@ -988,7 +988,7 @@ def test_given_intermediate_strategy_project_when_loading_twice_on_postgres_then
             ),
             expected_failure_fragments=(
                 "current_customer_snapshot",
-                "delta audit for 'current_customer_snapshot' failed before target update",
+                "severity error; target not updated",
             ),
         )
     ],

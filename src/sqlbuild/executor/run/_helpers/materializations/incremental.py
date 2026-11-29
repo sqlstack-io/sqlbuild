@@ -30,6 +30,7 @@ from sqlbuild.adapter.relations.main.resolve_relation_location_qualified_name im
 from sqlbuild.adapter.type_system.main.types_equal import types_equal
 from sqlbuild.diagnostics.main.diagnostics_context import diagnostics_context
 from sqlbuild.errors.contracts.exceptions import ExecutorInputError
+from sqlbuild.executor.auditing.main._audit_failure_message import audit_failure_message
 from sqlbuild.executor.auditing.models import AuditExecutionResult
 from sqlbuild.executor.run._helpers.execution.final_audits import (
     run_delta_scope_audits,
@@ -317,9 +318,8 @@ def execute_incremental_entry(
         return build_failed_result(
             entry=entry,
             phase=ExecutionPhase.AUDIT,
-            error=(
-                f"delta audit for '{entry.name}' failed before target update "
-                "with severity level: error"
+            error=audit_failure_message(
+                audit_results=delta_audit_run.results, consequence="target not updated"
             ),
             staging_relation=delta_qualified,
             warnings=warnings,
@@ -367,9 +367,8 @@ def execute_incremental_entry(
         return build_failed_result(
             entry=entry,
             phase=ExecutionPhase.AUDIT,
-            error=(
-                f"final audit for '{entry.name}' failed after target update "
-                "with severity level: error"
+            error=audit_failure_message(
+                audit_results=final_audit_run.results, consequence="target already updated"
             ),
             staging_relation=delta_qualified,
             promoted_relation=target_qualified,
@@ -463,7 +462,9 @@ def _no_input_rows_result(
             build_failed_result(
                 entry=entry,
                 phase=ExecutionPhase.AUDIT,
-                error=f"final audit for '{entry.name}' failed with severity level: error",
+                error=audit_failure_message(
+                    audit_results=final_audit_run.results, consequence="target left unchanged"
+                ),
                 promoted_relation=targets.qualified,
                 warnings=[],
                 audit_results=list(final_audit_run.results),
