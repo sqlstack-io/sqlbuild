@@ -108,6 +108,7 @@ pub(crate) async fn frozen_job_request(
             retry: None,
             member_attempt: None,
             chain_run_id: None,
+            stale_reads: Vec::new(),
         },
     ))
 }

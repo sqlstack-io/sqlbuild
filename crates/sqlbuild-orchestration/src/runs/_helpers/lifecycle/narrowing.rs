@@ -3,14 +3,13 @@
 use serde::{Deserialize, Deserializer};
 use serde_json::Value;
 
-use crate::runs::models::{RunNarrowing, RunWindow};
+use crate::runs::models::{RunNarrowing, RunWindow, StaleRead};
 
 /// The narrowing of a stored frozen request, which reruns copy, or of an already projected record.
 pub(crate) fn frozen_narrowing<'de, D: Deserializer<'de>>(
     deserializer: D,
 ) -> Result<Option<RunNarrowing>, D::Error> {
-    let value: Value = frozen(deserializer)?;
-    let fields: &Value = value.get("narrowing").unwrap_or(&value);
+    let fields = frozen_field(deserializer, "narrowing")?;
     let tokens = |name: &str| -> Vec<String> {
         fields
             .get(name)
@@ -45,13 +44,22 @@ pub(crate) fn frozen_window<'de, D: Deserializer<'de>>(
         .map_err(serde::de::Error::custom)
 }
 
+/// A member's stale inputs from its stored frozen request, or of an already projected record.
+pub(crate) fn frozen_stale_reads<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Vec<StaleRead>, D::Error> {
+    let reads = frozen_field(deserializer, "stale_reads")?;
+    if !reads.is_array() {
+        return Ok(Vec::new());
+    }
+    serde_json::from_value(reads).map_err(serde::de::Error::custom)
+}
+
 /// The member attempt of a stored frozen request, or of an already projected record.
 pub(crate) fn frozen_member_attempt<'de, D: Deserializer<'de>>(
     deserializer: D,
 ) -> Result<Option<u8>, D::Error> {
-    let value: Value = frozen(deserializer)?;
-    let attempt: &Value = value.get("member_attempt").unwrap_or(&value);
-    attempt
+    frozen_field(deserializer, "member_attempt")?
         .as_u64()
         .map(|attempt| u8::try_from(attempt).map_err(serde::de::Error::custom))
         .transpose()
@@ -72,6 +80,12 @@ pub(crate) fn authored_command<'de, D: Deserializer<'de>>(
             .map(|token| token.as_str().map(str::to_owned))
             .collect()
     }))
+}
+
+/// One field of a stored frozen request, or the whole value when it is an already projected record without that field.
+fn frozen_field<'de, D: Deserializer<'de>>(deserializer: D, name: &str) -> Result<Value, D::Error> {
+    let mut value: Value = frozen(deserializer)?;
+    Ok(value.get_mut(name).map(Value::take).unwrap_or(value))
 }
 
 /// A JSON column, which SQLite returns as text and PostgreSQL as JSON.
