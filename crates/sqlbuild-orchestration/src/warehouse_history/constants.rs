@@ -11,3 +11,20 @@ pub(crate) const MIXED_PRICE_SOURCE: &str = "mixed";
 
 /// The invocation event that records a worker phase, such as `compiled`.
 pub(crate) const INVOCATION_PHASE_EVENT: &str = "invocation_phase";
+
+/// What a built-in check's count counts, by definition name, one and many: the rows its query returns.
+pub(crate) const BUILTIN_CHECK_ROWS: [(&str, (&str, &str)); 4] = [
+    (
+        "accepted_values",
+        (
+            "row with a value not accepted",
+            "rows with a value not accepted",
+        ),
+    ),
+    ("not_null", ("row with a null", "rows with a null")),
+    ("relationships", ("row with no match", "rows with no match")),
+    ("unique", ("duplicated value", "duplicated values")),
+];
+
+/// What any other check's count counts.
+pub(crate) const CHECK_ROWS: (&str, &str) = ("failing row", "failing rows");

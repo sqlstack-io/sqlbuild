@@ -23,7 +23,9 @@ from sqlbuild.executor.python_nodes.constants import (
     CANCEL_GRACE_SECONDS,
     CANCEL_REPEAT_SECONDS,
 )
+from sqlbuild.executor.python_nodes.main._raise_if_stopped import raise_if_stopped
 from sqlbuild.executor.python_nodes.main._ready import run_ready_python_node
+from sqlbuild.executor.python_nodes.main._wait_for_ended import wait_for_ended
 from sqlbuild.executor.python_nodes.models import (
     DiscoveredItemCallbacks,
     ItemSlot,
@@ -81,8 +83,7 @@ class DiscoveredItemPool:
             self._submit_ready(threads)
             if not self._running:
                 return
-            done: set[Future[PythonNodeExecutionResult]]
-            done, _ = wait(self._running, return_when=FIRST_COMPLETED)
+            done: set[Future[PythonNodeExecutionResult]] = wait_for_ended(self._running)
             for future in [future for future in self._running if future in done]:
                 self._settle(future=future, result=future.result())
 
@@ -91,8 +92,7 @@ class DiscoveredItemPool:
         running_by_set: Counter[str] = Counter(item.set_name for item in self._running.values())
         node: ExecutablePythonNode
         for node in self._callbacks.ready():
-            if termination_requested():
-                raise CommandTerminated("terminated by SIGTERM")
+            raise_if_stopped()
             if node.name in started:
                 continue
             limited: tuple[str, int] | None = parallel_set(
@@ -176,8 +176,7 @@ class DiscoveredItemPool:
         try:
             _ = self._unstarted()
             while self._running:
-                done: set[Future[PythonNodeExecutionResult]]
-                done, _ = wait(self._running, return_when=FIRST_COMPLETED)
+                done: set[Future[PythonNodeExecutionResult]] = wait_for_ended(self._running)
                 for future in [future for future in self._running if future in done]:
                     if future.exception() is None:
                         self._settle(future=future, result=future.result())
@@ -188,7 +187,7 @@ class DiscoveredItemPool:
             raise
 
     def _cancel(self) -> None:
-        """Keep successes and report the rest cancelled, even if the cancel arrives again here."""
+        """Keep successes and report the rest cancelled, even if a cancel or wake comes again."""
 
         self._cancelled = True
         deadline: float = monotonic() + CANCEL_GRACE_SECONDS
@@ -198,6 +197,9 @@ class DiscoveredItemPool:
                 return
             except CommandTerminated:
                 continue
+            except KeyboardInterrupt:
+                if not termination_requested():
+                    raise
 
     def _report_until(self, deadline: float) -> None:
         """Report each item as it ends, those already done at `deadline` too, then the rest."""

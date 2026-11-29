@@ -66,7 +66,7 @@ export function seedAuditExecution(start: number, end: number, nodes: readonly R
 	if (notRun) {
 		// Its reads don't exist in the target, so the audit is not run and the run succeeds.
 		const reason = `reads ${UNBUILT_INPUTS.join(', ')}, which don't exist in the target`;
-		ev('audit_completed', auditAt, reason, { level: 'info', check: { name: SEED_AUDIT_CHECK, outcome: 'not-run', rows: null, bindingKey: SEED_AUDIT_BINDING, resultId: null } });
+		ev('audit_completed', auditAt, reason, { level: 'info', check: { name: SEED_AUDIT_CHECK, outcome: 'not-run', rows: null, rowsAre: null, evidenceRows: null, bindingKey: SEED_AUDIT_BINDING, resultId: null } });
 		out('stdout', auditAt, `  audit     ${SEED_AUDIT_CHECK} NOT RUN 0.00s`);
 		ev('invocation_completed', end - 400, `${nodes.length} built · 1 audit not run`);
 		out('stdout', end - 400, `✓ Completed successfully  PASS=${nodes.length}  NOT_RUN=1`);
@@ -81,7 +81,7 @@ export function seedAuditExecution(start: number, end: number, nodes: readonly R
 	ev('audit_completed', auditAt + 20, 'error', {
 		statementId: auditId,
 		level: 'error',
-		check: { name: SEED_AUDIT_CHECK, outcome: 'failed', rows: null, bindingKey: SEED_AUDIT_BINDING, resultId: null }
+		check: { name: SEED_AUDIT_CHECK, outcome: 'failed', rows: null, rowsAre: null, evidenceRows: null, bindingKey: SEED_AUDIT_BINDING, resultId: null }
 	});
 	out('stderr', auditAt + 20, `  ✗ audit ${SEED_AUDIT_CHECK}  ${MISSING_OBJECT_ERROR.replace('\n', ' ')}`, true);
 	ev('invocation_failed', end - 400, `${nodes.length} built · 0 failed · 0 skipped · 1 audit failed`);

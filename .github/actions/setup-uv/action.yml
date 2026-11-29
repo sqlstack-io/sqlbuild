@@ -7,7 +7,7 @@ inputs:
     description: Exact uv version to install
     required: true
   enable-cache:
-    description: Restore and save the uv cache, keyed on the dependency files
+    description: Restore the uv cache, keyed on the dependency files; runs on main also save it
     required: false
     default: "false"
   cache-dependency-glob:
@@ -51,8 +51,15 @@ runs:
           if [[ -n "${file// /}" ]]; then sha256sum "${file// /}"; fi
         done <<< "${FILES}" | sha256sum | cut -c1-64)
         echo "key=uv-pypi-${RUNNER_OS}-${RUNNER_ARCH}-${UV_VERSION}-${digest}" >> "${GITHUB_OUTPUT}"
-    - if: inputs.enable-cache == 'true'
+    # A cache saved by a pull request or merge queue run is visible only to that ref, yet counts
+    # against the repository's cache budget, where it evicts main's native build caches.
+    - if: inputs.enable-cache == 'true' && github.ref == 'refs/heads/main'
       uses: actions/cache@v4
+      with:
+        path: ${{ runner.temp }}/setup-uv-cache
+        key: ${{ steps.cache-key.outputs.key }}
+    - if: inputs.enable-cache == 'true' && github.ref != 'refs/heads/main'
+      uses: actions/cache/restore@v4
       with:
         path: ${{ runner.temp }}/setup-uv-cache
         key: ${{ steps.cache-key.outputs.key }}

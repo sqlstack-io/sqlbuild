@@ -132,6 +132,8 @@ mod test_republish;
 mod test_republish_load;
 #[path = "test_resource_costs.rs"]
 mod test_resource_costs;
+#[path = "test_run_check_evidence.rs"]
+mod test_run_check_evidence;
 #[path = "test_run_ids.rs"]
 mod test_run_ids;
 #[path = "test_server_errors.rs"]

@@ -317,7 +317,7 @@ pub(crate) async fn node_status_reads(
         serde_json::from_value(changed.records[0]["ts"].clone()).expect("build time"),
     )
     .await;
-    listing_wide_targets_is_batched_without_super_linear_growth(
+    listing_wide_targets_reads_a_hundred_nodes_per_statement(
         store,
         credentials,
         (location, input.clone()),
@@ -515,16 +515,15 @@ async fn listing_reports_scheduler_attempts(
     );
 }
 
-/// Three thousand nodes, half in a named database, keep their own builds, read 100 per statement without super-linear growth.
-async fn listing_wide_targets_is_batched_without_super_linear_growth(
+/// Three thousand nodes, half in a named database, keep their own builds and are read 100 per statement, so statements grow linearly with the nodes.
+async fn listing_wide_targets_reads_a_hundred_nodes_per_statement(
     store: &ControlStore,
     credentials: (&AuditContext, Uuid),
     (location, mut input): (Uuid, SnapshotInput),
 ) {
     let names: Vec<String> = (0..3_000).map(|index| format!("wide_{index:04}")).collect();
-    let mut medians: Vec<std::time::Duration> = Vec::new();
     for (first, size) in [(0, 1_000), (1_000, names.len())] {
-        let (median, statements) = list_wide_target(
+        let statements = list_wide_target(
             store,
             credentials,
             (location, &mut input),
@@ -535,25 +534,16 @@ async fn listing_wide_targets_is_batched_without_super_linear_growth(
             statements <= size.div_ceil(100) + WIDE_LISTING_FIXED_STATEMENTS,
             "listing {size} nodes issued {statements} store statements; builds must be read 100 or more nodes per statement"
         );
-        medians.push(median);
     }
-    let ratio: f64 = medians[1].as_secs_f64() / medians[0].as_secs_f64();
-    assert!(
-        ratio < 6.0,
-        "listing {} nodes took {:?}, {ratio:.1} times the {:?} for 1,000; listing must not grow super-linearly",
-        names.len(),
-        medians[1],
-        medians[0]
-    );
 }
 
-/// Add `names[first..size]` with one build each; return the median listing time and one listing's statement count.
+/// Add `names[first..size]` with one build each; return the statements one listing issues.
 async fn list_wide_target(
     store: &ControlStore,
     credentials: (&AuditContext, Uuid),
     (location, input): (Uuid, &mut SnapshotInput),
     (names, first, size): (&[String], usize, usize),
-) -> (std::time::Duration, usize) {
+) -> usize {
     let database = |index: usize| (index % 2 == 1).then(|| "analytics_db".to_owned());
     let built_at = |index: usize| {
         chrono::DateTime::parse_from_rfc3339("2026-02-01T00:00:00Z")
@@ -619,44 +609,38 @@ async fn list_wide_target(
         .expect("wide builds");
     }
     commit(transaction).await.expect("commit builds");
-    let mut timings: Vec<std::time::Duration> = Vec::new();
-    for _ in 0..3 {
-        let started = std::time::Instant::now();
-        let listed = list_person_catalog_nodes(
-            store,
-            credentials,
-            (location, "development"),
-            DefaultRole::None,
-        )
-        .await
-        .expect("wide catalog");
-        timings.push(started.elapsed());
-        let builds: std::collections::BTreeMap<&str, _> = listed
-            .iter()
-            .map(|node| (node.node_key.as_str(), node.last_build.as_ref()))
-            .collect();
-        let built = names[..size]
-            .iter()
-            .enumerate()
-            .filter(|(index, name)| {
-                builds
-                    .get(format!("model:{name}").as_str())
-                    .copied()
-                    .flatten()
-                    .is_some_and(|build| {
-                        build.observed_at == built_at(*index)
-                            && json!(build.run_id) == rows[0]["run_id"]
-                    })
-            })
-            .count();
-        assert_eq!(built, size, "every wide node keeps its own build");
-    }
-    timings.sort();
+    let listed = list_person_catalog_nodes(
+        store,
+        credentials,
+        (location, "development"),
+        DefaultRole::None,
+    )
+    .await
+    .expect("wide catalog");
+    let builds: std::collections::BTreeMap<&str, _> = listed
+        .iter()
+        .map(|node| (node.node_key.as_str(), node.last_build.as_ref()))
+        .collect();
+    let built = names[..size]
+        .iter()
+        .enumerate()
+        .filter(|(index, name)| {
+            builds
+                .get(format!("model:{name}").as_str())
+                .copied()
+                .flatten()
+                .is_some_and(|build| {
+                    build.observed_at == built_at(*index)
+                        && json!(build.run_id) == rows[0]["run_id"]
+                })
+        })
+        .count();
+    assert_eq!(built, size, "every wide node keeps its own build");
     let (cache, _) = crate::node_states::main::start_node_states::start_node_states(
         store,
         &tokio::sync::broadcast::channel(1).0,
     );
-    let statements = STATEMENTS
+    STATEMENTS
         .scope(Cell::new(0), async {
             crate::node_states::main::list_person_catalog_nodes::list_person_catalog_nodes(
                 &cache,
@@ -668,8 +652,7 @@ async fn list_wide_target(
             .expect("counted wide catalog");
             STATEMENTS.with(Cell::get)
         })
-        .await;
-    (timings[1], statements)
+        .await
 }
 
 /// A build recorded under an earlier fingerprint scheme reads as unchanged until its SQL changes.

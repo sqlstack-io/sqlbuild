@@ -33,13 +33,14 @@ use crate::platform::main::health::read_person_location_health::read_person_loca
 use crate::platform::main::person_reads::list_person_platform_events::list_person_platform_events;
 use crate::platform::main::person_reads::read_person_problems::read_person_problems;
 use crate::platform::models::{PersonLocationHealth, PersonPlatformEventPage, PlatformProblems};
+use crate::run_output::main::count_person_output_matches::count_person_output_matches;
 use crate::run_output::main::download_person_output::download_person_output;
 use crate::run_output::main::read_person_output_index::read_person_output_index;
 use crate::run_output::main::read_person_output_page::read_person_output_page;
 use crate::run_output::main::search_person_output::search_person_output;
 use crate::run_output::models::{
-    OutputDownloadQuery, OutputIndexQuery, OutputPage, OutputPageQuery, OutputSearch,
-    OutputSearchQuery, OutputStream, RunOutputIndex,
+    OutputDownloadQuery, OutputIndexQuery, OutputMatches, OutputMatchesQuery, OutputPage,
+    OutputPageQuery, OutputSearch, OutputSearchQuery, OutputStream, RunOutputIndex,
 };
 use crate::runs::main::listings::list_person_run_nodes::list_person_run_nodes;
 use crate::runs::models::{
@@ -59,12 +60,13 @@ use crate::warehouse_history::main::costs::read_person_cost_summary::read_person
 use crate::warehouse_history::main::costs::read_person_node_costs::read_person_node_costs;
 use crate::warehouse_history::main::costs::read_person_run_cost::read_person_run_cost;
 use crate::warehouse_history::main::runs::read_person_node_runs::read_person_node_runs;
+use crate::warehouse_history::main::runs::read_person_run_check_evidence::read_person_run_check_evidence;
 use crate::warehouse_history::main::runs::read_person_run_events::read_person_run_events;
 use crate::warehouse_history::main::runs::read_person_run_node_error::read_person_run_node_error;
 use crate::warehouse_history::main::runs::read_person_run_output::read_person_run_output;
 use crate::warehouse_history::main::runs::read_person_run_statement_sql::read_person_run_statement_sql;
 use crate::warehouse_history::main::runs::read_person_run_statements::read_person_run_statements;
-use crate::warehouse_history::models::{CostSummaryRecord, NodeCostRecord};
+use crate::warehouse_history::models::{CheckEvidence, CostSummaryRecord, NodeCostRecord};
 use crate::warehouse_metadata::models::{CatalogNodeRecord, WarehouseResourceCostRecord};
 use futures_util::StreamExt;
 
@@ -369,6 +371,34 @@ pub(crate) async fn run_statement_sql(
     .ok_or_else(|| not_found("statement not found"))
 }
 
+#[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/checks/{result_id}/evidence", operation_id = "readPersonRunCheckEvidence",
+    params(("location_id" = Uuid, Path), ("target" = String, Path), ("run_id" = Uuid, Path),
+        ("result_id" = String, Path, description = "One check result of this run, as its `audit_completed` event names it")),
+    responses((status = 200, body = CheckEvidence, description = "The rows the run kept of the check's result; none when it kept none"),
+        (status = 401, description = "Session rejected"),
+        (status = 403, body = crate::api::models::ApiErrorBody, description = "Needs view.evidence on every node the run selected"),
+        (status = 404, description = "Run or check result not found")),
+    security(("session" = []), ("cliSession" = [])))]
+pub(crate) async fn run_check_evidence(
+    (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
+    Extension(default_role): Extension<DefaultRole>,
+    Path(path): Path<crate::api::models::RunCheckResultPath>,
+    Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
+) -> Result<Json<CheckEvidence>, ApiError> {
+    read_person_run_check_evidence(
+        &store,
+        (&context, principal),
+        (
+            (path.location_id, &path.target, path.run_id),
+            &path.result_id,
+        ),
+        default_role,
+    )
+    .await?
+    .map(Json)
+    .ok_or_else(|| not_found("check result not found"))
+}
+
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/nodes/{node_key}/error", operation_id = "readPersonRunNodeError",
     params(("location_id" = Uuid, Path), ("target" = String, Path), ("run_id" = Uuid, Path), ("node_key" = String, Path)),
     responses((status = 200, body = RunNodeFailure), (status = 401, description = "Session rejected"),
@@ -502,6 +532,43 @@ pub(crate) async fn run_output_search(
 ) -> Result<Json<OutputSearch>, ApiError> {
     let output = facts.output.ok_or_else(no_output_store)?;
     search_person_output(
+        &store,
+        &output,
+        (
+            (&context, principal),
+            (location_id, &target, run_id),
+            default_role,
+        ),
+        &query,
+    )
+    .await?
+    .map(Json)
+    .ok_or_else(|| not_found("run not found"))
+}
+
+#[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/output/matches", operation_id = "countPersonRunOutputMatches",
+    params(("location_id" = Uuid, Path), ("target" = String, Path), ("run_id" = Uuid, Path), OutputMatchesQuery),
+    responses((status = 200, body = OutputMatches), (status = 400, body = crate::api::models::ApiErrorBody, description = "Empty search text"),
+        (status = 401, description = "Session rejected"),
+        (status = 403, body = crate::api::models::ApiErrorBody, description = "Needs view.evidence on every node the run selected"),
+        (status = 404, description = "Run not found for a person who may view the whole target"),
+        (status = 503, body = crate::api::models::ApiErrorBody, description = "The server keeps no run output")),
+    security(("session" = []), ("cliSession" = [])))]
+pub(crate) async fn run_output_matches(
+    (State(store), Extension(context), Extension(facts)): (
+        State<ControlStore>,
+        Extension<AuditContext>,
+        Extension<ServerFacts>,
+    ),
+    Extension(default_role): Extension<DefaultRole>,
+    (Path((location_id, target, run_id)), Query(query)): (
+        Path<(Uuid, String, Uuid)>,
+        Query<OutputMatchesQuery>,
+    ),
+    Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
+) -> Result<Json<OutputMatches>, ApiError> {
+    let output = facts.output.ok_or_else(no_output_store)?;
+    count_person_output_matches(
         &store,
         &output,
         (

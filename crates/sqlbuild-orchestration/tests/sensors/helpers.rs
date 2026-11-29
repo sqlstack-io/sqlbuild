@@ -31,7 +31,7 @@ use crate::runs::tests::helpers::snapshot as base_snapshot;
 use crate::runs::tests::helpers::{json_column, rows};
 
 /// Ticks a drain runs: more than any test has events, so each is delivered and the cursor reaches the end.
-const DRAIN_TICKS: usize = 160;
+pub(crate) const DRAIN_TICKS: usize = 160;
 
 pub(crate) fn snapshot(location_id: Uuid) -> SnapshotInput {
     let mut input = base_snapshot(location_id);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { RunFailure } from './run-failures';
-import { rerunRows } from './rerun-rows';
+import { presetText, rerunRows } from './rerun-rows';
 
 const check: RunFailure = { id: 'e1', kind: 'check', name: 'orders_match_payments', where: 'after the build', code: '42S02', message: '', cause: null, statementId: 's', nodeKey: null, checkId: 'chk', logQuery: '' };
 const node: RunFailure = { ...check, id: 'r/fct_orders', kind: 'node', name: 'fct_orders', where: null, nodeKey: 'fct_orders', checkId: null };
@@ -22,5 +22,15 @@ describe('the Rerun menu', () => {
 			['check', '1 audit'],
 			['all', '30 nodes']
 		]);
+	});
+
+	it('opens each row on the plan page as a selection within the run: what didn’t succeed, the failed node, the audit by name, the whole run', () => {
+		const rows = rerunRows({ failures: [check, node], unfinished: ['model:fct_orders'], total: 93, jobKey: 'load_reference' });
+		expect(rows.map((r) => presetText(r, 'run-1'))).toEqual(['failed:run-1+,run:run-1', 'run:run-1,fct_orders', 'failed:run-1,audit:orders_match_payments', 'run:run-1']);
+	});
+
+	it('reruns a run that failed only audits as its failures alone, since nothing depends on an audit', () => {
+		const rows = rerunRows({ failures: [check], unfinished: [], total: 93, jobKey: 'load_reference' });
+		expect(presetText(rows[0], 'run-1')).toBe('failed:run-1');
 	});
 });

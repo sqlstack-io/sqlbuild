@@ -482,6 +482,8 @@ export function checkOf(wire: Wire['RunEventRecord']): RunEventCheck {
 		name: wire.check_name ?? wire.outcome ?? 'check',
 		outcome: CHECK_OUTCOMES[wire.outcome ?? ''] ?? 'skipped',
 		rows: wire.check_rows ?? null,
+		rowsAre: wire.check_rows_are ?? null,
+		evidenceRows: wire.check_evidence_rows ?? null,
 		bindingKey: wire.check_binding_key ?? null,
 		resultId: wire.check_result_id ?? null
 	};

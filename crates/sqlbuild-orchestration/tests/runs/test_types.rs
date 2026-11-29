@@ -123,13 +123,14 @@ pub(crate) struct MixedAdmissionTestCase {
     pub(crate) expected_selections: [&'static str; 2],
 }
 
-/// Who runs an ad-hoc case: Admin, Developer, Operator, or a person with no role.
+/// Who runs an ad-hoc case: Admin, Developer, Operator, a person with no role, or one whose project role may build by hand but not rerun.
 #[derive(Clone, Copy)]
 pub(crate) enum AdhocPerson {
     Admin,
     Developer,
     Operator,
     Stranger,
+    Builder,
 }
 
 /// The people the ad-hoc fixture provisions.
@@ -138,6 +139,7 @@ pub(crate) struct AdhocPeople {
     pub(crate) developer: Uuid,
     pub(crate) operator: Uuid,
     pub(crate) stranger: Uuid,
+    pub(crate) builder: Uuid,
 }
 
 impl AdhocPeople {
@@ -147,6 +149,7 @@ impl AdhocPeople {
             AdhocPerson::Developer => self.developer,
             AdhocPerson::Operator => self.operator,
             AdhocPerson::Stranger => self.stranger,
+            AdhocPerson::Builder => self.builder,
         }
     }
 }
@@ -162,7 +165,24 @@ pub(crate) struct AdhocCommandTestCase {
     pub(crate) expected_launch: Result<bool, u16>,
 }
 
-/// The CLI's planner reduced to exact node keys, `--full-refresh`, `--no-load-sources` and `--warehouse NAME`.
+/// A person's build that names past runs: what its dry run decides, how it goes beyond them, and what launching it does.
+pub(crate) struct RerunScopeTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) person: AdhocPerson,
+    pub(crate) command: &'static [&'static str],
+    pub(crate) expected_check: serde_json::Value,
+    pub(crate) expected_beyond: Option<&'static str>,
+    pub(crate) expected_launch: Result<bool, (u16, Option<&'static str>)>,
+}
+
+/// A rerun's frozen selection against what its one named run selected and failed.
+pub(crate) struct RerunAuditTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) selection: &'static [&'static str],
+    pub(crate) expected_within: bool,
+}
+
+/// The CLI's planner reduced to exact keys, `job:`, `run:`, `failed:` and `skipped:` terms (`+`, `,`) and a few flags.
 pub(crate) struct ExactKeyPlanner;
 
 /// Every test's publications share one cache; snapshot IDs and scopes are unique per test.
@@ -191,9 +211,14 @@ pub(crate) struct ExactKeyPublication {
 }
 
 impl crate::runs::types::PreparedPublication for ExactKeyPublication {
-    /// Exact keys never name a past run.
-    fn run_selector_ids(&self, _texts: &[String]) -> std::collections::BTreeSet<String> {
-        std::collections::BTreeSet::new()
+    /// The IDs `run:`, `failed:` and `skipped:` terms name.
+    fn run_selector_ids(&self, texts: &[String]) -> std::collections::BTreeSet<String> {
+        texts
+            .iter()
+            .flat_map(|text| text.split(','))
+            .filter_map(|part| past_run_part(part.trim_end_matches('+')))
+            .map(|(_, id)| id.to_owned())
+            .collect()
     }
 
     /// Exact keys only: each token names one published key, and an unknown one is refused with its position.
@@ -257,9 +282,9 @@ impl crate::runs::types::PreparedPublication for ExactKeyPublication {
     fn plan(
         &self,
         command: &[String],
-        _past: &crate::runs::types::PastRuns,
+        past: &crate::runs::types::PastRuns,
     ) -> Result<crate::runs::models::CommandPlan, String> {
-        let (resources, jobs) = (&self.resources, &self.jobs);
+        let resources = &self.resources;
         let mut plan = crate::runs::models::CommandPlan {
             verb: command.first().cloned().unwrap_or_default(),
             selection: Default::default(),
@@ -308,14 +333,15 @@ impl crate::runs::types::PreparedPublication for ExactKeyPublication {
                     excluding = token == "--exclude";
                     continue;
                 }
-                key if resources.iter().any(|resource| resource.key == key) => vec![key.to_owned()],
-                other => match other
-                    .strip_prefix("job:")
-                    .and_then(|name| jobs.selections.get(name))
-                {
-                    Some(keys) => keys.iter().cloned().collect(),
-                    None => return Err(format!("{other} is not available for ad-hoc runs")),
-                },
+                term => {
+                    let mut parts = term.split(',').map(|part| self.part_keys(part, past));
+                    let mut keys = parts.next().unwrap_or_else(|| Ok(Default::default()))?;
+                    for part in parts {
+                        let part = part?;
+                        keys.retain(|key| part.contains(key));
+                    }
+                    keys.into_iter().collect()
+                }
             };
             if excluding {
                 excluded.extend(keys);
@@ -342,6 +368,56 @@ impl crate::runs::types::PreparedPublication for ExactKeyPublication {
         }
         Ok(plan)
     }
+}
+
+impl ExactKeyPublication {
+    /// The keys one intersected part names: an exact key, `job:NAME`, or a past run's nodes, with `+` adding descendants.
+    fn part_keys(
+        &self,
+        part: &str,
+        past: &crate::runs::types::PastRuns,
+    ) -> Result<std::collections::BTreeSet<String>, String> {
+        let bare = part.trim_end_matches('+');
+        let mut keys: std::collections::BTreeSet<String> = match past_run_part(bare) {
+            Some((kind, id)) => {
+                let run = past.get(id).ok_or(format!("no run '{id}'"))?;
+                match kind {
+                    "run" => run.selected.clone(),
+                    "failed" => run.failed.clone(),
+                    _ => run.skipped.clone(),
+                }
+            }
+            None if self.resources.iter().any(|resource| resource.key == bare) => {
+                std::iter::once(bare.to_owned()).collect()
+            }
+            None => bare
+                .strip_prefix("job:")
+                .and_then(|name| self.jobs.selections.get(name))
+                .cloned()
+                .ok_or(format!("{bare} is not available for ad-hoc runs"))?,
+        };
+        let mut grown = part.ends_with('+');
+        while grown {
+            let dependents: Vec<String> = self
+                .resources
+                .iter()
+                .filter(|resource| !keys.contains(&resource.key))
+                .filter(|resource| resource.deps.iter().any(|dep| keys.contains(dep)))
+                .map(|resource| resource.key.clone())
+                .collect();
+            grown = !dependents.is_empty();
+            keys.extend(dependents);
+        }
+        Ok(keys)
+    }
+}
+
+/// A `run:`, `failed:` or `skipped:` part as its kind and the run ID it names.
+fn past_run_part(part: &str) -> Option<(&str, &str)> {
+    let (kind, id) = part.split_once(':')?;
+    ["run", "failed", "skipped"]
+        .contains(&kind)
+        .then_some((kind, id))
 }
 
 pub(crate) struct NarrowingDenialTestCase {

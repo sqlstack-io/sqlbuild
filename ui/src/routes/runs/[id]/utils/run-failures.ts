@@ -2,6 +2,7 @@
 // warehouse error code and a short cause. Never the worker's own end line. Pure.
 
 import type { RunEvent, RunNode, RunStatement } from '$lib/api';
+import { nodeLabel } from '$lib/operate/labels';
 
 export type RunFailure = {
 	id: string;
@@ -72,7 +73,7 @@ export function runFailures(nodes: readonly RunNode[], events: readonly RunEvent
 				where: e.nodeKey ?? 'after the build',
 				code,
 				message,
-				cause: causeOf(code) ?? (e.check!.rows ? `${e.check!.rows.toLocaleString('en-GB')} failing rows` : null),
+				cause: causeOf(code) ?? (e.check!.rows ? `${e.check!.rows.toLocaleString('en-GB')} ${e.check!.rowsAre ?? 'failing rows'}` : null),
 				statementId: e.statementId,
 				nodeKey: e.nodeKey,
 				checkId: e.check!.bindingKey,
@@ -97,7 +98,8 @@ export function runFailures(nodes: readonly RunNode[], events: readonly RunEvent
 				statementId: st?.id ?? null,
 				nodeKey: n.nodeKey,
 				checkId: null,
-				logQuery: `node:${n.nodeKey}`
+				// The log's node filter reads a node by its name, as its own suggestions write it.
+				logQuery: `node:${nodeLabel(n.nodeKey)}`
 			};
 		});
 	return [...checks, ...failedNodes].sort((a, b) => a.at.localeCompare(b.at)).map(({ at: _at, ...f }) => f);

@@ -22,7 +22,6 @@ import type {
 	Overview,
 	PlatformEvent,
 	QueueEntry,
-	RerunMode,
 	Run,
 	RunDetail,
 	RunEventPage,
@@ -33,8 +32,8 @@ import type {
 	RunOutputLine,
 	NodeOutputIndex,
 	NodeOutputPage,
+	NodeOutputMatches,
 	NodeOutputSearch,
-	CheckSample,
 	RunRowPage,
 	RunRowQuery,
 	RunStatement,
@@ -149,10 +148,12 @@ export interface ApiClient extends PlatformApi {
 	getNodeOutputIndex?(scope: Scope, runId: string, nodeKey: string): Promise<NodeOutputIndex | null>;
 	getNodeOutputPage?(scope: Scope, runId: string, nodeKey: string, at: { from: number; rows: number; direction: 'forward' | 'backward'; collapse: boolean; stream?: 'all' | 'stdout' | 'stderr'; around?: number }): Promise<NodeOutputPage>;
 	searchNodeOutput?(scope: Scope, runId: string, nodeKey: string, query: string, from: number, direction: 'forward' | 'backward', signal?: AbortSignal): Promise<NodeOutputSearch>;
+	/** How many lines of a node's output match `query`, counting from line `from` for one bounded part; a large output's search has no count of its own. `view.evidence` */
+	countNodeOutputMatches?(scope: Scope, runId: string, nodeKey: string, query: string, from: number, signal?: AbortSignal): Promise<NodeOutputMatches>;
 	/** Where the server streams a node's whole output as a file. */
 	nodeOutputDownloadUrl?(scope: Scope, runId: string, nodeKey: string): string;
-	/** A failing check's sample rows, by the check's statement. */
-	getCheckSample?(scope: Scope, runId: string, statementId: string): Promise<CheckSample | null>;
+	/** The rows a run kept of one check result, by the result's ID. `view.evidence` on the run, audited */
+	getRunCheckEvidence(scope: Scope, runId: string, resultId: string): Promise<CheckEvidence>;
 	/** One failed node's error text, fetched when its row is expanded. `view.evidence` on the node */
 	getRunNodeError(scope: Scope, runId: string, nodeKey: string): Promise<RunNodeError>;
 	/** Queued runs in claim order, with why each one waits. */
@@ -167,8 +168,6 @@ export interface ApiClient extends PlatformApi {
 	dismissSkippedEvents(scope: Scope, storageIds: number[]): Promise<void>;
 	/** Writes a `cancel_requested` fact; the scheduler then signals the worker. */
 	cancelRun(scope: Scope, runId: string): Promise<Run>;
-	/** `nodes` is required for `selected` and ignored otherwise. */
-	rerunRun(scope: Scope, runId: string, mode: Exclude<RerunMode, 'selected'>): Promise<Run>;
 	/** Reruns exactly `nodes` of the run. */
 	rerunSelectedNodes(scope: Scope, runId: string, nodes: string[]): Promise<Run>;
 

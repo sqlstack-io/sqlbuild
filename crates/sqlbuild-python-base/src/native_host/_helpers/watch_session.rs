@@ -53,7 +53,7 @@ pub(crate) fn start_watching(
     }))
 }
 
-/// Stop watching and give the command's exit code, or 130 when Ctrl+C stopped it.
+/// Stop watching and give the command's exit code, or 130 when Ctrl+C stopped it. A press counts for this command only, so what the process runs afterwards was never interrupted.
 pub(crate) fn settle(
     py: Python<'_>,
     session: InterruptSession,
@@ -70,7 +70,9 @@ pub(crate) fn settle(
     *active_watch() = None;
     send_stop(&session.watch.sender)?;
     let watcher = session.watcher;
-    match py.detach(|| watcher.join()) {
+    let joined = py.detach(|| watcher.join());
+    WATCHED_INTERRUPT.store(false, Ordering::SeqCst);
+    match joined {
         Ok(watched) => watched?,
         Err(_panicked) => return Err(PyRuntimeError::new_err("the interrupt watcher panicked")),
     }

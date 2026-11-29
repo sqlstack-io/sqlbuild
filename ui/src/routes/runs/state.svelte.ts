@@ -3,7 +3,8 @@ import { page } from '$app/state';
 import { untrack } from 'svelte';
 import { channelMatches, isRefusal, type RunRow, type RunTabCounts } from '$lib/api';
 import { to } from '$lib/paths';
-import { rerunHref } from '$lib/run/command';
+import { buildHref } from '$lib/selection/command';
+import { withinRun } from './[id]/utils/rerun-rows';
 import { app } from '$lib/state/app.svelte';
 import type { BulkAction, DisplayRow, Freshness, ListParams } from './types';
 import { eligibleIds, readParams, toQuery, writeParams } from './utils';
@@ -248,7 +249,9 @@ export function createRunsState() {
 	async function bulk(action: BulkAction) {
 		// Reruns are reviewed first, like every other run; only cancelling is confirmed here.
 		if (action !== 'cancel') {
-			void goto(to(rerunHref(eligibleFor[action], action === 'rerun' ? 'all' : 'from_failure')));
+			// Several runs rerun as one selection: each whole run, or what didn't succeed in each.
+			const select = eligibleFor[action].map((id) => (action === 'rerun' ? `run:${id}` : withinRun(id))).join(' ');
+			void goto(to(buildHref({ select, exclude: '' })));
 			return;
 		}
 		if (armed !== action) {

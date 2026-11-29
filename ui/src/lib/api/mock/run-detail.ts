@@ -4,6 +4,7 @@
 
 import { NOT_RUN_AUDIT_RUN_ID, SEED_AUDIT_RUN_ID, seedAuditExecution } from './seed-audit-run';
 import type {
+	CheckEvidence,
 	RunEventCheck,
 	CancelProgress,
 	LaunchVerb,
@@ -236,21 +237,38 @@ export function auditSql(nodeKey: string, statementId: string, target: string): 
 	const audit = auditsOf(nodeKey)[i] ?? 'not_null(id)';
 	const [, name, col] = audit.match(/^(\w+)\((\w+)\)$/) ?? [];
 	const rel = `${target === 'dev' ? 'dev_demo' : 'analytics'}.${nodeKey}`;
-	if (name === 'unique') return `select ${col}, count(*) as n\nfrom ${rel}\nwhere ${col} is not null\ngroup by ${col}\nhaving count(*) > 1`;
-	if (name === 'accepted_values') return `select ${col}, count(*) as n\nfrom ${rel}\nwhere ${col} not in ('paid', 'pending', 'refunded', 'void')\ngroup by ${col}`;
-	return `select *\nfrom ${rel}\nwhere ${col} is null`;
+	// As the built-in checks run them: each returns the rows it counts.
+	if (name === 'unique') return `select ${col}, count(*) as duplicate_count\nfrom ${rel}\nwhere ${col} is not null\ngroup by ${col}\nhaving count(*) > 1`;
+	if (name === 'accepted_values') return `select ${col}\nfrom ${rel}\nwhere ${col} is not null\n  and ${col} not in ('paid', 'pending', 'refunded', 'void')`;
+	return `select ${col}\nfrom ${rel}\nwhere ${col} is null`;
 }
 
-/** The failing rows a check found, as a small sample (the server keeps the first 100). */
-export function auditSample(nodeKey: string, statementId: string, count: number): { columns: string[]; rows: (string | number | null)[][]; total: number } {
+/** How many failing rows a check keeps in this mock; a real run keeps up to the check's evidence limit (20 by default). */
+const AUDIT_SAMPLE_ROWS = 8;
+
+/** What a check's count counts, as the server words it: the built-in checks' own words, else failing rows. */
+function checkRowsAre(audit: string, rows: number): string {
+	const words: Record<string, [string, string]> = {
+		accepted_values: ['row with a value not accepted', 'rows with a value not accepted'],
+		not_null: ['row with a null', 'rows with a null'],
+		relationships: ['row with no match', 'rows with no match'],
+		unique: ['duplicated value', 'duplicated values']
+	};
+	const [one, many] = words[audit.replace(/\(.*$/, '')] ?? ['failing row', 'failing rows'];
+	return rows === 1 ? one : many;
+}
+
+/** The rows a run kept of a failing check, as the server returns them: every key in sorted order. */
+export function auditEvidence(nodeKey: string, statementId: string, count: number): CheckEvidence {
 	const i = Number(statementId.split('-audit-')[1] ?? 0);
 	const audit = auditsOf(nodeKey)[i] ?? 'not_null(id)';
 	const [, name, col] = audit.match(/^(\w+)\((\w+)\)$/) ?? [];
-	const n = Math.min(count, 8);
+	const n = Math.min(count, AUDIT_SAMPLE_ROWS);
 	const id = (j: number) => 10_400 + ((hash(`${statementId}${j}`) % 9_000) | 0);
-	if (name === 'unique') return { columns: [col, 'n'], rows: Array.from({ length: n }, (_, j) => [id(j), 2 + (j % 2)]), total: count };
-	if (name === 'accepted_values') return { columns: [col, 'n'], rows: ['paid ', 'PAID', 'refund', 'unknown', 'n/a'].slice(0, n).map((v, j) => [v, 1 + j]), total: count };
-	return { columns: ['order_id', col, 'created_at'], rows: Array.from({ length: n }, (_, j) => [id(j), null, `2026-11-${String(10 + j).padStart(2, '0')} 0${j}:14:0${j}`]), total: count };
+	const table = (columns: string[], rows: unknown[][]): CheckEvidence => ({ evaluationId: statementId, columns, rows, truncated: count > n, executionError: null });
+	if (name === 'unique') return table(['duplicate_count', col], Array.from({ length: n }, (_, j) => [2 + (j % 2), id(j)]));
+	if (name === 'accepted_values') return table([col], ['paid ', 'PAID', 'refund', 'unknown', 'n/a'].slice(0, n).map((v) => [v]));
+	return table([col], Array.from({ length: n }, () => [null]));
 }
 
 /** A Python node's exception: where it was raised in the node's own code, and the whole traceback. */
@@ -444,8 +462,8 @@ export function execution(record: RunRecord, nodes: RunNode[], now?: number): Ru
 	const inv = run.startedAt && script.nodes.length ? invocationId(run) : null;
 	const fact = (type: Draft['type'], at: string | number, message: string) =>
 		drafts.push({ producer: 'scheduler', type, occurredAt: typeof at === 'number' ? iso(at) : at, invocationId: null, nodeKey: null, statementId: null, attempt: null, message });
-	const ev = (type: Draft['type'], at: number, nodeKey: string | null, message: string, statementId: string | null = null) =>
-		drafts.push({ type, occurredAt: iso(at), invocationId: inv, nodeKey, statementId, attempt: nodeKey ? 1 : null, message });
+	const ev = (type: Draft['type'], at: number, nodeKey: string | null, message: string, statementId: string | null = null, check?: RunEventCheck) =>
+		drafts.push({ type, occurredAt: iso(at), invocationId: inv, nodeKey, statementId, attempt: nodeKey ? 1 : null, message, ...(check ? { check } : {}) });
 	const out = (stream: RunOutputLine['stream'], at: number, text: string, error = false, nodeKey: string | null = null, omitted?: number) =>
 		inv && output.push({ invocationId: inv, stream, at: iso(at), text, error, ...(nodeKey ? { nodeKey } : {}), ...(omitted ? { omitted } : {}) });
 
@@ -571,7 +589,7 @@ export function execution(record: RunRecord, nodes: RunNode[], now?: number): Ru
 }
 
 type Emit = {
-	ev: (type: RunEvent['type'], at: number, nodeKey: string | null, message: string, statementId?: string | null) => void;
+	ev: (type: RunEvent['type'], at: number, nodeKey: string | null, message: string, statementId?: string | null, check?: RunEventCheck) => void;
 	out: (stream: RunOutputLine['stream'], at: number, text: string, error?: boolean, nodeKey?: string | null, omitted?: number) => void;
 	statements: RunStatement[];
 	inv: string;
@@ -748,8 +766,12 @@ function protoExecution(record: RunRecord, nodes: RunNode[], now: number, { ev, 
 				sqlRecorded: true,
 				error: null
 			});
-			const noun = audit.startsWith('unique') ? 'duplicate rows' : 'failing rows';
-			ev('audit_completed', at, key, problem ? `${audit}: ${problem[1]} ${noun} (severity ${problem[0]})` : `${audit} passed`, statementId);
+			const noun = checkRowsAre(audit, problem ? problem[1] : 0);
+			// Each check result names its kept rows by its result ID; this mock keeps every problem's.
+			const check: RunEventCheck = problem
+				? { name: audit, outcome: problem[0] === 'error' ? 'failed' : 'warned', rows: problem[1], rowsAre: noun, evidenceRows: Math.min(problem[1], AUDIT_SAMPLE_ROWS), bindingKey: `b-${audit}`, resultId: statementId }
+				: { name: audit, outcome: 'passed', rows: 0, rowsAre: noun, evidenceRows: null, bindingKey: `b-${audit}`, resultId: statementId };
+			ev('audit_completed', at, key, problem ? `${audit}: ${problem[1]} ${noun} (severity ${problem[0]})` : `${audit} passed`, statementId, check);
 			if (problem) out('stderr', at, `    ${problem[0] === 'error' ? '✗' : '!'} ${key}  check ${audit}: ${problem[1]} ${noun} (${problem[0]})`, problem[0] === 'error', key);
 		});
 		if (checkFailed) {
@@ -808,6 +830,6 @@ export function liveness(record: RunRecord, now: number): RunLiveness | null {
 /** The check an `audit_completed` message of this mock describes, as the server reports it. */
 function mockCheck(message: string): RunEventCheck {
 	const m = message.match(/^(.*?): ([\d,]+) .*? \(severity (\w+)\)$/);
-	if (m) return { name: m[1], outcome: m[3] === 'error' ? 'failed' : 'warned', rows: Number(m[2].replace(/,/g, '')), bindingKey: null, resultId: null };
-	return { name: message.replace(/ passed$/, ''), outcome: 'passed', rows: null, bindingKey: null, resultId: null };
+	if (m) return { name: m[1], outcome: m[3] === 'error' ? 'failed' : 'warned', rows: Number(m[2].replace(/,/g, '')), rowsAre: checkRowsAre(m[1], Number(m[2].replace(/,/g, ''))), evidenceRows: null, bindingKey: null, resultId: null };
+	return { name: message.replace(/ passed$/, ''), outcome: 'passed', rows: null, rowsAre: null, evidenceRows: null, bindingKey: null, resultId: null };
 }

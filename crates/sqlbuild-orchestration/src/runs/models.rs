@@ -494,7 +494,7 @@ pub struct RunEventRecord {
     /// A summary of what an event names, such as a member retry, the command a worker started or why an audit was not run; never error or SQL text.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
-    /// For a check's result: its name as declared, its ID and this result's, and the rows it found; never its SQL or rows.
+    /// For a check's result: its name as declared, its ID and this result's, and how many rows it found; never its SQL or rows.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub check_name: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -503,6 +503,12 @@ pub struct RunEventRecord {
     pub check_result_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub check_rows: Option<i64>,
+    /// What `check_rows` counts, agreeing with it, such as `duplicated values` or `rows with a null`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub check_rows_are: Option<String>,
+    /// How many of those rows the run kept, which `view.evidence` reads; absent when it kept none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub check_evidence_rows: Option<i64>,
     /// For a phase of a worker's command, such as `compiled` or `planned`: what it counted, what it is about and its sub-steps.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub phase: Option<String>,
@@ -1097,6 +1103,17 @@ pub struct CommandPlan {
     pub jobs: BTreeMap<String, PinnedJob>,
     /// The build-wide settings those jobs give where the command line is silent; they decide the write set.
     pub job_settings: BTreeMap<String, serde_json::Value>,
+}
+
+/// How an ad-hoc build fits a rerun of the runs its selectors name, which decides whether `run.rerun` authorizes it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum RerunFit {
+    /// It names no past run: an ad-hoc build under `run.adhoc`.
+    NotRerun,
+    /// It reruns within the runs it names, under `run.rerun`.
+    Within,
+    /// It names runs but goes beyond them, so it needs `run.adhoc`, and this says how.
+    Beyond(String),
 }
 
 /// One permission the run needs and whether the person holds it on every resolved node.

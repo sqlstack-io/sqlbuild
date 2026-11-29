@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-// A plan page's Graph view draws its nodes on a canvas that fills the box, on a rerun plan and on a
+// A plan page's Graph view draws its nodes on a canvas that fills the box, on a rerun's plan and on a
 // build plan alike: the graph's root sized itself to its toolbar there, so the canvas was 0px tall.
 test.use({ viewport: { width: 1280, height: 720 } });
 
@@ -21,7 +21,11 @@ async function cardsInside(page: Page): Promise<boolean[]> {
 }
 
 for (const [description, path, expectedNodes] of [
-  ["a rerun of a failed run", "/plan/rerun?mock&run=run-a7c1&mode=all", 3],
+  [
+    "a rerun of a failed run",
+    `/plan?mock&cmd=${encodeURIComponent("sqb build -s run:run-a7c1")}`,
+    3,
+  ],
   // The deepest chain of the mock project, sources to a Python asset: a build plan whose graph fits whole.
   [
     "a build plan",

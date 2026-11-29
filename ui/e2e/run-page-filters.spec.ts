@@ -111,41 +111,72 @@ for (const how of ['✕', 'Esc'] as const) {
 	});
 }
 
-// The rerun plan holds no state of its own: it opens on failed:<run>+, the box's own suggestions offer the
-// presets as text, "from run" is read from the selection, and Run submits the command shown beside it.
-test('the rerun plan opens on failed:<run>+ and the box suggests the run selectors', async ({ page }) => {
-	await page.goto('/plan/rerun?run=run-pa93&mode=from_failure&mock');
-	const box = page.locator('.sel-field').first();
-	await expect(box).toContainText('failed:run-pa93+', { timeout: 20_000 });
-	await expect(page.getByTestId('rerun-of')).toHaveCount(0);
-	await expect(page.getByRole('listbox')).toHaveCount(0);
-	await expect(page.getByTestId('rerun-from')).toContainText('from run');
-	await expect(page.getByRole('cell', { name: 'orders_match_payments' })).toBeVisible();
-	await expect(page.getByTestId('rerun-command')).toHaveText('sqb build -s failed:run-pa93+');
-	await page.getByRole('button', { name: 'Clear selection' }).click();
-	await selector(page).fill('run:');
-	const whole = page.getByRole('option', { name: /Rerun the whole run/ });
-	await expect(whole).toBeVisible();
-	await whole.click();
-	await expect(box).toContainText('run:run-pa93');
-	await expect(page.getByTestId('rerun-from')).toContainText('from run');
-	await expect(page.getByTestId('rerun-command')).toHaveText('sqb build -s run:run-pa93');
-	await page.getByRole('button', { name: 'Clear selection' }).click();
-	await selector(page).fill('country_codes ');
-	await expect(page.getByTestId('rerun-from')).toHaveCount(0);
-	await expect(page.getByTestId('rerun-command')).toHaveText('sqb build -s country_codes');
+// A rerun is a selection on the one plan page: the Rerun menu opens it on what didn't succeed and what
+// depends on it within the run, it starts no job of its own, someone who may build by hand is told how to
+// widen it, and Run sends exactly the command shown, which the new run names as where it came from.
+test('Rerun opens the plan page on what failed, and Run sends the command shown', async ({ page }) => {
+	await open(page, '/runs/run-pa93?mock');
+	await page.getByTestId('rerun-menu').click();
+	await page.getByRole('menuitem', { name: /Rerun what didn't succeed/ }).click();
+	const command = page.getByRole('textbox', { name: 'Command' });
+	// It failed one audit and nothing depends on an audit, so the rerun is that failure alone.
+	await expect(command).toHaveValue('sqb build -s failed:run-pa93', { timeout: 20_000 });
+	await expect(page.getByTestId('plan-runs-job')).toHaveCount(0);
+	// The plan opens on the audit rather than an empty list of nodes.
+	await expect(page.getByRole('cell', { name: 'orders_match_payments' })).toBeVisible({ timeout: 20_000 });
 	await page.getByRole('button', { name: 'Run', exact: true }).click();
 	await expect(page).toHaveURL(/\/runs\/(?!run-pa93)[^/?]+/);
+	await expect(page.getByTitle('sqb build -s failed:run-pa93')).toHaveText('from run pa93', { timeout: 20_000 });
 });
 
-// A rerun is an ad-hoc run of its selection, so the run it starts says which run it came from.
-test('a rerun started from the rerun plan says which run it came from', async ({ page }) => {
-	await page.goto('/plan/rerun?run=run-pa93&mode=from_failure&mock');
-	await expect(page.getByTestId('rerun-command')).toHaveText('sqb build -s failed:run-pa93+', { timeout: 20_000 });
-	await page.getByRole('button', { name: 'Run', exact: true }).click();
-	await expect(page).toHaveURL(/\/runs\/(?!run-pa93)[^/?]+/);
-	await expect(page.getByText('from run pa93')).toBeVisible({ timeout: 20_000 });
+// An Operator holds run.rerun, not run.adhoc. dim_customers failed in core_build, and jobs other than
+// core_build build what depends on it: the menu's default rerun stays within the run, so it can run, and
+// the same failure with all its downstream is refused, naming the nodes outside the run.
+test('an Operator can run the default rerun of a failure whose downstream other jobs build', async ({ page }) => {
+	await open(page, '/runs/run-4f2a?mock&as=operator');
+	await page.getByTestId('rerun-menu').click();
+	await page.getByRole('menuitem', { name: /Rerun what didn't succeed/ }).click();
+	await expect(page.getByRole('textbox', { name: 'Command' })).toHaveValue('sqb build -s failed:run-4f2a+,run:run-4f2a', { timeout: 20_000 });
+	await expect(page.getByRole('button', { name: 'Run', exact: true })).toBeEnabled({ timeout: 20_000 });
+	await expect(page.getByTestId('plan-within-run')).toHaveCount(0);
+	// Someone who may build by hand is told how to widen it.
+	await page.goto(`/plan?mock&cmd=${encodeURIComponent('sqb build -s failed:run-4f2a+,run:run-4f2a')}`);
+	await expect(page.getByTestId('plan-within-run')).toHaveText('Within run 4f2a. Remove ,run:run-4f2a to also rebuild downstream outside it.', { timeout: 20_000 });
+	await page.goto(`/plan?mock&as=operator&cmd=${encodeURIComponent('sqb build -s failed:run-4f2a+')}`);
+	await expect(page.getByText(/run\.rerun covers only a build of the runs it names, and .+ not in the runs it names/)).toBeVisible({ timeout: 20_000 });
+	await expect(page.getByRole('button', { name: 'Run', exact: true })).toBeDisabled();
 });
+
+// Several runs rerun as one selection, not one plan per run.
+test('a rerun of several runs from the list opens one plan of their combined selection', async ({ page }) => {
+	await page.goto('/runs?mock');
+	await page.getByRole('checkbox', { name: 'Select run 4f2a' }).check({ timeout: 20_000 });
+	await page.getByRole('checkbox', { name: 'Select run pa93' }).check();
+	await page.getByRole('button', { name: /^Rerun 2 of 2/ }).click();
+	const command = page.getByRole('textbox', { name: 'Command' });
+	await expect(command).toHaveValue(/^sqb build -s run:\S+ run:\S+$/, { timeout: 20_000 });
+	await expect(command).toHaveValue(/run:run-pa93( |$)/);
+	await expect(command).toHaveValue(/run:\S*4f2a/);
+});
+
+// An Operator holds run.rerun, not run.adhoc: Run is open for a build within the runs it names, and closed,
+// with how it goes beyond them, for an option that changes what is written or a selector that names no run.
+for (const [description, typed, expected] of [
+	['a rerun within the run', 'sqb build -s failed:run-4f2a+,run:run-4f2a', null],
+	['a full refresh', 'sqb build -s failed:run-pa93+ --full-refresh', '--full-refresh changes what a rerun writes'],
+	['a selector that names no run', 'sqb build -s failed:run-pa93+ country_codes', 'country_codes names no run']
+] as const) {
+	test(`an Operator's Run on the plan page: ${description}`, async ({ page }) => {
+		await page.goto(`/plan?mock&as=operator&cmd=${encodeURIComponent(typed)}`);
+		const run = page.getByRole('button', { name: 'Run', exact: true });
+		if (expected === null) {
+			await expect(run).toBeEnabled({ timeout: 20_000 });
+		} else {
+			await expect(page.getByText(`run.rerun covers only a build of the runs it names, and ${expected}`)).toBeVisible({ timeout: 20_000 });
+			await expect(run).toBeDisabled();
+		}
+	});
+}
 
 // An audit whose reads the target doesn't have is not run: the run succeeds, the summary counts it on its
 // own, and its figure filters the log to it, with why.

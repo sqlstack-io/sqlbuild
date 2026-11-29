@@ -119,7 +119,7 @@ export function eventSummary(e: RunEvent, loadMs?: number): string {
 function auditSummary(e: RunEvent): string {
 	if (!e.check) return `Audit: ${e.message}`;
 	const rest = e.message.replace(new RegExp(`^${e.check.name}:\\s*`), '').trim();
-	const rows = e.check.rows ? `${e.check.rows.toLocaleString('en-GB')} failing rows` : null;
+	const rows = e.check.rows ? `${e.check.rows.toLocaleString('en-GB')} ${e.check.rowsAre ?? 'failing rows'}` : null;
 	return [`Audit ${e.check.name} ${e.check.outcome}`, rest || rows].filter(Boolean).join(' · ');
 }
 

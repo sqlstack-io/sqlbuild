@@ -28,7 +28,6 @@ import type {
 	NavCounts,
 	PlatformEvent,
 	QueueEntry,
-	RerunMode,
 	Run,
 	RunDetail,
 	RunEventPage,
@@ -39,7 +38,7 @@ import type {
 	NodeOutputIndex,
 	NodeOutputPage,
 	NodeOutputSearch,
-	CheckSample,
+	CheckEvidence,
 	RunStatement,
 	RunCostRow,
 	IgnoredAuditFailure,
@@ -344,9 +343,9 @@ export class MockApiClient implements ApiClient {
 	nodeOutputDownloadUrl(scope: Scope, runId: string, nodeKey: string): string {
 		return this.#operate.nodeOutputDownloadUrl(scope, runId, nodeKey);
 	}
-	async getCheckSample(scope: Scope, runId: string, statementId: string): Promise<CheckSample | null> {
+	async getRunCheckEvidence(scope: Scope, runId: string, resultId: string): Promise<CheckEvidence> {
 		this.#location(scope);
-		return this.#operate.getCheckSample(scope, runId, statementId);
+		return this.#operate.getRunCheckEvidence(scope, runId, resultId);
 	}
 
 	async getRunNodeError(scope: Scope, runId: string, nodeKey: string): Promise<RunNodeError> {
@@ -389,11 +388,6 @@ export class MockApiClient implements ApiClient {
 		this.#location(scope);
 		// The mock's events include no skipped stored events, so nothing changes.
 		return this.#reply(void storageIds);
-	}
-
-	async rerunRun(scope: Scope, runId: string, mode: Exclude<RerunMode, 'selected'>): Promise<Run> {
-		this.#location(scope);
-		return this.#operate.rerunRun(scope, runId, mode);
 	}
 
 	async rerunSelectedNodes(scope: Scope, runId: string, nodes: string[]): Promise<Run> {

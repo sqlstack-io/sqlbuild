@@ -530,6 +530,7 @@ const SPECULATIVE_PYTHON_FILE: (&str, &str) = (
 );
 const SPECULATIVE_MEMO_FILE: &str = "target/rules-cache/bulk/native-response.json";
 
+/// The request for `models`; the project's Python file is written once, since a speculation still reading it must see the same text.
 pub(crate) fn speculative_rows_request(
     project_dir: &Path,
     cache_enabled: bool,
@@ -539,7 +540,17 @@ pub(crate) fn speculative_rows_request(
     let python_file: PathBuf = project_dir.join(python_path);
     std::fs::create_dir_all(python_file.parent().unwrap_or(project_dir))
         .map_err(|error| error.to_string())?;
-    std::fs::write(&python_file, python_text).map_err(|error| error.to_string())?;
+    std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&python_file)
+        .and_then(|mut file| std::io::Write::write_all(&mut file, python_text.as_bytes()))
+        .or_else(|error| {
+            (error.kind() == std::io::ErrorKind::AlreadyExists)
+                .then_some(())
+                .ok_or(error)
+        })
+        .map_err(|error| error.to_string())?;
     let mut request: Value = speculative_request_json(project_dir, cache_enabled);
     request["models"] = Value::Array(models.to_vec());
     let request: EvaluateRequest =

@@ -20,11 +20,14 @@ use crate::declarations::main::list_triggers::list_triggers;
 use crate::platform::main::person_reads::read_person_plan::read_person_plan;
 use crate::platform::main::work::read_republish::read_republish;
 use crate::run_output::constants::SEGMENT_BATCH;
+use crate::run_output::main::count_person_output_matches::count_person_output_matches;
 use crate::run_output::main::download_person_output::download_person_output;
 use crate::run_output::main::publish_output_batch::publish_output_batch;
 use crate::run_output::main::read_person_output_page::read_person_output_page;
 use crate::run_output::main::search_person_output::search_person_output;
-use crate::run_output::models::{OutputDownloadQuery, OutputSearchQuery, OutputStream};
+use crate::run_output::models::{
+    OutputDownloadQuery, OutputMatchesQuery, OutputSearchQuery, OutputStream,
+};
 use crate::run_output::tests::helpers::{
     batch, claimed_run, output_store, page_query, reader, segment,
 };
@@ -382,6 +385,28 @@ fn given_person_reads_when_recording_their_transactions_then_each_checks_and_rea
             assert_eq!(
                 modes, test_case.expected_audited_read,
                 "{}: a search reads once, then audits",
+                test_case.description
+            );
+
+            let matches = OutputMatchesQuery {
+                node: "model:orders".into(),
+                stream: None,
+                text: "LOADED".into(),
+                from: None,
+            };
+            let (counted, modes) = begun(count_person_output_matches(
+                store, &output, person, &matches,
+            ))
+            .await;
+            assert_eq!(
+                counted.expect("count").expect("run").count,
+                1,
+                "{}",
+                test_case.description
+            );
+            assert_eq!(
+                modes, test_case.expected_audited_read,
+                "{}: a count reads once, then audits",
                 test_case.description
             );
 

@@ -6,6 +6,8 @@ import type { Page, Route } from '@playwright/test';
 
 export const LOCATIONS = { shop: '0190d1a0-0000-7000-8000-000000000001', returns: '0190d1a0-0000-7000-8000-000000000002' } as const;
 export type TargetName = keyof typeof LOCATIONS;
+/** The most lines one search or count of a fake output reads, as the server's chunk budget. */
+const OUTPUT_PART = 1000;
 const SNAPSHOT = '0190d1a0-0000-7000-8000-0000000000aa';
 const ACTIONS = ['view', 'view.sql', 'view.evidence', 'job.run', 'run.cancel', 'run.rerun', 'run.adhoc', 'audit.view', 'connection.test'];
 
@@ -79,6 +81,12 @@ export class FakeControl {
 	readonly requested: string[] = [];
 	/** A group run under way on `shop`, from `startGroupRun`. */
 	groupRun: FakeGroupRun | null = null;
+	/** Extra events of a run, as the server lists them, by run ID; each read answers those after its cursor. */
+	readonly runEvents: Record<string, Record<string, unknown>[]> = {};
+	/** The rows a run kept of a check result, by `<run ID>/<result ID>`, as the server returns them. */
+	readonly checkEvidence: Record<string, Record<string, unknown>> = {};
+	/** A node's printed lines, by `<run ID>/<node key>`, served as an output past the server's search budget. */
+	readonly outputs: Record<string, string[]> = {};
 
 	constructor(overrides: Partial<Record<TargetName, Partial<TargetState>>> = {}) {
 		const base = (): TargetState => ({ changed: [], sync: 'settled', schedulerLeader: true, acks: [], failedRun: false, readDelayMs: 0, failReads: false, failWithdrawals: false, healthDelayMs: 0, jobs: [], failingSync: null });
@@ -264,9 +272,58 @@ export class FakeControl {
 		if (!run) return null;
 		const [, , part] = scoped;
 		if (part === 'nodes') return 'nodes' in run ? Object.entries(run.nodes).map(([node_key, status]) => ({ node_key, status, started_at: status === 'pending' ? null : new Date(Date.now() - 60_000).toISOString(), ended_at: status === 'success' ? new Date().toISOString() : null })) : [];
+		const output = this.#outputRead(this.outputs[`${run.id}/${query.get('node')}`], part, query);
+		if (output !== undefined) return output;
 		if (part === 'output/index') return { dropped_bytes: 0, line_count: 0, logs: [], marks: [], nodes: [], omitted_bytes: 0, omitted_lines: 0 };
 		if (part === 'output/lines') return { from: 0, to: 0, line_count: 0, rows: [] };
+		if (part === 'events') {
+			const after = Number(query.get('after') ?? 0);
+			const types = query.get('types')?.split(',');
+			return (this.runEvents[run.id] ?? []).filter((e) => (e.storage_id as number) > after && (!types || types.includes(e.event_type as string)));
+		}
+		const evidence = /^checks\/([^/]+)\/evidence$/.exec(part);
+		if (evidence) return this.checkEvidence[`${run.id}/${evidence[1]}`] ?? null;
 		return [];
+	}
+
+	/**
+	 * A node's output as the server reads a large one: its index, pages of lines, and searches and counts that
+	 * each read at most `OUTPUT_PART` lines, a search without a count and each saying where to go on.
+	 */
+	#outputRead(lines: string[] | undefined, part: string, query: URLSearchParams): unknown {
+		if (!lines) return undefined;
+		const node = query.get('node')!;
+		const total = lines.length;
+		const at = new Date().toISOString();
+		const line = (number: number) => ({ number, node_key: node, stream: 'stdout', text: lines[number - 1], at, level: null });
+		const range = (low: number, high: number) => Array.from({ length: Math.max(0, high - low + 1) }, (_, i) => low + i);
+		if (part === 'output/index') {
+			const summary = { node_key: node, line_count: total, stdout_lines: total, stderr_lines: 0, text_bytes: lines.join('\n').length };
+			return { dropped_bytes: 0, line_count: total, logs: [], marks: [], nodes: [summary], omitted_bytes: 0, omitted_lines: 0 };
+		}
+		if (part === 'output/lines') {
+			const limit = Number(query.get('limit') ?? 200);
+			const before = query.get('before');
+			const from = before ? Math.max(1, Number(before) - limit) : Math.max(1, Number(query.get('from') ?? 1));
+			const to = Math.min(total + 1, from + limit);
+			return { from, to, line_count: total, rows: range(from, to - 1).map((n) => ({ kind: 'line', line: line(n) })) };
+		}
+		const text = (query.get('text') ?? '').toLowerCase();
+		const from = Number(query.get('from') ?? 1);
+		const matches = (n: number) => lines[n - 1].toLowerCase().includes(text);
+		if (part === 'output/search') {
+			const forward = query.get('direction') !== 'backward';
+			const scanned = forward ? range(from, Math.min(total, from + OUTPUT_PART - 1)) : range(Math.max(1, from - OUTPUT_PART + 1), Math.min(total, from)).reverse();
+			const found = scanned.find(matches) ?? null;
+			const last = scanned[scanned.length - 1];
+			const more = forward ? last < total : last > 1;
+			return { line: found, count: null, rank: null, continue_from: found == null && more ? last + (forward ? 1 : -1) : null };
+		}
+		if (part === 'output/matches') {
+			const end = Math.min(total, from + OUTPUT_PART - 1);
+			return { count: range(from, end).filter(matches).length, continue_from: end < total ? end + 1 : null };
+		}
+		return undefined;
 	}
 
 	#liveRunRecord(live: FakeGroupRun, run: FakeGroupRun | FakeMemberRun) {

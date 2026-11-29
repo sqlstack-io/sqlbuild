@@ -60,6 +60,8 @@ mod test_project_limits;
 mod test_publication_cache;
 #[path = "test_requests.rs"]
 mod test_requests;
+#[path = "test_rerun_bounds.rs"]
+mod test_rerun_bounds;
 #[path = "test_reruns.rs"]
 mod test_reruns;
 #[path = "test_retries.rs"]

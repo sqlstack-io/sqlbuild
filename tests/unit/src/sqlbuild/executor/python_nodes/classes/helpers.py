@@ -2,9 +2,15 @@
 
 from __future__ import annotations
 
+import json
+import os
+import signal
+import subprocess
+import sys
 import threading
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import suppress
 from pathlib import Path
 from typing import Any, ClassVar, cast
 
@@ -18,6 +24,7 @@ from sqlbuild._native import (
     ProjectConfig,
     PythonNodeGraph,
     build_python_node_graph,
+    run_interruptible,
 )
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapters.duckdb.classes.duckdb_adapter import DuckDbAdapter
@@ -26,6 +33,7 @@ from sqlbuild.compiler.python_nodes.types import SkipMode
 from sqlbuild.executor.python_nodes._helpers.ingress_execution import (
     execute_ingress_python_loader_nodes,
 )
+from sqlbuild.executor.python_nodes.classes import discovered_item_pool
 from sqlbuild.executor.python_nodes.classes.read_side_python_execution_tracker import (
     ReadSidePythonExecutionTracker,
 )
@@ -38,6 +46,11 @@ from sqlbuild.executor.scheduling.classes.lifecycle_progress import LifecyclePro
 from sqlbuild.python_nodes.models import DiscoveredItemRef
 
 WAIT_SECONDS: float = 30
+_CAUGHT_PRESS_SCRIPT: str = (
+    "import json, sys\n"
+    "from tests.unit.src.sqlbuild.executor.python_nodes.classes import helpers\n"
+    "print(json.dumps(helpers.caught_press_outcome(sys.argv[1], tuple(sys.argv[2:]))))\n"
+)
 
 
 class ItemPoolTestAdapter(BaseAdapter):
@@ -360,6 +373,69 @@ def interrupted_probe() -> ItemProbe:
 
     probe.after_report = interrupt
     return probe
+
+
+def caught_press_outcome(
+    path_name: str, items: tuple[str, ...]
+) -> tuple[int, int, list[list[str]]]:
+    """Run a path as `sqb` runs a command while a report catches a real Ctrl+C.
+
+    Gives the exit code, the interrupts the path raised and each reported step with its status.
+    """
+
+    run_path: Callable[..., object] = {"read_side": run_read_side, "ingress": run_ingress}[
+        path_name
+    ]
+    release: threading.Event = threading.Event()
+    probe: ItemProbe = ignoring_probe(release)
+    swallow_next_ctrl_c(probe)
+    setattr(discovered_item_pool, "cancel_running_statements", release.set)  # noqa: B010
+    graph: PythonNodeGraph = item_graph(tuple((name, "plan", len(items), ()) for name in items))
+    raised: list[BaseException] = []
+
+    def run() -> int:
+        try:
+            _ = run_path(graph=graph, adapter=ItemPoolTestAdapter(), probe=probe)
+        except KeyboardInterrupt as error:
+            raised.append(error)
+            raise
+        return 0
+
+    code: int = run_interruptible(run)
+    return (
+        code,
+        len(raised),
+        sorted([result.node_name, result.status.value] for result in probe.reported),
+    )
+
+
+def caught_press_in_own_process(
+    path_name: str, items: tuple[str, ...]
+) -> tuple[int, int, list[list[str]]]:
+    """`caught_press_outcome` in a process of its own, as the command's exit may end the process."""
+
+    completed: subprocess.CompletedProcess[str] = subprocess.run(
+        [sys.executable, "-c", _CAUGHT_PRESS_SCRIPT, path_name, *items],
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=2 * WAIT_SECONDS,
+        env=os.environ | {"PYTHONPATH": os.pathsep.join(sys.path)},
+    )
+    code, raised, reported = json.loads(completed.stdout.splitlines()[-1])
+    return code, raised, reported
+
+
+def swallow_next_ctrl_c(probe: ItemProbe) -> None:
+    """Have the next report get a real Ctrl+C and catch it, as a callback into native code can."""
+
+    def swallow(name: str) -> None:
+        del name
+        probe.after_report = lambda reported: None
+        with suppress(KeyboardInterrupt):
+            signal.raise_signal(signal.SIGINT)
+
+    probe.after_report = swallow
 
 
 def interrupt_after_next_record(monkeypatch: pytest.MonkeyPatch) -> None:
