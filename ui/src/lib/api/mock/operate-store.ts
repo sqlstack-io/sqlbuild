@@ -35,7 +35,6 @@ import type {
 	Principal,
 	QueueEntry,
 	QueueWait,
-	RerunMode,
 	Run,
 	RunDetail,
 	RunEventPage,
@@ -699,50 +698,6 @@ export class MockOperate {
 			}
 		}
 		this.#emit(rec);
-		return this.#ctx.reply(this.#view(rec, scope));
-	}
-
-	rerunRun(scope: Scope, runId: string, mode: RerunMode, selectedNodes: string[] = []): Promise<Run> {
-		this.#need('run.rerun');
-		const source = this.#require(runId);
-		if (isActive(source.run.status)) throw new ApiError(`${runId} is still active`, 409);
-		if (source.run.rewriteHistory) this.#need('run.rewrite_history');
-		if (mode === 'selected' && !selectedNodes.length) throw new ApiError('Choose at least one node to rerun', 422);
-		const now = Date.now();
-		const affected = (rec: RunRecord) =>
-			this.#nodesOf(rec, now)
-				.filter((n) => (mode === 'selected' ? selectedNodes.includes(n.nodeKey) : unfinished(n)))
-				.map((n) => n.nodeKey);
-		const user = this.#ctx.user();
-		const id = this.#newId();
-		const job = jobDef(source.run.jobKey);
-		if (job?.kind === 'group') {
-			const members = this.#children(source).filter((c) => mode === 'all' || affected(c).length);
-			if (!members.length) throw new ApiError('Nothing to rerun: no node failed, was cancelled, was skipped or went unreached', 409);
-			const parent = this.#create(scope, { id, origin: 'rerun', jobKey: job.key, rerunOf: runId, by: user, select: [], exclude: [], flags: {}, nodes: [], priority: job.priority });
-			members.forEach((c, i) => {
-				const nodes = mode === 'all' ? c.script.nodes : affected(c);
-				this.#create(scope, { id: `${id}-${i + 1}`, origin: 'rerun', jobKey: c.run.jobKey, parent: id, rerunOf: c.run.id, by: user, select: mode === 'all' ? c.script.select : nodes, exclude: mode === 'all' ? c.script.exclude : [], flags: c.script.flags, nodes, priority: job.priority });
-			});
-			parent.run.childRunCount = members.length;
-			this.#ctx.changes.emit('runs');
-			return this.#ctx.reply(this.#view(parent, scope));
-		}
-		const nodes = mode === 'all' ? source.script.nodes : affected(source);
-		if (!nodes.length) throw new ApiError('Nothing to rerun: no node failed, was cancelled, was skipped or went unreached', 409);
-		const rec = this.#create(scope, {
-			id,
-			origin: 'rerun',
-			jobKey: source.run.jobKey,
-			rerunOf: runId,
-			by: user,
-			select: mode === 'all' ? source.script.select : nodes,
-			exclude: mode === 'all' ? source.script.exclude : [],
-			flags: source.script.flags,
-			nodes,
-			priority: source.run.priority
-		});
-		this.#ctx.changes.emit('runs');
 		return this.#ctx.reply(this.#view(rec, scope));
 	}
 

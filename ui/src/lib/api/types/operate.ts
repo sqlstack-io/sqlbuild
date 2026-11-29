@@ -1064,9 +1064,6 @@ export type JobLaunchOptions = {
 	exclude?: string[];
 };
 
-/** `selected` reruns exactly the nodes passed with the request. */
-export type RerunMode = 'all' | 'from_failure' | 'selected';
-
 // ---- jobs and job groups ----
 
 /** What a schedule tick or sensor request does while a run of the job is active; people's runs always queue. */
