@@ -49,7 +49,7 @@ def _bare_scheduler(
     scheduler: Any = object.__new__(BuildScheduler)
     scheduler._ready = deque()
     scheduler._in_flight = set()
-    scheduler._blocked_keys = set()
+    scheduler._blocked_by = {}
     scheduler._max_concurrency = max_concurrency
     scheduler._stop = False
     scheduler._microbatch_coordinator_lock = threading.Lock()
@@ -101,8 +101,8 @@ def run_job_limited_build(
         ready: tuple[str, ...] = tuple(
             filter(lambda node: set(test_case.upstream[node]) <= finished, dependents[name])
         )
-        scheduler._blocked_keys.update(
-            model_key(node)
+        scheduler._blocked_by.update(
+            (model_key(node), "upstream failed")
             for node in filter(lambda node: bool(unbuilt & set(test_case.upstream[node])), ready)
         )
         scheduler._ready.extend(model_key(node) for node in ready)
@@ -191,7 +191,9 @@ def run_claim_release_build(test_case: ClaimReleaseBuildTestCase) -> dict[str, b
     settled: frozenset[str] = test_case.ingress_loaded | test_case.ingress_skipped
     scheduler._selected_execution_keys = frozenset(upstream)
     scheduler._completed_keys = set(map(model_key, test_case.ingress_loaded))
-    scheduler._blocked_keys.update(map(model_key, test_case.ingress_skipped))
+    scheduler._blocked_by.update(
+        dict.fromkeys(map(model_key, test_case.ingress_skipped), "its ingress load was skipped")
+    )
     scheduler._unbuilt_keys = set()
     scheduler._in_degree = {
         key: len(frozenset(map(attrgetter("name"), reads)) - settled)

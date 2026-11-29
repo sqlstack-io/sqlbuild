@@ -9,15 +9,12 @@ use uuid::Uuid;
 use crate::declarations::models::PoolSlots;
 use crate::runs::_helpers::groups::admission::slot_key;
 use crate::runs::_helpers::lifecycle::events::append_run_event;
-use crate::runs::constants::{NODE_WAITS_CLEARED_EVENT, NODE_WAITS_EVENT};
+use crate::runs::constants::{NODE_WAITS_CLEARED_EVENT, NODE_WAITS_EVENT, NODES_PER_STATEMENT};
 use crate::runs::models::{NodeWait, RunClaim, RunOrigin, RunRequest};
 use crate::store::errors::ControlError;
 use crate::store::main::{decode_row::decode_row, query::query, query_records::query_records};
 use crate::store::models::{ControlTransaction, Parameter};
 use crate::store::types::Row;
-
-/// Node keys per statement, well under either backend's parameter limit.
-const NODES_PER_STATEMENT: usize = 500;
 
 /// Write claims never block admission; occupied slots above a lowered limit still count, and group children use a parent's slot one at a time. A rerun or retry starts while another run of its job is running.
 pub(crate) async fn reserve_claims(

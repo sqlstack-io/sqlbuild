@@ -2,7 +2,7 @@
 
 Model work is not budgeted; the kinds below are the per-model and per-batch housekeeping that a
 remote warehouse pays a round trip for: drops of build intermediates, fingerprint writes, delta
-row counts, and column reads.
+row counts, and catalog reads.
 """
 
 from __future__ import annotations
@@ -27,23 +27,27 @@ _BUDGETED_PREFIXES: tuple[str, ...] = (
     "DROP ",
     "SELECT COUNT ",
     "INFORMATION_SCHEMA ",
+    "CATALOG ",
     "CREATE TABLE IF NOT EXISTS _sqlbuild_fingerprints",
     "INSERT _sqlbuild_fingerprints",
 )
 _FIRST_BUILD: dict[str, int] = {
+    "CATALOG PRAGMA_TABLE_INFO": 3,
     "CREATE TABLE IF NOT EXISTS _sqlbuild_fingerprints": 1,
     "DROP TABLE delta": 1,
     "DROP TABLE relation": 2,
-    "INFORMATION_SCHEMA COLUMNS": 4,
-    "INFORMATION_SCHEMA TABLES": 7,
+    "INFORMATION_SCHEMA COLUMNS": 1,
+    "INFORMATION_SCHEMA TABLES": 5,
     "INSERT _sqlbuild_fingerprints": 4,
     "SELECT COUNT delta": 1,
 }
 _UNCHANGED_BUILD: dict[str, int] = {
+    "CATALOG DUCKDB_VIEWS": 1,
+    "CATALOG PRAGMA_TABLE_INFO": 4,
     "DROP TABLE delta": 2,
     "DROP TABLE relation": 2,
     "DROP TABLE staging": 1,
-    "INFORMATION_SCHEMA COLUMNS": 6,
+    "INFORMATION_SCHEMA COLUMNS": 2,
     "INFORMATION_SCHEMA TABLES": 3,
 }
 

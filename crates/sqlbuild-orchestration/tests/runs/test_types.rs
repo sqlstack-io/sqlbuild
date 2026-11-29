@@ -854,3 +854,29 @@ pub(crate) struct RetryBoundaryTestCase {
     /// What the run's end retries once a failed input held its readers back.
     pub(crate) expected_end_retry: &'static [&'static str],
 }
+
+/// A group whose member starts after a new version publishes mid-run.
+pub(crate) struct GroupVersionTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// The group file's `pin_version`.
+    pub(crate) pin_version: bool,
+    pub(crate) expected_policy: crate::runs::models::VersionPolicy,
+    /// The version the later member starts on.
+    pub(crate) expected_generation: i64,
+    /// Each stale input: node, built on, changed in, and whether the earlier member built it.
+    pub(crate) expected_stale_reads: &'static [(&'static str, i64, i64, bool)],
+}
+
+pub(crate) struct SkippedVersionTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// The document version 3 replaces, and the DuckShop case entry it takes.
+    pub(crate) version_three: (&'static str, &'static str),
+    /// The version the later member starts on.
+    pub(crate) expected_generation: i64,
+    /// Each version the group run lists as skipped: generation, reason code and message.
+    pub(crate) expected_skipped: &'static [(i64, &'static str, &'static str)],
+    /// The group run's version events: type, severity and message.
+    pub(crate) expected_log: &'static [(&'static str, &'static str, &'static str)],
+}

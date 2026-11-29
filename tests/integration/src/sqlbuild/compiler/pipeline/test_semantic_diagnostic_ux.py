@@ -186,10 +186,15 @@ def test_given_semantic_failure_when_compiling_cold_and_warm_then_reports_root_e
     )
     assert main(args) == 1
     human: str = capsys.readouterr().out
-    assert all(fragment in human for fragment in test_case.expected_fragments), human
-    assert "review the SQL expression, input types, and authoritative schema" not in human
-    assert "resource: sql_test:" not in human
-    assert "(context:" not in human
+    assert ("Semantic checks were partial for" in human) == test_case.expected_partial, human
+    assert main([*args, "--verbose"]) == 1
+    verbose_human: str = capsys.readouterr().out
+    assert all(fragment in verbose_human for fragment in test_case.expected_fragments), (
+        verbose_human
+    )
+    assert "review the SQL expression, input types, and authoritative schema" not in verbose_human
+    assert "resource: sql_test:" not in verbose_human
+    assert "(context:" not in verbose_human
 
 
 @pytest.mark.parametrize(

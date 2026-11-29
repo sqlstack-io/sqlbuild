@@ -9,6 +9,7 @@ import re
 import time
 from datetime import date, datetime
 from decimal import Decimal
+from functools import partial
 from importlib.machinery import ModuleSpec
 from pathlib import Path
 from types import ModuleType
@@ -94,6 +95,7 @@ from sqlbuild.adapter.contract.types import (
     StatementSizeLimit,
     TablePromotionMode,
 )
+from sqlbuild.adapter.relations.classes.run_relation_listings import RunRelationListings
 from sqlbuild.adapter.relations.main.cached_view_definition import cached_view_definition
 from sqlbuild.adapter.relations.main.get_columns_for_relations import (
     get_columns_for_relations_bulk,
@@ -133,14 +135,10 @@ class DuckDbBackedAdapter(UnkeyedDiffMixin, BaseAdapter):
     def create_table_as_replaces(self) -> bool:
         return True
 
-    def rebuilt_table_row_count(
-        self, *, connection: Any, database: str | None, schema: str | None, name: str
-    ) -> int | None:
-        """DuckDB's catalog size is exact right after a table is created; deletes leave it stale."""
+    def create_table_as_counts_rows(self) -> bool:
+        """DuckDB's CREATE TABLE AS cursor reports exactly the rows it wrote."""
 
-        return self.estimate_relation_row_count(
-            connection=connection, database=database, schema=schema, name=name, metadata_only=True
-        ).row_count
+        return True
 
     def create_sql_test_output(self, *, connection: Any, sql: str, name: str) -> str | None:
         """Store a unit test's output in a temporary table; compare inline on an engine bug."""
@@ -1272,6 +1270,20 @@ class DuckDbBackedAdapter(UnkeyedDiffMixin, BaseAdapter):
         schema: str | None,
         name: str,
     ) -> bool:
+        """Answer from the build's listing of the schema; one relation's catalog read otherwise."""
+
+        if schema is not None:
+            answered, listed = RunRelationListings.schema_relation(
+                adapter=self,
+                scope=(database, schema),
+                name=name,
+                stored_name=name,
+                read_listing=partial(
+                    self._schema_relations, connection=connection, database=database, schema=schema
+                ),
+            )
+            if answered:
+                return listed is not None
         query: str = (
             "SELECT 1 FROM information_schema.tables "
             f"WHERE table_name = {_duckdb_string_literal(name)}"
@@ -1288,6 +1300,18 @@ class DuckDbBackedAdapter(UnkeyedDiffMixin, BaseAdapter):
             query += f" AND table_catalog = {_duckdb_string_literal(database)}"
         result: Any = self.execute(connection=connection, sql=query).fetchone()
         return result is not None
+
+    def _schema_relations(
+        self, *, connection: Any, database: str | None, schema: str
+    ) -> dict[str, RelationInfo]:
+        """Every table and view in one schema, keyed by stored name, in one catalog read."""
+
+        return {
+            relation.name: relation
+            for relation in self.list_relations(
+                connection=connection, database=database, schemas=(schema,)
+            )
+        }
 
     def list_relations(
         self,
@@ -1375,6 +1399,23 @@ class DuckDbBackedAdapter(UnkeyedDiffMixin, BaseAdapter):
             query += f" AND table_catalog = {_duckdb_string_literal(database)}"
         query += " ORDER BY ordinal_position"
         rows: list[tuple[Any, ...]] = self.execute(connection=connection, sql=query).fetchall()
+        return tuple(ColumnInfo(name=row[0], type=row[1]) for row in rows)
+
+    def existing_relation_columns(
+        self, *, connection: Any, database: str | None, schema: str | None, name: str
+    ) -> tuple[ColumnInfo, ...]:
+        """Bind the one relation instead of scanning the catalog; a missing one is an error."""
+
+        relation: str = ".".join(
+            _quote_duckdb_identifier(part) for part in (database, schema, name) if part is not None
+        )
+        rows: list[tuple[Any, ...]] = self.execute(
+            connection=connection,
+            sql=(
+                "SELECT name, type FROM pragma_table_info("
+                f"{_duckdb_string_literal(relation)}) ORDER BY cid"
+            ),
+        ).fetchall()
         return tuple(ColumnInfo(name=row[0], type=row[1]) for row in rows)
 
     def get_all_columns(
@@ -1653,11 +1694,11 @@ class DuckDbBackedAdapter(UnkeyedDiffMixin, BaseAdapter):
         config: dict[str, Any] | None = None,
         statement_recorder: StatementRecorder,
     ) -> None:
-        statements: tuple[str, ...] = self.render_create_table_as(destination=destination, sql=sql)
-        statement_recorder.record_many(statements)
-        stmt: str
-        for stmt in statements:
-            self.execute(connection=connection, sql=stmt)
+        self._run_create_table_as(
+            connection=connection,
+            statements=self.render_create_table_as(destination=destination, sql=sql),
+            statement_recorder=statement_recorder,
+        )
 
     def create_view_as(
         self,
@@ -2863,6 +2904,10 @@ def _without_catalog_qualifier(*, text: str, catalog: str) -> str:
 
 def _duckdb_string_literal(value: str) -> str:
     return "'" + value.replace("'", "''") + "'"
+
+
+def _quote_duckdb_identifier(part: str) -> str:
+    return '"' + part.replace('"', '""') + '"'
 
 
 def _unquote_duckdb_identifier(part: str) -> str:

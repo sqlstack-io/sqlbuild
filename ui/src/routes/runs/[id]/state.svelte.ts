@@ -32,8 +32,18 @@ export function createRunDetailState(runId: string) {
 	// `runs` too: a job run or rerun of this run is queued as a run of its own.
 	const detailRes = createResource((client, scope) => client.getRunDetail(scope, runId), (): string[] => ['runs', ...runTopics()], { every: 1000 });
 	// A group run's own reads are nearly empty, so its log and statements gather its job runs' too.
-	// A string, so the reads below reload only when the set of runs changes, not on every detail reload.
-	const runKey = $derived([runId, ...(detailRes.data?.children ?? []).map((c) => c.id)].join(','));
+	// A string of the sorted IDs, so the reads below reload only when the set of runs changes: not on every detail
+	// reload, nor when a reload lists the job runs in another order, which would read every one again at once.
+	const runKey = $derived([runId, ...(detailRes.data?.children ?? []).map((c) => c.id).sort()].join(','));
+	/** The runs of `key` as the page shows them: the run, then its job runs in the detail's order, read without following it. */
+	const inOrder = (key: string): string[] => {
+		const order = [runId, ...untrack(() => (detailRes.data?.children ?? []).map((c) => c.id))];
+		const rank = (id: string) => {
+			const i = order.indexOf(id);
+			return i < 0 ? order.length : i;
+		};
+		return key.split(',').sort((a, b) => rank(a) - rank(b));
+	};
 	/** Each of the page's runs changes under its own topic: the bulky reads follow those, not the location's runs. */
 	const runTopics = (): string[] => runKey.split(',').map((id) => `run:${id}`);
 	// How many signals each run had, and how many of each other kind, such as `all` (a reconnect, which may
@@ -55,7 +65,7 @@ export function createRunDetailState(runId: string) {
 		let answered = $state<string | null>(null);
 		const readAll = async (): Promise<T[]> => {
 			const asked = runKey;
-			const parts = asked.split(',').map(async (id) => {
+			const parts = inOrder(asked).map(async (id) => {
 				const seen = ['all', ...topics(id)].map((key) => signalled.get(key) ?? 0).join('/');
 				const key = `${app.scope?.locationId}|${id}`;
 				const kept = held.get(key);
@@ -98,7 +108,7 @@ export function createRunDetailState(runId: string) {
 		(client) => {
 			if (!client.supports('listRunOutput') || !app.can('view.evidence')) return Promise.resolve([]);
 			return outputOf.read().then((lines) => {
-				nodeLogs = runKey.split(',').flatMap((id) => followOf(id).logs);
+				nodeLogs = inOrder(runKey).flatMap((id) => followOf(id).logs);
 				return lines.sort((a, b) => a.at.localeCompare(b.at));
 			});
 		},
@@ -165,8 +175,6 @@ export function createRunDetailState(runId: string) {
 		return [...counts].filter(([, n]) => n >= STATEMENT_LIMIT).map(([id]) => runs.find((r) => r?.id === id)?.jobKey ?? shortRunId(id));
 	});
 	const cost = $derived(costRes.data ? runCostOf(costRes.data) : null);
-	// Progress reported by a run with no signal is stale, so the live card only shows while it's running.
-	const runningStatements = $derived(run?.status === 'running' ? statements.filter((s) => s.status === 'running') : []);
 	let showDetails = $state(false);
 
 	// ---- the selection to plan: the Lineage page's own selection, typed or picked ----
@@ -441,9 +449,6 @@ export function createRunDetailState(runId: string) {
 		},
 		get cappedStatements() {
 			return cappedStatements;
-		},
-		get runningStatements() {
-			return runningStatements;
 		},
 		get selected() {
 			return selected;

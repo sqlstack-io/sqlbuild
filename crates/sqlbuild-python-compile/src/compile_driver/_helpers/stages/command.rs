@@ -518,6 +518,7 @@ fn record_output<'py>(
         let notice: Option<String> =
             default_rules_notice(select_omitted, codes.iter().map(String::as_str));
         arguments.push(("default_rules_notice", notice.into_bound_py_any(py)?));
+        arguments.push(("verbose", native_field(request, "verbose")?));
         format_compile_text(py, Some(keywords(py, &arguments)?))?
     };
     output.call_method1("record_stdout", (rendered,))?;

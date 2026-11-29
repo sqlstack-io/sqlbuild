@@ -1297,6 +1297,17 @@ class EmptyCursorInputsIncrementalE2ETestCase:
 
 
 @dataclass(frozen=True)
+class CursorBoundsNarrationE2ETestCase:
+    """A rebuild of a cursor model whose warehouse state inspection reads cursor bounds."""
+
+    description: str
+    command: tuple[str, ...]
+    warehouse_sql: str
+    expected_output_fragments: tuple[str, ...]
+    unexpected_output_fragments: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class CursorModelWithoutInputsCompileE2ETestCase:
     """A cursor-based incremental model that reads no inputs."""
 
@@ -1474,6 +1485,16 @@ class UnbuiltDependencyBuildE2ETestCase:
     expected_stdout_fragments: tuple[str, ...]
     unexpected_stdout_fragments: tuple[str, ...]
     build_arguments: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class UnbuiltDependencyJsonE2ETestCase:
+    """A `--json` build whose skipped assets must name their cause and count as nodes."""
+
+    description: str
+    repo_files: dict[str, str]
+    expected_outcomes: dict[str, tuple[str, str | None]]
+    expected_node_counts: tuple[int, int, int, int]
 
 
 @dataclass(frozen=True)

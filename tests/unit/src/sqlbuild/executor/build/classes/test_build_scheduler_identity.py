@@ -42,7 +42,7 @@ def test_given_regular_primary_work_when_scheduler_submits_then_identity_is_prop
     scheduler: Any = object.__new__(BuildScheduler)
     scheduler._ready = deque((key,))
     scheduler._in_flight = set()
-    scheduler._blocked_keys = set()
+    scheduler._blocked_by = {}
     scheduler._node_jobs = {}
     scheduler._job_limits = {}
     scheduler._job_running = {}
@@ -102,7 +102,7 @@ def test_given_microbatch_primary_work_when_scheduler_submits_then_identity_is_p
     scheduler: Any = object.__new__(BuildScheduler)
     scheduler._ready = deque((key,))
     scheduler._in_flight = set()
-    scheduler._blocked_keys = set()
+    scheduler._blocked_by = {}
     scheduler._node_jobs = {}
     scheduler._job_limits = {}
     scheduler._job_running = {}

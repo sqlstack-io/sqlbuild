@@ -101,6 +101,21 @@ fn given_lifecycle_facts_when_projecting_then_progress_lines_match() {
             expected_durations: vec![],
         },
         ProjectionTestCase {
+            description: "a background step renders only its terminal, indented, with --verbose",
+            settings: ProgressSettings {
+                verbose: true,
+                ..plain()
+            },
+            enriched: vec![],
+            events: vec![
+                operation_event("o1", "operation_started", ("sql_test_planning", None)),
+                operation_event("o2", "operation_completed", ("sql_test_planning", None)),
+            ],
+            claims: vec![],
+            expected_lines: vec!["  SQL test planning  OK  (1.50s)"],
+            expected_durations: vec![],
+        },
+        ProjectionTestCase {
             description: "a command phase ends in a phase line on a stream and on a terminal",
             settings: plain(),
             enriched: vec![],

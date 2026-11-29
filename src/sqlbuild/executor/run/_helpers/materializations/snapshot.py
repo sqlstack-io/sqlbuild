@@ -36,6 +36,7 @@ from sqlbuild.adapter.type_system.main.normalize_type import normalize_type
 from sqlbuild.adapter.type_system.main.types_equal import types_equal
 from sqlbuild.diagnostics.main.diagnostics_context import diagnostics_context
 from sqlbuild.errors.contracts.exceptions import ExecutorInputError
+from sqlbuild.executor.auditing.main._audit_failure_message import audit_failure_message
 from sqlbuild.executor.auditing.models import AuditExecutionResult
 from sqlbuild.executor.run._helpers.execution.final_audits import (
     run_delta_scope_audits,
@@ -256,9 +257,8 @@ def execute_snapshot_entry(  # noqa: PLR0915
         return build_failed_result(
             entry=entry,
             phase=ExecutionPhase.AUDIT,
-            error=(
-                f"delta audit for '{entry.name}' failed before target update "
-                "with severity level: error"
+            error=audit_failure_message(
+                audit_results=delta_audit_run.results, consequence="target not updated"
             ),
             staging_relation=delta_qualified,
             warnings=warnings,
@@ -301,12 +301,14 @@ def execute_snapshot_entry(  # noqa: PLR0915
         return build_failed_result(
             entry=entry,
             phase=ExecutionPhase.AUDIT,
-            error=(
-                f"final audit for '{entry.name}' failed before full-refresh promotion "
-                if full_refresh_relations is not None
-                else f"final audit for '{entry.name}' failed after target update "
-            )
-            + ("with severity level: error"),
+            error=audit_failure_message(
+                audit_results=final_audit_run.results,
+                consequence=(
+                    "full refresh not promoted"
+                    if full_refresh_relations is not None
+                    else "target already updated"
+                ),
+            ),
             staging_relation=delta_qualified,
             promoted_relation=target_qualified,
             warnings=warnings,

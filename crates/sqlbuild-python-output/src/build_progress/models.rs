@@ -24,13 +24,21 @@ use crate::build_progress::_helpers::plan_facts::BuildPlanFacts;
 use crate::build_progress::_helpers::plan_facts::build_plan_facts;
 use crate::build_progress::_helpers::progress_reporters::CONNECTION_OPTIONS;
 use crate::build_progress::_helpers::progress_reporters::PROJECT_COMPILE_OPERATION;
+use crate::build_progress::_helpers::result_text::audit_result_text;
 use crate::build_progress::_helpers::result_text::audit_text;
+use crate::build_progress::_helpers::result_text::function_result_text;
 use crate::build_progress::_helpers::result_text::function_text;
+use crate::build_progress::_helpers::result_text::load_result_text;
 use crate::build_progress::_helpers::result_text::load_text;
+use crate::build_progress::_helpers::result_text::model_result_text;
 use crate::build_progress::_helpers::result_text::model_text;
+use crate::build_progress::_helpers::result_text::python_node_text;
+use crate::build_progress::_helpers::result_text::seed_result_text;
 use crate::build_progress::_helpers::result_text::seed_text;
+use crate::build_progress::_helpers::result_text::test_result_text;
 use crate::build_progress::_helpers::result_text::test_text;
 use crate::build_progress::_helpers::result_text::text;
+use crate::build_progress::constants::PLANNING_DETAIL_PREFIXES;
 use crate::result_output::models::ExecutionEventWriter;
 use pyo3::exceptions::PyKeyError;
 use pyo3::prelude::Bound;
@@ -44,6 +52,7 @@ use pyo3::pymethods;
 use pyo3::types::PyDict;
 use pyo3::types::PyDictMethods;
 use sqlbuild_core::build_progress::main::batch_progress_message::batch_progress_message;
+use sqlbuild_core::build_progress::main::count_build_results::count_build_results;
 use sqlbuild_core::build_progress::main::query_diagnostic_message::query_diagnostic_message;
 use sqlbuild_core::build_progress::main::render_build_spinner_line::render_build_spinner_line;
 use sqlbuild_core::build_progress::main::render_failed_test_result::render_failed_test_result;
@@ -53,10 +62,13 @@ use sqlbuild_core::build_progress::main::runtime_diagnostic_summary::runtime_dia
 use sqlbuild_core::build_progress::main::scheduler_diagnostic_message::scheduler_diagnostic_message;
 use sqlbuild_core::build_progress::models::AuditResultText;
 use sqlbuild_core::build_progress::models::BatchProgressText;
+use sqlbuild_core::build_progress::models::BuildResultCounts;
+use sqlbuild_core::build_progress::models::BuildResultText;
 use sqlbuild_core::build_progress::models::ErrorText;
 use sqlbuild_core::build_progress::models::ModelRowFacts;
 use sqlbuild_core::build_progress::models::NodeResultText;
 use sqlbuild_core::build_progress::models::ProgressLayout;
+use sqlbuild_core::build_progress::models::PythonNodeText;
 use sqlbuild_core::build_progress::models::ResourceResult;
 use sqlbuild_core::build_progress::models::SchedulerStateText;
 use sqlbuild_core::build_progress::models::SpinnerRow;
@@ -79,6 +91,10 @@ use sqlbuild_core::progress::main::is_planning_failure_message::is_planning_fail
 use sqlbuild_core::progress::models::HeldAudit;
 use sqlbuild_core::run_output::main::render_progress_footer::render_progress_footer;
 use sqlbuild_core::run_output::main::render_progress_heartbeat::render_progress_heartbeat;
+use sqlbuild_host::models::{
+    AuditExecutionResult, FunctionExecutionResult, LoadExecutionResult, ModelExecutionResult,
+    SeedExecutionResult, SqlTestExecutionResult,
+};
 use sqlbuild_python_base::boundary::main::imported::imported;
 use sqlbuild_python_base::boundary::main::within::within;
 use sqlbuild_python_base::boundary::models::{KeywordArguments, Status};
@@ -105,6 +121,7 @@ use sqlbuild_python_base::build_progress::main::terminal::write::write;
 use sqlbuild_python_base::build_progress::main::transient_status::status_reporter::status_reporter;
 use sqlbuild_python_base::build_progress::models::NativeProgressProjector;
 use sqlbuild_python_base::build_progress::models::PhaseProgress;
+use sqlbuild_python_base::build_progress::models::TransientStatusReporter;
 use sqlbuild_python_base::invocation_phases::constants::CONNECTED_PHASE;
 use sqlbuild_python_base::invocation_phases::models::InvocationPhase;
 use sqlbuild_python_base::native_host::main::publish_invocation_phase::publish_invocation_phase;
@@ -119,6 +136,78 @@ use std::sync::PoisonError;
 use std::sync::atomic::AtomicBool;
 use std::sync::atomic::Ordering;
 use std::time::Instant;
+
+/// One build's results, borrowed from the native result or from the subset `--json` keeps.
+#[derive(Debug)]
+pub struct BuildResultRefs<'a, V> {
+    pub failed: bool,
+    pub warning_count: i64,
+    pub models: Vec<&'a ModelExecutionResult<V>>,
+    pub seeds: Vec<&'a SeedExecutionResult>,
+    pub functions: Vec<&'a FunctionExecutionResult>,
+    pub loads: Vec<&'a LoadExecutionResult<V>>,
+    pub tests: Vec<&'a SqlTestExecutionResult<V>>,
+    pub source_audits: Vec<&'a AuditExecutionResult<V>>,
+    pub end_audits: Vec<&'a AuditExecutionResult<V>>,
+}
+
+impl BuildResultRefs<'_, Bound<'_, PyAny>> {
+    /// The text facts the footer renders.
+    pub fn text(&self, py: Python<'_>) -> PyResult<BuildResultText> {
+        Ok(BuildResultText {
+            failed: self.failed,
+            warning_count: self.warning_count,
+            models: self
+                .models
+                .iter()
+                .map(|model| model_result_text(py, model))
+                .collect::<PyResult<_>>()?,
+            seeds: self
+                .seeds
+                .iter()
+                .map(|seed| seed_result_text(seed))
+                .collect(),
+            functions: self
+                .functions
+                .iter()
+                .map(|function| function_result_text(function))
+                .collect(),
+            loads: self
+                .loads
+                .iter()
+                .map(|load| load_result_text(load))
+                .collect(),
+            tests: self
+                .tests
+                .iter()
+                .map(|test| test_result_text(test))
+                .collect::<PyResult<_>>()?,
+            source_audits: self
+                .source_audits
+                .iter()
+                .map(|audit| audit_result_text(audit))
+                .collect(),
+            end_audits: self
+                .end_audits
+                .iter()
+                .map(|audit| audit_result_text(audit))
+                .collect(),
+        })
+    }
+
+    /// Node, test and audit counts, with the Python nodes the build ran counted as nodes.
+    pub fn counts(
+        &self,
+        py: Python<'_>,
+        python_nodes: &[Bound<'_, PyAny>],
+    ) -> PyResult<BuildResultCounts> {
+        let python: Vec<PythonNodeText> = python_nodes
+            .iter()
+            .map(python_node_text)
+            .collect::<PyResult<_>>()?;
+        Ok(count_build_results(&self.text(py)?, &python))
+    }
+}
 
 /// Render aggregate live state and flush completed audit rows in plan order.
 #[pyclass(module = "sqlbuild._native", frozen)]
@@ -1699,6 +1788,20 @@ impl PlanningProgressReporter {
         if self.compile_operation_active()? {
             return Ok(());
         }
+        if PLANNING_DETAIL_PREFIXES
+            .iter()
+            .any(|prefix| message.starts_with(prefix))
+        {
+            return if self.shows_steps()? {
+                self.status
+                    .bind(py)
+                    .cast::<TransientStatusReporter>()?
+                    .get()
+                    .note(py, message)
+            } else {
+                Ok(())
+            };
+        }
         if is_planning_completion_message(message) {
             return self.complete(py, message);
         }
@@ -1709,6 +1812,14 @@ impl PlanningProgressReporter {
             return self.start(py, message);
         }
         self.update(py, message)
+    }
+
+    /// Whether `--verbose` or `--debug` asked for step narration such as cursor bounds reads.
+    fn shows_steps(&self) -> PyResult<bool> {
+        match &self.projector {
+            Some(projector) => projector.get().shows_steps(),
+            None => Ok(false),
+        }
     }
 
     /// Whether a project compile operation that reports its own progress is running.

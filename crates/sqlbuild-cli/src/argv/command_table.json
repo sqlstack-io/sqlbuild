@@ -1995,7 +1995,7 @@
         "nargs": 0,
         "const": true,
         "default": false,
-        "help": "also list the slowest project rules and how long each stage of the built-in rules took",
+        "help": "also list every model, the models whose semantic checks were partial, the slowest project rules and how long each stage of the built-in rules took",
         "group": 1
        },
        {

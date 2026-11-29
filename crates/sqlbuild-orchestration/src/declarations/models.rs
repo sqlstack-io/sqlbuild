@@ -159,6 +159,9 @@ pub struct GroupDefinition {
     /// Each member whose `[dependencies] on_failure` is not `partial`, with its policy.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub dependency_failure: BTreeMap<String, DependencyFailure>,
+    /// Whether every member runs the version the group run started on; otherwise each member runs the newest published version when it starts.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub pin_version: bool,
 }
 
 impl GroupDefinition {

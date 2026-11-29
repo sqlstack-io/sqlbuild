@@ -13,7 +13,7 @@ use crate::rules::models::EarlyRulesScope;
 use crate::rules::models::EarlyRulesSettings;
 use crate::rules::models::EarlySqlLint;
 use pyo3::IntoPyObject;
-use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
+use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::{PyBool, PyDict, PyDictMethods, PyString, PyTuple, PyTupleMethods};
 use sqlbuild_analysis::graph::constants::PLANNER_DEFAULT_CODE;
 use sqlbuild_analysis::graph::errors::SelectorError;
@@ -23,6 +23,8 @@ use sqlbuild_python_base::boundary::main::imported::imported;
 use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::boundary::main::within::within;
 use sqlbuild_python_base::boundary::models::Status;
+use sqlbuild_python_base::build_progress::main::progress::current_projector::current_projector;
+use sqlbuild_python_base::build_progress::models::NativeProgressProjector;
 use sqlbuild_python_base::build_progress::models::PhaseProgress;
 use sqlbuild_python_base::command_runtime::main::resolve_cli_adapter::resolve_cli_adapter;
 use sqlbuild_python_base::compile_driver::constants::COLUMN_LINEAGE;
@@ -535,8 +537,22 @@ impl<'py> Driver<'_, 'py> {
         })
     }
 
-    /// Stage artifacts when the compile is clean, then run the built-in and custom rules.
+    /// Run the rules phase, then print the progress lines it held under its phase line.
     fn rules(
+        &self,
+        inputs: (&Bound<'py, PyAny>, &Bound<'py, PyAny>, &Bound<'py, PyAny>),
+        diagnostics: (&Bound<'py, PyTuple>, &Bound<'py, PyAny>),
+        lint_dialect: &Bound<'py, PyAny>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let held: HeldPhaseLines = HeldPhaseLines::hold(self.py)?;
+        let ran: PyResult<Bound<'py, PyAny>> = self.run_rules(inputs, diagnostics, lint_dialect);
+        let lines: Vec<String> = held.release();
+        let written: PyResult<()> = held.write(self.py, &lines);
+        ran.and_then(|result| written.map(|()| result))
+    }
+
+    /// Stage artifacts when the compile is clean, then run the built-in and custom rules.
+    fn run_rules(
         &self,
         (graph, discovered, adapter): (&Bound<'py, PyAny>, &Bound<'py, PyAny>, &Bound<'py, PyAny>),
         (core_diagnostics, selected_keys): (&Bound<'py, PyTuple>, &Bound<'py, PyAny>),
@@ -600,6 +616,36 @@ impl<'py> Driver<'_, 'py> {
             (false, self.options.verbose),
         )?)?;
         Ok(result)
+    }
+}
+
+/// Progress lines written while the rules phase runs, held so they print under its phase line.
+struct HeldPhaseLines(Option<Py<NativeProgressProjector>>);
+
+impl HeldPhaseLines {
+    /// Hold the projector's lines, unless an outer caller already holds them.
+    fn hold(py: Python<'_>) -> PyResult<Self> {
+        let projector: Option<Py<NativeProgressProjector>> =
+            current_projector(py)?.filter(|projector| !projector.get().is_holding());
+        if let Some(projector) = &projector {
+            projector.get().hold_lines();
+        }
+        Ok(Self(projector))
+    }
+
+    /// Write lines as they come again, returning those held back.
+    fn release(&self) -> Vec<String> {
+        self.0
+            .as_ref()
+            .map(|projector| projector.get().release_lines())
+            .unwrap_or_default()
+    }
+
+    fn write(&self, py: Python<'_>, lines: &[String]) -> PyResult<()> {
+        match &self.0 {
+            Some(projector) => projector.get().write_held(py, lines),
+            None => Ok(()),
+        }
     }
 }
 

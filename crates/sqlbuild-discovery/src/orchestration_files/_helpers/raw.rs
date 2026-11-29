@@ -55,4 +55,6 @@ pub(crate) struct RawJob {
 #[derive(Deserialize)]
 pub(crate) struct RawGroup {
     pub(crate) jobs: Vec<Spanned<String>>,
+    #[serde(default)]
+    pub(crate) pin_version: bool,
 }

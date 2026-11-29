@@ -4,6 +4,7 @@ import json
 import re
 import subprocess
 from pathlib import Path
+from typing import cast
 
 import pytest
 
@@ -1821,7 +1822,7 @@ def test_given_loader_dependency_failure_when_loading_json_then_reports_skipped_
     assert statuses_by_name["fetch_bad"] == "failed"
     assert statuses_by_name["raw_bad"] == test_case.expected_skip_fragment
     assert statuses_by_name["raw_ok"] == "success"
-    assert summary["skipped_count"] == 1
+    assert cast(dict[str, int], summary["nodes"])["skip_count"] == 1
     ok_rows: list[tuple[object, ...]] = query_duckdb(
         db_path=db_path,
         sql="SELECT event_id FROM raw_ok ORDER BY event_id",

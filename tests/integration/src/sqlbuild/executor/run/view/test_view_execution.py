@@ -193,7 +193,7 @@ def test_given_view_when_executing_then_succeeds(
             audit_sql='SELECT id FROM __ref("dim_view") WHERE id IS NULL',
             audit_severity="error",
             expected_failed_phase=ExecutionPhase.AUDIT,
-            expected_error_fragment="final audit for 'dim_view' failed after view creation",
+            expected_error_fragment="found 1 row, severity error; view already created",
             expected_promoted_relation="test_schema.dim_customers",
             expected_audit_count=1,
         ),

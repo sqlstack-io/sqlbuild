@@ -31,7 +31,7 @@ def preview_scenes() -> tuple[PreviewScene, ...]:
     return (
         PreviewScene(
             name="compile",
-            description="compile summary and artifact rows",
+            description="compile summary and written artifacts",
             command=("compile",),
         ),
         PreviewScene(

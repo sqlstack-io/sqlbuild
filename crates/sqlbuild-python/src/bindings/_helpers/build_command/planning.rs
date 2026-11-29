@@ -107,7 +107,6 @@ fn request_options<'py>(context: &BuildContext<'py>) -> PyResult<Bound<'py, PyAn
 /// Run the compile pipeline with planning and connection progress.
 pub(crate) fn compile_build_plan<'py>(context: &BuildContext<'py>) -> PyResult<Bound<'py, PyAny>> {
     let py: Python<'py> = context.py();
-    emit(&context.stream, "\n")?;
     let connection: Bound<'py, PyAny> = context.get("connection_progress")?;
     let hooks: Bound<'py, PyAny> = call_with(
         &host_entry(py, ExecutorHost::ConnectionHooks)?,

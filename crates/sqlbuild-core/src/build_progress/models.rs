@@ -1,5 +1,7 @@
 //! Plain data of executor results as build progress output renders them.
 
+use crate::build_progress::constants::{FAILED, SKIPPED, SUCCESS};
+
 /// The coded error recorded on one result.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ErrorText {
@@ -92,6 +94,8 @@ pub struct NodeResultText {
     pub warnings: Vec<String>,
     /// The audits run within the node's attempt, such as a seed's, shown under its row.
     pub audits: Vec<AuditResultText>,
+    /// Why the node did not run, when it was skipped.
+    pub skip_reason: Option<String>,
 }
 
 /// One source load result.
@@ -135,6 +139,8 @@ pub struct PythonNodeText {
     pub status: String,
     pub error_message: Option<String>,
     pub warnings: Vec<String>,
+    /// Why the node did not run, when it was skipped.
+    pub skip_reason: Option<String>,
 }
 
 /// Every result of one build run.
@@ -234,4 +240,77 @@ pub struct NameWidthInputs {
 pub enum ResourceResult<'a> {
     Node(&'a NodeResultText),
     Load(&'a LoadRowText),
+}
+
+/// Pass, warn, fail, timeout and skip counts of one kind of build result.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct StatusCounts {
+    pub pass: i64,
+    pub warn: i64,
+    pub fail: i64,
+    pub timeout: i64,
+    pub skip: i64,
+    /// Error-severity audit failures the build let through; not counted as failures.
+    pub ignored: i64,
+    /// Audits without enough data to decide.
+    pub insufficient: i64,
+    /// End-of-build audits whose reads the target doesn't have; neither passes nor failures.
+    pub not_run: i64,
+}
+
+impl StatusCounts {
+    /// Count one node by its build status; a success with warnings counts as a warning.
+    pub fn count_node(&mut self, status: &str, warned: bool) {
+        match status {
+            SUCCESS if warned => self.warn += 1,
+            SUCCESS => self.pass += 1,
+            FAILED => self.fail += 1,
+            SKIPPED => self.skip += 1,
+            _ => {}
+        }
+    }
+
+    /// Every counted result.
+    #[must_use]
+    pub fn total(&self) -> i64 {
+        self.pass
+            + self.warn
+            + self.fail
+            + self.timeout
+            + self.skip
+            + self.ignored
+            + self.insufficient
+            + self.not_run
+    }
+
+    /// The counts of both.
+    #[must_use]
+    pub fn plus(&self, other: &Self) -> Self {
+        Self {
+            pass: self.pass + other.pass,
+            warn: self.warn + other.warn,
+            fail: self.fail + other.fail,
+            timeout: self.timeout + other.timeout,
+            skip: self.skip + other.skip,
+            ignored: self.ignored + other.ignored,
+            insufficient: self.insufficient + other.insufficient,
+            not_run: self.not_run + other.not_run,
+        }
+    }
+}
+
+/// A build's counts: nodes, which the progress rows number, and the tests and audits run on them.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct BuildResultCounts {
+    pub nodes: StatusCounts,
+    pub tests: StatusCounts,
+    pub audits: StatusCounts,
+}
+
+impl BuildResultCounts {
+    /// The tests and audits together, as the `Checks` line counts them.
+    #[must_use]
+    pub fn checks(&self) -> StatusCounts {
+        self.tests.plus(&self.audits)
+    }
 }

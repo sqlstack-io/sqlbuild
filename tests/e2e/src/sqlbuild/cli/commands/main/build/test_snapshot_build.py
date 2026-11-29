@@ -888,7 +888,7 @@ def test_given_advanced_snapshot_edges_when_building_then_history_remains_valid(
             expected_failure_exit_code=1,
             expected_output_fragments=(
                 "customer_snapshot",
-                "delta audit for 'customer_snapshot' failed before target update",
+                "severity error; target not updated",
             ),
             expected_snapshot_query=(
                 "SELECT customer_id, plan, CAST(valid_from AS VARCHAR), "
@@ -985,7 +985,7 @@ def test_given_advanced_snapshot_edges_when_building_then_history_remains_valid(
             expected_failure_exit_code=1,
             expected_output_fragments=(
                 "customer_snapshot",
-                "final audit for 'customer_snapshot' failed after target update",
+                "severity error; target already updated",
             ),
             expected_snapshot_query=(
                 "SELECT customer_id, plan, CAST(valid_from AS VARCHAR), "
