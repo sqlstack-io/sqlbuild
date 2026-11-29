@@ -106,3 +106,6 @@ class ClaimReleaseBuildTestCase:
     existing_models: frozenset[str]
     # Each node whose write claim the build gives up, and whether `slow` was still running then.
     expected_released: dict[str, bool]
+    # Loads Python ingress ran, and ones it skipped, before the build starts.
+    ingress_loaded: frozenset[str] = frozenset()
+    ingress_skipped: frozenset[str] = frozenset()

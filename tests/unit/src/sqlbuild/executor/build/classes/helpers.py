@@ -6,6 +6,7 @@ import threading
 import time
 from collections import deque
 from collections.abc import Callable
+from operator import attrgetter
 from queue import Queue
 from types import SimpleNamespace
 from typing import Any, cast
@@ -187,16 +188,23 @@ def run_claim_release_build(test_case: ClaimReleaseBuildTestCase) -> dict[str, b
         downstream_deps=downstream,
         existing_model_names=test_case.existing_models,
     )
+    settled: frozenset[str] = test_case.ingress_loaded | test_case.ingress_skipped
     scheduler._selected_execution_keys = frozenset(upstream)
-    scheduler._completed_keys = set()
+    scheduler._completed_keys = set(map(model_key, test_case.ingress_loaded))
+    scheduler._blocked_keys.update(map(model_key, test_case.ingress_skipped))
     scheduler._unbuilt_keys = set()
-    scheduler._in_degree = {key: len(reads) for key, reads in upstream.items()}
+    scheduler._in_degree = {
+        key: len(frozenset(map(attrgetter("name"), reads)) - settled)
+        for key, reads in upstream.items()
+    }
     scheduler._model_results = []
     scheduler._on_node_complete = None
     scheduler._fail_fast = False
     scheduler._write_claims = claims
     scheduler._end_audit_reads = frozenset(map(model_key, test_case.end_audit_reads))
-    scheduler._ready.extend(filter(lambda key: not upstream[key], upstream))
+    scheduler._ready.extend(
+        filter(lambda key: key.name not in settled and not scheduler._in_degree[key], upstream)
+    )
 
     def finish_slow() -> None:
         _ = claims.first_release.wait(_SLOW_NODE_GRACE_SECONDS)
@@ -216,6 +224,7 @@ def run_claim_release_build(test_case: ClaimReleaseBuildTestCase) -> dict[str, b
     scheduler._pre_dispatch = lambda _key: True
     scheduler._is_concurrent_microbatch = lambda _key: False
     scheduler._report_scheduler_state = lambda: None
+    scheduler._release_settled_claims()
     scheduler._run_concurrent()
     return {node.removeprefix("model:"): running for node, running in claims.released.items()}
 

@@ -38,6 +38,17 @@ from tests.unit.src.sqlbuild.executor.build.classes.helpers import run_claim_rel
             existing_models=frozenset(),
             expected_released={"orders": True, "customers": False, "customer_totals": False},
         ),
+        ClaimReleaseBuildTestCase(
+            description="loads ingress ran or skipped are given up before the build unless an in-run reader needs them",
+            upstream={"raw_customers": (), "raw_orders": (), "raw_payments": (), "orders": ("raw_orders",)},
+            failing="",
+            slow="orders",
+            end_audit_reads=frozenset(),
+            existing_models=frozenset(),
+            expected_released={"raw_customers": True, "raw_payments": True, "raw_orders": False, "orders": False},
+            ingress_loaded=frozenset({"raw_customers", "raw_orders"}),
+            ingress_skipped=frozenset({"raw_payments"}),
+        ),
     ],
     ids=lambda case: case.description,
 )

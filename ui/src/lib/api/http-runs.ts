@@ -470,7 +470,8 @@ export function toRunEvent(wire: Wire['RunEventRecord'], runId: string): RunEven
 		attempt: null,
 		message,
 		check: type === 'audit_completed' ? checkOf(wire) : null,
-		phase: wire.phase ? { phase: wire.phase, durationMs: wire.duration_ms ?? null, count: wire.phase_count ?? null, name: wire.phase_name ?? null, detail: wire.phase_detail ?? null } : null
+		phase: wire.phase ? { phase: wire.phase, durationMs: wire.duration_ms ?? null, count: wire.phase_count ?? null, name: wire.phase_name ?? null, detail: wire.phase_detail ?? null } : null,
+		...(wire.node_waits ? { nodeWaits: wire.node_waits.map((w) => ({ nodeKey: w.node_key, runId: w.run_id ?? null })) } : {})
 	};
 }
 

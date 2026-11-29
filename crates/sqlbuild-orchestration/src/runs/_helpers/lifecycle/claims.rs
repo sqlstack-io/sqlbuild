@@ -9,9 +9,10 @@ use uuid::Uuid;
 use crate::declarations::models::PoolSlots;
 use crate::runs::_helpers::groups::admission::slot_key;
 use crate::runs::_helpers::lifecycle::events::append_run_event;
-use crate::runs::models::{RunClaim, RunOrigin, RunRequest};
+use crate::runs::constants::{NODE_WAITS_CLEARED_EVENT, NODE_WAITS_EVENT};
+use crate::runs::models::{NodeWait, RunClaim, RunOrigin, RunRequest};
 use crate::store::errors::ControlError;
-use crate::store::main::query::query;
+use crate::store::main::{decode_row::decode_row, query::query};
 use crate::store::models::{ControlTransaction, Parameter};
 use crate::store::types::Row;
 
@@ -155,13 +156,28 @@ pub(crate) async fn publish_claim(
     if claimed.is_empty() {
         return Err(ControlError::Invalid("run is already claimed".into()));
     }
-    let (transaction, cursor) = append_run_event(
+    let (transaction, claimed) = append_run_event(
         transaction,
         (claim.request.run_id, claim.claim_id),
         "run_claimed",
         json!({"claim": claim}),
     )
     .await?;
+    let (transaction, waits) = reserve_nodes(transaction, &claim.request, claimed).await?;
+    let (transaction, cursor) = if waits.is_empty() {
+        (transaction, claimed)
+    } else {
+        append_run_event(
+            transaction,
+            (
+                claim.request.run_id,
+                Uuid::new_v5(&claim.claim_id, NODE_WAITS_EVENT.as_bytes()),
+            ),
+            NODE_WAITS_EVENT,
+            json!({"waits": waits}),
+        )
+        .await?
+    };
     let (transaction, _) = query(
         transaction,
         "UPDATE sqb_runs SET last_event_storage_id=$1 WHERE run_id=$2",
@@ -171,16 +187,16 @@ pub(crate) async fn publish_claim(
         ],
     )
     .await?;
-    let transaction = reserve_nodes(transaction, &claim.request, cursor).await?;
     Ok((transaction, claim))
 }
 
-/// Take each free node and wait for each held one; writes are serialized, so `claimed` orders waiters after every holder.
+/// Take free nodes and wait, in `claimed` order, for held ones; each wait names its holder when it shares the run's location.
 async fn reserve_nodes(
     mut transaction: ControlTransaction,
     request: &RunRequest,
     claimed: i64,
-) -> Result<ControlTransaction, ControlError> {
+) -> Result<(ControlTransaction, Vec<NodeWait>), ControlError> {
+    let mut waits: Vec<NodeWait> = Vec::new();
     let nodes: Vec<&String> = request.write_set.iter().collect();
     for chunk in nodes.chunks(NODES_PER_STATEMENT) {
         let values = (3..chunk.len() + 3)
@@ -214,6 +230,29 @@ async fn reserve_nodes(
         if held.is_empty() {
             continue;
         }
+        let mut parameters = vec![
+            Parameter::Text(request.target.clone()),
+            Parameter::Id(request.location_id),
+        ];
+        parameters.extend(held.iter().map(|node| Parameter::Text((*node).clone())));
+        let holders;
+        (transaction, holders) = query(
+            transaction,
+            &format!(
+                "SELECT c.node_key, CASE WHEN r.location_id=$2 THEN c.run_id END AS run_id \
+                 FROM sqb_write_claims c JOIN sqb_runs r ON r.run_id=c.run_id \
+                 WHERE c.target=$1 AND c.node_key IN ({}) ORDER BY c.node_key",
+                Parameter::placeholders(3..=held.len() + 2)
+            ),
+            parameters,
+        )
+        .await?;
+        waits.extend(
+            holders
+                .into_iter()
+                .map(decode_row)
+                .collect::<Result<Vec<NodeWait>, _>>()?,
+        );
         let values = (4..held.len() + 4)
             .map(|index| format!("($1,${index},$2,$3)"))
             .collect::<Vec<_>>()
@@ -233,7 +272,7 @@ async fn reserve_nodes(
         )
         .await?;
     }
-    Ok(transaction)
+    Ok((transaction, waits))
 }
 
 /// The nodes the run waits for while other runs hold them.
@@ -296,16 +335,18 @@ pub(crate) async fn release_nodes(
             parameters,
         )
         .await?;
-        transaction = hand_over(transaction, &released).await?;
+        transaction = hand_over(transaction, run_id, &released).await?;
     }
     Ok(transaction)
 }
 
-/// Give each released node to the run that has waited for it longest.
+/// Give each released node to the run that has waited for it longest, and record on each such run what it got from `from`.
 async fn hand_over(
     mut transaction: ControlTransaction,
+    from: Uuid,
     released: &[Row],
 ) -> Result<ControlTransaction, ControlError> {
+    let mut cleared: BTreeMap<Uuid, Vec<NodeWait>> = BTreeMap::new();
     let mut by_target: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
     for row in released {
         if let (Some(target), Some(node)) = (
@@ -317,17 +358,19 @@ async fn hand_over(
     }
     for (target, nodes) in by_target {
         for chunk in nodes.chunks(NODES_PER_STATEMENT) {
-            let mut parameters = vec![Parameter::Text(target.into())];
+            let mut parameters = vec![Parameter::Text(target.into()), Parameter::Id(from)];
             parameters.extend(chunk.iter().map(|node| Parameter::Text((*node).into())));
             let next;
             (transaction, next) = query(
                 transaction,
                 &format!(
-                    "SELECT w.node_key, w.run_id FROM sqb_write_claim_waits w \
+                    "SELECT w.node_key, w.run_id, CASE WHEN r.location_id=(\
+                     SELECT location_id FROM sqb_runs WHERE run_id=$2) THEN 1 ELSE 0 END AS shares_location \
+                     FROM sqb_write_claim_waits w JOIN sqb_runs r ON r.run_id=w.run_id \
                      WHERE w.target=$1 AND w.node_key IN ({}) AND NOT EXISTS (\
                      SELECT 1 FROM sqb_write_claim_waits v WHERE v.target=w.target \
                      AND v.node_key=w.node_key AND v.claimed_storage_id<w.claimed_storage_id)",
-                    Parameter::placeholders(2..=chunk.len() + 1)
+                    Parameter::placeholders(3..=chunk.len() + 2)
                 ),
                 parameters,
             )
@@ -341,6 +384,14 @@ async fn hand_over(
                 };
                 let run_id = Uuid::parse_str(run_id)
                     .map_err(|error| ControlError::Invalid(error.to_string()))?;
+                let shares_location = row
+                    .get("shares_location")
+                    .and_then(serde_json::Value::as_i64)
+                    == Some(1);
+                cleared.entry(run_id).or_default().push(NodeWait {
+                    node_key: node.to_owned(),
+                    run_id: shares_location.then_some(from),
+                });
                 let parameters = vec![
                     Parameter::Text(target.into()),
                     Parameter::Text(node.into()),
@@ -360,6 +411,20 @@ async fn hand_over(
                 .await?;
             }
         }
+    }
+    for (run_id, waits) in cleared {
+        let nodes: Vec<&str> = waits.iter().map(|wait| wait.node_key.as_str()).collect();
+        let event_id = Uuid::new_v5(
+            &run_id,
+            format!("{NODE_WAITS_CLEARED_EVENT}\n{}", nodes.join("\n")).as_bytes(),
+        );
+        (transaction, _) = append_run_event(
+            transaction,
+            (run_id, event_id),
+            NODE_WAITS_CLEARED_EVENT,
+            json!({"waits": waits}),
+        )
+        .await?;
     }
     Ok(transaction)
 }

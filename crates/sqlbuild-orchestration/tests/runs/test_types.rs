@@ -798,3 +798,18 @@ pub(crate) struct WaitingForTestCase {
     pub(crate) nodes: usize,
     pub(crate) expected_last_node: &'static str,
 }
+
+/// A run waiting for a node a run in `holder_location` (0 the waiter's own, 1 another) holds, until it is released.
+pub(crate) struct WaitEventsTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) holder_location: usize,
+    pub(crate) expected_holder: Option<u128>,
+}
+
+/// A run waiting for nodes a silent run holds, heartbeating through the wait.
+pub(crate) struct WaitingHeartbeatTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) expected_statuses: [RunStatus; 2],
+}

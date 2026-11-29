@@ -281,7 +281,9 @@ export const SCHEDULER_FACTS = [
 	'presumed_failed',
 	'terminated',
 	'member_retrying',
-	'member_recovered'
+	'member_recovered',
+	'node_waits',
+	'node_waits_cleared'
 ] as const;
 export type SchedulerFact = (typeof SCHEDULER_FACTS)[number];
 
@@ -308,6 +310,8 @@ export type RunEvent = {
 	check?: RunEventCheck | null;
 	/** For `invocation_phase`: which step finished, how long it took, what it counted, what it is about and its sub-steps. */
 	phase?: RunEventPhase | null;
+	/** For `node_waits`: each node the run waits for and its holder; for `node_waits_cleared`: each node it got and the run that released it. */
+	nodeWaits?: NodeWait[];
 };
 
 /** One finished step of a worker's command before its nodes run. */

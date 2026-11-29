@@ -344,6 +344,7 @@ class BuildScheduler:
         self._init_connection_pool()
         self._provision_direct_microbatch_state()
         self._block_initial_failed_keys()
+        self._release_settled_claims()
         self._compute_in_degrees()
         self._seed_ready_queue()
 
@@ -467,7 +468,11 @@ class BuildScheduler:
             )
         if self._fail_fast and self._initial_failed_keys:
             self._stop = True
-        self._release_claims(self._blocked_keys)
+
+    def _release_settled_claims(self) -> None:
+        """Before the build, give up what preparation settled: ingress loads and what they block."""
+
+        self._release_claims(self._completed_keys | self._blocked_keys)
 
     def _run_serial(self) -> None:
         connection: Any = self._connection_pool.get()

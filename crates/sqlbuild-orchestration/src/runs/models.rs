@@ -518,6 +518,9 @@ pub struct RunEventRecord {
     pub phase_name: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub phase_detail: Option<String>,
+    /// For a run's node waits: each node it waits for and the holder, or, once a release clears them, each node it got and the run that released it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub node_waits: Option<Vec<NodeWait>>,
 }
 
 /// One error-severity audit failure a run or one of its current members let through; never its SQL or evidence.

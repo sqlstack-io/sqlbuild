@@ -69,8 +69,9 @@ The server's total is the sum of its launchers' `max_workers`. See
 Nothing to configure. A run claims each node it writes in its target and builds a node only while it
 holds the claim. A run that writes nodes another run has claimed still starts: it builds the rest and
 waits for each held node, which passes to the run that has waited longest once the holder is done
-with it. The run page and the Overview name each node a run waits for and the run holding it. Runs
-that write different nodes run side by side.
+with it. The run page and the Overview name each node a run waits for and the run holding it, and
+the run's log records when it starts waiting and when a release hands it each node. Runs that write
+different nodes run side by side.
 
 A run gives up a node once the node and every node in the run that reads it have finished, or as
 soon as a failure means the run will never build it. So a rerun of a failed node and what it blocked

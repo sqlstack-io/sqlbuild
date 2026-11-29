@@ -206,11 +206,6 @@ function causeOf(item: AttentionItem, items: AttentionItem[]): string | null {
 		const cause = location ?? scheduler;
 		return cause ? `event:${cause.id}` : null;
 	}
-	if (item.kind === 'run_waiting') {
-		const held = new Set(item.waitingFor.map((w) => w.runId));
-		const stuck = items.find((i) => i.kind === 'run_unresponsive' && !i.acknowledged && held.has(i.run.id));
-		return stuck && stuck.kind === 'run_unresponsive' ? `unresponsive:${stuck.run.id}` : null;
-	}
 	if (item.kind === 'queue_blocked') {
 		const held = new Set(item.waits.map(waitRun));
 		const stuck = items.find((i) => i.kind === 'run_unresponsive' && !i.acknowledged && ((item.jobKey !== null && i.run.jobKey === item.jobKey) || held.has(i.run.id)));

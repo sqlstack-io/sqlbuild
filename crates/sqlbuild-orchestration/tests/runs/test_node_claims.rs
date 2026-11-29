@@ -7,10 +7,13 @@ use serde_json::json;
 
 use uuid::Uuid;
 
-use crate::credentials::models::AuditContext;
+use crate::authorization::main::people::bootstrap_user::bootstrap_user;
+use crate::credentials::models::{AuditContext, DefaultRole};
 use crate::credentials::tests::location_helpers::create_location;
+use crate::runs::constants::{NODE_WAITS_CLEARED_EVENT, NODE_WAITS_EVENT};
 use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::main::execution::heartbeat_run::heartbeat_run;
+use crate::runs::main::execution::monitor_runs::monitor_runs;
 use crate::runs::main::listings::list_runs::list_runs;
 use crate::runs::main::requests::request_job_run::request_job_run;
 use crate::runs::models::{
@@ -20,8 +23,10 @@ use crate::runs::tests::claim_helpers::{
     finish, holders, keys, named_claims, node_finished, owned, report, stage, succeed,
 };
 use crate::runs::tests::helpers::{queue, request, snapshot};
+use crate::runs::tests::monitor_helpers::{age_heartbeat, start_run};
 use crate::runs::tests::test_types::{
-    MidRunRerunTestCase, OverlappingRunsTestCase, WaitingForTestCase,
+    MidRunRerunTestCase, OverlappingRunsTestCase, WaitEventsTestCase, WaitingForTestCase,
+    WaitingHeartbeatTestCase,
 };
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
@@ -29,6 +34,7 @@ use crate::store::_helpers::statement_count::STATEMENTS;
 use crate::store::main::migrate_store::migrate_store;
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
+use crate::warehouse_history::main::runs::read_person_run_events::read_person_run_events;
 
 #[test]
 fn given_a_node_failing_mid_run_when_a_rerun_of_it_and_its_blocked_descendant_arrives_then_it_builds_while_the_active_run_keeps_building()
@@ -499,6 +505,201 @@ fn given_a_run_waiting_on_held_nodes_when_listing_runs_then_waiting_for_names_th
             assert!(
                 listed().await.0.is_empty(),
                 "{}: nothing is waited for once every claim is released",
+                test_case.description
+            );
+            close_test_store(fixture).await;
+        });
+    }
+}
+
+#[test]
+fn given_a_run_waiting_on_a_held_node_when_the_holder_releases_it_then_the_log_records_the_wait_and_its_release()
+ {
+    let test_cases = [
+        WaitEventsTestCase {
+            description: "SQLite log names a holder in the waiting run's location",
+            backend: Backend::Sqlite,
+            holder_location: 0,
+            expected_holder: Some(1),
+        },
+        WaitEventsTestCase {
+            description: "SQLite log leaves a holder in another location unnamed",
+            backend: Backend::Sqlite,
+            holder_location: 1,
+            expected_holder: None,
+        },
+        WaitEventsTestCase {
+            description: "PostgreSQL log names a holder in the waiting run's location",
+            backend: Backend::Postgres,
+            holder_location: 0,
+            expected_holder: Some(1),
+        },
+        WaitEventsTestCase {
+            description: "PostgreSQL log leaves a holder in another location unnamed",
+            backend: Backend::Postgres,
+            holder_location: 1,
+            expected_holder: None,
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let Some(fixture) = open_test_store(test_case.backend).await else {
+                return;
+            };
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let mut scopes = Vec::new();
+            for name in ["orders", "inventory"] {
+                let location = create_location(store, name, "test-admin")
+                    .await
+                    .expect("location");
+                let published = publish_snapshot(store, &snapshot(location))
+                    .await
+                    .expect("snapshot");
+                scopes.push((location, published.snapshot_id));
+            }
+            let lease = acquire_lease(store, (Uuid::now_v7(), None))
+                .await
+                .expect("elect")
+                .expect("leader");
+            let limits = BTreeMap::new();
+            queue(
+                store,
+                &request(scopes[test_case.holder_location], 1, 0, &["orders"]),
+            )
+            .await;
+            let holder = claim_next_run(store, &lease, &limits, None)
+                .await
+                .expect("claim")
+                .expect("the holder starts");
+            report(store, &holder, RunChange::Started).await;
+            queue(store, &request(scopes[0], 2, 0, &["orders", "customers"])).await;
+            let waiter = claim_next_run(store, &lease, &limits, None)
+                .await
+                .expect("claim")
+                .expect("the waiting run starts");
+            report(
+                store,
+                &holder,
+                RunChange::ClaimsReleased {
+                    node_keys: keys(&["orders"]),
+                },
+            )
+            .await;
+            let context = AuditContext {
+                actor: "test-operator".into(),
+                granting_role: "control-store-owner".into(),
+                request_id: Uuid::now_v7(),
+                ip_address: None,
+            };
+            let admin = bootstrap_user(store, &context, "orders-admin")
+                .await
+                .expect("administrator");
+            let events = read_person_run_events(
+                store,
+                (&context, admin),
+                (
+                    (scopes[0].0, "development", waiter.request.run_id),
+                    (0, 1000, &[]),
+                ),
+                DefaultRole::None,
+            )
+            .await
+            .expect("events")
+            .expect("run");
+            let waits: Vec<(String, Option<Vec<NodeWait>>)> = events
+                .into_iter()
+                .filter(|event| event.event_type.starts_with("run_node_waits"))
+                .map(|event| (event.event_type, event.node_waits))
+                .collect();
+            assert_eq!(
+                waits,
+                [NODE_WAITS_EVENT, NODE_WAITS_CLEARED_EVENT]
+                    .map(|kind| (
+                        kind.to_owned(),
+                        Some(vec![NodeWait {
+                            node_key: "orders".into(),
+                            run_id: test_case.expected_holder.map(Uuid::from_u128),
+                        }])
+                    ))
+                    .to_vec(),
+                "{}",
+                test_case.description
+            );
+            close_test_store(fixture).await;
+        });
+    }
+}
+
+#[test]
+fn given_a_run_waiting_on_a_silent_holder_when_monitoring_then_only_the_holder_misses_its_heartbeat()
+ {
+    let test_cases = [
+        WaitingHeartbeatTestCase {
+            description: "SQLite waiting run stays running while its holder goes silent",
+            backend: Backend::Sqlite,
+            expected_statuses: [RunStatus::Unresponsive, RunStatus::Running],
+        },
+        WaitingHeartbeatTestCase {
+            description: "PostgreSQL waiting run stays running while its holder goes silent",
+            backend: Backend::Postgres,
+            expected_statuses: [RunStatus::Unresponsive, RunStatus::Running],
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let Some(fixture) = open_test_store(test_case.backend).await else {
+                return;
+            };
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let location = create_location(store, "orders", "test-admin")
+                .await
+                .expect("location");
+            let published = publish_snapshot(store, &snapshot(location))
+                .await
+                .expect("snapshot");
+            let scope = (location, published.snapshot_id);
+            let lease = acquire_lease(store, (Uuid::now_v7(), None))
+                .await
+                .expect("elect")
+                .expect("leader");
+            let holder = start_run(store, &lease, &request(scope, 1, 0, &["orders"])).await;
+            let waiter = start_run(store, &lease, &request(scope, 2, 0, &["orders"])).await;
+            for run in [&holder, &waiter] {
+                age_heartbeat(store, run.request.run_id, 50).await;
+            }
+            let heartbeat = heartbeat_run(store, (waiter.request.run_id, waiter.claim_id))
+                .await
+                .expect("the waiting run heartbeats");
+            assert_eq!(
+                heartbeat.waiting_nodes,
+                keys(&["orders"]),
+                "{}: the heartbeat tells the waiting run what it still waits for",
+                test_case.description
+            );
+            monitor_runs(store, &lease).await.expect("monitor");
+            let runs = list_runs(store, (location, "development"), 10)
+                .await
+                .expect("runs");
+            let status = |id: u128| {
+                runs.iter()
+                    .find(|run| run.run_id.as_u128() == id)
+                    .expect("listed run")
+            };
+            assert_eq!(
+                [status(1).status, status(2).status],
+                test_case.expected_statuses,
+                "{}: waiting is not a missed heartbeat",
+                test_case.description
+            );
+            assert_eq!(
+                status(2).waiting_for,
+                vec![NodeWait {
+                    node_key: "orders".into(),
+                    run_id: Some(holder.request.run_id)
+                }],
+                "{}: the waiting run still names the silent holder",
                 test_case.description
             );
             close_test_store(fixture).await;

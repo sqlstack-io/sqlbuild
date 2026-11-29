@@ -49,7 +49,7 @@ describe('overview alerts', () => {
 		]);
 	});
 
-	it('lists a queued run under the unresponsive run of its job, and a waiting run under the unresponsive run holding its nodes', () => {
+	it('lists a queued run under the unresponsive run of its job, and a waiting run as its own alert even when its holder is unresponsive', () => {
 		const views = attentionViews(
 			[
 				unresponsive('r1', 'nightly', 1),
@@ -64,10 +64,11 @@ describe('overview alerts', () => {
 		expect(views.map(({ view }) => [view.key, view.tone, view.consequences.length])).toEqual([
 			['unresponsive:r1', 'warning', 1],
 			['queue:q3', 'warning', 0],
-			['unresponsive:r2', 'info', 1],
+			['unresponsive:r2', 'info', 0],
+			['waiting:w2', 'info', 0],
 			['waiting:w3', 'info', 0]
 		]);
-		expect(views.find(({ view }) => view.key === 'unresponsive:r2')?.view.consequences[0].text).toBe('exports is waiting to write nodes another run holds: Waiting for model:orders (run r2)');
+		expect(views.find(({ view }) => view.key === 'waiting:w2')?.view.detail).toBe('Waiting for model:orders (run r2)');
 	});
 
 	it('keeps a queued run as its own alert when the unresponsive run that holds it up is acknowledged', () => {

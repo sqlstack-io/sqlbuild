@@ -4620,6 +4620,8 @@ export interface components {
             invocation_id: string;
             /** @description A summary of what an event names, such as a member retry, the command a worker started or why an audit was not run; never error or SQL text. */
             message?: string | null;
+            /** @description For a run's node waits: each node it waits for and the holder, or, once a release clears them, each node it got and the run that released it. */
+            node_waits?: components["schemas"]["NodeWait"][] | null;
             occurred_at: string;
             outcome?: string | null;
             /** @description For a phase of a worker's command, such as `compiled` or `planned`: what it counted, what it is about and its sub-steps. */
