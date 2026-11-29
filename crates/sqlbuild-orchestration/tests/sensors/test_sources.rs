@@ -1,5 +1,6 @@
 //! Warehouse imports, atomic requests and durable receipt cursors run against both real stores.
 
+use std::cell::Cell;
 use std::time::Duration;
 
 use chrono::{FixedOffset, TimeDelta};
@@ -14,10 +15,11 @@ use crate::runs::main::listings::list_runs::list_runs;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::sensors::main::begin_sensor_evaluation::begin_sensor_evaluation;
 use crate::sensors::tests::helpers::snapshot;
-use crate::sensors::tests::helpers::{complete_starting_job, drain_sensor};
+use crate::sensors::tests::helpers::{DRAIN_TICKS, complete_starting_job, drain_sensor};
 use crate::sensors::tests::test_types::SensorTestCase;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::snapshots::models::SnapshotNode;
+use crate::store::_helpers::statement_count::STATEMENTS;
 use crate::store::main::{
     begin::begin, commit::commit, migrate_store::migrate_store, query::query,
 };
@@ -31,6 +33,9 @@ use crate::warehouse_metadata::models::{
     MetadataBatch, MetadataScan, WarehouseFreshnessRecord, WarehouseHistoryKind,
     WarehouseStateLocation,
 };
+
+/// Store statements a drain of the stale-source fixture issues at most, measured at 10,558 on SQLite and 10,566 on PostgreSQL; one more statement per source lookup makes about 19,000.
+const DRAIN_STATEMENTS_AT_MOST: usize = 11_000;
 
 #[test]
 fn given_imported_source_versions_when_consuming_then_late_facts_queue_once_and_rebuilds_do_not_repeat()
@@ -585,19 +590,31 @@ fn given_timestamp_observations_when_age_crosses_the_boundary_then_scoped_pages_
                     .expect("rollback")
                     .is_empty()
             );
-            tokio::time::timeout(
-                Duration::from_secs(5),
-                complete_starting_job(store, &lease, &first),
-            )
-            .await
-            .expect("bounded first tick")
-            .expect("complete");
-            tokio::time::timeout(
-                Duration::from_secs(5),
-                drain_sensor(store, &lease, trigger.trigger_id),
-            )
-            .await
-            .expect("bounded indexed source lookups");
+            let first_tick = STATEMENTS
+                .scope(Cell::new(0), async {
+                    complete_starting_job(store, &lease, &first)
+                        .await
+                        .expect("complete");
+                    STATEMENTS.with(Cell::get)
+                })
+                .await;
+            let drained = STATEMENTS
+                .scope(Cell::new(0), async {
+                    drain_sensor(store, &lease, trigger.trigger_id).await;
+                    STATEMENTS.with(Cell::get)
+                })
+                .await;
+            let sources = keys.len();
+            assert!(
+                first_tick < sources,
+                "{}: the first tick issued {first_tick} store statements for {sources} sources; it must not read each source",
+                test_case.description
+            );
+            assert!(
+                drained <= DRAIN_STATEMENTS_AT_MOST,
+                "{}: draining issued {drained} store statements over {DRAIN_TICKS} ticks; a source page costs one lookup per source",
+                test_case.description
+            );
             let pages = data["later_pages"].as_array().expect("page outcomes");
             let final_runs = pages.last().map_or(1, |page| {
                 page["expected_runs"].as_u64().expect("run count") as usize
