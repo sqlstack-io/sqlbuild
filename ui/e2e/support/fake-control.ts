@@ -60,7 +60,13 @@ export type FakeMemberRun = {
 	failed?: boolean;
 };
 /** A group run under way on `shop`, with one job run per job. */
-export type FakeGroupRun = { id: string; jobKey: string; members: FakeMemberRun[] };
+export type FakeGroupRun = {
+	id: string;
+	jobKey: string;
+	members: FakeMemberRun[];
+	/** When a person asked to cancel the group run, which is still stopping. */
+	cancelRequestedAt?: string;
+};
 
 const MODELS = ['orders', 'order_items', 'customers', 'payments', 'refunds'];
 /** A failing sync's first failure, and its reason as the location reports it. */
@@ -365,7 +371,7 @@ export class FakeControl {
 			run_id: run.id, location_id: LOCATIONS.shop, target: 'dev', snapshot_id: SNAPSHOT, snapshot_generation: (member && run.generation) || 1, git_revision: null, git_dirty: false, sqb_version: '0.0.0', image_id: null,
 			job_key: run.jobKey, kind: member ? 'job' : 'group', origin: 'manual', parent_run_id: member ? live.id : null, root_run_id: live.id, trigger_id: null, trigger_name: null, tick_id: null, rerun_of_run_id: (member && run.retry?.of) || null,
 			requested_by: member && run.retry?.automatic ? 'system:retry' : 'principal:tester', requester_name: member && run.retry?.automatic ? null : 'tester', priority: 0, rewrite_history: false, status: member && run.replaced ? 'cancelled' : queued ? 'queued' : member && run.failed ? 'failed' : 'running', status_reason: null,
-			queued_at: at, launched_at: queued ? null : at, started_at: queued ? null : at, ended_at: member && run.failed ? at : null, cancel_requested_at: null, selection_json: member ? Object.keys(run.nodes) : MODELS.map((m) => `model:${m}`), node_counts_json: counts,
+			queued_at: at, launched_at: queued ? null : at, started_at: queued ? null : at, ended_at: member && run.failed ? at : null, cancel_requested_at: member ? null : (live.cancelRequestedAt ?? null), selection_json: member ? Object.keys(run.nodes) : MODELS.map((m) => `model:${m}`), node_counts_json: counts,
 			ignored_audit_failures: 0, last_event_storage_id: member ? run.cursor : 1, narrowing: null, member_attempt: (member && run.retry?.attempt) || null
 		};
 	}

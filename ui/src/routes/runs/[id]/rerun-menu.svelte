@@ -34,7 +34,8 @@
 	);
 	const hrefOf = (r: (typeof rows)[number]) => buildHref({ select: presetText(r, runId), exclude: '' });
 	// A group run still under way retries its failed jobs inside itself; once it has ended, a rerun is a new run.
-	const retryRows = $derived(view.active && view.run?.kind === 'group' ? groupRetryRows(detail?.children ?? [], view.nodes) : []);
+	// A group whose cancel was requested takes no retries: the server says it has ended.
+	const retryRows = $derived(view.active && view.run?.kind === 'group' && !detail?.cancel ? groupRetryRows(detail?.children ?? [], view.nodes) : []);
 	const canRetry = $derived(app.can('run.rerun'));
 </script>
 

@@ -1096,7 +1096,7 @@ export class MockOperate {
 				} else if (cancel.sigtermAt && now - Date.parse(cancel.sigtermAt) > CANCEL_EXIT_MS) {
 					cancel.exitCode = 143;
 					cancel.terminatedAt = new Date(now).toISOString();
-					this.#finish(rec, now, 'cancelled', `Cancelled by ${cancel.requestedBy.displayName}`);
+					this.#finish(rec, now, 'cancelled', `Cancelled${cancel.requestedBy ? ` by ${cancel.requestedBy.displayName}` : ''}`);
 					changed.add(rec);
 				}
 				continue;

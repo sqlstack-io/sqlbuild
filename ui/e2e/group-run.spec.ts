@@ -147,6 +147,23 @@ test("Rerun on a group run under way retries the failed job inside it, and says 
 	await expect(page.getByRole('alert')).toContainText("Couldn't rerun stage_orders: stage_orders is still queued or running");
 });
 
+test('a group run whose cancel was requested offers no Rerun, and its Cancel says the cancel is already requested', async ({ page }) => {
+	const { fake, run } = server(['load_orders', 'stage_orders'], 3);
+	const [running, failing] = run.members;
+	fake.advance(running);
+	Object.assign(failing.nodes, { [Object.keys(failing.nodes)[0]]: 'failed' });
+	failing.failed = true;
+	run.cancelRequestedAt = new Date(Date.now() - 30_000).toISOString();
+	await fake.install(page);
+	await page.goto(`/runs/${run.id}`);
+	const cancel = page.getByRole('button', { name: 'Cancelling…' });
+	await expect(cancel).toBeDisabled({ timeout: 20_000 });
+	await expect(page.locator('span', { has: cancel })).toHaveAttribute('title', 'Cancel already requested; see the progress below');
+	// The server says when, not who: the banner names no one rather than guess.
+	await expect(page.getByText(/Cancelling\. ?Cancel requested 30s ago\. Asking the run to stop…/).last()).toBeVisible();
+	await expect(page.getByTestId('rerun-menu')).toHaveCount(0);
+});
+
 test("Rerun replaces a failed job's automatic retry that is still waiting out its delay", async ({ page }) => {
 	const { fake, run } = server(['load_orders', 'stage_orders'], 3);
 	const [running, failing] = run.members;

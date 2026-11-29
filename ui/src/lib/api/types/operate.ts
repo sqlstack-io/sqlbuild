@@ -615,7 +615,8 @@ export type RunLiveness = {
 /** cancel_requested → SIGTERM (statements cancelled, exit 143) → SIGKILL after the grace period. */
 export type CancelProgress = {
 	requestedAt: Iso;
-	requestedBy: Principal;
+	/** Null where the server reports only when a cancel was requested. */
+	requestedBy: Principal | null;
 	sigtermAt: Iso | null;
 	graceSeconds: number;
 	sigkillAt: Iso | null;

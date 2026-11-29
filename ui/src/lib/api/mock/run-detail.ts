@@ -482,7 +482,7 @@ export function execution(record: RunRecord, nodes: RunNode[], now?: number, wai
 		if (waits.length) drafts.push({ producer: 'scheduler', type: 'node_waits', occurredAt: iso(launched - 300), invocationId: null, nodeKey: null, statementId: null, attempt: null, message: '', nodeWaits: waits });
 		fact('launched', launched, PROTO.test(run.id) ? (script.nodes.length ? 'Worker started (local process)' : `Started ${run.childRunCount} member job runs in order`) : script.nodes.length ? `Container started from image ${script.imageId.slice(0, 19)}` : `Started ${run.childRunCount} child runs in order`);
 	}
-	if (script.cancel) fact('cancel_requested', script.cancel.requestedAt, `Cancel requested by ${script.cancel.requestedBy.displayName}`);
+	if (script.cancel) fact('cancel_requested', script.cancel.requestedAt, `Cancel requested${script.cancel.requestedBy ? ` by ${script.cancel.requestedBy.displayName}` : ''}`);
 
 	if (inv && run.startedAt && run.endedAt && (run.id === SEED_AUDIT_RUN_ID || run.id === NOT_RUN_AUDIT_RUN_ID)) {
 		seedAuditExecution(Date.parse(run.startedAt), Date.parse(run.endedAt), nodes, { push: (d) => drafts.push(d), statements, output, inv, runId: run.id, command: commandOf(record), notRun: run.id === NOT_RUN_AUDIT_RUN_ID });
