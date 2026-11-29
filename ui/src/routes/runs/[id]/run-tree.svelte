@@ -108,6 +108,8 @@
 	// ---- the jobs' order, held while the reader points at the rows or has focus in them ----
 	// A live run re-sorts its jobs (running first), which would move a row from under the pointer just as
 	// it is clicked. Their counts and bars stay live; only the order waits, until a second after they leave.
+	// A mouse leaves when it moves off the rows or out of the window: rows that move from under a still
+	// mouse, as when a click opens a panel that narrows the page, leave the reader where they were.
 	const LET_GO_MS = 1000;
 	let held = $state<string[] | null>(null);
 	let pointing = false;
@@ -122,6 +124,10 @@
 		release = window.setTimeout(() => {
 			if (!pointing && !focused) held = null;
 		}, LET_GO_MS);
+	}
+	function leave() {
+		pointing = false;
+		letGo();
 	}
 	$effect(() => () => clearTimeout(release));
 	/** The jobs in the order shown: the run's, or as they stood when held, jobs new since then last. */
@@ -221,6 +227,9 @@
 	const key = (l: VisibleRow) => (l.kind === 'fold' ? l.id : l.row.id);
 </script>
 
+<svelte:window onpointermove={(e) => pointing && e.pointerType === 'mouse' && !scroller?.contains(e.target as Node) && leave()} />
+<svelte:document onpointerout={(e) => pointing && e.pointerType === 'mouse' && !e.relatedTarget && leave()} />
+
 <div class="run-tree" class:filter={mode === 'filter'} data-testid="run-tree" style:--v0={ui.v0} style:--vspan={span}>
 	<div class="bar">
 		<label class="search">
@@ -256,7 +265,7 @@
 		{onscroll}
 		{onwheel}
 		onpointerenter={() => ((pointing = true), hold())}
-		onpointerleave={() => ((pointing = false), letGo())}
+		onpointerleave={(e) => e.pointerType !== 'mouse' && leave()}
 		onfocusin={(e) => {
 			// Keyboard focus holds the order; a click leaves focus on what it clicked, which must not.
 			if (!(e.target as Element).matches(':focus-visible')) return;
