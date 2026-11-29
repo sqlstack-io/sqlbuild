@@ -197,15 +197,23 @@
 	}
 
 	const countsOf = (c: RowCounts) => countsText(c, live);
-	function barOf(r: TreeRow): { s: number; e: number; label: string; before: boolean } | null {
+	/** About how wide a character of a bar's words is, in pixels. */
+	const CHAR_PX = 6.5;
+	function barOf(r: TreeRow): { s: number; e: number; label: string; before: boolean; room: number } | null {
 		const s = sec(r.start);
 		if (s === null) return null;
 		const e = sec(r.end) ?? nowSec;
 		const length = formatSpan(Math.max(0, e - s));
-		// A bar ending in the window's last third has its words before it, where there is room.
 		// A building node's rows so far ride on its bar.
 		const rows = r.node?.status === 'running' ? rowsText(r.node) : null;
-		return { s, e, label: r.end === null ? `${length} so far${rows ? ` · ${rows.replace(/ so far$/, '')}` : ''}` : length, before: (e - ui.v0) / span > 0.66 };
+		const time = r.end === null ? `${length} so far${rows ? ` · ${rows.replace(/ so far$/, '')}` : ''}` : length;
+		const label = r.kind === 'node' ? time : [preparing(r) && 'preparing', countsOf(r.counts), time].filter(Boolean).join(' · ');
+		// The words go after the bar where they fit, else before it, else on the side with more room, cut short there.
+		const after = (1 - (e - ui.v0) / span) * trackWidth - 6;
+		const ahead = ((s - ui.v0) / span) * trackWidth - 6;
+		const fits = (room: number) => room >= label.length * CHAR_PX;
+		const before = !fits(after) && (fits(ahead) || ahead > after);
+		return { s, e, label, before, room: Math.max(0, before ? ahead : after) };
 	}
 	/** A running job none of whose nodes has started: its worker is discovering and compiling the project. */
 	const preparing = (r: TreeRow) => r.kind === 'job' && r.worst === 'running' && r.counts.running + r.counts.built + r.counts.failed === 0;
@@ -313,7 +321,7 @@
 								<div class="track">
 									{#if bar}
 										<span class="span" style:--s={bar.s} style:--e={bar.e}></span>
-										<span class="note" class:before={bar.before} style:--s={bar.s} style:--e={bar.e}>{r.kind === 'node' ? bar.label : [preparing(r) && 'preparing', countsOf(r.counts), bar.label].filter(Boolean).join(' · ')}</span>
+										<span class="note" class:before={bar.before} style:--s={bar.s} style:--e={bar.e} style:max-width="{bar.room}px" title={bar.label}>{bar.label}</span>
 									{:else if r.kind === 'node' && attention.has(r.node!.nodeKey) && r.worst === 'waiting'}
 										<span class="note waiting">ready · waiting for a free slot</span>
 									{:else if r.kind !== 'node'}
@@ -525,8 +533,10 @@
 		position: absolute;
 		top: 6px;
 		left: calc((var(--e) - var(--v0)) / var(--vspan) * 100% + 6px);
+		overflow: hidden;
 		color: var(--muted-foreground);
 		font-size: 11.5px;
+		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
 	.note.before {
