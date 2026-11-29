@@ -645,3 +645,8 @@ pub(crate) fn beyond_rerun(reason: &str) -> Option<&str> {
         .split_once("covers only a build of the runs it names, and ")
         .and_then(|(_, beyond)| beyond.split("; decision ").next())
 }
+
+/// Make `name` read `deps` in `input`, as a compiled model's `ref` calls do.
+pub(crate) fn set_deps(input: &mut SnapshotInput, name: &str, deps: &[&str]) {
+    input.nodes.get_mut(name).expect("node").definition["deps"] = json!(deps);
+}

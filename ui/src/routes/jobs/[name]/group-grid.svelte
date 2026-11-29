@@ -79,7 +79,7 @@
 			const missing = untrack(() => unread(row)).filter((r) => !reading.has(readKey(r)));
 			if (!missing.length) continue;
 			for (const r of missing) reading.add(readKey(r));
-			Promise.all(missing.map(async (r) => [readKey(r), (await app.client.getRunDetail(scope, r.id))?.nodes ?? null] as const))
+			Promise.all(missing.map(async (r) => [readKey(r), (await app.client.getRunDetail(scope, r.id, { lineage: false }))?.nodes ?? null] as const))
 				.then(
 					(read) => (nodeRuns = { ...nodeRuns, ...Object.fromEntries(read) }),
 					(e) => (readError = { ...readError, [row.key]: e instanceof Error ? e.message : String(e) })

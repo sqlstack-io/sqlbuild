@@ -822,3 +822,19 @@ pub(crate) struct WaitingHeartbeatTestCase {
     pub(crate) backend: Backend,
     pub(crate) expected_statuses: [RunStatus; 2],
 }
+
+/// Who reads a run's lineage in a run-edges case, as an index into the test's readers.
+#[derive(Clone, Copy)]
+pub(crate) enum EdgeReader {
+    Administrator = 0,
+    OrdersMember = 1,
+}
+
+/// A read of a run's lineage by `reader`, of the claimed run or of a run that does not exist.
+pub(crate) struct RunEdgesTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) reader: EdgeReader,
+    pub(crate) run_id: fn(Uuid) -> Uuid,
+    pub(crate) expected_edges: Option<&'static [(&'static str, &'static str)]>,
+    pub(crate) expected_denied: bool,
+}

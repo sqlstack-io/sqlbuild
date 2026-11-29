@@ -1,7 +1,9 @@
-// The Couldn't run blocks from the server's own wire shapes, through the HTTP client: a mock client once hid that they never showed.
+// A run page's reads from the server's own wire shapes, through the HTTP client: a mock client once hid that the
+// Couldn't run blocks never showed, and that a real server's run had no lineage.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { components } from '$control/schema.d.ts';
 import { fixText, runDetailCantRun } from '$lib/run/cant-run';
+import { skipCauses } from '../../routes/runs/[id]/utils/skips';
 import { createHttpClient } from './http-client';
 
 type Wire = components['schemas'];
@@ -75,8 +77,8 @@ const failed = (key: string, message: string | null) => nodeRecord(key, { error_
 const skipped = (key: string, cause: string) => nodeRecord(key, { status: 'skipped', skipped_because_of: cause });
 const notRun = (key: string) => nodeRecord(key, { status: 'not_run' });
 
-/** The run page's blocks for a server with these runs and nodes, and every path the client asked for. */
-async function blocks(runs: Wire['RunRecord'][], nodes: Record<string, Wire['RunNodeRecord'][]>) {
+/** A client over a server with these runs, nodes and lineage, and every path the client asked for. */
+function server(runs: Wire['RunRecord'][], nodes: Record<string, Wire['RunNodeRecord'][]>, edges: () => Response = () => Response.json([])) {
 	const paths: string[] = [];
 	vi.stubGlobal('document', { cookie: '' });
 	vi.stubGlobal(
@@ -85,11 +87,18 @@ async function blocks(runs: Wire['RunRecord'][], nodes: Record<string, Wire['Run
 			const path = decodeURIComponent(new URL(request.url).pathname);
 			paths.push(path);
 			if (path.endsWith('/runs')) return Response.json(runs);
+			if (path.endsWith(`/runs/${RUN}/edges`)) return edges();
 			const run = /\/runs\/([^/]+)\/nodes$/.exec(path)?.[1];
 			return run ? Response.json(nodes[run] ?? []) : Response.json({ error: 'unexpected read' }, { status: 500 });
 		})
 	);
-	const detail = await createHttpClient({ baseUrl: 'http://ui.test', onUnauthorized: () => {} }).getRunDetail(SCOPE, RUN);
+	return { client: createHttpClient({ baseUrl: 'http://ui.test', onUnauthorized: () => {} }), paths };
+}
+
+/** The run page's blocks for a server with these runs and nodes, and every path the client asked for. */
+async function blocks(runs: Wire['RunRecord'][], nodes: Record<string, Wire['RunNodeRecord'][]>) {
+	const { client, paths } = server(runs, nodes);
+	const detail = await client.getRunDetail(SCOPE, RUN);
 	if (!detail) throw new Error('the run was not found');
 	return { entries: runDetailCantRun(detail), paths };
 }
@@ -137,7 +146,7 @@ describe("a run's Couldn't run blocks over HTTP", () => {
 			[RUN]: keys.map((key) => failed(key, `provider region: REGION_CODE not set (missing from ${places})`))
 		});
 		expect(entries.map((e) => e.nodes)).toEqual([keys]);
-		expect(paths.map((path) => path.split('/targets/production')[1])).toEqual(['/runs', `/runs/${RUN}/nodes`]);
+		expect(paths.map((path) => path.split('/targets/production')[1])).toEqual(['/runs', `/runs/${RUN}/nodes`, `/runs/${RUN}/edges`]);
 	});
 
 	it('shows a sink, which fails no node, alone or beside its provider', async () => {
@@ -174,5 +183,55 @@ describe("a run's Couldn't run blocks over HTTP", () => {
 			[RUN]: [nodeRecord('asset:notify', { error_code: 'D012', started_at: AT })]
 		});
 		expect(entries).toEqual([]);
+	});
+});
+
+describe("a run's lineage over HTTP", () => {
+	const child = '0191f0aa-0000-7000-8000-000000000002';
+	const group = runRecord('a job failed', { kind: 'group', job_key: 'nightly_job_group' });
+	const member = (events: number) => runRecord('a node failed', { run_id: child, parent_run_id: RUN, last_event_storage_id: events });
+	const nodes = () => ({
+		[child]: [failed('model:stg_orders', 'boom'), skipped('model:orders', 'model:stg_orders'), skipped('model:order_totals', 'model:stg_orders')]
+	});
+	const lineage = [
+		{ from: 'model:stg_orders', to: 'model:orders' },
+		{ from: 'model:orders', to: 'model:order_totals' }
+	];
+	const edgeReads = (paths: string[]) => paths.filter((p) => p.endsWith('/edges')).length;
+
+	it("names a skip's path from the group's lineage, read once while its nodes stay the same", async () => {
+		const { client, paths } = server([group, member(9)], nodes(), () => Response.json(lineage));
+		const detail = (await client.getRunDetail(SCOPE, RUN))!;
+		expect(detail.edges).toEqual(lineage);
+		const cause = skipCauses(detail.nodes, detail.edges);
+		expect(detail.nodes.map(cause)).toEqual([null, 'skipped: stg_orders failed', 'skipped: orders was skipped (after stg_orders failed)']);
+		await client.getRunDetail(SCOPE, RUN);
+		expect(edgeReads(paths)).toBe(1);
+	});
+
+	it('reads the lineage again when nodes join the run', async () => {
+		const runs = [group, member(9)];
+		const held = nodes();
+		const { client, paths } = server(runs, held, () => Response.json(lineage));
+		await client.getRunDetail(SCOPE, RUN);
+		runs[1] = member(10);
+		held[child].push(notRun('model:customers'));
+		await client.getRunDetail(SCOPE, RUN);
+		expect(edgeReads(paths)).toBe(2);
+	});
+
+	it('skips the lineage read for a caller that only wants the nodes', async () => {
+		const { client, paths } = server([group, member(9)], nodes(), () => Response.json(lineage));
+		await expect(client.getRunDetail(SCOPE, RUN, { lineage: false })).resolves.toMatchObject({ edges: [] });
+		expect(edgeReads(paths)).toBe(0);
+	});
+
+	it('fails the read when the lineage is refused, and asks again next time', async () => {
+		let refuse = true;
+		const { client, paths } = server([group, member(9)], nodes(), () => (refuse ? Response.json({ error: 'view is required' }, { status: 403 }) : Response.json(lineage)));
+		await expect(client.getRunDetail(SCOPE, RUN)).rejects.toMatchObject({ status: 403 });
+		refuse = false;
+		await expect(client.getRunDetail(SCOPE, RUN)).resolves.toMatchObject({ edges: lineage });
+		expect(edgeReads(paths)).toBe(2);
 	});
 });

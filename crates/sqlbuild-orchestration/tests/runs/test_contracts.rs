@@ -66,6 +66,8 @@ mod test_rerun_bounds;
 mod test_reruns;
 #[path = "test_retries.rs"]
 mod test_retries;
+#[path = "test_run_edges.rs"]
+mod test_run_edges;
 #[path = "test_run_failure_event.rs"]
 mod test_run_failure_event;
 #[path = "test_run_logs.rs"]
