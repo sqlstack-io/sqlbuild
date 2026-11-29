@@ -39,6 +39,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_
     GroupExecutionTestCase,
     NodeResultsTestCase,
     ProviderSecretsHealthTestCase,
+    RetainedBaselineTestCase,
     SnapshotWorkerTestCase,
     UnclaimedLoadTestCase,
     WorkerExecutionTestCase,
@@ -773,7 +774,19 @@ def test_given_opposing_group_limits_when_scheduled_then_each_group_holds_every_
             assert warehouse.sql(test_case.warehouse_query).fetchall() == test_case.expected_rows
 
 
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        RetainedBaselineTestCase(
+            description="the retained baseline starts, reports and resumes on its claim",
+            expected_selection=["model:orders"],
+            expected_hashed_nodes=frozenset({"model:orders", "model:stg_orders"}),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
 def test_given_a_retained_baseline_when_starting_a_worker_then_verification_and_claim_lifetime_are_native(
+    test_case: RetainedBaselineTestCase,
     tmp_path: Path,
 ) -> None:
     project_dir: Path = tmp_path / "project"
@@ -798,12 +811,9 @@ def test_given_a_retained_baseline_when_starting_a_worker_then_verification_and_
             _ = baseline.start_worker(api.url, claim.bearer, (claim.run_id, str(uuid4())))
         with baseline.start_worker(api.url, claim.bearer, identity) as worker:
             execution: dict[str, Any] = json.loads(worker.execution_json())
-            assert execution["claim"]["request"]["selection"] == ["model:orders"]
+            assert execution["claim"]["request"]["selection"] == test_case.expected_selection
             assert execution["claim"]["request"]["settings"] == {"full_refresh": True}
-            assert frozenset(execution["node_hashes"]) == {
-                "model:orders",
-                "model:stg_orders",
-            }
+            assert frozenset(execution["node_hashes"]) == test_case.expected_hashed_nodes
             assert not worker.cancel_requested()
             event_id: str = str(uuid4())
             change: str = json.dumps({"kind": "node_started", "node_key": "model:orders"})

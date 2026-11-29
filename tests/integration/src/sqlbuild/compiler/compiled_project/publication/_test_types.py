@@ -64,6 +64,13 @@ class PlainHttpWarningTestCase:
 
 
 @dataclass(frozen=True)
+class RetainedBaselineTestCase:
+    description: str
+    expected_selection: list[str]
+    expected_hashed_nodes: frozenset[str]
+
+
+@dataclass(frozen=True)
 class SnapshotWorkerTestCase:
     description: str
     model_file: str

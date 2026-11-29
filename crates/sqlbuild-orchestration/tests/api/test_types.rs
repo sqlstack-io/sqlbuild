@@ -799,20 +799,13 @@ pub(crate) struct RecordedTransactionsTestCase {
     pub(crate) expected_plain_read: [crate::store::models::TransactionMode; 1],
 }
 
-/// How a worker's project differs from the snapshot its run pinned.
-#[derive(Clone, Copy)]
-pub(crate) enum Drift {
-    Added(&'static str),
-    Edited(&'static str),
-    Removed(&'static str),
-}
-
 pub(crate) struct DriftedWorkerTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
-    pub(crate) drift: Drift,
-    /// Whether a person cancels the run before its worker starts.
-    pub(crate) cancelled: bool,
+    /// How the worker's project differs from the snapshot its run pinned.
+    pub(crate) drift: fn(&mut crate::snapshots::models::SnapshotInput),
+    /// What a person asks of the run before its worker starts, such as a cancel.
+    pub(crate) requested: Vec<crate::runs::models::RunChange>,
     pub(crate) expected_status: crate::runs::models::RunStatus,
     pub(crate) expected_reason: Option<&'static str>,
 }
