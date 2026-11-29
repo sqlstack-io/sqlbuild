@@ -96,7 +96,32 @@
 	// As a filter the tree stays whole and its ticks narrow the view beside it; as the timeline's column it
 	// is the view, so a selection narrows it.
 	const ticking = $derived(mode === 'filter' && !!ontick);
-	const lines = $derived(visibleRows(tree, { open: ui.open, closed: ui.closed, state: stateFilter, search: ui.search.trim().toLowerCase(), selected: ticking ? null : selectedKeys }));
+	// ---- the jobs' order, held while the reader points at the rows or has focus in them ----
+	// A live run re-sorts its jobs (running first), which would move a row from under the pointer just as
+	// it is clicked. Their counts and bars stay live; only the order waits, until a second after they leave.
+	const LET_GO_MS = 1000;
+	let held = $state<string[] | null>(null);
+	let pointing = false;
+	let focused = false;
+	let release = 0;
+	function hold() {
+		clearTimeout(release);
+		if (!held) held = tree.map((r) => r.id);
+	}
+	function letGo() {
+		clearTimeout(release);
+		release = window.setTimeout(() => {
+			if (!pointing && !focused) held = null;
+		}, LET_GO_MS);
+	}
+	$effect(() => () => clearTimeout(release));
+	/** The jobs in the order shown: the run's, or as they stood when held, jobs new since then last. */
+	const ordered = $derived.by(() => {
+		if (!held) return tree;
+		const at = new Map(held.map((id, i) => [id, i]));
+		return [...tree].sort((a, b) => (at.get(a.id) ?? Infinity) - (at.get(b.id) ?? Infinity));
+	});
+	const lines = $derived(visibleRows(ordered, { open: ui.open, closed: ui.closed, state: stateFilter, search: ui.search.trim().toLowerCase(), selected: ticking ? null : selectedKeys }));
 	// A new state or search opens everything it matches again, rows closed under the last one too.
 	// svelte-ignore state_referenced_locally
 	let narrowing = `${stateFilter}|${ui.search.trim()}`;
@@ -205,7 +230,24 @@
 		{/if}
 	</div>
 	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-	<div class="rows" bind:this={scroller} bind:clientHeight={viewHeight} {onscroll} {onwheel} role="tree" aria-label="Jobs, folders and nodes" tabindex="0">
+	<div
+		class="rows"
+		bind:this={scroller}
+		bind:clientHeight={viewHeight}
+		{onscroll}
+		{onwheel}
+		onpointerenter={() => ((pointing = true), hold())}
+		onpointerleave={() => ((pointing = false), letGo())}
+		onfocusin={() => ((focused = true), hold())}
+		onfocusout={(e) => {
+			if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+			focused = false;
+			letGo();
+		}}
+		data-held={held ? '' : undefined}
+		role="tree"
+		aria-label="Jobs, folders and nodes"
+		tabindex="0">
 		<div style:height="{lines.length * ROW}px" class="space">
 			<div style:transform="translateY({first * ROW}px)">
 				{#each inView as line (key(line))}

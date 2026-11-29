@@ -44,7 +44,7 @@ export type TargetState = {
 export type FakeJob = { key: string; kind: 'job' | 'group'; concurrency: number | null; limit: number };
 
 /** A job run of a live group run: its event cursor, and its nodes' states, which `advance` moves on. */
-export type FakeMemberRun = { id: string; jobKey: string; cursor: number; nodes: Record<string, 'pending' | 'running' | 'success' | 'failed'> };
+export type FakeMemberRun = { id: string; jobKey: string; cursor: number; nodes: Record<string, 'pending' | 'running' | 'success' | 'failed'>; queued?: boolean };
 /** A group run under way on `shop`, with one job run per job. */
 export type FakeGroupRun = { id: string; jobKey: string; members: FakeMemberRun[] };
 
@@ -337,13 +337,15 @@ export class FakeControl {
 	#liveRunRecord(live: FakeGroupRun, run: FakeGroupRun | FakeMemberRun) {
 		const at = new Date(Date.now() - 120_000).toISOString();
 		const member = 'nodes' in run;
+		// A job run still queued has neither launched nor started.
+		const queued = member && !!run.queued;
 		const counts: Record<string, number> = {};
 		for (const status of member ? Object.values(run.nodes) : []) counts[status] = (counts[status] ?? 0) + 1;
 		return {
 			run_id: run.id, location_id: LOCATIONS.shop, target: 'dev', snapshot_id: SNAPSHOT, snapshot_generation: 1, git_revision: null, git_dirty: false, sqb_version: '0.0.0', image_id: null,
 			job_key: run.jobKey, kind: member ? 'job' : 'group', origin: 'manual', parent_run_id: member ? live.id : null, root_run_id: live.id, trigger_id: null, trigger_name: null, tick_id: null, rerun_of_run_id: null,
-			requested_by: 'principal:tester', requester_name: 'tester', priority: 0, rewrite_history: false, status: 'running', status_reason: null,
-			queued_at: at, launched_at: at, started_at: at, ended_at: null, cancel_requested_at: null, selection_json: member ? Object.keys(run.nodes) : MODELS.map((m) => `model:${m}`), node_counts_json: counts,
+			requested_by: 'principal:tester', requester_name: 'tester', priority: 0, rewrite_history: false, status: queued ? 'queued' : 'running', status_reason: null,
+			queued_at: at, launched_at: queued ? null : at, started_at: queued ? null : at, ended_at: null, cancel_requested_at: null, selection_json: member ? Object.keys(run.nodes) : MODELS.map((m) => `model:${m}`), node_counts_json: counts,
 			ignored_audit_failures: 0, last_event_storage_id: member ? run.cursor : 1, narrowing: null
 		};
 	}

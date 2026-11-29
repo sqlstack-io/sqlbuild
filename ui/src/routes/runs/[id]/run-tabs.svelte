@@ -9,7 +9,7 @@
 	import StatementsTab from './statements-tab.svelte';
 	import CostTab from './cost-tab.svelte';
 	import type { BottomTab } from './types';
-	import { bottomTabs, errorHeadline, logEntries, withoutAuditQueries } from './utils';
+	import { bottomTabs, errorHeadline, logEntries, pythonPlace, withoutAuditQueries } from './utils';
 	import { tick, untrack } from 'svelte';
 	import { plural } from '$lib/format/plural';
 	import { skipCauses } from './utils';
@@ -47,8 +47,16 @@
 			if (n.status !== 'failed' || n.errorMessage || n.errorDetail) return n;
 			const read = view.nodeError(n);
 			if (read?.message) {
-				const head = errorHeadline(read.message);
-				return { ...n, errorCode: n.errorCode ?? read.errorCode, errorMessage: head, errorDetail: head === read.message ? null : read.message };
+				const head = errorHeadline(read.message) ?? read.message;
+				// A Python error's place goes under Location, so its line in the row is what went wrong.
+				const place = pythonPlace(head);
+				return {
+					...n,
+					errorCode: n.errorCode ?? read.errorCode,
+					errorMessage: place?.message ?? head,
+					errorLocation: n.errorLocation ?? (place ? { file: place.file, line: place.line } : null),
+					errorDetail: head === read.message ? null : read.message
+				};
 			}
 			const failure = view.nodeErrorFailure(n);
 			return failure ? { ...n, errorMessage: `couldn't read its error: ${failure}` } : n;

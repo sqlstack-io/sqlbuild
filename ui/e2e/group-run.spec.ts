@@ -90,6 +90,27 @@ test("a job's name opens the job and its detail above the log and narrows the lo
 	await expect(detail).toHaveCount(0);
 });
 
+test("a live run's jobs keep their order while the pointer is over the tree, and take the run's order a moment after it leaves", async ({ page }) => {
+	const { fake, run } = server(['load_orders', 'stage_orders'], 3);
+	// load_orders is still queued: the running stage_orders comes first.
+	run.members[0].queued = true;
+	await fake.install(page);
+	await page.goto(`/runs/${run.id}`);
+	const tree = page.getByTestId('run-tree');
+	const order = () => tree.locator('[data-row^="j:"] .label').allTextContents();
+	await expect.poll(order, { timeout: 20_000 }).toEqual(['stage_orders', 'load_orders']);
+
+	// load_orders starts, which puts it first by name; the reader is pointing at the rows.
+	await tree.locator('.rows').hover();
+	run.members[0].queued = false;
+	fake.advance(run.members[0]);
+	await expect(tree.getByRole('treeitem', { name: /load_orders/ }).first()).toContainText('1 running');
+	expect(await order()).toEqual(['stage_orders', 'load_orders']);
+
+	await page.mouse.move(0, 0);
+	await expect.poll(order).toEqual(['load_orders', 'stage_orders']);
+});
+
 // A node's error text is an audited read, not part of the run's nodes: the group's log reads it for its failed
 // rows, so the error is there without opening the job's own run.
 test("a group run's log says why a node failed, and names its job in a labelled column", async ({ page }) => {

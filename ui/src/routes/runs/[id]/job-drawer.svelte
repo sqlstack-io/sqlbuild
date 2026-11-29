@@ -8,7 +8,7 @@
 	import { createResource } from '$lib/state/resource.svelte';
 	import { runStatusTone } from '$lib/status';
 	import OutcomeStrip from '$lib/components/build-area/outcome-strip.svelte';
-	import { errorHeadline, formatSpan } from './utils';
+	import { errorHeadline, formatSpan, pythonPlace } from './utils';
 	import RunDrawer from './run-drawer.svelte';
 	import type { RunDetailState } from './state.svelte';
 	import { countsText, type TreeRow } from './utils/run-tree';
@@ -86,7 +86,8 @@
 	<InspectorSection title="In this run">
 		{#if failures.length}
 			{@const first = failures[0]}
-			{@const said = first.errorMessage ?? errorHeadline(view.nodeError(first)?.message)}
+			{@const head = first.errorMessage ?? errorHeadline(view.nodeError(first)?.message)}
+			{@const said = head && (pythonPlace(head)?.message ?? head)}
 			<div class="error" data-testid="job-error">
 				<!-- raw-button: opens the failed node in the panel -->
 				<button class="failed-node" onclick={() => view.clickNode(first.nodeKey)} title="Open {nodeLabel(first.nodeKey)}">{nodeLabel(first.nodeKey)} failed</button>{#if failures.length > 1}<span class="faint"> · and {failures.length - 1} more of its nodes</span>{/if}

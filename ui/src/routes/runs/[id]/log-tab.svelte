@@ -300,9 +300,9 @@
 						<div class="what">
 							{#if e.category === 'nodes' && e.id.startsWith('node-')}
 								<!-- A node's outcome line: its glyph in its colour, then what it did. -->
-								<span class="said"><b class="glyph" style:color={e.tone}>{e.text.slice(0, 1)}</b>{e.text.slice(1)}</span>
+								<span class="said" title={e.text}><b class="glyph" style:color={e.tone}>{e.text.slice(0, 1)}</b>{e.text.slice(1)}</span>
 							{:else}
-								<span class="said">{e.text}</span>
+								<span class="said" title={e.text}>{e.text}</span>
 							{/if}
 							{#if e.details?.length}<span class="caret" class:open={detailOpen.has(e.id)} aria-hidden="true">▸</span>{/if}
 							{#if queriesOf(e).length}
@@ -515,8 +515,12 @@
 		align-items: flex-start;
 		gap: 8px;
 	}
+	/* One event, one line: a long error ends in an ellipsis, whole in its title and when the row opens. */
 	.what .said {
 		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
 	.what > :global(:not(.said)) {
 		display: inline-flex;

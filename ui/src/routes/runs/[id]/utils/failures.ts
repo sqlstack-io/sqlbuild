@@ -18,6 +18,15 @@ export function errorTextOf(n: RunNode, loaded: RunNodeError | null): string | n
 	return n.errorDetail ?? loaded?.message ?? n.errorMessage ?? null;
 }
 
+/**
+ * A Python error's line and the place it names at its end, `(File "…", line N, in f)`, apart: the line
+ * says what went wrong, and the place goes where locations go. Null when the line names no place.
+ */
+export function pythonPlace(line: string): { message: string; file: string; line: number } | null {
+	const m = /^(.*\S)\s*\(File "([^"]+)", line (\d+)(?:, in [^)]*)?\)\s*$/.exec(line);
+	return m ? { message: m[1], file: m[2], line: Number(m[3]) } : null;
+}
+
 /** An error's one line: a traceback's exception, such as `KeyError: 'segment'`, else its first line. */
 export function errorHeadline(text: string | null | undefined): string | null {
 	if (!text) return null;
