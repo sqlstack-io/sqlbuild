@@ -90,6 +90,10 @@ use sqlbuild_core::progress::main::is_planning_failure_message::is_planning_fail
 use sqlbuild_core::progress::models::HeldAudit;
 use sqlbuild_core::run_output::main::render_progress_footer::render_progress_footer;
 use sqlbuild_core::run_output::main::render_progress_heartbeat::render_progress_heartbeat;
+use sqlbuild_host::models::{
+    AuditExecutionResult, FunctionExecutionResult, LoadExecutionResult, ModelExecutionResult,
+    SeedExecutionResult, SqlTestExecutionResult,
+};
 use sqlbuild_python_base::boundary::main::imported::imported;
 use sqlbuild_python_base::boundary::main::within::within;
 use sqlbuild_python_base::boundary::models::{KeywordArguments, Status};
@@ -121,10 +125,6 @@ use sqlbuild_python_base::invocation_phases::models::InvocationPhase;
 use sqlbuild_python_base::native_host::main::publish_invocation_phase::publish_invocation_phase;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::replaced_keywords::replaced_keywords;
-use sqlbuild_host::models::{
-    AuditExecutionResult, FunctionExecutionResult, LoadExecutionResult, ModelExecutionResult,
-    SeedExecutionResult, SqlTestExecutionResult,
-};
 use sqlbuild_python_project::project_snapshot::models::WorkerBuild;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -160,13 +160,21 @@ impl BuildResultRefs<'_, Bound<'_, PyAny>> {
                 .iter()
                 .map(|model| model_result_text(py, model))
                 .collect::<PyResult<_>>()?,
-            seeds: self.seeds.iter().map(|seed| seed_result_text(seed)).collect(),
+            seeds: self
+                .seeds
+                .iter()
+                .map(|seed| seed_result_text(seed))
+                .collect(),
             functions: self
                 .functions
                 .iter()
                 .map(|function| function_result_text(function))
                 .collect(),
-            loads: self.loads.iter().map(|load| load_result_text(load)).collect(),
+            loads: self
+                .loads
+                .iter()
+                .map(|load| load_result_text(load))
+                .collect(),
             tests: self
                 .tests
                 .iter()
