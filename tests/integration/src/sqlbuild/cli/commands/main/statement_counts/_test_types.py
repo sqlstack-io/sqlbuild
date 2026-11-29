@@ -63,3 +63,12 @@ class ScenarioLeftoverTestCase:
     planted_sql: tuple[str, ...]
     expected_kinds: tuple[tuple[str, str], ...]
     expected_after_cleanup: tuple[tuple[str, str], ...] = ()
+
+
+@dataclass(frozen=True)
+class CatalogReadTestCase:
+    """Project sizes, each built and then rebuilt, and the whole-catalog reads of each build."""
+
+    description: str
+    sizes: tuple[tuple[int, int], ...]
+    expected_whole_catalog_reads: tuple[dict[str, int], ...]
