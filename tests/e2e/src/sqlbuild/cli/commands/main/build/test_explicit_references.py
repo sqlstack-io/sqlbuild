@@ -724,5 +724,8 @@ def test_given_several_compile_violations_when_compiling_then_one_compile_report
         f"[{code}]" in build.stdout + build.stderr and fragment in build.stdout + build.stderr
         for code, fragment in test_case.expected_json_diagnostics
     )
-    assert "Project compilation failed." in build.stdout + build.stderr
-    assert "Compiled project." not in build.stdout + build.stderr
+    assert (
+        "Project compile  FAIL  (" in build.stdout
+        and f"  {len(test_case.expected_json_diagnostics)} errors\n" in build.stdout
+    ), build.stdout
+    assert "Project compile  OK" not in build.stdout + build.stderr

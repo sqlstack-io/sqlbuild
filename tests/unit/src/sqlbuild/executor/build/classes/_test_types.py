@@ -90,3 +90,22 @@ class NodeWarehouseFailureTestCase:
     expected_message: str
     resource_type: CompiledResourceType = CompiledResourceType.MODEL
     expected_result_type: type = ModelExecutionResult
+
+
+@dataclass(frozen=True)
+class ClaimReleaseBuildTestCase:
+    """A worker build in which `failing` fails while `slow`, unblocked by it, still runs."""
+
+    description: str
+    # Each node and the nodes it reads.
+    upstream: dict[str, tuple[str, ...]]
+    failing: str
+    slow: str
+    # Nodes an end-of-build audit reads, and models whose relation already exists.
+    end_audit_reads: frozenset[str]
+    existing_models: frozenset[str]
+    # Each node whose write claim the build gives up, and whether `slow` was still running then.
+    expected_released: dict[str, bool]
+    # Loads Python ingress ran, and ones it skipped, before the build starts.
+    ingress_loaded: frozenset[str] = frozenset()
+    ingress_skipped: frozenset[str] = frozenset()

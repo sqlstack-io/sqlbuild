@@ -9,13 +9,18 @@ use sqlbuild_rules::rule_results::models::ResultCounts;
 
 /// One rules result for the requested CLI surface.
 #[pyfunction]
-#[pyo3(signature = (*, result, json_output))]
-pub fn format_rules_result(result: &Bound<'_, PyAny>, json_output: bool) -> PyResult<String> {
+#[pyo3(signature = (*, result, json_output, elapsed_ms=None))]
+pub fn format_rules_result(
+    result: &Bound<'_, PyAny>,
+    json_output: bool,
+    elapsed_ms: Option<i64>,
+) -> PyResult<String> {
     let counts = ResultCounts {
         evaluated_models: field(result, "evaluated_models")?.extract()?,
         unevaluated_resources: field(result, "unevaluated_resources")?.extract()?,
         cache_hits: field(result, "cache_hits")?.extract()?,
         cache_misses: field(result, "cache_misses")?.extract()?,
+        elapsed_ms,
     };
     Ok(format_result(
         &rule_findings(&field(result, "findings")?)?,

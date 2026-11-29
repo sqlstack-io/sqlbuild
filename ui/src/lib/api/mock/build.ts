@@ -271,6 +271,9 @@ export class MockBuild {
 		for (const r of problemRunsOf(runs, now)) {
 			attention.push({ kind: 'run_problem', run: pick(r), acknowledged: acknowledged(r) });
 		}
+		for (const r of runs.filter((r) => r.waitingFor.length && !r.parentRunId)) {
+			attention.push({ kind: 'run_waiting', run: pick(r), waitingFor: r.waitingFor });
+		}
 		for (const r of runs.filter((r) => r.status === 'unresponsive')) {
 			attention.push({ kind: 'run_unresponsive', run: pick(r), lastHeartbeatAt: this.#ctx.operate.lastHeartbeat(r.id), acknowledged: acknowledged(r) });
 		}

@@ -17,35 +17,35 @@ fn given_completed_item_when_rendering_then_draws_one_row_and_children_only_on_f
             item: item("orders_assert", "PASS"),
             group: "",
             layout: layout(Some(80), false),
-            expected_text: "    7/461  test      orders_assert                   PASS   local        0.42s\n",
+            expected_text: "    7/461  test      orders_assert                   PASS     local        0.42s\n",
         },
         NestedItemTestCase {
             description: "a pass at 160 columns adds the dim detail",
             item: item("orders_assert", "PASS"),
             group: "",
             layout: layout(Some(160), false),
-            expected_text: "    7/461  test      orders_assert                   PASS   local        0.42s  1 real model\n",
+            expected_text: "    7/461  test      orders_assert                   PASS     local        0.42s  1 real model\n",
         },
         NestedItemTestCase {
             description: "--verbose shows a passing item's children",
             item: item("orders_assert", "PASS"),
             group: "",
             layout: layout(Some(80), true),
-            expected_text: "    7/461  test      orders_assert                   PASS   local        0.42s\n             └── expected  fct_orders                PASS   1 row differs\n",
+            expected_text: "    7/461  test      orders_assert                   PASS     local        0.42s\n             └── expected  fct_orders                PASS     1 row differs\n",
         },
         NestedItemTestCase {
             description: "a row under its group drops the group prefix",
             item: item("fct_orders__totals_match", "FAIL"),
             group: "fct_orders",
             layout: layout(Some(80), false),
-            expected_text: "    7/461  test      totals_match                    FAIL   local        0.42s\n             └── expected  fct_orders                FAIL   1 row differs\n",
+            expected_text: "    7/461  test      totals_match                    FAIL     local        0.42s\n             └── expected  fct_orders                FAIL     1 row differs\n",
         },
         NestedItemTestCase {
             description: "a long name is cut in the middle at 80 columns",
             item: item(LONG_NAME, "PASS"),
             group: "",
             layout: layout(Some(80), false),
-            expected_text: "    7/461  test      fct_orders__t...ts_are_applied  PASS   local        0.42s\n",
+            expected_text: "    7/461  test      fct_orders__t...ts_are_applied  PASS     local        0.42s\n",
         },
         NestedItemTestCase {
             description: "without a terminal width a long name is shown in full, with its detail",
@@ -55,14 +55,14 @@ fn given_completed_item_when_rendering_then_draws_one_row_and_children_only_on_f
                 name_width: LONG_NAME.len(),
                 ..layout(None, false)
             },
-            expected_text: "    7/461  test      fct_orders__totals_match_line_items_after_refunds_and_partial_shipments_are_applied  PASS   local        0.42s  1 real model\n",
+            expected_text: "    7/461  test      fct_orders__totals_match_line_items_after_refunds_and_partial_shipments_are_applied  PASS     local        0.42s  1 real model\n",
         },
         NestedItemTestCase {
             description: "without a terminal width a name wider than its column keeps two spaces before the status",
             item: item(LONG_NAME, "PASS"),
             group: "",
             layout: layout(None, false),
-            expected_text: "    7/461  test      fct_orders__totals_match_line_items_after_refunds_and_partial_shipments_are_applied  PASS   local        0.42s  1 real model\n",
+            expected_text: "    7/461  test      fct_orders__totals_match_line_items_after_refunds_and_partial_shipments_are_applied  PASS     local        0.42s  1 real model\n",
         },
         NestedItemTestCase {
             description: "a wide terminal cuts nothing it has room for",
@@ -72,21 +72,21 @@ fn given_completed_item_when_rendering_then_draws_one_row_and_children_only_on_f
                 name_width: LONG_NAME.len(),
                 ..layout(Some(200), false)
             },
-            expected_text: "    7/461  test      fct_orders__totals_match_line_items_after_refunds_and_partial_shipments_are_applied  PASS   local        0.42s  1 real model\n",
+            expected_text: "    7/461  test      fct_orders__totals_match_line_items_after_refunds_and_partial_shipments_are_applied  PASS     local        0.42s  1 real model\n",
         },
         NestedItemTestCase {
             description: "without a terminal width an error is neither wrapped nor cut",
             item: errored("orders_assert"),
             group: "",
             layout: layout(None, false),
-            expected_text: "    7/461  test      orders_assert                   FAIL   local        0.42s  1 real model\n             └── error     [T2001] Binder Error: Referenced column \"amount\" not found in FROM clause\n                           = help: check the model's columns\n",
+            expected_text: "    7/461  test      orders_assert                   FAIL     local        0.42s  1 real model\n             └── error     [T2001] Binder Error: Referenced column \"amount\" not found in FROM clause\n                           = help: check the model's columns\n",
         },
         NestedItemTestCase {
             description: "an error is the last child, wrapped to the terminal",
             item: errored("orders_assert"),
             group: "",
             layout: layout(Some(80), false),
-            expected_text: "    7/461  test      orders_assert                   FAIL   local        0.42s\n             └── error     [T2001] Binder Error: Referenced column \"amount\" not\n                           found in FROM clause...\n",
+            expected_text: "    7/461  test      orders_assert                   FAIL     local        0.42s\n             └── error     [T2001] Binder Error: Referenced column \"amount\" not\n                           found in FROM clause...\n",
         },
     ];
 

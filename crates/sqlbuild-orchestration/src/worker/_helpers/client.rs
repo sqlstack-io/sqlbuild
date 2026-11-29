@@ -5,7 +5,8 @@ use uuid::Uuid;
 
 use crate::api::errors::ClientError;
 use crate::api::main::client_response::client_response;
-use crate::api::models::{HeartbeatResponse, MutationResponse};
+use crate::api::models::MutationResponse;
+use crate::runs::models::HeartbeatResponse;
 use crate::runs::models::{OutputPublication, RunChange, RunChangeRequest, RunExecution};
 use crate::worker::errors::WorkerError;
 use crate::worker::models::WorkerClient;
@@ -113,13 +114,12 @@ impl WorkerClient {
     }
 
     /// Run independently from warehouse execution; cancellation is a cooperative request.
-    pub async fn heartbeat(&self) -> Result<bool, WorkerError> {
-        let result: HeartbeatResponse = client_response(
+    pub async fn heartbeat(&self) -> Result<HeartbeatResponse, WorkerError> {
+        Ok(client_response(
             self.connection
                 .client
                 .post(format!("{}heartbeat", self.run_url)),
         )
-        .await?;
-        Ok(result.cancel_requested)
+        .await?)
     }
 }

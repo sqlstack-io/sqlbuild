@@ -5,6 +5,9 @@ use crate::project_snapshot::models::RunsIn;
 /// The code a node fails with when a provider it uses is missing secrets, as `sqb build` reports it.
 pub(crate) const MISSING_SECRET_CODE: &str = "D012";
 
+/// How long a build with only nodes other runs hold waits before asking the server again.
+pub(crate) const GRANT_POLL: std::time::Duration = std::time::Duration::from_secs(2);
+
 /// The sensor condition field of `executed_successfully` selectors, as publication names it.
 pub(crate) const EXECUTED_SUCCESSFULLY: &str = "executed_successfully";
 

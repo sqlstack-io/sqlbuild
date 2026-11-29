@@ -1,5 +1,7 @@
 use crate::cli_text::models::CliStyle;
-use crate::progress::models::{ProgressEvent, ProgressSettings, StatementSummary, StatementTiming};
+use crate::progress::models::{
+    HeldAudit, ProgressEvent, ProgressSettings, StatementSummary, StatementTiming,
+};
 use crate::terminal_events::models::TerminalRequest;
 
 pub(super) struct ProjectionTestCase {
@@ -73,4 +75,18 @@ pub(super) struct StatementSummaryTextTestCase {
     pub(super) timing: StatementTiming,
     pub(super) expected_line: Option<&'static str>,
     pub(super) expected_json: serde_json::Value,
+}
+
+pub(super) struct SeedAuditHoldTestCase {
+    pub(super) description: &'static str,
+    /// Whether the build asked to keep enriched seeds' audits for their rows.
+    pub(super) hold: bool,
+    /// The seeds whose result rows a callback renders.
+    pub(super) enriched: &'static [&'static str],
+    /// `(resource_id, attempt_id, failed)` of each audit attempt, started and finished in order.
+    pub(super) audits: Vec<(&'static str, &'static str, bool)>,
+    pub(super) recorded_outcomes: Vec<(&'static str, &'static str, i64)>,
+    pub(super) seed: &'static str,
+    pub(super) expected_lines: Vec<&'static str>,
+    pub(super) expected_taken: Vec<HeldAudit>,
 }

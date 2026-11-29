@@ -40,6 +40,7 @@ from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import prepare_inline_pr
             command=("scenario", "test", "--run-on", "local", "--sync-snapshots"),
             expected_outcomes=dict.fromkeys(SCENARIO_OUTCOMES, ("failed", "X607")),
             expected_tables=("_sqlbuild_relations", "_sqlbuild_schemas"),
+            expected_return_code=2,
         ),
         SqliteScenarioE2ETestCase(
             description="retained scenarios keep their SQLite fixture and model tables",

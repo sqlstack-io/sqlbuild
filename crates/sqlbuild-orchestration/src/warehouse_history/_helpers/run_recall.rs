@@ -17,7 +17,8 @@ use crate::authorization::main::decisions::authorize_person::authorize_person;
 use crate::credentials::main::audit::append_audit::append_audit;
 use crate::credentials::models::{Action, AuditContext, DefaultRole, PermissionScope};
 use crate::runs::constants::{
-    MEMBER_RECOVERED_EVENT, MEMBER_RETRYING_EVENT, RUN_LAUNCHED_EVENT, SUPERSEDED_CHILD,
+    MEMBER_RECOVERED_EVENT, MEMBER_RETRYING_EVENT, NODE_WAITS_CLEARED_EVENT, NODE_WAITS_EVENT,
+    RUN_LAUNCHED_EVENT, SUPERSEDED_CHILD,
 };
 use crate::runs::main::listings::run_invocations::run_invocations;
 use crate::runs::models::{
@@ -289,6 +290,7 @@ pub(crate) async fn run_events_in(
                  resource_kind, resource_name, resource_attempt_id, statement_id, error_type, error_code, duration_ms, outcome, \
                  row_count, affected_rows, CASE WHEN event_type IN ('{MEMBER_RETRYING_EVENT}','{MEMBER_RECOVERED_EVENT}','{RUN_LAUNCHED_EVENT}') \
                  THEN payload END AS member_payload, \
+                 CASE WHEN event_type IN ('{NODE_WAITS_EVENT}','{NODE_WAITS_CLEARED_EVENT}') THEN payload END AS waits_payload, \
                  CASE WHEN event_type='{AUDIT_COMPLETED_EVENT}' THEN payload->>'audit_name' END AS check_name, \
                  CASE WHEN event_type='{AUDIT_COMPLETED_EVENT}' THEN payload->>'binding_key' END AS check_binding_key, \
                  CASE WHEN event_type='{AUDIT_COMPLETED_EVENT}' THEN payload->>'result_id' END AS check_result_id, \
@@ -307,6 +309,9 @@ pub(crate) async fn run_events_in(
         ),
         |row: &mut Row| {
             let payload = row.remove("member_payload").unwrap_or(Value::Null);
+            if let Some(waits) = event_payload(&row.remove("waits_payload").unwrap_or(Value::Null))? {
+                row.insert("node_waits".into(), waits["waits"].clone());
+            }
             let launched = row.get("event_type").and_then(Value::as_str) == Some(RUN_LAUNCHED_EVENT);
             let started: Option<String> = start_message(row);
             for (column, _) in START_FIELDS {

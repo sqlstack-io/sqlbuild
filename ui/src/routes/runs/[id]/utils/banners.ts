@@ -2,7 +2,7 @@
 
 import type { CancelProgress, RunDetail } from '$lib/api';
 import { formatAgo, formatStamp } from '$lib/format/time';
-import { describeWait, formatSeconds, waitTechnical } from '$lib/operate/labels';
+import { describeNodeWaits, describeWait, formatSeconds, nodeWaitTechnical, waitTechnical } from '$lib/operate/labels';
 import type { Banner } from '../types';
 
 const short = (seconds: number) => formatSeconds(seconds).replace(/^(\d+)m 00s$/, '$1m');
@@ -67,6 +67,15 @@ export function bannersFor(detail: RunDetail, now: number, cause: string | null 
 			title: "Couldn't start.",
 			body: [{ text: `The run never reported in within ${short(live.startDeadlineSeconds)} of launch, so nothing ran. Check the location's latest deploy, then rerun.` }],
 			detail: run.statusReason ?? undefined
+		});
+	}
+	if (run.waitingFor.length) {
+		out.push({
+			key: 'waiting-for',
+			tone: 'info',
+			title: 'Waiting for nodes another run is writing.',
+			body: describeNodeWaits(run.waitingFor),
+			detail: nodeWaitTechnical(run.waitingFor)
 		});
 	}
 	if (run.status === 'queued' && detail.waits.length) {

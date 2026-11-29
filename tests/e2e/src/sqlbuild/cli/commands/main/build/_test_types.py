@@ -1040,6 +1040,8 @@ class AttachedAuditGateSummaryE2ETestCase:
     order_code: str
     expected_exit_code: int
     expected_summary: str
+    expected_rows_pattern: str = ""
+    """Consecutive progress lines, such as a seed row and the audit nested under it."""
 
 
 @dataclass(frozen=True)

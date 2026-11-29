@@ -60,6 +60,10 @@ pub(crate) const RUN_LAUNCHED_EVENT: &str = "run_launched";
 pub(crate) const SINK_DELIVERIES_EVENT: &str = "run_sink_deliveries";
 /// The group run event recorded when a retried member succeeds.
 pub(crate) const MEMBER_RECOVERED_EVENT: &str = "run_member_recovered";
+/// The event a claimed run records for the nodes it waits for, each with the run holding it.
+pub(crate) const NODE_WAITS_EVENT: &str = "run_node_waits";
+/// The event a waiting run records when a release hands it nodes, with the run that released them.
+pub(crate) const NODE_WAITS_CLEARED_EVENT: &str = "run_node_waits_cleared";
 
 /// Prepared publications kept per location and target: the current snapshot and the one before it.
 pub(crate) const PUBLICATIONS_PER_TARGET: usize = 2;

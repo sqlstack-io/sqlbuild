@@ -32,7 +32,7 @@ pub async fn start_worker(
         refuse(client, &error, b"worker-verification-failed").await;
         return Err(error);
     }
-    if client.heartbeat().await? {
+    if client.heartbeat().await?.cancel_requested {
         return Err(WorkerError::Cancelled);
     }
     let event_id = Uuid::new_v5(&expected.claim.claim_id, b"worker-started");
@@ -43,7 +43,11 @@ pub async fn start_worker(
 
 /// Fail the run with why the worker can't run it, such as a request it can't read or a project that differs from the pinned snapshot, retrying a busy store or a lost response with the same event; the supervisor's own exit reason only applies if this report doesn't land, or if a cancel was requested, which it records as cancelled.
 async fn refuse(client: &WorkerClient, error: &WorkerError, tag: &[u8]) {
-    if matches!(client.heartbeat().await, Ok(true)) {
+    if client
+        .heartbeat()
+        .await
+        .is_ok_and(|heartbeat| heartbeat.cancel_requested)
+    {
         return;
     }
     let event_id = Uuid::new_v5(&client.claim_id, tag);

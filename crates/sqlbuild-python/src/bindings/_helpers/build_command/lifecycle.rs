@@ -300,6 +300,11 @@ impl DirectPythonLifecycle {
         self.ingress_load_results.bind(py).clone()
     }
 
+    /// Whether read-side Python assets run during the build; the build scheduler does not see what they read.
+    pub(crate) fn has_read_side(&self) -> bool {
+        self.read_side_tracker.is_some()
+    }
+
     /// The gate a build consults before each source load, for round-trip loaders' upstreams.
     pub(crate) fn source_load_gate<'py>(
         slf: &Bound<'py, Self>,
@@ -655,6 +660,9 @@ pub(crate) fn prepare_direct_python_lifecycle<'py>(
     let mut ingress_python: Bound<'py, PyAny> = tuple(py, &[])?;
     let mut ingress_loads: Bound<'py, PyAny> = tuple(py, &[])?;
     if ingress_names.is_truthy()? {
+        if let Some(worker) = &context.worker {
+            worker.wait_for_writes(py, &worker.write_set_sources())?;
+        }
         let sql_stage_sources: Vec<Bound<'py, PyAny>> =
             native_field(&plan_output, "source_load_entries")?
                 .try_iter()?

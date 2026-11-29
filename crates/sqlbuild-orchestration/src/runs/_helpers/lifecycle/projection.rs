@@ -6,6 +6,7 @@ use serde_json::json;
 
 use crate::run_output::constants::NODE_LOG_MESSAGE_BYTES;
 use crate::runs::_helpers::lifecycle::checks::check_execution_history;
+use crate::runs::_helpers::lifecycle::claims::release_nodes;
 use crate::runs::_helpers::lifecycle::nodes::project_node;
 use crate::runs::models::{ChangingRun, RunChange, RunChangeRequest, RunOutcome};
 use crate::store::errors::ControlError;
@@ -35,9 +36,12 @@ pub(crate) async fn project_change(
         )
         .await?;
     }
+    if let RunChange::ClaimsReleased { node_keys } = &request.change {
+        transaction = release_nodes(transaction, request.run_id, Some(node_keys)).await?;
+    }
     if matches!(request.change, RunChange::Finished { .. }) {
+        transaction = release_nodes(transaction, request.run_id, None).await?;
         for statement in [
-            "DELETE FROM sqb_write_claims WHERE run_id=$1",
             "DELETE FROM sqb_concurrency_slots WHERE run_id=$1",
             "UPDATE sqb_runs SET worker_instance=NULL, container_id=NULL, claimed_at=NULL, \
              last_heartbeat_at=NULL WHERE run_id=$1",
@@ -61,6 +65,7 @@ pub(crate) async fn project_run_state(
         | RunChange::CheckStarted { .. }
         | RunChange::CheckFinished { .. }
         | RunChange::Compiled { .. }
+        | RunChange::ClaimsReleased { .. }
         | RunChange::SinkDeliveries { .. } => {}
         RunChange::NodeStarted { .. } | RunChange::NodeFinished { .. } => {
             return project_node(transaction, request, &state.node_counts_json).await;

@@ -54,3 +54,7 @@ pub const GETTERS: &[GetterEntry] = &[GetterEntry {
     class: class_of::<EarlySqlLint>,
     read: read_early_sql_lint,
 }];
+/// The phase that evaluates Rules, as progress names it.
+pub const RULES_PHASE: &str = "Rules";
+/// The measure of a project rule's CPU time in `custom_rule_timings`.
+pub(crate) const CPU_MEASURE: &str = ".cpu_ms";

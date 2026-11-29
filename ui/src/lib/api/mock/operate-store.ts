@@ -34,6 +34,7 @@ import type {
 	LaunchVerb,
 	Principal,
 	QueueEntry,
+	NodeWait,
 	QueueWait,
 	Run,
 	RunDetail,
@@ -194,6 +195,15 @@ export class MockOperate {
 		this.#fx = createOperateFixtures(now);
 		this.#records = this.#fx.records;
 		for (const rec of this.#records) this.#settle(rec, now);
+		// In a live mock, queued runs only a write claim used to hold back are already under way, as the server
+		// leaves them: a run with nodes another run holds waits for them, the rest build. A still mock keeps its
+		// fixtures as written.
+		for (let rec = ctx.still ? undefined : this.#launchNext(now); rec; rec = this.#launchNext(now)) {
+			if (rec.script.nodes.length && !this.#waitingFor(rec).length) {
+				rec.run.status = 'running';
+				rec.run.startedAt = rec.run.launchedAt;
+			}
+		}
 		// `run:`, `failed:` and `skipped:` read a run's results from this store, as the server reads its own.
 		setRunResolver(
 			() => this.#records.map((r) => r.run.id),
@@ -372,7 +382,7 @@ export class MockOperate {
 		const rec = this.#require(runId);
 		const now = Date.now();
 		// Each run's own, as the server returns; the run page gathers a group's job runs itself.
-		const all = execution(rec, this.#nodesOf(rec, now))
+		const all = execution(rec, this.#nodesOf(rec, now), undefined, this.#waitingFor(rec))
 			.events.filter((e) => !query.types || query.types.includes(e.type))
 			.sort((a, b) => a.occurredAt.localeCompare(b.occurredAt) || a.storageId - b.storageId)
 			.map((e, i) => ({ ...e, storageId: i + 1 }));
@@ -983,12 +993,29 @@ export class MockOperate {
 		const nodes = this.#nodesOf(rec, Date.now());
 		const run = { ...rec.run, locationId: scope.locationId, target: this.#ctx.target(scope) };
 		run.nodeCounts = countNodes(nodes);
+		run.waitingFor = this.#waitingFor(rec);
 		run.cost = null;
 		if (run.endedAt && run.startedAt && this.#ctx.adapter(scope) === 'snowflake') {
 			const seconds = nodes.reduce((sum, n) => sum + (n.startedAt && n.endedAt ? (Date.parse(n.endedAt) - Date.parse(n.startedAt)) / 1000 : 0), 0);
 			if (seconds > 0) run.cost = { value: Math.round(seconds * 9) / 10_000, unit: 'credits', source: 'Busy-compute estimate from statement history' };
 		}
 		return run;
+	}
+
+	/** The nodes a started run writes that a run claimed before it still holds; runs launched together claim in record order. */
+	#waitingFor(rec: RunRecord): NodeWait[] {
+		if (!HOLDING.has(rec.run.status)) return [];
+		const claimed = (r: RunRecord) => r.run.launchedAt ?? r.run.startedAt ?? r.run.queuedAt;
+		const at = this.#records.indexOf(rec);
+		const holders = new Map<string, string>();
+		this.#records.forEach((r, i) => {
+			if (r !== rec && HOLDING.has(r.run.status) && (claimed(r) < claimed(rec) || (claimed(r) === claimed(rec) && i < at)))
+				for (const nodeKey of r.script.nodes) if (!holders.has(nodeKey)) holders.set(nodeKey, r.run.id);
+		});
+		return rec.script.nodes.flatMap((nodeKey) => {
+			const runId = holders.get(nodeKey);
+			return runId ? [{ nodeKey, runId }] : [];
+		});
 	}
 
 	/** Brings a record's projected status in line with its facts at `now`. */
@@ -1055,7 +1082,8 @@ export class MockOperate {
 				}
 				continue;
 			}
-			if (run.status === 'launched' && run.launchedAt && now - Date.parse(run.launchedAt) > 2000) {
+			// A run waiting for nodes an earlier run holds builds nothing until they are released.
+			if (run.status === 'launched' && run.launchedAt && now - Date.parse(run.launchedAt) > 2000 && !this.#waitingFor(rec).length) {
 				run.status = 'running';
 				run.startedAt = new Date(now).toISOString();
 				changed.add(rec);
@@ -1072,18 +1100,8 @@ export class MockOperate {
 				changed.add(rec);
 			}
 		}
-		const waits = this.#queue();
-		for (const rec of this.#ordered()) {
-			if ((waits.get(rec.run.id) ?? []).some((w) => w.kind !== 'earlier_run')) continue;
-			rec.run.status = 'launched';
-			rec.run.launchedAt = new Date(now).toISOString();
-			if (!rec.script.nodes.length) {
-				rec.run.status = 'running';
-				rec.run.startedAt = rec.run.launchedAt;
-			}
-			changed.add(rec);
-			break; // claims change the picture; re-evaluate on the next pass
-		}
+		const launched = this.#launchNext(now); // claims change the picture; re-evaluate on the next pass
+		if (launched) changed.add(launched);
 		for (const rec of this.#records) {
 			if (!rec.script.nodes.length && isActive(rec.run.status) && rec.run.status !== 'queued') {
 				const before = rec.run.status;
@@ -1096,6 +1114,20 @@ export class MockOperate {
 		for (const rec of this.#records) {
 			if (rec.run.status === 'running' && !changed.has(rec)) this.#ctx.changes.emit(`run:${rec.run.id}`);
 		}
+	}
+
+	/** Launches the first queued run nothing holds back. */
+	#launchNext(now: number): RunRecord | undefined {
+		const waits = this.#queue();
+		const rec = this.#ordered().find((r) => !(waits.get(r.run.id) ?? []).some((w) => w.kind !== 'earlier_run'));
+		if (!rec) return undefined;
+		rec.run.status = 'launched';
+		rec.run.launchedAt = new Date(now).toISOString();
+		if (!rec.script.nodes.length) {
+			rec.run.status = 'running';
+			rec.run.startedAt = rec.run.launchedAt;
+		}
+		return rec;
 	}
 
 	#emit(rec: RunRecord) {
@@ -1116,12 +1148,9 @@ export class MockOperate {
 		const ahead: RunRecord[] = [];
 		for (const rec of this.#ordered()) {
 			const waits: QueueWait[] = [];
-			const mine = new Set(rec.script.nodes);
-			for (const h of holders) {
-				const overlap = h.script.nodes.filter((n) => mine.has(n));
-				if (overlap.length)
-					waits.push({ kind: 'write_claim', runId: h.run.id, nodeKey: overlap[0], otherNodes: overlap.length - 1 });
-			}
+			// Another run of the same job under way holds it back, as the server does for all but reruns.
+			const sameJob = holders.find((h) => h.run.jobKey === rec.run.jobKey && rec.run.jobKey && rec.run.origin !== 'rerun');
+			if (sameJob) waits.push({ kind: 'job_running', runId: sameJob.run.id });
 			const fullPools: string[] = [];
 			for (const [pool, amount] of Object.entries(rec.script.pools)) {
 				const inPool = holders.filter((h) => pool in h.script.pools);
@@ -1191,6 +1220,7 @@ export class MockOperate {
 				parentRunId: spec.parent ?? null,
 				rootRunId: spec.parent ?? spec.id,
 				childRunCount: 0,
+				waitingFor: [],
 				triggerId: null,
 				triggerName: null,
 				tickId: null,

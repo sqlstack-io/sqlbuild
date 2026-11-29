@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import re
 import subprocess
 from pathlib import Path
 
 import pytest
 
 from tests.e2e.src.sqlbuild.cli.commands.main.test._test_types import (
+    TerminalBatchFooterE2ETestCase,
     TerminalStatementRowsE2ETestCase,
     TerminalStepRowsE2ETestCase,
     TerminalTestProgressE2ETestCase,
@@ -48,7 +50,7 @@ _STEP_ROW_FRAGMENTS: tuple[str, ...] = (
             ),
             expected_screen_fragments=(
                 "Tests ready  5 selected",
-                "\u2713 Test functions prepared",
+                "\u2713 Test functions  ",
                 "PASS=<n>  FAIL=<n>  TOTAL=<n>",
             ),
             expected_test_row_count=5,
@@ -213,6 +215,46 @@ def test_given_built_project_when_running_in_terminal_then_step_rows_follow_debu
         rendered
     )
     assert all(fragment in rendered for fragment in test_case.expected_screen_fragments), rendered
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        TerminalBatchFooterE2ETestCase(
+            description="the footer stays off while the warehouse batch connects and prepares",
+            columns=100,
+            command=("test", "--run-on", "auto"),
+            batch_start="Connecting to duckdb",
+            batch_ready="\u2713 Test functions  (",
+            footer_fragment="Testing  ",
+            expected_summary="PASS=5  FAIL=0  TOTAL=5",
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_local_and_warehouse_tests_when_testing_in_terminal_then_setup_lines_never_share_the_footer(
+    tmp_path: Path, test_case: TerminalBatchFooterE2ETestCase
+) -> None:
+    project_dir: Path = prepare_waffle_shop(tmp_path)
+    built: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "build"), project_dir=project_dir
+    )
+
+    result: subprocess.CompletedProcess[str] = run_sqb_with_pty(
+        command=test_case.command,
+        project_dir=project_dir,
+        columns=test_case.columns,
+        timeout_seconds=180.0,
+    )
+
+    assert built.returncode == 0, built.stdout + built.stderr
+    raw: str = re.sub(r"\x1b\[[0-9;]*m", "", result.stdout)
+    start: int = raw.index(test_case.batch_start)
+    ready: int = raw.index(test_case.batch_ready, start)
+    assert test_case.footer_fragment not in raw[start:ready], repr(raw[start:ready])
+    rendered: str = "\n".join(render_terminal_screen(output=raw, columns=test_case.columns))
+    assert result.returncode == 0, rendered
+    assert test_case.expected_summary in rendered
 
 
 if __name__ == "__main__":

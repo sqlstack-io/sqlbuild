@@ -3,19 +3,20 @@
 use serde_json::json;
 use uuid::Uuid;
 
+use crate::runs::_helpers::lifecycle::claims::waiting_nodes;
 use crate::runs::_helpers::lifecycle::events::append_run_event;
-use crate::runs::models::{RunChange, RunChangeRequest};
+use crate::runs::models::{HeartbeatResponse, RunChange, RunChangeRequest};
 use crate::store::errors::ControlError;
 use crate::store::main::begin::begin;
 use crate::store::main::commit::commit;
 use crate::store::main::query::query;
 use crate::store::models::{ControlStore, Parameter, TransactionMode};
 
-/// The worker identity is taken from its authenticated run token. Return whether cancellation is pending.
+/// The worker identity is taken from its authenticated run token. Return whether cancellation is pending and the nodes the run still waits for.
 pub async fn heartbeat_run(
     store: &ControlStore,
     (run_id, claim_id): (Uuid, Uuid),
-) -> Result<bool, ControlError> {
+) -> Result<HeartbeatResponse, ControlError> {
     let transaction = begin(store, TransactionMode::Write).await?;
     let now = transaction.now;
     let (transaction, rows) = query(transaction,
@@ -66,6 +67,11 @@ pub async fn heartbeat_run(
         )
         .await?;
     }
+    let waiting;
+    (transaction, waiting) = waiting_nodes(transaction, run_id).await?;
     commit(transaction).await?;
-    Ok(cancelled)
+    Ok(HeartbeatResponse {
+        cancel_requested: cancelled,
+        waiting_nodes: waiting,
+    })
 }

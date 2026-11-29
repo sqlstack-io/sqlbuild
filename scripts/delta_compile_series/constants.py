@@ -29,7 +29,9 @@ LOG_RUNS_GLOB: str = "logs/*/*"
 LOG_DIAGNOSTICS_FILE: str = "diagnostics.jsonl"
 SQL_TEST_CACHE_LOG_PREFIX: str = "SQL test artifact cache"
 MAX_CACHE_LOG_LINES: int = 4
-DURATION_PATTERN: re.Pattern[str] = re.compile(r"\s*\(\d+(?:\.\d+)?s\)")
+DURATION_PATTERN: re.Pattern[str] = re.compile(
+    r"\s*\(\d+(?:\.\d+)?s\)|(?<=\S)\s+\d+\.\d{2}s(?=\s|$)", re.MULTILINE
+)
 COMPILE_TIMINGS_PATTERN: re.Pattern[str] = re.compile(r'\n  "compile_timings": \{[^{}]*\n  \}')
 MAX_FAILURES: int = 4
 MAX_STEP_BYTES: int = 4 * 1024 * 1024

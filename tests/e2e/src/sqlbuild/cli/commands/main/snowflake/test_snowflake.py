@@ -716,7 +716,7 @@ def test_given_snowflake_scenario_capture_when_replaying_locally_then_transpilab
             scenario_name="dbt_event_rollup",
             expected_stdout_fragments=(
                 "dbt_event_rollup",
-                "PASS   local",
+                "PASS     local",
                 "PASS=1  FAIL=0  TOTAL=1",
             ),
             expected_local_rows=((10, 2),),

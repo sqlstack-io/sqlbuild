@@ -1988,6 +1988,19 @@
        {
         "kind": "store_true",
         "options": [
+         "--verbose",
+         "-v"
+        ],
+        "dest": "verbose",
+        "nargs": 0,
+        "const": true,
+        "default": false,
+        "help": "also list the slowest project rules and how long each stage of the built-in rules took",
+        "group": 1
+       },
+       {
+        "kind": "store_true",
+        "options": [
          "--debug"
         ],
         "dest": "debug",

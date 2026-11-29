@@ -329,6 +329,16 @@ pub struct RunRecord {
         deserialize_with = "crate::runs::_helpers::lifecycle::narrowing::authored_command"
     )]
     pub command: Option<Vec<String>>,
+    /// Each node a claimed run waits to write while another run holds it; empty when it waits for none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub waiting_for: Vec<NodeWait>,
+}
+
+/// A node a claimed run waits for and the run holding it, unnamed when that run is in another location or target.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct NodeWait {
+    pub node_key: String,
+    pub run_id: Option<Uuid>,
 }
 
 /// A queued run's place in claim order within its location and target, and what holds it back.
@@ -356,12 +366,6 @@ pub enum QueueWait {
     },
     /// Another run of the same job is running.
     JobRunning { run_id: Uuid },
-    /// Another run holds write claims on nodes this run writes.
-    WriteClaim {
-        run_id: Option<Uuid>,
-        node_key: String,
-        other_nodes: u32,
-    },
     /// Running runs of the same location and target hold the slots of a pool this run takes.
     PoolFull { pool: String, holders: Vec<Uuid> },
     /// An earlier queued run takes the same pool, so it goes first.
@@ -514,6 +518,9 @@ pub struct RunEventRecord {
     pub phase_name: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub phase_detail: Option<String>,
+    /// For a run's node waits: each node it waits for and the holder, or, once a release clears them, each node it got and the run that released it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub node_waits: Option<Vec<NodeWait>>,
 }
 
 /// One error-severity audit failure a run or one of its current members let through; never its SQL or evidence.
@@ -698,6 +705,9 @@ pub struct RunExecution {
     /// The discovered sets the run's snapshot saved, which the worker compiles from.
     #[schema(value_type = Object)]
     pub discovered: DiscoveredSets,
+    /// Nodes other runs still hold, left out when none so older workers still read the execution.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub waiting_nodes: BTreeSet<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -730,6 +740,15 @@ impl RunOutcome {
             Self::Skipped => "skipped",
         }
     }
+}
+
+/// What a worker's heartbeat learns: whether to stop, and which nodes other runs still hold.
+#[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct HeartbeatResponse {
+    pub cancel_requested: bool,
+    /// The run writes each of these once a later heartbeat no longer lists it.
+    #[serde(default)]
+    pub waiting_nodes: BTreeSet<String>,
 }
 
 /// This is a server-owned instruction, not an arbitrary status supplied by a worker.
@@ -809,6 +828,10 @@ pub enum RunChange {
         reason: String,
         exit_code: Option<i64>,
     },
+    /// Nodes whose write claims the run gives up: each has ended, as has every node of the run reading it.
+    ClaimsReleased {
+        node_keys: BTreeSet<String>,
+    },
     /// How many error-severity audit failures a build let through; sent just before `Finished`.
     AuditFailuresIgnored {
         count: u32,
@@ -847,6 +870,7 @@ impl RunChange {
                 | Self::CheckStarted { .. }
                 | Self::CheckFinished { .. }
                 | Self::Compiled { .. }
+                | Self::ClaimsReleased { .. }
                 | Self::AuditFailuresIgnored { .. }
                 | Self::SinkDeliveries { .. }
         )
@@ -868,6 +892,7 @@ impl RunChange {
             Self::Recovered => "run_recovered",
             Self::CancelRequested { .. } => "run_cancel_requested",
             Self::Finished { .. } => "run_terminated",
+            Self::ClaimsReleased { .. } => "run_claims_released",
             Self::AuditFailuresIgnored { .. } => "run_audit_failures_ignored",
             Self::SinkDeliveries { .. } => SINK_DELIVERIES_EVENT,
         }
@@ -914,13 +939,19 @@ pub enum RunAuthority<'a> {
     Operator(&'a crate::credentials::models::AuditContext),
 }
 
-/// A running run's hold on a write-claimed node or a concurrency slot, with where the run is.
+/// A node a claimed run waits for, and the run holding it when that run shares its location and target.
+#[derive(Clone, Debug, Deserialize)]
+pub(crate) struct WaitingNode {
+    pub(crate) run_id: Uuid,
+    pub(crate) node_key: String,
+    pub(crate) holder: Option<Uuid>,
+}
+
+/// A running run's hold on a concurrency slot.
 #[derive(Clone, Debug, Deserialize)]
 pub(crate) struct QueueHolder {
     pub(crate) held: String,
     pub(crate) run_id: Uuid,
-    pub(crate) location_id: Uuid,
-    pub(crate) target: String,
 }
 
 /// A run of a job that holds the job while it runs.

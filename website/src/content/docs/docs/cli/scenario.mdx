@@ -127,10 +127,10 @@ Scenarios ready  3 selected, 2 local, 1 on the warehouse
 
 Execution  sqb scenario test  (concurrency: 1, DuckDB and snowflake)
 
-  1/3  scenario  daily_revenue_minimal       PASS   local        0.21s
-  2/3  scenario  daily_revenue_multi_order   FAIL   local        0.34s
-         └── expected  daily_revenue         FAIL   2 rows differ
-  3/3  scenario  order_prices_retained       PASS   warehouse    0.84s
+  1/3  scenario  daily_revenue_minimal       PASS     local        0.21s
+  2/3  scenario  daily_revenue_multi_order   FAIL     local        0.34s
+         └── expected  daily_revenue         FAIL     2 rows differ
+  3/3  scenario  order_prices_retained       PASS     warehouse    0.84s
 
 Failures:
 
@@ -159,25 +159,27 @@ and the JSON `statements` section are described in
 [Statement summary](/docs/cli/test#statement-summary).
 
 Under `--run-on local`, a scenario that cannot run locally, such as one without a fresh snapshot,
-gets no row and is counted under `NOT_RUN=`, and the run fails:
+gets no row and is counted under `NOT_RUN=`. When nothing failed, the summary line lists the
+counts and `sqb scenario test` exits `2`, as [`sqb test`](/docs/cli/test#exit-codes) does:
 
 ```
   Can't run locally (1): snapshot stale 1; see below
 
 Can't run locally (1 scenario):
 
-error: snapshot stale                                                         1 scenario · 1 model
-   └── order_prices_retained  1 scenario
-   = note: tests/_scenario_snapshots/order_prices_retained/scenario.json is not a fresh snapshot
-   = help: run these scenarios on the warehouse with --run-on auto
+Fix in your SQL (1 scenario):
+  snapshot stale: order_prices_retained                               1 scenario · 1 model  [1]
+  [1] Run `sqb scenario capture order_prices_retained` to refresh the snapshot.
+
+  Every cause in full: target/scenario-refusals.txt or --verbose; every scenario: --json (refusals[].tests).
 
   2 local, 1 can't run locally
-✗ Completed with errors  PASS=2  FAIL=0  NOT_RUN=1  TOTAL=3  (1.20s)
+2 passed · 1 couldn't run locally · 0 failed  (1.20s)
 ```
 
 The header and the grouped causes work as for [`sqb test`](/docs/cli/test#local-and-warehouse-runs):
-under `--run-on local` a `Run on` tree and a `Can't run locally (N scenarios):` section after the
-failures; in `auto` a `note:` line in the header, `--explain` for where each cause is, and
+under `--run-on local` a `Run on` tree and a `Can't run locally (N scenarios):` summary after the
+failures, with the full report in `target/scenario-refusals.txt`; in `auto` a `note:` line in the header, `--explain` for where each cause is, and
 `--verbose` for the full notes after the run. A scenario whose converted SQL hits a SQLQuack guard
 or a DuckDB internal error while it replays runs again on the warehouse in `auto`, with the
 reason `SQLQuack guard: <name>` or `DuckDB internal error: <message>`, and its local attempt

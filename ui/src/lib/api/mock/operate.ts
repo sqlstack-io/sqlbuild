@@ -949,6 +949,7 @@ export function createOperateFixtures(now: number): OperateFixtures {
 			parentRunId: seed.parent ?? null,
 			rootRunId: seed.parent ?? seed.id,
 			childRunCount: job?.kind === 'group' ? job.members.length : 0,
+			waitingFor: [],
 			triggerId: trig ? triggerId(trig.name) : null,
 			triggerName: trig?.name ?? null,
 			tickId: tick != null && trig ? tickId(trig.name, tick) : null,

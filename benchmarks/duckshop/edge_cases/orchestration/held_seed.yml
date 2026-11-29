@@ -1,0 +1,6 @@
+seeds:
+  - name: order_codes
+    description: Order codes a seed run loads only once another run holding them releases them.
+    columns:
+      - name: code
+        type: VARCHAR

@@ -37,6 +37,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_
     ClaimedWorker,
     ForcedWorkerStopTestCase,
     GroupExecutionTestCase,
+    HeldNodeRunTestCase,
     NodeResultsTestCase,
     ProviderSecretsHealthTestCase,
     RetainedBaselineTestCase,
@@ -47,14 +48,22 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_
     WorkerReportTestCase,
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helpers import (
+    INGRESS_LOADER_FILES,
     INTERMEDIATE_LOADER_FILES,
     LOADED_ORDER_FILES,
     REGION_PROVIDER_FILES,
+    awaits_grant,
     cancel_running_statement,
     claimed_worker,
+    current_snapshot,
+    duckdb_rows,
     launch_adhoc,
     processes_naming,
     provider_secrets_health,
+    report_worker_change,
+    request_adhoc,
+    run_and_node_status,
+    run_event_order,
     run_write_set,
     running_statement,
     scheduled_worker,
@@ -2475,3 +2484,110 @@ def test_given_a_worker_build_when_an_audit_read_is_missing_then_the_audit_is_no
             test_case.expected_status,
             test_case.expected_checks,
         ), worker.log.read_text()
+
+
+# How long a run may take to start waiting for a node another run holds.
+HELD_NODE_SECONDS: float = 30.0
+# Ingress's loader chain behind an asset with no upstream: ingress alone writes `fetch_steps`.
+HELD_SOURCE_FILES: dict[str, str] = INGRESS_LOADER_FILES | {
+    "python/nodes/ready/asset.py": (
+        "from sqlbuild.assets import asset\n\n\n"
+        "@asset()\n"
+        "def ready(ctx):\n"
+        '    """Prepare the steps."""\n'
+    ),
+}
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        HeldNodeRunTestCase(
+            "a seed run loads its seed only once the run holding it releases it",
+            WorkerExecutionTestCase(
+                "a scheduled build beside a held seed",
+                "SELECT 23 AS amount",
+                "SELECT amount FROM orders",
+                "success",
+                [(23,)],
+                files={
+                    "sql/seeds/order_codes.csv": "code\nA\nZ\n",
+                    "sql/seeds/order_codes.yml": Path(
+                        "benchmarks/duckshop/edge_cases/orchestration/held_seed.yml"
+                    ).read_text(),
+                },
+            ),
+            ["seed", "--select", "order_codes"],
+            "seed:order_codes",
+            "SELECT code FROM order_codes ORDER BY code",
+            [("A",), ("Z",)],
+        ),
+        HeldNodeRunTestCase(
+            "Python ingress loads a source only once the run holding it releases it",
+            WorkerExecutionTestCase(
+                "a scheduled build beside a held managed source",
+                "SELECT 23 AS amount",
+                "SELECT amount FROM orders",
+                "success",
+                [(23,)],
+                files=HELD_SOURCE_FILES,
+            ),
+            ["build", "--select", "+raw_steps", "--reload"],
+            "source:fetch_steps",
+            "SELECT step FROM raw_steps",
+            [(1,)],
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_node_another_run_holds_when_a_run_writing_it_starts_then_it_writes_only_once_released(
+    test_case: HeldNodeRunTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with scheduled_worker(
+        tmp_path,
+        monkeypatch,
+        test_case.execution,
+        server_arguments=("--password-origin", "https://control.example.com"),
+    ) as worker:
+        _ = worker_result(worker, test_case.execution)
+        holder: ClaimedWorker = claimed_worker(
+            worker.control_store.parent.parent,
+            worker.api,
+            {
+                "target": "development",
+                "snapshot_id": current_snapshot(worker.api, "development")["record"]["snapshot_id"],
+            },
+            node=test_case.held_node,
+        )
+        report_worker_change(worker.api, holder, {"kind": "started"})
+        run_id: str = request_adhoc(worker, test_case.adhoc)
+        waiting: dict[str, Any] = wait_for_run(
+            worker.api,
+            worker.process,
+            worker.log,
+            run_id=run_id,
+            pending=frozenset({"queued", "launched"}),
+        )
+        polled: bool = awaits_grant(worker.control_store, run_id, HELD_NODE_SECONDS)
+        held: tuple[str, str] = run_and_node_status(
+            worker.control_store, run_id, test_case.held_node
+        )
+        report_worker_change(
+            worker.api, holder, {"kind": "claims_released", "node_keys": [test_case.held_node]}
+        )
+        run: dict[str, Any] = wait_for_run(worker.api, worker.process, worker.log, run_id=run_id)
+        order: list[str] = run_event_order(
+            worker.control_store,
+            run_id,
+            frozenset({"run_node_waits", "run_node_waits_cleared", "resource_attempt_started"}),
+        )
+    assert waiting["waiting_for"] == [{"node_key": test_case.held_node, "run_id": holder.run_id}]
+    assert polled, worker.log.read_text()
+    assert held == ("running", "pending"), held
+    assert run["status"] == "success", worker.log.read_text()
+    assert order[:2] == ["run_node_waits", "run_node_waits_cleared"], order
+    assert "resource_attempt_started" in order[2:], order
+    assert (
+        duckdb_rows(worker.project / "warehouse.duckdb", test_case.warehouse_query)
+        == test_case.expected_rows
+    )

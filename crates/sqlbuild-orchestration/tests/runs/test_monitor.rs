@@ -196,6 +196,7 @@ fn given_silent_and_live_workers_when_the_scheduler_monitors_then_fenced_atomic_
                 !heartbeat_run(store, (silent.request.run_id, silent.claim_id))
                     .await
                     .expect("worker recovers")
+                    .cancel_requested
             );
             assert_eq!(
                 list_runs(store, (location, "development"), 100)
@@ -244,11 +245,18 @@ fn given_silent_and_live_workers_when_the_scheduler_monitors_then_fenced_atomic_
                 .await
                 .expect("takeover")
                 .expect("successor");
-            assert!(
-                claim_next_run(store, &successor, &BTreeMap::new(), None)
+            let waiting = claim_next_run(store, &successor, &BTreeMap::new(), None)
+                .await
+                .expect("claim after takeover")
+                .expect("a run writing a held node is admitted");
+            assert_eq!(waiting.request.run_id, Uuid::from_u128(5));
+            assert_eq!(
+                heartbeat_run(store, (waiting.request.run_id, waiting.claim_id))
                     .await
-                    .expect("write claims remain held after heartbeat loss and takeover")
-                    .is_none()
+                    .expect("waiting heartbeat")
+                    .waiting_nodes,
+                std::collections::BTreeSet::from(["orders".to_owned()]),
+                "write claims remain held after heartbeat loss and takeover"
             );
             close_test_store(fixture).await;
         });

@@ -13,6 +13,7 @@ from sqlbuild._native import (
     InferredColumn,
     InferredNullability,
     ModelPlanEntry,
+    PhaseProgress,
     RulesError,
     build_compiled_project,
     build_project_graph,
@@ -24,6 +25,7 @@ from sqlbuild.adapters.snowflake.classes.snowflake_adapter import SnowflakeAdapt
 from sqlbuild.compiler.compile.types import CompiledProjectView
 from tests.integration.src.sqlbuild.compiler.pipeline._test_types import (
     AppendCursorPipelineIntegrationTestCase,
+    CompilePipelineProgressIntegrationTestCase,
     CompileProgressIntegrationTestCase,
     CteTypePropagationIntegrationTestCase,
     DeferToIntegrationTestCase,
@@ -472,23 +474,23 @@ def test_given_python_run_selector_when_running_compile_pipeline_then_tracks_pyt
 @pytest.mark.parametrize(
     "test_case",
     [
-        CompileProgressIntegrationTestCase(
+        CompilePipelineProgressIntegrationTestCase(
             description="reports compile progress from compile pipeline",
             project_files={
                 "sqlbuild_project.toml": _PROJECT_TOML,
                 "sql/models/orders.sql": "MODEL (description 'Test model orders.', materialized table);\n\nSELECT 1 AS order_id",
             },
-            expected_progress_prefixes=("Compiling project...", "Compiled project."),
+            expected_compile_phase=(("Project compile", ""), ("Project compile", "1 model")),
         )
     ],
     ids=lambda case: case.description,
 )
 def test_given_progress_callback_when_running_compile_pipeline_then_reports_compile_progress(
-    test_case: CompileProgressIntegrationTestCase,
+    test_case: CompilePipelineProgressIntegrationTestCase,
     tmp_path: Path,
     write_repo_files: Callable[[Path, dict[str, str]], None],
 ) -> None:
-    progress_messages: list[str] = []
+    progress_messages: list[PhaseProgress | str] = []
     write_repo_files(tmp_path, test_case.project_files)
 
     run_compile_pipeline_for_project(
@@ -497,9 +499,12 @@ def test_given_progress_callback_when_running_compile_pipeline_then_reports_comp
         on_progress=progress_messages.append,
     )
 
-    expected_prefix: str
-    for expected_prefix in test_case.expected_progress_prefixes:
-        assert any(message.startswith(expected_prefix) for message in progress_messages)
+    head: list[PhaseProgress | str] = progress_messages[:2]
+    assert all(isinstance(phase, PhaseProgress) for phase in head), progress_messages
+    compile_phase: tuple[tuple[str, str], ...] = tuple(
+        (phase.name, phase.facts) for phase in cast(list[PhaseProgress], head)
+    )
+    assert compile_phase == test_case.expected_compile_phase, progress_messages
 
 
 @pytest.mark.parametrize(

@@ -18,7 +18,6 @@ pub fn build_result_text(
     Ok(BuildResultText {
         failed: native.status == BuildStatus::Failed,
         warning_count: native.warning_count,
-        insufficient_count: native.insufficient_count,
         models: native
             .model_results
             .iter()

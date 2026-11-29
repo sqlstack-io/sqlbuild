@@ -79,6 +79,8 @@ describe('run log', () => {
 			[
 				event('q', '2026-11-23T10:00:00Z', { type: 'queued', nodeKey: null }),
 				event('c', '2026-11-23T10:00:01Z', { type: 'claimed', nodeKey: null }),
+				event('w', '2026-11-23T10:00:01Z', { type: 'node_waits', nodeKey: null, nodeWaits: [{ nodeKey: 'dim_customers', runId: 'run-9d21' }, { nodeKey: 'orders', runId: null }] }),
+				event('g', '2026-11-23T10:00:01Z', { type: 'node_waits_cleared', nodeKey: null, nodeWaits: [{ nodeKey: 'dim_customers', runId: 'run-9d21' }, { nodeKey: 'fct_orders', runId: 'run-9d21' }, { nodeKey: 'orders', runId: null }] }),
 				event('r', '2026-11-23T10:00:02Z', { type: 'invocation_started', nodeKey: null }),
 				event('f', '2026-11-23T10:00:03Z', { type: 'invocation_failed', nodeKey: null, level: 'error', message: '1 failed' }),
 				event('t', '2026-11-23T10:00:04Z', { type: 'terminated', nodeKey: null, message: 'Terminated: failed' })
@@ -87,7 +89,9 @@ describe('run log', () => {
 		);
 		expect(entries.map((e) => [e.text, e.tag?.text, e.tag?.repeats])).toEqual([
 			['Queued', 'queued', true],
-			['Claimed write lock', 'queued', false],
+			['Left the queue', 'starting', false],
+			['Waiting for dim_customers (run 9d21), orders (a run elsewhere)', 'waiting', true],
+			['Run 9d21 released dim_customers, fct_orders; A run elsewhere released orders', 'waiting', false],
 			['Worker ready', 'ready', true],
 			['sqb finished with failures: 1 failed', 'failed', true],
 			['Finished: failed', 'finished', true]

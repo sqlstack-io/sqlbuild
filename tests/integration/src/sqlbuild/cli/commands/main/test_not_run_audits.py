@@ -34,7 +34,10 @@ from tests.integration.src.sqlbuild.cli.commands.main.helpers import write_not_r
             setup=(("build", "payments"),),
             command=("build", "orders"),
             expected_exit_code=0,
-            expected_texts=("PASS=2",),
+            expected_texts=(
+                "Checks  PASS=1  WARN=0  FAIL=0  INSUFFICIENT=0  TOTAL=1",
+                "PASS=1  WARN=0  FAIL=0  SKIP=0  TOTAL=1",
+            ),
             expected_absent=("NOT RUN", "NOT_RUN"),
         ),
         NotRunAuditTestCase(

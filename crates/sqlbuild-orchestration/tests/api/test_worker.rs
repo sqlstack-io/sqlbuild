@@ -137,7 +137,11 @@ fn given_a_claimed_run_when_a_worker_connects_then_it_verifies_before_start_and_
                 test_case.description
             );
             assert!(
-                !worker.heartbeat().await.expect("heartbeat"),
+                !worker
+                    .heartbeat()
+                    .await
+                    .expect("heartbeat")
+                    .cancel_requested,
                 "{}",
                 test_case.description
             );

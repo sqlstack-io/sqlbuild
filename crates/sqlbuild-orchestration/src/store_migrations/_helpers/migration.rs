@@ -83,6 +83,12 @@ pub(crate) const MIGRATIONS: &[StoreMigration] = &[
         postgres: include_str!("../sql/0012_failed_run_outcome.postgres.sql"),
         step: Some(watch_failed_runs),
     },
+    StoreMigration {
+        name: "write_claim_waits",
+        sqlite: include_str!("../sql/0013_write_claim_waits.sqlite.sql"),
+        postgres: include_str!("../sql/0013_write_claim_waits.postgres.sql"),
+        step: None,
+    },
 ];
 
 /// The schema version a store created by this build has.

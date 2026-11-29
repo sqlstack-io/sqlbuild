@@ -31,6 +31,8 @@ export function conditionOf(item: AttentionItem): { key: string; shape: Conditio
 			// A fixed ID (a stopped scheduler, a broken location) comes with what tells its occurrences apart.
 			return { key, noun: 'event', shape: { severity, ...(e.occurrence ?? e.id ? { occurrence: e.occurrence ?? e.id } : {}) } };
 		}
+		case 'run_waiting':
+			return { key: `waiting:${item.run.id}`, noun: 'node', shape: bounded({ counts: { nodes: item.waitingFor.length }, members: item.waitingFor.map((w) => w.nodeKey).sort() }) };
 		case 'queue_blocked':
 			return { key: `queue:${item.runId}`, noun: 'wait', shape: { members: [...new Set(item.waits.map((w) => w.kind))].sort() } };
 		case 'calendar_low':

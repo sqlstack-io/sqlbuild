@@ -9,6 +9,7 @@ import type {
 	CancelProgress,
 	LaunchVerb,
 	NodeCounts,
+	NodeWait,
 	Run,
 	RunEvent,
 	RunEventLevel,
@@ -383,7 +384,9 @@ const LEVEL: Record<RunEvent['type'], RunEventLevel> = {
 	presumed_failed: 'error',
 	terminated: 'info',
 	member_retrying: 'warn',
-	member_recovered: 'info'
+	member_recovered: 'info',
+	node_waits: 'info',
+	node_waits_cleared: 'info'
 };
 
 export function invocationId(run: Run, attempt = 1): string {
@@ -453,7 +456,8 @@ export function sqlRecorded(statementId: string): boolean {
 	return hash(statementId) % 11 !== 0;
 }
 
-export function execution(record: RunRecord, nodes: RunNode[], now?: number): RunExecution {
+/** `waits`: the nodes the run waits for now, which the run records when it is claimed. */
+export function execution(record: RunRecord, nodes: RunNode[], now?: number, waits: NodeWait[] = []): RunExecution {
 	const { run, script } = record;
 	type Draft = Omit<RunEvent, 'id' | 'storageId' | 'level' | 'runId' | 'producer'> & { producer?: RunEvent['producer']; level?: RunEventLevel; check?: RunEventCheck };
 	const drafts: Draft[] = [];
@@ -472,7 +476,8 @@ export function execution(record: RunRecord, nodes: RunNode[], now?: number): Ru
 	fact('queued', queued, `Queued at priority ${run.priority}`);
 	if (run.launchedAt) {
 		const launched = Date.parse(run.launchedAt);
-		fact('claimed', launched - 300, script.nodes.length ? `Claimed ${script.nodes.length} write-set nodes${Object.keys(script.pools).length ? ` and slots in pool ${Object.keys(script.pools).join(', ')}` : ''}` : 'Claimed');
+		fact('claimed', launched - 300, Object.keys(script.pools).length ? `Reserved slots in pool ${Object.keys(script.pools).join(', ')}` : '');
+		if (waits.length) drafts.push({ producer: 'scheduler', type: 'node_waits', occurredAt: iso(launched - 300), invocationId: null, nodeKey: null, statementId: null, attempt: null, message: '', nodeWaits: waits });
 		fact('launched', launched, PROTO.test(run.id) ? (script.nodes.length ? 'Worker started (local process)' : `Started ${run.childRunCount} member job runs in order`) : script.nodes.length ? `Container started from image ${script.imageId.slice(0, 19)}` : `Started ${run.childRunCount} child runs in order`);
 	}
 	if (script.cancel) fact('cancel_requested', script.cancel.requestedAt, `Cancel requested by ${script.cancel.requestedBy.displayName}`);
@@ -583,7 +588,8 @@ export function execution(record: RunRecord, nodes: RunNode[], now?: number): Ru
 			attempt: d.attempt,
 			message: d.message,
 			...(d.type === 'audit_completed' ? { check: d.check ?? mockCheck(d.message) } : {}),
-			...(d.phase ? { phase: d.phase } : {})
+			...(d.phase ? { phase: d.phase } : {}),
+			...(d.nodeWaits ? { nodeWaits: d.nodeWaits } : {})
 		}));
 	return { events, statements, output: output.sort((a, b) => a.at.localeCompare(b.at)) };
 }
