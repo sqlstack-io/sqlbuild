@@ -162,8 +162,8 @@ def test_given_retrying_child_operation_when_projected_then_each_line_flushes_be
             expected_lines=(
                 "  2/2  loader    second START",
                 "  1/2  table     first START",
-                "Project compile  START",
-                "Project compile  OK  (0.01s)",
+                "Project graph  START",
+                "Project graph  OK  (0.01s)",
             ),
             expected_first_duration_ms=1250.0,
             expected_second_duration_ms=2500.0,
@@ -175,7 +175,9 @@ def test_given_interleaved_and_duplicate_events_when_projected_then_ids_remain_i
     test_case: NativeProjectionCase,
 ) -> None:
     stream: _FlushRecordingStream = _FlushRecordingStream()
-    projector: NativeProgressProjector = NativeProgressProjector(stream=stream, use_color=False)
+    projector: NativeProgressProjector = NativeProgressProjector(
+        stream=stream, use_color=False, verbose=True
+    )
     projector.configure_resources(ordinals={"first": 1, "second": 2}, total=2)
     second_start: LifecycleEvent = replace(
         lifecycle_event(

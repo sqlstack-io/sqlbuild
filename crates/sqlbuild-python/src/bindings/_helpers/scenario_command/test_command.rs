@@ -5,13 +5,14 @@ use std::path::PathBuf;
 use std::time::Instant;
 
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyModuleMethods, PyResult, Python};
-use pyo3::types::{PyDict, PyDictMethods, PyString, PyTuple, PyTupleMethods};
+use pyo3::types::{PyDict, PyDictMethods, PyFrozenSet, PyString, PyTuple, PyTupleMethods};
 use pyo3::{IntoPyObject, pyfunction, wrap_pyfunction};
 use sqlbuild_analysis::definition_changes::models::{ExecutedItem, SelectedItem};
 use sqlbuild_core::cli_text::models::CliStyle;
 use sqlbuild_core::progress::main::statement_summary_delta::statement_summary_delta;
 use sqlbuild_core::progress::models::StatementSummary;
 use sqlbuild_core::run_on::main::execution_engines::execution_engines;
+use sqlbuild_core::run_on::main::local_refusal_report::local_refusal_report;
 use sqlbuild_core::run_on::main::read_run_on_decisions::read_run_on_decisions;
 use sqlbuild_core::run_on::main::refusal_causes::refusal_causes;
 use sqlbuild_core::run_on::main::render_refusal_report::render_refusal_report;
@@ -31,6 +32,7 @@ use sqlbuild_core::scenario_command::main::validate_scenario_test_flags::validat
 use sqlbuild_core::scenario_command::models::{
     CodedText, ScenarioNamespace, ScenarioResultRow, ScenarioTestFlags, SqlAnalysisCommand,
 };
+use sqlbuild_core::test_command::main::test_exit_code::test_exit_code;
 use sqlbuild_core::test_command::main::test_failure_entry::test_failure_entry;
 use sqlbuild_core::test_command::main::test_name_width::test_name_width;
 use sqlbuild_core::test_command::models::TestFailureFacts;
@@ -79,6 +81,10 @@ use sqlbuild_python_output::result_output::main::results::write_execution_json_o
 const LOCAL_ADAPTER: &str = "duckdb";
 const STATUSES: [&str; 3] = ["PASS", "FAIL", "ERROR"];
 const TARGET_DIR: &str = "target";
+/// How the summary line counts scenarios that `--run-on local` could not run.
+const NOT_RUN_LABEL: &str = "couldn't run locally";
+/// Where a `--run-on local` run writes every refusal in full.
+const REFUSALS_FILE: &str = "target/scenario-refusals.txt";
 const RUN_ON_SETTING: &str = "scenario_run_on";
 const SCENARIO_NOUNS: (&str, &str) = ("scenario", "scenarios");
 const JSON_SCENARIO_NAME_KEYS: [&str; 2] = ["scenario_name", "name"];
@@ -171,9 +177,16 @@ fn prepare<'py>(
 
 /// The reporter that draws a test run's rows and footer, and the scenarios that can't run locally.
 struct RowReporter<'py> {
-    progress: Bound<'py, PyAny>,
+    progress: Bound<'py, NestedCommandProgressCallbacks>,
     refused: HashSet<String>,
     local_only: bool,
+}
+
+/// The scenarios' results, the local statements they ran, and the run that reports them.
+struct Ran<'py> {
+    results: Vec<ScenarioRunResult<Bound<'py, PyAny>>>,
+    local_statements: StatementSummary,
+    reporting: TestRun<'py>,
 }
 
 /// Where a run sent its scenarios, for the summary, the refusal report and `--json`.
@@ -196,7 +209,7 @@ fn name_width(scenarios: &Bound<'_, PyTuple>) -> PyResult<i64> {
     Ok(i64::try_from(test_name_width(&labels, &children)).unwrap_or(i64::MAX))
 }
 
-/// The run's failures, refusals, retained artifacts, failed list and summary, then its JSON document.
+/// The run's failures, refusals, retained artifacts, failed list and summary, then its JSON document; returns the exit code.
 fn finish(
     request: &Bound<'_, PyAny>,
     run: &TestRun<'_>,
@@ -206,7 +219,7 @@ fn finish(
         &[ScenarioRunResult<Bound<'_, PyAny>>],
     ),
     report: &RunOnReport,
-) -> PyResult<bool> {
+) -> PyResult<i32> {
     let py: Python<'_> = request.py();
     section.status.call_method0("close")?;
     let elapsed_seconds: f64 = started.elapsed().as_secs_f64();
@@ -280,11 +293,14 @@ fn finish(
     output.push_str(&render_failures(&entries, columns, run.style));
     output.push_str(&match report.mode {
         RunOn::Warehouse => String::new(),
-        RunOn::Local => render_refusal_report(
+        RunOn::Local => local_refusal_report(
             &report.decisions,
-            (true, report.verbose),
-            SCENARIO_NOUNS,
+            (report.verbose, SCENARIO_NOUNS),
             (columns, run.style),
+            (
+                &run.project.project_dir.extract::<PathBuf>()?,
+                REFUSALS_FILE,
+            ),
         ),
         RunOn::Auto if report.verbose => render_refusal_report(
             &report.decisions,
@@ -335,15 +351,20 @@ fn finish(
     if let Some(value) = &run.project.namespace.value {
         details.push(format!("namespace {value}"));
     }
+    let not_run_counts: Vec<(usize, &str)> = if not_run > 0 {
+        vec![(not_run, NOT_RUN_LABEL)]
+    } else {
+        Vec::new()
+    };
     output.push_str(&render_run_completion(
         &counts,
-        (&details, &[]),
+        (&details, &not_run_counts),
         elapsed_seconds,
         run.style,
     ));
     write(&run.stream, &output)?;
     flush(&run.stream)?;
-    let succeeded: bool = counts.all_passed();
+    let exit_code: i32 = test_exit_code(&counts);
     let namespace: &ScenarioNamespace = &run.project.namespace;
     let payload: String = with_since_section(
         format_scenario_execution_json_with(
@@ -384,7 +405,7 @@ fn finish(
         request.getattr("json_output")?.extract()?,
         request.getattr("json_output_path")?,
     )?;
-    Ok(succeeded)
+    Ok(exit_code)
 }
 
 /// Run `scenarios` locally on run-scoped DuckDB or on the warehouse, as `run` is set up.
@@ -411,7 +432,11 @@ fn execute_batch<'py>(
             adapter: &run.adapter,
             kind: CompletionKind::Run { target_dir },
             style: run.style,
-            rows: Some((&rows.progress, rows.refused.clone(), rows.local_only)),
+            rows: Some((
+                rows.progress.as_any(),
+                rows.refused.clone(),
+                rows.local_only,
+            )),
         },
     )?;
     let project_name: Bound<'_, PyAny> = native_field(
@@ -720,6 +745,13 @@ pub(crate) fn run_scenario_test_command(
         ),
     )?;
     let section: SectionStatus<'_> = quiet_section(&run.stream, run.style)?;
+    let refused: HashSet<String> = decisions
+        .iter()
+        .filter(|decision| !decision.refusals.is_empty())
+        .map(|decision| decision.name.clone())
+        .collect();
+    let local_only: bool = mode == RunOn::Local;
+    let outside: Vec<&String> = refused.iter().filter(|_| local_only).collect();
     let rows: RowReporter<'_> = RowReporter {
         progress: Bound::new(
             py,
@@ -730,8 +762,12 @@ pub(crate) fn run_scenario_test_command(
                     &[
                         (
                             "total",
-                            int(py, i64::try_from(scenarios.len()).unwrap_or(i64::MAX)),
+                            int(
+                                py,
+                                i64::try_from(scenarios.len() - outside.len()).unwrap_or(i64::MAX),
+                            ),
                         ),
+                        ("outside", PyFrozenSet::new(py, &outside)?.into_any()),
                         ("label", text(py, "scenario")),
                         ("stream", run.stream.clone()),
                         ("use_color", boolean(py, run.style.use_color)),
@@ -747,26 +783,16 @@ pub(crate) fn run_scenario_test_command(
                     ],
                 )?),
             )?,
-        )?
-        .into_any(),
-        refused: decisions
-            .iter()
-            .filter(|decision| !decision.refusals.is_empty())
-            .map(|decision| decision.name.clone())
-            .collect(),
-        local_only: mode == RunOn::Local,
+        )?,
+        refused,
+        local_only,
     };
     let projector: Bound<'_, PyAny> = current_native_progress_projector(py)?;
     if !projector.is_none() {
         projector.call_method0("quiet_enriched_resources")?;
     }
     let started: Instant = Instant::now();
-    #[allow(clippy::type_complexity)]
-    let ran: PyResult<(
-        Vec<ScenarioRunResult<Bound<'_, PyAny>>>,
-        StatementSummary,
-        TestRun<'_>,
-    )> = (|| {
+    let ran: PyResult<Ran<'_>> = (|| {
         let mut results: Vec<ScenarioRunResult<Bound<'_, PyAny>>> = Vec::new();
         let mut local_statements: StatementSummary = StatementSummary::default();
         if run.local {
@@ -812,12 +838,20 @@ pub(crate) fn run_scenario_test_command(
             )?);
             remote
         };
-        Ok((results, local_statements, reporting))
+        Ok(Ran {
+            results,
+            local_statements,
+            reporting,
+        })
     })();
-    let closed: PyResult<Bound<'_, PyAny>> = rows.progress.call_method0("close");
-    let (results, local_statements, reporting) = ran?;
+    let closed: PyResult<()> = NestedCommandProgressCallbacks::close(&rows.progress);
+    let Ran {
+        results,
+        local_statements,
+        reporting,
+    } = ran?;
     closed?;
-    let succeeded: bool = finish(
+    finish(
         request,
         &reporting,
         (&section, started, &results),
@@ -827,8 +861,7 @@ pub(crate) fn run_scenario_test_command(
             local_statements,
             verbose: flag(request, "verbose")?,
         },
-    )?;
-    Ok(if succeeded { 0 } else { 1 })
+    )
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {

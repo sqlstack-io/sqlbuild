@@ -1,6 +1,6 @@
 //! The compile-and-plan pipeline of execution commands: compile, rules gate, then planning.
 
-use crate::compile_driver::main::setup::phase_progress::phase_progress;
+use crate::compile_driver::main::setup::progress::progress;
 use pyo3::PyErr;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::{PySet, PySetMethods};
@@ -38,7 +38,7 @@ pub(crate) fn reject_compile_errors(
         return Ok(());
     };
     let noun: &str = if errors.len() == 1 { "error" } else { "errors" };
-    phase_progress(
+    progress(
         on_progress,
         PhaseProgress::failed(COMPILE_PHASE, seconds, format!("{} {noun}", errors.len())),
     )?;

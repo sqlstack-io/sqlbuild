@@ -124,8 +124,8 @@ _CONNECTION_FAILURE: tuple[str, ...] = (
                 "Connecting to duckdb",
                 "\u2713 Warehouse connected  duckdb  (<time>)",
                 "udf       is_completed_order",
-                "\u2713 Completed successfully",
-                "PASS=<n>  WARN=<n>  FAIL=<n>  INSUFFICIENT=<n>  SKIP=<n>  TOTAL=<n>  (<time>)",
+                "Checks  PASS=<n>  WARN=<n>  FAIL=<n>  INSUFFICIENT=<n>  TOTAL=<n>",
+                "\u2713 Completed successfully  PASS=<n>  WARN=<n>  FAIL=<n>  SKIP=<n>  TOTAL=<n>  (<time>)",
             ),
         )
     ],

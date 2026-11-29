@@ -166,7 +166,7 @@ class MachineProgressRoutingCase:
     expected_stderr_fragment: str
     command: str | None = None
     dbt_args: tuple[str, ...] = ()
-    expected_stdout_excludes: str = "Project compile  FAIL"
+    expected_stdout_excludes: str = "Project discovery  FAIL"
 
 
 @dataclass(frozen=True)

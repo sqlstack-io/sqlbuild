@@ -489,6 +489,7 @@ fn evaluated_request(
             ruleset_fingerprint,
             selected_codes: Vec::new(),
             built_in_ms: 0,
+            built_in_stage_ms: [0; 3],
         })
         .map_err(|error| error.to_string());
     }
@@ -510,6 +511,7 @@ fn evaluated_request(
         .transpose()?;
     let built_in_started = Instant::now();
     let mut raw_faults = request.initial_findings.clone();
+    let stage_started = Instant::now();
     raw_faults.extend(scoped_faults(
         &selected_by_code,
         evaluate_project::evaluate_project(ProjectEvaluationRequest {
@@ -521,6 +523,7 @@ fn evaluated_request(
     if control.cancelled() {
         return Err(CANCELLED.to_owned());
     }
+    let (project_ms, stage_started) = lap(stage_started);
     let cancel: Option<&AtomicBool> = control.cancel;
     let native = evaluate_native_models(
         NativeModelRuleRequest {
@@ -538,6 +541,7 @@ fn evaluated_request(
     let mut cache_hits = native.hits;
     let mut cache_misses = native.misses;
     raw_faults.extend(native.faults);
+    let (model_ms, stage_started) = lap(stage_started);
     if selected.iter().any(|rule| rule.scope.evaluates_python()) {
         let python = evaluate_python_phase(&request, &selected, cache.as_ref(), control)?;
         raw_faults.extend(scoped_faults(
@@ -551,6 +555,7 @@ fn evaluated_request(
             return Err(CANCELLED.to_owned());
         }
     }
+    let (python_ms, _) = lap(stage_started);
     let built_in_ms = built_in_started.elapsed().as_millis() as u64;
     validate_exception_paths(&request)?;
     let faults = if request.defer_suppressions {
@@ -567,8 +572,14 @@ fn evaluated_request(
         ruleset_fingerprint,
         selected_codes: selected.iter().map(|rule| rule.code.clone()).collect(),
         built_in_ms,
+        built_in_stage_ms: [project_ms, model_ms, python_ms],
     })
     .map_err(|error| error.to_string())
+}
+
+/// Milliseconds since `started`, and the start of the next stage.
+fn lap(started: Instant) -> (u64, Instant) {
+    (started.elapsed().as_millis() as u64, Instant::now())
 }
 
 fn model_cache_identities(

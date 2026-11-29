@@ -442,7 +442,7 @@ credentials.
 | Setting | Where each test runs |
 | --- | --- |
 | `auto` (default) | Locally when [SQLQuack](https://github.com/sqlstack-io/sqlquack) converts its comparison SQL to DuckDB, otherwise on the warehouse |
-| `local` | Locally. A test SQLQuack refuses is not run (`NOT_RUN=`, `T007` in `--json`) and fails the run; it is never sent to the warehouse |
+| `local` | Locally. A test SQLQuack refuses is not run (`NOT_RUN=`, `T007` in `--json`), and `sqb test` exits `2` when no test failed; it is never sent to the warehouse |
 | `warehouse` | On the warehouse, as every test ran before |
 
 The setting comes from, in order: `--run-on`, the selected target's `test_run_on` (a target in
@@ -528,7 +528,7 @@ hash(x)
 A test that relies on either says so in its row and in `sqb test --inspect`:
 
 ```
-    test      test_stg_orders            PASS  local    relied on: HASH (allowed)  1 real model
+    test      test_stg_orders            PASS     local    relied on: HASH (allowed)  1 real model
 ```
 
 The refusal's help names the setting: `allow it with hash = true under [testing.local] allow in

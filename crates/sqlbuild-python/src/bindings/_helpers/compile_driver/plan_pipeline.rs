@@ -30,7 +30,7 @@ use sqlbuild_python_base::records::main::fields::replaced::replaced;
 use sqlbuild_python_base::records::types::ErrorId;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_compile::compile_driver::main::setup::compiled_phase::compiled_phase;
-use sqlbuild_python_compile::compile_driver::main::setup::phase_progress::phase_progress;
+use sqlbuild_python_compile::compile_driver::main::setup::failed_progress::failed_progress;
 use sqlbuild_python_compile::compile_driver::main::setup::progress::progress;
 use sqlbuild_python_compile::compile_driver::main::setup::project_graph::project_graph;
 use sqlbuild_python_compile::compile_driver::main::setup::project_target_settings::project_target_settings;
@@ -43,8 +43,9 @@ use sqlbuild_python_compile::frontier::main::write_plan_capture::write_plan_capt
 use sqlbuild_python_compile::provider_check::main::secret_block_error::secret_block_error;
 use sqlbuild_python_compile::provider_check::main::selection_secret_blocks::selection_secret_blocks;
 use sqlbuild_python_compile::rules::constants::DEFAULT_RULES_NOTICE_ATTR;
+use sqlbuild_python_compile::rules::constants::RULES_PHASE;
 use sqlbuild_python_compile::rules::main::checking::format_rules_result::format_rules_result;
-use sqlbuild_python_compile::rules::main::checking::rules_progress::{RULES_PHASE, rules_progress};
+use sqlbuild_python_compile::rules::main::checking::rules_progress::rules_progress;
 use sqlbuild_python_compile::rules::main::configuration::load_rules_config_with_cache::load_rules_config_with_cache;
 use sqlbuild_python_compile::rules::main::rule::evaluate_rules::evaluate_rules;
 use sqlbuild_python_compile::rules::models::EarlySqlLint;
@@ -241,38 +242,48 @@ pub(crate) fn configured_rule_failures<'py>(
         !native_field(options, "no_cache")?.is_truthy()?,
     )?
     .into_bound(py);
-    phase_progress(on_progress, PhaseProgress::started(RULES_PHASE))?;
+    progress(on_progress, PhaseProgress::started(RULES_PHASE))?;
     let started: f64 = monotonic(py)?;
-    let dialect: Bound<'py, PyAny> = adapter.call_method0("sql_analysis_dialect")?;
-    let dialect: Bound<'py, PyAny> = if dialect.is_truthy()? {
-        dialect
-    } else {
-        GENERIC_DIALECT.into_pyobject(py)?.into_any()
-    };
-    let selected_keys: Bound<'py, PyAny> =
-        resolve_configured_rule_selection(options, discovered, project)?;
-    let result: Bound<'py, PyAny> = evaluate_rules(
-        py,
-        Some(keywords(
+    let evaluated = || -> PyResult<Bound<'py, PyAny>> {
+        let dialect: Bound<'py, PyAny> = adapter.call_method0("sql_analysis_dialect")?;
+        let dialect: Bound<'py, PyAny> = if dialect.is_truthy()? {
+            dialect
+        } else {
+            GENERIC_DIALECT.into_pyobject(py)?.into_any()
+        };
+        let selected_keys: Bound<'py, PyAny> =
+            resolve_configured_rule_selection(options, discovered, project)?;
+        evaluate_rules(
             py,
-            &[
-                ("graph", graph.clone()),
-                ("discovered_inputs", discovered.clone()),
-                ("config", config.clone()),
-                ("project_dir", project_dir),
-                ("dialect", dialect),
-                ("selected_keys", selected_keys),
-                ("early_lint", expansion_reuse.clone()),
-                (
-                    "no_sql_analysis",
-                    native_field(options, "no_sql_validation")?,
-                ),
-            ],
-        )?),
-    )?;
+            Some(keywords(
+                py,
+                &[
+                    ("graph", graph.clone()),
+                    ("discovered_inputs", discovered.clone()),
+                    ("config", config.clone()),
+                    ("project_dir", project_dir),
+                    ("dialect", dialect),
+                    ("selected_keys", selected_keys),
+                    ("early_lint", expansion_reuse.clone()),
+                    (
+                        "no_sql_analysis",
+                        native_field(options, "no_sql_validation")?,
+                    ),
+                ],
+            )?),
+        )
+    };
+    let evaluated: PyResult<Bound<'py, PyAny>> = evaluated();
+    let failed_at: f64 = monotonic(py).unwrap_or(started) - started;
+    let result: Bound<'py, PyAny> =
+        failed_progress(on_progress, (RULES_PHASE, failed_at), evaluated)?;
     if !on_progress.is_none() {
         let elapsed: f64 = monotonic(py)? - started;
-        let mut ended: PhaseProgress = rules_progress(elapsed, &result, true)?;
+        let mut ended: PhaseProgress = rules_progress(
+            elapsed,
+            &result,
+            (true, native_field(options, "verbose")?.is_truthy()?),
+        )?;
         ended.details.extend(
             format_skipped_models(
                 &native_field(&result, "skipped_models")?.extract::<Vec<_>>()?,
@@ -280,7 +291,7 @@ pub(crate) fn configured_rule_failures<'py>(
             )
             .map(|note| format!("note: {note}")),
         );
-        phase_progress(on_progress, ended)?;
+        progress(on_progress, ended)?;
     }
     let mut failing: Vec<Bound<'py, PyAny>> = Vec::new();
     for finding in native_field(&result, "findings")?.try_iter()? {
@@ -310,7 +321,7 @@ pub(crate) fn configured_rule_failures<'py>(
             ("cache_misses", native_field(&result, "cache_misses")?),
         ],
     )?;
-    let rendered: String = format_rules_result(&summary, false)?;
+    let rendered: String = format_rules_result(&summary, false, None)?;
     let codes: Vec<String> = native_field(&summary, "findings")?
         .try_iter()?
         .map(|finding| native_field(&finding?, "code")?.extract())

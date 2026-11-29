@@ -55,6 +55,10 @@ use sqlbuild_rules::rule_results::main::default_rules_notice::default_rules_noti
 use sqlbuild_rules::rule_results::main::format_skipped_models::format_skipped_models;
 
 const BYPASS_OUTCOME: &str = "bypass";
+/// What the JSON key of a built-in rules stage starts with.
+const STAGE_KEY_PREFIX: &str = "built_in_rules.";
+/// What each built-in stage's name ends with, left out of its JSON key.
+const STAGE_SUFFIX: &str = " rules";
 
 /// Compile state kept alive for process exit to reclaim, once a launcher defers teardown.
 static RETAINED_UNTIL_EXIT: PyOnceLock<Py<PyList>> = PyOnceLock::new();
@@ -379,6 +383,7 @@ fn analysis_options<'py>(
             ("analysis_selection", selection),
             ("status", status.0.clone()),
             ("prepared_artifacts", recorders.prepared_artifacts.clone()),
+            ("verbose", native_field(request, "verbose")?),
         ],
     )
 }
@@ -396,6 +401,15 @@ fn rules_failed(analysis: &Bound<'_, PyAny>) -> PyResult<bool> {
         }
     }
     Ok(false)
+}
+
+/// `built_in_rules.per_model_ms` for the stage `per-model rules`.
+fn stage_timing_key(stage: &str) -> String {
+    let slug: String = stage
+        .trim_end_matches(STAGE_SUFFIX)
+        .to_lowercase()
+        .replace([' ', '-'], "_");
+    format!("{STAGE_KEY_PREFIX}{slug}_ms")
 }
 
 /// The compile's phase timings, in the order `--json` reports them.
@@ -431,6 +445,10 @@ fn timings_ms<'py>(
     for entry in native_field(analysis, "custom_rule_timings")?.try_iter()? {
         let (key, value): (String, u64) = entry?.extract()?;
         timings.set_item(key, value)?;
+    }
+    for entry in native_field(analysis, "built_in_rule_stages")?.try_iter()? {
+        let (stage, value): (String, u64) = entry?.extract()?;
+        timings.set_item(stage_timing_key(&stage), value)?;
     }
     timings.set_item("write_ms", write_ms)?;
     for (key, value) in timing_milliseconds(detailed_timings) {

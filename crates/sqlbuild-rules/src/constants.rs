@@ -1,4 +1,8 @@
 pub const API_VERSION: u32 = 1;
+/// The stage that lints SQL text, ahead of the built-in stages.
+pub const SQL_LINT_STAGE: &str = "SQL lint rules";
+/// The stages built-in rules run in, as `sqb compile --verbose` names them.
+pub const BUILT_IN_STAGES: [&str; 3] = ["project-wide rules", "per-model rules", "Python rules"];
 pub(crate) const SCOPE_METADATA_SCHEMA_VERSION: u32 = 3;
 pub(crate) const BUILT_IN_RULE_NAMESPACE: &str = "SQBR";
 pub(crate) const PIPELINE_SUBJECT: &str = "pipeline";

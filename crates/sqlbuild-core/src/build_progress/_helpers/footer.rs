@@ -3,15 +3,15 @@
 use crate::build_progress::_helpers::error_rows::failure_error_block;
 use crate::build_progress::_helpers::text::pad;
 use crate::build_progress::constants::{
-    DELTA_SUFFIX, ERROR, FAILED, NOT_RUN, PASS, PYTHON_NODE_NAME_WIDTH, SKIPPED,
+    DELTA_SUFFIX, ERROR, FAILED, INSUFFICIENT, NOT_RUN, PASS, PYTHON_NODE_NAME_WIDTH, SKIPPED,
     SKIPPED_ROLLUP_CAP, SUCCESS, TIMEOUT_CODE, TIMEOUT_OUTCOME, WARN,
 };
 use crate::build_progress::models::{AuditResultText, BuildResultText, ErrorText, PythonNodeText};
-use crate::cli_text::models::CliStyle;
+use crate::cli_text::models::{CliStyle, SummaryCount};
 use crate::run_output::main::render_failed_list::render_failed_list;
 use crate::run_output::main::short_reason::short_reason;
 
-/// Pass, warn, fail, timeout and skip counts of the footer.
+/// Pass, warn, fail, timeout and skip counts of one footer line.
 #[derive(Default)]
 pub(crate) struct FooterCounts {
     pub(crate) pass: i64,
@@ -21,6 +21,8 @@ pub(crate) struct FooterCounts {
     pub(crate) skip: i64,
     /// Error-severity audit failures the build let through; not counted as failures.
     pub(crate) ignored: i64,
+    /// Audits without enough data to decide.
+    pub(crate) insufficient: i64,
     /// End-of-build audits whose reads the target doesn't have; neither passes nor failures.
     pub(crate) not_run: i64,
 }
@@ -35,6 +37,56 @@ impl FooterCounts {
             _ => {}
         }
     }
+
+    pub(crate) fn total(&self) -> i64 {
+        self.pass
+            + self.warn
+            + self.fail
+            + self.timeout
+            + self.skip
+            + self.ignored
+            + self.insufficient
+            + self.not_run
+    }
+}
+
+fn count(label: &str, value: i64) -> SummaryCount {
+    SummaryCount {
+        label: label.to_owned(),
+        value,
+    }
+}
+
+/// A successful build's completion label when it let `ignored` audit failures through.
+pub(crate) fn ignored_label(ignored: i64) -> String {
+    let noun: &str = if ignored == 1 { "failure" } else { "failures" };
+    format!("Completed successfully \u{00b7} {ignored} audit {noun} ignored")
+}
+
+/// `LABEL=value` pairs of one footer line: the `always` labels, and the rest when not zero.
+pub(crate) fn summary_counts(counts: &FooterCounts, always: &[&str]) -> Vec<SummaryCount> {
+    let shown = |label: &str, value: i64| value > 0 || always.contains(&label);
+    [
+        ("PASS", counts.pass),
+        ("WARN", counts.warn),
+        ("FAIL", counts.fail),
+        ("TIMEOUT", counts.timeout),
+        ("IGNORED", counts.ignored),
+        ("INSUFFICIENT", counts.insufficient),
+        ("SKIP", counts.skip),
+        ("NOT_RUN", counts.not_run),
+        ("TOTAL", counts.total()),
+    ]
+    .into_iter()
+    .filter(|(label, value)| shown(label, *value))
+    .map(|(label, value)| count(label, value))
+    .collect()
+}
+
+/// The two footer lines' counts: nodes, which the progress rows number, and the audits and tests run on them.
+pub(crate) struct ResultCounts {
+    pub(crate) nodes: FooterCounts,
+    pub(crate) checks: FooterCounts,
 }
 
 fn build_audits(result: &BuildResultText) -> impl Iterator<Item = &AuditResultText> {
@@ -46,47 +98,53 @@ fn build_audits(result: &BuildResultText) -> impl Iterator<Item = &AuditResultTe
         .chain(result.end_audits.iter())
 }
 
-pub(crate) fn count_results(result: &BuildResultText, python: &[PythonNodeText]) -> FooterCounts {
-    let mut counts: FooterCounts = FooterCounts::default();
+/// Whether an audit counts as a failure: an error the build did not let through.
+fn audit_failed(audit: &AuditResultText) -> bool {
+    audit.outcome == ERROR && !audit.ignored
+}
+
+pub(crate) fn count_results(result: &BuildResultText, python: &[PythonNodeText]) -> ResultCounts {
+    let mut nodes: FooterCounts = FooterCounts::default();
     for model in &result.models {
         if model.status == FAILED && model.error.code.as_deref() == Some(TIMEOUT_CODE) {
-            counts.timeout += 1;
+            nodes.timeout += 1;
         } else {
-            counts.status(&model.status, !model.warnings.is_empty());
-        }
-    }
-    for audit in build_audits(result) {
-        match audit.outcome.as_str() {
-            PASS => counts.pass += 1,
-            WARN => counts.warn += 1,
-            ERROR if audit.ignored => counts.ignored += 1,
-            ERROR => counts.fail += 1,
-            SKIPPED => counts.skip += 1,
-            NOT_RUN => counts.not_run += 1,
-            _ => {}
+            nodes.status(&model.status, !model.warnings.is_empty());
         }
     }
     for seed in &result.seeds {
-        counts.status(&seed.status, false);
+        nodes.status(&seed.status, false);
     }
     for function in &result.functions {
-        counts.status(&function.status, false);
-        counts.warn += function.warnings.len() as i64;
+        nodes.status(&function.status, !function.warnings.is_empty());
     }
     for load in &result.loads {
-        counts.status(&load.status, !load.warnings.is_empty());
+        nodes.status(&load.status, !load.warnings.is_empty());
+    }
+    for node in python {
+        nodes.status(&node.status, !node.warnings.is_empty());
+    }
+    let mut checks: FooterCounts = FooterCounts::default();
+    for audit in build_audits(result) {
+        match audit.outcome.as_str() {
+            PASS => checks.pass += 1,
+            WARN => checks.warn += 1,
+            ERROR if audit.ignored => checks.ignored += 1,
+            ERROR => checks.fail += 1,
+            INSUFFICIENT => checks.insufficient += 1,
+            SKIPPED => checks.skip += 1,
+            NOT_RUN => checks.not_run += 1,
+            _ => {}
+        }
     }
     for test in &result.tests {
         match test.outcome.as_str() {
-            PASS => counts.pass += 1,
-            TIMEOUT_OUTCOME => counts.timeout += 1,
-            _ => counts.fail += 1,
+            PASS => checks.pass += 1,
+            TIMEOUT_OUTCOME => checks.timeout += 1,
+            _ => checks.fail += 1,
         }
     }
-    for node in python {
-        counts.status(&node.status, !node.warnings.is_empty());
-    }
-    counts
+    ResultCounts { nodes, checks }
 }
 
 /// One titled footer section that is shown only when it has entries.
@@ -439,7 +497,19 @@ pub(crate) fn skipped_rollup(
     ]
 }
 
-/// One `(name, short reason)` per failed item, in the order `Failures:` shows them, for `Failed (N):`.
+/// `audit name (column) on target`, the name a failed audit is listed under.
+fn audit_label(audit: &AuditResultText) -> String {
+    let name: String = match audit.attached_column_name.as_deref() {
+        Some(column) if !column.is_empty() => format!("audit {} ({column})", audit.audit_name),
+        _ => format!("audit {}", audit.audit_name),
+    };
+    match audit.attached_target_name.as_deref() {
+        Some(target) => format!("{name} on {target}"),
+        None => name,
+    }
+}
+
+/// One `(name, short reason)` per counted failure for `Failed (N):`: failed nodes, then failed tests and audits.
 pub(crate) fn failed_items(
     result: &BuildResultText,
     python: &[PythonNodeText],
@@ -475,22 +545,26 @@ pub(crate) fn failed_items(
     {
         items.push((function.name.clone(), reason(&function.error)));
     }
-    for test in result.tests.iter().filter(|test| test.outcome != PASS) {
-        items.push((test.label.clone(), reason(&test.error)));
-    }
-    for audit in result.source_audits.iter().chain(result.end_audits.iter()) {
-        if audit.execution_error.is_some() {
-            items.push((
-                audit.audit_name.clone(),
-                message_reason(audit.execution_error.as_ref()),
-            ));
-        }
-    }
     for node in python.iter().filter(|node| node.status == FAILED) {
         items.push((
             node.name.clone(),
             message_reason(node.error_message.as_ref()),
         ));
+    }
+    for test in result.tests.iter().filter(|test| test.outcome != PASS) {
+        items.push((test.label.clone(), reason(&test.error)));
+    }
+    for audit in build_audits(result).filter(|audit| audit_failed(audit)) {
+        let found: String = match &audit.execution_error {
+            Some(error) => short_reason(None, error),
+            None if audit.measurement => format!("measured {}", audit.measured_value),
+            None => format!(
+                "{} {}",
+                audit.row_count,
+                if audit.row_count == 1 { "row" } else { "rows" }
+            ),
+        };
+        items.push((audit_label(audit), found));
     }
     items
 }

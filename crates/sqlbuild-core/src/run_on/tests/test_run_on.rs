@@ -2,8 +2,10 @@ use serde_json::json;
 
 use crate::cli_text::models::CliStyle;
 use crate::run_on::_helpers::explain_rows::refusal_explain_rows;
+use crate::run_on::_helpers::summary::render_refusal_summary;
 use crate::run_on::main::apply_local_refusals::apply_local_refusals;
 use crate::run_on::main::execution_engines::execution_engines;
+use crate::run_on::main::local_refusal_report::local_refusal_report;
 use crate::run_on::main::read_local_refusal::read_local_refusal;
 use crate::run_on::main::refusal_causes::refusal_causes;
 use crate::run_on::main::render_refusal_report::render_refusal_report;
@@ -12,18 +14,61 @@ use crate::run_on::main::run_on_header::run_on_header;
 use crate::run_on::main::run_on_inspection_line::run_on_inspection_line;
 use crate::run_on::models::{LocalRefusal, RunOn, RunOnDecision};
 use crate::run_on::tests::helpers::{
-    layers, local, read_digest, refusal_digest, refused, refused_in_macro_output,
+    layers, local, many_causes, read_digest, refusal_digest, refused, refused_in_macro_output,
     refused_in_macro_source, refused_with_code, run_on_document, unplaced,
 };
 use crate::run_on::tests::test_types::{
-    CausesTestCase, ExecutionEnginesTestCase, HeaderTestCase, InspectionTestCase, JsonTestCase,
-    LocalRefusalTestCase, ReadTestCase, RenderTestCase, ResolveTestCase,
+    CausesTestCase, ExecutionEnginesTestCase, FullReportTestCase, HeaderTestCase,
+    InspectionTestCase, JsonTestCase, LocalRefusalTestCase, LocalReportTestCase, ReadTestCase,
+    RenderTestCase, ResolveTestCase, SummaryTestCase,
 };
 
 use crate::run_output::models::{ExplainRow, HeaderCause};
 
 const PLAIN: CliStyle = CliStyle { use_color: false };
 const NOUNS: (&str, &str) = ("test", "tests");
+
+/// The summary of about thirty causes at 100 columns.
+const MANY_CAUSES_SUMMARY: &str = "
+Can't run locally (35 tests):
+
+Fix in your SQL (20 tests):
+  SQ0003  SQLQuack can't convert FN_00 for these types                         1 test · 1 model  [1]
+  SQ0003  SQLQuack can't convert FN_01 for these types                         1 test · 1 model  [2]
+  SQ0003  SQLQuack can't convert FN_02 for these types                         1 test · 1 model  [3]
+  SQ0003  SQLQuack can't convert FN_03 for these types                         1 test · 1 model  [1]
+  SQ0003  SQLQuack can't convert FN_04 for these types                         1 test · 1 model  [2]
+  SQ0003  SQLQuack can't convert FN_05 for these types                         1 test · 1 model  [3]
+  +14 more causes · 14 tests
+  [1] cast the operand to one of the types the label names
+  [2] declare the columns' Snowflake types in `sources/*.yml`
+  [3] convert the value to a wall time first with `CONVERT_TIMEZONE('UTC', col)`
+
+Allow a known difference (2 tests):
+  SQ0008  HASH gives a different value in DuckDB                               1 test · 1 model  [4]
+  SQ0008  RANDOM gives a different value in DuckDB                             1 test · 1 model  [5]
+  [4] allow it with `[testing.local] allow = { hash = true }`
+  [5] allow it with `[testing.local] allow = { random = true }`
+
+Tool gaps (12 tests):
+          SQLQuack guard: json_fidelity, date_text_spelling +2                               4 tests
+          project function: sku_family, luhn_valid                                           2 tests
+  SQ0002  FN_GAP_0 has no DuckDB equivalent                                         1 test · 1 model
+  SQ0002  FN_GAP_1 has no DuckDB equivalent                                         1 test · 1 model
+  SQ0002  FN_GAP_2 has no DuckDB equivalent                                         1 test · 1 model
+  SQ0002  FN_GAP_3 has no DuckDB equivalent                                         1 test · 1 model
+  +2 more causes · 2 tests
+
+Internal errors (1 test):
+  error[SQ0008]: SQLBuild problem: SQLQuack can't convert JOIN for these types                  1 test
+     = note: SQLBuild wrote this construct in the comparison it generates
+     = help: allow it for local tests in sqlbuild_project.toml with
+             `[testing.local] allow = { hash = true }`; `sqlquack explain hash` says when it is safe
+     --> tests/sql/test_generated.yml
+       = DuckDB computes its own hash, never Snowflake's
+
+  Every cause in full: target/test-refusals.txt or --verbose; every test: --json (refusals[].tests).
+";
 
 #[test]
 fn given_run_on_layers_when_resolving_then_flag_beats_target_beats_settings_beats_auto() {
@@ -491,5 +536,150 @@ fn given_decisions_when_naming_engines_then_duckdb_and_the_warehouse_only_when_t
             "{}",
             test_case.description
         );
+    }
+}
+
+#[test]
+fn given_many_causes_when_summarising_then_fits_one_screen_and_prints_each_help_once() {
+    let test_cases = [SummaryTestCase {
+        description: "about thirty causes at 100 columns",
+        decisions: many_causes(),
+        columns: 100,
+        expected_text: MANY_CAUSES_SUMMARY,
+        expected_max_lines: 40,
+        expected_once: &[
+            "cast the operand to one of the types the label names",
+            "declare the columns' Snowflake types in `sources/*.yml`",
+        ],
+    }];
+
+    for test_case in test_cases {
+        let text = render_refusal_summary(
+            &test_case.decisions,
+            (NOUNS, "target/test-refusals.txt"),
+            (Some(test_case.columns), PLAIN),
+        );
+        assert_eq!(text, test_case.expected_text, "{}", test_case.description);
+        assert!(
+            text.lines().count() <= test_case.expected_max_lines,
+            "{}: {} lines",
+            test_case.description,
+            text.lines().count()
+        );
+        for help in test_case.expected_once {
+            assert_eq!(
+                text.matches(help).count(),
+                1,
+                "{}: {help}",
+                test_case.description
+            );
+        }
+    }
+}
+
+#[test]
+fn given_many_causes_when_reporting_in_full_then_every_cause_shows_and_shared_notes_print_once() {
+    let test_cases = [FullReportTestCase {
+        description: "about thirty causes in full at 100 columns",
+        decisions: many_causes(),
+        expected_causes: (0..20)
+            .map(|index| format!("SQLQuack can't convert FN_{index:02} for these types"))
+            .chain((0..6).map(|index| format!("FN_GAP_{index} has no DuckDB equivalent")))
+            .collect(),
+        expected_once: &["a Snowflake TIMESTAMP_TZ stores each value's own UTC offset"],
+        expected_json_tests: 35,
+    }];
+
+    for test_case in test_cases {
+        let text = render_refusal_report(
+            &test_case.decisions,
+            (true, true),
+            NOUNS,
+            (Some(100), PLAIN),
+        );
+        for cause in &test_case.expected_causes {
+            assert!(text.contains(cause), "{}: {cause}", test_case.description);
+        }
+        for note in test_case.expected_once {
+            assert_eq!(
+                text.matches(note).count(),
+                1,
+                "{}: {note}",
+                test_case.description
+            );
+        }
+        let mut tests: Vec<String> = run_on_document(&test_case.decisions)["refusals"]
+            .as_array()
+            .map(Vec::as_slice)
+            .unwrap_or_default()
+            .iter()
+            .flat_map(|refusal| refusal["tests"].as_array().cloned().unwrap_or_default())
+            .filter_map(|test| test.as_str().map(str::to_owned))
+            .collect();
+        tests.sort_unstable();
+        tests.dedup();
+        assert_eq!(
+            tests.len(),
+            test_case.expected_json_tests,
+            "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_a_refusals_file_when_reporting_local_refusals_then_it_holds_them_or_a_note_says_why_not() {
+    let test_cases = [
+        LocalReportTestCase {
+            description: "a writable project gets the file and prints the summary",
+            project: "writable",
+            prepare: |root| std::fs::create_dir_all(root),
+            expected_fragments: &["target/test-refusals.txt"],
+            expected_file: true,
+        },
+        LocalReportTestCase {
+            description: "an unwritable project prints the full report and the error",
+            project: "unwritable",
+            prepare: |root| std::fs::write(root, "not a directory"),
+            expected_fragments: &[
+                "SQLQuack can't convert FN_00 for these types",
+                "note: couldn't write target/test-refusals.txt: ",
+            ],
+            expected_file: false,
+        },
+    ];
+
+    for test_case in test_cases {
+        let root = std::env::temp_dir().join(format!(
+            "sqb-local-refusals-{}-{}",
+            std::process::id(),
+            test_case.project
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        let _ = std::fs::remove_file(&root);
+        (test_case.prepare)(&root).expect("create the project");
+        let decisions = many_causes();
+        let text = local_refusal_report(
+            &decisions,
+            (false, NOUNS),
+            (Some(100), PLAIN),
+            (&root, "target/test-refusals.txt"),
+        );
+        for fragment in test_case.expected_fragments {
+            assert!(
+                text.contains(fragment),
+                "{}: {fragment}\n{text}",
+                test_case.description
+            );
+        }
+        let file = std::fs::read_to_string(root.join("target/test-refusals.txt"));
+        assert_eq!(
+            file.is_ok_and(|full| full.contains("FN_19")),
+            test_case.expected_file,
+            "{}",
+            test_case.description
+        );
+        let _ = std::fs::remove_dir_all(&root);
+        let _ = std::fs::remove_file(&root);
     }
 }

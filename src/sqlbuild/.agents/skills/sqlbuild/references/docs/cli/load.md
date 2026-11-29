@@ -106,7 +106,7 @@ Execution  sqb load  (concurrency: 1)
   2/3  source    raw_events           OK     0.04s  rows=2
   3/3  load      shop                 OK     0.19s  rows=4
 
-✓ Completed successfully  PASS=3  WARN=0  FAIL=0  INSUFFICIENT=0  SKIP=0  TOTAL=3  (0.78s)
+✓ Completed successfully  PASS=3  WARN=0  FAIL=0  SKIP=0  TOTAL=3  (0.78s)
 ```
 
 `--json` writes the build's result document with `"command": "load"`; each load, loader and source

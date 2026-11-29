@@ -6,7 +6,7 @@ use crate::progress::constants::{
     PHASE_OPERATIONS, TTY_RESOURCE_OWNER_OPERATIONS, TTY_TRANSIENT_OWNER_OPERATIONS,
     VERBOSE_OPERATIONS, VISIBLE_OPERATION_LABELS,
 };
-use crate::progress::main::phase_end_line::phase_end_line;
+use crate::progress::main::phase_line::phase_line;
 use crate::progress::models::{ProgressEvent, ProgressProjection};
 
 fn operation_label(operation_name: &str) -> Option<&'static str> {
@@ -124,9 +124,9 @@ pub(crate) fn consume_operation_terminal(
         && PHASE_OPERATIONS.contains(&name)
     {
         let seconds: f64 = event.payload.duration_ms.unwrap_or_default() / 1000.0;
-        let line: String = phase_end_line(
+        let line: String = phase_line(
             label,
-            (!failed, seconds, ""),
+            Some((!failed, seconds, "")),
             (projection.settings.is_tty, style),
         );
         return (projection, Some(line));

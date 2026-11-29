@@ -80,7 +80,7 @@ fn finding_json(finding: &RuleFinding) -> JsonValue {
 }
 
 pub(crate) fn result_json(findings: &[RuleFinding], counts: ResultCounts) -> String {
-    let payload: JsonValue = JsonValue::Object(vec![
+    let mut fields: Vec<(String, JsonValue)> = vec![
         (
             "evaluated_models".to_owned(),
             integer(counts.evaluated_models),
@@ -99,7 +99,11 @@ pub(crate) fn result_json(findings: &[RuleFinding], counts: ResultCounts) -> Str
             "findings".to_owned(),
             JsonValue::Array(findings.iter().map(finding_json).collect()),
         ),
-    ]);
+    ];
+    if let Some(elapsed_ms) = counts.elapsed_ms {
+        fields.push(("elapsed_ms".to_owned(), integer(elapsed_ms)));
+    }
+    let payload: JsonValue = JsonValue::Object(fields);
     let options: StdlibJsonOptions = StdlibJsonOptions {
         sort_keys: true,
         ..StdlibJsonOptions::new(Some(JSON_INDENT))

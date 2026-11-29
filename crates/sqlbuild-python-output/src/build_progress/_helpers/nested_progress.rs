@@ -55,8 +55,8 @@ pub(crate) struct ReporterState {
     pub(crate) thread: Option<Py<PyAny>>,
     /// Whether item progress waits for each item's result, which may abandon the attempt.
     pub(crate) holding: bool,
-    /// Items still to start and to complete outside the run: not run before it began, with no row and no count.
-    pub(crate) outside: (usize, usize),
+    /// Items not run before the run began, by name: they start and complete with no row and no count.
+    pub(crate) outside: std::collections::HashSet<String>,
     pub(crate) started: Option<Instant>,
     /// Heartbeats written so far, and when the last one was.
     pub(crate) beats: usize,

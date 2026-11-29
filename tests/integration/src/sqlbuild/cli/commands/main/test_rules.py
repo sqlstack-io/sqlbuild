@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import sys
 import time
@@ -1533,7 +1534,10 @@ def test_given_project_when_running_focused_rule_family_then_only_that_family_ru
     captured: CaptureResult[str] = capsys.readouterr()
     payload: dict[str, object] = json.loads(captured.out)
     assert test_case.expected_code in json.dumps(payload["findings"])
-    assert "Rule selection SQLCLEAN004 failed with 1 finding(s)." in captured.err
+    assert isinstance(payload["elapsed_ms"], int)
+    assert re.search(r"^SQLCLEAN004 [a-z0-9_]+  \d+\.\d{2}s  1 finding$", captured.err, re.M), (
+        captured.err
+    )
 
 
 @pytest.mark.parametrize(

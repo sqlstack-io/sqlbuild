@@ -550,6 +550,14 @@ fn rules_result<'py>(
                     field(&native_result, "built_in_ms")?
                 },
             ),
+            (
+                "built_in_stages",
+                if reused {
+                    PyTuple::empty(py).into_any()
+                } else {
+                    field(&native_result, "built_in_stages")?
+                },
+            ),
             ("custom_ms", field(&custom, "custom_ms")?),
             ("custom_cpu_ms", field(&custom, "custom_cpu_ms")?),
             (

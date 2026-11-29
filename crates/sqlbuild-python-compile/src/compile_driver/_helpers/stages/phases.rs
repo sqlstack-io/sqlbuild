@@ -30,18 +30,17 @@ use sqlbuild_python_project::graph::main::python_nodes::python_node_graph::pytho
 const EMPTY_DAG_PATH: &str = "";
 const TARGET_DIRECTORY: &str = "target";
 const DEFAULT_DAG_FILE: &str = "sqlbuild_dag.json";
-
-/// `project_dir / "target"`.
-pub(crate) fn target_dir<'py>(project_dir: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
-    project_dir.call_method1("__truediv__", (TARGET_DIRECTORY,))
-}
-
 /// The phase that builds the manifest, as progress names it.
 const MANIFEST_PHASE: &str = "Manifest";
 /// The phase that writes the DAG artifact, as progress names it.
 const DAG_PHASE: &str = "DAG artifact";
 /// The phase that writes the compiled artifacts, as progress names it.
 const ARTIFACTS_PHASE: &str = "Compiled artifacts";
+
+/// `project_dir / "target"`.
+pub(crate) fn target_dir<'py>(project_dir: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
+    project_dir.call_method1("__truediv__", (TARGET_DIRECTORY,))
+}
 
 /// The manifest payload, when requested.
 pub(crate) fn manifest_payload<'py>(
@@ -55,25 +54,30 @@ pub(crate) fn manifest_payload<'py>(
     }
     let started: f64 = monotonic(py)?;
     status.phase(PhaseProgress::started(MANIFEST_PHASE))?;
-    let discovered: Bound<'py, PyAny> = native_field(analysis, "discovered_inputs")?;
-    let project_config: Bound<'py, PyAny> = native_field(&discovered, "project_config")?;
-    let graph: Bound<'py, PyAny> = native_field(analysis, "graph")?;
-    let adapter_type: Bound<'py, PyAny> = resolve_effective_adapter_name(
-        &project_config,
-        &native_field(&discovered, "local_config")?,
-    )?;
-    let payload: Bound<'py, PyAny> = build_manifest(Some(&keywords(
-        py,
-        &[
-            ("project", native_field(&graph, "project")?),
-            ("plan_output", py.None().into_bound(py)),
-            ("project_name", native_field(&project_config, "name")?),
-            ("adapter_type", adapter_type),
-            ("graph", native_field(&graph, "native")?),
-        ],
-    )?))?
-    .into_bound(py)
-    .into_any();
+    let build = || -> PyResult<Bound<'py, PyAny>> {
+        let discovered: Bound<'py, PyAny> = native_field(analysis, "discovered_inputs")?;
+        let project_config: Bound<'py, PyAny> = native_field(&discovered, "project_config")?;
+        let graph: Bound<'py, PyAny> = native_field(analysis, "graph")?;
+        let adapter_type: Bound<'py, PyAny> = resolve_effective_adapter_name(
+            &project_config,
+            &native_field(&discovered, "local_config")?,
+        )?;
+        Ok(build_manifest(Some(&keywords(
+            py,
+            &[
+                ("project", native_field(&graph, "project")?),
+                ("plan_output", py.None().into_bound(py)),
+                ("project_name", native_field(&project_config, "name")?),
+                ("adapter_type", adapter_type),
+                ("graph", native_field(&graph, "native")?),
+            ],
+        )?))?
+        .into_bound(py)
+        .into_any())
+    };
+    let built: PyResult<Bound<'py, PyAny>> = build();
+    let payload: Bound<'py, PyAny> =
+        status.failed_on_error((MANIFEST_PHASE, monotonic(py)? - started), built)?;
     status.phase(PhaseProgress::ended(
         MANIFEST_PHASE,
         monotonic(py)? - started,
@@ -110,20 +114,24 @@ pub(crate) fn write_dag_artifact<'py>(
     let py: Python<'py> = analysis.py();
     let started: f64 = monotonic(py)?;
     status.phase(PhaseProgress::started(DAG_PHASE))?;
-    let discovered: Bound<'py, PyAny> = native_field(analysis, "discovered_inputs")?;
-    let python_graph: Bound<'py, PyAny> = python_node_graph(&discovered)?;
-    let path: Bound<'py, PyAny> = resolved_dag_path(project_dir, dag_path)?;
-    let project_name: String = native_field(&discovered, "project_config")?
-        .getattr("name")?
-        .extract()?;
-    let dag_json: String = build_dag_json(
-        &native_field(analysis, "graph")?,
-        &project_name,
-        Some(&python_graph),
-    )?;
-    let mut batch: ArtifactBatch = ArtifactBatch::new(false, recorder);
-    batch.queue(&path, dag_json.into_bytes())?;
-    batch.flush(py)?;
+    let write = || -> PyResult<()> {
+        let discovered: Bound<'py, PyAny> = native_field(analysis, "discovered_inputs")?;
+        let python_graph: Bound<'py, PyAny> = python_node_graph(&discovered)?;
+        let path: Bound<'py, PyAny> = resolved_dag_path(project_dir, dag_path)?;
+        let project_name: String = native_field(&discovered, "project_config")?
+            .getattr("name")?
+            .extract()?;
+        let dag_json: String = build_dag_json(
+            &native_field(analysis, "graph")?,
+            &project_name,
+            Some(&python_graph),
+        )?;
+        let mut batch: ArtifactBatch = ArtifactBatch::new(false, recorder);
+        batch.queue(&path, dag_json.into_bytes())?;
+        batch.flush(py)
+    };
+    let written: PyResult<()> = write();
+    status.failed_on_error((DAG_PHASE, monotonic(py)? - started), written)?;
     status.phase(PhaseProgress::ended(
         DAG_PHASE,
         monotonic(py)? - started,
@@ -219,18 +227,21 @@ pub(crate) fn write_artifacts<'py>(
         )?
     } else {
         status.phase(PhaseProgress::started(ARTIFACTS_PHASE))?;
-        let staged: Bound<'py, PyAny> = if prepared_artifacts.is_none() {
-            py.None().into_bound(py)
-        } else {
-            call_with(
-                &native_field(prepared_artifacts, "publish")?,
-                &[
-                    ("target_dir", target.clone()),
-                    ("manifest", manifest.clone()),
-                ],
-            )?
-        };
-        if staged.is_none() {
+        let publish = || -> PyResult<Bound<'py, PyAny>> {
+            let staged: Bound<'py, PyAny> = if prepared_artifacts.is_none() {
+                py.None().into_bound(py)
+            } else {
+                call_with(
+                    &native_field(prepared_artifacts, "publish")?,
+                    &[
+                        ("target_dir", target.clone()),
+                        ("manifest", manifest.clone()),
+                    ],
+                )?
+            };
+            if !staged.is_none() {
+                return Ok(staged);
+            }
             write_static_target(
                 &target,
                 (
@@ -242,10 +253,10 @@ pub(crate) fn write_artifacts<'py>(
                     planned_tests: None,
                     recorder,
                 },
-            )?
-        } else {
-            staged
-        }
+            )
+        };
+        let published: PyResult<Bound<'py, PyAny>> = publish();
+        status.failed_on_error((ARTIFACTS_PHASE, monotonic(py)? - started), published)?
     };
     let write_ms: i64 = elapsed_ms(py, started)?;
     if !skip_write {

@@ -2,6 +2,7 @@
 
 use crate::build_progress::_helpers::audit_progress::resource_id;
 use crate::build_progress::_helpers::build_callbacks::CallbackState;
+use crate::build_progress::_helpers::build_callbacks::FINAL_PHASE;
 use crate::build_progress::_helpers::build_callbacks::PASS_OUTCOME;
 use crate::build_progress::_helpers::build_callbacks::QUERY_DIAGNOSTIC_LIMIT;
 use crate::build_progress::_helpers::build_callbacks::RUNTIME_LOGGER;
@@ -54,6 +55,7 @@ use sqlbuild_core::build_progress::models::AuditResultText;
 use sqlbuild_core::build_progress::models::BatchProgressText;
 use sqlbuild_core::build_progress::models::ErrorText;
 use sqlbuild_core::build_progress::models::ModelRowFacts;
+use sqlbuild_core::build_progress::models::NodeResultText;
 use sqlbuild_core::build_progress::models::ProgressLayout;
 use sqlbuild_core::build_progress::models::ResourceResult;
 use sqlbuild_core::build_progress::models::SchedulerStateText;
@@ -74,12 +76,12 @@ use sqlbuild_core::progress::main::connection_phase_line::connection_phase_line;
 use sqlbuild_core::progress::main::connection_start_message::connection_start_message;
 use sqlbuild_core::progress::main::is_planning_completion_message::is_planning_completion_message;
 use sqlbuild_core::progress::main::is_planning_failure_message::is_planning_failure_message;
-use sqlbuild_core::run_output::main::live_frame::{clear_live_area, live_frame};
+use sqlbuild_core::progress::models::HeldAudit;
 use sqlbuild_core::run_output::main::render_progress_footer::render_progress_footer;
 use sqlbuild_core::run_output::main::render_progress_heartbeat::render_progress_heartbeat;
 use sqlbuild_python_base::boundary::main::imported::imported;
 use sqlbuild_python_base::boundary::main::within::within;
-use sqlbuild_python_base::boundary::models::KeywordArguments;
+use sqlbuild_python_base::boundary::models::{KeywordArguments, Status};
 use sqlbuild_python_base::build_progress::constants::CLEAR_LINE;
 use sqlbuild_python_base::build_progress::constants::HIDE_CURSOR;
 use sqlbuild_python_base::build_progress::constants::SHOW_CURSOR;
@@ -536,6 +538,30 @@ impl BuildProgressCallbacks {
         self.write_persistent(py, &batch_progress_message(&batch))
     }
 
+    /// The audits the progress projector held for `seed_name`, which its row shows.
+    fn seed_audits(&self, py: Python<'_>, seed_name: &str) -> PyResult<Vec<AuditResultText>> {
+        let Some(projector) = &self.projector else {
+            return Ok(Vec::new());
+        };
+        let held: Vec<HeldAudit> = projector
+            .bind(py)
+            .cast::<NativeProgressProjector>()?
+            .get()
+            .take_seed_audits(seed_name)?;
+        Ok(held
+            .into_iter()
+            .map(|audit| AuditResultText {
+                audit_name: audit.name,
+                attached_column_name: audit.column,
+                attached_target_name: Some(seed_name.to_owned()),
+                run_scope_phase: FINAL_PHASE.to_owned(),
+                outcome: audit.outcome,
+                row_count: audit.row_count,
+                ..AuditResultText::default()
+            })
+            .collect())
+    }
+
     pub(crate) fn write_node_result(
         slf: &Bound<'_, Self>,
         result: &Bound<'_, PyAny>,
@@ -571,12 +597,11 @@ impl BuildProgressCallbacks {
         let layout: ProgressLayout = callbacks.layout(py)?;
         let style: CliStyle = callbacks.style;
         let text: String = match kind {
-            ResultKind::Seed => render_resource_result(
-                ResourceResult::Node(&seed_text(result)?),
-                counter,
-                layout,
-                style,
-            ),
+            ResultKind::Seed => {
+                let mut seed: NodeResultText = seed_text(result)?;
+                seed.audits = callbacks.seed_audits(py, &seed.name)?;
+                render_resource_result(ResourceResult::Node(&seed), counter, layout, style)
+            }
             ResultKind::Function => render_resource_result(
                 ResourceResult::Node(&function_text(result)?),
                 counter,
@@ -668,15 +693,15 @@ impl BuildProgressCallbacks {
         let projector: Option<Py<PyAny>> = projector(py)?;
         if let Some(projector) = &projector {
             let projector: &Bound<'_, PyAny> = projector.bind(py);
-            let ordinals: Bound<'_, PyDict> = PyDict::new(py);
-            for (name, ordinal) in &facts.ordinals {
-                ordinals.set_item(name, ordinal)?;
-            }
             let options: Bound<'_, PyDict> = PyDict::new(py);
-            options.set_item("ordinals", ordinals)?;
+            options.set_item("ordinals", PyDict::new(py))?;
             options.set_item("total", facts.total)?;
             projector.call_method("configure_resources", (), Some(&options))?;
-            for name in &facts.test_names {
+            projector
+                .cast::<NativeProgressProjector>()?
+                .get()
+                .hold_seed_audits()?;
+            for name in facts.numbered_names.iter().chain(&facts.test_names) {
                 let options: Bound<'_, PyDict> = PyDict::new(py);
                 options.set_item("resource_name", name)?;
                 projector.call_method("expect_resource_enrichment", (), Some(&options))?;
@@ -1039,7 +1064,7 @@ impl NestedCommandProgressCallbacks {
             terminal_columns(py)?,
             self.style,
         );
-        let Some(text) = live_frame(&mut self.state().area, &lines, (Instant::now(), force)) else {
+        let Some(text) = self.state().area.frame(&lines, (Instant::now(), force)) else {
             return Ok(());
         };
         let stream: &Bound<'_, PyAny> = self.stream.bind(py);
@@ -1080,6 +1105,16 @@ impl NestedCommandProgressCallbacks {
             projector.get().hold_resources();
         }
         Ok(())
+    }
+
+    /// End a batch: erase the footer so other output can use the line; the next item draws it again.
+    pub fn end_batch(slf: &Bound<'_, Self>) -> PyResult<()> {
+        let py: Python<'_> = slf.py();
+        let stopped: Option<Py<PyAny>> = slf.get().locked(py, || Self::retire_footer(slf))?;
+        if let Some(thread) = stopped {
+            join_spinner(thread.bind(py))?;
+        }
+        flush(slf.get().stream.bind(py))
     }
 
     /// Write item progress as it comes again, after any lines still held back.
@@ -1135,7 +1170,7 @@ impl NestedCommandProgressCallbacks {
 
     /// Erase the footer and print the rows still waiting, leaving the cursor where other output can start.
     pub(crate) fn clear_live_row(&self, py: Python<'_>) -> PyResult<()> {
-        let text: String = clear_live_area(&mut self.state().area);
+        let text: String = self.state().area.clear();
         if !text.is_empty() {
             write(self.stream.bind(py), &text)?;
         }
@@ -1196,6 +1231,13 @@ impl NestedCommandProgressCallbacks {
             }
             return Ok(None);
         }
+        Self::retire_footer(slf)
+    }
+
+    /// Erase the footer and stop its spinner, keeping the counts; return the thread to join.
+    fn retire_footer(slf: &Bound<'_, Self>) -> PyResult<Option<Py<PyAny>>> {
+        let py: Python<'_> = slf.py();
+        let reporter: &Self = slf.get();
         if reporter.is_tty {
             reporter.clear_live_row(py)?;
             reporter.state().line_active = false;
@@ -1259,14 +1301,14 @@ impl NestedCommandProgressCallbacks {
         let verbose: bool =
             arguments.passed("verbose")? && arguments.value("verbose")?.is_truthy()?;
         let total: usize = arguments.value("total")?.extract()?;
-        let outside: usize = if arguments.passed("outside")? {
+        let outside: std::collections::HashSet<String> = if arguments.passed("outside")? {
             arguments.value("outside")?.extract()?
         } else {
-            0
+            std::collections::HashSet::new()
         };
         let mut state = crate::build_progress::_helpers::nested_progress::ReporterState::default();
         state.counts.total = total;
-        state.outside = (outside, outside);
+        state.outside = outside;
         Ok(Self {
             is_tty: tty_flag(&stream)?,
             stream: stream.unbind(),
@@ -1316,12 +1358,8 @@ impl NestedCommandProgressCallbacks {
                 .bind(py)
                 .call_method("expect_resource_enrichment", (), Some(&options))?;
         }
-        {
-            let mut state = reporter.state();
-            if state.outside.0 > 0 {
-                state.outside.0 -= 1;
-                return Ok(());
-            }
+        if reporter.state().outside.contains(&item) {
+            return Ok(());
         }
         reporter.locked(py, || {
             {
@@ -1433,12 +1471,7 @@ impl NestedCommandProgressCallbacks {
             }
             None => None,
         };
-        let outside: bool = {
-            let mut state = reporter.state();
-            let outside: bool = not_run && state.outside.1 > 0;
-            state.outside.1 -= usize::from(outside);
-            outside
-        };
+        let outside: bool = not_run && reporter.state().outside.remove(&item_name);
         if outside {
             return reporter.locked(py, || release(&held));
         }
@@ -1499,7 +1532,7 @@ impl NestedCommandProgressCallbacks {
     }
 
     /// Retire the live area once the run ends, however it ends: rows still waiting print, the footer goes and the cursor shows.
-    pub(crate) fn close(slf: &Bound<'_, Self>) -> PyResult<()> {
+    pub fn close(slf: &Bound<'_, Self>) -> PyResult<()> {
         let py: Python<'_> = slf.py();
         let reporter: &Self = slf.get();
         let stopped: Option<Py<PyAny>> = reporter.locked(py, || {
@@ -1725,8 +1758,7 @@ impl PlanningProgressReporter {
         if let Ok(progress) = message.cast::<PhaseProgress>() {
             self.active
                 .store(progress.get().seconds.is_none(), Ordering::SeqCst);
-            self.status.bind(py).call_method1("phase", (progress,))?;
-            return Ok(());
+            return Status(self.status.bind(py).clone()).phase(progress.get().clone());
         }
         self.on_message(py, &message.extract::<String>()?)
     }

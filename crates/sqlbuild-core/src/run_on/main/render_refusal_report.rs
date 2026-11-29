@@ -1,8 +1,8 @@
 //! The refusals that keep items off DuckDB: one block per construct, each place it is written once.
 
 use crate::cli_text::models::CliStyle;
-use crate::run_on::_helpers::refusal_groups::group_refusals;
-use crate::run_on::_helpers::refusal_text::{BlockStyle, group_lines};
+use crate::run_on::_helpers::groups::group_refusals;
+use crate::run_on::_helpers::text::{BlockStyle, SeenTexts, group_lines};
 use crate::run_on::constants::REPORT_FALLBACK_COLUMNS;
 use crate::run_on::constants::{CANNOT_RUN_LOCALLY_TITLE, ON_THE_WAREHOUSE_TITLE, VERBOSE_HINT};
 use crate::run_on::models::RunOnDecision;
@@ -47,8 +47,9 @@ pub fn render_refusal_report(
     };
     let mut lines: Vec<String> = vec![String::new(), title];
     let mut hidden: bool = false;
+    let mut seen: SeenTexts = Vec::new();
     for group in group_refusals(&refused) {
-        let (block_lines, cut) = group_lines(&group, &block);
+        let (block_lines, cut) = group_lines(&group, &block, &mut seen);
         lines.push(String::new());
         lines.extend(block_lines);
         hidden |= cut;

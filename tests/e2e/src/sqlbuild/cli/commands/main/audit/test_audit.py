@@ -30,8 +30,8 @@ from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
                 "\u2713 Warehouse connected  duckdb",
             ),
             expected_ordered_stdout_fragments=(
-                "Compiling project...",
-                "\u2713 Project compiled  (<time>)",
+                "Project compile  START",
+                "Project compile  OK  (<time>)  13 models",
                 "Execution  sqb audit  (concurrency: 1)",
                 "Audit (28 selected, 12 models)",
                 "Connecting to duckdb...",

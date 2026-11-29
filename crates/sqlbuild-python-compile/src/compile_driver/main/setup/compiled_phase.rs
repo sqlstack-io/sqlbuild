@@ -1,10 +1,10 @@
 //! `compile_project_phase` with resolved arguments.
 
-use crate::compile_driver::_helpers::setup::compiled::publish_compiled;
-use crate::compile_driver::_helpers::setup::pipeline::{COMPILE_PHASE, reject_compile_errors};
+use crate::compile_driver::_helpers::setup::compiled::accept_compiled;
+use crate::compile_driver::_helpers::setup::pipeline::COMPILE_PHASE;
 use crate::compile_driver::_helpers::setup::pipeline_entries::compile_analysis_selection;
 use crate::compile_driver::main::setup::build_compiled_project::build_compiled_project;
-use crate::compile_driver::main::setup::phase_progress::phase_progress;
+use crate::compile_driver::main::setup::progress::progress;
 use crate::compile_driver::main::setup::timing_tracker::timing_tracker;
 use crate::compile_driver::main::stages::monotonic::monotonic;
 use pyo3::IntoPyObject;
@@ -42,7 +42,7 @@ pub fn compiled_phase<'py>(
     } else {
         configured
     };
-    phase_progress(on_progress, PhaseProgress::started(COMPILE_PHASE))?;
+    progress(on_progress, PhaseProgress::started(COMPILE_PHASE))?;
     let started: f64 = monotonic(py)?;
     let compiled: PyResult<Bound<'py, PyAny>> = (|| {
         let selection: Bound<'py, PyAny> = compile_analysis_selection(&options, discovered)?;
@@ -85,13 +85,8 @@ pub fn compiled_phase<'py>(
     if !tracker.is_none() {
         tracker.setattr("compile_seconds", compile_seconds)?;
     }
-    let project: Bound<'py, PyAny> = compiled?;
-    reject_compile_errors(&project, &options, (on_progress, compile_seconds))?;
-    publish_compiled(&project, compile_seconds)?;
-    phase_progress(
-        on_progress,
-        PhaseProgress::ended(COMPILE_PHASE, compile_seconds, model_count(&project)?),
-    )?;
+    let project: Bound<'py, PyAny> =
+        accept_compiled(compiled, &options, (on_progress, compile_seconds))?;
     new_record_with(
         py,
         RecordId::CompiledProjectPhaseResult,
@@ -104,13 +99,4 @@ pub fn compiled_phase<'py>(
             ),
         ],
     )
-}
-
-/// `<N> models`: how many models the compiled project holds.
-fn model_count(project: &Bound<'_, PyAny>) -> PyResult<String> {
-    let count: usize = native_field(project, "models")?.len()?;
-    Ok(format!(
-        "{count} {}",
-        if count == 1 { "model" } else { "models" }
-    ))
 }
