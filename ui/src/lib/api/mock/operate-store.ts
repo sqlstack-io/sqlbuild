@@ -11,6 +11,7 @@ import { ApiError } from '../client';
 import type { LocalChangeBus } from '../signals';
 import { memberLinks, pairKey } from '$lib/lineage/member-graph';
 import type {
+	MemberRetryScope,
 	Acknowledgement,
 	AttentionAcknowledgement,
 	ConditionShape,
@@ -686,6 +687,23 @@ export class MockOperate {
 	}
 
 	// ---- actions: runs ----
+
+	/** As the server: the job's next attempt inside its group run, while the group runs and once its latest attempt has ended. */
+	retryGroupMember(scope: Scope, groupRunId: string, jobKey: string, retry: MemberRetryScope): Promise<string> {
+		this.#need('run.rerun');
+		const group = this.#require(groupRunId);
+		if (!isActive(group.run.status)) throw new ApiError('group run has ended; start a new run instead', 400);
+		const attempts = this.#children(group).filter((c) => c.run.jobKey === jobKey);
+		if (!attempts.length) throw new ApiError(`${jobKey} is not a member of this group run`, 400);
+		const latest = attempts.reduce((a, b) => ((b.run.memberAttempt ?? 1) > (a.run.memberAttempt ?? 1) ? b : a));
+		if (isActive(latest.run.status)) throw new ApiError(`${jobKey} is still queued or running`, 400);
+		const nodes = retry === 'whole_job' ? latest.script.nodes : this.#nodesOf(latest, Date.now()).filter((n) => n.status !== 'success' && n.status !== 'warn').map((n) => n.nodeKey);
+		const rec = this.#create(scope, { id: this.#newId(), origin: 'rerun', jobKey, parent: group.run.id, rerunOf: latest.run.id, by: this.#ctx.user(), select: latest.script.select, exclude: latest.script.exclude, flags: latest.script.flags, nodes, priority: latest.run.priority });
+		rec.run.memberAttempt = (latest.run.memberAttempt ?? 1) + 1;
+		group.run.childRunCount += 1;
+		this.#ctx.changes.emit('runs');
+		return this.#ctx.reply(rec.run.id);
+	}
 
 	cancelRun(scope: Scope, runId: string): Promise<Run> {
 		this.#need('run.cancel');

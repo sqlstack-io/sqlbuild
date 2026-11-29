@@ -1,38 +1,60 @@
-// PREVIEW: the Rerun menu's rows on a group run still under way, which retry inside the group run. Not wired to
-// the server yet (the person-requested member retry is still to be built). Pure.
+// The Rerun menu's rows on a group run still under way: each retries the failed jobs inside the group run, as
+// their next attempts. Only a job whose latest attempt failed can be retried. Pure.
 
 import { nodeLabel } from '$lib/operate/labels';
-import type { Run, RunNode } from '$lib/api';
-import type { RerunRow } from './rerun-rows';
+import type { MemberRetryScope, Run, RunNode } from '$lib/api';
+
+export type GroupRetryRow = {
+	scope: MemberRetryScope;
+	label: string;
+	description: string;
+	/** How many nodes it builds, such as `4 nodes`. */
+	count: string;
+	/** The jobs it retries. */
+	jobs: string[];
+};
 
 const count = (n: number) => `${n.toLocaleString('en-GB')} ${n === 1 ? 'node' : 'nodes'}`;
 const names = (xs: readonly string[]) => (xs.length < 3 ? xs.join(' and ') : `${xs.slice(0, 2).join(', ')} and ${xs.length - 2} more`);
 
-/** The failed nodes and what they held back, then the failed jobs whole; none while nothing has failed. */
-export function groupRetryRows(children: readonly Run[], nodes: readonly RunNode[]): RerunRow[] {
-	const failedJobs = children.filter((c) => nodes.some((n) => n.runId === c.id && n.status === 'failed'));
+/** Each job's latest attempt: a retried job's earlier attempts are siblings of it in the group run. */
+function latestAttempts(children: readonly Run[]): Run[] {
+	const latest = new Map<string, Run>();
+	for (const child of children) {
+		const key = child.jobKey ?? child.id;
+		const seen = latest.get(key);
+		if (!seen || (child.memberAttempt ?? 1) > (seen.memberAttempt ?? 1)) latest.set(key, child);
+	}
+	return [...latest.values()];
+}
+
+/** The failed nodes and what they held back, then the failed jobs whole; none while no job's latest attempt failed. */
+export function groupRetryRows(children: readonly Run[], nodes: readonly RunNode[]): GroupRetryRow[] {
+	const failedJobs = latestAttempts(children).filter((c) => c.status === 'failed');
 	if (!failedJobs.length) return [];
-	const ofJobs = nodes.filter((n) => failedJobs.some((j) => j.id === n.runId));
+	const ids = new Set(failedJobs.map((j) => j.id));
+	const ofJobs = nodes.filter((n) => ids.has(n.runId));
 	const failed = ofJobs.filter((n) => n.status === 'failed');
 	const held = ofJobs.filter((n) => n.status === 'skipped' || n.status === 'cancelled' || n.status === 'not_run');
 	const jobs = failedJobs.map((j) => j.jobKey ?? j.id);
 	const what = failed.length === 1 ? nodeLabel(failed[0].nodeKey) : `${failed.length} failed nodes`;
-	return [
-		{
-			key: 'unfinished',
+	const rows: GroupRetryRow[] = [];
+	// A job that failed without a failed node (its worker was lost, say) has only the whole-job retry.
+	if (failed.length) {
+		rows.push({
+			scope: 'unfinished_nodes',
 			label: 'Rerun failed nodes',
 			description: `${what}${held.length ? ` and the ${count(held.length)} ${failed.length === 1 ? 'it' : 'they'} held back` : ''}, in ${names(jobs)}`,
 			count: count(failed.length + held.length),
-			mode: 'from_failure',
-			nodes: [...failed, ...held].map((n) => n.nodeKey)
-		},
-		{
-			key: 'job',
-			label: jobs.length === 1 ? `Rerun all of ${jobs[0]}` : `Rerun the ${jobs.length} failed jobs in full`,
-			description: 'Every node of the job again, including those that built',
-			count: count(ofJobs.length),
-			mode: 'selected',
-			nodes: ofJobs.map((n) => n.nodeKey)
-		}
-	];
+			jobs
+		});
+	}
+	rows.push({
+		scope: 'whole_job',
+		label: jobs.length === 1 ? `Rerun all of ${jobs[0]}` : `Rerun the ${jobs.length} failed jobs in full`,
+		description: `Every node of ${jobs.length === 1 ? 'the job' : 'each'} again, including those that built`,
+		count: count(ofJobs.length),
+		jobs
+	});
+	return rows;
 }

@@ -207,6 +207,9 @@ export type BulkRunResult = {
 
 // ---- run detail ----
 
+/** What a retry of a group's job builds: its failed nodes and those they kept from running, or every node of the job. */
+export type MemberRetryScope = 'unfinished_nodes' | 'whole_job';
+
 export type RunNodeStatus =
 	| 'pending'
 	| 'running'
