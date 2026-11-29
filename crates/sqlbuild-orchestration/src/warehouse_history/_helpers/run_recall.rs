@@ -294,6 +294,8 @@ pub(crate) async fn run_events_in(
                  resource_kind, resource_name, resource_attempt_id, statement_id, error_type, error_code, duration_ms, outcome, \
                  row_count, affected_rows, CASE WHEN event_type IN ('{MEMBER_RETRYING_EVENT}','{MEMBER_RECOVERED_EVENT}','{RUN_LAUNCHED_EVENT}','{RETRYING_EVENT}','{RETRY_NARROWED_EVENT}','{VERSION_SKIPPED_EVENT}','{MEMBER_NEWER_VERSION_EVENT}') \
                  THEN payload END AS member_payload, \
+                 CASE WHEN event_type='{MEMBER_RETRYING_EVENT}' THEN (SELECT p.name FROM sqb_principals p \
+                 WHERE 'principal:' || CAST(p.principal_id AS TEXT)=payload->'member'->>'requested_by') END AS requester_name, \
                  CASE WHEN event_type IN ('{NODE_WAITS_EVENT}','{NODE_WAITS_CLEARED_EVENT}') THEN payload END AS waits_payload, \
                  CASE WHEN event_type='{AUDIT_COMPLETED_EVENT}' THEN payload->>'audit_name' END AS check_name, \
                  CASE WHEN event_type='{AUDIT_COMPLETED_EVENT}' THEN payload->>'binding_key' END AS check_binding_key, \
@@ -313,6 +315,7 @@ pub(crate) async fn run_events_in(
         ),
         |row: &mut Row| {
             let payload = row.remove("member_payload").unwrap_or(Value::Null);
+            let requester = row.remove("requester_name").unwrap_or(Value::Null);
             if let Some(waits) = event_payload(&row.remove("waits_payload").unwrap_or(Value::Null))? {
                 row.insert("node_waits".into(), waits["waits"].clone());
             }
@@ -332,7 +335,9 @@ pub(crate) async fn run_events_in(
             let message = if launched {
                 launch_message(&payload)?
             } else {
-                started.or(not_run_reason).or(member_message(&payload)?)
+                started
+                    .or(not_run_reason)
+                    .or(member_message(&payload, requester.as_str())?)
             };
             if let Some(message) = message {
                 row.insert("message".into(), Value::String(message));
@@ -459,9 +464,12 @@ fn shown(value: &Value) -> Option<String> {
 }
 
 /// The scheduler's summary of a retry on its run, or of a member retry or recovery on its group run, from its own payload.
-fn member_message(payload: &Value) -> Result<Option<String>, ControlError> {
+fn member_message(
+    payload: &Value,
+    requester: Option<&str>,
+) -> Result<Option<String>, ControlError> {
     Ok(event_payload(payload)?.as_ref().and_then(|payload| {
-        member_summary(payload)
+        member_summary(payload, requester)
             .or_else(|| retry_summary(payload))
             .or_else(|| version_summary(payload))
     }))
@@ -545,11 +553,17 @@ fn event_payload(payload: &Value) -> Result<Option<Value>, ControlError> {
     })
 }
 
-/// The summary a member retry or recovery payload names, when it names a member.
-fn member_summary(payload: &Value) -> Option<String> {
+/// The summary a member retry or recovery payload names, when it names a member; a person's retry names them by `requester`, their current name, else by their actor.
+fn member_summary(payload: &Value, requester: Option<&str>) -> Option<String> {
     let member = payload.get("member")?;
     let job_key = member.get("job_key")?.as_str()?;
     let attempt = member.get("attempt")?.as_u64()?;
+    if let Some(actor) = member.get("requested_by").and_then(Value::as_str) {
+        let person = requester.unwrap_or(actor);
+        return Some(format!(
+            "{job_key} retry requested by {person} (attempt {attempt})"
+        ));
+    }
     let Some(attempts) = member.get("attempts").and_then(Value::as_u64) else {
         return Some(format!("{job_key} succeeded on attempt {attempt}"));
     };

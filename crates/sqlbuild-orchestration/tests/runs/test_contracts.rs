@@ -42,6 +42,8 @@ mod test_job_subsets;
 mod test_launch_events;
 #[path = "test_lifecycle.rs"]
 mod test_lifecycle;
+#[path = "test_member_retry_requests.rs"]
+mod test_member_retry_requests;
 #[path = "test_monitor.rs"]
 mod test_monitor;
 #[path = "test_node_claims.rs"]

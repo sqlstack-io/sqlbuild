@@ -280,6 +280,28 @@ pub struct RerunRequest {
     pub nodes: Vec<String>,
 }
 
+/// A person's retry of a member job inside its group run, which is still going: the member's next attempt there.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RetryMemberRequest {
+    /// A new random (UUID v4) or time-ordered (UUID v7) ID; name-based (v5) IDs are refused as the server derives those.
+    pub run_id: Uuid,
+    pub group_run_id: Uuid,
+    pub job_key: String,
+    pub scope: RetryMemberScope,
+    pub reason: String,
+}
+
+/// What a person's member retry builds again.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum RetryMemberScope {
+    /// The member's failed, cancelled and unreached nodes, with those it skipped because of them.
+    UnfinishedNodes,
+    /// Every node the member selects in the group run.
+    WholeJob,
+}
+
 /// Browser cancellation cannot supply an actor, claim or lifecycle transition.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(deny_unknown_fields)]

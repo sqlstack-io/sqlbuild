@@ -4264,3 +4264,7 @@ reason = "seed_result_text and function_result_text already share node_result_te
 [[dupes.allowlist]]
 paths = ["src/sqlbuild/adapter/relations/main/cached_relation_columns.py", "src/sqlbuild/adapter/relations/main/cached_relation_exists.py", "src/sqlbuild/adapter/relations/main/cached_relation_type.py"]
 reason = "Each is the typed entry point for one lookup kind (columns, existence, type) and hands its own adapter read to read_through_relation_metadata_cache, which owns the caching; only the delegating call shape is alike."
+
+[[dupes.allowlist]]
+paths = ["crates/sqlbuild-orchestration/src/runs/_helpers/lifecycle/retries.rs", "crates/sqlbuild-orchestration/src/snapshots/main/reads/read_snapshot_keys.rs"]
+reason = "member_unfinished reads a member attempt's unfinished run nodes and keeps those its own failures stopped; read_snapshot_keys reads a snapshot's node keys. Different tables and filters; only the query-then-collect-node-keys shape is alike."
