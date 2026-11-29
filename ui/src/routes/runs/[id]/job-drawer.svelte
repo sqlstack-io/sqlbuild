@@ -8,7 +8,7 @@
 	import { createResource } from '$lib/state/resource.svelte';
 	import { runStatusTone } from '$lib/status';
 	import OutcomeStrip from '$lib/components/build-area/outcome-strip.svelte';
-	import { formatSpan } from './utils';
+	import { errorHeadline, formatSpan } from './utils';
 	import RunDrawer from './run-drawer.svelte';
 	import type { RunDetailState } from './state.svelte';
 	import { countsText, type TreeRow } from './utils/run-tree';
@@ -39,6 +39,10 @@
 	} = $props();
 
 	const run = $derived(job.run);
+	// Its first failure's error, read when the panel shows it, as a job run's own failure summary does.
+	$effect(() => {
+		if (failures[0]) void view.loadNodeError(failures[0]);
+	});
 	const jobKey = $derived(run?.jobKey ?? job.label);
 	let width = $state(420);
 
@@ -81,7 +85,13 @@
 	{/snippet}
 	<InspectorSection title="In this run">
 		{#if failures.length}
-			<p class="error" data-testid="job-error">{failures[0].errorMessage ?? `${nodeLabel(failures[0].nodeKey)} failed`}{#if failures.length > 1}<span class="faint"> · and on {failures.length - 1} more of its nodes</span>{/if}</p>
+			{@const first = failures[0]}
+			{@const said = first.errorMessage ?? errorHeadline(view.nodeError(first)?.message)}
+			<div class="error" data-testid="job-error">
+				<!-- raw-button: opens the failed node in the panel -->
+				<button class="failed-node" onclick={() => view.clickNode(first.nodeKey)} title="Open {nodeLabel(first.nodeKey)}">{nodeLabel(first.nodeKey)} failed</button>{#if failures.length > 1}<span class="faint"> · and {failures.length - 1} more of its nodes</span>{/if}
+				{#if said}<p class="said">{said}</p>{:else if view.nodeErrorFailure(first)}<p class="faint">Couldn't read its error: {view.nodeErrorFailure(first)}</p>{/if}
+			</div>
 		{:else if outcome === 'blocked'}
 			<!-- Nothing of its own failed, so what stopped it is upstream, in another job. -->
 			<p class="blocked" data-testid="job-error">Blocked: {blocker ?? 'an upstream node failed'}</p>
@@ -162,6 +172,21 @@
 	}
 	.error {
 		color: var(--sb-error);
+	}
+	.failed-node {
+		font-family: var(--font-mono);
+		text-align: left;
+	}
+	.failed-node:hover {
+		text-decoration: underline;
+		text-underline-offset: 2px;
+	}
+	/* The error's first line, as the failure summary of the job's own run shows it. */
+	.said {
+		margin-top: 4px;
+		color: var(--foreground);
+		font-size: 12px;
+		overflow-wrap: anywhere;
 	}
 	.blocked {
 		color: var(--muted-foreground);

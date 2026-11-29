@@ -85,6 +85,8 @@ export class FakeControl {
 	readonly runEvents: Record<string, Record<string, unknown>[]> = {};
 	/** The rows a run kept of a check result, by `<run ID>/<result ID>`, as the server returns them. */
 	readonly checkEvidence: Record<string, Record<string, unknown>> = {};
+	/** A failed node's error text, by `runId/nodeKey`, as the server's audited error read answers it. */
+	readonly nodeErrors: Record<string, string> = {};
 	/** A node's printed lines, by `<run ID>/<node key>`, served as an output past the server's search budget. */
 	readonly outputs: Record<string, string[]> = {};
 
@@ -280,6 +282,12 @@ export class FakeControl {
 			const after = Number(query.get('after') ?? 0);
 			const types = query.get('types')?.split(',');
 			return (this.runEvents[run.id] ?? []).filter((e) => (e.storage_id as number) > after && (!types || types.includes(e.event_type as string)));
+		}
+		const nodeError = /^nodes\/(.+)\/error$/.exec(part);
+		if (nodeError) {
+			const key = decodeURIComponent(nodeError[1]);
+			const message = this.nodeErrors[`${run.id}/${key}`];
+			return message === undefined ? null : { node_key: key, error_code: null, message, path: null };
 		}
 		const evidence = /^checks\/([^/]+)\/evidence$/.exec(part);
 		if (evidence) return this.checkEvidence[`${run.id}/${evidence[1]}`] ?? null;

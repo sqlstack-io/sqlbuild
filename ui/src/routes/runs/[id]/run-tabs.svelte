@@ -9,7 +9,7 @@
 	import StatementsTab from './statements-tab.svelte';
 	import CostTab from './cost-tab.svelte';
 	import type { BottomTab } from './types';
-	import { bottomTabs, logEntries, withoutAuditQueries } from './utils';
+	import { bottomTabs, errorHeadline, logEntries, withoutAuditQueries } from './utils';
 	import { tick, untrack } from 'svelte';
 	import { plural } from '$lib/format/plural';
 	import { skipCauses } from './utils';
@@ -38,7 +38,34 @@
 	// One line per node outcome, with its checks folded in; `app.now` keeps a building node's line current.
 	const edges = $derived(view.detail?.edges ?? []);
 	const skipCause = $derived(skipCauses(view.nodes, edges));
-	const entries = $derived(withoutAuditQueries(logEntries(view.events, view.outputRes.data ?? [], { nodes: view.nodes, skipCause, now: app.now })));
+	/**
+	 * A failed node's error is an audited read, not part of the run's nodes. Once read, its line says what
+	 * failed, its first line in the row and the rest when opened; a read that failed says so.
+	 */
+	const logNodes = $derived(
+		view.nodes.map((n) => {
+			if (n.status !== 'failed' || n.errorMessage || n.errorDetail) return n;
+			const read = view.nodeError(n);
+			if (read?.message) {
+				const head = errorHeadline(read.message);
+				return { ...n, errorCode: n.errorCode ?? read.errorCode, errorMessage: head, errorDetail: head === read.message ? null : read.message };
+			}
+			const failure = view.nodeErrorFailure(n);
+			return failure ? { ...n, errorMessage: `couldn't read its error: ${failure}` } : n;
+		})
+	);
+	/** Like the failure summary of a job run, the log reads the first failures' errors when it shows; any other when its row opens. */
+	const FIRST_READ = 10;
+	$effect(() => {
+		if (view.tab !== 'log') return;
+		let left = FIRST_READ;
+		for (const n of view.nodes) {
+			if (n.status !== 'failed') continue;
+			void view.loadNodeError(n);
+			if (--left === 0) break;
+		}
+	});
+	const entries = $derived(withoutAuditQueries(logEntries(view.events, view.outputRes.data ?? [], { nodes: logNodes, skipCause, now: app.now })));
 	const statements = $derived(filtering ? view.statements.filter((s) => sel.has(s.nodeKey)) : view.statements);
 	/** Whether the log follows the selection: something is selected and nothing is typed in its box. */
 	const logFollows = $derived(filtering && !view.logQuery.trim());
@@ -165,7 +192,7 @@
 			<p class="err">Couldn't load this run's cost: {view.costRes.error}</p>
 		{/if}
 	{:else}
-		<LogTab bind:query={view.logQuery} entries={logEntriesShown} {grouped} memory={mem} statements={view.statements} onquery={(id, key) => view.showStatement(id, key)} onframe={(key, line) => view.openCode(key, line)} memberOf={(id) => view.detail?.children.find((c) => c.id === id)?.jobKey ?? null} bind:printed runId={view.run?.id ?? ''} onnode={(key) => view.focusNode(key, 'log')} onstatement={app.client.supports('listRunStatements') ? (key) => view.focusNode(key, 'statements') : undefined} />
+		<LogTab bind:query={view.logQuery} entries={logEntriesShown} {grouped} memory={mem} statements={view.statements} onquery={(id, key) => view.showStatement(id, key)} onframe={(key, line) => view.openCode(key, line)} memberOf={(id) => view.detail?.children.find((c) => c.id === id)?.jobKey ?? null} bind:printed runId={view.run?.id ?? ''} onnode={(key) => view.focusNode(key, 'log')} onstatement={app.client.supports('listRunStatements') ? (key) => view.focusNode(key, 'statements') : undefined} onopenfailure={(n) => view.loadNodeError(n)} />
 	{/if}
 </PageBody>
 {#if view.tab === 'log' && !atBottom && fresh > 0}

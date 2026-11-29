@@ -90,6 +90,27 @@ test("a job's name opens the job and its detail above the log and narrows the lo
 	await expect(detail).toHaveCount(0);
 });
 
+// A node's error text is an audited read, not part of the run's nodes: the group's log reads it for its failed
+// rows, so the error is there without opening the job's own run.
+test("a group run's log says why a node failed, and names its job in a labelled column", async ({ page }) => {
+	const { fake, run } = server(['load_orders', 'stage_orders']);
+	const member = run.members[1];
+	member.nodes['model:payments'] = 'failed';
+	fake.nodeErrors[`${member.id}/model:payments`] = 'ConnectionError: partner API answered 503 Service Unavailable after 3 attempts';
+	await fake.install(page);
+	await page.goto(`/runs/${run.id}`);
+	await page.getByPlaceholder(/^Filter/).fill('level:error', { timeout: 20_000 });
+	const failed = page.locator('.log tbody tr').filter({ hasText: 'payments' }).first();
+	await expect(failed).toContainText('ConnectionError: partner API answered 503 Service Unavailable after 3 attempts');
+	await expect(page.locator('.log thead')).toContainText('Job');
+	await expect(failed.getByRole('link', { name: 'stage_orders', exact: true })).toHaveAttribute('href', new RegExp(`/runs/${member.id}$`));
+
+	// The job's panel says it too, under the node that failed.
+	await page.getByTestId('run-tree').getByRole('button', { name: 'stage_orders', exact: true }).click();
+	await expect(page.getByTestId('job-error')).toContainText('payments failed');
+	await expect(page.getByTestId('job-error')).toContainText('ConnectionError: partner API answered 503');
+});
+
 // The failure summary's Show in log narrows the log to the failed node by the name its node filter reads,
 // not the node's full key, which matched nothing.
 test("a failed node's Show in log narrows the log to that node", async ({ page }) => {

@@ -7,7 +7,7 @@
 	import { to } from '$lib/paths';
 	import DisclosureButton from '$lib/components/disclosure-button.svelte';
 	import DownloadIcon from '@lucide/svelte/icons/download';
-	import type { RunEventLevel, RunStatement } from '$lib/api';
+	import type { RunEventLevel, RunNode, RunStatement } from '$lib/api';
 	import CheckList from './check-list.svelte';
 	import QueryPanel from './query-panel.svelte';
 	import TracebackPanel from './traceback-panel.svelte';
@@ -36,6 +36,7 @@
 		onframe,
 		onnode,
 		onstatement,
+		onopenfailure,
 		query = $bindable('')
 	}: {
 		/**
@@ -58,10 +59,12 @@
 		statements?: readonly RunStatement[];
 		/** Shows a check's query in the Statements tab. */
 		onquery?: (statementId: string, nodeKey: string) => void;
-		/** A group run's member job, by member run, for the quiet tag beside a node. */
+		/** A group run's member job, by member run, for its Job column. */
 		memberOf?: (runId: string) => string | null;
 		/** Opens a query's statement, with its SQL. */
 		onstatement?: (nodeKey: string) => void;
+		/** A failed node's row opened: its error is read, if it hasn't been. */
+		onopenfailure?: (node: RunNode) => void;
 	} = $props();
 
 	// One choice each, like the Checks page's outcome filter: All, or a single level or kind.
@@ -206,8 +209,9 @@
 	const logColumns = $derived<TableColumn[]>([
 		// Full timestamps, never cropped.
 		{ id: 'time', label: 'Time', width: '206px' },
-		// A group run's member job is a quiet tag beside the node, not a column of its own.
-		{ id: 'node', label: 'Node', width: grouped ? '320px' : '230px' },
+		{ id: 'node', label: 'Node', width: grouped ? '280px' : '230px' },
+		// A group run's member job, its own column: a link to that job's run.
+		...(grouped ? [{ id: 'job', label: 'Job', width: '170px' }] : []),
 		...(printed ? [] : [{ id: 'tag', label: '', width: '78px' }]),
 		{ id: 'what', label: 'What happened', minWidth: 300, truncate: false }
 	]);
@@ -286,10 +290,16 @@
 								onnode(e.nodeKey!);
 							}}>{nodeLabel(e.nodeKey)}</a
 						>{:else}{e.nodeKey ? nodeLabel(e.nodeKey) : '—'}{/if}
-					{#if grouped && memberOf(e.runId)}<a class="member" href={to(`/runs/${e.runId}`)} title="In member job run {shortRunId(e.runId)}">{memberOf(e.runId)}</a>{/if}
 				</td>
+				{#if grouped}
+					<td class="jobcell">{#if memberOf(e.runId)}<a class="member" href={to(`/runs/${e.runId}`)} title="{memberOf(e.runId)}: open its run {shortRunId(e.runId)}">{memberOf(e.runId)}</a>{/if}</td>
+				{/if}
 				{#if !printed}<td class="tagcell">{#if e.tag && !e.tag.repeats}<span class="tag" style:--tone={e.tag.tone}>{e.tag.text}</span>{/if}</td>{/if}
-				<td class:out={e.stream} class:opens={!!e.details?.length} onclick={() => e.details?.length && (detailOpen = toggle(detailOpen, e.id))}>
+				<td class:out={e.stream} class:opens={!!e.details?.length} onclick={() => {
+						if (!e.details?.length) return;
+						detailOpen = toggle(detailOpen, e.id);
+						if (detailOpen.has(e.id) && e.node?.status === 'failed') onopenfailure?.(e.node);
+					}}>
 					{#if e.omitted && e.nodeKey}
 						<!-- The live view is capped: earlier lines are in the paged viewer, not here. -->
 						<a class="omitted" href={to(`/runs/${e.runId}/output/${e.nodeKey}`)}>+{e.omitted.toLocaleString('en-GB')} lines · open in viewer →</a>
@@ -335,7 +345,7 @@
 				<!-- The row's details, in place: a small key/value table, long text behind "show more". -->
 				<tr class="detail">
 					<td></td>
-					<td colspan={printed ? 2 : 3}>
+					<td colspan={(printed ? 2 : 3) + (grouped ? 1 : 0)}>
 						<dl>
 							{#each e.details as [k, v], i (i)}<dt>{k}</dt><dd>{v}</dd>{/each}
 						</dl>
@@ -361,7 +371,7 @@
 			{#if expanded.has(e.id) && queriesOf(e).length}
 				<tr class="detail">
 					<td></td>
-					<td colspan={printed ? 2 : 3}>
+					<td colspan={(printed ? 2 : 3) + (grouped ? 1 : 0)}>
 						{#each queriesOf(e) as q (q.id)}
 							<div class="inline-wrap"><QueryPanel statement={q} onstatements={onquery ? () => onquery(q.id, q.nodeKey) : undefined} /></div>
 						{/each}
@@ -555,14 +565,19 @@
 	.omitted:hover {
 		text-decoration: underline;
 	}
+	.jobcell {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
 	.member {
-		margin-left: 8px;
-		color: var(--sb-text-faint);
-		font-family: var(--font-sans);
-		font-size: 11px;
+		color: var(--muted-foreground);
+		font-size: 12px;
 	}
 	.member:hover {
 		color: var(--primary);
+		text-decoration: underline;
+		text-underline-offset: 2px;
 	}
 	.glyph {
 		display: inline-block;
