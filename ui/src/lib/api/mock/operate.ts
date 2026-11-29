@@ -1139,6 +1139,16 @@ export function createOperateFixtures(now: number): OperateFixtures {
 		record({ ...by, id: 'run-pvskip-rep', job: 'reporting_exports', queuedAgo: 5.7 });
 	}
 
+	// PREVIEW: a group run under way whose core_build failed: the Rerun menu retries inside it.
+	{
+		const by = { origin: 'manual' as const, by: DEMO_USER, parent: 'run-pvfail' };
+		record({ id: 'run-pvfail', origin: 'manual', job: 'nightly_all', by: DEMO_USER, queuedAgo: 12.2, startedAgo: 12, running: true });
+		record({ ...by, id: 'run-pvfail-loa', job: 'load_sources', queuedAgo: 12, startedAgo: 11.8, durationMin: 2 });
+		record({ ...by, id: 'run-pvfail-cor', job: 'core_build', queuedAgo: 9.7, startedAgo: 9.6, durationMin: 5, fail: ['fact_orders'], errors: { fact_orders: 'Division by zero in revenue_per_order' } });
+		record({ ...by, id: 'run-pvfail-act', job: 'activity_microbatch', queuedAgo: 9.7, startedAgo: 9.5, durationMin: 12, running: true });
+		record({ ...by, id: 'run-pvfail-rep', job: 'reporting_exports', queuedAgo: 9.7 });
+	}
+
 	// ---- generated schedule history ----
 
 	const fixtureTicks = new Map<string, Set<number>>();

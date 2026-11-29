@@ -91,7 +91,7 @@
 					</span>
 				</div>
 				<div class="actions">
-					{#if !view.active}<RerunMenu {view} />{/if}
+					{#if !view.active || view.run?.kind === 'group'}<RerunMenu {view} />{/if}
 					{#if view.active}
 						<span title={!app.can('run.cancel') ? "You don't have permission to cancel (run.cancel)" : cancelRequested ? 'Cancel already requested; see the progress below' : 'Stops the run: running queries are cancelled, then the run is stopped'}>
 							<Button

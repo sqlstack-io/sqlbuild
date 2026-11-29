@@ -110,7 +110,7 @@ export type Run = {
 };
 
 /** PREVIEW: a published version a group run passed over, with the reason in one sentence. */
-export type SkippedVersion = { generation: number; reasonCode: 'group_removed' | 'member_removed' | 'selection_removed' | 'unreadable'; message: string };
+export type SkippedVersion = { generation: number; reasonCode: 'group_removed' | 'member_removed' | 'selection_removed' | 'writes_more' | 'rewrites_history' | 'unreadable'; message: string };
 
 /** PREVIEW: a node a job read that built on `builtOn` earlier in its group run and changed in `changedIn`, the job's own version. */
 export type StaleRead = { nodeKey: string; builtOn: number; changedIn: number; jobKey: string };

@@ -7,6 +7,7 @@
 	import { buildHref } from '$lib/selection/command';
 	import { app } from '$lib/state/app.svelte';
 	import { rerunChoices } from './utils';
+	import { groupRetryRows } from './utils/group-retry-rows';
 	import type { RunDetailState } from './state.svelte';
 	import { presetText, rerunRows } from './utils/rerun-rows';
 	import RotateCcwIcon from '@lucide/svelte/icons/rotate-ccw';
@@ -32,7 +33,29 @@
 		})
 	);
 	const hrefOf = (r: (typeof rows)[number]) => buildHref({ select: presetText(r, runId), exclude: '' });
+	// PREVIEW: a group run still under way retries inside itself, on the newest version.
+	const retryRows = $derived(view.active && view.run?.kind === 'group' ? groupRetryRows(detail?.children ?? [], view.nodes) : []);
+	const newest = $derived(app.snapshot?.generation ?? view.run?.snapshotGeneration ?? null);
 </script>
+
+{#if retryRows.length}
+	<DropdownMenu.Root>
+		<DropdownMenu.Trigger class={buttonVariants({ variant: 'accent', size: 'sm' })} data-testid="rerun-menu"><RotateCcwIcon />Rerun <ChevronDownIcon /></DropdownMenu.Trigger>
+		<DropdownMenu.Content class="w-80 p-1.5" align="end">
+			{#each retryRows as r (r.key)}
+				<DropdownMenu.Item class="items-start gap-3 px-2.5 py-2">
+					<span class="flex min-w-0 flex-1 flex-col gap-0.5">
+						<span class="text-[13px] font-medium">{r.label}</span>
+						<small class="text-muted-foreground text-[11.5px]">{r.description}</small>
+					</span>
+					<span class="text-muted-foreground shrink-0 pt-px text-[12px] tabular-nums">{r.count}</span>
+				</DropdownMenu.Item>
+			{/each}
+			<DropdownMenu.Separator />
+			<p class="text-muted-foreground px-2.5 py-1.5 text-[11.5px]">Runs inside this group run{newest !== null ? `, on v${newest}` : ''}; what's downstream waits for it.</p>
+		</DropdownMenu.Content>
+	</DropdownMenu.Root>
+{:else}
 
 {#if failures.length || detail?.rerunFromFailureNodes.length}
 	<span title={blocked ?? undefined}>
@@ -55,4 +78,5 @@
 {:else if succeeded && view.nodes.length}
 	<!-- Nothing failed: one choice, the whole run, so no menu; quiet like Details. -->
 	<Button variant="ghost" size="sm" href={blocked ? undefined : to(buildHref({ select: `run:${runId}`, exclude: '' }))} disabled={!!blocked} title={blocked ?? 'Open a rerun of the whole run'} data-testid="rerun-menu"><RotateCcwIcon />Rerun</Button>
+{/if}
 {/if}
