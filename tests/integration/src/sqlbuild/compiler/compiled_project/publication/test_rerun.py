@@ -144,6 +144,7 @@ def test_given_a_failed_group_when_retrying_from_failure_then_successful_nodes_a
             warehouse_query="SELECT count(*) FROM slow_totals",
             expected_status="failed",
             expected_rows=[(1,)],
+            launcher_settings={"max_workers": 2},
         ),
     ],
     ids=lambda case: case.description,
@@ -174,17 +175,21 @@ def test_given_a_job_with_retry_when_a_node_fails_mid_run_then_its_retry_starts_
         )
         assert source["status"] == test_case.expected_status, worker.log.read_text()
         with sqlite3.connect(worker.control_store) as control:
-            retries: list[tuple[str, str, str | None, str | None]] = control.execute(
-                "SELECT run_id, selection_json, started_at, status FROM sqb_runs "
+            retries: list[tuple[str, str, str, str | None]] = control.execute(
+                "SELECT run_id, selection_json, queued_at, started_at FROM sqb_runs "
                 "WHERE rerun_of_run_id=? AND requested_by='system:retry'",
                 (source["run_id"],),
             ).fetchall()
         assert len(retries) == 1, retries
-        retry_id, selection, started_at, _ = retries[0]
+        retry_id, selection, queued_at, started_at = retries[0]
+        ended: datetime = datetime.fromisoformat(source["ended_at"])
         assert json.loads(selection) == ["model:broken_orders"]
+        assert datetime.fromisoformat(queued_at) < ended, (
+            f"the retry was queued at {queued_at}, after its run ended at {ended}"
+        )
         assert started_at is not None, worker.log.read_text()
-        assert datetime.fromisoformat(started_at) < datetime.fromisoformat(source["ended_at"]), (
-            f"the retry started at {started_at}, after its run ended at {source['ended_at']}"
+        assert datetime.fromisoformat(started_at) < ended, (
+            f"the retry started at {started_at}, after its run ended at {ended}"
         )
         retried: dict[str, Any] = wait_for_run(
             worker.api, worker.process, worker.log, run_id=retry_id
