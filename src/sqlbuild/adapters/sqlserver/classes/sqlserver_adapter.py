@@ -54,7 +54,13 @@ from sqlbuild.adapter.contract.exceptions import (
     AdapterUserError,
     UnsupportedTypedSqlRenderingError,
 )
+from sqlbuild.adapter.contract.main.columns_of_existing_relation import (
+    columns_of_existing_relation,
+)
 from sqlbuild.adapter.contract.main.estimates_by_name import estimates_by_name
+from sqlbuild.adapter.contract.main.information_schema_columns_sql import (
+    information_schema_columns_sql,
+)
 from sqlbuild.adapter.contract.main.normalize_seed_csv_value import normalize_seed_csv_value
 from sqlbuild.adapter.contract.main.run_relation_read_probe import run_relation_read_probe
 from sqlbuild.adapter.contract.main.same_view_definition import same_view_definition
@@ -102,6 +108,7 @@ from sqlbuild.adapter.contract.types import (
     StatementSizeLimit,
     TablePromotionMode,
 )
+from sqlbuild.adapter.relations.classes.run_relation_listings import RunRelationListings
 from sqlbuild.adapter.relations.main.get_columns_for_relations import (
     get_columns_for_relations_bulk,
 )
@@ -1749,15 +1756,18 @@ class SqlServerAdapter(
         schema: str | None,
         name: str,
     ) -> tuple[ColumnInfo, ...]:
-        query: str = (
-            "SELECT column_name, data_type FROM information_schema.columns "
-            f"WHERE table_name = {_quote_sql_string(name)}"
-            + (f" AND table_schema = {_quote_sql_string(schema)}" if schema else "")
-            + (f" AND table_catalog = {_quote_sql_string(database)}" if database else "")
-            + " ORDER BY ordinal_position"
-        )
+        query: str = information_schema_columns_sql(database=database, schema=schema, name=name)
         cursor: Any = connection.execute(query)
         return tuple(ColumnInfo(name=row[0], type=row[1]) for row in cursor.fetchall())
+
+    def existing_relation_columns(
+        self, *, connection: Any, database: str | None, schema: str | None, name: str
+    ) -> tuple[ColumnInfo, ...]:
+        """One relation's columns; every SQL Server table and view has one, so none is an error."""
+
+        return columns_of_existing_relation(
+            adapter=self, connection=connection, database=database, schema=schema, name=name
+        )
 
     def with_relation_age_metadata(
         self,
@@ -1853,6 +1863,20 @@ class SqlServerAdapter(
         schema: str | None,
         name: str,
     ) -> bool:
+        """Answer from the build's listing of the schema; one relation's catalog read otherwise."""
+
+        if schema:
+            answered, listed = RunRelationListings.listing_answer(
+                adapter=self,
+                connection=connection,
+                database=database,
+                schema=schema,
+                name=name,
+                fold=str.lower,
+            )
+            same_spelling_or_absent: bool = listed is None or listed.name == name
+            if answered and same_spelling_or_absent:
+                return listed is not None
         cursor: Any = connection.execute(
             "SELECT 1 FROM information_schema.tables "
             f"WHERE table_name = {_quote_sql_string(name)}"

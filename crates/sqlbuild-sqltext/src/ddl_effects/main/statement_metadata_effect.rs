@@ -2,11 +2,15 @@
 
 use crate::ddl_effects::_helpers::code_text::{LexicalMode, code_text};
 use crate::ddl_effects::_helpers::relations::{all_relations, code_effect};
+use crate::ddl_effects::_helpers::sp_rename::sp_rename_effect;
 use crate::ddl_effects::models::StatementMetadataEffect;
 
 /// Which cached relation names `sql` may have changed; readings that disagree change all.
 #[must_use]
 pub fn statement_metadata_effect(sql: &str) -> StatementMetadataEffect {
+    if let Some(effect) = sp_rename_effect(sql) {
+        return effect;
+    }
     let backslash_modes: &[bool] = if sql.contains('\\') {
         &[false, true]
     } else {

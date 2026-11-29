@@ -109,6 +109,7 @@ from sqlbuild.adapter.contract.types import (
     TableFreshnessStatus,
     TablePromotionMode,
 )
+from sqlbuild.adapter.relations.classes.run_relation_listings import RunRelationListings
 from sqlbuild.adapter.relations.main.get_columns_for_relations import (
     get_columns_for_relations_bulk,
 )
@@ -136,6 +137,7 @@ from sqlbuild.adapters.databricks.constants import (
     DELTA_DEFAULT_LOG_RETENTION_DAYS,
     DELTA_RELATION_FORMAT,
     DESCRIBE_DETAIL_ROW_WIDTH,
+    DESCRIBE_SECTION_PREFIX,
     DETAILED_TABLE_INFORMATION_MARKER,
     MERGE_OPERATION_COLUMN,
     NON_ROW_RESULT_COLUMN_NAMES,
@@ -1294,8 +1296,20 @@ class DatabricksAdapter(
         schema: str | None,
         name: str,
     ) -> bool:
+        """Answer from the build's listing of the schema; one relation's catalog read otherwise."""
+
         if database is None or schema is None:
             return False
+        answered, listed = RunRelationListings.listing_answer(
+            adapter=self,
+            connection=connection,
+            database=database,
+            schema=schema,
+            name=name,
+            fold=str,
+        )
+        if answered:
+            return listed is not None
         query: str = (
             f"SELECT 1 FROM {self._information_schema(database)}.tables "
             f"WHERE table_schema = {self._string_literal(schema)} "
@@ -1451,6 +1465,16 @@ class DatabricksAdapter(
             cursor.close()
         return tuple(ColumnInfo(name=str(row[0]).lower(), type=str(row[1]).upper()) for row in rows)
 
+    def existing_relation_columns(
+        self, *, connection: Any, database: str | None, schema: str | None, name: str
+    ) -> tuple[ColumnInfo, ...]:
+        """One relation's columns from DESCRIBE TABLE, which fails for a missing relation."""
+
+        relation: str = ".".join(
+            f"`{part.replace('`', '``')}`" for part in (database, schema, name) if part is not None
+        )
+        return self.describe_relation(connection=connection, relation=relation)
+
     def get_all_columns(
         self,
         *,
@@ -1459,21 +1483,30 @@ class DatabricksAdapter(
         schemas: tuple[str, ...] | None,
         names: tuple[str, ...] | None = None,
     ) -> dict[str, tuple[ColumnInfo, ...]]:
-        relations: tuple[RelationInfo, ...] = self.list_relations(
-            connection=connection,
-            database=database,
-            schemas=schemas,
-            names=names,
+        """Every listed relation's columns in one information_schema read."""
+
+        if database is None or not schemas:
+            return {}
+        query: str = (
+            "SELECT table_schema, table_name, column_name, full_data_type "
+            f"FROM {self._information_schema(database)}.columns WHERE 1=1"
+            + self._build_in_filter(column="table_schema", values=schemas)
+            + (self._build_in_filter(column="table_name", values=names) if names else "")
+            + " ORDER BY table_schema, table_name, ordinal_position"
         )
-        return {
-            relation.name: self.get_columns(
-                connection=connection,
-                database=database,
-                schema=relation.schema,
-                name=relation.name,
+        cursor: Any = connection.cursor()
+        try:
+            cursor.execute(query)
+            rows: list[tuple[Any, ...]] = cursor.fetchall()
+        finally:
+            cursor.close()
+        by_relation: dict[tuple[str, str], list[ColumnInfo]] = {}
+        row: tuple[Any, ...]
+        for row in rows:
+            by_relation.setdefault((str(row[0]).lower(), str(row[1]).lower()), []).append(
+                ColumnInfo(name=str(row[2]).lower(), type=str(row[3]).upper())
             )
-            for relation in relations
-        }
+        return {relation[1]: tuple(columns) for relation, columns in by_relation.items()}
 
     def close(self, connection: _DatabricksConnection) -> None:
         """Close a Databricks connection."""
@@ -3049,22 +3082,25 @@ class DatabricksAdapter(
         return tuple(samples)
 
     def describe_relation(self, *, connection: Any, relation: str) -> tuple[ColumnInfo, ...]:
-        """Return Databricks relation metadata using DESCRIBE TABLE."""
+        """Columns from DESCRIBE TABLE, up to its first section such as partition information."""
 
-        selectable_row_column_count: int = 2
         cursor: Any = connection.cursor()
         try:
             cursor.execute(f"DESCRIBE TABLE {relation}")
             rows: list[tuple[Any, ...]] = cursor.fetchall()
         finally:
             cursor.close()
-        return tuple(
-            ColumnInfo(name=str(row[0]).lower(), type=str(row[1]).upper())
-            for row in rows
-            if len(row) >= selectable_row_column_count
-            and str(row[0]).strip()
-            and not str(row[0]).startswith("#")
-        )
+        columns: list[ColumnInfo] = []
+        row: tuple[Any, ...]
+        for row in rows:
+            column_name: str = str(row[0] or "").strip()
+            data_type: str = str(row[1] or "").strip()
+            if not column_name or (
+                column_name.startswith(DESCRIBE_SECTION_PREFIX) and not data_type
+            ):
+                break
+            columns.append(ColumnInfo(name=column_name.lower(), type=data_type.upper()))
+        return tuple(columns)
 
     def build_cursor_filter(
         self,

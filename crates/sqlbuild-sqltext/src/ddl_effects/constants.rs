@@ -152,3 +152,11 @@ pub(crate) const CREATE_SCHEMA_IF_NOT_EXISTS: &[&str] =
 pub(crate) const STATEMENT_SEPARATOR: char = ';';
 /// The shortest name that can be wrapped in identifier quotes.
 pub(crate) const QUOTED_IDENTIFIER_MIN_LENGTH: usize = 2;
+/// The words that run a stored procedure in SQL Server.
+pub(crate) const EXECUTE_WORDS: &[&[&str]] = &[&["EXECUTE"], &["EXEC"]];
+/// SQL Server's rename procedure.
+pub(crate) const SP_RENAME: &str = "sp_rename";
+/// The `sp_rename` object type that renames a table or view, and its default.
+pub(crate) const SP_RENAME_OBJECT_TYPE: &str = "OBJECT";
+/// The `sp_rename` object type that renames one column of a table.
+pub(crate) const SP_RENAME_COLUMN_TYPE: &str = "COLUMN";

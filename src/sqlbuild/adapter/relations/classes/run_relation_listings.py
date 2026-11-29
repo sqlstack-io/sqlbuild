@@ -36,6 +36,32 @@ class RunRelationListings:
         )
 
     @staticmethod
+    def listing_answer(
+        *,
+        adapter: Any,
+        connection: Any,
+        database: str | None,
+        schema: str,
+        name: str,
+        fold: Callable[[str], str],
+    ) -> tuple[bool, RelationInfo | None]:
+        """Whether the run's listing of ``schema``, keyed by ``fold`` of names, answers ``name``."""
+
+        def read_listing() -> dict[str, RelationInfo]:
+            relations: tuple[RelationInfo, ...] = adapter.list_relations(
+                connection=connection, database=database, schemas=(schema,)
+            )
+            return {fold(relation.name): relation for relation in relations}
+
+        return RunRelationListings.schema_relation(
+            adapter=adapter,
+            scope=(database, schema),
+            name=name,
+            stored_name=fold(name),
+            read_listing=read_listing,
+        )
+
+    @staticmethod
     def listed_relation(
         *, adapter: Any, scope: SchemaListingScope, name: str, stored_name: str
     ) -> tuple[bool, RelationInfo | None]:

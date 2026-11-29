@@ -47,3 +47,4 @@ HISTORY_OPERATION_COLUMN: str = "operation"
 HISTORY_METRICS_COLUMN: str = "operationMetrics"
 OUTPUT_ROWS_METRIC: str = "numOutputRows"
 METRIC_PAIR_WIDTH: int = 2
+DESCRIBE_SECTION_PREFIX: str = "#"

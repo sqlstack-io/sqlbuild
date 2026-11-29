@@ -54,6 +54,9 @@ from sqlbuild.adapter.contract.constants import (
 )
 from sqlbuild.adapter.contract.exceptions import AdapterUserError
 from sqlbuild.adapter.contract.main.column_name_key import column_name_key
+from sqlbuild.adapter.contract.main.columns_of_existing_relation import (
+    columns_of_existing_relation,
+)
 from sqlbuild.adapter.contract.main.complete_table_freshness_results import (
     complete_table_freshness_results,
 )
@@ -2797,6 +2800,15 @@ class SnowflakeAdapter(
             )
         _ = self._schema_exists(connection=connection, show_database=show_database, schema=schema)
         return ()
+
+    def existing_relation_columns(
+        self, *, connection: Any, database: str | None, schema: str | None, name: str
+    ) -> tuple[ColumnInfo, ...]:
+        """One relation's columns; every Snowflake table and view has one, so none is an error."""
+
+        return columns_of_existing_relation(
+            adapter=self, connection=connection, database=database, schema=schema, name=name
+        )
 
     def _information_schema_columns(
         self,
