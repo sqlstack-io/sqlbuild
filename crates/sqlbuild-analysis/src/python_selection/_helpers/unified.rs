@@ -324,10 +324,7 @@ fn python_dependent_loads(context: &SelectionContext<'_>, atoms: &Atoms) -> Atom
         .sql
         .loads
         .iter()
-        .filter(|(_, deps)| {
-            deps.iter()
-                .any(|dep| atoms.contains(&Atom::Python(dep.clone())))
-        })
+        .filter(|(_, deps)| names_selected_python(deps, atoms))
         .map(|(load, _)| (LOAD_KIND.to_owned(), load.clone()))
         .collect();
     sql_atoms(reachable_graph_keys(
@@ -335,6 +332,12 @@ fn python_dependent_loads(context: &SelectionContext<'_>, atoms: &Atoms) -> Atom
         context.sql.graph,
         EdgeDirection::Downstream,
     ))
+}
+
+/// Whether any of a load's Python `deps` is a selected Python node.
+fn names_selected_python(deps: &[String], atoms: &Atoms) -> bool {
+    deps.iter()
+        .any(|dep| atoms.contains(&Atom::Python(dep.clone())))
 }
 
 /// Runnable Python nodes declaring a selected SQL resource, with their downstream nodes.
