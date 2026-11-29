@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import subprocess
 from pathlib import Path
 
@@ -174,21 +175,33 @@ def test_given_attached_audit_reading_another_resource_when_building_then_it_gat
             target_kind="source",
             order_code="A",
             expected_exit_code=0,
-            expected_summary="PASS=3  WARN=0  FAIL=0  INSUFFICIENT=0  SKIP=0  TOTAL=3",
+            expected_summary=(
+                "Checks  PASS=1  WARN=0  FAIL=0  INSUFFICIENT=0  TOTAL=1\n"
+                "✓ Completed successfully  PASS=2  WARN=0  FAIL=0  SKIP=0  TOTAL=2"
+            ),
         ),
         AttachedAuditGateSummaryE2ETestCase(
             description="failing source audit counts as a failure",
             target_kind="source",
             order_code="Z",
             expected_exit_code=1,
-            expected_summary="PASS=1  WARN=0  FAIL=1  INSUFFICIENT=0  SKIP=1  TOTAL=3",
+            expected_summary=(
+                "Checks  PASS=0  WARN=0  FAIL=1  INSUFFICIENT=0  TOTAL=1\n"
+                "✗ Completed with errors  PASS=1  WARN=0  FAIL=0  SKIP=1  TOTAL=2"
+            ),
         ),
         AttachedAuditGateSummaryE2ETestCase(
             description="failing seed audit fails its seed",
             target_kind="seed",
             order_code="Z",
             expected_exit_code=1,
-            expected_summary="PASS=1  WARN=0  FAIL=2  INSUFFICIENT=0  SKIP=1  TOTAL=4",
+            expected_summary=(
+                "Checks  PASS=0  WARN=0  FAIL=1  INSUFFICIENT=0  TOTAL=1\n"
+                "✗ Completed with errors  PASS=1  WARN=0  FAIL=1  SKIP=1  TOTAL=3"
+            ),
+            expected_rows_pattern=(
+                r"2/3  seed      order_codes .*\n +audit     code_check +FAIL  1 row\n"
+            ),
         ),
     ],
     ids=lambda case: case.description,
@@ -208,6 +221,7 @@ def test_given_attached_audit_outcome_when_building_in_terminal_then_summary_cou
     output: str = result.stdout + result.stderr
     assert result.returncode == test_case.expected_exit_code, output
     assert test_case.expected_summary in output
+    assert re.search(test_case.expected_rows_pattern, output), output
 
 
 @pytest.mark.parametrize(

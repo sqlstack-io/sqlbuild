@@ -33,5 +33,5 @@ pub const CUSTOM_RULES_MONITOR_KEY: &str = "custom_rules_monitor_cpu_ms";
 /// The `compile_timings` key of the hosts' runtime-guard check CPU.
 pub const CUSTOM_RULES_GUARD_KEY: &str = "custom_rules_guard_cpu_ms";
 /// The prefix of one rule code's `compile_timings` keys: `custom_rules.<code>.<measure>`.
-pub(crate) const CUSTOM_RULE_KEY_PREFIX: &str = "custom_rules.";
+pub const CUSTOM_RULE_KEY_PREFIX: &str = "custom_rules.";
 pub(crate) const NANOSECONDS_PER_MILLISECOND: u64 = 1_000_000;

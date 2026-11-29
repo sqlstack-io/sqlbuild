@@ -251,13 +251,21 @@ Execution  sqb build  (concurrency: 1)
            audit (f) orders_placed_is_non_negative                       PASS
            audit (f) not_null (activity_hour)                            PASS
 
-✓ Completed successfully  PASS=99  WARN=0  FAIL=0  INSUFFICIENT=0  SKIP=0  TOTAL=99  (2.13s)
+Checks  PASS=82  WARN=0  FAIL=0  INSUFFICIENT=0  TOTAL=82
+✓ Completed successfully  PASS=17  WARN=0  FAIL=0  SKIP=0  TOTAL=17  (2.13s)
 ```
 
-Each resource prints one row when it finishes, followed by its tests and audits. After the run,
-`sqb build` prints warnings, failures, resources that did not run, skipped resources and a
-`Failed (N):` list with one line per failed resource, then the completion line, which is always
-last. Rows for
+Each resource prints one numbered row when it finishes, followed by its tests and audits; a seed's
+audits sit under the seed's row. After the run, `sqb build` prints warnings, failures, resources
+that did not run, skipped resources and a `Failed (N):` list with one line per failure: each failed
+resource, then each failed test and audit. Then come two count lines:
+
+| Line | Counts |
+| --- | --- |
+| `Checks` | The tests and audits that ran. Shown when there was at least one. |
+| Completion line | The resources, as the numbered rows count them. Always last. |
+
+Rows for
 individual warehouse statements and for steps inside a resource, such as `Create staging relation`,
 `Promote relation`, `loader callable`, or audit evaluation, appear only with `sqb --debug build`.
 Without `--debug`, a statement that is still running after 30 seconds prints a `RUNNING` row every
@@ -299,15 +307,15 @@ When a model fails:
 A model that exceeds its [`max_duration`](../concepts/models/configuration.md#execution-time-limit)
 fails with `C417`. The failure states the elapsed time, the limit and where it was set, whether
 cancelling its running statement was confirmed, and the query IDs SQLBuild saw; downstream models are
-skipped as for any other failure. Its row shows `TIMEOUT`. In the summary line, timed-out models and unit tests are counted under
-`TIMEOUT=` and excluded from `FAIL=`
-(`PASS=1  WARN=0  FAIL=0  TIMEOUT=1  INSUFFICIENT=0  SKIP=1  TOTAL=3`). In `--json` output,
+skipped as for any other failure. Its row shows `TIMEOUT`. Timed-out models are counted under
+`TIMEOUT=` on the completion line and timed-out unit tests on the `Checks` line, and neither is
+counted under `FAIL=` (`PASS=1  WARN=0  FAIL=0  TIMEOUT=1  SKIP=1  TOTAL=3`). In `--json` output,
 `summary.failure_count` still includes them, and `summary.timeout_count` reports how many of those
 failures were timeouts. A timeout is a failure for the exit code: the build exits non-zero and its
 JSON `status` is `failed`.
 
 A singular audit whose references don't all exist in the target is not run. Its row shows
-`NOT RUN`, the summary line counts it under `NOT_RUN=` (shown only when there is one) and in no
+`NOT RUN`, the `Checks` line counts it under `NOT_RUN=` (shown only when there is one) and in no
 other count, and a `Not run` section names what each one reads that is missing. In `--json`
 output, `summary.not_run_count` counts them. The build still succeeds; see
 [Singular audits](../concepts/audits.md#singular-audits).

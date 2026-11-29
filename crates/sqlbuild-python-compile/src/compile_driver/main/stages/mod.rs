@@ -1,6 +1,7 @@
 pub mod analyze_compile_project;
 pub mod apply_unit_test_selectors;
 pub mod build_deferred_locations;
+pub mod compile_status;
 pub mod discover_project_inputs;
 pub mod elapsed_ms;
 pub mod gather_deferred_relations;

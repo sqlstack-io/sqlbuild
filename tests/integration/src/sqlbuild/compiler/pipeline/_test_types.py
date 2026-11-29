@@ -286,6 +286,14 @@ class CompileProgressIntegrationTestCase:
 
 
 @dataclass(frozen=True)
+class CompilePipelineProgressIntegrationTestCase:
+    description: str
+    project_files: dict[str, str]
+    expected_compile_phase: tuple[tuple[str, str], ...]
+    """`(name, facts)` of the compile phase's start and end, the first two progress records."""
+
+
+@dataclass(frozen=True)
 class CteTypePropagationIntegrationTestCase:
     description: str
     project_files: dict[str, str]

@@ -2,7 +2,7 @@
 
 use sqlbuild_python_base::native_host::models::Dialect;
 use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Instant;
 
@@ -11,7 +11,7 @@ use pyo3::IntoPyObject;
 use pyo3::prelude::{
     Bound, Py, PyAny, PyAnyMethods, PyErr, PyModule, PyModuleMethods, PyResult, Python,
 };
-use pyo3::types::{PyBool, PyDict, PyDictMethods, PyInt, PyString, PyTuple};
+use pyo3::types::{PyBool, PyDict, PyDictMethods, PyFrozenSet, PyInt, PyString, PyTuple};
 use pyo3::{pyclass, pyfunction, pymethods, wrap_pyfunction};
 use sqlbuild_analysis::definition_changes::models::{ExecutedItem, SelectedItem};
 use sqlbuild_core::cli_text::models::CliStyle;
@@ -20,6 +20,7 @@ use sqlbuild_core::progress::models::ExpectationStep;
 use sqlbuild_core::progress::models::StatementSummary;
 use sqlbuild_core::run_on::main::apply_local_refusals::apply_local_refusals;
 use sqlbuild_core::run_on::main::execution_engines::execution_engines;
+use sqlbuild_core::run_on::main::local_refusal_report::local_refusal_report;
 use sqlbuild_core::run_on::main::read_run_on_decisions::read_run_on_decisions;
 use sqlbuild_core::run_on::main::refusal_causes::refusal_causes;
 use sqlbuild_core::run_on::main::relied_on_text::relied_on_text;
@@ -92,7 +93,8 @@ use sqlbuild_python_base::records::main::fields::replaced::replaced;
 use sqlbuild_python_base::records::types::ErrorId;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_compile::compile_driver::main::setup::build_static_pipeline_result::build_static_pipeline_result;
-use sqlbuild_python_compile::compile_driver::main::setup::phase_progress::phase_progress;
+use sqlbuild_python_compile::compile_driver::main::setup::failed_progress::failed_progress;
+use sqlbuild_python_compile::compile_driver::main::setup::progress::progress;
 use sqlbuild_python_compile::compile_outputs::main::planned_sql_test_path::planned_sql_test_path;
 use sqlbuild_python_compile::compile_outputs::main::write_test_runtime_target::write_test_runtime_target;
 use sqlbuild_python_front::command_runtime::main::resolve_concurrency::resolve_concurrency;
@@ -128,6 +130,8 @@ const EXECUTION_COMMAND: &str = "sqb test";
 const UNKNOWN_CASE_CODE: &str = "S008";
 const RUN_ON_SETTING: &str = "test_run_on";
 const TEST_NOUNS: (&str, &str) = ("test", "tests");
+/// Where a `--run-on local` run writes every refusal in full.
+const REFUSALS_FILE: &str = "target/test-refusals.txt";
 const LOCAL_RUN_ON: &str = "local";
 const WAREHOUSE_RUN_ON: &str = "warehouse";
 const CANNOT_RUN_LOCALLY_CODE: &str = "T007";
@@ -554,30 +558,20 @@ fn within_phase<'py, T>(
     body: impl FnOnce() -> PyResult<T>,
     facts: impl FnOnce(&T) -> PyResult<String>,
 ) -> PyResult<T> {
-    let progress: Bound<'py, PyAny> = native_field(
+    let on_progress: Bound<'py, PyAny> = native_field(
         &native_field(invocation, "planning_progress")?,
         "on_progress",
     )?;
-    phase_progress(&progress, PhaseProgress::started(name))?;
+    progress(&on_progress, PhaseProgress::started(name))?;
     let started: Instant = Instant::now();
-    match body() {
-        Ok(value) => {
-            let seconds: f64 = started.elapsed().as_secs_f64();
-            phase_progress(
-                &progress,
-                PhaseProgress::ended(name, seconds, facts(&value)?),
-            )?;
-            Ok(value)
-        }
-        Err(error) => {
-            let seconds: f64 = started.elapsed().as_secs_f64();
-            phase_progress(
-                &progress,
-                PhaseProgress::failed(name, seconds, String::new()),
-            )?;
-            Err(error)
-        }
-    }
+    let result: PyResult<T> = body();
+    let seconds: f64 = started.elapsed().as_secs_f64();
+    let value: T = failed_progress(&on_progress, (name, seconds), result)?;
+    progress(
+        &on_progress,
+        PhaseProgress::ended(name, seconds, facts(&value)?),
+    )?;
+    Ok(value)
 }
 
 /// `N tests`, or `1 test`.
@@ -781,8 +775,12 @@ fn run_tests<'py>(
     let use_color: Bound<'py, PyAny> = invocation.getattr("use_color")?;
     let plan_output: Bound<'py, PyAny> = pipeline.getattr("plan_output")?;
     let entries: Bound<'py, PyAny> = plan_output.getattr("test_entries")?;
-    let outside: usize = placement.unplaced.len();
-    let run_count: usize = entries.len()? - outside;
+    let outside: Vec<String> = placement
+        .unplaced
+        .iter()
+        .map(|(entry, _, _)| test_label(entry, "name"))
+        .collect::<PyResult<_>>()?;
+    let run_count: usize = entries.len()? - outside.len();
     let progress: Bound<'py, PyAny> = Bound::new(
         py,
         NestedCommandProgressCallbacks::new(
@@ -791,7 +789,7 @@ fn run_tests<'py>(
                 py,
                 &[
                     ("total", PyInt::new(py, run_count).into_any()),
-                    ("outside", PyInt::new(py, outside).into_any()),
+                    ("outside", PyFrozenSet::new(py, &outside)?.into_any()),
                     ("label", text(py, "test")),
                     ("stream", stream.clone()),
                     ("use_color", use_color.clone()),
@@ -997,7 +995,7 @@ fn run_tests<'py>(
         Ok(results)
     })();
     let closed: PyResult<Bound<'py, PyAny>> = event_writer.call_method0("close");
-    let retired: PyResult<Bound<'py, PyAny>> = progress.call_method0("close");
+    let retired: PyResult<()> = NestedCommandProgressCallbacks::close(progress.cast()?);
     let ran: Vec<Bound<'py, PyAny>> = executed?;
     closed?;
     retired?;
@@ -1246,7 +1244,7 @@ fn complete(
         ));
     }
     text.push_str(&render_failures(&entries, columns, style));
-    text.push_str(&refusal_report(report, (columns, style)));
+    text.push_str(&refusal_report(report, (columns, style), &project_dir));
     text.push_str(&render_failed_list(&failed, report.verbose, style));
     let (local, warehouse, refused) = run_split(report);
     let mut split: Vec<String> = Vec::new();
@@ -1270,7 +1268,7 @@ fn complete(
         (NEEDS_WAREHOUSE_CODE, "needed the warehouse"),
     ]
     .into_iter()
-    .map(|(code, label)| (not_run.iter().filter(|seen| **seen == code).count(), label))
+    .map(|(code, label)| (count_of(&not_run, code), label))
     .filter(|(count, _)| *count > 0)
     .collect();
     text.push_str(&render_run_completion(
@@ -1297,14 +1295,18 @@ fn complete(
 }
 
 /// `local`: every refusal as an error; `auto` with `--verbose`: the same blocks as notes; else nothing.
-fn refusal_report(report: &RunOnReport, (columns, style): (Option<usize>, CliStyle)) -> String {
+fn refusal_report(
+    report: &RunOnReport,
+    (columns, style): (Option<usize>, CliStyle),
+    project_dir: &Path,
+) -> String {
     match report.mode {
         RunOn::Warehouse => String::new(),
-        RunOn::Local => render_refusal_report(
+        RunOn::Local => local_refusal_report(
             &report.decisions,
-            (true, report.verbose),
-            TEST_NOUNS,
+            (report.verbose, TEST_NOUNS),
             (columns, style),
+            (project_dir, REFUSALS_FILE),
         ),
         RunOn::Auto if report.verbose => render_refusal_report(
             &report.decisions,
@@ -1810,4 +1812,9 @@ pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(resolve_test_name_width, module)?)?;
     module.add_function(wrap_pyfunction!(build_test_expectation_rows, module)?)?;
     Ok(())
+}
+
+/// How many of `codes` are `code`.
+fn count_of(codes: &[&str], code: &str) -> usize {
+    codes.iter().filter(|seen| **seen == code).count()
 }

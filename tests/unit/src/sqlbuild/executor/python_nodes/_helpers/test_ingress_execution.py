@@ -276,12 +276,14 @@ def test_given_pre_recorded_hard_skip_when_scheduler_bypasses_downstream_then_on
     dispatcher: EventDispatcher = EventDispatcher()
     dispatcher.subscribe_lifecycle(subscriber=events.append, accepts_opaque=False)
     result_store: PythonNodeContextTestResultStore = PythonNodeContextTestResultStore({})
+    completed: list[object] = []
 
     with invocation_scope("inv-scheduler-skips"), dispatcher_scope(dispatcher):
         _record_scheduler_skips(
             scheduler_result=scheduler_result,
             python_graph=graph,
             source_by_loader_name={"load_ingress_orders": source_map["raw_orders"]},
+            callbacks=IngressCallbacks(on_node_complete=completed.append),
             results=accumulator,
             result_store=result_store,
             run_id="run-scheduler-skips",
@@ -289,6 +291,7 @@ def test_given_pre_recorded_hard_skip_when_scheduler_bypasses_downstream_then_on
 
     assert tuple(event.event_type for event in events) == test_case.expected_event_types
     assert tuple(events[index].resource_id for index in (0, 2)) == test_case.expected_resource_ids
+    assert completed == [accumulator.load_results_by_name["load_ingress_orders"]]
     assert events[0].resource_attempt_id == events[1].resource_attempt_id
     assert events[2].resource_attempt_id == events[3].resource_attempt_id
     assert events[0].resource_attempt_id != events[2].resource_attempt_id
@@ -370,6 +373,7 @@ def test_given_scheduler_bypassed_loader_when_persistence_fails_then_attempt_fai
             scheduler_result=scheduler_result,
             python_graph=graph,
             source_by_loader_name={"load_ingress_orders": source_map["raw_orders"]},
+            callbacks=IngressCallbacks(),
             results=accumulator,
             result_store=result_store,
             run_id="run-scheduler-persist-failure",

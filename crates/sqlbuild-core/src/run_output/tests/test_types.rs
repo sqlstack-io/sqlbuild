@@ -78,5 +78,17 @@ pub(super) struct LiveFrameTestCase {
     /// How long after the last frame this one is asked for, and whether it is forced.
     pub(super) since_last_ms: Option<u64>,
     pub(super) force: bool,
-    pub(super) expected: Option<&'static str>,
+    pub(super) expected_frame: Option<&'static str>,
+    /// The footer on screen and the rows still waiting after the frame.
+    pub(super) expected_drawn: Vec<&'static str>,
+    pub(super) expected_pending: &'static str,
+}
+
+pub(super) struct LiveBurstTestCase {
+    pub(super) description: &'static str,
+    pub(super) results: usize,
+    /// How far apart the results arrive.
+    pub(super) step_micros: u64,
+    pub(super) expected_max_frames: usize,
+    pub(super) expected_max_bytes: usize,
 }

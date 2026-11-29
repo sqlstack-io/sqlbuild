@@ -19,6 +19,7 @@ pub fn local_attempt(step: LocalAttemptStep<'_>) -> PyResult<bool> {
         LocalAttemptStep::Release(progress) => {
             if let Ok(reporter) = progress.cast::<NestedCommandProgressCallbacks>() {
                 reporter.get().release_items(progress.py())?;
+                NestedCommandProgressCallbacks::end_batch(reporter)?;
             }
         }
         LocalAttemptStep::Abandon(progress, result) => {

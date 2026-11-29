@@ -34,13 +34,13 @@ from sqlbuild.executor.pipeline._helpers.connections import (
     close_connections,
     open_worker_connections,
 )
-from sqlbuild.executor.pipeline.constants import TEST_FUNCTIONS_PHASE
 from sqlbuild.executor.pipeline._helpers.temporary_functions import (
     called_function_keys,
     create_temporary_test_functions,
     install_temporary_test_functions,
     rewrite_test_entry,
 )
+from sqlbuild.executor.pipeline.constants import TEST_FUNCTIONS_PHASE
 from sqlbuild.executor.pipeline.exceptions import TemporaryTestFunctionError
 from sqlbuild.executor.pipeline.main.raise_warehouse_connection_failure import (
     raise_warehouse_connection_failure,

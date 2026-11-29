@@ -136,6 +136,8 @@ pub(crate) const STATUS_ELLIPSIS: &str = "...";
 /// The resource kind of audits and the prefix of their resource identifiers.
 pub(crate) const AUDIT_RESOURCE_KIND: &str = "audit";
 pub(crate) const AUDIT_RESOURCE_PREFIX: &str = "audit:";
+/// The attachment kind in the identifier of an audit attached to a seed.
+pub(crate) const SEED_ATTACHMENT: &str = "seed";
 /// Audit outcomes and the status words their rows show.
 pub(crate) const AUDIT_OUTCOME_STATUSES: [(&str, &str); 6] = [
     ("pass", "PASS"),

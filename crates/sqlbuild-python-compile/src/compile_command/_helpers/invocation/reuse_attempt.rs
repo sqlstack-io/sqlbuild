@@ -58,6 +58,7 @@ use crate::compile_delta::main::verify::hold_expected::hold_expected;
 use crate::compile_delta::main::verify::write_mismatch::write_mismatch;
 use crate::compile_delta::models::DeltaOutcome;
 use crate::compile_delta::models::Expected;
+use crate::compile_driver::main::stages::compile_status::compile_status;
 use crate::compile_driver::main::stages::elapsed_ms::elapsed_ms;
 use crate::compile_driver::main::stages::monotonic::monotonic;
 use crate::compile_driver::main::stages::run_compile_command::run_compile_command;
@@ -68,8 +69,10 @@ use crate::frontier::main::cache_directory::cache_directory;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::imported::imported;
 use sqlbuild_python_base::boundary::main::keywords::keywords;
+use sqlbuild_python_base::boundary::models::Status;
 use sqlbuild_python_base::build_progress::main::progress::current_projector::current_projector;
 use sqlbuild_python_base::build_progress::models::NativeProgressProjector;
+use sqlbuild_python_base::build_progress::models::{PhaseProgress, PhaseRecorder};
 use sqlbuild_python_base::cli::main::launch_record_path::launch_record_path;
 use sqlbuild_python_base::compile_context::main::delta::reset::reset;
 use sqlbuild_python_base::compile_context::main::delta::start_capture::start_capture;
@@ -497,7 +500,9 @@ pub(crate) fn compiled_with_delta<'py>(
     if let Some(projector) = &projector {
         projector.get().hold_lines();
     }
-    let ran: PyResult<DeltaOutcome<'py>> = run(request, attempt);
+    let held_phases: PhaseRecorder = PhaseRecorder::new();
+    let ran: PyResult<DeltaOutcome<'py>> = run(request, attempt, &held_phases);
+    let phases: Vec<PhaseProgress> = held_phases.take();
     let held: Vec<String> = projector
         .as_ref()
         .map(|projector| projector.get().release_lines())
@@ -507,10 +512,10 @@ pub(crate) fn compiled_with_delta<'py>(
         Err(error) => DeltaOutcome::Fallback(format!("the delta compile failed: {error}")),
     };
     let write_held = || -> PyResult<()> {
-        match &projector {
-            Some(projector) => projector.get().write_held(py, &held),
-            None => Ok(()),
+        if let Some(projector) = &projector {
+            projector.get().write_held(py, &held)?;
         }
+        replay_phases(request, &phases)
     };
     reset();
     let project_dir: Bound<'py, PyAny> = native_field(attempt, "project_dir")?;
@@ -592,4 +597,16 @@ pub(crate) fn compiled_with_delta<'py>(
     }
     full?;
     Ok(MISMATCH_EXIT_CODE)
+}
+
+/// Show the phases a delta compile held, as the full compile it stands for shows them.
+fn replay_phases(request: &Bound<'_, PyAny>, phases: &[PhaseProgress]) -> PyResult<()> {
+    if phases.is_empty() {
+        return Ok(());
+    }
+    let status: Status<'_> = Status(compile_status(request)?);
+    for phase in phases {
+        status.phase(phase.clone())?;
+    }
+    status.close_phases()
 }

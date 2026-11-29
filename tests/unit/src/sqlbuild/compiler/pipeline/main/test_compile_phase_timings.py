@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import time
 from pathlib import Path
+from typing import cast
 
 import pytest
 
@@ -13,6 +14,7 @@ from sqlbuild._native import (
     CompilePipelineOptions,
     CompilePipelineResult,
     PartialBuildPhaseTimings,
+    PhaseProgress,
     discover_project_inputs,
 )
 from sqlbuild.runtime.contracts.models import ConnectionHooks
@@ -44,9 +46,11 @@ from tests.unit.src.sqlbuild.compiler.pipeline.main.helpers import (
             expected_planning_seconds=10.0,
             expected_total_seconds=13.0,
             report_progress=True,
-            expected_progress_fragments=(
-                "Compiled project. (2.00s)",
-                "Evaluated rules. (1.00s; built-in 0.00s, custom 0.00s)",
+            expected_phases=(
+                ("Project compile", None),
+                ("Project compile", 2.0),
+                ("Rules", None),
+                ("Rules", 1.0),
             ),
         ),
     ],
@@ -63,7 +67,7 @@ def test_given_slow_planning_connection_when_compiling_then_direct_phases_are_di
         'name = "timing"\nadapter = "duckdb"\n', encoding="utf-8"
     )
     tracker: BuildPhaseTimingTracker = BuildPhaseTimingTracker(monotonic=clock)
-    progress: list[str] = []
+    progress: list[PhaseProgress | str] = []
     progress_hooks: dict[bool, ConnectionHooks] = {
         True: ConnectionHooks(on_progress=progress.append),
         False: ConnectionHooks(),
@@ -89,4 +93,9 @@ def test_given_slow_planning_connection_when_compiling_then_direct_phases_are_di
     assert (result.compile_seconds or 0) + (result.planning_seconds or 0) <= (
         timings.total_seconds or 0
     )
-    assert set(test_case.expected_progress_fragments) <= set(progress)
+    head: list[PhaseProgress | str] = progress[: len(test_case.expected_phases)]
+    assert all(isinstance(phase, PhaseProgress) for phase in head), progress
+    assert (
+        tuple((phase.name, phase.seconds) for phase in cast(list[PhaseProgress], head))
+        == test_case.expected_phases
+    )

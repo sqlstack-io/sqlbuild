@@ -5,7 +5,8 @@ use crate::compile_driver::_helpers::setup::project::build_project_graph_with_an
 use crate::compile_driver::main::stages::discover_project_inputs::discover_project_inputs;
 use crate::lineage::main::build_project_column_lineage::build_project_column_lineage;
 use crate::rules::constants::RULE_FIX_AVAILABLE_NOTE;
-use crate::rules::main::checking::rules_progress::{RULES_PHASE, rules_progress};
+use crate::rules::constants::RULES_PHASE;
+use crate::rules::main::checking::rules_progress::rules_progress;
 use crate::rules::main::configuration::load_rules_config_with_cache::load_rules_config_with_cache;
 use crate::rules::main::rule::evaluate_rules::evaluate_rules;
 use crate::rules::models::EarlyRulesScope;
@@ -56,6 +57,10 @@ const FAST_COLUMN_LINEAGE: &str = "FAST";
 const GENERIC_DIALECT: &str = "generic";
 
 const TARGET_DIRECTORY: &str = "target";
+/// The phase that analyzes column lineage, as progress names it.
+const LINEAGE_PHASE: &str = "Column lineage";
+/// The phase that validates model contracts, as progress names it.
+const CONTRACTS_PHASE: &str = "Model contracts";
 
 /// `ColumnLineageMode.<member>`.
 fn column_lineage_mode<'py>(py: Python<'py>, member: &str) -> PyResult<Bound<'py, PyAny>> {
@@ -105,6 +110,8 @@ struct AnalysisOptions<'py> {
     analysis_selection: Bound<'py, PyAny>,
     status: Bound<'py, PyAny>,
     prepared_artifacts: Bound<'py, PyAny>,
+    /// Whether `--verbose` asked for the slowest rules and the built-in stages.
+    verbose: bool,
 }
 
 impl<'py> AnalysisOptions<'py> {
@@ -128,6 +135,10 @@ impl<'py> AnalysisOptions<'py> {
             prepared_artifacts: options
                 .get_item("prepared_artifacts")?
                 .unwrap_or_else(|| py.None().into_bound(py)),
+            verbose: match options.get_item("verbose")? {
+                Some(verbose) => verbose.is_truthy()?,
+                None => false,
+            },
         })
     }
 
@@ -326,6 +337,10 @@ fn analyzed<'py>(
                 "skipped_models",
                 native_field(&rules_result, "skipped_models")?,
             ),
+            (
+                "built_in_rule_stages",
+                native_field(&rules_result, "built_in_stages")?,
+            ),
         ],
     )
 }
@@ -344,11 +359,6 @@ fn empty_rules_result(py: Python<'_>) -> PyResult<Bound<'_, PyAny>> {
         ],
     )
 }
-
-/// The phase that analyzes column lineage, as progress names it.
-const LINEAGE_PHASE: &str = "Column lineage";
-/// The phase that validates model contracts, as progress names it.
-const CONTRACTS_PHASE: &str = "Model contracts";
 
 impl<'py> Driver<'_, 'py> {
     /// Discover the project inputs and reject unit-test selectors.
@@ -426,7 +436,7 @@ impl<'py> Driver<'_, 'py> {
                 FAST_COLUMN_LINEAGE
             },
         )?;
-        let graph: Bound<'py, PyAny> = within(&lifecycle, |_| {
+        let built: PyResult<Bound<'py, PyAny>> = within(&lifecycle, |_| {
             build_project_graph_with_analysis_selection(
                 py,
                 Some(keywords(
@@ -446,14 +456,14 @@ impl<'py> Driver<'_, 'py> {
                     ],
                 )?),
             )
-        })?;
+        });
         let graph_ms: u64 = elapsed_ms(started);
-        let models: usize = native_field(&native_field(&graph, "project")?, "models")?.len()?;
-        self.status.phase(PhaseProgress::ended(
-            COMPILE_PHASE,
-            graph_ms as f64 / 1000.0,
-            format!("{models} {}", if models == 1 { "model" } else { "models" }),
-        ))?;
+        let seconds: f64 = graph_ms as f64 / 1000.0;
+        let graph: Bound<'py, PyAny> = self
+            .status
+            .failed_on_error((COMPILE_PHASE, seconds), built)?;
+        self.status
+            .phase(PhaseProgress::ended(COMPILE_PHASE, seconds, String::new()))?;
         Ok((graph, graph_ms))
     }
 
@@ -465,9 +475,12 @@ impl<'py> Driver<'_, 'py> {
     ) -> PyResult<(Bound<'py, PyAny>, u64)> {
         let started: Instant = Instant::now();
         self.status.phase(PhaseProgress::started(LINEAGE_PHASE))?;
-        let lineage: Bound<'py, PyAny> =
-            compile_lineage(graph, dialect, &self.options.lineage_mode)?;
+        let lineage: PyResult<Bound<'py, PyAny>> =
+            compile_lineage(graph, dialect, &self.options.lineage_mode);
         let lineage_ms: u64 = elapsed_ms(started);
+        let lineage: Bound<'py, PyAny> = self
+            .status
+            .failed_on_error((LINEAGE_PHASE, lineage_ms as f64 / 1000.0), lineage)?;
         self.status.phase(PhaseProgress::ended(
             LINEAGE_PHASE,
             lineage_ms as f64 / 1000.0,
@@ -497,11 +510,12 @@ impl<'py> Driver<'_, 'py> {
         } else {
             self.status.phase(PhaseProgress::started(CONTRACTS_PHASE))?;
             count_stage(py, MODEL_CONTRACTS, 1)?;
-            evaluate_model_contracts(
-                py,
-                project,
-                Some(dialect),
-                Some(&adapter.call_method0("default_table_promotion_mode")?),
+            let evaluated: PyResult<Bound<'py, PyAny>> = adapter
+                .call_method0("default_table_promotion_mode")
+                .and_then(|mode| evaluate_model_contracts(py, project, Some(dialect), Some(&mode)));
+            self.status.failed_on_error(
+                (CONTRACTS_PHASE, elapsed_ms(started) as f64 / 1000.0),
+                evaluated,
             )?
         };
         let wall_ms: u64 = elapsed_ms(started);
@@ -560,7 +574,7 @@ impl<'py> Driver<'_, 'py> {
         } else {
             py.None().into_bound(py)
         };
-        let result: Bound<'py, PyAny> = evaluate_rules(
+        let evaluated: PyResult<Bound<'py, PyAny>> = evaluate_rules(
             py,
             Some(keywords(
                 py,
@@ -575,10 +589,16 @@ impl<'py> Driver<'_, 'py> {
                     ("no_sql_analysis", options.no_sql_validation.clone()),
                 ],
             )?),
-        )?;
+        );
         let ended: f64 = monotonic.call0()?.extract()?;
-        self.status
-            .phase(rules_progress(ended - started, &result, false)?)?;
+        let result: Bound<'py, PyAny> = self
+            .status
+            .failed_on_error((RULES_PHASE, ended - started), evaluated)?;
+        self.status.phase(rules_progress(
+            ended - started,
+            &result,
+            (false, self.options.verbose),
+        )?)?;
         Ok(result)
     }
 }

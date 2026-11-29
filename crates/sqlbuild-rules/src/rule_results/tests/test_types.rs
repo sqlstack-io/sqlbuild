@@ -1,4 +1,4 @@
-use crate::rule_results::models::RuleFinding;
+use crate::rule_results::models::{RuleFinding, RulesBreakdown};
 
 pub(crate) struct HintTestCase {
     pub(crate) description: &'static str,
@@ -19,6 +19,7 @@ pub(crate) struct ProgressTestCase {
     /// Time, rules and findings of the project's own rules.
     pub(crate) custom: (i64, usize, usize),
     pub(crate) skipped_rules: Option<Vec<String>>,
+    pub(crate) verbose: Option<RulesBreakdown>,
     pub(crate) expected_facts: &'static str,
     pub(crate) expected_details: Vec<&'static str>,
 }
@@ -28,4 +29,14 @@ pub(crate) struct GroupTestCase {
     pub(crate) findings: Vec<RuleFinding>,
     pub(crate) expected_codes: Vec<&'static str>,
     pub(crate) expected_messages: Vec<&'static str>,
+}
+
+pub(crate) struct RuleRunLineTestCase<'a> {
+    pub(crate) description: &'static str,
+    pub(crate) selector: &'static str,
+    /// The selected rules' codes and slugs.
+    pub(crate) rules: &'a [(String, String)],
+    pub(crate) elapsed_ms: i64,
+    pub(crate) findings: usize,
+    pub(crate) expected_line: &'static str,
 }

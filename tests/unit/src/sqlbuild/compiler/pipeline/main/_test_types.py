@@ -42,4 +42,5 @@ class PipelinePhaseTimingTestCase:
     expected_planning_seconds: float
     expected_total_seconds: float
     report_progress: bool = False
-    expected_progress_fragments: tuple[str, ...] = ()
+    expected_phases: tuple[tuple[str, float | None], ...] = ()
+    """`(name, seconds)` of the first progress records, in order; a start has no seconds."""

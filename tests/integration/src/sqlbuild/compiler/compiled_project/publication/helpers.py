@@ -1215,7 +1215,7 @@ def worker_result(worker: ScheduledWorker, test_case: WorkerExecutionTestCase) -
         assert ("Planning from the published compiled project." not in printed) == (
             test_case.expected_compiles_again
         ), printed
-        assert ("Compiling project..." in printed) == test_case.expected_compiles_again, printed
+        assert ("Project compile  START" in printed) == test_case.expected_compiles_again, printed
         expected_run_ids: set[str] = {
             run_id
             for (run_id,) in control.execute(

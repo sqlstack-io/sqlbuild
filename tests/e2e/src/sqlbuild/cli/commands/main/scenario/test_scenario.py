@@ -713,7 +713,7 @@ SCENARIO_LOCAL_DUCKDB_CASE_FIXTURES: tuple[ScenarioLocalRetainE2ETestCase, ...] 
             expected_stdout_fragments=(
                 "Scenarios ready  1 selected",
                 "order_totals_fail",
-                "FAIL   2 rows differ",
+                "FAIL     2 rows differ",
                 "expected rows of order_totals differ: 1 missing, 1 extra (1 expected, 1 actual)",
                 "Rerun with --retain to inspect scenario-owned artifacts.",
                 "\u2717 order_totals_fail  2 rows differ",
@@ -816,11 +816,11 @@ def test_given_scenario_project_with_python_hooks_when_running_cli_then_hooks_ex
                 "--run-on",
                 "local",
             ),
-            expected_exit_code=1,
+            expected_exit_code=2,
             expected_stdout_fragments=(
                 "\u2514\u2500\u2500 snapshot missing",
-                "\u2514\u2500\u2500 order_totals_pass  1 scenario\n",
-                "PASS=0  FAIL=0  NOT_RUN=1  TOTAL=1",
+                "snapshot missing: order_totals_pass ",
+                "0 passed \u00b7 1 couldn't run locally \u00b7 0 failed",
             ),
         ),
     ),
@@ -1080,12 +1080,11 @@ def test_given_missing_snapshot_when_running_local_scenario_then_reports_expecte
                 "--run-on",
                 "local",
             ),
-            expected_exit_code=1,
+            expected_exit_code=2,
             expected_stdout_fragments=(
                 "local_sql_function_transpile_error",
-                "error: dialect",
-                "SQLQuack converts Snowflake SQL only, not not_a_sql_analysis_dialect",
-                "PASS=0  FAIL=0  NOT_RUN=1  TOTAL=1",
+                "Tool gaps (1 scenario):\n  dialect: not_a_sql_analysis_dialect",
+                "0 passed \u00b7 1 couldn't run locally \u00b7 0 failed",
             ),
             retained_duckdb_relative_path=Path(
                 "target/run/scenarios/local_sql_function_transpile_error/local.duckdb"

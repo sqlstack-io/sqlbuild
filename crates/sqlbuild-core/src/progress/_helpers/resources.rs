@@ -70,6 +70,20 @@ fn remember_resource(
     projection
 }
 
+/// A start row's `N/M` cell, blank without a plan position, as wide as the result rows' cell.
+fn start_counter(projection: &ProgressProjection, resource_name: &str) -> String {
+    if projection.resource_total <= 0 {
+        return String::new();
+    }
+    let width: usize = projection.resource_total.to_string().len() * 2 + 1;
+    let cell: String = projection
+        .resource_ordinals
+        .get(resource_name)
+        .map(|ordinal| format!("{ordinal}/{}", projection.resource_total))
+        .unwrap_or_default();
+    format!("{cell:>width$}  ")
+}
+
 /// Render the start row of one resource attempt.
 pub(crate) fn consume_resource_start(
     projection: ProgressProjection,
@@ -92,6 +106,7 @@ pub(crate) fn consume_resource_start(
     let projection: ProgressProjection = store_attempt(projection, attempt_id, event);
     if projection.unstarted_resource_names.contains(resource_name)
         || projection.quiet(Some(resource_id.as_str()), resource_name)
+        || projection.held_seed_audit(Some(resource_id.as_str()))
     {
         return (projection, lines);
     }
@@ -101,12 +116,7 @@ pub(crate) fn consume_resource_start(
     {
         return (projection, lines);
     }
-    let counter: String = match projection.resource_ordinals.get(resource_name) {
-        Some(ordinal) if projection.resource_total > 0 => {
-            format!("{ordinal}/{}  ", projection.resource_total)
-        }
-        _ => String::new(),
-    };
+    let counter: String = start_counter(&projection, resource_name);
     let status: String = CliStyle {
         use_color: projection.settings.use_color,
     }
@@ -140,6 +150,7 @@ pub(crate) fn consume_resource_terminal(
         .push_back(attempt_id.clone());
     if projection.enriched_resource_names.contains(resource_name)
         || projection.quiet(Some(resource_id.as_str()), resource_name)
+        || projection.held_seed_audit(Some(resource_id.as_str()))
     {
         return (projection, Vec::new());
     }

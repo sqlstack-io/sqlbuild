@@ -84,12 +84,11 @@ def test_given_local_project_when_running_compile_then_it_does_not_connect(
             description="persists phase timings for tty stdout",
             expected_exit_code=0,
             expected_stdout_fragments=(
-                "Project discovered",
-                "Project graph compiled",
-                "Column lineage analyzed",
-                "Model contracts validated",
-                "Rules evaluated",
-                "Compiled artifacts written",
+                "Project compile",
+                "Column lineage",
+                "Model contracts",
+                "Rules",
+                "Compiled artifacts",
             ),
         )
     ],
@@ -116,17 +115,8 @@ def test_given_tty_stdout_when_running_compile_then_it_persists_phase_timings(
     rendered_stdout: str = stdout.getvalue()
 
     assert exit_code == test_case.expected_exit_code
-    for message in (
-        "Discovering project...",
-        "Compiling project graph...",
-        "Analyzing column lineage...",
-        "Validating model contracts...",
-        "Evaluating built-in and custom rules...",
-        "Writing compiled artifacts...",
-    ):
-        assert f"{message}\n" in rendered_stdout
-    for fragment in test_case.expected_stdout_fragments:
-        assert f" {fragment}  (" in rendered_stdout
+    for phase in test_case.expected_stdout_fragments:
+        assert f"{phase}  START\n{phase}  OK  (" in rendered_stdout
 
 
 @pytest.mark.parametrize(

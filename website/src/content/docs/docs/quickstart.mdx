@@ -94,7 +94,8 @@ Execution  sqb build  (concurrency: 1)
            audit (f) not_null (activity_hour)                            PASS
    ...
 
-✓ Completed successfully  PASS=99  WARN=0  FAIL=0  INSUFFICIENT=0  SKIP=0  TOTAL=99  (2.13s)
+Checks  PASS=82  WARN=0  FAIL=0  INSUFFICIENT=0  TOTAL=82
+✓ Completed successfully  PASS=17  WARN=0  FAIL=0  SKIP=0  TOTAL=17  (2.13s)
 ```
 
 Notice `audit (d)` and `audit (f)` on incremental models - these are delta-phase and final-phase audits. Delta audits validate each batch before DML is applied; final audits run against the target after promotion.

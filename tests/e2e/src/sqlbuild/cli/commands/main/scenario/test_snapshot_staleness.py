@@ -28,7 +28,7 @@ _SCENARIO_PATH: str = "tests/scenarios/orders__from_helper.sql"
             edited_path=_SCENARIO_PATH,
             edited_from="helper_ids AS (SELECT 1 AS order_id)",
             edited_to="helper_ids AS (SELECT 2 AS order_id)",
-            expected_exit_code=1,
+            expected_exit_code=2,
             expected_stdout_fragment="X602",
         ),
         SnapshotHelperEditTestCase(
