@@ -736,3 +736,15 @@ class LocalTestInputsE2ETestCase:
     command: tuple[str, ...]
     expected_exit_code: int
     expected_text: str
+
+
+@dataclass(frozen=True)
+class LocalPlacementE2ETestCase:
+    """A local run's checks, where its refusals are placed, and text it shows or never shows."""
+
+    description: str
+    files: dict[str, str]
+    expected_checks: dict[str, tuple[str, str, str | None]]
+    expected_refusals: tuple[tuple[str, str, int | None, bool], ...]
+    expected_text: tuple[str, ...]
+    unexpected_text: str

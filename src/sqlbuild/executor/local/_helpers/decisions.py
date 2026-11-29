@@ -218,7 +218,6 @@ def _test_sources(*, entry: SqlTestPlanEntry, context: DecisionContext) -> TestS
         ),
         test_path=test_path,
         test_text=test_text,
-        compiled_path=context.compiled_paths.get(entry.name, ""),
         mocked_models=frozenset(entry.mock_ref_names),
         models={model.name: model for model in getattr(context.project, "models", ())},
         chain_sql={step.model_name: step.resolved_sql for step in entry.chain},

@@ -5,11 +5,17 @@ use std::path::Path;
 
 use crate::run_on::models::{LocalRefusal, OriginUser, RefusalGroup, RefusalOrigin, RunOnDecision};
 
-/// The group a refusal belongs to: its code and construct; its category when it has no place or names its item.
+/// What a generated refusal's group key starts with, so it never shares a user's group.
+const GENERATED_KEY: &str = "generated:";
+
+/// A refusal's group: code and construct, generated ones apart; category when unplaced or named.
 fn group_key(refusal: &LocalRefusal, item: &str) -> (String, String, bool) {
     let code: String = refusal.code.clone().unwrap_or_default();
     if refusal.path.is_none() || names_item(refusal, item) {
         return (code, refusal.category.clone(), true);
+    }
+    if refusal.generated {
+        return (code, format!("{GENERATED_KEY}{}", refusal.construct), false);
     }
     (code, refusal.construct.clone(), false)
 }
@@ -34,8 +40,11 @@ fn origin_key(refusal: &LocalRefusal) -> String {
     }
 }
 
-/// The model a refusal's place is in: its file's stem.
+/// The model a refusal's place is in: its file's stem; none for SQLBuild's generated comparison.
 fn model_name(refusal: &LocalRefusal) -> String {
+    if refusal.generated {
+        return String::new();
+    }
     refusal
         .path
         .as_deref()

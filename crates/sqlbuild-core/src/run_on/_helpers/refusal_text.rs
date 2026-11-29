@@ -17,6 +17,8 @@ const CODE_SPACE: char = '\u{1f}';
 /// A block's counts sit on its title line only with at least this many spaces before them.
 const MIN_COUNT_GAP: usize = 2;
 const MIN_WIDTH: usize = 30;
+/// What the title of a refusal only SQLBuild's generated comparison holds starts with.
+const GENERATED_PREFIX: &str = "SQLBuild problem: ";
 
 /// The text a group's block is rendered with.
 pub(crate) struct BlockStyle<'a> {
@@ -50,6 +52,11 @@ pub(crate) fn group_lines(group: &RefusalGroup, block: &BlockStyle<'_>) -> (Vec<
     };
     let message: String = if group.unplaced {
         refusal.category.clone()
+    } else if refusal.generated {
+        format!(
+            "{GENERATED_PREFIX}{}",
+            refusal.message.clone().unwrap_or_else(|| refusal.title())
+        )
     } else {
         refusal.message.clone().unwrap_or_else(|| refusal.title())
     };
@@ -165,6 +172,12 @@ fn frame_lines(refusal: &LocalRefusal, indent: &str, style: CliStyle) -> Vec<Str
                 refusal.snippet.clone(),
                 refusal.snippet_column.unwrap_or(column),
             ),
+            (Some(path), None, _) => {
+                return vec![
+                    format!("{indent}{} {path}", style.link("-->")),
+                    format!("{indent}  {} {}", style.link("="), style.error(label)),
+                ];
+            }
             _ => return Vec::new(),
         },
     };

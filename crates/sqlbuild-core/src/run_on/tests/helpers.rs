@@ -48,6 +48,7 @@ fn hash_refusal(construct: &str, line: i64) -> LocalRefusal {
         expanded_from: None,
         macro_name: None,
         macro_place: None,
+        generated: false,
     }
 }
 

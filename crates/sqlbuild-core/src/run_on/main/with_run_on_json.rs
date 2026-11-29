@@ -77,6 +77,7 @@ fn refusals(decisions: &[RunOnDecision]) -> Vec<Value> {
             fields.insert("path".to_owned(), json!(refusal.path));
             fields.insert("line".to_owned(), json!(refusal.line));
             fields.insert("column".to_owned(), json!(refusal.column));
+            fields.insert("generated".to_owned(), json!(refusal.generated));
             fields.insert("tests".to_owned(), json!(names));
             Value::Object(fields)
         })
