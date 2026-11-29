@@ -74,12 +74,11 @@ use sqlbuild_core::progress::main::connection_phase_line::connection_phase_line;
 use sqlbuild_core::progress::main::connection_start_message::connection_start_message;
 use sqlbuild_core::progress::main::is_planning_completion_message::is_planning_completion_message;
 use sqlbuild_core::progress::main::is_planning_failure_message::is_planning_failure_message;
-use sqlbuild_core::run_output::main::live_frame::{clear_live_area, live_frame};
 use sqlbuild_core::run_output::main::render_progress_footer::render_progress_footer;
 use sqlbuild_core::run_output::main::render_progress_heartbeat::render_progress_heartbeat;
 use sqlbuild_python_base::boundary::main::imported::imported;
 use sqlbuild_python_base::boundary::main::within::within;
-use sqlbuild_python_base::boundary::models::KeywordArguments;
+use sqlbuild_python_base::boundary::models::{KeywordArguments, Status};
 use sqlbuild_python_base::build_progress::constants::CLEAR_LINE;
 use sqlbuild_python_base::build_progress::constants::HIDE_CURSOR;
 use sqlbuild_python_base::build_progress::constants::SHOW_CURSOR;
@@ -1039,7 +1038,7 @@ impl NestedCommandProgressCallbacks {
             terminal_columns(py)?,
             self.style,
         );
-        let Some(text) = live_frame(&mut self.state().area, &lines, (Instant::now(), force)) else {
+        let Some(text) = self.state().area.frame(&lines, (Instant::now(), force)) else {
             return Ok(());
         };
         let stream: &Bound<'_, PyAny> = self.stream.bind(py);
@@ -1135,7 +1134,7 @@ impl NestedCommandProgressCallbacks {
 
     /// Erase the footer and print the rows still waiting, leaving the cursor where other output can start.
     pub(crate) fn clear_live_row(&self, py: Python<'_>) -> PyResult<()> {
-        let text: String = clear_live_area(&mut self.state().area);
+        let text: String = self.state().area.clear();
         if !text.is_empty() {
             write(self.stream.bind(py), &text)?;
         }
@@ -1259,14 +1258,14 @@ impl NestedCommandProgressCallbacks {
         let verbose: bool =
             arguments.passed("verbose")? && arguments.value("verbose")?.is_truthy()?;
         let total: usize = arguments.value("total")?.extract()?;
-        let outside: usize = if arguments.passed("outside")? {
+        let outside: std::collections::HashSet<String> = if arguments.passed("outside")? {
             arguments.value("outside")?.extract()?
         } else {
-            0
+            std::collections::HashSet::new()
         };
         let mut state = crate::build_progress::_helpers::nested_progress::ReporterState::default();
         state.counts.total = total;
-        state.outside = (outside, outside);
+        state.outside = outside;
         Ok(Self {
             is_tty: tty_flag(&stream)?,
             stream: stream.unbind(),
@@ -1316,12 +1315,8 @@ impl NestedCommandProgressCallbacks {
                 .bind(py)
                 .call_method("expect_resource_enrichment", (), Some(&options))?;
         }
-        {
-            let mut state = reporter.state();
-            if state.outside.0 > 0 {
-                state.outside.0 -= 1;
-                return Ok(());
-            }
+        if reporter.state().outside.contains(&item) {
+            return Ok(());
         }
         reporter.locked(py, || {
             {
@@ -1433,12 +1428,7 @@ impl NestedCommandProgressCallbacks {
             }
             None => None,
         };
-        let outside: bool = {
-            let mut state = reporter.state();
-            let outside: bool = not_run && state.outside.1 > 0;
-            state.outside.1 -= usize::from(outside);
-            outside
-        };
+        let outside: bool = not_run && reporter.state().outside.remove(&item_name);
         if outside {
             return reporter.locked(py, || release(&held));
         }
@@ -1499,7 +1489,7 @@ impl NestedCommandProgressCallbacks {
     }
 
     /// Retire the live area once the run ends, however it ends: rows still waiting print, the footer goes and the cursor shows.
-    pub(crate) fn close(slf: &Bound<'_, Self>) -> PyResult<()> {
+    pub fn close(slf: &Bound<'_, Self>) -> PyResult<()> {
         let py: Python<'_> = slf.py();
         let reporter: &Self = slf.get();
         let stopped: Option<Py<PyAny>> = reporter.locked(py, || {
@@ -1725,8 +1715,7 @@ impl PlanningProgressReporter {
         if let Ok(progress) = message.cast::<PhaseProgress>() {
             self.active
                 .store(progress.get().seconds.is_none(), Ordering::SeqCst);
-            self.status.bind(py).call_method1("phase", (progress,))?;
-            return Ok(());
+            return Status(self.status.bind(py).clone()).phase(progress.get().clone());
         }
         self.on_message(py, &message.extract::<String>()?)
     }

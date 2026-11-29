@@ -5134,6 +5134,15 @@ class PhaseProgress:
         details: list[str] = ...,
     ) -> None: ...
 
+class PhaseRecorder:
+    """A status that keeps the phases it is given instead of showing them."""
+
+    def __init__(self) -> None: ...
+    def phase(self, progress: PhaseProgress) -> None: ...
+    def start(self, *args: object, **kwargs: object) -> None: ...
+    def complete(self, *args: object, **kwargs: object) -> None: ...
+    def close(self) -> None: ...
+
 class TransientStatusReporter:
     def __init__(
         self, *, stream: TextIO, use_color: bool = False, enabled: bool = True
@@ -5206,7 +5215,7 @@ class NestedCommandProgressCallbacks:
         nouns: tuple[str, str] = ("test", "tests"),
         verb: str = "Testing",
         verbose: bool = False,
-        outside: int = 0,
+        outside: Set[str] = frozenset(),
     ) -> None: ...
     def on_item_start(
         self, *, group_name: str, item_name: str, canonical_resource_name: str | None = None
@@ -6026,7 +6035,9 @@ custom_host_observer: CustomHostObserver | None
 def custom_rule_test_evidence(
     *, rule: Rule, project_dir: Path
 ) -> list[tuple[str, int, int, str]]: ...
-def format_rules_result(*, result: RulesResult, json_output: bool) -> str: ...
+def format_rules_result(
+    *, result: RulesResult, json_output: bool, elapsed_ms: int | None = None
+) -> str: ...
 def run_rules(
     *,
     graph: ProjectGraph,
@@ -7480,6 +7491,7 @@ class CompileCommandRequest(NativeRecord):
     profile_flags: CompileProfileFlags
     no_cache: bool
     debug: bool
+    verbose: bool
     def __init__(
         self,
         project_dir: Path | None = None,
@@ -7497,6 +7509,7 @@ class CompileCommandRequest(NativeRecord):
         profile_flags: CompileProfileFlags = ...,
         no_cache: bool = False,
         debug: bool = False,
+        verbose: bool = False,
     ) -> None: ...
 
 class SelectorFileSummary(NativeRecord):
@@ -11097,7 +11110,8 @@ class RulesRunResult(NativeRecord):
     custom_rule_timings: tuple[tuple[str, int], ...]
     skipped_models: tuple[tuple[str, str], ...]
     built_in_rule_count: int
-    custom_rule_codes: tuple[str, ...]
+    custom_rules: tuple[tuple[str, str], ...]
+    built_in_stages: tuple[tuple[str, int], ...]
     def __init__(
         self,
         findings: tuple[Finding, ...],
@@ -11112,7 +11126,8 @@ class RulesRunResult(NativeRecord):
         custom_rule_timings: tuple[tuple[str, int], ...] = ...,
         skipped_models: tuple[tuple[str, str], ...] = ...,
         built_in_rule_count: int = ...,
-        custom_rule_codes: tuple[str, ...] = ...,
+        custom_rules: tuple[tuple[str, str], ...] = ...,
+        built_in_stages: tuple[tuple[str, int], ...] = ...,
     ) -> None: ...
 
 class CustomRulesOutcome(NativeRecord):
@@ -16410,6 +16425,7 @@ class RulesResult(NativeRecord):
     cache_hits: int
     cache_misses: int
     built_in_ms: int
+    built_in_stages: tuple[tuple[str, int], ...]
     custom_ms: int
     custom_cpu_ms: int
     custom_rule_timings: tuple[tuple[str, int], ...]
@@ -16422,6 +16438,7 @@ class RulesResult(NativeRecord):
         cache_hits: int = ...,
         cache_misses: int = ...,
         built_in_ms: int = ...,
+        built_in_stages: tuple[tuple[str, int], ...] = ...,
         custom_ms: int = ...,
         custom_cpu_ms: int = ...,
         custom_rule_timings: tuple[tuple[str, int], ...] = ...,

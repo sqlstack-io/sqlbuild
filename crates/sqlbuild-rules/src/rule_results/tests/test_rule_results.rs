@@ -2,12 +2,13 @@ use std::convert::Infallible;
 
 use crate::rule_results::main::duplicate_literal_hints::duplicate_literal_hints;
 use crate::rule_results::main::format_result::format_result;
+use crate::rule_results::main::format_rule_run_line::format_rule_run_line;
 use crate::rule_results::main::format_rules_progress::format_rules_progress;
 use crate::rule_results::main::group_unevaluated::group_unevaluated;
-use crate::rule_results::models::{ResultCounts, RuleFinding};
+use crate::rule_results::models::{ResultCounts, RuleFinding, RulesBreakdown};
 use crate::rule_results::tests::helpers::unevaluated;
 use crate::rule_results::tests::test_types::{
-    GroupTestCase, HintTestCase, ProgressTestCase, ResultTestCase,
+    GroupTestCase, HintTestCase, ProgressTestCase, ResultTestCase, RuleRunLineTestCase,
 };
 
 const SUFFIX: &str = " and reference it with `@const` in each file. R.";
@@ -113,6 +114,7 @@ fn given_rules_result_when_formatting_then_matches_python_text_and_json() {
         unevaluated_resources: 1,
         cache_hits: 1,
         cache_misses: 1,
+        elapsed_ms: None,
     };
 
     for test_case in test_cases {
@@ -138,18 +140,20 @@ fn given_rules_run_when_formatting_progress_then_counts_rules_and_findings_per_g
             built_in: (5_600, 205, 2),
             custom: (0, 0, 0),
             skipped_rules: None,
+            verbose: None,
             expected_facts: "205 rules, 2 findings",
             expected_details: vec![],
         },
         ProgressTestCase {
-            description: "project rules add a line per group, each with its own time and counts",
+            description: "project rules add a line per group, project rules first, with aligned counts and times",
             built_in: (5_600, 205, 0),
             custom: (13_400, 7, 1),
             skipped_rules: None,
+            verbose: None,
             expected_facts: "212 rules, 1 finding",
             expected_details: vec![
-                "built-in rules  (5.60s)  205 rules, 0 findings",
-                "project rules  (13.40s)  7 rules, 1 finding",
+                "project rules     7 rules  13.40s  (alongside built-in rules)",
+                "built-in rules  205 rules   5.60s",
             ],
         },
         ProgressTestCase {
@@ -157,6 +161,7 @@ fn given_rules_run_when_formatting_progress_then_counts_rules_and_findings_per_g
             built_in: (100, 1, 0),
             custom: (0, 0, 0),
             skipped_rules: Some(vec!["SQBRCONTRACT105".into()]),
+            verbose: None,
             expected_facts: "1 rule, 0 findings",
             expected_details: vec![
                 "skipped type-proof rules (SQBRCONTRACT105) because SQL analysis is disabled",
@@ -167,8 +172,52 @@ fn given_rules_run_when_formatting_progress_then_counts_rules_and_findings_per_g
             built_in: (0, 3, 0),
             custom: (0, 0, 0),
             skipped_rules: Some(vec![]),
+            verbose: None,
             expected_facts: "3 rules, 0 findings",
             expected_details: vec![],
+        },
+        ProgressTestCase {
+            description: "--verbose lists the slowest project rules and each built-in stage",
+            built_in: (3_080, 198, 0),
+            custom: (7_940, 4, 0),
+            skipped_rules: None,
+            verbose: Some(RulesBreakdown {
+                custom: vec![
+                    ("XSQBR003".into(), "column_naming".into(), 920),
+                    ("XSQBR012".into(), "folder_capacity".into(), 4_810),
+                    ("XSQBR001".into(), "tiny".into(), 5),
+                    ("XSQBR007".into(), "json_grain".into(), 2_100),
+                ],
+                stages: vec![
+                    ("project-wide rules".into(), 100),
+                    ("per-model rules".into(), 2_800),
+                ],
+            }),
+            expected_facts: "202 rules, 0 findings",
+            expected_details: vec![
+                "project rules     4 rules  7.94s  (alongside built-in rules)",
+                "  XSQBR012  folder_capacity  4.81s",
+                "  XSQBR007  json_grain       2.10s",
+                "  XSQBR003  column_naming    0.92s",
+                "built-in rules  198 rules  3.08s",
+                "  project-wide rules  0.10s",
+                "  per-model rules     2.80s",
+            ],
+        },
+        ProgressTestCase {
+            description: "--verbose without project rules lists the built-in stages alone",
+            built_in: (900, 5, 1),
+            custom: (0, 0, 0),
+            skipped_rules: None,
+            verbose: Some(RulesBreakdown {
+                custom: vec![],
+                stages: vec![
+                    ("per-model rules".into(), 800),
+                    ("Python rules".into(), 10_100),
+                ],
+            }),
+            expected_facts: "5 rules, 1 finding",
+            expected_details: vec!["per-model rules   0.80s", "Python rules     10.10s"],
         },
     ];
     for test_case in test_cases {
@@ -176,6 +225,7 @@ fn given_rules_run_when_formatting_progress_then_counts_rules_and_findings_per_g
             test_case.built_in,
             test_case.custom,
             test_case.skipped_rules.as_deref(),
+            test_case.verbose.as_ref(),
         );
         assert_eq!(
             (
@@ -222,6 +272,54 @@ fn given_unevaluated_findings_when_grouping_then_one_finding_per_path_and_reason
         assert_eq!(codes, test_case.expected_codes, "{}", test_case.description);
         assert_eq!(
             messages, test_case.expected_messages,
+            "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_rules_run_when_closing_then_names_what_ran_with_its_time_and_findings() {
+    let one: Vec<(String, String)> = vec![("XSQBR012".into(), "folder_capacity".into())];
+    let family: Vec<(String, String)> = vec![
+        ("SQBR001".into(), "a".into()),
+        ("SQBR002".into(), "b".into()),
+    ];
+    let test_cases = [
+        RuleRunLineTestCase {
+            description: "one rule names its code and slug",
+            selector: "XSQBR012",
+            rules: &one,
+            elapsed_ms: 4_810,
+            findings: 0,
+            expected_line: "XSQBR012 folder_capacity  4.81s  0 findings",
+        },
+        RuleRunLineTestCase {
+            description: "a family counts its rules, one finding singular",
+            selector: "SQBR",
+            rules: &family,
+            elapsed_ms: 680,
+            findings: 1,
+            expected_line: "SQBR  2 rules  0.68s  1 finding",
+        },
+        RuleRunLineTestCase {
+            description: "a few milliseconds round up to the hundredth",
+            selector: "SQBR",
+            rules: &family,
+            elapsed_ms: 5,
+            findings: 3,
+            expected_line: "SQBR  2 rules  0.01s  3 findings",
+        },
+    ];
+
+    for test_case in test_cases {
+        assert_eq!(
+            format_rule_run_line(
+                (test_case.selector, test_case.rules),
+                test_case.elapsed_ms,
+                test_case.findings
+            ),
+            test_case.expected_line,
             "{}",
             test_case.description
         );

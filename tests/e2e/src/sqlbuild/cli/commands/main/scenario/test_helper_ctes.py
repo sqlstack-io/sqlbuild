@@ -97,7 +97,7 @@ _PASSED_ASSERTION: dict[str, object] = {
             ),
             expected_exit_code=1,
             expected_stdout_fragments=(
-                "FAIL   1 row",
+                "FAIL     1 row",
                 "assertion flags_match returned 1 row",
             ),
             expected_json_assertion_results=(

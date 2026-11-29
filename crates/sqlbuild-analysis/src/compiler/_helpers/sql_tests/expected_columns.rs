@@ -7,6 +7,9 @@ use sqlquack_syntax::expressions::queries::models::Select;
 use sqlquack_syntax::{Expression, Parsed};
 
 use crate::analysis_route::types::NativeDialect;
+use crate::compiler::_helpers::sql_tests::extraction::{
+    empty_fixture_marker_matches, generic_syntax,
+};
 
 /// Return the authored output column identifiers of `sql`, or `None` when they are not explicit.
 pub(crate) fn expected_columns(sql: &str, parser: &dyn NativeDialect) -> Option<Vec<String>> {
@@ -31,13 +34,16 @@ pub(crate) fn expected_columns(sql: &str, parser: &dyn NativeDialect) -> Option<
     Some(columns)
 }
 
-/// The columns `sql` lists for one `(test, file, model)` step; unreadable columns are an error.
+/// The columns one `(test, file, model)` step lists, none for an empty fixture; unreadable ones are an error.
 pub(crate) fn step_expected_columns(
     sql: &str,
     parser: &dyn NativeDialect,
     (test_name, file_label, model): (&str, &str, &str),
-) -> Result<Vec<String>, String> {
-    expected_columns(sql, parser).ok_or_else(|| {
+) -> Result<Option<Vec<String>>, String> {
+    if empty_fixture_marker_matches(sql, &generic_syntax())? {
+        return Ok(None);
+    }
+    expected_columns(sql, parser).map(Some).ok_or_else(|| {
         format!(
             "SQL test '{test_name}' in '{file_label}': the columns of __expected__{model} can't \
              be read, so its rows can't be compared with model '{model}' by name; give every \

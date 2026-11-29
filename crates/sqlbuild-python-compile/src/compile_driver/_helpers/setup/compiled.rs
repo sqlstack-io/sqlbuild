@@ -1,10 +1,14 @@
 //! The finished compile as an invocation phase, with the models it compiled.
 
-use pyo3::prelude::{Bound, PyAny, PyResult};
+use crate::compile_driver::_helpers::setup::pipeline::{COMPILE_PHASE, reject_compile_errors};
+use crate::compile_driver::main::setup::progress::progress;
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
 use pyo3::types::PyTupleMethods;
+use sqlbuild_python_base::build_progress::models::PhaseProgress;
 use sqlbuild_python_base::invocation_phases::constants::COMPILED_PHASE;
 use sqlbuild_python_base::invocation_phases::models::InvocationPhase;
 use sqlbuild_python_base::native_host::main::publish_invocation_phase::publish_invocation_phase;
+use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_project::compiled_views::models::NativeProjectView;
 
 /// Publish the compile of `project`, which took `seconds`; a project that is not a native view has no model count.
@@ -24,5 +28,21 @@ pub(crate) fn publish_compiled(project: &Bound<'_, PyAny>, seconds: f64) -> PyRe
             count,
             ..InvocationPhase::default()
         },
+    )
+}
+
+/// Stop on the compiled project's errors, else publish it and end the compile phase with its model count.
+pub(crate) fn accept_compiled(
+    project: &Bound<'_, PyAny>,
+    options: &Bound<'_, PyAny>,
+    (on_progress, seconds): (&Bound<'_, PyAny>, f64),
+) -> PyResult<()> {
+    reject_compile_errors(project, options, (on_progress, seconds))?;
+    publish_compiled(project, seconds)?;
+    let count: usize = native_field(project, "models")?.len()?;
+    let noun: &str = if count == 1 { "model" } else { "models" };
+    progress(
+        on_progress,
+        PhaseProgress::ended(COMPILE_PHASE, seconds, format!("{count} {noun}")),
     )
 }

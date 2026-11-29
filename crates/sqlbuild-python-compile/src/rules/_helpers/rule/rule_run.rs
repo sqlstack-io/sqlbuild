@@ -7,6 +7,7 @@ use pyo3::exceptions::PyException;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::{PyTuple, PyTupleMethods};
 use pyo3::{IntoPyObjectExt, pyfunction};
+use sqlbuild_rules::constants::SQL_LINT_STAGE;
 use sqlbuild_rules::rule_cache::main::rules_bulk_cache_path::rules_bulk_cache_path as bulk_cache_path;
 use sqlbuild_rules::rule_results::main::group_unevaluated::group_unevaluated;
 use sqlbuild_rules::rule_results::models::RuleFinding;
@@ -65,12 +66,12 @@ pub(crate) fn finish_rule_run<'py>(
     let whole_project: Vec<String> = whole_project_codes(plan)?;
     let mut evaluated_codes: Vec<String> = Vec::new();
     let mut built_in_rule_count: usize = 0;
-    let mut custom_rule_codes: Vec<String> = Vec::new();
+    let mut custom_rules: Vec<(String, String)> = Vec::new();
     for rule in record_field(plan, "selected")?.try_iter()? {
         let rule: Bound<'py, PyAny> = rule?;
         let code: String = record_field(&rule, "code")?.extract()?;
         if record_field(&rule, "custom")?.is_truthy()? {
-            custom_rule_codes.push(code.clone());
+            custom_rules.push((code.clone(), record_field(&rule, "slug")?.extract()?));
         } else {
             built_in_rule_count += 1;
         }
@@ -133,6 +134,10 @@ pub(crate) fn finish_rule_run<'py>(
                 (integer(sql_result, "sql_ms")? + integer(result, "built_in_ms")?)
                     .into_bound_py_any(py)?,
             ),
+            (
+                "built_in_stages",
+                built_in_stages(py, (sql_result, result))?,
+            ),
             ("custom_ms", record_field(result, "custom_ms")?),
             ("custom_cpu_ms", record_field(result, "custom_cpu_ms")?),
             (
@@ -150,10 +155,7 @@ pub(crate) fn finish_rule_run<'py>(
                 "built_in_rule_count",
                 built_in_rule_count.into_bound_py_any(py)?,
             ),
-            (
-                "custom_rule_codes",
-                PyTuple::new(py, custom_rule_codes)?.into_any(),
-            ),
+            ("custom_rules", PyTuple::new(py, custom_rules)?.into_any()),
         ],
     )
 }
@@ -191,4 +193,15 @@ pub(crate) fn freed_memory_released(py: Python<'_>) -> PyResult<()> {
         Err(error) if !error.is_instance_of::<PyException>(py) => Err(error),
         _ => Ok(()),
     }
+}
+
+/// The SQL lint stage, then the stages of the other built-in rules.
+fn built_in_stages<'py>(
+    py: Python<'py>,
+    (sql_result, result): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
+) -> PyResult<Bound<'py, PyAny>> {
+    let mut stages: Vec<(String, i64)> =
+        vec![(SQL_LINT_STAGE.to_owned(), integer(sql_result, "sql_ms")?)];
+    stages.extend(record_field(result, "built_in_stages")?.extract::<Vec<(String, i64)>>()?);
+    Ok(PyTuple::new(py, stages)?.into_any())
 }

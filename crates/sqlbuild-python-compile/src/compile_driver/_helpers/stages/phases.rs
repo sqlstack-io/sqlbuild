@@ -30,18 +30,17 @@ use sqlbuild_python_project::graph::main::python_nodes::python_node_graph::pytho
 const EMPTY_DAG_PATH: &str = "";
 const TARGET_DIRECTORY: &str = "target";
 const DEFAULT_DAG_FILE: &str = "sqlbuild_dag.json";
-
-/// `project_dir / "target"`.
-pub(crate) fn target_dir<'py>(project_dir: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
-    project_dir.call_method1("__truediv__", (TARGET_DIRECTORY,))
-}
-
 /// The phase that builds the manifest, as progress names it.
 const MANIFEST_PHASE: &str = "Manifest";
 /// The phase that writes the DAG artifact, as progress names it.
 const DAG_PHASE: &str = "DAG artifact";
 /// The phase that writes the compiled artifacts, as progress names it.
 const ARTIFACTS_PHASE: &str = "Compiled artifacts";
+
+/// `project_dir / "target"`.
+pub(crate) fn target_dir<'py>(project_dir: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
+    project_dir.call_method1("__truediv__", (TARGET_DIRECTORY,))
+}
 
 /// The manifest payload, when requested.
 pub(crate) fn manifest_payload<'py>(

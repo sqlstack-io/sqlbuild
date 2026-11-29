@@ -48,7 +48,7 @@ _STEP_ROW_FRAGMENTS: tuple[str, ...] = (
             ),
             expected_screen_fragments=(
                 "Tests ready  5 selected",
-                "\u2713 Test functions prepared",
+                "\u2713 Test functions  ",
                 "PASS=<n>  FAIL=<n>  TOTAL=<n>",
             ),
             expected_test_row_count=5,

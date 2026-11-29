@@ -1,11 +1,11 @@
 //! Keyword arguments of native entry points and the transient status line they report to.
 
 use pyo3::exceptions::PyTypeError;
-use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult, Python};
 use pyo3::types::{PyBool, PyDict, PyDictMethods, PyString};
 
 use crate::boundary::_helpers::python_calls::call_with;
-use crate::build_progress::models::PhaseProgress;
+use crate::build_progress::models::{PhaseProgress, PhaseRecorder, TransientStatusReporter};
 
 /// Keyword arguments of one call, each required.
 #[derive(Debug)]
@@ -63,10 +63,40 @@ impl Status<'_> {
 
     /// Start or end a phase on the status line, when one is shown.
     pub fn phase(&self, progress: PhaseProgress) -> PyResult<()> {
-        if !self.0.is_none() {
-            self.0.call_method1("phase", (progress,))?;
+        if self.0.is_none() {
+            return Ok(());
         }
-        Ok(())
+        if let Ok(reporter) = self.0.cast::<TransientStatusReporter>() {
+            return TransientStatusReporter::phase(reporter, progress);
+        }
+        if let Ok(recorder) = self.0.cast::<PhaseRecorder>() {
+            recorder.get().phase(progress);
+            return Ok(());
+        }
+        Err(self.not_a_phase_status())
+    }
+
+    /// End the status line of a status that shows phases.
+    pub fn close_phases(&self) -> PyResult<()> {
+        if self.0.is_none() {
+            return Ok(());
+        }
+        if let Ok(recorder) = self.0.cast::<PhaseRecorder>() {
+            recorder.get().close();
+            return Ok(());
+        }
+        match self.0.cast::<TransientStatusReporter>() {
+            Ok(reporter) => TransientStatusReporter::close(reporter),
+            Err(_) => Err(self.not_a_phase_status()),
+        }
+    }
+
+    fn not_a_phase_status(&self) -> PyErr {
+        let name: String = pyo3::types::PyTypeMethods::name(&self.0.get_type())
+            .map_or_else(|_| "an unknown type".to_owned(), |name| name.to_string());
+        PyTypeError::new_err(format!(
+            "a status shows phases only as a TransientStatusReporter or a PhaseRecorder, not {name}"
+        ))
     }
 
     pub fn complete(&self, message: &str) -> PyResult<()> {

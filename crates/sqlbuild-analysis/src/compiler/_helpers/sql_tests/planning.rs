@@ -934,7 +934,8 @@ fn plan_model_test(
             resolved_sql,
             expected_columns: authored_expected
                 .map(|sql| step_expected_columns(sql, context.parser, label))
-                .transpose()?,
+                .transpose()?
+                .flatten(),
             expected_cte_sql: authored_expected
                 .map(|sql| fixtures.scope.reader_sql(sql, &context.patterns)),
             expected_lifted_ctes,

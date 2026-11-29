@@ -534,7 +534,6 @@ impl CliObservabilityScope {
             None => false,
         };
         let projector: Bound<'_, PyAny> = NativeProgressProjector::new(
-            py,
             py.import("sys")?.getattr(if progress_on_stderr {
                 "stderr"
             } else {

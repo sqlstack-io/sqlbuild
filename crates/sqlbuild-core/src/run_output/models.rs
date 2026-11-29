@@ -1,5 +1,12 @@
 //! Plain data of test and scenario run output: counts, the live footer, failures and the header.
 
+use std::time::Instant;
+
+use crate::run_output::_helpers::frames::cursor_to_line;
+use crate::run_output::constants::{
+    ERASE_LINE_END, ERASE_SCREEN_END, FRAME_INTERVAL, SYNC_BEGIN, SYNC_END,
+};
+
 /// How many items passed, failed, timed out and did not run, and how many there are.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct RunCounts {
@@ -144,5 +151,69 @@ pub struct LiveArea {
     pub drawn: Vec<String>,
     /// Finished rows that the next frame prints once, above the footer.
     pub pending: String,
-    pub last_frame: Option<std::time::Instant>,
+    pub last_frame: Option<Instant>,
+}
+
+impl LiveArea {
+    /// The text that brings the terminal to `footer` with the pending rows above it, or `None` when it already shows them or a frame is not due.
+    #[must_use]
+    pub fn frame(&mut self, footer: &[String], (now, force): (Instant, bool)) -> Option<String> {
+        let due: bool = force
+            || self
+                .last_frame
+                .is_none_or(|last| now.saturating_duration_since(last) >= FRAME_INTERVAL);
+        if !due {
+            return None;
+        }
+        let first_changed: usize = if self.pending.is_empty() {
+            let unchanged: usize = self
+                .drawn
+                .iter()
+                .zip(footer)
+                .take_while(|(drawn, line)| drawn == line)
+                .count();
+            if unchanged == footer.len() && unchanged == self.drawn.len() {
+                return None;
+            }
+            unchanged
+        } else {
+            0
+        };
+        let mut text: String = String::from(SYNC_BEGIN);
+        match first_changed == self.drawn.len() && first_changed > 0 {
+            true => text.push('\n'),
+            false => text.push_str(&cursor_to_line(self.drawn.len(), first_changed)),
+        }
+        if !self.pending.is_empty() {
+            text.push_str(ERASE_SCREEN_END);
+            text.push_str(&std::mem::take(&mut self.pending));
+        }
+        let lines: Vec<String> = footer[first_changed.min(footer.len())..]
+            .iter()
+            .map(|line| format!("{line}{ERASE_LINE_END}"))
+            .collect();
+        text.push_str(&lines.join("\n"));
+        if footer.len() < self.drawn.len() || footer.is_empty() {
+            text.push_str(ERASE_SCREEN_END);
+        }
+        text.push_str(SYNC_END);
+        self.drawn = footer.to_vec();
+        self.last_frame = Some(now);
+        Some(text)
+    }
+
+    /// The text that erases the footer and prints the pending rows, leaving the cursor at the start of a line for other output.
+    #[must_use]
+    pub fn clear(&mut self) -> String {
+        if self.drawn.is_empty() && self.pending.is_empty() {
+            return String::new();
+        }
+        let mut text: String = String::from(SYNC_BEGIN);
+        text.push_str(&cursor_to_line(self.drawn.len(), 0));
+        text.push_str(ERASE_SCREEN_END);
+        text.push_str(&std::mem::take(&mut self.pending));
+        text.push_str(SYNC_END);
+        self.drawn.clear();
+        text
+    }
 }

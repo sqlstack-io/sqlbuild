@@ -694,6 +694,16 @@ class RunOnTextE2ETestCase:
 
 
 @dataclass(frozen=True)
+class RefusalReportE2ETestCase:
+    """A local run with refusals: its summary, its full report file, and a later clean run."""
+
+    description: str
+    expected_summary: str
+    expected_report: str
+    runnable_test: str
+
+
+@dataclass(frozen=True)
 class RunOnFallbackProgressE2ETestCase:
     """An `auto` run whose local attempt falls back: its final row and how often lines appear."""
 
