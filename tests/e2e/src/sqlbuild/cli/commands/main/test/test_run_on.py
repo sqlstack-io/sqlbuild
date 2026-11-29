@@ -51,7 +51,7 @@ _HASH_OVERRIDE: str = (
         RunOnLocalJsonE2ETestCase(
             description="waffle shop runs every test in DuckDB; the table function reads a table",
             project="waffle_shop",
-            expected_exit_code=1,
+            expected_exit_code=2,
             expected_placements={
                 "returns_customer_orders": (
                     "error",
@@ -134,7 +134,7 @@ def test_given_cursor_and_chained_tests_when_testing_locally_then_they_run_or_na
         command=("--no-color", "test", "--sql", "--run-on", "local"), project_dir=project
     )
 
-    assert result.returncode == 1, result.stdout + result.stderr
+    assert result.returncode == 2, result.stdout + result.stderr
     payload: dict[str, object] = json.loads(result.stdout)
     assert check_placements(payload["checks"]) == test_case.expected_checks  # type: ignore[arg-type]
     refusals: list[dict[str, object]] = payload["refusals"]  # type: ignore[assignment]
@@ -224,7 +224,7 @@ def test_given_run_on_set_in_several_places_when_testing_then_flag_target_settin
         RunOnTextE2ETestCase(
             description="local mode lists SQLQuack's refusals at the model and macro call",
             command=("test", "--sql", "--run-on", "local"),
-            expected_exit_code=1,
+            expected_exit_code=2,
             expected_text=(
                 "   = help: allow it for local tests in sqlbuild_project.toml with\n"
                 "           `[testing.local] allow = { hash = true }`;"
@@ -297,7 +297,7 @@ def test_given_snowflake_project_when_tests_need_conversion_then_reports_sqlquac
                 "--select",
                 "test_order_customers_unmocked",
             ),
-            expected_exit_code=1,
+            expected_exit_code=2,
             expected_text=(
                 "   \u2514\u2500\u2500 RAW.SHOP.CUSTOMERS  1 test   test_order_customers_unmocked\n"
                 "   = note: the test reads RAW.SHOP.CUSTOMERS, which only the warehouse has\n"
@@ -330,7 +330,7 @@ def test_given_snowflake_test_reading_an_unmocked_source_when_testing_then_it_ne
         RunOnTextE2ETestCase(
             description="auto sends a test whose guard raises in DuckDB to the warehouse",
             command=("test", "--sql", "--select", "test_order_statuses"),
-            expected_exit_code=1,
+            expected_exit_code=2,
             expected_text=(
                 "  note: 1 test moved to the warehouse while running: SQLQuack guard 1"
                 " (--verbose for why)\n"
@@ -341,7 +341,7 @@ def test_given_snowflake_test_reading_an_unmocked_source_when_testing_then_it_ne
         RunOnTextE2ETestCase(
             description="--run-on local makes a test whose guard raises an error naming the guard",
             command=("test", "--sql", "--run-on", "local", "--select", "test_order_statuses"),
-            expected_exit_code=1,
+            expected_exit_code=2,
             expected_text=(
                 "   \u2514\u2500\u2500 array_agg_order  1 test   test_order_statuses\n"
                 "   = note: SQLQuack's guard array_agg_order raised in DuckDB: ARRAY_AGG of several"
@@ -429,7 +429,7 @@ def test_given_auto_test_that_falls_back_when_testing_then_only_its_warehouse_at
         RunOnLocalJsonE2ETestCase(
             description="Snowflake tests report where they ran, why, and SQLQuack's refusals",
             project="snowflake",
-            expected_exit_code=1,
+            expected_exit_code=2,
             expected_placements={
                 "test_order_status": ("pass", "local", None),
                 "test_stg_orders": (
