@@ -195,7 +195,7 @@ export function computeNodes(record: RunRecord, siblings: RunRecord[], now: numb
 		if (e <= clock) return finish();
 		if (s <= clock) {
 			// A prototype run reports rows so far while a node builds, for the timeline bar and the drawer.
-			if (!terminal) return { ...base(key, 'running'), startedAt: iso(s), rowsAffected: PROTO.test(run.id) && reportsRowsWhileRunning(key) ? Math.round(((clock - s) / 1000) * protoRate(key)) : null };
+			if (!terminal) return { ...base(key, 'running'), startedAt: iso(s), rowsAffected: PROTO.test(run.id) && reportsRowsWhileRunning(key) ? Math.round(((clock - s) / 1000) * protoRate(key)) : null, rowsSoFar: snapshotNode(key)?.kind === 'view' ? null : Math.round((clock - s) / 1000) * (37 + (hash(key) % 400)) };
 			if (script.end === 'presumed_failed')
 				return {
 					...base(key, 'failed'),
@@ -385,6 +385,7 @@ const LEVEL: Record<RunEvent['type'], RunEventLevel> = {
 	terminated: 'info',
 	member_retrying: 'warn',
 	member_recovered: 'info',
+	version_skipped: 'warn',
 	node_waits: 'info',
 	node_waits_cleared: 'info'
 };
@@ -480,6 +481,9 @@ export function execution(record: RunRecord, nodes: RunNode[], now?: number, wai
 		if (waits.length) drafts.push({ producer: 'scheduler', type: 'node_waits', occurredAt: iso(launched - 300), invocationId: null, nodeKey: null, statementId: null, attempt: null, message: '', nodeWaits: waits });
 		fact('launched', launched, PROTO.test(run.id) ? (script.nodes.length ? 'Worker started (local process)' : `Started ${run.childRunCount} member job runs in order`) : script.nodes.length ? `Container started from image ${script.imageId.slice(0, 19)}` : `Started ${run.childRunCount} child runs in order`);
 	}
+	// PREVIEW: a version the group passed over, logged when it was published (two minutes into the mock run).
+	for (const s of run.skippedVersions ?? [])
+		if (run.launchedAt) fact('version_skipped', Date.parse(run.launchedAt) + 120_000, `v${s.generation} not used: ${s.message} · jobs stay on v${run.snapshotGeneration}`);
 	if (script.cancel) fact('cancel_requested', script.cancel.requestedAt, `Cancel requested by ${script.cancel.requestedBy.displayName}`);
 
 	if (inv && run.startedAt && run.endedAt && (run.id === SEED_AUDIT_RUN_ID || run.id === NOT_RUN_AUDIT_RUN_ID)) {

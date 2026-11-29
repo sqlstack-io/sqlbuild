@@ -105,7 +105,12 @@ export type Run = {
 	versionPolicy?: 'newest' | 'pinned';
 	/** PREVIEW, not returned by the server yet: nodes a group's job read that built earlier in the run on an older version and changed since. */
 	staleReads?: StaleRead[];
+	/** PREVIEW, not returned by the server yet: newer versions a group run's jobs couldn't start on, and why. */
+	skippedVersions?: SkippedVersion[];
 };
+
+/** PREVIEW: a published version a group run passed over, with the reason in one sentence. */
+export type SkippedVersion = { generation: number; message: string };
 
 /** PREVIEW: a node a job read that built on `builtOn` earlier in its group run and changed in `changedIn`, the job's own version. */
 export type StaleRead = { nodeKey: string; builtOn: number; changedIn: number; jobKey: string };
@@ -295,7 +300,9 @@ export const SCHEDULER_FACTS = [
 	'member_retrying',
 	'member_recovered',
 	'node_waits',
-	'node_waits_cleared'
+	'node_waits_cleared',
+	// PREVIEW, not recorded by the server yet: a group run passed over a newly published version.
+	'version_skipped'
 ] as const;
 export type SchedulerFact = (typeof SCHEDULER_FACTS)[number];
 

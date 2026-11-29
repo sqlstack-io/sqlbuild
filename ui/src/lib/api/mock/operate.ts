@@ -1127,6 +1127,18 @@ export function createOperateFixtures(now: number): OperateFixtures {
 		record({ id: `${id}-rep`, origin: 'manual', job: 'reporting_exports', by: DEMO_USER, parent: id, queuedAgo: 5.7 });
 	}
 
+	// PREVIEW: a group run under way on v42 that passed over v43, because v43 removes one of its jobs.
+	{
+		const group = record({ id: 'run-pvskip', origin: 'manual', job: 'nightly_all', by: DEMO_USER, queuedAgo: 8.2, startedAgo: 8, running: true });
+		group.run.versionPolicy = 'newest';
+		group.run.skippedVersions = [{ generation: SNAPSHOT_GENERATION + 1, message: 'removes reporting_exports from the group' }];
+		const by = { origin: 'manual' as const, by: DEMO_USER, parent: 'run-pvskip' };
+		record({ ...by, id: 'run-pvskip-loa', job: 'load_sources', queuedAgo: 8, startedAgo: 7.8, durationMin: 2 });
+		record({ ...by, id: 'run-pvskip-cor', job: 'core_build', queuedAgo: 5.7, startedAgo: 5.6, durationMin: 9, running: true });
+		record({ ...by, id: 'run-pvskip-act', job: 'activity_microbatch', queuedAgo: 5.7 });
+		record({ ...by, id: 'run-pvskip-rep', job: 'reporting_exports', queuedAgo: 5.7 });
+	}
+
 	// ---- generated schedule history ----
 
 	const fixtureTicks = new Map<string, Set<number>>();
