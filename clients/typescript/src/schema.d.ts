@@ -4889,6 +4889,8 @@ export interface components {
             /** Format: uuid */
             run_id: string;
             selection_json: string[];
+            /** @description A group run's: each published version a member passed over as it started, by generation; empty for every other run. */
+            skipped_versions?: components["schemas"]["SkippedVersion"][];
             /**
              * Format: int64
              * @description The published version the run executes, read from its snapshot.
@@ -4898,6 +4900,8 @@ export interface components {
             snapshot_id: string;
             /** @description The `sqb` version that published the snapshot. */
             sqb_version?: string | null;
+            /** @description A group member's inputs built earlier in its group run on an older version that has changed since; empty when there are none. */
+            stale_reads?: components["schemas"]["StaleRead"][];
             /** Format: date-time */
             started_at?: string | null;
             status: components["schemas"]["RunStatus"];
@@ -4908,6 +4912,7 @@ export interface components {
             /** Format: uuid */
             trigger_id?: string | null;
             trigger_name?: string | null;
+            version_policy?: null | components["schemas"]["VersionPolicy"];
             /** @description Each node a claimed run waits to write while another run holds it; empty when it waits for none. */
             waiting_for?: components["schemas"]["NodeWait"][];
             window?: null | components["schemas"]["RunWindow"];
@@ -4962,6 +4967,8 @@ export interface components {
             };
             /** Format: uuid */
             snapshot_id: string;
+            /** @description A group member's stale inputs, found when it started; empty for every other run. */
+            stale_reads?: components["schemas"]["StaleRead"][];
             target: string;
             /** Format: uuid */
             tick_id?: string | null;
@@ -5544,6 +5551,15 @@ export interface components {
             /** Format: uuid */
             trigger_id: string;
         };
+        /** @description A published version a member of a group run passed over as it started, because that version can't serve it; the member ran the newest version that could. */
+        SkippedVersion: {
+            /** Format: int64 */
+            generation: number;
+            /** @description The reason as one plain sentence, such as `removes support_job from the group`. */
+            message: string;
+            /** @description Why: `group_removed`, `member_removed`, `selection_removed`, `writes_more`, `rewrites_history` or `unreadable`. */
+            reason_code: string;
+        };
         /** @description Node-level changes do not duplicate unchanged definitions or source text. */
         SnapshotChange: {
             after_hash?: string | null;
@@ -5596,6 +5612,22 @@ export interface components {
             reason: string;
             /** @enum {string} */
             status: "unknown";
+        };
+        /** @description An input a group member read that an earlier member of its group run built on an older version, and whose content has changed since. */
+        StaleRead: {
+            /** Format: uuid */
+            built_by_run_id: string;
+            /**
+             * Format: int64
+             * @description The version the member that built it ran.
+             */
+            built_on_generation: number;
+            /**
+             * Format: int64
+             * @description The first published version after that one in which the node's content differs; never later than the reading member's own version.
+             */
+            changed_in_generation: number;
+            node_key: string;
         };
         /** @description A checking-in location whose run-history sync reported no progress for `SYNC_STALL_SECONDS`. */
         StalledSync: {
@@ -5771,6 +5803,11 @@ export interface components {
             storage_id: number;
             target?: string | null;
         };
+        /**
+         * @description Which published version a group run's members run.
+         * @enum {string}
+         */
+        VersionPolicy: "newest" | "pinned";
         /** @description One selector value and the number of nodes it selects. */
         VocabularyEntry: {
             /** Format: int64 */
