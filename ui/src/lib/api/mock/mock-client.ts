@@ -32,6 +32,7 @@ import type {
 	Run,
 	RunDetail,
 	RunEventPage,
+	RunEventQuery,
 	RunListQuery,
 	RunNodeError,
 	RunOutputLine,
@@ -282,7 +283,7 @@ export class MockApiClient implements ApiClient {
 		return this.#operate.getRunDetail(scope, runId);
 	}
 
-	async listRunEvents(scope: Scope, runId: string, query?: { after?: number; limit?: number }): Promise<RunEventPage> {
+	async listRunEvents(scope: Scope, runId: string, query?: RunEventQuery): Promise<RunEventPage> {
 		this.#location(scope);
 		return this.#operate.listRunEvents(scope, runId, query);
 	}

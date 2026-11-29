@@ -174,35 +174,38 @@
 </script>
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-<div class="sel-field {tone}" class:focus={focused} class:err={!!problem} onclick={(e) => e.target === e.currentTarget && input?.focus()}>
+<div class="sel-field {tone}" class:focus={focused} class:err={!!problem} onclick={(e) => (e.target === e.currentTarget || (e.target as Element).classList.contains('flow')) && input?.focus()}>
 	{#if tone === 'select'}<SearchIcon size={14} class="lead-icon" />{:else}<MinusIcon size={14} class="lead-icon" />{/if}
-	{#each tokens as t, ti (ti)}
-		<span class="grp" class:and={t.parts.length > 1}>
-			{#each t.parts as p, pi (pi)}
-				{#if pi}<span class="joint">and</span>{/if}
-				<SelectionChip part={p} tokens={field.tokens} token={ti} index={pi} options={optionsOf(p.type, p.value)} {tone} bad={problem?.token === ti && problem.parts.includes(pi)} onchange={setTokens} />
-			{/each}
-		</span>
-	{/each}
-	<span class="grp draft" class:and={draftParts.length > 0}>
-		{#each draftParts as p, pi (pi)}
-			<SelectionChip part={p} tokens={[]} token={0} index={pi} {tone} readonly />
-			<span class="joint">and</span>
+	<!-- Chips scroll past three rows, so a long selection never pushes the page's view out of sight. -->
+	<div class="flow">
+		{#each tokens as t, ti (ti)}
+			<span class="grp" class:and={t.parts.length > 1}>
+				{#each t.parts as p, pi (pi)}
+					{#if pi}<span class="joint">and</span>{/if}
+					<SelectionChip part={p} tokens={field.tokens} token={ti} index={pi} options={optionsOf(p.type, p.value)} {tone} bad={problem?.token === ti && problem.parts.includes(pi)} onchange={setTokens} />
+				{/each}
+			</span>
 		{/each}
-		<input
-			bind:this={input}
-			bind:value={field.text}
-			{oninput}
-			{onkeydown}
-			onfocus={() => (focused = true)}
-			onblur={leave}
-			placeholder={field.tokens.length || field.parts.length ? '' : placeholder}
-			aria-label={label}
-			autocomplete="off"
-			spellcheck="false"
-			class="syntax"
-		/>
-	</span>
+		<span class="grp draft" class:and={draftParts.length > 0}>
+			{#each draftParts as p, pi (pi)}
+				<SelectionChip part={p} tokens={[]} token={0} index={pi} {tone} readonly />
+				<span class="joint">and</span>
+			{/each}
+			<input
+				bind:this={input}
+				bind:value={field.text}
+				{oninput}
+				{onkeydown}
+				onfocus={() => (focused = true)}
+				onblur={leave}
+				placeholder={field.tokens.length || field.parts.length ? '' : placeholder}
+				aria-label={label}
+				autocomplete="off"
+				spellcheck="false"
+				class="syntax"
+			/>
+		</span>
+	</div>
 	{#if holds}<ClearInputButton label="Clear {label.toLowerCase()}" onclear={clear} />{/if}
 	{#if focused && groups.length}
 		<div class="sel-suggest" role="listbox" aria-label="{label} suggestions" tabindex="-1" onmousedown={(e) => e.preventDefault()}>
@@ -252,6 +255,16 @@
 		border-radius: 2px;
 		background: var(--background);
 		cursor: text;
+	}
+	.flow {
+		display: flex;
+		flex: 1 1 0;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 5px;
+		min-width: 0;
+		max-height: 86px;
+		overflow-y: auto;
 	}
 	.sel-field.focus {
 		border-color: var(--ring);

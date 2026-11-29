@@ -414,6 +414,11 @@ const KNOWN_EVENTS: ReadonlySet<string> = new Set(RECALL_EVENT_TYPES);
 /** Scheduler facts are stored as `run_<fact>` events in the scheduler invocation. */
 const SCHEDULER_EVENTS: ReadonlySet<string> = new Set(SCHEDULER_FACTS.map((f) => `run_${f}`));
 
+/** An event type as the server stores it: a scheduler fact as its `run_<fact>` event. */
+export function wireEventType(type: RunEvent['type']): string {
+	return SCHEDULER_EVENTS.has(`run_${type}`) ? `run_${type}` : type;
+}
+
 /** Builds record a model under its materialization, while the run keys every model as `model:`. */
 const MODEL_RESOURCE_KINDS: ReadonlySet<string> = new Set(['table', 'view', 'custom', 'snapshot']);
 

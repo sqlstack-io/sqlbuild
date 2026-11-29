@@ -107,7 +107,7 @@ describe('run log', () => {
 		expect(entries[2].text).toBe('Failed: no');
 	});
 
-	it("folds a node's finished queries under its outcome, drops its start row, and leaves run-level queries out", () => {
+	it("drops a node's start row once it has an outcome, and leaves query progress to the statements read", () => {
 		const entries = logEntries(
 			[
 				event('start', '2026-11-09T08:00:01Z'),
@@ -122,12 +122,9 @@ describe('run log', () => {
 		);
 		expect(entries.map((e) => e.id)).toEqual(['done', 'other']);
 		expect(entries[0].text).toBe('Finished · 1.2s · 3 rows');
-		expect(entries[0].queries.map((q) => q.id)).toEqual(['q1', 'q2']);
-		// A node still running keeps its start row and has nothing folded.
-		expect(entries[1].queries).toEqual([]);
 	});
 
-	it('keeps a failed query on its own row as well as under its node', () => {
+	it('keeps a failed query on its own row', () => {
 		const entries = logEntries(
 			[
 				event('q', '2026-11-09T08:00:03Z', { type: 'statement_failed', level: 'error', statementId: 's1', message: 'bad cast' }),
@@ -139,7 +136,6 @@ describe('run log', () => {
 			['q', 'queries'],
 			['fail', 'nodes']
 		]);
-		expect(entries[1].queries.map((q) => q.id)).toEqual(['q']);
 	});
 
 	it("pins a failing run's last stderr block and every recorded error, and no other output", () => {

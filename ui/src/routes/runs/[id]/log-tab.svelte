@@ -112,7 +112,7 @@
 		if (t.key === 'level') return e.level === (t.value === 'warning' ? 'warn' : t.value) && (t.value !== 'error' || e.category !== 'run');
 		if (t.key === 'job') return memberOf(e.runId)?.toLowerCase() === t.value;
 		if (t.key === 'stream') return e.stream === t.value;
-		return [e.nodeKey ?? '', e.text, e.title, ...e.queries.map((x) => x.text)].join(' ').toLowerCase().includes(t.value);
+		return [e.nodeKey ?? '', e.text, e.title, ...queriesOf(e).map(queryText)].join(' ').toLowerCase().includes(t.value);
 	};
 	const matchesExcept = (e: LogEntry, skip: string | null) => terms.every((t) => t.key === skip || holds(e, t)) && (!printed || stream === 'all' || e.stream === stream);
 	const shown = $derived(modeEntries.filter((e) => matchesExcept(e, null)));
@@ -160,12 +160,28 @@
 		if (memory) Object.assign(memory, { logStream: stream, logFolded: [...open], logQueries: [...expanded], logDetails: [...detailOpen], logLong: [...longOpen] });
 	});
 
+	/** The run's statements by ID and, for build statements (not checks'), by run and node: read once per statements read. */
+	const statementIndex = $derived.by(() => {
+		const byId = new Map<string, RunStatement>();
+		const byNode = new Map<string, RunStatement[]>();
+		for (const q of statements) {
+			byId.set(q.id, q);
+			if (q.kind === 'audit') continue;
+			const key = `${q.runId}|${q.nodeKey}`;
+			(byNode.get(key) ?? byNode.set(key, []).get(key)!).push(q);
+		}
+		return { byId, byNode };
+	});
 	/** A node line's queries (its build statements, not its checks'), or a query row's own statement. */
 	function queriesOf(e: LogEntry): RunStatement[] {
-		if (e.statementId && e.category === 'queries') return statements.filter((q) => q.id === e.statementId);
-		if (!e.node) return [];
-		return statements.filter((q) => q.nodeKey === e.node!.nodeKey && q.runId === e.runId && q.kind !== 'audit');
+		if (e.statementId && e.category === 'queries') {
+			const q = statementIndex.byId.get(e.statementId);
+			return q ? [q] : [];
+		}
+		return e.node ? (statementIndex.byNode.get(`${e.runId}|${e.node.nodeKey}`) ?? []) : [];
 	}
+	/** A query in one line, for the filter's text search and the download: `completed · model · 300 rows`, its warehouse ID and error. */
+	const queryText = (q: RunStatement) => [`Query ${q.status}`, q.kind, q.rowsAffected == null ? null : `${q.rowsAffected} rows`, q.queryId, q.error].filter(Boolean).join(' · ');
 
 	function toggle<T>(set: Set<T>, value: T): Set<T> {
 		const next = new Set(set);
@@ -175,8 +191,10 @@
 	}
 
 	function download() {
-		const line = (e: LogEntry, indent = '') => [e.at, grouped ? e.runId : null, e.level, e.nodeKey ?? '', indent + e.text].filter((v) => v !== null).join('\t');
-		const text = shown.flatMap((e) => [line(e), ...e.queries.map((x) => line(x, '  '))]).join('\n');
+		const line = (at: string, run: string, level: string, nodeKey: string | null, text: string) => [at, grouped ? run : null, level, nodeKey ?? '', text].filter((v) => v !== null).join('\t');
+		// A node line's queries follow it, indented.
+		const queries = (e: LogEntry) => (e.node ? queriesOf(e) : []).map((q) => line(q.startedAt, q.runId, q.status === 'failed' ? 'error' : 'info', q.nodeKey, `  ${queryText(q)}`));
+		const text = shown.flatMap((e) => [line(e.at, e.runId, e.level, e.nodeKey, e.text), ...queries(e)]).join('\n');
 		const url = URL.createObjectURL(new Blob([text + '\n'], { type: 'text/plain' }));
 		const a = document.createElement('a');
 		a.href = url;
@@ -354,6 +372,10 @@
 </DataTable>
 
 <style>
+	:global(.log) {
+		/* Figures that tick (durations, counts) keep their width, so a row's text never shifts as they change. */
+		font-variant-numeric: tabular-nums;
+	}
 	/* Calmer: no rules between rows, one text size, muted secondary text, room around the toolbar. */
 	.log-head {
 		position: sticky;

@@ -204,6 +204,9 @@ const ROW = 'table.sb-table tbody tr:not(.spacer)';
 test('Checks: second visit with thousands of checks, then scrolling the list', async ({ page }) => {
 	test.setTimeout(180_000);
 	const nav = (label: string) => page.locator('nav a', { hasText: label }).first();
+	// Timers still run, but the app's one-second clock keeps one value, so the rows' relative times
+	// ("5 s ago") don't rewrite their text in whatever settle window a tick happens to land.
+	await page.clock.setFixedTime(Date.now());
 	const cdp = await open(page, '/?mock&awkward&still', 'nav a');
 	await nav('Checks').click();
 	await page.locator(ROW).first().waitFor();
@@ -372,7 +375,7 @@ const BUDGETS: Record<string, Budget> = {
 	// 40 wheel steps of 400 px: the window keeps 29 rows (the view and 8 either side); each step swaps
 	// rows in and out (1,822 insertions and removals), gives only the new rows' cells their classes and
 	// sets the two spacers' heights (78), with one layout per step. Rewriting every drawn cell's classes
-	// on each step costs about 8,700 more. Measured layouts 40–41, styles 81, mutations 4,672–4,683,
+	// on each step costs about 8,700 more. Measured layouts 40–41, styles 81, mutations 4,672,
 	// 4,083–4,491 nodes.
 	'Checks list scroll': { layouts: 44, styles: 83, mutations: 4685, nodes: 4600, drawn: 32, reads: 0 },
 	// Each section switch replaces the 50 rows it shows (100 row insertions and removals) and reads its

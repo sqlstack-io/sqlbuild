@@ -8675,6 +8675,8 @@ export interface operations {
                 after?: number;
                 /** @description Maximum events; defaults to 1000, capped at 5000 */
                 limit?: number;
+                /** @description Comma-separated event types to return, such as `audit_completed`; every type when absent */
+                types?: string;
             };
             header?: never;
             path: {

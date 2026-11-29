@@ -39,6 +39,7 @@ import type {
 	Run,
 	RunDetail,
 	RunEventPage,
+	RunEventQuery,
 	RunListQuery,
 	RunNode,
 	RunOutputLine,
@@ -371,11 +372,12 @@ export class MockOperate {
 		return this.#ctx.reply(detail);
 	}
 
-	listRunEvents(scope: Scope, runId: string, query: { after?: number; limit?: number } = {}): Promise<RunEventPage> {
+	listRunEvents(scope: Scope, runId: string, query: RunEventQuery = {}): Promise<RunEventPage> {
 		const rec = this.#require(runId);
 		const now = Date.now();
 		// Each run's own, as the server returns; the run page gathers a group's job runs itself.
-		const all = execution(rec, this.#nodesOf(rec, now)).events
+		const all = execution(rec, this.#nodesOf(rec, now))
+			.events.filter((e) => !query.types || query.types.includes(e.type))
 			.sort((a, b) => a.occurredAt.localeCompare(b.occurredAt) || a.storageId - b.storageId)
 			.map((e, i) => ({ ...e, storageId: i + 1 }));
 		const after = query.after ?? 0;

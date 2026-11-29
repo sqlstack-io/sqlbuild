@@ -44,12 +44,12 @@ test('a group run page reads again only the job run that moved, and nothing when
 	const from = fake.requested.length;
 	fake.advance(moving);
 	fake.advance(moving);
-	const reads = await readsAfter(page, fake, from, `runs/<${moving.jobKey}>/statements`);
+	const reads = await readsAfter(page, fake, from, `runs/<${moving.jobKey}>/statements?limit=5000`);
 	const others = run.members.filter((m) => m !== moving).map((m) => `<${m.jobKey}>`);
 	expect(Object.keys(reads).filter((k) => others.some((o) => k.includes(o)))).toEqual([]);
 	expect(Object.keys(reads).filter((k) => k.startsWith('runs?') && !k.startsWith('runs?run='))).toEqual([]);
 	expect(reads[`runs/<${moving.jobKey}>/nodes`]).toBeGreaterThanOrEqual(1);
-	expect(reads[`runs/<${moving.jobKey}>/events?after=0&limit=5000`] ?? reads[`runs/<${moving.jobKey}>/events?limit=5000`]).toBeGreaterThanOrEqual(1);
+	expect(Object.keys(reads).filter((k) => k.startsWith(`runs/<${moving.jobKey}>/events?`))).not.toEqual([]);
 	// The group run itself has no news, so its own reads stay as they were.
 	expect(Object.keys(reads).filter((k) => k.startsWith(`runs/<${GROUP}>/`))).toEqual([]);
 	// A burst of signals is one reload of each read, not one per signal.
@@ -80,7 +80,7 @@ test('a group run page under a steady stream of progress reads its run at most o
 	// A job run's node states come with the run, its statements with the bulky reads.
 	for (const member of run.members) {
 		expect(reads[`runs/<${member.jobKey}>/nodes`] ?? 0).toBeLessThanOrEqual(Math.floor(seconds) + 1);
-		expect(reads[`runs/<${member.jobKey}>/statements`] ?? 0).toBeLessThanOrEqual(Math.floor(seconds / 3) + 1);
+		expect(reads[`runs/<${member.jobKey}>/statements?limit=5000`] ?? 0).toBeLessThanOrEqual(Math.floor(seconds / 3) + 1);
 	}
 	console.log(`steady stream: ${seconds.toFixed(1)} s, ${Object.values(reads).reduce((a, b) => a + b, 0)} reads`, JSON.stringify(reads));
 });

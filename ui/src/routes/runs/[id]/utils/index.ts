@@ -8,7 +8,7 @@ export { rerunChoices } from './rerun';
 export { bottomTabs } from './tabs';
 export { QUICK_PICKS, quickPickText, withNameToggled, type QuickPick } from './picks';
 export { warehouseQueryUrl } from './queries';
-export { skipCause } from './skips';
+export { skipCauses } from './skips';
 export { fullStamp } from './stamps';
 export { summaryOf, type RunSummary } from './summary';
 export { CHECK_FAILED_CODE, errorHeadline, errorTextOf, tracebackOf } from './failures';

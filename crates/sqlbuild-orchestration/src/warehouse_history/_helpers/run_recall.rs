@@ -30,6 +30,7 @@ use crate::store::models::{
 };
 use crate::store::types::Row;
 use crate::warehouse_history::_helpers::audit_repeats::{audit_due, record_audit};
+use crate::warehouse_history::types::RunEventPage;
 
 /// Events whose node may be named only in their payload: older node and check events, and audit results.
 const NODE_EVENTS: &str = "'run_node_started','run_node_finished','run_check_started','run_check_finished','audit_completed'";
@@ -266,8 +267,13 @@ pub(crate) async fn ignored_audits_in(
 pub(crate) async fn run_events_in(
     transaction: ControlTransaction,
     scope: &RunRecallScope,
-    (after, limit): (i64, u32),
+    (after, limit, types): RunEventPage<'_>,
 ) -> Result<(ControlTransaction, Vec<RunEventRecord>), ControlError> {
+    let mut extra = vec![
+        Parameter::Integer(after),
+        Parameter::Integer(i64::from(limit.min(5000))),
+    ];
+    extra.extend(types.iter().cloned().map(Parameter::Text));
     recall_records(
         transaction,
         scope,
@@ -286,12 +292,9 @@ pub(crate) async fn run_events_in(
                  CASE WHEN event_type='{INVOCATION_PHASE_EVENT}' THEN CAST(payload->>'count' AS BIGINT) END AS phase_count, \
                  CASE WHEN event_type='{INVOCATION_PHASE_EVENT}' THEN payload->>'name' END AS phase_name, \
                  CASE WHEN event_type='{INVOCATION_PHASE_EVENT}' THEN payload->>'detail' END AS phase_detail, \
-                 {}, {} FROM events WHERE {filter} AND storage_id>${next} ORDER BY storage_id LIMIT ${}", node_columns(), start_columns(), next + 1)
+                 {}, {} FROM events WHERE {filter} AND storage_id>${next}{} ORDER BY storage_id LIMIT ${}", node_columns(), start_columns(), type_filter(types.len(), next + 2), next + 1)
             },
-            vec![
-                Parameter::Integer(after),
-                Parameter::Integer(i64::from(limit.min(5000))),
-            ],
+            extra,
         ),
         |row: &mut Row| {
             let payload = row.remove("member_payload").unwrap_or(Value::Null);
@@ -323,6 +326,15 @@ pub(crate) async fn run_events_in(
         },
     )
     .await
+}
+
+/// ` AND event_type IN ($first, …)` for `count` types from parameter `first`; nothing when no types are asked for.
+fn type_filter(count: usize, first: usize) -> String {
+    if count == 0 {
+        return String::new();
+    }
+    let places: Vec<String> = (first..first + count).map(|n| format!("${n}")).collect();
+    format!(" AND event_type IN ({})", places.join(","))
 }
 
 /// One recall read: `sql(filter, first extra parameter)` over the run's invocations, each row adjusted then decoded.

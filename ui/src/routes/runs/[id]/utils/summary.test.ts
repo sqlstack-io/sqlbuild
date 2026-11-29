@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { RunEdge, RunEvent, RunNode } from '$lib/api';
 import { rowsText } from './events';
 import { quickPickText, withNameToggled } from './picks';
-import { skipCause } from './skips';
+import { skipCauses } from './skips';
 import { summaryOf } from './summary';
 import { checksOf } from './checks';
 
@@ -53,7 +53,8 @@ describe('why a node was skipped', () => {
 
 	it('names the failure under it, and the skipped node between it and a failure further up', () => {
 		const all = [failed, loader, model];
-		expect([skipCause(loader, all, edges), skipCause(model, all, edges), skipCause(failed, all, edges)]).toEqual([
+		const skipCause = skipCauses(all, edges);
+		expect([skipCause(loader), skipCause(model), skipCause(failed)]).toEqual([
 			'skipped: raw_orders failed',
 			'skipped: orders was skipped (after raw_orders failed)',
 			null

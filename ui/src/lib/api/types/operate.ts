@@ -285,6 +285,9 @@ export type SchedulerFact = (typeof SCHEDULER_FACTS)[number];
 
 export type RunEventLevel = 'debug' | 'info' | 'warn' | 'error';
 
+/** A page of a run's events: after a storage cursor, at most `limit`, and only of `types` when given. */
+export type RunEventQuery = { after?: number; limit?: number; types?: readonly (RecallEventType | SchedulerFact)[] };
+
 export type RunEvent = {
 	id: string;
 	/** Storage order; equal to commit order, used for paging. */
@@ -478,6 +481,9 @@ export type NodeBuildCost = {
 	seconds: number;
 	queryCount: number;
 };
+
+/** The most statements one read of a run returns, the server's cap; a run with more lists its first this many. */
+export const STATEMENT_LIMIT = 5000;
 
 export type RunStatement = {
 	id: string;

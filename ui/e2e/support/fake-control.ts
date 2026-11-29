@@ -42,7 +42,7 @@ export type TargetState = {
 export type FakeJob = { key: string; kind: 'job' | 'group'; concurrency: number | null; limit: number };
 
 /** A job run of a live group run: its event cursor, and its nodes' states, which `advance` moves on. */
-export type FakeMemberRun = { id: string; jobKey: string; cursor: number; nodes: Record<string, 'pending' | 'running' | 'success'> };
+export type FakeMemberRun = { id: string; jobKey: string; cursor: number; nodes: Record<string, 'pending' | 'running' | 'success' | 'failed'> };
 /** A group run under way on `shop`, with one job run per job. */
 export type FakeGroupRun = { id: string; jobKey: string; members: FakeMemberRun[] };
 
@@ -95,11 +95,15 @@ export class FakeControl {
 		this.#notices.push(topic);
 	}
 
-	/** Starts a group run of `group` on `shop`: one job run per job, each with every model pending. */
-	startGroupRun(group: string): FakeGroupRun {
+	/**
+	 * Starts a group run of `group` on `shop`: one job run per job, each with every model pending. With `models`,
+	 * each job run has that many models of its own, named after its job, as a large group run has.
+	 */
+	startGroupRun(group: string, models?: number): FakeGroupRun {
 		const id = (n: number) => `0190d1a0-0000-7000-8000-${String(n).padStart(12, '0')}`;
 		const jobs = this.targets.shop.jobs.filter((j) => j.kind === 'job');
-		this.groupRun = { id: id(0x100), jobKey: group, members: jobs.map((j, i) => ({ id: id(0x101 + i), jobKey: j.key, cursor: 1, nodes: Object.fromEntries(MODELS.map((m) => [`model:${m}`, 'pending' as const])) })) };
+		const keys = (job: string) => (models ? Array.from({ length: models }, (_, i) => `model:${job}_${i}`) : MODELS.map((m) => `model:${m}`));
+		this.groupRun = { id: id(0x100), jobKey: group, members: jobs.map((j, i) => ({ id: id(0x101 + i), jobKey: j.key, cursor: 1, nodes: Object.fromEntries(keys(j.key).map((k) => [k, 'pending' as const])) })) };
 		return this.groupRun;
 	}
 
@@ -134,9 +138,10 @@ export class FakeControl {
 		await page.route('**/api/**', (route) => this.#answer(route));
 	}
 
-	/** A job as the server lists it: every model, and the concurrency limit its runs get. */
+	/** A job as the server lists it: every model, or a group run member's own, and the concurrency limit its runs get. */
 	#job(job: FakeJob) {
-		const selection = MODELS.map((m) => `model:${m}`);
+		const member = this.groupRun?.members.find((m) => m.jobKey === job.key);
+		const selection = member ? Object.keys(member.nodes) : MODELS.map((m) => `model:${m}`);
 		return { job_key: job.key, kind: job.kind, description: `Builds ${job.key}.`, selection, pools: [], concurrency: job.concurrency, resolved_concurrency: { limit: job.limit }, overlap: 'queue', snapshot_id: SNAPSHOT };
 	}
 
@@ -195,7 +200,19 @@ export class FakeControl {
 			if (target.healthDelayMs) await later(target.healthDelayMs);
 			return json(route, this.#health(target));
 		}
-		if (rest === 'nodes') return json(route, MODELS.map((m) => ({ ...this.#node(target, m), node_key: `model:${m}`, kind: 'model', name: m, path: `models/shop/${m}.sql`, materialization: 'table', description: null, tags: [], dependencies: [], relation: { database: null, schema: 'dev', name: m }, column_count: 3, snapshot_id: SNAPSHOT })));
+		if (rest === 'nodes') return json(route, this.#catalog(target));
+		if (rest === 'selection') {
+			// Node names, `job:` and `path:` words, as the run page's tree writes them; an exclude wins.
+			const catalog = this.#catalog(target);
+			const pick = (text: string | null) => {
+				const words = (text ?? '').split(/\s+/).filter(Boolean);
+				const jobs = words.filter((w) => w.startsWith('job:')).map((w) => w.slice(4));
+				return new Set(catalog.filter((n) => words.includes(n.name) || words.some((w) => w.startsWith('path:') && n.path.startsWith(`${w.slice(5)}/`)) || jobs.some((j) => this.#job(target.jobs.find((x) => x.key === j)!).selection.includes(n.node_key))).map((n) => n.node_key));
+			};
+			const out = pick(url.searchParams.get('exclude'));
+			const keys = [...pick(url.searchParams.get('select'))].filter((k) => !out.has(k));
+			return json(route, { snapshot_id: SNAPSHOT, count: keys.length, audits: 0, keys, next_offset: null, error: null });
+		}
 		if (rest === 'node-states') {
 			// A new version whenever the states differ, as the server numbers them, so the page takes them.
 			const states = Object.fromEntries(MODELS.map((m) => [`model:${m}`, this.#node(target, m)]));
@@ -261,7 +278,7 @@ export class FakeControl {
 			run_id: run.id, location_id: LOCATIONS.shop, target: 'dev', snapshot_id: SNAPSHOT, snapshot_generation: 1, git_revision: null, git_dirty: false, sqb_version: '0.0.0', image_id: null,
 			job_key: run.jobKey, kind: member ? 'job' : 'group', origin: 'manual', parent_run_id: member ? live.id : null, root_run_id: live.id, trigger_id: null, trigger_name: null, tick_id: null, rerun_of_run_id: null,
 			requested_by: 'principal:tester', requester_name: 'tester', priority: 0, rewrite_history: false, status: 'running', status_reason: null,
-			queued_at: at, launched_at: at, started_at: at, ended_at: null, cancel_requested_at: null, selection_json: MODELS.map((m) => `model:${m}`), node_counts_json: counts,
+			queued_at: at, launched_at: at, started_at: at, ended_at: null, cancel_requested_at: null, selection_json: member ? Object.keys(run.nodes) : MODELS.map((m) => `model:${m}`), node_counts_json: counts,
 			ignored_audit_failures: 0, last_event_storage_id: member ? run.cursor : 1, narrowing: null
 		};
 	}
@@ -309,6 +326,13 @@ export class FakeControl {
 		// Retried every second here, so a recovery shows quickly; the server says 10.
 		const report = { status, checked_at: now, retry_seconds: 1, server: { version: '0.262.0', started_at: started, uptime_seconds: 3600 }, components: parts.map(row) };
 		return json(route, report, status === 'healthy' ? 200 : 503);
+	}
+
+	/** The catalog: the base models, and a large group run's own models in two directories its jobs share, as a nightly split by tag has. */
+	#catalog(target: TargetState) {
+		const listed = (m: string, path: string) => ({ ...this.#node(target, m), node_key: `model:${m}`, kind: 'model', name: m, path, materialization: 'table', description: null, tags: [], dependencies: [], relation: { database: null, schema: 'dev', name: m }, column_count: 3, snapshot_id: SNAPSHOT });
+		const own = (this.groupRun?.members ?? []).flatMap((r) => Object.keys(r.nodes).map((k) => k.slice('model:'.length)).filter((m) => !MODELS.includes(m)));
+		return [...MODELS.map((m) => listed(m, `models/shop/${m}.sql`)), ...own.map((m) => listed(m, `sql/models/shared/part_${Number(m.slice(m.lastIndexOf('_') + 1)) % 2}/${m}.sql`))];
 	}
 
 	#node(target: TargetState, model: string) {

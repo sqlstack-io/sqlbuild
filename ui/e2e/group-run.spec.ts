@@ -1,0 +1,242 @@
+import { expect, test, type Page } from '@playwright/test';
+import { FakeControl, type FakeGroupRun } from './support/fake-control';
+
+// A group run's page: one tree of its jobs, folders and nodes beside the timeline, the 40/60 split above
+// the log, a job's detail, and what the page costs on a group run the size of a large nightly. Costs are
+// counted in DOM nodes, rows drawn and long tasks, never in time.
+
+const GROUP = 'nightly';
+
+function server(jobs: string[], models?: number): { fake: FakeControl; run: FakeGroupRun } {
+	const fake = new FakeControl({
+		shop: { jobs: [...jobs.map((key) => ({ key, kind: 'job' as const, concurrency: null, limit: 4 })), { key: GROUP, kind: 'group', concurrency: null, limit: 4 }] }
+	});
+	return { fake, run: fake.startGroupRun(GROUP, models) };
+}
+
+/** Counts long tasks from now on, read back with `longTasks`. */
+async function watchLongTasks(page: Page) {
+	await page.evaluate(() => {
+		const w = window as unknown as { __long: number[] };
+		w.__long = [];
+		new PerformanceObserver((list) => w.__long.push(...list.getEntries().map((e) => e.duration))).observe({ type: 'longtask', buffered: false });
+	});
+}
+const longTasks = (page: Page) => page.evaluate(() => (window as unknown as { __long: number[] }).__long);
+const domNodes = (page: Page) => page.evaluate(() => document.querySelectorAll('*').length);
+
+/** A browser that has this layout saved, as a person who changed it before; `install` clears storage on each load. */
+const saved = (page: Page, values: Record<string, string>) =>
+	page.addInitScript((v) => Object.entries(v).forEach(([k, x]) => localStorage.setItem(k, x)), values);
+
+test('a group run opens on its tree and timeline, 40/60 above the log, and keeps the split the person leaves', async ({ page }) => {
+	const { fake, run } = server(['load_orders', 'stage_orders', 'orders_mart']);
+	await fake.install(page);
+	await page.goto(`/runs/${run.id}`);
+	const tree = page.getByTestId('run-tree');
+	await expect(tree.getByRole('treeitem', { name: /load_orders/ }).first()).toBeVisible({ timeout: 20_000 });
+	const split = page.getByRole('separator', { name: 'Resize the timeline and the tabs below' });
+	await expect(split).toHaveAttribute('aria-valuenow', '40');
+	await expect(page.getByTestId('failure-summary')).toHaveCount(0);
+
+	await split.focus();
+	await page.keyboard.press('ArrowDown');
+	await expect(split).toHaveAttribute('aria-valuenow', '45');
+	expect(Number(await page.evaluate(() => localStorage.getItem('sqlbuild.run.groupSplit')))).toBeCloseTo(0.45);
+});
+
+test('a group run opens at the split this browser saved', async ({ page }) => {
+	const { fake, run } = server(['load_orders', 'stage_orders']);
+	await fake.install(page);
+	await saved(page, { 'sqlbuild.run.groupSplit': '0.55' });
+	await page.goto(`/runs/${run.id}`);
+	await expect(page.getByRole('separator', { name: 'Resize the timeline and the tabs below' })).toHaveAttribute('aria-valuenow', '55', { timeout: 20_000 });
+});
+
+test("a job's name opens its detail above the log and narrows the log to it; again closes it", async ({ page }) => {
+	const { fake, run } = server(['load_orders', 'stage_orders', 'orders_mart']);
+	run.members[1].nodes['model:payments'] = 'failed';
+	await fake.install(page);
+	await page.goto(`/runs/${run.id}`);
+	const tree = page.getByTestId('run-tree');
+	await tree.getByRole('button', { name: 'stage_orders', exact: true }).click({ timeout: 20_000 });
+	const detail = page.getByTestId('job-detail');
+	await expect(detail).toContainText('stage_orders');
+	await expect(detail.getByTestId('job-error')).toContainText('payments failed');
+	await expect(page.getByPlaceholder(/^Filter/)).toHaveValue('job:stage_orders ');
+	await expect(page).toHaveURL(new RegExp(`/runs/${run.id}`));
+
+	await tree.getByRole('button', { name: 'stage_orders', exact: true }).click();
+	await expect(detail).toHaveCount(0);
+	await expect(page.getByPlaceholder(/^Filter/)).toHaveValue('');
+});
+
+test('the temporary tree column puts the tree beside both the view and the log, and is remembered', async ({ page }) => {
+	const { fake, run } = server(['load_orders', 'stage_orders']);
+	await fake.install(page);
+	await page.goto(`/runs/${run.id}`);
+	const toggle = page.getByTestId('tree-column-toggle');
+	await toggle.click({ timeout: 20_000 });
+	await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+	const column = page.getByTestId('tree-column');
+	await expect(column.getByRole('treeitem', { name: /load_orders/ }).first()).toBeVisible();
+	const [columnBox, logBox] = await Promise.all([column.boundingBox(), page.getByRole('tab', { name: /^Log/ }).boundingBox()]);
+	// The column runs down past the log's tabs, and the log sits to its right.
+	expect(columnBox!.y + columnBox!.height).toBeGreaterThan(logBox!.y + logBox!.height);
+	expect(logBox!.x).toBeGreaterThanOrEqual(columnBox!.x + columnBox!.width);
+	expect(await page.evaluate(() => localStorage.getItem('sqlbuild.run.treeColumn'))).toBe('1');
+});
+
+test('a browser that chose the tree column opens group runs with it', async ({ page }) => {
+	const { fake, run } = server(['load_orders', 'stage_orders']);
+	await fake.install(page);
+	await saved(page, { 'sqlbuild.run.treeColumn': '1' });
+	await page.goto(`/runs/${run.id}`);
+	await expect(page.getByTestId('tree-column')).toBeVisible({ timeout: 20_000 });
+});
+
+test('a 3,000-node group run draws only the rows in view, with or without every node shown', async ({ page }) => {
+	const jobs = Array.from({ length: 20 }, (_, i) => `job_${String(i).padStart(2, '0')}`);
+	const { fake, run } = server(jobs, 150);
+	// Most nodes built, one job failing, a few running, the rest waiting: the shape of a live nightly.
+	for (const [i, member] of run.members.entries()) {
+		const keys = Object.keys(member.nodes);
+		keys.forEach((k, j) => (member.nodes[k] = j < 120 ? 'success' : j < 123 ? 'running' : 'pending'));
+		if (i === 3) member.nodes[keys[10]] = 'failed';
+	}
+	await fake.install(page);
+	await page.goto(`/runs/${run.id}`);
+	await watchLongTasks(page);
+	await expect(page.getByTestId('nodes-drawn')).toContainText('of 3,000 nodes drawn', { timeout: 30_000 });
+	await page.waitForTimeout(5000);
+
+	// The tree draws what is in view, not what the run holds.
+	expect(await domNodes(page)).toBeLessThan(3000);
+	expect(await page.getByTestId('run-tree').getByRole('treeitem').count()).toBeLessThan(80);
+
+	// Every node of the open jobs: the rows drawn stay a window, not thousands.
+	await page.getByTestId('show-every-node').check();
+	await page.waitForTimeout(2000);
+	expect(await page.getByTestId('run-tree').getByRole('treeitem').count()).toBeLessThan(80);
+	expect(await domNodes(page)).toBeLessThan(3000);
+	await page.getByTestId('run-tree').getByRole('tree').evaluate((el) => (el.scrollTop = el.scrollHeight / 2));
+	await page.waitForTimeout(1000);
+	expect(await page.getByTestId('run-tree').getByRole('treeitem').count()).toBeLessThan(80);
+
+	// While the run moves on, the page stays responsive: few long tasks, none near a second.
+	for (let i = 0; i < 20; i++) fake.advance(run.members[i % run.members.length]);
+	await page.waitForTimeout(6000);
+	const tasks = await longTasks(page);
+	expect(tasks.length, `long tasks: ${tasks.map(Math.round).join(', ')}`).toBeLessThanOrEqual(10);
+	expect(Math.max(0, ...tasks)).toBeLessThan(500);
+});
+
+test("a group run's page reads only the event types it shows, for the group and every member", async ({ page }) => {
+	const { fake, run } = server(['load_orders', 'stage_orders', 'orders_mart']);
+	await fake.install(page);
+	await page.goto(`/runs/${run.id}`);
+	await expect(page.getByTestId('run-tree').getByRole('treeitem', { name: /load_orders/ }).first()).toBeVisible({ timeout: 20_000 });
+	const reads = fake.requested.filter((r) => /^runs\/[^/]+\/events\?/.test(r));
+	const runsRead = new Set(reads.map((r) => r.split('/')[1]));
+	expect([...runsRead].sort()).toEqual([run.id, ...run.members.map((m) => m.id)].sort());
+	const types = new Set(reads.map((r) => new URLSearchParams(r.split('?')[1]).get('types')));
+	expect(types.size, `every read asks for the same types: ${[...types].join(' | ')}`).toBe(1);
+	const asked = [...types][0]!.split(',');
+	// What the log, the summary and the checks show, scheduler facts by their stored names.
+	expect(asked).toEqual(expect.arrayContaining(['audit_completed', 'resource_attempt_failed', 'statement_failed', 'node_log', 'run_launched', 'run_terminated']));
+	// Each statement comes from the statements read; operations and node projections are never shown.
+	expect(asked.filter((t) => /^(statement_(submitted|started|completed)|operation_|run_node_)/.test(t))).toEqual([]);
+});
+
+test("a group run's graph says when the group's lineage couldn't be read, and reads it again on request", async ({ page }) => {
+	const { fake, run } = server(['load_orders', 'stage_orders']);
+	await fake.install(page);
+	let refuse = true;
+	await page.route(/\/jobs\/nightly(\?|$)/, (route) => (refuse ? route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'the control store is unavailable' }) }) : route.fallback()));
+	await page.goto(`/runs/${run.id}`);
+	await page.getByRole('tablist', { name: 'View' }).getByRole('tab', { name: 'Graph' }).click();
+	const alert = page.getByRole('alert').filter({ hasText: "Couldn't load the group's lineage" });
+	await expect(alert).toContainText('the control store is unavailable', { timeout: 20_000 });
+	await expect(page.getByText("Loading the group's lineage…")).toHaveCount(0);
+
+	refuse = false;
+	await alert.getByRole('button', { name: 'Try again' }).click();
+	await expect(alert).toHaveCount(0);
+	await expect(page.locator('.svelte-flow__node').filter({ hasText: 'load_orders' }).first()).toBeVisible({ timeout: 20_000 });
+});
+
+test("a narrowing that matches no node leaves the graph empty, not the whole group", async ({ page }) => {
+	const { fake, run } = server(['load_orders', 'stage_orders']);
+	await fake.install(page);
+	await page.goto(`/runs/${run.id}`);
+	await page.getByRole('tablist', { name: 'View' }).getByRole('tab', { name: 'Graph' }).click({ timeout: 20_000 });
+	await expect(page.locator('.svelte-flow__node').filter({ hasText: 'load_orders' }).first()).toBeVisible({ timeout: 20_000 });
+	await page.getByPlaceholder('Find a job, folder or node').fill('no_such_node');
+	await expect(page.getByTestId('graph-nothing')).toBeVisible();
+	await expect(page.locator('.svelte-flow__node')).toHaveCount(0);
+	// Clearing the search draws the whole group again.
+	await page.getByPlaceholder('Find a job, folder or node').fill('');
+	await expect(page.locator('.svelte-flow__node').filter({ hasText: 'load_orders' }).first()).toBeVisible();
+});
+
+test('a folder that shares its directory with another job ticks its own nodes, and ticks fully again after a node came back', async ({ page }) => {
+	// Two jobs of 60 models each, both in sql/models/shared/part_0 and part_1: 30 of each job per folder.
+	const { fake, run } = server(['load_orders', 'stage_orders'], 60);
+	await fake.install(page);
+	await page.goto(`/runs/${run.id}`);
+	const tree = page.getByTestId('run-tree');
+	const plan = page.getByTestId('plan-these');
+	await tree.getByLabel('Open load_orders', { exact: true }).click({ timeout: 20_000 });
+	await page.getByTestId('show-every-node').check();
+	const folder = tree.getByLabel('Select shared/part_0', { exact: true });
+
+	await tree.getByLabel('Select load_orders', { exact: true }).check();
+	await expect(plan).toContainText('Plan these 60');
+	// The folder's own 30, not the other job's 30 that `path:` would add.
+	await folder.uncheck();
+	await expect(plan).toContainText('Plan these 30');
+	// One node comes back by removing its except chip; the tree then shows the folder half ticked.
+	await page.getByRole('button', { name: 'Remove load_orders_0', exact: true }).click();
+	await expect(plan).toContainText('Plan these 31');
+	await expect(folder).toHaveJSProperty('indeterminate', true);
+	await folder.check();
+	await expect(plan).toContainText('Plan these 60');
+	await expect(folder).toBeChecked();
+	expect(await plan.getAttribute('href')).not.toContain('path');
+});
+
+test("a member whose statements reach the read's limit says only its first are listed, and the page asks for the limit", async ({ page }) => {
+	const { fake, run } = server(['load_orders', 'stage_orders']);
+	await fake.install(page);
+	const big = run.members[1];
+	// One member with as many statements as one read returns: the server's cap.
+	const records = Array.from({ length: 5000 }, (_, i) => ({ statement_id: `s${i}`, invocation_id: `worker/${big.id}/execution`, started_at: new Date(Date.now() - 60_000 + i).toISOString(), ended_at: new Date(Date.now() - 59_000 + i).toISOString(), outcome: 'completed', statement_kind: 'INSERT', resource_kind: 'table', resource_name: 'payments', sql_available: false }));
+	await page.route(new RegExp(`/runs/${big.id}/statements`), (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(records) }));
+	await page.goto(`/runs/${run.id}`);
+	await page.getByRole('tab', { name: /^Statements/ }).click({ timeout: 20_000 });
+	await expect(page.getByTestId('statements-capped')).toContainText('Only the first 5,000 queries of stage_orders are listed');
+	const reads = fake.requested.filter((r) => /^runs\/[^/]+\/statements/.test(r));
+	expect(reads.length).toBeGreaterThan(0);
+	expect(reads.every((r) => r.endsWith('?limit=5000')), reads.join(' ')).toBe(true);
+});
+
+test("a job group's History opens a member to its nodes, and says when its runs couldn't be read", async ({ page }) => {
+	const { fake, run } = server(['load_orders', 'stage_orders']);
+	const member = run.members[1];
+	member.nodes['model:payments'] = 'failed';
+	await fake.install(page);
+	let refuse = true;
+	await page.route(new RegExp(`/runs/${member.id}/nodes`), (route) => (refuse ? route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'the control store is unavailable' }) }) : route.fallback()));
+	await page.goto(`/jobs/${GROUP}?tab=history`);
+	const grid = page.getByTestId('group-grid');
+	await grid.getByRole('button', { name: 'stage_orders' }).click({ timeout: 20_000 });
+	const alert = grid.getByRole('alert');
+	await expect(alert).toContainText("Couldn't read the runs of stage_orders: the control store is unavailable");
+
+	refuse = false;
+	await grid.getByRole('button', { name: 'Try again' }).click();
+	await expect(alert).toHaveCount(0);
+	const payments = grid.locator('tr.nodes').filter({ hasText: 'payments' });
+	await expect(payments).toHaveCount(1);
+	await expect(payments.locator('.sq.small[title*="failed"]')).toHaveCount(1);
+});

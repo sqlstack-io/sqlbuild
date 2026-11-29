@@ -216,6 +216,8 @@ pub(crate) struct CostSeriesQuery {
 pub(crate) struct RunEventsQuery {
     pub(crate) after: Option<i64>,
     pub(crate) limit: Option<u32>,
+    #[serde(default)]
+    pub(crate) types: String,
 }
 
 #[derive(Debug, Deserialize)]

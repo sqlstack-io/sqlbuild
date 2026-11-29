@@ -1,12 +1,12 @@
 import { to } from '$lib/paths';
-import type { RunEvent, RunNode, RunNodeError } from '$lib/api';
+import { STATEMENT_LIMIT, type RunEvent, type RunNode, type RunNodeError } from '$lib/api';
 import { untrack } from 'svelte';
 import { followEvents, followOutput, newFollow, type RunFollow } from './api/follow';
 import { errorMessage } from '$lib/platform/labels';
 import { app } from '$lib/state/app.svelte';
 import { createResource } from '$lib/state/resource.svelte';
 import { createSelection } from '$lib/state/selection.svelte';
-import { nodeLabel } from '$lib/operate/labels';
+import { nodeLabel, shortRunId } from '$lib/operate/labels';
 import { planHref } from '$lib/run/command';
 import { pageMemory } from './utils/page-memory';
 import { runFailures, summaryOf, withNameToggled, type RunFailure } from './utils';
@@ -14,6 +14,7 @@ import { holdsText, QUICK, toggleText } from './utils/log-query';
 import { isActiveRun } from '$lib/status';
 import type { BottomTab } from './types';
 import { bannersFor, groupNodes, progressOf, runCostOf } from './utils';
+import type { RowState } from './utils/run-tree';
 
 function message(error: unknown): string {
 	return error instanceof Error ? error.message : String(error);
@@ -111,6 +112,10 @@ export function createRunDetailState(runId: string) {
 	// The header's figures, the Errors chip and the Pick chips only add their words to it or take them out;
 	// what is shown, what is pressed and the "Showing …" line are read back from it.
 	let logQuery = $state<string>(remembered('logQuery', ''));
+	/** A group run's header figure narrows its tree, timeline and graph to one state, as well as the log. */
+	let treeFilter = $state<RowState | null>(remembered('treeFilter', null));
+	/** On a group run, the member job whose detail is open above the log. */
+	let memberRun = $state<string | null>(remembered('memberRun', null));
 	const cause = $derived(outputRes.data?.find((l) => l.error)?.text ?? null);
 	// The failure summary leads when it knows what failed; the worker's own end line is never a reason.
 	const housekeeping = (text: string | null) => !!text && /worker executor completed|closed its connections/.test(text);
@@ -131,6 +136,13 @@ export function createRunDetailState(runId: string) {
 			: []
 	);
 	const statements = $derived(statementsRes.data ?? []);
+	/** The page's runs, by job, whose statements reached the read's limit: only their first ones are listed. */
+	const cappedStatements = $derived.by(() => {
+		const counts = new Map<string, number>();
+		for (const s of statements) counts.set(s.runId, (counts.get(s.runId) ?? 0) + 1);
+		const runs = [detailRes.data?.run, ...(detailRes.data?.children ?? [])];
+		return [...counts].filter(([, n]) => n >= STATEMENT_LIMIT).map(([id]) => runs.find((r) => r?.id === id)?.jobKey ?? shortRunId(id));
+	});
 	const cost = $derived(costRes.data ? runCostOf(costRes.data) : null);
 	// Progress reported by a run with no signal is stale, so the live card only shows while it's running.
 	const runningStatements = $derived(run?.status === 'running' ? statements.filter((s) => s.status === 'running') : []);
@@ -155,11 +167,22 @@ export function createRunDetailState(runId: string) {
 	 * and ticking it again takes the exclude back out.
 	 */
 	function selectNode(key: string) {
-		const name = nodeLabel(key);
-		const words = (text: string) => text.split(/\s+/).filter(Boolean);
-		if (words(selection.exclude).includes(name)) selection.exclude = withNameToggled(selection.exclude, name);
-		else if (words(selection.select).includes(name) || !selected.includes(key)) selection.select = withNameToggled(selection.select, name);
-		else selection.exclude = withNameToggled(selection.exclude, name);
+		tick([nodeLabel(key)], selected.includes(key));
+	}
+	/**
+	 * A tree row's tick box does the same with the row's selector words (`job:x`, `path:<dir>` or node
+	 * names): `covered` says every node under the row is selected already.
+	 */
+	function tick(selector: readonly string[], covered: boolean) {
+		const has = (text: string, word: string) => text.split(/\s+/).includes(word);
+		const set = (text: string, on: boolean) => selector.reduce((t, w) => (has(t, w) === on ? t : withNameToggled(t, w)), text);
+		if (selector.every((w) => has(selection.exclude, w))) selection.exclude = set(selection.exclude, false);
+		else if (selector.every((w) => has(selection.select, w))) selection.select = set(selection.select, false);
+		else if (!covered) {
+			// An exclude outranks a select, so words left in the exclude would keep the row half ticked.
+			selection.exclude = set(selection.exclude, false);
+			selection.select = set(selection.select, true);
+		} else selection.exclude = set(selection.exclude, true);
 	}
 
 	/** A quick filter's click: its words go into the log's filter text, or come out again; the log shows. */
@@ -189,6 +212,16 @@ export function createRunDetailState(runId: string) {
 			focus = null;
 		} else focus = { label: nodeLabel(key), keys: [key], tab: nextTab };
 		tab = nextTab;
+	}
+
+	/** A group run's job: its detail opens above the log, which gets `job:<name>`, and statements and cost follow its nodes. Again closes it. */
+	function openJob(runId: string, jobKey: string, keys: string[]) {
+		const closing = memberRun === runId;
+		memberRun = closing ? null : runId;
+		const others = logQuery.split(/\s+/).filter((w) => w && !w.toLowerCase().startsWith('job:'));
+		const next = closing ? others : [...others, `job:${jobKey}`];
+		logQuery = next.length ? `${next.join(' ')} ` : '';
+		focus = closing ? null : { label: jobKey, keys };
 	}
 
 	function switchTab(next: BottomTab) {
@@ -240,7 +273,7 @@ export function createRunDetailState(runId: string) {
 	/** A line of the drawer's node's code to show, from a traceback frame. */
 	let codeLine = $state<number | null>(remembered('codeLine', null));
 	$effect(() => {
-		Object.assign(memory, { select: selection.select, exclude: selection.exclude, tab, focus: $state.snapshot(focus), logQuery, drawer, codeLine });
+		Object.assign(memory, { treeFilter, memberRun, select: selection.select, exclude: selection.exclude, tab, focus: $state.snapshot(focus), logQuery, drawer, codeLine });
 	});
 
 	const summary = $derived(summaryOf(nodes, events, active));
@@ -304,6 +337,16 @@ export function createRunDetailState(runId: string) {
 			return shownNodes;
 		},
 		/** The log's filter text: the one filter the log has. */
+		get memberRun() {
+			return memberRun;
+		},
+		openJob,
+		get treeFilter() {
+			return treeFilter;
+		},
+		set treeFilter(state: RowState | null) {
+			treeFilter = state;
+		},
 		get logQuery() {
 			return logQuery;
 		},
@@ -327,6 +370,9 @@ export function createRunDetailState(runId: string) {
 		},
 		get statements() {
 			return statements;
+		},
+		get cappedStatements() {
+			return cappedStatements;
 		},
 		get runningStatements() {
 			return runningStatements;
@@ -419,6 +465,7 @@ export function createRunDetailState(runId: string) {
 			switchTab(value);
 		},
 		selectNode,
+		tick,
 		clearSelection,
 		focusNode,
 		get busy() {
