@@ -230,8 +230,9 @@ pin_version = true
 
 - A job that is already running finishes on its version. A retry of a job starts again on the
   newest version.
-- A version can't run a job when it removes the group, removes the job from the group, or no longer
-  selects a node the job was queued with. The job then runs the newest version that can, and the
+- A version can't run a job when it removes the group, removes the job from the group, no longer
+  selects a node the job was queued with, or makes the job write more nodes or rewrite history than
+  the group run was started to. The job then runs the newest version that can, and the
   group run's log shows a warning naming the version it skipped and why, such as
   `orders_marts_job skipped version 3, which removes orders_marts_job from the group`. The group
   run lists each skipped version.

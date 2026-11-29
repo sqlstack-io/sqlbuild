@@ -6,7 +6,7 @@
 	import { to } from '$lib/paths';
 	import { app } from '$lib/state/app.svelte';
 	import { createResource } from '$lib/state/resource.svelte';
-	import { runStatusTone } from '$lib/status';
+	import { runStatusLabel, runStatusTone } from '$lib/status';
 	import OutcomeStrip from '$lib/components/build-area/outcome-strip.svelte';
 	import { errorHeadline, formatSpan, pythonPlace } from './utils';
 	import RunDrawer from './run-drawer.svelte';
@@ -69,6 +69,14 @@
 		const spans = past.filter((r) => (r.status === 'success' || r.status === 'warn') && r.startedAt && r.endedAt).map((r) => Date.parse(r.endedAt!) - Date.parse(r.startedAt!)).sort((a, b) => a - b);
 		return spans.length ? spans[Math.floor(spans.length / 2)] : null;
 	});
+	// The group's attempts at this job, by the attempt number the server gives a retry (a first attempt has none),
+	// each with the version it started on.
+	const attemptOf = (r: { memberAttempt: number | null }) => r.memberAttempt ?? 1;
+	const attempts = $derived((view.detail?.children ?? []).filter((r) => r.jobKey === jobKey).sort((a, b) => attemptOf(a) - attemptOf(b) || a.queuedAt.localeCompare(b.queuedAt)));
+	const versionTitle = (generation: number | null) => {
+		const at = view.publishedAt(generation);
+		return generation === null ? '' : `Project version ${generation}${at ? `, published ${formatStamp(at)}` : ''}`;
+	};
 	const thisTook = $derived(run?.startedAt ? (ms(run.endedAt) ?? app.now) - Date.parse(run.startedAt) : null);
 </script>
 
@@ -77,6 +85,7 @@
 		<span class="name">{jobKey}</span>
 		<div class="meta">
 			<span class="outcome o-{outcome}">{outcome}</span>
+			{#if run?.snapshotGeneration != null}<span class="version" title={versionTitle(run.snapshotGeneration)}>v{run.snapshotGeneration}</span>{/if}
 			{#if run?.startedAt}<span title="Started {formatStamp(run.startedAt)}">{formatAgo(run.startedAt, app.now)}</span><span>{run.endedAt ? 'took' : 'running for'} {formatDuration(run.startedAt, run.endedAt, app.now)}</span>{/if}
 		</div>
 	{/snippet}
@@ -105,6 +114,20 @@
 		</div>
 		<div class="counts">{countsText(job.counts, view.active) || `${job.counts.total} nodes`}</div>
 	</InspectorSection>
+	{#if attempts.length > 1}
+		<InspectorSection title="Attempts">
+			<ul class="attempts" data-testid="job-attempts">
+				{#each attempts as a (a.id)}
+					<li class:current={a.id === job.runId}>
+						<a href={to(`/runs/${a.id}`)} title="Open attempt {attemptOf(a)}, run {shortRunId(a.id)}">Attempt {attemptOf(a)}</a>
+						<span class="o-{a.status}">{runStatusLabel[a.status].toLowerCase()}</span>
+						{#if a.snapshotGeneration !== null}<span class="version" title={versionTitle(a.snapshotGeneration)}>v{a.snapshotGeneration}</span>{/if}
+						{#if a.startedAt}<span class="faint" title="Started {formatStamp(a.startedAt)}">{formatAgo(a.startedAt, app.now)}</span>{/if}
+					</li>
+				{/each}
+			</ul>
+		</InspectorSection>
+	{/if}
 	{#if running.length}
 		<InspectorSection title="Building now">
 			{#snippet meta()}<span>{running.length}</span>{/snippet}
@@ -160,6 +183,26 @@
 	}
 	.o-running {
 		color: var(--sb-running);
+	}
+	.version {
+		font-family: var(--font-mono);
+		font-size: 11.5px;
+	}
+	.attempts {
+		display: grid;
+		gap: 4px;
+		font-size: 12.5px;
+	}
+	.attempts li {
+		display: flex;
+		gap: 10px;
+		align-items: baseline;
+	}
+	.attempts li.current a {
+		font-weight: 600;
+	}
+	.attempts a:hover {
+		color: var(--primary);
 	}
 	.link {
 		color: var(--primary);

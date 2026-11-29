@@ -1,4 +1,5 @@
 pub mod batch_progress_message;
+pub mod count_build_results;
 pub mod format_build_footer;
 pub mod heartbeat_interval;
 pub mod heartbeat_message;

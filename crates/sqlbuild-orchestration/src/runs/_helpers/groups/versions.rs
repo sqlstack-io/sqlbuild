@@ -13,6 +13,7 @@ use crate::declarations::main::frozen_definitions::frozen_definitions;
 use crate::declarations::models::{Definitions, GroupDefinition};
 use crate::runs::_helpers::lifecycle::events::append_run_event;
 use crate::runs::_helpers::lifecycle::queued::{record_stale_reads, refreeze_queued_run};
+use crate::runs::_helpers::requests::permissions::rewrites_history;
 use crate::runs::constants::{BUILT_NODE_STATUSES, FULL_REFRESH_SETTING, NODES_PER_STATEMENT};
 use crate::runs::models::{
     RunKind, RunRecord, RunRequest, SkippedVersion, StaleRead, VersionPolicy,
@@ -163,12 +164,7 @@ async fn version_fit(
         ));
     };
     let missing: Vec<&String> = request.selection.difference(&job.selection).collect();
-    if let [first, rest @ ..] = missing.as_slice() {
-        let nodes: String = if rest.is_empty() {
-            (*first).clone()
-        } else {
-            format!("{first} and {} more", rest.len())
-        };
+    if let Some(nodes) = nodes_text(&missing) {
         return Ok((
             transaction,
             Fit::Skipped(
@@ -184,17 +180,41 @@ async fn version_fit(
     }
     let (transaction, write_set) =
         job_write_set(transaction, snapshot_id, (&selection, &settings)).await?;
-    Ok((
-        transaction,
-        Fit::Serves(Box::new(RunRequest {
-            snapshot_id,
-            image_id,
-            selection,
-            write_set,
-            settings,
-            ..request.clone()
-        })),
-    ))
+    let fitting = RunRequest {
+        snapshot_id,
+        image_id,
+        selection,
+        write_set,
+        settings,
+        ..request.clone()
+    };
+    Ok((transaction, authorized(request, fitting, job_key)))
+}
+
+/// `fitting` when it writes nothing the run `request` was started to leave alone; the person or schedule that started the run was authorized for what it writes and whether it rewrites history, so a version that widens either is skipped.
+fn authorized(request: &RunRequest, fitting: RunRequest, job_key: &str) -> Fit {
+    let wider: Vec<&String> = fitting.write_set.difference(&request.write_set).collect();
+    if let Some(nodes) = nodes_text(&wider) {
+        return Fit::Skipped("writes_more", format!("makes {job_key} also write {nodes}"));
+    }
+    if rewrites_history(&fitting, std::slice::from_ref(&fitting))
+        && !rewrites_history(request, std::slice::from_ref(request))
+    {
+        return Fit::Skipped(
+            "rewrites_history",
+            format!("makes {job_key} rewrite history"),
+        );
+    }
+    Fit::Serves(Box::new(fitting))
+}
+
+/// Nodes as a message names them: one by name, or the first and how many more; none when there are none.
+fn nodes_text(nodes: &[&String]) -> Option<String> {
+    match nodes {
+        [] => None,
+        [one] => Some((*one).clone()),
+        [first, rest @ ..] => Some(format!("{first} and {} more", rest.len())),
+    }
 }
 
 /// On group run `parent_id`, a warning for each version member `starting` passed over and, when the member starts on a newer version than the group run, an info event saying so; `generations` are the member's and the group run's.
@@ -292,7 +312,7 @@ pub(crate) async fn version_policies(
     Ok(transaction)
 }
 
-/// Each listed group run's skipped versions, from the warnings its members recorded as they started: by generation, each once.
+/// Each listed group run's skipped versions, from the warnings its members recorded as they started: by generation, each distinct skip once.
 pub(crate) async fn skipped_versions(
     mut transaction: ControlTransaction,
     runs: &mut [RunRecord],

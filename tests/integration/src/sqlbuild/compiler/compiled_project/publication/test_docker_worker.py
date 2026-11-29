@@ -165,6 +165,8 @@ def test_given_a_pinned_snapshot_when_container_source_drifts_then_no_warehouse_
         assert worker.docker is not None
         name: str = f"sqlbuild-{worker.api.location_id}-{run['run_id']}"
         assert "node content differs" in docker_command(worker.docker.socket, "logs", name)
+        # The worker fails the run before its container exits, so wait for the exit.
+        assert docker_command(worker.docker.socket, "wait", name) == "1"
         assert (
             worker_container(worker.docker, worker.api.location_id, run["run_id"])["ExitCode"] == 1
         )

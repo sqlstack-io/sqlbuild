@@ -118,9 +118,9 @@ Compilation doesn't replace running your SQL unit tests. These remain partly unc
 - **Raw relations SQLBuild doesn't manage,** such as tables written by hooks.
 - **Function overloads.** Signature coverage is partial for every dialect.
 
-Inputs with unknown types never cause type errors. Instead, `sqb compile` prints one notice listing
-the affected models by reason, with the command to fix or rerun each. `sqb compile --json` gives
-the full list in `semantic_checks_partial`.
+Inputs with unknown types never cause type errors. Instead, `sqb compile` prints one line with the
+number of affected models. `sqb compile --verbose` lists them by reason, with the command to fix or
+rerun each, and `sqb compile --json` gives the full list in `semantic_checks_partial`.
 
 ## Reading a diagnostic
 

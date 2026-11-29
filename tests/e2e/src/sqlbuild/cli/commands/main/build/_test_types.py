@@ -1477,6 +1477,16 @@ class UnbuiltDependencyBuildE2ETestCase:
 
 
 @dataclass(frozen=True)
+class UnbuiltDependencyJsonE2ETestCase:
+    """A `--json` build whose skipped assets must name their cause and count as nodes."""
+
+    description: str
+    repo_files: dict[str, str]
+    expected_outcomes: dict[str, tuple[str, str | None]]
+    expected_node_counts: tuple[int, int, int, int]
+
+
+@dataclass(frozen=True)
 class NoLoadBuildE2ETestCase:
     """A build with loading off over a managed source holding a NULL, and what it must do."""
 

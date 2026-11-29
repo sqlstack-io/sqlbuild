@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.272.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.271.0...v0.272.0) (2026-11-29)
+
+
+### ⚠ BREAKING CHANGES
+
+* calm, honest sqb test and sqb compile output ([#1677](https://github.com/sqlstack-io/sqlbuild/issues/1677))
+* runs claim each node they write and wait only for nodes another run holds ([#1676](https://github.com/sqlstack-io/sqlbuild/issues/1676))
+
+### Features
+
+* calm, honest sqb test and sqb compile output ([#1677](https://github.com/sqlstack-io/sqlbuild/issues/1677)) ([7afdc46](https://github.com/sqlstack-io/sqlbuild/commit/7afdc46f4cbafdda487e7b096a33b1ab7c821bbb))
+* runs claim each node they write and wait only for nodes another run holds ([#1676](https://github.com/sqlstack-io/sqlbuild/issues/1676)) ([e298f31](https://github.com/sqlstack-io/sqlbuild/commit/e298f31dd7110930e15eb59382e0388965176c8f))
+* **ui:** a calmer group run page that shows what runs and why things failed ([#1679](https://github.com/sqlstack-io/sqlbuild/issues/1679)) ([ddd6457](https://github.com/sqlstack-io/sqlbuild/commit/ddd6457761ac2c952a4b79950f4a37d53b2b53c3))
+
 ## [0.271.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.270.0...v0.271.0) (2026-11-29)
 
 

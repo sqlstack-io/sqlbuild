@@ -109,7 +109,7 @@ from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import query_duckdb, run
             expected_stdout_fragments=(
                 '"kind": "python_check"',
                 '"name": "check_orders_asset"',
-                '"python_check_warn_count": 1',
+                '"warn_count": 1',
             ),
         ),
         CheckCommandTestCase(
@@ -120,7 +120,7 @@ from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import query_duckdb, run
                 '"status": "failed"',
                 '"kind": "python_check"',
                 '"name": "false_orders_export"',
-                '"python_check_fail_count": 3',
+                '"fail_count": 3',
             ),
         ),
         CheckCommandTestCase(

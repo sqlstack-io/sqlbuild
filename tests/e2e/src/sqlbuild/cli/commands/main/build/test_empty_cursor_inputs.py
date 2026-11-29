@@ -718,7 +718,7 @@ def test_given_one_empty_input_when_reporting_json_then_flags_waiting_on_empty_i
     assert asset["warnings"] == [
         "waiting on empty input raw_refunds.refunded_at; other inputs have new rows"
     ]
-    assert json.loads(build.stdout)["summary"]["warning_count"] == 1
+    assert json.loads(build.stdout)["summary"]["nodes"]["warn_count"] == 1
 
 
 @pytest.mark.parametrize(

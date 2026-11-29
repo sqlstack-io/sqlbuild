@@ -195,6 +195,9 @@ def test_given_native_header_column_audits_when_building_then_duckdb_runs_them(
 
     assert exit_code == test_case.expected_exit_code, output
     for name in test_case.expected_failed_models:
-        assert f"final audit for '{name}' failed" in output
+        assert f"{name}  (audit)" in output
+        assert (
+            "accepted_values (id) found 1 row, severity error; target table not replaced" in output
+        )
     with duckdb.connect(str(tmp_path / "orders.duckdb"), read_only=True) as connection:
         assert connection.execute("SELECT id, amount FROM a_orders").fetchall() == [(1, 2.0)]

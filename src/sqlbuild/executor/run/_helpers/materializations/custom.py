@@ -23,6 +23,7 @@ from sqlbuild.adapter.relations.main.resolve_relation_location_qualified_name im
 from sqlbuild.compiler.auditing.types import AuditRunScope
 from sqlbuild.diagnostics.main.diagnostics_context import diagnostics_context
 from sqlbuild.errors.contracts.exceptions import ExecutorInputError
+from sqlbuild.executor.auditing.main._audit_failure_message import audit_failure_message
 from sqlbuild.executor.auditing.main._execute import execute_audit
 from sqlbuild.executor.auditing.models import AuditExecutionResult
 from sqlbuild.executor.custom.models import (
@@ -306,9 +307,8 @@ def _run_custom_final_audits(
         failure=build_failed_result(
             entry=context.entry,
             phase=ExecutionPhase.AUDIT,
-            error=(
-                f"final audit for '{context.entry.name}' failed after materialization "
-                "with severity level: error"
+            error=audit_failure_message(
+                audit_results=final_audit_run.results, consequence="relation already materialized"
             ),
             promoted_relation=materialization_result.relation,
             warnings=updated_state.warnings,

@@ -855,6 +855,8 @@ pub(crate) struct GroupVersionTestCase {
 pub(crate) struct SkippedVersionTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
+    /// The document version 3 replaces, and the DuckShop case entry it takes.
+    pub(crate) version_three: (&'static str, &'static str),
     /// The version the later member starts on.
     pub(crate) expected_generation: i64,
     /// Each version the group run lists as skipped: generation, reason code and message.
