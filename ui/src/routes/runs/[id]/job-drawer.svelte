@@ -69,8 +69,10 @@
 		const spans = past.filter((r) => (r.status === 'success' || r.status === 'warn') && r.startedAt && r.endedAt).map((r) => Date.parse(r.endedAt!) - Date.parse(r.startedAt!)).sort((a, b) => a - b);
 		return spans.length ? spans[Math.floor(spans.length / 2)] : null;
 	});
-	// The group's attempts at this job, oldest first, each with the version it started on.
-	const attempts = $derived((view.detail?.children ?? []).filter((r) => r.jobKey === jobKey).sort((a, b) => a.queuedAt.localeCompare(b.queuedAt)));
+	// The group's attempts at this job, by the attempt number the server gives a retry (a first attempt has none),
+	// each with the version it started on.
+	const attemptOf = (r: { memberAttempt: number | null }) => r.memberAttempt ?? 1;
+	const attempts = $derived((view.detail?.children ?? []).filter((r) => r.jobKey === jobKey).sort((a, b) => attemptOf(a) - attemptOf(b) || a.queuedAt.localeCompare(b.queuedAt)));
 	const versionTitle = (generation: number | null) => {
 		const at = view.publishedAt(generation);
 		return generation === null ? '' : `Project version ${generation}${at ? `, published ${formatStamp(at)}` : ''}`;
@@ -115,9 +117,9 @@
 	{#if attempts.length > 1}
 		<InspectorSection title="Attempts">
 			<ul class="attempts" data-testid="job-attempts">
-				{#each attempts as a, i (a.id)}
+				{#each attempts as a (a.id)}
 					<li class:current={a.id === job.runId}>
-						<a href={to(`/runs/${a.id}`)} title="Open attempt {i + 1}, run {shortRunId(a.id)}">Attempt {i + 1}</a>
+						<a href={to(`/runs/${a.id}`)} title="Open attempt {attemptOf(a)}, run {shortRunId(a.id)}">Attempt {attemptOf(a)}</a>
 						<span class="o-{a.status}">{runStatusLabel[a.status].toLowerCase()}</span>
 						{#if a.snapshotGeneration !== null}<span class="version" title={versionTitle(a.snapshotGeneration)}>v{a.snapshotGeneration}</span>{/if}
 						{#if a.startedAt}<span class="faint" title="Started {formatStamp(a.startedAt)}">{formatAgo(a.startedAt, app.now)}</span>{/if}

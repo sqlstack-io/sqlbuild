@@ -486,8 +486,13 @@ test('a group run whose jobs all started on its version shows no version', async
 });
 
 test("a retried job's panel lists its attempts with the version each started on", async ({ page }) => {
-	await page.goto('/runs/run-pv41?mock');
-	const retry = page.getByTestId('run-tree').getByRole('treeitem', { name: /core_build v42/ });
-	await retry.getByRole('button', { name: 'core_build', exact: true }).click({ timeout: 20_000 });
-	await expect(page.getByTestId('job-attempts').getByRole('listitem')).toHaveText([/Attempt 1\s*failed\s*v41/, /Attempt 2\s*succeeded\s*v42/]);
+	const { fake, run } = server(['load_orders', 'stage_orders']);
+	const first = run.members[1];
+	// The group retried stage_orders after v2 was published, so the retry started on v2.
+	run.members.push({ id: `${first.id.slice(0, -3)}999`, jobKey: 'stage_orders', cursor: 1, nodes: { ...first.nodes }, generation: 2, retry: { of: first.id, attempt: 2 } });
+	await fake.install(page);
+	await page.goto(`/runs/${run.id}`);
+	const retry = page.getByTestId('run-tree').getByRole('treeitem', { name: /stage_orders v2/ });
+	await retry.getByRole('button', { name: 'stage_orders', exact: true }).click({ timeout: 20_000 });
+	await expect(page.getByTestId('job-attempts').getByRole('listitem')).toHaveText([/Attempt 1\s*running\s*v1/, /Attempt 2\s*running\s*v2/]);
 });

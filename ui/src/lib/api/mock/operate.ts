@@ -1096,20 +1096,6 @@ export function createOperateFixtures(now: number): OperateFixtures {
 		last.script.end = 'never_started';
 	}
 
-	// A group run that started on v41 before v42 was published (190 minutes ago): core_build failed on v41, and
-	// its retry and the jobs after it started once v42 was out, so they ran on v42.
-	{
-		const v41 = SNAPSHOT_GENERATION - 1;
-		const by = { origin: 'manual' as const, by: DEMO_USER, parent: 'run-pv41' };
-		record({ id: 'run-pv41', origin: 'manual', job: 'nightly_all', by: DEMO_USER, queuedAgo: 200.2, startedAgo: 200, durationMin: 19, generation: v41 });
-		record({ ...by, id: 'run-pv41-loa', job: 'load_sources', queuedAgo: 200, startedAgo: 199.8, durationMin: 3, generation: v41 });
-		const first = record({ ...by, id: 'run-pv41-cor', job: 'core_build', queuedAgo: 200, startedAgo: 196.6, durationMin: 6, generation: v41, fail: ['daily_revenue'], errors: { daily_revenue: 'Division by zero in revenue_per_order' } });
-		const retry = record({ ...by, id: 'run-pv41-cor2', job: 'core_build', rerunOf: first.run.id, queuedAgo: 190.5, startedAgo: 189.5, durationMin: 4 });
-		retry.run.memberAttempt = 2;
-		record({ ...by, id: 'run-pv41-act', job: 'activity_microbatch', queuedAgo: 200, startedAgo: 185.3, durationMin: 3 });
-		record({ ...by, id: 'run-pv41-rep', job: 'reporting_exports', queuedAgo: 200, startedAgo: 182.1, durationMin: 1 });
-	}
-
 	// ---- generated schedule history ----
 
 	const fixtureTicks = new Map<string, Set<number>>();
