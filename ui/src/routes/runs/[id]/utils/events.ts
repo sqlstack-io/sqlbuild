@@ -114,6 +114,8 @@ export function eventSummary(e: RunEvent, loadMs?: number): string {
 			return auditSummary(e);
 		case 'member_retrying':
 		case 'member_recovered':
+		case 'retrying':
+		case 'retry_narrowed':
 			return e.message;
 	}
 }
@@ -193,6 +195,8 @@ const RUN_KINDS: Partial<Record<RunEvent['type'], string>> = {
 	presumed_failed: 'failed',
 	cancel_requested: 'cancelling',
 	member_retrying: 'retrying',
+	retrying: 'retrying',
+	retry_narrowed: 'retrying',
 	member_recovered: 'recovered',
 	node_waits: 'waiting',
 	node_waits_cleared: 'waiting'

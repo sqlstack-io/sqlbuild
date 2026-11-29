@@ -14,3 +14,25 @@ export function attemptLabel(run: Run, siblings: readonly Run[]): string | null 
 	const attempt = `attempt ${run.memberAttempt ?? 1}`;
 	return replaced ? `${attempt} · retried` : attempt;
 }
+
+/**
+ * The versions a group run's members started on, oldest first, when they started on more than one; empty
+ * otherwise. A member that never started built nothing, so its version isn't counted.
+ */
+export function memberVersions(children: readonly Run[]): number[] {
+	const started = children.flatMap((child) => (child.startedAt && child.snapshotGeneration !== null ? [child.snapshotGeneration] : []));
+	const versions = [...new Set(started)].sort((a, b) => a - b);
+	return versions.length > 1 ? versions : [];
+}
+
+/** `v41 and v42`, or `v41, v42 and v43`. */
+export function versionsText(versions: readonly number[]): string {
+	const named = versions.map((v) => `v${v}`);
+	return named.length < 2 ? named.join('') : `${named.slice(0, -1).join(', ')} and ${named.at(-1)}`;
+}
+
+/** A started member's version for its row, `v42`, only when it differs from the version its group run started on. */
+export function memberVersionTag(member: Run, group: Run | null): string | null {
+	if (!group || !member.startedAt || member.snapshotGeneration === null || group.snapshotGeneration === null) return null;
+	return member.snapshotGeneration === group.snapshotGeneration ? null : `v${member.snapshotGeneration}`;
+}

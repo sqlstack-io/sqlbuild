@@ -13,7 +13,7 @@ import { runFailures, summaryOf, withNameToggled, type RunFailure } from './util
 import { holdsText, QUICK, toggleText } from './utils/log-query';
 import { isActiveRun } from '$lib/status';
 import type { BottomTab } from './types';
-import { bannersFor, groupNodes, progressOf, runCostOf } from './utils';
+import { bannersFor, groupNodes, memberVersions, progressOf, runCostOf } from './utils';
 import type { RowState } from './utils/run-tree';
 
 function message(error: unknown): string {
@@ -115,6 +115,12 @@ export function createRunDetailState(runId: string) {
 
 	const detail = $derived(detailRes.data ?? null);
 	const run = $derived(detail?.run ?? null);
+	// The versions a group's members started on, when more than one, and when each was published: read only
+	// for such a run, and again only when its versions change.
+	const versions = $derived(memberVersions(detail?.children ?? []));
+	const versionKey = $derived(versions.join(','));
+	const publishedRes = createResource((client, scope) => (versionKey ? client.listSnapshotChanges(scope, { limit: 20 }) : Promise.resolve([])), ['snapshot']);
+	const published = $derived(new Map((publishedRes.data ?? []).map((c) => [c.generation, c.publishedAt])));
 	const nodes = $derived(detail?.nodes ?? []);
 	const active = $derived(!!run && isActiveRun(run.status));
 	const progress = $derived(progressOf(nodes));
@@ -374,6 +380,14 @@ export function createRunDetailState(runId: string) {
 		},
 		get run() {
 			return run;
+		},
+		/** The versions a group's members started on, oldest first, when more than one; empty otherwise. */
+		get versions() {
+			return versions;
+		},
+		/** When a version was published, once read; null until then or when it's older than the read reaches. */
+		publishedAt(generation: number | null) {
+			return generation === null ? null : (published.get(generation) ?? null);
 		},
 		get nodes() {
 			return nodes;

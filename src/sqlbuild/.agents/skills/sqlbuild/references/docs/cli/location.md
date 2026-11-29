@@ -180,5 +180,11 @@ curl --fail "$BASE/discovered" -H "Authorization: Bearer $SQLBUILD_API_KEY"
 - A failed discover function doesn't fail the publish, as its set keeps its last good items. Check
   the set's `status` and `tags` in `discovered` to confirm a deploy.
 - The audit log records who asked and why, and the location prints both.
+- A run keeps the snapshot it was queued on. A location whose workers run without an image compiles
+  the project folder when a run starts, so a run that starts after a publish changed what it
+  builds fails with the difference as its reason, such as `Couldn't run: the worker's project
+  differs from the snapshot this run pinned (worker node set differs from the pinned snapshot:
+  model:returns is not in it); nothing ran`. A rerun or retry keeps the old snapshot and fails the same
+  way, so start the job again to build the new one.
 - A location that [`sqb dev`](dev.md#republish-from-a-script) serves takes the same
   request at its UI address, with any `SQLBUILD_API_KEY`, as it has no sign-in.

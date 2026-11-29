@@ -5,6 +5,7 @@ use uuid::Uuid;
 use crate::runs::models::{RunChange, RunOutcome};
 use crate::snapshots::main::publication::verify_execution::verify_execution;
 use crate::snapshots::models::SnapshotInput;
+use crate::store::errors::ControlError;
 use crate::worker::_helpers::heartbeat::start_session;
 use crate::worker::constants::{REFUSAL_ATTEMPTS, REFUSAL_RETRY_DELAY, STORE_BUSY_STATUS};
 use crate::worker::errors::WorkerError;
@@ -21,12 +22,16 @@ pub async fn start_worker(
                 version: baseline.sqb_version.clone(),
                 detail,
             };
-            refuse_unreadable(client, &error).await;
+            refuse(client, &error, b"worker-unreadable-request").await;
             return Err(error);
         }
         expected => expected?,
     };
-    verify_execution(baseline, &expected)?;
+    if let Err(error) = verify_execution(baseline, &expected) {
+        let error = WorkerError::Verification(error);
+        refuse(client, &error, b"worker-verification-failed").await;
+        return Err(error);
+    }
     if client.heartbeat().await?.cancel_requested {
         return Err(WorkerError::Cancelled);
     }
@@ -36,12 +41,27 @@ pub async fn start_worker(
     Ok(session)
 }
 
-/// Fail the run with why its request can't be read, retrying a busy store or a lost response with the same event; the supervisor's own exit reason only applies if this report doesn't land.
-async fn refuse_unreadable(client: &WorkerClient, error: &WorkerError) {
-    let event_id = Uuid::new_v5(&client.claim_id, b"worker-unreadable-request");
+/// Fail the run with why the worker can't run it, such as a request it can't read or a project that differs from the pinned snapshot, retrying a busy store or a lost response with the same event; the supervisor's own exit reason only applies if this report doesn't land, or if a cancel was requested, which it records as cancelled.
+async fn refuse(client: &WorkerClient, error: &WorkerError, tag: &[u8]) {
+    if client
+        .heartbeat()
+        .await
+        .is_ok_and(|heartbeat| heartbeat.cancel_requested)
+    {
+        return;
+    }
+    let event_id = Uuid::new_v5(&client.claim_id, tag);
+    let reason = match error {
+        WorkerError::Verification(ControlError::Invalid(detail)) => {
+            format!(
+                "Couldn't run: the worker's project differs from the snapshot this run pinned ({detail}); nothing ran"
+            )
+        }
+        error => error.to_string(),
+    };
     let change = RunChange::Finished {
         outcome: RunOutcome::Failed,
-        reason: error.to_string(),
+        reason,
         exit_code: None,
     };
     for attempt in 1..=REFUSAL_ATTEMPTS {
