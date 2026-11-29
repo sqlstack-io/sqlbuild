@@ -257,7 +257,7 @@ async fn retry_now(
     Ok((transaction, nodes))
 }
 
-/// Which of `nodes` the run has yet to settle.
+/// Which of `nodes` the run has not built: still to run, or failed, skipped, cancelled or never reached, so what they hold is not this run's output.
 async fn unsettled_nodes(
     mut transaction: ControlTransaction,
     run_id: Uuid,
@@ -269,7 +269,7 @@ async fn unsettled_nodes(
         (transaction, rows) = query(
             transaction,
             &format!(
-                "SELECT node_key FROM sqb_run_nodes WHERE run_id=$1 AND status IN ('{NODE_PENDING}','{NODE_RUNNING}') AND node_key IN ({})",
+                "SELECT node_key FROM sqb_run_nodes WHERE run_id=$1 AND status IN ('{NODE_PENDING}','{NODE_RUNNING}',{UNFINISHED_NODE_STATUSES}) AND node_key IN ({})",
                 Parameter::placeholders(2..=chunk.len() + 1)
             ),
             std::iter::once(Parameter::Id(run_id))
@@ -322,7 +322,7 @@ async fn retry_nodes(
     let not_before = transaction.now + TimeDelta::seconds(i64::from(policy.retry_delay_seconds));
     let (transaction, rows) = query(
         transaction,
-        "SELECT request_json FROM sqb_runs WHERE rerun_of_run_id=$1 AND requested_by=$2 AND status='queued' AND parent_run_id IS NULL",
+        "SELECT request_json FROM sqb_runs WHERE rerun_of_run_id=$1 AND requested_by=$2 AND status='queued' AND worker_instance IS NULL AND parent_run_id IS NULL",
         vec![Parameter::Id(source.run_id), Parameter::Text(RETRY_ACTOR.into())],
     )
     .await?;
@@ -331,7 +331,9 @@ async fn retry_nodes(
         .map(|row| serde_json::from_value(row["request_json"].clone()))
         .transpose()
         .map_err(|error| ControlError::Invalid(error.to_string()))?;
-    let (mut transaction, added) = if let Some(queued) = queued {
+    let mut transaction = transaction;
+    let mut extended = None;
+    if let Some(queued) = queued {
         let added: BTreeSet<String> = nodes.difference(&queued.selection).cloned().collect();
         if added.is_empty() {
             return Ok((transaction, true));
@@ -340,7 +342,8 @@ async fn retry_nodes(
             attempt,
             not_before,
         });
-        let (transaction, writes) = rerun_write_set(transaction, source, &added).await?;
+        let writes;
+        (transaction, writes) = rerun_write_set(transaction, source, &added).await?;
         let mut request = queued;
         request.selection.extend(added.iter().cloned());
         request.write_set.extend(writes);
@@ -350,10 +353,12 @@ async fn retry_nodes(
             attempt: attempt.max(earlier.attempt),
             not_before: not_before.max(earlier.not_before),
         });
-        (
-            extend_queued_run(transaction, &request, &added).await?,
-            (request.run_id, added),
-        )
+        let unclaimed;
+        (transaction, unclaimed) = extend_queued_run(transaction, &request, &added).await?;
+        extended = unclaimed.then_some((request.run_id, added));
+    }
+    let (mut transaction, added) = if let Some(extended) = extended {
+        (transaction, extended)
     } else {
         let (transaction, taken) = query(
             transaction,
@@ -447,8 +452,9 @@ pub(crate) async fn replace_queued_retries(
 ) -> Result<ControlTransaction, ControlError> {
     let (mut transaction, rows) = query(
         transaction,
-        "SELECT request_json FROM sqb_runs WHERE requested_by=$1 AND status='queued' AND parent_run_id IS NULL \
-         AND cancel_requested_at IS NULL AND location_id=$2 AND target=$3 AND run_id<>$4 ORDER BY run_id",
+        "SELECT request_json FROM sqb_runs WHERE requested_by=$1 AND status='queued' AND worker_instance IS NULL \
+         AND parent_run_id IS NULL AND kind<>'group' AND cancel_requested_at IS NULL AND location_id=$2 AND target=$3 \
+         AND run_id<>$4 ORDER BY run_id",
         vec![
             Parameter::Text(RETRY_ACTOR.into()),
             Parameter::Id(rerun.location_id),
@@ -491,7 +497,11 @@ pub(crate) async fn replace_queued_retries(
         (transaction, retry.write_set) =
             rerun_write_set(transaction, &retry, &retry.selection).await?;
         narrow_pinned_jobs(&mut retry);
-        transaction = narrow_queued_run(transaction, &retry, &removed).await?;
+        let unclaimed;
+        (transaction, unclaimed) = narrow_queued_run(transaction, &retry, &removed).await?;
+        if !unclaimed {
+            continue;
+        }
         (transaction, _) = append_run_event(
             transaction,
             (

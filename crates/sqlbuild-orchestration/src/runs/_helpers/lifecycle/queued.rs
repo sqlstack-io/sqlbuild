@@ -41,23 +41,32 @@ pub(crate) async fn project_queued_run(
     insert_pending_nodes(transaction, request, &request.selection).await
 }
 
-/// A queued run's request now also selects `added`: its row takes the new request and each added node starts pending.
+/// A queued run no worker has claimed now also selects `added`: its row takes the new request and each added node starts pending. Whether it was still unclaimed.
 pub(crate) async fn extend_queued_run(
     transaction: ControlTransaction,
     request: &RunRequest,
     added: &BTreeSet<String>,
-) -> Result<ControlTransaction, ControlError> {
-    let transaction = rewrite_queued_request(transaction, request).await?;
-    insert_pending_nodes(transaction, request, added).await
+) -> Result<(ControlTransaction, bool), ControlError> {
+    let (transaction, unclaimed) = rewrite_queued_request(transaction, request).await?;
+    if !unclaimed {
+        return Ok((transaction, false));
+    }
+    Ok((
+        insert_pending_nodes(transaction, request, added).await?,
+        true,
+    ))
 }
 
-/// A queued run's request no longer selects `removed`: its row takes the new request and their pending nodes go.
+/// A queued run no worker has claimed no longer selects `removed`: its row takes the new request and their pending nodes go. Whether it was still unclaimed.
 pub(crate) async fn narrow_queued_run(
-    mut transaction: ControlTransaction,
+    transaction: ControlTransaction,
     request: &RunRequest,
     removed: &BTreeSet<String>,
-) -> Result<ControlTransaction, ControlError> {
-    transaction = rewrite_queued_request(transaction, request).await?;
+) -> Result<(ControlTransaction, bool), ControlError> {
+    let (mut transaction, unclaimed) = rewrite_queued_request(transaction, request).await?;
+    if !unclaimed {
+        return Ok((transaction, false));
+    }
     for node in removed {
         (transaction, _) = query(
             transaction,
@@ -66,21 +75,22 @@ pub(crate) async fn narrow_queued_run(
         )
         .await?;
     }
-    Ok(transaction)
+    Ok((transaction, true))
 }
 
-/// The queued run's row takes its changed request, selection and write set.
+/// The queued run's row takes its changed request, selection and write set, unless a worker has claimed it and so already holds its request. Whether it did.
 async fn rewrite_queued_request(
     transaction: ControlTransaction,
     request: &RunRequest,
-) -> Result<ControlTransaction, ControlError> {
+) -> Result<(ControlTransaction, bool), ControlError> {
     let selection = serde_json::to_value(&request.selection)
         .map_err(|error| ControlError::Invalid(error.to_string()))?;
-    let (transaction, _) = query(transaction,
-        "UPDATE sqb_runs SET request_json=$2, selection_json=$3, write_set_digest=$4, node_counts_json=$5 WHERE run_id=$1 AND status='queued'",
+    let (transaction, rows) = query(transaction,
+        "UPDATE sqb_runs SET request_json=$2, selection_json=$3, write_set_digest=$4, node_counts_json=$5 \
+         WHERE run_id=$1 AND status='queued' AND worker_instance IS NULL RETURNING run_id",
         vec![Parameter::Id(request.run_id), Parameter::Json(json!(request)), Parameter::Json(selection),
             Parameter::Text(write_set_digest(request)?), Parameter::Json(json!({"pending": request.selection.len()}))]).await?;
-    Ok(transaction)
+    Ok((transaction, !rows.is_empty()))
 }
 
 fn write_set_digest(request: &RunRequest) -> Result<String, ControlError> {
