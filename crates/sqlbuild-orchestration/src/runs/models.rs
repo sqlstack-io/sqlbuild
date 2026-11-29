@@ -356,12 +356,6 @@ pub enum QueueWait {
     },
     /// Another run of the same job is running.
     JobRunning { run_id: Uuid },
-    /// Another run holds write claims on nodes this run writes.
-    WriteClaim {
-        run_id: Option<Uuid>,
-        node_key: String,
-        other_nodes: u32,
-    },
     /// Running runs of the same location and target hold the slots of a pool this run takes.
     PoolFull { pool: String, holders: Vec<Uuid> },
     /// An earlier queued run takes the same pool, so it goes first.
@@ -692,6 +686,9 @@ pub struct RunExecution {
     /// The discovered sets the run's snapshot saved, which the worker compiles from.
     #[schema(value_type = Object)]
     pub discovered: DiscoveredSets,
+    /// Nodes other runs still hold; the worker writes each once a heartbeat no longer lists it.
+    #[serde(default)]
+    pub waiting_nodes: BTreeSet<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -724,6 +721,15 @@ impl RunOutcome {
             Self::Skipped => "skipped",
         }
     }
+}
+
+/// What a worker's heartbeat learns: whether to stop, and which nodes other runs still hold.
+#[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct HeartbeatResponse {
+    pub cancel_requested: bool,
+    /// The run writes each of these once a later heartbeat no longer lists it.
+    #[serde(default)]
+    pub waiting_nodes: BTreeSet<String>,
 }
 
 /// This is a server-owned instruction, not an arbitrary status supplied by a worker.
@@ -803,6 +809,10 @@ pub enum RunChange {
         reason: String,
         exit_code: Option<i64>,
     },
+    /// Nodes whose write claims the run gives up: each has ended, as has every node of the run reading it.
+    ClaimsReleased {
+        node_keys: BTreeSet<String>,
+    },
     /// How many error-severity audit failures a build let through; sent just before `Finished`.
     AuditFailuresIgnored {
         count: u32,
@@ -841,6 +851,7 @@ impl RunChange {
                 | Self::CheckStarted { .. }
                 | Self::CheckFinished { .. }
                 | Self::Compiled { .. }
+                | Self::ClaimsReleased { .. }
                 | Self::AuditFailuresIgnored { .. }
                 | Self::SinkDeliveries { .. }
         )
@@ -862,6 +873,7 @@ impl RunChange {
             Self::Recovered => "run_recovered",
             Self::CancelRequested { .. } => "run_cancel_requested",
             Self::Finished { .. } => "run_terminated",
+            Self::ClaimsReleased { .. } => "run_claims_released",
             Self::AuditFailuresIgnored { .. } => "run_audit_failures_ignored",
             Self::SinkDeliveries { .. } => SINK_DELIVERIES_EVENT,
         }

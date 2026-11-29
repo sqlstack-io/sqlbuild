@@ -30,10 +30,6 @@ pub(crate) async fn queue_states(
         .map(|run| (run.request_json.run_id, run))
         .collect();
     let (transaction, rows) = query(transaction,
-        "SELECT w.node_key AS held, w.run_id, r.location_id, r.target FROM sqb_write_claims w JOIN sqb_runs r ON r.run_id=w.run_id WHERE w.target=$1",
-        vec![Parameter::Text(target.into())]).await?;
-    let claims: Vec<QueueHolder> = decoded(rows)?;
-    let (transaction, rows) = query(transaction,
         "SELECT s.group_key AS held, s.run_id, r.location_id, r.target FROM sqb_concurrency_slots s JOIN sqb_runs r ON r.run_id=s.run_id",
         vec![]).await?;
     let slots: Vec<QueueHolder> = decoded(rows)?;
@@ -42,9 +38,6 @@ pub(crate) async fn queue_states(
          AND (r.worker_instance IS NOT NULL OR (r.kind='group' AND r.status='running'))",
         scope).await?;
     let running: Vec<RunningJob> = decoded(rows)?;
-    let shown = |holder: &QueueHolder| {
-        (holder.location_id == location_id && holder.target == target).then_some(holder.run_id)
-    };
     for (position, run) in (1..).zip(runs.iter_mut()) {
         let Some(candidate) = candidates.get(&run.run_id) else {
             continue;
@@ -67,11 +60,6 @@ pub(crate) async fn queue_states(
                 })
                 .map(|job| QueueWait::JobRunning { run_id: job.run_id }),
         );
-        waits.extend(write_claims(
-            &claims,
-            &shown,
-            (request.run_id, &request.write_set),
-        ));
         let limits: BTreeSet<String> = waiters
             .iter()
             .find(|waiter| waiter.run_id == request.run_id)
@@ -86,29 +74,6 @@ pub(crate) async fn queue_states(
 
 fn decoded<T: serde::de::DeserializeOwned>(rows: Vec<Row>) -> Result<Vec<T>, ControlError> {
     rows.into_iter().map(decode_row).collect()
-}
-
-/// One wait per other run holding nodes this run writes, naming its first node.
-fn write_claims(
-    claims: &[QueueHolder],
-    shown: &impl Fn(&QueueHolder) -> Option<Uuid>,
-    (run_id, write_set): (Uuid, &BTreeSet<String>),
-) -> Vec<QueueWait> {
-    let mut held: BTreeMap<(Option<Uuid>, Uuid), Vec<&str>> = BTreeMap::new();
-    for claim in claims {
-        if claim.run_id != run_id && write_set.contains(&claim.held) {
-            held.entry((shown(claim), claim.run_id))
-                .or_default()
-                .push(&claim.held);
-        }
-    }
-    held.into_iter()
-        .map(|((shown, _), nodes)| QueueWait::WriteClaim {
-            run_id: shown,
-            node_key: nodes[0].to_owned(),
-            other_nodes: count(nodes.len() - 1),
-        })
-        .collect()
 }
 
 /// Each group this run takes whose slots running runs hold; slots belong to one location and target.
@@ -151,8 +116,4 @@ fn earlier_runs(
         }
     }
     waits
-}
-
-fn count(value: usize) -> u32 {
-    u32::try_from(value).unwrap_or(u32::MAX)
 }

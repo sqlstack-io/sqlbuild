@@ -360,7 +360,7 @@ fn given_a_claimed_worker_when_reports_are_retried_and_fail_between_writes_then_
             assert!(
                 !heartbeat_run(store, (started.run_id, claim.claim_id))
                     .await
-                    .expect("heartbeat recovers the worker")
+                    .expect("heartbeat recovers the worker").cancel_requested
             );
             assert!(
                 heartbeat_run(store, (started.run_id, Uuid::now_v7()))
@@ -386,7 +386,7 @@ fn given_a_claimed_worker_when_reports_are_retried_and_fail_between_writes_then_
             assert!(
                 heartbeat_run(store, (started.run_id, claim.claim_id))
                     .await
-                    .expect("heartbeat reports pending cancellation")
+                    .expect("heartbeat reports pending cancellation").cancel_requested
             );
             assert!(
                 claim_next_run(store, &lease, &limits, None)

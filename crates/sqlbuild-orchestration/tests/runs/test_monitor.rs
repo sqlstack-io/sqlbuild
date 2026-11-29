@@ -195,7 +195,7 @@ fn given_silent_and_live_workers_when_the_scheduler_monitors_then_fenced_atomic_
             assert!(
                 !heartbeat_run(store, (silent.request.run_id, silent.claim_id))
                     .await
-                    .expect("worker recovers")
+                    .expect("worker recovers").cancel_requested
             );
             assert_eq!(
                 list_runs(store, (location, "development"), 100)

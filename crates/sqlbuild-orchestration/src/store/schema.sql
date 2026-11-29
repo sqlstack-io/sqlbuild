@@ -271,6 +271,14 @@ CREATE TABLE sqb_write_claims (
     PRIMARY KEY (target, node_key)
 );
 CREATE INDEX sqb_write_claims_run ON sqb_write_claims(run_id);
+CREATE TABLE sqb_write_claim_waits (
+    target TEXT NOT NULL,
+    node_key TEXT NOT NULL,
+    run_id {uuid} NOT NULL REFERENCES sqb_runs(run_id),
+    claimed_storage_id BIGINT NOT NULL,
+    PRIMARY KEY (target, node_key, run_id)
+);
+CREATE INDEX sqb_write_claim_waits_run ON sqb_write_claim_waits(run_id);
 CREATE TABLE sqb_concurrency_slots (
     group_key TEXT NOT NULL,
     slot BIGINT NOT NULL CHECK (slot > 0),

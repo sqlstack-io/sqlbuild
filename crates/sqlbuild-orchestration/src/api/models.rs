@@ -277,11 +277,6 @@ pub struct MutationResponse {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct HeartbeatResponse {
-    pub cancel_requested: bool,
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct ApiErrorBody {
     pub error: String,
     /// Existing durable denial audit ID; absent when no decision was recorded.

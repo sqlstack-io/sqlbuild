@@ -1,4 +1,5 @@
-//! Reserve write claims and pool slots inside the candidate's rollback savepoint, all or none.
+//! Reserve pool slots inside the candidate's rollback savepoint, all or none, then take each free node a
+//! claimed run writes and wait in claim order for the rest.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU32;
@@ -9,19 +10,23 @@ use uuid::Uuid;
 use crate::declarations::models::PoolSlots;
 use crate::runs::_helpers::groups::admission::slot_key;
 use crate::runs::_helpers::lifecycle::events::append_run_event;
-use crate::runs::models::{RunClaim, RunRequest};
+use crate::runs::models::{RunClaim, RunOrigin, RunRequest};
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
 use crate::store::models::{ControlTransaction, Parameter};
 use crate::store::types::Row;
 
-/// Occupied slots above a lowered limit still count; group children use a parent's slot one at a time.
+/// Write claims never block admission; occupied slots above a lowered limit still count, and group children use a parent's slot one at a time. A rerun or retry starts while another run of its job is running.
 pub(crate) async fn reserve_claims(
     mut transaction: ControlTransaction,
     request: &RunRequest,
     caps: &BTreeMap<String, NonZeroU32>,
 ) -> Result<(ControlTransaction, bool), ControlError> {
-    if let Some(job_key) = &request.job_key {
+    if let Some(job_key) = request
+        .job_key
+        .as_ref()
+        .filter(|_| request.origin != RunOrigin::Rerun)
+    {
         let rows;
         (transaction, rows) = query(
             transaction,
@@ -52,23 +57,6 @@ pub(crate) async fn reserve_claims(
             let sibling: RunRequest = serde_json::from_value(row["request_json"].clone())
                 .map_err(|error| ControlError::Invalid(error.to_string()))?;
             siblings_hold.extend(sibling.pools.into_keys());
-        }
-    }
-    for node in &request.write_set {
-        let inserted;
-        (transaction, inserted) = query(
-            transaction,
-            "INSERT INTO sqb_write_claims (target, node_key, run_id) VALUES ($1,$2,$3) \
-             ON CONFLICT (target, node_key) DO NOTHING RETURNING node_key",
-            vec![
-                Parameter::Text(request.target.clone()),
-                Parameter::Text(node.clone()),
-                Parameter::Id(request.run_id),
-            ],
-        )
-        .await?;
-        if inserted.is_empty() {
-            return Ok((transaction, false));
         }
     }
     for (pool, slots) in &request.pools {
@@ -141,7 +129,7 @@ fn free_slots(occupied: &[Row], (amount, limit): (u32, u32)) -> Option<Vec<i64>>
     (free.len() == amount as usize).then_some(free)
 }
 
-/// Publish ownership only after every physical claim has been reserved in this transaction.
+/// Publish ownership once its slots are reserved, then take its nodes in the order runs are claimed.
 pub(crate) async fn publish_claim(
     transaction: ControlTransaction,
     request: RunRequest,
@@ -181,5 +169,195 @@ pub(crate) async fn publish_claim(
         ],
     )
     .await?;
+    let transaction = reserve_nodes(transaction, &claim.request, cursor).await?;
     Ok((transaction, claim))
+}
+
+/// Node keys per statement, well under either backend's parameter limit.
+const NODES_PER_STATEMENT: usize = 500;
+
+/// Take each free node and wait for each held one; writes are serialized, so `claimed` orders waiters after every holder.
+async fn reserve_nodes(
+    mut transaction: ControlTransaction,
+    request: &RunRequest,
+    claimed: i64,
+) -> Result<ControlTransaction, ControlError> {
+    let nodes: Vec<&String> = request.write_set.iter().collect();
+    for chunk in nodes.chunks(NODES_PER_STATEMENT) {
+        let values = (3..chunk.len() + 3)
+            .map(|index| format!("($1,${index},$2)"))
+            .collect::<Vec<_>>()
+            .join(",");
+        let mut parameters = vec![
+            Parameter::Text(request.target.clone()),
+            Parameter::Id(request.run_id),
+        ];
+        parameters.extend(chunk.iter().map(|node| Parameter::Text((*node).clone())));
+        let taken;
+        (transaction, taken) = query(
+            transaction,
+            &format!(
+                "INSERT INTO sqb_write_claims (target, node_key, run_id) VALUES {values} \
+                 ON CONFLICT (target, node_key) DO NOTHING RETURNING node_key"
+            ),
+            parameters,
+        )
+        .await?;
+        let taken: BTreeSet<&str> = taken
+            .iter()
+            .filter_map(|row| row.get("node_key").and_then(serde_json::Value::as_str))
+            .collect();
+        let held: Vec<&String> = chunk
+            .iter()
+            .copied()
+            .filter(|node| !taken.contains(node.as_str()))
+            .collect();
+        if held.is_empty() {
+            continue;
+        }
+        let values = (4..held.len() + 4)
+            .map(|index| format!("($1,${index},$2,$3)"))
+            .collect::<Vec<_>>()
+            .join(",");
+        let mut parameters = vec![
+            Parameter::Text(request.target.clone()),
+            Parameter::Id(request.run_id),
+            Parameter::Integer(claimed),
+        ];
+        parameters.extend(held.into_iter().map(|node| Parameter::Text(node.clone())));
+        (transaction, _) = query(
+            transaction,
+            &format!(
+                "INSERT INTO sqb_write_claim_waits (target, node_key, run_id, claimed_storage_id) VALUES {values}"
+            ),
+            parameters,
+        )
+        .await?;
+    }
+    Ok(transaction)
+}
+
+/// The nodes the run waits for while other runs hold them.
+pub(crate) async fn waiting_nodes(
+    transaction: ControlTransaction,
+    run_id: Uuid,
+) -> Result<(ControlTransaction, BTreeSet<String>), ControlError> {
+    let (transaction, rows) = query(
+        transaction,
+        "SELECT node_key FROM sqb_write_claim_waits WHERE run_id=$1",
+        vec![Parameter::Id(run_id)],
+    )
+    .await?;
+    let nodes = rows
+        .iter()
+        .filter_map(|row| row.get("node_key").and_then(serde_json::Value::as_str))
+        .map(str::to_owned)
+        .collect();
+    Ok((transaction, nodes))
+}
+
+/// Release `nodes` the run holds or waits for, or all of them, handing each held node to its earliest waiter.
+pub(crate) async fn release_nodes(
+    mut transaction: ControlTransaction,
+    run_id: Uuid,
+    nodes: Option<&BTreeSet<String>>,
+) -> Result<ControlTransaction, ControlError> {
+    let chunks: Vec<Vec<&String>> = match nodes {
+        Some(nodes) => nodes
+            .iter()
+            .collect::<Vec<_>>()
+            .chunks(NODES_PER_STATEMENT)
+            .map(<[&String]>::to_vec)
+            .collect(),
+        None => vec![Vec::new()],
+    };
+    for chunk in chunks {
+        let filter = if nodes.is_some() {
+            format!(" AND node_key IN ({})", Parameter::placeholders(2..=chunk.len() + 1))
+        } else {
+            String::new()
+        };
+        let mut parameters = vec![Parameter::Id(run_id)];
+        parameters.extend(chunk.iter().map(|node| Parameter::Text((*node).clone())));
+        (transaction, _) = query(
+            transaction,
+            &format!("DELETE FROM sqb_write_claim_waits WHERE run_id=$1{filter}"),
+            parameters.clone(),
+        )
+        .await?;
+        let released;
+        (transaction, released) = query(
+            transaction,
+            &format!(
+                "DELETE FROM sqb_write_claims WHERE run_id=$1{filter} RETURNING target, node_key"
+            ),
+            parameters,
+        )
+        .await?;
+        transaction = hand_over(transaction, &released).await?;
+    }
+    Ok(transaction)
+}
+
+/// Give each released node to the run that has waited for it longest.
+async fn hand_over(
+    mut transaction: ControlTransaction,
+    released: &[Row],
+) -> Result<ControlTransaction, ControlError> {
+    let mut by_target: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+    for row in released {
+        if let (Some(target), Some(node)) = (
+            row.get("target").and_then(serde_json::Value::as_str),
+            row.get("node_key").and_then(serde_json::Value::as_str),
+        ) {
+            by_target.entry(target).or_default().push(node);
+        }
+    }
+    for (target, nodes) in by_target {
+        for chunk in nodes.chunks(NODES_PER_STATEMENT) {
+            let mut parameters = vec![Parameter::Text(target.into())];
+            parameters.extend(chunk.iter().map(|node| Parameter::Text((*node).into())));
+            let next;
+            (transaction, next) = query(
+                transaction,
+                &format!(
+                    "SELECT w.node_key, w.run_id FROM sqb_write_claim_waits w \
+                     WHERE w.target=$1 AND w.node_key IN ({}) AND NOT EXISTS (\
+                     SELECT 1 FROM sqb_write_claim_waits v WHERE v.target=w.target \
+                     AND v.node_key=w.node_key AND v.claimed_storage_id<w.claimed_storage_id)",
+                    Parameter::placeholders(2..=chunk.len() + 1)
+                ),
+                parameters,
+            )
+            .await?;
+            for row in next {
+                let (Some(node), Some(run_id)) = (
+                    row.get("node_key").and_then(serde_json::Value::as_str),
+                    row.get("run_id").and_then(serde_json::Value::as_str),
+                ) else {
+                    continue;
+                };
+                let run_id = Uuid::parse_str(run_id)
+                    .map_err(|error| ControlError::Invalid(error.to_string()))?;
+                let parameters = vec![
+                    Parameter::Text(target.into()),
+                    Parameter::Text(node.into()),
+                    Parameter::Id(run_id),
+                ];
+                (transaction, _) = query(
+                    transaction,
+                    "DELETE FROM sqb_write_claim_waits WHERE target=$1 AND node_key=$2 AND run_id=$3",
+                    parameters.clone(),
+                )
+                .await?;
+                (transaction, _) = query(
+                    transaction,
+                    "INSERT INTO sqb_write_claims (target, node_key, run_id) VALUES ($1,$2,$3)",
+                    parameters,
+                )
+                .await?;
+            }
+        }
+    }
+    Ok(transaction)
 }

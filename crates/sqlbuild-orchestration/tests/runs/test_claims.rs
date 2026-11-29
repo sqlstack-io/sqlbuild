@@ -618,11 +618,6 @@ fn given_claimed_work_here_and_elsewhere_when_listing_the_queue_then_each_run_sh
                     RunQueueState {
                         position: 2,
                         waits: vec![
-                            QueueWait::WriteClaim {
-                                run_id: Some(running.run_id),
-                                node_key: "orders".into(),
-                                other_nodes: 0,
-                            },
                             slot,
                             QueueWait::EarlierRun {
                                 run_id: Some(urgent.run_id),
@@ -635,11 +630,7 @@ fn given_claimed_work_here_and_elsewhere_when_listing_the_queue_then_each_run_sh
                     free.run_id,
                     RunQueueState {
                         position: 3,
-                        waits: vec![QueueWait::WriteClaim {
-                            run_id: None,
-                            node_key: "products".into(),
-                            other_nodes: 0,
-                        }],
+                        waits: Vec::new(),
                     },
                 ),
             ];

@@ -2,11 +2,13 @@
 
 use std::collections::BTreeMap;
 
+
 use uuid::Uuid;
 
 use crate::discovered_sets::constants::DISCOVERED_DOCUMENT;
 use crate::discovered_sets::types::DiscoveredSets;
 use crate::runs::_helpers::groups::selection::skipped_nodes;
+use crate::runs::_helpers::lifecycle::claims::waiting_nodes;
 use crate::runs::models::{ExecutionMetadata, RunClaim, RunExecution};
 use crate::snapshots::main::reads::read_snapshot_documents::read_snapshot_documents;
 use crate::store::errors::ControlError;
@@ -49,6 +51,7 @@ pub async fn run_execution(
         })
         .collect::<Result<_, ControlError>>()?;
     let (transaction, skipped_nodes) = skipped_nodes(transaction, &metadata.request_json).await?;
+    let (transaction, waiting_nodes) = waiting_nodes(transaction, run_id).await?;
     let (transaction, mut documents) = read_snapshot_documents(
         transaction,
         metadata.request_json.snapshot_id,
@@ -72,5 +75,6 @@ pub async fn run_execution(
         node_hashes,
         skipped_nodes,
         discovered,
+        waiting_nodes,
     }))
 }

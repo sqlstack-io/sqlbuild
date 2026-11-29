@@ -1,16 +1,18 @@
 //! A dedicated native runtime keeps heartbeat IO independent of warehouse work and Python's GIL.
 
-use std::sync::Arc;
+use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use crate::runs::models::RunExecution;
+use crate::worker::_helpers::session::observe;
 use crate::worker::errors::WorkerError;
 use crate::worker::models::{WorkerClient, WorkerSession};
 
 async fn heartbeat_loop(
     client: WorkerClient,
-    cancelled: Arc<AtomicBool>,
+    (cancelled, waiting): (Arc<AtomicBool>, Arc<Mutex<BTreeSet<String>>>),
     mut stop: tokio::sync::watch::Receiver<bool>,
 ) {
     let mut interval = tokio::time::interval(Duration::from_secs(10));
@@ -27,14 +29,14 @@ async fn heartbeat_loop(
             result = client.heartbeat() => result,
         };
         match result {
-            Ok(true) => cancelled.store(true, Ordering::Release),
+            Ok(heartbeat) => observe((&cancelled, &waiting), heartbeat),
             Err(WorkerError::Rejected(status))
                 if matches!(status.as_u16(), 401 | 403 | 404 | 410) =>
             {
                 cancelled.store(true, Ordering::Release);
                 return;
             }
-            Ok(false) | Err(_) => {}
+            Err(_) => {}
         }
     }
 }
@@ -44,7 +46,8 @@ pub(crate) async fn start_session(
     execution: RunExecution,
 ) -> Result<WorkerSession, WorkerError> {
     let cancelled = Arc::new(AtomicBool::new(false));
-    let signal = Arc::clone(&cancelled);
+    let waiting_nodes = Arc::new(Mutex::new(execution.waiting_nodes.clone()));
+    let signal = (Arc::clone(&cancelled), Arc::clone(&waiting_nodes));
     let (stop, stopping) = tokio::sync::watch::channel(false);
     let (ready, started) = tokio::sync::oneshot::channel();
     let thread = std::thread::Builder::new()
@@ -79,6 +82,7 @@ pub(crate) async fn start_session(
     let session = WorkerSession {
         execution,
         cancel_requested: cancelled,
+        waiting_nodes,
         stop,
         thread: Some(thread),
     };

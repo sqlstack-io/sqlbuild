@@ -3,6 +3,8 @@
 use pyo3::IntoPyObject;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
+use sqlbuild_python_project::project_snapshot::models::WriteClaims;
+use std::sync::Arc;
 use pyo3::types::{PyDict, PyDictMethods};
 use sqlbuild_config::effective::models::EffectiveConcurrency;
 use sqlbuild_core::build_command::main::render_run_context::render_run_context;
@@ -418,6 +420,15 @@ pub(crate) fn execute_build_plan<'py>(
                 ("job_limits", planned("job_limits")?),
                 ("node_jobs", planned("node_jobs")?),
                 ("node_warehouses", planned("node_warehouses")?),
+                (
+                    "write_claims",
+                    match &context.worker {
+                        Some(worker) => {
+                            Bound::new(py, WriteClaims::new(Arc::clone(worker)))?.into_any()
+                        }
+                        None => none(py),
+                    },
+                ),
                 (
                     "test_timeouts",
                     timeout_record(

@@ -33,6 +33,7 @@ from sqlbuild._native import (
     SourceEntry,
     SqlTestPlanEntry,
     TableTypePlanEntry,
+    WriteClaims,
     audit_resource_id,
     current_native_progress_projector,
     output_node_scope,
@@ -83,6 +84,7 @@ from sqlbuild.executor.build.constants import (
     BUILD_MODEL_ENTRY_MISSING_CODE,
     BUILD_UNKNOWN_RESOURCE_FAILED_CODE,
     BUILD_WORKER_FAILED_CODE,
+    CLAIM_POLL_SECONDS,
 )
 from sqlbuild.executor.build.models import (
     BuildCallbacks,
@@ -168,6 +170,12 @@ def _test_result_authored_order(*, plan: PlanOutput, result: SqlTestExecutionRes
         ):
             return index
     return len(plan.test_entries)
+
+
+def _claim_key(key: CompiledObjectKey) -> str:
+    """The `kind:name` key a write claim names `key` by."""
+
+    return f"{key.resource_type}:{key.name}"
 
 
 def _resource_result_failed(result: object) -> bool:
@@ -273,6 +281,12 @@ class BuildScheduler:
         )
         self._max_concurrency: int = len(connections)
         self._init_job_limits(runtime)
+        self._write_claims: WriteClaims | None = runtime.write_claims
+        self._end_audit_reads: frozenset[CompiledObjectKey] = frozenset(
+            key
+            for audit in (self._indexes.end_audits if runtime.run_audits else ())
+            for key in audit.scope_deps
+        )
         self._node_warehouses: Mapping[CompiledObjectKey, str] = runtime.node_warehouses
         self._session_warehouses: SessionWarehouses | None = (
             SessionWarehouses(
@@ -466,7 +480,11 @@ class BuildScheduler:
                 enforce_execution_deadline()
                 if self._stop:
                     break
-                key: CompiledObjectKey = self._ready.popleft()
+                next_key: CompiledObjectKey | None = self._take_ready_key()
+                if next_key is None:
+                    self._wait_for_claims()
+                    continue
+                key: CompiledObjectKey = next_key
                 if key.resource_type == CompiledResourceType.SOURCE:
                     if key in self._blocked_keys:
                         self._record_skipped(key)
@@ -565,9 +583,17 @@ class BuildScheduler:
 
                 self._report_scheduler_state()
                 if not self._in_flight:
-                    break
+                    if not self._ready or self._stop:
+                        break
+                    self._wait_for_claims()
+                    continue
 
-                completion: NodeCompletion = self._completion_queue.get()
+                try:
+                    completion: NodeCompletion = self._completion_queue.get(
+                        timeout=CLAIM_POLL_SECONDS if self._ready and self._write_claims else None
+                    )
+                except queue.Empty:
+                    continue
                 self._finish_in_flight(completion.key)
                 if completion.error is not None:
                     if escaped is None:
@@ -603,26 +629,62 @@ class BuildScheduler:
         self._job_lock: threading.Lock = threading.Lock()
 
     def _take_ready_key(self) -> CompiledObjectKey | None:
-        """Remove and return the first ready node whose named jobs all have a free slot."""
+        """Remove and return the first ready node this run holds the claim of and whose named jobs all have a free slot."""
 
-        if not self._job_limits or self._has_job_room(self._ready[0]):
+        waiting: frozenset[str] = self._claim_waits()
+        if not self._job_limits and not waiting:
             return self._ready.popleft()
         index: int
         key: CompiledObjectKey
         with self._job_lock:
             for index, key in enumerate(self._ready):
-                if key in self._blocked_keys or self._jobs_have_room(self._node_jobs.get(key, ())):
+                if key in self._blocked_keys or (
+                    _claim_key(key) not in waiting
+                    and self._jobs_have_room(self._node_jobs.get(key, ()))
+                ):
                     del self._ready[index]
                     return key
         return None
 
     def _has_job_room(self, key: CompiledObjectKey) -> bool:
-        """Whether each job limiting `key` has a free slot; a node to skip never waits."""
+        """Whether `key` can start: its claim is granted and each job limiting it has a free slot; a node to skip never waits."""
 
         if key in self._blocked_keys:
             return True
+        if _claim_key(key) in self._claim_waits():
+            return False
         with self._job_lock:
             return self._jobs_have_room(self._node_jobs.get(key, ()))
+
+    def _claim_waits(self) -> frozenset[str]:
+        """The nodes other runs held at this worker's latest heartbeat; none outside a worker."""
+
+        return frozenset(self._write_claims.waiting()) if self._write_claims is not None else frozenset()
+
+    def _wait_for_claims(self) -> None:
+        """Wait for another run to hand over a claim when every ready node waits for one."""
+
+        if self._write_claims is None:
+            raise ExecutorInputError("ready nodes cannot start without write claims")
+        self._write_claims.wait()
+
+    def _release_claims(self, key: CompiledObjectKey) -> None:
+        """Give up `key` and each node it reads once that node and every reader of it in this run have ended."""
+
+        if self._write_claims is None:
+            return
+        ended: list[str] = [
+            _claim_key(node)
+            for node in (key, *self._plan.upstream_deps.get(key, ()))
+            if node in self._completed_keys
+            and node not in self._end_audit_reads
+            and all(
+                reader in self._completed_keys or reader not in self._selected_execution_keys
+                for reader in self._plan.downstream_deps.get(node, ())
+            )
+        ]
+        if ended:
+            self._write_claims.release(ended)
 
     def _jobs_have_room(self, jobs: tuple[str, ...]) -> bool:
         """Whether each of `jobs` runs fewer nodes than its limit; the caller holds `_job_lock`."""
@@ -1763,6 +1825,7 @@ class BuildScheduler:
         """Mark a key complete and enqueue any downstream that become ready."""
 
         self._completed_keys.add(key)
+        self._release_claims(key)
         downstream: tuple[CompiledObjectKey, ...] = self._plan.downstream_deps.get(key, ())
         neighbor: CompiledObjectKey
         for neighbor in downstream:

@@ -81,7 +81,7 @@ use std::sync::atomic::Ordering;
 use std::time::Instant;
 use uuid::Uuid;
 
-use crate::project_snapshot::constants::MISSING_SECRET_CODE;
+use crate::project_snapshot::constants::{GRANT_POLL, MISSING_SECRET_CODE};
 
 /// A data-only publication; this object never contains adapters, connections or user callables.
 #[pyclass(frozen, module = "sqlbuild._native")]
@@ -225,6 +225,8 @@ pub struct WorkerBuild {
     deferred_cost: DeferredCost,
     /// Rows each running node has written so far, and when the worker last reported them.
     progress: Mutex<BTreeMap<String, RowProgress>>,
+    /// The write claims this build has given up.
+    released: Mutex<BTreeSet<String>>,
     /// The `ctx.log` lines running nodes log, sent in the background as they arrive.
     logs: NodeLogSender,
 }
@@ -254,6 +256,7 @@ impl WorkerBuild {
             refusal: Mutex::default(),
             deferred_cost: DeferredCost::default(),
             progress: Mutex::default(),
+            released: Mutex::default(),
         });
         worker.get().with_owner(worker.py(), |owner| {
             start_output_upload(&owner.client)
@@ -1149,6 +1152,62 @@ impl WorkerBuild {
     }
 }
 
+/// A worker build's write claims: the nodes other runs still hold, and the ones it gives up.
+#[pyclass(frozen, module = "sqlbuild._native")]
+#[derive(Debug)]
+pub struct WriteClaims {
+    build: Arc<WorkerBuild>,
+}
+
+impl WriteClaims {
+    pub fn new(build: Arc<WorkerBuild>) -> Self {
+        Self { build }
+    }
+}
+
+#[pymethods]
+impl WriteClaims {
+    /// The nodes other runs held at the latest heartbeat.
+    fn waiting(&self, py: Python<'_>) -> PyResult<BTreeSet<String>> {
+        self.build
+            .worker
+            .bind(py)
+            .get()
+            .with_owner(py, |owner| Ok(owner.session.waiting_nodes()))
+    }
+
+    /// Pause, then ask the server which nodes are still held; a failed heartbeat retries on the next wait.
+    fn wait(&self, py: Python<'_>) -> PyResult<()> {
+        py.detach(|| std::thread::sleep(GRANT_POLL));
+        let _ = self.build.worker.bind(py).get().refresh_cancellation(py);
+        self.build.check_cancelled(py)
+    }
+
+    /// Give up each of `node_keys` this run writes, once.
+    fn release(&self, py: Python<'_>, node_keys: Vec<String>) -> PyResult<()> {
+        let writes = &self.build.execution.claim.request.write_set;
+        let node_keys: BTreeSet<String> = {
+            let mut released = self.build.released.lock().map_err(|_| poisoned())?;
+            node_keys
+                .into_iter()
+                .filter(|key| writes.contains(key) && released.insert(key.clone()))
+                .collect()
+        };
+        if node_keys.is_empty() {
+            return Ok(());
+        }
+        let event_key = format!(
+            "claims_released/{}",
+            node_keys.iter().map(String::as_str).collect::<Vec<_>>().join("\n")
+        );
+        self.build.worker.bind(py).get().change(
+            py,
+            &event_key,
+            RunChange::ClaimsReleased { node_keys },
+        )
+    }
+}
+
 /// Sends a build's `ctx.log` lines through its orchestration worker, from the log sender's thread.
 #[derive(Debug)]
 struct WorkerLogReport {
@@ -1190,10 +1249,12 @@ impl NativeOrchestrationWorker {
             if owner.session.cancel_requested() {
                 return Ok(true);
             }
-            owner
+            let heartbeat = owner
                 .runtime
                 .block_on(owner.client.heartbeat())
-                .map_err(|error| PyRuntimeError::new_err(error.to_string()))
+                .map_err(|error| PyRuntimeError::new_err(error.to_string()))?;
+            owner.session.observe(heartbeat);
+            Ok(owner.session.cancel_requested())
         })
     }
 

@@ -159,7 +159,7 @@ fn given_a_claimed_run_when_a_worker_connects_then_verification_precedes_start_a
                 test_case.description
             );
             assert!(
-                !worker.heartbeat().await.expect("heartbeat"),
+                !worker.heartbeat().await.expect("heartbeat").cancel_requested,
                 "{}",
                 test_case.description
             );
