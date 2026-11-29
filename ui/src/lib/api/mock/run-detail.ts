@@ -486,7 +486,7 @@ export function execution(record: RunRecord, nodes: RunNode[], now?: number, wai
 	}
 	// A version the group passed over, logged two minutes in, when it was published.
 	for (const s of run.skippedVersions)
-		if (run.launchedAt) fact('version_skipped', Date.parse(run.launchedAt) + 120_000, `Jobs starting now stay on v${run.snapshotGeneration}: v${s.generation} ${s.message}`);
+		if (run.launchedAt) fact('version_skipped', Date.parse(run.launchedAt) + 120_000, `activity_microbatch skipped version ${s.generation}, which ${s.message}`);
 	if (script.cancel) fact('cancel_requested', script.cancel.requestedAt, `Cancel requested by ${script.cancel.requestedBy.displayName}`);
 
 	if (inv && run.startedAt && run.endedAt && (run.id === SEED_AUDIT_RUN_ID || run.id === NOT_RUN_AUDIT_RUN_ID)) {

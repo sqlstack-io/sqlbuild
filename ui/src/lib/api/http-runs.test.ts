@@ -279,8 +279,8 @@ describe('run Recall reads', () => {
 	it("names the job, not a node, that a group run's version facts are about", () => {
 		const about = { invocation_id: 'scheduler/r1', resource_kind: 'job', resource_name: 'marts_job' };
 		const mapped = [
-			event('run_version_skipped', { ...about, severity: 'warning', message: 'marts_job stays on v12: v13 removes marts_job from the group' }),
-			event('run_member_newer_version', { ...about, message: 'marts_job started on v13' })
+			event('run_version_skipped', { ...about, severity: 'warning', message: 'marts_job skipped version 13, which removes orders from its selection' }),
+			event('run_member_newer_version', { ...about, message: "marts_job starts on version 13, newer than the group's version 12" })
 		].flatMap((e) => toRunEvent(e, 'r1') ?? []);
 		expect(mapped.map((e) => [e.type, e.level, e.nodeKey, e.jobKey])).toEqual([
 			['version_skipped', 'warn', null, 'marts_job'],

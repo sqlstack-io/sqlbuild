@@ -516,7 +516,7 @@ test('a group run that passed over a version says which and why, in its header, 
 	run.skippedVersions = [{ generation: 2, reason_code: 'member_removed', message: 'removes stage_orders from the group' }];
 	const at = new Date(Date.now() - 30_000).toISOString();
 	// The scheduler's fact names the job it is about, not a node.
-	fake.runEvents[run.id] = [{ storage_id: 1, event_id: 'skip-1', invocation_id: `scheduler/${run.id}`, occurred_at: at, event_type: 'run_version_skipped', severity: 'warning', producer: 'sqlbuild', resource_kind: 'job', resource_name: 'stage_orders', resource_id: null, message: 'stage_orders stays on v1: v2 removes stage_orders from the group' }];
+	fake.runEvents[run.id] = [{ storage_id: 1, event_id: 'skip-1', invocation_id: `scheduler/${run.id}`, occurred_at: at, event_type: 'run_version_skipped', severity: 'warning', producer: 'sqlbuild', resource_kind: 'job', resource_name: 'load_orders', resource_id: null, message: 'load_orders skipped version 2, which removes stage_orders from the group' }];
 	await fake.install(page);
 	await page.goto(`/runs/${run.id}`);
 	const note = page.getByTestId('skipped-versions');
@@ -526,10 +526,10 @@ test('a group run that passed over a version says which and why, in its header, 
 	await expect(page.getByText('Jobs stay on v1 until a newer version fits.')).toBeVisible();
 	await page.keyboard.press('Escape');
 
-	const line = page.locator('.log tbody tr').filter({ hasText: 'v2 removes stage_orders' });
+	const line = page.locator('.log tbody tr').filter({ hasText: 'skipped version 2' });
 	await expect(line).toHaveCount(1);
-	await expect(line.locator('.jobcell')).toHaveText('stage_orders');
-	await page.getByPlaceholder(/^Filter/).fill('job:stage_orders');
+	await expect(line.locator('.jobcell')).toHaveText('load_orders');
+	await page.getByPlaceholder(/^Filter/).fill('job:load_orders');
 	await expect(line).toHaveCount(1);
 
 	await page.goto('/runs');
