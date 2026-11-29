@@ -66,6 +66,8 @@ export function snapshotChoices(changes: readonly SnapshotChange[], startedOn: s
 
 export class ResumePreview {
 	open = $state(false);
+	/** PROTOTYPE: which of three looks the Rerun failed modal takes, to compare them. */
+	look = $state<'a' | 'b' | 'c'>('a');
 	/** The snapshot the group started on, once the location's snapshots load. */
 	started = $state<SnapshotChange | null>(null);
 	/** The run has a failed job, so there is something to resume. */

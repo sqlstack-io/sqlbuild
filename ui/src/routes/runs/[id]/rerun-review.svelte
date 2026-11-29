@@ -91,14 +91,33 @@
 <Dialog.Root open={preview.open} onOpenChange={(next) => !next && (preview.open = false)}>
 <Dialog.Portal>
 <Dialog.Overlay class="data-open:animate-in data-open:fade-in-0 fixed inset-0 z-50 bg-black/45 duration-100" />
-<Dialog.Content class="review data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 bg-popover text-popover-foreground ring-foreground/10 fixed top-1/2 left-1/2 z-50 -translate-x-1/2 -translate-y-1/2 rounded-md shadow-lg ring-1 duration-100 outline-none" data-testid="rerun-review">
+<Dialog.Content class="review look-{preview.look} data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 bg-popover text-popover-foreground ring-foreground/10 fixed top-1/2 left-1/2 z-50 -translate-x-1/2 -translate-y-1/2 rounded-md shadow-lg ring-1 duration-100 outline-none" data-testid="rerun-review">
 	<div class="top">
 		<div class="title">
 			<Dialog.Title class="dlg-title">Rerun failed</Dialog.Title>
 			<span class="faint">{groupKey} · run <span class="mono">{shortRunId(runId)}</span></span>
+			<span class="looks"><span class="faint">Look</span><SegmentedFilter bind:value={preview.look} label="Prototype look" options={[{ value: 'a', label: 'A' }, { value: 'b', label: 'B' }, { value: 'c', label: 'C' }]} /></span>
 			<Dialog.Close class="close" aria-label="Close"><XIcon size={15} /></Dialog.Close>
 		</div>
 
+		{#if preview.look === 'c'}
+			<div class="versions">
+				<div class="ver">
+					<span class="lbl">From</span>
+					{#if started}<span class="gen">{snapName(started)}</span><span class="faint" title={formatStamp(started.publishedAt)}>this run's version</span><span class="faint">{facts(started)}</span>{/if}
+				</div>
+				<div class="ver to">
+					<span class="lbl">To</span>
+					{#if choices.length > 1}<SegmentedFilter value={picked?.snap.snapshotId ?? ''} label="Version to rerun on" options={choices.map((c) => ({ value: c.snap.snapshotId, label: snapName(c.snap), disabled: !!c.disabled, title: c.disabled ?? undefined }))} onselect={(v) => (preview.choice = v)} />{:else}<span class="gen">{snapName(picked?.snap)}</span>{/if}
+					{#if picked}<span class="faint">{picked.started ? 'the same version' : picked.snap.snapshotId === 'example-next' ? 'example, not published' : 'newer version'}</span><span class="faint" title={formatStamp(picked.snap.publishedAt)}>{facts(picked.snap)}</span>{/if}
+				</div>
+				<div class="ver">
+					<span class="lbl">Rerun</span>
+					<SegmentedFilter bind:value={preview.scope} label="What to rerun" options={[{ value: 'nodes', label: 'Failed nodes' }, { value: 'job', label: 'Failed jobs' }]} />
+					<span class="faint">{preview.scope === 'job' ? 'every node of the failed jobs, and what reads from them' : 'the failed nodes, and what reads from them'}</span>
+				</div>
+			</div>
+		{:else}
 		<dl class="facts-grid">
 			<dt>From</dt>
 			<dd>{#if started}<span class="gen">{snapName(started)}</span><span class="faint" title={formatStamp(started.publishedAt)}>this run's version · {facts(started)}</span>{/if}</dd>
@@ -112,6 +131,7 @@
 			<dt>Rerun</dt>
 			<dd><SegmentedFilter bind:value={preview.scope} label="What to rerun" options={[{ value: 'nodes', label: 'Failed nodes' }, { value: 'job', label: 'Failed jobs' }]} /><span class="faint">{preview.scope === 'job' ? 'every node of the failed jobs, and what reads from them' : 'the failed nodes, and what reads from them'}</span></dd>
 		</dl>
+		{/if}
 	</div>
 
 	<div class="plan">
@@ -130,6 +150,7 @@
 			</div>
 			{#if rows.length}
 				<ul>
+					<li class="colhead"><span>{shown.id === 'stays' ? 'Job' : 'Node'}</span><span>{shown.id === 'stays' ? '' : 'Job'}</span><span>{shown.id === 'stays' ? 'Nodes' : 'In this run'}</span></li>
 					{#each rows.slice(0, LIMIT) as r (r.key)}
 						<li><span class="nm">{r.name}</span><span class="job">{r.job}</span><span class="st s-{r.state}">{r.note}</span></li>
 					{/each}
@@ -345,5 +366,108 @@
 	}
 	.foot .faint {
 		margin-right: auto;
+	}
+
+	.looks {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		margin-left: auto;
+		font-size: 12px;
+	}
+	.title :global(.close) {
+		margin-left: 8px !important;
+	}
+	li.colhead {
+		position: sticky;
+		top: 0;
+		z-index: 1;
+		background: var(--popover);
+		color: var(--muted-foreground);
+		font-size: 12px;
+	}
+
+	/* A: the three settings as a bordered table, one hairline between rows. */
+	:global(.look-a) .facts-grid {
+		gap: 0;
+		border-radius: 4px;
+		box-shadow: 0 0 0 1px var(--border);
+	}
+	:global(.look-a) dt,
+	:global(.look-a) dd {
+		padding: 6px 12px;
+		border-top: 1px solid var(--border-subtle);
+	}
+	:global(.look-a) dt {
+		border-right: 1px solid var(--border-subtle);
+	}
+	:global(.look-a) dt:first-of-type,
+	:global(.look-a) dt:first-of-type + dd {
+		border-top: 0;
+	}
+	:global(.look-a) .facts-grid {
+		grid-template-columns: 72px minmax(0, 1fr);
+	}
+
+	/* B: framed regions: a shaded header, a shaded sidebar with its own edge, a table with a header row. */
+	:global(.look-b) .top {
+		background: var(--sb-surface-low);
+		border-bottom-color: var(--border);
+	}
+	:global(.look-b) .plan {
+		gap: 0;
+		padding: 0;
+	}
+	:global(.look-b) .sections {
+		width: 260px;
+		padding: 14px 12px;
+		border-right: 1px solid var(--border);
+		background: var(--sb-surface-low);
+	}
+	:global(.look-b) .list {
+		padding: 14px 20px;
+	}
+	:global(.look-b) ul {
+		border-radius: 4px;
+		box-shadow: 0 0 0 1px var(--border);
+	}
+	:global(.look-b) li {
+		padding: 6px 12px;
+	}
+	:global(.look-b) li.colhead {
+		background: var(--sb-surface-low);
+		border-bottom-color: var(--border);
+	}
+	:global(.look-b) .foot {
+		background: var(--sb-surface-low);
+		border-top-color: var(--border);
+	}
+
+	/* C: From, To and Rerun as three columns side by side, square-cornered, each with its own edge. */
+	.versions {
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		border: 1px solid var(--border);
+		border-radius: 3px;
+	}
+	.ver {
+		display: grid;
+		align-content: start;
+		justify-items: start;
+		gap: 4px;
+		padding: 10px 14px;
+	}
+	.ver + .ver {
+		border-left: 1px solid var(--border);
+	}
+	.ver.to {
+		box-shadow: inset 0 2px 0 var(--primary);
+	}
+	:global(.look-c) .sections {
+		border-right: 1px solid var(--border-subtle);
+		padding-right: 16px;
+	}
+	:global(.look-c) .plan {
+		gap: 20px;
 	}
 </style>
