@@ -312,3 +312,14 @@ class SearchPathCacheTestCase:
     hook_sql: str
     expected_before: bool
     expected_after: bool
+
+
+@dataclass(frozen=True)
+class OutsideChangePromotionTestCase:
+    """A target changed outside SQLBuild after the build listed its schema, then promoted into."""
+
+    description: str
+    setup_sql: tuple[str, ...]
+    outside_sql: str
+    expected_listed: bool
+    expected_rows: list[tuple[object, ...]]

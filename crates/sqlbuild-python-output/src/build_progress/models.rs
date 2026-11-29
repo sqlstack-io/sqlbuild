@@ -38,6 +38,7 @@ use crate::build_progress::_helpers::result_text::seed_text;
 use crate::build_progress::_helpers::result_text::test_result_text;
 use crate::build_progress::_helpers::result_text::test_text;
 use crate::build_progress::_helpers::result_text::text;
+use crate::build_progress::constants::PLANNING_DETAIL_PREFIXES;
 use crate::result_output::models::ExecutionEventWriter;
 use pyo3::exceptions::PyKeyError;
 use pyo3::prelude::Bound;
@@ -120,6 +121,7 @@ use sqlbuild_python_base::build_progress::main::terminal::write::write;
 use sqlbuild_python_base::build_progress::main::transient_status::status_reporter::status_reporter;
 use sqlbuild_python_base::build_progress::models::NativeProgressProjector;
 use sqlbuild_python_base::build_progress::models::PhaseProgress;
+use sqlbuild_python_base::build_progress::models::TransientStatusReporter;
 use sqlbuild_python_base::invocation_phases::constants::CONNECTED_PHASE;
 use sqlbuild_python_base::invocation_phases::models::InvocationPhase;
 use sqlbuild_python_base::native_host::main::publish_invocation_phase::publish_invocation_phase;
@@ -1786,6 +1788,20 @@ impl PlanningProgressReporter {
         if self.compile_operation_active()? {
             return Ok(());
         }
+        if PLANNING_DETAIL_PREFIXES
+            .iter()
+            .any(|prefix| message.starts_with(prefix))
+        {
+            return if self.shows_steps()? {
+                self.status
+                    .bind(py)
+                    .cast::<TransientStatusReporter>()?
+                    .get()
+                    .note(py, message)
+            } else {
+                Ok(())
+            };
+        }
         if is_planning_completion_message(message) {
             return self.complete(py, message);
         }
@@ -1796,6 +1812,14 @@ impl PlanningProgressReporter {
             return self.start(py, message);
         }
         self.update(py, message)
+    }
+
+    /// Whether `--verbose` or `--debug` asked for step narration such as cursor bounds reads.
+    fn shows_steps(&self) -> PyResult<bool> {
+        match &self.projector {
+            Some(projector) => projector.get().shows_steps(),
+            None => Ok(false),
+        }
     }
 
     /// Whether a project compile operation that reports its own progress is running.

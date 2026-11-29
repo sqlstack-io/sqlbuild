@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+import duckdb
 import pytest
 
 from sqlbuild.adapter.contract.models import ColumnInfo, RelationInfo
@@ -17,6 +18,7 @@ from sqlbuild.adapter.relations.main.relation_metadata_cache_scope import (
 from sqlbuild.adapters.duckdb.classes.duckdb_adapter import DuckDbAdapter
 from tests.unit.src.sqlbuild.adapter.relations.classes.relation_metadata_cache._test_types import (
     CacheInvalidationTestCase,
+    DroppedRelationTestCase,
     ListingExpiryTestCase,
     LiveInvalidationTestCase,
     OverlappingReadTestCase,
@@ -188,13 +190,6 @@ def test_given_statement_during_read_when_reading_again_then_never_serves_a_pre_
             expected_second_columns=("order_id", "customer_id"),
             expected_second_exists=True,
         ),
-        LiveInvalidationTestCase(
-            description="dropped table is reported missing",
-            ddl="DROP TABLE main.orders",
-            expected_first_columns=("order_id",),
-            expected_second_columns=(),
-            expected_second_exists=False,
-        ),
     ],
     ids=lambda case: case.description,
 )
@@ -228,8 +223,51 @@ def test_given_adapter_ddl_when_looking_up_again_then_returns_fresh_metadata(
     assert second_exists is test_case.expected_second_exists
 
 
-if __name__ == "__main__":
-    pytest.main([__file__, "-vv"])
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        DroppedRelationTestCase(
+            description="dropped table",
+            create_sql="CREATE TABLE main.orders AS SELECT 1 AS order_id",
+            drop_sql="DROP TABLE main.orders",
+            expected_first_columns=("order_id",),
+            expected_error="orders does not exist",
+            expected_exists_after_drop=False,
+        ),
+        DroppedRelationTestCase(
+            description="dropped view",
+            create_sql="CREATE VIEW main.orders AS SELECT 1 AS order_id",
+            drop_sql="DROP VIEW main.orders",
+            expected_first_columns=("order_id",),
+            expected_error="orders does not exist",
+            expected_exists_after_drop=False,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_cached_columns_when_the_relation_is_dropped_then_reading_them_again_fails(
+    tmp_path: Path, test_case: DroppedRelationTestCase
+) -> None:
+    adapter: DuckDbAdapter = DuckDbAdapter()
+    connection: Any = adapter.connect({"database": str(tmp_path / "warehouse.duckdb")})
+    _ = adapter.execute(connection=connection, sql=test_case.create_sql)
+
+    with relation_metadata_cache_scope(adapter=adapter):
+        first: tuple[ColumnInfo, ...] = cached_relation_columns(
+            adapter=adapter, connection=connection, database=None, schema="main", name="orders"
+        )
+        _ = adapter.execute(connection=connection, sql=test_case.drop_sql)
+        with pytest.raises(duckdb.CatalogException, match=test_case.expected_error):
+            _ = cached_relation_columns(
+                adapter=adapter, connection=connection, database=None, schema="main", name="orders"
+            )
+        exists: bool = cached_relation_exists(
+            adapter=adapter, connection=connection, database=None, schema="main", name="orders"
+        )
+    adapter.close(connection)
+
+    assert tuple(column.name for column in first) == test_case.expected_first_columns
+    assert exists is test_case.expected_exists_after_drop
 
 
 @pytest.mark.parametrize(
@@ -274,3 +312,64 @@ def test_given_refreshed_listing_when_looking_up_later_then_expired_listing_is_r
     )
 
     assert len(listings) == test_case.expected_listings
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        ListingExpiryTestCase(
+            description="an existence answer a listing gave is kept while the listing is",
+            seconds_later=30.0,
+            expected_listings=1,
+        ),
+        ListingExpiryTestCase(
+            description="an existence answer a listing gave expires with the listing",
+            seconds_later=61.0,
+            expected_listings=2,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_existence_answered_by_listing_when_looking_up_later_then_it_expires_with_listing(
+    test_case: ListingExpiryTestCase,
+) -> None:
+    now: list[float] = [0.0]
+    cache: RelationMetadataCache = RelationMetadataCache(
+        transactional_ddl=False, clock=lambda: now[0]
+    )
+    listings: list[int] = []
+
+    def read_listing() -> dict[str, RelationInfo]:
+        listings.append(1)
+        return {}
+
+    def listed_exists() -> bool:
+        return cache.schema_relation(
+            scope=("ANALYTICS", "MARTS"),
+            name="orders_snapshot",
+            stored_name="orders_snapshot",
+            read_listing=read_listing,
+        ) == (True, None)
+
+    _ = cache.refresh_schema_listing(scope=("ANALYTICS", "MARTS"), read_listing=read_listing)
+    first: object = cache.lookup(
+        kind="exists",
+        database="ANALYTICS",
+        schema="MARTS",
+        name="orders_snapshot",
+        read=listed_exists,
+    )
+    now[0] = test_case.seconds_later
+    _ = cache.lookup(
+        kind="exists",
+        database="ANALYTICS",
+        schema="MARTS",
+        name="orders_snapshot",
+        read=listed_exists,
+    )
+
+    assert (first, len(listings)) == (True, test_case.expected_listings)
+
+
+if __name__ == "__main__":
+    pytest.main([__file__, "-vv"])

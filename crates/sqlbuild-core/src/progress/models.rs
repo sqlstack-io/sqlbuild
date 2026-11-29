@@ -275,6 +275,12 @@ impl ProgressProjection {
         &self.statements
     }
 
+    /// Whether `--verbose` or `--debug` shows the steps inside each phase.
+    #[must_use]
+    pub fn shows_steps(&self) -> bool {
+        self.settings.verbose || self.settings.debug
+    }
+
     /// Whether a visible operation with this name currently owns progress.
     #[must_use]
     pub fn is_operation_active(&self, operation_name: &str) -> bool {
