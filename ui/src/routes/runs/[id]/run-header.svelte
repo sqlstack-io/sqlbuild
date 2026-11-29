@@ -28,7 +28,6 @@
 	const FULL_RUN_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 	/** The past runs an ad-hoc run's command reran from, read from its command alone. */
 	const fromRuns = $derived(run?.command ? runsNamed(run.command.join(' ')) : []);
-	const newest = $derived(app.snapshot ?? null);
 	/** Which version each of a mixed run's versions is, and when it was published, once that's read. */
 	const versionsTitle = $derived(
 		`Its jobs started on different versions of the project: ${view.versions
@@ -54,13 +53,6 @@
 			run.window ? { text: `window ${run.window.start} → ${run.window.end}` } : null,
 			retried ? { text: `${retried} retried`, title: 'Member jobs the group retried inside this run' } : null,
 			view.versions.length ? { text: `${view.active ? 'on' : 'ran on'} ${versionsText(view.versions)}`, title: versionsTitle } : null,
-			// PREVIEW: the version policy isn't returned by the server yet.
-			run.versionPolicy === 'pinned' && run.snapshotGeneration !== null
-				? { text: `pinned to v${run.snapshotGeneration}`, title: `Every job runs on v${run.snapshotGeneration}, the version the run started on (pin_version in the group's file); a newer version is used from the next run` }
-				: null,
-			run.versionPolicy === 'newest' && view.active && newest && run.snapshotGeneration !== null && newest.generation > run.snapshotGeneration
-				? { text: `v${newest.generation} published ${formatAgo(newest.publishedAt, app.now)} · jobs starting now use it`, title: `Jobs already running finish on their version; jobs that start from now on, retries included, run on v${newest.generation}, published ${formatStamp(newest.publishedAt)}` }
-				: null,
 			{ text: `by ${run.requestedBy.displayName}`, title: run.requestedBy.name },
 			run.startedAt ? { text: formatAgo(run.startedAt, app.now), title: `Started ${formatStamp(run.startedAt)}` } : { text: `queued ${formatAgo(run.queuedAt, app.now)}`, title: formatStamp(run.queuedAt) },
 			run.startedAt ? { text: `${view.active ? 'running for ' : ''}${formatDuration(run.startedAt, run.endedAt, app.now)}`, live: view.active, title: view.active ? 'Running for' : 'Took' } : null

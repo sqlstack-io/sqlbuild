@@ -43,5 +43,6 @@ describe('the versions of a group run', () => {
 		expect(memberVersionTag(run(41), group)).toBeNull();
 		expect(memberVersionTag(run(null), group)).toBeNull();
 		expect(memberVersionTag(run(42), null)).toBeNull();
+		expect(memberVersionTag(run(42, null), group)).toBeNull();
 	});
 });

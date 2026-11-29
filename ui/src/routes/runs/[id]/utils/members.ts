@@ -31,8 +31,8 @@ export function versionsText(versions: readonly number[]): string {
 	return named.length < 2 ? named.join('') : `${named.slice(0, -1).join(', ')} and ${named.at(-1)}`;
 }
 
-/** A member's version for its row, `v42`, only when it differs from the version its group run started on. */
+/** A started member's version for its row, `v42`, only when it differs from the version its group run started on. */
 export function memberVersionTag(member: Run, group: Run | null): string | null {
-	if (!group || member.snapshotGeneration === null || group.snapshotGeneration === null) return null;
+	if (!group || !member.startedAt || member.snapshotGeneration === null || group.snapshotGeneration === null) return null;
 	return member.snapshotGeneration === group.snapshotGeneration ? null : `v${member.snapshotGeneration}`;
 }

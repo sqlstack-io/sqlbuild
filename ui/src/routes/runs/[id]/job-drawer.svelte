@@ -194,22 +194,6 @@
 	.o-running {
 		color: var(--sb-running);
 	}
-	.stale {
-		margin: 0 0 10px;
-		padding: 8px 10px;
-		border-left: 2px solid var(--sb-warning);
-		font-size: 12.5px;
-	}
-	.stale ul {
-		margin-top: 4px;
-	}
-	.node-link {
-		font-family: var(--font-mono);
-		font-size: 12px;
-	}
-	.node-link:hover {
-		color: var(--primary);
-	}
 	.version {
 		font-family: var(--font-mono);
 		font-size: 11.5px;

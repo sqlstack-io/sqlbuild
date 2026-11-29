@@ -238,7 +238,7 @@ export class FakeControl {
 			if (seen !== this.#states[name].seen) this.#states[name] = { seen, version: this.#states[name].version + 1 };
 			return json(route, { snapshot_id: SNAPSHOT, version: this.#states[name].version, states });
 		}
-		if (rest.startsWith('snapshots') && this.groupRun) {
+		if (rest.startsWith('snapshots') && name === 'shop' && this.groupRun) {
 			// Each version the group run's jobs started on, newest first, each published on its own day.
 			const versions = [...new Set([1, ...this.groupRun.members.map((m) => m.generation ?? 1)])].sort((a, b) => b - a);
 			return json(route, versions.map((generation) => ({ snapshot_id: `${SNAPSHOT}-${generation}`, generation, git_revision: null, git_dirty: false, git_author: null, environment_hash: 'e'.repeat(64), sqb_version: '0.0.0', published_at: `2026-11-${String(10 + generation)}T02:00:00Z`, changes: [], connection: null })));
