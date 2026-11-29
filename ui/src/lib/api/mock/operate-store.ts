@@ -195,9 +195,10 @@ export class MockOperate {
 		this.#fx = createOperateFixtures(now);
 		this.#records = this.#fx.records;
 		for (const rec of this.#records) this.#settle(rec, now);
-		// Queued runs only a write claim used to hold back are already under way, as the server leaves them:
-		// a run with nodes another run holds waits for them, the rest build.
-		for (let rec = this.#launchNext(now); rec; rec = this.#launchNext(now)) {
+		// In a live mock, queued runs only a write claim used to hold back are already under way, as the server
+		// leaves them: a run with nodes another run holds waits for them, the rest build. A still mock keeps its
+		// fixtures as written.
+		for (let rec = ctx.still ? undefined : this.#launchNext(now); rec; rec = this.#launchNext(now)) {
 			if (rec.script.nodes.length && !this.#waitingFor(rec).length) {
 				rec.run.status = 'running';
 				rec.run.startedAt = rec.run.launchedAt;
@@ -1147,6 +1148,9 @@ export class MockOperate {
 		const ahead: RunRecord[] = [];
 		for (const rec of this.#ordered()) {
 			const waits: QueueWait[] = [];
+			// Another run of the same job under way holds it back, as the server does for all but reruns.
+			const sameJob = holders.find((h) => h.run.jobKey === rec.run.jobKey && rec.run.jobKey && rec.run.origin !== 'rerun');
+			if (sameJob) waits.push({ kind: 'job_running', runId: sameJob.run.id });
 			const fullPools: string[] = [];
 			for (const [pool, amount] of Object.entries(rec.script.pools)) {
 				const inPool = holders.filter((h) => pool in h.script.pools);

@@ -12,8 +12,8 @@ for (const path of ['/', '/docs/quickstart/']) {
 				await expect(page.getByRole('link', { name: 'by SQLStack', exact: true })).toHaveAttribute('href', 'https://sqlstack.io');
 				await expect(page.getByRole('link', { name: 'Part of SQLStack', exact: true })).toHaveAttribute('href', 'https://sqlstack.io');
 				const products = page.getByRole('navigation', { name: 'SQLStack products' });
-				await expect(products.getByRole('link')).toHaveText(['SQLBuild', 'SQLClean', 'SQLTide', 'Fensu']);
-				for (const [name, href] of Object.entries({ SQLBuild: '/', SQLClean: 'https://sqlclean.io', SQLTide: 'https://sqltide.io/', Fensu: 'https://fensu.io/' })) {
+				await expect(products.getByRole('link')).toHaveText(['SQLBuild', 'SQLClean', 'SQLBabel', 'SQLLoad', 'SQLTide', 'Fensu']);
+				for (const [name, href] of Object.entries({ SQLBuild: '/', SQLClean: 'https://sqlclean.io', SQLBabel: 'https://sqlbabel.io', SQLLoad: 'https://sqlload.io', SQLTide: 'https://sqltide.io/', Fensu: 'https://fensu.io/' })) {
 					await expect(products.getByRole('link', { name, exact: true })).toHaveAttribute('href', href);
 				}
 				const metrics = await page.evaluate(() => {

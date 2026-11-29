@@ -5,6 +5,18 @@ import { expect, test, type Page } from '@playwright/test';
 
 const reads = (page: Page) => page.evaluate(() => ({ ...((window as unknown as { __sqbMockReads?: Record<string, number> }).__sqbMockReads ?? {}) }));
 
+/** Waits until neither read has moved for a while, so no checks read is still waiting for the node read it starts. */
+async function quiet(page: Page) {
+	let last = JSON.stringify([]);
+	let since = Date.now();
+	for (const deadline = Date.now() + 8000; Date.now() < deadline && Date.now() - since < 800; ) {
+		await page.waitForTimeout(100);
+		const r = await reads(page);
+		const now = JSON.stringify([r.listChecks ?? 0, r.getCatalogNode ?? 0]);
+		if (now !== last) [last, since] = [now, Date.now()];
+	}
+}
+
 async function openNode(page: Page, search: string, name?: string) {
 	await page.goto(`/catalog?${search}`);
 	const link = page.locator('table.sb-table tbody tr a', name ? { hasText: name } : {}).first();
@@ -32,8 +44,8 @@ test('signals reload the node detail at most once per read of the shared checks'
 	await page.goBack();
 	await page.waitForURL(/\/catalog\/[^/?]+/);
 	await page.getByText('Description').first().waitFor();
-	// Reads the launch's own signal started settle first, so the count starts between bursts.
-	await page.waitForTimeout(1000);
+	// The count starts between bursts: a checks read counted before it whose node read lands after it would look like a node read of its own.
+	await quiet(page);
 	const before = await reads(page);
 	// The run advances and announces it: a few bursts of change signals.
 	await page.waitForTimeout(10_000);
