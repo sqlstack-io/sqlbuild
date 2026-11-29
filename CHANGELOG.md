@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.271.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.270.0...v0.271.0) (2026-11-29)
+
+
+### Features
+
+* a rerun over a run still under way freezes its failures and what they block ([#1673](https://github.com/sqlstack-io/sqlbuild/issues/1673)) ([1885368](https://github.com/sqlstack-io/sqlbuild/commit/1885368eaf6a4fc1605a4370824f6d781f2671f3))
+
 ## [0.270.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.269.0...v0.270.0) (2026-11-29)
 
 
