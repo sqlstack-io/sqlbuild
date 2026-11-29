@@ -59,7 +59,7 @@ pub(in crate::runs) async fn request_plan_in(
         (&check, request.request_id),
     )
     .await?;
-    let (verb, frozen) = frozen.map_err(ControlError::Invalid)?;
+    let (verb, frozen, _) = frozen.map_err(ControlError::Invalid)?;
     if frozen.command != RunCommand::Build || verb == LOAD_VERB {
         return Err(ControlError::Invalid(format!(
             "sqb plan previews builds; sqb {verb} cannot be planned"

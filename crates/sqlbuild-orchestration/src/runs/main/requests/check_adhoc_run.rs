@@ -54,7 +54,7 @@ pub async fn check_adhoc_run(
             Err("view on every node of this target is required".to_owned()),
         ),
     };
-    let (verb, frozen) = match frozen {
+    let (verb, frozen, fit) = match frozen {
         Ok(frozen) => frozen,
         Err(refusal) => {
             commit(transaction).await?;
@@ -71,7 +71,7 @@ pub async fn check_adhoc_run(
         }
     };
     let (transaction, permissions) =
-        permission_decisions(transaction, principal_id, &frozen).await?;
+        permission_decisions(transaction, principal_id, (&frozen, &fit)).await?;
     commit(transaction).await?;
     Ok(AdhocCheck {
         snapshot_id: Some(frozen.snapshot_id),

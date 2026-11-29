@@ -4,7 +4,7 @@
 // whether a command may run. Pure: no side effects.
 
 import { canSelectByPath } from '$lib/project-layout';
-import type { ChangedBuild, CursorWindow, LaunchVerb, RerunMode, SnapshotNode } from '$lib/api';
+import type { ChangedBuild, CursorWindow, LaunchVerb, SnapshotNode } from '$lib/api';
 import { flagSpec, VERBS, type FlagSpec } from './command-table';
 import { plural } from '$lib/format/plural';
 
@@ -98,10 +98,15 @@ export function tokenAt(text: string, caret: number): TokenContext {
 	return { start, end, text: text.slice(start, caret), previousFlag: lastFlag };
 }
 
-/** The plan page for a command, opened by every Run button before anything runs; with `job`, a run of that job narrowed by the command. */
+/**
+ * The plan page for a command, opened by every Run button before anything runs. With `job`, the command
+ * selects within that job (`job:<name>,<selector>`), which makes it a run of the job: the page reads that
+ * from the command alone.
+ */
 export function planHref(selection: string[] = [], verb: LaunchVerb = 'build', narrowing: { job?: string; exclude?: string[]; flags?: CommandParts['flags'] } = {}): string {
-	const command = buildCommand({ verb, select: selection.map(selectorOf), exclude: (narrowing.exclude ?? []).map(selectorOf), flags: narrowing.flags ?? {} });
-	return `/plan?cmd=${encodeURIComponent(command)}${narrowing.job ? `&job=${encodeURIComponent(narrowing.job)}` : ''}`;
+	const parts: CommandParts = { verb, select: selection.map(selectorOf), exclude: (narrowing.exclude ?? []).map(selectorOf), flags: narrowing.flags ?? {} };
+	const command = narrowing.job ? `sqb ${jobBuildTokens(narrowing.job, parts).join(' ')}` : buildCommand(parts);
+	return `/plan?cmd=${encodeURIComponent(command)}`;
 }
 
 /** The plan of `sqb build --changed`: what changed, what runs downstream of it, and what waits for its job. */
@@ -136,12 +141,6 @@ export function changedBuildLabel(changed: number, downstream: number | null, pl
 		extra: downstream ? (place === 'bar' ? ` (+${downstream})` : ` (+${downstream} downstream)`) : null,
 		tooltip: `Plan a build of the ${nodes}${reach}. You review the plan before anything runs.`
 	};
-}
-
-/** The review page for rerunning runs, opened before anything reruns; `nodes` only for one run's selected nodes. */
-export function rerunHref(runIds: string[], mode: RerunMode, nodes: string[] = []): string {
-	const query = new URLSearchParams([...runIds.map((id) => ['run', id]), ['mode', mode], ...nodes.map((n) => ['node', n])]);
-	return `/plan/rerun?${query}`;
 }
 
 /** An RFC 3339 timestamp with a zone, the form the server reads a job run's window in. */
@@ -209,11 +208,23 @@ export function jobBuildTokens(job: string, parts: CommandParts): string[] {
 	return out;
 }
 
-/** Why the command cannot narrow a job run, or null. */
+/**
+ * The job a command runs, read from the command alone: a build whose every selector is `job:<name>`, or
+ * `job:<name>,<selector>` within it, for one job, with only the options a job run takes. `narrowing` is
+ * what it selects within the job, empty when it names the whole job. Any other command is an ad-hoc build.
+ */
+export function commandJob(parts: CommandParts): { job: string; narrowing: CommandParts } | null {
+	if (parts.verb !== 'build' || !parts.select.length || Object.keys(parts.flags).some((f) => !JOB_RUN_FLAGS.includes(f))) return null;
+	const job = /^job:([^,+]+)(,|$)/.exec(parts.select[0])?.[1];
+	if (!job) return null;
+	const whole = `job:${job}`;
+	if (!parts.select.every((s) => s === whole || (s.startsWith(`${whole},`) && s.length > whole.length + 1))) return null;
+	const select = parts.select.includes(whole) ? [] : parts.select.map((s) => s.slice(whole.length + 1));
+	return { job, narrowing: { ...parts, select } };
+}
+
+/** Why a job run's options can't run as given, or null: a rebuild and a date range together, or a range without both bounds. */
 export function jobRunProblem(parts: CommandParts): string | null {
-	if (parts.verb !== 'build') return `A job run is a build; remove the job to run sqb ${parts.verb}.`;
-	const other = Object.keys(parts.flags).filter((f) => !JOB_RUN_FLAGS.includes(f));
-	if (other.length) return `A job run uses the job's own settings; ${other.join(', ')} can't be added. Remove the job to run it as a command.`;
 	const window = windowOf(parts);
 	if (window && parts.flags['--full-refresh']) return 'A run rebuilds from scratch or reprocesses a date range, not both.';
 	if (window && !(window.start && window.end)) return 'Give the range a start and an end.';

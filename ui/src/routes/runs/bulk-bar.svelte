@@ -4,7 +4,7 @@
 	import { app } from '$lib/state/app.svelte';
 	import type { RunsState } from './state.svelte';
 	import type { BulkAction } from './types';
-	import { bulkCapability, bulkLabel } from './utils';
+	import { bulkLabel, missingFor } from './utils';
 
 	let { list, matchingActive }: { list: RunsState; matchingActive: number | null } = $props();
 
@@ -13,13 +13,14 @@
 	const scopedTab = $derived(list.params.tab === 'active' || list.params.tab === 'queued');
 
 	function title(action: BulkAction, count: number): string {
-		if (!app.can(bulkCapability[action])) return `You don't have permission (${bulkCapability[action]})`;
+		const missing = missingFor(action, (c) => app.can(c));
+		if (missing) return `You don't have permission (${missing})`;
 		if (!count) {
 			if (action === 'cancel') return 'None of the selected runs is still active';
 			if (action === 'rerun') return 'Only finished runs can be rerun';
 			return 'None of the selected runs has failed nodes to rerun';
 		}
-		if (count < total) return `${total - count} of the selected runs don't apply or need more permissions`;
+		if (count < total) return `${total - count} of the selected runs don't apply`;
 		return '';
 	}
 

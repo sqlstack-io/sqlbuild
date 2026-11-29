@@ -1077,6 +1077,17 @@ pub struct CommandPlan {
     pub job_settings: BTreeMap<String, serde_json::Value>,
 }
 
+/// How an ad-hoc build fits a rerun of the runs its selectors name, which decides whether `run.rerun` authorizes it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum RerunFit {
+    /// It names no past run: an ad-hoc build under `run.adhoc`.
+    NotRerun,
+    /// It reruns within the runs it names, under `run.rerun`.
+    Within,
+    /// It names runs but goes beyond them, so it needs `run.adhoc`, and this says how.
+    Beyond(String),
+}
+
 /// One permission the run needs and whether the person holds it on every resolved node.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct AdhocPermission {

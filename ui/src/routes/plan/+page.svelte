@@ -11,13 +11,13 @@
 	// Every Run button opens this page with its command. A build is planned by the location (`sqb plan`)
 	// from the server's synced copy of the warehouse metadata; other verbs show the server's dry run.
 	// Nothing is queued until Run is pressed.
-	// With a job, the command only narrows that job: Run starts a run of the job, not an ad-hoc command.
+	// A command that selects within one job (`job:<name>`, `job:<name>,<selector>`) starts a run of that job;
+	// any other is an ad-hoc command. Both are read from the command alone, which is exactly what runs.
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import CopyIcon from '@lucide/svelte/icons/copy';
 	import RotateCwIcon from '@lucide/svelte/icons/rotate-cw';
 	import PlusIcon from '@lucide/svelte/icons/plus';
-	import XIcon from '@lucide/svelte/icons/x';
 	import SegmentedFilter from '$lib/components/list/segmented-filter.svelte';
 	import { mergePlanPage, type AdhocRunCheck, type AdhocRunRequest, type LaunchVerb, type PlanDocument, type PlanPageSection, type PlatformEvent } from '$lib/api';
 	import AppTopbar from '$lib/components/app-topbar.svelte';
@@ -25,13 +25,15 @@
 	import GatedButton from '$lib/components/operate/gated-button.svelte';
 	import { kindLine } from '$lib/build-area/labels';
 	import { formatAgo } from '$lib/format/time';
+	import { shortRunId } from '$lib/operate/labels';
 	import ScopeGraph from '$lib/lineage/scope-graph.svelte';
 	import { VERBS } from '$lib/run/command-table';
-	import { applySuggestion, commandTokens, jobBuildTokens, jobRunProblem, parseCommand, settledJobCommand, suggest, windowOf, withFullRefresh, withVerb, withWindow, type Suggestion } from '$lib/run/command';
+	import { applySuggestion, commandJob, commandTokens, jobBuildTokens, jobRunProblem, parseCommand, settledJobCommand, suggest, windowOf, withFullRefresh, withVerb, withWindow, type Suggestion } from '$lib/run/command';
 	import DataRange from '$lib/run/data-range.svelte';
 	import PlanBrowser from '$lib/run/plan-browser.svelte';
 	import { cantRunKeys, cantRunReason, sinkBlocks, withoutNodes } from '$lib/run/cant-run';
 	import PlanTimings from '$lib/run/plan-timings.svelte';
+	import { planSectionCounts } from '$lib/run/plan-totals';
 	import StatusLabel from '$lib/components/list/status-label.svelte';
 	import { checkOutcomeLabel, checkOutcomeTone } from '$lib/status';
 	import { changedModelKeys, cloneCommands, jobRefreshText, loadedRows } from '$lib/run/plan-text';
@@ -51,20 +53,21 @@
 
 	let cmd = $state(page.url.searchParams.get('cmd') ?? 'sqb build');
 	let cmdEl = $state<HTMLInputElement>();
-	/** The job this run belongs to; the command then only narrows it. */
-	let job = $state<string | null>(page.url.searchParams.get('job'));
 	/** The plan section shown, kept in the address with the command. */
 	let section = $state<string | null>(page.url.searchParams.get('section'));
 
 	const typed = $derived(parseCommand(cmd));
 	/** For a job run, an option still being typed is left out until it is finished. */
-	const settled = $derived(job ? settledJobCommand(typed) : { parts: typed, typing: false });
-	const parts = $derived(settled.parts);
+	const settled = $derived(settledJobCommand(typed));
+	/** The job the command runs, and what it selects within it; null for an ad-hoc command. */
+	const jobRun = $derived(commandJob(settled.parts));
+	const job = $derived(jobRun?.job ?? null);
+	const parts = $derived(jobRun ? settled.parts : typed);
+	const typing = $derived(!!jobRun && settled.typing);
 	const verb = $derived(parts.verb);
-	const jobProblem = $derived(job ? jobRunProblem(parts) : null);
-	const request = $derived<AdhocRunRequest>({ command: job ? jobBuildTokens(job, parts) : commandTokens(cmd), priority: 0 });
+	const jobProblem = $derived(jobRun ? jobRunProblem(parts) : null);
+	const request = $derived<AdhocRunRequest>({ command: jobRun ? jobBuildTokens(jobRun.job, jobRun.narrowing) : commandTokens(cmd), priority: 0 });
 	const requestKey = $derived(JSON.stringify(request));
-	const mayRun = $derived(app.can(job ? 'job.run' : 'run.adhoc'));
 	const fullRefresh = $derived(parts.flags['--full-refresh'] === true);
 	/** The date range a job run reprocesses, kept in the command as its cursor-window flags. */
 	const runWindow = $derived(windowOf(parts));
@@ -79,16 +82,9 @@
 			: []
 	);
 
-	/** Drops the job and keeps what the command selected, as an ad-hoc command. */
-	function detachJob() {
-		if (!job) return;
-		cmd = `sqb ${jobBuildTokens(job, typed).join(' ')}`;
-		job = null;
-	}
-
 	// The command stays in the address, so a plan can be shared or reopened.
 	$effect(() => {
-		const href = `/plan?cmd=${encodeURIComponent(cmd.trim())}${job ? `&job=${encodeURIComponent(job)}` : ''}${section ? `&section=${encodeURIComponent(section)}` : ''}`;
+		const href = `/plan?cmd=${encodeURIComponent(cmd.trim())}${section ? `&section=${encodeURIComponent(section)}` : ''}`;
 		const timer = setTimeout(() => {
 			if (appPath(page.url.pathname) === '/plan' && appPath(page.url.pathname) + page.url.search !== href) void goto(to(href), { replaceState: true, keepFocus: true, noScroll: true });
 		}, 400);
@@ -230,7 +226,9 @@
 	const selectedChecks = $derived.by(() => {
 		if (!plan) return [];
 		const selected = new Set(picked.map(keyName));
-		return (checkList.data ?? []).filter((c) => (c.attachment === 'model' || c.attachment === 'seed') && !!c.node && selected.has(c.node));
+		/** Audits the selection names itself, such as a rerun's failed audit. */
+		const audits = new Set(picked.filter((key) => key.startsWith('audit:')).map(keyName));
+		return (checkList.data ?? []).filter((c) => ((c.attachment === 'model' || c.attachment === 'seed') && !!c.node && selected.has(c.node)) || audits.has(c.name));
 	});
 	/** Of those, the checks on nodes the build runs, which run after them: all but those `--changed` skips (null until read). */
 	const planChecks = $derived.by(() => {
@@ -238,8 +236,11 @@
 		const skipped = new Set(planSkipped.map(keyName));
 		return selectedChecks.filter((c) => !skipped.has(c.node ?? ''));
 	});
+	const hasChecks = $derived(shown?.verb === 'build' && selectedChecks.length > 0 && planChecks?.length !== 0);
+	/** A plan with no node rows, such as a rerun of a failed audit alone, opens on its checks. */
+	const checksOnly = $derived(!!plan && hasChecks && planSectionCounts(plan).length === 0);
 	/** The tab shown: a replan with no checks leaves the Checks tab for the plan. */
-	const tab = $derived(view === 'checks' && !(shown?.verb === 'build' && selectedChecks.length && planChecks?.length !== 0) ? 'plan' : view);
+	const tab = $derived(view === 'checks' && !hasChecks ? 'plan' : view === 'plan' && checksOnly ? 'checks' : view);
 	/** A large selection draws only what the plan changes; the whole of it would be unreadable. */
 	const GRAPH_LIMIT = 150;
 	/** Sections of models the plan changes, read a page each for the graph of a large selection. */
@@ -322,8 +323,7 @@
 	const copier = createCopyState();
 	const copied = $derived(copier.copied);
 	async function copy(e: MouseEvent) {
-		const command = job ? `sqb ${request.command.join(' ')}` : cmd.trim();
-		await copier.copy(`${command} --target ${app.target?.name ?? ''}`, e.currentTarget as Element);
+		await copier.copy(`${cmd.trim()} --target ${app.target?.name ?? ''}`, e.currentTarget as Element);
 	}
 
 	// ---- run ----
@@ -331,10 +331,20 @@
 	let launchError = $state<string | null>(null);
 	const planned = $derived(check?.verb !== 'build' || planCurrent);
 	const allowed = $derived(job ? jobPermissions.every((p) => p.allowed) : !!check?.launchable);
+	/** What Run needs: job.run for a job; for an ad-hoc command the server's dry run decides, run.rerun for a build within the runs it names. */
+	const launchAction = $derived(job ? 'job.run' : fresh && check?.permissions[0]?.action === 'run.rerun' ? 'run.rerun' : 'run.adhoc');
+	/** Until the dry run of this command arrives, an ad-hoc command's permission is not known. */
+	const mayRun = $derived(job || fresh ? app.can(launchAction) : true);
+	/** The runs a rerun preset keeps within (`failed:<id>+,run:<id>`); someone who may build by hand can widen it. */
+	const withinRuns = $derived(app.can('run.adhoc') ? parts.select.flatMap((term) => /^failed:([^,+]+)\+,run:\1$/.exec(term)?.[1] ?? []) : []);
+	/** For someone who may rerun but not start runs by hand, the server's refusal says how the command goes beyond the runs it names. */
+	const beyondRerun = $derived(
+		launchAction === 'run.adhoc' && fresh && app.can('run.rerun') ? (check?.permissions.find((p) => p.action === 'run.adhoc' && !p.allowed)?.reason ?? null) : null
+	);
 	/** Nodes the current plan can't run because a provider is missing secrets; Run waits until none are left. */
 	const cantRun = $derived(planCurrent && check?.verb === 'build' ? (plan?.cant_run ?? []) : []);
 	const blockedNodes = $derived(cantRunKeys(cantRun));
-	const canLaunch = $derived(fresh && !check?.error && !jobProblem && !settled.typing && allowed && planned && !cantRun.length);
+	const canLaunch = $derived(fresh && !check?.error && !jobProblem && !typing && allowed && planned && !cantRun.length);
 	const problem = $derived(jobProblem ?? checkError ?? (fresh ? check?.error : null) ?? (planError?.key === requestKey ? planError.message : null));
 	/** One loading state over the whole result, from the first check until the plan arrives, so the page doesn't rebuild itself in steps. */
 	const waiting = $derived<'check' | 'plan' | null>(
@@ -342,9 +352,11 @@
 	);
 	const blockedReason = $derived(
 		!mayRun
-			? job
+			? launchAction === 'job.run'
 				? "You don't have permission to run jobs in this target (job.run)"
-				: "You don't have permission to start runs by hand in this target (run.adhoc)"
+				: launchAction === 'run.rerun'
+					? "You don't have permission to rerun runs in this target (run.rerun)"
+					: (beyondRerun ?? "You don't have permission to start runs by hand in this target (run.adhoc)")
 			: !fresh
 				? undefined
 				: (check?.error ??
@@ -352,7 +364,7 @@
 						? jobPermissions.find((p) => !p.allowed) && "You don't have permission to rebuild or reprocess data (run.rewrite_history)"
 						: check?.permissions.find((p) => !p.allowed)?.reason) ??
 					(planned
-						? settled.typing
+						? typing
 							? 'Finish the option you are typing'
 							: cantRun.length
 								? cantRunReason(cantRun)
@@ -380,9 +392,9 @@
 		launching = true;
 		launchError = null;
 		try {
-			const narrowing = { select: parts.select, exclude: parts.exclude, window: runWindow ?? undefined };
-			const run = job
-				? await (fullRefresh ? app.client.launchJobFromScratch(scope, job, narrowing) : app.client.launchJob(scope, job, narrowing))
+			const narrowing = jobRun && { select: jobRun.narrowing.select, exclude: jobRun.narrowing.exclude, window: runWindow ?? undefined };
+			const run = jobRun && narrowing
+				? await (fullRefresh ? app.client.launchJobFromScratch(scope, jobRun.job, narrowing) : app.client.launchJob(scope, jobRun.job, narrowing))
 				: await app.client.launchAdhocRun(scope, request);
 			await goto(to(`/runs/${run.id}`));
 		} catch (e) {
@@ -410,14 +422,7 @@
 <div class="flex min-h-0 flex-1 flex-col">
 	<div class="px-4 pt-3 empty:hidden"><SyncingNote what="Plan previews" /></div>
 	<div class="cmd">
-		{#if job}
-			<span class="jobchip" data-testid="plan-job">
-				<span class="faint">Job</span><a href={to(`/jobs/${encodeURIComponent(job)}`)}>{job}</a>
-				<Button variant="ghost" size="icon-xs" onclick={detachJob} title="Run the command on its own, not as part of {job}" aria-label="Remove the job"><XIcon /></Button>
-			</span>
-		{:else}
-			<SegmentedFilter label="Command" value={verb} options={VERBS.map((v) => ({ value: v.name, label: v.name, title: v.description }))} onselect={setVerb} />
-		{/if}
+		<SegmentedFilter label="Command" value={verb} options={VERBS.map((v) => ({ value: v.name, label: v.name, title: v.description }))} onselect={setVerb} />
 		<div class="line">
 			<span class="faint">$</span>
 			<input
@@ -430,7 +435,7 @@
 				onblur={() => setTimeout(() => (acOpen = false), 120)}
 				spellcheck="false"
 				aria-label="Command"
-				placeholder={job ? 'sqb build --exclude orders' : 'sqb build --select +orders'}
+				placeholder="sqb build --select +orders"
 			/>
 			<Button variant="ghost" size="sm" onclick={() => insertFlag('--')} title="Add an option to the command"><PlusIcon />Option</Button>
 			<Button variant="ghost" size="sm" onclick={copy} title="Copy the command, to run it with sqb yourself"><CopyIcon />{copied ? 'Copied' : 'Copy'}</Button>
@@ -446,6 +451,12 @@
 			{/if}
 		</div>
 	</div>
+
+	{#if withinRuns.length}
+		<p class="within faint" data-testid="plan-within-run">
+			{#if withinRuns.length === 1}Within run {shortRunId(withinRuns[0])}. Remove <code>,run:{withinRuns[0]}</code> to also rebuild downstream outside it.{:else}Within runs {withinRuns.map(shortRunId).join(', ')}. Remove each <code>,run:&lt;id&gt;</code> to also rebuild downstream outside them.{/if}
+		</p>
+	{/if}
 
 	{#if job && jobDetail.data}
 		<div class="data"><span class="faint">Data</span><DataRange cursorType={jobDetail.data.cursorType} window={runWindow} {fullRefresh} onchange={(c) => (cmd = withFullRefresh(withWindow(cmd, c.window), c.fullRefresh))} /></div>
@@ -469,7 +480,7 @@
 					{#each Object.entries(shown.settings) as [name, value] (name)}<span class="sb-tag code" title="Option">{value === true ? name : `${name}=${value}`}</span>{/each}
 					{#if shown.verb === 'build' && plan?.ignore_audit_failures}<span class="audits-note" data-testid="plan-ignores-audit-failures" title="An error-severity audit that fails is recorded, and the build goes on">Audit failures won't stop this build</span>{/if}
 					<div class="tabs">
-						<SegmentedFilter label="View" value={tab} options={[{ value: 'plan' as const, label: shown.verb === 'build' ? 'Plan' : 'Nodes' }, { value: 'graph' as const, label: 'Graph' }, ...(shown.verb === 'build' && selectedChecks.length && planChecks?.length !== 0 ? [{ value: 'checks' as const, label: 'Checks', ...(planChecks ? { count: planChecks.length } : {}) }] : [])]} onselect={(v) => (view = v)} />
+						<SegmentedFilter label="View" value={tab} options={[{ value: 'plan' as const, label: shown.verb === 'build' ? 'Plan' : 'Nodes' }, { value: 'graph' as const, label: 'Graph' }, ...(hasChecks ? [{ value: 'checks' as const, label: 'Checks', ...(planChecks ? { count: planChecks.length } : {}) }] : [])]} onselect={(v) => (view = v)} />
 					</div>
 					{#if shown.verb === 'build' && plan}
 						{#if plan.timings}<span class="ml-auto"><PlanTimings {plan} timings={plan.timings} now={app.now} /></span>{/if}
@@ -548,7 +559,8 @@
 		{#if blockedNodes.length && !sinkBlocks(cantRun)}
 			<Button variant="outline" size="sm" data-testid="plan-without-blocked" onclick={() => (cmd = withoutNodes(cmd, blockedNodes))}>Plan without {blockedNodes.length === 1 ? 'this node' : `these ${blockedNodes.length} nodes`}</Button>
 		{/if}
-		<GatedButton requires={job ? 'job.run' : 'run.adhoc'} variant={canLaunch ? 'default' : 'outline'} disabled={!canLaunch} reason={blockedReason} busy={launching} onclick={launch}><PlayIcon class="size-3.5 fill-current stroke-none" />Run</GatedButton>
+		{#if job}<span class="faint" data-testid="plan-runs-job">Runs as a run of <a class="mono" href={to(`/jobs/${encodeURIComponent(job)}`)}>{job}</a></span>{/if}
+		<GatedButton requires={launchAction} variant={canLaunch ? 'default' : 'outline'} disabled={!canLaunch} reason={blockedReason} busy={launching} onclick={launch}><PlayIcon class="size-3.5 fill-current stroke-none" />Run</GatedButton>
 	</div>
 </div>
 
@@ -559,21 +571,6 @@
 		gap: 14px;
 		padding: 10px 24px;
 		border-bottom: 1px solid var(--border);
-	}
-	.jobchip {
-		display: inline-flex;
-		flex-shrink: 0;
-		align-items: center;
-		gap: 6px;
-		padding: 3px 4px 3px 9px;
-		border: 1px solid var(--border);
-		border-radius: 2px;
-		background: var(--sidebar-accent);
-		font-size: 11.5px;
-	}
-	.jobchip a {
-		font-family: var(--font-mono);
-		color: var(--foreground);
 	}
 	.line {
 		position: relative;
@@ -701,6 +698,15 @@
 	}
 	.summary span {
 		color: var(--sb-text-faint);
+	}
+	.within {
+		margin: 0;
+		padding: 6px 24px;
+		border-bottom: 1px solid var(--border);
+		font-size: 12px;
+	}
+	.within code {
+		font-family: var(--font-mono);
 	}
 	.data {
 		display: flex;

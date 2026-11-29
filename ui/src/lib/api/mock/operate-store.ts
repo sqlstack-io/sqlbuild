@@ -4,7 +4,7 @@
 
 import { SEED_AUDIT_CHECK, SEED_AUDIT_RUN_ID, seedAuditSql } from './seed-audit-run';
 import { bigAvailable, bigDownloadUrl, bigIndex, bigPage, bigSearch } from './big-output';
-import { parseCommand } from '$lib/run/command';
+import { parseCommand, type CommandParts } from '$lib/run/command';
 import { isUnfinishedNode } from '$lib/status';
 import { flagSpec, VERBS } from '$lib/run/command-table';
 import { ApiError } from '../client';
@@ -98,7 +98,7 @@ import {
 } from './operate';
 import { SCHEDULER } from './principals';
 import { costFolder, costPeriod, costSelectionOf, costSeriesOf, type CostRowIn } from './cost-rows';
-import { setRunResolver } from './operate-graph';
+import { resolveRunId, setRunResolver, type RunResults } from './operate-graph';
 import { ancestors, evaluateMockSelection, isWritable, mockVocabulary, resolveSelection, SNAPSHOT_NODES, snapshotNode, sortTopologically, edgesWithin, writeSetOf } from './operate-graph';
 import {
 	commandOf,
@@ -195,13 +195,7 @@ export class MockOperate {
 		// `run:`, `failed:` and `skipped:` read a run's results from this store, as the server reads its own.
 		setRunResolver(
 			() => this.#records.map((r) => r.run.id),
-			(id) => {
-				const rec = this.#byId(id);
-				if (!rec) return null;
-				const nodes = this.#nodesOf(rec, Date.now());
-				const of = (s: string[]) => nodes.filter((n) => s.includes(n.status)).map((n) => n.nodeKey);
-				return { selected: nodes.map((n) => n.nodeKey), failed: of(['failed', 'cancelled', 'not_run']), skipped: of(['skipped']), failedAudits: id === SEED_AUDIT_RUN_ID ? [SEED_AUDIT_CHECK] : [] };
-			}
+			(id) => this.#results(id)
 		);
 		if (typeof window !== 'undefined' && !ctx.still) setInterval(() => this.#advance(), 1500);
 	}
@@ -800,9 +794,10 @@ export class MockOperate {
 		const denied = check.permissions.find((p) => !p.allowed);
 		if (denied) throw new ApiError(denied.reason ?? `missing ${denied.action} permission for this target`, 403);
 		const parts = parseCommand(request.command.join(' '));
+		const fit = this.#rerunFit(parts, check.selection.filter((n) => !n.startsWith('audit:')));
 		const rec = this.#create(scope, {
 			id: this.#newId(),
-			origin: 'manual',
+			origin: fit && !fit.beyond ? 'rerun' : 'manual',
 			jobKey: null,
 			by: this.#ctx.user(),
 			select: parts.select,
@@ -1291,6 +1286,41 @@ export class MockOperate {
 	}
 
 	/** The server's dry run, simplified: the same shape, verbs and permission rules. */
+	/** What one run selected, failed and skipped, as `run:`, `failed:` and `skipped:` read it. */
+	#results(id: string): RunResults | null {
+		const rec = this.#byId(id);
+		if (!rec) return null;
+		const nodes = this.#nodesOf(rec, Date.now());
+		const of = (s: string[]) => nodes.filter((n) => s.includes(n.status)).map((n) => n.nodeKey);
+		return { selected: nodes.map((n) => n.nodeKey), failed: of(['failed', 'cancelled', 'not_run']), skipped: of(['skipped']), failedAudits: id === SEED_AUDIT_RUN_ID ? [SEED_AUDIT_CHECK] : [] };
+	}
+
+	/**
+	 * As on the server: a build whose every selector names a past run, with no option, resolving within what those runs
+	 * selected, failed or skipped, is a rerun that run.rerun covers; `null` when it names no run; otherwise how it goes beyond them.
+	 */
+	#rerunFit(parts: CommandParts, nodes: string[]): { beyond: string | null } | null {
+		const named = (part: string) => /^(?:\d*\+)?(?:run|failed|skipped):([^+]+)(?:\+\d*)?$/.exec(part)?.[1] ?? null;
+		const ids = [...new Set(parts.select.flatMap((t) => t.split(',').map(named)).filter((v): v is string => !!v))]
+			.map((text) => resolveRunId(text))
+			.flatMap((r) => ('id' in r ? [r.id] : []));
+		if (!ids.length) return null;
+		// A rerun launched within the runs it named reran no ad-hoc work.
+		const adhoc = ids.filter((id) => ((r) => r?.run.jobKey === null && !(r.run.origin === 'rerun' && !r.run.rerunOfRunId))(this.#byId(id)));
+		if (adhoc.length) return { beyond: `run ${adhoc.join(', ')} was an ad-hoc run, and rerunning one needs run.adhoc` };
+		if (parts.verb !== 'build') return { beyond: `a rerun is a build, not sqb ${parts.verb}` };
+		const options = Object.keys(parts.flags);
+		if (options.length) return { beyond: `${options.join(', ')} ${options.length === 1 ? 'changes' : 'change'} what a rerun writes` };
+		const unnamed = parts.select.filter((t) => !t.split(',').some(named));
+		if (unnamed.length) return { beyond: `${unnamed.join(', ')} ${unnamed.length === 1 ? 'names' : 'name'} no run` };
+		const within = new Set(ids.flatMap((id) => ((r) => (r ? [...r.selected, ...r.failed, ...r.skipped] : []))(this.#results(id))));
+		const outside = nodes.filter((n) => !within.has(n));
+		if (!outside.length) return { beyond: null };
+		const listed = outside.slice(0, 10);
+		const more = outside.length > listed.length ? ` and ${outside.length - listed.length} more` : '';
+		return { beyond: `${listed.join(', ')}${more} ${outside.length === 1 ? 'was' : 'were'} not in the runs it names` };
+	}
+
 	#check(scope: Scope, request: AdhocRunRequest): AdhocRunCheck {
 		void scope;
 		const refused = (error: string): AdhocRunCheck => ({ verb: null, selection: [], writeSet: [], settings: {}, permissions: [], error, launchable: false });
@@ -1346,8 +1376,13 @@ export class MockOperate {
 		const loads = settings.load_sources === true || settings.reload === true ? writeSet.filter(isManaged) : [];
 		const flagGates = Object.keys(parts.flags).flatMap((f) => flagSpec(parts.verb, f)?.requires ?? []).filter((a) => a !== 'run.vars' && a !== 'run.load');
 		const gates = [...new Set([...flagGates, ...('vars' in settings ? ['run.vars' as const] : []), ...(loads.length ? ['run.load' as const] : [])])];
+		const fit = this.#rerunFit(parts, selection);
+		const launch =
+			fit && !fit.beyond && (this.#ctx.can('run.rerun') || !covered)
+				? decide('run.rerun', this.#ctx.can('run.rerun'))
+				: ((p) => (fit?.beyond && !p.allowed ? { ...p, reason: `${p.reason}: run.rerun covers only a build of the runs it names, and ${fit.beyond}` } : p))(decide('run.adhoc', covered));
 		const permissions = [
-			decide('run.adhoc', covered),
+			launch,
 			...gates.map((action) => decide(action, this.#ctx.can(action))),
 			...(request.priority > 0 ? [decide('run.prioritise', this.#ctx.can('run.prioritise'))] : [])
 		];

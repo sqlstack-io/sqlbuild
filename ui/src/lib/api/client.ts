@@ -22,7 +22,6 @@ import type {
 	Overview,
 	PlatformEvent,
 	QueueEntry,
-	RerunMode,
 	Run,
 	RunDetail,
 	RunEventPage,
@@ -169,8 +168,6 @@ export interface ApiClient extends PlatformApi {
 	dismissSkippedEvents(scope: Scope, storageIds: number[]): Promise<void>;
 	/** Writes a `cancel_requested` fact; the scheduler then signals the worker. */
 	cancelRun(scope: Scope, runId: string): Promise<Run>;
-	/** `nodes` is required for `selected` and ignored otherwise. */
-	rerunRun(scope: Scope, runId: string, mode: Exclude<RerunMode, 'selected'>): Promise<Run>;
 	/** Reruns exactly `nodes` of the run. */
 	rerunSelectedNodes(scope: Scope, runId: string, nodes: string[]): Promise<Run>;
 

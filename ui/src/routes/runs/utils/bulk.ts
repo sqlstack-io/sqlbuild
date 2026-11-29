@@ -10,12 +10,6 @@ export const bulkLabel: Record<BulkAction, string> = {
 	from_failure: 'Rerun from failure'
 };
 
-export const bulkCapability: Record<BulkAction, Capability> = {
-	cancel: 'run.cancel',
-	rerun: 'run.rerun',
-	from_failure: 'run.rerun'
-};
-
 /** Whether `action` applies to the run at all (permissions aside). */
 export function eligible(action: BulkAction, row: RunRow): boolean {
 	const active = isActiveRun(row.run.status);
@@ -24,13 +18,13 @@ export function eligible(action: BulkAction, row: RunRow): boolean {
 	return !active && row.rerunFromFailureCount > 0;
 }
 
-/** Why an otherwise eligible run can't be acted on by this principal, or null. */
-export function blockedBy(action: BulkAction, row: RunRow, can: (c: Capability) => boolean): Capability | null {
-	if (!can(bulkCapability[action])) return bulkCapability[action];
-	if (action !== 'cancel' && row.run.rewriteHistory && !can('run.rewrite_history')) return 'run.rewrite_history';
-	return null;
+/** The permission this principal lacks for `action` on any run, or null. A rerun opens the plan page on a plain build,
+ * which run.rerun covers within the runs it names and run.adhoc covers whole. */
+export function missingFor(action: BulkAction, can: (c: Capability) => boolean): Capability | null {
+	if (action === 'cancel') return can('run.cancel') ? null : 'run.cancel';
+	return can('run.rerun') || can('run.adhoc') ? null : 'run.rerun';
 }
 
 export function eligibleIds(action: BulkAction, rows: readonly RunRow[], can: (c: Capability) => boolean): string[] {
-	return rows.filter((r) => eligible(action, r) && !blockedBy(action, r, can)).map((r) => r.run.id);
+	return missingFor(action, can) ? [] : rows.filter((r) => eligible(action, r)).map((r) => r.run.id);
 }

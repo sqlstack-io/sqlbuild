@@ -72,12 +72,17 @@ pub(crate) async fn authorize_execution(
     Ok((transaction, context))
 }
 
+/// Why a person may not launch an ad-hoc build that names runs but goes beyond rerunning them: `reason`, then how.
+pub(in crate::runs) fn beyond_rerun_denial(reason: &str, beyond: &str) -> String {
+    format!("{reason}: run.rerun covers only a build of the runs it names, and {beyond}")
+}
+
 /// Why a person may not apply a pinned job's settings: `reason`, naming the job and the permission.
 pub(in crate::runs) fn job_denial(job: &str, reason: &str) -> String {
     format!("{reason}: applying job {job}'s settings needs job.run, as running the job does")
 }
 
-/// Every scope `action` on `request` needs, in check order, each with the pinned job it applies for; pure, so a dry run decides the same scopes without auditing.
+/// Every scope `action` on `request` needs, in check order, each with the pinned job it applies for; pure, so a dry run decides the same scopes without auditing. Rerunning an ad-hoc run through the rerun API also needs run.adhoc.
 pub(crate) fn execution_scopes(
     request: &RunRequest,
     executions: &[RunRequest],
@@ -104,7 +109,7 @@ pub(crate) fn execution_scopes(
         nodes,
     };
     let mut scopes: Vec<ExecutionScope> = vec![(scope(action, nodes.clone()), None)];
-    if action == Action::RunRerun && adhoc {
+    if action == Action::RunRerun && adhoc && request.rerun_of_run_id.is_some() {
         scopes.push((scope(Action::RunAdhoc, nodes.clone()), None));
     }
     if launches && adhoc {

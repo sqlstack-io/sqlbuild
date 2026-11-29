@@ -6,7 +6,7 @@ use crate::api::errors::ApiError;
 use crate::authorization::main::people::bootstrap_user::bootstrap_user;
 use crate::authorization::main::roles::assign_builtin_role::assign_builtin_role;
 use crate::credentials::main::identities::create_principal::create_principal;
-use crate::credentials::models::{AuditContext, BuiltinRole, RoleAssignmentRequest};
+use crate::credentials::models::{AuditContext, BuiltinRole, RoleAssignmentRequest, RoleKey};
 use crate::credentials::tests::location_helpers::create_location;
 use crate::declarations::models::PoolSlots;
 use crate::runs::_helpers::requests::publication::publish_request;
@@ -156,6 +156,9 @@ pub(crate) fn json_column(value: &Value) -> Value {
     })
 }
 
+/// A project role that may view and build every node by hand, but not rerun.
+const BUILDER_ROLE: &str = "orders_builder";
+
 /// Two models, a seed, a read-only source, a customers source loaded after accounts and one person per role under test.
 pub(crate) async fn adhoc_fixture(
     store: &ControlStore,
@@ -186,6 +189,13 @@ pub(crate) async fn adhoc_fixture(
         .get_mut("model:customers")
         .expect("customers model")
         .definition = json!({"materialization": "table", "deps": ["source:shop.customers"]});
+    let keys: Vec<String> = input.nodes.keys().cloned().collect();
+    input.documents.insert(
+        "roles".into(),
+        json!({BUILDER_ROLE: {"description": "Build orders by hand", "grants": [
+            {"nodes": ["path:"], "permissions": ["view", "run.adhoc"], "resolved_nodes": {"path:": keys}},
+        ]}}),
+    );
     let published = publish_snapshot(store, &input).await.expect("publish");
     let admin = bootstrap_user(store, context, "orders-admin")
         .await
@@ -205,6 +215,20 @@ pub(crate) async fn adhoc_fixture(
     )
     .await;
     let stranger = person_with(store, (context, admin), "orders-stranger", &[]).await;
+    let builder = person_with(store, (context, admin), "orders-builder", &[]).await;
+    assign_builtin_role(
+        store,
+        (context, admin),
+        &RoleAssignmentRequest {
+            principal_id: builder,
+            role: RoleKey::Custom(BUILDER_ROLE.into()),
+            location_id: Some(location_id),
+            target: None,
+            revoke: false,
+        },
+    )
+    .await
+    .expect("assign the builder role");
     (
         location_id,
         published.snapshot_id,
@@ -213,6 +237,7 @@ pub(crate) async fn adhoc_fixture(
             developer,
             operator,
             stranger,
+            builder,
         },
     )
 }
@@ -605,4 +630,11 @@ pub(crate) async fn insert_check(
     .await
     .expect("record the check");
     commit(transaction).await.expect("commit");
+}
+
+/// How a refusal says the build goes beyond the runs it names, without the decision a response adds.
+pub(crate) fn beyond_rerun(reason: &str) -> Option<&str> {
+    reason
+        .split_once("covers only a build of the runs it names, and ")
+        .and_then(|(_, beyond)| beyond.split("; decision ").next())
 }
