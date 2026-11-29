@@ -6,6 +6,8 @@ pub(crate) mod failure_event_helpers;
 pub(crate) mod helpers;
 #[path = "monitor/helpers.rs"]
 mod monitor_helpers;
+#[path = "retries/helpers.rs"]
+pub(crate) mod retry_helpers;
 #[path = "termination/helpers.rs"]
 pub(crate) mod terminal_helpers;
 #[path = "test_adhoc.rs"]

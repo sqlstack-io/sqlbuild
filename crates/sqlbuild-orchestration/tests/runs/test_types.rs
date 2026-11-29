@@ -823,7 +823,18 @@ pub(crate) struct WaitingHeartbeatTestCase {
     pub(crate) expected_statuses: [RunStatus; 2],
 }
 
+/// A job retrying a node that fails while the rest of its run goes on.
 pub(crate) struct MidRunRetryTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
+    /// The line the source run's log shows for the failure it retries.
+    pub(crate) expected_retry_message: &'static str,
+}
+
+/// Retries a worker has claimed, retries waiting on a failed input, and a group's own retry.
+pub(crate) struct RetryBoundaryTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// What the run's end retries once a failed input held its readers back.
+    pub(crate) expected_end_retry: &'static [&'static str],
 }

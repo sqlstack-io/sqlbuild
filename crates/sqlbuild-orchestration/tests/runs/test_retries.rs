@@ -6,7 +6,7 @@ use serde_json::json;
 use uuid::Uuid;
 
 use crate::authorization::main::people::bootstrap_user::bootstrap_user;
-use crate::credentials::models::{AuditContext, DefaultRole};
+use crate::credentials::models::AuditContext;
 use crate::credentials::tests::location_helpers::create_location;
 use crate::runs::_helpers::lifecycle::reads::list_runs_in;
 use crate::runs::main::{
@@ -16,20 +16,22 @@ use crate::runs::main::{
 };
 use crate::runs::models::{
     JobRunRequest, NodeOutcome, QueueWait, RerunRequest, RunAuthority, RunChange, RunChangeRequest,
-    RunClaim, RunOrigin, RunOutcome, RunStatus,
+    RunOrigin, RunOutcome, RunStatus,
 };
 use crate::runs::tests::claim_helpers::finish;
 use crate::runs::tests::helpers::rows;
 use crate::runs::tests::helpers::snapshot;
-use crate::runs::tests::test_types::{MidRunRetryTestCase, RetryChainTestCase};
+use crate::runs::tests::retry_helpers::{messages_of, node_finished, report, retries_of};
+use crate::runs::tests::test_types::{
+    MidRunRetryTestCase, RetryBoundaryTestCase, RetryChainTestCase,
+};
 use crate::runs::types::RunsListing;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store::main::{begin::begin, commit::commit, migrate_store::migrate_store};
-use crate::store::models::{ControlStore, Parameter, TransactionMode};
+use crate::store::models::{Parameter, TransactionMode};
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
-use crate::warehouse_history::main::runs::read_person_run_events::read_person_run_events;
 
 #[test]
 fn given_a_job_with_on_failure_when_its_runs_fail_then_retries_rerun_failed_work_until_spent_or_cancelled()
@@ -232,78 +234,6 @@ fn given_a_job_with_on_failure_when_its_runs_fail_then_retries_rerun_failed_work
     }
 }
 
-/// The worker of `claim` reports `change`.
-async fn report(store: &ControlStore, claim: &RunClaim, change: RunChange) {
-    change_run(
-        store,
-        RunAuthority::Worker {
-            run_id: claim.request.run_id,
-            claim_id: claim.claim_id,
-        },
-        &RunChangeRequest {
-            event_id: Uuid::now_v7(),
-            run_id: claim.request.run_id,
-            claim_id: Some(claim.claim_id),
-            change,
-        },
-    )
-    .await
-    .expect("worker fact");
-}
-
-fn node_finished(node_key: &str, outcome: NodeOutcome) -> RunChange {
-    RunChange::NodeFinished {
-        node_key: node_key.into(),
-        outcome,
-        rows_affected: Some(1),
-        table_rows: None,
-        no_change_reason: None,
-        error_code: None,
-        skipped_because_of: None,
-        error_message: None,
-        phase: None,
-    }
-}
-
-/// The automatic retries of `source_run_id`: their status and selection, oldest first.
-async fn retries_of(store: &ControlStore, source_run_id: Uuid) -> Vec<(String, Vec<String>)> {
-    rows(
-        store,
-        "SELECT status, selection_json FROM sqb_runs WHERE rerun_of_run_id=$1 AND requested_by='system:retry' ORDER BY queued_at, run_id",
-        vec![Parameter::Id(source_run_id)],
-    )
-    .await
-    .iter()
-    .map(|row| {
-        let selection = crate::runs::tests::helpers::json_column(&row["selection_json"]);
-        (
-            row["status"].as_str().unwrap_or_default().to_owned(),
-            serde_json::from_value(selection).expect("selection"),
-        )
-    })
-    .collect()
-}
-
-/// The messages of the events recorded on `run_id`, oldest first, as a person reads them.
-async fn messages_of(
-    store: &ControlStore,
-    (context, admin): (&AuditContext, Uuid),
-    (location, run_id): (Uuid, Uuid),
-) -> Vec<String> {
-    read_person_run_events(
-        store,
-        (context, admin),
-        ((location, "development", run_id), (0, 1000, &[])),
-        DefaultRole::None,
-    )
-    .await
-    .expect("events")
-    .expect("run")
-    .into_iter()
-    .filter_map(|event| event.message)
-    .collect()
-}
-
 #[test]
 fn given_a_node_fails_while_its_run_goes_on_when_the_job_retries_then_the_retry_is_queued_at_once_and_a_rerun_takes_over_its_nodes()
  {
@@ -311,10 +241,12 @@ fn given_a_node_fails_while_its_run_goes_on_when_the_job_retries_then_the_retry_
         MidRunRetryTestCase {
             description: "SQLite mid-run retry",
             backend: Backend::Sqlite,
+            expected_retry_message: "orders failed, retrying now (attempt 2 of 2)",
         },
         MidRunRetryTestCase {
             description: "PostgreSQL mid-run retry",
             backend: Backend::Postgres,
+            expected_retry_message: "orders failed, retrying now (attempt 2 of 2)",
         },
     ];
     for test_case in test_cases {
@@ -323,7 +255,6 @@ fn given_a_node_fails_while_its_run_goes_on_when_the_job_retries_then_the_retry_
                 return;
             };
             let store = &fixture.store;
-            let description = test_case.description;
             migrate_store(store).await.expect("migrate");
             let location = create_location(store, "orders", "test-admin")
                 .await
@@ -382,13 +313,15 @@ fn given_a_node_fails_while_its_run_goes_on_when_the_job_retries_then_the_retry_
             assert_eq!(
                 retries_of(store, source.run_id).await,
                 vec![("queued".to_owned(), vec!["orders".to_owned()])],
-                "{description}: the failed node's retry is queued while customers still builds"
+                "{}: the failed node's retry is queued while customers still builds",
+                test_case.description
             );
             assert!(
                 messages_of(store, (&context, admin), (location, source.run_id))
                     .await
-                    .contains(&"orders failed, retrying now (attempt 2 of 2)".to_owned()),
-                "{description}: the source run's log says its failure will be retried"
+                    .contains(&test_case.expected_retry_message.to_owned()),
+                "{}: the source run's log says its failure will be retried",
+                test_case.description
             );
             report(
                 store,
@@ -409,7 +342,8 @@ fn given_a_node_fails_while_its_run_goes_on_when_the_job_retries_then_the_retry_
             assert_eq!(
                 retries_of(store, source.run_id).await,
                 vec![("queued".to_owned(), vec!["orders".to_owned()])],
-                "{description}: the run's end adds no second retry for a node already retried"
+                "{}: the run's end adds no second retry for a node already retried",
+                test_case.description
             );
             let retry = claim_next_run(store, &lease, &limits, Some(scope))
                 .await
@@ -422,7 +356,8 @@ fn given_a_node_fails_while_its_run_goes_on_when_the_job_retries_then_the_retry_
                     retry.request.retry.as_ref().map(|retry| retry.attempt),
                 ),
                 (RunOrigin::Rerun, Some(source.run_id), Some(1)),
-                "{description}: the retry reruns the source as its first attempt"
+                "{}: the retry reruns the source as its first attempt",
+                test_case.description
             );
             finish(store, &retry, (NodeOutcome::Failed, RunOutcome::Failed)).await;
             assert!(
@@ -430,7 +365,8 @@ fn given_a_node_fails_while_its_run_goes_on_when_the_job_retries_then_the_retry_
                     .await
                     .expect("claim after the retry")
                     .is_none(),
-                "{description}: orders used its one retry"
+                "{}: orders used its one retry",
+                test_case.description
             );
 
             let cancelled = requested("customers");
@@ -466,7 +402,8 @@ fn given_a_node_fails_while_its_run_goes_on_when_the_job_retries_then_the_retry_
             assert_eq!(
                 retries_of(store, cancelled.run_id).await,
                 vec![("cancelled".to_owned(), vec!["orders".to_owned()])],
-                "{description}: cancelling a run cancels the retry its failure queued while it ran"
+                "{}: cancelling a run cancels the retry its failure queued while it ran",
+                test_case.description
             );
             report(
                 store,
@@ -494,7 +431,8 @@ fn given_a_node_fails_while_its_run_goes_on_when_the_job_retries_then_the_retry_
                     "queued".to_owned(),
                     vec!["inventory".to_owned(), "products".to_owned()]
                 )],
-                "{description}: one delayed retry covers both failed nodes"
+                "{}: one delayed retry covers both failed nodes",
+                test_case.description
             );
             let rerun = |nodes: &[&str]| RerunRequest {
                 run_id: Uuid::now_v7(),
@@ -511,7 +449,8 @@ fn given_a_node_fails_while_its_run_goes_on_when_the_job_retries_then_the_retry_
             assert_eq!(
                 retries_of(store, delayed.run_id).await,
                 vec![("queued".to_owned(), vec!["products".to_owned()])],
-                "{description}: the rerun takes inventory over from the queued retry"
+                "{}: the rerun takes inventory over from the queued retry",
+                test_case.description
             );
             let retry_id: Uuid = serde_json::from_value(
                 rows(
@@ -530,7 +469,8 @@ fn given_a_node_fails_while_its_run_goes_on_when_the_job_retries_then_the_retry_
                         "Rerun {} builds inventory instead",
                         takeover.run_id
                     )),
-                "{description}: the retry's log names the rerun that took a node over"
+                "{}: the retry's log names the rerun that took a node over",
+                test_case.description
             );
             request_rerun(store, (&context, None), &rerun(&["products"]))
                 .await
@@ -538,7 +478,8 @@ fn given_a_node_fails_while_its_run_goes_on_when_the_job_retries_then_the_retry_
             assert_eq!(
                 retries_of(store, delayed.run_id).await,
                 vec![("cancelled".to_owned(), vec!["products".to_owned()])],
-                "{description}: a retry left with no nodes is cancelled"
+                "{}: a retry left with no nodes is cancelled",
+                test_case.description
             );
             close_test_store(fixture).await;
         });
@@ -549,13 +490,15 @@ fn given_a_node_fails_while_its_run_goes_on_when_the_job_retries_then_the_retry_
 fn given_a_claimed_retry_a_failed_input_or_a_group_retry_when_more_fails_or_a_person_reruns_then_no_retry_changes_under_a_worker_or_reads_unbuilt_input()
  {
     let test_cases = [
-        MidRunRetryTestCase {
+        RetryBoundaryTestCase {
             description: "SQLite retry boundaries",
             backend: Backend::Sqlite,
+            expected_end_retry: &["customers", "inventory", "products"],
         },
-        MidRunRetryTestCase {
+        RetryBoundaryTestCase {
             description: "PostgreSQL retry boundaries",
             backend: Backend::Postgres,
+            expected_end_retry: &["customers", "inventory", "products"],
         },
     ];
     for test_case in test_cases {
@@ -564,7 +507,6 @@ fn given_a_claimed_retry_a_failed_input_or_a_group_retry_when_more_fails_or_a_pe
                 return;
             };
             let store = &fixture.store;
-            let description = test_case.description;
             migrate_store(store).await.expect("migrate");
             let context = AuditContext {
                 actor: "test-operator".into(),
@@ -636,7 +578,8 @@ fn given_a_claimed_retry_a_failed_input_or_a_group_retry_when_more_fails_or_a_pe
                     ("queued".to_owned(), vec!["orders".to_owned()]),
                     ("queued".to_owned(), vec!["customers".to_owned()])
                 ],
-                "{description}: a failure after the retry is claimed queues its own retry"
+                "{}: a failure after the retry is claimed queues its own retry",
+                test_case.description
             );
             report(
                 store,
@@ -669,7 +612,8 @@ fn given_a_claimed_retry_a_failed_input_or_a_group_retry_when_more_fails_or_a_pe
                     ],
                     true
                 ),
-                "{description}: a rerun leaves a claimed retry as its worker holds it"
+                "{}: a rerun leaves a claimed retry as its worker holds it",
+                test_case.description
             );
 
             // A node whose input failed in the run waits for the run's end, which rebuilds the input too.
@@ -714,7 +658,8 @@ fn given_a_claimed_retry_a_failed_input_or_a_group_retry_when_more_fails_or_a_pe
             assert_eq!(
                 retries_of(store, source.run_id).await,
                 Vec::<(String, Vec<String>)>::new(),
-                "{description}: inventory reads products, which failed, so no retry starts mid-run"
+                "{}: inventory reads products, which failed, so no retry starts mid-run",
+                test_case.description
             );
             report(
                 store,
@@ -730,13 +675,14 @@ fn given_a_claimed_retry_a_failed_input_or_a_group_retry_when_more_fails_or_a_pe
                 retries_of(store, source.run_id).await,
                 vec![(
                     "queued".to_owned(),
-                    vec![
-                        "customers".to_owned(),
-                        "inventory".to_owned(),
-                        "products".to_owned()
-                    ]
+                    test_case
+                        .expected_end_retry
+                        .iter()
+                        .map(|node| (*node).to_owned())
+                        .collect::<Vec<_>>()
                 )],
-                "{description}: the run's end retries the failed inputs with what reads them"
+                "{}: the run's end retries the failed inputs with what reads them",
+                test_case.description
             );
 
             // A person's rerun of a group leaves the group's own retry alone.
@@ -774,7 +720,8 @@ fn given_a_claimed_retry_a_failed_input_or_a_group_retry_when_more_fails_or_a_pe
             assert_eq!(
                 retries_of(store, group.run_id).await,
                 vec![("queued".to_owned(), vec!["customers".to_owned()])],
-                "{description}: the failed group queues its own retry"
+                "{}: the failed group queues its own retry",
+                test_case.description
             );
             request_rerun(store, (&context, None), &rerun(group.run_id, &[]))
                 .await
@@ -794,7 +741,8 @@ fn given_a_claimed_retry_a_failed_input_or_a_group_retry_when_more_fails_or_a_pe
                         .is_null()
                 ),
                 (vec![("queued".to_owned(), vec!["customers".to_owned()])], true),
-                "{description}: a person's rerun of the group leaves the group's retry whole"
+                "{}: a person's rerun of the group leaves the group's retry whole",
+                test_case.description
             );
             close_test_store(fixture).await;
         });

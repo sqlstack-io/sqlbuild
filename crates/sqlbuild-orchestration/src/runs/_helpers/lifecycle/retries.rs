@@ -180,7 +180,7 @@ async fn queue_group_retry(
     Ok((queue_run(transaction, &frozen).await?, QueuedRetry::Run))
 }
 
-/// Retry a node of a top-level job run that failed while the run goes on, with the nodes its failure blocks, once the policy's delay passes; they join the run's automatic retry while it is still queued.
+/// Retry a node of a top-level job run that failed while the run goes on, with the nodes its failure blocks, once the policy's delay passes; they join the run's automatic retry while it is still queued. A snapshot whose declarations can't be read retries nothing here; the run's end records it as not retried.
 pub(crate) async fn queue_node_retry(
     transaction: ControlTransaction,
     (run_id, event_id): (Uuid, Uuid),
@@ -205,12 +205,14 @@ pub(crate) async fn queue_node_retry(
         return Ok(transaction);
     };
     let (transaction, definitions) = frozen_definitions(transaction, source.snapshot_id).await?;
-    let Some(policy) = definitions.ok().and_then(|definitions| {
-        definitions
-            .jobs
-            .get(&job_key)
-            .and_then(|job| job.on_failure)
-    }) else {
+    let Ok(definitions) = definitions else {
+        return Ok(transaction);
+    };
+    let Some(policy) = definitions
+        .jobs
+        .get(&job_key)
+        .and_then(|job| job.on_failure)
+    else {
         return Ok(transaction);
     };
     let (transaction, retried) = retry_now(transaction, (&source, node_key)).await?;
@@ -263,7 +265,7 @@ async fn unsettled_nodes(
     run_id: Uuid,
     nodes: &BTreeSet<String>,
 ) -> Result<(ControlTransaction, BTreeSet<String>), ControlError> {
-    let mut unsettled = BTreeSet::new();
+    let mut unsettled: BTreeSet<String> = BTreeSet::new();
     for chunk in nodes.iter().collect::<Vec<_>>().chunks(NODES_PER_STATEMENT) {
         let rows;
         (transaction, rows) = query(
@@ -525,7 +527,7 @@ async fn retry_chain(
     mut transaction: ControlTransaction,
     run_id: Uuid,
 ) -> Result<(ControlTransaction, Vec<BTreeSet<String>>), ControlError> {
-    let mut chain = Vec::new();
+    let mut chain: Vec<BTreeSet<String>> = Vec::new();
     let mut current = Some(run_id);
     while let Some(run_id) = current
         .take()
@@ -547,7 +549,9 @@ async fn retry_chain(
         chain.push(selection_of(&row["selection_json"])?);
         current = row["rerun_of_run_id"]
             .as_str()
-            .and_then(|id| Uuid::parse_str(id).ok());
+            .map(Uuid::parse_str)
+            .transpose()
+            .map_err(|error| ControlError::Invalid(error.to_string()))?;
     }
     Ok((transaction, chain))
 }
@@ -563,7 +567,7 @@ async fn retried_nodes(
         vec![Parameter::Id(run_id), Parameter::Text(RETRY_ACTOR.into())],
     )
     .await?;
-    let mut nodes = BTreeSet::new();
+    let mut nodes: BTreeSet<String> = BTreeSet::new();
     for row in &rows {
         nodes.extend(selection_of(&row["selection_json"])?);
     }
