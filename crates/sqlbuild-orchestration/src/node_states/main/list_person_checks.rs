@@ -8,6 +8,7 @@ use crate::credentials::models::{AuditContext, DefaultRole};
 use crate::node_states::_helpers::bodies::checks_json;
 use crate::node_states::_helpers::checks::{held_checks, keep_checks};
 use crate::node_states::_helpers::views::target_cache;
+use crate::node_states::main::authorization_turn::authorization_turn;
 use crate::node_states::models::{CachedJson, HeldCheckList, NodeStateCache};
 use crate::snapshots::main::reads::listing_read::listing_read;
 use crate::snapshots::main::reads::read_current_record::read_current_record;
@@ -23,11 +24,13 @@ pub async fn list_person_checks(
 ) -> Result<CachedJson, ControlError> {
     let entry = target_cache(cache, scope);
     let (generation, held) = held_checks(&entry);
+    let permit = authorization_turn(&cache.authorizations).await?;
     let (snapshot_id, read) = listing_read(
         &cache.store,
         (credentials, default_role),
         scope,
-        |transaction| async {
+        |transaction| async move {
+            drop(permit);
             let (transaction, snapshot) = read_current_record(transaction, scope).await?;
             let snapshot_id = snapshot.map(|snapshot| snapshot.snapshot_id);
             if let Some(held) = held.filter(|held| held.snapshot_id == snapshot_id) {

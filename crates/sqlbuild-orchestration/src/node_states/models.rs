@@ -111,6 +111,8 @@ pub struct NodeStateCache {
     pub(crate) store: ControlStore,
     pub(crate) targets: crate::node_states::types::TargetCaches,
     pub(crate) updates: tokio::sync::broadcast::Sender<NodeStatusUpdate>,
+    /// Permits for authorizing person reads: each loads every node key of the snapshot, so concurrent viewers would otherwise hold a copy each.
+    pub(crate) authorizations: Arc<tokio::sync::Semaphore>,
 }
 
 /// One target's current view; `refresh` serializes the store reads that replace it.

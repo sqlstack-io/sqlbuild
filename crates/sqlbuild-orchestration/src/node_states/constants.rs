@@ -6,6 +6,8 @@ use std::time::Duration;
 pub const NODE_STATES_DEBOUNCE: Duration = Duration::from_millis(500);
 /// A change touching more nodes than this sends `full: true`, and clients refetch the states.
 pub const MAX_PUSHED_NODE_STATES: usize = 2_000;
+/// Person reads this server authorizes at once; each holds every node key of the snapshot while it runs.
+pub(crate) const CONCURRENT_AUTHORIZATIONS: usize = 2;
 /// Pending state updates a slow change stream may fall behind before it is told to refetch.
 pub(crate) const NODE_STATE_UPDATES: usize = 256;
 /// The longest reason a failing changed build reports, in characters.

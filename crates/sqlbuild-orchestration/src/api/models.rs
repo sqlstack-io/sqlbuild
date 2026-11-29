@@ -724,6 +724,8 @@ pub(crate) enum ChangeSubscriber {
 #[derive(Debug)]
 pub(crate) struct ChangeStream {
     pub(crate) store: crate::store::models::ControlStore,
+    /// The node-state cache's authorization permits, taken for each re-check of a person.
+    pub(crate) authorizations: std::sync::Arc<tokio::sync::Semaphore>,
     pub(crate) subscriber: ChangeSubscriber,
     pub(crate) location_id: uuid::Uuid,
     pub(crate) target: String,

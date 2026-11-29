@@ -25,6 +25,7 @@ use crate::credentials::models::{
     Action, AuditContext, AuthenticatedPerson, CredentialScope, DefaultRole, SessionAccess,
     TokenIdentity,
 };
+use crate::node_states::main::authorization_turn::authorization_turn;
 use crate::node_states::main::watch_node_states::watch_node_states;
 use crate::node_states::models::NodeStateCache;
 use crate::store::errors::ControlError;
@@ -74,6 +75,7 @@ pub(crate) async fn subscribe_person(
     ),
     (Path((location_id, target)), headers): (Path<(Uuid, String)>, HeaderMap),
 ) -> Result<Response, ApiError> {
+    let permit = authorization_turn(&cache.authorizations).await?;
     let transaction = begin(&store, TransactionMode::Read).await?;
     let (transaction, _) = authorize_listing(
         transaction,
@@ -83,6 +85,7 @@ pub(crate) async fn subscribe_person(
     )
     .await?;
     commit(transaction).await?;
+    drop(permit);
     let session = match session_id {
         Some(_) => Some(sensitive(session_credentials(&headers).0)?),
         None => None,
@@ -113,6 +116,7 @@ async fn stream_changes(
     let (updates, watch) = watch_node_states(&cache, (location_id, &target)).await?;
     let state = ChangeStream {
         store,
+        authorizations: cache.authorizations.clone(),
         subscriber,
         location_id,
         target_hash: sha256_hex(target.as_bytes()),
@@ -163,6 +167,7 @@ async fn still_authorized(state: &ChangeStream) -> Result<bool, ControlError> {
                     return Ok(false);
                 }
             }
+            let _permit = authorization_turn(&state.authorizations).await?;
             person_holds_target(
                 &state.store,
                 *principal_id,

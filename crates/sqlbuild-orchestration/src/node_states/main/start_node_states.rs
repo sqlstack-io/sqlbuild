@@ -9,7 +9,7 @@ use uuid::Uuid;
 
 use crate::node_states::_helpers::checks::drop_checks;
 use crate::node_states::_helpers::views::schedule_refresh;
-use crate::node_states::constants::NODE_STATE_UPDATES;
+use crate::node_states::constants::{CONCURRENT_AUTHORIZATIONS, NODE_STATE_UPDATES};
 use crate::node_states::models::{NodeStateCache, TargetCache};
 use crate::store::errors::ControlError;
 use crate::store::models::{ChangeMessage, ChangeTopic, ControlStore};
@@ -23,6 +23,7 @@ pub(crate) fn start_node_states(
         store: store.clone(),
         targets: Arc::new(Mutex::default()),
         updates: broadcast::channel(NODE_STATE_UPDATES).0,
+        authorizations: Arc::new(tokio::sync::Semaphore::new(CONCURRENT_AUTHORIZATIONS)),
     };
     let mut receiver = changes.subscribe();
     let task = {
