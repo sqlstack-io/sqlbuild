@@ -1916,5 +1916,13 @@ pub(crate) fn unreadable_chain_step_expected_columns_are_a_plan_error() -> bool 
         ),
         "{duplicated}"
     );
+    let empty: String =
+        plan("SELECT * FROM __EMPTY_FIXTURE()").expect("an empty-fixture step plans");
+    assert!(
+        empty.contains(
+            "SELECT * FROM __actual__stg_orders EXCEPT SELECT * FROM __expected__stg_orders"
+        ),
+        "{empty}"
+    );
     true
 }

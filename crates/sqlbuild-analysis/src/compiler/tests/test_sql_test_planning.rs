@@ -171,7 +171,7 @@ fn given_sql_test_planning_cases_when_exercising_native_planner_then_expected_be
             expected_success: true,
         },
         SqlTestPlanningTestCase {
-            description: "chain steps compare listed columns and never fall back to *",
+            description: "chain steps compare listed columns, or every column of an empty fixture",
             run: unreadable_chain_step_expected_columns_are_a_plan_error,
             expected_success: true,
         },
