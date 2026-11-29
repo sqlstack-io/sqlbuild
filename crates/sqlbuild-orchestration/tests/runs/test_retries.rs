@@ -5,7 +5,8 @@ use std::collections::BTreeMap;
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::credentials::models::AuditContext;
+use crate::authorization::main::people::bootstrap_user::bootstrap_user;
+use crate::credentials::models::{AuditContext, DefaultRole};
 use crate::credentials::tests::location_helpers::create_location;
 use crate::runs::_helpers::lifecycle::reads::list_runs_in;
 use crate::runs::main::{
@@ -28,6 +29,7 @@ use crate::store::main::{begin::begin, commit::commit, migrate_store::migrate_st
 use crate::store::models::{ControlStore, Parameter, TransactionMode};
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
+use crate::warehouse_history::main::runs::read_person_run_events::read_person_run_events;
 
 #[test]
 fn given_a_job_with_on_failure_when_its_runs_fail_then_retries_rerun_failed_work_until_spent_or_cancelled()
@@ -282,16 +284,23 @@ async fn retries_of(store: &ControlStore, source_run_id: Uuid) -> Vec<(String, V
     .collect()
 }
 
-/// The event types recorded on `run_id`, oldest first.
-async fn events_of(store: &ControlStore, run_id: Uuid) -> Vec<String> {
-    rows(
+/// The messages of the events recorded on `run_id`, oldest first, as a person reads them.
+async fn messages_of(
+    store: &ControlStore,
+    (context, admin): (&AuditContext, Uuid),
+    (location, run_id): (Uuid, Uuid),
+) -> Vec<String> {
+    read_person_run_events(
         store,
-        "SELECT event_type FROM recall_events WHERE invocation_id=$1 ORDER BY storage_id",
-        vec![Parameter::Text(format!("scheduler/{run_id}"))],
+        (context, admin),
+        ((location, "development", run_id), (0, 1000, &[])),
+        DefaultRole::None,
     )
     .await
-    .iter()
-    .filter_map(|row| row["event_type"].as_str().map(str::to_owned))
+    .expect("events")
+    .expect("run")
+    .into_iter()
+    .filter_map(|event| event.message)
     .collect()
 }
 
@@ -325,6 +334,9 @@ fn given_a_node_fails_while_its_run_goes_on_when_the_job_retries_then_the_retry_
                 request_id: Uuid::now_v7(),
                 ip_address: None,
             };
+            let admin = bootstrap_user(store, &context, "orders-admin")
+                .await
+                .expect("administrator");
             let mut input = snapshot(location);
             input.documents.insert(
                 "jobs".into(),
@@ -373,10 +385,10 @@ fn given_a_node_fails_while_its_run_goes_on_when_the_job_retries_then_the_retry_
                 "{description}: the failed node's retry is queued while customers still builds"
             );
             assert!(
-                events_of(store, source.run_id)
+                messages_of(store, (&context, admin), (location, source.run_id))
                     .await
-                    .contains(&"run_retrying".to_owned()),
-                "{description}: the source run records that its failure will be retried"
+                    .contains(&"orders failed, retrying now (attempt 2 of 2)".to_owned()),
+                "{description}: the source run's log says its failure will be retried"
             );
             report(
                 store,
@@ -492,13 +504,33 @@ fn given_a_node_fails_while_its_run_goes_on_when_the_job_retries_then_the_retry_
                 priority: 0,
                 nodes: nodes.iter().map(|node| (*node).into()).collect(),
             };
-            request_rerun(store, (&context, None), &rerun(&["inventory"]))
+            let takeover = rerun(&["inventory"]);
+            request_rerun(store, (&context, None), &takeover)
                 .await
                 .expect("rerun inventory");
             assert_eq!(
                 retries_of(store, delayed.run_id).await,
                 vec![("queued".to_owned(), vec!["products".to_owned()])],
                 "{description}: the rerun takes inventory over from the queued retry"
+            );
+            let retry_id: Uuid = serde_json::from_value(
+                rows(
+                    store,
+                    "SELECT run_id FROM sqb_runs WHERE rerun_of_run_id=$1 AND requested_by='system:retry'",
+                    vec![Parameter::Id(delayed.run_id)],
+                )
+                .await[0]["run_id"]
+                    .clone(),
+            )
+            .expect("retry id");
+            assert!(
+                messages_of(store, (&context, admin), (location, retry_id))
+                    .await
+                    .contains(&format!(
+                        "Rerun {} builds inventory instead",
+                        takeover.run_id
+                    )),
+                "{description}: the retry's log names the rerun that took a node over"
             );
             request_rerun(store, (&context, None), &rerun(&["products"]))
                 .await

@@ -377,6 +377,7 @@ async fn retry_nodes(
         (queue_run(transaction, &request).await?, (retry_id, nodes))
     };
     let (retry_run_id, added) = added;
+    let failed: BTreeSet<&String> = attempted.intersection(&added).collect();
     (transaction, _) = append_run_event(
         transaction,
         (
@@ -396,6 +397,7 @@ async fn retry_nodes(
             "retry": {
                 "run_id": retry_run_id,
                 "nodes": added,
+                "failed": failed,
                 "attempt": attempt.saturating_add(1),
                 "attempts": policy.retries.saturating_add(1),
                 "delay_seconds": policy.retry_delay_seconds,
