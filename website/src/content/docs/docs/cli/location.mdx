@@ -177,6 +177,7 @@ curl --fail "$BASE/discovered" -H "Authorization: Bearer $SQLBUILD_API_KEY"
   the project folder when a run starts, so a run that starts after a publish changed what it
   builds fails with the difference as its reason, such as `Couldn't run: the worker's project
   differs from the snapshot this run pinned (worker node set differs from the pinned snapshot:
-  model:returns is not in it); nothing ran`. Rerun it to build the new snapshot.
+  model:returns is not in it); nothing ran`. A rerun or retry keeps the old snapshot and fails the same
+  way, so start the job again to build the new one.
 - A location that [`sqb dev`](/docs/cli/dev#republish-from-a-script) serves takes the same
   request at its UI address, with any `SQLBUILD_API_KEY`, as it has no sign-in.

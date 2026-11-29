@@ -811,5 +811,8 @@ pub(crate) struct DriftedWorkerTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
     pub(crate) drift: Drift,
-    pub(crate) expected_reason: &'static str,
+    /// Whether a person cancels the run before its worker starts.
+    pub(crate) cancelled: bool,
+    pub(crate) expected_status: crate::runs::models::RunStatus,
+    pub(crate) expected_reason: Option<&'static str>,
 }

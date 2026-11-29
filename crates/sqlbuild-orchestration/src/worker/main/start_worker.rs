@@ -41,8 +41,11 @@ pub async fn start_worker(
     Ok(session)
 }
 
-/// Fail the run with why the worker can't run it, such as a request it can't read or a project that differs from the pinned snapshot, retrying a busy store or a lost response with the same event; the supervisor's own exit reason only applies if this report doesn't land.
+/// Fail the run with why the worker can't run it, such as a request it can't read or a project that differs from the pinned snapshot, retrying a busy store or a lost response with the same event; the supervisor's own exit reason only applies if this report doesn't land, or if a cancel was requested, which it records as cancelled.
 async fn refuse(client: &WorkerClient, error: &WorkerError, tag: &[u8]) {
+    if matches!(client.heartbeat().await, Ok(true)) {
+        return;
+    }
     let event_id = Uuid::new_v5(&client.claim_id, tag);
     let reason = match error {
         WorkerError::Verification(ControlError::Invalid(detail)) => {

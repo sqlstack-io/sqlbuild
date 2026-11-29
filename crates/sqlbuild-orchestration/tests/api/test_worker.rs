@@ -647,25 +647,49 @@ fn given_a_worker_whose_project_differs_from_the_pinned_snapshot_when_it_starts_
             description: "SQLite: a model added after the snapshot was published",
             backend: Backend::Sqlite,
             drift: Drift::Added("returns"),
-            expected_reason: "Couldn't run: the worker's project differs from the snapshot this run pinned (worker node set differs from the pinned snapshot: returns is not in it); nothing ran",
+            cancelled: false,
+            expected_status: RunStatus::Failed,
+            expected_reason: Some(
+                "Couldn't run: the worker's project differs from the snapshot this run pinned (worker node set differs from the pinned snapshot: returns is not in it); nothing ran",
+            ),
         },
         DriftedWorkerTestCase {
             description: "PostgreSQL: a model added after the snapshot was published",
             backend: Backend::Postgres,
             drift: Drift::Added("returns"),
-            expected_reason: "Couldn't run: the worker's project differs from the snapshot this run pinned (worker node set differs from the pinned snapshot: returns is not in it); nothing ran",
+            cancelled: false,
+            expected_status: RunStatus::Failed,
+            expected_reason: Some(
+                "Couldn't run: the worker's project differs from the snapshot this run pinned (worker node set differs from the pinned snapshot: returns is not in it); nothing ran",
+            ),
         },
         DriftedWorkerTestCase {
             description: "SQLite: an unselected dependency edited",
             backend: Backend::Sqlite,
             drift: Drift::Edited("inventory"),
-            expected_reason: "Couldn't run: the worker's project differs from the snapshot this run pinned (worker node content differs from the pinned snapshot: inventory); nothing ran",
+            cancelled: false,
+            expected_status: RunStatus::Failed,
+            expected_reason: Some(
+                "Couldn't run: the worker's project differs from the snapshot this run pinned (worker node content differs from the pinned snapshot: inventory); nothing ran",
+            ),
+        },
+        DriftedWorkerTestCase {
+            description: "SQLite: a run cancelled before its drifted worker starts is left for the supervisor to record as cancelled",
+            backend: Backend::Sqlite,
+            drift: Drift::Added("returns"),
+            cancelled: true,
+            expected_status: RunStatus::Launched,
+            expected_reason: None,
         },
         DriftedWorkerTestCase {
             description: "PostgreSQL: a model removed",
             backend: Backend::Postgres,
             drift: Drift::Removed("products"),
-            expected_reason: "Couldn't run: the worker's project differs from the snapshot this run pinned (worker node set differs from the pinned snapshot: products is missing); nothing ran",
+            cancelled: false,
+            expected_status: RunStatus::Failed,
+            expected_reason: Some(
+                "Couldn't run: the worker's project differs from the snapshot this run pinned (worker node set differs from the pinned snapshot: products is missing); nothing ran",
+            ),
         },
     ];
     for test_case in test_cases {
@@ -740,6 +764,28 @@ fn given_a_worker_whose_project_differs_from_the_pinned_snapshot_when_it_starts_
                 }
             }
 
+            if test_case.cancelled {
+                change_run(
+                    store,
+                    RunAuthority::Operator(&AuditContext {
+                        actor: "test-admin".into(),
+                        granting_role: "admin".into(),
+                        request_id: Uuid::now_v7(),
+                        ip_address: None,
+                    }),
+                    &RunChangeRequest {
+                        event_id: Uuid::now_v7(),
+                        run_id: identity.0,
+                        claim_id: None,
+                        change: RunChange::CancelRequested {
+                            actor: "test-admin".into(),
+                            reason: "stale".into(),
+                        },
+                    },
+                )
+                .await
+                .expect("cancel the launched run");
+            }
             let started = start_worker(&worker, &drifted).await;
             let runs = list_runs(store, (location, "development"), 10)
                 .await
@@ -752,7 +798,7 @@ fn given_a_worker_whose_project_differs_from_the_pinned_snapshot_when_it_starts_
             );
             assert_eq!(
                 (runs[0].status, runs[0].status_reason.as_deref()),
-                (RunStatus::Failed, Some(test_case.expected_reason)),
+                (test_case.expected_status, test_case.expected_reason),
                 "{}: the run says why its worker couldn't run it",
                 test_case.description
             );
