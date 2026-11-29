@@ -23,10 +23,11 @@
 	const faceTone = $derived(
 		d.lastRun && !['success', 'warn'].includes(d.lastRun.status) ? tone : d.needs.changed ? 'var(--sb-stale)' : d.needs.behind ? 'var(--sb-behind)' : tone
 	);
+	const running = $derived(!!d.lastRun && ['running', 'launched'].includes(d.lastRun.status));
 	const when = $derived(d.lastRun?.startedAt ? formatAgo(d.lastRun.startedAt, app.now) : '');
 </script>
 
-<div class="node" class:selected class:expandable={d.expandable} title={d.expandable ? `Show the nodes of ${d.jobKey}` : d.jobKey}>
+<div class="node" class:selected class:running class:expandable={d.expandable} title={d.expandable ? `Show the nodes of ${d.jobKey}` : d.jobKey}>
 	<Handle type="target" position={Position.Left} class="node-handle" />
 	<div class="head">
 		<WorkflowIcon size={14} strokeWidth={1.75} class="glyph" />
@@ -45,7 +46,7 @@
 		{/if}
 	</div>
 	<div class="status" style:--tone={tone}>
-		<i></i>
+		<i class="sb-mark" data-state={running ? 'running' : undefined}></i>
 		{#if d.lastRun}
 			<span class="label">{memberRunLabel(d.lastRun)}</span>
 			{#if when}<span class="when">{when}</span>{/if}
@@ -53,7 +54,7 @@
 			<span class="label faint">No runs yet</span>
 		{/if}
 	</div>
-	<CompactFace {id} title={d.jobKey} tone={faceTone} kind="job" />
+	<CompactFace {id} title={d.jobKey} tone={faceTone} kind="job" {running} />
 	<Handle type="source" position={Position.Right} class="node-handle" />
 </div>
 
@@ -151,12 +152,29 @@
 		font-size: 11px;
 		white-space: nowrap;
 	}
-	.status i {
-		width: 7px;
-		height: 7px;
-		flex: 0 0 7px;
-		border-radius: 50%;
-		background: var(--tone);
+	/* A running job's card breathes, as its nodes' cards do. */
+	.node.running::after {
+		position: absolute;
+		inset: 0;
+		border: 2px solid var(--sb-running);
+		border-radius: inherit;
+		content: '';
+		pointer-events: none;
+		animation: member-breathe 1.6s ease-in-out infinite;
+	}
+	@keyframes member-breathe {
+		0%,
+		100% {
+			opacity: 1;
+		}
+		50% {
+			opacity: 0.3;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.node.running::after {
+			animation: none;
+		}
 	}
 	.label {
 		font-weight: 500;

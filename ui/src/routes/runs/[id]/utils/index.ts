@@ -11,5 +11,5 @@ export { warehouseQueryUrl } from './queries';
 export { skipCauses } from './skips';
 export { fullStamp } from './stamps';
 export { summaryOf, type RunSummary } from './summary';
-export { CHECK_FAILED_CODE, errorHeadline, errorTextOf, tracebackOf } from './failures';
+export { CHECK_FAILED_CODE, errorHeadline, errorTextOf, pythonPlace, tracebackOf } from './failures';
 export { errorLine, failureLine, relationsRead, runFailures, sqlState, type FailureTexts, type RunFailure } from './run-failures';

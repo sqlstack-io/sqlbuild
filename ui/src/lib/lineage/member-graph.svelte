@@ -30,7 +30,8 @@
 		selection = $bindable(null),
 		details,
 		initialExpanded = [],
-		fitWhole = false
+		fitWhole = false,
+		toolbar = true
 	}: {
 		members: JobGroupMember[];
 		info: ReadonlyMap<string, MemberInfo>;
@@ -43,6 +44,8 @@
 		initialExpanded?: readonly string[];
 		/** Open on the whole graph, even when its cards turn compact (a run's graph). */
 		fitWhole?: boolean;
+		/** Folders, Expand all, Collapse all, Focus and Reset above the graph; a run's page resets from its tree instead. */
+		toolbar?: boolean;
 	} = $props();
 
 	const nodeTypes = { member: MemberNode, memberBox: MemberBoxNode, asset: AssetNode, folder: FolderNode, folderBox: JobBoxNode };
@@ -137,7 +140,7 @@
 		expandNote = '';
 	}
 	/** Back to how the graph opened: every member closed, folders as they opened, no focus, fitted again. */
-	async function reset() {
+	export async function reset() {
 		focusOn = null;
 		collapseEverything();
 		foldersOn = true;
@@ -271,13 +274,13 @@
 </script>
 
 <div class="member-graph">
-	<GraphToolbar
+	{#if toolbar}<GraphToolbar
 		folders={hasFolders ? { on: foldersOn, toggle: toggleFolders } : undefined}
 		expand={{ all: expandEverything, collapse: collapseEverything, canCollapse: expanded.size > 0 || (foldersOn && openMemberFolders.size > 0), allTitle: 'Open every job in place, up to the graph’s card limit', collapseTitle: 'Close every job', note: expandNote }}
 		focus={{ on: !!focusOn, can: !!selection, toggle: toggleFocus, title: 'Show only the selected job and the jobs it waits for or that wait for it' }}
 		onreset={reset}
 		{details}
-	/>
+	/>{/if}
 	<GraphCanvas
 		bind:nodes
 		bind:edges
