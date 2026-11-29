@@ -5,6 +5,7 @@ from __future__ import annotations
 import threading
 import time
 from collections import deque
+from collections.abc import Callable
 from queue import Queue
 from types import SimpleNamespace
 from typing import Any, cast
@@ -64,6 +65,7 @@ def _bare_scheduler(
             node_jobs={model_key(name): jobs for name, jobs in node_jobs.items()},
         )
     )
+    scheduler._write_claims = None
     return scheduler
 
 
@@ -164,6 +166,10 @@ class _RecordingClaims:
         self.first_release.set()
 
 
+def _no_pause() -> None:
+    """A node that finishes at once."""
+
+
 def run_claim_release_build(test_case: ClaimReleaseBuildTestCase) -> dict[str, bool]:
     """Each node whose claim the build released, and whether the slow node was running then."""
 
@@ -171,7 +177,7 @@ def run_claim_release_build(test_case: ClaimReleaseBuildTestCase) -> dict[str, b
         model_key(name): tuple(map(model_key, reads)) for name, reads in test_case.upstream.items()
     }
     downstream: dict[CompiledObjectKey, tuple[CompiledObjectKey, ...]] = {
-        key: tuple(node for node, reads in upstream.items() if key in reads) for key in upstream
+        key: tuple(filter(lambda node: key in upstream[node], upstream)) for key in upstream
     }
     scheduler: Any = _bare_scheduler(job_limits={}, node_jobs={}, max_concurrency=4)
     slow_done: threading.Event = threading.Event()
@@ -190,12 +196,16 @@ def run_claim_release_build(test_case: ClaimReleaseBuildTestCase) -> dict[str, b
     scheduler._fail_fast = False
     scheduler._write_claims = claims
     scheduler._end_audit_reads = frozenset(map(model_key, test_case.end_audit_reads))
-    scheduler._ready.extend(key for key, reads in upstream.items() if not reads)
+    scheduler._ready.extend(filter(lambda key: not upstream[key], upstream))
+
+    def finish_slow() -> None:
+        _ = claims.first_release.wait(_SLOW_NODE_GRACE_SECONDS)
+        slow_done.set()
+
+    pauses: dict[str, Callable[[], None]] = {test_case.slow: finish_slow}
 
     def worker(key: CompiledObjectKey) -> None:
-        if key.name == test_case.slow:
-            _ = claims.first_release.wait(_SLOW_NODE_GRACE_SECONDS)
-            slow_done.set()
+        pauses.get(key.name, _no_pause)()
         status: ExecutionStatus = _STATUS_WHEN_FAILING[key.name == test_case.failing]
         scheduler._completion_queue.put(
             NodeCompletion(key=key, result=ModelExecutionResult(model_name=key.name, status=status))

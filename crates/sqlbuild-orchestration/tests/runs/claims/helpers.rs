@@ -1,6 +1,6 @@
 //! Real slot accounting and successful completion through the public worker lifecycle.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU32;
 
 use crate::runs::main::execution::change_run::change_run;
@@ -416,4 +416,51 @@ pub(crate) async fn wait_out_retry_delay(
     crate::store::main::commit::commit(transaction)
         .await
         .expect("commit");
+}
+
+/// The claimed run's worker reports `change`.
+pub(crate) async fn report(store: &ControlStore, claim: &RunClaim, change: RunChange) {
+    change_run(
+        store,
+        RunAuthority::Worker {
+            run_id: claim.request.run_id,
+            claim_id: claim.claim_id,
+        },
+        &RunChangeRequest {
+            event_id: Uuid::now_v7(),
+            run_id: claim.request.run_id,
+            claim_id: Some(claim.claim_id),
+            change,
+        },
+    )
+    .await
+    .expect("worker fact");
+}
+
+/// A worker's report that `node_key` ended with `outcome`.
+pub(crate) fn node_finished(node_key: &str, outcome: NodeOutcome) -> RunChange {
+    RunChange::NodeFinished {
+        node_key: node_key.into(),
+        outcome,
+        rows_affected: None,
+        table_rows: None,
+        no_change_reason: None,
+        error_code: None,
+        skipped_because_of: None,
+        error_message: None,
+        phase: None,
+    }
+}
+
+/// The named nodes as a set.
+pub(crate) fn keys(nodes: &[&str]) -> BTreeSet<String> {
+    nodes.iter().map(|node| (*node).to_owned()).collect()
+}
+
+/// Node holders by run number, keyed by owned node names.
+pub(crate) fn owned(holders: &[(&str, u128)]) -> BTreeMap<String, u128> {
+    holders
+        .iter()
+        .map(|(node, run)| ((*node).to_owned(), *run))
+        .collect()
 }

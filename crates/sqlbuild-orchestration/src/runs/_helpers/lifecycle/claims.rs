@@ -1,5 +1,4 @@
-//! Reserve pool slots inside the candidate's rollback savepoint, all or none, then take each free node a
-//! claimed run writes and wait in claim order for the rest.
+//! Reserve a claimed run's pool slots all or none, then take each free node it writes and wait in claim order for the rest.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU32;
@@ -15,6 +14,9 @@ use crate::store::errors::ControlError;
 use crate::store::main::query::query;
 use crate::store::models::{ControlTransaction, Parameter};
 use crate::store::types::Row;
+
+/// Node keys per statement, well under either backend's parameter limit.
+const NODES_PER_STATEMENT: usize = 500;
 
 /// Write claims never block admission; occupied slots above a lowered limit still count, and group children use a parent's slot one at a time. A rerun or retry starts while another run of its job is running.
 pub(crate) async fn reserve_claims(
@@ -173,9 +175,6 @@ pub(crate) async fn publish_claim(
     Ok((transaction, claim))
 }
 
-/// Node keys per statement, well under either backend's parameter limit.
-const NODES_PER_STATEMENT: usize = 500;
-
 /// Take each free node and wait for each held one; writes are serialized, so `claimed` orders waiters after every holder.
 async fn reserve_nodes(
     mut transaction: ControlTransaction,
@@ -248,7 +247,7 @@ pub(crate) async fn waiting_nodes(
         vec![Parameter::Id(run_id)],
     )
     .await?;
-    let nodes = rows
+    let nodes: BTreeSet<String> = rows
         .iter()
         .filter_map(|row| row.get("node_key").and_then(serde_json::Value::as_str))
         .map(str::to_owned)

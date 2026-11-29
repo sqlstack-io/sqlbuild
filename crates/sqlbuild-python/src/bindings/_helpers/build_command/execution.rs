@@ -3,8 +3,6 @@
 use pyo3::IntoPyObject;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
-use sqlbuild_python_project::project_snapshot::models::WriteClaims;
-use std::sync::Arc;
 use pyo3::types::{PyDict, PyDictMethods};
 use sqlbuild_config::effective::models::EffectiveConcurrency;
 use sqlbuild_core::build_command::main::render_run_context::render_run_context;
@@ -14,6 +12,8 @@ use sqlbuild_host::entries::models::ExecutorHost;
 use sqlbuild_host::models::{BuildExecutionResult, BuildStatus, ExecutionStatus};
 use sqlbuild_python_front::compile_driver::main::planned_load_projects::planned_load_projects;
 use sqlbuild_python_front::compile_driver::main::planned_loader_projects::planned_loader_projects;
+use sqlbuild_python_project::project_snapshot::models::WriteClaims;
+use std::sync::Arc;
 
 use crate::bindings::_helpers::build_command::invocation::BuildContext;
 use crate::bindings::_helpers::build_command::lifecycle::DirectPythonLifecycle;

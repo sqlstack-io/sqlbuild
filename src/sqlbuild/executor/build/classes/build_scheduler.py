@@ -12,6 +12,7 @@ from collections.abc import Callable, Iterable, Mapping
 from concurrent.futures import FIRST_COMPLETED, CancelledError, Future, ThreadPoolExecutor, wait
 from contextvars import copy_context
 from functools import partial
+from itertools import chain
 from pathlib import Path
 from typing import Any, cast
 
@@ -629,9 +630,10 @@ class BuildScheduler:
         self._init_job_limits(runtime)
         self._write_claims: WriteClaims | None = runtime.write_claims
         self._end_audit_reads: frozenset[CompiledObjectKey] = frozenset(
-            key
-            for audit in (self._indexes.end_audits if runtime.run_audits else ())
-            for key in audit.scope_deps
+            chain.from_iterable(
+                audit.scope_deps
+                for audit in (self._indexes.end_audits if runtime.run_audits else ())
+            )
         )
 
     def _take_ready_key(self) -> CompiledObjectKey | None:
@@ -677,10 +679,7 @@ class BuildScheduler:
         self._write_claims.wait()
 
     def _release_claims(self, keys: Iterable[CompiledObjectKey]) -> None:
-        """Give up `keys` and the nodes they read once each and all its in-run readers have ended.
-
-        A node a failure blocked has ended: this run will never write it.
-        """
+        """Give up `keys` and the nodes they read once each and its in-run readers have ended."""
 
         if self._write_claims is None:
             return
@@ -689,18 +688,22 @@ class BuildScheduler:
         for key in keys:
             candidates.add(key)
             candidates.update(self._plan.upstream_deps.get(key, ()))
-        ended: list[str] = [
-            _claim_key(node)
-            for node in candidates
-            if self._ended(node)
+        ended: list[str] = [_claim_key(node) for node in candidates if self._releasable(node)]
+        if ended:
+            self._write_claims.release(ended)
+
+    def _releasable(self, node: CompiledObjectKey) -> bool:
+        """Whether `node` and its in-run readers have ended and no end audit still reads it."""
+
+        readers: tuple[CompiledObjectKey, ...] = self._plan.downstream_deps.get(node, ())
+        return (
+            self._ended(node)
             and (node not in self._end_audit_reads or self._never_built(node))
             and all(
                 self._ended(reader) or reader not in self._selected_execution_keys
-                for reader in self._plan.downstream_deps.get(node, ())
+                for reader in readers
             )
-        ]
-        if ended:
-            self._write_claims.release(ended)
+        )
 
     def _ended(self, key: CompiledObjectKey) -> bool:
         """Whether `key` has finished in this run, or never will because a failure blocked it."""

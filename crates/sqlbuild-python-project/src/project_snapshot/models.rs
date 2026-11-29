@@ -1198,7 +1198,11 @@ impl WriteClaims {
         }
         let event_key = format!(
             "claims_released/{}",
-            node_keys.iter().map(String::as_str).collect::<Vec<_>>().join("\n")
+            node_keys
+                .iter()
+                .map(String::as_str)
+                .collect::<Vec<_>>()
+                .join("\n")
         );
         self.build.worker.bind(py).get().change(
             py,

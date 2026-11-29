@@ -687,3 +687,13 @@ pub(crate) struct PastRunLookupTestCase {
     /// Each typed ID's run, or the refusal.
     pub(crate) expected_runs: Result<Vec<ExpectedPastRun>, &'static str>,
 }
+
+/// A rerun of a node that failed mid-run, and of what it blocked, while its job's run keeps building.
+pub(crate) struct MidRunRerunTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) expected_waiting: &'static [&'static str],
+    pub(crate) expected_handed_over: &'static [(&'static str, u128)],
+    pub(crate) expected_statuses: &'static [(u128, RunStatus)],
+    pub(crate) expected_still_held: &'static [(&'static str, u128)],
+}

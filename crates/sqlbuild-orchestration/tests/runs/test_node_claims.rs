@@ -1,70 +1,47 @@
 //! A run is admitted with the nodes that are free and waits for each held one; a node the run gives up passes at once to the run that waited longest.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use uuid::Uuid;
 
 use crate::credentials::tests::location_helpers::create_location;
-use crate::runs::main::execution::change_run::change_run;
 use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::main::execution::heartbeat_run::heartbeat_run;
 use crate::runs::main::listings::list_runs::list_runs;
-use crate::runs::models::{
-    NodeOutcome, RunAuthority, RunChange, RunChangeRequest, RunClaim, RunOrigin, RunOutcome,
-    RunStatus,
-};
-use crate::runs::tests::claim_helpers::holders;
+use crate::runs::models::{NodeOutcome, RunChange, RunOrigin, RunOutcome, RunStatus};
+use crate::runs::tests::claim_helpers::{holders, keys, node_finished, owned, report};
 use crate::runs::tests::helpers::{queue, request, snapshot};
+use crate::runs::tests::test_types::MidRunRerunTestCase;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store::main::migrate_store::migrate_store;
-use crate::store::models::ControlStore;
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
-
-/// The claimed run's worker reports `change`.
-async fn report(store: &ControlStore, claim: &RunClaim, change: RunChange) {
-    change_run(
-        store,
-        RunAuthority::Worker {
-            run_id: claim.request.run_id,
-            claim_id: claim.claim_id,
-        },
-        &RunChangeRequest {
-            event_id: Uuid::now_v7(),
-            run_id: claim.request.run_id,
-            claim_id: Some(claim.claim_id),
-            change,
-        },
-    )
-    .await
-    .expect("worker fact");
-}
-
-fn node_finished(node_key: &str, outcome: NodeOutcome) -> RunChange {
-    RunChange::NodeFinished {
-        node_key: node_key.into(),
-        outcome,
-        rows_affected: None,
-        table_rows: None,
-        no_change_reason: None,
-        error_code: None,
-        skipped_because_of: None,
-        error_message: None,
-        phase: None,
-    }
-}
-
-fn keys(nodes: &[&str]) -> BTreeSet<String> {
-    nodes.iter().map(|node| (*node).to_owned()).collect()
-}
 
 #[test]
 fn given_a_node_failing_mid_run_when_a_rerun_of_it_and_its_blocked_descendant_arrives_then_it_builds_while_the_active_run_keeps_building()
  {
-    for backend in [Backend::Sqlite, Backend::Postgres] {
+    let test_cases = [
+        MidRunRerunTestCase {
+            description: "SQLite rerun takes the failed node and its blocked descendant mid-run",
+            backend: Backend::Sqlite,
+            expected_waiting: &["orders", "products"],
+            expected_handed_over: &[("customers", 1), ("orders", 2), ("products", 2)],
+            expected_statuses: &[(1, RunStatus::Running), (2, RunStatus::Success)],
+            expected_still_held: &[("customers", 1)],
+        },
+        MidRunRerunTestCase {
+            description: "PostgreSQL rerun takes the failed node and its blocked descendant mid-run",
+            backend: Backend::Postgres,
+            expected_waiting: &["orders", "products"],
+            expected_handed_over: &[("customers", 1), ("orders", 2), ("products", 2)],
+            expected_statuses: &[(1, RunStatus::Running), (2, RunStatus::Success)],
+            expected_still_held: &[("customers", 1)],
+        },
+    ];
+    for test_case in test_cases {
         run(async {
-            let Some(fixture) = open_test_store(backend).await else {
+            let Some(fixture) = open_test_store(test_case.backend).await else {
                 return;
             };
             let store = &fixture.store;
@@ -113,15 +90,16 @@ fn given_a_node_failing_mid_run_when_a_rerun_of_it_and_its_blocked_descendant_ar
                     .await
                     .expect("heartbeat")
                     .waiting_nodes,
-                keys(&["orders", "products"]),
-                "{backend:?}: the rerun waits while the active run holds the failed node and its blocked descendant"
+                keys(test_case.expected_waiting),
+                "{}: the rerun waits while the active run holds the failed node and its blocked descendant",
+                test_case.description
             );
 
             report(
                 store,
                 &active,
                 RunChange::ClaimsReleased {
-                    node_keys: keys(&["orders", "products"]),
+                    node_keys: keys(test_case.expected_waiting),
                 },
             )
             .await;
@@ -131,20 +109,18 @@ fn given_a_node_failing_mid_run_when_a_rerun_of_it_and_its_blocked_descendant_ar
                     .expect("heartbeat")
                     .waiting_nodes
                     .is_empty(),
-                "{backend:?}: the released nodes pass to the rerun at once"
+                "{}: the released nodes pass to the rerun at once",
+                test_case.description
             );
             assert_eq!(
                 holders(store).await,
-                BTreeMap::from([
-                    ("customers".to_owned(), 1),
-                    ("orders".to_owned(), 2),
-                    ("products".to_owned(), 2),
-                ]),
-                "{backend:?}"
+                owned(test_case.expected_handed_over),
+                "{}",
+                test_case.description
             );
 
             report(store, &rerun, RunChange::Started).await;
-            for node in ["orders", "products"] {
+            for node in test_case.expected_waiting {
                 report(store, &rerun, node_finished(node, NodeOutcome::Success)).await;
             }
             report(
@@ -166,13 +142,15 @@ fn given_a_node_failing_mid_run_when_a_rerun_of_it_and_its_blocked_descendant_ar
                     .collect();
             assert_eq!(
                 statuses,
-                BTreeMap::from([(1, RunStatus::Running), (2, RunStatus::Success)]),
-                "{backend:?}: the rerun finished while the active run keeps building"
+                test_case.expected_statuses.iter().copied().collect(),
+                "{}: the rerun finished while the active run keeps building",
+                test_case.description
             );
             assert_eq!(
                 holders(store).await,
-                BTreeMap::from([("customers".to_owned(), 1)]),
-                "{backend:?}"
+                owned(test_case.expected_still_held),
+                "{}",
+                test_case.description
             );
             close_test_store(fixture).await;
         });
