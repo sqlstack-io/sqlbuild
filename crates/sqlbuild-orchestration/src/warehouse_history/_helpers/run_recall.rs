@@ -18,7 +18,7 @@ use crate::credentials::main::audit::append_audit::append_audit;
 use crate::credentials::models::{Action, AuditContext, DefaultRole, PermissionScope};
 use crate::runs::constants::{
     MEMBER_RECOVERED_EVENT, MEMBER_RETRYING_EVENT, NODE_WAITS_CLEARED_EVENT, NODE_WAITS_EVENT,
-    RUN_LAUNCHED_EVENT, SUPERSEDED_CHILD,
+    RETRY_NARROWED_EVENT, RETRYING_EVENT, RUN_LAUNCHED_EVENT, SUPERSEDED_CHILD,
 };
 use crate::runs::main::listings::run_invocations::run_invocations;
 use crate::runs::models::{
@@ -288,7 +288,7 @@ pub(crate) async fn run_events_in(
             |filter: &str, next: usize| {
                 format!("SELECT storage_id, event_id, invocation_id, occurred_at, event_type, severity, producer, resource_id, \
                  resource_kind, resource_name, resource_attempt_id, statement_id, error_type, error_code, duration_ms, outcome, \
-                 row_count, affected_rows, CASE WHEN event_type IN ('{MEMBER_RETRYING_EVENT}','{MEMBER_RECOVERED_EVENT}','{RUN_LAUNCHED_EVENT}') \
+                 row_count, affected_rows, CASE WHEN event_type IN ('{MEMBER_RETRYING_EVENT}','{MEMBER_RECOVERED_EVENT}','{RUN_LAUNCHED_EVENT}','{RETRYING_EVENT}','{RETRY_NARROWED_EVENT}') \
                  THEN payload END AS member_payload, \
                  CASE WHEN event_type IN ('{NODE_WAITS_EVENT}','{NODE_WAITS_CLEARED_EVENT}') THEN payload END AS waits_payload, \
                  CASE WHEN event_type='{AUDIT_COMPLETED_EVENT}' THEN payload->>'audit_name' END AS check_name, \
@@ -454,9 +454,44 @@ fn shown(value: &Value) -> Option<String> {
     }
 }
 
-/// The scheduler's summary of a member retry or recovery on its group run, from its own payload.
+/// The scheduler's summary of a retry on its run, or of a member retry or recovery on its group run, from its own payload.
 fn member_message(payload: &Value) -> Result<Option<String>, ControlError> {
-    Ok(event_payload(payload)?.as_ref().and_then(member_summary))
+    Ok(event_payload(payload)?
+        .as_ref()
+        .and_then(|payload| member_summary(payload).or_else(|| retry_summary(payload))))
+}
+
+/// The summary a run's retry payload names: the nodes that failed and when they build again, or the nodes a person's rerun took over.
+fn retry_summary(payload: &Value) -> Option<String> {
+    let names = |value: &Value| -> Option<String> {
+        let nodes: Vec<&str> = value.as_array()?.iter().filter_map(Value::as_str).collect();
+        match nodes.as_slice() {
+            [] => None,
+            [one] => Some((*one).to_owned()),
+            [first, second] => Some(format!("{first} and {second}")),
+            [first, rest @ ..] => Some(format!("{first} and {} more", rest.len())),
+        }
+    };
+    if let Some(rerun) = payload.get("rerun_run_id").and_then(Value::as_str) {
+        let nodes = names(payload.get("nodes")?)?;
+        return Some(format!("Rerun {rerun} builds {nodes} instead"));
+    }
+    let retry = payload.get("retry")?;
+    let failed = names(retry.get("failed")?)?;
+    let attempt = retry.get("attempt")?.as_u64()?;
+    let attempts = retry.get("attempts")?.as_u64()?;
+    let delay = retry
+        .get("delay_seconds")
+        .and_then(Value::as_u64)
+        .unwrap_or_default();
+    let when = if delay == 0 {
+        "now".to_owned()
+    } else {
+        format!("in {}", delay_text(delay))
+    };
+    Some(format!(
+        "{failed} failed, retrying {when} (attempt {attempt} of {attempts})"
+    ))
 }
 
 /// What a launch started: the container it names, or a worker running as a local process.

@@ -77,7 +77,7 @@ cpus = 2
 | `overlap` | No | `queue` (default) or `skip`; see [Skip overlapping runs](/docs/cli/server#skip-overlapping-runs-and-retry-failures) |
 | `pools` | No | Slots the job takes of each [pool](/docs/concepts/concurrency#jobs-sharing-something-else-pools), such as `{ warehouse_heavy = 1 }` |
 | `schedule` | No | When the server starts the job; see below |
-| `[retry]` | No | `attempts`, the most runs in all, from 2 to 11, and `delay_seconds` from 0 to 86400; see [Retry failures](/docs/cli/server#skip-overlapping-runs-and-retry-failures) |
+| `[retry]` | No | `attempts`, the most times a node runs in all, from 2 to 11, and `delay_seconds` from 0 to 86400; see [Retry failures](/docs/cli/server#skip-overlapping-runs-and-retry-failures) |
 | `[settings]` | No | Build options for each run, such as `concurrency`, `vars`, `full_refresh`, `changed` or `ignore_audit_failures` ([Ignoring audit failures](/docs/concepts/audits#ignoring-audit-failures)) |
 | `[resources]` | No | Docker worker limits; see [Limit worker containers](/docs/cli/server#limit-worker-containers) |
 
@@ -482,6 +482,3 @@ Details:
   true)`. The help names the way out: make the jobs agree, set a node setting in only one of
   them, or use `--no-job-settings`. It offers a flag only for the value the flag gives, such as
   `--no-tests` to turn tests off for all; no flag turns them back on.
-- Selectors are checked for syntax at compile. A selector that names a node the project does not
-  have fails when a location publishes, such as `job nightly_orders_job: unknown selector name
-  'order_total'`.

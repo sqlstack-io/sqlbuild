@@ -10,7 +10,7 @@ use crate::authorization::main::decisions::authorize_person::authorize_person;
 use crate::credentials::models::{Action, AuditContext, DefaultRole, PermissionScope};
 use crate::runs::_helpers::lifecycle::pinned_jobs::{build_settings, narrow_pinned_jobs};
 use crate::runs::_helpers::requests::permissions::authorize_execution;
-use crate::runs::constants::UNFINISHED_NODE_STATUSES;
+use crate::runs::constants::{RETRY_ACTOR, UNFINISHED_NODE_STATUSES};
 use crate::runs::models::{RerunRequest, RunCommand, RunKind, RunOrigin, RunRequest, RunStatus};
 use crate::snapshots::constants::SOURCE_KEY_PREFIX;
 use crate::snapshots::main::write_sets::job_write_set::job_write_set;
@@ -20,8 +20,50 @@ use crate::store::models::{ControlTransaction, Parameter};
 
 pub(crate) async fn frozen_rerun(
     transaction: ControlTransaction,
-    (context, credentials): (&AuditContext, Option<Uuid>),
+    credentials: (&AuditContext, Option<Uuid>),
     request: &RerunRequest,
+) -> Result<(ControlTransaction, (AuditContext, RunRequest)), ControlError> {
+    freeze(transaction, credentials, (request, false)).await
+}
+
+/// An automatic retry of `nodes` of a source run, which may still be under way: they are its failures and what they block.
+pub(crate) async fn frozen_retry(
+    transaction: ControlTransaction,
+    (source_run_id, retry_id): (Uuid, Uuid),
+    (nodes, reason): (&BTreeSet<String>, String),
+) -> Result<(ControlTransaction, RunRequest), ControlError> {
+    let context = AuditContext {
+        actor: RETRY_ACTOR.into(),
+        granting_role: "system:scheduler".into(),
+        request_id: retry_id,
+        ip_address: None,
+    };
+    let (transaction, rows) = query(
+        transaction,
+        "SELECT priority FROM sqb_runs WHERE run_id=$1",
+        vec![Parameter::Id(source_run_id)],
+    )
+    .await?;
+    let request = RerunRequest {
+        run_id: retry_id,
+        source_run_id,
+        from_failure: false,
+        reason,
+        priority: rows
+            .first()
+            .and_then(|row| row["priority"].as_i64())
+            .unwrap_or_default(),
+        nodes: nodes.iter().cloned().collect(),
+    };
+    let (transaction, (_, frozen)) =
+        freeze(transaction, (&context, None), (&request, true)).await?;
+    Ok((transaction, frozen))
+}
+
+async fn freeze(
+    transaction: ControlTransaction,
+    (context, credentials): (&AuditContext, Option<Uuid>),
+    (request, under_way): (&RerunRequest, bool),
 ) -> Result<(ControlTransaction, (AuditContext, RunRequest)), ControlError> {
     let (mut transaction, rows) = query(
         transaction,
@@ -79,22 +121,8 @@ pub(crate) async fn frozen_rerun(
             .collect();
         frozen.selection.retain(|key| failed.contains(key.as_str()));
     }
-    let writers;
-    let settings = build_settings((&frozen.settings, &frozen.job_settings));
-    (transaction, writers) = job_write_set(
-        transaction,
-        frozen.snapshot_id,
-        (&frozen.selection, &settings),
-    )
-    .await?;
-    frozen.write_set.retain(|key| writers.contains(key));
-    if frozen.command == RunCommand::Build && frozen.kind != RunKind::Group {
-        frozen.write_set.extend(
-            writers
-                .into_iter()
-                .filter(|key| key.starts_with(SOURCE_KEY_PREFIX)),
-        );
-    }
+    (transaction, frozen.write_set) =
+        rerun_write_set(transaction, &frozen, &frozen.selection).await?;
     narrow_pinned_jobs(&mut frozen);
     frozen.chain_run_id = Some(frozen.chain_run_id.unwrap_or(request.source_run_id));
     frozen.run_id = request.run_id;
@@ -117,7 +145,7 @@ pub(crate) async fn frozen_rerun(
         .await?;
         frozen.requested_by.clone_from(&context.actor);
     }
-    if !status.is_terminal() {
+    if !status.is_terminal() && !under_way {
         return Err(ControlError::Invalid(
             "rerun requires a terminal source run".into(),
         ));
@@ -133,4 +161,29 @@ pub(crate) async fn frozen_rerun(
         ));
     }
     Ok((transaction, (context, frozen)))
+}
+
+/// What a rerun of `selection` writes: the source run's writers among them and, for a build, every source they load.
+pub(crate) async fn rerun_write_set(
+    transaction: ControlTransaction,
+    source: &RunRequest,
+    selection: &BTreeSet<String>,
+) -> Result<(ControlTransaction, BTreeSet<String>), ControlError> {
+    let settings = build_settings((&source.settings, &source.job_settings));
+    let (transaction, writers) =
+        job_write_set(transaction, source.snapshot_id, (selection, &settings)).await?;
+    let mut write_set: BTreeSet<String> = source
+        .write_set
+        .iter()
+        .filter(|key| writers.contains(*key))
+        .cloned()
+        .collect();
+    if source.command == RunCommand::Build && source.kind != RunKind::Group {
+        write_set.extend(
+            writers
+                .into_iter()
+                .filter(|key| key.starts_with(SOURCE_KEY_PREFIX)),
+        );
+    }
+    Ok((transaction, write_set))
 }

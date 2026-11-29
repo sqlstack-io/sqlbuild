@@ -4252,3 +4252,15 @@ reason = "project_attribute falls back to a record field or getattr, project_fie
 [[dupes.allowlist]]
 paths = ["crates/sqlbuild-python-project/src/graph/_helpers/python_nodes/python_selection.rs", "crates/sqlbuild-python-planner/src/planner_resolution/_helpers/references/sources.rs", "crates/sqlbuild-python-project/src/references/_helpers/reference_facts.rs"]
 reason = "source_loaders reads each source's name and loader, the planner's rows a column's name and type, ref_keys a reference's kind and name; only the iterate-and-extract-two-fields shape is alike."
+
+[[dupes.allowlist]]
+paths = ["crates/sqlbuild-python-compile/src/manifest/_helpers/rows.rs", "crates/sqlbuild-python-output/src/build_progress/_helpers/result_text.rs"]
+reason = "Each reads its own Python object (a manifest relation, an audit plan, a Python build node) into its own native struct, one attribute per field, in crates that don't depend on each other; only the field-read shape is alike."
+
+[[dupes.allowlist]]
+paths = ["crates/sqlbuild-python-output/src/build_progress/_helpers/result_text.rs"]
+reason = "seed_result_text and function_result_text already share node_result_text; each passes its own result type's name, kind, status, error, warnings and skip reason, so only the delegating call shape is alike."
+
+[[dupes.allowlist]]
+paths = ["src/sqlbuild/adapter/relations/main/cached_relation_columns.py", "src/sqlbuild/adapter/relations/main/cached_relation_exists.py", "src/sqlbuild/adapter/relations/main/cached_relation_type.py"]
+reason = "Each is the typed entry point for one lookup kind (columns, existence, type) and hands its own adapter read to read_through_relation_metadata_cache, which owns the caching; only the delegating call shape is alike."

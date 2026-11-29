@@ -582,9 +582,6 @@ fn plan<'py>(
     let py: Python<'py> = request.py();
     let timing: PlanTimingScope = PlanTimingScope::enter();
     let invocation: PlanInvocation<'py> = resolve_invocation(request, (project, state))?;
-    if !native_field(request, "json_output")?.is_truthy()? {
-        write_progress(&invocation.stream, "\n")?;
-    }
     let verbose: bool = native_field(request, "verbose")?.is_truthy()?;
     let mut pipeline: Bound<'py, PyAny> = with_verbose_inspection(py, verbose, || {
         compile_pipeline(request, &invocation, project)

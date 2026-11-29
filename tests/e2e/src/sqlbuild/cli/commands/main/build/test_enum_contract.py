@@ -21,7 +21,7 @@ from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import prepare_inline_pr
             description="enum value outside declared members blocks promotion",
             selected_member="UNKNOWN",
             expected_exit_code=1,
-            expected_stdout_fragment="failed before replacing target table",
+            expected_stdout_fragment="severity error; target table not replaced",
         ),
     ],
     ids=lambda case: case.description,

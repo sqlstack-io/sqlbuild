@@ -57,7 +57,15 @@ def test_given_compile_selection_when_compiling_then_native_graph_selects_models
     _ = native_module.compile_stage_work_info(reset=True)
 
     exit_code: int = main(
-        ["--project-dir", str(tmp_path), "--no-color", "compile", "--no-cache", *test_case.select]
+        [
+            "--project-dir",
+            str(tmp_path),
+            "--no-color",
+            "compile",
+            "--no-cache",
+            "--verbose",
+            *test_case.select,
+        ]
     )
 
     assert exit_code == 0

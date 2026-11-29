@@ -1,5 +1,6 @@
 use crate::build_progress::models::{
-    AuditResultText, ErrorText, ModelResultText, ProgressLayout, TestResultText, TestStepText,
+    AuditResultText, ErrorText, ModelResultText, ProgressLayout, SkipText, TestResultText,
+    TestStepText,
 };
 
 pub(super) fn layout(verbose: bool) -> ProgressLayout {
@@ -17,6 +18,17 @@ pub(super) fn model(name: &str, status: &str) -> ModelResultText {
         status: status.to_owned(),
         duration_ms: Some(1234.0),
         ..ModelResultText::default()
+    }
+}
+
+pub(super) fn skipped_model(name: &str, reason: &str) -> ModelResultText {
+    ModelResultText {
+        skip: SkipText {
+            mode: None,
+            reason: Some(reason.to_owned()),
+        },
+        duration_ms: None,
+        ..model(name, "skipped")
     }
 }
 

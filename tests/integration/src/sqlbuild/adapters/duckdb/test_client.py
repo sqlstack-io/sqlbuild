@@ -33,6 +33,7 @@ from sqlbuild.adapter.relations.main.relation_metadata_cache_scope import (
     relation_metadata_cache_scope,
 )
 from sqlbuild.adapters.duckdb.classes.duckdb_adapter import DuckDbAdapter
+from sqlbuild.executor.run._helpers.execution.promotion import promote_relation_to_destination
 from tests.integration.src.sqlbuild.adapters.duckdb._test_types import (
     CompositeRowDiffSamplingTestCase,
     ConnectSettingsTestCase,
@@ -50,6 +51,7 @@ from tests.integration.src.sqlbuild.adapters.duckdb._test_types import (
     LoadSeedTestCase,
     MaterializeTestCase,
     MergeTestCase,
+    OutsideChangePromotionTestCase,
     PhysicalRelationGenerationTestCase,
     PythonFunctionRegistrationTestCase,
     QualifiedViewDefinitionTestCase,
@@ -1925,3 +1927,71 @@ def test_given_cached_unqualified_lookup_when_hook_sets_search_path_then_lookup_
         )
 
     assert (before, after) == (test_case.expected_before, test_case.expected_after)
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        OutsideChangePromotionTestCase(
+            description="a target dropped outside SQLBuild is renamed into",
+            setup_sql=("CREATE TABLE main.orders AS SELECT 0 AS id",),
+            outside_sql="DROP TABLE main.orders",
+            expected_listed=True,
+            expected_rows=[(1,), (2,)],
+        ),
+        OutsideChangePromotionTestCase(
+            description="a target created outside SQLBuild is swapped with",
+            setup_sql=(),
+            outside_sql="CREATE TABLE main.orders AS SELECT 0 AS id",
+            expected_listed=False,
+            expected_rows=[(1,), (2,)],
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_target_changed_outside_after_listing_when_promoting_then_live_state_is_used(
+    test_case: OutsideChangePromotionTestCase,
+    adapter: DuckDbAdapter,
+    tmp_path: Path,
+) -> None:
+    database: str = str(tmp_path / "shop.duckdb")
+    connection: Any = adapter.connect({"database": database})
+    statement: str
+    for statement in (
+        *test_case.setup_sql,
+        "CREATE TABLE main.orders__staging AS SELECT 1 AS id UNION ALL SELECT 2",
+    ):
+        connection.execute(statement)
+
+    with relation_metadata_cache_scope(adapter=adapter):
+        listed: tuple[bool, ...] = tuple(
+            adapter.relation_exists(
+                connection=connection, database=None, schema="main", name="orders"
+            )
+            for _ in range(2)
+        )
+        with duckdb.connect(database) as outside:
+            _ = outside.execute(test_case.outside_sql)
+        promote_relation_to_destination(
+            adapter=adapter,
+            connection=connection,
+            origin_relation="main.orders__staging",
+            destination_relation="main.orders",
+            destination_database=None,
+            destination_schema="main",
+            destination_name="orders",
+            statement_recorder=StatementRecorder(),
+        )
+    rows: list[tuple[object, ...]] = connection.execute(
+        "SELECT id FROM main.orders ORDER BY id"
+    ).fetchall()
+    staging_left: bool = adapter.relation_exists(
+        connection=connection, database=None, schema="main", name="orders__staging"
+    )
+    adapter.close(connection)
+
+    assert (listed, rows, staging_left) == (
+        (test_case.expected_listed,) * 2,
+        test_case.expected_rows,
+        False,
+    )

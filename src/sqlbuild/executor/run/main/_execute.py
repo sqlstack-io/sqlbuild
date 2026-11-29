@@ -20,6 +20,7 @@ from sqlbuild.adapter.contract.models import ColumnInfo
 from sqlbuild.adapter.contract.types import TablePromotionMode
 from sqlbuild.diagnostics.main.diagnostics_context import diagnostics_context
 from sqlbuild.errors.contracts.exceptions import ExecutorInputError
+from sqlbuild.executor.auditing.main._audit_failure_message import audit_failure_message
 from sqlbuild.executor.auditing.models import AuditExecutionResult
 from sqlbuild.executor.run._helpers.execution.final_audits import run_final_model_audits
 from sqlbuild.executor.run._helpers.execution.hook_phases import (
@@ -313,9 +314,8 @@ def _staged_lifecycle(
         return build_failed_result(
             entry=entry,
             phase=ExecutionPhase.AUDIT,
-            error=(
-                f"final audit for '{entry.name}' failed before replacing target table "
-                "with severity level: error"
+            error=audit_failure_message(
+                audit_results=final_audit_run.results, consequence="target table not replaced"
             ),
             staging_relation=staging_qualified,
             warnings=warnings,
@@ -468,9 +468,9 @@ def _immediate_lifecycle(
         return build_failed_result(
             entry=entry,
             phase=ExecutionPhase.AUDIT,
-            error=(
-                f"final audit for '{entry.name}' failed after target table was replaced "
-                "with severity level: error"
+            error=audit_failure_message(
+                audit_results=immediate_audit_run.results,
+                consequence="target table already replaced",
             ),
             promoted_relation=target_qualified,
             warnings=warnings,

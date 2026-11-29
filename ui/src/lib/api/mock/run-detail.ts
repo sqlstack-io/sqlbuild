@@ -384,6 +384,8 @@ const LEVEL: Record<RunEvent['type'], RunEventLevel> = {
 	presumed_failed: 'error',
 	terminated: 'info',
 	member_retrying: 'warn',
+	retrying: 'warn',
+	retry_narrowed: 'info',
 	member_recovered: 'info',
 	node_waits: 'info',
 	node_waits_cleared: 'info'

@@ -621,7 +621,7 @@ def test_given_existing_snapshot_targets_when_building_on_databricks_then_apply_
             ),
             expected_failure_fragments=(
                 "current_customer_snapshot",
-                "delta audit for 'current_customer_snapshot' failed before target update",
+                "severity error; target not updated",
             ),
         )
     ],

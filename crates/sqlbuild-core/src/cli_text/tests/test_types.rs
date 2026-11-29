@@ -10,6 +10,7 @@ pub(super) struct DiagnosticsTextTestCase {
 pub(super) struct NoticeTestCase {
     pub(super) description: &'static str,
     pub(super) reasons: Vec<(String, Vec<String>)>,
+    pub(super) verbose: bool,
     pub(super) expected_notice: Option<&'static str>,
 }
 

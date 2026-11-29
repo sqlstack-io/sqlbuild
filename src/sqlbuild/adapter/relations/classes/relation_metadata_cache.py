@@ -35,6 +35,8 @@ class RelationMetadataCache:
         self._clock: Callable[[], float] = clock
         self._lock: threading.Lock = threading.Lock()
         self._entries: dict[RelationCacheKey, object] = {}
+        self._entry_expiry: dict[RelationCacheKey, float] = {}
+        self._listing_answers: dict[int, float | None] = {}
         self._name_versions: dict[str, int] = {}
         self._global_version: int = 0
         self._pending_names: dict[int, set[str]] = {}
@@ -63,6 +65,7 @@ class RelationMetadataCache:
 
         with self._lock:
             self._entries[(kind, database, schema, name)] = value
+            _ = self._entry_expiry.pop((kind, database, schema, name), None)
 
     def schema_relation(
         self,
@@ -96,6 +99,7 @@ class RelationMetadataCache:
         with self._lock:
             if not self._listed_fresh(listing=listing, name=name):
                 return False, None
+            self._listing_answers[threading.get_ident()] = listing.expires_at
         return True, listing.relations.get(stored_name)
 
     def refresh_schema_listing(
@@ -200,15 +204,26 @@ class RelationMetadataCache:
                 self._invalidate_names(names=effect.relation_names)
 
     def _lookup(self, *, key: RelationCacheKey, read: Callable[[], object]) -> object:
+        """Serve a kept answer; one a schema listing gave expires with that listing."""
+
         name_key: str = relation_name_key(key[3])
+        thread_id: int = threading.get_ident()
         with self._lock:
-            if key in self._entries:
+            expiry: float | None = self._entry_expiry.get(key)
+            if key in self._entries and (expiry is None or self._clock() < expiry):
                 return self._entries[key]
             version: RelationCacheVersion = self._version(name_key=name_key)
+            _ = self._listing_answers.pop(thread_id, None)
         value: object = read()
         with self._lock:
+            listed: bool = thread_id in self._listing_answers
+            expires_at: float | None = self._listing_answers.pop(thread_id, None)
             if self._version(name_key=name_key) == version:
                 self._entries[key] = value
+                if listed and expires_at is not None:
+                    self._entry_expiry[key] = expires_at
+                else:
+                    _ = self._entry_expiry.pop(key, None)
         return value
 
     def _version(self, *, name_key: str) -> RelationCacheVersion:

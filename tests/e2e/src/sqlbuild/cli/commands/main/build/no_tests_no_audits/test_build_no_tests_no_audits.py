@@ -582,16 +582,16 @@ def test_given_task_selector_with_json_output_when_running_run_then_json_include
         "status": "success",
         "metadata": {"rows": 3},
     } in assets
-    assert payload["summary"] == {
-        "success_count": 1,
-        "failure_count": 0,
+    assert payload["summary"]["nodes"] == {
+        "pass_count": 1,
+        "warn_count": 0,
+        "fail_count": 0,
         "timeout_count": 0,
-        "skipped_count": 0,
-        "warning_count": 0,
+        "skip_count": 0,
+        "ignored_count": 0,
+        "insufficient_count": 0,
         "not_run_count": 0,
-        "python_check_pass_count": 0,
-        "python_check_warn_count": 0,
-        "python_check_fail_count": 0,
+        "total_count": 1,
     }
 
 
@@ -653,16 +653,16 @@ def test_given_failing_task_selector_when_running_run_then_command_fails(
     assert "Python node failures:" in combined_output
     payload: dict[str, object] = json.loads(json_output_path.read_text(encoding="utf-8"))
     assert payload["status"] == "failed"
-    assert payload["summary"] == {
-        "success_count": 0,
-        "failure_count": 1,
+    assert payload["summary"]["nodes"] == {
+        "pass_count": 0,
+        "warn_count": 0,
+        "fail_count": 1,
         "timeout_count": 0,
-        "skipped_count": 0,
-        "warning_count": 0,
+        "skip_count": 0,
+        "ignored_count": 0,
+        "insufficient_count": 0,
         "not_run_count": 0,
-        "python_check_pass_count": 0,
-        "python_check_warn_count": 0,
-        "python_check_fail_count": 0,
+        "total_count": 1,
     }
 
 
@@ -1118,16 +1118,16 @@ def test_given_skip_and_asset_selection_with_json_when_running_run_then_json_rec
     assert assets["observed_orders"]["kind"] == "asset"
     assert assets["observed_orders"]["materialized"] is False
     assert assets["observed_orders"]["metadata"] == {"uri": "s3://orders"}
-    assert payload["summary"] == {
-        "success_count": 1,
-        "failure_count": 0,
+    assert payload["summary"]["nodes"] == {
+        "pass_count": 1,
+        "warn_count": 0,
+        "fail_count": 0,
         "timeout_count": 0,
-        "skipped_count": 1,
-        "warning_count": 0,
+        "skip_count": 1,
+        "ignored_count": 0,
+        "insufficient_count": 0,
         "not_run_count": 0,
-        "python_check_pass_count": 0,
-        "python_check_warn_count": 0,
-        "python_check_fail_count": 0,
+        "total_count": 2,
     }
 
 
@@ -1446,7 +1446,7 @@ def test_given_sql_ready_task_fails_when_running_run_then_footer_json_and_exit_f
     assert "Python node failures:" in combined_output
     payload: dict[str, object] = json.loads(json_output_path.read_text(encoding="utf-8"))
     assert payload["status"] == "failed"
-    assert payload["summary"]["failure_count"] == 1  # type: ignore[index]
+    assert payload["summary"]["nodes"]["fail_count"] == 1  # type: ignore[index]
     assets: dict[str, dict[str, object]] = {
         str(asset["name"]): asset
         for asset in payload["assets"]  # type: ignore[index]

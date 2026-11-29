@@ -286,6 +286,8 @@ export const SCHEDULER_FACTS = [
 	'presumed_failed',
 	'terminated',
 	'member_retrying',
+	'retrying',
+	'retry_narrowed',
 	'member_recovered',
 	'node_waits',
 	'node_waits_cleared'

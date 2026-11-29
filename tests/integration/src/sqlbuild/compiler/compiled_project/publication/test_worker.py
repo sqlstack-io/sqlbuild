@@ -650,7 +650,7 @@ def test_given_a_failing_seed_audit_when_a_worker_builds_then_its_seed_fails_wit
                 "seed:order_codes",
                 "failed",
                 "R006",
-                "audit for seed 'order_codes' failed after loading with severity level: error",
+                "accepted_values (code) found 1 row, severity error; seed already loaded",
             ),
         ], worker.log.read_text()
         with duckdb.connect(str(worker.project / "warehouse.duckdb"), read_only=True) as warehouse:

@@ -536,7 +536,7 @@ def test_given_items_finishing_out_of_order_when_reported_then_rows_print_in_rep
             ),
             expected_fragments=(
                 "Failures:",
-                "Skipped (2): stg_orders, fact_orders",
+                "Skipped (2):\n  2  no reason recorded: stg_orders, fact_orders",
             ),
         ),
     ],

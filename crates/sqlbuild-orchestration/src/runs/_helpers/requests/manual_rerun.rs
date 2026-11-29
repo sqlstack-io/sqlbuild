@@ -5,6 +5,7 @@ use uuid::Uuid;
 
 use crate::credentials::main::audit::append_audit::append_audit;
 use crate::credentials::models::{Action, AuditContext};
+use crate::runs::_helpers::lifecycle::retries::replace_queued_retries;
 use crate::runs::_helpers::requests::permissions::authorize_execution;
 use crate::runs::_helpers::requests::publication::{
     publish_request, record_authored, request_retry,
@@ -72,6 +73,7 @@ pub(crate) async fn request_rerun_in(
         (transaction, frozen)
     };
     let (transaction, _) = publish_request(transaction, &frozen).await?;
+    let transaction = replace_queued_retries(transaction, &frozen).await?;
     let transaction =
         record_authored(transaction, &context, (request.run_id, &json!(request))).await?;
     let transaction = append_audit(
