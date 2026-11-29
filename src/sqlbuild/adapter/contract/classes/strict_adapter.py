@@ -173,6 +173,13 @@ class StrictAdapter(
 
         return False
 
+    def existing_relation_columns(
+        self, *, connection: Any, database: str | None, schema: str | None, name: str
+    ) -> tuple[ColumnInfo, ...]:
+        """Optional: columns of a relation the build knows exists, read as cheaply as it can."""
+
+        return self.get_columns(connection=connection, database=database, schema=schema, name=name)
+
     def rebuilt_table_row_count(
         self, *, connection: Any, database: str | None, schema: str | None, name: str
     ) -> int | None:

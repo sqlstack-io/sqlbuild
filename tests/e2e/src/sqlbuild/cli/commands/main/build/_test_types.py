@@ -1297,6 +1297,17 @@ class EmptyCursorInputsIncrementalE2ETestCase:
 
 
 @dataclass(frozen=True)
+class CursorBoundsNarrationE2ETestCase:
+    """A rebuild of a cursor model whose warehouse state inspection reads cursor bounds."""
+
+    description: str
+    command: tuple[str, ...]
+    warehouse_sql: str
+    expected_output_fragments: tuple[str, ...]
+    unexpected_output_fragments: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class CursorModelWithoutInputsCompileE2ETestCase:
     """A cursor-based incremental model that reads no inputs."""
 

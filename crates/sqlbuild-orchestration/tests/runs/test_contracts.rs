@@ -30,6 +30,8 @@ mod test_group_dependencies;
 mod test_group_retries;
 #[path = "test_group_round_trips.rs"]
 mod test_group_round_trips;
+#[path = "test_group_versions.rs"]
+mod test_group_versions;
 #[path = "test_groups.rs"]
 mod test_groups;
 #[path = "test_job_detail.rs"]

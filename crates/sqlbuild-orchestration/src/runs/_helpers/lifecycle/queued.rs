@@ -93,6 +93,52 @@ async fn rewrite_queued_request(
     Ok((transaction, !rows.is_empty()))
 }
 
+/// A queued member no worker has claimed now runs `request`, on another snapshot: its row takes the request, snapshot and image, and its pending nodes are projected again from that snapshot. Whether it was still unclaimed.
+pub(crate) async fn refreeze_queued_run(
+    transaction: ControlTransaction,
+    request: &RunRequest,
+) -> Result<(ControlTransaction, bool), ControlError> {
+    let selection = serde_json::to_value(&request.selection)
+        .map_err(|error| ControlError::Invalid(error.to_string()))?;
+    let (transaction, rows) = query(transaction,
+        "UPDATE sqb_runs SET snapshot_id=$2, image_id=$3, request_json=$4, selection_json=$5, write_set_digest=$6, node_counts_json=$7, rewrite_history=$8 \
+         WHERE run_id=$1 AND status='queued' AND worker_instance IS NULL RETURNING run_id",
+        vec![Parameter::Id(request.run_id), Parameter::Id(request.snapshot_id), Parameter::OptionalText(request.image_id.clone()),
+            Parameter::Json(json!(request)), Parameter::Json(selection), Parameter::Text(write_set_digest(request)?),
+            Parameter::Json(json!({"pending": request.selection.len()})),
+            Parameter::Boolean(rewrites_history(request, std::slice::from_ref(request)))]).await?;
+    if rows.is_empty() {
+        return Ok((transaction, false));
+    }
+    let (transaction, _) = query(
+        transaction,
+        "DELETE FROM sqb_run_nodes WHERE run_id=$1",
+        vec![Parameter::Id(request.run_id)],
+    )
+    .await?;
+    Ok((
+        insert_pending_nodes(transaction, request, &request.selection).await?,
+        true,
+    ))
+}
+
+/// A claimed run's frozen request takes the stale inputs found as it starts.
+pub(crate) async fn record_stale_reads(
+    transaction: ControlTransaction,
+    request: &RunRequest,
+) -> Result<ControlTransaction, ControlError> {
+    let (transaction, _) = query(
+        transaction,
+        "UPDATE sqb_runs SET request_json=$2 WHERE run_id=$1",
+        vec![
+            Parameter::Id(request.run_id),
+            Parameter::Json(json!(request)),
+        ],
+    )
+    .await?;
+    Ok(transaction)
+}
+
 fn write_set_digest(request: &RunRequest) -> Result<String, ControlError> {
     Ok(sha256_hex(
         &serde_json::to_vec(&request.write_set)

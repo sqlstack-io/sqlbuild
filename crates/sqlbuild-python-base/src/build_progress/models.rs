@@ -89,6 +89,11 @@ impl NativeProgressProjector {
         self.held().is_some()
     }
 
+    /// Whether `--verbose` or `--debug` shows the steps inside each phase.
+    pub fn shows_steps(&self) -> PyResult<bool> {
+        Ok(self.locked()?.shows_steps())
+    }
+
     /// Hold back every line from now on instead of writing it.
     pub fn hold_lines(&self) {
         *self.held() = Some(Vec::new());
@@ -651,6 +656,11 @@ impl TransientStatusReporter {
 
     pub fn write_persistent(&self, py: Python<'_>, text: &str) -> PyResult<()> {
         persist(self.lines.bind(py), self.stream.bind(py), text)
+    }
+
+    /// Write a muted line above the live status, which stays as it is.
+    pub fn note(&self, py: Python<'_>, message: &str) -> PyResult<()> {
+        self.write_message(py, message, true)
     }
 
     pub(crate) fn write_message(

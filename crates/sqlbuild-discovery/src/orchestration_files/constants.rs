@@ -16,7 +16,7 @@ pub const JOB_KEYS: [&str; 12] = [
     "settings",
 ];
 /// Top-level keys of a job group file.
-pub const GROUP_KEYS: [&str; 10] = [
+pub const GROUP_KEYS: [&str; 11] = [
     "name",
     "description",
     "jobs",
@@ -27,6 +27,7 @@ pub const GROUP_KEYS: [&str; 10] = [
     "schedule",
     "retry",
     "dependencies",
+    "pin_version",
 ];
 /// The group table that sets how members wait for and react to the jobs they depend on.
 pub(crate) const DEPENDENCIES_KEY: &str = "dependencies";

@@ -15,6 +15,7 @@ use crate::runs::_helpers::lifecycle::pinned_jobs::narrow_pinned_jobs;
 use crate::runs::_helpers::lifecycle::queued::{extend_queued_run, narrow_queued_run};
 use crate::runs::_helpers::requests::past_runs::blocked_nodes;
 use crate::runs::_helpers::requests::rerun::{frozen_rerun, frozen_retry, rerun_write_set};
+use crate::runs::constants::NODES_PER_STATEMENT;
 use crate::runs::constants::{
     MEMBER_RECOVERED_EVENT, MEMBER_RETRYING_EVENT, RETRY_NARROWED_EVENT, RETRYING_EVENT,
 };
@@ -33,9 +34,6 @@ use crate::store::constants::UNREADABLE_SNAPSHOT;
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
 use crate::store::models::{ControlTransaction, Parameter};
-
-/// Node keys per statement when reading the run's state of a failure's other inputs.
-const NODES_PER_STATEMENT: usize = 500;
 
 /// Whether a failed run's retry was queued, and whether it stays inside a group run.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -686,6 +684,7 @@ async fn queue_member_retry(
             not_before,
         }),
         member_attempt: Some(attempt),
+        stale_reads: Vec::new(),
         ..source.clone()
     };
     let transaction = queue_run(transaction, &request).await?;

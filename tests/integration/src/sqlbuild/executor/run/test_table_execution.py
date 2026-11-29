@@ -609,6 +609,7 @@ def test_given_a_rebuilt_table_when_its_row_count_read_fails_then_the_node_succe
     connection: Any,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    monkeypatch.setattr(adapter, "create_table_as_counts_rows", lambda: False)
     monkeypatch.setattr(adapter, "rebuilt_table_row_count", test_case.row_count)
 
     result: ModelExecutionResult = run_success_test(
@@ -620,6 +621,49 @@ def test_given_a_rebuilt_table_when_its_row_count_read_fails_then_the_node_succe
             target_name="orders",
             promotion_mode=test_case.promotion_mode,
             expected_row_count=1,
+        ),
+        adapter=adapter,
+        connection=connection,
+    )
+
+    assert result.table_rows == test_case.expected_table_rows
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        RebuiltRowCountTestCase(
+            "a staged rebuild counts the rows its create wrote",
+            TablePromotionMode.STAGED,
+            unreadable_rows,
+            3,
+        ),
+        RebuiltRowCountTestCase(
+            "an immediate rebuild counts the rows its create wrote",
+            TablePromotionMode.IMMEDIATE,
+            unreadable_rows,
+            3,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_rebuilt_duckdb_table_when_counting_rows_then_the_create_reports_them(
+    test_case: RebuiltRowCountTestCase,
+    adapter: DuckDbAdapter,
+    connection: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(adapter, "rebuilt_table_row_count", test_case.row_count)
+
+    result: ModelExecutionResult = run_success_test(
+        test_case=TableSuccessTestCase(
+            description=test_case.description,
+            setup_sql=(),
+            model_sql="SELECT range AS id FROM range(3)",
+            target_schema="main",
+            target_name="orders",
+            promotion_mode=test_case.promotion_mode,
+            expected_row_count=3,
         ),
         adapter=adapter,
         connection=connection,

@@ -34,6 +34,10 @@ pub const OUTCOME_EVENT_TYPES: [&str; 6] = [
 pub const OUTCOME_RESERVE_FRACTION: f64 = 0.25;
 pub const RETRY_EVENT_TYPE: &str = "retry_scheduled";
 pub const RETRY_EVENT_KIND: &str = "retry";
+/// A group run passed over a newly published version that can't serve one of its members: a warning.
+pub const VERSION_SKIPPED_EVENT_TYPE: &str = "run_version_skipped";
+/// A group member started on a newer version than its group run: info.
+pub const MEMBER_NEWER_VERSION_EVENT_TYPE: &str = "run_member_newer_version";
 pub const FAILED_EVENT_SUFFIX: &str = "_failed";
 pub const FAILED_EVENT_PRIORITY: u8 = 3;
 pub const TERMINAL_EVENT_PRIORITY: u8 = 2;

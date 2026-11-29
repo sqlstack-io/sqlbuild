@@ -132,6 +132,7 @@ pub(crate) async fn frozen_publication_request(
         retry: None,
         member_attempt: None,
         chain_run_id: None,
+        stale_reads: Vec::new(),
     };
     let fit = rerun_fit(&request.command, (&frozen, &past), &adhoc);
     if fit == RerunFit::Within {

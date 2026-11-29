@@ -37,9 +37,11 @@ pub(crate) fn read_group_file(text: &str) -> Result<GroupFile, FileError> {
         jobs.push(job);
     }
     let members: BTreeSet<String> = seen;
+    let pin_version: bool = raw.pin_version;
     Ok(GroupFile {
         run: run_file(text, run)?,
         jobs,
         dependencies: group_dependencies(text, &members)?,
+        pin_version,
     })
 }

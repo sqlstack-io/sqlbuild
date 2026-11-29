@@ -41,6 +41,22 @@ fn given_catalogued_event_types_when_deriving_policy_then_kind_severity_and_prio
             expected_severity: ExportSeverity::Warning,
             expected_priority: 1,
         },
+        PolicyTestCase {
+            description: "a group passing over a published version warns",
+            event_type: "run_version_skipped",
+            terminal: false,
+            expected_kind: "run",
+            expected_severity: ExportSeverity::Warning,
+            expected_priority: 1,
+        },
+        PolicyTestCase {
+            description: "a member starting on a newer version than its group is info",
+            event_type: "run_member_newer_version",
+            terminal: false,
+            expected_kind: "run",
+            expected_severity: ExportSeverity::Info,
+            expected_priority: 0,
+        },
     ];
 
     for test_case in test_cases {

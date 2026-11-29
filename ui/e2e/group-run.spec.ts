@@ -112,6 +112,46 @@ test("a live run's jobs keep their order while the pointer is over the tree, and
 	await expect.poll(order).toEqual(['load_orders', 'stage_orders']);
 });
 
+// What a running node has written so far is on its own row of the timeline, beside its time.
+test("a running node's rows so far show on its timeline row", async ({ page }) => {
+	const { fake, run } = server(['load_orders'], 3);
+	const member = run.members[0];
+	const [first, second] = Object.keys(member.nodes);
+	member.nodes[first] = 'running';
+	member.nodes[second] = 'running';
+	member.rowsSoFar = { [first]: 12_345 };
+	await fake.install(page);
+	await page.goto(`/runs/${run.id}`);
+	const tree = page.getByTestId('run-tree');
+	await tree.getByRole('button', { name: 'Open load_orders' }).click({ timeout: 20_000 });
+	await expect(tree.locator(`[data-row$="${first}"] .note`)).toHaveText(/ so far · 12,345 rows$/);
+	// A node the server reports no rows for shows only its time.
+	await expect(tree.locator(`[data-row$="${second}"] .note`)).toHaveText(/ so far$/);
+});
+
+test("a running bar that fills its track keeps its words inside the track, never cut off at its left", async ({ page }) => {
+	// Every node started when the run did, two minutes ago, and is still going: each bar runs from the left edge to now.
+	const { fake, run } = server(['load_orders', 'stage_orders'], 3);
+	for (const m of run.members) {
+		m.nodesStartedAgoMs = 120_000;
+		for (const k of Object.keys(m.nodes)) m.nodes[k] = 'running';
+	}
+	await fake.install(page);
+	await page.goto(`/runs/${run.id}`);
+	const tree = page.getByTestId('run-tree');
+	await tree.getByRole('button', { name: 'Open load_orders' }).click({ timeout: 20_000 });
+	const notes = tree.locator('.track .note');
+	await expect(notes.first()).toBeVisible();
+	const outside = await notes.evaluateAll((els) =>
+		els.flatMap((el) => {
+			const note = el.getBoundingClientRect();
+			const track = el.closest('.track')!.getBoundingClientRect();
+			return note.left < track.left - 0.5 || note.right > track.right + 0.5 ? [el.textContent] : [];
+		})
+	);
+	expect(outside).toEqual([]);
+});
+
 // A node's error text is an audited read, not part of the run's nodes: the group's log reads it for its failed
 // rows, so the error is there without opening the job's own run.
 test("a group run's log says why a node failed, and names its job in a labelled column", async ({ page }) => {
