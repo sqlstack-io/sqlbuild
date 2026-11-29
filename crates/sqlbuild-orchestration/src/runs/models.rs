@@ -1089,6 +1089,7 @@ pub(crate) enum RerunFit {
 }
 
 /// A frozen ad-hoc request with its verb, how it fits a rerun of the runs it names, and which of those are still under way.
+#[derive(Debug)]
 pub(crate) struct FrozenAdhoc {
     pub verb: String,
     pub request: RunRequest,
