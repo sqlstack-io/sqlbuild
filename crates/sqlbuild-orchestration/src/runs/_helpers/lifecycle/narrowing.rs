@@ -3,7 +3,7 @@
 use serde::{Deserialize, Deserializer};
 use serde_json::Value;
 
-use crate::runs::models::{RunNarrowing, RunWindow};
+use crate::runs::models::{RunNarrowing, RunWindow, StaleRead};
 
 /// The narrowing of a stored frozen request, which reruns copy, or of an already projected record.
 pub(crate) fn frozen_narrowing<'de, D: Deserializer<'de>>(
@@ -43,6 +43,18 @@ pub(crate) fn frozen_window<'de, D: Deserializer<'de>>(
     serde_json::from_value(window.clone())
         .map(Some)
         .map_err(serde::de::Error::custom)
+}
+
+/// A member's stale inputs from its stored frozen request, or of an already projected record.
+pub(crate) fn frozen_stale_reads<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Vec<StaleRead>, D::Error> {
+    let value: Value = frozen(deserializer)?;
+    let reads: &Value = value.get("stale_reads").unwrap_or(&value);
+    match reads {
+        Value::Array(_) => serde_json::from_value(reads.clone()).map_err(serde::de::Error::custom),
+        _ => Ok(Vec::new()),
+    }
 }
 
 /// The member attempt of a stored frozen request, or of an already projected record.

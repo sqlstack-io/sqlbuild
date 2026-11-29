@@ -9,9 +9,10 @@ use crate::runs::_helpers::groups::admission::{
     admission_limits, earlier_waiter_blocks, limit_waiters,
 };
 use crate::runs::_helpers::groups::selection::child_ready;
+use crate::runs::_helpers::groups::versions::member_on_newest;
 use crate::runs::_helpers::lifecycle::claims::{publish_claim, reserve_claims};
 use crate::runs::_helpers::lifecycle::unreadable::fail_unreadable_run;
-use crate::runs::models::{QueueCandidate, RunClaim, RunDispatch};
+use crate::runs::models::{QueueCandidate, RunClaim, RunDispatch, RunRequest};
 use crate::scheduler::main::check_lease::check_lease;
 use crate::scheduler::models::SchedulerLease;
 use crate::store::errors::ControlError;
@@ -19,7 +20,9 @@ use crate::store::main::begin::begin;
 use crate::store::main::commit::commit;
 use crate::store::main::decode_row::decode_row;
 use crate::store::main::query::query;
-use crate::store::models::{Connection, ControlStore, Parameter, TransactionMode};
+use crate::store::models::{
+    Connection, ControlStore, ControlTransaction, Parameter, TransactionMode,
+};
 
 /// Limits come from one installation configuration, never from competing per-job declarations. A group member whose readiness needs its group's snapshot, and that snapshot can't be read, fails on its own and the claim moves on; a plain run reads no snapshot here.
 pub async fn claim_next_run<'a>(
@@ -94,24 +97,39 @@ async fn claim_once(
                 after = Some(candidate);
                 continue;
             }
-            (transaction, _) = query(transaction, "SAVEPOINT candidate_claim", vec![]).await?;
-            let reserved;
-            (transaction, reserved) =
-                reserve_claims(transaction, &candidate.request_json, limits).await?;
-            if !reserved {
-                (transaction, _) =
-                    query(transaction, "ROLLBACK TO SAVEPOINT candidate_claim", vec![]).await?;
-                (transaction, _) =
-                    query(transaction, "RELEASE SAVEPOINT candidate_claim", vec![]).await?;
+            let starting;
+            (transaction, starting) =
+                reserved_start(transaction, &candidate.request_json, limits).await?;
+            let Some(starting) = starting else {
                 after = Some(candidate);
                 continue;
-            }
+            };
             let claim;
-            (transaction, claim) = publish_claim(transaction, candidate.request_json).await?;
+            (transaction, claim) = publish_claim(transaction, starting).await?;
             (transaction, _) =
                 query(transaction, "RELEASE SAVEPOINT candidate_claim", vec![]).await?;
             commit(check_lease(transaction, lease).await?).await?;
             return Ok(Some(claim));
         }
     }
+}
+
+/// Under the savepoint `candidate_claim`, the request `request` starts with and its reserved claims; none, with the savepoint rolled back and released, when they can't all be reserved.
+async fn reserved_start(
+    transaction: ControlTransaction,
+    request: &RunRequest,
+    limits: &BTreeMap<String, NonZeroU32>,
+) -> Result<(ControlTransaction, Option<RunRequest>), ControlError> {
+    let (transaction, _) = query(transaction, "SAVEPOINT candidate_claim", vec![]).await?;
+    let (transaction, starting) = member_on_newest(transaction, request)
+        .await
+        .map_err(|error| error.for_run(request.run_id))?;
+    let (transaction, reserved) = reserve_claims(transaction, &starting, limits).await?;
+    if reserved {
+        return Ok((transaction, Some(starting)));
+    }
+    let (transaction, _) =
+        query(transaction, "ROLLBACK TO SAVEPOINT candidate_claim", vec![]).await?;
+    let (transaction, _) = query(transaction, "RELEASE SAVEPOINT candidate_claim", vec![]).await?;
+    Ok((transaction, None))
 }

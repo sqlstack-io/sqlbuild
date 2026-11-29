@@ -133,6 +133,8 @@ pub struct GroupFile {
     pub jobs: Vec<Positioned<String>>,
     /// `[dependencies]`; every override names a job in `jobs`.
     pub dependencies: GroupDependencies,
+    /// Whether every member runs the version the group started on, rather than the newest when it starts.
+    pub pin_version: bool,
 }
 
 /// A calendar or sensor module and the declaration it makes.
