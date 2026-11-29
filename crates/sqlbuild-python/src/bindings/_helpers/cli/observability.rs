@@ -529,8 +529,11 @@ impl CliObservabilityScope {
         let use_color: bool = !machine_output
             && !native_field(args, "no_color")?.is_truthy()?
             && stdout_supports_color(py)?;
+        let verbose: bool = match args.getattr_opt("verbose")? {
+            Some(verbose) => verbose.is_truthy()?,
+            None => false,
+        };
         let projector: Bound<'_, PyAny> = NativeProgressProjector::new(
-            py,
             py.import("sys")?.getattr(if progress_on_stderr {
                 "stderr"
             } else {
@@ -541,6 +544,7 @@ impl CliObservabilityScope {
                 .into_any()
                 .extract::<bool>()?,
             debug.extract::<bool>()?,
+            verbose,
         )
         .and_then(|value| pyo3::Bound::new(py, value))
         .map(pyo3::Bound::into_any)?;

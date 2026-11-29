@@ -25,24 +25,23 @@ _LOCAL_LINE: str = "table     order_id_lists__guarded/order_id_lists START"
     "test_case",
     [
         GuardedScenarioRunOnTestCase(
-            description="--run-on local makes it an error naming the guard",
+            description="--run-on local makes it a tool gap naming the guard",
             run_on="local",
-            expected_text=(
-                "   = note: SQLQuack's guard array_agg_order raised in DuckDB: ARRAY_AGG of"
-                " several values in no defined order\n"
-                "   = help: run these scenarios on the warehouse with --run-on auto\n"
-            ),
+            expected_exit_code=2,
+            expected_text="Tool gaps (1 scenario):\n  SQLQuack guard: array_agg_order ",
             expected_local_lines=0,
         ),
         GuardedScenarioRunOnTestCase(
             description="--run-on local lists it under Can't run locally",
             run_on="local",
-            expected_text=("Can't run locally (1 scenario):\n\nerror: SQLQuack guard"),
+            expected_exit_code=2,
+            expected_text="Can't run locally (1 scenario):\n\nTool gaps (1 scenario):\n",
             expected_local_lines=0,
         ),
         GuardedScenarioRunOnTestCase(
             description="auto runs it again on the warehouse and hides the local attempt",
             run_on="auto",
+            expected_exit_code=1,
             expected_text="Connecting to snowflake...\n",
             expected_local_lines=0,
         ),
@@ -70,7 +69,7 @@ def test_given_scenario_whose_guard_raises_locally_when_testing_then_it_needs_th
     )
 
     output: str = result.stdout + result.stderr
-    assert result.returncode == 1, output
+    assert result.returncode == test_case.expected_exit_code, output
     assert test_case.expected_text in output, output
     assert output.count(_LOCAL_LINE) == test_case.expected_local_lines, output
 

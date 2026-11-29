@@ -267,7 +267,7 @@ fn connection_hooks<'py>(invocation: &PlanInvocation<'py>) -> PyResult<Bound<'py
         let reading = PyCFunction::new_closure(py, None, None, move |arguments, _keywords| {
             progress
                 .get()
-                .on_progress(arguments.py(), SYNCED_COPY_READING)
+                .on_message(arguments.py(), SYNCED_COPY_READING)
         })?;
         return call_with(
             &host_entry(py, ExecutorHost::ConnectionHooks)?,

@@ -948,6 +948,7 @@ const COMPILE_COMMAND_REQUEST: RecordSpec = RecordSpec {
         ),
         FieldSpec::new("no_cache", FieldDefault::False),
         FieldSpec::new("debug", FieldDefault::False),
+        FieldSpec::new("verbose", FieldDefault::False),
     ],
 };
 const SELECTOR_FILE_SUMMARY: RecordSpec = RecordSpec {
@@ -1093,6 +1094,7 @@ const COMPILE_ANALYSIS: RecordSpec = RecordSpec {
         FieldSpec::new("skipped_type_proof_rules", FieldDefault::EmptyTuple),
         FieldSpec::new("custom_rule_timings", FieldDefault::EmptyTuple),
         FieldSpec::new("skipped_models", FieldDefault::EmptyTuple),
+        FieldSpec::new("built_in_rule_stages", FieldDefault::EmptyTuple),
     ],
 };
 

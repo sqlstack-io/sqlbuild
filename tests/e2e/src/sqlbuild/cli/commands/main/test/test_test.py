@@ -83,7 +83,7 @@ _DIAMOND_ONCE_RENDERED_FRAGMENTS: tuple[str, ...] = (
 _DIAMOND_STDOUT_FRAGMENTS: tuple[str, ...] = (
     "PASS=1  FAIL=1  TOTAL=2",
     "\u2514\u2500\u2500 expected  customer_order_mix",
-    "FAIL   2 rows differ",
+    "FAIL     2 rows differ",
     "large_count: expected 3, actual 0",
 )
 
@@ -657,17 +657,17 @@ def test_given_parameterized_test_when_selecting_case_then_only_named_case_runs(
                 "test      calculates_line_total_cents",
                 "test      detects_completed_orders",
                 "test      returns_customer_orders",
-                "PASS   warehouse",
+                "PASS     warehouse",
             ),
             expected_ordered_stdout_fragments=(
-                "Compiling project...",
-                "\u2713 Project compiled  (<time>)",
+                "Project compile  OK  (<time>)  13 models",
+                "Test planning  OK  (<time>)  5 tests",
                 "Tests ready  5 selected, 5 on the warehouse",
                 "Execution  sqb test  (concurrency: 5)",
                 "Connecting to duckdb (5 connections)...",
                 "\u2713 Warehouse connected  duckdb  (<time>)",
-                "Preparing test functions...",
-                "\u2713 Test functions prepared  (<time>)",
+                "Test functions  START",
+                "Test functions  OK  (<time>)  3 functions",
                 "fact_orders",
                 "PASS=<n>  FAIL=<n>  TOTAL=<n>",
             ),
@@ -825,7 +825,8 @@ def test_given_macro_sql_test_when_running_test_then_actual_and_expected_are_com
     )
 
     assert build_result.returncode == 0, build_result.stdout + build_result.stderr
-    assert "PASS=2" in build_result.stdout
+    assert "Checks  PASS=1  WARN=0  FAIL=0  INSUFFICIENT=0  TOTAL=1" in build_result.stdout
+    assert "Completed successfully  PASS=1  WARN=0  FAIL=0  SKIP=0  TOTAL=1" in build_result.stdout
 
     result: subprocess.CompletedProcess[str] = run_sqb(
         command=("--no-color", "test", "--verbose"),
@@ -899,7 +900,7 @@ def test_given_assertion_only_sql_test_when_assertion_returns_zero_rows_then_it_
             expected_stdout_fragments=(
                 "orders_assert",
                 "\u2514\u2500\u2500 assertion no_negative_orders",
-                "FAIL   1 row",
+                "FAIL     1 row",
                 "assertion no_negative_orders returned 1 row",
             ),
         )

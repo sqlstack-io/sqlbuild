@@ -1901,7 +1901,7 @@ def raw_orders(ctx):
                 "1/1  source    raw_orders",
                 "rows=2",
                 "\u2713 Completed successfully",
-                "PASS=1  WARN=0  FAIL=0  INSUFFICIENT=0  SKIP=0  TOTAL=1",
+                "PASS=1  WARN=0  FAIL=0  SKIP=0  TOTAL=1",
             ),
             expected_json_rows_loaded=2,
         ),

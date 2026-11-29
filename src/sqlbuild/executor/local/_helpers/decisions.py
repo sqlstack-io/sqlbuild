@@ -30,6 +30,7 @@ from sqlbuild.executor.local.constants import (
     RELATION_REASON_CATEGORY,
     RUN_ON_LOCAL,
     RUN_ON_WAREHOUSE,
+    UNMOCKED_RELATION_HELP,
 )
 from sqlbuild.executor.local.models import (
     ConvertedSql,
@@ -263,6 +264,7 @@ def _relations_decision(*, name: str, relations: Sequence[str]) -> RunOnDecision
                 category=RELATION_REASON_CATEGORY,
                 construct=relation,
                 reason=f"the test reads {relation}, which only the warehouse has",
+                help=UNMOCKED_RELATION_HELP,
             )
             for relation in relations
         ),

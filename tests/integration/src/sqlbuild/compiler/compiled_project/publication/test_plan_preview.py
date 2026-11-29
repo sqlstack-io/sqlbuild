@@ -522,7 +522,7 @@ def test_given_plan_requests_when_the_location_plans_them_then_only_variables_co
     log: str = (tmp_path / "location.log").read_text()
     assert tuple(map(changed_runs, plans)) == test_case.expected_runs, log
     assert tuple("reused_from" in plan["timings"] for plan in plans) == test_case.expected_reused
-    assert log.count("Compiling project...") == test_case.expected_compiles, log
+    assert log.count("Project compile  START") == test_case.expected_compiles, log
     assert log.count(_HELD) == test_case.expected_held_plans, log
     # Only the published project plans every SQL test, once; the plan with variables plans its own.
     assert log.count(_HELD_TESTS) == test_case.expected_held_test_plannings, log

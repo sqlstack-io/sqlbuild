@@ -109,6 +109,9 @@ const R_RULES_RUN_RESULT: RecordSpec = RecordSpec {
         FieldSpec::new("skipped_type_proof_rules", FieldDefault::EmptyTuple),
         FieldSpec::new("custom_rule_timings", FieldDefault::EmptyTuple),
         FieldSpec::new("skipped_models", FieldDefault::EmptyTuple),
+        FieldSpec::new("built_in_rule_count", FieldDefault::Int(0)),
+        FieldSpec::new("custom_rules", FieldDefault::EmptyTuple),
+        FieldSpec::new("built_in_stages", FieldDefault::EmptyTuple),
     ],
 };
 const R_NATIVE_RULES_EVALUATION: RecordSpec = RecordSpec {
@@ -121,6 +124,7 @@ const R_NATIVE_RULES_EVALUATION: RecordSpec = RecordSpec {
         FieldSpec::required("cache_hits"),
         FieldSpec::required("cache_misses"),
         FieldSpec::required("built_in_ms"),
+        FieldSpec::new("built_in_stages", FieldDefault::EmptyTuple),
         FieldSpec::required("reused"),
         FieldSpec::new("skipped_models", FieldDefault::EmptyTuple),
     ],
@@ -297,6 +301,7 @@ const R_RULES_RESULT: RecordSpec = RecordSpec {
         FieldSpec::new("cache_hits", FieldDefault::Int(0)),
         FieldSpec::new("cache_misses", FieldDefault::Int(0)),
         FieldSpec::new("built_in_ms", FieldDefault::Int(0)),
+        FieldSpec::new("built_in_stages", FieldDefault::EmptyTuple),
         FieldSpec::new("custom_ms", FieldDefault::Int(0)),
         FieldSpec::new("custom_cpu_ms", FieldDefault::Int(0)),
         FieldSpec::new("custom_rule_timings", FieldDefault::EmptyTuple),

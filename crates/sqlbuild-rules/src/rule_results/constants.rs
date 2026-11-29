@@ -14,3 +14,7 @@ pub(crate) const FIX_AVAILABLE_NOTE: &str =
 pub(crate) const JSON_INDENT: usize = 2;
 pub(crate) const CURRENT_DIRECTORY: &str = ".";
 pub(crate) const UNEVALUATED_CODE: &str = "rules-unevaluated";
+/// Project rules run on their own thread while the built-in rules run, so their times overlap.
+pub(crate) const ALONGSIDE_NOTE: &str = "  (alongside built-in rules)";
+/// How many of the slowest project rules `--verbose` lists.
+pub(crate) const SLOWEST_RULES: usize = 3;

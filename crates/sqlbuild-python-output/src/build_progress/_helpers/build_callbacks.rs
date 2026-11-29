@@ -19,6 +19,8 @@ const SOURCE_KIND: &str = "source";
 
 pub(crate) const RUNTIME_LOGGER: &str = "sqlbuild.executor.runtime";
 pub(crate) const PASS_OUTCOME: &str = "pass";
+/// The run-scope phase of an audit that checks the finished relation, as a seed's audits do.
+pub(crate) const FINAL_PHASE: &str = "final";
 pub(crate) const SCHEDULER_DIAGNOSTIC_LIMIT: usize = 50;
 pub(crate) const QUERY_DIAGNOSTIC_LIMIT: usize = 25;
 

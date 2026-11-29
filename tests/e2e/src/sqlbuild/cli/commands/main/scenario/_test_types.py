@@ -380,6 +380,7 @@ class GuardedScenarioRunOnTestCase:
 
     description: str
     run_on: str
+    expected_exit_code: int
     expected_text: str
     expected_local_lines: int
 

@@ -3,9 +3,10 @@
 use crate::cli_text::main::format_tree_connector::format_tree_connector;
 use crate::cli_text::models::CliStyle;
 use crate::format_command::main::render_help_lines::render_help_lines;
-use crate::run_on::_helpers::refusal_groups::names_item;
+use crate::run_on::_helpers::groups::names_item;
 use crate::run_on::constants::{
-    EXPANDED_LABEL, NOTE_LABEL, RUN_ELSEWHERE_HELP_PREFIX, RUN_ELSEWHERE_HELP_SUFFIX, USED_BY_LABEL,
+    EXPANDED_LABEL, NOTE_LABEL, RUN_ELSEWHERE_HELP_PREFIX, RUN_ELSEWHERE_HELP_SUFFIX,
+    SAME_AS_PREFIX, SAME_AS_SUFFIX, USED_BY_LABEL,
 };
 use crate::run_on::models::{LocalRefusal, RefusalGroup, RefusalOrigin};
 use crate::text::main::text_wrap::text_wrap;
@@ -32,12 +33,47 @@ pub(crate) struct BlockStyle<'a> {
     pub(crate) style: CliStyle,
 }
 
-fn plural(count: usize, (singular, plural): (&str, &str)) -> String {
+/// The notes and helps a report printed so far, each with the message of the block that printed it.
+pub(crate) type SeenTexts = Vec<(String, String)>;
+
+pub(crate) fn plural(count: usize, (singular, plural): (&str, &str)) -> String {
     format!("{count} {}", if count == 1 { singular } else { plural })
 }
 
-/// The block's lines, and whether a compact list left models out.
-pub(crate) fn group_lines(group: &RefusalGroup, block: &BlockStyle<'_>) -> (Vec<String>, bool) {
+/// `8 tests · 8 models · 8 places`: the items a group blocks, its models, and its places when several.
+pub(crate) fn group_counts(group: &RefusalGroup, nouns: (&str, &str)) -> String {
+    let mut counts: Vec<String> = vec![plural(group.items.len(), nouns)];
+    let models: usize = group.models();
+    if models > 0 {
+        counts.push(plural(models, ("model", "models")));
+    }
+    if !group.unplaced && group.origins.len() > 1 {
+        counts.push(plural(group.origins.len(), ("place", "places")));
+    }
+    counts.join(" \u{00b7} ")
+}
+
+/// The block's head message: the category of an unplaced group, else SQLQuack's message.
+pub(crate) fn group_message(group: &RefusalGroup) -> String {
+    let refusal: &LocalRefusal = &group.refusal;
+    if group.unplaced {
+        refusal.category.clone()
+    } else if refusal.generated {
+        format!(
+            "{GENERATED_PREFIX}{}",
+            refusal.message.clone().unwrap_or_else(|| refusal.title())
+        )
+    } else {
+        refusal.message.clone().unwrap_or_else(|| refusal.title())
+    }
+}
+
+/// The block's lines, and whether a compact list left models out; a note or help in `seen` points back.
+pub(crate) fn group_lines(
+    group: &RefusalGroup,
+    block: &BlockStyle<'_>,
+    seen: &mut SeenTexts,
+) -> (Vec<String>, bool) {
     let style: CliStyle = block.style;
     let refusal: &LocalRefusal = &group.refusal;
     let severity: &str = if block.errors { "error" } else { "note" };
@@ -50,25 +86,8 @@ pub(crate) fn group_lines(group: &RefusalGroup, block: &BlockStyle<'_>) -> (Vec<
     } else {
         style.accent_strong(&tag)
     };
-    let message: String = if group.unplaced {
-        refusal.category.clone()
-    } else if refusal.generated {
-        format!(
-            "{GENERATED_PREFIX}{}",
-            refusal.message.clone().unwrap_or_else(|| refusal.title())
-        )
-    } else {
-        refusal.message.clone().unwrap_or_else(|| refusal.title())
-    };
-    let mut counts: Vec<String> = vec![plural(group.items.len(), block.nouns)];
-    let models: usize = group.models();
-    if models > 0 {
-        counts.push(plural(models, ("model", "models")));
-    }
-    if !group.unplaced && group.origins.len() > 1 {
-        counts.push(plural(group.origins.len(), ("place", "places")));
-    }
-    let counts: String = counts.join(" \u{00b7} ");
+    let message: String = group_message(group);
+    let counts: String = group_counts(group, block.nouns);
     let head_width: usize = tag_width(refusal, severity) + 1 + message.chars().count();
     let mut lines: Vec<String> = Vec::new();
     let gap: usize = block
@@ -92,13 +111,13 @@ pub(crate) fn group_lines(group: &RefusalGroup, block: &BlockStyle<'_>) -> (Vec<
             if refusal.notes.is_empty() && !refusal.reason.is_empty() {
                 refusal.notes.push(refusal.reason.clone());
             }
-            lines.extend(note_lines(&refusal, block));
+            lines.extend(note_lines(&refusal, block, (&message, seen)));
         }
-        lines.extend(group_help(&group.refusal, block));
+        lines.extend(group_help(&group.refusal, block, (&message, seen)));
         return (lines, false);
     }
-    lines.extend(note_lines(refusal, block));
-    lines.extend(group_help(refusal, block));
+    lines.extend(note_lines(refusal, block, (&message, seen)));
+    lines.extend(group_help(refusal, block, (&message, seen)));
     let numbered: bool = group.origins.len() > 1;
     let mut hidden: bool = false;
     for (index, origin) in group.origins.iter().enumerate() {
@@ -276,18 +295,10 @@ fn used_by(origin: &RefusalOrigin, indent: &str, block: &BlockStyle<'_>) -> (Vec
 /// One row per construct of an unplaced group: its name, how many items, and the first of them.
 fn construct_rows(group: &RefusalGroup, block: &BlockStyle<'_>) -> Vec<String> {
     let style: CliStyle = block.style;
-    let name = |origin: &RefusalOrigin| {
-        let first: &str = origin.items.first().map_or("", String::as_str);
-        if names_item(&origin.refusal, first) {
-            first.to_owned()
-        } else {
-            origin.refusal.construct.clone()
-        }
-    };
     let width: usize = group
         .origins
         .iter()
-        .map(|origin| name(origin).chars().count())
+        .map(|origin| origin_name(origin).chars().count())
         .max()
         .unwrap_or(0);
     group
@@ -309,7 +320,7 @@ fn construct_rows(group: &RefusalGroup, block: &BlockStyle<'_>) -> Vec<String> {
             format!(
                 "   {} {:<width$}  {:<8}{tail}",
                 format_tree_connector(style, index + 1 == group.origins.len()),
-                name(origin),
+                origin_name(origin),
                 plural(origin.items.len(), block.nouns),
             )
             .trim_end()
@@ -318,7 +329,40 @@ fn construct_rows(group: &RefusalGroup, block: &BlockStyle<'_>) -> Vec<String> {
         .collect()
 }
 
-fn note_lines(refusal: &LocalRefusal, block: &BlockStyle<'_>) -> Vec<String> {
+/// An unplaced origin's name: the item it names, as a stale snapshot does, or its construct.
+pub(crate) fn origin_name(origin: &RefusalOrigin) -> String {
+    let first: &str = origin.items.first().map_or("", String::as_str);
+    if names_item(&origin.refusal, first) {
+        first.to_owned()
+    } else {
+        origin.refusal.construct.clone()
+    }
+}
+
+/// `text`, or `as for <message> above` when an earlier block printed it and that is shorter; records it otherwise.
+fn once(text: &str, (message, seen): (&str, &mut SeenTexts)) -> String {
+    match seen.iter().find(|(seen_text, _)| seen_text == text) {
+        Some((_, first)) if first != message => {
+            let reference: String = format!("{SAME_AS_PREFIX}{first}{SAME_AS_SUFFIX}");
+            if reference.chars().count() < text.chars().count() {
+                reference
+            } else {
+                text.to_owned()
+            }
+        }
+        Some(_) => text.to_owned(),
+        None => {
+            seen.push((text.to_owned(), message.to_owned()));
+            text.to_owned()
+        }
+    }
+}
+
+fn note_lines(
+    refusal: &LocalRefusal,
+    block: &BlockStyle<'_>,
+    (message, seen): (&str, &mut SeenTexts),
+) -> Vec<String> {
     let prefix: String = format!("   {NOTE_LABEL} ");
     let width: usize = block
         .wrap
@@ -326,7 +370,8 @@ fn note_lines(refusal: &LocalRefusal, block: &BlockStyle<'_>) -> Vec<String> {
         .max(MIN_WIDTH);
     let mut lines: Vec<String> = Vec::new();
     for note in &refusal.notes {
-        for (index, line) in text_wrap(note, width, ("", ""), false).iter().enumerate() {
+        let note: String = once(note, (message, &mut *seen));
+        for (index, line) in text_wrap(&note, width, ("", ""), false).iter().enumerate() {
             if index == 0 {
                 lines.push(format!("   {} {line}", block.style.muted(NOTE_LABEL)));
             } else {
@@ -338,43 +383,43 @@ fn note_lines(refusal: &LocalRefusal, block: &BlockStyle<'_>) -> Vec<String> {
 }
 
 /// The cause's own help; under `--run-on local` a cause without one says to run its items on the warehouse.
-fn group_help(refusal: &LocalRefusal, block: &BlockStyle<'_>) -> Vec<String> {
-    match (&refusal.help, block.errors) {
-        (None, true) => help_lines(
-            &LocalRefusal {
-                help: Some(format!(
-                    "{RUN_ELSEWHERE_HELP_PREFIX}{}{RUN_ELSEWHERE_HELP_SUFFIX}",
-                    block.nouns.1
-                )),
-                ..LocalRefusal::default()
-            },
-            block.style,
-        ),
-        _ => help_lines(refusal, block.style),
-    }
+fn group_help(
+    refusal: &LocalRefusal,
+    block: &BlockStyle<'_>,
+    (message, seen): (&str, &mut SeenTexts),
+) -> Vec<String> {
+    let help: Option<String> = match (&refusal.help, block.errors) {
+        (None, true) => Some(format!(
+            "{RUN_ELSEWHERE_HELP_PREFIX}{}{RUN_ELSEWHERE_HELP_SUFFIX}",
+            block.nouns.1
+        )),
+        (Some(help), _) => Some(once(help, (message, seen))),
+        (None, false) => None,
+    };
+    help.map(|help| help_lines(&help, block.style))
+        .unwrap_or_default()
 }
 
 /// The help under `= help:`, never wrapped inside a `code` span.
-fn help_lines(refusal: &LocalRefusal, style: CliStyle) -> Vec<String> {
-    refusal
-        .help
-        .as_deref()
-        .map(|help| {
-            render_help_lines(&keep_code_whole(help), style)
-                .into_iter()
-                .map(restore_code_spaces)
-                .collect()
-        })
-        .unwrap_or_default()
+fn help_lines(help: &str, style: CliStyle) -> Vec<String> {
+    render_help_lines(&keep_code_whole(help), style)
+        .into_iter()
+        .map(restore_code_spaces)
+        .collect()
 }
 
 /// A wrapped help line, indented one more column, with its code spans' spaces back.
 fn restore_code_spaces(line: String) -> String {
-    format!(" {}", line.replace(CODE_SPACE, " "))
+    format!(" {}", unwrap_code(&line))
+}
+
+/// A wrapped line with its code spans' spaces back.
+pub(crate) fn unwrap_code(line: &str) -> String {
+    line.replace(CODE_SPACE, " ")
 }
 
 /// `text` with each space inside a backtick span replaced by a character wrapping never breaks at.
-fn keep_code_whole(text: &str) -> String {
+pub(crate) fn keep_code_whole(text: &str) -> String {
     let mut inside: bool = false;
     text.chars()
         .map(|character| match character {

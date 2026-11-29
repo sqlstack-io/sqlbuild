@@ -50,14 +50,15 @@ sqb recall query \
 See what that build printed, exactly as the scheduler saw it:
 
 ```bash
-sqb recall output last --tail 4
+sqb recall output last --tail 5
 ```
 
 ```
   daily_revenue
     audit revenue_is_non_negative returned 1 row
 
-✓ Completed with warnings  PASS=89  WARN=1  FAIL=0  INSUFFICIENT=0  SKIP=0  TOTAL=90  (3.08s)
+Checks  PASS=81  WARN=1  FAIL=0  INSUFFICIENT=0  TOTAL=82
+✓ Completed with warnings  PASS=17  WARN=0  FAIL=0  SKIP=0  TOTAL=17  (3.08s)
 ```
 
 Then check what is true in the warehouse now, with `sqb recall query` again:

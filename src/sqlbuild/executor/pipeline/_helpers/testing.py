@@ -16,6 +16,7 @@ from sqlbuild._native import (
     CompiledObjectKey,
     CompiledRelationLocation,
     FunctionPlanEntry,
+    PhaseProgress,
     PlanOutput,
     SqlTestPlanEntry,
     sql_test_resource_id,
@@ -39,6 +40,7 @@ from sqlbuild.executor.pipeline._helpers.temporary_functions import (
     install_temporary_test_functions,
     rewrite_test_entry,
 )
+from sqlbuild.executor.pipeline.constants import TEST_FUNCTIONS_PHASE
 from sqlbuild.executor.pipeline.exceptions import TemporaryTestFunctionError
 from sqlbuild.executor.pipeline.main.raise_warehouse_connection_failure import (
     raise_warehouse_connection_failure,
@@ -119,11 +121,11 @@ def run_test_pipeline(
         ),
     )
     try:
-        preflight_start: float = time.monotonic()
-        if resolved_callbacks.on_progress is not None:
-            resolved_callbacks.on_progress("Preparing test functions...")
         missing_functions_by_test: dict[CompiledObjectKey, tuple[str, ...]] = {}
         if any(entry.function_deps for entry in plan.test_entries):
+            preflight_start: float = time.monotonic()
+            if resolved_callbacks.on_progress is not None:
+                resolved_callbacks.on_progress(PhaseProgress(name=TEST_FUNCTIONS_PHASE))
             with OperationLifecycle(
                 operation_kind="quality",
                 operation_name="sql_test_setup",
@@ -158,10 +160,17 @@ def run_test_pipeline(
                     )
                     for entry in entries
                 )
-        if resolved_callbacks.on_progress is not None:
-            resolved_callbacks.on_progress(
-                f"Prepared test functions. ({time.monotonic() - preflight_start:.2f}s)"
-            )
+            if resolved_callbacks.on_progress is not None:
+                prepared: int = len(temporary_functions.created_keys) + len(
+                    temporary_functions.python_functions
+                )
+                resolved_callbacks.on_progress(
+                    PhaseProgress(
+                        name=TEST_FUNCTIONS_PHASE,
+                        seconds=time.monotonic() - preflight_start,
+                        facts=f"{prepared} {'function' if prepared == 1 else 'functions'}",
+                    )
+                )
         results: tuple[SqlTestExecutionResult, ...] = _run_tests(
             entries=entries,
             adapter=adapter,

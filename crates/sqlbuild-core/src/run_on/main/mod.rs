@@ -1,5 +1,6 @@
 pub mod apply_local_refusals;
 pub mod execution_engines;
+pub mod local_refusal_report;
 pub mod read_local_refusal;
 pub mod read_run_on_decisions;
 pub mod refusal_causes;

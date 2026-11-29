@@ -8,6 +8,7 @@ use pyo3::wrap_pyfunction;
 use sqlbuild_rules::lint_text::main::counts_toward_exit::counts_toward_exit;
 use sqlbuild_rules::rule_catalogue::main::render_rule_list::render_rule_list;
 use sqlbuild_rules::rule_catalogue::models::RuleListing;
+use std::time::Instant;
 
 use sqlbuild_python_base::boundary::main::imported::imported;
 use sqlbuild_python_base::boundary::main::keywords::keywords;
@@ -28,6 +29,7 @@ use sqlbuild_python_compile::rules::main::rule::run_rules::run_rules;
 use sqlbuild_python_front::contracts::main::resolve_effective_adapter_name::resolve_effective_adapter_name;
 use sqlbuild_python_project::planner_selection::main::reject_unit_test_selectors::reject_unit_test_selectors;
 use sqlbuild_python_project::planner_selection::main::select_project_graph::select_project_graph;
+use sqlbuild_rules::rule_results::main::format_rule_run_line::format_rule_run_line;
 use sqlbuild_rules::rule_results::main::format_skipped_models::format_skipped_models;
 
 const LIST_ACTION: &str = "list";
@@ -206,6 +208,7 @@ fn run_rule_selection(
     replaced.set_item("select", PyTuple::new(py, [selector])?)?;
     replaced.set_item("ignore", PyTuple::empty(py))?;
     let dialect: Bound<'_, PyAny> = adapter.call_method0("sql_analysis_dialect")?;
+    let started: Instant = Instant::now();
     let result: Bound<'_, PyAny> = run_rules(
         py,
         Some(keywords(
@@ -234,6 +237,7 @@ fn run_rule_selection(
             ],
         )?),
     )?;
+    let elapsed_ms: i64 = i64::try_from(started.elapsed().as_millis()).unwrap_or(i64::MAX);
     if let Some(note) = format_skipped_type_proof_rules(
         native_field(&result, "skipped_type_proof_rules")?.extract()?,
     ) {
@@ -252,6 +256,7 @@ fn run_rule_selection(
     let text: String = format_rules_result(
         &new_record(py, RecordId::RulesResult, (), Some(&fields))?,
         native_field(request, "json_output")?.is_truthy()?,
+        Some(elapsed_ms),
     )?;
     print_line(py, &text, false)?;
     let mut findings: usize = 0;
@@ -260,16 +265,20 @@ fn run_rule_selection(
             findings += 1;
         }
     }
-    if findings > 0 {
-        print_line(
-            py,
-            &format!("Rule selection {selector} failed with {findings} finding(s)."),
-            true,
-        )?;
-        return Ok(1);
+    let mut ran: Vec<(String, String)> = Vec::new();
+    for rule in catalogue.try_iter()? {
+        let rule: Bound<'_, PyAny> = rule?;
+        let code: String = native_field(&rule, "code")?.extract()?;
+        if code.starts_with(selector) {
+            ran.push((code, native_field(&rule, "slug")?.extract()?));
+        }
     }
-    print_line(py, &format!("Rule selection {selector} passed."), true)?;
-    Ok(0)
+    print_line(
+        py,
+        &format_rule_run_line((selector, &ran), elapsed_ms, findings),
+        true,
+    )?;
+    Ok(i32::from(findings > 0))
 }
 
 /// List, inspect, execute, or generate guidance for compiler rules.

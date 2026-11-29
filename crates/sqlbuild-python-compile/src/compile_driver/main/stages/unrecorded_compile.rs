@@ -13,6 +13,7 @@ use sqlbuild_python_base::records::main::fields::field::field as native_field;
 pub fn unrecorded_compile<'py>(
     request: &Bound<'py, PyAny>,
     attempt: &Bound<'py, PyAny>,
+    status: &Bound<'py, PyAny>,
 ) -> PyResult<(
     Bound<'py, PyAny>,
     Bound<'py, PyAny>,
@@ -22,7 +23,7 @@ pub fn unrecorded_compile<'py>(
     let total_start: f64 = native_field(attempt, "started")?.extract()?;
     let effective_request: Bound<'py, PyAny> = resolved_request(request)?;
     let output: Bound<'py, PyAny> = Bound::new(py, RecordedCompileOutput::new())?.into_any();
-    let status: Status<'py> = Status(py.None().into_bound(py));
+    let status: Status<'py> = Status(status.clone());
     let phases: PyResult<PhasesOutcome<'py>> = collecting_later(py, || {
         compile_phases(
             (&effective_request, attempt),
