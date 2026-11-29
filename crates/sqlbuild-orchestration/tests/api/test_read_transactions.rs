@@ -9,13 +9,17 @@ use uuid::Uuid;
 
 use crate::acknowledgements::main::list_person_acknowledgements::list_person_acknowledgements;
 use crate::api::models::{ApiAuthentication, HumanLogin};
+use crate::api::tests::denials_helpers::audited_scope;
 use crate::api::tests::helpers::{begun, start_api_with_authentication, stop_api};
 use crate::api::tests::test_types::{ReadTransactionTestCase, RecordedTransactionsTestCase};
-use crate::credentials::models::{BuiltinRole, DefaultRole, RoleAssignmentRequest};
+use crate::authorization::main::roles::assign_builtin_role::assign_builtin_role;
+use crate::credentials::main::identities::create_principal::create_principal;
+use crate::credentials::models::{AuditContext, BuiltinRole, DefaultRole, RoleAssignmentRequest};
 use crate::credentials::tests::role_helpers::{assign, credentials, role_fixture};
 use crate::declarations::main::list_triggers::list_triggers;
 use crate::platform::main::person_reads::read_person_plan::read_person_plan;
 use crate::platform::main::work::read_republish::read_republish;
+use crate::run_output::constants::SEGMENT_BATCH;
 use crate::run_output::main::download_person_output::download_person_output;
 use crate::run_output::main::publish_output_batch::publish_output_batch;
 use crate::run_output::main::read_person_output_page::read_person_output_page;
@@ -28,6 +32,7 @@ use crate::run_output::tests::test_types::PageStart;
 use crate::runs::tests::helpers::snapshot;
 use crate::sensors::main::read_person_sensor::read_person_sensor;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
+use crate::store::errors::ControlError;
 use crate::store::main::{begin::begin, commit::commit, migrate_store::migrate_store};
 use crate::store::models::TransactionMode::{self, Read, Write};
 use crate::store::tests::fault_helpers::{install_fault, remove_fault};
@@ -403,6 +408,85 @@ fn given_person_reads_when_recording_their_transactions_then_each_checks_and_rea
             assert_eq!(
                 modes, test_case.expected_download,
                 "{}: the first batch in the audited read, the next authorized in its own",
+                test_case.description
+            );
+
+            // A download longer than one batch whose reader loses their role after the first: the
+            // next batch is refused, its denial is on record, and nothing follows it.
+            for number in 1..=SEGMENT_BATCH {
+                publish_output_batch(
+                    store,
+                    &output,
+                    worker,
+                    batch(
+                        number as u64,
+                        vec![segment(
+                            Some("model:orders"),
+                            OutputStream::Stdout,
+                            &format!("order {number}\n"),
+                        )],
+                    ),
+                )
+                .await
+                .expect("batch");
+            }
+            let member = create_principal(store, &context, "support-person")
+                .await
+                .expect("member");
+            let administrator = |revoke| RoleAssignmentRequest {
+                principal_id: member,
+                role: BuiltinRole::Admin.into(),
+                location_id: None,
+                target: None,
+                revoke,
+            };
+            assert!(
+                assign_builtin_role(store, (&context, admin), &administrator(false))
+                    .await
+                    .expect("grant")
+            );
+            let member_context = AuditContext {
+                actor: "support-person".into(),
+                ..context.clone()
+            };
+            let downloading = (
+                (&member_context, member),
+                (location, "development", claim.request.run_id),
+                DefaultRole::None,
+            );
+            let mut parts = Box::pin(
+                download_person_output(store, &output, downloading, &download)
+                    .await
+                    .expect("download")
+                    .expect("run"),
+            );
+            let first = parts.next().await.expect("a first batch").expect("first");
+            assert!(
+                first.starts_with(printed),
+                "{}: the first batch was read while the role held",
+                test_case.description
+            );
+            assert!(
+                assign_builtin_role(store, (&context, admin), &administrator(true))
+                    .await
+                    .expect("revoke")
+            );
+            let refused = parts.next().await.expect("the next batch's answer");
+            let Err(ControlError::Denied { decision_id, .. }) = refused else {
+                panic!(
+                    "{}: the next batch is refused, not {refused:?}",
+                    test_case.description
+                );
+            };
+            assert_ne!(
+                audited_scope(store, decision_id).await,
+                Value::Null,
+                "{}: the refusal is on record",
+                test_case.description
+            );
+            assert!(
+                parts.next().await.is_none(),
+                "{}: nothing follows a refusal",
                 test_case.description
             );
 
