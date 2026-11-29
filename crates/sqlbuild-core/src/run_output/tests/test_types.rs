@@ -33,6 +33,8 @@ pub(super) struct CompletionTestCase {
     pub(super) description: &'static str,
     pub(super) counts: RunCounts,
     pub(super) details: Vec<String>,
+    /// Items that didn't run, by cause, as the summary line names them.
+    pub(super) not_run: Vec<(usize, &'static str)>,
     pub(super) expected_text: &'static str,
 }
 

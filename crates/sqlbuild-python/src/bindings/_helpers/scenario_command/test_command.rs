@@ -337,7 +337,7 @@ fn finish(
     }
     output.push_str(&render_run_completion(
         &counts,
-        &details,
+        (&details, &[]),
         elapsed_seconds,
         run.style,
     ));

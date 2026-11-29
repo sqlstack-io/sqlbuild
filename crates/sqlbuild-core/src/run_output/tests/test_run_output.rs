@@ -178,6 +178,7 @@ fn given_counts_when_completing_then_prints_details_and_the_summary_last() {
                 ..RunCounts::default()
             },
             details: vec!["3 local".to_owned()],
+            not_run: Vec::new(),
             expected_text: "\n  3 local\n✓ Completed successfully  PASS=3  FAIL=0  TOTAL=3  (1.50s)\n",
         },
         CompletionTestCase {
@@ -193,12 +194,42 @@ fn given_counts_when_completing_then_prints_details_and_the_summary_last() {
                 "3 local, 1 on the warehouse, 2 can't run locally".to_owned(),
                 "12 statements".to_owned(),
             ],
+            not_run: vec![(2, "couldn't run locally")],
             expected_text: "\n  3 local, 1 on the warehouse, 2 can't run locally\n  12 statements\n✗ Completed with errors  PASS=2  FAIL=1  TIMEOUT=1  NOT_RUN=2  TOTAL=6  (1.50s)\n",
+        },
+        CompletionTestCase {
+            description: "items not run with nothing failed state the facts, not errors",
+            counts: RunCounts {
+                pass: 548,
+                not_run: 274,
+                total: 822,
+                ..RunCounts::default()
+            },
+            details: vec!["548 local, 274 can't run locally".to_owned()],
+            not_run: vec![(270, "couldn't run locally"), (4, "needed the warehouse")],
+            expected_text: "\n  548 local, 274 can't run locally\n548 passed · 270 couldn't run locally · 4 needed the warehouse · 0 failed  (1.50s)\n",
+        },
+        CompletionTestCase {
+            description: "items not run without named causes complete with errors",
+            counts: RunCounts {
+                pass: 1,
+                not_run: 1,
+                total: 2,
+                ..RunCounts::default()
+            },
+            details: Vec::new(),
+            not_run: Vec::new(),
+            expected_text: "\n✗ Completed with errors  PASS=1  FAIL=0  NOT_RUN=1  TOTAL=2  (1.50s)\n",
         },
     ];
 
     for test_case in test_cases {
-        let text = render_run_completion(&test_case.counts, &test_case.details, 1.5, PLAIN);
+        let text = render_run_completion(
+            &test_case.counts,
+            (&test_case.details, &test_case.not_run),
+            1.5,
+            PLAIN,
+        );
         assert_eq!(text, test_case.expected_text, "{}", test_case.description);
     }
 }

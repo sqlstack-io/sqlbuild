@@ -1,6 +1,7 @@
 use crate::cli_text::models::CliStyle;
 use crate::progress::models::ExpectationStep;
 use crate::run_output::main::render_failures::render_failures;
+use crate::run_output::models::RunCounts;
 use crate::test_command::_helpers::summary::expectation_summary;
 use crate::test_command::main::parameterized_test_label::parameterized_test_label;
 use crate::test_command::main::render_test_inspection::render_test_inspection;
@@ -275,23 +276,40 @@ fn given_failed_test_when_building_entry_then_renders_detail_and_short_reason() 
 }
 
 #[test]
-fn given_counts_when_resolving_exit_code_then_fails_unless_every_test_passed() {
+fn given_counts_when_resolving_exit_code_then_failures_win_over_tests_not_run() {
+    let counts = |(pass, fail, timeout, not_run): (usize, usize, usize, usize)| RunCounts {
+        pass,
+        fail,
+        timeout,
+        not_run,
+        total: pass + fail + timeout + not_run,
+    };
     let test_cases = [
         ExitTestCase {
             description: "every test passing exits zero",
-            counts: (2, 2),
+            counts: counts((2, 0, 0, 0)),
             expected_exit_code: 0,
         },
         ExitTestCase {
-            description: "any test not passing exits one",
-            counts: (1, 2),
+            description: "a failure exits one, even with tests not run",
+            counts: counts((1, 1, 0, 3)),
             expected_exit_code: 1,
+        },
+        ExitTestCase {
+            description: "a timeout is a failure",
+            counts: counts((1, 0, 1, 0)),
+            expected_exit_code: 1,
+        },
+        ExitTestCase {
+            description: "tests not run where asked, and nothing failed, exit two",
+            counts: counts((548, 0, 0, 274)),
+            expected_exit_code: 2,
         },
     ];
 
     for test_case in test_cases {
         assert_eq!(
-            test_exit_code(test_case.counts.0, test_case.counts.1),
+            test_exit_code(&test_case.counts),
             test_case.expected_exit_code,
             "{}",
             test_case.description
