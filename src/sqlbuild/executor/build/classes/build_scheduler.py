@@ -58,13 +58,16 @@ from sqlbuild.executor.auditing.main.publish_completed_audit_results import (
     publish_completed_audit_results,
 )
 from sqlbuild.executor.auditing.models import AuditExecutionResult
-from sqlbuild.executor.build._helpers.blocking import downstream_blocked_keys
+from sqlbuild.executor.build._helpers.blocking import (
+    downstream_blocked_keys,
+    skipped_node_result,
+    upstream_cause,
+)
 from sqlbuild.executor.build._helpers.end_audits import run_end_audits
 from sqlbuild.executor.build._helpers.indexes import build_execution_indexes
 from sqlbuild.executor.build._helpers.load_node import (
     execute_build_load_node,
     failed_load_result,
-    skipped_build_load_result,
 )
 from sqlbuild.executor.build._helpers.model_timeouts import (
     model_timeout_policy,
@@ -99,7 +102,6 @@ from sqlbuild.executor.build.models import (
     SchedulerState,
     SeedExecutionResult,
     SourceAuditRunResult,
-    SourceLoadPlanEntry,
 )
 from sqlbuild.executor.build.types import BeforeNodeWriteCallback
 from sqlbuild.executor.custom.models import MaterializationResult
@@ -150,7 +152,6 @@ from sqlbuild.microbatches.types import MicrobatchEventStore
 from sqlbuild.provider.main.runtime import ProviderContainer
 from sqlbuild.runtime.contracts.types import ExecutionResourceKind, NodeStartCallback
 from sqlbuild.runtime.execution_limits.classes.connection_recovery import ConnectionRecovery
-from sqlbuild.runtime.execution_limits.constants import ITEM_TIMEOUT_CODE
 from sqlbuild.runtime.execution_limits.main.enforce_execution_deadline import (
     enforce_execution_deadline,
 )
@@ -1818,7 +1819,7 @@ class BuildScheduler:
 
         if failed:
             self._mark_unbuilt(key=key)
-            self._block_downstream(failed_key=key, cause=_upstream_cause(key=key, result=result))
+            self._block_downstream(failed_key=key, cause=upstream_cause(key=key, result=result))
             if self._fail_fast:
                 self._stop = True
         self._mark_complete(key)
@@ -1905,60 +1906,20 @@ class BuildScheduler:
         return self._blocked_by.get(key, stopped)
 
     def _record_skipped(self, key: CompiledObjectKey) -> None:
-        if key.resource_type == CompiledResourceType.MODEL:
-            entry: ModelPlanEntry | None = self._indexes.model_entries_by_key.get(key)
-            if entry is not None:
-                self._record_skipped_result(
-                    key=key,
-                    result=ModelExecutionResult(
-                        model_name=entry.name,
-                        status=ExecutionStatus.SKIPPED,
-                        skip_reason=self._node_skip_reason(key),
-                    ),
-                )
-        elif key.resource_type == CompiledResourceType.SEED:
-            seed_entry: SeedPlanEntry | None = self._indexes.seed_entries_by_key.get(key)
-            if seed_entry is not None:
-                self._record_skipped_result(
-                    key=key,
-                    result=SeedExecutionResult(
-                        seed_name=seed_entry.name,
-                        status=ExecutionStatus.SKIPPED,
-                        skip_reason=self._node_skip_reason(key),
-                    ),
-                )
-        elif key.resource_type in {CompiledResourceType.UDF, CompiledResourceType.TABLE_FN}:
-            function_entry: FunctionPlanEntry | None = self._indexes.function_entries_by_key.get(
-                key
-            )
-            if function_entry is not None:
-                self._record_skipped_result(
-                    key=key,
-                    result=FunctionExecutionResult(
-                        function_name=function_entry.name,
-                        status=ExecutionStatus.SKIPPED,
-                        function_kind=str(key.resource_type),
-                        skip_reason=self._node_skip_reason(key),
-                    ),
-                )
-        elif key.resource_type == CompiledResourceType.LOAD:
-            if key in self._indexes.load_entries_by_key:
-                self._record_skipped_result(
-                    key=key,
-                    result=skipped_build_load_result(key=key, reason=self._node_skip_reason(key)),
-                )
-        elif key.resource_type == CompiledResourceType.SOURCE:
-            load_entry: SourceLoadPlanEntry | None = self._indexes.source_load_entries_by_key.get(
-                key
-            )
-            if load_entry is not None:
-                self._record_skipped_result(
-                    key=key,
-                    result=skipped_load_result(
-                        source=self._plan.source_map[load_entry.name],
-                        reason=self._node_skip_reason(key),
-                    ),
-                )
+        result: (
+            ModelExecutionResult
+            | SeedExecutionResult
+            | FunctionExecutionResult
+            | LoadExecutionResult
+            | None
+        ) = skipped_node_result(
+            key=key,
+            indexes=self._indexes,
+            source_map=self._plan.source_map,
+            reason=self._node_skip_reason(key),
+        )
+        if result is not None:
+            self._record_skipped_result(key=key, result=result)
 
     def _record_skipped_result(
         self,
@@ -2003,25 +1964,3 @@ class BuildScheduler:
             if key in self._in_flight:
                 continue
             self._record_skipped(key)
-
-
-def _upstream_cause(
-    *,
-    key: CompiledObjectKey,
-    result: (
-        ModelExecutionResult
-        | SeedExecutionResult
-        | FunctionExecutionResult
-        | SqlTestExecutionResult
-        | LoadExecutionResult
-    ),
-) -> str:
-    """Why a node downstream of `key` is skipped: its upstream failed, timed out or was skipped."""
-
-    if isinstance(result, SqlTestExecutionResult):
-        return f"upstream {key.name} failed"
-    if result.status == ExecutionStatus.SKIPPED:
-        return f"upstream {key.name} was skipped"
-    if isinstance(result, ModelExecutionResult) and result.error_code == ITEM_TIMEOUT_CODE:
-        return f"upstream {key.name} timed out"
-    return f"upstream {key.name} failed"

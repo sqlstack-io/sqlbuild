@@ -191,7 +191,9 @@ def run_claim_release_build(test_case: ClaimReleaseBuildTestCase) -> dict[str, b
     settled: frozenset[str] = test_case.ingress_loaded | test_case.ingress_skipped
     scheduler._selected_execution_keys = frozenset(upstream)
     scheduler._completed_keys = set(map(model_key, test_case.ingress_loaded))
-    scheduler._blocked_keys.update(map(model_key, test_case.ingress_skipped))
+    scheduler._blocked_by.update(
+        dict.fromkeys(map(model_key, test_case.ingress_skipped), "its ingress load was skipped")
+    )
     scheduler._unbuilt_keys = set()
     scheduler._in_degree = {
         key: len(frozenset(map(attrgetter("name"), reads)) - settled)
