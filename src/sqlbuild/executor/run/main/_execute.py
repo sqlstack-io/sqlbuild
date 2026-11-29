@@ -382,7 +382,9 @@ def _staged_lifecycle(
         model_name=entry.name,
         status=ExecutionStatus.SUCCESS,
         promoted_relation=target_qualified,
-        table_rows=rebuilt_table_rows(context=context, targets=targets),
+        table_rows=rebuilt_table_rows(
+            context=context, targets=targets, statement_recorder=statement_recorder
+        ),
         audit_results=tuple(audit_results),
         warning_messages=tuple(warnings) + fingerprint_warnings,
         lifecycle_events=statement_recorder.snapshot(),
@@ -512,7 +514,9 @@ def _immediate_lifecycle(
         model_name=entry.name,
         status=ExecutionStatus.SUCCESS,
         promoted_relation=target_qualified,
-        table_rows=rebuilt_table_rows(context=context, targets=targets),
+        table_rows=rebuilt_table_rows(
+            context=context, targets=targets, statement_recorder=statement_recorder
+        ),
         audit_results=tuple(audit_results),
         warning_messages=tuple(warnings) + fingerprint_warnings,
         lifecycle_events=statement_recorder.snapshot(),

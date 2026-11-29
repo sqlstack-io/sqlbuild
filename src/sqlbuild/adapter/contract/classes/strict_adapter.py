@@ -168,6 +168,11 @@ class StrictAdapter(
 
         return False
 
+    def create_table_as_counts_rows(self) -> bool:
+        """Optional: whether the driver reports exactly the rows `create_table_as` wrote."""
+
+        return False
+
     def rebuilt_table_row_count(
         self, *, connection: Any, database: str | None, schema: str | None, name: str
     ) -> int | None:

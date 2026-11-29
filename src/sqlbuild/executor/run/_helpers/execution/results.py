@@ -220,12 +220,17 @@ def with_waiting_on_empty_inputs_warning(result: ModelExecutionResult) -> ModelE
 
 
 def rebuilt_table_rows(
-    *, context: ModelMaterializationContext, targets: TableTargets
+    *,
+    context: ModelMaterializationContext,
+    targets: TableTargets,
+    statement_recorder: StatementRecorder,
 ) -> int | None:
     """Exact rows of a freshly rebuilt table with no post-hooks; a failed read gives None."""
 
     if context.entry.post_hooks:
         return None
+    if context.adapter.create_table_as_counts_rows():
+        return statement_recorder.created_rows
     try:
         return context.adapter.rebuilt_table_row_count(
             connection=context.connection,

@@ -19,12 +19,14 @@ from sqlbuild.adapter.contract.models import (
     RowDiffTolerances,
     SchemaDiffResult,
 )
-from sqlbuild.adapter.contract.types import CursorKind
+from sqlbuild.adapter.contract.types import CursorKind, TablePromotionMode
 from sqlbuild.adapters.postgres.classes.postgres_adapter import PostgresAdapter
+from sqlbuild.executor.run.models import ModelExecutionResult
 from tests.integration.src.sqlbuild.adapters.postgres._test_types import (
     PostgresBuildFlowTestCase,
     PostgresMergeTestCase,
     PostgresQueryTestCase,
+    PostgresRebuiltRowsTestCase,
     PostgresRowDiffErrorTestCase,
     PostgresRowDiffSampleTestCase,
     PostgresRowDiffTestCase,
@@ -38,6 +40,7 @@ from tests.integration.src.sqlbuild.adapters.postgres.helpers import (
     qualified_name,
     write_seed_file,
 )
+from tests.integration.src.sqlbuild.executor.run.helpers import run_table_model
 
 
 @pytest.mark.parametrize(
@@ -601,3 +604,52 @@ def test_given_seed_csv_when_loading_then_postgres_inserts_all_rows(
         sql=f"SELECT id, name FROM {target} ORDER BY id",
     )
     assert rows == test_case.expected_rows
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        PostgresRebuiltRowsTestCase(
+            "a staged rebuild reports the rows CREATE TABLE AS wrote",
+            (),
+            "SELECT g AS id FROM generate_series(1, 7) AS g",
+            TablePromotionMode.STAGED,
+            (),
+            7,
+        ),
+        PostgresRebuiltRowsTestCase(
+            "a staged rebuild whose types are enforced keeps its count",
+            (),
+            "SELECT g AS id FROM generate_series(1, 4) AS g",
+            TablePromotionMode.STAGED,
+            (("id", "BIGINT"),),
+            4,
+        ),
+        PostgresRebuiltRowsTestCase(
+            "an immediate rebuild of no rows reports zero",
+            (),
+            "SELECT 1 AS id WHERE FALSE",
+            TablePromotionMode.IMMEDIATE,
+            (),
+            0,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_rebuilt_table_when_executing_then_postgres_reports_the_rows_its_driver_counted(
+    test_case: PostgresRebuiltRowsTestCase,
+    adapter: PostgresAdapter,
+    connection: Any,
+    postgres_schema: str,
+) -> None:
+    result: ModelExecutionResult = run_table_model(
+        adapter=adapter,
+        connection=connection,
+        setup_sql=test_case.setup_sql,
+        model_sql=test_case.model_sql,
+        target_schema=postgres_schema,
+        promotion_mode=test_case.promotion_mode,
+        declared_columns=test_case.declared_columns,
+    )
+
+    assert result.table_rows == test_case.expected_table_rows

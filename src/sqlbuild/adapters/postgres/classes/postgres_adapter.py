@@ -1015,11 +1015,11 @@ class PostgresAdapter(
         config: dict[str, Any] | None = None,
         statement_recorder: StatementRecorder,
     ) -> None:
-        statements: tuple[str, ...] = self.render_create_table_as(destination=destination, sql=sql)
-        statement_recorder.record_many(statements)
-        stmt: str
-        for stmt in statements:
-            self.execute(connection=connection, sql=stmt)
+        self._run_create_table_as(
+            connection=connection,
+            statements=self.render_create_table_as(destination=destination, sql=sql),
+            statement_recorder=statement_recorder,
+        )
 
     def create_view_as(
         self,
@@ -2191,6 +2191,11 @@ class PostgresAdapter(
             + " ORDER BY ordinal_position"
         )
         return tuple(ColumnInfo(name=row[0], type=row[1]) for row in cursor.fetchall())
+
+    def create_table_as_counts_rows(self) -> bool:
+        """CREATE TABLE AS returns the command tag ``SELECT n``, psycopg's rowcount."""
+
+        return True
 
     def render_create_table_as(self, *, destination: str, sql: str) -> tuple[str, ...]:
         return (

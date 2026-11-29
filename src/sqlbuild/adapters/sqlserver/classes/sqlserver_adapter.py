@@ -805,6 +805,11 @@ class SqlServerAdapter(
             f"DELETE FROM __sqlbuild_ranked WHERE __sqlbuild_history_rank > {retain_versions}"
         )
 
+    def create_table_as_counts_rows(self) -> bool:
+        """SELECT INTO reports the rows it inserted, unless the session set NOCOUNT ON."""
+
+        return True
+
     def render_create_table_as(self, *, destination: str, sql: str) -> tuple[str, ...]:
         return (
             f"DROP TABLE IF EXISTS {destination}",
@@ -1308,11 +1313,11 @@ class SqlServerAdapter(
         config: dict[str, Any] | None = None,
         statement_recorder: StatementRecorder,
     ) -> None:
-        statements: tuple[str, ...] = self.render_create_table_as(destination=destination, sql=sql)
-        statement_recorder.record_many(statements)
-        stmt: str
-        for stmt in statements:
-            self.execute(connection=connection, sql=stmt)
+        self._run_create_table_as(
+            connection=connection,
+            statements=self.render_create_table_as(destination=destination, sql=sql),
+            statement_recorder=statement_recorder,
+        )
 
     def create_view_as(
         self,
