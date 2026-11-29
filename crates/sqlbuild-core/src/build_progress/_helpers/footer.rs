@@ -409,6 +409,9 @@ pub(crate) fn skipped_rollup(
         String::new(),
         style.muted(&format!("Skipped ({}):", items.len())),
     ];
+    let count_width: usize = groups
+        .first()
+        .map_or(1, |(_, names)| names.len().to_string().len());
     for (cause, names) in groups.iter().take(SKIPPED_CAUSE_CAP) {
         let mut shown: Vec<String> = names
             .iter()
@@ -418,7 +421,11 @@ pub(crate) fn skipped_rollup(
         if names.len() > SKIPPED_EXAMPLE_NAMES {
             shown.push(format!("+{} more", names.len() - SKIPPED_EXAMPLE_NAMES));
         }
-        lines.push(style.muted(&format!("  {}  {cause}: {}", names.len(), shown.join(", "))));
+        lines.push(style.muted(&format!(
+            "  {:>count_width$}  {cause}: {}",
+            names.len(),
+            shown.join(", ")
+        )));
     }
     if groups.len() > SKIPPED_CAUSE_CAP {
         let hidden: usize = groups
