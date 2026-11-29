@@ -6,17 +6,21 @@ use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::{PySet, PySetMethods};
 
 use sqlbuild_python_base::boundary::main::keywords::keywords;
+use sqlbuild_python_base::build_progress::models::PhaseProgress;
 use sqlbuild_python_base::records::main::construct::enum_member::enum_member;
 use sqlbuild_python_base::records::main::construct::error_class::error_class;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::ErrorId;
 use sqlbuild_python_base::records::types::RecordId;
 
+/// The phase that compiles the project, as progress names it.
+pub(crate) const COMPILE_PHASE: &str = "Project compile";
+
 /// Raise one `CompileInputError` listing every compile error the command must stop on.
 pub(crate) fn reject_compile_errors(
     project: &Bound<'_, PyAny>,
     options: &Bound<'_, PyAny>,
-    on_progress: &Bound<'_, PyAny>,
+    (on_progress, seconds): (&Bound<'_, PyAny>, f64),
 ) -> PyResult<()> {
     let py: Python<'_> = project.py();
     let plan_sql_tests: bool = native_field(options, "plan_sql_tests")?.is_truthy()?;
@@ -33,7 +37,11 @@ pub(crate) fn reject_compile_errors(
     let Some(first) = errors.first() else {
         return Ok(());
     };
-    progress(on_progress, "Project compilation failed.")?;
+    let noun: &str = if errors.len() == 1 { "error" } else { "errors" };
+    progress(
+        on_progress,
+        PhaseProgress::failed(COMPILE_PHASE, seconds, format!("{} {noun}", errors.len())),
+    )?;
     let mut lines: Vec<String> = Vec::with_capacity(errors.len());
     let helps: Bound<'_, PySet> = PySet::empty(py)?;
     for diagnostic in &errors {

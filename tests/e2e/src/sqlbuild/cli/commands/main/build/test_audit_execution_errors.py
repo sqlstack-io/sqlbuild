@@ -129,7 +129,7 @@ def test_given_audit_query_raises_when_building_then_it_reports_a_failed_audit(
                 "Failures:",
                 "broken_check on raw_orders  (audit)",
                 "missing_lookup",
-                "PASS=0  WARN=0  FAIL=1  INSUFFICIENT=0  SKIP=1  TOTAL=2",
+                "Checks  PASS=0  WARN=0  FAIL=1  INSUFFICIENT=0  TOTAL=1\n✗ Completed with errors  PASS=0  WARN=0  FAIL=0  SKIP=1  TOTAL=1",
             ),
         ),
         AuditExecutionErrorTerminalE2ETestCase(
@@ -140,7 +140,7 @@ def test_given_audit_query_raises_when_building_then_it_reports_a_failed_audit(
                 "broken_check on order_codes  (audit)",
                 "order_codes  (seed)",
                 "missing_lookup",
-                "PASS=0  WARN=0  FAIL=2  INSUFFICIENT=0  SKIP=1  TOTAL=3",
+                "Checks  PASS=0  WARN=0  FAIL=1  INSUFFICIENT=0  TOTAL=1\n✗ Completed with errors  PASS=0  WARN=0  FAIL=1  SKIP=1  TOTAL=2",
             ),
         ),
         AuditExecutionErrorTerminalE2ETestCase(
@@ -150,7 +150,7 @@ def test_given_audit_query_raises_when_building_then_it_reports_a_failed_audit(
                 "Failures:",
                 "broken_check  (audit)",
                 "missing_lookup",
-                "PASS=2  WARN=0  FAIL=1  INSUFFICIENT=0  SKIP=0  TOTAL=3",
+                "Checks  PASS=0  WARN=0  FAIL=1  INSUFFICIENT=0  TOTAL=1\n✗ Completed with errors  PASS=2  WARN=0  FAIL=0  SKIP=0  TOTAL=2",
             ),
         ),
     ],

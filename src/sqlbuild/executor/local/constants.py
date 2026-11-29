@@ -11,6 +11,9 @@ CONVERTED_DIALECT: str = "snowflake"
 DIALECT_REASON_CATEGORY: str = "dialect"
 FUNCTION_REASON_CATEGORY: str = "project function"
 RELATION_REASON_CATEGORY: str = "warehouse relation"
+UNMOCKED_RELATION_HELP: str = (
+    "read it through `__source()` or `__ref()` in the model, and give the test rows for it"
+)
 SNAPSHOT_MISSING_CATEGORY: str = "snapshot missing"
 SNAPSHOT_STALE_CATEGORY: str = "snapshot stale"
 SNAPSHOT_INVALID_CATEGORY: str = "snapshot invalid"

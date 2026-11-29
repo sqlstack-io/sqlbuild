@@ -26,6 +26,8 @@ pub(crate) const LOG_LABEL: &str = "    log  ";
 pub(crate) const LOG_CONTINUATION: &str = "         ";
 pub(crate) const PYTHON_NODE_NAME_WIDTH: usize = 50;
 pub(crate) const DELTA_SUFFIX: &str = "__delta";
+/// The label of the footer line that counts the audits and tests a build ran.
+pub(crate) const CHECKS_LABEL: &str = "Checks";
 
 pub(crate) const SUCCESS: &str = "success";
 pub(crate) const FAILED: &str = "failed";

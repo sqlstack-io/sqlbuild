@@ -33,7 +33,7 @@ _TYPED_CUSTOMER_COLUMNS: str = "    contract: enforced\n" + _OPEN_CUSTOMER_COLUM
             customer_columns_yaml=_TYPED_CUSTOMER_COLUMNS,
             expected_exit_code=0,
             expected_fragments=(
-                "PASS   warehouse",
+                "PASS     warehouse",
                 "PASS=1  FAIL=0  TOTAL=1",
             ),
         ),
@@ -70,7 +70,7 @@ def test_given_empty_fixture_scenario_when_running_rules_and_scenario_then_types
     )
 
     assert rules.returncode == 0, rules.stdout + rules.stderr
-    assert "SQLCLEAN021" not in rules.stdout.replace("Rule selection SQLCLEAN021 passed", "")
+    assert "SQLCLEAN021" not in rules.stdout, rules.stdout
     assert scenario.returncode == test_case.expected_exit_code, scenario.stdout + scenario.stderr
     for fragment in test_case.expected_fragments:
         assert fragment in scenario.stdout, scenario.stdout

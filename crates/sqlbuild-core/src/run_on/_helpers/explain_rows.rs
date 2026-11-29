@@ -2,7 +2,7 @@
 
 use std::cmp::Reverse;
 
-use crate::run_on::_helpers::refusal_groups::group_refusals;
+use crate::run_on::_helpers::groups::group_refusals;
 use crate::run_on::models::{LocalRefusal, RunOnDecision};
 use crate::run_output::models::ExplainRow;
 

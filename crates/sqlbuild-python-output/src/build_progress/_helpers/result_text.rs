@@ -220,6 +220,7 @@ fn node_result_text(
         duration_ms: duration_ms.map(|duration| duration as f64),
         error,
         warnings: warnings.to_vec(),
+        audits: Vec::new(),
     }
 }
 

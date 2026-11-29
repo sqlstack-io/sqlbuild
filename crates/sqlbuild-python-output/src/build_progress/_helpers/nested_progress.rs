@@ -1,5 +1,6 @@
 //! The live footer and the grouped completed rows of `sqb test` and `sqb scenario test`.
 
+use sqlbuild_core::run_output::models::LiveArea;
 use std::time::Instant;
 
 use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyResult};
@@ -13,10 +14,6 @@ use sqlbuild_python_base::boundary::models::KeywordArguments;
 pub(crate) const MIN_NAME_WIDTH: usize = 20;
 pub(crate) const PASS_STATUS: &str = "PASS";
 pub(crate) const TIMEOUT_STATUS: &str = "TIMEOUT";
-/// Clear the current line and go to its start.
-pub(crate) const CLEAR_FOOTER_LINE: &str = "\r\x1b[K";
-/// Go up a line and clear it.
-pub(crate) const FOOTER_LINE_UP: &str = "\x1b[1A\x1b[K";
 pub(crate) const ITEM_OPTIONS: (&[&str], &[&str]) = (
     &["group_name", "item_name"],
     &[
@@ -51,13 +48,15 @@ pub(crate) struct ReporterState {
     pub(crate) counts: RunCounts,
     pub(crate) frame: usize,
     pub(crate) line_active: bool,
-    /// How many footer lines are on the terminal now.
-    pub(crate) drawn_lines: usize,
+    /// The footer on the terminal and the rows waiting to print above it.
+    pub(crate) area: LiveArea,
     pub(crate) cursor_hidden: bool,
     pub(crate) stop_event: Option<Py<PyAny>>,
     pub(crate) thread: Option<Py<PyAny>>,
     /// Whether item progress waits for each item's result, which may abandon the attempt.
     pub(crate) holding: bool,
+    /// Items not run before the run began, by name: they start and complete with no row and no count.
+    pub(crate) outside: std::collections::HashSet<String>,
     pub(crate) started: Option<Instant>,
     /// Heartbeats written so far, and when the last one was.
     pub(crate) beats: usize,
@@ -98,15 +97,6 @@ impl ReporterState {
         };
         !self.running.is_empty() && since.elapsed() >= heartbeat_interval(self.beats)
     }
-}
-
-/// The text that erases `lines` footer lines and leaves the cursor where the first one began.
-pub(crate) fn clear_footer(lines: usize) -> String {
-    let mut text: String = CLEAR_FOOTER_LINE.to_owned();
-    for _ in 1..lines.max(1) {
-        text.push_str(FOOTER_LINE_UP);
-    }
-    text
 }
 
 pub(crate) fn optional_argument(

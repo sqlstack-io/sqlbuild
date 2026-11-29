@@ -8,9 +8,9 @@ use crate::build_progress::main::render_failed_test_result::render_failed_test_r
 use crate::build_progress::main::render_model_result::render_model_result;
 use crate::build_progress::main::scheduler_diagnostic_message::scheduler_diagnostic_message;
 use crate::build_progress::models::{
-    BatchProgressText, BuildResultText, ErrorText, LifecycleEventText, ModelResultText,
-    ModelRowFacts, NameWidthInputs, ProgressLayout, PythonNodeText, RunningNodeText,
-    SchedulerStateText, SpinnerRow,
+    AuditResultText, BatchProgressText, BuildResultText, ErrorText, LifecycleEventText,
+    ModelResultText, ModelRowFacts, NameWidthInputs, ProgressLayout, PythonNodeText,
+    RunningNodeText, SchedulerStateText, SpinnerRow,
 };
 use crate::build_progress::tests::helpers::{audit, failed_model, layout, model, test};
 use crate::build_progress::tests::test_types::{
@@ -34,7 +34,7 @@ fn given_build_results_when_formatting_footer_then_matches_python_layout() {
             },
             python: Vec::new(),
             use_color: false,
-            expected_text: "\n✓ Completed successfully  PASS=1  WARN=0  FAIL=0  INSUFFICIENT=0  SKIP=0  TOTAL=1  (1.50s)",
+            expected_text: "\n✓ Completed successfully  PASS=1  WARN=0  FAIL=0  SKIP=0  TOTAL=1  (1.50s)",
         },
         FooterTestCase {
             description: "warnings, failures and skipped nodes each get a section",
@@ -61,7 +61,37 @@ fn given_build_results_when_formatting_footer_then_matches_python_layout() {
                 warnings: Vec::new(),
             }],
             use_color: false,
-            expected_text: "\nWarnings:\n\n  orders\n    audit not_null returned 2 rows\n\n\nFailures:\n\n  customers  (staging)\n    error     [E100] boom\n    delta table kept for inspection: orders__delta\n\n\nPython node failures:\n\n  asset     refresh                                            Python node failed\n\nSkipped (1): payments\n\nFailed (2):\n  ✗ customers  [E100] boom\n  ✗ refresh\n\n✗ Completed with errors  PASS=1  WARN=1  FAIL=2  INSUFFICIENT=0  SKIP=1  TOTAL=5  (1.50s)",
+            expected_text: "\nWarnings:\n\n  orders\n    audit not_null returned 2 rows\n\n\nFailures:\n\n  customers  (staging)\n    error     [E100] boom\n    delta table kept for inspection: orders__delta\n\n\nPython node failures:\n\n  asset     refresh                                            Python node failed\n\nSkipped (1): payments\n\nFailed (2):\n  ✗ customers  [E100] boom\n  ✗ refresh\n\nChecks  PASS=0  WARN=1  FAIL=0  INSUFFICIENT=0  TOTAL=1\n✗ Completed with errors  PASS=1  WARN=0  FAIL=2  SKIP=1  TOTAL=4  (1.50s)",
+        },
+        FooterTestCase {
+            description: "a model its audit failed counts once as a node and once as a check, and both are listed",
+            result: BuildResultText {
+                failed: true,
+                models: vec![
+                    model("orders", "success"),
+                    ModelResultText {
+                        audits: vec![
+                            audit("not_null", "pass", 0),
+                            AuditResultText {
+                                attached_column_name: Some("return_id".to_owned()),
+                                attached_target_name: Some("returns".to_owned()),
+                                ..audit("unique", "error", 25)
+                            },
+                        ],
+                        failed_phase: Some("audit".to_owned()),
+                        ..failed_model("returns", "final audit failed")
+                    },
+                ],
+                tests: vec![test("orders_test", "pass", "pass")],
+                source_audits: vec![AuditResultText {
+                    attached_target_name: Some("raw_orders".to_owned()),
+                    ..audit("accepted_values", "error", 1)
+                }],
+                ..BuildResultText::default()
+            },
+            python: Vec::new(),
+            use_color: false,
+            expected_text: "\nFailures:\n\n  returns  (audit)\n    error     [E100] final audit failed\n\n\nFailed (3):\n  ✗ returns  [E100] final audit failed\n  ✗ audit unique (return_id) on returns  25 rows\n  ✗ audit accepted_values on raw_orders  1 row\n\nChecks  PASS=2  WARN=0  FAIL=2  INSUFFICIENT=0  TOTAL=4\n✗ Completed with errors  PASS=1  WARN=0  FAIL=1  SKIP=0  TOTAL=2  (1.50s)",
         },
     ];
 
@@ -212,6 +242,7 @@ fn given_row_names_when_sizing_then_tree_children_keep_status_column() {
             inputs: NameWidthInputs {
                 names: vec!["orders".to_owned()],
                 tree_child_names: Vec::new(),
+                nested_names: Vec::new(),
             },
             expected_width: 20,
         },
@@ -220,8 +251,18 @@ fn given_row_names_when_sizing_then_tree_children_keep_status_column() {
             inputs: NameWidthInputs {
                 names: vec!["orders".to_owned()],
                 tree_child_names: vec!["a_rather_long_model_name".to_owned()],
+                nested_names: Vec::new(),
             },
             expected_width: 39,
+        },
+        NameWidthTestCase {
+            description: "a nested audit row keeps its whole name past its indent",
+            inputs: NameWidthInputs {
+                names: vec!["orders".to_owned()],
+                tree_child_names: Vec::new(),
+                nested_names: vec!["accepted_values (order_status)".to_owned()],
+            },
+            expected_width: 32,
         },
     ];
 

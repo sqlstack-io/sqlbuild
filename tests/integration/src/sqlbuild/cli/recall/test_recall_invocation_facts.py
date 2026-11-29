@@ -99,6 +99,10 @@ def test_given_an_orchestrated_build_when_running_the_documented_queries_then_th
         project_dir, *commands[test_case.question], "--json"
     )
     printed: subprocess.CompletedProcess[bytes] = run(project_dir, *commands[-1])
+    full: subprocess.CompletedProcess[bytes] = run(project_dir, "recall", "output", invocation_id)
+    last_five: subprocess.CompletedProcess[bytes] = run(
+        project_dir, "recall", "output", invocation_id, "--tail", "5"
+    )
 
     assert built.returncode == 0, built.stderr
     assert len(commands) == 5
@@ -109,7 +113,10 @@ def test_given_an_orchestrated_build_when_running_the_documented_queries_then_th
         key=repr,
     ) == sorted(test_case.expected_rows, key=repr)
     assert printed.returncode == 0, printed.stderr
-    assert len(printed.stdout.splitlines()) == 50
+    assert commands[-1][-2:] == ["--tail", "50"]
+    assert printed.stdout.splitlines() == full.stdout.splitlines()[-50:]
+    assert last_five.stdout.splitlines() == full.stdout.splitlines()[-5:]
+    assert len(last_five.stdout.splitlines()) == 5
     assert printed.stdout.endswith(built.stdout.splitlines(keepends=True)[-1])
 
 

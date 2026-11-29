@@ -49,6 +49,8 @@ class ChainedLoaderFailureE2ETestCase:
     expected_error_fragment: str
     expected_skip_fragment: str
     expected_return_code: int = 1
+    expected_skip_row: str = ""
+    """The skipped source's numbered row, which prints before the completion line."""
 
 
 @dataclass(frozen=True)

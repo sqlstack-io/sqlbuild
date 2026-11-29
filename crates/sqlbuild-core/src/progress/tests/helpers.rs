@@ -1,10 +1,13 @@
 use crate::progress::main::claim_progress_terminal::claim_progress_terminal;
 use crate::progress::main::close_progress_projection::close_progress_projection;
 use crate::progress::main::consume_progress_event::consume_progress_event;
+use crate::progress::models::HeldAudit;
 use crate::progress::models::{
     ProgressEvent, ProgressPayload, ProgressProjection, ProgressSettings,
 };
-use crate::progress::tests::test_types::{AuditRowTestCase, ProjectionTestCase};
+use crate::progress::tests::test_types::{
+    AuditRowTestCase, ProjectionTestCase, SeedAuditHoldTestCase,
+};
 use crate::terminal_events::models::TerminalRequest;
 
 /// One `orders` resource attempt event.
@@ -89,7 +92,7 @@ pub(super) fn plain() -> ProgressSettings {
 pub(super) fn audit_rows(test_case: &AuditRowTestCase) -> Vec<String> {
     let mut projection: ProgressProjection = ProgressProjection::new(plain());
     for (attempt_id, outcome) in &test_case.recorded_outcomes {
-        projection.record_audit_outcome(attempt_id, outcome);
+        projection.record_audit_outcome(attempt_id, outcome, 0);
     }
     for name in test_case.unstarted {
         projection.expect_no_start(name);
@@ -140,4 +143,50 @@ pub(super) fn statement_event(
         },
         ..ProgressEvent::default()
     }
+}
+
+/// The lines a case's audit attempts print, what its seed's row takes twice, and what closing prints.
+pub(super) fn seed_audit_rows(
+    test_case: &SeedAuditHoldTestCase,
+) -> (Vec<String>, Vec<HeldAudit>, Vec<HeldAudit>, Vec<String>) {
+    let mut projection: ProgressProjection = ProgressProjection::new(plain());
+    projection.configure_resources(Vec::new(), 2902);
+    projection.hold_seed_audits = test_case.hold;
+    for name in test_case.enriched {
+        projection.expect_resource_enrichment(name);
+    }
+    for (attempt_id, outcome, row_count) in &test_case.recorded_outcomes {
+        projection.record_audit_outcome(attempt_id, outcome, *row_count);
+    }
+    let mut lines: Vec<String> = Vec::new();
+    for (index, (resource_id, attempt_id, failed)) in test_case.audits.iter().enumerate() {
+        let terminal: &str =
+            ["resource_attempt_completed", "resource_attempt_failed"][usize::from(*failed)];
+        for (suffix, event_type) in [("s", "resource_attempt_started"), ("t", terminal)] {
+            let event: ProgressEvent = ProgressEvent {
+                event_id: format!("e{index}{suffix}"),
+                event_type: event_type.to_owned(),
+                resource_id: Some((*resource_id).to_owned()),
+                resource_attempt_id: Some((*attempt_id).to_owned()),
+                payload: ProgressPayload {
+                    resource_name: Some("not_null".to_owned()),
+                    resource_kind: Some("audit".to_owned()),
+                    duration_ms: Some(10.0),
+                    ..ProgressPayload::default()
+                },
+                ..ProgressEvent::default()
+            };
+            let (consumed, event_lines) = consume_progress_event(projection, &event);
+            projection = consumed;
+            lines.extend(event_lines);
+        }
+    }
+    let taken: Vec<HeldAudit> = projection.take_seed_audits(test_case.seed);
+    let taken_again: Vec<HeldAudit> = projection.take_seed_audits(test_case.seed);
+    (
+        lines,
+        taken,
+        taken_again,
+        close_progress_projection(projection).1,
+    )
 }

@@ -29,14 +29,9 @@
    "exit_code": 1,
    "diagnostics": [
     "Project discovery  START",
-    "Project assembly  START",
-    "Declaration parsing  START",
-    "Declaration parsing  OK  (<elapsed>)",
-    "Python discovery  START",
-    "Python discovery  OK  (<elapsed>)",
-    "Project assembly  OK  (<elapsed>)",
     "Project discovery  OK  (<elapsed>)",
-    "Compiling project...",
+    "Project compile  START",
+    "Project compile  FAIL  (<elapsed>)",
     "error[P001]: Unknown macro '@py.not_a_macro' in '<project>/sql/models/inventory/marts/inventory_summary_0.sql'. Available macros: adjust_0, adjust_1",
     "",
     ""

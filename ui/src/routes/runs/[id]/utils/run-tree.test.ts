@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CatalogNode, Run, RunEdge, RunNode } from '$lib/api';
-import { attentionKeys, failureBranches, runTree, visibleRows, type TreeView, type VisibleRow } from './run-tree';
+import { attentionKeys, QUEUED_FOLD, runTree, visibleRows, type TreeView, type VisibleRow } from './run-tree';
 
 const run = (id: string, jobKey: string, status: Run['status']) => ({ id, jobKey, status }) as unknown as Run;
 const at = (minute: number) => new Date(Date.UTC(2026, 10, 28, 1, minute)).toISOString();
@@ -17,8 +17,8 @@ const catalog = new Map([...staging.map((n) => entry(n.nodeKey.slice(6), 'sql/mo
 const members = [run('small', 'small_job', 'queued'), run('big', 'big_job', 'failed')];
 const tree = runTree(members, [...staging, ...marts, ...small], catalog);
 
-const view = (over: Partial<TreeView> = {}): TreeView => ({ open: new Set(), attention: new Set(), every: false, state: null, search: '', selected: null, unfolded: new Set(), ...over });
-const labels = (rows: VisibleRow[]) => rows.map((r) => (r.kind === 'row' ? `${'  '.repeat(r.depth)}${r.row.label}` : `${'  '.repeat(r.depth)}[${r.counts.total} folded]`));
+const view = (over: Partial<TreeView> = {}): TreeView => ({ open: new Set(), closed: new Set(), state: null, search: '', selected: null, ...over });
+const labels = (rows: VisibleRow[]) => rows.map((r) => `${'  '.repeat(r.depth)}${r.kind === 'fold' ? `[${r.jobs} jobs queued · ${r.nodes}]` : r.row.label}`);
 
 describe('runTree', () => {
 	it('puts the failed job first and groups a big job by folder, naming the shared chain once', () => {
@@ -31,18 +31,27 @@ describe('runTree', () => {
 		expect(tree[1].children.map((r) => r.kind)).toEqual(['node', 'node', 'node']);
 	});
 
-	it('rolls up counts, span and the worst state, leaving the end open while a node runs', () => {
+	it('rolls up counts, span and the state shown, running before failed, leaving the end open while a node runs', () => {
 		const [big] = tree;
 		expect(big.counts).toMatchObject({ built: 58, failed: 1, running: 1, total: 60 });
-		expect(big.worst).toBe('failed');
+		expect(big.worst).toBe('running');
+		// Once nothing runs, the failure shows.
+		const [done] = runTree([run('big', 'big_job', 'failed')], [...staging, ...marts.filter((n) => n.status !== 'running')], catalog);
+		expect(done.worst).toBe('failed');
 		expect(big.start).toBe(Date.parse(at(1)));
 		expect(big.end).toBeNull();
 		const [stagingRow] = big.children;
 		expect([stagingRow.worst, stagingRow.end]).toEqual(['built', Date.parse(at(2))]);
 	});
 
-	it('opens only the branches holding a failure', () => {
-		expect([...failureBranches(tree)].sort()).toEqual(['f:big:core/marts', 'j:big']);
+	it("reads a job under way as running from its worker's start, before any node of it starts", () => {
+		const preparing = { ...run('prep', 'prep_job', 'running'), startedAt: at(5) } as Run;
+		const nodes = [node('prep', 'a', 'pending'), node('prep', 'b', 'skipped'), node('big', 'x', 'failed', 1, 2)];
+		const [failedJob, prepJob] = runTree([preparing, { ...run('big', 'big_job', 'running'), startedAt: at(0) } as Run], nodes, new Map()).sort((a, b) => a.label.localeCompare(b.label));
+		expect([prepJob.worst, prepJob.start, prepJob.end]).toEqual(['running', Date.parse(at(5)), null]);
+		expect(prepJob.counts).toMatchObject({ running: 0, waiting: 1, skipped: 1 });
+		// A job still under way reads as running past a failure inside it; the failure stays in its counts.
+		expect([failedJob.worst, failedJob.start, failedJob.counts.failed]).toEqual(['running', Date.parse(at(0)), 1]);
 	});
 
 	it('ticks node names where a path would select other nodes or is refused, and keeps folder IDs apart', () => {
@@ -91,36 +100,55 @@ describe('attentionKeys', () => {
 });
 
 describe('visibleRows', () => {
-	const attention = new Set(['model:mart_failed', 'model:mart_running']);
-	const open = failureBranches(tree);
-
-	it('by default shows what needs a look and folds the rest under its open folder', () => {
-		expect(labels(visibleRows(tree, view({ open, attention })))).toEqual(['big_job', '  core/staging', '  core/marts', '    mart_failed', '    mart_running', '    [8 folded]', 'small_job']);
+	it('opens collapsed, even with a failure inside', () => {
+		expect(labels(visibleRows(tree, view()))).toEqual(['big_job', 'small_job']);
 	});
 
-	it('opens a folded line on request', () => {
-		const rows = visibleRows(tree, view({ open, attention, unfolded: new Set(['f:big:core/marts:folded']) }));
-		expect(rows.filter((r) => r.kind === 'row' && r.depth === 2)).toHaveLength(10);
-	});
-
-	it('shows every node of open jobs, opening their folders, and leaves closed jobs closed', () => {
-		const rows = visibleRows(tree, view({ open: new Set(['j:big']), attention, every: true }));
-		expect(rows.filter((r) => r.kind === 'row' && r.row.kind === 'node')).toHaveLength(60);
-		expect(rows.some((r) => r.kind === 'folded')).toBe(false);
+	it('shows every node of an open folder, and nothing of a closed one', () => {
+		const rows = visibleRows(tree, view({ open: new Set(['j:big', 'f:big:core/marts']) }));
+		expect(labels(rows).slice(0, 3)).toEqual(['big_job', '  core/staging', '  core/marts']);
+		expect(rows.filter((r) => r.kind === 'row' && r.row.kind === 'node')).toHaveLength(10);
 		expect(labels(rows).at(-1)).toBe('small_job');
 	});
 
-	it('narrows to one state, opening the branches that hold it', () => {
-		expect(labels(visibleRows(tree, view({ attention, state: 'failed' })))).toEqual(['big_job', '  core/marts', '    mart_failed']);
+	it("counts a queued job's waiting nodes as ready only once its job run is under way", () => {
+		const nodes = [node('busy', 'a', 'success', 1, 2), node('busy', 'b', 'pending'), node('later', 'c', 'pending')];
+		const edges = [{ from: 'model:a', to: 'model:b' }, { from: 'model:a', to: 'model:c' }] as unknown as RunEdge[];
+		expect([...attentionKeys(nodes, edges, true, new Set(['busy']))]).toEqual(['model:b']);
+		expect([...attentionKeys(nodes, edges, true)].sort()).toEqual(['model:b', 'model:c']);
 	});
 
-	it('keeps only the selection, folding its nodes that need no look', () => {
+	it('reads a job whose worker launched but has not started as running', () => {
+		const [launched] = runTree([run('l', 'launched_job', 'launched')], [node('l', 'a', 'pending')], new Map());
+		expect([launched.worst, launched.start]).toEqual(['running', null]);
+	});
+
+	it('puts running jobs first and folds the queued ones into one line until it opens, or a search asks for them', () => {
+		const jobs = [run('q1', 'queued_a', 'queued'), run('done', 'done_job', 'success'), run('q2', 'queued_b', 'queued'), run('busy', 'busy_job', 'running'), run('bad', 'bad_job', 'failed')];
+		const nodes = [node('q1', 'qa', 'pending'), node('q2', 'qb', 'pending'), node('q2', 'qc', 'pending'), node('done', 'd', 'success', 1, 2), node('busy', 'b', 'running', 2), node('bad', 'x', 'failed', 1, 2)];
+		const jobTree = runTree(jobs, nodes, new Map());
+		expect(labels(visibleRows(jobTree, view()))).toEqual(['busy_job', 'bad_job', 'done_job', '[2 jobs queued · 3]']);
+		expect(labels(visibleRows(jobTree, view({ open: new Set([QUEUED_FOLD]) })))).toEqual(['busy_job', 'bad_job', 'done_job', '[2 jobs queued · 3]', '  queued_a', '  queued_b']);
+		expect(labels(visibleRows(jobTree, view({ search: 'queued_b' })))[0]).toBe('queued_b');
+		// One queued job is a row of its own: a fold of one hides nothing.
+		const one = runTree(jobs.filter((j) => j.id !== 'q2'), nodes.filter((n) => n.runId !== 'q2'), new Map());
+		expect(labels(visibleRows(one, view())).at(-1)).toBe('queued_a');
+	});
+
+	it('narrows to one state, opening the branches that hold it', () => {
+		expect(labels(visibleRows(tree, view({ state: 'failed' })))).toEqual(['big_job', '  core/marts', '    mart_failed']);
+		// What the reader closes under it stays closed.
+		expect(labels(visibleRows(tree, view({ state: 'failed', closed: new Set(['f:big:core/marts']) })))).toEqual(['big_job', '  core/marts']);
+		expect(labels(visibleRows(tree, view({ state: 'failed', closed: new Set(['j:big']) })))).toEqual(['big_job']);
+	});
+
+	it('keeps only the selection under the branches opened', () => {
 		const selected = new Set(['model:mart_running', 'model:mart_0', 'model:mart_1']);
-		const rows = visibleRows(tree, view({ open: new Set(['j:big', 'f:big:core/marts']), attention, selected }));
-		expect(labels(rows)).toEqual(['big_job', '  core/marts', '    mart_running', '    [2 folded]']);
+		const rows = visibleRows(tree, view({ open: new Set(['j:big', 'f:big:core/marts']), selected }));
+		expect(labels(rows)).toEqual(['big_job', '  core/marts', '    mart_0', '    mart_1', '    mart_running']);
 	});
 
 	it('narrows to a search, keeping the ancestors of what matches', () => {
-		expect(labels(visibleRows(tree, view({ attention, search: 'stg_49' })))).toEqual(['big_job', '  core/staging', '    stg_49']);
+		expect(labels(visibleRows(tree, view({ search: 'stg_49' })))).toEqual(['big_job', '  core/staging', '    stg_49']);
 	});
 });

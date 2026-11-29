@@ -88,7 +88,7 @@ def test_given_no_public_sink_when_observability_runs_then_provider_import_is_sk
     )
 
     with cli_observability_scope(args=args, project_dir=tmp_path):
-        with OperationLifecycle(operation_kind="project", operation_name="project_compile"):
+        with OperationLifecycle(operation_kind="project", operation_name="project_discovery"):
             pass
         active_threads: int = sum(
             map(
@@ -109,7 +109,7 @@ def test_given_no_public_sink_when_observability_runs_then_provider_import_is_sk
             description="json output file retains human stdout progress",
             json=False,
             json_output=Path("target/result.json"),
-            expected_stdout_fragment="Project compile  START",
+            expected_stdout_fragment="Project discovery  START",
             expected_stderr_fragment="",
         ),
         MachineProgressRoutingCase(
@@ -117,39 +117,39 @@ def test_given_no_public_sink_when_observability_runs_then_provider_import_is_sk
             json=True,
             json_output=None,
             expected_stdout_fragment="",
-            expected_stderr_fragment="Project compile  START",
+            expected_stderr_fragment="Project discovery  START",
         ),
         MachineProgressRoutingCase(
             description="json mode with output file still routes progress to stderr",
             json=True,
             json_output=Path("target/result.json"),
             expected_stdout_fragment="",
-            expected_stderr_fragment="Project compile  START",
+            expected_stderr_fragment="Project discovery  START",
         ),
         MachineProgressRoutingCase(
             description="plan json mode keeps stdout free of progress",
             json=True,
             json_output=None,
             expected_stdout_fragment="",
-            expected_stderr_fragment="Project compile  START",
+            expected_stderr_fragment="Project discovery  START",
             command="plan",
-            expected_stdout_excludes="Project compile",
+            expected_stdout_excludes="Project discovery",
         ),
         MachineProgressRoutingCase(
             description="dbt plan json flag routes progress to stderr",
             json=False,
             json_output=None,
             expected_stdout_fragment="",
-            expected_stderr_fragment="Project compile  START",
+            expected_stderr_fragment="Project discovery  START",
             command="dbt",
             dbt_args=("--json", "--select", "orders"),
-            expected_stdout_excludes="Project compile",
+            expected_stdout_excludes="Project discovery",
         ),
         MachineProgressRoutingCase(
             description="dbt plan without json keeps human stdout progress",
             json=False,
             json_output=None,
-            expected_stdout_fragment="Project compile  START",
+            expected_stdout_fragment="Project discovery  START",
             expected_stderr_fragment="",
             command="dbt",
             dbt_args=("--select", "orders"),
@@ -169,7 +169,7 @@ def test_given_json_routing_options_when_operation_runs_then_human_stream_contra
     args.dbt_args = list(test_case.dbt_args)
 
     with cli_observability_scope(args=args, project_dir=tmp_path):
-        with OperationLifecycle(operation_kind="project", operation_name="project_compile"):
+        with OperationLifecycle(operation_kind="project", operation_name="project_discovery"):
             pass
 
     captured: CaptureResult[str] = capsys.readouterr()
@@ -185,7 +185,7 @@ def test_given_json_routing_options_when_operation_runs_then_human_stream_contra
             description="integration result file retains human stdout progress",
             json=False,
             json_output=None,
-            expected_stdout_fragment="Project compile  START",
+            expected_stdout_fragment="Project discovery  START",
             expected_stderr_fragment="",
         ),
     ),
@@ -202,7 +202,7 @@ def test_given_integration_result_file_when_operation_runs_then_human_progress_u
     monkeypatch.setenv(INTEGRATION_RESULT_PATH_ENV, str(tmp_path / "integration.jsonl"))
 
     with cli_observability_scope(args=args, project_dir=tmp_path):
-        with OperationLifecycle(operation_kind="project", operation_name="project_compile"):
+        with OperationLifecycle(operation_kind="project", operation_name="project_discovery"):
             pass
 
     captured: CaptureResult[str] = capsys.readouterr()

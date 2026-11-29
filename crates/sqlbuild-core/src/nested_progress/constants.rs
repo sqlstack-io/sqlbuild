@@ -7,7 +7,7 @@ pub(crate) const CLEAR_LINE: &str = "\r\x1b[K";
 pub(crate) const PASS_OUTCOME: &str = "pass";
 pub(crate) const WARN_OUTCOME: &str = "warn";
 pub(crate) const ERROR_OUTCOME: &str = "error";
-pub(crate) const STATUS_WIDTH: usize = 6;
+pub(crate) const STATUS_WIDTH: usize = 8;
 pub(crate) const RUN_ON_WIDTH: usize = 9;
 /// `  5.45s`: two spaces, then the seconds right-aligned in seven.
 pub(crate) const SECONDS_WIDTH: usize = 9;

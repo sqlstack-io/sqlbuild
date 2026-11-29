@@ -31,9 +31,10 @@ from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
             runs=3,
             columns=100,
             expected_screen_fragments=(
-                "\u2713 Project compiled",
-                "\u2713 Rules evaluated  (",
-                "s; built-in ",
+                "\u2713 Project discovery  (",
+                "\u2713 Project compile  (",
+                "\u2713 Rules  (",
+                " rules, 0 findings",
                 "Connecting to duckdb...",
                 "✓ Warehouse connected  duckdb",
                 "\u2713 Plan generated",

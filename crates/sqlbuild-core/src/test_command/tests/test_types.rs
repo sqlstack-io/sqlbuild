@@ -1,4 +1,5 @@
 use crate::progress::models::ExpectationStep;
+use crate::run_output::models::RunCounts;
 use crate::test_command::models::{
     TestFailureFacts, TestInspectionEntry, TestParameter, TestPlanWarning,
 };
@@ -52,6 +53,6 @@ pub(super) struct EntryTestCase {
 
 pub(super) struct ExitTestCase {
     pub(super) description: &'static str,
-    pub(super) counts: (usize, usize),
+    pub(super) counts: RunCounts,
     pub(super) expected_exit_code: i32,
 }

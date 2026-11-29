@@ -2,7 +2,7 @@
 
 use sqlbuild_python_base::native_host::models::Dialect;
 use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Instant;
 
@@ -11,7 +11,7 @@ use pyo3::IntoPyObject;
 use pyo3::prelude::{
     Bound, Py, PyAny, PyAnyMethods, PyErr, PyModule, PyModuleMethods, PyResult, Python,
 };
-use pyo3::types::{PyBool, PyDict, PyDictMethods, PyInt, PyString, PyTuple};
+use pyo3::types::{PyBool, PyDict, PyDictMethods, PyFrozenSet, PyInt, PyString, PyTuple};
 use pyo3::{pyclass, pyfunction, pymethods, wrap_pyfunction};
 use sqlbuild_analysis::definition_changes::models::{ExecutedItem, SelectedItem};
 use sqlbuild_core::cli_text::models::CliStyle;
@@ -20,6 +20,7 @@ use sqlbuild_core::progress::models::ExpectationStep;
 use sqlbuild_core::progress::models::StatementSummary;
 use sqlbuild_core::run_on::main::apply_local_refusals::apply_local_refusals;
 use sqlbuild_core::run_on::main::execution_engines::execution_engines;
+use sqlbuild_core::run_on::main::local_refusal_report::local_refusal_report;
 use sqlbuild_core::run_on::main::read_run_on_decisions::read_run_on_decisions;
 use sqlbuild_core::run_on::main::refusal_causes::refusal_causes;
 use sqlbuild_core::run_on::main::relied_on_text::relied_on_text;
@@ -81,6 +82,7 @@ use sqlbuild_python_base::build_command::main::emit::emit;
 use sqlbuild_python_base::build_progress::main::progress::current_native_progress_projector::current_native_progress_projector;
 use sqlbuild_python_base::build_progress::main::progress::current_projector::current_projector;
 use sqlbuild_python_base::build_progress::main::transient_status::status_reporter::status_reporter;
+use sqlbuild_python_base::build_progress::models::PhaseProgress;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::native_host::types::ReadResult;
 use sqlbuild_python_base::records::main::construct::new_error::new_error;
@@ -91,6 +93,8 @@ use sqlbuild_python_base::records::main::fields::replaced::replaced;
 use sqlbuild_python_base::records::types::ErrorId;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_compile::compile_driver::main::setup::build_static_pipeline_result::build_static_pipeline_result;
+use sqlbuild_python_compile::compile_driver::main::setup::failed_progress::failed_progress;
+use sqlbuild_python_compile::compile_driver::main::setup::progress::progress;
 use sqlbuild_python_compile::compile_outputs::main::planned_sql_test_path::planned_sql_test_path;
 use sqlbuild_python_compile::compile_outputs::main::write_test_runtime_target::write_test_runtime_target;
 use sqlbuild_python_front::command_runtime::main::resolve_concurrency::resolve_concurrency;
@@ -126,12 +130,20 @@ const EXECUTION_COMMAND: &str = "sqb test";
 const UNKNOWN_CASE_CODE: &str = "S008";
 const RUN_ON_SETTING: &str = "test_run_on";
 const TEST_NOUNS: (&str, &str) = ("test", "tests");
+/// Where a `--run-on local` run writes every refusal in full.
+const REFUSALS_FILE: &str = "target/test-refusals.txt";
 const LOCAL_RUN_ON: &str = "local";
 const WAREHOUSE_RUN_ON: &str = "warehouse";
 const CANNOT_RUN_LOCALLY_CODE: &str = "T007";
 const CANNOT_RUN_LOCALLY_MESSAGE: &str = "can't run locally";
 const NEEDS_WAREHOUSE_CODE: &str = "T008";
 const NEEDS_WAREHOUSE_MESSAGE: &str = "needs the warehouse (no connection)";
+/// The phase that renders each selected test's SQL, as progress names it.
+const TEST_PLANNING_PHASE: &str = "Test planning";
+/// The phase that checks which tests DuckDB runs as the warehouse would, as progress names it.
+const LOCAL_CONVERSION_PHASE: &str = "Local conversion";
+/// The row status of a test that stopped before it could run where it was sent.
+const NOT_RUN_STATUS: &str = "NOT RUN";
 const COMPILED_TESTS_DIR: &str = "target/run/tests";
 /// The child row name of the expected rows of the model a test is grouped under.
 const JSON_CHECK_NAME_KEYS: [&str; 3] = ["test_name", "name", "resource_name"];
@@ -297,7 +309,16 @@ impl TestCallbackRelay {
             Some(CANNOT_RUN_LOCALLY_CODE | NEEDS_WAREHOUSE_CODE)
         );
         let children: Bound<'_, PyTuple> = expectation_rows(result)?;
-        let placement: (String, String) = self.placement(result)?;
+        let mut placement: (String, String) = self.placement(result)?;
+        let status: &str = if not_run {
+            placement.1 = match refused(result)? {
+                Some((_, refusal)) => format!("can't run locally: {}", refusal.title()),
+                None => NEEDS_WAREHOUSE_MESSAGE.to_owned(),
+            };
+            NOT_RUN_STATUS
+        } else {
+            status
+        };
         let error = |name: &str| -> PyResult<Bound<'_, PyAny>> {
             if error_code.as_deref() == Some(EXPECTATIONS_FAILED_CODE) && children.len()? > 0 {
                 return Ok(py.None().into_bound(py));
@@ -468,18 +489,29 @@ fn compile_tests<'py>(
         ],
     )?))?;
     let case_name: Bound<'py, PyAny> = request.getattr("case_name")?;
-    let plan_output: Bound<'py, PyAny> = build_test_command_plan(
-        py,
-        Some(keywords(
-            py,
-            &[
-                ("project", context.getattr("project")?),
-                ("dialect", Dialect::of(&adapter)?.into_any()),
-                ("scope", context.getattr("scope")?),
-                ("relations", context.getattr("relations")?),
-                ("case_name", case_name.clone()),
-            ],
-        )?),
+    let plan_output: Bound<'py, PyAny> = within_phase(
+        invocation,
+        TEST_PLANNING_PHASE,
+        || {
+            build_test_command_plan(
+                py,
+                Some(keywords(
+                    py,
+                    &[
+                        ("project", context.getattr("project")?),
+                        ("dialect", Dialect::of(&adapter)?.into_any()),
+                        ("scope", context.getattr("scope")?),
+                        ("relations", context.getattr("relations")?),
+                        ("case_name", case_name.clone()),
+                    ],
+                )?),
+            )
+        },
+        |plan_output| {
+            Ok(tests_fact(
+                native_field(plan_output, "test_entries")?.len()?,
+            ))
+        },
     )?;
     let mut local_entries: LocalEntries<'py> = HashMap::new();
     if local && let Some(dialect) = Dialect::local_of(&adapter)? {
@@ -517,6 +549,34 @@ fn compile_tests<'py>(
         )?,
         local_entries,
     ))
+}
+
+/// Run `body` as the phase `name` on the planning progress, ending with the facts it gives or a failed phase.
+fn within_phase<'py, T>(
+    invocation: &Bound<'py, PyAny>,
+    name: &str,
+    body: impl FnOnce() -> PyResult<T>,
+    facts: impl FnOnce(&T) -> PyResult<String>,
+) -> PyResult<T> {
+    let on_progress: Bound<'py, PyAny> = native_field(
+        &native_field(invocation, "planning_progress")?,
+        "on_progress",
+    )?;
+    progress(&on_progress, PhaseProgress::started(name))?;
+    let started: Instant = Instant::now();
+    let result: PyResult<T> = body();
+    let seconds: f64 = started.elapsed().as_secs_f64();
+    let value: T = failed_progress(&on_progress, (name, seconds), result)?;
+    progress(
+        &on_progress,
+        PhaseProgress::ended(name, seconds, facts(&value)?),
+    )?;
+    Ok(value)
+}
+
+/// `N tests`, or `1 test`.
+fn tests_fact(count: usize) -> String {
+    format!("{count} {}", if count == 1 { "test" } else { "tests" })
 }
 
 /// The tests, by their own or parent's name, whose SQL reads a window open to the warehouse's end.
@@ -715,7 +775,12 @@ fn run_tests<'py>(
     let use_color: Bound<'py, PyAny> = invocation.getattr("use_color")?;
     let plan_output: Bound<'py, PyAny> = pipeline.getattr("plan_output")?;
     let entries: Bound<'py, PyAny> = plan_output.getattr("test_entries")?;
-    let test_count: usize = entries.len()?;
+    let outside: Vec<String> = placement
+        .unplaced
+        .iter()
+        .map(|(entry, _, _)| test_label(entry, "name"))
+        .collect::<PyResult<_>>()?;
+    let run_count: usize = entries.len()? - outside.len();
     let progress: Bound<'py, PyAny> = Bound::new(
         py,
         NestedCommandProgressCallbacks::new(
@@ -723,7 +788,8 @@ fn run_tests<'py>(
             Some(keywords(
                 py,
                 &[
-                    ("total", PyInt::new(py, test_count).into_any()),
+                    ("total", PyInt::new(py, run_count).into_any()),
+                    ("outside", PyFrozenSet::new(py, &outside)?.into_any()),
                     ("label", text(py, "test")),
                     ("stream", stream.clone()),
                     ("use_color", use_color.clone()),
@@ -786,7 +852,7 @@ fn run_tests<'py>(
             run_on: Mutex::new(run_on),
             relied_on,
             fallback: warehouse_optional,
-            progress: progress.unbind(),
+            progress: progress.clone().unbind(),
             event_writer: event_writer.clone().unbind(),
             plan_output: plan_output.clone().unbind(),
             connection: connection.clone().unbind(),
@@ -929,8 +995,10 @@ fn run_tests<'py>(
         Ok(results)
     })();
     let closed: PyResult<Bound<'py, PyAny>> = event_writer.call_method0("close");
+    let retired: PyResult<()> = NestedCommandProgressCallbacks::close(progress.cast()?);
     let ran: Vec<Bound<'py, PyAny>> = executed?;
     closed?;
+    retired?;
     let mut by_name: HashMap<String, Bound<'py, PyAny>> = HashMap::new();
     for result in ran {
         by_name.insert(result.getattr("test_name")?.extract()?, result);
@@ -1144,15 +1212,20 @@ fn complete(
         .decisions
         .iter()
         .filter(|decision| {
-            report.mode == RunOn::Auto
+            report.mode != RunOn::Warehouse
                 && !decision.refusals.is_empty()
                 && !report.header_refused.contains(&decision.name)
         })
         .cloned()
         .collect();
     if !moved.is_empty() {
+        let outcome: &str = if report.mode == RunOn::Auto {
+            "moved to the warehouse while running"
+        } else {
+            "could not run locally after all"
+        };
         text.push_str(&render_moved_note(
-            moved.len(),
+            (moved.len(), outcome),
             &refusal_causes(&moved),
             TEST_NOUNS,
             style,
@@ -1171,7 +1244,7 @@ fn complete(
         ));
     }
     text.push_str(&render_failures(&entries, columns, style));
-    text.push_str(&refusal_report(report, (columns, style)));
+    text.push_str(&refusal_report(report, (columns, style), &project_dir));
     text.push_str(&render_failed_list(&failed, report.verbose, style));
     let (local, warehouse, refused) = run_split(report);
     let mut split: Vec<String> = Vec::new();
@@ -1190,9 +1263,17 @@ fn complete(
     if let Some(line) = statements.as_ref().and_then(StatementReport::line) {
         details.push(line);
     }
+    let not_run_counts: Vec<(usize, &str)> = [
+        (CANNOT_RUN_LOCALLY_CODE, "couldn't run locally"),
+        (NEEDS_WAREHOUSE_CODE, "needed the warehouse"),
+    ]
+    .into_iter()
+    .map(|(code, label)| (count_of(&not_run, code), label))
+    .filter(|(count, _)| *count > 0)
+    .collect();
     text.push_str(&render_run_completion(
         &counts,
-        &details,
+        (&details, &not_run_counts),
         started.elapsed().as_secs_f64(),
         style,
     ));
@@ -1205,7 +1286,7 @@ fn complete(
     )
     .map_err(value_error)?;
     Ok((
-        test_exit_code(counts.pass, results.len()),
+        test_exit_code(&counts),
         match statements {
             Some(statements) => statements.with_section(&payload)?,
             None => payload,
@@ -1214,14 +1295,18 @@ fn complete(
 }
 
 /// `local`: every refusal as an error; `auto` with `--verbose`: the same blocks as notes; else nothing.
-fn refusal_report(report: &RunOnReport, (columns, style): (Option<usize>, CliStyle)) -> String {
+fn refusal_report(
+    report: &RunOnReport,
+    (columns, style): (Option<usize>, CliStyle),
+    project_dir: &Path,
+) -> String {
     match report.mode {
         RunOn::Warehouse => String::new(),
-        RunOn::Local => render_refusal_report(
+        RunOn::Local => local_refusal_report(
             &report.decisions,
-            (true, report.verbose),
-            TEST_NOUNS,
+            (report.verbose, TEST_NOUNS),
             (columns, style),
+            (project_dir, REFUSALS_FILE),
         ),
         RunOn::Auto if report.verbose => render_refusal_report(
             &report.decisions,
@@ -1343,7 +1428,7 @@ pub(crate) fn run_test<'py>(
             .map(|payload| with_python_section(&payload, &python_tests, python_code))
             .transpose()?,
     )?;
-    Ok(i32::from(sql_code != 0 || python_code != 0))
+    Ok(if python_code == 0 { sql_code } else { 1 })
 }
 
 /// Write a `--json` document to stdout or `--json-output`, when there is one.
@@ -1423,7 +1508,16 @@ fn run_sql_tests<'py>(
         return Err(error.clone_ref(py));
     }
     let (decisions, compiled_paths): (Vec<RunOnDecision>, HashMap<String, String>) =
-        decide(invocation, (&pipeline, &local_entries), mode)?;
+        if mode == RunOn::Warehouse {
+            decide(invocation, (&pipeline, &local_entries), mode)?
+        } else {
+            within_phase(
+                invocation,
+                LOCAL_CONVERSION_PHASE,
+                || decide(invocation, (&pipeline, &local_entries), mode),
+                |(decisions, _)| Ok(tests_fact(decisions.len())),
+            )?
+        };
     if inspect_only {
         let style: CliStyle = CliStyle {
             use_color: invocation.getattr("use_color")?.is_truthy()?,
@@ -1718,4 +1812,9 @@ pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(resolve_test_name_width, module)?)?;
     module.add_function(wrap_pyfunction!(build_test_expectation_rows, module)?)?;
     Ok(())
+}
+
+/// How many of `codes` are `code`.
+fn count_of(codes: &[&str], code: &str) -> usize {
+    codes.iter().filter(|seen| **seen == code).count()
 }

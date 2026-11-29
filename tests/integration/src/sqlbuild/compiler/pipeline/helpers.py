@@ -13,6 +13,7 @@ from sqlbuild._native import (
     CompilePipelineOptions,
     CompilePipelineResult,
     DiscoveredProjectInputs,
+    PhaseProgress,
     build_compile_inputs,
     build_compiled_project,
     build_manifest,
@@ -97,7 +98,7 @@ def run_compile_pipeline_for_project(
     defer_to: str | None = None,
     select: tuple[str, ...] = (),
     exclude: tuple[str, ...] = (),
-    on_progress: Callable[[str], None] | None = None,
+    on_progress: Callable[[str | PhaseProgress], None] | None = None,
     resolve_python_run_selectors: bool = False,
     no_sql_validation: bool = True,
 ) -> CompilePipelineResult:

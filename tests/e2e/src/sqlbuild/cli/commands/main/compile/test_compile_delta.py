@@ -306,7 +306,7 @@ def test_given_cache_mode_mismatch_when_comparing_then_keeps_actual_cli_evidence
         compile_project=partial(
             run_delta_compile, project_dir=project_dir, args=_JSON_COMPILE, env={}
         ),
-        compile_in_full=partial(run_full_compile, args=(*_JSON_COMPILE, "--no-cache")),
+        compile_in_full=partial(run_full_compile, args=(*_JSON_COMPILE, "--no-cache", "--verbose")),
         diagnostics_dir=destination,
         case=test_case.description,
     )
@@ -321,7 +321,12 @@ def test_given_cache_mode_mismatch_when_comparing_then_keeps_actual_cli_evidence
         manifest["runs"]["delta"]["semantic_json_sha256"]
         == manifest["runs"]["full"]["semantic_json_sha256"]
     )
-    assert manifest["runs"]["full"]["command"][-3:] == ["compile", "--json", "--no-cache"]
+    assert manifest["runs"]["full"]["command"][-4:] == [
+        "compile",
+        "--json",
+        "--no-cache",
+        "--verbose",
+    ]
     assert "SQL test planning  START" in (directory / "full.stderr").read_text()
     assert "SQL test planning  START" not in (directory / "delta.stderr").read_text()
     delta: dict[str, Any] = json.loads((directory / "delta.artifacts.json").read_text())["files"]

@@ -90,6 +90,8 @@ pub struct NodeResultText {
     pub duration_ms: Option<f64>,
     pub error: ErrorText,
     pub warnings: Vec<String>,
+    /// The audits run within the node's attempt, such as a seed's, shown under its row.
+    pub audits: Vec<AuditResultText>,
 }
 
 /// One source load result.
@@ -140,7 +142,6 @@ pub struct PythonNodeText {
 pub struct BuildResultText {
     pub failed: bool,
     pub warning_count: i64,
-    pub insufficient_count: i64,
     pub models: Vec<ModelResultText>,
     pub seeds: Vec<NodeResultText>,
     pub functions: Vec<NodeResultText>,
@@ -224,6 +225,8 @@ pub struct NameWidthInputs {
     pub names: Vec<String>,
     /// Expectation rows drawn as tree children.
     pub tree_child_names: Vec<String>,
+    /// Audit rows nested under a model or seed row, as `name (column)`.
+    pub nested_names: Vec<String>,
 }
 
 /// A finished seed or function, or a source load.
