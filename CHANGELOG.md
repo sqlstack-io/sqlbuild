@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.267.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.266.0...v0.267.0) (2026-11-29)
+
+
+### Features
+
+* group run page: one tree of jobs, folders and nodes, and reads only what it shows ([#1655](https://github.com/sqlstack-io/sqlbuild/issues/1655)) ([f0148ab](https://github.com/sqlstack-io/sqlbuild/commit/f0148abf4695e3da1886744a0c7baabc2a870c43))
+
 ## [0.266.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.265.1...v0.266.0) (2026-11-28)
 
 
