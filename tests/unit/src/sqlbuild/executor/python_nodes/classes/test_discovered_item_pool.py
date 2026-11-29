@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 import threading
 import time
 from collections.abc import Callable
@@ -30,6 +31,7 @@ from tests.unit.src.sqlbuild.executor.python_nodes.classes.helpers import (
     ItemPoolTestAdapter,
     ItemProbe,
     SlowResultAdapter,
+    caught_press_in_own_process,
     fail_item,
     finishing_probe,
     held_until,
@@ -389,6 +391,31 @@ def test_given_an_interrupt_just_after_a_record_when_running_then_it_still_ends_
         (result.node_name, result.status.value) for result in probe.reported
     )
     assert reported == test_case.expected_reported
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Unix signals")
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        ItemPoolRecordedInterruptTestCase(
+            description="the report of the finished step catches the Ctrl+C",
+            items=("quick", "slow"),
+            expected_reported=frozenset({("quick", "success"), ("slow", "success")}),
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_report_that_catches_ctrl_c_when_a_step_still_runs_then_the_pool_cancels(
+    test_case: ItemPoolRecordedInterruptTestCase,
+) -> None:
+    for path_name in ("read_side", "ingress"):
+        code, raised, reported = caught_press_in_own_process(path_name, test_case.items)
+
+        assert (code, raised, frozenset(map(tuple, reported))) == (
+            130,
+            1,
+            test_case.expected_reported,
+        ), path_name
 
 
 @pytest.mark.parametrize(
