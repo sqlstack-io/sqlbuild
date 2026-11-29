@@ -223,7 +223,7 @@ fn counted(rows: &[Row]) -> impl Iterator<Item = (&str, &str)> {
 }
 
 /// The `open` nodes a run still under way will not build because of what it `failed`, under its failure policy: those downstream of a failure; in a group, a member whose policy is `run` only those downstream of its own failures, a member whose policy is `skip` all of them once a member it depends on ended without success, and everything once a critical node failed. A member already running when a sibling it doesn't wait for fails may still build some of these; the rerun then waits behind it and builds them again.
-fn blocked_nodes(
+pub(crate) fn blocked_nodes(
     nodes: &SnapshotNodes,
     group: Option<&GroupContext>,
     (failed, open): (&BTreeSet<String>, &BTreeSet<String>),

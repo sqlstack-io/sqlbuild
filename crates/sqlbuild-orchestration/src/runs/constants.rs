@@ -5,6 +5,8 @@ pub(crate) const NODE_RUNNING: &str = "running";
 pub(crate) const NODE_FAILED: &str = "failed";
 /// The node states a rerun from failure, an automatic retry and a group treat as unfinished, as a SQL list.
 pub(crate) const UNFINISHED_NODE_STATUSES: &str = "'failed','skipped','cancelled','not_run'";
+/// Who requests a run's automatic `[retry]` follow-ups.
+pub(crate) const RETRY_ACTOR: &str = "system:retry";
 
 pub(crate) const HEARTBEAT_TIMEOUT_SECONDS: i64 = 45;
 pub(crate) const MONITOR_BATCH_SIZE: usize = 100;
@@ -54,6 +56,10 @@ pub(crate) const VARS_SETTING: &str = "vars";
 pub(crate) const SUPERSEDED_CHILD: &str = "EXISTS(SELECT 1 FROM sqb_runs s WHERE s.parent_run_id=r.parent_run_id AND s.rerun_of_run_id=r.run_id)";
 /// The group run event recorded when a failed member is queued to run again.
 pub(crate) const MEMBER_RETRYING_EVENT: &str = "run_member_retrying";
+/// On a run whose failed nodes its automatic retry will build again.
+pub(crate) const RETRYING_EVENT: &str = "run_retrying";
+/// On a queued automatic retry whose nodes a person's rerun took over.
+pub(crate) const RETRY_NARROWED_EVENT: &str = "run_retry_narrowed";
 /// The scheduler's launch fact, which names the container a worker started in, if any.
 pub(crate) const RUN_LAUNCHED_EVENT: &str = "run_launched";
 /// A run's report of what its lifecycle event sinks delivered.

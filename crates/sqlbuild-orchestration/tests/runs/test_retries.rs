@@ -5,26 +5,31 @@ use std::collections::BTreeMap;
 use serde_json::json;
 use uuid::Uuid;
 
+use crate::authorization::main::people::bootstrap_user::bootstrap_user;
 use crate::credentials::models::AuditContext;
 use crate::credentials::tests::location_helpers::create_location;
 use crate::runs::_helpers::lifecycle::reads::list_runs_in;
 use crate::runs::main::{
-    execution::change_run::change_run, execution::claim_next_run::claim_next_run,
-    listings::list_runs::list_runs, requests::request_job_run::request_job_run,
-    requests::request_rerun::request_rerun,
+    execution::advance_groups::advance_groups, execution::change_run::change_run,
+    execution::claim_next_run::claim_next_run, listings::list_runs::list_runs,
+    requests::request_job_run::request_job_run, requests::request_rerun::request_rerun,
 };
 use crate::runs::models::{
     JobRunRequest, NodeOutcome, QueueWait, RerunRequest, RunAuthority, RunChange, RunChangeRequest,
     RunOrigin, RunOutcome, RunStatus,
 };
 use crate::runs::tests::claim_helpers::finish;
+use crate::runs::tests::helpers::rows;
 use crate::runs::tests::helpers::snapshot;
-use crate::runs::tests::test_types::RetryChainTestCase;
+use crate::runs::tests::retry_helpers::{messages_of, node_finished, report, retries_of};
+use crate::runs::tests::test_types::{
+    MidRunRetryTestCase, RetryBoundaryTestCase, RetryChainTestCase,
+};
 use crate::runs::types::RunsListing;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store::main::{begin::begin, commit::commit, migrate_store::migrate_store};
-use crate::store::models::TransactionMode;
+use crate::store::models::{Parameter, TransactionMode};
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
 
@@ -222,6 +227,521 @@ fn given_a_job_with_on_failure_when_its_runs_fail_then_retries_rerun_failed_work
                     .map(|claim| claim.request.run_id),
                 Some(rerun.run_id),
                 "{}: a person's rerun of a retry starts at once, without the retry's delay",
+                test_case.description
+            );
+            close_test_store(fixture).await;
+        });
+    }
+}
+
+#[test]
+fn given_a_node_fails_while_its_run_goes_on_when_the_job_retries_then_the_retry_is_queued_at_once_and_a_rerun_takes_over_its_nodes()
+ {
+    let test_cases = [
+        MidRunRetryTestCase {
+            description: "SQLite mid-run retry",
+            backend: Backend::Sqlite,
+            expected_retry_message: "orders failed, retrying now (attempt 2 of 2)",
+        },
+        MidRunRetryTestCase {
+            description: "PostgreSQL mid-run retry",
+            backend: Backend::Postgres,
+            expected_retry_message: "orders failed, retrying now (attempt 2 of 2)",
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let Some(fixture) = open_test_store(test_case.backend).await else {
+                return;
+            };
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let location = create_location(store, "orders", "test-admin")
+                .await
+                .expect("location");
+            let context = AuditContext {
+                actor: "test-operator".into(),
+                granting_role: "control-store-owner".into(),
+                request_id: Uuid::now_v7(),
+                ip_address: None,
+            };
+            let admin = bootstrap_user(store, &context, "orders-admin")
+                .await
+                .expect("administrator");
+            let mut input = snapshot(location);
+            input.documents.insert(
+                "jobs".into(),
+                json!({
+                    "orders": {"description": "Build orders", "selection": ["orders", "customers"],
+                        "on_failure": {"retries": 1, "retry_delay_seconds": 0}},
+                    "inventory": {"description": "Build inventory", "selection": ["inventory", "products"],
+                        "on_failure": {"retries": 2, "retry_delay_seconds": 3600}},
+                    "customers": {"description": "Build customers", "selection": ["orders", "customers"],
+                        "on_failure": {"retries": 1, "retry_delay_seconds": 3600}}
+                }),
+            );
+            publish_snapshot(store, &input).await.expect("publish");
+            let lease = acquire_lease(store, (Uuid::now_v7(), None))
+                .await
+                .expect("elect")
+                .expect("leader");
+            let limits = BTreeMap::new();
+            let scope = (location, "development");
+            let requested = |job_key: &str| JobRunRequest {
+                run_id: Uuid::now_v7(),
+                location_id: location,
+                target: "development".into(),
+                job_key: job_key.into(),
+                reason: "Build".into(),
+                priority: 0,
+                window: None,
+                full_refresh: false,
+                select: Vec::new(),
+                exclude: Vec::new(),
+            };
+
+            let source = requested("orders");
+            request_job_run(store, (&context, None), &source)
+                .await
+                .expect("request orders");
+            let first = claim_next_run(store, &lease, &limits, Some(scope))
+                .await
+                .expect("claim")
+                .expect("source run");
+            report(store, &first, RunChange::Started).await;
+            report(store, &first, node_finished("orders", NodeOutcome::Failed)).await;
+            assert_eq!(
+                retries_of(store, source.run_id).await,
+                vec![("queued".to_owned(), vec!["orders".to_owned()])],
+                "{}: the failed node's retry is queued while customers still builds",
+                test_case.description
+            );
+            assert!(
+                messages_of(store, (&context, admin), (location, source.run_id))
+                    .await
+                    .contains(&test_case.expected_retry_message.to_owned()),
+                "{}: the source run's log says its failure will be retried",
+                test_case.description
+            );
+            report(
+                store,
+                &first,
+                node_finished("customers", NodeOutcome::Success),
+            )
+            .await;
+            report(
+                store,
+                &first,
+                RunChange::Finished {
+                    outcome: RunOutcome::Failed,
+                    reason: "orders failed".into(),
+                    exit_code: Some(1),
+                },
+            )
+            .await;
+            assert_eq!(
+                retries_of(store, source.run_id).await,
+                vec![("queued".to_owned(), vec!["orders".to_owned()])],
+                "{}: the run's end adds no second retry for a node already retried",
+                test_case.description
+            );
+            let retry = claim_next_run(store, &lease, &limits, Some(scope))
+                .await
+                .expect("claim the retry")
+                .expect("retry");
+            assert_eq!(
+                (
+                    retry.request.origin,
+                    retry.request.rerun_of_run_id,
+                    retry.request.retry.as_ref().map(|retry| retry.attempt),
+                ),
+                (RunOrigin::Rerun, Some(source.run_id), Some(1)),
+                "{}: the retry reruns the source as its first attempt",
+                test_case.description
+            );
+            finish(store, &retry, (NodeOutcome::Failed, RunOutcome::Failed)).await;
+            assert!(
+                claim_next_run(store, &lease, &limits, Some(scope))
+                    .await
+                    .expect("claim after the retry")
+                    .is_none(),
+                "{}: orders used its one retry",
+                test_case.description
+            );
+
+            let cancelled = requested("customers");
+            request_job_run(store, (&context, None), &cancelled)
+                .await
+                .expect("request customers");
+            let running = claim_next_run(store, &lease, &limits, Some(scope))
+                .await
+                .expect("claim")
+                .expect("customers run");
+            report(store, &running, RunChange::Started).await;
+            report(
+                store,
+                &running,
+                node_finished("orders", NodeOutcome::Failed),
+            )
+            .await;
+            change_run(
+                store,
+                RunAuthority::Operator(&context),
+                &RunChangeRequest {
+                    event_id: Uuid::now_v7(),
+                    run_id: cancelled.run_id,
+                    claim_id: None,
+                    change: RunChange::CancelRequested {
+                        actor: "test-operator".into(),
+                        reason: "stop".into(),
+                    },
+                },
+            )
+            .await
+            .expect("cancel the running run");
+            assert_eq!(
+                retries_of(store, cancelled.run_id).await,
+                vec![("cancelled".to_owned(), vec!["orders".to_owned()])],
+                "{}: cancelling a run cancels the retry its failure queued while it ran",
+                test_case.description
+            );
+            report(
+                store,
+                &running,
+                RunChange::Finished {
+                    outcome: RunOutcome::Cancelled,
+                    reason: "cancelled".into(),
+                    exit_code: None,
+                },
+            )
+            .await;
+
+            let delayed = requested("inventory");
+            request_job_run(store, (&context, None), &delayed)
+                .await
+                .expect("request inventory");
+            let claim = claim_next_run(store, &lease, &limits, Some(scope))
+                .await
+                .expect("claim")
+                .expect("inventory run");
+            finish(store, &claim, (NodeOutcome::Failed, RunOutcome::Failed)).await;
+            assert_eq!(
+                retries_of(store, delayed.run_id).await,
+                vec![(
+                    "queued".to_owned(),
+                    vec!["inventory".to_owned(), "products".to_owned()]
+                )],
+                "{}: one delayed retry covers both failed nodes",
+                test_case.description
+            );
+            let rerun = |nodes: &[&str]| RerunRequest {
+                run_id: Uuid::now_v7(),
+                source_run_id: delayed.run_id,
+                from_failure: false,
+                reason: "Rerun by hand".into(),
+                priority: 0,
+                nodes: nodes.iter().map(|node| (*node).into()).collect(),
+            };
+            let takeover = rerun(&["inventory"]);
+            request_rerun(store, (&context, None), &takeover)
+                .await
+                .expect("rerun inventory");
+            assert_eq!(
+                retries_of(store, delayed.run_id).await,
+                vec![("queued".to_owned(), vec!["products".to_owned()])],
+                "{}: the rerun takes inventory over from the queued retry",
+                test_case.description
+            );
+            let retry_id: Uuid = serde_json::from_value(
+                rows(
+                    store,
+                    "SELECT run_id FROM sqb_runs WHERE rerun_of_run_id=$1 AND requested_by='system:retry'",
+                    vec![Parameter::Id(delayed.run_id)],
+                )
+                .await[0]["run_id"]
+                    .clone(),
+            )
+            .expect("retry id");
+            assert!(
+                messages_of(store, (&context, admin), (location, retry_id))
+                    .await
+                    .contains(&format!(
+                        "Rerun {} builds inventory instead",
+                        takeover.run_id
+                    )),
+                "{}: the retry's log names the rerun that took a node over",
+                test_case.description
+            );
+            request_rerun(store, (&context, None), &rerun(&["products"]))
+                .await
+                .expect("rerun products");
+            assert_eq!(
+                retries_of(store, delayed.run_id).await,
+                vec![("cancelled".to_owned(), vec!["products".to_owned()])],
+                "{}: a retry left with no nodes is cancelled",
+                test_case.description
+            );
+            close_test_store(fixture).await;
+        });
+    }
+}
+
+#[test]
+fn given_a_claimed_retry_a_failed_input_or_a_group_retry_when_more_fails_or_a_person_reruns_then_no_retry_changes_under_a_worker_or_reads_unbuilt_input()
+ {
+    let test_cases = [
+        RetryBoundaryTestCase {
+            description: "SQLite retry boundaries",
+            backend: Backend::Sqlite,
+            expected_end_retry: &["customers", "inventory", "products"],
+        },
+        RetryBoundaryTestCase {
+            description: "PostgreSQL retry boundaries",
+            backend: Backend::Postgres,
+            expected_end_retry: &["customers", "inventory", "products"],
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let Some(fixture) = open_test_store(test_case.backend).await else {
+                return;
+            };
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let context = AuditContext {
+                actor: "test-operator".into(),
+                granting_role: "control-store-owner".into(),
+                request_id: Uuid::now_v7(),
+                ip_address: None,
+            };
+            let lease = acquire_lease(store, (Uuid::now_v7(), None))
+                .await
+                .expect("elect")
+                .expect("leader");
+            let limits = BTreeMap::new();
+            let requested = |location: Uuid, job_key: &str| JobRunRequest {
+                run_id: Uuid::now_v7(),
+                location_id: location,
+                target: "development".into(),
+                job_key: job_key.into(),
+                reason: "Build".into(),
+                priority: 0,
+                window: None,
+                full_refresh: false,
+                select: Vec::new(),
+                exclude: Vec::new(),
+            };
+            let rerun = |source_run_id: Uuid, nodes: &[&str]| RerunRequest {
+                run_id: Uuid::now_v7(),
+                source_run_id,
+                from_failure: nodes.is_empty(),
+                reason: "Rerun by hand".into(),
+                priority: 0,
+                nodes: nodes.iter().map(|node| (*node).into()).collect(),
+            };
+
+            // A retry a worker has claimed keeps the request the worker holds.
+            let claimed_location = create_location(store, "orders", "test-admin")
+                .await
+                .expect("location");
+            let mut input = snapshot(claimed_location);
+            input.documents.insert(
+                "jobs".into(),
+                json!({"orders": {"description": "Build orders", "selection": ["orders", "customers"],
+                    "on_failure": {"retries": 1, "retry_delay_seconds": 0}}}),
+            );
+            publish_snapshot(store, &input).await.expect("publish");
+            let scope = (claimed_location, "development");
+            let source = requested(claimed_location, "orders");
+            request_job_run(store, (&context, None), &source)
+                .await
+                .expect("request orders");
+            let first = claim_next_run(store, &lease, &limits, Some(scope))
+                .await
+                .expect("claim")
+                .expect("source run");
+            report(store, &first, RunChange::Started).await;
+            report(store, &first, node_finished("orders", NodeOutcome::Failed)).await;
+            let retry = claim_next_run(store, &lease, &limits, Some(scope))
+                .await
+                .expect("claim the retry")
+                .expect("retry");
+            report(
+                store,
+                &first,
+                node_finished("customers", NodeOutcome::Failed),
+            )
+            .await;
+            assert_eq!(
+                retries_of(store, source.run_id).await,
+                vec![
+                    ("queued".to_owned(), vec!["orders".to_owned()]),
+                    ("queued".to_owned(), vec!["customers".to_owned()])
+                ],
+                "{}: a failure after the retry is claimed queues its own retry",
+                test_case.description
+            );
+            report(
+                store,
+                &first,
+                RunChange::Finished {
+                    outcome: RunOutcome::Failed,
+                    reason: "orders and customers failed".into(),
+                    exit_code: Some(1),
+                },
+            )
+            .await;
+            request_rerun(store, (&context, None), &rerun(source.run_id, &["orders"]))
+                .await
+                .expect("rerun orders");
+            assert_eq!(
+                (
+                    retries_of(store, source.run_id).await,
+                    rows(
+                        store,
+                        "SELECT cancel_requested_at FROM sqb_runs WHERE run_id=$1",
+                        vec![Parameter::Id(retry.request.run_id)],
+                    )
+                    .await[0]["cancel_requested_at"]
+                        .is_null()
+                ),
+                (
+                    vec![
+                        ("queued".to_owned(), vec!["orders".to_owned()]),
+                        ("queued".to_owned(), vec!["customers".to_owned()])
+                    ],
+                    true
+                ),
+                "{}: a rerun leaves a claimed retry as its worker holds it",
+                test_case.description
+            );
+
+            // A node whose input failed in the run waits for the run's end, which rebuilds the input too.
+            let input_location = create_location(store, "inventory", "test-admin")
+                .await
+                .expect("location");
+            let mut input = snapshot(input_location);
+            input
+                .nodes
+                .get_mut("inventory")
+                .expect("inventory")
+                .definition["deps"] = json!(["customers", "products"]);
+            input.documents.insert(
+                "jobs".into(),
+                json!({"inventory": {"description": "Build inventory",
+                    "selection": ["customers", "products", "inventory"],
+                    "on_failure": {"retries": 1, "retry_delay_seconds": 0}}}),
+            );
+            publish_snapshot(store, &input).await.expect("publish");
+            let scope = (input_location, "development");
+            let source = requested(input_location, "inventory");
+            request_job_run(store, (&context, None), &source)
+                .await
+                .expect("request inventory");
+            let claim = claim_next_run(store, &lease, &limits, Some(scope))
+                .await
+                .expect("claim")
+                .expect("inventory run");
+            report(store, &claim, RunChange::Started).await;
+            report(
+                store,
+                &claim,
+                node_finished("products", NodeOutcome::Failed),
+            )
+            .await;
+            report(
+                store,
+                &claim,
+                node_finished("customers", NodeOutcome::Failed),
+            )
+            .await;
+            assert_eq!(
+                retries_of(store, source.run_id).await,
+                Vec::<(String, Vec<String>)>::new(),
+                "{}: inventory reads products, which failed, so no retry starts mid-run",
+                test_case.description
+            );
+            report(
+                store,
+                &claim,
+                RunChange::Finished {
+                    outcome: RunOutcome::Failed,
+                    reason: "products and customers failed".into(),
+                    exit_code: Some(1),
+                },
+            )
+            .await;
+            assert_eq!(
+                retries_of(store, source.run_id).await,
+                vec![(
+                    "queued".to_owned(),
+                    test_case
+                        .expected_end_retry
+                        .iter()
+                        .map(|node| (*node).to_owned())
+                        .collect::<Vec<_>>()
+                )],
+                "{}: the run's end retries the failed inputs with what reads them",
+                test_case.description
+            );
+
+            // A person's rerun of a group leaves the group's own retry alone.
+            let group_location = create_location(store, "products", "test-admin")
+                .await
+                .expect("location");
+            let mut input = snapshot(group_location);
+            input.documents.insert(
+                "jobs".into(),
+                json!({"staging": {"description": "Stage customers", "selection": ["customers"]}}),
+            );
+            input.documents.insert(
+                "groups".into(),
+                json!({"nightly": {"description": "Build nightly", "selection": ["customers"],
+                    "jobs": {"staging": []},
+                    "on_failure": {"retries": 1, "retry_delay_seconds": 3600}}}),
+            );
+            publish_snapshot(store, &input).await.expect("publish");
+            let scope = (group_location, "development");
+            let group = requested(group_location, "nightly");
+            request_job_run(store, (&context, None), &group)
+                .await
+                .expect("request group");
+            advance_groups(store, &lease, (&limits, scope))
+                .await
+                .expect("start group");
+            let member = claim_next_run(store, &lease, &limits, Some(scope))
+                .await
+                .expect("claim staging")
+                .expect("staging ready");
+            finish(store, &member, (NodeOutcome::Failed, RunOutcome::Failed)).await;
+            advance_groups(store, &lease, (&limits, scope))
+                .await
+                .expect("finish group");
+            assert_eq!(
+                retries_of(store, group.run_id).await,
+                vec![("queued".to_owned(), vec!["customers".to_owned()])],
+                "{}: the failed group queues its own retry",
+                test_case.description
+            );
+            request_rerun(store, (&context, None), &rerun(group.run_id, &[]))
+                .await
+                .expect("rerun the group");
+            advance_groups(store, &lease, (&limits, scope))
+                .await
+                .expect("advance after the rerun");
+            assert_eq!(
+                (
+                    retries_of(store, group.run_id).await,
+                    rows(
+                        store,
+                        "SELECT cancel_requested_at FROM sqb_runs WHERE rerun_of_run_id=$1 AND requested_by='system:retry'",
+                        vec![Parameter::Id(group.run_id)],
+                    )
+                    .await[0]["cancel_requested_at"]
+                        .is_null()
+                ),
+                (vec![("queued".to_owned(), vec!["customers".to_owned()])], true),
+                "{}: a person's rerun of the group leaves the group's retry whole",
                 test_case.description
             );
             close_test_store(fixture).await;

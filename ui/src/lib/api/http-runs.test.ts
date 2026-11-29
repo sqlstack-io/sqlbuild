@@ -261,6 +261,7 @@ describe('run Recall reads', () => {
 			event('location_health', { invocation_id: 'scheduler/r1' }),
 			event('run_member_retrying', { invocation_id: 'scheduler/r1', message: 'partner_export_job failed, retrying in 15 min (attempt 2 of 3)' }),
 			event('run_member_recovered', { invocation_id: 'scheduler/r1', message: 'partner_export_job succeeded on attempt 2' }),
+			event('run_retrying', { invocation_id: 'scheduler/r1', message: 'orders failed, retrying in 10 min (attempt 2 of 3)' }),
 			event('run_node_waits', { invocation_id: 'scheduler/r1', node_waits: [{ node_key: 'orders', run_id: 'r9' }, { node_key: 'customers', run_id: null }] })
 		].flatMap((e) => toRunEvent(e, 'r1') ?? []);
 		expect(mapped.map((e) => [e.type, e.producer, e.level, e.nodeKey, e.statementId, e.message])).toEqual([
@@ -269,9 +270,10 @@ describe('run Recall reads', () => {
 			['resource_attempt_failed', 'sqb', 'error', 'model:orders', null, 'ExecutionFailed: R002'],
 			['member_retrying', 'scheduler', 'info', null, null, 'partner_export_job failed, retrying in 15 min (attempt 2 of 3)'],
 			['member_recovered', 'scheduler', 'info', null, null, 'partner_export_job succeeded on attempt 2'],
+			['retrying', 'scheduler', 'info', null, null, 'orders failed, retrying in 10 min (attempt 2 of 3)'],
 			['node_waits', 'scheduler', 'info', null, null, '']
 		]);
-		expect(mapped.map((e) => e.nodeWaits)).toEqual([undefined, undefined, undefined, undefined, undefined, [{ nodeKey: 'orders', runId: 'r9' }, { nodeKey: 'customers', runId: null }]]);
+		expect(mapped.map((e) => e.nodeWaits)).toEqual([undefined, undefined, undefined, undefined, undefined, undefined, [{ nodeKey: 'orders', runId: 'r9' }, { nodeKey: 'customers', runId: null }]]);
 	});
 
 	it('names the node a seed build event is about, as the run keys its nodes, from the resource kind and name', () => {
