@@ -65,6 +65,9 @@ test("a job's name opens the job and its detail above the log and narrows the lo
 	const detail = page.getByTestId('job-detail');
 	await expect(detail).toContainText('stage_orders');
 	await expect(detail.getByTestId('job-error')).toContainText('payments failed');
+	// The way on: the job itself, and this group's run of it.
+	await expect(detail.getByRole('link', { name: 'Job ↗' })).toHaveAttribute('href', /\/jobs\/stage_orders$/);
+	await expect(detail.getByRole('link', { name: 'Its run ↗' })).toHaveAttribute('href', new RegExp(`/runs/${run.members[1].id}$`));
 	await expect(page.getByPlaceholder(/^Filter/)).toHaveValue('job:stage_orders ');
 	await expect(page).toHaveURL(new RegExp(`/runs/${run.id}`));
 
@@ -225,6 +228,29 @@ test('a folder that shares its directory with another job ticks its own nodes, a
 	await expect(plan).toContainText('Plan these 60');
 	await expect(folder).toBeChecked();
 	expect(await plan.getAttribute('href')).not.toContain('path');
+});
+
+test('ticking a job beside the graph narrows the log to it until the log has its own filter', async ({ page }) => {
+	const { fake, run } = server(['load_orders', 'stage_orders'], 60);
+	// Each job run was queued: one run line each, named by its job.
+	const at = new Date(Date.now() - 30_000).toISOString();
+	run.members.forEach((m, i) => {
+		fake.runEvents[m.id] = [{ storage_id: 1, event_id: `q-${i}`, invocation_id: `scheduler/${m.id}`, occurred_at: at, event_type: 'run_queued', severity: 'info', producer: 'sqlbuild', resource_kind: null, resource_name: null, resource_id: null }];
+	});
+	await fake.install(page);
+	await page.goto(`/runs/${run.id}`);
+	await page.getByRole('tablist', { name: 'View' }).getByRole('tab', { name: 'Graph' }).click({ timeout: 20_000 });
+	const rows = page.locator('.log tbody tr');
+	await expect(rows.filter({ hasText: 'stage_orders' }).first()).toBeVisible();
+
+	await page.getByTestId('run-tree').getByLabel('Select load_orders', { exact: true }).check();
+	await expect(rows.filter({ hasText: 'load_orders' }).first()).toBeVisible();
+	await expect(rows.filter({ hasText: 'stage_orders' })).toHaveCount(0);
+	await expect(page.getByText(/^Filtered to/)).toBeVisible();
+
+	// Typed text is the log's own filter: the selection no longer narrows it.
+	await page.getByPlaceholder(/^Filter/).fill('job:stage_orders');
+	await expect(rows.filter({ hasText: 'stage_orders' }).first()).toBeVisible();
 });
 
 test("a group run's header counts jobs and nodes apart, each with its unit, and its node figures still filter", async ({ page }) => {

@@ -168,19 +168,21 @@ function memberRows(runId: string, nodes: RunNode[], catalog: ReadonlyMap<string
  * prepares, so it reads as running, not as its waiting nodes or a failure it goes on past.
  */
 function jobRow(run: Run, row: TreeRow): TreeRow {
-	if (runRank(run.status) !== 1 || !run.startedAt) return row;
-	const started = Date.parse(run.startedAt);
-	return { ...row, start: row.start === null ? started : Math.min(row.start, started), end: null, worst: 'running' };
+	if (runRank(run.status) !== 0) return row;
+	// A worker launched but not yet started has no start: its row reads as running, with no bar yet.
+	const started = run.startedAt ? Date.parse(run.startedAt) : null;
+	const start = started === null ? row.start : row.start === null ? started : Math.min(row.start, started);
+	return { ...row, start, end: null, worst: 'running' };
 }
 
-/** Failed first, then running, then those that ended, then those still queued. */
+/** Running first, as what a reader looks for, then failed, then those that ended, then those still queued. */
 function runRank(status: Run['status']): number {
-	if (status === 'failed' || status === 'presumed_failed') return 0;
-	if (status === 'running' || status === 'launched' || status === 'unresponsive') return 1;
+	if (status === 'running' || status === 'launched' || status === 'unresponsive') return 0;
+	if (status === 'failed' || status === 'presumed_failed') return 1;
 	return status === 'queued' ? 3 : 2;
 }
 
-/** The group run's tree: one row per member job, failed first, then running, ended and queued. */
+/** The group run's tree: one row per member job, running first, then failed, ended and queued. */
 export function runTree(members: readonly Run[], nodes: readonly RunNode[], catalog: ReadonlyMap<string, CatalogNode>): TreeRow[] {
 	const byRun = new Map<string, RunNode[]>();
 	for (const n of nodes) {
@@ -204,7 +206,7 @@ export function runTree(members: readonly Run[], nodes: readonly RunNode[], cata
  * Nodes that need a look: running and failed ones, and, while the run is live, waiting ones whose
  * upstream nodes in the run have all built, held only for a free slot.
  */
-export function attentionKeys(nodes: readonly RunNode[], edges: readonly RunEdge[], live: boolean): Set<string> {
+export function attentionKeys(nodes: readonly RunNode[], edges: readonly RunEdge[], live: boolean, startedJobs: ReadonlySet<string> | null = null): Set<string> {
 	const status = new Map(nodes.map((n) => [n.nodeKey, n.status]));
 	const ups = new Map<string, string[]>();
 	for (const e of edges) {
@@ -216,7 +218,7 @@ export function attentionKeys(nodes: readonly RunNode[], edges: readonly RunEdge
 	const out = new Set<string>();
 	for (const n of nodes) {
 		if (n.status === 'running' || n.status === 'failed') out.add(n.nodeKey);
-		else if (live && n.status === 'pending') {
+		else if (live && n.status === 'pending' && (!startedJobs || startedJobs.has(n.runId))) {
 			const before = ups.get(n.nodeKey) ?? [];
 			if (before.every((u) => !status.has(u) || status.get(u) === 'success' || status.get(u) === 'warn')) out.add(n.nodeKey);
 		}
@@ -225,7 +227,11 @@ export function attentionKeys(nodes: readonly RunNode[], edges: readonly RunEdge
 }
 
 /** One drawn line of the tree: a row at its depth, and whether it is open. */
-export type VisibleRow = { kind: 'row'; row: TreeRow; depth: number; open: boolean };
+/** A line to draw: a row, or the one line the queued jobs fold into until it is opened. */
+export type VisibleRow = { kind: 'row'; row: TreeRow; depth: number; open: boolean } | { kind: 'fold'; id: typeof QUEUED_FOLD; jobs: number; nodes: number; depth: 0; open: boolean };
+
+/** The ID of the line the queued jobs fold into; in `open` when the reader opened it. */
+export const QUEUED_FOLD = 'fold:queued';
 
 export type TreeView = {
 	/** Rows the reader opened. */
@@ -267,6 +273,19 @@ export function visibleRows(rows: readonly TreeRow[], view: TreeView): VisibleRo
 		if (!open) return;
 		for (const c of r.children) if (matches(c)) walk(c, depth + 1);
 	};
-	for (const r of rows) if (matches(r)) walk(r, 0);
+	// The queued jobs fold into one line, so the first view shows what runs and what happened; a search,
+	// state or selection shows them as rows, since the reader asked for them.
+	const queued = narrowed || view.selected ? [] : rows.filter((r) => r.run?.status === 'queued');
+	const fold = queued.length > 1;
+	for (const r of rows) {
+		if (fold && r === queued[0]) {
+			const open = view.open.has(QUEUED_FOLD);
+			out.push({ kind: 'fold', id: QUEUED_FOLD, jobs: queued.length, nodes: queued.reduce((n, q) => n + q.counts.total, 0), depth: 0, open });
+			if (open) for (const q of queued) walk(q, 1);
+			continue;
+		}
+		if (fold && queued.includes(r)) continue;
+		if (matches(r)) walk(r, 0);
+	}
 	return out;
 }

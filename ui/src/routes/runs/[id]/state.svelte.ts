@@ -246,6 +246,11 @@ export function createRunDetailState(runId: string) {
 	function openJob(runId: string, jobKey: string, keys: string[]) {
 		const closing = memberRun === runId;
 		memberRun = closing ? null : runId;
+		// The job takes the right-hand panel: a node or Details open there gives way.
+		if (!closing) {
+			if (drawer) openDrawer(null);
+			showDetails = false;
+		}
 		const others = logQuery.split(/\s+/).filter((w) => w && !w.toLowerCase().startsWith('job:'));
 		const next = closing ? others : [...others, `job:${jobKey}`];
 		logQuery = next.length ? `${next.join(' ')} ` : '';

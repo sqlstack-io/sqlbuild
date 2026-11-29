@@ -16,8 +16,9 @@
 
 	let { view }: { view: RunDetailState } = $props();
 
-	// Statements and Cost follow a node picked for them, else the selection (until "Show all"). The log has
-	// one filter, the text in its box (view.logQuery), and follows nothing else.
+	// Statements and Cost follow a node picked for them, else the selection (until "Show all"). The log follows
+	// the selection too while its own filter, the text in its box (view.logQuery), is empty: what is typed or
+	// clicked into the box (a node opened, a header figure) is what the log shows instead.
 	// Back to the page restores the log as it was, and where it was scrolled.
 	// svelte-ignore state_referenced_locally
 	const mem = view.memory;
@@ -39,6 +40,14 @@
 	const skipCause = $derived(skipCauses(view.nodes, edges));
 	const entries = $derived(withoutAuditQueries(logEntries(view.events, view.outputRes.data ?? [], { nodes: view.nodes, skipCause, now: app.now })));
 	const statements = $derived(filtering ? view.statements.filter((s) => sel.has(s.nodeKey)) : view.statements);
+	/** Whether the log follows the selection: something is selected and nothing is typed in its box. */
+	const logFollows = $derived(filtering && !view.logQuery.trim());
+	/** The selected nodes' lines, and the run lines of the job runs holding them (started, compiled, finished…). */
+	const logEntriesShown = $derived.by(() => {
+		if (!logFollows) return entries;
+		const runs = new Set(view.nodes.filter((n) => sel.has(n.nodeKey)).map((n) => n.runId));
+		return entries.filter((e) => (e.nodeKey ? sel.has(e.nodeKey) : runs.has(e.runId)));
+	});
 	const grouped = $derived((view.detail?.children.length ?? 0) > 0);
 	// Kept here so the choice survives switching tabs, and the Log count matches the rows shown.
 	// Events | Output: the log opens on its events, one line per node; Output is what sqb printed.
@@ -137,7 +146,7 @@
 		bind:value={view.tab}
 		tabs={TABS.map((t) => ({ value: t.value, label: t.label, count: count(t.value), title: t.value === 'statements' ? 'SQL statements the run sent to the warehouse' : t.value === 'cost' ? 'Estimated query cost of this run, by node and warehouse' : undefined }))}
 	/>
-	{#if filtering && view.tab !== 'log'}
+	{#if filtering && (view.tab !== 'log' || logFollows)}
 		<span class="chip" title={view.selected.join(', ')}>
 			Filtered to <b>{chipText}</b>
 			<Button variant="ghost" size="icon-xs" class="rounded-full" onclick={showAll} aria-label="Show all" title="Show the whole log"><XIcon /></Button>
@@ -156,7 +165,7 @@
 			<p class="err">Couldn't load this run's cost: {view.costRes.error}</p>
 		{/if}
 	{:else}
-		<LogTab bind:query={view.logQuery} {entries} {grouped} memory={mem} statements={view.statements} onquery={(id, key) => view.showStatement(id, key)} onframe={(key, line) => view.openCode(key, line)} memberOf={(id) => view.detail?.children.find((c) => c.id === id)?.jobKey ?? null} bind:printed runId={view.run?.id ?? ''} onnode={(key) => view.focusNode(key, 'log')} onstatement={app.client.supports('listRunStatements') ? (key) => view.focusNode(key, 'statements') : undefined} />
+		<LogTab bind:query={view.logQuery} entries={logEntriesShown} {grouped} memory={mem} statements={view.statements} onquery={(id, key) => view.showStatement(id, key)} onframe={(key, line) => view.openCode(key, line)} memberOf={(id) => view.detail?.children.find((c) => c.id === id)?.jobKey ?? null} bind:printed runId={view.run?.id ?? ''} onnode={(key) => view.focusNode(key, 'log')} onstatement={app.client.supports('listRunStatements') ? (key) => view.focusNode(key, 'statements') : undefined} />
 	{/if}
 </PageBody>
 {#if view.tab === 'log' && !atBottom && fresh > 0}

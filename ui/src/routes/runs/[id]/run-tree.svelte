@@ -25,7 +25,7 @@
 	import Button from '$lib/components/ui/button/button.svelte';
 	import { untrack } from 'svelte';
 	import { axisTicks, formatSpan, formatTick, tickStep } from './utils';
-	import { countsText, visibleRows, type RowCounts, type RowState, type TreeRow, type VisibleRow } from './utils/run-tree';
+	import { countsText, QUEUED_FOLD, visibleRows, type RowCounts, type RowState, type TreeRow, type VisibleRow } from './utils/run-tree';
 
 	let {
 		tree,
@@ -161,7 +161,7 @@
 	}
 	/** A running job none of whose nodes has started: its worker is discovering and compiling the project. */
 	const preparing = (r: TreeRow) => r.kind === 'job' && r.worst === 'running' && r.counts.running + r.counts.built + r.counts.failed === 0;
-	const key = (l: VisibleRow) => l.row.id;
+	const key = (l: VisibleRow) => (l.kind === 'fold' ? l.id : l.row.id);
 </script>
 
 <div class="run-tree" class:filter={mode === 'filter'} data-testid="run-tree" style:--v0={ui.v0} style:--vspan={span}>
@@ -197,6 +197,20 @@
 		<div style:height="{lines.length * ROW}px" class="space">
 			<div style:transform="translateY({first * ROW}px)">
 				{#each inView as line (key(line))}
+					{#if line.kind === 'fold'}
+						<!-- The queued jobs, folded into one line until opened. -->
+						<div class="line fold s-waiting" role="treeitem" aria-selected="false" aria-level={1} aria-expanded={line.open} data-row={line.id}>
+							<div class="name" style:--depth={0}>
+								<!-- raw-button: opens or closes the queued jobs -->
+								<button class="caret" aria-label={line.open ? 'Close the queued jobs' : 'Open the queued jobs'} onclick={() => toggleOpen(QUEUED_FOLD, line.open)}><ChevronRightIcon size={13} class={line.open ? 'open' : ''} /></button>
+								<span class="sb-mark" data-state="waiting"></span>
+								<!-- raw-button: opens or closes the queued jobs -->
+								<button class="label" onclick={() => toggleOpen(QUEUED_FOLD, line.open)}>{line.jobs} jobs queued</button>
+								<span class="counts">{line.nodes.toLocaleString('en')}</span>
+							</div>
+							{#if mode === 'timeline'}<div class="track"><span class="note waiting">waiting for a slot or their upstream jobs</span></div>{/if}
+						</div>
+					{:else}
 						{@const r = line.row}
 						{@const bar = mode === 'timeline' ? barOf(r) : null}
 						<div class="line {r.kind} s-{r.worst}" class:focus={focus === r.id} role="treeitem" aria-selected={focus === r.id} aria-level={line.depth + 1} aria-expanded={r.kind === 'node' ? undefined : line.open} data-row={r.id}>
@@ -223,11 +237,12 @@
 									{:else if r.kind === 'node' && attention.has(r.node!.nodeKey) && r.worst === 'waiting'}
 										<span class="note waiting">ready · waiting for a free slot</span>
 									{:else if r.kind !== 'node'}
-										<span class="note waiting">{countsOf(r.counts)}</span>
+										<span class="note waiting">{[r.kind === 'job' && r.worst === 'running' && 'starting', countsOf(r.counts)].filter(Boolean).join(' · ')}</span>
 									{/if}
 								</div>
 							{/if}
 						</div>
+					{/if}
 				{/each}
 			</div>
 		</div>

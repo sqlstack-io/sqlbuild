@@ -9,7 +9,6 @@
 	import { browser } from '$app/environment';
 	import SegmentedFilter from '$lib/components/list/segmented-filter.svelte';
 	import Button from '$lib/components/ui/button/button.svelte';
-	import XIcon from '@lucide/svelte/icons/x';
 	import Loading from '$lib/components/loading.svelte';
 	import AppTopbar from '$lib/components/app-topbar.svelte';
 	import { app } from '$lib/state/app.svelte';
@@ -19,9 +18,10 @@
 	import IgnoredAuditsPanel from './ignored-audits-panel.svelte';
 	import LiveStatements from './live-statements.svelte';
 	import NodeDrawer from './node-drawer.svelte';
+	import JobDrawer from './job-drawer.svelte';
+	import { to } from '$lib/paths';
 	import RunLineage from './run-lineage.svelte';
 	import SelectionBar from '$lib/components/selection/selection-bar.svelte';
-	import { to } from '$lib/paths';
 	import { nodeLabel, shortRunId } from '$lib/operate/labels';
 	import { skipCauses } from './utils';
 	import DetailsDrawer from './details-drawer.svelte';
@@ -30,7 +30,7 @@
 	import RunTree, { treeUi, type TreeUi } from './run-tree.svelte';
 	import { SESSION_OPTIONS, sessionOptions } from '$lib/session/options.svelte';
 	import { memberOutcomes } from './utils/job-outcomes';
-	import { attentionKeys, countsText, keysUnder, runTree, stateOfNode } from './utils/run-tree';
+	import { attentionKeys, keysUnder, runTree, stateOfNode } from './utils/run-tree';
 	import { useCatalogNodes } from '$lib/state/catalog.svelte';
 	import RunHeader from './run-header.svelte';
 	import RunTabs from './run-tabs.svelte';
@@ -87,7 +87,9 @@
 	const catalog = useCatalogNodes();
 	const catalogByKey = $derived(new Map((catalog.data ?? []).map((n) => [n.key, n])));
 	const tree = $derived(isGroup && detail ? runTree(detail.children, nodes, catalogByKey) : []);
-	const attention = $derived(attentionKeys(nodes, detail?.edges ?? [], view.active));
+	/** On a group run, the job runs under way: only their waiting nodes can be ready, not a queued job's. */
+	const startedJobs = $derived(detail?.children.length ? new Set(detail.children.filter((c) => ['launched', 'running', 'unresponsive'].includes(c.status)).map((c) => c.id)) : null);
+	const attention = $derived(attentionKeys(nodes, detail?.edges ?? [], view.active, startedJobs));
 	let treeState = $state<TreeUi>((mem.tree as TreeUi) ?? treeUi());
 	/** A header figure's state: the tree, timeline and graph show only nodes in it. */
 	const stateFilter = $derived(view.treeFilter);
@@ -296,24 +298,6 @@
 				><span></span></div>
 
 				<div class="flex min-h-0 flex-col" style:flex={1 - topFrac}>
-					{#if jobRow}
-						<section class="job-detail" data-testid="job-detail" aria-label="Job {jobRow.label}">
-							<div class="jd-head">
-								<b class="mono">{jobRow.label}</b>
-								<span class="faint">{outcomes.get(jobRow.runId) ?? jobRow.run?.status ?? ''} · {countsText(jobRow.counts, view.active)}</span>
-								<a class="faint" href={to(`/runs/${jobRow.runId}`)}>Open its run ↗</a>
-								<Button variant="ghost" size="icon-xs" class="jd-close" aria-label="Close the job's detail" onclick={() => openJob(jobRow.runId, false)}><XIcon /></Button>
-							</div>
-							{#if jobFailures.length}
-								<p class="jd-error" data-testid="job-error">{jobFailures[0].errorMessage ?? `${nodeLabel(jobFailures[0].nodeKey)} failed`}{#if jobFailures.length > 1}<span class="faint"> · and on {jobFailures.length - 1} more of its nodes</span>{/if}</p>
-							{:else if outcomes.get(jobRow.runId) === 'blocked'}
-								<!-- Blocked: nothing of its own failed, so what stopped it is upstream, in another job. -->
-								<p class="jd-blocked" data-testid="job-error">Blocked: {jobBlocker ?? 'an upstream node failed'}</p>
-							{:else if jobRow.run?.statusReason && jobRow.run.status === 'failed'}
-								<p class="jd-error" data-testid="job-error">{jobRow.run.statusReason}</p>
-							{/if}
-						</section>
-					{/if}
 					<LiveStatements statements={view.runningStatements} onpick={(key) => view.focusNode(key, 'statements')} />
 					<RunTabs {view} />
 				</div>
@@ -331,6 +315,7 @@
 	{/if}
 </div>
 <NodeDrawer {view} />
+{#if jobRow && !view.drawer && !view.showDetails}<JobDrawer {view} job={jobRow} outcome={outcomes.get(jobRow.runId) ?? jobRow.run?.status ?? ''} failures={jobFailures} blocker={jobBlocker} onclose={() => openJob(jobRow.runId, false)} />{/if}
 <DetailsDrawer {view} />
 </div>
 
@@ -405,30 +390,6 @@
 		transform: translate(-50%, -50%);
 		border-radius: 999px;
 		background: var(--border-strong);
-	}
-	.job-detail {
-		flex: none;
-		padding: 8px 24px;
-		border-bottom: 1px solid var(--border-subtle);
-		background: var(--sb-surface-low);
-		font-size: 12.5px;
-	}
-	.jd-head {
-		display: flex;
-		align-items: baseline;
-		gap: 12px;
-	}
-	:global(.jd-close) {
-		margin-left: auto;
-	}
-	.jd-blocked {
-		margin-top: 4px;
-		color: var(--muted-foreground);
-	}
-	.jd-error {
-		margin-top: 4px;
-		color: var(--sb-error);
-		overflow-wrap: anywhere;
 	}
 	.faint {
 		color: var(--sb-text-faint);
