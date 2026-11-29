@@ -1519,3 +1519,13 @@ class DeclaredTypeCompileTestCase:
     repo_files: dict[str, str]
     expected_exit_code: int
     expected_stderr_fragment: str
+
+
+@dataclass(frozen=True)
+class VerboseTestPlanningTestCase:
+    """A verbose compile of a project with SQL unit tests, and where its test planning prints."""
+
+    description: str
+    command: tuple[str, ...]
+    expected_planning_line_prefix: str
+    expected_after_line_prefix: str

@@ -327,8 +327,8 @@ def test_given_cache_mode_mismatch_when_comparing_then_keeps_actual_cli_evidence
         "--no-cache",
         "--verbose",
     ]
-    assert "SQL test planning  START" in (directory / "full.stderr").read_text()
-    assert "SQL test planning  START" not in (directory / "delta.stderr").read_text()
+    assert "  SQL test planning  OK" in (directory / "full.stderr").read_text()
+    assert "SQL test planning" not in (directory / "delta.stderr").read_text()
     delta: dict[str, Any] = json.loads((directory / "delta.artifacts.json").read_text())["files"]
     full: dict[str, Any] = json.loads((directory / "full.artifacts.json").read_text())["files"]
     assert {path: state["sha256"] for path, state in delta.items()} == {
