@@ -589,7 +589,7 @@ test('a job that read a node built on an older version and changed since is mark
 	await expect(row('load_orders').getByTestId('stale-mark')).toHaveCount(0);
 	await row('stage_orders').getByRole('button', { name: 'stage_orders', exact: true }).click();
 	await expect(page.getByTestId('job-stale-reads')).toContainText('Read a node built on an older version:');
-	await expect(page.getByTestId('job-stale-reads').getByRole('listitem')).toHaveText(/orders\s+built on v1 by load_orders, changed in v2/);
+	await expect(page.getByTestId('job-stale-reads').getByRole('listitem')).toHaveText(/orders\s+v1 by load_orders, changed v2/);
 });
 
 test('a group run whose jobs all started on a newer version than its own counts that version as in use', async ({ page }) => {

@@ -17,6 +17,7 @@
 
 {#if skipped.length}
 	<Popover.Root>
+		<!-- raw-button: the header's version note, drawn as amber text beside the version rather than as an action -->
 		<Popover.Trigger class="skip-trigger {current ? 'warn' : ''}" data-testid="skipped-versions">
 			{current ? `v${current.generation} not used` : `${skipped.length === 1 ? '1 version' : `${skipped.length} versions`} skipped`}
 		</Popover.Trigger>

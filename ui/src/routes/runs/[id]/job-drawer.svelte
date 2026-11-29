@@ -115,8 +115,11 @@
 				<ul>
 					{#each run.staleReads as s (s.nodeKey)}
 						{@const by = view.detail?.children.find((c) => c.id === s.builtByRunId)?.jobKey ?? `run ${shortRunId(s.builtByRunId)}`}
-						<!-- raw-button: opens the node in the panel -->
-						<li><button class="node-link" onclick={() => view.clickNode(s.nodeKey)}>{nodeLabel(s.nodeKey)}</button> <span class="faint">built on v{s.builtOn} by {by}, changed in v{s.changedIn}</span></li>
+						<li>
+							<!-- raw-button: a node name in the list that opens the node in the panel -->
+							<button class="node-link" onclick={() => view.clickNode(s.nodeKey)}>{nodeLabel(s.nodeKey)}</button>
+							<span class="faint">v{s.builtOn} by {by}, changed v{s.changedIn}</span>
+						</li>
 					{/each}
 				</ul>
 			</div>
