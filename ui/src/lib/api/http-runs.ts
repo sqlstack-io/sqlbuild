@@ -175,6 +175,7 @@ export function toRun(wire: Wire['RunRecord'], locationId: string, childRunCount
 		locationId,
 		target: wire.target,
 		snapshotId: wire.snapshot_id,
+		snapshotGeneration: wire.snapshot_generation ?? null,
 		gitRevision: wire.git_revision ?? null,
 		queuedAt: wire.queued_at,
 		launchedAt: wire.launched_at ?? null,

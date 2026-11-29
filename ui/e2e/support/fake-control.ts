@@ -44,7 +44,15 @@ export type TargetState = {
 export type FakeJob = { key: string; kind: 'job' | 'group'; concurrency: number | null; limit: number };
 
 /** A job run of a live group run: its event cursor, and its nodes' states, which `advance` moves on. */
-export type FakeMemberRun = { id: string; jobKey: string; cursor: number; nodes: Record<string, 'pending' | 'running' | 'success' | 'failed'>; queued?: boolean };
+export type FakeMemberRun = {
+	id: string;
+	jobKey: string;
+	cursor: number;
+	nodes: Record<string, 'pending' | 'running' | 'success' | 'failed'>;
+	queued?: boolean;
+	/** The project version it started on; the group's, 1, when unset. */
+	generation?: number;
+};
 /** A group run under way on `shop`, with one job run per job. */
 export type FakeGroupRun = { id: string; jobKey: string; members: FakeMemberRun[] };
 
@@ -230,6 +238,11 @@ export class FakeControl {
 			if (seen !== this.#states[name].seen) this.#states[name] = { seen, version: this.#states[name].version + 1 };
 			return json(route, { snapshot_id: SNAPSHOT, version: this.#states[name].version, states });
 		}
+		if (rest.startsWith('snapshots') && this.groupRun) {
+			// Each version the group run's jobs started on, newest first, each published on its own day.
+			const versions = [...new Set([1, ...this.groupRun.members.map((m) => m.generation ?? 1)])].sort((a, b) => b - a);
+			return json(route, versions.map((generation) => ({ snapshot_id: `${SNAPSHOT}-${generation}`, generation, git_revision: null, git_dirty: false, git_author: null, environment_hash: 'e'.repeat(64), sqb_version: '0.0.0', published_at: `2026-11-${String(10 + generation)}T02:00:00Z`, changes: [], connection: null })));
+		}
 		if (rest.startsWith('snapshots')) return json(route, [{ snapshot_id: SNAPSHOT, generation: 1, git_revision: null, git_dirty: false, git_author: null, environment_hash: 'e'.repeat(64), sqb_version: '0.0.0', published_at: '2026-11-01T00:00:00Z', changes: [], connection: null }]);
 		if (rest === 'jobs') return json(route, target.jobs.map((job) => this.#job(job)));
 		const job = rest.startsWith('jobs/') ? target.jobs.find((j) => `jobs/${j.key}` === rest) : undefined;
@@ -342,7 +355,7 @@ export class FakeControl {
 		const counts: Record<string, number> = {};
 		for (const status of member ? Object.values(run.nodes) : []) counts[status] = (counts[status] ?? 0) + 1;
 		return {
-			run_id: run.id, location_id: LOCATIONS.shop, target: 'dev', snapshot_id: SNAPSHOT, snapshot_generation: 1, git_revision: null, git_dirty: false, sqb_version: '0.0.0', image_id: null,
+			run_id: run.id, location_id: LOCATIONS.shop, target: 'dev', snapshot_id: SNAPSHOT, snapshot_generation: (member && run.generation) || 1, git_revision: null, git_dirty: false, sqb_version: '0.0.0', image_id: null,
 			job_key: run.jobKey, kind: member ? 'job' : 'group', origin: 'manual', parent_run_id: member ? live.id : null, root_run_id: live.id, trigger_id: null, trigger_name: null, tick_id: null, rerun_of_run_id: null,
 			requested_by: 'principal:tester', requester_name: 'tester', priority: 0, rewrite_history: false, status: queued ? 'queued' : 'running', status_reason: null,
 			queued_at: at, launched_at: queued ? null : at, started_at: queued ? null : at, ended_at: null, cancel_requested_at: null, selection_json: member ? Object.keys(run.nodes) : MODELS.map((m) => `model:${m}`), node_counts_json: counts,

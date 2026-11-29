@@ -966,6 +966,7 @@ export function createOperateFixtures(now: number): OperateFixtures {
 			locationId: '',
 			target: 'prod',
 			snapshotId: 'snap-7d2e41a',
+			snapshotGeneration: seed.generation ?? SNAPSHOT_GENERATION,
 			gitRevision: (seed.generation ?? SNAPSHOT_GENERATION) === SNAPSHOT_GENERATION ? '7d2e41a' : 'c31f0b9',
 			queuedAt: new Date(queued).toISOString(),
 			launchedAt: launched != null ? new Date(launched).toISOString() : null,
@@ -1093,6 +1094,25 @@ export function createOperateFixtures(now: number): OperateFixtures {
 		const parentEnd = Date.parse(records.find((r) => r.run.id === 'run-pg40-act')!.run.endedAt!);
 		Object.assign(last.run, { status: 'skipped', startedAt: null, launchedAt: null, endedAt: new Date(parentEnd).toISOString(), statusReason: 'Not started: core_build failed earlier in this group run' });
 		last.script.end = 'never_started';
+	}
+
+	// A group run that started on the previous version: core_build failed on it, and its retry and the jobs
+	// that started after v42 was published ran on v42.
+	groupRun(
+		{ id: 'run-pv41', origin: 'manual', job: 'nightly_all', by: DEMO_USER, queuedAgo: 75, startedAgo: 74.8, generation: SNAPSHOT_GENERATION - 1 },
+		{
+			load_sources: { durationMin: 2, generation: SNAPSHOT_GENERATION - 1 },
+			core_build: { durationMin: 3, generation: SNAPSHOT_GENERATION - 1, fail: ['daily_revenue'], errors: { daily_revenue: 'Division by zero in revenue_per_order' } },
+			activity_microbatch: { durationMin: 3 },
+			reporting_exports: { durationMin: 1 }
+		},
+		nightlyStages
+	);
+	{
+		const first = records.find((r) => r.run.id === 'run-pv41-cor')!;
+		const after = (Date.now() - Date.parse(first.run.endedAt!)) / MIN - 0.2;
+		const retry = record({ id: 'run-pv41-cor2', origin: 'manual', job: 'core_build', by: DEMO_USER, parent: 'run-pv41', rerunOf: first.run.id, queuedAgo: after + 0.1, startedAgo: after, durationMin: 2.5 });
+		retry.run.memberAttempt = 2;
 	}
 
 	// ---- generated schedule history ----

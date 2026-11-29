@@ -86,6 +86,8 @@ export type Run = {
 	locationId: string;
 	target: string;
 	snapshotId: string;
+	/** The version the run was pinned to (`v12`), null once its snapshot is pruned; a group's members can differ from the group's own. */
+	snapshotGeneration: number | null;
 	/** Null where the server does not report the commit. */
 	gitRevision: string | null;
 	queuedAt: Iso;
