@@ -19,6 +19,7 @@ pub(crate) const RECALL_INVOCATION_ID_BYTES: usize = 256;
 /// Manual requests derive their audit event ID from the run ID so retries find the original.
 pub(crate) const MANUAL_JOB_AUDIT_TAG: &[u8] = b"manual-job-request";
 pub(crate) const RERUN_AUDIT_TAG: &[u8] = b"rerun-request";
+pub(crate) const MEMBER_RETRY_AUDIT_TAG: &[u8] = b"member-retry-request";
 
 /// Ad-hoc requests derive their audit event ID from the run ID so retries find the original.
 pub(crate) const ADHOC_AUDIT_TAG: &[u8] = b"adhoc-run-request";

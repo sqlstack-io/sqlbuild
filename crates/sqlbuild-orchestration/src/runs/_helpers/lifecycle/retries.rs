@@ -23,12 +23,8 @@ use crate::runs::constants::{
     UNFINISHED_NODE_STATUSES,
 };
 use crate::runs::main::requests::queue_run::queue_run;
-use crate::runs::models::{
-    RerunRequest, RunChange, RunCommand, RunKind, RunOrigin, RunRequest, RunRetry,
-};
-use crate::snapshots::constants::SOURCE_KEY_PREFIX;
+use crate::runs::models::{RerunRequest, RunChange, RunKind, RunOrigin, RunRequest, RunRetry};
 use crate::snapshots::main::reads::snapshot_nodes::snapshot_nodes;
-use crate::snapshots::main::write_sets::job_write_set::job_write_set;
 use crate::store::constants::UNREADABLE_SNAPSHOT;
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
@@ -602,19 +598,34 @@ async fn not_retried(
     Ok(transaction)
 }
 
-/// The member's next attempt inside its running group: its failed and cancelled nodes and those it skipped because of them.
+/// The member's next attempt inside its running group: its failed and cancelled nodes and those it skipped because of them. The policy's retries count the automatic attempts, except one cancelled before it started, which a person's attempt replaced.
 async fn queue_member_retry(
     transaction: ControlTransaction,
     source: &RunRequest,
     policy: Option<OnFailure>,
 ) -> Result<(ControlTransaction, QueuedRetry), ControlError> {
-    let Some(parent_id) = source.parent_run_id else {
+    let (Some(parent_id), Some(policy)) = (source.parent_run_id, policy) else {
         return Ok((transaction, QueuedRetry::None));
     };
+    let (transaction, rows) = query(
+        transaction,
+        "SELECT COUNT(*) AS used FROM sqb_runs WHERE parent_run_id=$1 AND job_key=$2 AND requested_by=$3 AND NOT (status='cancelled' AND started_at IS NULL)",
+        vec![
+            Parameter::Id(parent_id),
+            Parameter::OptionalText(source.job_key.clone()),
+            Parameter::Text(RETRY_ACTOR.into()),
+        ],
+    )
+    .await?;
+    let used = rows
+        .first()
+        .and_then(|row| row["used"].as_i64())
+        .unwrap_or_default();
+    if used >= i64::from(policy.retries) {
+        return Ok((transaction, QueuedRetry::None));
+    }
+    let used = u8::try_from(used).map_err(|error| ControlError::Invalid(error.to_string()))?;
     let attempt = source.member_attempt.unwrap_or(1).saturating_add(1);
-    let Some(policy) = policy.filter(|policy| attempt <= policy.retries.saturating_add(1)) else {
-        return Ok((transaction, QueuedRetry::None));
-    };
     let (transaction, parent) = query(
         transaction,
         "SELECT 1 FROM sqb_runs WHERE run_id=$1 AND status='running' AND cancel_requested_at IS NULL",
@@ -631,47 +642,11 @@ async fn queue_member_retry(
     if parent.is_empty() || !taken.is_empty() {
         return Ok((transaction, QueuedRetry::None));
     }
-    let (transaction, rows) = query(
-        transaction,
-        &format!(
-            "SELECT node_key, status, skipped_because_of FROM sqb_run_nodes WHERE run_id=$1 AND kind='node' \
-             AND status IN ({UNFINISHED_NODE_STATUSES})"
-        ),
-        vec![Parameter::Id(source.run_id)],
-    )
-    .await?;
-    let selection: BTreeSet<String> = rows
-        .iter()
-        .filter(|row| {
-            row["status"] == NODE_FAILED
-                || row["skipped_because_of"]
-                    .as_str()
-                    .is_none_or(|cause| source.selection.contains(cause))
-        })
-        .filter_map(|row| row["node_key"].as_str().map(str::to_owned))
-        .collect();
+    let (transaction, selection) = member_unfinished(transaction, source).await?;
     if selection.is_empty() {
         return Ok((transaction, QueuedRetry::None));
     }
-    let (transaction, writers) = job_write_set(
-        transaction,
-        source.snapshot_id,
-        (&selection, &source.settings),
-    )
-    .await?;
-    let mut write_set: BTreeSet<String> = source
-        .write_set
-        .iter()
-        .filter(|key| writers.contains(*key))
-        .cloned()
-        .collect();
-    if source.command == RunCommand::Build {
-        write_set.extend(
-            writers
-                .into_iter()
-                .filter(|key| key.starts_with(SOURCE_KEY_PREFIX)),
-        );
-    }
+    let (transaction, write_set) = rerun_write_set(transaction, source, &selection).await?;
     let not_before = transaction.now + TimeDelta::seconds(i64::from(policy.retry_delay_seconds));
     let request = RunRequest {
         run_id: retry_id,
@@ -682,7 +657,7 @@ async fn queue_member_retry(
         selection,
         write_set,
         retry: Some(RunRetry {
-            attempt: attempt - 1,
+            attempt: used + 1,
             not_before,
         }),
         member_attempt: Some(attempt),
@@ -705,7 +680,7 @@ async fn queue_member_retry(
                 "run_id": source.run_id,
                 "retry_run_id": retry_id,
                 "attempt": attempt,
-                "attempts": policy.retries.saturating_add(1),
+                "attempts": attempt.saturating_add(policy.retries - used - 1),
                 "delay_seconds": policy.retry_delay_seconds,
                 "not_before": not_before,
             }
@@ -713,6 +688,33 @@ async fn queue_member_retry(
     )
     .await?;
     Ok((transaction, QueuedRetry::Member))
+}
+
+/// What a member's next attempt builds of an ended attempt: its failed, cancelled and unreached nodes, and those it skipped because of them rather than because of another member.
+pub(crate) async fn member_unfinished(
+    transaction: ControlTransaction,
+    source: &RunRequest,
+) -> Result<(ControlTransaction, BTreeSet<String>), ControlError> {
+    let (transaction, rows) = query(
+        transaction,
+        &format!(
+            "SELECT node_key, status, skipped_because_of FROM sqb_run_nodes WHERE run_id=$1 AND kind='node' \
+             AND status IN ({UNFINISHED_NODE_STATUSES})"
+        ),
+        vec![Parameter::Id(source.run_id)],
+    )
+    .await?;
+    let selection: BTreeSet<String> = rows
+        .iter()
+        .filter(|row| {
+            row["status"] == NODE_FAILED
+                || row["skipped_because_of"]
+                    .as_str()
+                    .is_none_or(|cause| source.selection.contains(cause))
+        })
+        .filter_map(|row| row["node_key"].as_str().map(str::to_owned))
+        .collect();
+    Ok((transaction, selection))
 }
 
 /// Record on its group run that a retried member succeeded, and on which attempt.

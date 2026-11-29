@@ -37,6 +37,7 @@ use crate::api::_helpers::resources::{
     person_operations::check_adhoc,
     person_operations::cancel_run,
     person_operations::rerun,
+    person_operations::retry_member,
     person_operations::change_trigger,
     person_operations::recent_runs,
     person_operations::acknowledge,

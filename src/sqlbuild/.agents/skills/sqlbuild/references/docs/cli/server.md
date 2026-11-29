@@ -1125,6 +1125,14 @@ Details:
 - A member job's `[retry]` also applies inside a group run. When the member fails, the group runs it
   again after `delay_seconds`, inside the same group run, and the jobs that depend on it wait
   instead of skipping. The group keeps its pool slots meanwhile.
+- While a group run is still going, someone with `run.rerun` on a member job can retry it inside the
+  group run once its latest attempt has ended, with `POST /api/control/runs/retry-member` and a
+  new `run_id`, the `group_run_id`, the `job_key`, a `reason` and a `scope`: `unfinished_nodes`
+  for its failed, cancelled and unreached nodes and those they skipped, or `whole_job`. It is the
+  member's next attempt, the jobs that depend on it wait for it, and it takes the place of an
+  automatic retry still waiting out its delay. It doesn't use up the job's `[retry]` attempts, and
+  the group run's timeline shows `orders_job retry requested by <name> (attempt 2)`. Once the
+  group run has ended, start a new run instead.
 - A group's own `[retry]` is a final sweep: after the group run ends `failed`, it
   queues one new linked rerun of the group's failed, cancelled and skipped nodes, and those it never reached.
 - So a retry of a whole run, a job's or a group's, is a new linked run, and a retry of a member

@@ -838,3 +838,62 @@ pub(crate) struct RetryBoundaryTestCase {
     /// What the run's end retries once a failed input held its readers back.
     pub(crate) expected_end_retry: &'static [&'static str],
 }
+
+/// DuckShop's member-retry group run with its staging member claimed.
+pub(crate) struct MemberRetryGroup {
+    pub(crate) context: crate::credentials::models::AuditContext,
+    pub(crate) location_id: uuid::Uuid,
+    /// The location's administrator, and the support person, who may only view.
+    pub(crate) people: (uuid::Uuid, uuid::Uuid),
+    pub(crate) group: uuid::Uuid,
+    pub(crate) lease: crate::scheduler::models::SchedulerLease,
+    pub(crate) staging: crate::runs::models::RunClaim,
+}
+
+/// A person's retry of a failed member whose automatic retry waits out its delay.
+pub(crate) struct ReplacedMemberRetryTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// The group run's lines for the member, oldest first.
+    pub(crate) expected_messages: &'static [&'static str],
+}
+
+/// A person's retry of a failed member, by scope.
+pub(crate) struct MemberRetryScopeTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) scope: crate::runs::models::RetryMemberScope,
+    /// The nodes the person's attempt builds.
+    pub(crate) expected_selection: &'static [&'static str],
+}
+
+/// The member retries a group run refuses along its life.
+pub(crate) struct MemberRetryRefusalTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// For a running member, a queued one, a job outside the group, a person without `run.rerun`, a member with nothing unfinished, and once the group run has ended.
+    pub(crate) expected_refusals: [&'static str; 6],
+}
+
+/// An automatic member retry that ends before it starts, such as one its worker refuses.
+pub(crate) struct UnstartedMemberRetryTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// How many automatic retries follow it once the policy's one retry is spent.
+    pub(crate) expected_later_retries: usize,
+}
+
+/// A person who may rerun only the nodes a member's narrowed retry selects.
+pub(crate) struct NodeLimitedMemberRetryTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// How the whole job and the unfinished nodes are each refused; empty when queued.
+    pub(crate) expected_refusals: [&'static str; 2],
+}
+
+/// A whole-job retry of a member inside a group run that reruns an earlier one.
+pub(crate) struct RerunGroupMemberRetryTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) expected_selection: &'static [&'static str],
+}

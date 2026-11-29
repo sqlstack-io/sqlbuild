@@ -1481,6 +1481,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/control/runs/retry-member": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["retryGroupMember"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/control/triggers": {
         parameters: {
             query?: never;
@@ -4409,6 +4425,24 @@ export interface components {
             /** Format: int64 */
             limit: number;
         };
+        /** @description A person's retry of a member job inside its group run, which is still going: the member's next attempt there. */
+        RetryMemberRequest: {
+            /** Format: uuid */
+            group_run_id: string;
+            job_key: string;
+            reason: string;
+            /**
+             * Format: uuid
+             * @description A new random (UUID v4) or time-ordered (UUID v7) ID; name-based (v5) IDs are refused as the server derives those.
+             */
+            run_id: string;
+            scope: components["schemas"]["RetryMemberScope"];
+        };
+        /**
+         * @description What a person's member retry builds again.
+         * @enum {string}
+         */
+        RetryMemberScope: "unfinished_nodes" | "whole_job";
         RoleAssignmentRequest: {
             /** Format: uuid */
             location_id?: string | null;
@@ -10272,6 +10306,56 @@ export interface operations {
                     "application/json": components["schemas"]["MutationResponse"];
                 };
             };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    retryGroupMember: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-sqb-csrf": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RetryMemberRequest"];
+            };
+        };
+        responses: {
+            /** @description Whether the member's next attempt was new; replaying the same request returns false */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MutationResponse"];
+                };
+            };
+            /** @description The group run has ended, the job is still queued or running or isn't a member, or it has no unfinished nodes */
             400: {
                 headers: {
                     [name: string]: unknown;

@@ -4260,3 +4260,7 @@ reason = "Each reads its own Python object (a manifest relation, an audit plan, 
 [[dupes.allowlist]]
 paths = ["crates/sqlbuild-python-output/src/build_progress/_helpers/result_text.rs"]
 reason = "seed_result_text and function_result_text already share node_result_text; each passes its own result type's name, kind, status, error, warnings and skip reason, so only the delegating call shape is alike."
+
+[[dupes.allowlist]]
+paths = ["crates/sqlbuild-orchestration/src/runs/_helpers/lifecycle/retries.rs", "crates/sqlbuild-orchestration/src/snapshots/main/reads/read_snapshot_keys.rs"]
+reason = "member_unfinished reads a member attempt's unfinished run nodes and keeps those its own failures stopped; read_snapshot_keys reads a snapshot's node keys. Different tables and filters; only the query-then-collect-node-keys shape is alike."
