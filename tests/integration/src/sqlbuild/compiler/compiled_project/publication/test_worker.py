@@ -50,6 +50,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helper
     INTERMEDIATE_LOADER_FILES,
     LOADED_ORDER_FILES,
     REGION_PROVIDER_FILES,
+    awaits_grant,
     cancel_running_statement,
     claimed_worker,
     current_snapshot,
@@ -59,8 +60,8 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helper
     provider_secrets_health,
     report_worker_change,
     request_adhoc,
+    run_and_node_status,
     run_event_order,
-    run_within,
     run_write_set,
     running_statement,
     scheduled_worker,
@@ -2432,8 +2433,8 @@ def test_given_a_worker_build_when_an_audit_read_is_missing_then_the_audit_is_no
         ), worker.log.read_text()
 
 
-# How long a run is watched while another run holds a node it writes.
-HELD_NODE_SECONDS: float = 6.0
+# How long a run may take to start waiting for a node another run holds.
+HELD_NODE_SECONDS: float = 30.0
 # Ingress's loader chain behind an asset with no upstream: ingress alone writes `fetch_steps`.
 HELD_SOURCE_FILES: dict[str, str] = INGRESS_LOADER_FILES | {
     "python/nodes/ready/asset.py": (
@@ -2514,8 +2515,10 @@ def test_given_a_node_another_run_holds_when_a_run_writing_it_starts_then_it_wri
             run_id=run_id,
             pending=frozenset({"queued", "launched"}),
         )
-        # A worker that ignored the wait would write the node and finish well within this.
-        held: dict[str, Any] = run_within(worker.api, run_id, HELD_NODE_SECONDS)
+        polled: bool = awaits_grant(worker.control_store, run_id, HELD_NODE_SECONDS)
+        held: tuple[str, str] = run_and_node_status(
+            worker.control_store, run_id, test_case.held_node
+        )
         report_worker_change(
             worker.api, holder, {"kind": "claims_released", "node_keys": [test_case.held_node]}
         )
@@ -2526,7 +2529,8 @@ def test_given_a_node_another_run_holds_when_a_run_writing_it_starts_then_it_wri
             frozenset({"run_node_waits", "run_node_waits_cleared", "resource_attempt_started"}),
         )
     assert waiting["waiting_for"] == [{"node_key": test_case.held_node, "run_id": holder.run_id}]
-    assert held["status"] == "running", held
+    assert polled, worker.log.read_text()
+    assert held == ("running", "pending"), held
     assert run["status"] == "success", worker.log.read_text()
     assert order[:2] == ["run_node_waits", "run_node_waits_cleared"], order
     assert "resource_attempt_started" in order[2:], order

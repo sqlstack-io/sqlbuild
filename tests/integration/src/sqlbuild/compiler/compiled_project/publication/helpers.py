@@ -34,6 +34,7 @@ from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from functools import partial
 from io import StringIO
+from itertools import pairwise
 from pathlib import Path
 from typing import Any, Literal, LiteralString, cast
 from urllib.error import HTTPError
@@ -1279,16 +1280,12 @@ def cancel_running_statement(
     assert cancelled.returncode == 0, cancelled.stderr
 
 
-# Run statuses that are not yet an outcome.
-RUN_PENDING: frozenset[str] = frozenset({"queued", "launched", "running", "unresponsive"})
-
-
 def wait_for_run(
     api: SnapshotApi,
     process: subprocess.Popen[bytes],
     log: Path,
     *,
-    pending: frozenset[str] = RUN_PENDING,
+    pending: frozenset[str] = frozenset({"queued", "launched", "running", "unresponsive"}),
     job_key: str | None = None,
     run_id: str | None = None,
     target: str = "development",
@@ -1314,19 +1311,40 @@ def wait_for_run(
     return current
 
 
-def run_within(api: SnapshotApi, run_id: str, seconds: float) -> dict[str, Any]:
-    """The run once it ends, or as it stands after `seconds` if it is still under way then."""
-    request: Request = Request(
-        f"{api.url}/api/locations/{api.location_id}/targets/development/runs",
-        headers={"Authorization": f"Bearer {api.bearer}"},
-    )
+# Heartbeats closer than this come from a worker polling for a grant, not its 10-second loop.
+GRANT_POLL_GAP: timedelta = timedelta(seconds=5)
+
+
+def awaits_grant(control_store: Path, run_id: str, seconds: float) -> bool:
+    """Whether the run's worker polls for a grant, three heartbeats in a row, within `seconds`."""
+    beats: list[datetime] = []
     deadline: float = time.monotonic() + seconds
-    current: dict[str, Any] = {"status": "queued"}
-    while time.monotonic() < deadline and current["status"] in RUN_PENDING:
-        with urlopen(request, timeout=2) as response:
-            current = {run["run_id"]: run for run in json.load(response)}[run_id]
+    while time.monotonic() < deadline and not _polling(beats):
+        with sqlite3.connect(control_store) as control:
+            sent: list[tuple[str]] = control.execute(
+                "SELECT last_heartbeat_at FROM sqb_runs "
+                "WHERE run_id=? AND last_heartbeat_at IS NOT NULL",
+                (run_id,),
+            ).fetchall()
+        beats = sorted({*beats, *(datetime.fromisoformat(beat) for (beat,) in sent)})
         time.sleep(0.1)
-    return current
+    return _polling(beats)
+
+
+def _polling(beats: list[datetime]) -> bool:
+    return len(beats) >= 4 and all(
+        later - earlier < GRANT_POLL_GAP for earlier, later in pairwise(beats[-4:])
+    )
+
+
+def run_and_node_status(control_store: Path, run_id: str, node_key: str) -> tuple[str, str]:
+    """The run's status and its `node_key`'s, as the control store holds them now."""
+    with sqlite3.connect(control_store) as control:
+        return control.execute(
+            "SELECT r.status, n.status FROM sqb_runs r JOIN sqb_run_nodes n "
+            "ON n.run_id=r.run_id WHERE r.run_id=? AND n.node_key=?",
+            (run_id, node_key),
+        ).fetchone()
 
 
 def claimed_worker(
