@@ -42,7 +42,7 @@ const built = { nodeKey: 'country_codes', status: 'success', runId: 'r', kind: '
 const statements = [statement('audit', 'audit', 'ProgrammingError: 002003')];
 const events = [
 	event('aa', { statementId: 'audit', message: 'ProgrammingError: 002003' }),
-	event('aaa', { type: 'audit_completed', statementId: 'audit', message: 'error', check: { name: 'orders_match_payments', outcome: 'failed', rows: null, bindingKey: 'chk-1', resultId: null } })
+	event('aaa', { type: 'audit_completed', statementId: 'audit', message: 'error', check: { name: 'orders_match_payments', outcome: 'failed', rows: null, rowsAre: null, evidenceRows: null, bindingKey: 'chk-1', resultId: null } })
 ];
 const unread = { node: () => null, audit: () => null };
 const read = { node: () => null, audit: (id: string) => (id === 'aaa' ? MISSING : null) };

@@ -270,6 +270,24 @@ pub struct OutputSearch {
     pub continue_from: Option<i64>,
 }
 
+/// A count of the lines of a node's output that hold text, case-insensitively, from a line onwards.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct OutputMatchesQuery {
+    pub node: String,
+    pub stream: Option<OutputStream>,
+    pub text: String,
+    /// Count from this line on.
+    pub from: Option<i64>,
+}
+
+/// How many lines matched in the part counted, and `from` for counting on; `None` once the count reached the output's end.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct OutputMatches {
+    pub count: i64,
+    pub continue_from: Option<i64>,
+}
+
 /// A whole node's output to download, both streams or one.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::IntoParams)]
 #[into_params(parameter_in = Query)]

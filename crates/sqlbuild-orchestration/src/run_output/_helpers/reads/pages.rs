@@ -8,8 +8,8 @@ use crate::run_output::constants::{
     AROUND_OPEN_LINES, COLLAPSE_SCAN_LINES, MIN_SIMILAR_LINES, SEARCH_CHUNKS, SEGMENT_BATCH,
 };
 use crate::run_output::models::{
-    OutputLine, OutputPageQuery, OutputRow, OutputSearch, OutputStore, OutputView, PageRows,
-    SearchDirection, SearchTally, SimilarRun, ViewReader,
+    OutputLine, OutputMatches, OutputPageQuery, OutputRow, OutputSearch, OutputStore, OutputView,
+    PageRows, SearchDirection, SearchTally, SimilarRun, ViewReader,
 };
 use crate::store::errors::ControlError;
 use crate::store::main::{begin::begin, commit::commit};
@@ -183,6 +183,28 @@ pub(crate) async fn search_part(
             SearchDirection::Forward => number + 1,
             SearchDirection::Backward => number - 1,
         }),
+    })
+}
+
+/// Count matching lines forward from the reader's bound, stopping once it has read `SEARCH_CHUNKS` chunks: the count, and where to count on.
+pub(crate) async fn count_part(
+    reader: &mut ViewReader<'_>,
+    needle: &str,
+) -> Result<OutputMatches, ControlError> {
+    let (mut count, mut next): (i64, i64) = (0, reader.bound);
+    while reader.chunks_read <= SEARCH_CHUNKS {
+        let Some(line) = reader.next_line().await? else {
+            return Ok(OutputMatches {
+                count,
+                continue_from: None,
+            });
+        };
+        count += i64::from(line.text.to_lowercase().contains(needle));
+        next = line.number + 1;
+    }
+    Ok(OutputMatches {
+        count,
+        continue_from: Some(next),
     })
 }
 

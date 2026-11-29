@@ -28,7 +28,7 @@ import type { ChangeSubscription, ChangedChannel, ChangedSignal, ConnectionState
 import type { AuthMode, Bootstrap, BuiltInRole, Capability, DiscoveredSet, Location, NavCounts, PlatformEvent, RepublishResult, Scope, Snapshot, WarehouseSync } from './types';
 import type { Account, AuditEntry, AuditQuery, ConnectionTest, IssuedToken, KeyRotation, LocationDetail, NewPasswordAccount, NewServiceAccount, ServiceAccount, ServerSettings, WarehouseConnection, LocationSummary, PlatformEventQuery, PlatformEventRecord, PlatformHealth, ServerHealth, HealthComponentDetails, MaintenanceHistory, ProviderConnection, RoleAssignment, RoleAssignmentRequest, RoleDefinition, RoleDetail } from './types/platform';
 import type { Acknowledgement, CatalogNode, CatalogNodeDetail, Check, CheckDetail, CheckEvidence, CheckSql, NodeStates, NodeStatusDelta, Overview, SnapshotChange, ColumnLineage, AttentionAcknowledgement, ConditionShape, AutomaticWithdrawal } from './types/build';
-import type { NodeOutputIndex, NodeOutputPage, NodeOutputSearch, RunNode, RunOutputFollow, AdhocRunCheck, AdhocRunRequest, BulkRunResult, SelectionEvaluation, SelectionRequest, SelectionVocabulary, PlanDiff, PlanPage, PlanPageSection, PlanResult, QueueEntry, Timeline, Job, JobDetail, JobLaunchOptions, RerunMode, SnapshotNode, Run, RunDetail, RunListQuery, RunRowPage, RunRowQuery, RunTabCounts, Trigger, TriggerDetail, TriggerState, RunEventPage, RunEventQuery, RunNodeError, RunOutputLine, RunStatement, IgnoredAuditFailure, RunCostRow, CostSummary, CostSelection, CostSelectionQuery, CostSeriesGroup, NodeBuildCost, StatementSql } from './types/operate';
+import type { NodeOutputIndex, NodeOutputMatches, NodeOutputPage, NodeOutputSearch, RunNode, RunOutputFollow, AdhocRunCheck, AdhocRunRequest, BulkRunResult, SelectionEvaluation, SelectionRequest, SelectionVocabulary, PlanDiff, PlanPage, PlanPageSection, PlanResult, QueueEntry, Timeline, Job, JobDetail, JobLaunchOptions, RerunMode, SnapshotNode, Run, RunDetail, RunListQuery, RunRowPage, RunRowQuery, RunTabCounts, Trigger, TriggerDetail, TriggerState, RunEventPage, RunEventQuery, RunNodeError, RunOutputLine, RunStatement, IgnoredAuditFailure, RunCostRow, CostSummary, CostSelection, CostSelectionQuery, CostSeriesGroup, NodeBuildCost, StatementSql } from './types/operate';
 import { newRequestId } from '$lib/browser/request-id';
 
 type Wire = components['schemas'];
@@ -58,6 +58,7 @@ const SUPPORTED: ReadonlySet<string> = new Set<keyof ApiClient>([
 	'getStatementSql',
 	'listRunOutput',
 	'getRunNodeError',
+	'getRunCheckEvidence',
 	'acknowledgeRun',
 	'acknowledgeCondition',
 	'dismissSkippedEvents',
@@ -314,6 +315,8 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, fetch: answer, 
 	// The same for run output, which needs view.evidence on every node the run selected.
 	let evidenceLocations = new Set<string>();
 	const outputRefused = new Set<string>();
+	// And for the rows a run's checks found.
+	const evidenceRefused = new Set<string>();
 	// A node's error text needs view.evidence on that node alone.
 	const errorRefused = new Set<string>();
 	// Targets whose health the person may not read; each refusal is audited, so Connections asks once per page load.
@@ -583,6 +586,15 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, fetch: answer, 
 			for (let part = 1; part < SEARCH_PARTS && found.line == null && found.continue_from != null; part++) found = await searchFrom(found.continue_from);
 			return { line: found.line ?? null, count: found.count ?? null, rank: found.rank ?? null, continueFrom: found.line == null ? (found.continue_from ?? null) : null };
 		},
+		async countNodeOutputMatches(scope: Scope, runId: string, nodeKey: string, query: string, from: number, signal?: AbortSignal): Promise<NodeOutputMatches> {
+			const { data, error, response } = await http.GET('/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/output/matches', {
+				params: { path: runPath(scope, runId), query: { node: nodeKey, text: query, from } },
+				signal
+			});
+			if (response.status === 401) onUnauthorized();
+			if (!data) throw new ApiError(errorText(error, response), response.status);
+			return { count: data.count, continueFrom: data.continue_from ?? null };
+		},
 		nodeOutputDownloadUrl(scope: Scope, runId: string, nodeKey: string): string {
 			const { location_id, target, run_id } = runPath(scope, runId);
 			const path = `/api/control/locations/${encodeURIComponent(location_id)}/targets/${encodeURIComponent(target)}/runs/${encodeURIComponent(run_id)}/output/download`;
@@ -598,6 +610,17 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, fetch: answer, 
 			if (response.status === 403) errorRefused.add(refusal);
 			if (!data) throw new ApiError(errorText(error, response), response.status);
 			return { nodeKey: data.node_key, errorCode: data.error_code ?? null, message: data.message ?? null, file: data.path ?? null };
+		},
+		async getRunCheckEvidence(scope: Scope, runId: string, resultId: string): Promise<CheckEvidence> {
+			const refusal = `${scope.locationId}|${runId}`;
+			if (!evidenceLocations.has(scope.locationId) || evidenceRefused.has(refusal)) throw new ApiError('You may not view the rows this run found', 403);
+			const { data, error, response } = await http.GET('/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/checks/{result_id}/evidence', {
+				params: { path: { ...runPath(scope, runId), result_id: resultId } }
+			});
+			if (response.status === 401) onUnauthorized();
+			if (response.status === 403) evidenceRefused.add(refusal);
+			if (!data) throw new ApiError(errorText(error, response), response.status);
+			return toCheckEvidence(data);
 		},
 		async cancelRun(scope: Scope, runId: string): Promise<Run> {
 			const body = { run_id: runId, event_id: newRequestId(), reason: 'Cancelled from the web UI' };

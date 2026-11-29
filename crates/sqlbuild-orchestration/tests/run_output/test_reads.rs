@@ -4,14 +4,15 @@ use futures_util::StreamExt;
 use uuid::Uuid;
 
 use crate::credentials::models::DefaultRole;
+use crate::run_output::main::count_person_output_matches::count_person_output_matches;
 use crate::run_output::main::download_person_output::download_person_output;
 use crate::run_output::main::publish_output_batch::publish_output_batch;
 use crate::run_output::main::read_person_output_index::read_person_output_index;
 use crate::run_output::main::read_person_output_page::read_person_output_page;
 use crate::run_output::main::search_person_output::search_person_output;
 use crate::run_output::models::{
-    OutputDownloadQuery, OutputLevel, OutputLine, OutputMark, OutputRow, OutputSearch,
-    OutputSearchQuery, OutputSegment, OutputStream, SearchDirection,
+    OutputDownloadQuery, OutputLevel, OutputLine, OutputMark, OutputMatches, OutputMatchesQuery,
+    OutputRow, OutputSearch, OutputSearchQuery, OutputSegment, OutputStream, SearchDirection,
 };
 use crate::run_output::tests::helpers::{
     batch, claimed_run, line, line_row, output_store, page_query, read_at, reader, segment,
@@ -509,7 +510,7 @@ fn given_runs_of_similar_lines_when_a_folding_page_is_read_then_four_or_more_fol
 }
 
 #[test]
-fn given_a_node_output_when_searched_either_way_then_small_output_counts_and_wraps_and_large_output_continues()
+fn given_a_node_output_when_searched_either_way_then_small_output_counts_and_wraps_and_large_output_continues_and_counts_in_parts()
  {
     let (out, err) = (OutputStream::Stdout, OutputStream::Stderr);
     let found = |line: i64, count: i64, rank: i64| OutputSearch {
@@ -530,6 +531,10 @@ fn given_a_node_output_when_searched_either_way_then_small_output_counts_and_wra
         direction,
     };
     let (forward, backward) = (SearchDirection::Forward, SearchDirection::Backward);
+    let counted = |count: i64, continue_from: Option<i64>| OutputMatches {
+        count,
+        continue_from,
+    };
     let test_cases = [
         OutputSearchTestCase {
             description: "SQLite output small enough to scan whole",
@@ -556,6 +561,8 @@ fn given_a_node_output_when_searched_either_way_then_small_output_counts_and_wra
                     continue_from: None,
                 },
             ],
+            counts: vec![("line", 1), ("LINE", 4), ("zzz", 1)],
+            expected_counts: vec![counted(5, None), counted(2, None), counted(0, None)],
         },
         OutputSearchTestCase {
             description: "PostgreSQL output past the chunk budget continues in both directions",
@@ -572,6 +579,14 @@ fn given_a_node_output_when_searched_either_way_then_small_output_counts_and_wra
                 partial(Some(71), None),
                 partial(None, Some(8)),
                 partial(None, None),
+            ],
+            // Each part stops once it has read the chunk budget: 70 fillers take two parts.
+            counts: vec![("filler", 1), ("filler", 66), ("line", 1), ("line", 66)],
+            expected_counts: vec![
+                counted(65, Some(66)),
+                counted(5, None),
+                counted(0, Some(66)),
+                counted(5, None),
             ],
         },
     ];
@@ -656,6 +671,29 @@ fn given_a_node_output_when_searched_either_way_then_small_output_counts_and_wra
             assert_eq!(
                 results, test_case.expected_results,
                 "{}",
+                test_case.description
+            );
+            let mut counts: Vec<OutputMatches> = Vec::new();
+            for (text, from) in &test_case.counts {
+                let result = count_person_output_matches(
+                    store,
+                    &output,
+                    person,
+                    &OutputMatchesQuery {
+                        node: ORDERS.into(),
+                        stream: None,
+                        text: (*text).into(),
+                        from: Some(*from),
+                    },
+                )
+                .await
+                .expect("count")
+                .expect("run");
+                counts.push(result);
+            }
+            assert_eq!(
+                counts, test_case.expected_counts,
+                "{} counts",
                 test_case.description
             );
             close_test_store(fixture).await;

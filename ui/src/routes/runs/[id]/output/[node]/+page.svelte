@@ -29,13 +29,58 @@
 	let target = $state<number | null>(null);
 	let lineInput = $state('');
 	let query = $state('');
-	/** Where a search stands: this match of how many when the output was searched whole, else just its line. */
-	function hitText(h: { count: number | null; line: number | null; rank: number | null; continueFrom: number | null }): string {
-		if (h.line == null && h.continueFrom != null) return `No match up to line ${fmt(h.continueFrom)} · search again to go on`;
-		if (h.line == null) return 'No matches';
-		if (h.count != null && h.rank != null) return `hit ${fmt(h.rank)} of ${fmt(h.count)} · line ${fmt(h.line)}`;
-		return `match at line ${fmt(h.line)}`;
+	/** Where a search stands: this match of how many when the output was searched whole, else its line and the total counted so far. */
+	function hitText(h: { query: string; count: number | null; line: number | null; rank: number | null; continueFrom: number | null }): string {
+		if (h.count != null) {
+			if (h.line == null) return 'No matches';
+			return h.rank != null ? `hit ${fmt(h.rank)} of ${fmt(h.count)} · line ${fmt(h.line)}` : `match at line ${fmt(h.line)}`;
+		}
+		const counted = tally?.query === h.query ? tally : null;
+		const none = counted?.count ? 'No more matches' : 'No matches';
+		const where = h.line == null ? (h.continueFrom != null ? `No match up to line ${fmt(h.continueFrom)} · search again to go on` : none) : `match at line ${fmt(h.line)}`;
+		return counted ? `${where} · ${tallyText(counted)}` : where;
 	}
+	const matches = (n: number) => `${fmt(n)} ${n === 1 ? 'match' : 'matches'}`;
+	function tallyText(t: { count: number; done: boolean; failed: string | null }): string {
+		if (t.failed) return `couldn't count the matches: ${t.failed}`;
+		// While the node still prints, a finished count is only the lines so far.
+		if (t.done) return index?.live ? `${matches(t.count)} so far` : `${matches(t.count)} in all`;
+		return `counting… ${matches(t.count)} so far`;
+	}
+	/** A large output's search finds one match at a time; its total is counted a bounded part at a time alongside. */
+	let tally = $state<{ query: string; count: number; done: boolean; failed: string | null } | null>(null);
+	let countAbort: AbortController | null = null;
+	async function countMatches(text: string) {
+		const scope = app.scope;
+		if (!scope || !app.client.countNodeOutputMatches) return;
+		countAbort?.abort();
+		const abort = (countAbort = new AbortController());
+		// The output counted is the one open when counting started; opening another stops it.
+		const [run, node] = [runId, nodeKey];
+		tally = { query: text, count: 0, done: false, failed: null };
+		let from: number | null = 1;
+		try {
+			while (from != null) {
+				const part = await app.client.countNodeOutputMatches(scope, run, node, text.trim(), from, abort.signal);
+				if (abort.signal.aborted) return;
+				tally = { ...tally, count: tally.count + part.count };
+				from = part.continueFrom;
+			}
+			tally = { ...tally, done: true };
+		} catch (e) {
+			if (abort.signal.aborted) return;
+			tally = { ...tally, failed: e instanceof Error ? e.message : String(e) };
+		}
+	}
+	// A count still going stops with the page or when another output opens, and its total goes with it.
+	$effect(() => {
+		void runId;
+		void nodeKey;
+		return () => {
+			countAbort?.abort();
+			tally = null;
+		};
+	});
 	let hits = $state<{ query: string; count: number | null; line: number | null; rank: number | null; continueFrom: number | null } | null>(null);
 	let searching = $state(false);
 	let stream = $state<'all' | 'stdout' | 'stderr'>('all');
@@ -116,6 +161,8 @@
 			if (searchAbort === abort) searching = false;
 		}
 		hits = { query, count: res.count, line: res.line, rank: res.rank, continueFrom: res.continueFrom ?? null };
+		// Counted again when the last count failed, or while the node still prints.
+		if (res.count == null && (tally?.query !== query || tally.failed || index?.live)) void countMatches(query);
 		if (res.line != null) await load(Math.max(1, res.line - 3), 'forward', res.line);
 	}
 	function mark(level: 'error' | 'warn', direction: 'forward' | 'backward') {

@@ -5,7 +5,10 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 use sqlbuild_core::event_export::constants::INVOCATION_START_EVENT_TYPE as INVOCATION_STARTED_EVENT;
-use sqlbuild_recall::records::constants::AUDIT_COMPLETED_EVENT;
+use sqlbuild_core::redaction::main::redact_error_text::redact_error_text;
+use sqlbuild_recall::records::constants::{
+    ARTIFACT_DIGEST_PREFIX, AUDIT_COMPLETED_EVENT, AUDIT_EVIDENCE_KIND,
+};
 use sqlbuild_recall::schema::main::scoped_statements::scoped_statements;
 use uuid::Uuid;
 
@@ -30,6 +33,9 @@ use crate::store::models::{
 };
 use crate::store::types::Row;
 use crate::warehouse_history::_helpers::audit_repeats::{audit_due, record_audit};
+use crate::warehouse_history::_helpers::checks::evidence_table;
+use crate::warehouse_history::constants::{BUILTIN_CHECK_ROWS, CHECK_ROWS};
+use crate::warehouse_history::models::CheckEvidence;
 use crate::warehouse_history::types::RunEventPage;
 
 /// Events whose node may be named only in their payload: older node and check events, and audit results.
@@ -287,6 +293,9 @@ pub(crate) async fn run_events_in(
                  CASE WHEN event_type='{AUDIT_COMPLETED_EVENT}' THEN payload->>'binding_key' END AS check_binding_key, \
                  CASE WHEN event_type='{AUDIT_COMPLETED_EVENT}' THEN payload->>'result_id' END AS check_result_id, \
                  CASE WHEN event_type='{AUDIT_COMPLETED_EVENT}' THEN CAST(payload->>'violation_count' AS BIGINT) END AS check_rows, \
+                 CASE WHEN event_type='{AUDIT_COMPLETED_EVENT}' THEN payload->>'audit_definition_name' END AS check_definition, \
+                 CASE WHEN event_type='{AUDIT_COMPLETED_EVENT}' AND payload->>'sample_digest' IS NOT NULL \
+                 THEN CAST(payload->>'evidence_count' AS BIGINT) END AS check_evidence_rows, \
                  CASE WHEN event_type='{AUDIT_COMPLETED_EVENT}' THEN payload->>'not_run_reason' END AS not_run_reason, \
                  CASE WHEN event_type='{INVOCATION_PHASE_EVENT}' THEN payload->>'phase' END AS phase, \
                  CASE WHEN event_type='{INVOCATION_PHASE_EVENT}' THEN CAST(payload->>'count' AS BIGINT) END AS phase_count, \
@@ -302,6 +311,11 @@ pub(crate) async fn run_events_in(
             let started: Option<String> = start_message(row);
             for (column, _) in START_FIELDS {
                 row.remove(column);
+            }
+            let definition = row.remove("check_definition");
+            if let Some(rows) = row.get("check_rows").and_then(Value::as_i64) {
+                let are = check_rows_are(definition.as_ref().and_then(Value::as_str), rows);
+                row.insert("check_rows_are".into(), Value::String(are.into()));
             }
             let not_run_reason: Option<String> = row
                 .remove("not_run_reason")
@@ -326,6 +340,15 @@ pub(crate) async fn run_events_in(
         },
     )
     .await
+}
+
+/// What `rows` of a check's results are: its definition's own words for a built-in check, else failing rows.
+fn check_rows_are(definition: Option<&str>, rows: i64) -> &'static str {
+    let (one, many) = BUILTIN_CHECK_ROWS
+        .iter()
+        .find(|(name, _)| Some(*name) == definition)
+        .map_or(CHECK_ROWS, |(_, words)| *words);
+    if rows == 1 { one } else { many }
 }
 
 /// ` AND event_type IN ($first, …)` for `count` types from parameter `first`; nothing when no types are asked for.
@@ -521,6 +544,70 @@ pub(crate) async fn run_statements_in(
     .await
 }
 
+/// One check result's kept rows in this run, from its `audit_completed` event and the evidence artifact the event names; `None` when the run has no such result.
+pub(crate) async fn check_evidence_in(
+    transaction: ControlTransaction,
+    scope: &RunRecallScope,
+    result_id: &str,
+) -> Result<(ControlTransaction, Option<CheckEvidence>), ControlError> {
+    let (filter, mut parameters) = invocation_filter(scope, 1);
+    let next = parameters.len() + 1;
+    parameters.push(Parameter::Text(result_id.into()));
+    let (mut transaction, results) = query(
+        transaction,
+        &format!(
+            "SELECT event_id, payload->>'binding_key' AS binding_key, payload->>'sample_digest' AS sample_digest, \
+             payload->>'evidence_truncated' AS truncated, payload->>'execution_error' AS execution_error FROM events \
+             WHERE {filter} AND event_type='{AUDIT_COMPLETED_EVENT}' AND payload->>'result_id'=${next} \
+             ORDER BY storage_id DESC LIMIT 1"
+        ),
+        parameters.clone(),
+    )
+    .await?;
+    let Some(result) = results.first() else {
+        return Ok((transaction, None));
+    };
+    let text = |column: &str| result[column].as_str().map(str::to_owned);
+    let mut kept: Option<String> = None;
+    if let Some(digest) = text("sample_digest") {
+        parameters[next - 1] = Parameter::Text(format!("{ARTIFACT_DIGEST_PREFIX}{digest}"));
+        let artifacts;
+        (transaction, artifacts) = query(
+            transaction,
+            &format!(
+                "SELECT text FROM artifacts WHERE {filter} AND digest=${next} AND kind='{AUDIT_EVIDENCE_KIND}' LIMIT 1"
+            ),
+            parameters,
+        )
+        .await?;
+        let stored = match artifacts.first() {
+            Some(row) => display_text(&row["text"])?,
+            None => None,
+        };
+        kept = Some(stored.ok_or_else(|| {
+            ControlError::Schema(format!(
+                "check result {result_id} names rows {digest} the run did not store"
+            ))
+        })?);
+    }
+    let (columns, rows) = evidence_table(kept.as_deref())?;
+    let truncated = truncated_flag(&result["truncated"]);
+    let event_id = text("event_id").unwrap_or_default();
+    Ok((
+        transaction,
+        Some(CheckEvidence {
+            event_id: Uuid::parse_str(&event_id).map_err(|_| {
+                ControlError::Schema(format!("check result event ID {event_id} is not a UUID"))
+            })?,
+            binding_key: text("binding_key").unwrap_or_default(),
+            columns,
+            rows,
+            truncated,
+            execution_error: text("execution_error").map(|error| redact_error_text(&error)),
+        }),
+    ))
+}
+
 /// One artifact reference names each digest per invocation, so a statement finds its SQL by digest.
 pub(crate) async fn statement_sql_in(
     transaction: ControlTransaction,
@@ -658,4 +745,13 @@ pub(crate) fn sqlstate(text: &str) -> Option<String> {
 
 const fn is_sqlstate_byte(byte: u8) -> bool {
     byte.is_ascii_digit() || byte.is_ascii_uppercase()
+}
+
+/// A kept-rows truncation flag as text: SQLite answers a JSON boolean as 1 or 0, PostgreSQL as text.
+fn truncated_flag(flag: &Value) -> Option<String> {
+    match flag {
+        Value::Null => None,
+        Value::String(flag) => Some(flag.clone()),
+        flag => Some((flag.as_i64() == Some(1)).to_string()),
+    }
 }

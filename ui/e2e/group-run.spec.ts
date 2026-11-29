@@ -71,6 +71,22 @@ test("a job's name opens its detail above the log and narrows the log to it; aga
 	await expect(page.getByPlaceholder(/^Filter/)).toHaveValue('');
 });
 
+// The failure summary's Show in log narrows the log to the failed node by the name its node filter reads,
+// not the node's full key, which matched nothing.
+test("a failed node's Show in log narrows the log to that node", async ({ page }) => {
+	const { fake, run } = server(['load_orders', 'stage_orders']);
+	const member = run.members[1];
+	member.nodes['model:payments'] = 'failed';
+	await fake.install(page);
+	await page.goto(`/runs/${member.id}`);
+	const failures = page.getByTestId('failure-summary');
+	await failures.getByRole('button', { name: /^Failed: model:payments/ }).click({ timeout: 20_000 });
+	await failures.getByRole('button', { name: 'Show in log' }).click();
+	await expect(page.getByPlaceholder(/^Filter/)).toHaveValue('node:payments ');
+	await expect(page.getByText('Nothing in the log matches these filters.')).toHaveCount(0);
+	await expect(page.getByRole('row', { name: /payments/ }).first()).toBeVisible();
+});
+
 test('the temporary tree column puts the tree beside both the view and the log, and is remembered', async ({ page }) => {
 	const { fake, run } = server(['load_orders', 'stage_orders']);
 	await fake.install(page);

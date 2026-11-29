@@ -3,8 +3,8 @@
 use uuid::Uuid;
 
 use crate::run_output::models::{
-    NodeLogLine, NodeOutputSummary, OutputMark, OutputView, RunOutputIndex, SearchDirection,
-    StoredGap, StoredOutputTotals, StoredSegment, ViewCount,
+    NodeLogLine, NodeOutputSummary, OutputMark, OutputStream, OutputView, RunOutputIndex,
+    SearchDirection, StoredGap, StoredOutputTotals, StoredSegment, ViewCount,
 };
 use crate::store::errors::ControlError;
 use crate::store::main::query_records::query_records;
@@ -17,6 +17,24 @@ fn view_parameters(view: &OutputView) -> Vec<Parameter> {
         Parameter::OptionalText(view.node.clone()),
         Parameter::OptionalText(view.stream.map(|stream| stream.as_str().to_owned())),
     ]
+}
+
+/// A search's lowercased text and the node view it looks in; empty text is refused.
+pub(crate) fn searched_view(
+    run_id: Uuid,
+    (node, stream): (&str, Option<OutputStream>),
+    text: &str,
+) -> Result<(String, OutputView), ControlError> {
+    let needle: String = text.to_lowercase();
+    if needle.is_empty() {
+        return Err(ControlError::Invalid("search text is empty".into()));
+    }
+    let view = OutputView {
+        run_id,
+        node: Some(node.to_owned()),
+        stream,
+    };
+    Ok((needle, view))
 }
 
 /// Up to `limit` of the view's segments holding lines from `bound` onwards, or before `bound` backwards, nearest first.

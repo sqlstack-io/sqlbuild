@@ -490,7 +490,7 @@ pub struct RunEventRecord {
     /// A summary of what an event names, such as a member retry, the command a worker started or why an audit was not run; never error or SQL text.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
-    /// For a check's result: its name as declared, its ID and this result's, and the rows it found; never its SQL or rows.
+    /// For a check's result: its name as declared, its ID and this result's, and how many rows it found; never its SQL or rows.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub check_name: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -499,6 +499,12 @@ pub struct RunEventRecord {
     pub check_result_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub check_rows: Option<i64>,
+    /// What `check_rows` counts, agreeing with it, such as `duplicated values` or `rows with a null`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub check_rows_are: Option<String>,
+    /// How many of those rows the run kept, which `view.evidence` reads; absent when it kept none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub check_evidence_rows: Option<i64>,
     /// For a phase of a worker's command, such as `compiled` or `planned`: what it counted, what it is about and its sub-steps.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub phase: Option<String>,

@@ -160,6 +160,37 @@ async function wheel(page: Page, at: { x: number; y: number }, steps: number, de
 	}
 }
 
+/**
+ * Scrolls the element around `inside` that scrolls, `steps` times by `delta(i)` pixels, from the page
+ * itself, each step followed by two awaited frames, with the pointer away from the list. A wheel's scroll
+ * reaches the page from the compositor, which on some runs delivered one wheel as more than one scroll
+ * event, so the list drew an extra window (one layout and 16 mutations more), and the rows passing under a
+ * resting pointer restyled as hover moved. Set on the main thread, each step is one scroll event at an exact offset, which
+ * the gesture checks.
+ */
+async function scroll(page: Page, inside: string, steps: number, delta: (i: number) => number) {
+	await page.mouse.move(0, 0);
+	const list = page.locator(inside).first();
+	const start = await list.evaluate((from) => {
+		let el: HTMLElement | null = from as HTMLElement;
+		while (el && !/(auto|scroll)/.test(getComputedStyle(el).overflowY)) el = el.parentElement;
+		const scroller = el ?? (document.scrollingElement as HTMLElement);
+		const w = window as unknown as { __sqbScroller: HTMLElement; __sqbScrolls: number[] };
+		w.__sqbScroller = scroller;
+		w.__sqbScrolls = [];
+		scroller.addEventListener('scroll', () => w.__sqbScrolls.push(scroller.scrollTop));
+		return scroller.scrollTop;
+	});
+	const expected: number[] = [];
+	for (let i = 0; i < steps; i++) {
+		expected.push((expected.at(-1) ?? start) + delta(i));
+		await page.evaluate((d) => ((window as unknown as { __sqbScroller: HTMLElement }).__sqbScroller.scrollTop += d), delta(i));
+		await frames(page);
+	}
+	const seen = await page.evaluate(() => (window as unknown as { __sqbScrolls: number[] }).__sqbScrolls);
+	expect(seen, 'one scroll event per step, at its offset').toEqual(expected);
+}
+
 async function drag(page: Page, from: { x: number; y: number }, steps: number) {
 	await page.mouse.move(from.x, from.y);
 	await page.mouse.down();
@@ -222,8 +253,7 @@ test('Checks: second visit with thousands of checks, then scrolling the list', a
 		}),
 		BUDGETS['Checks second visit']
 	);
-	const list = (await page.locator('.sb-table-scroll').first().boundingBox())!;
-	judge('Checks list scroll', await cost(page, cdp, ROW, () => wheel(page, { x: list.x + list.width / 2, y: list.y + 200 }, 40, () => 400)), BUDGETS['Checks list scroll']);
+	judge('Checks list scroll', await cost(page, cdp, ROW, () => scroll(page, '.sb-table-scroll', 40, () => 400)), BUDGETS['Checks list scroll']);
 });
 
 test('Plan: switching sections and showing more on a large changed build', async ({ page }) => {
@@ -372,12 +402,12 @@ const BUDGETS: Record<string, Budget> = {
 	// cell's classes written once, the rest the navigation. Measured layouts 2–4, styles 12–22, mutations
 	// 238–256, 3,327–3,740 nodes (as garbage collection finds them).
 	'Checks second visit': { layouts: 7, styles: 31, mutations: 276, nodes: 3800, drawn: 24, reads: 1 },
-	// 40 wheel steps of 400 px: the window keeps 29 rows (the view and 8 either side); each step swaps
+	// 40 scroll steps of 400 px: the window keeps 29 rows (the view and 8 either side); each step swaps
 	// rows in and out (1,822 insertions and removals), gives only the new rows' cells their classes and
-	// sets the two spacers' heights (78), with one layout per step. Rewriting every drawn cell's classes
-	// on each step costs about 8,700 more. Measured layouts 40–41, styles 81, mutations 4,672,
-	// 4,083–4,491 nodes.
-	'Checks list scroll': { layouts: 44, styles: 83, mutations: 4685, nodes: 4600, drawn: 32, reads: 0 },
+	// sets the two spacers' heights (78), with one layout and one restyle per step. Rewriting every drawn
+	// cell's classes on each step costs about 8,700 more. Measured layouts 40, styles 40, mutations 4,672
+	// in 20 of 20 runs; 3,488–4,419 nodes.
+	'Checks list scroll': { layouts: 44, styles: 42, mutations: 4685, nodes: 4600, drawn: 32, reads: 0 },
 	// Each section switch replaces the 50 rows it shows (100 row insertions and removals) and reads its
 	// first page once; Changed came with the page, so it reads nothing. Measured the same in every run:
 	// layouts 2/2/1, styles 5/6/5, mutations 115/115/111.
