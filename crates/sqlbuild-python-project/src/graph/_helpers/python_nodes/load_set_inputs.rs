@@ -7,6 +7,7 @@ use crate::graph::_helpers::project::record_rows::{
 };
 use crate::graph::_helpers::python_nodes::python_selection::source_loaders;
 use crate::graph::models::ResourceRow;
+use crate::graph::types::SourceLoader;
 use crate::job_settings::main::declared_jobs::declared_jobs;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
 use pyo3::types::{PyDict, PyDictMethods};
@@ -16,7 +17,7 @@ use sqlbuild_python_base::records::main::fields::field::field as native_field;
 /// The graph rows of `fields`' models, sources, seeds and functions, and the loader of each source.
 pub(crate) fn resources(
     fields: &Bound<'_, PyDict>,
-) -> PyResult<(Vec<ResourceRow>, Vec<(String, Option<String>)>)> {
+) -> PyResult<(Vec<ResourceRow>, Vec<SourceLoader>)> {
     let mut rows: Vec<ResourceRow> = Vec::new();
     let collections: [(&str, DescribeResource); 4] = [
         ("models", model_tags),
@@ -29,7 +30,7 @@ pub(crate) fn resources(
             rows.extend(resource_rows(&resources, describe)?);
         }
     }
-    let sources: Vec<(String, Option<String>)> = match fields.get_item("sources")? {
+    let sources: Vec<SourceLoader> = match fields.get_item("sources")? {
         Some(sources) => source_loaders(&sources)?,
         None => Vec::new(),
     };

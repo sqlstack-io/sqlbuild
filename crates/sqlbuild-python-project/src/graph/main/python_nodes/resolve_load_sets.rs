@@ -9,6 +9,7 @@ use crate::graph::_helpers::python_nodes::python_node_graph::explicit_python_nod
 use crate::graph::_helpers::python_nodes::python_selection::selection_graph;
 use crate::graph::main::project::project_graph::project_graph;
 use crate::graph::models::{NativeProjectGraph, ResourceRow};
+use crate::graph::types::SourceLoader;
 use pyo3::prelude::{Bound, PyAny, PyResult};
 use pyo3::types::PyDict;
 use sqlbuild_analysis::graph::errors::SelectorError;
@@ -23,7 +24,7 @@ pub fn resolve_load_sets(
     (discovered, fields): (&Bound<'_, PyAny>, &Bound<'_, PyDict>),
     loads: &[(String, Vec<NodeSetDependency>)],
 ) -> PyResult<Vec<Result<Vec<Vec<GraphNode>>, SelectorError>>> {
-    let (rows, sources): (Vec<ResourceRow>, Vec<(String, Option<String>)>) = resources(fields)?;
+    let (rows, sources): (Vec<ResourceRow>, Vec<SourceLoader>) = resources(fields)?;
     let native: NativeProjectGraph = project_graph(rows)?;
     let python: PythonSelectionGraph = selection_graph(&explicit_python_node_graph(discovered)?)?;
     let catalog: BTreeMap<String, JobSelection> = job_catalog(discovered)?;
