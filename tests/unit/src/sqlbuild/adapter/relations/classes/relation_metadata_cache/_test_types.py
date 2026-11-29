@@ -40,3 +40,15 @@ class ListingExpiryTestCase:
     description: str
     seconds_later: float
     expected_listings: int
+
+
+@dataclass(frozen=True)
+class DroppedRelationTestCase:
+    """A relation of ``orders`` created, read once, then dropped through the adapter."""
+
+    description: str
+    create_sql: str
+    drop_sql: str
+    expected_first_columns: tuple[str, ...]
+    expected_error: str
+    expected_exists_after_drop: bool
