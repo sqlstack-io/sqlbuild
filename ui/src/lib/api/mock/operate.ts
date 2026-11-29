@@ -1131,7 +1131,7 @@ export function createOperateFixtures(now: number): OperateFixtures {
 	{
 		const group = record({ id: 'run-pvskip', origin: 'manual', job: 'nightly_all', by: DEMO_USER, queuedAgo: 8.2, startedAgo: 8, running: true });
 		group.run.versionPolicy = 'newest';
-		group.run.skippedVersions = [{ generation: SNAPSHOT_GENERATION + 1, message: 'removes reporting_exports from the group' }];
+		group.run.skippedVersions = [{ generation: SNAPSHOT_GENERATION + 1, reasonCode: 'member_removed', message: 'removes reporting_exports from the group' }];
 		const by = { origin: 'manual' as const, by: DEMO_USER, parent: 'run-pvskip' };
 		record({ ...by, id: 'run-pvskip-loa', job: 'load_sources', queuedAgo: 8, startedAgo: 7.8, durationMin: 2 });
 		record({ ...by, id: 'run-pvskip-cor', job: 'core_build', queuedAgo: 5.7, startedAgo: 5.6, durationMin: 9, running: true });

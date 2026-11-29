@@ -386,6 +386,7 @@ const LEVEL: Record<RunEvent['type'], RunEventLevel> = {
 	member_retrying: 'warn',
 	member_recovered: 'info',
 	version_skipped: 'warn',
+	member_newer_version: 'info',
 	node_waits: 'info',
 	node_waits_cleared: 'info'
 };
@@ -483,7 +484,7 @@ export function execution(record: RunRecord, nodes: RunNode[], now?: number, wai
 	}
 	// PREVIEW: a version the group passed over, logged when it was published (two minutes into the mock run).
 	for (const s of run.skippedVersions ?? [])
-		if (run.launchedAt) fact('version_skipped', Date.parse(run.launchedAt) + 120_000, `v${s.generation} not used: ${s.message} · jobs stay on v${run.snapshotGeneration}`);
+		if (run.launchedAt) fact('version_skipped', Date.parse(run.launchedAt) + 120_000, `activity_microbatch skipped version ${s.generation}, which ${s.message}`);
 	if (script.cancel) fact('cancel_requested', script.cancel.requestedAt, `Cancel requested by ${script.cancel.requestedBy.displayName}`);
 
 	if (inv && run.startedAt && run.endedAt && (run.id === SEED_AUDIT_RUN_ID || run.id === NOT_RUN_AUDIT_RUN_ID)) {

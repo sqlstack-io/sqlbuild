@@ -115,6 +115,7 @@ export function eventSummary(e: RunEvent, loadMs?: number): string {
 		case 'member_retrying':
 		case 'member_recovered':
 		case 'version_skipped':
+		case 'member_newer_version':
 			return e.message;
 	}
 }
@@ -196,6 +197,7 @@ const RUN_KINDS: Partial<Record<RunEvent['type'], string>> = {
 	member_retrying: 'retrying',
 	member_recovered: 'recovered',
 	version_skipped: 'version',
+	member_newer_version: 'version',
 	node_waits: 'waiting',
 	node_waits_cleared: 'waiting'
 };

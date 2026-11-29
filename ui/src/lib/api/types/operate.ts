@@ -110,7 +110,7 @@ export type Run = {
 };
 
 /** PREVIEW: a published version a group run passed over, with the reason in one sentence. */
-export type SkippedVersion = { generation: number; message: string };
+export type SkippedVersion = { generation: number; reasonCode: 'group_removed' | 'member_removed' | 'selection_removed' | 'unreadable'; message: string };
 
 /** PREVIEW: a node a job read that built on `builtOn` earlier in its group run and changed in `changedIn`, the job's own version. */
 export type StaleRead = { nodeKey: string; builtOn: number; changedIn: number; jobKey: string };
@@ -301,8 +301,9 @@ export const SCHEDULER_FACTS = [
 	'member_recovered',
 	'node_waits',
 	'node_waits_cleared',
-	// PREVIEW, not recorded by the server yet: a group run passed over a newly published version.
-	'version_skipped'
+	// PREVIEW, not recorded by the server yet: a group's job passed over a newly published version, or started on one newer than the group's.
+	'version_skipped',
+	'member_newer_version'
 ] as const;
 export type SchedulerFact = (typeof SCHEDULER_FACTS)[number];
 
