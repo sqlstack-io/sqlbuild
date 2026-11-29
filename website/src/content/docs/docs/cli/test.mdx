@@ -56,7 +56,7 @@ the test executes, such as `3 real models`. A test that runs past its [time limi
 counted under `TIMEOUT=` and excluded from `FAIL=` in the summary line
 (`PASS=4  FAIL=0  TIMEOUT=1  TOTAL=5`), and the run continues with the remaining tests. In `--json`
 output, `summary.fail_count` still includes timed-out tests, and `summary.timeout_count` reports how
-many of them timed out. A timeout still fails the run: `sqb test` exits non-zero.
+many of them timed out. A timeout still fails the run: `sqb test` exits `1`.
 
 ## Output
 
@@ -151,7 +151,9 @@ Run on (40)
     └── project function      1
 ```
 
-Those tests get no row and are counted under `NOT_RUN=`, and the run fails. After `Failures:`,
+Those tests get no row and are counted under `NOT_RUN=`. When nothing failed, the summary line
+lists the counts, such as `37 passed · 3 couldn't run locally · 0 failed`, and `sqb test` exits
+`2`. After `Failures:`,
 `Can't run locally (N tests):` gives one block per cause, with its notes and help once, then each
 place the construct is written: a macro gets one frame from the macro's own source and
 `= used by` with the models it expands into; a construct written in a model, test or fixture gets
@@ -213,7 +215,7 @@ pytest runs from the project directory with the same Python as SQLBuild and with
 `--import-mode=importlib`, so tests import project code as `python.nodes.orders...`, `providers...` or
 `orchestration.sensors...`.
 Its output appears after the SQL test summary, followed by `Python tests passed` or
-`Python tests failed`. `sqb test` exits non-zero when either kind fails.
+`Python tests failed`. `sqb test` exits `1` when either kind fails.
 
 With `--json`, pytest writes to stderr so stdout stays one JSON document. When Python tests ran, the
 document has a `python_tests` object with `status` (`success` or `failed`), pytest's `exit_code`
@@ -364,6 +366,16 @@ Details:
 `--since` always takes a value. A ref that does not exist, or a shallow clone that does not reach
 the merge base, fails with an error that says what to fetch, such as `git fetch --unshallow` or a
 larger clone depth; it never silently selects nothing.
+
+## Exit codes
+
+| Code | Meaning |
+|------|---------|
+| `0` | Every selected test ran and passed |
+| `1` | A test failed or timed out, or the command could not run |
+| `2` | No test failed, but some selected tests did not run where asked: they can't run locally (`T007`) or need the warehouse and there is no connection (`T008`) |
+
+A failure takes precedence: a run with a failed test and a test that did not run exits `1`.
 
 ## Examples
 

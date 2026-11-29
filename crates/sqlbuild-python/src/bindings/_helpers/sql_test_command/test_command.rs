@@ -1190,9 +1190,17 @@ fn complete(
     if let Some(line) = statements.as_ref().and_then(StatementReport::line) {
         details.push(line);
     }
+    let not_run_counts: Vec<(usize, &str)> = [
+        (CANNOT_RUN_LOCALLY_CODE, "couldn't run locally"),
+        (NEEDS_WAREHOUSE_CODE, "needed the warehouse"),
+    ]
+    .into_iter()
+    .map(|(code, label)| (not_run.iter().filter(|seen| **seen == code).count(), label))
+    .filter(|(count, _)| *count > 0)
+    .collect();
     text.push_str(&render_run_completion(
         &counts,
-        &details,
+        (&details, &not_run_counts),
         started.elapsed().as_secs_f64(),
         style,
     ));
@@ -1205,7 +1213,7 @@ fn complete(
     )
     .map_err(value_error)?;
     Ok((
-        test_exit_code(counts.pass, results.len()),
+        test_exit_code(&counts),
         match statements {
             Some(statements) => statements.with_section(&payload)?,
             None => payload,
@@ -1343,7 +1351,7 @@ pub(crate) fn run_test<'py>(
             .map(|payload| with_python_section(&payload, &python_tests, python_code))
             .transpose()?,
     )?;
-    Ok(i32::from(sql_code != 0 || python_code != 0))
+    Ok(if python_code == 0 { sql_code } else { 1 })
 }
 
 /// Write a `--json` document to stdout or `--json-output`, when there is one.
