@@ -1,4 +1,4 @@
-//! Queue a failed run's next `[retry]` attempt in the same transaction, inside its group run if any.
+//! Queue the `[retry]` attempts of a run's failures in the same transaction: a top-level job run's as each node fails, a group member's inside its group run when it ends.
 
 use std::collections::BTreeSet;
 
@@ -6,21 +6,30 @@ use chrono::TimeDelta;
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::credentials::models::AuditContext;
 use crate::declarations::main::frozen_definitions::frozen_definitions;
 use crate::declarations::models::OnFailure;
 use crate::runs::_helpers::lifecycle::events::append_run_event;
-use crate::runs::_helpers::requests::rerun::frozen_rerun;
-use crate::runs::constants::{MEMBER_RECOVERED_EVENT, MEMBER_RETRYING_EVENT};
-use crate::runs::constants::{NODE_FAILED, UNFINISHED_NODE_STATUSES};
+use crate::runs::_helpers::lifecycle::pinned_jobs::narrow_pinned_jobs;
+use crate::runs::_helpers::lifecycle::queued::extend_queued_run;
+use crate::runs::_helpers::requests::past_runs::blocked_nodes;
+use crate::runs::_helpers::requests::rerun::{frozen_retry, rerun_write_set};
+use crate::runs::constants::{MEMBER_RECOVERED_EVENT, MEMBER_RETRYING_EVENT, RETRYING_EVENT};
+use crate::runs::constants::{
+    NODE_FAILED, NODE_PENDING, NODE_RUNNING, RETRY_ACTOR, SKIPPED_RUN_NODE_STATUS,
+    UNFINISHED_NODE_STATUSES,
+};
 use crate::runs::main::requests::queue_run::queue_run;
-use crate::runs::models::{RerunRequest, RunCommand, RunOrigin, RunRequest, RunRetry};
+use crate::runs::models::{RunCommand, RunKind, RunOrigin, RunRequest, RunRetry};
 use crate::snapshots::constants::SOURCE_KEY_PREFIX;
+use crate::snapshots::main::reads::snapshot_nodes::snapshot_nodes;
 use crate::snapshots::main::write_sets::job_write_set::job_write_set;
 use crate::store::constants::UNREADABLE_SNAPSHOT;
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
 use crate::store::models::{ControlTransaction, Parameter};
+
+/// Node keys per statement when reading the run's state of a failure's other inputs.
+const NODES_PER_STATEMENT: usize = 500;
 
 /// Whether a failed run's retry was queued, and whether it stays inside a group run.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -74,43 +83,337 @@ pub(crate) async fn queue_retry(
         .get(&job_key)
         .or_else(|| definitions.groups.get(&job_key).map(|group| &group.job))
         .and_then(|job| job.on_failure);
-    let attempt = source
-        .retry
-        .map_or(1, |retry| retry.attempt.saturating_add(1));
-    let Some(policy) = policy.filter(|policy| attempt <= policy.retries) else {
+    let Some(policy) = policy else {
         return Ok((transaction, QueuedRetry::None));
     };
-    let retry_id = Uuid::new_v5(&run_id, b"retry");
-    let (transaction, taken) = query(
+    let (transaction, rows) = query(
         transaction,
-        "SELECT 1 FROM sqb_runs WHERE run_id=$1",
-        vec![Parameter::Id(retry_id)],
+        &format!(
+            "SELECT node_key, status FROM sqb_run_nodes WHERE run_id=$1 AND kind='node' AND status IN ({UNFINISHED_NODE_STATUSES})"
+        ),
+        vec![Parameter::Id(run_id)],
     )
     .await?;
-    if !taken.is_empty() {
-        return Ok((transaction, QueuedRetry::None));
+    let (transaction, covered) = retried_nodes(transaction, run_id).await?;
+    let unfinished: BTreeSet<String> = rows
+        .iter()
+        .filter_map(|row| row["node_key"].as_str())
+        .filter(|key| !covered.contains(*key))
+        .map(str::to_owned)
+        .collect();
+    let attempted: BTreeSet<String> = rows
+        .iter()
+        .filter(|row| row["status"] != SKIPPED_RUN_NODE_STATUS)
+        .filter_map(|row| row["node_key"].as_str())
+        .filter(|key| unfinished.contains(*key))
+        .map(str::to_owned)
+        .collect();
+    let retry_id = Uuid::new_v5(&run_id, b"retry");
+    let (transaction, retried) = retry_nodes(
+        transaction,
+        &source,
+        (retry_id, &unfinished, &attempted),
+        policy,
+    )
+    .await?;
+    Ok((
+        transaction,
+        if retried {
+            QueuedRetry::Run
+        } else {
+            QueuedRetry::None
+        },
+    ))
+}
+
+/// Retry a node of a top-level job run that failed while the run goes on, with the nodes its failure blocks, once the policy's delay passes; they join the run's automatic retry while it is still queued.
+pub(crate) async fn queue_node_retry(
+    transaction: ControlTransaction,
+    (run_id, event_id): (Uuid, Uuid),
+    node_key: &str,
+) -> Result<ControlTransaction, ControlError> {
+    let (transaction, rows) = query(
+        transaction,
+        "SELECT request_json, cancel_requested_at FROM sqb_runs WHERE run_id=$1",
+        vec![Parameter::Id(run_id)],
+    )
+    .await?;
+    let Some(row) = rows.into_iter().next() else {
+        return Ok(transaction);
+    };
+    let source: RunRequest = serde_json::from_value(row["request_json"].clone())
+        .map_err(|error| ControlError::Invalid(error.to_string()))?;
+    let Some(job_key) = source.job_key.clone().filter(|_| {
+        row["cancel_requested_at"].is_null()
+            && source.parent_run_id.is_none()
+            && source.kind != RunKind::Group
+    }) else {
+        return Ok(transaction);
+    };
+    let (transaction, definitions) = frozen_definitions(transaction, source.snapshot_id).await?;
+    let Some(policy) = definitions.ok().and_then(|definitions| {
+        definitions
+            .jobs
+            .get(&job_key)
+            .and_then(|job| job.on_failure)
+    }) else {
+        return Ok(transaction);
+    };
+    let (transaction, retried) = retry_now(transaction, (&source, node_key)).await?;
+    if retried.is_empty() {
+        return Ok(transaction);
     }
-    let context = AuditContext {
-        actor: "system:retry".into(),
-        granting_role: "system:scheduler".into(),
-        request_id: retry_id,
-        ip_address: None,
+    let failed = BTreeSet::from([node_key.to_owned()]);
+    let retry_id = Uuid::new_v5(&event_id, b"retry");
+    let (transaction, _) =
+        retry_nodes(transaction, &source, (retry_id, &retried, &failed), policy).await?;
+    Ok(transaction)
+}
+
+/// The failed node and the nodes downstream of it in the run, when a retry can build them all now: each reads, within the run's selection, only nodes the retry builds or the run has settled. Otherwise none, and the run's retry when it ends builds them once what they read is built.
+async fn retry_now(
+    transaction: ControlTransaction,
+    (source, failed): (&RunRequest, &str),
+) -> Result<(ControlTransaction, BTreeSet<String>), ControlError> {
+    let snapshot = snapshot_nodes(&transaction.store, source.snapshot_id).await?;
+    let mut nodes = BTreeSet::from([failed.to_owned()]);
+    let downstream = blocked_nodes(&snapshot, None, (&nodes, &source.selection));
+    let reads = |key: &str| -> Vec<String> {
+        snapshot
+            .get(key)
+            .and_then(|node| node.definition.get("deps"))
+            .and_then(serde_json::Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(serde_json::Value::as_str)
+            .filter(|dependency| source.selection.contains(*dependency))
+            .map(str::to_owned)
+            .collect()
     };
-    let request = RerunRequest {
-        run_id: retry_id,
-        source_run_id: run_id,
-        from_failure: true,
-        reason: format!("retry {attempt} of {}", policy.retries),
-        priority: source.priority,
-        nodes: Vec::new(),
+    let others: BTreeSet<String> = downstream
+        .iter()
+        .flat_map(|key| reads(key))
+        .filter(|key| key != failed && !downstream.contains(key))
+        .collect();
+    let (transaction, unsettled) = unsettled_nodes(transaction, source.run_id, &others).await?;
+    if !unsettled.is_empty() {
+        return Ok((transaction, BTreeSet::new()));
+    }
+    nodes.extend(downstream);
+    Ok((transaction, nodes))
+}
+
+/// Which of `nodes` the run has yet to settle.
+async fn unsettled_nodes(
+    mut transaction: ControlTransaction,
+    run_id: Uuid,
+    nodes: &BTreeSet<String>,
+) -> Result<(ControlTransaction, BTreeSet<String>), ControlError> {
+    let mut unsettled = BTreeSet::new();
+    for chunk in nodes.iter().collect::<Vec<_>>().chunks(NODES_PER_STATEMENT) {
+        let rows;
+        (transaction, rows) = query(
+            transaction,
+            &format!(
+                "SELECT node_key FROM sqb_run_nodes WHERE run_id=$1 AND status IN ('{NODE_PENDING}','{NODE_RUNNING}') AND node_key IN ({})",
+                Parameter::placeholders(2..=chunk.len() + 1)
+            ),
+            std::iter::once(Parameter::Id(run_id))
+                .chain(chunk.iter().map(|key| Parameter::Text((*key).clone())))
+                .collect(),
+        )
+        .await?;
+        unsettled.extend(
+            rows.iter()
+                .filter_map(|row| row["node_key"].as_str().map(str::to_owned)),
+        );
+    }
+    Ok((transaction, unsettled))
+}
+
+/// Retry `nodes` of `source` after the policy's delay, leaving out each `attempted` node that has used up its retries and the nodes downstream of it, and nothing once every node left has: added to the source's automatic retry still queued, or queued as `retry_id`. Whether any node is retried.
+async fn retry_nodes(
+    transaction: ControlTransaction,
+    source: &RunRequest,
+    (retry_id, nodes, attempted): (Uuid, &BTreeSet<String>, &BTreeSet<String>),
+    policy: OnFailure,
+) -> Result<(ControlTransaction, bool), ControlError> {
+    let (transaction, chain) = retry_chain(transaction, source.run_id).await?;
+    let attempt_of = |key: &String| -> u8 {
+        let earlier = chain
+            .iter()
+            .take_while(|selection| selection.contains(key))
+            .count();
+        u8::try_from(earlier).unwrap_or(u8::MAX).saturating_add(1)
     };
-    let (transaction, (_, mut frozen)) =
-        frozen_rerun(transaction, (&context, None), &request).await?;
-    frozen.retry = Some(RunRetry {
-        attempt,
-        not_before: transaction.now + TimeDelta::seconds(i64::from(policy.retry_delay_seconds)),
-    });
-    Ok((queue_run(transaction, &frozen).await?, QueuedRetry::Run))
+    let spent: BTreeSet<String> = attempted
+        .iter()
+        .filter(|key| attempt_of(key) > policy.retries)
+        .cloned()
+        .collect();
+    let mut nodes = nodes.clone();
+    if !spent.is_empty() {
+        let snapshot = snapshot_nodes(&transaction.store, source.snapshot_id).await?;
+        let blocked = blocked_nodes(&snapshot, None, (&spent, &nodes));
+        nodes.retain(|key| !spent.contains(key) && !blocked.contains(key));
+    }
+    let Some(attempt) = nodes
+        .iter()
+        .map(attempt_of)
+        .max()
+        .filter(|attempt| *attempt <= policy.retries)
+    else {
+        return Ok((transaction, false));
+    };
+    let not_before = transaction.now + TimeDelta::seconds(i64::from(policy.retry_delay_seconds));
+    let (transaction, rows) = query(
+        transaction,
+        "SELECT request_json FROM sqb_runs WHERE rerun_of_run_id=$1 AND requested_by=$2 AND status='queued' AND parent_run_id IS NULL",
+        vec![Parameter::Id(source.run_id), Parameter::Text(RETRY_ACTOR.into())],
+    )
+    .await?;
+    let queued: Option<RunRequest> = rows
+        .first()
+        .map(|row| serde_json::from_value(row["request_json"].clone()))
+        .transpose()
+        .map_err(|error| ControlError::Invalid(error.to_string()))?;
+    let (mut transaction, added) = if let Some(queued) = queued {
+        let added: BTreeSet<String> = nodes.difference(&queued.selection).cloned().collect();
+        if added.is_empty() {
+            return Ok((transaction, true));
+        }
+        let earlier = queued.retry.unwrap_or(RunRetry {
+            attempt,
+            not_before,
+        });
+        let (transaction, writes) = rerun_write_set(transaction, source, &added).await?;
+        let mut request = queued;
+        request.selection.extend(added.iter().cloned());
+        request.write_set.extend(writes);
+        request.jobs.clone_from(&source.jobs);
+        narrow_pinned_jobs(&mut request);
+        request.retry = Some(RunRetry {
+            attempt: attempt.max(earlier.attempt),
+            not_before: not_before.max(earlier.not_before),
+        });
+        (
+            extend_queued_run(transaction, &request, &added).await?,
+            (request.run_id, added),
+        )
+    } else {
+        let (transaction, taken) = query(
+            transaction,
+            "SELECT 1 FROM sqb_runs WHERE run_id=$1",
+            vec![Parameter::Id(retry_id)],
+        )
+        .await?;
+        if !taken.is_empty() {
+            return Ok((transaction, false));
+        }
+        let (transaction, mut request) = frozen_retry(
+            transaction,
+            (source.run_id, retry_id),
+            (&nodes, retry_reason(attempt, policy)),
+        )
+        .await?;
+        request.retry = Some(RunRetry {
+            attempt,
+            not_before,
+        });
+        (queue_run(transaction, &request).await?, (retry_id, nodes))
+    };
+    let (retry_run_id, added) = added;
+    (transaction, _) = append_run_event(
+        transaction,
+        (
+            source.run_id,
+            Uuid::new_v5(
+                &retry_run_id,
+                added
+                    .iter()
+                    .cloned()
+                    .collect::<Vec<_>>()
+                    .join(",")
+                    .as_bytes(),
+            ),
+        ),
+        RETRYING_EVENT,
+        json!({
+            "retry": {
+                "run_id": retry_run_id,
+                "nodes": added,
+                "attempt": attempt.saturating_add(1),
+                "attempts": policy.retries.saturating_add(1),
+                "delay_seconds": policy.retry_delay_seconds,
+                "not_before": not_before,
+            }
+        }),
+    )
+    .await?;
+    Ok((transaction, true))
+}
+
+fn retry_reason(attempt: u8, policy: OnFailure) -> String {
+    format!("retry {attempt} of {}", policy.retries)
+}
+
+/// The selections of the automatic retries that led to `run_id`, from itself back: how many retries each node has used is how many of them, from the first, select it.
+async fn retry_chain(
+    mut transaction: ControlTransaction,
+    run_id: Uuid,
+) -> Result<(ControlTransaction, Vec<BTreeSet<String>>), ControlError> {
+    let mut chain = Vec::new();
+    let mut current = Some(run_id);
+    while let Some(run_id) = current
+        .take()
+        .filter(|_| chain.len() <= usize::from(u8::MAX))
+    {
+        let rows;
+        (transaction, rows) = query(
+            transaction,
+            "SELECT requested_by, rerun_of_run_id, selection_json FROM sqb_runs WHERE run_id=$1",
+            vec![Parameter::Id(run_id)],
+        )
+        .await?;
+        let Some(row) = rows
+            .first()
+            .filter(|row| row["requested_by"] == RETRY_ACTOR)
+        else {
+            break;
+        };
+        chain.push(selection_of(&row["selection_json"])?);
+        current = row["rerun_of_run_id"]
+            .as_str()
+            .and_then(|id| Uuid::parse_str(id).ok());
+    }
+    Ok((transaction, chain))
+}
+
+/// Every node the run's automatic retries select, whatever became of them.
+async fn retried_nodes(
+    transaction: ControlTransaction,
+    run_id: Uuid,
+) -> Result<(ControlTransaction, BTreeSet<String>), ControlError> {
+    let (transaction, rows) = query(
+        transaction,
+        "SELECT selection_json FROM sqb_runs WHERE rerun_of_run_id=$1 AND requested_by=$2 AND parent_run_id IS NULL",
+        vec![Parameter::Id(run_id), Parameter::Text(RETRY_ACTOR.into())],
+    )
+    .await?;
+    let mut nodes = BTreeSet::new();
+    for row in &rows {
+        nodes.extend(selection_of(&row["selection_json"])?);
+    }
+    Ok((transaction, nodes))
+}
+
+/// A stored selection, which SQLite returns as text.
+fn selection_of(value: &serde_json::Value) -> Result<BTreeSet<String>, ControlError> {
+    let parsed = match value {
+        serde_json::Value::String(text) => serde_json::from_str(text),
+        other => serde_json::from_value(other.clone()),
+    };
+    parsed.map_err(|error| ControlError::Invalid(format!("stored run selection: {error}")))
 }
 
 /// The failed run's status reason also says it was not retried because its snapshot can't be read, unless that is already why it failed.
@@ -208,7 +511,7 @@ async fn queue_member_retry(
         origin: RunOrigin::Rerun,
         rerun_of_run_id: Some(source.run_id),
         chain_run_id: Some(source.chain_run_id.unwrap_or(source.run_id)),
-        requested_by: "system:retry".into(),
+        requested_by: RETRY_ACTOR.into(),
         selection,
         write_set,
         retry: Some(RunRetry {
