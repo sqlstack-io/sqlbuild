@@ -1,26 +1,38 @@
-//! A group member starts on the newest published version unless its group pins one, and marks the inputs an earlier member built on an older version that changed since.
+//! A group member starts on the newest published version that can still serve it unless its group pins one, marks the inputs an earlier member built on an older version that changed since, and its group run records each version it passed over.
 
 use std::collections::BTreeMap;
 
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::credentials::models::AuditContext;
+use crate::authorization::main::people::bootstrap_user::bootstrap_user;
+use crate::credentials::models::{AuditContext, DefaultRole};
 use crate::credentials::tests::location_helpers::create_location;
 use crate::runs::main::{
-    execution::advance_groups::advance_groups, execution::claim_next_run::claim_next_run,
-    listings::list_runs::list_runs, requests::request_job_run::request_job_run,
+    execution::claim_next_run::claim_next_run, listings::list_runs::list_runs,
 };
-use crate::runs::models::VersionPolicy;
-use crate::runs::models::{JobRunRequest, RunRecord};
-use crate::runs::tests::claim_helpers::succeed;
-use crate::runs::tests::helpers::snapshot;
-use crate::runs::tests::test_types::GroupVersionTestCase;
-use crate::scheduler::tests::contracts::helpers::acquire_lease;
+use crate::runs::models::{RunRecord, VersionPolicy};
+use crate::runs::tests::helpers::{group_after_staging, republish_customers};
+use crate::runs::tests::test_types::{GroupVersionTestCase, SkippedVersionTestCase};
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store::main::migrate_store::migrate_store;
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
+use crate::warehouse_history::main::runs::read_person_run_events::read_person_run_events;
+
+const SKIPPED: &[(i64, &str, &str)] = &[(3, "member_removed", "removes marts_job from the group")];
+const VERSION_LOG: &[(&str, &str, &str)] = &[
+    (
+        "run_version_skipped",
+        "warning",
+        "marts_job skipped version 3, which removes marts_job from the group",
+    ),
+    (
+        "run_member_newer_version",
+        "info",
+        "marts_job starts on version 2, newer than the group's version 1",
+    ),
+];
 
 #[test]
 fn given_a_new_version_published_mid_group_run_when_a_later_member_starts_then_it_runs_the_newest_and_marks_stale_inputs_unless_pinned()
@@ -69,73 +81,11 @@ fn given_a_new_version_published_mid_group_run_when_a_later_member_starts_then_i
             let location: Uuid = create_location(store, "orders", "test-admin")
                 .await
                 .expect("location");
-            let mut input = snapshot(location);
-            input.nodes.get_mut("orders").expect("orders").definition["deps"] =
-                json!(["customers"]);
-            input.documents.insert(
-                "jobs".into(),
-                json!({
-                    "staging_job": {"description": "Stage customers", "selection": ["customers"]},
-                    "marts_job": {"description": "Build orders", "selection": ["orders"]}
-                }),
-            );
-            input.documents.insert(
-                "groups".into(),
-                json!({"nightly_job_group": {
-                    "description": "Stage then build orders", "selection": ["customers", "orders"],
-                    "jobs": {"staging_job": [], "marts_job": ["staging_job"]},
-                    "pin_version": test_case.pin_version
-                }}),
-            );
-            publish_snapshot(store, &input).await.expect("publish");
-            let context = AuditContext {
-                actor: "test-operator".into(),
-                granting_role: "control-store-owner".into(),
-                request_id: Uuid::now_v7(),
-                ip_address: None,
-            };
-            let group: Uuid = Uuid::now_v7();
-            request_job_run(
-                store,
-                (&context, None),
-                &JobRunRequest {
-                    run_id: group,
-                    location_id: location,
-                    target: "development".into(),
-                    job_key: "nightly_job_group".into(),
-                    reason: "Build the nightly group".into(),
-                    priority: 0,
-                    window: None,
-                    full_refresh: false,
-                    select: Vec::new(),
-                    exclude: Vec::new(),
-                },
-            )
-            .await
-            .expect("request group");
-            let lease = acquire_lease(store, (Uuid::now_v7(), None))
-                .await
-                .expect("elect")
-                .expect("leader");
-            let limits = BTreeMap::new();
+            let (mut input, group, first, lease) =
+                group_after_staging(store, location, test_case.pin_version).await;
+            republish_customers(store, &mut input, 2).await;
             let scope = (location, "development");
-            advance_groups(store, &lease, (&limits, scope))
-                .await
-                .expect("start group");
-            let first = claim_next_run(store, &lease, &limits, Some(scope))
-                .await
-                .expect("claim staging")
-                .expect("staging ready");
-            succeed(store, &first).await;
-            advance_groups(store, &lease, (&limits, scope))
-                .await
-                .expect("advance after staging");
-            input.generation = 2;
-            let customers = input.nodes.get_mut("customers").expect("customers");
-            customers.raw_sql = Some("select 2 as id".into());
-            customers.compiled_sql = Some("select 2 as id".into());
-            publish_snapshot(store, &input).await.expect("republish");
-            let second = claim_next_run(store, &lease, &limits, Some(scope))
+            let second = claim_next_run(store, &lease, &BTreeMap::new(), Some(scope))
                 .await
                 .expect("claim marts")
                 .expect("marts ready");
@@ -179,6 +129,124 @@ fn given_a_new_version_published_mid_group_run_when_a_later_member_starts_then_i
                 ),
                 (test_case.expected_stale_reads, true),
                 "{}: marts marks customers, built on the older version, only when it runs the newer one",
+                test_case.description
+            );
+            close_test_store(fixture).await;
+        });
+    }
+}
+
+#[test]
+fn given_a_version_that_removes_a_member_from_its_group_when_that_member_starts_then_it_runs_the_newest_version_that_fits_and_the_group_warns()
+ {
+    let test_cases = [
+        SkippedVersionTestCase {
+            description: "SQLite",
+            backend: Backend::Sqlite,
+            expected_generation: 2,
+            expected_skipped: SKIPPED,
+            expected_log: VERSION_LOG,
+        },
+        SkippedVersionTestCase {
+            description: "PostgreSQL",
+            backend: Backend::Postgres,
+            expected_generation: 2,
+            expected_skipped: SKIPPED,
+            expected_log: VERSION_LOG,
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let Some(fixture) = open_test_store(test_case.backend).await else {
+                return;
+            };
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let location: Uuid = create_location(store, "orders", "test-admin")
+                .await
+                .expect("location");
+            let (mut input, group, _, lease) = group_after_staging(store, location, false).await;
+            republish_customers(store, &mut input, 2).await;
+            input.generation = 3;
+            input.documents.insert(
+                "groups".into(),
+                json!({"nightly_job_group": {
+                    "description": "Stage customers", "selection": ["customers"],
+                    "jobs": {"staging_job": []}
+                }}),
+            );
+            publish_snapshot(store, &input)
+                .await
+                .expect("publish without marts");
+            let scope = (location, "development");
+            let marts = claim_next_run(store, &lease, &BTreeMap::new(), Some(scope))
+                .await
+                .expect("claim marts")
+                .expect("marts ready");
+            let runs: Vec<RunRecord> = list_runs(store, scope, 20).await.expect("runs");
+            let record = |run_id: Uuid| -> &RunRecord {
+                runs.iter()
+                    .find(|record| record.run_id == run_id)
+                    .expect("listed run")
+            };
+            let skipped: Vec<(i64, &str, &str)> = record(group)
+                .skipped_versions
+                .iter()
+                .map(|skip| {
+                    (
+                        skip.generation,
+                        skip.reason_code.as_str(),
+                        skip.message.as_str(),
+                    )
+                })
+                .collect();
+            assert_eq!(
+                (
+                    record(marts.request.run_id).snapshot_generation,
+                    skipped.as_slice(),
+                    record(marts.request.run_id).skipped_versions.is_empty(),
+                ),
+                (
+                    Some(test_case.expected_generation),
+                    test_case.expected_skipped,
+                    true
+                ),
+                "{}: marts passes over version 3, which drops it from the group, and runs version 2; the group records the skip",
+                test_case.description
+            );
+            let context = AuditContext {
+                actor: "test-operator".into(),
+                granting_role: "control-store-owner".into(),
+                request_id: Uuid::now_v7(),
+                ip_address: None,
+            };
+            let admin = bootstrap_user(store, &context, "orders-admin")
+                .await
+                .expect("administrator");
+            let events = read_person_run_events(
+                store,
+                (&context, admin),
+                ((location, "development", group), (0, 1000, &[])),
+                DefaultRole::None,
+            )
+            .await
+            .expect("events")
+            .expect("group run");
+            let versions: Vec<(&str, &str, &str)> = events
+                .iter()
+                .filter(|event| event.event_type.contains("version"))
+                .map(|event| {
+                    (
+                        event.event_type.as_str(),
+                        event.severity.as_deref().unwrap_or_default(),
+                        event.message.as_deref().unwrap_or_default(),
+                    )
+                })
+                .collect();
+            assert_eq!(
+                versions.as_slice(),
+                test_case.expected_log,
+                "{}: the group run's log warns about the skip and notes the newer version",
                 test_case.description
             );
             close_test_store(fixture).await;

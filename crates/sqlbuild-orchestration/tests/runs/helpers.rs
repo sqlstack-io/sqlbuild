@@ -32,8 +32,10 @@ use sqlbuild_recall::records::models::{
 };
 use uuid::Uuid;
 
+use crate::runs::main::execution::advance_groups::advance_groups;
 use crate::runs::main::execution::claim_next_run::claim_next_run;
-use crate::runs::models::RunClaim;
+use crate::runs::main::requests::request_job_run::request_job_run;
+use crate::runs::models::{JobRunRequest, RunClaim};
 use crate::runs::tests::claim_helpers::succeed;
 use crate::scheduler::models::SchedulerLease;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
@@ -645,4 +647,86 @@ pub(crate) fn beyond_rerun(reason: &str) -> Option<&str> {
     reason
         .split_once("covers only a build of the runs it names, and ")
         .and_then(|(_, beyond)| beyond.split("; decision ").next())
+}
+
+/// A published `nightly_job_group` that stages customers with `staging_job` and then builds orders with `marts_job`, requested and started with `staging_job` built: the snapshot input it published, the group's run ID, the staging claim and the scheduler lease.
+pub(crate) async fn group_after_staging(
+    store: &ControlStore,
+    location: Uuid,
+    pin_version: bool,
+) -> (SnapshotInput, Uuid, RunClaim, SchedulerLease) {
+    let mut input = snapshot(location);
+    input.nodes.get_mut("orders").expect("orders").definition["deps"] = json!(["customers"]);
+    input.documents.insert(
+        "jobs".into(),
+        json!({
+            "staging_job": {"description": "Stage customers", "selection": ["customers"]},
+            "marts_job": {"description": "Build orders", "selection": ["orders"]}
+        }),
+    );
+    input.documents.insert(
+        "groups".into(),
+        json!({"nightly_job_group": {
+            "description": "Stage then build orders", "selection": ["customers", "orders"],
+            "jobs": {"staging_job": [], "marts_job": ["staging_job"]},
+            "pin_version": pin_version
+        }}),
+    );
+    publish_snapshot(store, &input).await.expect("publish");
+    let context = AuditContext {
+        actor: "test-operator".into(),
+        granting_role: "control-store-owner".into(),
+        request_id: Uuid::now_v7(),
+        ip_address: None,
+    };
+    let group: Uuid = Uuid::now_v7();
+    request_job_run(
+        store,
+        (&context, None),
+        &JobRunRequest {
+            run_id: group,
+            location_id: location,
+            target: "development".into(),
+            job_key: "nightly_job_group".into(),
+            reason: "Build the nightly group".into(),
+            priority: 0,
+            window: None,
+            full_refresh: false,
+            select: Vec::new(),
+            exclude: Vec::new(),
+        },
+    )
+    .await
+    .expect("request group");
+    let lease = acquire_lease(store, (Uuid::now_v7(), None))
+        .await
+        .expect("elect")
+        .expect("leader");
+    let limits = BTreeMap::new();
+    let scope = (location, "development");
+    advance_groups(store, &lease, (&limits, scope))
+        .await
+        .expect("start group");
+    let staging = claim_next_run(store, &lease, &limits, Some(scope))
+        .await
+        .expect("claim staging")
+        .expect("staging ready");
+    succeed(store, &staging).await;
+    advance_groups(store, &lease, (&limits, scope))
+        .await
+        .expect("advance after staging");
+    (input, group, staging, lease)
+}
+
+/// Publishes `input` again as `generation`, with customers' SQL changed.
+pub(crate) async fn republish_customers(
+    store: &ControlStore,
+    input: &mut SnapshotInput,
+    generation: i64,
+) {
+    input.generation = generation;
+    let customers = input.nodes.get_mut("customers").expect("customers");
+    customers.raw_sql = Some(format!("select {generation} as id"));
+    customers.compiled_sql = Some(format!("select {generation} as id"));
+    publish_snapshot(store, input).await.expect("republish");
 }

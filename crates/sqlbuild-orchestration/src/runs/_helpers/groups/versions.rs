@@ -1,15 +1,22 @@
-//! A member of a group that runs the newest version starts on the location's current snapshot, and records the inputs an earlier member built on an older version that have changed since.
+//! A member of a group that runs the newest version starts on the newest published version that can still serve it, records on its group run each newer one it passed over, and records the inputs an earlier member built on an older version that have changed since.
 
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 
+use serde_json::json;
+use sqlbuild_core::event_export::constants::{
+    MEMBER_NEWER_VERSION_EVENT_TYPE, VERSION_SKIPPED_EVENT_TYPE,
+};
 use uuid::Uuid;
 
 use crate::declarations::main::frozen_definitions::frozen_definitions;
 use crate::declarations::models::{Definitions, GroupDefinition};
+use crate::runs::_helpers::lifecycle::events::append_run_event;
 use crate::runs::_helpers::lifecycle::queued::{record_stale_reads, refreeze_queued_run};
 use crate::runs::constants::{BUILT_NODE_STATUSES, FULL_REFRESH_SETTING, NODES_PER_STATEMENT};
-use crate::runs::models::{RunKind, RunRecord, RunRequest, StaleRead, VersionPolicy};
+use crate::runs::models::{
+    RunKind, RunRecord, RunRequest, SkippedVersion, StaleRead, VersionPolicy,
+};
 use crate::snapshots::main::reads::read_snapshot_nodes::read_snapshot_nodes;
 use crate::snapshots::main::write_sets::job_write_set::job_write_set;
 use crate::store::errors::ControlError;
@@ -17,7 +24,7 @@ use crate::store::main::query::query;
 use crate::store::models::{ControlTransaction, Parameter};
 use crate::store::types::Row;
 
-/// The request `request` starts with: a member of a group whose version policy is `newest` moves to the location's current snapshot when that one still has its job in the group and selects some of its nodes, and keeps the inputs it reads that are stale; every other run starts as queued.
+/// The request `request` starts with: a member of a group whose version policy is `newest` moves to the newest published version, from the location's current snapshot down to its own, that can still serve it, and keeps the inputs it reads that are stale. On its group run it records each newer version it passed over and, when it starts on a newer version than the group, that it does. Every other run starts as queued.
 pub(crate) async fn member_on_newest(
     transaction: ControlTransaction,
     request: &RunRequest,
@@ -43,62 +50,132 @@ pub(crate) async fn member_on_newest(
     if policy != Some(VersionPolicy::Newest) {
         return Ok((transaction, request.clone()));
     }
-    let (transaction, current) = query(
+    let (mut transaction, versions) = query(
         transaction,
-        "SELECT c.snapshot_id, s.image_id FROM sqb_current_snapshots c JOIN sqb_snapshots s ON s.snapshot_id=c.snapshot_id \
-         WHERE c.location_id=$1 AND c.target=$2",
-        vec![Parameter::Id(request.location_id), Parameter::Text(request.target.clone())],
+        "SELECT s.snapshot_id, s.image_id, s.generation, o.generation AS own_generation, g.generation AS group_generation \
+         FROM sqb_current_snapshots c JOIN sqb_snapshots n ON n.snapshot_id=c.snapshot_id \
+         JOIN sqb_snapshots o ON o.snapshot_id=$3 JOIN sqb_snapshots g ON g.snapshot_id=$4 \
+         JOIN sqb_snapshots s ON s.location_id=c.location_id AND s.target=c.target \
+         AND (s.snapshot_id=c.snapshot_id OR (s.generation>o.generation AND s.generation<n.generation)) \
+         WHERE c.location_id=$1 AND c.target=$2 ORDER BY s.generation DESC",
+        vec![
+            Parameter::Id(request.location_id),
+            Parameter::Text(request.target.clone()),
+            Parameter::Id(request.snapshot_id),
+            Parameter::Id(parent.snapshot_id),
+        ],
     )
     .await?;
-    let (mut transaction, moved) = match current.first() {
-        Some(row) => newest_request(transaction, (&parent, request), row).await?,
-        None => (transaction, None),
-    };
-    let mut starting: RunRequest = moved.clone().unwrap_or_else(|| request.clone());
+    let mut skipped: Vec<SkippedVersion> = Vec::new();
+    let mut moved: Option<(RunRequest, i64)> = None;
+    for row in &versions {
+        let generation: i64 = generation_of(row, "generation")?;
+        let fit;
+        (transaction, fit) = version_fit(transaction, (&parent, request), row).await?;
+        match fit {
+            Fit::Own => break,
+            Fit::Serves(fitting) => {
+                moved = Some((*fitting, generation));
+                break;
+            }
+            Fit::Skipped(reason_code, message) => skipped.push(SkippedVersion {
+                generation,
+                reason_code: reason_code.into(),
+                message,
+            }),
+        }
+    }
+    let mut starting: RunRequest = moved
+        .as_ref()
+        .map_or_else(|| request.clone(), |(fitting, _)| fitting.clone());
     (transaction, starting.stale_reads) = stale_reads(transaction, (parent_id, &starting)).await?;
     if moved.is_some() {
-        let (transaction, unclaimed) = refreeze_queued_run(transaction, &starting).await?;
-        return Ok((
-            transaction,
-            if unclaimed { starting } else { request.clone() },
-        ));
+        let unclaimed;
+        (transaction, unclaimed) = refreeze_queued_run(transaction, &starting).await?;
+        if !unclaimed {
+            return Ok((transaction, request.clone()));
+        }
+    } else if !starting.stale_reads.is_empty() {
+        transaction = record_stale_reads(transaction, &starting).await?;
     }
-    if starting.stale_reads.is_empty() {
+    let Some(first) = versions.first() else {
         return Ok((transaction, starting));
-    }
-    Ok((record_stale_reads(transaction, &starting).await?, starting))
+    };
+    let own: i64 = generation_of(first, "own_generation")?;
+    let generations = (
+        moved.map_or(own, |(_, generation)| generation),
+        generation_of(first, "group_generation")?,
+    );
+    let transaction =
+        record_versions(transaction, (parent_id, &starting), (&skipped, generations)).await?;
+    Ok((transaction, starting))
 }
 
-/// The member frozen again from the current snapshot in `row`, with the nodes it was queued with so the group still accounts for each, or none when it already runs that snapshot, its job is no longer one of the group's, or the job no longer selects every one of those nodes.
-async fn newest_request(
+/// Whether a published version can serve a group member as it starts.
+enum Fit {
+    /// The version is the one the member already runs.
+    Own,
+    /// The member frozen again from the version.
+    Serves(Box<RunRequest>),
+    /// It can't, with a reason code and the reason as one plain sentence.
+    Skipped(&'static str, String),
+}
+
+/// Whether the version in `row` can serve member `request` of group run `parent`: it must still have the member's job in the group, and that job must still select every node the member was queued with, so the group still accounts for each.
+async fn version_fit(
     transaction: ControlTransaction,
     (parent, request): (&RunRequest, &RunRequest),
     row: &Row,
-) -> Result<(ControlTransaction, Option<RunRequest>), ControlError> {
+) -> Result<(ControlTransaction, Fit), ControlError> {
     let snapshot_id: Uuid = serde_json::from_value(row["snapshot_id"].clone())
         .map_err(|error| ControlError::Invalid(error.to_string()))?;
     let image_id: Option<String> = serde_json::from_value(row["image_id"].clone())
         .map_err(|error| ControlError::Invalid(error.to_string()))?;
     if snapshot_id == request.snapshot_id {
-        return Ok((transaction, None));
+        return Ok((transaction, Fit::Own));
     }
     let (transaction, definitions) = frozen_definitions(transaction, snapshot_id).await?;
     let Ok(definitions) = definitions else {
-        return Ok((transaction, None));
+        return Ok((
+            transaction,
+            Fit::Skipped("unreadable", "can't be read".into()),
+        ));
     };
-    let (Some(group_key), Some(job_key)) = (parent.job_key.as_ref(), request.job_key.as_ref())
+    let group_key: &str = parent.job_key.as_deref().unwrap_or_default();
+    let job_key: &str = request.job_key.as_deref().unwrap_or_default();
+    let Some(group) = definitions.groups.get(group_key) else {
+        return Ok((
+            transaction,
+            Fit::Skipped("group_removed", format!("removes the group {group_key}")),
+        ));
+    };
+    let Some(job) = definitions
+        .jobs
+        .get(job_key)
+        .filter(|_| group.jobs.contains_key(job_key))
     else {
-        return Ok((transaction, None));
+        return Ok((
+            transaction,
+            Fit::Skipped(
+                "member_removed",
+                format!("removes {job_key} from the group"),
+            ),
+        ));
     };
-    let member = definitions
-        .groups
-        .get(group_key)
-        .is_some_and(|group| group.jobs.contains_key(job_key));
-    let Some(job) = definitions.jobs.get(job_key).filter(|_| member) else {
-        return Ok((transaction, None));
-    };
-    if !request.selection.is_subset(&job.selection) {
-        return Ok((transaction, None));
+    let missing: Vec<&String> = request.selection.difference(&job.selection).collect();
+    if let [first, rest @ ..] = missing.as_slice() {
+        let nodes: String = if rest.is_empty() {
+            (*first).clone()
+        } else {
+            format!("{first} and {} more", rest.len())
+        };
+        return Ok((
+            transaction,
+            Fit::Skipped(
+                "selection_removed",
+                format!("removes {nodes} from {job_key}"),
+            ),
+        ));
     }
     let selection: BTreeSet<String> = request.selection.clone();
     let mut settings: BTreeMap<String, serde_json::Value> = job.settings.clone();
@@ -109,15 +186,66 @@ async fn newest_request(
         job_write_set(transaction, snapshot_id, (&selection, &settings)).await?;
     Ok((
         transaction,
-        Some(RunRequest {
+        Fit::Serves(Box::new(RunRequest {
             snapshot_id,
             image_id,
             selection,
             write_set,
             settings,
             ..request.clone()
-        }),
+        })),
     ))
+}
+
+/// On group run `parent_id`, a warning for each version member `starting` passed over and, when the member starts on a newer version than the group run, an info event saying so; `generations` are the member's and the group run's.
+async fn record_versions(
+    mut transaction: ControlTransaction,
+    (parent_id, starting): (Uuid, &RunRequest),
+    (skipped, (generation, group_generation)): (&[SkippedVersion], (i64, i64)),
+) -> Result<ControlTransaction, ControlError> {
+    let job_key: String = starting.job_key.clone().unwrap_or_default();
+    for skip in skipped {
+        (transaction, _) = append_run_event(
+            transaction,
+            (
+                parent_id,
+                Uuid::new_v5(
+                    &starting.run_id,
+                    format!("{VERSION_SKIPPED_EVENT_TYPE}/{}", skip.generation).as_bytes(),
+                ),
+            ),
+            VERSION_SKIPPED_EVENT_TYPE,
+            json!({
+                "resource_kind": "job",
+                "resource_name": job_key,
+                "version": {"job_key": job_key, "run_id": starting.run_id, "skipped": skip}
+            }),
+        )
+        .await?;
+    }
+    if generation > group_generation {
+        (transaction, _) = append_run_event(
+            transaction,
+            (
+                parent_id,
+                Uuid::new_v5(&starting.run_id, MEMBER_NEWER_VERSION_EVENT_TYPE.as_bytes()),
+            ),
+            MEMBER_NEWER_VERSION_EVENT_TYPE,
+            json!({
+                "resource_kind": "job",
+                "resource_name": job_key,
+                "version": {"job_key": job_key, "run_id": starting.run_id, "generation": generation, "group_generation": group_generation}
+            }),
+        )
+        .await?;
+    }
+    Ok(transaction)
+}
+
+fn generation_of(row: &Row, column: &str) -> Result<i64, ControlError> {
+    row[column]
+        .as_i64()
+        .ok_or_else(|| ControlError::Invalid(format!("snapshot {column} is missing")))
 }
 
 /// The version policy of group run `group`, as its group declares it in the snapshot the run pinned; none for every other run or when that snapshot can't be read.
@@ -160,6 +288,53 @@ pub(crate) async fn version_policies(
             .as_ref()
             .and_then(|job_key| known.get(&run.snapshot_id)?.groups.get(job_key))
             .map(declared_policy);
+    }
+    Ok(transaction)
+}
+
+/// Each listed group run's skipped versions, from the warnings its members recorded as they started: by generation, each once.
+pub(crate) async fn skipped_versions(
+    mut transaction: ControlTransaction,
+    runs: &mut [RunRecord],
+) -> Result<ControlTransaction, ControlError> {
+    let invocations: Vec<String> = runs
+        .iter()
+        .filter(|run| run.kind == RunKind::Group)
+        .map(|run| format!("scheduler/{}", run.run_id))
+        .collect();
+    let mut skipped: BTreeMap<String, BTreeSet<SkippedVersion>> = BTreeMap::new();
+    for chunk in invocations.chunks(NODES_PER_STATEMENT) {
+        let rows;
+        (transaction, rows) = query(
+            transaction,
+            &format!(
+                "SELECT invocation_id, payload FROM recall_events WHERE event_type=$1 AND invocation_id IN ({})",
+                Parameter::placeholders(2..=chunk.len() + 1)
+            ),
+            std::iter::once(Parameter::Text(VERSION_SKIPPED_EVENT_TYPE.into()))
+                .chain(chunk.iter().cloned().map(Parameter::Text))
+                .collect(),
+        )
+        .await?;
+        for row in rows {
+            let payload: serde_json::Value = match &row["payload"] {
+                serde_json::Value::String(text) => serde_json::from_str(text)
+                    .map_err(|error| ControlError::Invalid(error.to_string()))?,
+                other => other.clone(),
+            };
+            let skip: SkippedVersion =
+                serde_json::from_value(payload["version"]["skipped"].clone())
+                    .map_err(|error| ControlError::Invalid(error.to_string()))?;
+            let invocation: String = row["invocation_id"].as_str().unwrap_or_default().to_owned();
+            skipped.entry(invocation).or_default().insert(skip);
+        }
+    }
+    for run in runs.iter_mut() {
+        run.skipped_versions = skipped
+            .remove(&format!("scheduler/{}", run.run_id))
+            .unwrap_or_default()
+            .into_iter()
+            .collect();
     }
     Ok(transaction)
 }

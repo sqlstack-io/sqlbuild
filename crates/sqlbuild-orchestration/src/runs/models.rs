@@ -35,6 +35,19 @@ pub struct StaleRead {
     pub built_by_run_id: Uuid,
 }
 
+/// A published version a member of a group run passed over as it started, because that version can't serve it; the member ran the newest version that could.
+#[derive(
+    Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, utoipa::ToSchema,
+)]
+#[serde(deny_unknown_fields)]
+pub struct SkippedVersion {
+    pub generation: i64,
+    /// Why: `group_removed`, `member_removed`, `selection_removed` or `unreadable`.
+    pub reason_code: String,
+    /// The reason as one plain sentence, such as `removes support_job from the group`.
+    pub message: String,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum RunKind {
@@ -366,6 +379,9 @@ pub struct RunRecord {
         deserialize_with = "crate::runs::_helpers::lifecycle::narrowing::frozen_stale_reads"
     )]
     pub stale_reads: Vec<StaleRead>,
+    /// A group run's: each published version a member passed over as it started, by generation; empty for every other run.
+    #[serde(default)]
+    pub skipped_versions: Vec<SkippedVersion>,
 }
 
 /// A node a claimed run waits for and the run holding it, unnamed when that run is in another location or target.
