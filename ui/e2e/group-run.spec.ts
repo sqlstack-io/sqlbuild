@@ -56,6 +56,7 @@ test('a group run opens at the split this browser saved', async ({ page }) => {
 test("a job's name opens the job and its detail above the log and narrows the log to it; again closes both", async ({ page }) => {
 	const { fake, run } = server(['load_orders', 'stage_orders', 'orders_mart']);
 	run.members[1].nodes['model:payments'] = 'failed';
+	run.members[1].nodes['model:orders'] = 'running';
 	await fake.install(page);
 	await page.goto(`/runs/${run.id}`);
 	const tree = page.getByTestId('run-tree');
@@ -67,6 +68,8 @@ test("a job's name opens the job and its detail above the log and narrows the lo
 	await expect(detail.getByTestId('job-error')).toContainText('payments failed');
 	// The way on: the job itself, and this group's run of it.
 	await expect(detail.getByRole('link', { name: 'Job ↗' })).toHaveAttribute('href', /\/jobs\/stage_orders$/);
+	// What it builds now, each a way into the node.
+	await expect(detail.getByTestId('job-running')).toContainText('orders');
 	await expect(detail.getByRole('link', { name: 'Its run ↗' })).toHaveAttribute('href', new RegExp(`/runs/${run.members[1].id}$`));
 	await expect(page.getByPlaceholder(/^Filter/)).toHaveValue('job:stage_orders ');
 	await expect(page).toHaveURL(new RegExp(`/runs/${run.id}`));
@@ -93,11 +96,11 @@ test("a failed node's Show in log narrows the log to that node", async ({ page }
 	await expect(page.getByRole('row', { name: /payments/ }).first()).toBeVisible();
 });
 
-test('the tree column option puts the tree beside both the view and the log, and is remembered', async ({ page }) => {
+test('the tree column toggle puts the tree beside both the view and the log, and is remembered', async ({ page }) => {
 	const { fake, run } = server(['load_orders', 'stage_orders']);
 	await fake.install(page);
 	await page.goto(`/runs/${run.id}`);
-	const toggle = page.getByTestId('try-tree-column');
+	const toggle = page.getByTestId('tree-column-toggle');
 	await toggle.click({ timeout: 20_000 });
 	await expect(toggle).toHaveAttribute('aria-pressed', 'true');
 	const column = page.getByTestId('tree-column');
@@ -106,13 +109,13 @@ test('the tree column option puts the tree beside both the view and the log, and
 	// The column runs down past the log's tabs, and the log sits to its right.
 	expect(columnBox!.y + columnBox!.height).toBeGreaterThan(logBox!.y + logBox!.height);
 	expect(logBox!.x).toBeGreaterThanOrEqual(columnBox!.x + columnBox!.width);
-	expect(await page.evaluate(() => localStorage.getItem('sqlbuild.session.tree-column'))).toBe('1');
+	expect(await page.evaluate(() => localStorage.getItem('sqlbuild.run.treeColumn'))).toBe('1');
 });
 
 test('a browser that chose the tree column opens group runs with it', async ({ page }) => {
 	const { fake, run } = server(['load_orders', 'stage_orders']);
 	await fake.install(page);
-	await saved(page, { 'sqlbuild.session.tree-column': '1' });
+	await saved(page, { 'sqlbuild.run.treeColumn': '1' });
 	await page.goto(`/runs/${run.id}`);
 	await expect(page.getByTestId('tree-column')).toBeVisible({ timeout: 20_000 });
 });
@@ -129,7 +132,7 @@ test('a 3,000-node group run draws only the rows in view, collapsed or with ever
 	await fake.install(page);
 	await page.goto(`/runs/${run.id}`);
 	await watchLongTasks(page);
-	await expect(page.getByTestId('nodes-drawn')).toContainText('of 3,000 nodes drawn', { timeout: 30_000 });
+	await expect(page.getByTestId('run-tree').getByRole('treeitem').first()).toBeVisible({ timeout: 30_000 });
 	await page.waitForTimeout(5000);
 
 	// The tree draws what is in view, not what the run holds.
@@ -138,7 +141,7 @@ test('a 3,000-node group run draws only the rows in view, collapsed or with ever
 
 	// A search every node matches opens every branch: the rows drawn stay a window, not thousands.
 	await page.getByLabel('Find a job, folder or node').fill('job_');
-	await expect(page.getByTestId('nodes-drawn')).toContainText('3,000 of 3,000 nodes drawn');
+	await expect(page.getByTestId('run-tree').locator('[role=treeitem].node').first()).toBeVisible();
 	await page.waitForTimeout(2000);
 	expect(await page.getByTestId('run-tree').getByRole('treeitem').count()).toBeLessThan(80);
 	expect(await domNodes(page)).toBeLessThan(3000);
@@ -255,15 +258,19 @@ test('ticking a job beside the graph narrows the log to it until the log has its
 
 test("a group run's header counts jobs and nodes apart, each with its unit, and its node figures still filter", async ({ page }) => {
 	const { fake, run } = server(['load_orders', 'stage_orders'], 60);
+	const [first] = Object.keys(run.members[0].nodes);
+	run.members[0].nodes[first] = 'running';
 	await fake.install(page);
 	await page.goto(`/runs/${run.id}`);
 	const summary = page.getByTestId('run-summary');
-	// Every job is accounted for: the two running jobs, then the 120 nodes they hold.
+	// Jobs and nodes each with their unit; beside them only what needs a look, here what runs. Waiting is
+	// in the bar's title, not a figure.
 	await expect(summary.getByTestId('job-count')).toHaveText(['2 running'], { timeout: 20_000 });
 	await expect(summary).toContainText('2 jobs');
 	await expect(summary).toContainText('120 nodes');
-	await summary.getByRole('link', { name: '120 waiting' }).click();
-	await expect(summary.getByRole('link', { name: '120 waiting' })).toHaveAttribute('aria-current', 'true');
+	await expect(summary.getByRole('link', { name: /waiting$/ })).toHaveCount(0);
+	await summary.getByRole('link', { name: '1 running' }).click();
+	await expect(summary.getByRole('link', { name: '1 running' })).toHaveAttribute('aria-current', 'true');
 });
 
 test('a tab shows no count until its read has answered for every job run, never the part read so far', async ({ page }) => {
@@ -285,21 +292,6 @@ test('a tab shows no count until its read has answered for every job run, never 
 	await expect(tab).toHaveText('Statements');
 	release();
 	await expect(tab).toHaveText('Statements0');
-});
-
-test('beside the graph, the tree counts the nodes the graph draws, not its own rows', async ({ page }) => {
-	const { fake, run } = server(['load_orders', 'stage_orders'], 60);
-	await fake.install(page);
-	await page.goto(`/runs/${run.id}`);
-	const drawn = page.getByTestId('nodes-drawn');
-	// The timeline is the tree: it draws only what needs a look.
-	await expect(drawn).toContainText('of 120 nodes drawn', { timeout: 20_000 });
-	await expect(drawn).not.toContainText('120 of 120');
-	await page.getByRole('tablist', { name: 'View' }).getByRole('tab', { name: 'Graph' }).click();
-	await expect(drawn).toHaveText('120 of 120 nodes drawn');
-	// load_orders_1 and load_orders_10 to _19.
-	await page.getByPlaceholder('Find a job, folder or node').fill('load_orders_1');
-	await expect(drawn).toHaveText('11 of 120 nodes drawn');
 });
 
 test("a member whose statements reach the read's limit says only its first are listed, and the page asks for the limit", async ({ page }) => {

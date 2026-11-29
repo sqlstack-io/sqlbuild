@@ -42,7 +42,6 @@
 		onopennode,
 		onopenjob,
 		focus = null,
-		drawn = null
 	}: {
 		tree: TreeRow[];
 		/** Node keys the default view shows. */
@@ -52,8 +51,6 @@
 		now: number;
 		live: boolean;
 		mode?: 'timeline' | 'filter';
-		/** As a filter: how many nodes the view beside it draws, which its label counts instead of the tree's rows. */
-		drawn?: number | null;
 		ui: TreeUi;
 		/** The node keys the selection holds; null when nothing is selected. */
 		selectedKeys: ReadonlySet<string> | null;
@@ -104,8 +101,6 @@
 		tree.forEach(walk);
 		return states;
 	});
-	const drawnNodes = $derived(lines.reduce((n, l) => n + (l.kind === 'row' && l.row.kind === 'node' ? 1 : 0), 0));
-	const totalNodes = $derived(tree.reduce((n, r) => n + r.counts.total, 0));
 	let scroller = $state<HTMLDivElement>();
 	let scrollTop = $state(0);
 	let viewHeight = $state(400);
@@ -176,7 +171,6 @@
 				<button aria-label="Show every state" onclick={() => onstate(null)}><XIcon size={12} /></button>
 			</span>
 		{/if}
-		<span class="faint" data-testid="nodes-drawn">{(drawn ?? drawnNodes).toLocaleString('en')} of {totalNodes.toLocaleString('en')} nodes drawn</span>
 		<span class="grow"></span>
 		{#if mode === 'timeline'}
 			<Button variant="outline" size="icon-sm" aria-label="Zoom out" onclick={() => zoom(1 / 1.5)}><MinusIcon size={14} /></Button>
@@ -266,15 +260,16 @@
 	}
 	.bar {
 		display: flex;
-		flex-wrap: wrap;
 		align-items: center;
-		gap: 6px 10px;
+		gap: 8px;
 		padding: 6px 12px;
 		border-bottom: 1px solid var(--border-subtle);
 	}
+	/* The search takes the row; Reset view (and the timeline's zoom) sit at its end, so the bar is one row. */
 	.search {
 		display: flex;
-		width: 240px;
+		min-width: 120px;
+		flex: 0 1 300px;
 		align-items: center;
 		gap: 6px;
 		padding: 3px 8px;

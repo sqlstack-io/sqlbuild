@@ -4,20 +4,20 @@
 	import type { RunDetailState } from './state.svelte';
 	import { QUICK, type QuickFilter } from './utils/log-query';
 	import { JOB_OUTCOMES, memberOutcomes } from './utils/job-outcomes';
-	import { sessionOptions } from '$lib/session/options.svelte';
 
-	// What the run did, on its own line under the title: for a group its jobs, then its nodes, each a bar
-	// of its states and the figures beside it. The figures sit in fixed slots: a state the run can still
-	// reach keeps its slot at zero (faint), and every number is as wide as the total's, so nothing moves
-	// while the run goes. Each figure writes its words into the log's filter and takes them out again; it
-	// reads as pressed whenever the filter holds them, typed or clicked. The quiet option names only the
-	// problems and what runs; the bar and its title carry the rest.
+	// What the run did, on its own line under the title. A group shows its jobs, then its nodes, each a bar
+	// of its states and beside it only what needs a look: failures, blocked jobs, warnings and what runs;
+	// the bar and its title carry the rest, and a run with none of those names its outcome (12 succeeded).
+	// A single job's run has room on one line for every state, its quick filters (skipped, built, waiting).
+	// While the run goes, failed and running keep their slots at zero (faint), every number is as wide as
+	// the total's, and jobs and nodes are two rows, so nothing moves. Each figure writes its words into the
+	// log's filter and takes them out again; it reads as pressed whenever the filter holds them.
 	let { view }: { view: RunDetailState } = $props();
 
 	const s = $derived(view.summary);
 	const members = $derived(view.detail?.children ?? []);
 	const live = $derived(view.active);
-	const quiet = $derived(sessionOptions.on('quiet-header'));
+	const quiet = $derived(members.length > 0);
 	const n = (x: number) => x.toLocaleString('en-GB');
 
 	type Fig = { key: string; n: number; word: string; tone?: 'err' | 'warn' | 'run' | 'muted'; colour: string; note?: string; on: boolean; toggle: () => void; title: string };
@@ -41,7 +41,7 @@
 			};
 		});
 	});
-	const jobFigs = $derived(allJobFigs.filter((f) => keep(f, ['failed', 'succeeded'], ['running', 'queued'], ['failed', 'blocked', 'running'])));
+	const jobFigs = $derived(pick(allJobFigs, ['failed', 'blocked', 'running'], 'succeeded'));
 
 	/** On a group run, the tree state each node figure narrows to as well. */
 	const TREE: Record<string, RowState> = { failed: 'failed', running: 'running', skipped: 'skipped', not_run: 'skipped', waiting: 'waiting', built: 'built' };
@@ -74,21 +74,20 @@
 			nodeFig('waiting', s.waiting, 'waiting', QUICK.waiting, 'muted', COLOUR.none),
 			nodeFig('built', s.built, 'built', QUICK.built, undefined, COLOUR.ok, s.incremental ? `${s.incremental} incremental, +${n(s.incrementalRows)} rows` : undefined)
 	]);
-	const nodeFigs = $derived(allNodeFigs.filter((f) => keep(f, ['failed', 'skipped', 'built'], ['running', 'waiting'], ['failed', 'checks_failed', 'warned', 'running'])));
+	const nodeFigs = $derived(pick(allNodeFigs, ['failed', 'checks_failed', 'warned', 'running'], 'built'));
 
-	/**
-	 * Whether a figure has a slot: any figure above zero; at zero, a state every run shows, and one a run
-	 * still going can reach. Quiet keeps only the problems and what runs, and only above zero.
-	 */
-	function keep(f: Fig, always: string[], whileLive: string[], loud: string[]): boolean {
-		if (quiet) return f.n > 0 && loud.includes(f.key);
-		return f.n > 0 || always.includes(f.key) || (live && whileLive.includes(f.key));
+	function pick(figs: Fig[], loud: string[], done: string): Fig[] {
+		if (!quiet) return figs.filter((f) => f.n > 0 || (live && (f.key === 'failed' || f.key === 'running' || f.key === 'waiting')));
+		const shown = figs.filter((f) => loud.includes(f.key) && (f.n > 0 || (live && (f.key === 'failed' || f.key === 'running'))));
+		return shown.some((f) => f.n > 0) || live ? shown : figs.filter((f) => f.key === done && f.n > 0);
 	}
 
 	const nodeTotal = $derived(view.nodes.length);
+	/** Slots are as wide as the larger total's figures, so the jobs' and the nodes' line up. */
+	const widest = $derived(Math.max(members.length, nodeTotal));
 	/** The bar's parts: every figure that fills it, in the figures' order, as shares of the total. */
 	const segments = (figs: Fig[], total: number) => (total ? figs.filter((f) => f.n && f.colour !== 'transparent').map((f) => ({ key: f.key, share: f.n / total, colour: f.colour })) : []);
-	/** The bar's title: every state with a count, quiet or not. */
+	/** The bar's title: every state with a count. */
 	const barTitle = (figs: Fig[], total: number, unit: string) => `${plural(total, unit)}: ${figs.filter((f) => f.n).map((f) => `${n(f.n)} ${f.word}`).join(' · ')}`;
 </script>
 
@@ -100,7 +99,7 @@
 		</span>
 		<span class="slots">
 		{#each figs as f (f.key)}
-			<span class="part" style:min-width={live ? `${n(total).length + f.word.length + 1}ch` : undefined}
+			<span class="part" style:min-width={live ? `${n(widest).length + f.word.length + 1}ch` : undefined}
 				>{#if f.n}<a
 						class="fig {f.tone ?? ''}"
 						class:on={f.on}
@@ -119,7 +118,7 @@
 	</span>
 {/snippet}
 
-<div class="summary" class:rows={!quiet && members.length > 0} data-testid="run-summary">
+<div class="summary" class:rows={live && members.length > 0} data-testid="run-summary">
 	{#if members.length}
 		{@render line('job', members.length, jobFigs, allJobFigs, 'job-count')}
 	{/if}

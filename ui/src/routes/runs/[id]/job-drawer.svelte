@@ -5,19 +5,24 @@
 	import { nodeLabel, shortRunId } from '$lib/operate/labels';
 	import { to } from '$lib/paths';
 	import { app } from '$lib/state/app.svelte';
+	import { createResource } from '$lib/state/resource.svelte';
+	import { runStatusTone } from '$lib/status';
+	import OutcomeStrip from '$lib/components/build-area/outcome-strip.svelte';
+	import { formatSpan } from './utils';
 	import RunDrawer from './run-drawer.svelte';
 	import type { RunDetailState } from './state.svelte';
 	import { countsText, type TreeRow } from './utils/run-tree';
 
-	// A group run's job in the right-side panel: how it went in this run, why it failed or was blocked, and
-	// the way to the job itself and to its own run. A node opened meanwhile takes the panel; closing it
-	// brings the job back.
+	// A group run's job in the right-hand panel: how it went in this run (its nodes as a bar, what builds
+	// now, its slowest nodes), why it failed or was blocked, how its last runs went and how long it usually
+	// takes, and the way to the job itself and to its own run. A node clicked here opens in the panel.
 	let {
 		view,
 		job,
 		outcome,
 		failures,
 		blocker,
+		nodes,
 		onclose
 	}: {
 		view: RunDetailState;
@@ -28,12 +33,38 @@
 		failures: RunNode[];
 		/** What blocked it, when it failed with no failure of its own. */
 		blocker: string | null;
+		/** The job's nodes in this run. */
+		nodes: RunNode[];
 		onclose: () => void;
 	} = $props();
 
 	const run = $derived(job.run);
 	const jobKey = $derived(run?.jobKey ?? job.label);
 	let width = $state(420);
+
+	const BAR: ['failed' | 'running' | 'skipped' | 'built', string][] = [
+		['failed', 'var(--sb-error)'],
+		['running', 'var(--sb-running)'],
+		['skipped', 'var(--sb-text-faint)'],
+		['built', 'var(--sb-success)']
+	];
+	const ms = (iso: string | null) => (iso ? Date.parse(iso) : null);
+	const took = (n: RunNode) => {
+		const s = ms(n.startedAt);
+		return s === null ? 0 : (ms(n.endedAt) ?? app.now) - s;
+	};
+	const running = $derived(nodes.filter((n) => n.status === 'running').sort((a, b) => took(b) - took(a)));
+	const slowest = $derived(nodes.filter((n) => n.endedAt && n.startedAt).sort((a, b) => took(b) - took(a)).slice(0, 5));
+
+	// Its last runs, oldest first, for the strip and its usual time: the median of those that finished well.
+	const RECENT = 15;
+	const recent = createResource((client, scope) => client.listRuns(scope, { jobKey, limit: RECENT + 1 }), ['runs']);
+	const past = $derived((recent.data ?? []).filter((r) => r.id !== job.runId).slice(0, RECENT).reverse());
+	const usual = $derived.by(() => {
+		const spans = past.filter((r) => (r.status === 'success' || r.status === 'warn') && r.startedAt && r.endedAt).map((r) => Date.parse(r.endedAt!) - Date.parse(r.startedAt!)).sort((a, b) => a - b);
+		return spans.length ? spans[Math.floor(spans.length / 2)] : null;
+	});
+	const thisTook = $derived(run?.startedAt ? (ms(run.endedAt) ?? app.now) - Date.parse(run.startedAt) : null);
 </script>
 
 <RunDrawer label="Job {jobKey} in this run" testid="job-detail" {onclose} bind:width>
@@ -57,14 +88,38 @@
 		{:else if run?.statusReason && run.status === 'failed'}
 			<p class="error" data-testid="job-error">{run.statusReason}</p>
 		{/if}
-		<dl>
-			<dt>Nodes</dt>
-			<dd>{countsText(job.counts, view.active) || `${job.counts.total} nodes`}</dd>
-			<dt>Run</dt>
-			<dd class="mono">{shortRunId(job.runId)}</dd>
-		</dl>
-		<p class="faint">The log below shows only this job while it is open.</p>
+		<div class="bar" title={countsText(job.counts, view.active)} aria-hidden="true">
+			{#each BAR as [k, colour] (k)}{#if job.counts[k]}<i style:flex-grow={job.counts[k]} style:background={colour}></i>{/if}{/each}
+		</div>
+		<div class="counts">{countsText(job.counts, view.active) || `${job.counts.total} nodes`}</div>
 	</InspectorSection>
+	{#if running.length}
+		<InspectorSection title="Building now">
+			{#snippet meta()}<span>{running.length}</span>{/snippet}
+			<ul class="nodes" data-testid="job-running">
+				{#each running.slice(0, 8) as n (n.nodeKey)}
+					<!-- raw-button: opens the node in the panel -->
+					<li><button class="node" onclick={() => view.clickNode(n.nodeKey)}><i class="sb-mark" data-state="running"></i><span class="nm">{nodeLabel(n.nodeKey)}</span><span class="t">{formatSpan(took(n) / 1000)}</span></button></li>
+				{/each}
+			</ul>
+		</InspectorSection>
+	{/if}
+	{#if slowest.length}
+		<InspectorSection title="Slowest">
+			<ul class="nodes" data-testid="job-slowest">
+				{#each slowest as n (n.nodeKey)}
+					<!-- raw-button: opens the node in the panel -->
+					<li><button class="node" onclick={() => view.clickNode(n.nodeKey)}><span class="nm">{nodeLabel(n.nodeKey)}</span><span class="t">{formatSpan(took(n) / 1000)}</span></button></li>
+				{/each}
+			</ul>
+		</InspectorSection>
+	{/if}
+	{#if past.length}
+		<InspectorSection title="Recent runs">
+			{#snippet meta()}{#if usual !== null}<span data-testid="job-usual">usually {formatSpan(usual / 1000)}{#if thisTook !== null}{' · '}this one {formatSpan(thisTook / 1000)}{run?.endedAt ? '' : ' so far'}{/if}</span>{/if}{/snippet}
+			<OutcomeStrip outcomes={past.map((r) => r.status)} tones={runStatusTone} caption="Last {past.length} runs" />
+		</InspectorSection>
+	{/if}
 </RunDrawer>
 
 <style>
@@ -107,22 +162,53 @@
 	.blocked {
 		color: var(--muted-foreground);
 	}
-	dl {
-		display: grid;
-		grid-template-columns: auto 1fr;
-		gap: 4px 12px;
-		margin: 0;
-		font-size: 12.5px;
-	}
-	dt {
-		color: var(--muted-foreground);
-	}
-	.mono {
-		font-family: var(--font-mono);
-	}
 	.faint {
-		margin-top: 10px;
 		color: var(--sb-text-faint);
+	}
+	.bar {
+		display: flex;
+		height: 6px;
+		overflow: hidden;
+		border-radius: 999px;
+		background: color-mix(in srgb, var(--foreground) 9%, transparent);
+	}
+	.bar i {
+		flex-basis: 0;
+		min-width: 2px;
+	}
+	.counts {
+		margin-top: 6px;
+		color: var(--muted-foreground);
 		font-size: 12px;
+	}
+	.nodes {
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+	.node {
+		display: flex;
+		width: 100%;
+		align-items: center;
+		gap: 8px;
+		padding: 3px 4px;
+		border-radius: 2px;
+		font-size: 12px;
+		text-align: left;
+	}
+	.node:hover {
+		background: var(--sb-hover);
+	}
+	.nm {
+		min-width: 0;
+		flex: 1;
+		overflow: hidden;
+		font-family: var(--font-mono);
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.t {
+		color: var(--muted-foreground);
+		font-variant-numeric: tabular-nums;
 	}
 </style>
