@@ -798,3 +798,18 @@ pub(crate) struct RecordedTransactionsTestCase {
     /// A sensor, plan, republish or acknowledgement read: one read transaction.
     pub(crate) expected_plain_read: [crate::store::models::TransactionMode; 1],
 }
+
+/// How a worker's project differs from the snapshot its run pinned.
+#[derive(Clone, Copy)]
+pub(crate) enum Drift {
+    Added(&'static str),
+    Edited(&'static str),
+    Removed(&'static str),
+}
+
+pub(crate) struct DriftedWorkerTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) drift: Drift,
+    pub(crate) expected_reason: &'static str,
+}

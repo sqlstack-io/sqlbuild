@@ -67,9 +67,9 @@ class PlainHttpWarningTestCase:
 class SnapshotWorkerTestCase:
     description: str
     model_file: str
-    original_sql: str
-    replacement_sql: str
-    expected_error: str
+    model_sql: str
+    """The model file's contents once the project changed after the snapshot was published."""
+    expected_reason: str
 
 
 @dataclass(frozen=True)
