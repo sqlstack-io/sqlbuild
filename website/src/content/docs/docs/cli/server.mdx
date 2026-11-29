@@ -1231,12 +1231,41 @@ a run of the same location and target, by full ID or a unique prefix of at least
 server resolves them when the run is requested and freezes the nodes and audits they select with
 it, so later runs don't change what it runs.
 
-In the web UI, Rerun on a run opens the rerun plan on `failed:<id>+`; rerunning the whole run opens
-on `run:<id>`, and one node or audit on its own name or `audit:<name>`. The box holds the whole
-selection: its suggestions only rewrite the text, and Run starts the ad-hoc run
-`sqb build -s <selection>` shown beside it, against the current publication. The run it starts shows
-`from run <id>` for each past run its selection names. Reruns of several runs at once, and retries,
-still repeat each run's own frozen version and settings.
+### Rerun past runs
+
+A build that only reruns past runs needs `run.rerun` instead of `run.adhoc`, so Operator can rerun
+what failed:
+
+```json
+{ "command": ["build", "--select", "failed:01a1e000-0000-7000-8000-000000000001+,run:01a1e000-0000-7000-8000-000000000001"] }
+```
+
+`failed:<id>+,run:<id>` selects what didn't succeed and what depends on it, within the run. Without
+`,run:<id>` it also selects downstream nodes other jobs build, which needs `run.adhoc`.
+
+| The build | Needs |
+| --- | --- |
+| Every selector names a run with `run:`, `failed:` or `skipped:`, alone, with `+` or intersected (`run:<id>,orders`), and every node it selects was selected, failed or skipped in those runs | `run.rerun` or `run.adhoc` on every node |
+| A selector names no run, a node it selects is outside the named runs, or it has any option, such as `--full-refresh` | `run.adhoc`, and the option's permission |
+| A named run was an ad-hoc run, or the verb isn't `build` | `run.adhoc` |
+
+A refusal says how the build goes beyond the runs it names, such as
+`missing run.adhoc permission for this target: run.rerun covers only a build of the runs it names,
+and --full-refresh changes what a rerun writes`, or names the nodes outside them.
+
+In the web UI, Rerun on a run opens the plan page on `failed:<id>+,run:<id>`, or on `failed:<id>`
+when only audits failed. Rerunning the whole run opens it on `run:<id>`, one node on
+`run:<id>,<name>`, and one audit on `failed:<id>,audit:<name>`. Rerunning several runs from the run
+list opens one plan of their combined selection, such as `run:<id> run:<id>`. Run starts the build
+in the command box against the current publication, and the run it starts shows `from run <id>` for
+each past run its selection names. Retries repeat a run's own frozen version and settings.
+
+Details:
+
+- Runs named only in `--exclude` are not rerun, so they don't decide the permission.
+- A run started within the runs it names is a rerun, not an ad-hoc run, so it can itself be rerun
+  under `run.rerun`.
+- An audit counts as within a run when the run ran or failed an audit of that name.
 
 A `build` whose selection names a job takes the job's settings, exactly as `sqb build` and the
 job's own runs do; see
@@ -1263,7 +1292,7 @@ job's settings, and refuses a plan of it.
 
 | Flags | Verbs | Needs |
 | --- | --- | --- |
-| `--select`, `-s`, `--exclude` | All | `run.adhoc` on every selected node |
+| `--select`, `-s`, `--exclude` | All | `run.adhoc` on every selected node, or `run.rerun` for a [rerun of past runs](#rerun-past-runs) |
 | `--full-refresh`, `--start-cursor`, `--end-cursor`, `--start-cursor-ts`, `--end-cursor-ts`, `--start-cursor-int`, `--end-cursor-int` | `build` | `run.rewrite_history` |
 | `--allow-snapshot-full-refresh`, `--allow-snapshot-schema-change`, `--allow-table-type-downgrade`, `--allow-retention-decrease` | `build` | `run.rewrite_history` |
 | `--warehouse` | All | `run.warehouse`, and the warehouse configured for the target on the location |
@@ -1385,7 +1414,7 @@ permissions = ["view.evidence"]
 | Selectors | Same grammar as a job's `select`; an unknown tag or name fails publication |
 | No matching nodes | Publication succeeds with a warning; the grant gives nothing |
 | Permissions | Any non-administrative action; `user.manage`, `role.assign` and `audit.view` are rejected |
-| Runs | `job.run`, `run.rerun` and `run.rewrite_history` need the permission on every node the run writes; an [ad-hoc command](#run-ad-hoc-commands) needs `run.adhoc` and its flags' permissions on every node it selects; a priority above 0 also needs `run.prioritise` |
+| Runs | `job.run`, `run.rerun` and `run.rewrite_history` need the permission on every node the run writes; an [ad-hoc command](#run-ad-hoc-commands) needs `run.adhoc` and its flags' permissions on every node it selects, or `run.rerun` when it only [reruns past runs](#rerun-past-runs); a priority above 0 also needs `run.prioritise` |
 | Republish a location | `location.republish` on the location and target; reading its discovered sets back needs `view` |
 | Triggers | `trigger.toggle` (on, off) and `sensor.reset_cursor` (start over, skip an event) need the permission on every node a schedule's job writes. A sensor needs it on every node of the target, as does pausing or resuming a schedule whose job can't be read |
 | Listings | The catalog, statistics, providers and run list need `view` on every node of the current publication; partial coverage is denied, not filtered |
@@ -1396,5 +1425,5 @@ publication replaces the location's project roles: new and changed grants apply 
 removed roles stop applying. A selector covers newly matching nodes as soon as they are
 published. Each change appears in the publication's change list as `role:<key>`. A denial names
 only the missing permission, such as `missing view permission for this target`, and its decision
-ID. It names no nodes, and an unknown location, job, trigger or run is refused with the same
-response. The security audit event for that decision ID lists the nodes the request was missing.
+ID. A refused [rerun](#rerun-past-runs) also says how it goes beyond its runs; other denials name
+no nodes, and an unknown location, job, trigger or run is refused with the same response. The security audit event for that decision ID lists the nodes the request was missing.

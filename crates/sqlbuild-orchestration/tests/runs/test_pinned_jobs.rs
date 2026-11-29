@@ -283,10 +283,13 @@ fn given_an_adhoc_build_that_pinned_jobs_when_launched_then_it_needs_the_permiss
                 launched.job_settings =
                     serde_json::from_str(test_case.job_settings).expect("job settings");
                 let transaction = begin(store, TransactionMode::Read).await.expect("begin");
-                let (transaction, decided) =
-                    permission_decisions(transaction, roles.member_id, &launched)
-                        .await
-                        .expect("decide");
+                let (transaction, decided) = permission_decisions(
+                    transaction,
+                    roles.member_id,
+                    (&launched, &crate::runs::models::RerunFit::NotRerun),
+                )
+                .await
+                .expect("decide");
                 commit(transaction).await.expect("commit");
                 let decided: Vec<Value> = decided
                     .iter()

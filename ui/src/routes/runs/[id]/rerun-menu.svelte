@@ -4,16 +4,16 @@
 	import Button, { buttonVariants } from '$lib/components/ui/button/button.svelte';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
 	import { to } from '$lib/paths';
-	import { rerunHref } from '$lib/run/command';
+	import { buildHref } from '$lib/selection/command';
 	import { app } from '$lib/state/app.svelte';
 	import { rerunChoices } from './utils';
 	import type { RunDetailState } from './state.svelte';
-	import { rerunRows } from './utils/rerun-rows';
+	import { presetText, rerunRows } from './utils/rerun-rows';
 	import RotateCcwIcon from '@lucide/svelte/icons/rotate-ccw';
 
 	// What to run again, from the failure outwards, on the app's own menu: the first row is the default,
 	// rows that don't apply are left out, and two rows that would run the same thing show once. Each opens
-	// the rerun plan, where it is checked before it runs.
+	// the plan page on its selection, where it is checked before it runs.
 	let { view }: { view: RunDetailState } = $props();
 	// Prominence follows usefulness: tinted (never red) when the run didn't succeed, quiet like Details when it did.
 	const succeeded = $derived(view.run?.status === 'success' || view.run?.status === 'warn');
@@ -31,7 +31,7 @@
 			jobKey: view.run?.jobKey ?? null
 		})
 	);
-	const hrefOf = (r: (typeof rows)[number]) => (r.mode === 'selected' ? rerunHref([runId], 'selected', r.nodes) : rerunHref([runId], r.mode));
+	const hrefOf = (r: (typeof rows)[number]) => buildHref({ select: presetText(r, runId), exclude: '' });
 </script>
 
 {#if failures.length || detail?.rerunFromFailureNodes.length}
@@ -54,5 +54,5 @@
 	</span>
 {:else if succeeded && view.nodes.length}
 	<!-- Nothing failed: one choice, the whole run, so no menu; quiet like Details. -->
-	<Button variant="ghost" size="sm" href={blocked ? undefined : to(rerunHref([runId], 'all'))} disabled={!!blocked} title={blocked ?? 'Open a rerun of the whole run'} data-testid="rerun-menu"><RotateCcwIcon />Rerun</Button>
+	<Button variant="ghost" size="sm" href={blocked ? undefined : to(buildHref({ select: `run:${runId}`, exclude: '' }))} disabled={!!blocked} title={blocked ?? 'Open a rerun of the whole run'} data-testid="rerun-menu"><RotateCcwIcon />Rerun</Button>
 {/if}

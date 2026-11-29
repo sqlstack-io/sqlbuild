@@ -11,9 +11,23 @@ export type RerunRow = {
 	/** How much it runs, such as `1 audit` or `93 nodes`. */
 	count: string;
 	mode: 'from_failure' | 'selected' | 'all';
-	/** The nodes or checks a `selected` row runs. */
+	/** The nodes or checks a `selected` row runs; for `from_failure`, the unfinished nodes. */
 	nodes: string[];
 };
+
+/** What didn't succeed in a run and what depends on it, within the run: what run.rerun covers. */
+export const withinRun = (runId: string) => `failed:${runId}+,run:${runId}`;
+
+/**
+ * The selection a row reruns, as the plan page's command selects it: the whole run, what didn't succeed, or its
+ * nodes and audits within the run. Every row names the run, so run.rerun covers it.
+ */
+export function presetText(row: RerunRow, runId: string): string {
+	if (row.mode === 'all') return `run:${runId}`;
+	// Audits have nothing downstream, so a run that failed only audits reruns them alone.
+	if (row.mode === 'from_failure') return row.nodes.length ? withinRun(runId) : `failed:${runId}`;
+	return row.nodes.map((n) => (row.key === 'check' ? `failed:${runId},audit:${n}` : `run:${runId},${n}`)).join(' ');
+}
 
 const count = (n: number, one: string, many: string) => `${n.toLocaleString('en-GB')} ${n === 1 ? one : many}`;
 
@@ -33,7 +47,7 @@ export function rerunRows({ failures, unfinished, total, jobKey }: { failures: r
 			description: unfinished.length ? 'Failed, cancelled and skipped nodes, and failed audits' : `The failed ${checks.length === 1 ? `audit ${firstCheck.name}` : 'audits'}`,
 			count: parts.join(' · '),
 			mode: 'from_failure',
-			nodes: [],
+			nodes: [...unfinished],
 			runs: runsAgain
 		});
 	}

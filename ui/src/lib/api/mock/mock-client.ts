@@ -28,7 +28,6 @@ import type {
 	NavCounts,
 	PlatformEvent,
 	QueueEntry,
-	RerunMode,
 	Run,
 	RunDetail,
 	RunEventPage,
@@ -389,11 +388,6 @@ export class MockApiClient implements ApiClient {
 		this.#location(scope);
 		// The mock's events include no skipped stored events, so nothing changes.
 		return this.#reply(void storageIds);
-	}
-
-	async rerunRun(scope: Scope, runId: string, mode: Exclude<RerunMode, 'selected'>): Promise<Run> {
-		this.#location(scope);
-		return this.#operate.rerunRun(scope, runId, mode);
 	}
 
 	async rerunSelectedNodes(scope: Scope, runId: string, nodes: string[]): Promise<Run> {

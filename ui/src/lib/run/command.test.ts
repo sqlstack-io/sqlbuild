@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SnapshotNode } from '$lib/api';
-import { changedBuildCounts, changedBuildLabel, commandTokens, jobBuildTokens, jobRunProblem, parseCommand, planHref, settledJobCommand, suggest, windowOf, withFullRefresh, withVerb, withWindow } from './command';
+import { changedBuildCounts, changedBuildLabel, commandJob, commandTokens, jobBuildTokens, jobRunProblem, parseCommand, planHref, settledJobCommand, suggest, windowOf, withFullRefresh, withVerb, withWindow } from './command';
 
 const node = (key: string, kind: SnapshotNode['kind'], path: string, tags: string[] = []): SnapshotNode => ({ key, kind, group: '', tags, path, cursor: null, upstream: [] });
 
@@ -40,22 +40,38 @@ describe('the plan page command line', () => {
 		expect(jobBuildTokens('nightly', parseCommand('sqb build orders +tag:finance --full-refresh'))).toEqual(['build', '--select', 'job:nightly,orders', 'job:nightly,+tag:finance', '--full-refresh']);
 	});
 
-	it('refuses other verbs and options a job run cannot add', () => {
-		expect(jobRunProblem(parseCommand('sqb build --exclude orders --full-refresh'))).toBeNull();
-		expect(jobRunProblem(parseCommand('sqb test orders'))).toMatch(/is a build/);
-		expect(jobRunProblem(parseCommand('sqb build --warehouse WH_S'))).toMatch(/--warehouse can't be added/);
+	it("reads the job a command runs from the command alone, and only a build within one job with a job run's options", () => {
+		const job = (text: string) => commandJob(parseCommand(text));
+		expect(job('sqb build --select job:nightly')).toEqual({ job: 'nightly', narrowing: parseCommand('sqb build') });
+		expect(job('sqb build --select job:nightly,orders job:nightly,+tag:finance --exclude customers --full-refresh')).toEqual({
+			job: 'nightly',
+			narrowing: parseCommand('sqb build --select orders +tag:finance --exclude customers --full-refresh')
+		});
+		// The whole job named beside a narrowing is the whole job.
+		expect(job('sqb build --select job:nightly job:nightly,orders')?.narrowing.select).toEqual([]);
+		// A selector beyond the job, a second job, another verb or an option a job run doesn't take: an ad-hoc build.
+		for (const text of ['sqb build --select job:nightly orders', 'sqb build --select job:nightly job:hourly', 'sqb build --select job:nightly_extra,orders job:nightly', 'sqb test --select job:nightly', 'sqb build --select job:nightly --warehouse WH_S', 'sqb build --select job:nightly+', 'sqb build --select job:nightly,', 'sqb build']) {
+			expect(job(text), text).toBeNull();
+		}
+	});
+
+	it("refuses a job run's rebuild and date range together, and a range without both bounds", () => {
+		expect(jobRunProblem(parseCommand('sqb build --select job:nightly --exclude orders --full-refresh'))).toBeNull();
+		expect(jobRunProblem(parseCommand('sqb build --select job:nightly --full-refresh --start-cursor-int 1 --end-cursor-int 2'))).toMatch(/not both/);
+		expect(jobRunProblem(parseCommand('sqb build --select job:nightly --start-cursor-int 1'))).toMatch(/start and an end/);
 	});
 
 	it('waits for an option being typed in a job run instead of refusing it', () => {
 		// `--` and `--sel` may become --select; `--war` can only become an option a job run refuses.
-		for (const text of ['sqb build --', 'sqb build orders --sel', 'sqb build --full']) {
+		for (const text of ['sqb build -s job:nightly --', 'sqb build -s job:nightly,orders --sel', 'sqb build -s job:nightly --full']) {
 			const settled = settledJobCommand(parseCommand(text));
 			expect(settled.typing).toBe(true);
 			expect(jobRunProblem(settled.parts)).toBeNull();
 		}
-		const refused = settledJobCommand(parseCommand('sqb build --war'));
+		// `--war` can only become an option a job run doesn't take, so the command is an ad-hoc build.
+		const refused = settledJobCommand(parseCommand('sqb build --select job:nightly --war'));
 		expect(refused.typing).toBe(false);
-		expect(jobRunProblem(refused.parts)).toMatch(/--war can't be added/);
+		expect(commandJob(refused.parts)).toBeNull();
 		expect(settledJobCommand(parseCommand('sqb build --full-refresh')).typing).toBe(false);
 	});
 
@@ -83,8 +99,9 @@ describe('the plan page command line', () => {
 		expect(jobRunProblem(parseCommand('sqb build --start-cursor-int +12 --end-cursor-int 9007199254740993'))).toMatch(/whole numbers/);
 	});
 
-	it('opens a narrowed job run on the plan page with the job kept beside the command', () => {
-		expect(planHref([], 'build', { job: 'nightly', exclude: ['model:customers', 'seed:countries'] })).toBe(`/plan?cmd=${encodeURIComponent('sqb build --exclude customers seed:countries')}&job=nightly`);
+	it('opens a narrowed job run on the plan page as its command, each selector within the job', () => {
+		expect(planHref([], 'build', { job: 'nightly', exclude: ['model:customers', 'seed:countries'] })).toBe(`/plan?cmd=${encodeURIComponent('sqb build --select job:nightly --exclude customers seed:countries')}`);
+		expect(planHref(['model:orders'], 'build', { job: 'nightly' })).toBe(`/plan?cmd=${encodeURIComponent('sqb build --select job:nightly,orders')}`);
 		expect(planHref(['model:orders'])).toBe(`/plan?cmd=${encodeURIComponent('sqb build --select orders')}`);
 	});
 });

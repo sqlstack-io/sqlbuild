@@ -8,12 +8,11 @@ import { plural } from '$lib/format/plural';
 
 export function rerunChoices(detail: RunDetail, selected: readonly string[], can: (c: Capability) => boolean): RerunChoice[] {
 	const { run } = detail;
-	const needs: Capability[] = run.rewriteHistory ? ['run.rerun', 'run.rewrite_history'] : ['run.rerun'];
-	const missing = needs.filter((c) => !can(c));
+	// A rerun opens the plan page on a plain build, which run.rerun covers within the run and run.adhoc covers whole.
 	const common = isActiveRun(run.status)
 		? 'Wait for the run to finish, or cancel it first'
-		: missing.length
-			? `You don't have permission to rerun this (${missing.join(', ')})`
+		: !can('run.rerun') && !can('run.adhoc')
+			? "You don't have permission to rerun this (run.rerun)"
 			: null;
 	const failures = detail.rerunFromFailureNodes.length;
 	const choices: RerunChoice[] = [];

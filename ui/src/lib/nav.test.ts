@@ -59,7 +59,7 @@ describe('pageAvailable', () => {
 
 describe('pageLabel', () => {
 	it('names the page by its navigation entry, a known page outside it, or This page', () => {
-		expect(['/', '/runs', '/runs/0190d1a0', '/admin/audit', '/plan/rerun', '/status', '/nowhere'].map(pageLabel)).toEqual([
+		expect(['/', '/runs', '/runs/0190d1a0', '/admin/audit', '/plan', '/status', '/nowhere'].map(pageLabel)).toEqual([
 			'Overview',
 			'Runs',
 			'Runs',
