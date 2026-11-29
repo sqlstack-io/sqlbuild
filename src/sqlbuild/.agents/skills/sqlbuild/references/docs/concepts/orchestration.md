@@ -492,6 +492,3 @@ Details:
   true)`. The help names the way out: make the jobs agree, set a node setting in only one of
   them, or use `--no-job-settings`. It offers a flag only for the value the flag gives, such as
   `--no-tests` to turn tests off for all; no flag turns them back on.
-- Selectors are checked for syntax at compile. A selector that names a node the project does not
-  have fails when a location publishes, such as `job nightly_orders_job: unknown selector name
-  'order_total'`.
