@@ -122,18 +122,18 @@ pub(crate) async fn begin_run_recall(
     Ok(Some((transaction, scope, Some((context, permission)))))
 }
 
-/// A run read under listing view, in the transaction that found the run.
+/// A run read under listing view, and `action` when given, in the transaction that found the run.
 pub(crate) async fn run_read<T>(
     store: &ControlStore,
     credentials: (&AuditContext, Uuid),
-    (run, default_role): ((Uuid, &str, Uuid), DefaultRole),
+    (run, default_role, action): ((Uuid, &str, Uuid), DefaultRole, Option<Action>),
     read: impl AsyncFnOnce(
         ControlTransaction,
         &RunRecallScope,
     ) -> Result<(ControlTransaction, T), ControlError>,
 ) -> Result<Option<T>, ControlError> {
     let Some((transaction, scope, _)) =
-        begin_run_recall(store, credentials, run, (default_role, None)).await?
+        begin_run_recall(store, credentials, run, (default_role, action)).await?
     else {
         return Ok(None);
     };

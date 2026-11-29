@@ -55,6 +55,7 @@ pub(crate) fn validate_boundaries(context: &SelectionContext<'_>) -> Result<(), 
     validate_sql_model_dependencies(context)?;
     validate_python_sql_refs(context)?;
     validate_loader_upstreams(context)?;
+    validate_load_upstreams(context)?;
     let terminal: HashMap<&str, &str> = terminal_loaders(context.sql);
     for node in &context.nodes.graph.nodes {
         for dependency in context.nodes.edges(&node.name, EdgeDirection::Upstream) {
@@ -170,7 +171,13 @@ fn validate_loader_upstreams(context: &SelectionContext<'_>) -> Result<(), Selec
     }
     let terminal: HashMap<&str, &str> = terminal_loaders(context.sql);
     for loader in loaders {
-        let Some(path) = sql_reading_upstream(context, loader) else {
+        let starts: Vec<&str> = context
+            .nodes
+            .edges(loader, EdgeDirection::Upstream)
+            .iter()
+            .map(String::as_str)
+            .collect();
+        let Some(path) = sql_reading_upstream(context, (&starts, loader)) else {
             continue;
         };
         let reader: &str = path[path.len() - 1];
@@ -206,23 +213,56 @@ fn validate_loader_upstreams(context: &SelectionContext<'_>) -> Result<(), Selec
     Ok(())
 }
 
+/// Refuse a load whose `depends_on` Python reads SQL, itself or upstream, whatever `allow_warehouse_round_trips` says.
+fn validate_load_upstreams(context: &SelectionContext<'_>) -> Result<(), SelectorError> {
+    for (load, deps) in context.sql.loads {
+        let starts: Vec<&str> = deps.iter().map(String::as_str).collect();
+        let Some(path) = sql_reading_upstream(context, (&starts, "")) else {
+            continue;
+        };
+        let reader: &str = path[path.len() - 1];
+        let labels: Vec<String> = path
+            .iter()
+            .map(|name| python_label(context, name))
+            .collect();
+        let through: String = if labels.len() > 1 {
+            format!(" (through {})", labels[..labels.len() - 1].join(", "))
+        } else {
+            String::new()
+        };
+        return Err(SelectorError {
+            code: PLANNER_DEFAULT_CODE,
+            message: format!(
+                "load '{load}' depends on {}{through}, which reads SQL; a SQLLoad load can't \
+                 run that SQL upstream inline",
+                labels[labels.len() - 1]
+            ),
+            help: Some(format!(
+                "drop {} from the load's depends_on, or have it read no SQL",
+                python_label(context, reader)
+            )),
+        });
+    }
+    Ok(())
+}
+
 /// `kind 'name'` of a Python node, as round-trip errors name it.
 fn python_label(context: &SelectionContext<'_>, name: &str) -> String {
     let kind: &str = context.nodes.node(name).map_or("node", |node| &node.kind);
     format!("{kind} '{name}'")
 }
 
-/// The nearest asset upstream of `loader` that reads SQL, with the Python nodes between.
+/// The nearest asset that reads SQL at or upstream of `starts`, never through `skip`, with the Python nodes between.
 fn sql_reading_upstream<'graph>(
     context: &SelectionContext<'graph>,
-    loader: &str,
+    (starts, skip): (&[&'graph str], &str),
 ) -> Option<Vec<&'graph str>> {
     let mut parents: HashMap<&'graph str, Option<&'graph str>> = HashMap::new();
     let mut queue: VecDeque<&'graph str> = VecDeque::new();
-    for upstream in context.nodes.edges(loader, EdgeDirection::Upstream) {
-        if !parents.contains_key(upstream.as_str()) {
-            parents.insert(upstream, None);
-            queue.push_back(upstream);
+    for start in starts {
+        if !parents.contains_key(start) {
+            parents.insert(start, None);
+            queue.push_back(start);
         }
     }
     while let Some(name) = queue.pop_front() {
@@ -240,7 +280,7 @@ fn sql_reading_upstream<'graph>(
             return Some(path);
         }
         for upstream in context.nodes.edges(name, EdgeDirection::Upstream) {
-            if upstream != loader && !parents.contains_key(upstream.as_str()) {
+            if upstream != skip && !parents.contains_key(upstream.as_str()) {
                 parents.insert(upstream, Some(name));
                 queue.push_back(upstream);
             }

@@ -237,6 +237,7 @@ pub(super) fn run_over(
     resolve_python_sql_run_selection(
         SqlSelectionGraph {
             graph: &graph,
+            loads: &[],
             sources: &sources,
             allow_warehouse_round_trips: false,
         },
@@ -360,6 +361,7 @@ pub(super) fn round_trip_run(
     resolve_python_sql_run_selection(
         SqlSelectionGraph {
             graph: &graph,
+            loads: &[],
             sources: &sources,
             allow_warehouse_round_trips,
         },
@@ -404,6 +406,7 @@ pub(super) fn round_trip_graph_error(
     python_sql_graph_error(
         SqlSelectionGraph {
             graph: &graph,
+            loads: &[],
             sources: &sources,
             allow_warehouse_round_trips,
         },

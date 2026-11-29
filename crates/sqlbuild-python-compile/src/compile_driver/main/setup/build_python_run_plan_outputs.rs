@@ -14,6 +14,7 @@ use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::replaced::replaced;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_project::graph::main::python_nodes::build_python_sql_run_lifecycle::build_python_sql_run_lifecycle;
+use sqlbuild_python_project::graph::main::python_nodes::load_python_deps::load_python_deps;
 
 /// Attach python-aware selection warnings and plan entries to the plan output.
 #[pyfunction]
@@ -53,18 +54,8 @@ pub fn build_python_run_plan_outputs<'py>(
     }
     let graph: Bound<'py, PyAny> = node_graph(&arguments.value("discovered_inputs")?)?;
     let kinds: NodeKinds<'py> = NodeKinds::load(py)?;
-    let mut warnings: Vec<Bound<'py, PyAny>> = native_field(&plan_output, "warnings")?
-        .try_iter()?
-        .collect::<PyResult<_>>()?;
-    warnings.extend(skipped_ingress_warnings(
-        &plan_output,
-        &run_selection,
-        (&graph, &kinds),
-    )?);
-    let plan_output: Bound<'py, PyAny> = replaced(
-        &plan_output,
-        &[("warnings", PyTuple::new(py, warnings)?.into_any())],
-    )?;
+    let plan_output: Bound<'py, PyAny> =
+        with_ingress_warnings(py, (&plan_output, &run_selection), (&graph, &kinds))?;
     let selection: Bound<'py, PyAny> = new_record_with(
         py,
         RecordId::PythonSqlRunSelection,
@@ -73,7 +64,8 @@ pub fn build_python_run_plan_outputs<'py>(
             ("python_node_names", selected.clone()),
         ],
     )?;
-    let lifecycle: Bound<'py, PyAny> = build_python_sql_run_lifecycle(&selection, &graph)?;
+    let lifecycle: Bound<'py, PyAny> =
+        build_python_sql_run_lifecycle(&selection, &graph, load_python_deps(&plan_output)?)?;
     let entries: Bound<'py, PyTuple> = plan_entries(
         &lifecycle,
         (&graph, &kinds),
@@ -88,5 +80,25 @@ pub fn build_python_run_plan_outputs<'py>(
             ("python_plan_entries", entries.into_any()),
             ("selected_python_node_names", selected),
         ],
+    )
+}
+
+/// `plan_output` with the warnings about ingress nodes `run_selection` skips added after its own.
+fn with_ingress_warnings<'py>(
+    py: Python<'py>,
+    (plan_output, run_selection): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    (graph, kinds): (&Bound<'py, PyAny>, &NodeKinds<'py>),
+) -> PyResult<Bound<'py, PyAny>> {
+    let mut warnings: Vec<Bound<'py, PyAny>> = native_field(plan_output, "warnings")?
+        .try_iter()?
+        .collect::<PyResult<_>>()?;
+    warnings.extend(skipped_ingress_warnings(
+        plan_output,
+        run_selection,
+        (graph, kinds),
+    )?);
+    replaced(
+        plan_output,
+        &[("warnings", PyTuple::new(py, warnings)?.into_any())],
     )
 }

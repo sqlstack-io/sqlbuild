@@ -4628,7 +4628,10 @@ def fixture_projection_facts(
     sql: str, dialect: str | None, /
 ) -> tuple[list[tuple[str, str]], list[str], list[str]]: ...
 def build_python_sql_run_lifecycle(
-    *, selection: PythonSqlRunSelection, python_graph: PythonNodeGraph
+    *,
+    selection: PythonSqlRunSelection,
+    python_graph: PythonNodeGraph,
+    load_python_deps: Set[str] = ...,
 ) -> PythonSqlRunLifecyclePlan: ...
 def map_expanded_offset(
     *, offset: int, passes: Sequence[Sequence[ExpansionSpan]]
@@ -14372,6 +14375,7 @@ class LoadPlanEntry(NativeRecord):
     fingerprint: str
     is_reload: bool
     plan_lines: tuple[str, ...]
+    python_deps: tuple[str, ...]
     def __init__(
         self,
         key: CompiledObjectKey,
@@ -14381,6 +14385,7 @@ class LoadPlanEntry(NativeRecord):
         every_table: bool = ...,
         is_reload: bool = ...,
         plan_lines: tuple[str, ...] = ...,
+        python_deps: tuple[str, ...] = ...,
     ) -> None: ...
 
 class SourceLoadPlanEntry(NativeRecord):
@@ -14920,7 +14925,10 @@ class DiscoveredLoad(NativeRecord):
 
     name: str
     settings: dict[str, object]
-    def __init__(self, name: str, settings: dict[str, object]) -> None: ...
+    depends_on: tuple[str, ...]
+    def __init__(
+        self, name: str, settings: dict[str, object], depends_on: tuple[str, ...] = ()
+    ) -> None: ...
 
 class CompiledLoad(NativeRecord):
     """A load the project compiles: the SQLLoad source that fills the sources named after it."""
@@ -14931,6 +14939,9 @@ class CompiledLoad(NativeRecord):
     settings: dict[str, object]
     sources: tuple[str, ...]
     fingerprint: str
+    depends_on: tuple[str, ...]
+    deps: tuple[CompiledObjectKey, ...]
+    python_deps: tuple[str, ...]
     def __init__(
         self,
         key: CompiledObjectKey,
@@ -14939,6 +14950,9 @@ class CompiledLoad(NativeRecord):
         settings: dict[str, object],
         fingerprint: str,
         sources: tuple[str, ...] = ...,
+        depends_on: tuple[str, ...] = ...,
+        deps: tuple[CompiledObjectKey, ...] = ...,
+        python_deps: tuple[str, ...] = ...,
     ) -> None: ...
 
 class DiscoveredSourceFile(NativeRecord):

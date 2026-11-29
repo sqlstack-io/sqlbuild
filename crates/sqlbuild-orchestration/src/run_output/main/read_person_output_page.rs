@@ -32,34 +32,42 @@ pub async fn read_person_output_page(
             .clamp(1, MAX_PAGE_ROWS),
     )
     .unwrap_or(1);
-    let Some(line_count) = read_run_evidence(
+    let Some(page) = read_run_evidence(
         store,
         credentials,
         (run, default_role, Action::ViewEvidence),
         ((
             "output.page",
-            async |transaction, _| view_line_count(transaction, &view).await,
-            |_: &i64| json!({"node": query.node, "stream": query.stream, "from": query.from, "before": query.before, "tail": query.tail}),
+            async |transaction, _| {
+                let (transaction, line_count) = view_line_count(transaction, &view).await?;
+                let start = page_start(query, line_count)?;
+                let (transaction, mut reader) =
+                    ViewReader::open((transaction, output), &view, start).await?;
+                let (transaction, page) =
+                    page_rows((transaction, &mut reader), limit, (query.collapse, query.around))
+                        .await?;
+                let (from, to) = (
+                    page.low.unwrap_or(start.1),
+                    page.high.map_or(start.1, |high| high + 1),
+                );
+                let (transaction, (next, previous)) =
+                    page_neighbours(transaction, &view, (from, to)).await?;
+                let page = OutputPage {
+                    rows: page.rows,
+                    line_count,
+                    from,
+                    to,
+                    next,
+                    previous,
+                };
+                Ok((transaction, page))
+            },
+            |_: &OutputPage| json!({"node": query.node, "stream": query.stream, "from": query.from, "before": query.before, "tail": query.tail}),
         ), Some(REPEATED_READ_AUDIT)),
     )
     .await?
     else {
         return Ok(None);
     };
-    let start = page_start(query, line_count)?;
-    let mut reader = ViewReader::open((store, output), &view, start).await?;
-    let page = page_rows(&mut reader, limit, (query.collapse, query.around)).await?;
-    let (from, to) = (
-        page.low.unwrap_or(start.1),
-        page.high.map_or(start.1, |high| high + 1),
-    );
-    let (next, previous) = page_neighbours(store, &view, (from, to)).await?;
-    Ok(Some(OutputPage {
-        rows: page.rows,
-        line_count,
-        from,
-        to,
-        next,
-        previous,
-    }))
+    Ok(Some(page))
 }

@@ -6,12 +6,14 @@ use pyo3::IntoPyObject;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::{PyString, PyTuple};
 use sqlbuild_python_base::boundary::main::json_value_to_python::json_value_to_python;
-use sqlbuild_python_base::records::main::construct::enum_member::enum_member;
+use sqlbuild_python_base::records::main::construct::new_object_key::new_object_key;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::RecordId;
 
 use crate::compiled_project::main::plain_value::plain_value;
+use crate::graph::main::nodes::native_keys::native_keys;
+use sqlbuild_analysis::assembly::project::types::ObjectKey;
 
 /// One load the project compiles, as its `CompiledLoad` record carries it.
 #[derive(Clone, Debug)]
@@ -21,6 +23,9 @@ pub(crate) struct LoadFact {
     pub(crate) settings: serde_json::Value,
     pub(crate) sources: Vec<String>,
     pub(crate) fingerprint: String,
+    pub(crate) depends_on: Vec<String>,
+    pub(crate) deps: Vec<ObjectKey>,
+    pub(crate) python_deps: Vec<String>,
 }
 
 /// The facts of each `CompiledLoad` record in `records`, in order.
@@ -35,6 +40,9 @@ pub(crate) fn load_facts(records: &Bound<'_, PyAny>) -> PyResult<Vec<LoadFact>> 
                 settings: plain_value(&native_field(&record, "settings")?)?,
                 sources: native_field(&record, "sources")?.extract()?,
                 fingerprint: native_field(&record, "fingerprint")?.extract()?,
+                depends_on: native_field(&record, "depends_on")?.extract()?,
+                deps: native_keys(&native_field(&record, "deps")?)?,
+                python_deps: native_field(&record, "python_deps")?.extract()?,
             })
         })
         .collect()
@@ -48,17 +56,7 @@ pub(crate) fn load_records<'py>(
     let mut records: Vec<Bound<'py, PyAny>> = Vec::with_capacity(loads.len());
     for load in loads {
         let name: Bound<'py, PyAny> = PyString::new(py, &load.name).into_any();
-        let key: Bound<'py, PyAny> = new_record_with(
-            py,
-            RecordId::CompiledObjectKey,
-            &[
-                (
-                    "resource_type",
-                    enum_member(py, RecordId::CompiledResourceType, "LOAD")?,
-                ),
-                ("name", name.clone()),
-            ],
-        )?;
+        let key: Bound<'py, PyAny> = new_object_key(py, ("load", &load.name))?;
         records.push(new_record_with(
             py,
             RecordId::CompiledLoad,
@@ -74,6 +72,22 @@ pub(crate) fn load_records<'py>(
                 (
                     "fingerprint",
                     PyString::new(py, &load.fingerprint).into_any(),
+                ),
+                ("depends_on", PyTuple::new(py, &load.depends_on)?.into_any()),
+                (
+                    "deps",
+                    PyTuple::new(
+                        py,
+                        load.deps
+                            .iter()
+                            .map(|(kind, name)| new_object_key(py, (kind, name)))
+                            .collect::<PyResult<Vec<_>>>()?,
+                    )?
+                    .into_any(),
+                ),
+                (
+                    "python_deps",
+                    PyTuple::new(py, &load.python_deps)?.into_any(),
                 ),
             ],
         )?);

@@ -1,6 +1,7 @@
-//! The graph rows of a project's loads: each a node with no dependencies, tags or folder.
+//! The graph rows of a project's loads: each a node depending on what its `depends_on` names in SQL, with no tags or folder.
 
 use crate::graph::constants::LOAD_RESOURCE;
+use crate::graph::main::nodes::native_keys::native_keys;
 use crate::graph::models::ResourceRow;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
@@ -10,12 +11,13 @@ pub fn load_rows(loads: &Bound<'_, PyAny>) -> PyResult<Vec<ResourceRow>> {
     loads
         .try_iter()?
         .map(|load| {
+            let load: Bound<'_, PyAny> = load?;
             Ok(ResourceRow {
                 key: (
                     LOAD_RESOURCE.to_owned(),
-                    native_field(&load?, "name")?.extract()?,
+                    native_field(&load, "name")?.extract()?,
                 ),
-                deps: Vec::new(),
+                deps: native_keys(&native_field(&load, "deps")?)?,
                 tags: Vec::new(),
                 folder: None,
             })

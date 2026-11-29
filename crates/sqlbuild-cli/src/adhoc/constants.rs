@@ -196,3 +196,6 @@ pub(crate) const FUNCTION_KINDS: [&str; 2] = ["udf", "table_fn"];
 pub(crate) const NAME_SELECTOR: &str = "name";
 pub(crate) const GLOB_SELECTOR: &str = "glob";
 pub(crate) const GLOB_CHARACTERS: [char; 3] = ['*', '?', '['];
+
+/// The key prefix of a published load, whose deps may name Python nodes.
+pub(crate) const LOAD_KEY_PREFIX: &str = "load:";

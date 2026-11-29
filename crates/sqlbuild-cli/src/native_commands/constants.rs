@@ -266,6 +266,8 @@ pub(crate) const CLEAR_TERMINAL_LINE: &str = "\r\u{1b}[K";
 
 /// The setting of `--changed`, which makes a plan read the synced copy's consumption.
 pub(crate) const CHANGED_SETTING: &str = "changed";
+/// A load's node kind; a plan request selects a load by its key, since its bare name selects nothing.
+pub(crate) const LOAD_KIND: &str = "load";
 
 /// What a second signal during worker shutdown prints before it kills the workers.
 pub(crate) const FORCED_WORKER_STOP: &str =

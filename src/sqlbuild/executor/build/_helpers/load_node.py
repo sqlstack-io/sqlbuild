@@ -8,6 +8,7 @@ from typing import Any
 
 from sqlbuild._native import CompiledObjectKey, CostContext, LoadPlanEntry, PlanOutput
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
+from sqlbuild.compiler.python_nodes.types import SkipMode
 from sqlbuild.executor.build.models import BuildCallbacks, BuildRuntimeParams
 from sqlbuild.executor.load.models import LoadExecutionResult
 from sqlbuild.executor.loads.exceptions import LoadRunError
@@ -91,6 +92,19 @@ def failed_load_result(*, key: CompiledObjectKey, error_message: str) -> LoadExe
         target=key.name,
         resource_kind=ExecutionResourceKind.LOAD,
         error_message=error_message,
+    )
+
+
+def skipped_build_load_result(*, key: CompiledObjectKey) -> LoadExecutionResult:
+    """The result of the load `key` when an upstream failure keeps it from running."""
+
+    return LoadExecutionResult(
+        source_name=key.name,
+        loader_name="",
+        status=ExecutionStatus.SKIPPED,
+        target=key.name,
+        resource_kind=ExecutionResourceKind.LOAD,
+        skip_mode=SkipMode.HARD,
     )
 
 

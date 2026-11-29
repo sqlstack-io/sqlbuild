@@ -17,6 +17,8 @@ pub(crate) async fn begin(
     store: &ControlStore,
     mode: TransactionMode,
 ) -> Result<ControlTransaction, ControlError> {
+    #[cfg(test)]
+    crate::store::_helpers::statement_count::note_transaction(mode);
     let mut writer = None;
     let (connection, notifications) = match store {
         ControlStore::Sqlite(path) => {

@@ -229,6 +229,34 @@ REWRITE_CHECKOUT: str = (
     "        (root / name).write_text(text)\n"
 )
 
+LANDING_PROJECT: str = (
+    'name = "orders"\nadapter = "duckdb"\n'
+    '[connections.local]\ndatabase = "warehouse.duckdb"\n'
+    '[connections.landing]\nkind = "filesystem"\nroot = "landing"\n'
+    '[targets.development]\nschema = "main"\n'
+    "[pools]\n"
+)
+SHOP_LOAD: str = (
+    "load:\n  name: shop\n  kind: files\n  connection: landing\n  path: orders/\n"
+    "  format: csv\n  write_strategy: replace\n  table_name: shop__orders\n"
+    "  depends_on: [asset:export_orders]\n"
+    "sources:\n  - name: shop__orders\n    description: Orders\n"
+)
+# The asset writes the file the load reads, so the load finds it only when the asset ran first.
+EXPORT_ORDERS: str = (
+    "import pathlib\n\nfrom sqlbuild.assets import asset\n\n\n"
+    "@asset()\n"
+    "def export_orders(ctx):\n"
+    '    """Export one order into the landing folder."""\n'
+    "    project = next(\n"
+    "        folder for folder in pathlib.Path(__file__).resolve().parents\n"
+    "        if (folder / 'sqlbuild_project.toml').exists()\n"
+    "    )\n"
+    "    landing = project / 'landing' / 'orders'\n"
+    "    landing.mkdir(parents=True, exist_ok=True)\n"
+    "    (landing / '1.csv').write_text('id\\n7\\n')\n"
+)
+
 
 @pytest.mark.parametrize(
     "test_case",
@@ -318,6 +346,23 @@ REWRITE_CHECKOUT: str = (
             rewrites={"sql/sources/raw.yml": SOURCES_YML.format(table="missing_orders")},
         ),
         AdhocVerbTestCase(
+            description="a load's upstream runs the asset its depends_on names before it",
+            prerequisites=[],
+            command=["build", "--select", "+load:shop"],
+            expected_selection=["asset:export_orders", "load:shop"],
+            expected_run_nodes=[
+                ("asset:export_orders", "node", "success"),
+                ("load:shop", "node", "success"),
+            ],
+            files={
+                "sqlbuild_project.toml": LANDING_PROJECT,
+                "sql/sources/shop.yml": SHOP_LOAD,
+                **node_module_files("python/nodes/orders_export.py", EXPORT_ORDERS),
+            },
+            warehouse_query="SELECT id FROM main.shop__orders",
+            expected_warehouse_rows=[(7,)],
+        ),
+        AdhocVerbTestCase(
             description="a refused test run leaves its unchecked node not run",
             prerequisites=[],
             command=["test", "--select", "customers", "--warehouse", "ANALYST_XS"],
@@ -402,6 +447,10 @@ def test_given_an_ad_hoc_verb_when_the_checkout_changes_after_verification_then_
         )
         for name, text in test_case.rewrites.items():
             assert (worker.project / name).read_text() == text, "the checkout changed under the run"
+        assert (
+            duckdb_rows(worker.project / "warehouse.duckdb", test_case.warehouse_query)
+            == test_case.expected_warehouse_rows
+        )
 
 
 INVENTORY_TABLES: str = (

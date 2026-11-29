@@ -46,7 +46,8 @@
 		ontick,
 		onopennode,
 		onopenjob,
-		focus = null
+		focus = null,
+		drawn = null
 	}: {
 		tree: TreeRow[];
 		/** Node keys the default view shows. */
@@ -56,6 +57,8 @@
 		now: number;
 		live: boolean;
 		mode?: 'timeline' | 'filter';
+		/** As a filter: how many nodes the view beside it draws, which its label counts instead of the tree's rows. */
+		drawn?: number | null;
 		ui: TreeUi;
 		/** The node keys the selection holds; null when nothing is selected. */
 		selectedKeys: ReadonlySet<string> | null;
@@ -191,7 +194,7 @@
 			</span>
 		{/if}
 		<label class="every"><input type="checkbox" bind:checked={ui.every} data-testid="show-every-node" /> Show every node</label>
-		<span class="faint" data-testid="nodes-drawn">{drawnNodes.toLocaleString('en')} of {totalNodes.toLocaleString('en')} nodes drawn</span>
+		<span class="faint" data-testid="nodes-drawn">{(drawn ?? drawnNodes).toLocaleString('en')} of {totalNodes.toLocaleString('en')} nodes drawn</span>
 		<span class="grow"></span>
 		{#if mode === 'timeline'}
 			<Button variant="outline" size="icon-sm" aria-label="Zoom out" onclick={() => zoom(1 / 1.5)}><MinusIcon size={14} /></Button>

@@ -12,15 +12,14 @@ use crate::run_output::models::{
     PageRows, SearchDirection, SearchTally, SimilarRun, ViewReader,
 };
 use crate::store::errors::ControlError;
-use crate::store::main::{begin::begin, commit::commit};
-use crate::store::models::{ControlStore, TransactionMode};
+use crate::store::models::ControlTransaction;
 
 /// Up to `limit` rows in the reader's direction, in line order; with `collapse`, runs of similar lines fold, and a run may be read past the last row to its end.
 pub(crate) async fn page_rows(
-    reader: &mut ViewReader<'_>,
+    (mut transaction, reader): (ControlTransaction, &mut ViewReader<'_>),
     limit: usize,
     (collapse, around): (bool, Option<i64>),
-) -> Result<PageRows, ControlError> {
+) -> Result<(ControlTransaction, PageRows), ControlError> {
     let mut page = PageRows::default();
     let mut run = SimilarRun::default();
     let mut scanned_past: i64 = 0;
@@ -31,7 +30,9 @@ pub(crate) async fn page_rows(
                 break;
             }
         }
-        let Some(line) = reader.next_line().await? else {
+        let (next, line) = reader.next_line(transaction).await?;
+        transaction = next;
+        let Some(line) = line else {
             break;
         };
         let open: bool = around.is_some_and(|at| (line.number - at).abs() <= AROUND_OPEN_LINES);
@@ -57,7 +58,7 @@ pub(crate) async fn page_rows(
     if reader.direction == SearchDirection::Backward {
         page.rows.reverse();
     }
-    Ok(page)
+    Ok((transaction, page))
 }
 
 impl SearchTally {
@@ -123,12 +124,17 @@ impl PageRows {
 
 /// Search a small view whole: the match nearest `from` in `direction`, wrapping round, with the count and its rank.
 pub(crate) async fn search_whole(
-    reader: &mut ViewReader<'_>,
+    (mut transaction, reader): (ControlTransaction, &mut ViewReader<'_>),
     needle: &str,
     (from, direction): (i64, SearchDirection),
-) -> Result<OutputSearch, ControlError> {
+) -> Result<(ControlTransaction, OutputSearch), ControlError> {
     let mut tally = SearchTally::default();
-    while let Some(line) = reader.next_line().await? {
+    loop {
+        let (next, line) = reader.next_line(transaction).await?;
+        transaction = next;
+        let Some(line) = line else {
+            break;
+        };
         if line.text.to_lowercase().contains(needle) {
             tally.count(line.number, from);
         }
@@ -142,40 +148,47 @@ pub(crate) async fn search_whole(
             .upto
             .map_or((tally.last, count), |found| (Some(found), tally.through)),
     };
-    Ok(OutputSearch {
-        line,
-        count: Some(count),
-        rank: line.map(|_| rank),
-        continue_from: None,
-    })
+    Ok((
+        transaction,
+        OutputSearch {
+            line,
+            count: Some(count),
+            rank: line.map(|_| rank),
+            continue_from: None,
+        },
+    ))
 }
 
 /// Search a large view from the reader's bound, at most `SEARCH_CHUNKS` chunks: the first match, or where to continue.
 pub(crate) async fn search_part(
-    reader: &mut ViewReader<'_>,
+    (mut transaction, reader): (ControlTransaction, &mut ViewReader<'_>),
     needle: &str,
-) -> Result<OutputSearch, ControlError> {
+) -> Result<(ControlTransaction, OutputSearch), ControlError> {
     let mut scanned: Option<i64> = None;
     while reader.chunks_read <= SEARCH_CHUNKS {
-        let Some(line) = reader.next_line().await? else {
-            return Ok(OutputSearch {
+        let (next, line) = reader.next_line(transaction).await?;
+        transaction = next;
+        let Some(line) = line else {
+            let ended = OutputSearch {
                 line: None,
                 count: None,
                 rank: None,
                 continue_from: None,
-            });
+            };
+            return Ok((transaction, ended));
         };
         if line.text.to_lowercase().contains(needle) {
-            return Ok(OutputSearch {
+            let found = OutputSearch {
                 line: Some(line.number),
                 count: None,
                 rank: None,
                 continue_from: None,
-            });
+            };
+            return Ok((transaction, found));
         }
         scanned = Some(line.number);
     }
-    Ok(OutputSearch {
+    let continued = OutputSearch {
         line: None,
         count: None,
         rank: None,
@@ -183,38 +196,42 @@ pub(crate) async fn search_part(
             SearchDirection::Forward => number + 1,
             SearchDirection::Backward => number - 1,
         }),
-    })
+    };
+    Ok((transaction, continued))
 }
 
 /// Count matching lines forward from the reader's bound, stopping once it has read `SEARCH_CHUNKS` chunks: the count, and where to count on.
 pub(crate) async fn count_part(
-    reader: &mut ViewReader<'_>,
+    (mut transaction, reader): (ControlTransaction, &mut ViewReader<'_>),
     needle: &str,
-) -> Result<OutputMatches, ControlError> {
+) -> Result<(ControlTransaction, OutputMatches), ControlError> {
     let (mut count, mut next): (i64, i64) = (0, reader.bound);
     while reader.chunks_read <= SEARCH_CHUNKS {
-        let Some(line) = reader.next_line().await? else {
-            return Ok(OutputMatches {
+        let (read, line) = reader.next_line(transaction).await?;
+        transaction = read;
+        let Some(line) = line else {
+            let ended = OutputMatches {
                 count,
                 continue_from: None,
-            });
+            };
+            return Ok((transaction, ended));
         };
         count += i64::from(line.text.to_lowercase().contains(needle));
         next = line.number + 1;
     }
-    Ok(OutputMatches {
+    let continued = OutputMatches {
         count,
         continue_from: Some(next),
-    })
+    };
+    Ok((transaction, continued))
 }
 
 /// The view's text from `bound` on, one batch of segments, and where the next batch starts; `None` past the end.
 pub(crate) async fn text_after(
-    (store, output): (&ControlStore, &OutputStore),
+    (transaction, output): (ControlTransaction, &OutputStore),
     view: &OutputView,
     bound: i64,
-) -> Result<Option<(String, i64)>, ControlError> {
-    let transaction = begin(store, TransactionMode::Read).await?;
+) -> Result<(ControlTransaction, Option<(String, i64)>), ControlError> {
     let (transaction, segments) = view_segments(
         transaction,
         view,
@@ -222,9 +239,8 @@ pub(crate) async fn text_after(
         SEGMENT_BATCH,
     )
     .await?;
-    commit(transaction).await?;
     let Some(last) = segments.last() else {
-        return Ok(None);
+        return Ok((transaction, None));
     };
     let next: i64 = last.first_line + last.line_count;
     let mut text: String = String::new();
@@ -233,7 +249,7 @@ pub(crate) async fn text_after(
         let chunk: String = read_chunk(output, &segment.object_key, capacity).await?;
         text.push_str(segment_text(&chunk, segment)?);
     }
-    Ok(Some((text, next)))
+    Ok((transaction, Some((text, next))))
 }
 
 /// Where a page reads from: backwards from the end for `tail`, backwards from `before`, or forwards from `from`; giving more than one is refused.
@@ -259,18 +275,17 @@ pub(crate) fn page_start(
 
 /// `from` for the page after lines `from`..`to`, and `before` for the page before them, where the view has such lines.
 pub(crate) async fn page_neighbours(
-    store: &ControlStore,
+    transaction: ControlTransaction,
     view: &OutputView,
     (from, to): (i64, i64),
-) -> Result<(Option<i64>, Option<i64>), ControlError> {
-    let transaction = begin(store, TransactionMode::Read).await?;
+) -> Result<(ControlTransaction, (Option<i64>, Option<i64>)), ControlError> {
     let (transaction, later) =
         view_segments(transaction, view, (SearchDirection::Forward, to), 1).await?;
     let (transaction, earlier) =
         view_segments(transaction, view, (SearchDirection::Backward, from), 1).await?;
-    commit(transaction).await?;
-    Ok((
+    let neighbours = (
         (!later.is_empty()).then_some(to),
         (!earlier.is_empty()).then_some(from),
-    ))
+    );
+    Ok((transaction, neighbours))
 }

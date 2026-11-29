@@ -1,6 +1,6 @@
 //! Ingress Python before the build and read-side assets dispatched as SQL completes.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
 use pyo3::exceptions::PyRuntimeError;
@@ -36,12 +36,17 @@ use sqlbuild_python_compile::compile_driver::main::setup::project_target_setting
 use sqlbuild_python_compile::compile_driver::models::TargetSettingsValues;
 use sqlbuild_python_front::compile_driver::main::planned_loader_projects::planned_loader_projects;
 use sqlbuild_python_project::graph::main::python_nodes::build_python_sql_run_lifecycle::build_python_sql_run_lifecycle;
+use sqlbuild_python_project::graph::main::python_nodes::load_python_deps::load_python_deps;
 use sqlbuild_python_project::graph::main::python_nodes::native_run_lifecycle::native_run_lifecycle;
 use sqlbuild_python_project::graph::main::python_nodes::python_node_graph::python_node_graph;
 use sqlbuild_python_project::planner_scope::main::build_intermediate_source_map::build_intermediate_source_map;
 use sqlbuild_python_project::project_snapshot::models::WorkerBuild;
 
 const SUCCESS_STATUS: &str = "success";
+/// The status of a Python node that raised.
+const FAILED_STATUS: &str = "failed";
+/// The skip mode that lets downstream nodes run.
+const SOFT_SKIP_MODE: &str = "soft";
 const SKIPPED_STATUS: &str = "skipped";
 const HARD_SKIP: &str = "hard";
 const SOFT_SKIP: &str = "soft";
@@ -260,9 +265,35 @@ impl DirectPythonLifecycle {
         self.ingress_keys(py, false)
     }
 
-    /// Plan keys of SQL source loads Python ingress ran without success.
+    /// Plan keys of SQL source loads Python ingress ran without success, and of loads whose asset or loader dependency failed or hard-skipped there.
     pub(crate) fn blocked_keys<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
-        self.ingress_keys(py, true)
+        let mut keys: Vec<Bound<'py, PyAny>> = self
+            .ingress_keys(py, true)?
+            .try_iter()?
+            .collect::<PyResult<_>>()?;
+        let mut blocking: HashSet<String> = HashSet::new();
+        for (results, name) in [
+            (self.ingress_python_results.bind(py), "node_name"),
+            (self.ingress_load_results.bind(py), "loader_name"),
+        ] {
+            for result in results.try_iter()? {
+                let result: Bound<'py, PyAny> = result?;
+                if blocks_dependents(&result)? {
+                    blocking.insert(native_field(&result, name)?.extract()?);
+                }
+            }
+        }
+        if blocking.is_empty() {
+            return frozenset(py, &keys);
+        }
+        for entry in native_field(self.plan.bind(py), "load_entries")?.try_iter()? {
+            let entry: Bound<'py, PyAny> = entry?;
+            let deps: Vec<String> = native_field(&entry, "python_deps")?.extract()?;
+            if deps.iter().any(|dep| blocking.contains(dep)) {
+                keys.push(native_field(&entry, "key")?);
+            }
+        }
+        frozenset(py, &keys)
     }
 
     pub(crate) fn ingress_load_results<'py>(&self, py: Python<'py>) -> Bound<'py, PyAny> {
@@ -472,9 +503,11 @@ fn lifecycle_plan<'py>(
             ),
         ],
     )?;
-    let plan: Bound<'py, PyAny> = build_python_sql_run_lifecycle(&selection, &graph.clone())?;
+    let load_deps: BTreeSet<String> = load_python_deps(&plan_output)?;
+    let plan: Bound<'py, PyAny> =
+        build_python_sql_run_lifecycle(&selection, &graph.clone(), load_deps.clone())?;
     let round_trips: Vec<RoundTripLoader> =
-        native_run_lifecycle(&selection, &graph)?.round_trip_loaders;
+        native_run_lifecycle(&selection, (&graph, &load_deps))?.round_trip_loaders;
     let source_type: Bound<'py, PyAny> = enum_member(py, RecordId::CompiledResourceType, "SOURCE")?;
     let mut keys: Vec<Bound<'py, PyAny>> = Vec::new();
     for name in native_field(&plan, "ingress_loader_names")?.try_iter()? {
@@ -841,4 +874,13 @@ impl SourceLoadGate {
         }
         Ok(soft_reason.map(|reason| (reason, SOFT_SKIP)))
     }
+}
+
+/// Whether an ingress result failed or hard-skipped, so what depends on its node can't run.
+fn blocks_dependents(result: &Bound<'_, PyAny>) -> PyResult<bool> {
+    let status: String = native_field(result, "status")?.str()?.extract()?;
+    let skip_mode: Bound<'_, PyAny> = native_field(result, "skip_mode")?;
+    let soft_skip: bool =
+        !skip_mode.is_none() && skip_mode.str()?.extract::<String>()? == SOFT_SKIP_MODE;
+    Ok(status == FAILED_STATUS || (status == SKIPPED_STATUS && !soft_skip))
 }

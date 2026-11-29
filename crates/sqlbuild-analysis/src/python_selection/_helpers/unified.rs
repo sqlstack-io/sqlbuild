@@ -292,6 +292,8 @@ fn downstream_closure(context: &SelectionContext<'_>, mut atoms: Atoms) -> Atoms
         atoms.extend(filled);
         let dependents: Atoms = sql_dependent_python(context, &atoms);
         atoms.extend(dependents);
+        let loads: Atoms = python_dependent_loads(context, &atoms);
+        atoms.extend(loads);
         if atoms.len() == before {
             return atoms;
         }
@@ -314,6 +316,28 @@ fn filled_source_downstream(context: &SelectionContext<'_>, atoms: &Atoms) -> At
         context.sql.graph,
         EdgeDirection::Downstream,
     ))
+}
+
+/// The loads whose `depends_on` names a selected Python node, with every SQL resource downstream of them.
+fn python_dependent_loads(context: &SelectionContext<'_>, atoms: &Atoms) -> Atoms {
+    let starts: Vec<ObjectKey> = context
+        .sql
+        .loads
+        .iter()
+        .filter(|(_, deps)| names_selected_python(deps, atoms))
+        .map(|(load, _)| (LOAD_KIND.to_owned(), load.clone()))
+        .collect();
+    sql_atoms(reachable_graph_keys(
+        &starts,
+        context.sql.graph,
+        EdgeDirection::Downstream,
+    ))
+}
+
+/// Whether any of a load's Python `deps` is a selected Python node.
+fn names_selected_python(deps: &[String], atoms: &Atoms) -> bool {
+    deps.iter()
+        .any(|dep| atoms.contains(&Atom::Python(dep.clone())))
 }
 
 /// Runnable Python nodes declaring a selected SQL resource, with their downstream nodes.
@@ -583,7 +607,7 @@ fn resolve_name(context: &SelectionContext<'_>, raw: &str, value: &str) -> Resol
     Ok(atoms)
 }
 
-/// Python's `_required_terminal_loader_atoms`: loaders of selected sources and their upstream.
+/// Python's `_required_terminal_loader_atoms`: loaders of selected sources and the Python selected loads depend on, with their upstream.
 fn terminal_loader_atoms(context: &SelectionContext<'_>, atoms: &Atoms) -> Atoms {
     let loaders: HashMap<&str, &str> = source_loaders(context.sql).into_iter().collect();
     let mut required: Atoms = Atoms::new();
@@ -591,6 +615,22 @@ fn terminal_loader_atoms(context: &SelectionContext<'_>, atoms: &Atoms) -> Atoms
         let Atom::Sql((resource, source)) = atom else {
             continue;
         };
+        if resource == LOAD_KIND {
+            let deps = context
+                .sql
+                .loads
+                .iter()
+                .filter(|(load, _)| load == source)
+                .flat_map(|(_, deps)| deps.iter().map(String::as_str))
+                .filter(|dep| context.nodes.node(dep).is_some());
+            for dep in deps {
+                required.insert(Atom::Python(dep.to_owned()));
+                required.extend(python_atoms(
+                    context.nodes.closure([dep], EdgeDirection::Upstream),
+                ));
+            }
+            continue;
+        }
         if resource != SOURCE_RESOURCE {
             continue;
         }

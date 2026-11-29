@@ -7,10 +7,10 @@ use sqlbuild_analysis::python_plan::models::{LifecycleNode, RunLifecycle};
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use std::collections::{BTreeSet, HashMap};
 
-/// The lifecycle regions of a `PythonSqlRunSelection` over a `PythonNodeGraph`.
+/// The lifecycle regions of a `PythonSqlRunSelection` over a `PythonNodeGraph`, with the Python nodes the run's loads depend on at ingress.
 pub fn native_run_lifecycle(
     selection: &Bound<'_, PyAny>,
-    python_graph: &Bound<'_, PyAny>,
+    (python_graph, load_deps): (&Bound<'_, PyAny>, &BTreeSet<String>),
 ) -> PyResult<RunLifecycle> {
     let py: Python<'_> = selection.py();
     let selected: BTreeSet<String> = native_field(selection, "python_node_names")?
@@ -37,5 +37,5 @@ pub fn native_run_lifecycle(
             .collect::<PyResult<_>>()?;
         upstream.insert(name, deps);
     }
-    Ok(py.detach(|| run_lifecycle(&selected, &nodes, &upstream)))
+    Ok(py.detach(|| run_lifecycle(&selected, &nodes, (&upstream, load_deps))))
 }

@@ -1,4 +1,4 @@
-//! Count the lines of a node's output that hold text, case-insensitively, a bounded part at a time, so a large output's search can say how many match; each part needs view.evidence, and a count's parts are audited once per window.
+//! Count the lines of a node's output that hold text, case-insensitively, a bounded part at a time, so a large output's search can say how many match; each part is authorized and read in one transaction, and a count's parts are audited once per window.
 
 use serde_json::json;
 
@@ -23,25 +23,27 @@ pub async fn count_person_output_matches(
 ) -> Result<Option<OutputMatches>, ControlError> {
     let (needle, view): (String, OutputView) =
         searched_view(run.2, (&query.node, query.stream), &query.text)?;
-    let readable = read_run_evidence(
+    let from: i64 = query.from.unwrap_or(1).max(1);
+    read_run_evidence(
         store,
         credentials,
         (run, default_role, Action::ViewEvidence),
         (
             (
                 "output.count",
-                async |transaction, _| Ok((transaction, ())),
-                |(): &()| json!({"node": query.node, "stream": query.stream}),
+                async |transaction, _| {
+                    let (transaction, mut reader) = ViewReader::open(
+                        (transaction, output),
+                        &view,
+                        (SearchDirection::Forward, from),
+                    )
+                    .await?;
+                    count_part((transaction, &mut reader), &needle).await
+                },
+                |_: &OutputMatches| json!({"node": query.node, "stream": query.stream}),
             ),
             Some(REPEATED_READ_AUDIT),
         ),
     )
-    .await?;
-    if readable.is_none() {
-        return Ok(None);
-    }
-    let from: i64 = query.from.unwrap_or(1).max(1);
-    let mut reader =
-        ViewReader::open((store, output), &view, (SearchDirection::Forward, from)).await?;
-    Ok(Some(count_part(&mut reader, &needle).await?))
+    .await
 }

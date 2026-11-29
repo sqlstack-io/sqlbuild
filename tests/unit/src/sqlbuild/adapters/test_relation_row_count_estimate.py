@@ -17,6 +17,7 @@ from sqlbuild.adapters.snowflake.classes.snowflake_adapter import SnowflakeAdapt
 from sqlbuild.adapters.sqlserver.classes.sqlserver_adapter import SqlServerAdapter
 from tests.unit.src.sqlbuild.adapters._test_types import (
     BigQueryRowCountEstimateTestCase,
+    DatabricksRebuiltRowCountTestCase,
     DuckDbRowCountEstimateTestCase,
     RebuiltTableRowCountTestCase,
     RelationRowCountEstimateTestCase,
@@ -31,6 +32,7 @@ from tests.unit.src.sqlbuild.adapters.helpers import (
     execute_through_cursor,
 )
 
+_CTAS: str = "CREATE OR REPLACE TABLE AS SELECT"
 _SNOWFLAKE_SHOW_OBJECTS_COLUMNS: tuple[str, ...] = ("name", "kind", "rows", "bytes")
 _DATABRICKS_DETAIL_HEADER: tuple[tuple[object, ...], ...] = (
     ("order_id", "bigint", None),
@@ -572,3 +574,65 @@ def test_given_a_rebuilt_clickhouse_table_when_counting_rows_then_only_exact_eng
     )
 
     assert row_count == test_case.expected_row_count
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        DatabricksRebuiltRowCountTestCase(
+            "a rebuild reports the rows it wrote", ((3, _CTAS, {"numOutputRows": "42"}),), 42
+        ),
+        DatabricksRebuiltRowCountTestCase(
+            "metrics read as key-value pairs",
+            ((3, _CTAS, [("numFiles", "2"), ("numOutputRows", "42")]),),
+            42,
+        ),
+        DatabricksRebuiltRowCountTestCase(
+            "retention properties set after the rebuild change no rows",
+            (
+                (5, "SET TBLPROPERTIES", {}),
+                (4, "SET TBLPROPERTIES", {}),
+                (3, _CTAS, {"numOutputRows": "42"}),
+            ),
+            42,
+        ),
+        DatabricksRebuiltRowCountTestCase(
+            "an append after the rebuild leaves the count unknown",
+            ((4, "WRITE", {"numOutputRows": "5"}), (3, _CTAS, {"numOutputRows": "42"})),
+            None,
+        ),
+        DatabricksRebuiltRowCountTestCase(
+            "a merge after the rebuild leaves the count unknown",
+            ((4, "MERGE", {"numOutputRows": "5"}), (3, _CTAS, {"numOutputRows": "42"})),
+            None,
+        ),
+        DatabricksRebuiltRowCountTestCase(
+            "a delete after the rebuild leaves the count unknown",
+            ((4, "DELETE", {"numDeletedRows": "3"}), (3, _CTAS, {"numOutputRows": "42"})),
+            None,
+        ),
+        DatabricksRebuiltRowCountTestCase(
+            "a replace of an existing table reports its rows",
+            ((3, "REPLACE TABLE AS SELECT", {"numOutputRows": "7"}),),
+            7,
+        ),
+        DatabricksRebuiltRowCountTestCase(
+            "a rebuild without the metric is unknown", ((3, _CTAS, {"numFiles": "2"}),), None
+        ),
+        DatabricksRebuiltRowCountTestCase("an empty history is unknown", (), None),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_rebuilt_databricks_table_when_counting_rows_then_only_its_rebuild_reports(
+    test_case: DatabricksRebuiltRowCountTestCase,
+) -> None:
+    connection: MetadataConnection = MetadataConnection(
+        test_case.history, columns=("version", "operation", "operationMetrics")
+    )
+
+    row_count: int | None = DatabricksAdapter().rebuilt_table_row_count(
+        connection=connection, database="analytics", schema="dev", name="orders"
+    )
+
+    assert row_count == test_case.expected_row_count, test_case.description
+    assert connection.executed[0].startswith("DESCRIBE HISTORY `analytics`.`dev`.`orders` LIMIT 4")

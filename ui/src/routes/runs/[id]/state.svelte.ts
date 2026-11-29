@@ -51,8 +51,11 @@ export function createRunDetailState(runId: string) {
 	 */
 	function perRun<T>(read: (id: string) => Promise<T[]>, topics: (id: string) => string[] = (id) => [id]) {
 		const held = new Map<string, { seen: string; rows: T[] }>();
-		return async (): Promise<T[]> => {
-			const parts = runKey.split(',').map(async (id) => {
+		/** The runs the last answer covered: before a group's detail loads, only the group run itself. */
+		let answered = $state<string | null>(null);
+		const readAll = async (): Promise<T[]> => {
+			const asked = runKey;
+			const parts = asked.split(',').map(async (id) => {
 				const seen = ['all', ...topics(id)].map((key) => signalled.get(key) ?? 0).join('/');
 				const key = `${app.scope?.locationId}|${id}`;
 				const kept = held.get(key);
@@ -61,7 +64,17 @@ export function createRunDetailState(runId: string) {
 				held.set(key, { seen, rows });
 				return rows;
 			});
-			return (await Promise.all(parts)).flat();
+			const rows = (await Promise.all(parts)).flat();
+			// Only an answer for the runs followed now can make the read whole; an older one finishing late cannot undo it.
+			if (asked === runKey) answered = asked;
+			return rows;
+		};
+		return {
+			read: readAll,
+			/** Whether the last answer covers every run the page follows, so a count of it is the whole count. */
+			get whole() {
+				return !!detailRes.data && answered === runKey;
+			}
 		};
 	}
 	// Each run's events and output carry on from where the last read stopped, and a run read once
@@ -76,7 +89,7 @@ export function createRunDetailState(runId: string) {
 	let nodeLogs = $state<RunEvent[]>([]);
 	const eventsOf = perRun((id) => followEvents(app.client, app.scope!, followOf(id), { id, ended: endedRuns().has(id) }));
 	const eventsRes = createResource(
-		(client) => (client.supports('listRunEvents') ? eventsOf().then((events) => events.sort((a, b) => a.occurredAt.localeCompare(b.occurredAt))) : Promise.resolve([])),
+		(client) => (client.supports('listRunEvents') ? eventsOf.read().then((events) => events.sort((a, b) => a.occurredAt.localeCompare(b.occurredAt))) : Promise.resolve([])),
 		runTopics,
 		BULKY
 	);
@@ -84,7 +97,7 @@ export function createRunDetailState(runId: string) {
 	const outputRes = createResource(
 		(client) => {
 			if (!client.supports('listRunOutput') || !app.can('view.evidence')) return Promise.resolve([]);
-			return outputOf().then((lines) => {
+			return outputOf.read().then((lines) => {
 				nodeLogs = runKey.split(',').flatMap((id) => followOf(id).logs);
 				return lines.sort((a, b) => a.at.localeCompare(b.at));
 			});
@@ -95,10 +108,10 @@ export function createRunDetailState(runId: string) {
 	/** The runs' events with the lines their nodes logged with `ctx.log`, in time order. */
 	const events = $derived(nodeLogs.length ? [...(eventsRes.data ?? []), ...nodeLogs].sort((a, b) => a.occurredAt.localeCompare(b.occurredAt)) : (eventsRes.data ?? []));
 	const statementsOf = perRun((id) => app.client.listRunStatements(app.scope!, id));
-	const statementsRes = createResource((client) => (client.supports('listRunStatements') ? statementsOf() : Promise.resolve([])), runTopics, BULKY);
+	const statementsRes = createResource((client) => (client.supports('listRunStatements') ? statementsOf.read() : Promise.resolve([])), runTopics, BULKY);
 	// A run's cost arrives only with a warehouse sync, not as the run moves.
 	const costOf = perRun((id) => app.client.listRunCost(app.scope!, id), () => ['warehouse_sync']);
-	const costRes = createResource((client) => (client.supports('listRunCost') ? costOf() : Promise.resolve([])), ['warehouse_sync'], BULKY);
+	const costRes = createResource((client) => (client.supports('listRunCost') ? costOf.read() : Promise.resolve([])), ['warehouse_sync'], BULKY);
 
 	const detail = $derived(detailRes.data ?? null);
 	const run = $derived(detail?.run ?? null);
@@ -318,6 +331,21 @@ export function createRunDetailState(runId: string) {
 		outputRes,
 		statementsRes,
 		costRes,
+		/** Which bulky reads have answered for every run the page follows; a count of one that hasn't would be a part. */
+		whole: {
+			get events() {
+				return eventsOf.whole;
+			},
+			get output() {
+				return outputOf.whole;
+			},
+			get statements() {
+				return statementsOf.whole;
+			},
+			get cost() {
+				return costOf.whole;
+			}
+		},
 		get cost() {
 			return cost;
 		},

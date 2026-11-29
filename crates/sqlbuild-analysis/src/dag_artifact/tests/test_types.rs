@@ -16,6 +16,14 @@ pub(crate) struct AssetPlansTestCase {
     pub(crate) expected_plans: Vec<(usize, Vec<usize>)>,
 }
 
+pub(crate) struct LoadPassThroughTestCase {
+    pub(crate) description: &'static str,
+    /// Edges added to the load chain's graph.
+    pub(crate) extra_edges: &'static [(&'static str, &'static str)],
+    pub(crate) upstream_asset_kinds_only: bool,
+    pub(crate) expected_plans: Result<Vec<(usize, Vec<usize>)>, &'static str>,
+}
+
 pub(crate) struct CheckPlansTestCase {
     pub(crate) description: &'static str,
     pub(crate) filter: crate::dag_artifact::models::CheckKindFilter,

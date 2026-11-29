@@ -40,7 +40,7 @@ pub(crate) async fn latest_acknowledgements(
         window,
     } = listing;
     let (transaction, _) = authorize_listing(
-        begin(store, TransactionMode::Write).await?,
+        begin(store, TransactionMode::Read).await?,
         (context, credentials),
         (location_id, target),
         default_role,

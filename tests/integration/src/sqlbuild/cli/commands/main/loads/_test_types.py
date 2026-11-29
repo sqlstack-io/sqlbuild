@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Any
 
 
 @dataclass(frozen=True)
@@ -49,3 +50,57 @@ class UnmatchedTableTestCase:
     description: str
     sources_yml: str
     expected_fragment: str
+
+
+@dataclass(frozen=True)
+class DependsOnEdgeTestCase:
+    """A load's `depends_on` and the edges into the load the project's DAG then has, and lacks."""
+
+    description: str
+    depends_on: str
+    models: tuple[tuple[str, str], ...]
+    expected_edges: frozenset[tuple[str, str]]
+    unexpected_edges: frozenset[tuple[str, str]]
+
+
+@dataclass(frozen=True)
+class DependsOnRefusalTestCase:
+    """A load's `depends_on` that compiling refuses, with any files and settings it needs."""
+
+    description: str
+    depends_on: str
+    expected_fragment: str
+    files: tuple[tuple[str, str], ...] = ()
+    project_settings: str = ""
+
+
+@dataclass(frozen=True)
+class AssetDependencyBuildTestCase:
+    """A build of a load depending on an asset and a model: its selection, what ran and loaded."""
+
+    description: str
+    args: tuple[str, ...]
+    asset_file: str
+    expected_summary: str
+    expected_python_results: frozenset[tuple[str, str]]
+    rows_sql: str
+    expected_rows: tuple[tuple[Any, ...], ...]
+    depends_on: str = "[asset:export_orders, model:prep]"
+    fixture_files: tuple[tuple[str, str], ...] = ()
+
+
+@dataclass(frozen=True)
+class DagsterLoadPassThroughTestCase:
+    """A Dagster definition over a project whose loads depend on an asset, through a chain."""
+
+    description: str
+    expected_dependencies: tuple[tuple[str, str], ...]
+
+
+@dataclass(frozen=True)
+class DeltaCompileTestCase:
+    """A load's `depends_on`, and what a compile after an unrelated model edit says it did."""
+
+    description: str
+    depends_on: str
+    expected_line: str
