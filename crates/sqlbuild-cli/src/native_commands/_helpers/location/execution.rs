@@ -16,6 +16,7 @@ use crate::dev_session::main::run_dev_session::run_dev_session;
 use crate::dev_session::models::{DevProject, LocationPipes};
 use crate::dev_stop::main::stop_switch::stop_switch;
 use crate::dev_stop::models::DevEnd;
+use crate::snapshot_files::main::write_snapshot_files::write_snapshot_files;
 use crate::native_commands::_helpers::command::decision::{
     control_database, control_database_variable, flag, text,
 };
@@ -1171,10 +1172,15 @@ pub(crate) async fn open_migrated_store(url: &str) -> Result<ControlStore, Contr
 pub(crate) async fn open_control_workers(
     (store, namespace): (&ControlStore, &Namespace),
     (server, launchers): (&ServerSection, Launchers),
-    scheduler_enabled: bool,
+    (scheduler_enabled, snapshot_files_days): (bool, u16),
 ) -> Result<(Workers, RunHandoff), ControlError> {
     let variable = control_database_variable(namespace, server);
-    let workers = open_workers(store, launchers, (variable, scheduler_enabled)).await?;
+    let workers = open_workers(
+        store,
+        launchers,
+        (variable, scheduler_enabled, snapshot_files_days),
+    )
+    .await?;
     let images = docker_image_sources(&workers);
     Ok((workers, (images, adhoc_planner())))
 }
@@ -1890,6 +1896,25 @@ pub(crate) async fn compile_next_generation(
         stopped.as_mut(),
     )
     .await?;
+    if let Some(Ok(loaded)) = &load
+        && options.image_id.is_none()
+    {
+        let (project, stamps) = (options.project_dir.clone(), observed.to_vec());
+        let ids = (options.location_id, loaded.snapshot_id);
+        let copied = tokio::task::spawn_blocking(move || write_snapshot_files(&project, ids, &stamps))
+            .await
+            .map_err(std::io::Error::other)
+            .and_then(|copied| copied);
+        if let Err(error) = copied {
+            drop(write_output(&[(
+                Stream::Stderr,
+                &format!(
+                    "Snapshot {} was published, but its file copy could not be kept, so a group member that starts on it after a newer version fails: {error}\n",
+                    loaded.snapshot_id
+                ),
+            )]));
+        }
+    }
     Ok(load.map(|load| (Ok((load, generation)), metadata, compiled_inputs)))
 }
 

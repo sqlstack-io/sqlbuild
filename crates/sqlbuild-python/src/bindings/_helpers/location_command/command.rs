@@ -11,6 +11,7 @@ use pyo3::exceptions::{PyRuntimeError, PyValueError};
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyModuleMethods, PyResult, Python};
 use pyo3::types::PyDict;
 use pyo3::{pyfunction, wrap_pyfunction};
+use sqlbuild_cli::snapshot_files::main::write_published_files::write_published_files;
 use sqlbuild_core::git_revisions::main::head_commit::head_commit;
 use sqlbuild_orchestration::declarations::models::{
     Schedule, TriggerDeclaration, TriggerDefinition,
@@ -419,6 +420,21 @@ pub(crate) fn run_location<'py>(
                     failure.finding_count
                 ))
             })?;
+        if arguments.value("image_id")?.extract::<Option<String>>()?.is_none() {
+            let directory = arguments
+                .value("project_dir")?
+                .extract::<std::path::PathBuf>()?;
+            let ids = (record.location_id, record.snapshot_id);
+            if let Err(error) = py.detach(|| write_published_files(&directory, ids)) {
+                write_stderr(
+                    py,
+                    &format!(
+                        "Snapshot {} was published, but its file copy could not be kept, so a group member that starts on it after a newer version fails: {error}\n",
+                        record.snapshot_id
+                    ),
+                )?;
+            }
+        }
         let output = serde_json::to_string(&record)
             .map_err(|error| PyValueError::new_err(error.to_string()))?;
         write_console(py, "stdout", &format!("{output}\n")).map_err(|error| {
