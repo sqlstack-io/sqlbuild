@@ -390,11 +390,6 @@ export class MockApiClient implements ApiClient {
 		return this.#reply(void storageIds);
 	}
 
-	async rerunSelectedNodes(scope: Scope, runId: string, nodes: string[]): Promise<Run> {
-		this.#location(scope);
-		return this.#operate.rerunRun(scope, runId, 'selected', nodes);
-	}
-
 	getStatementSql(...args: Parameters<ApiClient['getStatementSql']>) {
 		this.#location(args[0]);
 		return this.#operate.getStatementSql(...args);

@@ -175,6 +175,15 @@ pub(crate) struct RerunScopeTestCase {
     pub(crate) expected_launch: Result<bool, (u16, Option<&'static str>)>,
 }
 
+/// A build naming a run still under way: what its dry run selects and what it reports the run had failed and skipped so far.
+pub(crate) struct RunSoFarTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) command: &'static [&'static str],
+    pub(crate) expected_selection: &'static [&'static str],
+    /// The named run as written, and how many nodes it had failed and how many those failures block.
+    pub(crate) expected_so_far: (&'static str, usize, usize),
+}
+
 /// A rerun's frozen selection against what its one named run selected and failed.
 pub(crate) struct RerunAuditTestCase {
     pub(crate) description: &'static str,

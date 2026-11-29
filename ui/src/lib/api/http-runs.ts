@@ -116,7 +116,8 @@ export function toAdhocCheck(wire: Wire['AdhocCheck']): AdhocRunCheck {
 		settings: wire.settings,
 		permissions: wire.permissions.map((p) => ({ action: p.action as Capability, allowed: p.allowed, reason: p.reason ?? null })),
 		error: wire.error ?? null,
-		launchable: wire.launchable
+		launchable: wire.launchable,
+		stillRunning: (wire.still_running ?? []).map((r) => ({ run: r.run, failed: r.failed, skipped: r.skipped }))
 	};
 }
 

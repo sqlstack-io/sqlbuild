@@ -64,7 +64,6 @@ const SUPPORTED: ReadonlySet<string> = new Set<keyof ApiClient>([
 	'dismissSkippedEvents',
 	'cancelRun',
 	'cancelMatchingRuns',
-	'rerunSelectedNodes',
 	'listJobs',
 	'getJob',
 	'launchJob',
@@ -628,15 +627,6 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, fetch: answer, 
 			if (response.status === 401) onUnauthorized();
 			if (!response.ok) throw new ApiError(errorText(error, response), response.status);
 			return requireRun(scope, runId);
-		},
-		async rerunSelectedNodes(scope: Scope, runId: string, nodes: string[]): Promise<Run> {
-			const source = await requireRun(scope, runId);
-			const body = { run_id: newRequestId(), source_run_id: runId, from_failure: false, nodes, priority: source.priority, reason: 'Rerun selected nodes from the web UI' };
-			const { error, response } = await http.POST('/api/control/runs/rerun', { body, params: { header: { 'x-sqb-csrf': csrfToken(document.cookie) } } });
-			forgetPending();
-			if (response.status === 401) onUnauthorized();
-			if (!response.ok) throw new ApiError(errorText(error, response), response.status);
-			return requireRun(scope, body.run_id);
 		},
 		async acknowledgeRun(scope: Scope, runId: string, acknowledged: boolean): Promise<void> {
 			const { locationId, target } = parseLocationKey(scope.locationId);

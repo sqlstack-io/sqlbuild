@@ -168,8 +168,6 @@ export interface ApiClient extends PlatformApi {
 	dismissSkippedEvents(scope: Scope, storageIds: number[]): Promise<void>;
 	/** Writes a `cancel_requested` fact; the scheduler then signals the worker. */
 	cancelRun(scope: Scope, runId: string): Promise<Run>;
-	/** Reruns exactly `nodes` of the run. */
-	rerunSelectedNodes(scope: Scope, runId: string, nodes: string[]): Promise<Run>;
 
 	listSnapshotNodes(scope: Scope): Promise<SnapshotNode[]>;
 	/** Resolves a selection exactly as `sqb build` would; a refused selection is a result with its error, not a throw. */
