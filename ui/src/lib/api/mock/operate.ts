@@ -1107,14 +1107,15 @@ export function createOperateFixtures(now: number): OperateFixtures {
 		const later = policy === 'pinned' ? v : SNAPSHOT_GENERATION;
 		const group = record({ id, origin: 'manual', job: 'nightly_all', by: DEMO_USER, queuedAgo: 8.2, startedAgo: 8, running: true, generation: v });
 		group.run.versionPolicy = policy;
-		const by = { origin: 'manual' as const, by: DEMO_USER, parent: id };
+		// Its jobs record no node builds, so the build state other fixtures set up stays as it is.
+		const by = { origin: 'manual' as const, by: DEMO_USER, parent: id, nodes: [] };
 		const loaded = record({ ...by, id: `${id}-loa`, job: 'load_sources', queuedAgo: 8, startedAgo: 7.8, durationMin: 2, generation: v });
 		record({ ...by, id: `${id}-cor`, job: 'core_build', queuedAgo: 5.7, startedAgo: 5.6, durationMin: 9, running: true, generation: later });
 		const activity = record({ ...by, id: `${id}-act`, job: 'activity_microbatch', queuedAgo: 5.7, startedAgo: 5.5, durationMin: 12, running: true, generation: later });
 		record({ ...by, id: `${id}-rep`, job: 'reporting_exports', queuedAgo: 5.7, generation: later });
 		if (policy === 'newest') {
 			group.run.skippedVersions = [{ generation: SNAPSHOT_GENERATION + 1, reason: 'member_removed', message: 'removes reporting_exports from the group' }];
-			activity.run.staleReads = [{ nodeKey: loaded.script.nodes[0], builtOn: v, changedIn: SNAPSHOT_GENERATION, builtByRunId: loaded.run.id }];
+			activity.run.staleReads = [{ nodeKey: jobNodes('load_sources')[0], builtOn: v, changedIn: SNAPSHOT_GENERATION, builtByRunId: loaded.run.id }];
 		}
 	}
 
