@@ -698,6 +698,7 @@ export class MockOperate {
 		const latest = attempts.reduce((a, b) => ((b.run.memberAttempt ?? 1) > (a.run.memberAttempt ?? 1) ? b : a));
 		if (isActive(latest.run.status)) throw new ApiError(`${jobKey} is still queued or running`, 400);
 		const nodes = retry === 'whole_job' ? latest.script.nodes : this.#nodesOf(latest, Date.now()).filter((n) => n.status !== 'success' && n.status !== 'warn').map((n) => n.nodeKey);
+		if (!nodes.length) throw new ApiError(`${jobKey} has no unfinished nodes; retry the whole job instead`, 400);
 		const rec = this.#create(scope, { id: this.#newId(), origin: 'rerun', jobKey, parent: group.run.id, rerunOf: latest.run.id, by: this.#ctx.user(), select: latest.script.select, exclude: latest.script.exclude, flags: latest.script.flags, nodes, priority: latest.run.priority });
 		rec.run.memberAttempt = (latest.run.memberAttempt ?? 1) + 1;
 		group.run.childRunCount += 1;
