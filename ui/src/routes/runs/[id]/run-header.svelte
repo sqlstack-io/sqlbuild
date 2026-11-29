@@ -11,7 +11,7 @@
 	import RunSummary from './run-summary.svelte';
 	import RerunMenu from './rerun-menu.svelte';
 	import PanelRightIcon from '@lucide/svelte/icons/panel-right';
-	import { retriedMembers } from './utils';
+	import { retriedMembers, versionsText } from './utils';
 	import type { RunDetailState } from './state.svelte';
 
 	let { view, runId }: { view: RunDetailState; runId: string } = $props();
@@ -28,6 +28,15 @@
 	const FULL_RUN_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 	/** The past runs an ad-hoc run's command reran from, read from its command alone. */
 	const fromRuns = $derived(run?.command ? runsNamed(run.command.join(' ')) : []);
+	/** Which version each of a mixed run's versions is, and when it was published, once that's read. */
+	const versionsTitle = $derived(
+		`Its jobs started on different versions of the project: ${view.versions
+			.map((v) => {
+				const at = view.publishedAt(v);
+				return at ? `v${v} published ${formatStamp(at)}` : `v${v}`;
+			})
+			.join(', ')}. Each job's row shows its version where it differs from the run's.`
+	);
 	/** The first line's facts, in order; a missing one leaves no separator behind. */
 	const facts = $derived.by((): Fact[] => {
 		if (!run) return [];
@@ -43,6 +52,7 @@
 			...fromRuns.map((written): Fact => ({ text: `from run ${shortRunId(written)}`, href: FULL_RUN_ID.test(written) ? `/runs/${written}` : undefined, title: `sqb ${run.command?.join(' ')}` })),
 			run.window ? { text: `window ${run.window.start} → ${run.window.end}` } : null,
 			retried ? { text: `${retried} retried`, title: 'Member jobs the group retried inside this run' } : null,
+			view.versions.length ? { text: `${view.active ? 'on' : 'ran on'} ${versionsText(view.versions)}`, title: versionsTitle } : null,
 			{ text: `by ${run.requestedBy.displayName}`, title: run.requestedBy.name },
 			run.startedAt ? { text: formatAgo(run.startedAt, app.now), title: `Started ${formatStamp(run.startedAt)}` } : { text: `queued ${formatAgo(run.queuedAt, app.now)}`, title: formatStamp(run.queuedAt) },
 			run.startedAt ? { text: `${view.active ? 'running for ' : ''}${formatDuration(run.startedAt, run.endedAt, app.now)}`, live: view.active, title: view.active ? 'Running for' : 'Took' } : null
