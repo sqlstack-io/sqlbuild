@@ -113,8 +113,14 @@
 	/** Shows or hides a job's detail; `view.openJob` toggles, so only call it when the state changes. */
 	const openJob = (id: string, show: boolean) => {
 		const row = tree.find((r) => r.runId === id);
-		if (row && show !== (view.memberRun === id)) view.openJob(id, row.label, keysUnder(row));
+		// Already open under a node's drawer or Details: those give way, and the job shows again.
+		if (show && view.memberRun === id) {
+			if (view.drawer) view.openDrawer(null);
+			if (view.showDetails) view.toggleDetails();
+		} else if (row && show !== (view.memberRun === id)) view.openJob(id, row.label, keysUnder(row));
 	};
+	/** The graph beside the tree, which Reset view resets too. */
+	let lineage = $state<RunLineage>();
 	/** The tree row of the node open in the drawer, marked as the one shown. */
 	const openedRow = $derived.by(() => {
 		const n = view.drawer ? nodes.find((x) => x.nodeKey === view.drawer) : null;
@@ -122,6 +128,8 @@
 	});
 	/** The job whose detail is open: its error once, then its log and statements below. */
 	const jobRow = $derived(view.memberRun ? (tree.find((r) => r.runId === view.memberRun) ?? null) : null);
+	/** The row of what the panel beside the page shows: a node's drawer, else the open job. */
+	const focusRow = $derived(openedRow ?? (jobRow && !view.showDetails ? jobRow.id : null));
 	/** What blocked the open job: the first of its skipped nodes' causes, the failed node upstream and its job. */
 	const jobBlocker = $derived.by(() => {
 		const n = jobRow ? nodes.find((x) => x.runId === jobRow.runId && x.status === 'skipped') : null;
@@ -227,7 +235,7 @@
 
 		<div class="flex min-h-0 flex-1">
 		{#if columnMode}
-			<div class="tree-column" data-testid="tree-column"><RunTree tree={shownTree} {attention} {origin} now={app.now} live={view.active} mode="filter" ontick={(row, all) => view.tick(row.selector, all)} bind:ui={treeState} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} onopennode={(key) => view.openDrawer(key)} focus={openedRow} onopenjob={openJob} /></div>
+			<div class="tree-column" data-testid="tree-column"><RunTree tree={shownTree} {attention} {origin} now={app.now} live={view.active} mode="filter" ontick={(row, all) => view.tick(row.selector, all)} bind:ui={treeState} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} onopennode={(key) => view.openDrawer(key)} focus={focusRow} onopenjob={openJob} onreset={() => lineage?.reset()} /></div>
 		{/if}
 		<div class="flex min-h-0 min-w-0 flex-1 flex-col" class:select-none={dragging}>
 			{#if nodes.length}
@@ -259,13 +267,13 @@
 								{#if columnNodes.length > COLUMN_ROWS}<div class="capped">The first {COLUMN_ROWS} of {columnNodes.length.toLocaleString('en-GB')} nodes; narrow the tree to see the rest.</div>{/if}
 								<RunGantt nodes={columnNodes.slice(0, COLUMN_ROWS)} {origin} focus={jobWindow} {preparing} now={app.now} active={view.active} selected={view.selected} excluded={view.excluded} tag={(n) => memberOf(n.runId)} skipText={causeOf} onselect={(key) => view.selectNode(key)} onopen={(key) => view.clickNode(key)} opened={view.drawer} />
 							{:else if columnMode}
-								<div class="graph"><RunLineage {view} {narrowed} /></div>
+								<div class="graph"><RunLineage bind:this={lineage} {view} {narrowed} /></div>
 							{:else if isGroup && topView === 'timeline'}
-								<RunTree tree={shownTree} {attention} {origin} now={app.now} live={view.active} bind:ui={treeState} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} onopennode={(key) => view.openDrawer(key)} focus={openedRow} onopenjob={openJob} />
+								<RunTree tree={shownTree} {attention} {origin} now={app.now} live={view.active} bind:ui={treeState} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} onopennode={(key) => view.openDrawer(key)} focus={focusRow} onopenjob={openJob} onreset={() => lineage?.reset()} />
 							{:else if isGroup}
 								<div class="graph-with-tree">
-									<div class="tree-filter"><RunTree tree={shownTree} {attention} {origin} now={app.now} live={view.active} mode="filter" ontick={(row, all) => view.tick(row.selector, all)} bind:ui={treeState} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} onopennode={(key) => view.openDrawer(key)} focus={openedRow} onopenjob={openJob} /></div>
-									<div class="graph"><RunLineage {view} {narrowed} /></div>
+									<div class="tree-filter"><RunTree tree={shownTree} {attention} {origin} now={app.now} live={view.active} mode="filter" ontick={(row, all) => view.tick(row.selector, all)} bind:ui={treeState} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} onopennode={(key) => view.openDrawer(key)} focus={focusRow} onopenjob={openJob} onreset={() => lineage?.reset()} /></div>
+									<div class="graph"><RunLineage bind:this={lineage} {view} {narrowed} /></div>
 								</div>
 							{:else if topView === 'timeline' || !hasGraph}
 								<RunGantt nodes={view.shownNodes} {origin} {preparing} now={app.now} active={view.active} selected={view.selected} excluded={view.excluded} tag={detail.children.length ? (n) => memberOf(n.runId) : undefined} skipText={causeOf} onselect={(key) => view.selectNode(key)} onopen={(key) => view.clickNode(key)} opened={view.drawer} />

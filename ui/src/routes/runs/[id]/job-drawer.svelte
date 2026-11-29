@@ -98,8 +98,10 @@
 			{#snippet meta()}<span>{running.length}</span>{/snippet}
 			<ul class="nodes" data-testid="job-running">
 				{#each running.slice(0, 8) as n (n.nodeKey)}
-					<!-- raw-button: opens the node in the panel -->
-					<li><button class="node" onclick={() => view.clickNode(n.nodeKey)}><i class="sb-mark" data-state="running"></i><span class="nm">{nodeLabel(n.nodeKey)}</span><span class="t">{formatSpan(took(n) / 1000)}</span></button></li>
+					<li>
+						<!-- raw-button: opens the node in the panel -->
+						<button class="node" onclick={() => view.clickNode(n.nodeKey)}><i class="sb-mark" data-state="running"></i><span class="nm">{nodeLabel(n.nodeKey)}</span><span class="t">{formatSpan(took(n) / 1000)}</span></button>
+					</li>
 				{/each}
 			</ul>
 		</InspectorSection>
@@ -108,8 +110,10 @@
 		<InspectorSection title="Slowest">
 			<ul class="nodes" data-testid="job-slowest">
 				{#each slowest as n (n.nodeKey)}
-					<!-- raw-button: opens the node in the panel -->
-					<li><button class="node" onclick={() => view.clickNode(n.nodeKey)}><span class="nm">{nodeLabel(n.nodeKey)}</span><span class="t">{formatSpan(took(n) / 1000)}</span></button></li>
+					<li>
+						<!-- raw-button: opens the node in the panel -->
+						<button class="node" onclick={() => view.clickNode(n.nodeKey)}><span class="nm">{nodeLabel(n.nodeKey)}</span><span class="t">{formatSpan(took(n) / 1000)}</span></button>
+					</li>
 				{/each}
 			</ul>
 		</InspectorSection>

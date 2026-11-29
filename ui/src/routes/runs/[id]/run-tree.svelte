@@ -41,6 +41,7 @@
 		ontick,
 		onopennode,
 		onopenjob,
+		onreset,
 		focus = null,
 	}: {
 		tree: TreeRow[];
@@ -61,6 +62,8 @@
 		onopennode: (key: string) => void;
 		/** A job's name opened (true) or closed its branch: its detail follows. */
 		onopenjob: (runId: string, show: boolean) => void;
+		/** Reset view also resets the view beside the tree. */
+		onreset?: () => void;
 		/** The row open in a drawer, highlighted. */
 		focus?: string | null;
 	} = $props();
@@ -76,10 +79,16 @@
 		ui.open = open;
 		ui.closed = closed;
 	}
+	/** A click on a line, outside its own buttons and tick box, does the line's action. */
+	function onrow(e: MouseEvent, act: () => void) {
+		if ((e.target as Element).closest('button, input, a')) return;
+		act();
+	}
 	/** Back to the default: every branch closed, no search or state filter, the whole run in view. */
 	export function resetView() {
 		ui = treeUi();
 		onstate(null);
+		onreset?.();
 		if (scroller) scroller.scrollTop = 0;
 	}
 
@@ -193,13 +202,14 @@
 				{#each inView as line (key(line))}
 					{#if line.kind === 'fold'}
 						<!-- The queued jobs, folded into one line until opened. -->
-						<div class="line fold s-waiting" role="treeitem" aria-selected="false" aria-level={1} aria-expanded={line.open} data-row={line.id}>
+						<!-- A click anywhere on the line opens or closes it; its caret is the keyboard's way. -->
+						<!-- svelte-ignore a11y_click_events_have_key_events, a11y_interactive_supports_focus -->
+						<div class="line fold s-waiting" role="treeitem" aria-selected="false" aria-level={1} aria-expanded={line.open} data-row={line.id} onclick={(e) => onrow(e, () => toggleOpen(QUEUED_FOLD, line.open))}>
 							<div class="name" style:--depth={0}>
 								<!-- raw-button: opens or closes the queued jobs -->
 								<button class="caret" aria-label={line.open ? 'Close the queued jobs' : 'Open the queued jobs'} onclick={() => toggleOpen(QUEUED_FOLD, line.open)}><ChevronRightIcon size={13} class={line.open ? 'open' : ''} /></button>
 								<span class="sb-mark" data-state="waiting"></span>
-								<!-- raw-button: opens or closes the queued jobs -->
-								<button class="label" onclick={() => toggleOpen(QUEUED_FOLD, line.open)}>{line.jobs} jobs queued</button>
+								<span class="label">{line.jobs} jobs queued</span>
 								<span class="counts">{line.nodes.toLocaleString('en')}</span>
 							</div>
 							{#if mode === 'timeline'}<div class="track"><span class="note waiting">waiting for a slot or their upstream jobs</span></div>{/if}
@@ -207,7 +217,10 @@
 					{:else}
 						{@const r = line.row}
 						{@const bar = mode === 'timeline' ? barOf(r) : null}
-						<div class="line {r.kind} s-{r.worst}" class:focus={focus === r.id} role="treeitem" aria-selected={focus === r.id} aria-level={line.depth + 1} aria-expanded={r.kind === 'node' ? undefined : line.open} data-row={r.id}>
+						<!-- A click anywhere on a job's or folder's line opens or closes it, and on a node's line opens its
+						     detail; the caret and the name are the keyboard's way. -->
+						<!-- svelte-ignore a11y_click_events_have_key_events, a11y_interactive_supports_focus -->
+						<div class="line {r.kind} s-{r.worst}" class:focus={focus === r.id} role="treeitem" aria-selected={focus === r.id} aria-level={line.depth + 1} aria-expanded={r.kind === 'node' ? undefined : line.open} data-row={r.id} onclick={(e) => onrow(e, () => (r.kind === 'node' ? onopennode(r.node!.nodeKey) : toggleOpen(r.id, line.open)))}>
 							<div class="name" style:--depth={line.depth}>
 								{#if r.kind !== 'node'}
 									<!-- raw-button: opens or closes a branch of the tree -->
@@ -215,12 +228,17 @@
 								{:else}<span class="caret"></span>{/if}
 								{#if ticking}{@const tick = tickOf.get(r.id)}<input type="checkbox" checked={tick === 'all'} indeterminate={tick === 'some'} aria-label="Select {r.label}" title="Add to the selection, which narrows the view beside the tree, or take it out" onchange={() => ontick!(r, tick === 'all')} />{/if}
 								<span class="sb-mark" data-state={r.worst}></span>
-								<!-- raw-button: a node's detail; a job or folder opens or closes, and a job's detail follows -->
-								<button class="label" title={r.label} onclick={() => {
-										if (r.kind === 'node') return onopennode(r.node!.nodeKey);
-										toggleOpen(r.id, line.open);
-										if (r.kind === 'job') onopenjob(r.runId, !line.open);
-									}}>{r.label}</button>
+								{#if r.kind === 'folder'}
+									<span class="label" title={r.label}>{r.label}</span>
+								{:else}
+									<!-- raw-button: a node's or a job's detail, in the panel beside the page; a job also opens -->
+									<button class="label link" title={r.kind === 'job' ? `${r.label}: show its detail` : r.label} onclick={() => {
+											if (r.kind === 'node') return onopennode(r.node!.nodeKey);
+											const showing = focus === r.id;
+											if (!showing && !line.open) toggleOpen(r.id, false);
+											onopenjob(r.runId, !showing);
+										}}>{r.label}</button>
+								{/if}
 								{#if r.kind !== 'node'}<span class="counts">{#if r.counts.failed}<b>{r.counts.failed} failed</b> · {/if}{r.counts.total.toLocaleString('en')}</span>{/if}
 							</div>
 							{#if mode === 'timeline'}
@@ -346,9 +364,21 @@
 		align-items: center;
 		border-bottom: 1px solid var(--border-subtle);
 	}
-	.line.focus {
-		background: color-mix(in srgb, var(--primary) 12%, var(--background));
-		box-shadow: inset 2px 0 0 var(--primary);
+	.line:not(.node) {
+		cursor: pointer;
+	}
+	.line:hover {
+		background: color-mix(in srgb, var(--foreground) 4%, transparent);
+	}
+	/* The name that opens a detail reads as a link on hover, apart from the line that opens or closes. */
+	/* Tall enough that the hover underline isn't clipped with the overflow. */
+	.label.link {
+		cursor: pointer;
+		line-height: 20px;
+	}
+	.label.link:hover {
+		text-decoration: underline;
+		text-underline-offset: 2px;
 	}
 	.line .name {
 		display: flex;
@@ -459,5 +489,14 @@
 	.s-failed.job,
 	.s-failed.folder {
 		box-shadow: inset 2px 0 0 var(--sb-error);
+	}
+	/* The row open in the panel beside the page: last, so it shows over a state's tint and edge. */
+	.line.focus {
+		background: color-mix(in srgb, var(--primary) 18%, var(--background));
+		box-shadow: inset 3px 0 0 var(--primary);
+	}
+	.line.focus .label {
+		color: var(--foreground);
+		font-weight: 600;
 	}
 </style>

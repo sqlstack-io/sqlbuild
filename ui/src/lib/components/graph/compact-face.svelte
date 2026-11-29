@@ -52,6 +52,11 @@
 		box-shadow: none;
 		overflow: visible;
 	}
+	/* A full card's own marks, such as a running card's breathing border, go with it: the pill shows the state. */
+	:global(.graph-canvas.compact:not([data-stage='name']) .svelte-flow__node > :has(> .cface)::after),
+	:global(.graph-canvas[data-stage='name'] .svelte-flow__node:not(.svelte-flow__node-asset) > :has(> .cface)::after) {
+		display: none;
+	}
 	:global(.graph-canvas.compact:not([data-stage='name']) .svelte-flow__node > :has(> .cface) > :not(.cface)),
 	:global(.graph-canvas[data-stage='name'] .svelte-flow__node:not(.svelte-flow__node-asset) > :has(> .cface) > :not(.cface)) {
 		visibility: hidden;

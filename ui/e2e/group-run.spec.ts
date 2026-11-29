@@ -53,7 +53,7 @@ test('a group run opens at the split this browser saved', async ({ page }) => {
 	await expect(page.getByRole('separator', { name: 'Resize the timeline and the tabs below' })).toHaveAttribute('aria-valuenow', '55', { timeout: 20_000 });
 });
 
-test("a job's name opens the job and its detail above the log and narrows the log to it; again closes both", async ({ page }) => {
+test("a job's name opens the job and its detail above the log and narrows the log to it; again closes the detail, and its row opens and closes the job", async ({ page }) => {
 	const { fake, run } = server(['load_orders', 'stage_orders', 'orders_mart']);
 	run.members[1].nodes['model:payments'] = 'failed';
 	run.members[1].nodes['model:orders'] = 'running';
@@ -63,6 +63,8 @@ test("a job's name opens the job and its detail above the log and narrows the lo
 	await tree.getByRole('button', { name: 'stage_orders', exact: true }).click({ timeout: 20_000 });
 	const row = tree.getByRole('treeitem', { name: /stage_orders/ }).first();
 	await expect(row).toHaveAttribute('aria-expanded', 'true');
+	// The row shown in the panel is marked as the one shown.
+	await expect(row).toHaveAttribute('aria-selected', 'true');
 	const detail = page.getByTestId('job-detail');
 	await expect(detail).toContainText('stage_orders');
 	await expect(detail.getByTestId('job-error')).toContainText('payments failed');
@@ -75,9 +77,17 @@ test("a job's name opens the job and its detail above the log and narrows the lo
 	await expect(page).toHaveURL(new RegExp(`/runs/${run.id}`));
 
 	await tree.getByRole('button', { name: 'stage_orders', exact: true }).click();
-	await expect(row).toHaveAttribute('aria-expanded', 'false');
 	await expect(detail).toHaveCount(0);
+	await expect(row).toHaveAttribute('aria-selected', 'false');
+	await expect(row).toHaveAttribute('aria-expanded', 'true');
 	await expect(page.getByPlaceholder(/^Filter/)).toHaveValue('');
+
+	// A click on the row away from its name opens and closes the job, and opens no detail.
+	await row.locator('.counts').click();
+	await expect(row).toHaveAttribute('aria-expanded', 'false');
+	await row.locator('.counts').click();
+	await expect(row).toHaveAttribute('aria-expanded', 'true');
+	await expect(detail).toHaveCount(0);
 });
 
 // The failure summary's Show in log narrows the log to the failed node by the name its node filter reads,
@@ -203,6 +213,40 @@ test("a narrowing that matches no node leaves the graph empty, not the whole gro
 	// Clearing the search draws the whole group again.
 	await page.getByPlaceholder('Find a job, folder or node').fill('');
 	await expect(page.locator('.svelte-flow__node').filter({ hasText: 'load_orders' }).first()).toBeVisible();
+});
+
+test("jobs ticked beside a group run's graph are drawn as those jobs, closed, and one opens a level at a time; Reset view closes them", async ({ page }) => {
+	// Jobs above Lineage's 150-node cut, so an opened job shows its folders, not its cards.
+	const { fake, run } = server(['load_orders', 'stage_orders', 'orders_mart'], 160);
+	await fake.install(page);
+	await page.goto(`/runs/${run.id}`);
+	await page.getByRole('tablist', { name: 'View' }).getByRole('tab', { name: 'Graph' }).click({ timeout: 20_000 });
+	const tree = page.getByTestId('run-tree');
+	const members = page.locator('.svelte-flow__node-member');
+	const boxes = page.locator('.svelte-flow__node-memberBox');
+	const cards = page.locator('.svelte-flow__node-asset');
+	await expect(members).toHaveCount(3, { timeout: 20_000 });
+
+	await tree.getByLabel('Select load_orders', { exact: true }).check();
+	await tree.getByLabel('Select stage_orders', { exact: true }).check();
+	await expect(members).toHaveCount(2);
+	await expect(members.filter({ hasText: 'orders_mart' })).toHaveCount(0);
+	await expect(cards).toHaveCount(0);
+
+	// One job ticked opens it in place, its folders closed: not its 160 cards at once.
+	await tree.getByLabel('Select stage_orders', { exact: true }).uncheck();
+	await expect(boxes).toHaveCount(1);
+	await expect(page.locator('.svelte-flow__node-folder').first()).toBeVisible();
+	await expect(cards).toHaveCount(0);
+
+	// Untick: the whole group, a job opened by hand, and Reset view closing it again.
+	await tree.getByLabel('Select load_orders', { exact: true }).uncheck();
+	await expect(members).toHaveCount(3);
+	await members.filter({ hasText: 'orders_mart' }).click();
+	await expect(boxes).toHaveCount(1);
+	await page.getByTestId('reset-view').click();
+	await expect(boxes).toHaveCount(0);
+	await expect(members).toHaveCount(3);
 });
 
 test('a folder that shares its directory with another job ticks its own nodes, and ticks fully again after a node came back', async ({ page }) => {

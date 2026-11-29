@@ -78,11 +78,13 @@
 		height: calc(30px * (var(--sb-unzoom, 1) - 1));
 		cursor: pointer;
 	}
+	/* A narrow box keeps the job's name whole: its node count and when it ran give way first. */
 	.toggle {
 		display: flex;
 		min-width: 0;
 		height: 100%;
-		flex: 1;
+		flex: 0 1 auto;
+		overflow: hidden;
 		align-items: center;
 		gap: 6px;
 		padding-left: 8px;
@@ -97,21 +99,30 @@
 		color: var(--muted-foreground);
 	}
 	.name {
+		flex: none;
 		overflow: hidden;
 		font-family: var(--font-mono);
 		font-weight: 600;
 		text-overflow: ellipsis;
 	}
 	.faint {
+		min-width: 0;
+		overflow: hidden;
 		color: var(--sb-text-faint);
+		text-overflow: ellipsis;
 	}
 	.last {
+		min-width: 0;
+		flex-shrink: 100;
+		margin-left: auto;
+		overflow: hidden;
 		display: inline-flex;
 		align-items: center;
 		gap: 5px;
 		color: var(--muted-foreground);
 	}
 	.open {
+		flex: none;
 		color: var(--muted-foreground);
 	}
 	.open:hover {

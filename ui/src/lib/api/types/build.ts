@@ -52,8 +52,11 @@ export type SourceFreshness = {
 export type CheckCounts = { total: number; passing: number; warning: number; failing: number };
 
 export type CatalogNode = {
-	/** Set by a page following an active run: the node's state in that run, which outranks its last build. */
-	liveStatus?: 'run' | 'ok' | 'warn' | 'fail';
+	/**
+	 * Set by a page following a run: the node's state in that run, which outranks its last build. A run's
+	 * own graph also marks the nodes it skipped, is waiting on, or never ran.
+	 */
+	liveStatus?: 'run' | 'ok' | 'warn' | 'fail' | 'skip' | 'wait' | 'notrun';
 	key: string;
 	kind: NodeKind;
 	/** e.g. `table`, `view`, `incremental · merge`, `incremental · microbatch`; null for sources and Python nodes. */
