@@ -1,3 +1,4 @@
+pub mod connection_setting_source;
 pub mod effective_config_settings;
 pub mod effective_config_vars;
 pub mod effective_connection_fields;

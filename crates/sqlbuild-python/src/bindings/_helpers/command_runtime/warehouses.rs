@@ -16,7 +16,9 @@ use sqlbuild_config::command_connection::main::unsupported_cli_warehouse::unsupp
 use sqlbuild_config::command_connection::models::AuthoredWarehouse;
 use sqlbuild_core::text::main::python_strip::python_strip;
 
+use sqlbuild_model_config::templates::main::environment_references::environment_references;
 use sqlbuild_model_config::templates::models::TemplateOptions;
+use sqlbuild_orchestration::snapshots::models::{EffectiveWarehouse, WarehouseOrigin};
 
 use crate::bindings::_helpers::command_runtime::runtime_errors::{
     expected_resolution_error, raised,
@@ -28,7 +30,9 @@ use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::mapping_get::mapping_get;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_front::compile_attachment::main::build_effective_runtime_config::build_effective_runtime_config;
+use sqlbuild_python_front::compile_attachment::main::target_selection::target_selection;
 use sqlbuild_python_front::compile_driver::main::session_warehouse_support::session_warehouse_support;
+use sqlbuild_python_front::contracts::main::connection_setting_source::connection_setting_source;
 use sqlbuild_python_front::contracts::main::resolve_effective_adapter_name::resolve_effective_adapter_name;
 use sqlbuild_python_front::contracts::main::resolve_target_name::resolve_target_name;
 use sqlbuild_python_front::discovery::main::project::discover_project_configuration::discover_project_configuration;
@@ -152,10 +156,19 @@ fn group_authored(
     group: &Bound<'_, PyAny>,
     connection_config: &Bound<'_, PyAny>,
 ) -> PyResult<Option<AuthoredWarehouse>> {
-    if let Some(found) = find_authored(inputs, group)? {
+    named_group_authored(inputs, &group_name(group)?, connection_config)
+}
+
+/// [`group_authored`] for the group named `group_name`.
+fn named_group_authored(
+    inputs: WarehouseInputs<'_, '_>,
+    group_name: &str,
+    connection_config: &Bound<'_, PyAny>,
+) -> PyResult<Option<AuthoredWarehouse>> {
+    if let Some(found) = authored_group(inputs, group_name)? {
         return Ok(Some(found));
     }
-    if group_name(group)? == SYNC_GROUP && connection_warehouse(connection_config)?.is_none() {
+    if group_name == SYNC_GROUP && connection_warehouse(connection_config)?.is_none() {
         return authored_group(inputs, SYNC_LAST_RESORT);
     }
     Ok(None)
@@ -275,6 +288,86 @@ pub(crate) fn resolve_warehouse(
     Ok(match connection_warehouse(connection_config)? {
         Some(warehouse) => (Some(warehouse), CONNECTION_WAREHOUSE_SOURCE.to_owned()),
         None => (None, CONNECTION_DEFAULT_WAREHOUSE_SOURCE.to_owned()),
+    })
+}
+
+/// Each command group's warehouse without `--warehouse`, with the setting it comes from and the
+/// environment variables that setting reads: the target's group warehouse, else the connection's,
+/// else none, so the user's default applies. `connection_config` is the expanded writer connection.
+pub(crate) fn effective_warehouses(
+    inputs: WarehouseInputs<'_, '_>,
+    connection_config: &Bound<'_, PyAny>,
+) -> PyResult<Vec<EffectiveWarehouse>> {
+    let none: Bound<'_, PyAny> = none(connection_config.py());
+    let mut warehouses: Vec<EffectiveWarehouse> = Vec::new();
+    for group_name in [BUILD_GROUP, QUERY_GROUP, SYNC_GROUP] {
+        let warehouse: EffectiveWarehouse =
+            match named_group_authored(inputs, group_name, connection_config)? {
+                Some(found) => EffectiveWarehouse {
+                    group: group_name.to_owned(),
+                    job: None,
+                    warehouse: Some(expand_authored(&found, inputs, &none)?),
+                    origin: WarehouseOrigin::Target,
+                    setting: Some(found.source()),
+                    environment: environment_references(&found.warehouse),
+                },
+                None => match connection_warehouse(connection_config)? {
+                    Some(warehouse) => {
+                        let (setting, environment) = connection_setting(inputs)?;
+                        EffectiveWarehouse {
+                            group: group_name.to_owned(),
+                            job: None,
+                            warehouse: Some(warehouse),
+                            origin: WarehouseOrigin::Connection,
+                            setting,
+                            environment,
+                        }
+                    }
+                    None => EffectiveWarehouse {
+                        group: group_name.to_owned(),
+                        job: None,
+                        warehouse: None,
+                        origin: WarehouseOrigin::Default,
+                        setting: None,
+                        environment: Vec::new(),
+                    },
+                },
+            };
+        warehouses.push(warehouse);
+    }
+    Ok(warehouses)
+}
+
+/// The setting the target's writer connection takes its `warehouse` from, and the environment
+/// variables its unexpanded value reads.
+fn connection_setting(inputs: WarehouseInputs<'_, '_>) -> PyResult<(Option<String>, Vec<String>)> {
+    let (target_name, target_config) = target_selection(
+        inputs.discovered_inputs,
+        Some(inputs.selected_target.clone()).filter(|value| !value.is_none()),
+    )?;
+    let target_name: String = if target_name.is_none() {
+        String::new()
+    } else {
+        target_name.str()?.extract()?
+    };
+    let source = connection_setting_source(
+        (
+            &native_field(inputs.discovered_inputs, "project_config")?,
+            &native_field(inputs.discovered_inputs, "local_config")?,
+        ),
+        (&target_name, &target_config),
+        CONNECTION_WAREHOUSE_KEY,
+    )?;
+    Ok(match source {
+        Some((setting, value)) => {
+            let environment: Vec<String> = if value.is_instance_of::<PyString>() {
+                environment_references(&value.extract::<String>()?)
+            } else {
+                Vec::new()
+            };
+            (Some(setting), environment)
+        }
+        None => (None, Vec::new()),
     })
 }
 

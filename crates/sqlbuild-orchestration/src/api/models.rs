@@ -51,6 +51,7 @@ use crate::api::_helpers::resources::{
     person_reads::run_events,
     person_reads::run_statements,
     person_reads::run_ignored_audits,
+    person_reads::run_warehouses,
     person_reads::run_cost,
     person_reads::cost_summary,
     person_cost::cost_selection,

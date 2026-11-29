@@ -170,6 +170,8 @@ export type LocationDetail = {
 	imageId?: string | null;
 	/** Null when the server doesn't name it. */
 	warehouseConnection: string | null;
+	/** The newest publication's effective warehouses and where each came from; empty without session warehouses. */
+	warehouses: EffectiveWarehouse[];
 	connectionTest: ConnectionTest | null;
 	/** Jobs and groups this server's pool caps make run alone in a pool: the server's own warning, not a check-in. */
 	poolCapWarnings: PoolCapWarning[];
@@ -269,6 +271,23 @@ export type ConnectionDetails = {
 	/** The database the target builds into by default. */
 	database: string | null;
 	authMethod: ConnectionAuthMethod | null;
+	/** Each command group's effective warehouse, then each job's own; empty without session warehouses. */
+	warehouses: EffectiveWarehouse[];
+};
+
+/** One warehouse a target's commands connect with, and where it was set. */
+export type EffectiveWarehouse = {
+	/** The command group: `build`, `query` or `sync`; a job's own warehouse is in `build`. */
+	group: string;
+	/** The job whose nodes run on it; null for the whole group. */
+	job: string | null;
+	/** Null when nothing sets one, so the user's default warehouse applies. */
+	warehouse: string | null;
+	origin: 'target' | 'connection' | 'job' | 'request' | 'default';
+	/** e.g. `sqlbuild_project.toml [targets.prod.warehouses] build`. */
+	setting: string | null;
+	/** The environment variables the setting's value reads, e.g. `SNOWFLAKE_WAREHOUSE`. */
+	environment: string[];
 };
 
 /** A location target's warehouse connection as its checks and syncs report it. */

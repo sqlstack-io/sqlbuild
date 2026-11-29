@@ -5,7 +5,11 @@ use std::collections::BTreeMap;
 use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
-use crate::snapshots::models::{ConnectionDetails, PublishedChange, PublishedSnapshot};
+use crate::declarations::models::JobDefinition;
+use crate::snapshots::constants::{BUILD_WAREHOUSE_GROUP, JOB_WAREHOUSE_SETTING};
+use crate::snapshots::models::{
+    ConnectionDetails, EffectiveWarehouse, PublishedChange, PublishedSnapshot, WarehouseOrigin,
+};
 use crate::store::errors::ControlError;
 use crate::store::main::{decode_row::decode_row, decompress::decompress};
 use crate::store::types::Row;
@@ -38,6 +42,58 @@ pub(crate) fn published_connections(
             Ok((id_of(&row)?, details))
         })
         .collect()
+}
+
+/// Each connection with its jobs' own warehouses appended, from the jobs document each publication
+/// stored (`documents` maps a publication to its document, `bodies` holds each distinct document once).
+pub(crate) fn job_warehouses(
+    mut connections: BTreeMap<Uuid, ConnectionDetails>,
+    (documents, bodies): (Vec<Row>, Vec<Row>),
+) -> Result<BTreeMap<Uuid, ConnectionDetails>, ControlError> {
+    let mut decoded: BTreeMap<String, Vec<EffectiveWarehouse>> = BTreeMap::new();
+    for row in bodies {
+        let hash: String = text_of(&row, "document_hash")?;
+        let jobs: BTreeMap<String, JobDefinition> =
+            serde_json::from_slice(&decompress(&row["body"])?)
+                .map_err(|error| ControlError::Invalid(format!("jobs document: {error}")))?;
+        let own: Vec<EffectiveWarehouse> = jobs
+            .into_iter()
+            .filter_map(|(name, job)| {
+                let warehouse = job
+                    .settings
+                    .get(JOB_WAREHOUSE_SETTING)?
+                    .as_str()?
+                    .to_owned();
+                Some(EffectiveWarehouse {
+                    group: BUILD_WAREHOUSE_GROUP.to_owned(),
+                    job: Some(name),
+                    warehouse: Some(warehouse),
+                    origin: WarehouseOrigin::Job,
+                    setting: Some(format!("[settings] {JOB_WAREHOUSE_SETTING}")),
+                    environment: Vec::new(),
+                })
+            })
+            .collect();
+        decoded.insert(hash, own);
+    }
+    for row in documents {
+        let Some(details) = connections.get_mut(&id_of(&row)?) else {
+            continue;
+        };
+        let hash: String = text_of(&row, "document_hash")?;
+        let own = decoded.get(&hash).ok_or_else(|| {
+            ControlError::Invalid(format!("jobs document {hash} has no stored body"))
+        })?;
+        details.warehouses.extend(own.iter().cloned());
+    }
+    Ok(connections)
+}
+
+fn text_of(row: &Row, key: &str) -> Result<String, ControlError> {
+    row[key]
+        .as_str()
+        .map(String::from)
+        .ok_or_else(|| ControlError::Invalid(format!("stored {key} is not text")))
 }
 
 /// The publications, newest first, each with its changes and connection settings.

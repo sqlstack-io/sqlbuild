@@ -102,3 +102,10 @@ pub(super) struct TemplateScanTestCase {
     pub(super) text: String,
     pub(super) expected_max_steps_per_character: usize,
 }
+
+/// A template string and the environment variables it names.
+pub(super) struct EnvironmentReferencesTestCase {
+    pub(super) description: &'static str,
+    pub(super) text: &'static str,
+    pub(super) expected: &'static [&'static str],
+}

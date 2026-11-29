@@ -220,6 +220,38 @@ pub struct ConnectionDetails {
     pub database: Option<String>,
     /// How the location signs in, by name only, such as `key_pair`, `password` or `oauth`.
     pub auth_method: Option<String>,
+    /// Each command group's effective warehouse and where it came from, then each job's own; empty
+    /// for an adapter without session warehouses.
+    #[serde(default)]
+    pub warehouses: Vec<EffectiveWarehouse>,
+}
+
+/// What set a warehouse: the target's group setting, the connection, a job, a run's `--warehouse`,
+/// or nothing, so the warehouse's own default for the user applies.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum WarehouseOrigin {
+    Target,
+    Connection,
+    Job,
+    Request,
+    Default,
+}
+
+/// One warehouse a target's commands connect with, and where it was set.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct EffectiveWarehouse {
+    /// The command group: `build`, `query` or `sync`; a job's own warehouse is in `build`.
+    pub group: String,
+    /// The job whose nodes run on it; null for the whole group.
+    pub job: Option<String>,
+    /// Null when nothing sets one and the user's default warehouse applies.
+    pub warehouse: Option<String>,
+    pub origin: WarehouseOrigin,
+    /// The setting, such as `sqlbuild_project.toml [targets.prod.warehouses] build`.
+    pub setting: Option<String>,
+    /// The environment variables the setting's value reads, such as `SNOWFLAKE_WAREHOUSE`.
+    pub environment: Vec<String>,
 }
 
 /// A changed subject, such as `model:orders`, or `role:analyst` (`role:` for those who can't assign roles).

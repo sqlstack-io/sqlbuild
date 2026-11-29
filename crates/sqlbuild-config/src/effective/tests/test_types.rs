@@ -72,3 +72,13 @@ pub(super) struct WarehouseConnectionTestCase {
     pub(super) keys: &'static [&'static str],
     pub(super) expected_problem: Option<&'static str>,
 }
+
+/// A connection key and the layer and value the merged connection keeps for it.
+pub(super) struct ConnectionKeySourceTestCase {
+    pub(super) description: &'static str,
+    pub(super) key: &'static str,
+    pub(super) expected: Option<(
+        crate::effective::models::ConnectionSource<&'static &'static str>,
+        i64,
+    )>,
+}

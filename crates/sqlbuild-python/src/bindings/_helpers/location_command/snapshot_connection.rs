@@ -1,4 +1,4 @@
-//! The target's non-secret connection settings, published with each snapshot for the Connections page.
+//! The target's non-secret connection settings and effective warehouses, published with each snapshot for the Connections and location pages.
 
 use pyo3::exceptions::PyException;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
@@ -10,29 +10,36 @@ use sqlbuild_orchestration::snapshots::models::SnapshotInput;
 
 use crate::bindings::_helpers::command_runtime::connection::project_connection_config;
 use crate::bindings::_helpers::command_runtime::warehouse_scope::command_warehouse_scope;
+use crate::bindings::_helpers::command_runtime::warehouses::{
+    WarehouseInputs, effective_warehouses,
+};
 use crate::bindings::_helpers::query_command::project::ProjectAdapter;
 use sqlbuild_python_base::boundary::main::within::within;
 use sqlbuild_python_base::records::main::fields::field::field;
 
-/// The resolved connection's text settings; only `connection_details` decides which are published.
-fn text_settings(
-    project: &ProjectAdapter<'_>,
-    selected_target: &Bound<'_, PyAny>,
-) -> PyResult<Map<String, Value>> {
-    let py: Python<'_> = selected_target.py();
-    let none: Bound<'_, PyAny> = py.None().into_bound(py);
-    let unscoped: Bound<'_, PyAny> =
+/// The resolved writer connection, before any command group's warehouse applies.
+fn unscoped_connection<'py>(
+    project: &ProjectAdapter<'py>,
+    selected_target: &Bound<'py, PyAny>,
+) -> PyResult<Bound<'py, PyAny>> {
+    let py: Python<'py> = selected_target.py();
+    let none: Bound<'py, PyAny> = py.None().into_bound(py);
+    let unscoped: Bound<'py, PyAny> =
         Bound::new(py, command_warehouse_scope(&none, &none, None)?)?.into_any();
-    let config = within(&unscoped, |_| {
+    within(&unscoped, |_| {
         project_connection_config(
             &project.discovered,
             (&project.project_dir, selected_target),
             (&none, false),
             false,
         )
-    })?;
+    })
+}
+
+/// The connection's text settings; only `connection_details` decides which are published.
+fn text_settings(config: &Bound<'_, PyAny>) -> PyResult<Map<String, Value>> {
     let mut settings: Map<String, Value> = Map::new();
-    for (key, value) in config.cast_into::<PyDict>()?.iter() {
+    for (key, value) in config.cast::<PyDict>()?.iter() {
         let shown = if value.is_none() {
             Value::Null
         } else if value.is_instance_of::<PyString>() {
@@ -45,19 +52,27 @@ fn text_settings(
     Ok(settings)
 }
 
-/// Add the `connection` document; a connection that cannot be resolved here, such as one naming an unset secret, publishes none.
+/// Add the `connection` document, with each command group's warehouse and its origin; a connection that cannot be resolved here, such as one naming an unset secret, publishes none.
 pub(super) fn add_connection(
     mut input: SnapshotInput,
     (project, selected_target): (&ProjectAdapter<'_>, &Bound<'_, PyAny>),
 ) -> PyResult<SnapshotInput> {
     let py: Python<'_> = selected_target.py();
-    let settings = match text_settings(project, selected_target) {
-        Ok(settings) => settings,
+    let config = match unscoped_connection(project, selected_target) {
+        Ok(config) => config,
         Err(error) if error.is_instance_of::<PyException>(py) => return Ok(input),
         Err(error) => return Err(error),
     };
     let adapter: String = field(&project.adapter, "adapter_name")?.str()?.extract()?;
-    let details = serde_json::to_value(connection_details(&adapter, &settings))
+    let mut details = connection_details(&adapter, &text_settings(&config)?);
+    if field(&project.adapter, "supports_session_warehouse")?.is_truthy()? {
+        let inputs = WarehouseInputs {
+            discovered_inputs: &project.discovered,
+            selected_target,
+        };
+        details.warehouses = effective_warehouses(inputs, &config)?;
+    }
+    let details = serde_json::to_value(details)
         .map_err(|error| pyo3::exceptions::PyValueError::new_err(error.to_string()))?;
     input.documents.insert(CONNECTION_DOCUMENT.into(), details);
     Ok(input)

@@ -1,7 +1,7 @@
 import { shortName } from '$lib/build-area/labels';
 import type { components } from '$control/schema.d.ts';
 import type { Location, LocationHealth, PlatformEvent, Snapshot, WarehouseSync } from './types';
-import type { ConnectionDetails, ConnectionTest, LocationDetail, LocationVerdictFact, MissingProviderSecrets, PoolCapWarning, LocationInstance, LocationSummary, WarehouseConnection, WarehouseTableSync } from './types/platform';
+import type { ConnectionDetails, ConnectionTest, EffectiveWarehouse, LocationDetail, LocationVerdictFact, MissingProviderSecrets, PoolCapWarning, LocationInstance, LocationSummary, WarehouseConnection, WarehouseTableSync } from './types/platform';
 
 type Wire = components['schemas'];
 
@@ -188,6 +188,7 @@ export function toLocationDetail(location: Location, read: Wire['PersonLocationH
 		target: location.target,
 		snapshot: snapshotOf(published),
 		warehouseConnection: null,
+		warehouses: connectionDetailsOf(published)?.warehouses ?? [],
 		connectionTest: connectionTestOf(observations),
 		verdict: verdictOf(read.verdict)
 	};
@@ -239,8 +240,23 @@ function syncsOf(observations: Wire['LocationHealthObservation'][]): { syncs: Sy
 export function connectionDetailsOf(published: Wire['PublishedSnapshot'] | null): ConnectionDetails | null {
 	const c = published?.connection;
 	return c
-		? { adapter: c.adapter, account: c.account ?? null, host: c.host ?? null, user: c.user ?? null, role: c.role ?? null, warehouse: c.warehouse ?? null, database: c.database ?? null, authMethod: c.auth_method ?? null }
+		? {
+				adapter: c.adapter,
+				account: c.account ?? null,
+				host: c.host ?? null,
+				user: c.user ?? null,
+				role: c.role ?? null,
+				warehouse: c.warehouse ?? null,
+				database: c.database ?? null,
+				authMethod: c.auth_method ?? null,
+				warehouses: (c.warehouses ?? []).map(toEffectiveWarehouse)
+			}
 		: null;
+}
+
+/** One effective warehouse as the server sends it. */
+export function toEffectiveWarehouse(w: Wire['EffectiveWarehouse']): EffectiveWarehouse {
+	return { group: w.group, job: w.job ?? null, warehouse: w.warehouse ?? null, origin: w.origin, setting: w.setting ?? null, environment: w.environment };
 }
 
 /**
