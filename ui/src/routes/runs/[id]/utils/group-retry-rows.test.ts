@@ -4,7 +4,8 @@ import { groupRetryRows } from './group-retry-rows';
 
 const job = (id: string, jobKey: string, status: Run['status'], memberAttempt: number | null = null, extra: Partial<Run> = {}) =>
 	({ id, jobKey, status, memberAttempt, launchedAt: status === 'queued' ? null : '2026-11-29T02:00:00Z', rerunOfRunId: null, requestedBy: { kind: 'person', name: 'ada', displayName: 'Ada' }, ...extra }) as unknown as Run;
-const RETRY = { kind: 'system', name: 'system:retry', displayName: 'system:retry' } as Run['requestedBy'];
+// As the client reads `system:retry` on a group a schedule started: named by its trigger.
+const RETRY = { kind: 'system', name: 'nightly_schedule', displayName: 'nightly_schedule' } as Run['requestedBy'];
 const node = (runId: string, name: string, status: RunNode['status']) => ({ runId, nodeKey: `model:${name}`, status }) as RunNode;
 
 describe('the Rerun rows of a group run under way', () => {
@@ -58,5 +59,15 @@ describe('the Rerun rows of a group run under way', () => {
 		// A second attempt that rebuilt only revenue and failed again: a full rerun still builds all three.
 		const again = groupRetryRows([first, job('a2', 'core', 'failed', 2, { rerunOfRunId: 'a1' })], [...nodes, node('a2', 'revenue', 'failed')]);
 		expect(again.map((r) => r.count)).toEqual(['1 node', '3 nodes']);
+	});
+
+	it("reads a person's retry that replaced a waiting automatic one as the job's latest attempt", () => {
+		const first = job('a1', 'core', 'failed');
+		const replaced = job('a2', 'core', 'cancelled', 2, { rerunOfRunId: 'a1', requestedBy: RETRY, launchedAt: null });
+		const nodes = [node('a1', 'orders', 'failed'), node('a2', 'orders', 'cancelled')];
+		// Queued: the server refuses another retry until it has run.
+		expect(groupRetryRows([first, replaced, job('a3', 'core', 'queued', 2, { rerunOfRunId: 'a2' })], nodes)).toEqual([]);
+		// Built: the job recovered, so there is nothing to rerun.
+		expect(groupRetryRows([first, replaced, job('a3', 'core', 'success', 2, { rerunOfRunId: 'a2' })], [...nodes, node('a3', 'orders', 'success')])).toEqual([]);
 	});
 });

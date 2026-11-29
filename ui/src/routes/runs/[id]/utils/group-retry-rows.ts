@@ -15,15 +15,19 @@ export type GroupRetryRow = {
 	jobs: string[];
 };
 
-/** Who the server's automatic retries of a member are requested by. */
-const RETRY_ACTOR = 'system:retry';
 const count = (n: number) => `${n.toLocaleString('en-GB')} ${n === 1 ? 'node' : 'nodes'}`;
 const names = (xs: readonly string[]) => (xs.length < 3 ? xs.join(' and ') : `${xs.slice(0, 2).join(', ')} and ${xs.length - 2} more`);
 
-/** Each job's latest attempt: a retried job's earlier attempts are siblings of it in the group run. */
+/**
+ * Each job's latest attempt: a retried job's earlier attempts are siblings of it in the group run. As on the
+ * server, an attempt another one retried is passed over, so a person's retry that replaced a waiting automatic
+ * one, with the same attempt number, is the latest.
+ */
 function latestAttempts(children: readonly Run[]): Run[] {
+	const superseded = new Set(children.map((c) => c.rerunOfRunId));
 	const latest = new Map<string, Run>();
 	for (const child of children) {
+		if (superseded.has(child.id)) continue;
 		const key = child.jobKey ?? child.id;
 		const seen = latest.get(key);
 		if (!seen || (child.memberAttempt ?? 1) > (seen.memberAttempt ?? 1)) latest.set(key, child);
@@ -31,8 +35,12 @@ function latestAttempts(children: readonly Run[]): Run[] {
 	return [...latest.values()];
 }
 
-/** An automatic retry still waiting out its delay: queued by the server's retry, not yet launched. */
-const waitingRetry = (run: Run) => run.status === 'queued' && !run.launchedAt && run.requestedBy.name === RETRY_ACTOR;
+/**
+ * An automatic retry still waiting out its delay: queued by the server's retry, not yet launched. A member is
+ * requested by a person, the scheduler or a sensor, as its group was, so only the server's retry (`system:retry`)
+ * is a system requester; its name is the group's trigger's when a trigger started it, so the kind is what tells.
+ */
+const waitingRetry = (run: Run) => run.status === 'queued' && !run.launchedAt && run.requestedBy.kind === 'system';
 
 /** The failed nodes and what they held back, then the failed jobs whole; none while no job can be retried. */
 export function groupRetryRows(children: readonly Run[], nodes: readonly RunNode[]): GroupRetryRow[] {
