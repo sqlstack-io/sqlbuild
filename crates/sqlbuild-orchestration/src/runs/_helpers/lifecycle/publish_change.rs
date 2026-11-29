@@ -6,7 +6,7 @@ use crate::platform::models::PlatformEvent;
 use crate::runs::_helpers::lifecycle::events::{append_run_event, append_run_progress};
 use crate::runs::_helpers::lifecycle::projection::project_change;
 use crate::runs::_helpers::lifecycle::retries::{
-    QueuedRetry, queue_node_retry, queue_retry, record_member_recovery,
+    QueuedRetry, cancel_queued_retries, queue_node_retry, queue_retry, record_member_recovery,
 };
 use crate::runs::_helpers::lifecycle::run_failure::publish_run_failure;
 use crate::runs::models::{ChangingRun, NodeOutcome, RunChange, RunChangeRequest, RunOutcome};
@@ -88,6 +88,9 @@ pub(crate) async fn publish_change(
             ..
         } => {
             transaction = record_member_recovery(transaction, request.run_id).await?;
+        }
+        RunChange::CancelRequested { .. } => {
+            transaction = cancel_queued_retries(transaction, request.run_id).await?;
         }
         RunChange::NodeFinished {
             ref node_key,

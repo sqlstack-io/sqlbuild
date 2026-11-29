@@ -9,18 +9,23 @@ use uuid::Uuid;
 use crate::credentials::models::AuditContext;
 use crate::declarations::main::frozen_definitions::frozen_definitions;
 use crate::declarations::models::OnFailure;
+use crate::runs::_helpers::groups::lifecycle::group_change;
 use crate::runs::_helpers::lifecycle::events::append_run_event;
 use crate::runs::_helpers::lifecycle::pinned_jobs::narrow_pinned_jobs;
-use crate::runs::_helpers::lifecycle::queued::extend_queued_run;
+use crate::runs::_helpers::lifecycle::queued::{extend_queued_run, narrow_queued_run};
 use crate::runs::_helpers::requests::past_runs::blocked_nodes;
 use crate::runs::_helpers::requests::rerun::{frozen_rerun, frozen_retry, rerun_write_set};
-use crate::runs::constants::{MEMBER_RECOVERED_EVENT, MEMBER_RETRYING_EVENT, RETRYING_EVENT};
+use crate::runs::constants::{
+    MEMBER_RECOVERED_EVENT, MEMBER_RETRYING_EVENT, RETRY_NARROWED_EVENT, RETRYING_EVENT,
+};
 use crate::runs::constants::{
     NODE_FAILED, NODE_PENDING, NODE_RUNNING, RETRY_ACTOR, SKIPPED_RUN_NODE_STATUS,
     UNFINISHED_NODE_STATUSES,
 };
 use crate::runs::main::requests::queue_run::queue_run;
-use crate::runs::models::{RerunRequest, RunCommand, RunKind, RunOrigin, RunRequest, RunRetry};
+use crate::runs::models::{
+    RerunRequest, RunChange, RunCommand, RunKind, RunOrigin, RunRequest, RunRetry,
+};
 use crate::snapshots::constants::SOURCE_KEY_PREFIX;
 use crate::snapshots::main::reads::snapshot_nodes::snapshot_nodes;
 use crate::snapshots::main::write_sets::job_write_set::job_write_set;
@@ -400,6 +405,103 @@ async fn retry_nodes(
     )
     .await?;
     Ok((transaction, true))
+}
+
+/// Cancelling a run also cancels its automatic retries that are still queued, which a failed node may have queued while it ran.
+pub(crate) async fn cancel_queued_retries(
+    transaction: ControlTransaction,
+    run_id: Uuid,
+) -> Result<ControlTransaction, ControlError> {
+    let (mut transaction, rows) = query(
+        transaction,
+        "SELECT run_id FROM sqb_runs WHERE rerun_of_run_id=$1 AND requested_by=$2 AND status='queued' \
+         AND parent_run_id IS NULL AND cancel_requested_at IS NULL ORDER BY run_id",
+        vec![Parameter::Id(run_id), Parameter::Text(RETRY_ACTOR.into())],
+    )
+    .await?;
+    for row in rows {
+        let retry_id: Uuid = serde_json::from_value(row["run_id"].clone())
+            .map_err(|error| ControlError::Invalid(error.to_string()))?;
+        transaction = Box::pin(group_change(
+            transaction,
+            (
+                retry_id,
+                RunChange::CancelRequested {
+                    actor: RETRY_ACTOR.into(),
+                    reason: format!("run {run_id} was cancelled"),
+                },
+            ),
+            None,
+        ))
+        .await?;
+    }
+    Ok(transaction)
+}
+
+/// A person's rerun takes over the nodes it selects from the queued automatic retries of the same chain of runs: a retry left with no nodes is cancelled, and one left with some builds only those.
+pub(crate) async fn replace_queued_retries(
+    transaction: ControlTransaction,
+    rerun: &RunRequest,
+) -> Result<ControlTransaction, ControlError> {
+    let (mut transaction, rows) = query(
+        transaction,
+        "SELECT request_json FROM sqb_runs WHERE requested_by=$1 AND status='queued' AND parent_run_id IS NULL \
+         AND cancel_requested_at IS NULL AND location_id=$2 AND target=$3 AND run_id<>$4 ORDER BY run_id",
+        vec![
+            Parameter::Text(RETRY_ACTOR.into()),
+            Parameter::Id(rerun.location_id),
+            Parameter::Text(rerun.target.clone()),
+            Parameter::Id(rerun.run_id),
+        ],
+    )
+    .await?;
+    for row in rows {
+        let mut retry: RunRequest = serde_json::from_value(row["request_json"].clone())
+            .map_err(|error| ControlError::Invalid(error.to_string()))?;
+        if retry.chain_run_id.is_none() || retry.chain_run_id != rerun.chain_run_id {
+            continue;
+        }
+        let removed: BTreeSet<String> = retry
+            .selection
+            .intersection(&rerun.selection)
+            .cloned()
+            .collect();
+        if removed.is_empty() {
+            continue;
+        }
+        let reason = format!("replaced by rerun {}", rerun.run_id);
+        if removed.len() == retry.selection.len() {
+            transaction = group_change(
+                transaction,
+                (
+                    retry.run_id,
+                    RunChange::CancelRequested {
+                        actor: RETRY_ACTOR.into(),
+                        reason,
+                    },
+                ),
+                None,
+            )
+            .await?;
+            continue;
+        }
+        retry.selection.retain(|key| !removed.contains(key));
+        (transaction, retry.write_set) =
+            rerun_write_set(transaction, &retry, &retry.selection).await?;
+        narrow_pinned_jobs(&mut retry);
+        transaction = narrow_queued_run(transaction, &retry, &removed).await?;
+        (transaction, _) = append_run_event(
+            transaction,
+            (
+                retry.run_id,
+                Uuid::new_v5(&rerun.run_id, retry.run_id.as_bytes()),
+            ),
+            RETRY_NARROWED_EVENT,
+            json!({"nodes": removed, "rerun_run_id": rerun.run_id, "reason": reason}),
+        )
+        .await?;
+    }
+    Ok(transaction)
 }
 
 fn retry_reason(attempt: u8, policy: OnFailure) -> String {

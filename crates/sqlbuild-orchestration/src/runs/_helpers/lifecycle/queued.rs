@@ -47,13 +47,40 @@ pub(crate) async fn extend_queued_run(
     request: &RunRequest,
     added: &BTreeSet<String>,
 ) -> Result<ControlTransaction, ControlError> {
+    let transaction = rewrite_queued_request(transaction, request).await?;
+    insert_pending_nodes(transaction, request, added).await
+}
+
+/// A queued run's request no longer selects `removed`: its row takes the new request and their pending nodes go.
+pub(crate) async fn narrow_queued_run(
+    mut transaction: ControlTransaction,
+    request: &RunRequest,
+    removed: &BTreeSet<String>,
+) -> Result<ControlTransaction, ControlError> {
+    transaction = rewrite_queued_request(transaction, request).await?;
+    for node in removed {
+        (transaction, _) = query(
+            transaction,
+            "DELETE FROM sqb_run_nodes WHERE run_id=$1 AND node_key=$2 AND status='pending'",
+            vec![Parameter::Id(request.run_id), Parameter::Text(node.clone())],
+        )
+        .await?;
+    }
+    Ok(transaction)
+}
+
+/// The queued run's row takes its changed request, selection and write set.
+async fn rewrite_queued_request(
+    transaction: ControlTransaction,
+    request: &RunRequest,
+) -> Result<ControlTransaction, ControlError> {
     let selection = serde_json::to_value(&request.selection)
         .map_err(|error| ControlError::Invalid(error.to_string()))?;
     let (transaction, _) = query(transaction,
         "UPDATE sqb_runs SET request_json=$2, selection_json=$3, write_set_digest=$4, node_counts_json=$5 WHERE run_id=$1 AND status='queued'",
         vec![Parameter::Id(request.run_id), Parameter::Json(json!(request)), Parameter::Json(selection),
             Parameter::Text(write_set_digest(request)?), Parameter::Json(json!({"pending": request.selection.len()}))]).await?;
-    insert_pending_nodes(transaction, request, added).await
+    Ok(transaction)
 }
 
 fn write_set_digest(request: &RunRequest) -> Result<String, ControlError> {

@@ -822,3 +822,8 @@ pub(crate) struct WaitingHeartbeatTestCase {
     pub(crate) backend: Backend,
     pub(crate) expected_statuses: [RunStatus; 2],
 }
+
+pub(crate) struct MidRunRetryTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+}
