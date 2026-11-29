@@ -53,22 +53,84 @@ test('a group run opens at the split this browser saved', async ({ page }) => {
 	await expect(page.getByRole('separator', { name: 'Resize the timeline and the tabs below' })).toHaveAttribute('aria-valuenow', '55', { timeout: 20_000 });
 });
 
-test("a job's name opens its detail above the log and narrows the log to it; again closes it", async ({ page }) => {
+test("a job's name opens the job and its detail above the log and narrows the log to it; again closes the detail, and its row opens and closes the job", async ({ page }) => {
 	const { fake, run } = server(['load_orders', 'stage_orders', 'orders_mart']);
 	run.members[1].nodes['model:payments'] = 'failed';
+	run.members[1].nodes['model:orders'] = 'running';
 	await fake.install(page);
 	await page.goto(`/runs/${run.id}`);
 	const tree = page.getByTestId('run-tree');
 	await tree.getByRole('button', { name: 'stage_orders', exact: true }).click({ timeout: 20_000 });
+	const row = tree.getByRole('treeitem', { name: /stage_orders/ }).first();
+	await expect(row).toHaveAttribute('aria-expanded', 'true');
+	// The row shown in the panel is marked as the one shown.
+	await expect(row).toHaveAttribute('aria-selected', 'true');
 	const detail = page.getByTestId('job-detail');
 	await expect(detail).toContainText('stage_orders');
 	await expect(detail.getByTestId('job-error')).toContainText('payments failed');
+	// The way on: the job itself, and this group's run of it.
+	await expect(detail.getByRole('link', { name: 'Job ↗' })).toHaveAttribute('href', /\/jobs\/stage_orders$/);
+	// What it builds now, each a way into the node.
+	await expect(detail.getByTestId('job-running')).toContainText('orders');
+	await expect(detail.getByRole('link', { name: 'Its run ↗' })).toHaveAttribute('href', new RegExp(`/runs/${run.members[1].id}$`));
 	await expect(page.getByPlaceholder(/^Filter/)).toHaveValue('job:stage_orders ');
 	await expect(page).toHaveURL(new RegExp(`/runs/${run.id}`));
 
 	await tree.getByRole('button', { name: 'stage_orders', exact: true }).click();
 	await expect(detail).toHaveCount(0);
+	await expect(row).toHaveAttribute('aria-selected', 'false');
+	await expect(row).toHaveAttribute('aria-expanded', 'true');
 	await expect(page.getByPlaceholder(/^Filter/)).toHaveValue('');
+
+	// A click on the row away from its name opens and closes the job, and opens no detail.
+	await row.locator('.counts').click();
+	await expect(row).toHaveAttribute('aria-expanded', 'false');
+	await row.locator('.counts').click();
+	await expect(row).toHaveAttribute('aria-expanded', 'true');
+	await expect(detail).toHaveCount(0);
+});
+
+test("a live run's jobs keep their order while the pointer is over the tree, and take the run's order a moment after it leaves", async ({ page }) => {
+	const { fake, run } = server(['load_orders', 'stage_orders'], 3);
+	// load_orders is still queued: the running stage_orders comes first.
+	run.members[0].queued = true;
+	await fake.install(page);
+	await page.goto(`/runs/${run.id}`);
+	const tree = page.getByTestId('run-tree');
+	const order = () => tree.locator('[data-row^="j:"] .label').allTextContents();
+	await expect.poll(order, { timeout: 20_000 }).toEqual(['stage_orders', 'load_orders']);
+
+	// load_orders starts, which puts it first by name; the reader is pointing at the rows, and has
+	// clicked a job's name, which leaves focus in the tree: a click's focus must not hold the order.
+	await tree.getByRole('button', { name: 'stage_orders', exact: true }).click();
+	run.members[0].queued = false;
+	fake.advance(run.members[0]);
+	await expect(tree.getByRole('treeitem', { name: /load_orders/ }).first()).toContainText('1 running');
+	expect(await order()).toEqual(['stage_orders', 'load_orders']);
+
+	await page.mouse.move(0, 0);
+	await expect.poll(order).toEqual(['load_orders', 'stage_orders']);
+});
+
+// A node's error text is an audited read, not part of the run's nodes: the group's log reads it for its failed
+// rows, so the error is there without opening the job's own run.
+test("a group run's log says why a node failed, and names its job in a labelled column", async ({ page }) => {
+	const { fake, run } = server(['load_orders', 'stage_orders']);
+	const member = run.members[1];
+	member.nodes['model:payments'] = 'failed';
+	fake.nodeErrors[`${member.id}/model:payments`] = 'ConnectionError: partner API answered 503 Service Unavailable after 3 attempts';
+	await fake.install(page);
+	await page.goto(`/runs/${run.id}`);
+	await page.getByPlaceholder(/^Filter/).fill('level:error', { timeout: 20_000 });
+	const failed = page.locator('.log tbody tr').filter({ hasText: 'payments' }).first();
+	await expect(failed).toContainText('ConnectionError: partner API answered 503 Service Unavailable after 3 attempts');
+	await expect(page.locator('.log thead')).toContainText('Job');
+	await expect(failed.getByRole('link', { name: 'stage_orders', exact: true })).toHaveAttribute('href', new RegExp(`/runs/${member.id}$`));
+
+	// The job's panel says it too, under the node that failed.
+	await page.getByTestId('run-tree').getByRole('button', { name: 'stage_orders', exact: true }).click();
+	await expect(page.getByTestId('job-error')).toContainText('payments failed');
+	await expect(page.getByTestId('job-error')).toContainText('ConnectionError: partner API answered 503');
 });
 
 // The failure summary's Show in log narrows the log to the failed node by the name its node filter reads,
@@ -87,7 +149,7 @@ test("a failed node's Show in log narrows the log to that node", async ({ page }
 	await expect(page.getByRole('row', { name: /payments/ }).first()).toBeVisible();
 });
 
-test('the temporary tree column puts the tree beside both the view and the log, and is remembered', async ({ page }) => {
+test('the tree column toggle puts the tree beside both the view and the log, and is remembered', async ({ page }) => {
 	const { fake, run } = server(['load_orders', 'stage_orders']);
 	await fake.install(page);
 	await page.goto(`/runs/${run.id}`);
@@ -111,7 +173,7 @@ test('a browser that chose the tree column opens group runs with it', async ({ p
 	await expect(page.getByTestId('tree-column')).toBeVisible({ timeout: 20_000 });
 });
 
-test('a 3,000-node group run draws only the rows in view, with or without every node shown', async ({ page }) => {
+test('a 3,000-node group run draws only the rows in view, collapsed or with every branch open', async ({ page }) => {
 	const jobs = Array.from({ length: 20 }, (_, i) => `job_${String(i).padStart(2, '0')}`);
 	const { fake, run } = server(jobs, 150);
 	// Most nodes built, one job failing, a few running, the rest waiting: the shape of a live nightly.
@@ -123,15 +185,16 @@ test('a 3,000-node group run draws only the rows in view, with or without every 
 	await fake.install(page);
 	await page.goto(`/runs/${run.id}`);
 	await watchLongTasks(page);
-	await expect(page.getByTestId('nodes-drawn')).toContainText('of 3,000 nodes drawn', { timeout: 30_000 });
+	await expect(page.getByTestId('run-tree').getByRole('treeitem').first()).toBeVisible({ timeout: 30_000 });
 	await page.waitForTimeout(5000);
 
 	// The tree draws what is in view, not what the run holds.
 	expect(await domNodes(page)).toBeLessThan(3000);
 	expect(await page.getByTestId('run-tree').getByRole('treeitem').count()).toBeLessThan(80);
 
-	// Every node of the open jobs: the rows drawn stay a window, not thousands.
-	await page.getByTestId('show-every-node').check();
+	// A search every node matches opens every branch: the rows drawn stay a window, not thousands.
+	await page.getByLabel('Find a job, folder or node').fill('job_');
+	await expect(page.getByTestId('run-tree').locator('[role=treeitem].node').first()).toBeVisible();
 	await page.waitForTimeout(2000);
 	expect(await page.getByTestId('run-tree').getByRole('treeitem').count()).toBeLessThan(80);
 	expect(await domNodes(page)).toBeLessThan(3000);
@@ -195,19 +258,55 @@ test("a narrowing that matches no node leaves the graph empty, not the whole gro
 	await expect(page.locator('.svelte-flow__node').filter({ hasText: 'load_orders' }).first()).toBeVisible();
 });
 
+test("jobs ticked beside a group run's graph are drawn as those jobs, closed, and one opens a level at a time; Reset view closes them", async ({ page }) => {
+	// Jobs above Lineage's 150-node cut, so an opened job shows its folders, not its cards.
+	const { fake, run } = server(['load_orders', 'stage_orders', 'orders_mart'], 160);
+	await fake.install(page);
+	await page.goto(`/runs/${run.id}`);
+	await page.getByRole('tablist', { name: 'View' }).getByRole('tab', { name: 'Graph' }).click({ timeout: 20_000 });
+	const tree = page.getByTestId('run-tree');
+	const members = page.locator('.svelte-flow__node-member');
+	const boxes = page.locator('.svelte-flow__node-memberBox');
+	const cards = page.locator('.svelte-flow__node-asset');
+	await expect(members).toHaveCount(3, { timeout: 20_000 });
+
+	await tree.getByLabel('Select load_orders', { exact: true }).check();
+	await tree.getByLabel('Select stage_orders', { exact: true }).check();
+	await expect(members).toHaveCount(2);
+	await expect(members.filter({ hasText: 'orders_mart' })).toHaveCount(0);
+	await expect(cards).toHaveCount(0);
+
+	// One job ticked opens it in place, its folders closed: not its 160 cards at once.
+	await tree.getByLabel('Select stage_orders', { exact: true }).uncheck();
+	await expect(boxes).toHaveCount(1);
+	await expect(page.locator('.svelte-flow__node-folder').first()).toBeVisible();
+	await expect(cards).toHaveCount(0);
+
+	// Untick: the whole group, a job opened by hand, and Reset view closing it again.
+	await tree.getByLabel('Select load_orders', { exact: true }).uncheck();
+	await expect(members).toHaveCount(3);
+	await members.filter({ hasText: 'orders_mart' }).click();
+	await expect(boxes).toHaveCount(1);
+	await page.getByTestId('reset-view').click();
+	await expect(boxes).toHaveCount(0);
+	await expect(members).toHaveCount(3);
+});
+
 test('a folder that shares its directory with another job ticks its own nodes, and ticks fully again after a node came back', async ({ page }) => {
 	// Two jobs of 60 models each, both in sql/models/shared/part_0 and part_1: 30 of each job per folder.
 	const { fake, run } = server(['load_orders', 'stage_orders'], 60);
 	await fake.install(page);
 	await page.goto(`/runs/${run.id}`);
+	// Tick boxes belong to the tree as a filter, beside the graph: ticking narrows the graph, never the tree.
+	await page.getByRole('tablist', { name: 'View' }).getByRole('tab', { name: 'Graph' }).click({ timeout: 20_000 });
 	const tree = page.getByTestId('run-tree');
 	const plan = page.getByTestId('plan-these');
 	await tree.getByLabel('Open load_orders', { exact: true }).click({ timeout: 20_000 });
-	await page.getByTestId('show-every-node').check();
 	const folder = tree.getByLabel('Select shared/part_0', { exact: true });
 
 	await tree.getByLabel('Select load_orders', { exact: true }).check();
 	await expect(plan).toContainText('Plan these 60');
+	await expect(tree.getByRole('treeitem', { name: /stage_orders/ }).first()).toBeVisible();
 	// The folder's own 30, not the other job's 30 that `path:` would add.
 	await folder.uncheck();
 	await expect(plan).toContainText('Plan these 30');
@@ -221,16 +320,52 @@ test('a folder that shares its directory with another job ticks its own nodes, a
 	expect(await plan.getAttribute('href')).not.toContain('path');
 });
 
+test('ticking a job beside the graph narrows the log to it until the log has its own filter', async ({ page }) => {
+	const { fake, run } = server(['load_orders', 'stage_orders'], 60);
+	// Each job run was queued: one run line each, named by its job.
+	const at = new Date(Date.now() - 30_000).toISOString();
+	run.members.forEach((m, i) => {
+		fake.runEvents[m.id] = [{ storage_id: 1, event_id: `q-${i}`, invocation_id: `scheduler/${m.id}`, occurred_at: at, event_type: 'run_queued', severity: 'info', producer: 'sqlbuild', resource_kind: null, resource_name: null, resource_id: null }];
+	});
+	await fake.install(page);
+	await page.goto(`/runs/${run.id}`);
+	await page.getByRole('tablist', { name: 'View' }).getByRole('tab', { name: 'Graph' }).click({ timeout: 20_000 });
+	const rows = page.locator('.log tbody tr');
+	await expect(rows.filter({ hasText: 'stage_orders' }).first()).toBeVisible();
+
+	await page.getByTestId('run-tree').getByLabel('Select load_orders', { exact: true }).check();
+	await expect(rows.filter({ hasText: 'load_orders' }).first()).toBeVisible();
+	await expect(rows.filter({ hasText: 'stage_orders' })).toHaveCount(0);
+	await expect(page.getByText(/^Filtered to/)).toBeVisible();
+
+	// Typed text is the log's own filter: the selection no longer narrows it.
+	await page.getByPlaceholder(/^Filter/).fill('job:stage_orders');
+	await expect(rows.filter({ hasText: 'stage_orders' }).first()).toBeVisible();
+});
+
 test("a group run's header counts jobs and nodes apart, each with its unit, and its node figures still filter", async ({ page }) => {
 	const { fake, run } = server(['load_orders', 'stage_orders'], 60);
+	const [first] = Object.keys(run.members[0].nodes);
+	run.members[0].nodes[first] = 'running';
 	await fake.install(page);
 	await page.goto(`/runs/${run.id}`);
 	const summary = page.getByTestId('run-summary');
-	// Every job is accounted for: the two running jobs, then the 120 nodes they hold.
-	await expect(summary).toContainText('2 jobs: 2 running', { timeout: 20_000 });
-	await expect(summary).toContainText('120 nodes: 120 waiting');
-	await summary.getByRole('link', { name: '120 waiting' }).click();
-	await expect(summary.getByRole('link', { name: '120 waiting' })).toHaveAttribute('aria-current', 'true');
+	// Jobs and nodes each with their unit; beside them only what needs a look, here what runs. Waiting is
+	// in the bar's title, not a figure.
+	await expect(summary.getByTestId('job-count')).toHaveText(['2 running'], { timeout: 20_000 });
+	await expect(summary).toContainText('2 jobs');
+	await expect(summary).toContainText('120 nodes');
+	await expect(summary.getByRole('link', { name: /waiting$/ })).toHaveCount(0);
+	await summary.getByRole('link', { name: '1 running' }).click();
+	await expect(summary.getByRole('link', { name: '1 running' })).toHaveAttribute('aria-current', 'true');
+
+	// The figure opens the branches holding what it shows; a branch closed under it stays closed.
+	const job = page.getByTestId('run-tree').getByRole('treeitem', { name: /load_orders/ }).first();
+	await expect(job).toHaveAttribute('aria-expanded', 'true');
+	await job.locator('.counts').click();
+	await expect(job).toHaveAttribute('aria-expanded', 'false');
+	await job.locator('.counts').click();
+	await expect(job).toHaveAttribute('aria-expanded', 'true');
 });
 
 test('a tab shows no count until its read has answered for every job run, never the part read so far', async ({ page }) => {
@@ -252,21 +387,6 @@ test('a tab shows no count until its read has answered for every job run, never 
 	await expect(tab).toHaveText('Statements');
 	release();
 	await expect(tab).toHaveText('Statements0');
-});
-
-test('beside the graph, the tree counts the nodes the graph draws, not its own rows', async ({ page }) => {
-	const { fake, run } = server(['load_orders', 'stage_orders'], 60);
-	await fake.install(page);
-	await page.goto(`/runs/${run.id}`);
-	const drawn = page.getByTestId('nodes-drawn');
-	// The timeline is the tree: it draws only what needs a look.
-	await expect(drawn).toContainText('of 120 nodes drawn', { timeout: 20_000 });
-	await expect(drawn).not.toContainText('120 of 120');
-	await page.getByRole('tablist', { name: 'View' }).getByRole('tab', { name: 'Graph' }).click();
-	await expect(drawn).toHaveText('120 of 120 nodes drawn');
-	// load_orders_1 and load_orders_10 to _19.
-	await page.getByPlaceholder('Find a job, folder or node').fill('load_orders_1');
-	await expect(drawn).toHaveText('11 of 120 nodes drawn');
 });
 
 test("a member whose statements reach the read's limit says only its first are listed, and the page asks for the limit", async ({ page }) => {

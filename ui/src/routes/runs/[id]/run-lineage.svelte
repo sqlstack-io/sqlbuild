@@ -21,23 +21,22 @@
 
 	// The run's Graph: the Lineage page's own graph, by folder, with each card coloured
 	// by what happened to it in this run. A group run draws the group's lineage instead, its member jobs as
-	// boxes, as the group's job page does, coloured by this run's member runs and nodes.
-	// The run page's tree can narrow it to some nodes: they are drawn by folder, as a job run's are.
+	// boxes, as the group's job page does, coloured by this run's member runs and nodes. The run page's
+	// tree can narrow it to some nodes: it then draws the jobs holding them, each opening to only those.
 	let { view, narrowed = null }: { view: RunDetailState; narrowed?: ReadonlySet<string> | null } = $props();
 
 	const catalog = useCatalogNodes();
 	const LIVE: Record<RunNode['status'], string> = { success: 'ok', warn: 'warn', failed: 'fail', running: 'run', skipped: 'skip', pending: 'wait', not_run: 'notrun', cancelled: 'notrun' };
-	/** The run's nodes as catalog nodes, with this run's outcome as their status. */
+	/** The run's nodes as catalog nodes, with this run's outcome as their status: whether they are stale now is Lineage's question, not the run's. */
 	const runCatalog = $derived.by((): CatalogNode[] => {
 		const byKey = new Map((catalog.data ?? []).map((n) => [n.key, n]));
 		return view.nodes.flatMap((r) => {
 			if (narrowed && !narrowed.has(r.nodeKey)) return [];
 			const c = byKey.get(r.nodeKey);
-			return c ? [{ ...c, liveStatus: LIVE[r.status] as CatalogNode['liveStatus'], stale: [], lastBuild: r.endedAt ? { ...(c.lastBuild ?? { fingerprintRunId: r.runId, runId: r.runId, jobKey: r.jobKey, fingerprint: '' }), builtAt: r.endedAt } : c.lastBuild }] : [];
+			return c ? [{ ...c, liveStatus: LIVE[r.status] as CatalogNode['liveStatus'], status: null, stale: [], lastBuild: r.endedAt ? { ...(c.lastBuild ?? { fingerprintRunId: r.runId, runId: r.runId, jobKey: r.jobKey, fingerprint: '' }), builtAt: r.endedAt } : c.lastBuild }] : [];
 		});
 	});
-	/** A group run narrowed to some nodes draws those nodes, not the member jobs. */
-	const isGroup = $derived(view.run?.kind === 'group' && !narrowed);
+	const isGroup = $derived(view.run?.kind === 'group');
 
 	// ---- a job run: its nodes by folder ----
 	const nodeTypes = { asset: AssetNode, folder: FolderNode, folderBox: JobBoxNode, stub: StubNode };
@@ -124,10 +123,27 @@
 	const memberNodes = createResource(async (client, scope) => (groupKey !== null ? new Map((await client.listJobs(scope)).map((j) => [j.key, j.nodes ?? null])) : null), ['jobs', 'snapshot']);
 	const info = $derived(
 		new Map<string, MemberInfo>(
-			(view.detail?.children ?? []).flatMap((c) => (c.jobKey ? [[c.jobKey, { nodeCount: view.nodes.filter((n) => n.runId === c.id).length || null, lastRun: { id: c.id, status: c.status, startedAt: c.startedAt, endedAt: c.endedAt }, nodes: memberNodes.data?.get(c.jobKey) ?? null }]] : []))
+			(view.detail?.children ?? []).flatMap((c) => {
+				if (!c.jobKey) return [];
+				const own = view.nodes.filter((n) => n.runId === c.id && (!narrowed || narrowed.has(n.nodeKey)));
+				// Narrowed, a job holds only its nodes the narrowing keeps.
+				const keys = narrowed ? own.map((n) => n.nodeKey) : (memberNodes.data?.get(c.jobKey) ?? null);
+				return [[c.jobKey, { nodeCount: own.length || null, lastRun: { id: c.id, status: c.status, startedAt: c.startedAt, endedAt: c.endedAt }, nodes: keys }]];
+			})
 		)
 	);
-	const failedMembers = $derived((view.detail?.children ?? []).filter((c) => c.status === 'failed').filter((c) => view.nodes.some((n) => n.runId === c.id && n.status === 'failed')).flatMap((c) => (c.jobKey ? [c.jobKey] : [])));
+	/** The jobs drawn: all of them, or, narrowed, those holding a node the narrowing keeps. */
+	const members = $derived.by(() => {
+		const all = groupJob.data?.groupMembers ?? [];
+		return narrowed ? all.filter((m) => info.get(m.jobKey)?.nodeCount) : all;
+	});
+	/** A new narrowing draws a new graph, fitted to it; a narrowing to one job opens it, its folders closed. */
+	const drawn = $derived(narrowed ? members.map((m) => m.jobKey).join(',') : '');
+	let memberGraph = $state<MemberGraph>();
+	/** Reset view: every job closed and the whole graph in view, as it opened. */
+	export function reset() {
+		memberGraph?.reset();
+	}
 	let memberSelection = $state<MemberSelection | null>(null);
 	$effect(() => {
 		const node = memberSelection?.node;
@@ -135,12 +151,16 @@
 	});
 </script>
 
-{#if isGroup}
+{#if narrowed?.size === 0}
+	<div class="wait" data-testid="graph-nothing">No node matches what the tree is narrowed to.</div>
+{:else if isGroup}
 	<div class="sb-flow relative flex min-h-0 flex-1 flex-col">
 		<!-- Drawn once its members' nodes and the catalog are in, so its first fit is the whole graph. -->
 		{#if groupJob.data?.groupMembers && memberNodes.data && catalog.data}
-			<!-- The failed members open in place, showing their nodes by folder; the others stay closed. -->
-			<MemberGraph members={groupJob.data.groupMembers} {info} catalog={runCatalog} bind:selection={memberSelection} initialExpanded={failedMembers} fitWhole />
+			<!-- Every member starts closed; one opens in place, showing its nodes by folder, when clicked. -->
+			{#key drawn}
+				<MemberGraph bind:this={memberGraph} {members} {info} catalog={runCatalog} bind:selection={memberSelection} initialExpanded={members.length === 1 && narrowed ? [members[0].jobKey] : []} toolbar={false} fitWhole />
+			{/key}
 		{:else if groupJob.error || memberNodes.error || catalog.error}
 			<!-- A read that failed says so, with a way to read it again, instead of waiting forever. -->
 			<div class="wait" role="alert">
@@ -151,8 +171,6 @@
 			<div class="wait">Loading the group's lineage…</div>
 		{/if}
 	</div>
-{:else if narrowed?.size === 0}
-	<div class="wait" data-testid="graph-nothing">No node matches what the tree is narrowed to.</div>
 {:else}
 	<div class="run-graph sb-flow relative flex-1" style="background: var(--sb-inset)">
 		<!-- Opens at a zoom where the cards' names read (the shared readable fit); Reset view returns there.

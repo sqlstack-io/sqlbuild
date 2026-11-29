@@ -1,97 +1,194 @@
 <script lang="ts">
-	import type { RunStatus } from '$lib/api';
 	import type { RowState } from './utils/run-tree';
 	import { plural } from '$lib/format/plural';
 	import type { RunDetailState } from './state.svelte';
 	import { QUICK, type QuickFilter } from './utils/log-query';
+	import { JOB_OUTCOMES, memberOutcomes } from './utils/job-outcomes';
 
-	// What the run did, in one line: problems first, then what it built. Each figure writes its words into
-	// the log's filter (`outcome:built`, `kind:audit outcome:failed`…) and takes them out again; it reads as
-	// pressed whenever the filter holds them, typed or clicked. A figure that is zero is left out.
+	// What the run did, on its own line under the title. A group shows its jobs, then its nodes, each a bar
+	// of its states and beside it only what needs a look: failures, blocked jobs, warnings and what runs;
+	// the bar and its title carry the rest, and a run with none of those names its outcome (12 succeeded).
+	// A single job's run has room on one line for every state, its quick filters (skipped, built, waiting).
+	// While the run goes, failed and running keep their slots at zero (faint), every number is as wide as
+	// the total's, and jobs and nodes are two rows, so nothing moves. Each figure writes its words into the
+	// log's filter and takes them out again; it reads as pressed whenever the filter holds them.
 	let { view }: { view: RunDetailState } = $props();
 
 	const s = $derived(view.summary);
-	/** A job group's members by outcome, problems first, adding up to every job: "21 jobs: 9 failed · 12 succeeded". */
 	const members = $derived(view.detail?.children ?? []);
-	const JOB_OUTCOMES: { text: string; of: readonly RunStatus[]; tone?: 'err' | 'run' | 'muted' }[] = [
-		{ text: 'failed', of: ['failed', 'presumed_failed'], tone: 'err' },
-		{ text: 'running', of: ['launched', 'running', 'unresponsive'], tone: 'run' },
-		{ text: 'queued', of: ['queued'], tone: 'muted' },
-		{ text: 'cancelled', of: ['cancelled'], tone: 'muted' },
-		{ text: 'skipped', of: ['skipped'], tone: 'muted' },
-		{ text: 'succeeded', of: ['success', 'warn'] }
-	];
-	const jobFigs = $derived(JOB_OUTCOMES.map((o) => ({ ...o, n: members.filter((c) => o.of.includes(c.status)).length })).filter((o) => o.n));
-	const rows = (n: number) => n.toLocaleString('en-GB');
-	type Fig = { key: string; text: string; filter: QuickFilter; tone?: 'err' | 'warn' | 'run' | 'muted'; note?: string };
-	/** On a group run, the tree state each figure narrows to. */
-	const TREE: Record<string, RowState> = { failed: 'failed', running: 'running', skipped: 'skipped', not_run: 'skipped', waiting: 'waiting', succeeded: 'built' };
-	const group = $derived(view.run?.kind === 'group');
-	const figs = $derived.by((): Fig[] => {
-		// Problems first, then what happened: "1 failed · 1 warning · 1 skipped · 7 built". Only failures
-		// are red and warnings amber; skipped and not run are muted; built is plain text, never green.
-		const out: (Fig | null)[] = [
-			s.failed ? { key: 'failed', text: `${rows(s.failed)} failed`, filter: QUICK.failed, tone: 'err' } : null,
-			s.checksFailed ? { key: 'checks_failed', text: `${plural(s.checksFailed, 'audit')} failed`, filter: QUICK.auditsFailed, tone: 'err' } : null,
-			s.warned ? { key: 'warned', text: plural(s.warned, 'warning'), filter: QUICK.warnings, tone: 'warn' } : null,
-			s.skipped ? { key: 'skipped', text: `${rows(s.skipped)} skipped`, filter: QUICK.skipped, tone: 'muted' } : null,
-			s.notRun ? { key: 'not_run', text: `${rows(s.notRun)} not run`, filter: QUICK.notRun, tone: 'muted' } : null,
-			s.checksNotRun ? { key: 'checks_not_run', text: `${plural(s.checksNotRun, 'audit')} not run`, filter: QUICK.auditsNotRun, tone: 'muted' } : null,
-			s.running ? { key: 'running', text: `${rows(s.running)} running`, filter: QUICK.running, tone: 'run' } : null,
-			s.waiting ? { key: 'waiting', text: `${rows(s.waiting)} waiting`, filter: QUICK.waiting, tone: 'muted' } : null,
-			// The note sits only after its figure: no parenthesis without the count it explains.
-			s.built ? { key: 'succeeded', text: `${rows(s.built)} built`, filter: QUICK.built, note: s.incremental ? `(${s.incremental} incremental, +${rows(s.incrementalRows)} rows)` : undefined } : null
-		];
+	const live = $derived(view.active);
+	const quiet = $derived(members.length > 0);
+	const n = (x: number) => x.toLocaleString('en-GB');
 
-		return out.filter((f): f is Fig => !!f);
+	type Fig = { key: string; n: number; word: string; tone?: 'err' | 'warn' | 'run' | 'muted'; colour: string; note?: string; on: boolean; toggle: () => void; title: string };
+	const COLOUR = { err: 'var(--sb-error)', run: 'var(--sb-running)', ok: 'var(--sb-success)', muted: 'var(--sb-text-faint)', warn: 'var(--sb-warning)', none: 'transparent' };
+
+	const outcomes = $derived(memberOutcomes(members, view.nodes));
+	const allJobFigs = $derived.by((): Fig[] => {
+		const counts = new Map<string, number>();
+		for (const o of outcomes.values()) counts.set(o, (counts.get(o) ?? 0) + 1);
+		return JOB_OUTCOMES.map((o): Fig => {
+			const on = view.jobFilter === o.text;
+			return {
+				key: o.text,
+				n: counts.get(o.text) ?? 0,
+				word: o.text,
+				tone: o.tone,
+				colour: o.text === 'failed' ? COLOUR.err : o.text === 'running' ? COLOUR.run : o.text === 'succeeded' ? COLOUR.ok : o.text === 'queued' ? COLOUR.none : COLOUR.muted,
+				on,
+				toggle: () => (view.jobFilter = on ? null : o.text),
+				title: on ? 'Show every job in the tree' : o.text === 'blocked' ? 'Show only the jobs that failed for an upstream failure in another job, with none of their own' : `Show only the ${o.text} jobs in the tree`
+			};
+		});
 	});
+	const jobFigs = $derived(pick(allJobFigs, ['failed', 'blocked', 'running'], 'succeeded'));
+
+	/** On a group run, the tree state each node figure narrows to as well. */
+	const TREE: Record<string, RowState> = { failed: 'failed', running: 'running', skipped: 'skipped', not_run: 'skipped', waiting: 'waiting', built: 'built' };
+	const group = $derived(view.run?.kind === 'group');
+	const nodeFig = (key: string, count: number, word: string, filter: QuickFilter, tone: Fig['tone'], colour: string, note?: string): Fig => {
+		const on = view.logHolds(filter.text);
+		return {
+			key,
+			n: count,
+			word,
+			tone,
+			colour,
+			note,
+			on,
+			toggle: () => {
+				view.toggleLog(filter.text);
+				if (group && TREE[key]) view.treeFilter = on ? null : TREE[key];
+			},
+			title: on ? `Take ${filter.text} out of the log filter` : `Filter the log: ${filter.text}`
+		};
+	};
+	const allNodeFigs = $derived([
+			nodeFig('failed', s.failed, 'failed', QUICK.failed, 'err', COLOUR.err),
+			nodeFig('checks_failed', s.checksFailed, s.checksFailed === 1 ? 'audit failed' : 'audits failed', QUICK.auditsFailed, 'err', COLOUR.none),
+			nodeFig('warned', s.warned, s.warned === 1 ? 'warning' : 'warnings', QUICK.warnings, 'warn', COLOUR.none),
+			nodeFig('running', s.running, 'running', QUICK.running, 'run', COLOUR.run),
+			nodeFig('skipped', s.skipped, 'skipped', QUICK.skipped, 'muted', COLOUR.muted),
+			nodeFig('not_run', s.notRun, 'not run', QUICK.notRun, 'muted', COLOUR.muted),
+			nodeFig('checks_not_run', s.checksNotRun, s.checksNotRun === 1 ? 'audit not run' : 'audits not run', QUICK.auditsNotRun, 'muted', COLOUR.none),
+			nodeFig('waiting', s.waiting, 'waiting', QUICK.waiting, 'muted', COLOUR.none),
+			nodeFig('built', s.built, 'built', QUICK.built, undefined, COLOUR.ok, s.incremental ? `${s.incremental} incremental, +${n(s.incrementalRows)} rows` : undefined)
+	]);
+	const nodeFigs = $derived(pick(allNodeFigs, ['failed', 'checks_failed', 'warned', 'running'], 'built'));
+
+	function pick(figs: Fig[], loud: string[], done: string): Fig[] {
+		if (!quiet) return figs.filter((f) => f.n > 0 || (live && (f.key === 'failed' || f.key === 'running' || f.key === 'waiting')));
+		const shown = figs.filter((f) => loud.includes(f.key) && (f.n > 0 || (live && (f.key === 'failed' || f.key === 'running'))));
+		return shown.some((f) => f.n > 0) || live ? shown : figs.filter((f) => f.key === done && f.n > 0);
+	}
+
+	const nodeTotal = $derived(view.nodes.length);
+	/** Slots are as wide as the larger total's figures, so the jobs' and the nodes' line up. */
+	const widest = $derived(Math.max(members.length, nodeTotal));
+	/** The bar's parts: every figure that fills it, in the figures' order, as shares of the total. */
+	const segments = (figs: Fig[], total: number) => (total ? figs.filter((f) => f.n && f.colour !== 'transparent').map((f) => ({ key: f.key, share: f.n / total, colour: f.colour })) : []);
+	/** The bar's title: every state with a count. */
+	const barTitle = (figs: Fig[], total: number, unit: string) => `${plural(total, unit)}: ${figs.filter((f) => f.n).map((f) => `${n(f.n)} ${f.word}`).join(' · ')}`;
 </script>
 
-<div class="summary" data-testid="run-summary">
+{#snippet line(unit: string, total: number, figs: Fig[], bar: Fig[], testid: string | undefined)}
+	<span class="group-figs">
+		<span class="unit">{plural(total, unit)}</span>
+		<span class="bar" title={barTitle(bar, total, unit)} aria-hidden="true">
+			{#each segments(bar, total) as seg (seg.key)}<i style:flex-grow={seg.share} style:background={seg.colour}></i>{/each}
+		</span>
+		<span class="slots">
+		{#each figs as f (f.key)}
+			<span class="part" style:min-width={live ? `${n(widest).length + f.word.length + 1}ch` : undefined}
+				>{#if f.n}<a
+						class="fig {f.tone ?? ''}"
+						class:on={f.on}
+						aria-current={f.on ? 'true' : undefined}
+						data-testid={testid}
+						href="?show={f.key}"
+						onclick={(ev) => {
+							ev.preventDefault();
+							f.toggle();
+						}}
+						title={f.title}><span class="num">{n(f.n)}</span> {f.word}</a
+					>{:else}<span class="fig zero"><span class="num">0</span> {f.word}</span>{/if}{#if f.note}<span class="faint">{` (${f.note})`}</span>{/if}</span
+			>
+		{/each}
+		</span>
+	</span>
+{/snippet}
+
+<div class="summary" class:rows={live && members.length > 0} data-testid="run-summary">
 	{#if members.length}
-		<!-- Jobs and nodes each lead with their unit, so no count reads as the other's. -->
-		<span class="unit">{plural(members.length, 'job')}:</span>
-		{#each jobFigs as j, i (j.text)}{#if i}<span class="sep">{' · '}</span>{/if}<span class="fig static {j.tone ?? ''}">{j.n} {j.text}</span>{/each}
-		{#if figs.length}<span class="unit gap">{plural(view.nodes.length, 'node')}:</span>{/if}
+		{@render line('job', members.length, jobFigs, allJobFigs, 'job-count')}
 	{/if}
-	{#each figs as f, i (f.key)}
-		<!-- Separators and spaces are real text, so the line reads the same copied or read aloud. -->
-		{#if i}<span class="sep">{' · '}</span>{/if}
-		<!-- A real link: the figure reads as text anywhere, and filters the timeline and log. -->
-		<span class="part"
-			><a
-				class="fig {f.tone ?? ''}"
-				class:on={view.logHolds(f.filter.text)}
-				aria-current={view.logHolds(f.filter.text) ? 'true' : undefined}
-				href="?show={f.key}"
-				onclick={(ev) => {
-					ev.preventDefault();
-					const on = view.logHolds(f.filter.text);
-					view.toggleLog(f.filter.text);
-					if (group && TREE[f.key]) view.treeFilter = on ? null : TREE[f.key];
-				}}
-				title={view.logHolds(f.filter.text) ? `Take ${f.filter.text} out of the log filter` : `Filter the log: ${f.filter.text}`}>{f.text}</a
-			>{#if f.note}<span class="faint">{` ${f.note}`}</span>{/if}</span
-		>
+	{#if nodeTotal}
+		{@render line('node', nodeTotal, nodeFigs, allNodeFigs, undefined)}
 	{:else}
-		<span class="faint">{view.active ? 'Starting…' : 'No nodes ran.'}</span>
-	{/each}
+		<span class="faint">{live ? 'Starting…' : 'No nodes ran.'}</span>
+	{/if}
 </div>
 
 <style>
 	.summary {
-		display: inline-flex;
+		display: flex;
 		flex-wrap: wrap;
-		align-items: baseline;
-		gap: 0;
-		white-space: pre-wrap;
+		align-items: center;
+		gap: 6px 32px;
 		font-size: 12.5px;
+	}
+	/* A group's jobs and nodes as two rows of one grid, units and bars aligned, so the header's height is the
+	   same from the run's first second to its last. */
+	.summary.rows {
+		display: grid;
+		grid-template-columns: auto auto 1fr;
+		gap: 4px 12px;
+	}
+	.summary.rows .group-figs {
+		display: contents;
+	}
+	.summary.rows .slots {
+		display: inline-flex;
+		gap: 12px;
+	}
+	.slots {
+		display: inline-flex;
+		align-items: center;
+		gap: 12px;
+	}
+	.group-figs {
+		display: inline-flex;
+		align-items: center;
+		gap: 12px;
+		white-space: nowrap;
+	}
+	.unit {
+		color: var(--muted-foreground);
+		font-variant-numeric: tabular-nums;
+	}
+	/* The run's states as one bar: what is still to come is the empty track. */
+	.bar {
+		display: inline-flex;
+		width: 96px;
+		height: 6px;
+		overflow: hidden;
+		border-radius: 999px;
+		background: color-mix(in srgb, var(--foreground) 9%, transparent);
+	}
+	.bar i {
+		flex-basis: 0;
+		min-width: 2px;
+		transition: flex-grow 0.4s ease;
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.bar i {
+			transition: none;
+		}
 	}
 	/*
 	 * A figure is plain text in its meaning's colour, underlined on hover. While its filter is on it is a
-	 * soft pill like the run's status pill (tint fill, no border, 24px tall, fully round). The pill's room
-	 * is always reserved: padding with an equal negative margin, on an inline box whose vertical padding
-	 * doesn't change the line, so pressing it moves nothing.
+	 * soft pill (tint fill, no border, fully round). The pill's room is always reserved: padding with an
+	 * equal negative margin, so pressing it moves nothing.
 	 */
 	.fig {
 		--tone: var(--foreground);
@@ -100,8 +197,14 @@
 		border-radius: 999px;
 		color: var(--foreground);
 		cursor: pointer;
-		font-size: 12.5px;
 		line-height: 20px;
+	}
+	/* While the run goes, each slot holds room for its count at the total's width, so a count growing moves nothing after it. */
+	.part {
+		display: inline-block;
+	}
+	.num {
+		font-variant-numeric: tabular-nums;
 	}
 	.fig:hover {
 		text-decoration: underline;
@@ -126,25 +229,14 @@
 		--tone: var(--sb-running);
 		color: var(--sb-running);
 	}
-	/* A job count is a fact, not a filter: no pill room, no hover. */
-	.fig.static {
-		margin: 0;
-		padding: 0;
+	.fig.zero {
+		color: var(--sb-text-faint);
 		cursor: default;
+		opacity: 0.7;
+	}
+	.fig.zero:hover {
 		text-decoration: none;
 	}
-	.unit {
-		margin-right: 6px;
-		color: var(--muted-foreground);
-	}
-	.gap {
-		margin-left: 18px;
-	}
-	/* The separators keep clear of a pill's reserved room either side. */
-	.sep {
-		margin: 0 6px;
-	}
-	.sep,
 	.faint {
 		color: var(--sb-text-faint);
 	}
