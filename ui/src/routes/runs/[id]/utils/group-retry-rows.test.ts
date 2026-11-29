@@ -2,14 +2,17 @@ import { describe, expect, it } from 'vitest';
 import type { Run, RunNode } from '$lib/api';
 import { groupRetryRows } from './group-retry-rows';
 
-const job = (id: string, jobKey: string, status: Run['status'], memberAttempt: number | null = null) => ({ id, jobKey, status, memberAttempt }) as unknown as Run;
+const job = (id: string, jobKey: string, status: Run['status'], memberAttempt: number | null = null, extra: Partial<Run> = {}) =>
+	({ id, jobKey, status, memberAttempt, launchedAt: status === 'queued' ? null : '2026-11-29T02:00:00Z', rerunOfRunId: null, requestedBy: { kind: 'person', name: 'ada', displayName: 'Ada' }, ...extra }) as unknown as Run;
+const RETRY = { kind: 'system', name: 'system:retry', displayName: 'system:retry' } as Run['requestedBy'];
 const node = (runId: string, name: string, status: RunNode['status']) => ({ runId, nodeKey: `model:${name}`, status }) as RunNode;
 
 describe('the Rerun rows of a group run under way', () => {
 	it("offers nothing once a failed job's retry is under way, and reads only the latest attempt's nodes", () => {
 		const first = job('a1', 'core', 'failed');
 		const nodes = [node('a1', 'orders', 'failed'), node('a1', 'revenue', 'skipped')];
-		expect(groupRetryRows([first, job('a2', 'core', 'queued', 2)], nodes)).toEqual([]);
+		// A person's retry queued: the server refuses another until it has run.
+		expect(groupRetryRows([first, job('a2', 'core', 'queued', 2, { rerunOfRunId: 'a1' })], nodes)).toEqual([]);
 
 		// The second attempt failed too, on another node: only its nodes count.
 		const rows = groupRetryRows([first, job('a2', 'core', 'failed', 2)], [...nodes, node('a2', 'orders', 'success'), node('a2', 'revenue', 'failed')]);
@@ -38,5 +41,22 @@ describe('the Rerun rows of a group run under way', () => {
 			['orders, in core', ['core']],
 			['Every node of each again, including those that built', ['core', 'finance']]
 		]);
+	});
+
+	it("offers a job whose automatic retry waits out its delay, by what its failed attempt left, and counts a full rerun by the job's first attempt", () => {
+		const first = job('a1', 'core', 'failed');
+		const nodes = [node('a1', 'orders', 'success'), node('a1', 'revenue', 'failed'), node('a1', 'margin', 'skipped')];
+		const waiting = job('a2', 'core', 'queued', 2, { rerunOfRunId: 'a1', requestedBy: RETRY });
+		const rows = groupRetryRows([first, waiting], [...nodes, node('a2', 'revenue', 'pending'), node('a2', 'margin', 'pending')]);
+		expect(rows.map((r) => [r.scope, r.description, r.count, r.jobs])).toEqual([
+			['unfinished_nodes', 'revenue and the 1 node it held back, in core', '2 nodes', ['core']],
+			['whole_job', 'Every node of the job again, including those that built', '3 nodes', ['core']]
+		]);
+		// Once launched, the automatic retry is running: nothing to offer.
+		expect(groupRetryRows([first, { ...waiting, launchedAt: '2026-11-29T02:05:00Z' }], nodes)).toEqual([]);
+
+		// A second attempt that rebuilt only revenue and failed again: a full rerun still builds all three.
+		const again = groupRetryRows([first, job('a2', 'core', 'failed', 2, { rerunOfRunId: 'a1' })], [...nodes, node('a2', 'revenue', 'failed')]);
+		expect(again.map((r) => r.count)).toEqual(['1 node', '3 nodes']);
 	});
 });

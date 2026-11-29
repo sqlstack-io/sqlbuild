@@ -4420,6 +4420,12 @@ export interface components {
             /** Format: uuid */
             source_run_id: string;
         };
+        /** @description The most of a job's nodes a run of it builds at once on its target. */
+        ResolvedConcurrency: {
+            /** Format: int64 */
+            limit: number;
+        };
+        /** @description A person's retry of a member job inside its group run, which is still going: the member's next attempt there. */
         RetryMemberRequest: {
             /** Format: uuid */
             group_run_id: string;
@@ -4427,17 +4433,16 @@ export interface components {
             reason: string;
             /**
              * Format: uuid
-             * @description The attempt's run ID: a new random (UUID v4) or time-ordered (UUID v7) ID.
+             * @description A new random (UUID v4) or time-ordered (UUID v7) ID; name-based (v5) IDs are refused as the server derives those.
              */
             run_id: string;
-            /** @enum {string} */
-            scope: "unfinished_nodes" | "whole_job";
+            scope: components["schemas"]["RetryMemberScope"];
         };
-        /** @description The most of a job's nodes a run of it builds at once on its target. */
-        ResolvedConcurrency: {
-            /** Format: int64 */
-            limit: number;
-        };
+        /**
+         * @description What a person's member retry builds again.
+         * @enum {string}
+         */
+        RetryMemberScope: "unfinished_nodes" | "whole_job";
         RoleAssignmentRequest: {
             /** Format: uuid */
             location_id?: string | null;
@@ -10341,6 +10346,7 @@ export interface operations {
             };
         };
         responses: {
+            /** @description Whether the member's next attempt was new; replaying the same request returns false */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -10349,6 +10355,7 @@ export interface operations {
                     "application/json": components["schemas"]["MutationResponse"];
                 };
             };
+            /** @description The group run has ended, the job is still queued or running or isn't a member, or it has no unfinished nodes */
             400: {
                 headers: {
                     [name: string]: unknown;
