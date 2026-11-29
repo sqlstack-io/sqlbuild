@@ -281,13 +281,16 @@ parentheses; escape embedded quotes as usual in SQL.
 Models that call `__cursor_start()` and `__cursor_end()` run in a test over one wide window,
 never the model's own `cursor_start` and `cursor_end`:
 
-| Cursor type | Window |
-|-------------|--------|
-| Timestamp | `1900-01-01 00:00:00` to `2999-12-31 00:00:00` |
-| Integer | `-1000000000000000` to `1000000000000000` |
+| Cursor type | Window | Window when a Snowflake test runs locally |
+|-------------|--------|-------------------------------------------|
+| Timestamp | `1900-01-01 00:00:00` to `2999-12-31 00:00:00` | `1900-01-01 00:00:00` to `2262-01-01 00:00:00` |
+| Integer | `-1000000000000000` to `1000000000000000` | The same |
 
 The bounds render as the same typed literals as in a real run, so date arithmetic such as
-`DATEADD('day', -7, __cursor_start()::DATE)` works and mocked rows aren't filtered out.
+`DATEADD('day', -7, __cursor_start()::DATE)` or `DATEADD(DAY, 1, __cursor_end())` works and mocked
+rows aren't filtered out. DuckDB's nanosecond timestamps end on 2262-04-11, so a Snowflake test that
+runs locally ends an undeclared timestamp window early in 2262; a declared `cursor_end` is used as
+written.
 Microbatch models run once over the whole window.
 
 To test windowing itself, set the window in the header. Either key is optional; `cursor_start` is

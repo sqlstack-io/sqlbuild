@@ -23,6 +23,9 @@ pub const DEFAULT_TIMESTAMP_START: &str = "1900-01-01 00:00:00";
 
 pub const DEFAULT_TIMESTAMP_END: &str = "2999-12-31 00:00:00";
 
+/// A local run's open window end: before DuckDB's 2262-04-11 limit, with room for date arithmetic.
+pub const LOCAL_TIMESTAMP_END: &str = "2262-01-01 00:00:00";
+
 pub const DEFAULT_INTEGER_START: &str = "-1000000000000000";
 
 pub const DEFAULT_INTEGER_END: &str = "1000000000000000";

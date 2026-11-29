@@ -47,6 +47,7 @@ use sqlbuild_python_project::resource_views::main::seed_reads::schema_entry::sch
 use sqlbuild_python_project::resource_views::main::seed_reads::seed_file::seed_file;
 use sqlbuild_python_project::sql_test_glue::main::assemble_sql_test_plans::assemble_sql_test_plans;
 use sqlbuild_python_project::sql_test_glue::models::SqlTestAssembly;
+use std::collections::HashSet;
 use std::sync::{Arc, OnceLock};
 
 /// The stream a location's log reads, told once per publication how planning every SQL test went.
@@ -528,6 +529,39 @@ pub(crate) fn selected_test_entries<'py>(
     }
     let results = test_plan_results((project, dialect), &selected)?;
     selected_from_results(py, results.try_iter()?.collect::<PyResult<Vec<_>>>()?)
+}
+
+/// The planned entries of the tests in `names`, by own or parent name, within `case_name`.
+pub(crate) fn named_test_entries<'py>(
+    (project, dialect): (&Bound<'py, PyAny>, &Bound<'py, Dialect>),
+    names: &HashSet<String>,
+    case_name: &Bound<'py, PyAny>,
+) -> PyResult<Vec<Bound<'py, PyAny>>> {
+    let mut named: Vec<Bound<'py, PyAny>> = Vec::new();
+    for test in sql_tests(project)?.try_iter()? {
+        let test = test?;
+        if !case_name.is_none() && native_field(&test, "case_name")?.ne(case_name)? {
+            continue;
+        }
+        let parent = native_field(&test, "parent_name")?;
+        let name: String = if parent.is_truthy()? {
+            parent.extract()?
+        } else {
+            native_field(&test, "name")?.extract()?
+        };
+        if names.contains(&name) {
+            named.push(test);
+        }
+    }
+    if named.is_empty() {
+        return Ok(Vec::new());
+    }
+    let results = test_plan_results((project, dialect), &named)?;
+    Ok(selected_from_results(
+        project.py(),
+        results.try_iter()?.collect::<PyResult<Vec<_>>>()?,
+    )?
+    .entries)
 }
 
 /// One plan result per test in `tests`, in order, with fixture diagnostics in place of failed plans.

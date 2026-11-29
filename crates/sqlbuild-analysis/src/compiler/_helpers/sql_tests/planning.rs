@@ -20,6 +20,7 @@ use crate::compiler::_helpers::sql_tests::cte_sql::{
     cte_definition_sql, leading_with_prefix_end, with_leading_ctes, with_unique_ctes,
 };
 use crate::compiler::_helpers::sql_tests::expected_columns::expected_columns;
+use crate::compiler::_helpers::sql_tests::expected_columns::step_expected_columns;
 use crate::compiler::_helpers::sql_tests::helper_names::HELPER_PREFIX;
 use crate::compiler::_helpers::sql_tests::helper_scope::{
     ResolvedHelper, ScopeGraph, ScopeRequest, helper_scope_ctes, merged_scoped_ctes,
@@ -927,11 +928,13 @@ fn plan_model_test(
             }
             None => Vec::new(),
         };
+        let label = (&*plan.test_name, &*plan.file_label, &**model_name);
         chain.push(SqlTestChainStep {
             model_name: model_name.clone(),
             resolved_sql,
             expected_columns: authored_expected
-                .and_then(|sql| expected_columns(sql, context.parser)),
+                .map(|sql| step_expected_columns(sql, context.parser, label))
+                .transpose()?,
             expected_cte_sql: authored_expected
                 .map(|sql| fixtures.scope.reader_sql(sql, &context.patterns)),
             expected_lifted_ctes,

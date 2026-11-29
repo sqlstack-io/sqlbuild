@@ -31,6 +31,21 @@ pub(crate) fn expected_columns(sql: &str, parser: &dyn NativeDialect) -> Option<
     Some(columns)
 }
 
+/// The columns `sql` lists for one `(test, file, model)` step; unreadable columns are an error.
+pub(crate) fn step_expected_columns(
+    sql: &str,
+    parser: &dyn NativeDialect,
+    (test_name, file_label, model): (&str, &str, &str),
+) -> Result<Vec<String>, String> {
+    expected_columns(sql, parser).ok_or_else(|| {
+        format!(
+            "SQL test '{test_name}' in '{file_label}': the columns of __expected__{model} can't \
+             be read, so its rows can't be compared with model '{model}' by name; give every \
+             column one distinct name, as a bare column or an alias"
+        )
+    })
+}
+
 /// Fold an authored identifier to the case-insensitive name used for column matching.
 pub(crate) fn normalized_identifier(identifier: &str) -> String {
     let unquoted = match identifier.chars().next() {

@@ -108,9 +108,13 @@ use sqlbuild_python_output::result_output::main::results::test_execution_json::t
 use sqlbuild_python_output::result_output::main::results::write_execution_json_output::write_execution_json_output;
 use sqlbuild_python_output::result_output::models::ExecutionEventWriter;
 use sqlbuild_python_planner::planner_entries::main::plans::build_test_command_plan::build_test_command_plan;
+use sqlbuild_python_planner::planner_entries::main::plans::plan_named_tests::plan_named_tests;
 use sqlbuild_python_project::project_snapshot::models::WorkerBuild;
 use sqlbuild_python_project::project_snapshot::types::VerifiedRun;
+use sqlbuild_python_project::sql_test_glue::constants::DEFAULT_TIMESTAMP_END;
 
+/// Each test's plan for the local DuckDB, by name, where it differs from the warehouse plan.
+type LocalEntries<'py> = HashMap<String, Bound<'py, PyAny>>;
 /// Why `--since` selected each test, by inspection label.
 type SelectionReasons = HashMap<String, Vec<String>>;
 /// What a `--since` selection kept: the narrowed pipeline, reasons by label, and its JSON section.
@@ -407,12 +411,12 @@ fn unknown_case(py: Python<'_>, message: String) -> PyErr {
     )
 }
 
-/// Compile the selected tests and refuse a `--case` that matched none of them.
+/// Compile the selected tests, refusing an unmatched `--case`; with `local`, also local plans.
 fn compile_tests<'py>(
     request: &Bound<'py, PyAny>,
     invocation: &Bound<'py, PyAny>,
-    python_selectors: bool,
-) -> PyResult<Bound<'py, PyAny>> {
+    (python_selectors, local): (bool, bool),
+) -> PyResult<(Bound<'py, PyAny>, LocalEntries<'py>)> {
     let py: Python<'py> = request.py();
     let discovered: Bound<'py, PyAny> = invocation.getattr("discovered_inputs")?;
     let adapter: Bound<'py, PyAny> = invocation.getattr("adapter")?;
@@ -477,6 +481,17 @@ fn compile_tests<'py>(
             ],
         )?),
     )?;
+    let mut local_entries: LocalEntries<'py> = HashMap::new();
+    if local && let Some(dialect) = Dialect::local_of(&adapter)? {
+        let names: HashSet<String> =
+            open_window_tests(&native_field(&plan_output, "test_entries")?)?;
+        if !names.is_empty() {
+            let project: Bound<'py, PyAny> = native_field(&context, "project")?;
+            for entry in plan_named_tests((&project, &dialect), &names, &case_name)? {
+                local_entries.insert(native_field(&entry, "name")?.extract()?, entry);
+            }
+        }
+    }
     if !case_name.is_none() && !plan_output.getattr("test_entries")?.is_truthy()? {
         let cases: Vec<String> = strings(plan_output.getattr("available_test_case_names")?)?;
         let available: String = if cases.is_empty() {
@@ -492,13 +507,57 @@ fn compile_tests<'py>(
             ),
         ));
     }
-    build_static_pipeline_result(
-        py,
-        Some(keywords(
+    Ok((
+        build_static_pipeline_result(
             py,
-            &[("context", context), ("plan_output", plan_output)],
-        )?),
-    )
+            Some(keywords(
+                py,
+                &[("context", context), ("plan_output", plan_output)],
+            )?),
+        )?,
+        local_entries,
+    ))
+}
+
+/// The tests, by their own or parent's name, whose SQL reads a window open to the warehouse's end.
+fn open_window_tests(entries: &Bound<'_, PyAny>) -> PyResult<HashSet<String>> {
+    let mut names: HashSet<String> = HashSet::new();
+    for entry in entries.try_iter()? {
+        let entry: Bound<'_, PyAny> = entry?;
+        if !reads_open_window(&entry)? {
+            continue;
+        }
+        let parent: Bound<'_, PyAny> = native_field(&entry, "parent_name")?;
+        let name: Bound<'_, PyAny> = match parent.is_truthy()? {
+            true => parent,
+            false => native_field(&entry, "name")?,
+        };
+        names.insert(name.extract()?);
+    }
+    Ok(names)
+}
+
+/// Whether a step or assertion of `entry`, or SQL either lifts, renders the warehouse's open end.
+fn reads_open_window(entry: &Bound<'_, PyAny>) -> PyResult<bool> {
+    for steps in [
+        native_field(entry, "chain")?,
+        native_field(entry, "assertions")?,
+    ] {
+        for step in steps.try_iter()? {
+            let step: Bound<'_, PyAny> = step?;
+            let mut texts: Vec<String> = vec![native_field(&step, "resolved_sql")?.extract()?];
+            texts.extend(native_field(&step, "comparison_body_sql")?.extract::<Option<String>>()?);
+            let lifted: Vec<(String, String)> = native_field(&step, "lifted_ctes")?.extract()?;
+            texts.extend(lifted.into_iter().map(|(_, body)| body));
+            if texts
+                .iter()
+                .any(|text| text.contains(DEFAULT_TIMESTAMP_END))
+            {
+                return Ok(true);
+            }
+        }
+    }
+    Ok(false)
 }
 
 fn inspection_entry(entry: &Bound<'_, PyAny>) -> PyResult<TestInspectionEntry> {
@@ -624,7 +683,8 @@ fn select_changed<'py>(
 pub(crate) struct TestPlacement<'py> {
     /// Tests that do not run, with the code and message of their error row.
     unplaced: Vec<(Bound<'py, PyAny>, &'static str, &'static str)>,
-    local: Vec<Bound<'py, PyAny>>,
+    /// Each local test's local plan and the warehouse plan a fallback runs.
+    local: Vec<(Bound<'py, PyAny>, Bound<'py, PyAny>)>,
     /// The local tests' names, in the same order.
     local_names: Vec<String>,
     warehouse: Vec<Bound<'py, PyAny>>,
@@ -815,10 +875,12 @@ fn run_tests<'py>(
             )?;
             let memory: Bound<'py, PyDict> = PyDict::new(py);
             memory.set_item("database", ":memory:")?;
+            let local_plans: Vec<Bound<'py, PyAny>> =
+                local.iter().map(|(plan, _)| plan.clone()).collect();
             let progress: &Bound<'py, PyAny> = relay.get().progress.bind(py);
             local_attempt(LocalAttemptStep::Hold(progress, warehouse_optional))?;
             let ran: PyResult<Vec<Bound<'py, PyAny>>> =
-                run(&local, (adapter, memory.into_any()), false);
+                run(&local_plans, (adapter, memory.into_any()), false);
             local_attempt(LocalAttemptStep::Release(progress))?;
             for result in ran? {
                 let Some((name, refusal)) = refused(&result)? else {
@@ -828,7 +890,7 @@ fn run_tests<'py>(
                 let entry = local_names
                     .iter()
                     .position(|test| *test == name)
-                    .map(|at| &local[at]);
+                    .map(|at| &local[at].1);
                 refused_locally.push((name, refusal));
                 match (warehouse_optional, entry) {
                     (true, Some(entry)) => warehouse.push(entry.clone()),
@@ -1323,7 +1385,14 @@ fn run_sql_tests<'py>(
         )?),
         None => None,
     };
-    let mut pipeline: Bound<'_, PyAny> = compile_tests(request, invocation, resolve)?;
+    let mode: RunOn = resolve_run_on(
+        &request.getattr("run_on")?,
+        &native_field(invocation, "discovered_inputs")?,
+        &request.getattr("selected_target")?,
+        RUN_ON_SETTING,
+    )?;
+    let (mut pipeline, local_entries) =
+        compile_tests(request, invocation, (resolve, mode != RunOn::Warehouse))?;
     let python_tests: Vec<String> = match modules {
         Some(modules) => selected_python_tests(request, invocation, (Some(&pipeline), modules))?,
         None => Vec::new(),
@@ -1347,12 +1416,6 @@ fn run_sql_tests<'py>(
         )?;
         since_json = Some(json);
     }
-    let mode: RunOn = resolve_run_on(
-        &request.getattr("run_on")?,
-        &native_field(invocation, "discovered_inputs")?,
-        &request.getattr("selected_target")?,
-        RUN_ON_SETTING,
-    )?;
     if mode == RunOn::Warehouse
         && !inspect_only
         && let Some(error) = connection_error.as_ref()
@@ -1360,7 +1423,7 @@ fn run_sql_tests<'py>(
         return Err(error.clone_ref(py));
     }
     let (decisions, compiled_paths): (Vec<RunOnDecision>, HashMap<String, String>) =
-        decide(invocation, &pipeline, mode)?;
+        decide(invocation, (&pipeline, &local_entries), mode)?;
     if inspect_only {
         let style: CliStyle = CliStyle {
             use_color: invocation.getattr("use_color")?.is_truthy()?,
@@ -1405,7 +1468,10 @@ fn run_sql_tests<'py>(
     )?
     .limit;
     let (placement, mut decisions): (TestPlacement<'_>, Vec<RunOnDecision>) = place_tests(
-        &pipeline.getattr("plan_output")?.getattr("test_entries")?,
+        (
+            &pipeline.getattr("plan_output")?.getattr("test_entries")?,
+            &local_entries,
+        ),
         (mode, decisions),
         connection_error.is_some(),
     )?;
@@ -1483,16 +1549,25 @@ fn run_sql_tests<'py>(
 }
 
 /// Each selected test's run-on decision, from the local runner, and its compiled SQL path by name.
-fn decide(
-    invocation: &Bound<'_, PyAny>,
-    pipeline: &Bound<'_, PyAny>,
+fn decide<'py>(
+    invocation: &Bound<'py, PyAny>,
+    (pipeline, local_entries): (&Bound<'py, PyAny>, &LocalEntries<'py>),
     mode: RunOn,
 ) -> PyResult<(Vec<RunOnDecision>, HashMap<String, String>)> {
-    let py: Python<'_> = invocation.py();
-    let entries: Bound<'_, PyAny> = pipeline.getattr("plan_output")?.getattr("test_entries")?;
+    let py: Python<'py> = invocation.py();
+    let mut entries: Vec<Bound<'py, PyAny>> = Vec::new();
     let paths: Bound<'_, PyDict> = PyDict::new(py);
-    for entry in entries.try_iter()? {
-        let entry: Bound<'_, PyAny> = entry?;
+    for entry in pipeline
+        .getattr("plan_output")?
+        .getattr("test_entries")?
+        .try_iter()?
+    {
+        let entry: Bound<'py, PyAny> = entry?;
+        let name: String = native_field(&entry, "name")?.extract()?;
+        entries.push(match local_entries.get(&name) {
+            Some(local) => local.clone(),
+            None => entry.clone(),
+        });
         let path: String = planned_sql_test_path(&entry)?.str()?.extract()?;
         paths.set_item(
             entry.getattr("name")?,
@@ -1503,7 +1578,7 @@ fn decide(
         &host_entry(py, ExecutorHost::DecideSqlTestRunOn)?,
         &[
             ("project", native_field(pipeline, "project")?),
-            ("test_entries", entries),
+            ("test_entries", PyTuple::new(py, entries)?.into_any()),
             ("adapter", invocation.getattr("adapter")?),
             (
                 "project_dir",
@@ -1526,7 +1601,7 @@ fn decide(
 
 /// Split the tests by `mode` and their decisions, and say where each one ran.
 fn place_tests<'py>(
-    entries: &Bound<'py, PyAny>,
+    (entries, local_entries): (&Bound<'py, PyAny>, &LocalEntries<'py>),
     (mode, decisions): (RunOn, Vec<RunOnDecision>),
     no_connection: bool,
 ) -> PyResult<(TestPlacement<'py>, Vec<RunOnDecision>)> {
@@ -1559,7 +1634,8 @@ fn place_tests<'py>(
             }
             _ if decision.local() => {
                 placement.local_names.push(name.clone());
-                placement.local.push(entry);
+                let plan = local_entries.get(&name).cloned().unwrap_or(entry.clone());
+                placement.local.push((plan, entry));
             }
             RunOn::Local => {
                 decision.run_on = LOCAL_RUN_ON.to_owned();

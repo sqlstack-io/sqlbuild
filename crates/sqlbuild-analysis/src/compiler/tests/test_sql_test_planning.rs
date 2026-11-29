@@ -16,6 +16,7 @@ use crate::compiler::tests::helpers::{
     scoped_helper_named_like_generated_cte_is_rejected,
     shared_textual_chain_renders_each_model_once, textual_assertion_with_clause_merges_lifted_ctes,
     unicode_cte_after_leading_with_preserves_identifier,
+    unreadable_chain_step_expected_columns_are_a_plan_error,
     unresolved_reference_fast_rejection_preserves_warning, upstream_fallback_resolves,
 };
 use crate::compiler::tests::planning_helpers::projected_udf_call_sql;
@@ -167,6 +168,11 @@ fn given_sql_test_planning_cases_when_exercising_native_planner_then_expected_be
         SqlTestPlanningTestCase {
             description: "textual assertion WITH clause merges lifted CTEs",
             run: textual_assertion_with_clause_merges_lifted_ctes,
+            expected_success: true,
+        },
+        SqlTestPlanningTestCase {
+            description: "chain steps compare listed columns and never fall back to *",
+            run: unreadable_chain_step_expected_columns_are_a_plan_error,
             expected_success: true,
         },
     ];

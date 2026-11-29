@@ -18,9 +18,11 @@ use crate::sql_test_glue::constants::DEFAULT_INTEGER_START;
 use crate::sql_test_glue::constants::DEFAULT_TIMESTAMP_END;
 use crate::sql_test_glue::constants::DEFAULT_TIMESTAMP_START;
 use crate::sql_test_glue::constants::INTEGER_CURSOR_TYPE;
+use crate::sql_test_glue::constants::LOCAL_TIMESTAMP_END;
 use crate::sql_test_glue::constants::TIMESTAMP_CURSOR_TYPE;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::imported::imported;
+use sqlbuild_python_base::native_host::models::Dialect;
 use sqlbuild_python_base::records::main::construct::enum_from_value::enum_from_value;
 use sqlbuild_python_base::records::main::construct::record_class::record_class;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
@@ -73,7 +75,10 @@ pub(crate) fn render_test_cursor_intrinsics<'py>(
         return Ok(sql);
     }
     let cursor = model_cursor(model)?;
-    let (start, end) = test_window(&cursor, test)?;
+    let local: bool = adapter
+        .cast::<Dialect>()
+        .is_ok_and(|dialect| dialect.get().local());
+    let (start, end) = test_window(&cursor, test, local)?;
     let literal = |value: &Bound<'py, PyAny>| -> PyResult<String> {
         call_with(
             &native_field(adapter, "render_cursor_bound_literal")?,
@@ -111,15 +116,16 @@ pub(crate) fn declared_window_cursor_models<'py>(
         )?);
     }
     for model in &cursor_models {
-        test_window(&model_cursor(model)?, Some(test))?;
+        test_window(&model_cursor(model)?, Some(test), false)?;
     }
     Ok(cursor_models)
 }
 
-/// The start and exclusive end of one model's window, validating declared bounds.
+/// A model's window start and exclusive end, checking declared bounds; `local` fits DuckDB.
 fn test_window<'py>(
     cursor: &ModelCursor<'py>,
     test: Option<&Bound<'py, PyAny>>,
+    local: bool,
 ) -> PyResult<(Bound<'py, PyAny>, Bound<'py, PyAny>)> {
     let block = test
         .map(|test| native_field(test, "test_block"))
@@ -145,19 +151,26 @@ fn test_window<'py>(
         cursor,
         test,
     )?;
-    let end = bound(
-        BoundRequest {
-            raw: declared(CURSOR_END_KEY)?,
-            default: if integer {
-                DEFAULT_INTEGER_END
-            } else {
-                DEFAULT_TIMESTAMP_END
-            },
-            key: CURSOR_END_KEY,
-        },
+    let declared_end: Option<Bound<'py, PyAny>> = declared(CURSOR_END_KEY)?;
+    let end_request = |default: &'static str| BoundRequest {
+        raw: declared_end.clone(),
+        default,
+        key: CURSOR_END_KEY,
+    };
+    let mut end = bound(
+        end_request(if integer {
+            DEFAULT_INTEGER_END
+        } else if local {
+            LOCAL_TIMESTAMP_END
+        } else {
+            DEFAULT_TIMESTAMP_END
+        }),
         cursor,
         test,
     )?;
+    if local && !integer && ordering(&start, &end)? != Ordering::Less {
+        end = bound(end_request(DEFAULT_TIMESTAMP_END), cursor, test)?;
+    }
     if let Some(test) = test
         && ordering(&start, &end)? != Ordering::Less
     {

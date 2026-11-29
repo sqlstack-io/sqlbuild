@@ -154,16 +154,18 @@ Run on (40)
 Those tests get no row and are counted under `NOT_RUN=`, and the run fails. After `Failures:`,
 `Can't run locally (N tests):` gives one block per cause, with its notes and help once, then each
 place the construct is written: a macro gets one frame from the macro's own source and
-`= used by` with the models it expands into; a construct written in a model gets a frame for that
-model. A test that does not run for want of a warehouse connection (`T008`, in `auto`) is counted
+`= used by` with the models it expands into; a construct written in a model, test or fixture gets
+a frame for that file. A construct that only the comparison SQLBuild generates for the test holds
+is titled `SQLBuild problem:` and points at the test's file. A test that does not run for want of a warehouse connection (`T008`, in `auto`) is counted
 under `NOT_RUN=` too, with a `Not run (N): needs the warehouse (no connection)` line.
 
 With `--json`, each check has `run_on` (`local` or `warehouse`) and `run_on_reason` (the first
 refusal's `<category>: <construct>`, or `null`), `summary` has `local_count` and
 `warehouse_count`, and the document has `refusals`: each refusal once per construct and place,
 with SQLQuack's `code`, `category`, `construct`, `reason`, `message`, `label`, `notes` and
-`help`, its `path`, `line` and `column`, its `title` (`<category>: <construct>`), and `tests`,
-the tests it blocks.
+`help`, its `path`, `line` and `column` (`line` and `column` are `null` when only the file is
+known), `generated` (`true` when only SQLBuild's generated comparison holds the construct), its
+`title` (`<category>: <construct>`), and `tests`, the tests it blocks.
 
 ## Statement summary
 

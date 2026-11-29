@@ -11,6 +11,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.scenario.helpers import (
     build_scenario_project_files,
 )
 from tests.e2e.src.sqlbuild.cli.commands.main.test._test_types import (
+    LocalPlacementE2ETestCase,
     LocalTestInputsE2ETestCase,
     RunOnFallbackProgressE2ETestCase,
     RunOnLocalJsonE2ETestCase,
@@ -19,6 +20,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.test._test_types import (
     ScenarioRunOnFlagsE2ETestCase,
 )
 from tests.e2e.src.sqlbuild.cli.commands.main.test.helpers import (
+    EVENT_FILES,
     GUARDED_FILES,
     SNOWFLAKE_FILES,
     UNMOCKED_SOURCE_FILES,
@@ -86,6 +88,66 @@ def test_given_waffle_shop_when_testing_locally_then_unit_tests_run_in_duckdb_wi
     assert refused_tests(payload["refusals"]) == list(test_case.expected_refused_tests)  # type: ignore[arg-type]
     assert "Statements:" not in result.stderr
     assert not (project / "waffle_shop.duckdb").exists()
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    (
+        LocalPlacementE2ETestCase(
+            description="open cursor end, assertion-only read, chained subset, generated-SQL refusal",
+            files=EVENT_FILES,
+            expected_checks={
+                "test_events_window": ("pass", "local", None),
+                "test_events_window_asserted": ("pass", "local", None),
+                "test_event_ids": ("pass", "local", None),
+                "test_event_payloads": (
+                    "error",
+                    "local",
+                    "outside a rule's type conditions: node:except",
+                ),
+            },
+            expected_refusals=(("node:except", "tests/unit/test_event_payloads.sql", None, True),),
+            expected_text=(
+                "SQLBuild problem: SQLQuack can't convert EXCEPT",
+                "--> tests/unit/test_event_payloads.sql\n",
+            ),
+            unexpected_text="target/run/tests",
+        ),
+    ),
+    ids=lambda case: case.description,
+)
+def test_given_cursor_and_chained_tests_when_testing_locally_then_they_run_or_name_their_source(
+    test_case: LocalPlacementE2ETestCase,
+    tmp_path: Path,
+) -> None:
+    """Local runs keep the open end in range, compare listed columns and never name generated SQL."""
+
+    project: Path = prepare_inline_project(
+        tmp_path=tmp_path, project_name="run_on_events", repo_files=test_case.files
+    )
+
+    result: CompletedProcess[str] = run_sqb(
+        command=("--no-color", "test", "--sql", "--run-on", "local", "--json"),
+        project_dir=project,
+    )
+    text: CompletedProcess[str] = run_sqb(
+        command=("--no-color", "test", "--sql", "--run-on", "local"), project_dir=project
+    )
+
+    assert result.returncode == 1, result.stdout + result.stderr
+    payload: dict[str, object] = json.loads(result.stdout)
+    assert check_placements(payload["checks"]) == test_case.expected_checks  # type: ignore[arg-type]
+    refusals: list[dict[str, object]] = payload["refusals"]  # type: ignore[assignment]
+    assert (
+        tuple(
+            (refusal["construct"], refusal["path"], refusal["line"], refusal["generated"])
+            for refusal in refusals
+        )
+        == test_case.expected_refusals
+    )
+    for fragment in test_case.expected_text:
+        assert fragment in text.stdout, text.stdout
+    assert test_case.unexpected_text not in text.stdout, text.stdout
 
 
 @pytest.mark.parametrize(
