@@ -134,19 +134,23 @@ fn given_build_results_when_formatting_footer_then_matches_python_layout() {
             expected_text: "\nSkipped (8):\n  6  upstream raw_orders failed: stg_orders, int_orders, fct_orders, +3 more\n  2  audit not_null on source raw_payments failed: stg_payments, order_codes\n\n✗ Completed with errors  PASS=0  WARN=0  FAIL=0  SKIP=8  TOTAL=8  (1.50s)",
         },
         FooterTestCase {
-            description: "causes past the cap fold into one line that points to --json",
+            description: "causes past the cap fold into one line that points to --json, counts right-aligned",
             result: BuildResultText {
                 failed: true,
                 models: (0..12)
                     .map(|index| {
                         skipped_model(&format!("m{index}"), &format!("upstream r{index} failed"))
                     })
+                    .chain(
+                        (0..9)
+                            .map(|index| skipped_model(&format!("e{index}"), "upstream r0 failed")),
+                    )
                     .collect(),
                 ..BuildResultText::default()
             },
             python: Vec::new(),
             use_color: false,
-            expected_text: "\nSkipped (12):\n  1  upstream r0 failed: m0\n  1  upstream r1 failed: m1\n  1  upstream r2 failed: m2\n  1  upstream r3 failed: m3\n  1  upstream r4 failed: m4\n  1  upstream r5 failed: m5\n  1  upstream r6 failed: m6\n  1  upstream r7 failed: m7\n  1  upstream r8 failed: m8\n  1  upstream r9 failed: m9\n  2 more under 2 other causes; --json lists every one\n\n✗ Completed with errors  PASS=0  WARN=0  FAIL=0  SKIP=12  TOTAL=12  (1.50s)",
+            expected_text: "\nSkipped (21):\n  10  upstream r0 failed: m0, e0, e1, +7 more\n   1  upstream r1 failed: m1\n   1  upstream r2 failed: m2\n   1  upstream r3 failed: m3\n   1  upstream r4 failed: m4\n   1  upstream r5 failed: m5\n   1  upstream r6 failed: m6\n   1  upstream r7 failed: m7\n   1  upstream r8 failed: m8\n   1  upstream r9 failed: m9\n  2 more under 2 other causes; --json lists every one\n\n✗ Completed with errors  PASS=0  WARN=0  FAIL=0  SKIP=21  TOTAL=21  (1.50s)",
         },
     ];
 
