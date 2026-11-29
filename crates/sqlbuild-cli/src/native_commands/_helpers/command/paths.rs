@@ -3,9 +3,7 @@
 use std::path::{Component, Path, PathBuf};
 use std::time::Duration;
 
-use sqlbuild_cache::digest::constants::{
-    EXCLUDED_DIRECTORIES, EXCLUDED_ROOT_DIRECTORIES, PRESENCE_ONLY_FILE_SUFFIXES,
-};
+use sqlbuild_cache::project_snapshot::main::project_snapshot_rules::project_snapshot_rules;
 use sqlbuild_cache::project_snapshot::main::snapshot_project_files::snapshot_project_files;
 use sqlbuild_cache::project_snapshot::models::{PathStamp, SnapshotRules};
 use sqlbuild_core::git_revisions::main::head_commit::head_commit;
@@ -85,21 +83,7 @@ pub(crate) fn observe_location_inputs(
 }
 
 fn location_rules() -> SnapshotRules {
-    SnapshotRules {
-        excluded: EXCLUDED_DIRECTORIES
-            .iter()
-            .map(ToString::to_string)
-            .collect(),
-        excluded_root: EXCLUDED_ROOT_DIRECTORIES
-            .iter()
-            .map(ToString::to_string)
-            .collect(),
-        presence_suffixes: PRESENCE_ONLY_FILE_SUFFIXES
-            .iter()
-            .map(ToString::to_string)
-            .collect(),
-        output_files: output_file_identities(),
-    }
+    project_snapshot_rules(output_file_identities())
 }
 
 /// The project files a location publishes; the watch adds the git commit on its own cadence.

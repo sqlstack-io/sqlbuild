@@ -1,6 +1,8 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
+use sqlbuild_cache::project_snapshot::main::snapshot_project_files::snapshot_project_files;
+use sqlbuild_cache::project_snapshot::models::SnapshotRules;
 use uuid::Uuid;
 
 /// Write each file, relative to `root`, with its text.
@@ -14,24 +16,11 @@ pub(crate) fn write_files(root: &Path, files: &[(&str, &str)]) {
 
 /// Every file below `root`, relative to it, with `/` separators.
 pub(crate) fn file_names(root: &Path) -> BTreeSet<String> {
-    let mut names: BTreeSet<String> = BTreeSet::new();
-    let mut pending: Vec<std::path::PathBuf> = vec![root.to_path_buf()];
-    while let Some(directory) = pending.pop() {
-        for entry in std::fs::read_dir(&directory).expect("read directory").flatten() {
-            let path = entry.path();
-            let relative: String = path
-                .strip_prefix(root)
-                .expect("inside root")
-                .components()
-                .map(|part| part.as_os_str().to_string_lossy().into_owned())
-                .collect::<Vec<String>>()
-                .join("/");
-            let is_dir: bool = path.is_dir();
-            pending.extend(is_dir.then(|| path.clone()));
-            names.extend((!is_dir).then_some(relative));
-        }
-    }
-    names
+    snapshot_project_files(root, &SnapshotRules::default())
+        .into_iter()
+        .filter(|stamp| stamp.kind == "f")
+        .map(|stamp| stamp.relative_path.replace('\\', "/"))
+        .collect()
 }
 
 /// The snapshot ID of a test copy's index.

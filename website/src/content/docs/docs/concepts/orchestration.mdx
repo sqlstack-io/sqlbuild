@@ -230,6 +230,9 @@ pin_version = true
 
 - A job that is already running finishes on its version. A retry of a job starts again on the
   newest version.
+- A job that starts on an older version than the newest one builds that version's files, also on a
+  location whose workers run without an image; see
+  [Republish](/docs/cli/location#republish).
 - A version can't run a job when it removes the group, removes the job from the group, no longer
   selects a node the job was queued with, or makes the job write more nodes or rewrite history than
   the group run was started to. The job then runs the newest version that can, and the

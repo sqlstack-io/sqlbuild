@@ -1,5 +1,6 @@
 //! Contents stored once by digest, linked into each copy that holds them.
 
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use uuid::Uuid;
@@ -18,13 +19,24 @@ pub(crate) fn store_blob(blobs: &Path, bytes: &[u8]) -> std::io::Result<String> 
     Ok(digest)
 }
 
-/// Link the stored content into a copy; when linking fails, as across file systems or after pruning removed the content, write `bytes` instead.
+/// Link the stored content into a copy; where the file system can't link it, as across file systems, past its link limit or after pruning removed the content, write `bytes` instead.
 pub(crate) fn place_blob(blob: &Path, bytes: &[u8], destination: &Path) -> std::io::Result<()> {
     if let Some(parent) = destination.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    if std::fs::hard_link(blob, destination).is_ok() {
-        return Ok(());
+    match std::fs::hard_link(blob, destination) {
+        Err(error)
+            if matches!(
+                error.kind(),
+                ErrorKind::CrossesDevices
+                    | ErrorKind::TooManyLinks
+                    | ErrorKind::NotFound
+                    | ErrorKind::Unsupported
+                    | ErrorKind::PermissionDenied
+            ) =>
+        {
+            std::fs::write(destination, bytes)
+        }
+        linked => linked,
     }
-    std::fs::write(destination, bytes)
 }

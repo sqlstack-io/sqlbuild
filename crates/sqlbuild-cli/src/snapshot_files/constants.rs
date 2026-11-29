@@ -6,6 +6,8 @@ pub(crate) const SNAPSHOT_FILES_DIRECTORY: &str = ".sqlbuild/snapshots";
 pub(crate) const BLOBS_DIRECTORY: &str = "blobs";
 /// The extension of the file beside a copy that lists the contents it uses, one digest per line.
 pub(crate) const MANIFEST_EXTENSION: &str = "blobs";
+/// The stamped file kinds a location walk records with their contents: files and links to files.
+pub(crate) const CONTENT_KINDS: [&str; 2] = ["f", "fl"];
 /// The prefix of a copy, or of a content file, still being written.
 pub(crate) const UNFINISHED_PREFIX: &str = ".unfinished-";
 /// The env file a project loads by default; a copy never holds it, since a member reads the location's current one.

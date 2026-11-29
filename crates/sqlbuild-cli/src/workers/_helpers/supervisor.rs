@@ -369,8 +369,6 @@ impl Workers {
 }
 
 /// The worker holds its claim's ownership before it runs any code; other platforms never adopt. It leads its own process group, so a terminal's Ctrl+C reaches the server, not the worker, and stopping the worker stops everything it started.
-///
-/// A worker for an older snapshot than the location's current one compiles that snapshot's file copy and keeps its state in the location's project.
 fn prepare_spawn(
     (location, copy): (&LocalLauncher, Option<&Path>),
     claim: &RunClaim,
