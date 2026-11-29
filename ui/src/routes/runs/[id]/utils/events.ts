@@ -183,7 +183,7 @@ const TAG_TONE = { ok: 'var(--sb-success)', err: 'var(--sb-error)', warn: 'var(-
 const RUN_KINDS: Partial<Record<RunEvent['type'], string>> = {
 	requested: 'requested',
 	queued: 'queued',
-	claimed: 'queued',
+	claimed: 'starting',
 	launched: 'started',
 	invocation_started: 'ready',
 	invocation_phase: 'preparing',

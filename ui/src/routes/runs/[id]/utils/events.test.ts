@@ -89,7 +89,7 @@ describe('run log', () => {
 		);
 		expect(entries.map((e) => [e.text, e.tag?.text, e.tag?.repeats])).toEqual([
 			['Queued', 'queued', true],
-			['Left the queue', 'queued', false],
+			['Left the queue', 'starting', false],
 			['Waiting for dim_customers (run 9d21), orders (a run elsewhere)', 'waiting', true],
 			['Run 9d21 released dim_customers, fct_orders; A run elsewhere released orders', 'waiting', false],
 			['Worker ready', 'ready', true],
