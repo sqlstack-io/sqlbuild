@@ -98,7 +98,17 @@ export type Run = {
 	cost: RunCost | null;
 	/** Error-severity audit failures the run let through instead of stopping (`ignore_audit_failures`); a group sums its members'. */
 	ignoredAuditFailures: number;
+	/**
+	 * PREVIEW, not returned by the server yet: how a group run's jobs pick their version, the newest published
+	 * when each starts or, with `pin_version`, the run's own. Absent on every other run.
+	 */
+	versionPolicy?: 'newest' | 'pinned';
+	/** PREVIEW, not returned by the server yet: nodes a group's job read that built earlier in the run on an older version and changed since. */
+	staleReads?: StaleRead[];
 };
+
+/** PREVIEW: a node a job read that built on `builtOn` earlier in its group run and changed in `changedIn`, the job's own version. */
+export type StaleRead = { nodeKey: string; builtOn: number; changedIn: number; jobKey: string };
 
 export type RunListQuery = {
 	jobKey?: string;

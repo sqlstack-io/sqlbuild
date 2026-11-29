@@ -22,6 +22,7 @@
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import SearchIcon from '@lucide/svelte/icons/search';
 	import XIcon from '@lucide/svelte/icons/x';
+	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
 	import Button from '$lib/components/ui/button/button.svelte';
 	import { untrack } from 'svelte';
 	import { axisTicks, formatSpan, formatTick, memberVersionTag, tickStep } from './utils';
@@ -303,6 +304,7 @@
 											onopenjob(r.runId, !showing);
 										}}>{r.label}</button>
 									{@const version = r.kind === 'job' && r.run ? memberVersionTag(r.run, group) : null}
+									{#if r.kind === 'job' && r.run?.staleReads?.length}{@const s = r.run.staleReads}<span class="stale" title="Read {s.length === 1 ? 'a node' : `${s.length} nodes`} built earlier in this run on v{s[0].builtOn}, changed in v{s[0].changedIn}"><TriangleAlertIcon size={12} /></span>{/if}
 									{#if version}{@const at = publishedAt(r.run!.snapshotGeneration)}<span class="version" title="Started on {version}{at ? `, published ${formatStamp(at)}` : ''}; the run started on v{group!.snapshotGeneration}">{version}</span>{/if}
 								{/if}
 								{#if r.kind !== 'node'}<span class="counts">{#if r.counts.failed}<b>{r.counts.failed} failed</b>{/if}<span class="total">{r.counts.total.toLocaleString('en')}</span></span>{/if}
@@ -329,6 +331,12 @@
 </div>
 
 <style>
+	/* PREVIEW: a job that read a node built on an older version that changed since. */
+	.stale {
+		display: inline-flex;
+		flex: none;
+		color: var(--sb-warning);
+	}
 	/* A job that started on another version than its run: quiet, mono, beside its name. */
 	.version {
 		flex: none;
