@@ -64,8 +64,16 @@ pub(crate) fn finish_rule_run<'py>(
     let py: Python<'py> = plan.py();
     let whole_project: Vec<String> = whole_project_codes(plan)?;
     let mut evaluated_codes: Vec<String> = Vec::new();
+    let mut built_in_rule_count: usize = 0;
+    let mut custom_rule_codes: Vec<String> = Vec::new();
     for rule in record_field(plan, "selected")?.try_iter()? {
-        let code: String = record_field(&rule?, "code")?.extract()?;
+        let rule: Bound<'py, PyAny> = rule?;
+        let code: String = record_field(&rule, "code")?.extract()?;
+        if record_field(&rule, "custom")?.is_truthy()? {
+            custom_rule_codes.push(code.clone());
+        } else {
+            built_in_rule_count += 1;
+        }
         if !whole_project.contains(&code) {
             evaluated_codes.push(code);
         }
@@ -138,6 +146,14 @@ pub(crate) fn finish_rule_run<'py>(
                 record_field(plan, "skipped_type_proof_rules")?,
             ),
             ("skipped_models", record_field(result, "skipped_models")?),
+            (
+                "built_in_rule_count",
+                built_in_rule_count.into_bound_py_any(py)?,
+            ),
+            (
+                "custom_rule_codes",
+                PyTuple::new(py, custom_rule_codes)?.into_any(),
+            ),
         ],
     )
 }

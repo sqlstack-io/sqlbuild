@@ -10,6 +10,7 @@ from sqlbuild._native import (
     AuditPlanEntry,
     CompiledObjectKey,
     FunctionPlanEntry,
+    PhaseProgress,
     SqlTestPlanEntry,
 )
 from sqlbuild.executor.auditing.models import AuditExecutionResult
@@ -43,7 +44,7 @@ class TestPipelineCallbacks:
     on_connection_start: Callable[[int], None] | None = None
     on_connection_complete: ConnectionElapsedCallback | None = None
     on_connection_error: ConnectionElapsedCallback | None = None
-    on_progress: Callable[[str], None] | None = None
+    on_progress: Callable[[str | PhaseProgress], None] | None = None
     on_test_start: Callable[[SqlTestPlanEntry], None] | None = None
     on_test_finished: Callable[[SqlTestPlanEntry], None] | None = None
     """Called on the worker once a test has its result, before results are reported in order."""

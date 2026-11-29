@@ -44,6 +44,8 @@ use sqlbuild_core::progress::main::close_progress_projection::close_progress_pro
 use sqlbuild_core::progress::main::completion_phase_line::completion_phase_line;
 use sqlbuild_core::progress::main::consume_progress_event::consume_progress_event;
 use sqlbuild_core::progress::main::format_status_spinner_line::format_status_spinner_line;
+use sqlbuild_core::progress::main::phase_end_line::phase_end_line;
+use sqlbuild_core::progress::main::phase_start_line::phase_start_line;
 use sqlbuild_core::progress::main::progress_terminal_duration::progress_terminal_duration;
 use sqlbuild_core::progress::models::ProgressEvent;
 use sqlbuild_core::progress::models::ProgressProjection;
@@ -226,18 +228,20 @@ impl NativeProgressProjector {
 #[pymethods]
 impl NativeProgressProjector {
     #[new]
-    #[pyo3(signature = (*, stream, use_color, debug = false))]
+    #[pyo3(signature = (*, stream, use_color, debug = false, verbose = false))]
     pub fn new(
         py: Python<'_>,
         stream: Bound<'_, PyAny>,
         use_color: bool,
         debug: bool,
+        verbose: bool,
     ) -> PyResult<Self> {
         let coordinator: Bound<'_, PyAny> = shared_coordinator(py)?;
         Ok(Self {
             state: Mutex::new(ProgressProjection::new(ProgressSettings {
                 use_color,
                 debug,
+                verbose,
                 is_tty: terminal_stream(&stream)?,
             })),
             stream: stream.unbind(),
@@ -475,6 +479,60 @@ impl TransientLineCoordinator {
             }
             Ok(())
         })
+    }
+}
+
+/// The start or end of one command phase, which a status reporter shows by its name in both modes.
+#[pyclass(module = "sqlbuild._native", frozen, get_all, from_py_object)]
+#[derive(Clone, Debug)]
+pub struct PhaseProgress {
+    pub name: String,
+    /// The phase's time once it ended; `None` while it starts.
+    pub seconds: Option<f64>,
+    pub facts: String,
+    pub failed: bool,
+    /// Lines the phase line leads, such as one per group of rules.
+    pub details: Vec<String>,
+}
+
+impl PhaseProgress {
+    /// The start of the phase `name`.
+    #[must_use]
+    pub fn started(name: &str) -> Self {
+        Self::new(name.to_owned(), None, String::new(), false, Vec::new())
+    }
+
+    /// The end of the phase `name` after `seconds`, with what it found.
+    #[must_use]
+    pub fn ended(name: &str, seconds: f64, facts: String) -> Self {
+        Self::new(name.to_owned(), Some(seconds), facts, false, Vec::new())
+    }
+
+    /// The failure of the phase `name` after `seconds`, with why.
+    #[must_use]
+    pub fn failed(name: &str, seconds: f64, reason: String) -> Self {
+        Self::new(name.to_owned(), Some(seconds), reason, true, Vec::new())
+    }
+}
+
+#[pymethods]
+impl PhaseProgress {
+    #[new]
+    #[pyo3(signature = (*, name, seconds = None, facts = String::new(), failed = false, details = Vec::new()))]
+    pub fn new(
+        name: String,
+        seconds: Option<f64>,
+        facts: String,
+        failed: bool,
+        details: Vec<String>,
+    ) -> Self {
+        Self {
+            name,
+            seconds,
+            facts,
+            failed,
+            details,
+        }
     }
 }
 
@@ -728,11 +786,46 @@ impl TransientStatusReporter {
         reporter.draw(slf.py())
     }
 
-    /// Render one preflight progress update.
+    /// Start a phase with a spinner on a terminal and a `START` line elsewhere, or end it with its phase line.
+    pub fn phase(slf: &Bound<'_, Self>, progress: PhaseProgress) -> PyResult<()> {
+        let py: Python<'_> = slf.py();
+        let reporter: &Self = slf.get();
+        let Some(seconds) = progress.seconds else {
+            if reporter.enabled {
+                return Self::start(slf, progress.name);
+            }
+            reporter.state().active = true;
+            return reporter.write_persistent(
+                py,
+                &format!("{}\n", phase_start_line(&progress.name, reporter.style)),
+            );
+        };
+        Self::close(slf)?;
+        reporter.state().active = false;
+        let line: String = phase_end_line(
+            &progress.name,
+            (!progress.failed, seconds, &progress.facts),
+            (reporter.enabled, reporter.style),
+        );
+        let mut text: String = format!("{line}\n");
+        for detail in &progress.details {
+            text.push_str(&format!(
+                "{}\n",
+                reporter.style.muted(&format!("  {detail}"))
+            ));
+        }
+        reporter.write_persistent(py, &text)
+    }
+
+    /// Render one preflight progress update: a phase, or a message.
     pub(crate) fn report_preflight_progress(
         slf: &Bound<'_, Self>,
-        message: String,
+        message: &Bound<'_, PyAny>,
     ) -> PyResult<()> {
+        if let Ok(progress) = message.cast::<PhaseProgress>() {
+            return Self::phase(slf, progress.get().clone());
+        }
+        let message: String = message.extract()?;
         if message.starts_with(PREFLIGHT_COMPLETION_PREFIX) {
             return Self::complete(slf, &message, true);
         }

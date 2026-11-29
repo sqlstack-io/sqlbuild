@@ -18,7 +18,6 @@ use crate::build_progress::_helpers::nested_progress::PASS_STATUS;
 use crate::build_progress::_helpers::nested_progress::RunningItem;
 use crate::build_progress::_helpers::nested_progress::TIMEOUT_STATUS;
 use crate::build_progress::_helpers::nested_progress::child_rows;
-use crate::build_progress::_helpers::nested_progress::clear_footer;
 use crate::build_progress::_helpers::nested_progress::optional_argument;
 use crate::build_progress::_helpers::plan_facts::BuildPlanFacts;
 use crate::build_progress::_helpers::plan_facts::build_plan_facts;
@@ -75,6 +74,7 @@ use sqlbuild_core::progress::main::connection_phase_line::connection_phase_line;
 use sqlbuild_core::progress::main::connection_start_message::connection_start_message;
 use sqlbuild_core::progress::main::is_planning_completion_message::is_planning_completion_message;
 use sqlbuild_core::progress::main::is_planning_failure_message::is_planning_failure_message;
+use sqlbuild_core::run_output::main::live_frame::{clear_live_area, live_frame};
 use sqlbuild_core::run_output::main::render_progress_footer::render_progress_footer;
 use sqlbuild_core::run_output::main::render_progress_heartbeat::render_progress_heartbeat;
 use sqlbuild_python_base::boundary::main::imported::imported;
@@ -102,6 +102,7 @@ use sqlbuild_python_base::build_progress::main::terminal::tty_flag::tty_flag;
 use sqlbuild_python_base::build_progress::main::terminal::write::write;
 use sqlbuild_python_base::build_progress::main::transient_status::status_reporter::status_reporter;
 use sqlbuild_python_base::build_progress::models::NativeProgressProjector;
+use sqlbuild_python_base::build_progress::models::PhaseProgress;
 use sqlbuild_python_base::invocation_phases::constants::CONNECTED_PHASE;
 use sqlbuild_python_base::invocation_phases::models::InvocationPhase;
 use sqlbuild_python_base::native_host::main::publish_invocation_phase::publish_invocation_phase;
@@ -1024,17 +1025,13 @@ impl NestedCommandProgressCallbacks {
         })
     }
 
-    /// Erase the footer and draw it again for what is running now.
-    pub(crate) fn draw_footer(&self, py: Python<'_>) -> PyResult<()> {
-        let (footer, frame, drawn) = {
+    /// Draw the next frame of the live area, when one is due or `force`d: new rows above, then the changed footer lines.
+    pub(crate) fn draw_footer(&self, py: Python<'_>, force: bool) -> PyResult<()> {
+        let (footer, frame) = {
             let mut state = self.state();
             let frame: usize = state.frame;
             state.frame = (frame + 1) % SPINNER_FRAMES.len();
-            (
-                state.footer((&self.verb, &self.nouns.1)),
-                frame,
-                state.drawn_lines,
-            )
+            (state.footer((&self.verb, &self.nouns.1)), frame)
         };
         let lines: Vec<String> = render_progress_footer(
             &footer,
@@ -1042,15 +1039,21 @@ impl NestedCommandProgressCallbacks {
             terminal_columns(py)?,
             self.style,
         );
-        let erase: String = if drawn > 0 {
-            clear_footer(drawn)
-        } else {
-            String::new()
+        let Some(text) = live_frame(&mut self.state().area, &lines, (Instant::now(), force)) else {
+            return Ok(());
         };
         let stream: &Bound<'_, PyAny> = self.stream.bind(py);
-        write(stream, &format!("{erase}{}", lines.join("\n")))?;
-        self.state().drawn_lines = lines.len();
+        write(stream, &text)?;
         flush(stream)
+    }
+
+    /// Print `text` once: above the footer with the next frame while the live area is up, else at once.
+    pub(crate) fn emit_row(&self, py: Python<'_>, text: &str) -> PyResult<()> {
+        if self.is_tty && self.state().line_active {
+            self.state().area.pending.push_str(text);
+            return Ok(());
+        }
+        write(self.stream.bind(py), text)
     }
 
     /// Write a heartbeat when one is due and the output is not a terminal.
@@ -1130,11 +1133,11 @@ impl NestedCommandProgressCallbacks {
         Ok(Some(native))
     }
 
+    /// Erase the footer and print the rows still waiting, leaving the cursor where other output can start.
     pub(crate) fn clear_live_row(&self, py: Python<'_>) -> PyResult<()> {
-        let drawn: usize = self.state().drawn_lines;
-        if self.is_tty && self.state().line_active && drawn > 0 {
-            write(self.stream.bind(py), &clear_footer(drawn))?;
-            self.state().drawn_lines = 0;
+        let text: String = clear_live_area(&mut self.state().area);
+        if !text.is_empty() {
+            write(self.stream.bind(py), &text)?;
         }
         Ok(())
     }
@@ -1150,7 +1153,7 @@ impl NestedCommandProgressCallbacks {
     pub(crate) fn write_group_header(&self, py: Python<'_>, group: &str) -> PyResult<()> {
         if group.is_empty() {
             if self.state().printed_group.take().is_some() {
-                write(self.stream.bind(py), "\n")?;
+                self.emit_row(py, "\n")?;
             }
             return Ok(());
         }
@@ -1159,12 +1162,10 @@ impl NestedCommandProgressCallbacks {
         }
         self.state().printed_group = Some(group.to_owned());
         let count: usize = self.group_counts.get(group).copied().unwrap_or(0);
-        let stream: &Bound<'_, PyAny> = self.stream.bind(py);
-        write(
-            stream,
+        self.emit_row(
+            py,
             &render_item_group(group, count, (&self.nouns.0, &self.nouns.1), self.style),
-        )?;
-        flush(stream)
+        )
     }
 
     pub(crate) fn set_cursor(&self, py: Python<'_>, hidden: bool) -> PyResult<()> {
@@ -1182,9 +1183,16 @@ impl NestedCommandProgressCallbacks {
     pub(crate) fn refresh_live_row(slf: &Bound<'_, Self>) -> PyResult<Option<Py<PyAny>>> {
         let py: Python<'_> = slf.py();
         let reporter: &Self = slf.get();
-        if !reporter.state().running.is_empty() {
+        let (running, waiting): (bool, bool) = {
+            let state = reporter.state();
+            (
+                !state.running.is_empty(),
+                state.line_active && state.counts.done() < state.counts.total,
+            )
+        };
+        if running || waiting {
             if reporter.is_tty {
-                reporter.draw_footer(py)?;
+                reporter.draw_footer(py, false)?;
             }
             return Ok(None);
         }
@@ -1216,7 +1224,14 @@ impl NestedCommandProgressCallbacks {
             options,
             (
                 &["total", "label", "stream", "use_color"],
-                &["name_width", "group_counts", "nouns", "verb", "verbose"],
+                &[
+                    "name_width",
+                    "group_counts",
+                    "nouns",
+                    "verb",
+                    "verbose",
+                    "outside",
+                ],
             ),
         )?;
         let stream: Bound<'_, PyAny> = arguments.value("stream")?;
@@ -1244,8 +1259,14 @@ impl NestedCommandProgressCallbacks {
         let verbose: bool =
             arguments.passed("verbose")? && arguments.value("verbose")?.is_truthy()?;
         let total: usize = arguments.value("total")?.extract()?;
+        let outside: usize = if arguments.passed("outside")? {
+            arguments.value("outside")?.extract()?
+        } else {
+            0
+        };
         let mut state = crate::build_progress::_helpers::nested_progress::ReporterState::default();
         state.counts.total = total;
+        state.outside = (outside, outside);
         Ok(Self {
             is_tty: tty_flag(&stream)?,
             stream: stream.unbind(),
@@ -1295,6 +1316,13 @@ impl NestedCommandProgressCallbacks {
                 .bind(py)
                 .call_method("expect_resource_enrichment", (), Some(&options))?;
         }
+        {
+            let mut state = reporter.state();
+            if state.outside.0 > 0 {
+                state.outside.0 -= 1;
+                return Ok(());
+            }
+        }
         reporter.locked(py, || {
             {
                 let mut state = reporter.state();
@@ -1325,7 +1353,7 @@ impl NestedCommandProgressCallbacks {
                     reporter.stream.bind(py),
                     slf.as_any(),
                 )?;
-                reporter.draw_footer(py)?;
+                reporter.draw_footer(py, false)?;
             }
             if reporter.state().thread.is_none() {
                 let (event, thread) = start_spinner(slf.as_any())?;
@@ -1351,7 +1379,7 @@ impl NestedCommandProgressCallbacks {
                 item.finished = true;
             }
             if reporter.is_tty && reporter.state().line_active {
-                reporter.draw_footer(py)?;
+                reporter.draw_footer(py, false)?;
             }
             Ok(())
         })
@@ -1405,6 +1433,15 @@ impl NestedCommandProgressCallbacks {
             }
             None => None,
         };
+        let outside: bool = {
+            let mut state = reporter.state();
+            let outside: bool = not_run && state.outside.1 > 0;
+            state.outside.1 -= usize::from(outside);
+            outside
+        };
+        if outside {
+            return reporter.locked(py, || release(&held));
+        }
         let stopped: Option<Py<PyAny>> = reporter.locked(py, || {
             let (item_group, position) = {
                 let mut state = reporter.state();
@@ -1424,10 +1461,7 @@ impl NestedCommandProgressCallbacks {
                 }
                 (item_group, state.counts.done())
             };
-            if not_run {
-                release(&held)?;
-            } else if reporter.projector.is_none() || duration_ms.is_some() || own_seconds.is_some()
-            {
+            if reporter.projector.is_none() || duration_ms.is_some() || own_seconds.is_some() {
                 let item: NestedItem = NestedItem {
                     item_name,
                     position,
@@ -1445,11 +1479,10 @@ impl NestedCommandProgressCallbacks {
                     child_rows: child_rows(&arguments)?,
                 };
                 let shown_group: String = reporter.headed_group(&item_group);
-                reporter.clear_live_row(py)?;
-                reporter.write_group_header(py, &shown_group)?;
                 release(&held)?;
-                write(
-                    reporter.stream.bind(py),
+                reporter.write_group_header(py, &shown_group)?;
+                reporter.emit_row(
+                    py,
                     &render_nested_item(&item, &shown_group, &reporter.layout(py)?, reporter.style),
                 )?;
             } else {
@@ -1465,14 +1498,29 @@ impl NestedCommandProgressCallbacks {
         Ok(())
     }
 
+    /// Retire the live area once the run ends, however it ends: rows still waiting print, the footer goes and the cursor shows.
+    pub(crate) fn close(slf: &Bound<'_, Self>) -> PyResult<()> {
+        let py: Python<'_> = slf.py();
+        let reporter: &Self = slf.get();
+        let stopped: Option<Py<PyAny>> = reporter.locked(py, || {
+            {
+                let mut state = reporter.state();
+                state.running.clear();
+                state.counts.total = state.counts.done();
+            }
+            Self::refresh_live_row(slf)
+        })?;
+        if let Some(thread) = stopped {
+            join_spinner(thread.bind(py))?;
+        }
+        flush(reporter.stream.bind(py))
+    }
+
     /// Erase the footer so a persistent line can take its place.
     pub(crate) fn clear_transient_line(&self, py: Python<'_>) -> PyResult<()> {
         self.locked(py, || {
-            let drawn: usize = self.state().drawn_lines;
-            let stream: &Bound<'_, PyAny> = self.stream.bind(py);
-            write(stream, &clear_footer(drawn))?;
-            self.state().drawn_lines = 0;
-            flush(stream)
+            self.clear_live_row(py)?;
+            flush(self.stream.bind(py))
         })
     }
 
@@ -1480,7 +1528,7 @@ impl NestedCommandProgressCallbacks {
     pub(crate) fn redraw_transient_line(&self, py: Python<'_>) -> PyResult<()> {
         self.locked(py, || {
             if self.state().line_active {
-                self.draw_footer(py)?;
+                self.draw_footer(py, true)?;
             }
             Ok(())
         })
@@ -1503,7 +1551,7 @@ impl NestedCommandProgressCallbacks {
                     return self.beat(py);
                 }
                 if self.state().line_active {
-                    self.draw_footer(py)?;
+                    self.draw_footer(py, false)?;
                 }
                 Ok(())
             })?;
@@ -1613,6 +1661,33 @@ pub struct PlanningProgressReporter {
 }
 
 impl PlanningProgressReporter {
+    /// Render one planning message: a completion, a failure, or a step of the active phase.
+    pub fn on_message(&self, py: Python<'_>, message: &str) -> PyResult<()> {
+        if self.compile_operation_active()? {
+            return Ok(());
+        }
+        if is_planning_completion_message(message) {
+            return self.complete(py, message);
+        }
+        if is_planning_failure_message(message) {
+            return self.error(py, message);
+        }
+        if !self.active.load(Ordering::SeqCst) {
+            return self.start(py, message);
+        }
+        self.update(py, message)
+    }
+
+    /// Whether a project compile operation that reports its own progress is running.
+    fn compile_operation_active(&self) -> PyResult<bool> {
+        match &self.projector {
+            Some(projector) => {
+                projector_operation_active(projector.get(), PROJECT_COMPILE_OPERATION)
+            }
+            None => Ok(false),
+        }
+    }
+
     pub(crate) fn call_status(&self, py: Python<'_>, method: &str, message: &str) -> PyResult<()> {
         self.status.bind(py).call_method1(method, (message,))?;
         Ok(())
@@ -1646,22 +1721,14 @@ impl PlanningProgressReporter {
         })
     }
 
-    pub fn on_progress(&self, py: Python<'_>, message: &str) -> PyResult<()> {
-        if let Some(projector) = &self.projector
-            && projector_operation_active(projector.get(), PROJECT_COMPILE_OPERATION)?
-        {
+    pub fn on_progress(&self, py: Python<'_>, message: &Bound<'_, PyAny>) -> PyResult<()> {
+        if let Ok(progress) = message.cast::<PhaseProgress>() {
+            self.active
+                .store(progress.get().seconds.is_none(), Ordering::SeqCst);
+            self.status.bind(py).call_method1("phase", (progress,))?;
             return Ok(());
         }
-        if is_planning_completion_message(message) {
-            return self.complete(py, message);
-        }
-        if is_planning_failure_message(message) {
-            return self.error(py, message);
-        }
-        if !self.active.load(Ordering::SeqCst) {
-            return self.start(py, message);
-        }
-        self.update(py, message)
+        self.on_message(py, &message.extract::<String>()?)
     }
 
     pub fn start(&self, py: Python<'_>, message: &str) -> PyResult<()> {

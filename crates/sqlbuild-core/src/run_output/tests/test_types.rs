@@ -61,8 +61,22 @@ pub(super) struct ReasonTestCase {
 
 pub(super) struct CauseLineTestCase {
     pub(super) description: &'static str,
+    /// What happened to the moved items, as the note says it.
+    pub(super) outcome: &'static str,
     pub(super) causes: Vec<HeaderCause>,
     pub(super) count: usize,
     pub(super) expected_rollup: &'static str,
     pub(super) expected_note: &'static str,
+}
+
+pub(super) struct LiveFrameTestCase {
+    pub(super) description: &'static str,
+    /// The footer on screen before the frame, and the rows waiting to print.
+    pub(super) drawn: Vec<&'static str>,
+    pub(super) pending: &'static str,
+    pub(super) footer: Vec<&'static str>,
+    /// How long after the last frame this one is asked for, and whether it is forced.
+    pub(super) since_last_ms: Option<u64>,
+    pub(super) force: bool,
+    pub(super) expected: Option<&'static str>,
 }

@@ -24,7 +24,11 @@ pub fn render_run_completion(
     let incomplete: bool = counts.fail + counts.timeout == 0 && counts.not_run > 0;
     if incomplete && !not_run.is_empty() {
         let mut facts: Vec<String> = vec![format!("{} passed", counts.pass)];
-        facts.extend(not_run.iter().map(|(count, label)| format!("{count} {label}")));
+        facts.extend(
+            not_run
+                .iter()
+                .map(|(count, label)| format!("{count} {label}")),
+        );
         facts.push("0 failed".to_owned());
         lines.push(format!(
             "{}  {}",

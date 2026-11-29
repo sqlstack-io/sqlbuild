@@ -1,10 +1,11 @@
 //! The compile analysis sequence: discovery, graph, lineage, contracts, selection and rules.
 
+use crate::compile_driver::_helpers::setup::pipeline::COMPILE_PHASE;
 use crate::compile_driver::_helpers::setup::project::build_project_graph_with_analysis_selection;
 use crate::compile_driver::main::stages::discover_project_inputs::discover_project_inputs;
 use crate::lineage::main::build_project_column_lineage::build_project_column_lineage;
 use crate::rules::constants::RULE_FIX_AVAILABLE_NOTE;
-use crate::rules::main::checking::rules_progress::rules_progress;
+use crate::rules::main::checking::rules_progress::{RULES_PHASE, rules_progress};
 use crate::rules::main::configuration::load_rules_config_with_cache::load_rules_config_with_cache;
 use crate::rules::main::rule::evaluate_rules::evaluate_rules;
 use crate::rules::models::EarlyRulesScope;
@@ -21,6 +22,7 @@ use sqlbuild_python_base::boundary::main::imported::imported;
 use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::boundary::main::within::within;
 use sqlbuild_python_base::boundary::models::Status;
+use sqlbuild_python_base::build_progress::models::PhaseProgress;
 use sqlbuild_python_base::command_runtime::main::resolve_cli_adapter::resolve_cli_adapter;
 use sqlbuild_python_base::compile_driver::constants::COLUMN_LINEAGE;
 use sqlbuild_python_base::compile_driver::constants::MODEL_CONTRACTS;
@@ -133,11 +135,6 @@ impl<'py> AnalysisOptions<'py> {
     fn no_cache(&self) -> PyResult<bool> {
         native_field(&self.analysis_selection, "no_cache")?.is_truthy()
     }
-}
-
-/// `{seconds:.2f}`, as Python formats elapsed milliseconds over a thousand.
-fn seconds(milliseconds: u64) -> String {
-    format!("{:.2}", milliseconds as f64 / 1000.0)
 }
 
 /// Whether any of `diagnostics` is an error.
@@ -348,12 +345,16 @@ fn empty_rules_result(py: Python<'_>) -> PyResult<Bound<'_, PyAny>> {
     )
 }
 
+/// The phase that analyzes column lineage, as progress names it.
+const LINEAGE_PHASE: &str = "Column lineage";
+/// The phase that validates model contracts, as progress names it.
+const CONTRACTS_PHASE: &str = "Model contracts";
+
 impl<'py> Driver<'_, 'py> {
     /// Discover the project inputs and reject unit-test selectors.
     fn discover(&self) -> PyResult<(Bound<'py, PyAny>, u64)> {
         let py: Python<'py> = self.py;
         let started: Instant = Instant::now();
-        self.status.start("Discovering project...")?;
         let false_value: Bound<'py, PyAny> = PyBool::new(py, false).to_owned().into_any();
         let override_analysis: Bound<'py, PyAny> =
             if native_field(&self.options.profile_flags, "skip_discovery_sql_analysis")?
@@ -376,8 +377,6 @@ impl<'py> Driver<'_, 'py> {
         )?;
         reject_unit_test_selectors(&self.select, &self.exclude, &discovered)?;
         let discover_ms: u64 = elapsed_ms(started);
-        self.status
-            .complete(&format!("Discovered project. ({}s)", seconds(discover_ms)))?;
         Ok((discovered, discover_ms))
     }
 
@@ -399,7 +398,7 @@ impl<'py> Driver<'_, 'py> {
         let py: Python<'py> = self.py;
         let options: &AnalysisOptions<'py> = self.options;
         let started: Instant = Instant::now();
-        self.status.start("Compiling project graph...")?;
+        self.status.phase(PhaseProgress::started(COMPILE_PHASE))?;
         let lifecycle: Bound<'py, PyAny> = call_with(
             &host_entry(py, ExecutorHost::OperationLifecycle)?,
             &[
@@ -449,8 +448,12 @@ impl<'py> Driver<'_, 'py> {
             )
         })?;
         let graph_ms: u64 = elapsed_ms(started);
-        self.status
-            .complete(&format!("Compiled project graph. ({}s)", seconds(graph_ms)))?;
+        let models: usize = native_field(&native_field(&graph, "project")?, "models")?.len()?;
+        self.status.phase(PhaseProgress::ended(
+            COMPILE_PHASE,
+            graph_ms as f64 / 1000.0,
+            format!("{models} {}", if models == 1 { "model" } else { "models" }),
+        ))?;
         Ok((graph, graph_ms))
     }
 
@@ -461,13 +464,14 @@ impl<'py> Driver<'_, 'py> {
         dialect: &Bound<'py, PyAny>,
     ) -> PyResult<(Bound<'py, PyAny>, u64)> {
         let started: Instant = Instant::now();
-        self.status.start("Analyzing column lineage...")?;
+        self.status.phase(PhaseProgress::started(LINEAGE_PHASE))?;
         let lineage: Bound<'py, PyAny> =
             compile_lineage(graph, dialect, &self.options.lineage_mode)?;
         let lineage_ms: u64 = elapsed_ms(started);
-        self.status.complete(&format!(
-            "Analyzed column lineage. ({}s)",
-            seconds(lineage_ms)
+        self.status.phase(PhaseProgress::ended(
+            LINEAGE_PHASE,
+            lineage_ms as f64 / 1000.0,
+            String::new(),
         ))?;
         Ok((lineage, lineage_ms))
     }
@@ -491,7 +495,7 @@ impl<'py> Driver<'_, 'py> {
                 &[("diagnostics", PyTuple::empty(py).into_any())],
             )?
         } else {
-            self.status.start("Validating model contracts...")?;
+            self.status.phase(PhaseProgress::started(CONTRACTS_PHASE))?;
             count_stage(py, MODEL_CONTRACTS, 1)?;
             evaluate_model_contracts(
                 py,
@@ -504,9 +508,10 @@ impl<'py> Driver<'_, 'py> {
         let cpu_ended: f64 = thread_time.call0()?.extract()?;
         let cpu_ms: i64 = ((cpu_ended - cpu_started) * 1000.0) as i64;
         if !skip {
-            self.status.complete(&format!(
-                "Validated model contracts. ({}s)",
-                seconds(wall_ms)
+            self.status.phase(PhaseProgress::ended(
+                CONTRACTS_PHASE,
+                wall_ms as f64 / 1000.0,
+                String::new(),
             ))?;
         }
         Ok(ContractPhase {
@@ -547,8 +552,7 @@ impl<'py> Driver<'_, 'py> {
                 ],
             )?;
         }
-        self.status
-            .start("Evaluating built-in and custom rules...")?;
+        self.status.phase(PhaseProgress::started(RULES_PHASE))?;
         let monotonic: Bound<'py, PyAny> = imported(py, "time", "monotonic")?;
         let started: f64 = monotonic.call0()?.extract()?;
         let selected: Bound<'py, PyAny> = if self.select.is_truthy()? || self.exclude.is_truthy()? {
@@ -573,8 +577,8 @@ impl<'py> Driver<'_, 'py> {
             )?),
         )?;
         let ended: f64 = monotonic.call0()?.extract()?;
-        let progress: String = rules_progress(ended - started, &result, false)?;
-        self.status.complete(&progress)?;
+        self.status
+            .phase(rules_progress(ended - started, &result, false)?)?;
         Ok(result)
     }
 }

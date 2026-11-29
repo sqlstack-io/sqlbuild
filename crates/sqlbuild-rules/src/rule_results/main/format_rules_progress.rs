@@ -1,20 +1,32 @@
-//! The rules phase completion line.
+//! The rules phase facts and its lines per group of rules.
 
 use crate::rule_results::main::format_skipped_rules::format_skipped_rules;
 
-/// The rules phase wall time first, then built-in and custom rule time, with the skipped note.
+/// `212 rules, 3 findings` for the whole phase, then a line per group when the project has rules of its own, and the skipped note.
 pub fn format_rules_progress(
-    elapsed_seconds: f64,
-    (built_in_ms, custom_ms): (i64, i64),
+    built_in: (i64, usize, usize),
+    custom: (i64, usize, usize),
     skipped_rules: Option<&[String]>,
-) -> String {
-    let message: String = format!(
-        "Evaluated rules. ({elapsed_seconds:.2}s; built-in {:.2}s, custom {:.2}s)",
-        built_in_ms as f64 / 1000.0,
-        custom_ms as f64 / 1000.0
-    );
-    match skipped_rules.and_then(format_skipped_rules) {
-        Some(note) => format!("{message}; {note}"),
-        None => message,
+) -> (String, Vec<String>) {
+    let facts: String = counts(built_in.1 + custom.1, built_in.2 + custom.2);
+    let mut details: Vec<String> = Vec::new();
+    if custom.1 > 0 {
+        for (label, (ms, rules, findings)) in
+            [("built-in rules", built_in), ("project rules", custom)]
+        {
+            details.push(format!(
+                "{label}  ({:.2}s)  {}",
+                ms as f64 / 1000.0,
+                counts(rules, findings)
+            ));
+        }
     }
+    details.extend(skipped_rules.and_then(format_skipped_rules));
+    (facts, details)
+}
+
+fn counts(rules: usize, findings: usize) -> String {
+    let rule_noun: &str = if rules == 1 { "rule" } else { "rules" };
+    let finding_noun: &str = if findings == 1 { "finding" } else { "findings" };
+    format!("{rules} {rule_noun}, {findings} {finding_noun}")
 }

@@ -59,6 +59,8 @@ pub struct ProgressEvent {
 pub struct ProgressSettings {
     pub use_color: bool,
     pub debug: bool,
+    /// Whether `--verbose` asked for the steps inside each phase.
+    pub verbose: bool,
     /// Whether the stream is a terminal, where live owners draw transient rows instead.
     pub is_tty: bool,
 }

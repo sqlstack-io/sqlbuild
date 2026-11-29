@@ -37,3 +37,11 @@ pub(crate) const LOCAL_NOTE: &str = "DuckDB";
 pub(crate) const NOTE_PREFIX: &str = "  note: ";
 /// The width of the label column of the `Run on` tree.
 pub(crate) const HEADER_LABEL_WIDTH: usize = 22;
+/// The shortest time between two frames of the live area: at most ten redraws a second.
+pub(crate) const FRAME_INTERVAL: std::time::Duration = std::time::Duration::from_millis(100);
+/// Begin and end one synchronized terminal update (DEC private mode 2026), so a frame never shows half drawn.
+pub(crate) const SYNC_BEGIN: &str = "\x1b[?2026h";
+pub(crate) const SYNC_END: &str = "\x1b[?2026l";
+/// Erase from the cursor to the end of the line, and to the end of the screen.
+pub(crate) const ERASE_LINE_END: &str = "\x1b[K";
+pub(crate) const ERASE_SCREEN_END: &str = "\x1b[J";

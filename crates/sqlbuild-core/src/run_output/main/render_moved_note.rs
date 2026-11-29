@@ -1,14 +1,14 @@
-//! The note after the rows of an `auto` run about items that moved to the warehouse while running.
+//! The note after the rows about items that stopped running locally: moved to the warehouse in `auto`, not run with `--run-on local`.
 
 use crate::cli_text::main::format_count_noun::format_count_noun;
 use crate::cli_text::models::CliStyle;
 use crate::run_output::_helpers::causes::cause_list;
 use crate::run_output::models::HeaderCause;
 
-/// A blank line, then `  note: N tests moved to the warehouse while running: <causes> (--verbose for why)`.
+/// A blank line, then `  note: N tests <outcome>: <causes> (--verbose for why)`, such as `moved to the warehouse while running`.
 #[must_use]
 pub fn render_moved_note(
-    moved: usize,
+    (moved, outcome): (usize, &str),
     causes: &[HeaderCause],
     (singular, plural): (&str, &str),
     style: CliStyle,
@@ -19,7 +19,7 @@ pub fn render_moved_note(
         Some(plural),
     );
     let note: String = format!(
-        "{items} moved to the warehouse while running: {} (--verbose for why)",
+        "{items} {outcome}: {} (--verbose for why)",
         cause_list(causes)
     );
     format!("\n  {} {}\n", style.value("note:"), style.muted(&note))

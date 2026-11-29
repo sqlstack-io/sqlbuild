@@ -14,10 +14,13 @@ pub(crate) struct ResultTestCase {
 
 pub(crate) struct ProgressTestCase {
     pub(crate) description: &'static str,
-    pub(crate) elapsed_seconds: f64,
-    pub(crate) timings_ms: (i64, i64),
+    /// Time, rules and findings of the built-in rules.
+    pub(crate) built_in: (i64, usize, usize),
+    /// Time, rules and findings of the project's own rules.
+    pub(crate) custom: (i64, usize, usize),
     pub(crate) skipped_rules: Option<Vec<String>>,
-    pub(crate) expected_message: &'static str,
+    pub(crate) expected_facts: &'static str,
+    pub(crate) expected_details: Vec<&'static str>,
 }
 
 pub(crate) struct GroupTestCase {

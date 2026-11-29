@@ -72,7 +72,7 @@ fn given_lifecycle_facts_when_projecting_then_progress_lines_match() {
             expected_durations: vec![],
         },
         ProjectionTestCase {
-            description: "a top-level operation renders its start and terminal",
+            description: "a step inside a phase renders nothing without --verbose",
             settings: plain(),
             enriched: vec![],
             events: vec![
@@ -80,7 +80,49 @@ fn given_lifecycle_facts_when_projecting_then_progress_lines_match() {
                 operation_event("o2", "operation_failed", ("project_compile", None)),
             ],
             claims: vec![],
-            expected_lines: vec!["Project compile  START", "Project compile  FAIL  (1.50s)"],
+            expected_lines: vec![],
+            expected_durations: vec![],
+        },
+        ProjectionTestCase {
+            description: "a step inside a phase renders its start and terminal with --verbose",
+            settings: ProgressSettings {
+                verbose: true,
+                ..plain()
+            },
+            enriched: vec![],
+            events: vec![
+                operation_event("o1", "operation_started", ("project_compile", None)),
+                operation_event("o2", "operation_failed", ("project_compile", None)),
+            ],
+            claims: vec![],
+            expected_lines: vec!["Project graph  START", "Project graph  FAIL  (1.50s)"],
+            expected_durations: vec![],
+        },
+        ProjectionTestCase {
+            description: "a command phase ends in a phase line on a stream and on a terminal",
+            settings: plain(),
+            enriched: vec![],
+            events: vec![
+                operation_event("o1", "operation_started", ("project_discovery", None)),
+                operation_event("o2", "operation_completed", ("project_discovery", None)),
+            ],
+            claims: vec![],
+            expected_lines: vec!["Project discovery  START", "Project discovery  OK  (1.50s)"],
+            expected_durations: vec![],
+        },
+        ProjectionTestCase {
+            description: "on a terminal a command phase shows only its ✓ line",
+            settings: ProgressSettings {
+                is_tty: true,
+                ..plain()
+            },
+            enriched: vec![],
+            events: vec![
+                operation_event("o1", "operation_started", ("project_discovery", None)),
+                operation_event("o2", "operation_completed", ("project_discovery", None)),
+            ],
+            claims: vec![],
+            expected_lines: vec!["\u{2713} Project discovery  (1.50s)"],
             expected_durations: vec![],
         },
         ProjectionTestCase {
