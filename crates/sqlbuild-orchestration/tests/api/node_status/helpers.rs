@@ -317,7 +317,7 @@ pub(crate) async fn node_status_reads(
         serde_json::from_value(changed.records[0]["ts"].clone()).expect("build time"),
     )
     .await;
-    listing_wide_targets_is_batched_without_super_linear_growth(
+    listing_wide_targets_reads_a_hundred_nodes_per_statement(
         store,
         credentials,
         (location, input.clone()),
@@ -516,7 +516,7 @@ async fn listing_reports_scheduler_attempts(
 }
 
 /// Three thousand nodes, half in a named database, keep their own builds and are read 100 per statement, so statements grow linearly with the nodes.
-async fn listing_wide_targets_is_batched_without_super_linear_growth(
+async fn listing_wide_targets_reads_a_hundred_nodes_per_statement(
     store: &ControlStore,
     credentials: (&AuditContext, Uuid),
     (location, mut input): (Uuid, SnapshotInput),

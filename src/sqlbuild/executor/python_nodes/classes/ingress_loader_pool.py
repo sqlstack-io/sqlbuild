@@ -12,6 +12,7 @@ from typing import Any, cast
 
 from sqlbuild.executor.node_results.main._direct_store import build_direct_node_result_store
 from sqlbuild.executor.python_nodes.constants import ABANDONABLE_THREAD_PREFIX
+from sqlbuild.executor.python_nodes.main._raise_if_stopped import raise_if_stopped
 from sqlbuild.executor.python_nodes.main._wait_for_ended import wait_for_ended
 from sqlbuild.executor.python_nodes.models import PythonNodeRuntime
 from sqlbuild.executor.scheduling.classes.lifecycle_progress import LifecycleProgress
@@ -61,6 +62,7 @@ class IngressLoaderPool:
             while True:
                 started: set[str] = {node.name for node, _ in running.values()}
                 for node in progress.startable(eligible=self._eligible):
+                    raise_if_stopped()
                     if len(running) >= limit:
                         break
                     if node.name in started:
