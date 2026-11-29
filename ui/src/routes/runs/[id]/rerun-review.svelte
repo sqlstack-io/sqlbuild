@@ -5,7 +5,7 @@
 	import { formatAgo, formatStamp } from '$lib/format/time';
 	import { nodeLabel, shortRunId } from '$lib/operate/labels';
 	import { app } from '$lib/state/app.svelte';
-	import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
+	import { Dialog } from 'bits-ui';
 	import RotateCcwIcon from '@lucide/svelte/icons/rotate-ccw';
 	import SearchIcon from '@lucide/svelte/icons/search';
 	import XIcon from '@lucide/svelte/icons/x';
@@ -88,35 +88,30 @@
 	}
 </script>
 
-<div class="review" data-testid="rerun-review">
+<Dialog.Root open={preview.open} onOpenChange={(next) => !next && (preview.open = false)}>
+<Dialog.Portal>
+<Dialog.Overlay class="data-open:animate-in data-open:fade-in-0 fixed inset-0 z-50 bg-black/45 duration-100" />
+<Dialog.Content class="review data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 bg-popover text-popover-foreground ring-foreground/10 fixed top-1/2 left-1/2 z-50 -translate-x-1/2 -translate-y-1/2 rounded-md shadow-lg ring-1 duration-100 outline-none" data-testid="rerun-review">
 	<div class="top">
 		<div class="title">
-			<h2>Rerun failed</h2>
-			<span class="faint">in {groupKey} · run <span class="mono">{shortRunId(runId)}</span></span>
-			<Button variant="ghost" size="sm" class="ml-auto" onclick={() => (preview.open = false)} aria-label="Back to the run"><XIcon />Back to the run</Button>
+			<Dialog.Title class="dlg-title">Rerun failed</Dialog.Title>
+			<span class="faint">{groupKey} · run <span class="mono">{shortRunId(runId)}</span></span>
+			<Dialog.Close class="close" aria-label="Close"><XIcon size={15} /></Dialog.Close>
 		</div>
 
-		<div class="snapshots">
-			<div class="snap">
-				<span class="lbl">Current snapshot</span>
-				<span class="gen-row"><span class="gen">{snapName(started)}</span></span>
-				{#if started}<span class="facts" title={formatStamp(started.publishedAt)}>{facts(started)}</span>{/if}
-			</div>
-			<ArrowRightIcon size={16} class="arrow" />
-			<div class="snap" class:to={moving}>
-				<span class="lbl">Rerun on</span>
-				<span class="gen-row"><span class="gen">{snapName(picked?.snap)}</span>{#if picked?.started}<span class="faint">the same snapshot</span>{:else if picked?.snap.snapshotId === 'example-next'}<span class="faint">example, not published</span>{/if}</span>
-				{#if picked}<span class="facts" title={formatStamp(picked.snap.publishedAt)}>{facts(picked.snap)}</span>{/if}
+		<dl class="facts-grid">
+			<dt>From</dt>
+			<dd>{#if started}<span class="gen">{snapName(started)}</span><span class="faint" title={formatStamp(started.publishedAt)}>this run's version · {facts(started)}</span>{/if}</dd>
+			<dt>To</dt>
+			<dd>
 				{#if choices.length > 1}
-					<SegmentedFilter value={picked?.snap.snapshotId ?? ''} label="Snapshot to rerun on" options={choices.map((c) => ({ value: c.snap.snapshotId, label: snapName(c.snap), disabled: !!c.disabled, title: c.disabled ?? undefined }))} onselect={(v) => (preview.choice = v)} />
-				{/if}
-			</div>
-		</div>
-
-		<div class="scope">
-			<SegmentedFilter bind:value={preview.scope} label="What to rerun" options={[{ value: 'nodes', label: 'Failed nodes' }, { value: 'job', label: 'Failed jobs' }]} />
-			<span class="faint">{preview.scope === 'job' ? 'Every node of the failed jobs, and what reads from them' : 'The failed nodes, and what reads from them'}</span>
-		</div>
+					<SegmentedFilter value={picked?.snap.snapshotId ?? ''} label="Version to rerun on" options={choices.map((c) => ({ value: c.snap.snapshotId, label: snapName(c.snap), disabled: !!c.disabled, title: c.disabled ?? undefined }))} onselect={(v) => (preview.choice = v)} />
+				{:else}<span class="gen">{snapName(picked?.snap)}</span>{/if}
+				{#if picked}<span class="faint" title={formatStamp(picked.snap.publishedAt)}>{picked.started ? 'the same version' : facts(picked.snap)}{picked.snap.snapshotId === 'example-next' ? ' · example, not published' : ''}</span>{/if}
+			</dd>
+			<dt>Rerun</dt>
+			<dd><SegmentedFilter bind:value={preview.scope} label="What to rerun" options={[{ value: 'nodes', label: 'Failed nodes' }, { value: 'job', label: 'Failed jobs' }]} /><span class="faint">{preview.scope === 'job' ? 'every node of the failed jobs, and what reads from them' : 'the failed nodes, and what reads from them'}</span></dd>
+		</dl>
 	</div>
 
 	<div class="plan">
@@ -151,23 +146,23 @@
 		<Button variant="ghost" size="sm" onclick={() => (preview.open = false)}>Cancel</Button>
 		<Button variant="accent" size="sm" disabled={!picked} onclick={rerun} title="Preview: nothing runs" data-testid="resume-confirm"><RotateCcwIcon />Rerun {toBuild.toLocaleString('en')} nodes</Button>
 	</div>
-</div>
+</Dialog.Content>
+</Dialog.Portal>
+</Dialog.Root>
 
 <style>
-	.review {
-		position: absolute;
-		inset: 0;
-		z-index: 30;
+	:global(.review) {
 		display: flex;
+		width: min(1080px, calc(100vw - 64px));
+		height: min(720px, calc(100vh - 64px));
 		flex-direction: column;
-		min-height: 0;
-		background: var(--background);
+		overflow: hidden;
 		font-size: 12.5px;
 	}
 	.top {
 		display: grid;
 		gap: 14px;
-		padding: 16px 24px;
+		padding: 18px 20px 16px;
 		border-bottom: 1px solid var(--border-subtle);
 	}
 	.title {
@@ -175,10 +170,25 @@
 		align-items: baseline;
 		gap: 10px;
 	}
-	h2 {
+	.title :global(.dlg-title) {
+		margin: 0;
 		font-family: var(--font-display);
-		font-size: 18px;
+		font-size: 15px;
 		font-weight: 600;
+	}
+	.title :global(.close) {
+		display: grid;
+		width: 26px;
+		height: 26px;
+		margin-left: auto;
+		place-items: center;
+		align-self: center;
+		border-radius: 2px;
+		color: var(--muted-foreground);
+	}
+	.title :global(.close:hover) {
+		background: var(--sb-hover);
+		color: var(--foreground);
 	}
 	.mono,
 	.gen,
@@ -188,63 +198,38 @@
 	.faint {
 		color: var(--muted-foreground);
 	}
-	.snapshots {
-		display: flex;
-		align-items: stretch;
-		gap: 12px;
-	}
-	.snapshots :global(.arrow) {
-		align-self: center;
-		flex: none;
-		color: var(--muted-foreground);
-	}
-	.snap {
+	/* Label and value on one line each, so the two versions read as a pair. */
+	.facts-grid {
 		display: grid;
-		flex: 1;
-		max-width: 420px;
-		align-content: start;
-		gap: 3px;
-		padding: 10px 12px;
-		border-radius: 6px;
-		box-shadow: 0 0 0 1px var(--border);
+		grid-template-columns: 56px minmax(0, 1fr);
+		align-items: center;
+		gap: 8px 12px;
+		margin: 0;
 	}
-	.snap.to {
-		box-shadow: 0 0 0 1px var(--primary);
-	}
-	.snap :global(.segmented-filter) {
-		margin-top: 6px;
-	}
-	.lbl {
+	dt {
 		color: var(--muted-foreground);
-		font-size: 12px;
 	}
-	.gen-row {
+	dd {
 		display: flex;
-		align-items: baseline;
-		gap: 8px;
+		min-height: 28px;
+		align-items: center;
+		gap: 10px;
+		margin: 0;
 	}
 	.gen {
-		font-size: 14px;
+		min-width: 36px;
 		font-weight: 500;
-	}
-	.facts {
-		color: var(--muted-foreground);
-	}
-	.scope {
-		display: flex;
-		align-items: center;
-		gap: 12px;
 	}
 	.plan {
 		display: flex;
 		min-height: 0;
 		flex: 1;
-		gap: 32px;
-		padding: 16px 24px;
+		gap: 28px;
+		padding: 14px 20px;
 	}
 	.sections {
 		display: grid;
-		width: 300px;
+		width: 240px;
 		flex: none;
 		align-content: start;
 		gap: 2px;
@@ -327,7 +312,7 @@
 	}
 	li {
 		display: grid;
-		grid-template-columns: minmax(0, 1fr) 220px 80px;
+		grid-template-columns: minmax(0, 1fr) 200px 70px;
 		gap: 12px;
 		padding: 6px 0;
 		border-bottom: 1px solid var(--border-subtle);
@@ -355,9 +340,8 @@
 		align-items: center;
 		justify-content: flex-end;
 		gap: 10px;
-		padding: 10px 24px;
+		padding: 10px 20px;
 		border-top: 1px solid var(--border-subtle);
-		background: var(--sb-surface-low);
 	}
 	.foot .faint {
 		margin-right: auto;

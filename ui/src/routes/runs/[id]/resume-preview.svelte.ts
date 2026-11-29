@@ -105,8 +105,8 @@ export function exampleSnapshot(base: SnapshotChange): SnapshotChange {
 	};
 }
 
-/** Short name of a snapshot: its generation. */
-export const snapName = (s: Pick<SnapshotChange, 'generation'> | null | undefined) => (s ? `gen ${s.generation}` : 'gen ?');
+/** A snapshot's name as the app shows it everywhere (the topbar's "v12"). */
+export const snapName = (s: Pick<SnapshotChange, 'generation'> | null | undefined) => (s ? `v${s.generation}` : 'v?');
 
 const KEY = Symbol('resume-preview');
 export const provideResumePreview = (p: ResumePreview | null) => setContext(KEY, p);
