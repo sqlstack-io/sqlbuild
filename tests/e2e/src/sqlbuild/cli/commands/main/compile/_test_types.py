@@ -1271,7 +1271,7 @@ class BenchmarkProjectTestPlanTestCase:
 
     description: str
     project_dir: Path
-    # The summary line; with --inspect, SQLQuack's full refusal diagnostics may follow it.
+    # The summary line; with --inspect, SQLBabel's full refusal diagnostics may follow it.
     expected_summary_pattern: str
 
 

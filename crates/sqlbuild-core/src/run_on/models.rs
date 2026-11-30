@@ -43,7 +43,7 @@ pub struct RunOnLayers {
     pub settings: Option<String>,
 }
 
-/// One SQLQuack refusal, or one of SQLBuild's own reasons, placed in the file holding it.
+/// One SQLBabel refusal, or one of SQLBuild's own reasons, placed in the file holding it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct LocalRefusal {
     pub category: String,
@@ -80,7 +80,7 @@ pub struct MacroPlace {
 }
 
 impl LocalRefusal {
-    /// `<category>: <construct>`, as SQLQuack's census labels a refusal.
+    /// `<category>: <construct>`, as SQLBabel's census labels a refusal.
     #[must_use]
     pub fn title(&self) -> String {
         format!("{}: {}", self.category, self.construct)

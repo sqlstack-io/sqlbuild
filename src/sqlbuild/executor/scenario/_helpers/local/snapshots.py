@@ -369,7 +369,7 @@ def _build_create_table_sql(*, table_name: str, columns: tuple[ScenarioSnapshotC
 def _storage_column(
     *, column: ScenarioSnapshotColumn, native_values: bool
 ) -> ScenarioSnapshotColumn:
-    """The column as stored locally: SQLQuack reads a captured VARIANT as DuckDB JSON text."""
+    """The column as stored locally: SQLBabel reads a captured VARIANT as DuckDB JSON text."""
 
     if native_values or column.local_type.strip().upper() != LOCAL_TYPE_VARIANT:
         return column

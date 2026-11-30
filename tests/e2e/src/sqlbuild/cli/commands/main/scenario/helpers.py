@@ -1321,7 +1321,7 @@ SNOWFLAKE_TWO_ORDER_IDS_FIXTURE_SQL: str = "SELECT 1 AS order_id UNION ALL SELEC
 
 
 def build_snowflake_guarded_scenario_project_files() -> dict[str, str]:
-    """An offline Snowflake project whose model's SQLQuack guard raises on the captured rows."""
+    """An offline Snowflake project whose model's SQLBabel guard raises on the captured rows."""
 
     return {
         **build_snowflake_lambda_scenario_project_files(),

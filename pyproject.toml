@@ -19,7 +19,7 @@ dependencies = [
   "PyYAML>=6.0.2",
   "sqlbuild-cli==0.275.0",  # x-release-please-version
   "sqlload-api==0.89.1",
-  "sqlquack==0.25.0",
+  "sqlbabel==0.39.0",
 ]
 
 [project.optional-dependencies]

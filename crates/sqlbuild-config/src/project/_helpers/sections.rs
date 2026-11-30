@@ -1159,7 +1159,7 @@ pub(crate) fn load_testing(payload: Option<&ConfigValue>, file: ConfigFile) -> L
             _ => Err(ConfigFailure::at(
                 file,
                 format!(
-                    "[testing.local] allow takes `{} = true` or `false` for a SQLQuack known \
+                    "[testing.local] allow takes `{} = true` or `false` for a SQLBabel known \
                      difference",
                     key_name(name)
                 ),

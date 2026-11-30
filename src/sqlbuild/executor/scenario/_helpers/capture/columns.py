@@ -212,7 +212,7 @@ def local_type_for_warehouse_type(
     if dialect_type is not None:
         return dialect_type
 
-    parsed_local_type: str | None = _local_type_with_sqlquack(
+    parsed_local_type: str | None = _local_type_with_sqlbabel(
         warehouse_type=warehouse_type,
         sql_analysis_dialect=sql_analysis_dialect,
     )
@@ -412,10 +412,10 @@ def _duckdb_pre_local_type(*, base: str, args: tuple[str, ...]) -> str | None:
     return None
 
 
-def _local_type_with_sqlquack(
+def _local_type_with_sqlbabel(
     *, warehouse_type: str, sql_analysis_dialect: str | None
 ) -> str | None:
-    """Map a type through SQLQuack's parser for its dialect; DuckDB spellings are already local."""
+    """Map a type through SQLBabel's parser for its dialect; DuckDB spellings are already local."""
 
     dialect: TypeDialect | None = _coerce_type_dialect(sql_analysis_dialect)
     if dialect in LOCAL_TYPE_DIALECTS:
@@ -452,7 +452,7 @@ def _local_type_with_sqlquack(
 
 
 def _local_type_from_tree(tree: dict[str, Any]) -> str | None:
-    """The DuckDB type of a SQLQuack type tree, or None when it has no fixed local type."""
+    """The DuckDB type of a SQLBabel type tree, or None when it has no fixed local type."""
 
     kind: str = str(tree.get(TYPE_TREE_KIND, ""))
     if kind in TYPE_TREE_LOCAL_TYPES:

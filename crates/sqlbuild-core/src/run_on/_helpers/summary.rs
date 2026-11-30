@@ -39,7 +39,7 @@ fn item_count(groups: &[&RefusalGroup]) -> usize {
         .len()
 }
 
-/// `SQ0003  <message>`, or an unplaced cause's category and its first constructs.
+/// `SBL0003  <message>`, or an unplaced cause's category and its first constructs.
 fn row_text(group: &RefusalGroup, code_width: usize) -> String {
     let code: &str = group.refusal.code.as_deref().unwrap_or("");
     let text: String = if group.unplaced {

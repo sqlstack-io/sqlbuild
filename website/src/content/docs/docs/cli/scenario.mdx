@@ -96,8 +96,8 @@ sqb scenario test --select revenue
 
 | `--run-on` | Where each scenario runs |
 |------|-------------|
-| `auto` (default) | Locally when its snapshot is fresh and SQLQuack converts all its SQL; otherwise on the warehouse |
-| `local` | Locally. A scenario with a missing or stale snapshot, or SQL SQLQuack refuses, is not run and fails the run; nothing goes to the warehouse |
+| `auto` (default) | Locally when its snapshot is fresh and SQLBabel converts all its SQL; otherwise on the warehouse |
+| `local` | Locally. A scenario with a missing or stale snapshot, or SQL SQLBabel refuses, is not run and fails the run; nothing goes to the warehouse |
 | `warehouse` | On the warehouse |
 
 The setting comes from, in order: `--run-on`, the default target's `scenario_run_on`,
@@ -180,9 +180,9 @@ Fix in your SQL (1 scenario):
 The header and the grouped causes work as for [`sqb test`](/docs/cli/test#local-and-warehouse-runs):
 under `--run-on local` a `Run on` tree and a `Can't run locally (N scenarios):` summary after the
 failures, with the full report in `target/scenario-refusals.txt`; in `auto` a `note:` line in the header, `--explain` for where each cause is, and
-`--verbose` for the full notes after the run. A scenario whose converted SQL hits a SQLQuack guard
+`--verbose` for the full notes after the run. A scenario whose converted SQL hits a SQLBabel guard
 or a DuckDB internal error while it replays runs again on the warehouse in `auto`, with the
-reason `SQLQuack guard: <name>` or `DuckDB internal error: <message>`, and its local attempt
+reason `SQLBabel guard: <name>` or `DuckDB internal error: <message>`, and its local attempt
 prints nothing; with `--run-on local` it is not run. With `--json`, each
 scenario has `run_on` and `run_on_reason`, `summary` has `local_count` and `warehouse_count`, and
 the document has `refusals`, as for `sqb test`.

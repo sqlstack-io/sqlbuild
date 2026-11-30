@@ -84,7 +84,7 @@ pub(super) fn causes(count: usize) -> Vec<HeaderCause> {
         .map(|index| HeaderCause {
             label: format!("fn:FUNCTION_{index}"),
             count: 6 - index.min(5),
-            detail: "SQ0002 \u{b7} 1 model".to_owned(),
+            detail: "SBL0002 \u{b7} 1 model".to_owned(),
         })
         .collect()
 }

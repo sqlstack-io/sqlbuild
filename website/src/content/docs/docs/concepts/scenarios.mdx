@@ -317,7 +317,7 @@ Run scenarios locally against DuckDB:
 sqb scenario test --run-on local
 ```
 
-By default (`auto`), a scenario replays locally when its snapshot is fresh and SQLQuack converts
+By default (`auto`), a scenario replays locally when its snapshot is fresh and SQLBabel converts
 all of its SQL, and runs on the warehouse otherwise. With `--run-on local`, every scenario replays
 locally, and one that cannot is not run and fails the run. Set the default with `[settings] scenario_run_on` or
 a target's `scenario_run_on`; see [`sqb scenario test`](/docs/cli/scenario#where-scenarios-run).
@@ -327,7 +327,7 @@ Local replay:
 1. Checks snapshot freshness via the input fingerprint; a missing or stale snapshot keeps the scenario off DuckDB
 2. Creates a temporary DuckDB database at `target/run/scenarios/<scenario_name>/local.duckdb`
 3. Loads JSONL snapshots into typed DuckDB tables using column metadata from `scenario.json`
-4. Converts function, model and check SQL from Snowflake to DuckDB with [SQLQuack](https://github.com/sqlstack-io/sqlquack), in a UTC session, reading the snapshot columns' captured types and models' declared column types; SQL captured from a DuckDB project runs as authored, and other adapters' scenarios run on the warehouse
+4. Converts function, model and check SQL from Snowflake to DuckDB with [SQLBabel](https://github.com/sqlstack-io/sqlbabel), in a UTC session, reading the snapshot columns' captured types and models' declared column types; SQL captured from a DuckDB project runs as authored, and other adapters' scenarios run on the warehouse
 5. Builds functions, models, and runs expected/assertion checks in DuckDB
 6. Keeps the local DuckDB file for inspection (it lives under `target/`, so it's always retained)
 
@@ -382,5 +382,5 @@ See the [CLI reference](/docs/cli/scenario) for full command documentation.
   order, whitespace and number spelling do not matter, so a Snowflake capture's pretty-printed
   JSON equals an expected `PARSE_JSON(...)`. Values of non-JSON types with the same JSON text also
   compare equal, for example `DATE '2024-01-01'::VARIANT` and `'2024-01-01'::VARIANT`.
-- Local replay runs only SQL SQLQuack converts. A model read by another model needs fully typed declared columns, or SQLQuack refuses the reading SQL (`unresolved name`) and the scenario runs on the warehouse.
+- Local replay runs only SQL SQLBabel converts. A model read by another model needs fully typed declared columns, or SQLBabel refuses the reading SQL (`unresolved name`) and the scenario runs on the warehouse.
 - Outside local replay, scenario fixture, expected and assertion SQL runs as authored: SQLBuild replaces `__ref`, `__source`, `__seed` and `__dbt_ref` calls with relation names and may wrap a partial fixture to add its missing columns, but never regenerates the query. Calls inside comments and quoted text are left unchanged. Quoted text and comments follow the project adapter's rules, including in local replay: backslash escapes on Snowflake, BigQuery and Databricks, `E'...'` strings on DuckDB and Postgres, nested block comments on DuckDB, Postgres, Databricks and SQL Server, `#` line comments on BigQuery, and `//` line comments on Snowflake. A call naming a relation the scenario does not provide, or SQL with an unclosed string or comment, fails planning with `S511` naming the scenario file.

@@ -174,7 +174,7 @@ def test_given_project_dialect_scenario_sql_when_replaying_locally_then_resolves
     del repo_files["tests/scenarios/order_totals_pass.sql"]
     del repo_files["tests/scenarios/order_totals_fail.sql"]
     del repo_files["tests/scenarios/nested/orders_assert_pass.sql"]
-    # SQLQuack converts a model only when the models it reads declare their column types.
+    # SQLBabel converts a model only when the models it reads declare their column types.
     repo_files["sql/models/orders.sql"] = (
         "MODEL (\n  description 'Test model orders.',\n  materialized table,\n"
         "  columns (order_id (type NUMBER(38,0)), amount (type NUMBER(38,0))),\n);\n\n"

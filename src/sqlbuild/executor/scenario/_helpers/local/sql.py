@@ -1,4 +1,4 @@
-"""Local scenario SQL: SQLQuack's DuckDB conversion of captured-dialect SQL, and relation names."""
+"""Local scenario SQL: SQLBabel's DuckDB conversion of captured-dialect SQL, and relation names."""
 
 from __future__ import annotations
 
@@ -35,13 +35,13 @@ def convert_sql_for_local_duckdb(
         return LocalSql(sql=sql)
     if source_dialect != CONVERTED_DIALECT:
         raise LocalSqlRefusedError(
-            f"Scenario '{scenario_name}' cannot run locally: SQLQuack converts Snowflake SQL "
+            f"Scenario '{scenario_name}' cannot run locally: SQLBabel converts Snowflake SQL "
             f"only, not {source_dialect}",
             refusals=(
                 {
                     "category": DIALECT_REASON_CATEGORY,
                     "construct": str(source_dialect),
-                    "reason": f"SQLQuack converts Snowflake SQL only, not {source_dialect}",
+                    "reason": f"SQLBabel converts Snowflake SQL only, not {source_dialect}",
                 },
             ),
         )
@@ -53,7 +53,7 @@ def convert_sql_for_local_duckdb(
     )
     if not conversion.converted:
         raise LocalSqlRefusedError(
-            f"SQLQuack refused the SQL of scenario '{scenario_name}', {resource_kind} "
+            f"SQLBabel refused the SQL of scenario '{scenario_name}', {resource_kind} "
             f"'{resource_name}':\n{conversion.rendered.rstrip()}",
             refusals=tuple(
                 file_placed_refusal(refusal=refusal, sql=sql, file=file)

@@ -250,7 +250,7 @@ fn given_run_on_split_when_rendering_header_then_explains_what_cant_run_locally(
             description: "--run-on local draws the tree and caps the causes",
             header: header(causes(6), (19, 0, 21), true),
             columns: 80,
-            expected_text: "Tests ready  40 selected, 19 local, 21 can't run locally\n\nRun on (40)\n├── local                    19   DuckDB\n└── can't run locally        21   6 causes, listed after the run\n    ├── fn:FUNCTION_0         6   SQ0002 · 1 model\n    ├── fn:FUNCTION_1         5   SQ0002 · 1 model\n    ├── fn:FUNCTION_2         4   SQ0002 · 1 model\n    ├── fn:FUNCTION_3         3   SQ0002 · 1 model\n    ├── fn:FUNCTION_4         2   SQ0002 · 1 model\n    └── ... and 1 more\n",
+            expected_text: "Tests ready  40 selected, 19 local, 21 can't run locally\n\nRun on (40)\n├── local                    19   DuckDB\n└── can't run locally        21   6 causes, listed after the run\n    ├── fn:FUNCTION_0         6   SBL0002 · 1 model\n    ├── fn:FUNCTION_1         5   SBL0002 · 1 model\n    ├── fn:FUNCTION_2         4   SBL0002 · 1 model\n    ├── fn:FUNCTION_3         3   SBL0002 · 1 model\n    ├── fn:FUNCTION_4         2   SBL0002 · 1 model\n    └── ... and 1 more\n",
         },
         HeaderTestCase {
             description: "auto at 80 columns wraps the note",
