@@ -260,7 +260,7 @@ A target is a named build context - the database and schema you build into, plus
 | Field | Description |
 |-------|-------------|
 | `schema` | Schema for all models in this target; required for named targets |
-| `loader_schema` | Default write schema for managed source loaders; falls back to `schema`. Also where SQLBuild keeps [its own tables](#sqlbuilds-own-tables-without-a-target-schema) when `schema` names no single schema. With `schema = "preserve"`, required if the project has loaders, assets or checks, because their [results](python-nodes/overview.md#result-persistence) go there |
+| `loader_schema` | Default write schema for managed source loaders; falls back to `schema`. Also where SQLBuild keeps [its own tables](#sqlbuilds-own-tables-without-a-target-schema) when `schema` is `preserve`, or names no single schema on an adapter without a default schema. With `schema = "preserve"`, required if the project has loaders, assets or checks, because their [results](python-nodes/overview.md#result-persistence) go there |
 | `database` | Database for all models in this target |
 | `connection` | Name from `[connections.<name>]` used for endpoint, authentication, and compute; optional when exactly one named connection without `kind` is defined; it must be a warehouse connection (see [Warehouse and source connections](#warehouse-and-source-connections)) |
 | `vars` | Target-specific project variables |

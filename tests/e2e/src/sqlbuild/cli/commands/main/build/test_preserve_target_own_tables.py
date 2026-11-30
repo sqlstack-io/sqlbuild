@@ -70,6 +70,12 @@ _DIFF_QUERIES: tuple[str, ...] = (
             expected_own_schema="main",
         ),
         PreservedTargetOwnTablesE2ETestCase(
+            description="a per-model schema uses the adapter's default schema before the loader's",
+            target_lines='schema = "${CTX:model.schema}"\nloader_schema = "sqlbuild_state"\n',
+            adapter_source=_COST_ADAPTER,
+            expected_own_schema="main",
+        ),
+        PreservedTargetOwnTablesE2ETestCase(
             description="a per-model schema without an adapter default uses the loader schema",
             target_lines='schema = "${CTX:model.schema}"\nloader_schema = "sqlbuild_state"\n',
             adapter_source=_NO_DEFAULT_SCHEMA_COST_ADAPTER,
@@ -218,3 +224,33 @@ def test_given_snowflake_preserve_target_without_loader_schema_when_diffing_then
     assert diff.returncode == 3, output
     assert test_case.expected_error in output, output
     assert "Query diff connection" not in output, output
+
+
+@pytest.mark.parametrize(
+    "target_lines",
+    [
+        'schema = "preserve"\nloader_schema = "sqlbuild_state"\n',
+        'schema = "${CTX:model.schema}"\nloader_schema = "sqlbuild_state"\n',
+    ],
+    ids=["preserve schema", "per-model schema"],
+)
+def test_given_own_tables_in_the_loader_schema_when_running_the_janitor_then_it_scans_that_schema(
+    tmp_path: Path, target_lines: str
+) -> None:
+    project_dir: Path = prepare_preserve_own_tables_project(
+        tmp_path=tmp_path,
+        target_lines=target_lines + "\n[janitor]\nenabled = true\n",
+        adapter_source=_NO_DEFAULT_SCHEMA_COST_ADAPTER,
+    )
+
+    build: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "build"), project_dir=project_dir
+    )
+    janitor: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "janitor", "--auto-approve", "--verbose"),
+        project_dir=project_dir,
+    )
+
+    assert build.returncode == 0, build.stdout + build.stderr
+    assert janitor.returncode == 0, janitor.stdout + janitor.stderr
+    assert "schemas scanned 2" in janitor.stdout + janitor.stderr, janitor.stdout + janitor.stderr
