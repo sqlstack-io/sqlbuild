@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.277.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.276.0...v0.277.0) (2026-11-30)
+
+
+### ⚠ BREAKING CHANGES
+
+* a cursor delete_insert model (without unique_key or replace_key) or a microbatch model that writes rows whose cursor lies outside the window it loads now fails with R012 instead of silently duplicating or losing them. For example, a model that filters its input on ordered_at but sets cursor to shipped_at:
+
+### Features
+
+* cursor delete_insert refuses rows outside the window it replaces ([#1721](https://github.com/sqlstack-io/sqlbuild/issues/1721)) ([db50971](https://github.com/sqlstack-io/sqlbuild/commit/db50971444e771ab8ffe915a23489473cb945eed))
+
 ## [0.276.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.275.2...v0.276.0) (2026-11-30)
 
 
