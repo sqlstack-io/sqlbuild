@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from packaging.requirements import InvalidRequirement, Requirement
+from packaging.version import InvalidVersion, Version
 
 from sqlbuild._native import SqlTestPlanEntry, render_sql_test_comparison_segments
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
@@ -112,9 +113,9 @@ def decisions_json(decisions: Sequence[RunOnDecision]) -> str:
 
 
 def _decision(*, entry: SqlTestPlanEntry, context: DecisionContext) -> RunOnDecision:
-    blocking: list[LocalRefusal] = _blocking_functions(entry=entry, context=context)
     if context.run_on == RUN_ON_WAREHOUSE:
         return RunOnDecision(name=entry.name, run_on=RUN_ON_WAREHOUSE)
+    blocking: list[LocalRefusal] = _blocking_functions(entry=entry, context=context)
     if blocking:
         return RunOnDecision(name=entry.name, run_on=RUN_ON_WAREHOUSE, refusals=tuple(blocking))
     if context.dialect == LOCAL_DIALECT:
@@ -170,10 +171,14 @@ def _package_mismatch(packages: tuple[str, ...]) -> str | None:
         except InvalidRequirement:
             return f"whose package {package} is not a requirement the tests can check"
         try:
-            installed: str = version(requirement.name)
+            installed: str | None = version(requirement.name)
         except PackageNotFoundError:
             return f"whose package {requirement.name} is not installed where the tests run"
-        if not requirement.specifier.contains(installed, prereleases=True):
+        try:
+            parsed: Version = Version(installed or "")
+        except InvalidVersion:
+            return f"whose package {requirement.name} has no version the tests can check"
+        if not requirement.specifier.contains(parsed, prereleases=True):
             return (
                 f"whose package {package} does not match {requirement.name} {installed}, "
                 "installed where the tests run"

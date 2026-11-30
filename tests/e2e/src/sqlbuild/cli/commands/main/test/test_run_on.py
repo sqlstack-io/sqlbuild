@@ -1,6 +1,7 @@
 """`sqb test --run-on`: unit tests run locally in DuckDB when SQLBabel converts them."""
 
 import json
+import os
 import re
 from importlib.metadata import version
 from pathlib import Path
@@ -44,6 +45,12 @@ from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
 
 _DURATION: re.Pattern[str] = re.compile(r"  \d+\.\d+s$", re.MULTILINE)
 _DUCKDB: str = version("duckdb")
+_UNVERSIONED_PACKAGE: tuple[tuple[str, str], ...] = (
+    (
+        "sqlbuild_unversioned-0.dist-info/METADATA",
+        "Metadata-Version: 2.1\nName: sqlbuild_unversioned\n",
+    ),
+)
 _PROJECTS: dict[str, dict[str, str]] = {"snowflake": SNOWFLAKE_FILES}
 _ALLOW_HASH: str = "\n[testing.local]\nallow = { hash = true }\n"
 _HASH_OVERRIDE: str = (
@@ -355,6 +362,22 @@ def test_given_snowflake_project_when_tests_need_conversion_then_reports_sqlbabe
             runtime_version="3.9",
         ),
         LocalPythonUdfE2ETestCase(
+            description="a package installed without a version keeps the test off DuckDB",
+            packages='["sqlbuild-unversioned"]',
+            command=("test", "--sql", "--run-on", "local", "--verbose"),
+            expected_exit_code=2,
+            expected_text="whose package sqlbuild-unversioned has no version the tests can check",
+            site_files=_UNVERSIONED_PACKAGE,
+        ),
+        LocalPythonUdfE2ETestCase(
+            description="a warehouse run never reads the UDF's package versions",
+            packages='["sqlbuild-unversioned"]',
+            command=("test", "--sql", "--run-on", "warehouse", "--inspect"),
+            expected_exit_code=0,
+            expected_text="test_loud_customers\n  runs on: warehouse\n",
+            site_files=_UNVERSIONED_PACKAGE,
+        ),
+        LocalPythonUdfE2ETestCase(
             description="a UDF whose code does not load locally keeps every test calling it off",
             packages="[]",
             command=("test", "--sql", "--run-on", "local"),
@@ -389,8 +412,18 @@ def test_given_snowflake_python_udf_when_testing_locally_then_duckdb_runs_it_or_
         ),
     )
 
+    site: Path = tmp_path / "site"
+    for relative_path, text in test_case.site_files:
+        site_file: Path = site / relative_path
+        site_file.parent.mkdir(parents=True, exist_ok=True)
+        _ = site_file.write_text(text, encoding="utf-8")
+
     result: CompletedProcess[str] = run_sqb(
-        command=("--no-color", *test_case.command), project_dir=project
+        command=("--no-color", *test_case.command),
+        project_dir=project,
+        env={
+            "PYTHONPATH": os.pathsep.join(filter(None, (str(site), os.environ.get("PYTHONPATH"))))
+        },
     )
 
     assert result.returncode == test_case.expected_exit_code, result.stdout + result.stderr
