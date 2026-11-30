@@ -1,6 +1,6 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -8,7 +8,9 @@ import { fileURLToPath } from 'node:url';
 
 // A real `sqb server` with a local location on a copy of ./project, and this checkout's built UI in front
 // of it, signed in as one admin through the preview's proxy. `SQB` names the sqb executable (default: the
-// one on PATH). Every wait here watches the server's state; none sleeps for a fixed time.
+// one on PATH). The control database is a new PostgreSQL database on the server `SQB_TEST_CONTROL_POSTGRES_URL`
+// names, dropped afterwards; `psql` creates it. Every wait here watches the server's state; none sleeps for a
+// fixed time.
 
 const PROJECT = fileURLToPath(new URL('./project', import.meta.url));
 const UI_DIR = fileURLToPath(new URL('../..', import.meta.url));
@@ -16,6 +18,7 @@ const SQB = process.env.SQB || 'sqb';
 const LOCATION = 'shop';
 const TARGET = 'dev';
 const USER = 'tester';
+const POSTGRES = process.env.SQB_TEST_CONTROL_POSTGRES_URL;
 
 export type RunRecord = {
 	run_id: string;
@@ -51,16 +54,28 @@ export class RealServer {
 	private locationId = '';
 	private children: ChildProcess[] = [];
 	private logs: string[] = [];
+	/** The control database's name on the PostgreSQL server, and its URL. */
+	private readonly database = `sqb_ui_${randomUUID().replaceAll('-', '')}`;
+	private readonly control: string;
 
 	constructor() {
 		this.root = mkdtempSync(join(tmpdir(), 'sqb-real-ui-'));
 		this.dir = join(this.root, 'project');
 		this.gate = join(this.root, 'release-hold');
 		cpSync(PROJECT, this.dir, { recursive: true });
+		if (!POSTGRES) throw new Error('SQB_TEST_CONTROL_POSTGRES_URL names no PostgreSQL server for the control database');
+		const url = new URL(POSTGRES);
+		url.pathname = `/${this.database}`;
+		this.control = url.toString();
+	}
+
+	private psql(sql: string): void {
+		const result = spawnSync('psql', [POSTGRES!, '-v', 'ON_ERROR_STOP=1', '-c', sql], { encoding: 'utf8' });
+		if (result.status !== 0) throw new Error(`psql failed: ${result.stderr || result.error}`);
 	}
 
 	private admin(...args: string[]): Record<string, string> {
-		const result = spawnSync(SQB, ['admin', args[0], '--json', ...args.slice(1)], { cwd: this.dir, encoding: 'utf8' });
+		const result = spawnSync(SQB, ['admin', args[0], '--json', ...args.slice(1)], { cwd: this.dir, encoding: 'utf8', env: { ...process.env, SQLBUILD_CONTROL_DATABASE_URL: this.control } });
 		if (result.status !== 0) throw new Error(`sqb admin ${args[0]} failed: ${result.stderr || result.error}`);
 		return JSON.parse(result.stdout);
 	}
@@ -86,10 +101,12 @@ export class RealServer {
 		this.uiUrl = `http://127.0.0.1:${uiPort}`;
 		const serverUrl = `http://127.0.0.1:${serverPort}`;
 		this.apiBase = serverUrl;
+		this.psql(`CREATE DATABASE ${this.database}`);
 		const person = this.admin('create-user', USER);
 		this.locationId = this.admin('create-location', LOCATION).location_id;
 		const expiry = new Date(Date.now() + 86_400_000).toISOString().replace(/\.\d+Z$/, '+00:00');
 		const token = this.admin('issue-location-token', this.locationId, '--expires-at', expiry).bearer;
+		mkdirSync(join(this.dir, '.sqlbuild'), { recursive: true });
 		const config = join(this.dir, '.sqlbuild', 'server.toml');
 		writeFileSync(
 			config,
@@ -97,7 +114,7 @@ export class RealServer {
 				`[[launchers.local]]\nlocation = "${LOCATION}"\ntarget = "${TARGET}"\nserver_url = "${serverUrl}"\nmax_workers = 1\nproject_dir = "${this.dir}"\nexecutable = "${SQB}"\n`
 		);
 		const env = { RERUN_FIXTURE_GATE: this.gate };
-		this.start('server', SQB, ['server', '--config', config], this.dir, env);
+		this.start('server', SQB, ['server', '--config', config], this.dir, { ...env, SQLBUILD_CONTROL_DATABASE_URL: this.control });
 		this.start('location', SQB, ['location', 'serve', '--server', serverUrl, '--location-id', this.locationId, '--target', TARGET], this.dir, { ...env, SQLBUILD_LOCATION_TOKEN: token });
 		this.start('ui', 'npx', ['vite', 'preview', '--host', '127.0.0.1', '--port', String(uiPort), '--strictPort'], UI_DIR, {
 			SQB_SERVER_URL: serverUrl,
@@ -124,6 +141,7 @@ export class RealServer {
 			)
 		);
 		rmSync(this.root, { recursive: true, force: true });
+		this.psql(`DROP DATABASE IF EXISTS ${this.database} WITH (FORCE)`);
 	}
 
 	/** Polls `check` until it holds. A child that stops fails the wait at once, with its output. */
@@ -180,5 +198,11 @@ export class RealServer {
 
 	release(): void {
 		writeFileSync(this.gate, '');
+	}
+
+	/** Kills a job run's worker outright, as a crash or an out-of-memory kill would: no chance to report. */
+	stopWorker(runId: string): void {
+		const result = spawnSync('pkill', ['-KILL', '-f', `run-id ${runId}`]);
+		if (result.status !== 0) throw new Error(`no worker process for run ${runId} to stop (pkill exit ${result.status})`);
 	}
 }

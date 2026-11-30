@@ -25,10 +25,13 @@ export function skipCauses(nodes: readonly RunNode[], edges: readonly RunEdge[],
 		const why = n.skippedBecauseOf;
 		if (!why) return 'skipped: an upstream node did not run';
 		const across = why.runId !== n.runId ? ` in ${why.jobKey ?? why.runId}` : '';
+		// A cause its run stopped before reaching did not fail; it never ran.
+		const cause = byKey.get(why.nodeKey);
+		const ended = cause && cause.runId === why.runId && (cause.status === 'not_run' || cause.status === 'cancelled') ? 'did not run' : 'failed';
 		const parents = parentsOf.get(n.nodeKey) ?? [];
-		if (parents.some((p) => p?.nodeKey === why.nodeKey)) return `skipped: ${nodeLabel(why.nodeKey)} failed${across}`;
+		if (parents.some((p) => p?.nodeKey === why.nodeKey)) return `skipped: ${nodeLabel(why.nodeKey)} ${ended}${across}`;
 		const via = parents.find((p) => p?.status === 'skipped' && p.skippedBecauseOf?.nodeKey === why.nodeKey);
-		if (via) return `skipped: ${nodeLabel(via.nodeKey)} was skipped (after ${nodeLabel(why.nodeKey)} failed${across})`;
-		return `skipped: ${nodeLabel(why.nodeKey)} failed${across}`;
+		if (via) return `skipped: ${nodeLabel(via.nodeKey)} was skipped (after ${nodeLabel(why.nodeKey)} ${ended}${across})`;
+		return `skipped: ${nodeLabel(why.nodeKey)} ${ended}${across}`;
 	};
 }

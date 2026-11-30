@@ -49,10 +49,10 @@ describe('member outcomes of a group run', () => {
 describe('root causes of a group run', () => {
 	it('names the jobs that failed on their own account, most held back first, with what failed or why they stopped', () => {
 		const causes = rootCauses(members, nodes);
-		expect(causes.map((c) => [c.run.jobKey, c.failedNodes.map((n) => n.nodeKey), c.heldBack])).toEqual([
-			['load_job', ['loader:raw'], 2],
-			['crash_job', [], 1],
-			['report_job', ['model:rep'], 0]
+		expect(causes.map((c) => [c.run.jobKey, c.failedNodes.map((n) => n.nodeKey), c.heldBack, c.stopped])).toEqual([
+			['load_job', ['loader:raw'], 2, false],
+			['crash_job', [], 1, true],
+			['report_job', ['model:rep'], 0, false]
 		]);
 	});
 });

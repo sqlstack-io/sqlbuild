@@ -13,8 +13,10 @@
 	const SHOWN = 2;
 	const what = (c: RootCause) => {
 		const [first, ...rest] = c.failedNodes;
-		if (first) return `${nodeLabel(first.nodeKey)} failed${rest.length ? ` (+${rest.length})` : ''}`;
-		return c.run.statusReason ?? 'failed';
+		// A run that stopped short says why: the node building then failed with no error of its own.
+		const why = c.stopped || !first ? c.run.statusReason : null;
+		const failed = first ? `${nodeLabel(first.nodeKey)} failed${rest.length ? ` (+${rest.length})` : ''}` : null;
+		return [failed, why].filter(Boolean).join(': ') || 'failed';
 	};
 </script>
 

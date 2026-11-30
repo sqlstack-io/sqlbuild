@@ -77,7 +77,7 @@
 			nodeFig('waiting', s.waiting, 'waiting', QUICK.waiting, 'muted', COLOUR.none),
 			nodeFig('built', s.built, 'built', QUICK.built, undefined, COLOUR.ok, s.incremental ? `${s.incremental} incremental, +${n(s.incrementalRows)} rows` : undefined)
 	]);
-	const nodeFigs = $derived(pick(allNodeFigs, ['failed', 'checks_failed', 'warned', 'running'], 'built'));
+	const nodeFigs = $derived(pick(allNodeFigs, ['failed', 'checks_failed', 'warned', 'not_run', 'running'], 'built'));
 
 	function pick(figs: Fig[], loud: string[], done: string): Fig[] {
 		// A pressed figure always stays, even at 0, so the filter it set can be taken off again.

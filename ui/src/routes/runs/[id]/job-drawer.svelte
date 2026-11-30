@@ -103,6 +103,8 @@
 				<!-- raw-button: opens the failed node in the panel -->
 				<button class="failed-node" onclick={() => view.clickNode(first.nodeKey)} title="Open {nodeLabel(first.nodeKey)}">{nodeLabel(first.nodeKey)} failed</button>{#if failures.length > 1}<span class="faint"> · and {failures.length - 1} more of its nodes</span>{/if}
 				{#if said}<p class="said">{said}</p>{:else if view.nodeErrorFailure(first)}<p class="faint">Couldn't read its error: {view.nodeErrorFailure(first)}</p>{/if}
+				<!-- Its run stopped short, as when its worker stopped: why, in the run's own words. -->
+				{#if run?.statusReason && nodes.some((n) => n.status === 'not_run')}<p class="said" data-testid="job-stopped">Stopped: {run.statusReason}</p>{/if}
 			</div>
 		{:else if outcome === 'blocked'}
 			<!-- Nothing of its own failed, so what stopped it is upstream, in another job. -->

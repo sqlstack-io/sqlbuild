@@ -1,4 +1,4 @@
-# The project the real-server UI test serves. Small on purpose: three jobs in one group.
+# The project the real-server UI tests serve. Small on purpose: two groups of a few jobs each.
 name = "rerun_fixture"
 adapter = "duckdb"
 default_target = "dev"

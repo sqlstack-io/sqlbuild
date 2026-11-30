@@ -112,8 +112,9 @@
 				{#if cause}
 					<p class="why" data-testid="node-cause">
 						{cause}{#if n.skippedBecauseOf}{@const by = n.skippedBecauseOf}
-							<!-- raw-button: opens the failed node the skip names in the panel -->
-							· <button class="cause-link" onclick={() => view.clickNode(by.nodeKey)} title="Open {nodeLabel(by.nodeKey)}">open {nodeLabel(by.nodeKey)}</button>
+							{' · '}
+							<!-- raw-button: opens the node the skip names in the panel -->
+							<button class="cause-link" onclick={() => view.clickNode(by.nodeKey)} title="Open {nodeLabel(by.nodeKey)}">open {nodeLabel(by.nodeKey)}</button>
 						{/if}
 					</p>
 				{/if}
