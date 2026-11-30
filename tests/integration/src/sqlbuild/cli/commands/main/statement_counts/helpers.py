@@ -57,7 +57,10 @@ _KINDS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"^DELETE\s+FROM\s+" + _NAME, re.I), "DELETE {role}"),
     (re.compile(r"^MERGE\s+INTO\s+" + _NAME, re.I), "MERGE {role}"),
     (re.compile(r"^UPDATE\s+" + _NAME, re.I), "UPDATE {role}"),
-    (re.compile(r"^SELECT\s+COUNT\(\*\)\s+FROM\s+" + _NAME, re.I), "SELECT COUNT {role}"),
+    (
+        re.compile(r"^SELECT\s+COUNT\(\*\)(?:,[^;]*?)?\s+FROM\s+" + _NAME + r"\s*$", re.I),
+        "SELECT COUNT {role}",
+    ),
     (re.compile(r"^(?P<kind>BEGIN|COMMIT|ROLLBACK)\b", re.I), "{kind}"),
     (re.compile(r"^(?:SELECT|WITH)\b", re.I), "SELECT"),
     (re.compile(r"^(?P<kind>\w+)", re.I), "{kind}"),

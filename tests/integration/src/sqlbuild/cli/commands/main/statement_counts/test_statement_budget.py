@@ -39,7 +39,7 @@ _FIRST_BUILD: dict[str, int] = {
     "INFORMATION_SCHEMA COLUMNS": 1,
     "INFORMATION_SCHEMA TABLES": 5,
     "INSERT _sqlbuild_fingerprints": 4,
-    "SELECT COUNT delta": 1,
+    "SELECT COUNT delta": 3,
 }
 _UNCHANGED_BUILD: dict[str, int] = {
     "CATALOG DUCKDB_VIEWS": 1,
@@ -63,13 +63,13 @@ _UNCHANGED_BUILD: dict[str, int] = {
                     "a new order",
                     ("build",),
                     1,
-                    _UNCHANGED_BUILD,
+                    {**_UNCHANGED_BUILD, "SELECT COUNT delta": 3},
                 ),
                 StatementStep(
                     "nothing changed",
                     ("build",),
                     0,
-                    _UNCHANGED_BUILD,
+                    {**_UNCHANGED_BUILD, "SELECT COUNT delta": 2},
                 ),
                 StatementStep("audit", ("audit",), 0, {}),
                 StatementStep(

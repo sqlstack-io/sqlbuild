@@ -1846,6 +1846,21 @@ class DatabricksAdapter(
             f"DROP VIEW{exists_clause} {destination}",
         )
 
+    def render_cursor_window(
+        self,
+        *,
+        column_sql: str,
+        cursor_start: str,
+        cursor_end: str,
+        cursor_type: str | None = None,
+    ) -> str:
+        """The condition that `column_sql` lies in the cursor window a delete_insert replaces."""
+
+        return (
+            f"{column_sql} >= {self._render_cursor_bound_string(cursor_start)} "
+            f"AND {column_sql} < {self._render_cursor_bound_string(cursor_end)}"
+        )
+
     def render_delete_insert_cursor(
         self,
         *,
@@ -1862,15 +1877,18 @@ class DatabricksAdapter(
         if columns is not None:
             column_list = f" ({', '.join(self.render_identifier(column) for column in columns)})"
         quoted_cursor_column: str = self.render_identifier(cursor_column)
-        start_bound: str = self._render_cursor_bound_string(cursor_start)
-        end_bound: str = self._render_cursor_bound_string(cursor_end)
-        replace_where: str = (
-            f"{quoted_cursor_column} >= {start_bound} AND {quoted_cursor_column} < {end_bound}"
+        replace_where: str = self.render_cursor_window(
+            column_sql=quoted_cursor_column,
+            cursor_start=cursor_start,
+            cursor_end=cursor_end,
+            cursor_type=cursor_type,
         )
         if unique_key and columns is not None:
-            window: str = (
-                f"__target.{quoted_cursor_column} >= {start_bound} "
-                f"AND __target.{quoted_cursor_column} < {end_bound}"
+            window: str = self.render_cursor_window(
+                column_sql=f"__target.{quoted_cursor_column}",
+                cursor_start=cursor_start,
+                cursor_end=cursor_end,
+                cursor_type=cursor_type,
             )
             return (
                 self._render_keyed_replace_merge(

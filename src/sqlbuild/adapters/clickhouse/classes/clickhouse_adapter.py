@@ -1009,6 +1009,24 @@ class ClickHouseAdapter(
             f"-- rewrite partitions where {request.displaced_predicate}",
         )
 
+    def render_cursor_window(
+        self,
+        *,
+        column_sql: str,
+        cursor_start: str,
+        cursor_end: str,
+        cursor_type: str | None = None,
+    ) -> str:
+        """The condition that `column_sql` lies in the cursor window a delete_insert replaces."""
+
+        start_literal: str = self.render_cursor_bound_literal(
+            value=cursor_start, cursor_type=cursor_type
+        )
+        end_literal: str = self.render_cursor_bound_literal(
+            value=cursor_end, cursor_type=cursor_type
+        )
+        return f"{column_sql} >= {start_literal} AND {column_sql} < {end_literal}"
+
     def render_delete_insert_cursor(
         self,
         *,
@@ -1170,10 +1188,13 @@ class ClickHouseAdapter(
         cursor_type: str | None,
         unique_key: tuple[str, ...],
     ) -> PartitionRewrite:
-        quoted: str = self.render_identifier(cursor_column)
-        start: str = self.render_cursor_bound_literal(value=cursor_start, cursor_type=cursor_type)
-        end: str = self.render_cursor_bound_literal(value=cursor_end, cursor_type=cursor_type)
-        displaced: str = f"({quoted} >= {start} AND {quoted} < {end})"
+        window: str = self.render_cursor_window(
+            column_sql=self.render_identifier(cursor_column),
+            cursor_start=cursor_start,
+            cursor_end=cursor_end,
+            cursor_type=cursor_type,
+        )
+        displaced: str = f"({window})"
         if unique_key:
             key_tuple: str = _key_tuple(adapter=self, keys=unique_key)
             displaced = f"({displaced} OR {key_tuple} IN (SELECT {key_tuple} FROM {{delta}}))"

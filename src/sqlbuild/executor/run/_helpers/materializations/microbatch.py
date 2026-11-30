@@ -97,6 +97,7 @@ from sqlbuild.executor.run._helpers.materializations.incremental import (
     _apply_schema_change,
     _execute_dml,
     _widenable_columns,
+    refuse_rows_outside_window,
 )
 from sqlbuild.executor.run._helpers.reuse.fingerprinting import try_write_fingerprint
 from sqlbuild.executor.run._helpers.validation.configured_columns import require_quoted_spelling
@@ -3050,9 +3051,20 @@ def _apply_microbatch_dml(
                 )
             )
             _validate_cursor_output_columns(entry=context.entry, delta_columns=delta_columns)
+            staged_rows: int | None = refuse_rows_outside_window(
+                context=context,
+                delta_qualified=targets.delta_qualified,
+                cursor_window=(render(value=batch.start), render(value=batch.end)),
+                unit="batch",
+                window=_format_batch_window_for_display(batch=batch, entry=context.entry),
+            )
             batch_rows: int | None
             if is_full_refresh and completed_batches == 0:
-                batch_rows = _count_microbatch_delta_rows(context=context, targets=targets)
+                batch_rows = (
+                    staged_rows
+                    if staged_rows is not None
+                    else _count_microbatch_delta_rows(context=context, targets=targets)
+                )
                 context.adapter.create_table_as(
                     connection=context.connection,
                     destination=targets.target_qualified,
@@ -3080,6 +3092,8 @@ def _apply_microbatch_dml(
                 batch_rows = (
                     reported_rows
                     if reported_rows is not None
+                    else staged_rows
+                    if staged_rows is not None
                     else _count_microbatch_delta_rows(context=context, targets=targets)
                 )
     except Exception as exc:
