@@ -18,8 +18,9 @@
 	let { view }: { view: RunDetailState } = $props();
 	// Prominence follows usefulness: solid (never red, which means destructive) when the run didn't succeed, quiet like Details when it did.
 	const succeeded = $derived(view.run?.status === 'success' || view.run?.status === 'warn');
-	// Says what it reruns without a count, so it keeps its width as failures come in; the header and the rows count.
-	const label = $derived(view.failures.length ? 'Rerun failed' : 'Rerun unfinished');
+	// Names failures without a count, so it keeps its width as they come in; the header and the rows count.
+	// Without a failure (a cancelled run) it is plain Rerun, and the menu says what each choice runs.
+	const label = $derived(view.failures.length ? 'Rerun failed' : 'Rerun');
 
 	const detail = $derived(view.detail);
 	const runId = $derived(view.run?.id ?? '');
