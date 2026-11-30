@@ -15,10 +15,10 @@ from sqlbuild.executor.local.constants import (
     CALL_OPEN,
     COMMENT_PREFIXES,
     GENERATED_SQL_NOTE,
+    SQLBABEL_ALLOW_HELP,
+    SQLBABEL_SOURCES_HELP,
     SQLBUILD_ALLOW_HELP,
     SQLBUILD_SOURCES_HELP,
-    SQLQUACK_ALLOW_HELP,
-    SQLQUACK_SOURCES_HELP,
     STATEMENT_CONSTRUCT,
 )
 from sqlbuild.executor.local.models import LocalRefusal, MacroPlace, Segment, TestSources
@@ -46,7 +46,7 @@ class _Place:
 
 
 def placed_refusal(*, refusal: Mapping[str, Any], sources: TestSources) -> LocalRefusal:
-    """One SQLQuack refusal as a diagnostic in the model, test or fixture file that writes it."""
+    """One SQLBabel refusal as a diagnostic in the model, test or fixture file that writes it."""
 
     span: Mapping[str, int] | None = refusal.get("span")
     place: _Place | None = None
@@ -87,11 +87,11 @@ def placed_refusal(*, refusal: Mapping[str, Any], sources: TestSources) -> Local
 
 
 def sqlbuild_help(help_text: str) -> str:
-    """SQLQuack's help with its settings and paths replaced by SQLBuild's."""
+    """SQLBabel's help with its settings and paths replaced by SQLBuild's."""
 
-    replaced: str = help_text.replace(SQLQUACK_SOURCES_HELP, SQLBUILD_SOURCES_HELP)
+    replaced: str = help_text.replace(SQLBABEL_SOURCES_HELP, SQLBUILD_SOURCES_HELP)
     return re.sub(
-        SQLQUACK_ALLOW_HELP,
+        SQLBABEL_ALLOW_HELP,
         lambda match: SQLBUILD_ALLOW_HELP.format(key=match["key"]),
         replaced,
     )

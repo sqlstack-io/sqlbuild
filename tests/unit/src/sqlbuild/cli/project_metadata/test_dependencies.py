@@ -28,8 +28,8 @@ DEPENDENCY_SPECIFIER_PATTERN: re.Pattern[str] = re.compile(r"[\[<>=!~]")
             expected_optional_extra_absent=True,
         ),
         ProjectDependencyTestCase(
-            description="SQLQuack, which converts local test SQL, is a core dependency",
-            dependency_name="sqlquack",
+            description="SQLBabel, which converts local test SQL, is a core dependency",
+            dependency_name="sqlbabel",
             expected_in_core_dependencies=True,
             expected_optional_extra_absent=True,
         ),

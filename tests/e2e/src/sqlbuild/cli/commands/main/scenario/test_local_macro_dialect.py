@@ -40,7 +40,7 @@ _HASH_SCENARIO: str = "order_fingerprints__hash"
                 ("order_ids__plain", "PASS", "local"),
             ),
             expected_absent_rows=(_HASH_SCENARIO,),
-            expected_fragments=("  SQ0008  HASH gives a different value in DuckDB ",),
+            expected_fragments=("  SBL0008  HASH gives a different value in DuckDB ",),
         ),
         SnowflakeMacroScenarioRunOnTestCase(
             description="auto replays the macro scenarios and sends only the HASH one to the warehouse",

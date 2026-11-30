@@ -14,7 +14,7 @@ pub(super) fn local(name: &str) -> RunOnDecision {
     }
 }
 
-/// A test SQLQuack refuses at `line` of `stg_orders.sql` for `construct`.
+/// A test SQLBabel refuses at `line` of `stg_orders.sql` for `construct`.
 pub(super) fn refused(name: &str, construct: &str, line: i64) -> RunOnDecision {
     RunOnDecision {
         relied_on: Vec::new(),
@@ -24,19 +24,19 @@ pub(super) fn refused(name: &str, construct: &str, line: i64) -> RunOnDecision {
     }
 }
 
-/// SQLQuack's HASH refusal at `line` of `stg_orders.sql`.
+/// SQLBabel's HASH refusal at `line` of `stg_orders.sql`.
 fn hash_refusal(construct: &str, line: i64) -> LocalRefusal {
     LocalRefusal {
         category: "a known difference that isn't allowed".to_owned(),
         construct: construct.to_owned(),
         reason: "fn:HASH needs known divergence `hash`".to_owned(),
-        code: Some("SQ0008".to_owned()),
+        code: Some("SBL0008".to_owned()),
         message: Some("HASH gives a different value in DuckDB".to_owned()),
         label: Some("DuckDB computes its own hash, never Snowflake's".to_owned()),
         notes: vec!["Equal inputs still get equal hashes within one run.".to_owned()],
         help: Some(
             "allow it for local tests in sqlbuild_project.toml with \
-             `[testing.local] allow = { hash = true }`; `sqlquack explain hash` says when it is safe"
+             `[testing.local] allow = { hash = true }`; `sqlbabel explain hash` says when it is safe"
                 .to_owned(),
         ),
         path: Some("sql/models/staging/stg_orders.sql".to_owned()),
@@ -52,7 +52,7 @@ fn hash_refusal(construct: &str, line: i64) -> LocalRefusal {
     }
 }
 
-/// A test SQLQuack refuses without a place in any file.
+/// A test SQLBabel refuses without a place in any file.
 pub(super) fn unplaced(name: &str) -> RunOnDecision {
     RunOnDecision {
         relied_on: Vec::new(),
@@ -202,8 +202,8 @@ pub(super) fn many_causes() -> Vec<RunOnDecision> {
             LocalRefusal {
                 category: "outside a rule's type conditions".to_owned(),
                 construct: format!("fn:{function}"),
-                code: Some("SQ0003".to_owned()),
-                message: Some(format!("SQLQuack can't convert {function} for these types")),
+                code: Some("SBL0003".to_owned()),
+                message: Some(format!("SQLBabel can't convert {function} for these types")),
                 label: Some("TIMESTAMP_TZ".to_owned()),
                 notes: vec!["a Snowflake TIMESTAMP_TZ stores each value's own UTC offset; DuckDB's TIMESTAMPTZ keeps only the instant".to_owned()],
                 help: Some(helps[index % 3].to_owned()),
@@ -239,7 +239,7 @@ pub(super) fn many_causes() -> Vec<RunOnDecision> {
             refused_with_code(
                 &format!("test_gap_{index}"),
                 &format!("FN_GAP_{index}"),
-                "SQ0002",
+                "SBL0002",
             )
             .refusals[0]
                 .clone(),
@@ -254,9 +254,9 @@ pub(super) fn many_causes() -> Vec<RunOnDecision> {
         add(
             format!("test_guard_{guard}"),
             LocalRefusal {
-                category: "SQLQuack guard".to_owned(),
+                category: "SQLBabel guard".to_owned(),
                 construct: guard.to_owned(),
-                reason: format!("SQLQuack's guard {guard} raised in DuckDB"),
+                reason: format!("SQLBabel's guard {guard} raised in DuckDB"),
                 width: 1,
                 ..LocalRefusal::default()
             },
@@ -277,7 +277,7 @@ pub(super) fn many_causes() -> Vec<RunOnDecision> {
     add(
         "test_generated".to_owned(),
         LocalRefusal {
-            message: Some("SQLQuack can't convert JOIN for these types".to_owned()),
+            message: Some("SQLBabel can't convert JOIN for these types".to_owned()),
             path: Some("tests/sql/test_generated.yml".to_owned()),
             line: None,
             generated: true,

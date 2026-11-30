@@ -986,7 +986,7 @@ pub(crate) fn load_scenario(payload: Option<&ConfigValue>, file: ConfigFile) -> 
             file,
             format!(
                 "[scenario] option(s) were removed: {}; scenarios now convert their fixture CTEs \
-                 with SQLQuack, so there are no snapshots to capture or type. Delete them, and \
+                 with SQLBabel, so there are no snapshots to capture or type. Delete them, and \
                  delete tests/_scenario_snapshots/",
                 removed.join(", ")
             ),
@@ -1114,7 +1114,7 @@ pub(crate) fn load_testing(payload: Option<&ConfigValue>, file: ConfigFile) -> L
             _ => Err(ConfigFailure::at(
                 file,
                 format!(
-                    "[testing.local] allow takes `{} = true` or `false` for a SQLQuack known \
+                    "[testing.local] allow takes `{} = true` or `false` for a SQLBabel known \
                      difference",
                     key_name(name)
                 ),

@@ -15,7 +15,7 @@ Run end-to-end scenario tests. Scenarios materialize fixture inputs as physical 
 
 ## sqb scenario test
 
-Run scenario tests locally in DuckDB, or against the warehouse. Local runs convert each fixture CTE with SQLQuack, so they need no warehouse connection.
+Run scenario tests locally in DuckDB, or against the warehouse. Local runs convert each fixture CTE with SQLBabel, so they need no warehouse connection.
 
 ```bash
 sqb scenario test [flags]
@@ -94,8 +94,8 @@ sqb scenario test --select revenue
 
 | `--run-on` | Where each scenario runs |
 |------|-------------|
-| `auto` (default) | Locally when SQLQuack converts all its SQL, fixtures included; otherwise on the warehouse |
-| `local` | Locally. A scenario with SQL SQLQuack refuses, in a fixture or a model, is not run and fails the run; nothing goes to the warehouse |
+| `auto` (default) | Locally when SQLBabel converts all its SQL, fixtures included; otherwise on the warehouse |
+| `local` | Locally. A scenario with SQL SQLBabel refuses, in a fixture or a model, is not run and fails the run; nothing goes to the warehouse |
 | `warehouse` | On the warehouse |
 
 The setting comes from, in order: `--run-on`, the default target's `scenario_run_on`,
@@ -160,7 +160,7 @@ counts and `sqb scenario test` exits `2`, as [`sqb test`](test.md#exit-codes) do
 Can't run locally (1 scenario):
 
 Fix in your SQL (1 scenario):
-  SQ0004  SQLQuack doesn't know this name                             1 scenario · 1 model  [1]
+  SBL0004  SQLBabel doesn't know this name                            1 scenario · 1 model  [1]
   [1] rewrite fixture `__source__raw_orders` with plain values
 
   Every cause in full: target/scenario-refusals.txt or --verbose; every scenario: --json (refusals[].tests).
@@ -172,9 +172,9 @@ Fix in your SQL (1 scenario):
 The header and the grouped causes work as for [`sqb test`](test.md#local-and-warehouse-runs):
 under `--run-on local` a `Run on` tree and a `Can't run locally (N scenarios):` summary after the
 failures, with the full report in `target/scenario-refusals.txt`; in `auto` a `note:` line in the header, `--explain` for where each cause is, and
-`--verbose` for the full notes after the run. A scenario whose converted SQL hits a SQLQuack guard
+`--verbose` for the full notes after the run. A scenario whose converted SQL hits a SQLBabel guard
 or a DuckDB internal error while it replays runs again on the warehouse in `auto`, with the
-reason `SQLQuack guard: <name>` or `DuckDB internal error: <message>`, and its local attempt
+reason `SQLBabel guard: <name>` or `DuckDB internal error: <message>`, and its local attempt
 prints nothing; with `--run-on local` it is not run. With `--json`, each
 scenario has `run_on` and `run_on_reason`, `summary` has `local_count` and `warehouse_count`, and
 the document has `refusals`, as for `sqb test`.

@@ -1,4 +1,4 @@
-"""Local scenario runs: fixtures converted by SQLQuack into DuckDB tables, then the scenario."""
+"""Local scenario runs: fixtures converted by SQLBabel into DuckDB tables, then the scenario."""
 
 from __future__ import annotations
 
@@ -97,7 +97,7 @@ _MEMORY_DATABASE: str = ":memory:"
 
 @dataclass(frozen=True)
 class _LocalInputs:
-    """The fixture tables a local run created, and their columns as SQLQuack's schema."""
+    """The fixture tables a local run created, and their columns as SQLBabel's schema."""
 
     fixture_results: tuple[ScenarioFixtureExecutionResult, ...]
     relations: Mapping[str, list[list[str]]]
@@ -114,7 +114,7 @@ def execute_local_scenario_run(
     conversion: LocalConversion | None = None,
     timeout: ItemTimeoutPolicy | None = None,
 ) -> ScenarioRunResult:
-    """Run one scenario in a run-scoped DuckDB database, its fixtures converted by SQLQuack."""
+    """Run one scenario in a run-scoped DuckDB database, its fixtures converted by SQLBabel."""
 
     resolved_conversion: LocalConversion = conversion or LocalConversion()
     run_dir: Path = project_dir / "target" / "run" / "scenarios" / scenario_plan.name
@@ -259,7 +259,7 @@ def local_scenario_refusals(
 def _failed_fixture_refusals(
     results: tuple[ScenarioFixtureExecutionResult, ...],
 ) -> tuple[dict[str, object], ...]:
-    """A fixture DuckDB could not create: a SQLQuack guard's raise, or the fixture's own error."""
+    """A fixture DuckDB could not create: a SQLBabel guard's raise, or the fixture's own error."""
 
     refusals: list[dict[str, object]] = []
     result: ScenarioFixtureExecutionResult
@@ -534,7 +534,7 @@ def _build_local_execution_plan(
 def _model_relations(
     *, scenario_plan: ScenarioExecutionPlan, conversion: LocalConversion
 ) -> dict[str, list[list[str]]]:
-    """The scenario's model tables whose every column the project types, as SQLQuack's schema."""
+    """The scenario's model tables whose every column the project types, as SQLBabel's schema."""
 
     relations: dict[str, list[list[str]]] = {}
     model_name: str
@@ -826,7 +826,7 @@ def _local_result(
 
 
 def _with_local_refusal(result: ScenarioRunResult) -> ScenarioRunResult:
-    """`result` as a refusal when a SQLQuack guard or DuckDB internal error failed it locally."""
+    """`result` as a refusal when a SQLBabel guard or DuckDB internal error failed it locally."""
 
     messages: list[str] = [
         message

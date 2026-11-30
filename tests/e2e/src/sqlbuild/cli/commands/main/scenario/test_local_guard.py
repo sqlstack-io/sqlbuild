@@ -1,4 +1,4 @@
-"""E2E coverage of a scenario whose SQLQuack guard raises when it replays in DuckDB."""
+"""E2E coverage of a scenario whose SQLBabel guard raises when it replays in DuckDB."""
 
 from __future__ import annotations
 
@@ -26,7 +26,7 @@ _LOCAL_LINE: str = "table     order_id_lists__guarded/order_id_lists START"
             description="--run-on local makes it a tool gap naming the guard",
             run_on="local",
             expected_exit_code=2,
-            expected_text="Tool gaps (1 scenario):\n  SQLQuack guard: array_agg_order ",
+            expected_text="Tool gaps (1 scenario):\n  SQLBabel guard: array_agg_order ",
             expected_local_lines=0,
         ),
         GuardedScenarioRunOnTestCase(

@@ -1,4 +1,4 @@
-"""Convert local test SQL with the project's SQLQuack allowances and overrides."""
+"""Convert local test SQL with the project's SQLBabel allowances and overrides."""
 
 from __future__ import annotations
 

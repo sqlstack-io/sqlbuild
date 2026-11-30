@@ -1663,7 +1663,7 @@ OBJECT = "JSON"
 """.strip(),
             expected_error_fragment=(
                 r"\[scenario\] option\(s\) were removed: local_type_overrides; scenarios now "
-                r"convert their fixture CTEs with SQLQuack"
+                r"convert their fixture CTEs with SQLBabel"
             ),
         ),
         LoadProjectConfigErrorTestCase(

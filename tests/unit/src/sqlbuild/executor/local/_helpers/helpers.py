@@ -1,4 +1,4 @@
-"""Counting SQLQuack calls while local work is checked."""
+"""Counting SQLBabel calls while local work is checked."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ from collections.abc import Callable, Sequence
 from typing import Any
 
 import pytest
-import sqlquack
+import sqlbabel
 
 from sqlbuild.executor.local._helpers import conversion as conversion_module
 from sqlbuild.executor.local._helpers.conversion import check_all, local_check
@@ -21,16 +21,16 @@ ORDERS_SCHEMA_RELATIONS: dict[str, list[list[str]]] = {
 def counting_convert(
     monkeypatch: pytest.MonkeyPatch,
 ) -> list[frozenset[str]]:
-    """Replace `sqlquack.convert` with one that records each call's schema relations."""
+    """Replace `sqlbabel.convert` with one that records each call's schema relations."""
 
     calls: list[frozenset[str]] = []
-    original: Callable[..., Any] = sqlquack.convert
+    original: Callable[..., Any] = sqlbabel.convert
 
     def convert(*, sql: str, options: Any, **rest: Any) -> Any:
         calls.append(frozenset(dict(options.schema or {}).get("relations", {})))
         return original(sql=sql, options=options, **rest)
 
-    monkeypatch.setattr(sqlquack, "convert", convert)
+    monkeypatch.setattr(sqlbabel, "convert", convert)
     return calls
 
 

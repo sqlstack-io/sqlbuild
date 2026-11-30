@@ -136,7 +136,7 @@ sqb scenario test --run-on local --exclude edge_cases
 ```
 
 The local run converts each scenario's fixtures and models from Snowflake SQL to DuckDB with
-SQLQuack and runs them on your machine, with no warehouse connection. A scenario SQLQuack can't
+SQLBabel and runs them on your machine, with no warehouse connection. A scenario SQLBabel can't
 convert is listed under `Can't run locally` and fails the run; report it rather than rewriting the
 scenario to avoid the construct.
 

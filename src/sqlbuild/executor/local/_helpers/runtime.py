@@ -19,7 +19,7 @@ _INTERNAL_EXCEPTION: str = "InternalException"
 
 
 def local_run_refusal(*, error: Exception, fatal: bool) -> LocalRunRefusedError | None:
-    """Why a SQLQuack guard's raise or DuckDB internal error keeps a test off DuckDB, or None."""
+    """Why a SQLBabel guard's raise or DuckDB internal error keeps a test off DuckDB, or None."""
 
     message: str = str(error)
     guarded: LocalRunRefusedError | None = _guard_refusal(message)
@@ -46,7 +46,7 @@ def _guard_refusal(message: str) -> LocalRunRefusedError | None:
         return None
     guard: str = raised.group(1)
     return LocalRunRefusedError(
-        f"SQLQuack's guard {guard} raised in DuckDB: {raised.group(2)}",
+        f"SQLBabel's guard {guard} raised in DuckDB: {raised.group(2)}",
         category=GUARD_CATEGORY,
         construct=guard,
         help=CANNOT_RUN_LOCALLY_HELP,

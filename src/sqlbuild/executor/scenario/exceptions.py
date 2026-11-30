@@ -14,7 +14,7 @@ class ScenarioStopRequested(BaseException):  # noqa: N818 - a control signal, no
 
 
 class LocalSqlRefusedError(ExecutorInputError):
-    """SQLQuack refused SQL a local scenario run needs; `refusals` are its JSON refusals."""
+    """SQLBabel refused SQL a local scenario run needs; `refusals` are its JSON refusals."""
 
     def __init__(self, message: str, *, refusals: tuple[Mapping[str, Any], ...]) -> None:
         super().__init__(

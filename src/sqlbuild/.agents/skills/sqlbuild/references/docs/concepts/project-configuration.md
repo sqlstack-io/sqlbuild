@@ -729,8 +729,8 @@ delta_compile = true
 | `unit_test_max_real_models` | `10` | Most real (unmocked) models one SQL unit test may execute; a larger test fails compilation. See [Unit test and scenario limits](#unit-test-and-scenario-limits). |
 | `test_timeout` | `30s` | Time limit for each SQL unit test, or `"disabled"` |
 | `scenario_timeout` | none | Time limit for each scenario, or `"disabled"` |
-| `test_run_on` | `auto` | Where `sqb test` runs unit tests: `auto` (locally in DuckDB when SQLQuack converts a test, otherwise on the warehouse), `local` or `warehouse`. See [Running tests locally](testing-reference.md#running-tests-locally) |
-| `scenario_run_on` | `auto` | Where `sqb scenario test` runs scenarios: `auto` (locally when SQLQuack converts its SQL, otherwise on the warehouse), `local` or `warehouse`. See [Local scenario testing](scenarios.md#local-scenario-testing) |
+| `test_run_on` | `auto` | Where `sqb test` runs unit tests: `auto` (locally in DuckDB when SQLBabel converts a test, otherwise on the warehouse), `local` or `warehouse`. See [Running tests locally](testing-reference.md#running-tests-locally) |
+| `scenario_run_on` | `auto` | Where `sqb scenario test` runs scenarios: `auto` (locally when SQLBabel converts its SQL, otherwise on the warehouse), `local` or `warehouse`. See [Local scenario testing](scenarios.md#local-scenario-testing) |
 | `delta_compile` | `true` | After an edit to model SQL or SQL test files only, compile just the changed files against the previous compile. See [Compiling after an edit](../cli/compile.md#compiling-after-an-edit). |
 | `allow_missing_secrets` | `false` | Let `compile`, `rules run`, `format`, `dag`, `lineage` and `scope` run without any provider's secrets on this machine. `sqlbuild_local.toml` only; a target lists the providers it expects to miss in [`[targets.<name>] allow_missing_secrets`](#allowed-missing-secrets). See [Secrets](python-nodes/providers.md#allowing-missing-secrets). |
 | `allow_warehouse_round_trips` | `false` | Allow a loader to depend on an asset that reads SQL, so data can leave the warehouse and come back through a source. Project file only. See [The SQL boundary](python-nodes/overview.md#warehouse-round-trips). |
@@ -905,12 +905,12 @@ run_namespace = "orders-job-123" # Optional
 |-------|---------|-------------|
 | `scenario.run_namespace` | unset | Optional 1–128-character namespace using ASCII letters, digits, `-`, `_`, or `.`. CLI `--scenario-namespace` overrides `SQLBUILD_SCENARIO_NAMESPACE`, then local config, then project config. |
 
-Local scenario runs convert fixture CTEs with SQLQuack and take no `[scenario]` type settings; see
+Local scenario runs convert fixture CTEs with SQLBabel and take no `[scenario]` type settings; see
 [Local scenario testing](scenarios.md#local-scenario-testing).
 
 ## Testing
 
-The SQLQuack known differences that local unit tests may rely on, by name:
+The SQLBabel known differences that local unit tests may rely on, by name:
 
 ```toml
 [testing.local]
@@ -1080,7 +1080,7 @@ Python is supported only under `python/`, `rules/`, `orchestration/`, `sql/hooks
 
 The project's `tests/` directory holds SQL tests and scenarios, and pytest tests of project Python
 under `tests/python/nodes/`, `tests/python/providers/` and `tests/orchestration/`, which `sqb test`
-runs; see [Python tests](../cli/test.md#python-tests). `tests/overrides/` holds the SQLQuack
+runs; see [Python tests](../cli/test.md#python-tests). `tests/overrides/` holds the SQLBabel
 overrides local unit tests use; see
 [Allowing known differences and overrides](testing-reference.md#allowing-known-differences-and-overrides). Orchestrator code such as Dagster or Rivers
 definitions lives outside the SQLBuild project directory and points at it; see

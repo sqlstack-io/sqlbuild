@@ -1,4 +1,4 @@
-"""Where tests and scenarios run, SQLBuild's own reasons, and the SQLQuack vocabulary they read."""
+"""Where tests and scenarios run, SQLBuild's own reasons, and the SQLBabel vocabulary they read."""
 
 from __future__ import annotations
 
@@ -15,11 +15,11 @@ UNMOCKED_RELATION_HELP: str = (
     "read it through `__source()` or `__ref()` in the model, and give the test rows for it"
 )
 
-SQLQUACK_SOURCES_HELP: str = "a source file of the project (`sources/*.yml`)"
+SQLBABEL_SOURCES_HELP: str = "a source file of the project (`sources/*.yml`)"
 SQLBUILD_SOURCES_HELP: str = "a source file of the project (`sql/sources/`)"
 COMMENT_PREFIXES: tuple[str, ...] = ("#", "--")
 CALL_OPEN: str = "("
-SQLQUACK_ALLOW_HELP: str = (
+SQLBABEL_ALLOW_HELP: str = (
     r"allow it with (?P<key>\w+) = true under \[testing\.local\] allow in sqlbuild_project\.toml"
 )
 SQLBUILD_ALLOW_HELP: str = (
@@ -42,13 +42,18 @@ ALLOWED_LABEL: str = "allowed"
 OVERRIDE_LABEL: str = "override"
 LOCAL_INPUTS_CHECK_SQL: str = "SELECT 1 AS checked"
 
-CONVERSION_CACHE_DIR: str = "target/sqlquack-cache"
+CONVERSION_CACHE_DIR: str = "target/sqlbabel-cache"
+RETIRED_CONVERSION_CACHE_NAME: str = "sqlquack-cache"
+RETIRED_CONVERSION_CACHE_NOTICE: str = (
+    "note: {retired} holds conversions from SQLQuack, which local tests no longer read; they are "
+    "kept in {directory} now. Delete {retired} to free its space.\n"
+)
 CONVERSION_CACHE_INDEX: str = "used.json"
 CONVERSION_CACHE_LIFETIME_SECONDS: float = 7 * 24 * 60 * 60
 
 CANNOT_RUN_LOCALLY_CODE: str = "T007"
 CANNOT_RUN_LOCALLY_HELP: str = "Run this test on the warehouse with --run-on warehouse."
-GUARD_CATEGORY: str = "SQLQuack guard"
+GUARD_CATEGORY: str = "SQLBabel guard"
 DUCKDB_ERROR_CATEGORY: str = "DuckDB internal error"
 
 GENERATED_SQL_NOTE: str = (

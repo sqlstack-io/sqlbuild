@@ -774,3 +774,12 @@ class LocalPlacementE2ETestCase:
     expected_refusals: tuple[tuple[str, str, int | None, bool], ...]
     expected_text: tuple[str, ...]
     unexpected_text: str
+
+
+@dataclass(frozen=True)
+class RetiredConversionCacheE2ETestCase:
+    """A local run in a project that may still hold SQLQuack's conversion folder."""
+
+    description: str
+    folder: str
+    expected_note_count: int

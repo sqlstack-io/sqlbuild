@@ -441,8 +441,8 @@ credentials.
 
 | Setting | Where each test runs |
 | --- | --- |
-| `auto` (default) | Locally when [SQLQuack](https://github.com/sqlstack-io/sqlquack) converts its comparison SQL to DuckDB, otherwise on the warehouse |
-| `local` | Locally. A test SQLQuack refuses is not run (`NOT_RUN=`, `T007` in `--json`), and `sqb test` exits `2` when no test failed; it is never sent to the warehouse |
+| `auto` (default) | Locally when [SQLBabel](https://github.com/sqlstack-io/sqlbabel) converts its comparison SQL to DuckDB, otherwise on the warehouse |
+| `local` | Locally. A test SQLBabel refuses is not run (`NOT_RUN=`, `T007` in `--json`), and `sqb test` exits `2` when no test failed; it is never sent to the warehouse |
 | `warehouse` | On the warehouse, as every test ran before |
 
 The setting comes from, in order: `--run-on`, the selected target's `test_run_on` (a target in
@@ -459,31 +459,31 @@ test_run_on = "local"
 
 How SQLBuild decides, at compile time, before anything runs:
 
-- **Snowflake projects.** SQLQuack converts the test's comparison SQL: every real model in its
-  chain, its fixtures, expected rows and assertions. SQLQuack converts only constructs whose rules
+- **Snowflake projects.** SQLBabel converts the test's comparison SQL: every real model in its
+  chain, its fixtures, expected rows and assertions. SQLBabel converts only constructs whose rules
   were verified against recorded Snowflake results, and refuses anything else. SQLBuild gives
-  SQLQuack the declared columns of the project's sources, seeds and models.
+  SQLBabel the declared columns of the project's sources, seeds and models.
 - **DuckDB projects.** The SQL is already DuckDB SQL, so tests run locally as written.
 - **Project functions.** A local run makes temporary copies of the functions a test calls. A
   function whose body reads a table or view, or any function in a project that isn't DuckDB, needs
   the warehouse (reason `project function: <name>`).
 - **Unmocked relations.** A test whose SQL still reads a relation the local database doesn't have,
   rather than one of its fixtures, needs the warehouse (reason `warehouse relation: <name>`). In a
-  Snowflake project SQLQuack refuses names the project doesn't declare, and a declared relation the
+  Snowflake project SQLBabel refuses names the project doesn't declare, and a declared relation the
   converted SQL reads by name, such as a table a model names directly, is one only the warehouse has.
 - **Work per run.** Each distinct test statement is converted once, in worker processes, and the
-  test run reuses those conversions. Conversions are kept in `target/sqlquack-cache/`, keyed by the
-  SQL, the declared relations it reads, the session and the SQLQuack version, so a later run
+  test run reuses those conversions. Conversions are kept in `target/sqlbabel-cache/`, keyed by the
+  SQL, the declared relations it reads, the session and the SQLBabel version, so a later run
   converts only the statements that changed. At the end of a run, SQLBuild deletes the conversions
   no run has used for 7 days. Deleting the folder is always safe.
-- **Other adapters.** SQLQuack converts Snowflake SQL only, so tests run on the warehouse (reason
+- **Other adapters.** SQLBabel converts Snowflake SQL only, so tests run on the warehouse (reason
   `dialect: <adapter>`).
 - **Time zone.** Local runs use a UTC session. When the target's connection sets another
-  `TIMEZONE` in `session_parameters`, SQLQuack refuses SQL whose result depends on the time zone,
+  `TIMEZONE` in `session_parameters`, SQLBabel refuses SQL whose result depends on the time zone,
   and those tests go to the warehouse.
 
 `sqb test --inspect` adds one line per test: `runs on: local`, or
-`runs on: warehouse  (<reason>)`, where the reason is SQLQuack's refusal label
+`runs on: warehouse  (<reason>)`, where the reason is SQLBabel's refusal label
 `<category>: <construct>`, such as `missing rule: node:method_call` or
 `a known difference that isn't allowed: fn:HASH`. The full diagnostics follow the plan.
 
@@ -491,10 +491,10 @@ In `auto`, when the warehouse connection cannot be made, the local tests still r
 warehouse test is not run (`NOT_RUN=`, `T008` in `--json`), and a
 `Not run (N): needs the warehouse (no connection)` line says why.
 
-Some problems only show when a test runs. SQLQuack's converted SQL raises, instead of returning a
+Some problems only show when a test runs. SQLBabel's converted SQL raises, instead of returning a
 different value, for inputs DuckDB would read differently from Snowflake, and DuckDB can fail with
 an internal error on SQL it accepted. In `auto` such a test runs again on the warehouse, with the
-reason `SQLQuack guard: <name>`, such as `SQLQuack guard: array_agg_order`, or
+reason `SQLBabel guard: <name>`, such as `SQLBabel guard: array_agg_order`, or
 `DuckDB internal error: <message>`. The local attempt prints nothing; the test's row shows
 `warehouse`, and a `note:` line after the rows counts the tests that moved and why. With
 `--run-on local` it is not run, and `Can't run locally` names the guard. An error Snowflake would raise too, such as a value that isn't a number, is the test's
@@ -502,7 +502,7 @@ own result wherever it runs.
 
 ### Allowing known differences and overrides
 
-In a Snowflake project, a test SQLQuack refuses only because a construct behaves differently in
+In a Snowflake project, a test SQLBabel refuses only because a construct behaves differently in
 DuckDB, such as `HASH`, can still run locally. Allow the known difference for local tests in
 `sqlbuild_project.toml`:
 
@@ -511,8 +511,8 @@ DuckDB, such as `HASH`, can still run locally. Allow the known difference for lo
 allow = { hash = true }
 ```
 
-Or replace the function for local tests with a SQLQuack override in `tests/overrides/`, one file per
-function, in SQLQuack's `FUNCTION()` format:
+Or replace the function for local tests with a SQLBabel override in `tests/overrides/`, one file per
+function, in SQLBabel's `FUNCTION()` format:
 
 ```sql
 -- tests/overrides/hash.sql
@@ -532,13 +532,13 @@ A test that relies on either says so in its row and in `sqb test --inspect`:
 ```
 
 The refusal's help names the setting: `allow it with hash = true under [testing.local] allow in
-sqlbuild_project.toml`. `sqlquack explain <name>` says when a known difference is safe to allow.
+sqlbuild_project.toml`. `sqlbabel explain <name>` says when a known difference is safe to allow.
 
 Details:
 
-- The names are SQLQuack's known-difference names. A name SQLQuack doesn't know fails compile, with
+- The names are SQLBabel's known-difference names. A name SQLBabel doesn't know fails compile, with
   the nearest name it knows.
-- Two override files replacing one function, or a file SQLQuack can't read, fail compile, naming
+- Two override files replacing one function, or a file SQLBabel can't read, fail compile, naming
   the files.
 - Allowances and overrides apply to local runs only. Warehouse tests, builds and deploys never read
   them.

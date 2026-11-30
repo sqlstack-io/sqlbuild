@@ -23,7 +23,7 @@ from tests.unit.src.sqlbuild.executor.local._helpers._test_types import (
                 "ARRAY_AGG of several values in no defined order' to INT32"
             ),
             fatal=False,
-            expected_title="SQLQuack guard: array_agg_order",
+            expected_title="SQLBabel guard: array_agg_order",
         ),
         LocalRunRefusalTestCase(
             description="a DuckDB internal error names its first line",
@@ -53,7 +53,7 @@ def test_given_a_guard_or_engine_bug_when_classifying_then_it_refuses_naming_it(
             description="an emulated Snowflake error is the test's own result",
             error_type="ConversionException",
             message=(
-                "Conversion Error: Could not convert string 'sqlquack:100038#0123456789ab: "
+                "Conversion Error: Could not convert string 'sqlbabel:100038#0123456789ab: "
                 "Numeric value is not recognized' to INT32"
             ),
             fatal=False,
@@ -89,7 +89,7 @@ def test_given_an_error_snowflake_would_raise_too_when_classifying_then_it_is_th
                 " 'array_agg_order#0123456789ab: ARRAY_AGG of several values in no defined order'"
                 " to INT32"
             ),
-            expected_title="SQLQuack guard: array_agg_order",
+            expected_title="SQLBabel guard: array_agg_order",
         ),
         FailureTextRefusalTestCase(
             description="a model step DuckDB failed internally",

@@ -450,7 +450,7 @@ def local_conversion(pipeline_result: CompilePipelineResult) -> LocalConversion:
 
 
 def _declared_types(columns: Iterable[tuple[str, str | None]]) -> dict[str, str]:
-    """The typed columns by upper-case name, as DuckDB's DESCRIBE reads SQLQuack's output."""
+    """The typed columns by upper-case name, as DuckDB's DESCRIBE reads SQLBabel's output."""
 
     return {name.upper(): column_type for name, column_type in columns if column_type}
 

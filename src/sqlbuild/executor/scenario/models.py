@@ -72,7 +72,7 @@ class ScenarioLocalReplaySource:
 
 @dataclass(frozen=True)
 class LocalConversion:
-    """Declared column types, time zone and source files that SQLQuack reads for local SQL."""
+    """Declared column types, time zone and source files that SQLBabel reads for local SQL."""
 
     model_columns: Mapping[str, tuple[tuple[str, str], ...]] = field(default_factory=dict)
     relation_columns: Mapping[tuple[ScenarioArtifactKind, str], Mapping[str, str]] = field(

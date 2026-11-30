@@ -274,14 +274,14 @@ Runtime artifacts (fixture SQL, model lifecycle SQL, check SQL, cleanup SQL) are
 
 Scenarios run locally against DuckDB with no warehouse connection, which suits CI pipelines and
 fast iteration. SQLBuild converts each fixture CTE with
-[SQLQuack](https://github.com/sqlstack-io/sqlquack), as it does for unit tests, so a scenario
+[SQLBabel](https://github.com/sqlstack-io/sqlbabel), as it does for unit tests, so a scenario
 written with plain values runs locally as it is:
 
 ```bash
 sqb scenario test --run-on local
 ```
 
-By default (`auto`), a scenario runs locally when SQLQuack converts all of its SQL, fixtures
+By default (`auto`), a scenario runs locally when SQLBabel converts all of its SQL, fixtures
 included, and runs on the warehouse otherwise. With `--run-on local`, every scenario runs
 locally, and one that cannot is not run and fails the run. Set the default with
 `[settings] scenario_run_on` or a target's `scenario_run_on`; see
@@ -299,7 +299,7 @@ SQL in a DuckDB project runs as authored. Scenarios of other adapters run on the
 
 ### Fixtures that can't run locally
 
-A fixture runs locally when SQLQuack converts it. Write fixtures with literal values:
+A fixture runs locally when SQLBabel converts it. Write fixtures with literal values:
 
 ```sql
 WITH
@@ -313,8 +313,8 @@ These keep a scenario on the warehouse in `auto`, and fail it under `--run-on lo
 
 | Fixture | Refusal | Fix |
 |---|---|---|
-| Reads a warehouse table, such as `SELECT * FROM analytics.raw.orders` | SQLQuack's unknown relation; in a DuckDB project, `fixture` with DuckDB's error | Rewrite the fixture with plain values |
-| Uses SQL SQLQuack does not convert | SQLQuack's refusal, placed in the scenario file | Rewrite the fixture with plain values |
+| Reads a warehouse table, such as `SELECT * FROM analytics.raw.orders` | SQLBabel's unknown relation; in a DuckDB project, `fixture` with DuckDB's error | Rewrite the fixture with plain values |
+| Uses SQL SQLBabel does not convert | SQLBabel's refusal, placed in the scenario file | Rewrite the fixture with plain values |
 | Fails when DuckDB creates it, such as a misspelled column | `fixture` with DuckDB's error | Fix the fixture |
 | A seed the scenario loads without a `__seed__` fixture | `seed:<name>`: only the warehouse has it | Add a `__seed__<name>` fixture |
 
@@ -338,5 +338,5 @@ See the [CLI reference](../cli/scenario.md) for full command documentation.
   order, whitespace and number spelling do not matter, so pretty-printed JSON text in a fixture
   equals an expected `PARSE_JSON(...)`. Values of non-JSON types with the same JSON text also
   compare equal, for example `DATE '2024-01-01'::VARIANT` and `'2024-01-01'::VARIANT`.
-- Local runs execute only SQL SQLQuack converts. A model read by another model needs fully typed declared columns, or SQLQuack refuses the reading SQL (`unresolved name`) and the scenario runs on the warehouse.
+- Local runs execute only SQL SQLBabel converts. A model read by another model needs fully typed declared columns, or SQLBabel refuses the reading SQL (`unresolved name`) and the scenario runs on the warehouse.
 - Outside local runs, scenario fixture, expected and assertion SQL runs as authored: SQLBuild replaces `__ref`, `__source`, `__seed` and `__dbt_ref` calls with relation names and may wrap a partial fixture to add its missing columns, but never regenerates the query. Calls inside comments and quoted text are left unchanged. Quoted text and comments follow the project adapter's rules, including in local runs: backslash escapes on Snowflake, BigQuery and Databricks, `E'...'` strings on DuckDB and Postgres, nested block comments on DuckDB, Postgres, Databricks and SQL Server, `#` line comments on BigQuery, and `//` line comments on Snowflake. A call naming a relation the scenario does not provide, or SQL with an unclosed string or comment, fails planning with `S511` naming the scenario file.

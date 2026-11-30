@@ -3652,7 +3652,7 @@
          "local",
          "warehouse"
         ],
-        "help": "Where unit tests run: auto (locally when SQLQuack converts them, otherwise on the warehouse), local or warehouse; overrides the target and [settings] test_run_on",
+        "help": "Where unit tests run: auto (locally when SQLBabel converts them, otherwise on the warehouse), local or warehouse; overrides the target and [settings] test_run_on",
         "group": 1
        },
        {
@@ -7947,31 +7947,31 @@
            "removed_options": [
             {
              "option": "--sync-snapshots",
-             "instead": "scenarios now convert their fixture CTEs with SQLQuack, so there are no snapshots to sync; run sqb scenario test --run-on local"
+             "instead": "scenarios now convert their fixture CTEs with SQLBabel, so there are no snapshots to sync; run sqb scenario test --run-on local"
             },
             {
              "option": "--refresh",
-             "instead": "scenarios now convert their fixture CTEs with SQLQuack, so there are no snapshots to sync; run sqb scenario test --run-on local"
+             "instead": "scenarios now convert their fixture CTEs with SQLBabel, so there are no snapshots to sync; run sqb scenario test --run-on local"
             },
             {
              "option": "--force",
-             "instead": "scenarios now convert their fixture CTEs with SQLQuack, so there are no snapshots to limit; drop the flag"
+             "instead": "scenarios now convert their fixture CTEs with SQLBabel, so there are no snapshots to limit; drop the flag"
             },
             {
              "option": "--max-snapshot-rows",
-             "instead": "scenarios now convert their fixture CTEs with SQLQuack, so there are no snapshots to limit; drop the flag"
+             "instead": "scenarios now convert their fixture CTEs with SQLBabel, so there are no snapshots to limit; drop the flag"
             },
             {
              "option": "--max-snapshot-total-rows",
-             "instead": "scenarios now convert their fixture CTEs with SQLQuack, so there are no snapshots to limit; drop the flag"
+             "instead": "scenarios now convert their fixture CTEs with SQLBabel, so there are no snapshots to limit; drop the flag"
             },
             {
              "option": "--max-snapshot-bytes",
-             "instead": "scenarios now convert their fixture CTEs with SQLQuack, so there are no snapshots to limit; drop the flag"
+             "instead": "scenarios now convert their fixture CTEs with SQLBabel, so there are no snapshots to limit; drop the flag"
             },
             {
              "option": "--max-snapshot-total-bytes",
-             "instead": "scenarios now convert their fixture CTEs with SQLQuack, so there are no snapshots to limit; drop the flag"
+             "instead": "scenarios now convert their fixture CTEs with SQLBabel, so there are no snapshots to limit; drop the flag"
             }
            ],
            "actions": [
@@ -8190,7 +8190,7 @@
         "removed_choices": [
          {
           "value": "capture",
-          "instead": "scenarios now convert their fixture CTEs with SQLQuack, so there is nothing to capture; run sqb scenario test --run-on local and delete tests/_scenario_snapshots/"
+          "instead": "scenarios now convert their fixture CTEs with SQLBabel, so there is nothing to capture; run sqb scenario test --run-on local and delete tests/_scenario_snapshots/"
          }
         ],
         "choices_help": []

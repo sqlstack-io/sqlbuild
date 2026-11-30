@@ -324,7 +324,7 @@ class LambdaScenarioTestCase:
 
 @dataclass(frozen=True)
 class GuardedScenarioRunOnTestCase:
-    """A scenario whose SQLQuack guard raises in DuckDB, run with one `--run-on` value."""
+    """A scenario whose SQLBabel guard raises in DuckDB, run with one `--run-on` value."""
 
     description: str
     run_on: str

@@ -170,7 +170,7 @@ def _dialect_decision(*, name: str, dialect: str | None) -> RunOnDecision:
             LocalRefusal(
                 category=DIALECT_REASON_CATEGORY,
                 construct=str(dialect),
-                reason=f"SQLQuack converts Snowflake SQL only, not {dialect}",
+                reason=f"SQLBabel converts Snowflake SQL only, not {dialect}",
             ),
         ),
     )

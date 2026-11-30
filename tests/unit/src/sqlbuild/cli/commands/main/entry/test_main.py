@@ -1071,7 +1071,7 @@ def test_given_scenario_command_when_no_sql_validation_flag_passed_then_parser_r
             description="the capture command names local conversion instead",
             argv=["scenario", "capture", "order_totals_pass"],
             expected_error_fragment=(
-                "'capture' was removed; scenarios now convert their fixture CTEs with SQLQuack"
+                "'capture' was removed; scenarios now convert their fixture CTEs with SQLBabel"
             ),
         ),
         RemovedScenarioArgumentTestCase(
@@ -1079,7 +1079,7 @@ def test_given_scenario_command_when_no_sql_validation_flag_passed_then_parser_r
             argv=["scenario", "test", "--run-on", "local", "--sync-snapshots"],
             expected_error_fragment=(
                 "--sync-snapshots was removed; scenarios now convert their fixture CTEs with "
-                "SQLQuack, so there are no snapshots to sync; run sqb scenario test --run-on local"
+                "SQLBabel, so there are no snapshots to sync; run sqb scenario test --run-on local"
             ),
         ),
         RemovedScenarioArgumentTestCase(
@@ -1087,7 +1087,7 @@ def test_given_scenario_command_when_no_sql_validation_flag_passed_then_parser_r
             argv=["scenario", "test", "--max-snapshot-rows=7"],
             expected_error_fragment=(
                 "--max-snapshot-rows was removed; scenarios now convert their fixture CTEs with "
-                "SQLQuack, so there are no snapshots to limit; drop the flag"
+                "SQLBabel, so there are no snapshots to limit; drop the flag"
             ),
         ),
     ],

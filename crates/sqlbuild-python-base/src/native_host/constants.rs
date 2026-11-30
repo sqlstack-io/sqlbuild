@@ -58,5 +58,5 @@ pub(crate) const CONNECT_METHOD: &str = "connect";
 /// `ABANDONABLE_THREAD_PREFIX` of the discovered item pool, which names its threads with it.
 pub(crate) const STEP_THREAD_PREFIX: &str = "sqlbuild-item";
 
-/// The warehouse dialect whose tests SQLQuack converts to run in the local DuckDB.
+/// The warehouse dialect whose tests SQLBabel converts to run in the local DuckDB.
 pub const CONVERTED_DIALECT: &str = "snowflake";

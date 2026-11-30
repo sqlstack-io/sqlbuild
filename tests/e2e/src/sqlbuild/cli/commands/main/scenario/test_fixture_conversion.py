@@ -1,4 +1,4 @@
-"""E2E coverage of scenarios whose fixture CTEs SQLQuack converts, or refuses, for a local run."""
+"""E2E coverage of scenarios whose fixture CTEs SQLBabel converts, or refuses, for a local run."""
 
 from __future__ import annotations
 
@@ -67,12 +67,12 @@ _WAREHOUSE_STATEMENTS: str = "on the warehouse ("
             connects_to_warehouse=True,
         ),
         FixtureConversionTestCase(
-            description="a fixture a SQLQuack guard stops in DuckDB is refused as that guard",
+            description="a fixture a SQLBabel guard stops in DuckDB is refused as that guard",
             scenario_name="order_statuses__guarded_fixture",
             run_on="local",
             expected_exit_code=2,
             expected_fragments=(
-                "SQLQuack guard",
+                "SQLBabel guard",
                 "json_fidelity",
                 "0 passed \u00b7 1 couldn't run locally \u00b7 0 failed",
             ),

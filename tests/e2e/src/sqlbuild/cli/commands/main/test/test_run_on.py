@@ -1,4 +1,4 @@
-"""`sqb test --run-on`: unit tests run locally in DuckDB when SQLQuack converts them."""
+"""`sqb test --run-on`: unit tests run locally in DuckDB when SQLBabel converts them."""
 
 import json
 import re
@@ -14,6 +14,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.test._test_types import (
     LocalPlacementE2ETestCase,
     LocalTestInputsE2ETestCase,
     RefusalReportE2ETestCase,
+    RetiredConversionCacheE2ETestCase,
     RunOnFallbackProgressE2ETestCase,
     RunOnLocalJsonE2ETestCase,
     RunOnPrecedenceE2ETestCase,
@@ -109,7 +110,7 @@ def test_given_waffle_shop_when_testing_locally_then_unit_tests_run_in_duckdb_wi
             },
             expected_refusals=(("node:except", "tests/unit/test_event_payloads.sql", None, True),),
             expected_text=(
-                "SQLBuild problem: SQLQuack can't convert EXCEPT",
+                "SQLBuild problem: SQLBabel can't convert EXCEPT",
                 "--> tests/unit/test_event_payloads.sql\n",
             ),
             unexpected_text="target/run/tests",
@@ -223,13 +224,13 @@ def test_given_run_on_set_in_several_places_when_testing_then_flag_target_settin
     "test_case",
     (
         RunOnTextE2ETestCase(
-            description="--verbose lists SQLQuack's refusals at the model and macro call",
+            description="--verbose lists SQLBabel's refusals at the model and macro call",
             command=("test", "--sql", "--run-on", "local", "--verbose"),
             expected_exit_code=2,
             expected_text=(
                 "   = help: allow it for local tests in sqlbuild_project.toml with\n"
                 "           `[testing.local] allow = { hash = true }`;"
-                " `sqlquack explain hash` says when it is safe\n"
+                " `sqlbabel explain hash` says when it is safe\n"
                 "\n"
                 "   1. @py.status_hash  macro, 1 test \u00b7 1 model\n"
                 "       --> sql/models/staging/_sqlbuild/_macros/python/hashing.py:6:14\n"
@@ -261,7 +262,7 @@ def test_given_run_on_set_in_several_places_when_testing_then_flag_target_settin
     ),
     ids=lambda case: case.description,
 )
-def test_given_snowflake_project_when_tests_need_conversion_then_reports_sqlquack_refusals(
+def test_given_snowflake_project_when_tests_need_conversion_then_reports_sqlbabel_refusals(
     tmp_path: Path, test_case: RunOnTextE2ETestCase
 ) -> None:
     project: Path = prepare_inline_project(
@@ -333,7 +334,7 @@ def test_given_snowflake_test_reading_an_unmocked_source_when_testing_then_it_ne
             command=("test", "--sql", "--select", "test_order_statuses"),
             expected_exit_code=2,
             expected_text=(
-                "  note: 1 test moved to the warehouse while running: SQLQuack guard 1"
+                "  note: 1 test moved to the warehouse while running: SQLBabel guard 1"
                 " (--verbose for why)\n"
                 "\n"
                 "  Not run (1): needs the warehouse (no connection)\n"
@@ -343,7 +344,7 @@ def test_given_snowflake_test_reading_an_unmocked_source_when_testing_then_it_ne
             description="--run-on local makes a test whose guard raises an error naming the guard",
             command=("test", "--sql", "--run-on", "local", "--select", "test_order_statuses"),
             expected_exit_code=2,
-            expected_text="Tool gaps (1 test):\n  SQLQuack guard: array_agg_order ",
+            expected_text="Tool gaps (1 test):\n  SQLBabel guard: array_agg_order ",
         ),
     ),
     ids=lambda case: case.description,
@@ -373,7 +374,7 @@ def test_given_snowflake_test_whose_guard_raises_when_testing_then_it_needs_the_
             description="one test at a time",
             concurrency="1",
             expected_row=(
-                "  note: 1 test moved to the warehouse while running: SQLQuack guard 1"
+                "  note: 1 test moved to the warehouse while running: SQLBabel guard 1"
                 " (--verbose for why)\n"
             ),
             expected_starts=0,
@@ -383,7 +384,7 @@ def test_given_snowflake_test_whose_guard_raises_when_testing_then_it_needs_the_
             description="four tests at a time",
             concurrency="4",
             expected_row=(
-                "  note: 1 test moved to the warehouse while running: SQLQuack guard 1"
+                "  note: 1 test moved to the warehouse while running: SQLBabel guard 1"
                 " (--verbose for why)\n"
             ),
             expected_starts=0,
@@ -424,7 +425,7 @@ def test_given_auto_test_that_falls_back_when_testing_then_only_its_warehouse_at
     "test_case",
     (
         RunOnLocalJsonE2ETestCase(
-            description="Snowflake tests report where they ran, why, and SQLQuack's refusals",
+            description="Snowflake tests report where they ran, why, and SQLBabel's refusals",
             project="snowflake",
             expected_exit_code=2,
             expected_placements={
@@ -443,8 +444,8 @@ def test_given_auto_test_that_falls_back_when_testing_then_only_its_warehouse_at
             expected_counts=(3, 0),
             expected_refusal_places=frozenset(
                 {
-                    ("SQ0008", "fn:HASH", "sql/models/staging/stg_orders.sql", 6),
-                    ("SQ0008", "fn:HASH", "sql/models/staging/stg_order_flags.sql", 5),
+                    ("SBL0008", "fn:HASH", "sql/models/staging/stg_orders.sql", 6),
+                    ("SBL0008", "fn:HASH", "sql/models/staging/stg_order_flags.sql", 5),
                 }
             ),
             expected_refused_tests=("test_stg_order_flags", "test_stg_orders"),
@@ -496,14 +497,14 @@ def test_given_project_when_testing_locally_with_json_then_reports_where_and_why
             command=("scenario", "test", "--sync-snapshots"),
             expected_fragment=(
                 "--sync-snapshots was removed; scenarios now convert their fixture CTEs with "
-                "SQLQuack, so there are no snapshots to sync; run sqb scenario test --run-on local"
+                "SQLBabel, so there are no snapshots to sync; run sqb scenario test --run-on local"
             ),
         ),
         ScenarioRunOnFlagsE2ETestCase(
             description="scenario capture is gone and names local runs instead",
             command=("scenario", "capture"),
             expected_fragment=(
-                "'capture' was removed; scenarios now convert their fixture CTEs with SQLQuack"
+                "'capture' was removed; scenarios now convert their fixture CTEs with SQLBabel"
             ),
         ),
     ),
@@ -599,7 +600,7 @@ if __name__ == "__main__":
             ),
         ),
         LocalTestInputsE2ETestCase(
-            description="an override SQLQuack can't read fails compile, naming the file",
+            description="an override SQLBabel can't read fails compile, naming the file",
             project_toml_suffix="",
             extra_files={"tests/overrides/hash.sql": "FUNCTION (\n  replaces HASH\n);\nhash(x)\n"},
             command=("compile",),
@@ -609,7 +610,7 @@ if __name__ == "__main__":
     ),
     ids=lambda case: case.description,
 )
-def test_given_local_test_allowances_and_overrides_when_testing_then_sqlquack_uses_them(
+def test_given_local_test_allowances_and_overrides_when_testing_then_sqlbabel_uses_them(
     tmp_path: Path, test_case: LocalTestInputsE2ETestCase
 ) -> None:
     files: dict[str, str] = {
@@ -636,13 +637,13 @@ def test_given_local_test_allowances_and_overrides_when_testing_then_sqlquack_us
     "test_case",
     (
         LocalTestInputsE2ETestCase(
-            description="a DuckDB project can't allow SQLQuack known differences",
+            description="a DuckDB project can't allow SQLBabel known differences",
             project_toml_suffix=_ALLOW_HASH,
             extra_files={},
             command=("compile",),
             expected_exit_code=1,
             expected_text=(
-                "[testing.local] allow in sqlbuild_project.toml allows SQLQuack known "
+                "[testing.local] allow in sqlbuild_project.toml allows SQLBabel known "
                 "differences when local tests convert Snowflake SQL, and this is a duckdb project"
             ),
         ),
@@ -671,7 +672,7 @@ def test_given_a_duckdb_project_with_local_test_allowances_when_compiling_then_i
             description="the summary groups causes by who can act; the file keeps every place",
             expected_summary=(
                 "Allow a known difference (2 tests):\n"
-                "  SQ0008  HASH gives a different value in DuckDB "
+                "  SBL0008  HASH gives a different value in DuckDB "
             ),
             expected_report="   1. @py.status_hash  macro, 1 test \u00b7 1 model\n",
             runnable_test="test_order_status",
@@ -713,3 +714,47 @@ def test_given_refused_tests_when_testing_locally_then_summarises_and_writes_the
     assert test_case.expected_report in report, report
     assert cleared.returncode == 0, cleared.stdout + cleared.stderr
     assert not report_file.exists()
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    (
+        RetiredConversionCacheE2ETestCase(
+            description="SQLQuack's folder is still there: a note names it and where conversions are",
+            folder="sqlquack-cache",
+            expected_note_count=1,
+        ),
+        RetiredConversionCacheE2ETestCase(
+            description="another folder beside the conversions: no note",
+            folder="other-cache",
+            expected_note_count=0,
+        ),
+    ),
+    ids=lambda case: case.description,
+)
+def test_given_sqlquack_conversion_folder_when_testing_locally_then_a_note_says_to_delete_it(
+    tmp_path: Path, test_case: RetiredConversionCacheE2ETestCase
+) -> None:
+    project: Path = prepare_inline_project(
+        tmp_path=tmp_path, project_name="retired_cache", repo_files=SNOWFLAKE_FILES
+    )
+    folder: Path = project / "target" / test_case.folder
+    folder.mkdir(parents=True)
+    _ = (folder / "used.json").write_text("{}", encoding="utf-8")
+
+    result: CompletedProcess[str] = run_sqb(
+        command=("--no-color", "test", "--sql", "--run-on", "local", "--json"),
+        project_dir=project,
+    )
+
+    retired: Path = project / "target" / "sqlquack-cache"
+    note: str = (
+        f"note: {retired} holds conversions from SQLQuack, which local tests no longer read; "
+        f"they are kept in {project / 'target' / 'sqlbabel-cache'} now. Delete {retired} to "
+        "free its space."
+    )
+    assert result.stderr.count(note) == test_case.expected_note_count, result.stderr
+    assert result.stderr.count("SQLQuack") == test_case.expected_note_count, result.stderr
+    assert json.loads(result.stdout)["checks"], result.stdout
+    assert (project / "target" / "sqlbabel-cache").is_dir()
+    assert folder.is_dir()

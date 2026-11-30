@@ -1,4 +1,4 @@
-"""SQLQuack's DuckDB conversion of Snowflake SQL, for scenarios replayed locally."""
+"""SQLBabel's DuckDB conversion of Snowflake SQL, for scenarios replayed locally."""
 
 from __future__ import annotations
 
@@ -16,6 +16,6 @@ from sqlbuild.executor.local.models import ConvertedSql
 def convert_local_sql(
     *, sql: str, schema: Mapping[str, Any] | None, time_zone: str | None, path: str
 ) -> ConvertedSql:
-    """SQLQuack's conversion of `sql` in the target's time zone: DuckDB SQL, or its refusals."""
+    """SQLBabel's conversion of `sql` in the target's time zone: DuckDB SQL, or its refusals."""
 
     return converted(sql=sql, schema=schema, time_zone=time_zone, path=path)

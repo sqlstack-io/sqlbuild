@@ -1109,7 +1109,7 @@ def build_duckdb_fixture_conversion_project_files() -> dict[str, str]:
 
 
 def build_snowflake_guarded_scenario_project_files() -> dict[str, str]:
-    """An offline Snowflake project whose model's SQLQuack guard raises on its fixture rows."""
+    """An offline Snowflake project whose model's SQLBabel guard raises on its fixture rows."""
 
     return {
         **build_snowflake_lambda_scenario_project_files(),
