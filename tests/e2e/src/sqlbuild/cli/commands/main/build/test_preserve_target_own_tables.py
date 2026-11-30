@@ -1,4 +1,4 @@
-"""CLI e2e coverage: where a `preserve` target keeps SQLBuild's own tables, never in a schema named preserve."""
+"""CLI e2e coverage: where a target whose schema names none keeps SQLBuild's own tables, never in a schema named preserve."""
 
 from __future__ import annotations
 
@@ -69,6 +69,12 @@ _DIFF_QUERIES: tuple[str, ...] = (
             adapter_source=_COST_ADAPTER,
             expected_own_schema="main",
         ),
+        PreservedTargetOwnTablesE2ETestCase(
+            description="a per-model schema without an adapter default uses the loader schema",
+            target_lines='schema = "${CTX:model.schema}"\nloader_schema = "sqlbuild_state"\n',
+            adapter_source=_NO_DEFAULT_SCHEMA_COST_ADAPTER,
+            expected_own_schema="sqlbuild_state",
+        ),
     ],
     ids=lambda case: case.description,
 )
@@ -118,6 +124,15 @@ def test_given_preserve_target_when_building_and_diffing_then_own_tables_avoid_a
                 "schema, and the duckdb_costs adapter has no default schema"
             ),
         ),
+        PreservedTargetOwnTablesRefusalE2ETestCase(
+            description="a per-model schema without loader or adapter default schema refuses",
+            target_lines='schema = "${CTX:model.schema}"\n',
+            adapter_source=_NO_DEFAULT_SCHEMA_COST_ADAPTER,
+            expected_error=(
+                "error[S105]: Target 'live' sets schema = '${CTX:model.schema}', which each model "
+                "resolves for itself, and the duckdb_costs adapter has no default schema"
+            ),
+        ),
     ],
     ids=lambda case: case.description,
 )
@@ -164,6 +179,15 @@ def test_given_preserve_target_without_own_table_schema_when_building_then_s105_
                 "schema, and the snowflake adapter has no default schema, so SQLBuild has no "
                 'schema for its query diff scratch tables. Add loader_schema = "..." to '
                 "[targets.prod] in sqlbuild_project.toml"
+            ),
+        ),
+        SnowflakePreservedTargetRefusalE2ETestCase(
+            description="a per-model snowflake schema needs a loader schema for a query diff",
+            target_lines='database = "ANALYTICS"\nschema = "${CTX:model.schema}"\n',
+            expected_error=(
+                "error[S105]: Target 'prod' sets schema = '${CTX:model.schema}', which each model "
+                "resolves for itself, and the snowflake adapter has no default schema, so SQLBuild "
+                "has no schema for its query diff scratch tables."
             ),
         ),
     ],
