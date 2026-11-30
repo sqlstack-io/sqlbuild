@@ -730,7 +730,7 @@ delta_compile = true
 | `test_timeout` | `30s` | Time limit for each SQL unit test, or `"disabled"` |
 | `scenario_timeout` | none | Time limit for each scenario, or `"disabled"` |
 | `test_run_on` | `auto` | Where `sqb test` runs unit tests: `auto` (locally in DuckDB when SQLBabel converts a test, otherwise on the warehouse), `local` or `warehouse`. See [Running tests locally](testing-reference.md#running-tests-locally) |
-| `scenario_run_on` | `auto` | Where `sqb scenario test` runs scenarios: `auto` (locally with a fresh snapshot whose SQL converts, otherwise on the warehouse), `local` or `warehouse`. See [Local scenario testing](scenarios.md#local-scenario-testing) |
+| `scenario_run_on` | `auto` | Where `sqb scenario test` runs scenarios: `auto` (locally when SQLBabel converts its SQL, otherwise on the warehouse), `local` or `warehouse`. See [Local scenario testing](scenarios.md#local-scenario-testing) |
 | `delta_compile` | `true` | After an edit to model SQL or SQL test files only, compile just the changed files against the previous compile. See [Compiling after an edit](../cli/compile.md#compiling-after-an-edit). |
 | `allow_missing_secrets` | `false` | Let `compile`, `rules run`, `format`, `dag`, `lineage` and `scope` run without any provider's secrets on this machine. `sqlbuild_local.toml` only; a target lists the providers it expects to miss in [`[targets.<name>] allow_missing_secrets`](#allowed-missing-secrets). See [Secrets](python-nodes/providers.md#allowing-missing-secrets). |
 | `allow_warehouse_round_trips` | `false` | Allow a loader to depend on an asset that reads SQL, so data can leave the warehouse and come back through a source. Project file only. See [The SQL boundary](python-nodes/overview.md#warehouse-round-trips). |
@@ -894,36 +894,19 @@ allow_ignore_grace = false
 
 ## Scenario
 
-Configuration for scenario run isolation, snapshot capture safety limits, and local type overrides:
+Configuration for scenario run isolation:
 
 ```toml
 [scenario]
 run_namespace = "orders-job-123" # Optional
-
-[scenario.snapshot_limits]
-max_rows_per_relation = 10000
-max_total_rows = 50000
-max_bytes_per_relation = 10485760
-max_total_bytes = 52428800
 ```
 
 | Field | Default | Description |
 |-------|---------|-------------|
-| `max_rows_per_relation` | none | Maximum rows per captured relation |
 | `scenario.run_namespace` | unset | Optional 1–128-character namespace using ASCII letters, digits, `-`, `_`, or `.`. CLI `--scenario-namespace` overrides `SQLBUILD_SCENARIO_NAMESPACE`, then local config, then project config. |
-| `max_total_rows` | none | Maximum total rows across all relations in one scenario |
-| `max_bytes_per_relation` | none | Maximum JSONL bytes per relation file |
-| `max_total_bytes` | none | Maximum total JSONL bytes per scenario |
 
-Local type overrides for DuckDB replay are configured per adapter dialect:
-
-```toml
-[scenario.local_type_overrides.snowflake]
-"OBJECT" = "JSON"
-"ARRAY" = "JSON"
-```
-
-See [Scenarios](scenarios.md) for details on local type overrides and capture limits.
+Local scenario runs convert fixture CTEs with SQLBabel and take no `[scenario]` type settings; see
+[Local scenario testing](scenarios.md#local-scenario-testing).
 
 ## Testing
 

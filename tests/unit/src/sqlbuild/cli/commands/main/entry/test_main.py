@@ -31,7 +31,6 @@ from sqlbuild._native import (
     PlaygroundCommandRequest,
     ProjectConfigError,
     RulesCommandRequest,
-    ScenarioCaptureCommandRequest,
     ScenarioTestCommandRequest,
     SpecConfigError,
 )
@@ -48,6 +47,7 @@ from tests.unit.src.sqlbuild.cli.commands.main.entry._test_types import (
     InterruptedCommandTestCase,
     MainErrorRenderingTestCase,
     MainTestCase,
+    RemovedScenarioArgumentTestCase,
     SkillFreshnessNoticeTestCase,
     UnreadableErrorTestCase,
 )
@@ -738,7 +738,7 @@ def test_given_diff_command_arguments_when_running_with_dependencies_then_it_dis
     "test_case",
     [
         MainTestCase(
-            description="dispatches scenario test with multiple selectors and local snapshot sync",
+            description="dispatches scenario test with multiple selectors on local",
             argv=[
                 "scenario",
                 "test",
@@ -749,10 +749,6 @@ def test_given_diff_command_arguments_when_running_with_dependencies_then_it_dis
                 "tests/scenarios/slow",
                 "--run-on",
                 "local",
-                "--sync-snapshots",
-                "--force",
-                "--max-snapshot-rows",
-                "7",
             ],
             expected_exit_code=5,
             expected_scenario_selectors=("order_totals_pass", "tests/scenarios/nested"),
@@ -776,13 +772,6 @@ def test_given_scenario_test_arguments_when_running_with_dependencies_then_dispa
                 request.retain,
                 request.run_on,
                 request.verbose,
-                request.sync_snapshots,
-                request.refresh,
-                request.limit_inputs.force,
-                request.limit_inputs.max_snapshot_rows,
-                request.limit_inputs.max_snapshot_total_rows,
-                request.limit_inputs.max_snapshot_bytes,
-                request.limit_inputs.max_snapshot_total_bytes,
                 request.json_output,
                 request.json_output_path,
             )
@@ -805,13 +794,6 @@ def test_given_scenario_test_arguments_when_running_with_dependencies_then_dispa
             False,
             "local",
             False,
-            True,
-            False,
-            True,
-            7,
-            None,
-            None,
-            None,
             False,
             None,
         )
@@ -1065,11 +1047,6 @@ def test_given_load_flags_when_running_then_dispatches_expected_arguments(
             argv=["scenario", "test", "order_totals_pass", "--no-sql-validation"],
             expected_exit_code=2,
         ),
-        MainTestCase(
-            description="rejects no sql validation flag on scenario capture",
-            argv=["scenario", "capture", "order_totals_pass", "--no-sql-validation"],
-            expected_exit_code=2,
-        ),
     ],
     ids=lambda case: case.description,
 )
@@ -1090,70 +1067,50 @@ def test_given_scenario_command_when_no_sql_validation_flag_passed_then_parser_r
 @pytest.mark.parametrize(
     "test_case",
     [
-        MainTestCase(
-            description="dispatches scenario capture with multiple selectors",
-            argv=[
-                "scenario",
-                "capture",
-                "order_totals_pass",
-                "--select",
-                "tests/scenarios/nested",
-                "--exclude",
-                "tests/scenarios/slow",
-                "--retain",
-                "--max-snapshot-total-rows",
-                "9",
-            ],
-            expected_exit_code=6,
-            expected_scenario_selectors=("order_totals_pass", "tests/scenarios/nested"),
-        )
+        RemovedScenarioArgumentTestCase(
+            description="the capture command names local conversion instead",
+            argv=["scenario", "capture", "order_totals_pass"],
+            expected_error_fragment=(
+                "'capture' was removed; scenarios now convert their fixture CTEs with SQLBabel"
+            ),
+        ),
+        RemovedScenarioArgumentTestCase(
+            description="snapshot sync names local runs instead",
+            argv=["scenario", "test", "--run-on", "local", "--sync-snapshots"],
+            expected_error_fragment=(
+                "--sync-snapshots was removed; scenarios now convert their fixture CTEs with "
+                "SQLBabel, so there are no snapshots to sync; run sqb scenario test --run-on local"
+            ),
+        ),
+        RemovedScenarioArgumentTestCase(
+            description="a snapshot limit in equals form is still named",
+            argv=["scenario", "test", "--max-snapshot-rows=7"],
+            expected_error_fragment=(
+                "--max-snapshot-rows was removed; scenarios now convert their fixture CTEs with "
+                "SQLBabel, so there are no snapshots to limit; drop the flag"
+            ),
+        ),
     ],
     ids=lambda case: case.description,
 )
-def test_given_scenario_capture_arguments_when_running_with_dependencies_then_dispatches_selectors(
-    test_case: MainTestCase,
+def test_given_removed_scenario_arguments_when_running_main_then_error_names_the_replacement(
+    test_case: RemovedScenarioArgumentTestCase,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
-    received_args: list[tuple[object, ...]] = []
+    dispatched: list[object] = []
 
-    def run_scenario_capture(request: ScenarioCaptureCommandRequest) -> int:
-        received_args.append(
-            (
-                request.project_dir,
-                request.no_sql_validation,
-                request.no_color,
-                request.selectors,
-                request.exclude,
-                request.retain,
-                request.limit_inputs.force,
-                request.limit_inputs.max_snapshot_rows,
-                request.limit_inputs.max_snapshot_total_rows,
-                request.limit_inputs.max_snapshot_bytes,
-                request.limit_inputs.max_snapshot_total_bytes,
-            )
-        )
-        return test_case.expected_exit_code
+    def run_scenario(request: ScenarioTestCommandRequest) -> int:
+        dispatched.append(request)
+        return 0
 
     exit_code: int = _main_with_dependencies(
         argv=test_case.argv,
-        handlers=build_handlers(run_scenario_capture=run_scenario_capture),
+        handlers=build_handlers(run_scenario=run_scenario),
     )
 
-    assert exit_code == test_case.expected_exit_code
-    assert received_args == [
-        (
-            None,
-            False,
-            False,
-            test_case.expected_scenario_selectors,
-            ("tests/scenarios/slow",),
-            True,
-            False,
-            None,
-            9,
-            None,
-            None,
-        )
-    ]
+    assert exit_code == 2
+    assert dispatched == []
+    assert test_case.expected_error_fragment in capsys.readouterr().err
 
 
 @pytest.mark.parametrize(
@@ -2062,10 +2019,10 @@ def test_given_build_select_file_when_running_then_dispatches_selectors_and_prov
     "test_case",
     [
         MainTestCase(
-            description="passes scenario selectors from select file to capture handler",
+            description="passes scenario selectors from select file to the test handler",
             argv=[
                 "scenario",
-                "capture",
+                "test",
                 "--select",
                 "orders",
                 "--select-file",
@@ -2086,13 +2043,13 @@ def test_given_scenario_select_file_when_running_then_dispatches_file_selectors(
     )
     received_selects: list[tuple[str, ...]] = []
 
-    def run_scenario_capture(request: ScenarioCaptureCommandRequest) -> int:
+    def run_scenario(request: ScenarioTestCommandRequest) -> int:
         received_selects.append(request.selectors)
         return test_case.expected_exit_code
 
     exit_code: int = _main_with_dependencies(
         argv=[*test_case.argv[:5], str(tmp_path / test_case.argv[5])],
-        handlers=build_handlers(run_scenario_capture=run_scenario_capture),
+        handlers=build_handlers(run_scenario=run_scenario),
     )
 
     assert exit_code == test_case.expected_exit_code

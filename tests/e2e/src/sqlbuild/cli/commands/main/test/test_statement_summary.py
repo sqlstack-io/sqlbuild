@@ -115,7 +115,8 @@ def test_given_scenarios_when_running_with_json_then_statement_summary_matches_p
     )
 
     result: CompletedProcess[str] = run_sqb(
-        command=("--no-color", "scenario", "test", "--json"), project_dir=project
+        command=("--no-color", "scenario", "test", "--run-on", "warehouse", "--json"),
+        project_dir=project,
     )
 
     assert result.returncode == test_case.expected_exit_code, result.stderr

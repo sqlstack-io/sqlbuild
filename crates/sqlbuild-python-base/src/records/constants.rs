@@ -606,17 +606,6 @@ const ADAPTER_CONNECTION_CONTEXT: RecordSpec = RecordSpec {
         FieldSpec::required("connection_config"),
     ],
 };
-const SCENARIO_SNAPSHOT_LIMIT_INPUTS: RecordSpec = RecordSpec {
-    name: "ScenarioSnapshotLimitInputs",
-    doc: "CLI snapshot capture-limit overrides for one scenario run.",
-    fields: &[
-        FieldSpec::new("max_snapshot_rows", FieldDefault::None),
-        FieldSpec::new("max_snapshot_total_rows", FieldDefault::None),
-        FieldSpec::new("max_snapshot_bytes", FieldDefault::None),
-        FieldSpec::new("max_snapshot_total_bytes", FieldDefault::None),
-        FieldSpec::new("force", FieldDefault::False),
-    ],
-};
 const SCENARIO_TEST_COMMAND_REQUEST: RecordSpec = RecordSpec {
     name: "ScenarioTestCommandRequest",
     doc: "CLI inputs for one `sqb scenario test` invocation.",
@@ -631,34 +620,11 @@ const SCENARIO_TEST_COMMAND_REQUEST: RecordSpec = RecordSpec {
         FieldSpec::new("run_on", FieldDefault::None),
         FieldSpec::new("verbose", FieldDefault::False),
         FieldSpec::new("concurrency", FieldDefault::None),
-        FieldSpec::new("sync_snapshots", FieldDefault::False),
-        FieldSpec::new("refresh", FieldDefault::False),
-        FieldSpec::new(
-            "limit_inputs",
-            FieldDefault::NativeCall(RecordId::ScenarioSnapshotLimitInputs),
-        ),
         FieldSpec::new("json_output", FieldDefault::False),
         FieldSpec::new("json_output_path", FieldDefault::None),
         FieldSpec::new("scenario_timeout", FieldDefault::None),
         FieldSpec::new("since", FieldDefault::None),
         FieldSpec::new("explain", FieldDefault::False),
-    ],
-};
-const SCENARIO_CAPTURE_COMMAND_REQUEST: RecordSpec = RecordSpec {
-    name: "ScenarioCaptureCommandRequest",
-    doc: "CLI inputs for one `sqb scenario capture` invocation.",
-    fields: &[
-        FieldSpec::new("project_dir", FieldDefault::None),
-        FieldSpec::new("scenario_namespace", FieldDefault::None),
-        FieldSpec::new("no_sql_validation", FieldDefault::False),
-        FieldSpec::new("no_color", FieldDefault::False),
-        FieldSpec::new("selectors", FieldDefault::EmptyTuple),
-        FieldSpec::new("exclude", FieldDefault::EmptyTuple),
-        FieldSpec::new("retain", FieldDefault::False),
-        FieldSpec::new(
-            "limit_inputs",
-            FieldDefault::NativeCall(RecordId::ScenarioSnapshotLimitInputs),
-        ),
     ],
 };
 const SEED_COMMAND_REQUEST: RecordSpec = RecordSpec {
@@ -897,9 +863,7 @@ const COMMAND_RECORDS: &[RecordSpec] = &[
     PLAN_COMMAND_REQUEST,
     PLAYGROUND_COMMAND_REQUEST,
     ADAPTER_CONNECTION_CONTEXT,
-    SCENARIO_SNAPSHOT_LIMIT_INPUTS,
     SCENARIO_TEST_COMMAND_REQUEST,
-    SCENARIO_CAPTURE_COMMAND_REQUEST,
     SEED_COMMAND_REQUEST,
     SEED_INVOCATION,
     TEST_COMMAND_REQUEST,
@@ -998,7 +962,6 @@ const CLI_ENTRYPOINT_HANDLERS: RecordSpec = RecordSpec {
         FieldSpec::required("run_skills_update"),
         FieldSpec::required("run_format"),
         FieldSpec::required("run_scenario"),
-        FieldSpec::required("run_scenario_capture"),
         FieldSpec::required("run_rules"),
         FieldSpec::required("run_scope"),
         FieldSpec::new("run_contract", FieldDefault::None),

@@ -13,7 +13,6 @@ from tests.e2e.src.sqlbuild.cli.commands.main.scenario._test_types import (
 from tests.e2e.src.sqlbuild.cli.commands.main.scenario.helpers import (
     SNOWFLAKE_ORDER_IDS_FIXTURE_SQL,
     build_offline_snowflake_project_toml,
-    write_snowflake_order_ids_snapshot,
 )
 from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import prepare_inline_project, run_sqb
 
@@ -94,9 +93,6 @@ def test_given_snowflake_backslash_escapes_when_compiling_and_replaying_locally_
 ) -> None:
     project_dir: Path = prepare_inline_project(
         tmp_path=tmp_path, project_name="escaped_quotes", repo_files=_PROJECT_FILES
-    )
-    write_snowflake_order_ids_snapshot(
-        project_dir=project_dir, scenario_name=test_case.scenario_name
     )
 
     compiled: subprocess.CompletedProcess[str] = run_sqb(

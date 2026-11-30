@@ -6,6 +6,8 @@ pub(crate) const LOADER_TARGET: &str = "default";
 pub(crate) const LOADER_SCHEMA: &str = "main";
 /// Where a project keeps the SQLBabel overrides its local tests use.
 pub(crate) const LOCAL_OVERRIDES_DIR: &str = "tests/overrides";
+/// Where scenario snapshots were written; nothing reads them, so compile refuses a leftover folder.
+pub(crate) const SCENARIO_SNAPSHOTS_DIR: &str = "tests/_scenario_snapshots";
 /// The `@loader` option that makes SQLLoad write a loader's rows; without it a loader that fills a source writes its own table.
 pub(crate) const WRITE_STRATEGY_KEY: &str = "write_strategy";
 /// The `@loader` options that shape SQLLoad's cursor window, which only a loader SQLLoad runs gets.

@@ -493,9 +493,19 @@ def test_given_project_when_testing_locally_with_json_then_reports_where_and_why
             expected_fragment="scenario test --run-on local does not support --retain",
         ),
         ScenarioRunOnFlagsE2ETestCase(
-            description="snapshot sync needs scenarios that run locally",
-            command=("scenario", "test", "--run-on", "warehouse", "--sync-snapshots"),
-            expected_fragment="scenario snapshot sync flags need scenarios that run locally",
+            description="snapshot sync is gone and names local runs instead",
+            command=("scenario", "test", "--sync-snapshots"),
+            expected_fragment=(
+                "--sync-snapshots was removed; scenarios now convert their fixture CTEs with "
+                "SQLQuack, so there are no snapshots to sync; run sqb scenario test --run-on local"
+            ),
+        ),
+        ScenarioRunOnFlagsE2ETestCase(
+            description="scenario capture is gone and names local runs instead",
+            command=("scenario", "capture"),
+            expected_fragment=(
+                "'capture' was removed; scenarios now convert their fixture CTEs with SQLQuack"
+            ),
         ),
     ),
     ids=lambda case: case.description,

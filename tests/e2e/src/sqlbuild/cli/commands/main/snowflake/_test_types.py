@@ -96,7 +96,6 @@ class SnowflakeScenarioLocalReplayE2ETestCase:
     scenario_name: str = "transpilable_event_rollup"
     expected_local_rows: tuple[tuple[object, ...], ...] = field(default_factory=tuple)
     local_rows_sql: str = ""
-    corrupt_capture_dialect: bool = False
 
 
 @dataclass(frozen=True)
@@ -107,7 +106,6 @@ class SnowflakeDbtScenarioLocalReplayE2ETestCase:
     expected_return_code: int = 0
     expected_local_rows: tuple[tuple[object, ...], ...] = field(default_factory=tuple)
     local_rows_sql: str = ""
-    corrupt_capture_dialect: bool = False
 
 
 @dataclass(frozen=True)

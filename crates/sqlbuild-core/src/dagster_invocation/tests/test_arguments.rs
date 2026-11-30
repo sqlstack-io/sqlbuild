@@ -12,7 +12,7 @@ fn given_cli_arguments_when_reading_flags_then_reports_selectors_and_json_output
     let test_cases = [
         ArgumentsTestCase {
             description: "flag values are not selectors",
-            args: vec!["scenario", "test", "--max-snapshot-rows", "10", "--json"],
+            args: vec!["scenario", "test", "--run-on", "local", "--json"],
             expected_explicit_scenario: false,
             expected_json_requested: true,
             expected_json_path: None,

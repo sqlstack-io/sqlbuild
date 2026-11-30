@@ -298,20 +298,6 @@ pub(crate) fn object_mapping(payload: Option<&ConfigValue>, file: ConfigFile) ->
     Ok(Built::Value(ConfigValue::Map(mapping.to_vec())))
 }
 
-/// `entries[key] = value`: a repeated key keeps its first position and takes the new value.
-pub(crate) fn insert_entry(
-    entries: Vec<(String, Built)>,
-    key: String,
-    value: Built,
-) -> Vec<(String, Built)> {
-    let mut updated = entries;
-    match updated.iter_mut().find(|(existing, _)| *existing == key) {
-        Some(entry) => entry.1 = value,
-        None => updated.push((key, value)),
-    }
-    updated
-}
-
 /// A dataclass instance.
 pub(crate) fn object(class: &'static str, fields: Vec<(&'static str, Built)>) -> Built {
     Built::Object(class, fields)

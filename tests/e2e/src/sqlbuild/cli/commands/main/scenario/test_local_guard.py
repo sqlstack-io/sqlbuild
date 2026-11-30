@@ -11,9 +11,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.scenario._test_types import (
     GuardedScenarioRunOnTestCase,
 )
 from tests.e2e.src.sqlbuild.cli.commands.main.scenario.helpers import (
-    SNOWFLAKE_TWO_ORDER_IDS_FIXTURE_SQL,
     build_snowflake_guarded_scenario_project_files,
-    write_snowflake_order_ids_snapshot,
 )
 from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import prepare_inline_project, run_sqb
 
@@ -55,12 +53,6 @@ def test_given_scenario_whose_guard_raises_locally_when_testing_then_it_needs_th
         tmp_path=tmp_path,
         project_name="snowflake_guarded_scenario",
         repo_files=build_snowflake_guarded_scenario_project_files(),
-    )
-    write_snowflake_order_ids_snapshot(
-        project_dir=project_dir,
-        scenario_name=_SCENARIO,
-        fixture_sql=SNOWFLAKE_TWO_ORDER_IDS_FIXTURE_SQL,
-        order_ids=(1, 2),
     )
 
     result: subprocess.CompletedProcess[str] = run_sqb(

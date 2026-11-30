@@ -9,7 +9,7 @@ Run end-to-end scenario tests. Scenarios materialize fixture inputs as physical 
 
 ## sqb scenario test
 
-Run scenario tests locally in DuckDB from captured snapshots, or against the warehouse.
+Run scenario tests locally in DuckDB, or against the warehouse. Local runs convert each fixture CTE with SQLBabel, so they need no warehouse connection.
 
 ```bash
 sqb scenario test [flags]
@@ -27,13 +27,6 @@ sqb scenario test [flags]
 | `--verbose` | Print every reason that keeps a scenario off DuckDB in full, instead of the census |
 | `--concurrency N` | Run up to `N` scenarios at once (default: the project `concurrency` setting) |
 | `--scenario-timeout <duration>` | Time limit for each scenario run on the warehouse, such as `10m`, or `disabled`; overrides `SCENARIO(timeout ...)`, the target and `[settings] scenario_timeout`. Not applied to local runs |
-| `--sync-snapshots` | Capture missing or stale snapshots before the run, so those scenarios can run locally; not with `--run-on warehouse` |
-| `--refresh` | Recapture all selected snapshots before the run; not with `--run-on warehouse` |
-| `--force` | Bypass snapshot capture safety limits |
-| `--max-snapshot-rows` | Override per-relation row limit for capture |
-| `--max-snapshot-total-rows` | Override total row limit for capture |
-| `--max-snapshot-bytes` | Override per-relation byte limit for capture |
-| `--max-snapshot-total-bytes` | Override total byte limit for capture |
 | `--warehouse <name>` | Snowflake warehouse for this invocation; overrides the target's `query` [warehouse group](/docs/concepts/adapters/snowflake#command-group-warehouses) and the connection warehouse |
 | `--since <ref>` | Run only the scenarios affected by changes since the merge base of `<ref>` and `HEAD`; `@base` reads `[git] base_ref` |
 | `--explain` | Print where each scenario runs and why; with `--since`, also why it was selected |
@@ -41,8 +34,7 @@ sqb scenario test [flags]
 ### Affected scenarios
 
 `--since <ref>` applies the rules of [`sqb test --since`](/docs/cli/test#run-only-affected-tests)
-to scenarios. A scenario is selected when its own file (its definition and fixtures) or its
-captured local snapshots changed, or when any node it actually executes changed: the models it
+to scenarios. A scenario is selected when its own file (its definition and fixtures) changed, or when any node it actually executes changed: the models it
 builds, the seeds and sources it reads, the functions they call, the audits attached to its models,
 and the macros, enums and constants they and the scenario use. A model the scenario replaces with a
 `__ref__` fixture, a source it replaces with a `__source__` fixture, or a seed it replaces with a
@@ -96,8 +88,8 @@ sqb scenario test --select revenue
 
 | `--run-on` | Where each scenario runs |
 |------|-------------|
-| `auto` (default) | Locally when its snapshot is fresh and SQLBabel converts all its SQL; otherwise on the warehouse |
-| `local` | Locally. A scenario with a missing or stale snapshot, or SQL SQLBabel refuses, is not run and fails the run; nothing goes to the warehouse |
+| `auto` (default) | Locally when SQLBabel converts all its SQL, fixtures included; otherwise on the warehouse |
+| `local` | Locally. A scenario with SQL SQLBabel refuses, in a fixture or a model, is not run and fails the run; nothing goes to the warehouse |
 | `warehouse` | On the warehouse |
 
 The setting comes from, in order: `--run-on`, the default target's `scenario_run_on`,
@@ -105,14 +97,8 @@ The setting comes from, in order: `--run-on`, the default target's `scenario_run
 `auto`. `--retain` keeps warehouse artifacts only, so it is rejected with `--run-on local`.
 
 ```bash
-# Run locally (requires prior capture)
+# Run locally, with no warehouse connection
 sqb scenario test --run-on local
-
-# Capture missing/stale snapshots first, then run locally
-sqb scenario test --run-on local --sync-snapshots
-
-# Recapture everything first
-sqb scenario test --run-on local --refresh
 ```
 
 ### Output
@@ -123,7 +109,7 @@ line last:
 
 ```
 Scenarios ready  3 selected, 2 local, 1 on the warehouse
-  note: 1 scenario runs on the warehouse: snapshot stale 1 (--explain for where)
+  note: 1 scenario runs on the warehouse: statement 1 (--explain for where)
 
 Execution  sqb scenario test  (concurrency: 1, DuckDB and snowflake)
 
@@ -158,18 +144,18 @@ the same values as `scenarios[].duration_ms` and `summary.duration_ms`. The `Sta
 and the JSON `statements` section are described in
 [Statement summary](/docs/cli/test#statement-summary).
 
-Under `--run-on local`, a scenario that cannot run locally, such as one without a fresh snapshot,
-gets no row and is counted under `NOT_RUN=`. When nothing failed, the summary line lists the
+Under `--run-on local`, a scenario that cannot run locally, such as one whose fixture reads a
+warehouse table, gets no row and is counted under `NOT_RUN=`. When nothing failed, the summary line lists the
 counts and `sqb scenario test` exits `2`, as [`sqb test`](/docs/cli/test#exit-codes) does:
 
 ```
-  Can't run locally (1): snapshot stale 1; see below
+  Can't run locally (1): statement 1; see below
 
 Can't run locally (1 scenario):
 
 Fix in your SQL (1 scenario):
-  snapshot stale: order_prices_retained                               1 scenario · 1 model  [1]
-  [1] Run `sqb scenario capture order_prices_retained` to refresh the snapshot.
+  SBL0004  SQLBabel doesn't know this name                            1 scenario · 1 model  [1]
+  [1] rewrite fixture `__source__raw_orders` with plain values
 
   Every cause in full: target/scenario-refusals.txt or --verbose; every scenario: --json (refusals[].tests).
 
@@ -189,47 +175,9 @@ the document has `refusals`, as for `sqb test`.
 
 Failed scenarios suggest rerunning with `--retain` for inspection. Local runs always keep the DuckDB file at `target/run/scenarios/<scenario_name>/local.duckdb`.
 
-## sqb scenario capture
-
-Capture scenario input fixtures from the warehouse as JSONL snapshots for local replay.
-
-```bash
-sqb scenario capture [flags]
-```
-
-### Flags
-
-| Flag | Description |
-|------|-------------|
-| `--select`, `-s` | Select scenarios to capture |
-| `--exclude` | Exclude scenarios from the selection |
-| `--retain` | Keep warehouse fixture artifacts after capture |
-| `--scenario-namespace NAMESPACE` | Isolate warehouse artifacts for this capture; overrides environment and config |
-| `--force` | Bypass snapshot capture safety limits |
-| `--max-snapshot-rows` | Override per-relation row limit |
-| `--max-snapshot-total-rows` | Override total row limit |
-| `--max-snapshot-bytes` | Override per-relation byte limit |
-| `--max-snapshot-total-bytes` | Override total byte limit |
-| `--warehouse <name>` | Snowflake warehouse for this invocation; overrides the target's `query` [warehouse group](/docs/concepts/adapters/snowflake#command-group-warehouses) and the connection warehouse |
-
-### Examples
-
-```bash
-# Capture all scenarios
-sqb scenario capture
-
-# Capture one scenario
-sqb scenario capture --select daily_revenue_minimal
-
-# Capture and retain warehouse artifacts
-sqb scenario capture --select daily_revenue_minimal --retain
-```
-
-Snapshots are written to `tests/_scenario_snapshots/<scenario_name>/` with a `scenario.json` manifest and JSONL files for each fixture relation. These files can be committed to version control.
-
 ## Runtime artifacts
 
-Both subcommands report the effective namespace and its source. `scenario test --json` includes
+`sqb scenario test` reports the effective namespace and its source. `scenario test --json` includes
 `execution.scenario_namespace` (null when unset) and `execution.scenario_namespace_source`
 (`cli`, `env`, `local config`, `project config`, or `unset`). Progress goes to stderr in JSON mode.
 See [parallel CI runs](/docs/concepts/scenarios#parallel-ci-runs) for namespace configuration and cleanup.

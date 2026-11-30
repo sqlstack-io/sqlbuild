@@ -14,27 +14,17 @@ from sqlbuild._native import (
     SqlLexicalSyntax,
 )
 from sqlbuild.executor.pipeline._helpers import scenario as scenario_pipeline
-from sqlbuild.executor.scenario._helpers.local import execution as local_scenario
-from sqlbuild.executor.scenario.constants import (
-    SCENARIO_LOCAL_JSONL_INVALID,
-    SCENARIO_LOCAL_SNAPSHOT_MISSING,
-    SCENARIO_LOCAL_SNAPSHOT_STALE,
-)
 from sqlbuild.executor.scenario.models import (
-    ScenarioCaptureSettings,
     ScenarioLocalReplaySource,
     ScenarioRunOptions,
     ScenarioRunResult,
-    ScenarioSnapshotStateResult,
     ScenarioTestSettings,
 )
-from sqlbuild.executor.scenario.types import ScenarioLocalRunStatus, ScenarioSnapshotState
 from sqlbuild.executor.scheduling.types import ExecutionStatus
 from sqlbuild.observability import EventDispatcher, LifecycleEvent, dispatcher_scope
 from tests.unit.src.sqlbuild.executor.pipeline._helpers._test_types import (
     ScenarioConnectionLifecycleTestCase,
     ScenarioFailureHelpTestCase,
-    ScenarioLocalPipelineTestCase,
     ScenarioPlanningLifecycleTestCase,
     ScenarioTestPipelineTestCase,
 )
@@ -44,7 +34,6 @@ from tests.unit.src.sqlbuild.executor.pipeline._helpers.helpers import (
     ScenarioPipelineTestAdapter,
     build_scenario_pipeline_result,
     describe_lifecycle_events,
-    local_snapshot_loader_for_test_case,
 )
 
 
@@ -192,53 +181,6 @@ def test_given_warehouse_test_pipeline_when_connecting_then_publishes_connection
 @pytest.mark.parametrize(
     "test_case",
     (
-        ScenarioConnectionLifecycleTestCase(
-            description="capture pipeline observes the target connection",
-            expected_event_types=("operation_started", "operation_completed"),
-            expected_operation_names=("scenario_target_connection",) * 2,
-            expected_connection_events=("connect:pipeline.duckdb", "close"),
-        ),
-    ),
-    ids=lambda case: case.description,
-)
-def test_given_capture_pipeline_when_connecting_then_publishes_connection_operation(
-    tmp_path: Path,
-    test_case: ScenarioConnectionLifecycleTestCase,
-) -> None:
-    pipeline_result: CompilePipelineResult = build_scenario_pipeline_result(scenario_names=())
-    adapter: ScenarioPipelineTestAdapter = ScenarioPipelineTestAdapter()
-    lifecycle_events: list[LifecycleEvent] = []
-    dispatcher: EventDispatcher = EventDispatcher()
-    dispatcher.subscribe_lifecycle(subscriber=lifecycle_events.append, accepts_opaque=False)
-
-    with dispatcher_scope(dispatcher):
-        _ = scenario_pipeline.run_scenario_capture_pipeline(
-            project_dir=tmp_path,
-            pipeline_result=pipeline_result,
-            scenarios=(),
-            connection_config={"database": "pipeline.duckdb"},
-            adapter=adapter,
-            project_name="waffle_shop",
-            settings=ScenarioCaptureSettings(
-                captured_at="2026-01-01T00:00:00Z",
-                capture_adapter="duckdb",
-                capture_dialect="duckdb",
-                sqlbuild_version="0.0.0",
-                retain=False,
-            ),
-        )
-
-    assert tuple(event.event_type for event in lifecycle_events) == test_case.expected_event_types
-    assert (
-        tuple(event.payload.get("operation_name") for event in lifecycle_events)
-        == test_case.expected_operation_names
-    )
-    assert tuple(adapter.events) == test_case.expected_connection_events
-
-
-@pytest.mark.parametrize(
-    "test_case",
-    (
         ScenarioPlanningLifecycleTestCase(
             description="local planning failure has one failed scenario attempt",
             expected_resource_id="sql_scenario:local_planning_failure",
@@ -289,115 +231,6 @@ def test_given_local_scenario_planning_failure_when_running_then_canonical_attem
         test_case.expected_run_id,
     )
     assert lifecycle_events[-1].event_type == test_case.expected_terminal
-
-
-@pytest.mark.parametrize(
-    "test_case",
-    (
-        ScenarioLocalPipelineTestCase(
-            description="missing snapshot is an error",
-            snapshot_state="missing",
-            load_error_message=None,
-            expected_local_status="ERROR",
-            expected_status="failed",
-            expected_retained=False,
-            expected_duckdb_exists=False,
-            expected_error_code=SCENARIO_LOCAL_SNAPSHOT_MISSING,
-        ),
-        ScenarioLocalPipelineTestCase(
-            description="stale snapshot is an error",
-            snapshot_state="stale",
-            load_error_message=None,
-            expected_local_status="ERROR",
-            expected_status="failed",
-            expected_retained=False,
-            expected_duckdb_exists=False,
-            expected_error_code=SCENARIO_LOCAL_SNAPSHOT_STALE,
-        ),
-        ScenarioLocalPipelineTestCase(
-            description="fresh snapshot pass keeps DuckDB by default",
-            snapshot_state="fresh",
-            load_error_message=None,
-            expected_local_status="PASS",
-            expected_status="success",
-            expected_retained=True,
-            expected_duckdb_exists=True,
-            expected_error_code=None,
-        ),
-        ScenarioLocalPipelineTestCase(
-            description="load error retains DuckDB",
-            snapshot_state="fresh",
-            load_error_message="bad jsonl",
-            expected_local_status="ERROR",
-            expected_status="failed",
-            expected_retained=True,
-            expected_duckdb_exists=True,
-            expected_error_code=SCENARIO_LOCAL_JSONL_INVALID,
-        ),
-    ),
-    ids=lambda case: case.description,
-)
-def test_given_selected_scenarios_when_running_local_scenario_pipeline_then_loads_or_errors(
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-    test_case: ScenarioLocalPipelineTestCase,
-) -> None:
-    pipeline_result: CompilePipelineResult = build_scenario_pipeline_result(
-        scenario_names=("local_scenario",),
-    )
-    adapter: ScenarioLocalPipelineTestAdapter = ScenarioLocalPipelineTestAdapter()
-
-    def classify_snapshot(
-        *,
-        project_dir: Path,
-        scenario_plan: ScenarioExecutionPlan,
-        capture_adapter: str | None = None,
-        capture_dialect: str | None = None,
-    ) -> ScenarioSnapshotStateResult:
-        del capture_adapter, capture_dialect
-        return ScenarioSnapshotStateResult(
-            state=ScenarioSnapshotState(test_case.snapshot_state),
-            manifest_path=project_dir
-            / "tests"
-            / "_scenario_snapshots"
-            / scenario_plan.name
-            / "scenario.json",
-        )
-
-    monkeypatch.setattr(local_scenario, "classify_scenario_snapshot_state", classify_snapshot)
-    monkeypatch.setattr(
-        local_scenario,
-        "load_scenario_snapshot_into_duckdb",
-        local_snapshot_loader_for_test_case(test_case),
-    )
-    monkeypatch.setattr(
-        scenario_pipeline,
-        "build_scenario_plan",
-        ScenarioPipelinePlanBuilder(
-            planning_failure_name="",
-            error_message="scenario planning failed",
-        ),
-    )
-
-    results: tuple[ScenarioRunResult, ...] = scenario_pipeline.run_scenario_local_test_pipeline(
-        project_dir=tmp_path,
-        pipeline_result=pipeline_result,
-        scenarios=pipeline_result.project.sql_scenarios,
-        adapter=adapter,
-        project_name="waffle_shop",
-        replay_source=ScenarioLocalReplaySource(lexical_syntax=SqlLexicalSyntax()),
-        local_test_allow={},
-    )
-
-    result: ScenarioRunResult = results[0]
-    duckdb_path: Path = (
-        tmp_path / "target" / "run" / "scenarios" / "local_scenario" / "local.duckdb"
-    )
-    assert result.local_status == ScenarioLocalRunStatus(test_case.expected_local_status)
-    assert result.status == ExecutionStatus(test_case.expected_status)
-    assert result.retained is test_case.expected_retained
-    assert duckdb_path.exists() is test_case.expected_duckdb_exists
-    assert result.error_code == test_case.expected_error_code
 
 
 class _CodedScenarioError(Exception):

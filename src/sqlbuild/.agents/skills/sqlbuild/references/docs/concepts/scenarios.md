@@ -215,8 +215,7 @@ fixtures still isolate every scenario.
 On Ctrl-C, SQLBuild prints one notice, cancels scenarios that have not started, cancels the
 statements running scenarios have in flight, drops their relations (unless `--retain`), and only
 then exits. A second Ctrl-C skips that cleanup and exits immediately; the next run of the same
-scenarios drops whatever they left behind. Local replay and `sqb scenario capture` run one
-scenario at a time.
+scenarios drops whatever they left behind. Local runs take one scenario at a time.
 
 ### Parallel CI runs
 
@@ -225,15 +224,15 @@ Give each concurrent CI job a unique scenario run namespace when jobs share a wa
 ```bash
 export SQLBUILD_SCENARIO_NAMESPACE="ci-${CI_RUN_ID}-${CI_JOB_ID}"
 sqb scenario test
-# The same option applies to warehouse fixture capture:
-sqb scenario capture --scenario-namespace "ci-${CI_RUN_ID}-${CI_JOB_ID}"
+# Or for one invocation:
+sqb scenario test --scenario-namespace "ci-${CI_RUN_ID}-${CI_JOB_ID}"
 ```
 
 Use a unique job/run identifier, including an attempt or matrix identifier when necessary.
 A pull-request identifier is suitable only when there is at most one active run for that identifier.
 Concurrent runs with the **same namespace** are unsupported; namespaces do not add locking.
 Keep separate working directories for concurrent jobs: namespaces isolate warehouse relation names,
-not local snapshot files or `target/run/scenarios/` output paths.
+not `target/run/scenarios/` output paths.
 
 The precedence is `--scenario-namespace` > `SQLBUILD_SCENARIO_NAMESPACE` >
 `sqlbuild_local.toml` > `sqlbuild_project.toml`. Both config files accept:
@@ -273,109 +272,54 @@ Runtime artifacts (fixture SQL, model lifecycle SQL, check SQL, cleanup SQL) are
 
 ## Local scenario testing
 
-Scenarios can run locally against DuckDB using captured JSONL snapshots - no warehouse connection needed. This is useful for CI pipelines and fast developer iteration.
-
-### Capture
-
-First, capture scenario inputs from the real warehouse:
-
-```bash
-sqb scenario capture --select daily_revenue_minimal
-```
-
-This:
-
-1. Materializes scenario input fixtures in the warehouse
-2. Runs a preflight `COUNT(*)` on each fixture to check row counts against safety limits
-3. Inspects column types and maps them to DuckDB-compatible types
-4. Downloads rows as JSONL files (enforcing byte limits during writing)
-5. Writes a `scenario.json` manifest with column metadata, types, row counts, and an input fingerprint
-6. Cleans up warehouse artifacts
-
-Snapshots are written to `tests/_scenario_snapshots/<scenario_name>/` and can be committed to version control. JSONL is human-readable and git-diffable.
-
-### Capture safety limits
-
-Capture enforces row and byte limits to prevent accidentally saving large datasets. Limits can be set in `sqlbuild_project.toml`:
-
-```toml
-[scenario.snapshot_limits]
-max_rows_per_relation = 10000
-max_total_rows = 50000
-max_bytes_per_relation = 10485760   # 10 MB
-max_total_bytes = 52428800          # 50 MB
-```
-
-Or per-command via CLI flags:
-
-```bash
-sqb scenario capture --max-snapshot-rows 5000 --max-snapshot-total-rows 20000
-sqb scenario capture --max-snapshot-bytes 5242880
-```
-
-CLI flags override TOML config. Use `--force` to bypass all limits:
-
-```bash
-sqb scenario capture --force
-```
-
-When a limit is exceeded, capture fails with a clear error and suggests narrowing the fixture query, raising the limit, or using `--force`.
-
-### Local replay
-
-Run scenarios locally against DuckDB:
+Scenarios run locally against DuckDB with no warehouse connection, which suits CI pipelines and
+fast iteration. SQLBuild converts each fixture CTE with
+[SQLBabel](https://github.com/sqlstack-io/sqlbabel), as it does for unit tests, so a scenario
+written with plain values runs locally as it is:
 
 ```bash
 sqb scenario test --run-on local
 ```
 
-By default (`auto`), a scenario replays locally when its snapshot is fresh and SQLBabel converts
-all of its SQL, and runs on the warehouse otherwise. With `--run-on local`, every scenario replays
-locally, and one that cannot is not run and fails the run. Set the default with `[settings] scenario_run_on` or
-a target's `scenario_run_on`; see [`sqb scenario test`](../cli/scenario.md#where-scenarios-run).
+By default (`auto`), a scenario runs locally when SQLBabel converts all of its SQL, fixtures
+included, and runs on the warehouse otherwise. With `--run-on local`, every scenario runs
+locally, and one that cannot is not run and fails the run. Set the default with
+`[settings] scenario_run_on` or a target's `scenario_run_on`; see
+[`sqb scenario test`](../cli/scenario.md#where-scenarios-run).
 
-Local replay:
+A local run:
 
-1. Checks snapshot freshness via the input fingerprint; a missing or stale snapshot keeps the scenario off DuckDB
-2. Creates a temporary DuckDB database at `target/run/scenarios/<scenario_name>/local.duckdb`
-3. Loads JSONL snapshots into typed DuckDB tables using column metadata from `scenario.json`
-4. Converts function, model and check SQL from Snowflake to DuckDB with [SQLBabel](https://github.com/sqlstack-io/sqlbabel), in a UTC session, reading the snapshot columns' captured types and models' declared column types; SQL captured from a DuckDB project runs as authored, and other adapters' scenarios run on the warehouse
-5. Builds functions, models, and runs expected/assertion checks in DuckDB
-6. Keeps the local DuckDB file for inspection (it lives under `target/`, so it's always retained)
+1. Creates a DuckDB database at `target/run/scenarios/<scenario_name>/local.duckdb`
+2. Converts each fixture CTE from Snowflake to DuckDB in a UTC session and creates it as a table, in the order fixtures read each other
+3. Converts function, model and check SQL the same way, reading the fixtures' columns: a declared column type where the source, seed or model declares one, else the type the fixture produces
+4. Builds functions and models, and runs the expected and assertion checks
+5. Keeps the DuckDB file for inspection (it lives under `target/`, so it's always retained)
 
-### Sync snapshots
+SQL in a DuckDB project runs as authored. Scenarios of other adapters run on the warehouse.
 
-Instead of running capture and test separately, sync snapshots in one command:
+### Fixtures that can't run locally
 
-```bash
-# Capture missing/stale snapshots, then run locally
-sqb scenario test --sync-snapshots
+A fixture runs locally when SQLBabel converts it. Write fixtures with literal values:
 
-# Recapture all snapshots, then run locally
-sqb scenario test --refresh
+```sql
+WITH
+__source__raw_orders AS (
+  SELECT 1 AS order_id, PARSE_JSON('{"status": "open"}') AS payload
+)
+SELECT 1
 ```
 
-With `--sync-snapshots`, fresh snapshots are reused. With `--refresh`, all selected snapshots are recaptured even if fresh.
+These keep a scenario on the warehouse in `auto`, and fail it under `--run-on local`:
 
-### Local type overrides
+| Fixture | Refusal | Fix |
+|---|---|---|
+| Reads a warehouse table, such as `SELECT * FROM analytics.raw.orders` | SQLBabel's unknown relation; in a DuckDB project, `fixture` with DuckDB's error | Rewrite the fixture with plain values |
+| Uses SQL SQLBabel does not convert | SQLBabel's refusal, placed in the scenario file | Rewrite the fixture with plain values |
+| Fails when DuckDB creates it, such as a misspelled column | `fixture` with DuckDB's error | Fix the fixture |
+| A seed the scenario loads without a `__seed__` fixture | `seed:<name>`: only the warehouse has it | Add a `__seed__<name>` fixture |
 
-When the automatic warehouse-to-DuckDB type conversion produces an incompatible type, you can override it in `sqlbuild_project.toml`:
-
-```toml
-[scenario.local_type_overrides.snowflake]
-"OBJECT" = "JSON"
-"ARRAY" = "JSON"
-"NUMBER(*,0)" = "BIGINT"
-```
-
-Override keys are structural type patterns. Values can reference matched type arguments with `{1}`, `{2}`, etc:
-
-```toml
-[scenario.local_type_overrides.bigquery]
-"NUMERIC({1},{2})" = "DECIMAL({1},{2})"
-```
-
-These overrides are written into `scenario.json` during capture and used when loading snapshots into DuckDB.
+The refusal's help names the fixture, such as ``rewrite fixture `__source__raw_orders` with plain
+values``.
 
 ## Cleanup
 
@@ -390,9 +334,9 @@ See the [CLI reference](../cli/scenario.md) for full command documentation.
 ## Limitations
 
 - Custom materializations are not supported in scenarios yet. Scenario models using custom materializations will fail with a clear error.
-- Local replay compares VARIANT and JSON output columns by their JSON value, not their type: key
-  order, whitespace and number spelling do not matter, so a Snowflake capture's pretty-printed
-  JSON equals an expected `PARSE_JSON(...)`. Values of non-JSON types with the same JSON text also
+- Local runs compare VARIANT and JSON output columns by their JSON value, not their type: key
+  order, whitespace and number spelling do not matter, so pretty-printed JSON text in a fixture
+  equals an expected `PARSE_JSON(...)`. Values of non-JSON types with the same JSON text also
   compare equal, for example `DATE '2024-01-01'::VARIANT` and `'2024-01-01'::VARIANT`.
-- Local replay runs only SQL SQLBabel converts. A model read by another model needs fully typed declared columns, or SQLBabel refuses the reading SQL (`unresolved name`) and the scenario runs on the warehouse.
-- Outside local replay, scenario fixture, expected and assertion SQL runs as authored: SQLBuild replaces `__ref`, `__source`, `__seed` and `__dbt_ref` calls with relation names and may wrap a partial fixture to add its missing columns, but never regenerates the query. Calls inside comments and quoted text are left unchanged. Quoted text and comments follow the project adapter's rules, including in local replay: backslash escapes on Snowflake, BigQuery and Databricks, `E'...'` strings on DuckDB and Postgres, nested block comments on DuckDB, Postgres, Databricks and SQL Server, `#` line comments on BigQuery, and `//` line comments on Snowflake. A call naming a relation the scenario does not provide, or SQL with an unclosed string or comment, fails planning with `S511` naming the scenario file.
+- Local runs execute only SQL SQLBabel converts. A model read by another model needs fully typed declared columns, or SQLBabel refuses the reading SQL (`unresolved name`) and the scenario runs on the warehouse.
+- Outside local runs, scenario fixture, expected and assertion SQL runs as authored: SQLBuild replaces `__ref`, `__source`, `__seed` and `__dbt_ref` calls with relation names and may wrap a partial fixture to add its missing columns, but never regenerates the query. Calls inside comments and quoted text are left unchanged. Quoted text and comments follow the project adapter's rules, including in local runs: backslash escapes on Snowflake, BigQuery and Databricks, `E'...'` strings on DuckDB and Postgres, nested block comments on DuckDB, Postgres, Databricks and SQL Server, `#` line comments on BigQuery, and `//` line comments on Snowflake. A call naming a relation the scenario does not provide, or SQL with an unclosed string or comment, fails planning with `S511` naming the scenario file.

@@ -792,19 +792,6 @@ historical_full_refresh = "allow"
 schema_change = "deny"
 wildcard_check_schema_change = "append_new_columns"
 
-[scenario.local_type_overrides.snowflake]
-"NUMBER(*,0)" = "BIGINT"
-OBJECT = "JSON"
-
-[scenario.local_type_overrides.bigquery]
-"BIGNUMERIC(*,*)" = "DECIMAL({1}, {2})"
-
-[scenario.snapshot_limits]
-max_rows_per_relation = 100
-max_total_rows = 200
-max_bytes_per_relation = 300
-max_total_bytes = 400
-
 [dbt]
 project_dir = "../dbt"
 profiles_dir = "../profiles"
@@ -866,19 +853,6 @@ enabled = true
             expected_historical_full_refresh="allow",
             expected_snapshot_schema_change="deny",
             expected_wildcard_check_schema_change="append_new_columns",
-            expected_scenario_local_type_overrides={
-                "snowflake": {
-                    "NUMBER(*,0)": "BIGINT",
-                    "OBJECT": "JSON",
-                },
-                "bigquery": {"BIGNUMERIC(*,*)": "DECIMAL({1}, {2})"},
-            },
-            expected_snapshot_limits={
-                "max_rows_per_relation": 100,
-                "max_total_rows": 200,
-                "max_bytes_per_relation": 300,
-                "max_total_bytes": 400,
-            },
             expected_dbt_project_dir="../dbt",
             expected_dbt_profiles_dir="../profiles",
             expected_dbt_target="prod",
@@ -935,13 +909,6 @@ def test_given_project_config_file_when_loading_project_config_then_it_returns_e
         config.snapshots.wildcard_check_schema_change
         == test_case.expected_wildcard_check_schema_change
     )
-    assert config.scenario.local_type_overrides == test_case.expected_scenario_local_type_overrides
-    assert {
-        "max_rows_per_relation": config.scenario.snapshot_limits.max_rows_per_relation,
-        "max_total_rows": config.scenario.snapshot_limits.max_total_rows,
-        "max_bytes_per_relation": config.scenario.snapshot_limits.max_bytes_per_relation,
-        "max_total_bytes": config.scenario.snapshot_limits.max_total_bytes,
-    } == test_case.expected_snapshot_limits
     assert config.dbt.project_dir == test_case.expected_dbt_project_dir
     assert config.dbt.profiles_dir == test_case.expected_dbt_profiles_dir
     assert config.dbt.target == test_case.expected_dbt_target
@@ -989,16 +956,6 @@ target = "pat"
 [dbt.vars]
 shared = "local"
 threads = 2
-
-[scenario.local_type_overrides.snowflake]
-"NUMBER(*,0)" = "BIGINT"
-OBJECT = "JSON"
-
-[scenario.snapshot_limits]
-max_rows_per_relation = 12
-max_total_rows = 34
-max_bytes_per_relation = 56
-max_total_bytes = 78
 """.strip()
             },
             expected_target="dev",
@@ -1018,18 +975,6 @@ max_total_bytes = 78
             expected_vars={"user": "kevin"},
             expected_dbt_target="pat",
             expected_dbt_vars={"shared": "local", "threads": 2},
-            expected_scenario_local_type_overrides={
-                "snowflake": {
-                    "NUMBER(*,0)": "BIGINT",
-                    "OBJECT": "JSON",
-                }
-            },
-            expected_snapshot_limits={
-                "max_rows_per_relation": 12,
-                "max_total_rows": 34,
-                "max_bytes_per_relation": 56,
-                "max_total_bytes": 78,
-            },
         ),
         LoadLocalConfigTestCase(
             description="loads legacy local max concurrency as canonical concurrency override",
@@ -1153,13 +1098,6 @@ def test_given_local_config_state_when_loading_local_config_then_it_returns_expe
     assert config.vars == test_case.expected_vars
     assert config.dbt.target == test_case.expected_dbt_target
     assert config.dbt.vars == test_case.expected_dbt_vars
-    assert config.scenario.local_type_overrides == test_case.expected_scenario_local_type_overrides
-    assert {
-        "max_rows_per_relation": config.scenario.snapshot_limits.max_rows_per_relation,
-        "max_total_rows": config.scenario.snapshot_limits.max_total_rows,
-        "max_bytes_per_relation": config.scenario.snapshot_limits.max_bytes_per_relation,
-        "max_total_bytes": config.scenario.snapshot_limits.max_total_bytes,
-    } == test_case.expected_snapshot_limits
     attribute_name: str
     for attribute_name in test_case.expected_missing_attributes:
         assert not hasattr(config, attribute_name)
@@ -1715,26 +1653,32 @@ threads = 4
             expected_error_fragment=r"settings contains unknown key\(s\): threads",
         ),
         LoadProjectConfigErrorTestCase(
-            description="raises when scenario snapshot limit is not an integer",
+            description="refuses removed scenario local type overrides, naming the replacement",
             project_file_contents="""
 name = "demo"
 adapter = "duckdb"
 
-[scenario.snapshot_limits]
-max_rows_per_relation = "many"
+[scenario.local_type_overrides.snowflake]
+OBJECT = "JSON"
 """.strip(),
-            expected_error_fragment="Expected 'max_rows_per_relation' to be an integer when provided",
+            expected_error_fragment=(
+                r"\[scenario\] option\(s\) were removed: local_type_overrides; scenarios now "
+                r"convert their fixture CTEs with SQLBabel"
+            ),
         ),
         LoadProjectConfigErrorTestCase(
-            description="raises when scenario snapshot limit is negative",
+            description="refuses removed scenario snapshot limits, naming the replacement",
             project_file_contents="""
 name = "demo"
 adapter = "duckdb"
 
 [scenario.snapshot_limits]
-max_total_bytes = -1
+max_total_bytes = 10
 """.strip(),
-            expected_error_fragment="scenario.snapshot_limits values must be >= 0",
+            expected_error_fragment=(
+                r"\[scenario\] option\(s\) were removed: snapshot_limits;.*delete "
+                r"tests/_scenario_snapshots/"
+            ),
         ),
         LoadProjectConfigErrorTestCase(
             description="raises when dbt config contains unknown key",

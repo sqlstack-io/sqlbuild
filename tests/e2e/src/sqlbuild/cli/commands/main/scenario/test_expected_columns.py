@@ -176,10 +176,10 @@ def test_given_scenario_expected_columns_when_testing_then_comparison_is_reporte
     )
 
     text: subprocess.CompletedProcess[str] = run_sqb(
-        command=("--no-color", "scenario", "test"), project_dir=project_dir
+        command=("--no-color", "scenario", "test", "--run-on", "warehouse"), project_dir=project_dir
     )
     structured: subprocess.CompletedProcess[str] = run_sqb(
-        command=("scenario", "test", "--json"), project_dir=project_dir
+        command=("scenario", "test", "--run-on", "warehouse", "--json"), project_dir=project_dir
     )
 
     assert text.returncode == test_case.expected_exit_code, text.stdout + text.stderr

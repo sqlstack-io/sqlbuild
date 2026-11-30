@@ -283,6 +283,18 @@ impl<'p, 'r, 'h> Level<'p, 'r, 'h> {
         let stop: usize;
         loop {
             let Some(index) = action else {
+                let option: &str = option_string
+                    .split_once('=')
+                    .map_or(option_string.as_str(), |(option, _)| option);
+                if let Some((_, instead)) = parser
+                    .removed_options
+                    .iter()
+                    .find(|(removed, _)| removed == option)
+                {
+                    return Err(Failure::Argument(format!(
+                        "{option} was removed; {instead}"
+                    )));
+                }
                 self.extras.push(self.arg_strings[start].clone());
                 return Ok(start + 1);
             };

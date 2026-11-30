@@ -43,18 +43,9 @@ from sqlbuild.compiler.auditing.types import (
     AuditRunScope,
     AuditSeverity,
 )
-from sqlbuild.errors.contracts.exceptions import ExecutorInputError
 from sqlbuild.executor.auditing.models import AuditExecutionResult
-from sqlbuild.executor.scenario.constants import SCENARIO_LOCAL_JSONL_INVALID
-from sqlbuild.executor.scenario.models import (
-    ScenarioLocalSnapshotLoadResult,
-    ScenarioSnapshotManifest,
-)
 from sqlbuild.observability import LifecycleEvent
 from sqlbuild.spec.contracts.constants import DEFAULT_SEED_CSV_SETTINGS
-from tests.unit.src.sqlbuild.executor.pipeline._helpers._test_types import (
-    ScenarioLocalPipelineTestCase,
-)
 
 
 def lifecycle_events_with_prefix(
@@ -329,39 +320,6 @@ def build_scenario_pipeline_plan(*, scenario: CompiledSqlScenario) -> ScenarioEx
             ),
         ),
     )
-
-
-def local_snapshot_loader_for_test_case(
-    test_case: ScenarioLocalPipelineTestCase,
-) -> Callable[..., ScenarioLocalSnapshotLoadResult]:
-    """Build a local snapshot loader stub for one pipeline test case."""
-
-    def load_snapshot_success(**_kwargs: object) -> ScenarioLocalSnapshotLoadResult:
-        return ScenarioLocalSnapshotLoadResult(
-            scenario_name="local_scenario",
-            manifest=ScenarioSnapshotManifest(
-                version=1,
-                scenario_name="local_scenario",
-                captured_at="2026-05-10T00:00:00Z",
-                capture_adapter="duckdb",
-                capture_dialect="duckdb",
-                sqlbuild_version="0.0.0",
-                input_fingerprint="fingerprint",
-                total_rows=0,
-                total_bytes=0,
-            ),
-        )
-
-    def load_snapshot_failure(**_kwargs: object) -> ScenarioLocalSnapshotLoadResult:
-        raise ExecutorInputError(
-            test_case.load_error_message or "",
-            code=SCENARIO_LOCAL_JSONL_INVALID,
-        )
-
-    return {
-        True: load_snapshot_success,
-        False: load_snapshot_failure,
-    }[test_case.load_error_message is None]
 
 
 def order_status_function_test_plan(*, body_sql: str, test_count: int) -> PlanOutput:

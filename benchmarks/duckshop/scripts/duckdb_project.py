@@ -233,7 +233,6 @@ def write_project_file(out: pathlib.Path) -> None:
     end = text.index("\n\n", text.index("[targets.prod]"))
     text = text[:start] + CONNECTION + text[end:]
     text = re.sub(r"select = \[[^\]]*\]", 'select = ["SQBRGRAPH", "SQBRCONTRACT"]', text, count=1)
-    text = re.sub(r"(?ms)^\[scenario\.local_type_overrides\.snowflake\]\n.*?(?=^\[)", "", text)
     # Rule exceptions for files the copy leaves out, such as macros, would fail compilation.
     head, *blocks = re.split(r"(?m)^(?=\[\[rules\.rule_exceptions\]\])", text)
     kept = []

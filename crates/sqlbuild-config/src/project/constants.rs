@@ -284,14 +284,9 @@ pub(crate) const SNAPSHOT_KEYS: [&str; 4] = [
     "schema_change",
     "wildcard_check_schema_change",
 ];
-pub(crate) const SNAPSHOT_LIMIT_KEYS: [&str; 4] = [
-    "max_rows_per_relation",
-    "max_total_rows",
-    "max_bytes_per_relation",
-    "max_total_bytes",
-];
-pub(crate) const SCENARIO_KEYS: [&str; 3] =
-    ["local_type_overrides", "snapshot_limits", RUN_NAMESPACE_KEY];
+pub(crate) const SCENARIO_KEYS: [&str; 1] = [RUN_NAMESPACE_KEY];
+/// `[scenario]` keys only snapshot capture read; capture was removed.
+pub(crate) const SCENARIO_REMOVED_KEYS: [&str; 2] = ["local_type_overrides", "snapshot_limits"];
 pub(crate) const DBT_KEYS: [&str; 5] = [
     "project_dir",
     "profiles_dir",
