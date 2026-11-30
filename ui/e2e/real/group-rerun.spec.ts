@@ -50,7 +50,8 @@ test('Rerun failed retries the failed job inside the running group run, on the v
 	await failedNodes.click();
 	await server.until('the retry to be queued', async () => (await server.members(groupRunId)).filter((m) => m.job_key === 'load_job').length === 2);
 	// The page reads the run again after the retry's answer, so its new attempt shows after any refusal would have.
-	await expect(jobRows(page, 'load_job')).not.toContainText('failed', { timeout: 30_000 });
+	// Queued with the later jobs it resumes, the attempt may be folded into the queued jobs' line.
+	await expect(jobRows(page, 'load_job').filter({ hasText: 'failed' })).toHaveCount(0, { timeout: 30_000 });
 	await expect(page.getByRole('alert')).toHaveCount(0);
 	server.release();
 	await server.until('the group run to end', async () => !['queued', 'running'].includes((await server.status(groupRunId)) ?? 'queued'));
@@ -73,7 +74,6 @@ test('Rerun failed retries the failed job inside the running group run, on the v
 });
 
 test('the nodes a failed job held back in later jobs build once its retry succeeds', async () => {
-	test.fail(true, 'A retry does not yet resume the nodes other jobs skipped because of it');
 	const stage = latest(await server.members(groupRunId), 'stage_job')!;
 	const nodes = await server.nodes(stage.run_id);
 	expect(nodes.filter((n) => n.node_key.endsWith('stg_payments') || n.node_key.endsWith('order_payments')).map((n) => n.status)).toEqual(['success', 'success']);
