@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -253,4 +254,4 @@ def test_given_own_tables_in_the_loader_schema_when_running_the_janitor_then_it_
 
     assert build.returncode == 0, build.stdout + build.stderr
     assert janitor.returncode == 0, janitor.stdout + janitor.stderr
-    assert "schemas scanned 2" in janitor.stdout + janitor.stderr, janitor.stdout + janitor.stderr
+    assert re.search(r"schemas scanned\s+2\n", janitor.stdout), janitor.stdout + janitor.stderr
