@@ -18,6 +18,8 @@ export const RUN_STATUSES = [
 	'failed',
 	'cancelled',
 	'skipped',
+	/** A group member that ran, failed nothing of its own, and skipped nodes because another member's node didn't succeed. */
+	'blocked',
 	'presumed_failed'
 ] as const;
 export type RunStatus = (typeof RUN_STATUSES)[number];

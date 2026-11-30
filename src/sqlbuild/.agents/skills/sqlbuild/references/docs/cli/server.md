@@ -1195,8 +1195,8 @@ Details:
   automatic retry still waiting out its delay. It doesn't use up the job's `[retry]` attempts, and
   the group run's timeline shows `orders_job retry requested by <name> (attempt 2)`. Once the
   group run has ended, start a new run instead.
-- The same retry resumes what the failure blocked in other members: each one builds the nodes it
-  skipped because of the retried nodes, as its next attempt, once the retry succeeds. This includes
+- The same retry resumes what the failure blocked in other members, such as a member that ended
+  `blocked`: each one builds the nodes it skipped because of the retried nodes, as its next attempt, once the retry succeeds. This includes
   skips from a member's earlier attempts, and a member still running when you retry resumes as soon
   as it ends. If the retry fails again, those nodes are skipped again and name the failed node. The
   timeline shows `marts_job resumes after orders_job's retry, requested by <name> (attempt 2)`. A

@@ -15,13 +15,15 @@ use crate::runs::main::{
     requests::request_job_run::request_job_run,
 };
 use crate::runs::models::{
-    JobRunRequest, NodeOutcome, RunChange, RunChangeRequest, RunOutcome, RunStatus,
+    JobRunRequest, NodeOutcome, RunAuthority, RunChange, RunChangeRequest, RunOutcome, RunStatus,
 };
 use crate::runs::tests::claim_helpers::finish;
+use crate::runs::tests::retry_helpers::skipped_because;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::sensors::tests::helpers::{evaluate_sensors, node_finished};
 use crate::sensors::tests::test_types::{
-    GroupMemberSensorTestCase, SensorTestCase, SkippedMemberSensorTestCase,
+    BlockedMemberStatusTestCase, GroupMemberSensorTestCase, SensorTestCase,
+    SkippedMemberSensorTestCase,
 };
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store::main::migrate_store::migrate_store;
@@ -558,6 +560,202 @@ fn given_a_member_the_group_skips_when_sensors_and_alerts_watch_it_then_it_is_sk
                     .map(|(name, count)| ((*name).to_owned(), *count))
                     .collect::<BTreeMap<_, _>>(),
                 "{}: a skipped member fires skipped, never failed",
+                test_case.description
+            );
+            close_test_store(fixture).await;
+        });
+    }
+}
+
+#[test]
+fn given_a_member_that_skipped_nodes_because_another_failed_when_it_ends_then_it_is_blocked_only_if_nothing_of_its_own_failed()
+ {
+    let test_cases = [
+        BlockedMemberStatusTestCase {
+            description: "SQLite member's own nodes and audit succeed",
+            backend: Backend::Sqlite,
+            audit: Some(NodeOutcome::Success),
+            expected_marts_status: RunStatus::Blocked,
+            expected_alerts: &["staging_job"],
+        },
+        BlockedMemberStatusTestCase {
+            description: "PostgreSQL member's own nodes and audit succeed",
+            backend: Backend::Postgres,
+            audit: Some(NodeOutcome::Success),
+            expected_marts_status: RunStatus::Blocked,
+            expected_alerts: &["staging_job"],
+        },
+        BlockedMemberStatusTestCase {
+            description: "SQLite member's own audit fails",
+            backend: Backend::Sqlite,
+            audit: Some(NodeOutcome::Failed),
+            expected_marts_status: RunStatus::Failed,
+            expected_alerts: &["marts_job", "staging_job"],
+        },
+        BlockedMemberStatusTestCase {
+            description: "PostgreSQL member's own audit fails",
+            backend: Backend::Postgres,
+            audit: Some(NodeOutcome::Failed),
+            expected_marts_status: RunStatus::Failed,
+            expected_alerts: &["marts_job", "staging_job"],
+        },
+        BlockedMemberStatusTestCase {
+            description: "SQLite member's worker is lost during its own audit",
+            backend: Backend::Sqlite,
+            audit: None,
+            expected_marts_status: RunStatus::Failed,
+            expected_alerts: &["marts_job", "staging_job"],
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let fixture = open_test_store(test_case.backend)
+                .await
+                .expect("required backend");
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let location = create_location(store, "orders", "test-admin")
+                .await
+                .expect("location");
+            let mut input = crate::runs::tests::helpers::snapshot(location);
+            input.nodes.get_mut("orders").expect("orders").definition["deps"] =
+                json!(["customers"]);
+            input.nodes.insert(
+                "audit:not_null:model:inventory:id".into(),
+                crate::runs::tests::helpers::snapshot_node("audit", json!({"name": "not_null"})),
+            );
+            input.documents.insert(
+                "jobs".into(),
+                json!({
+                    "staging_job": {"description": "Stage customers", "selection": ["customers"]},
+                    "marts_job": {"description": "Build orders and inventory", "selection": ["inventory", "orders"]}
+                }),
+            );
+            input.documents.insert(
+                "groups".into(),
+                json!({"nightly_job_group": {
+                    "description": "Stage then build marts", "selection": ["customers", "inventory", "orders"],
+                    "jobs": {"staging_job": [], "marts_job": ["staging_job"]}
+                }}),
+            );
+            publish_snapshot(store, &input).await.expect("publish");
+            let context = AuditContext {
+                actor: "test-admin".into(),
+                granting_role: "control-store-owner".into(),
+                request_id: Uuid::now_v7(),
+                ip_address: None,
+            };
+            request_job_run(
+                store,
+                (&context, None),
+                &JobRunRequest {
+                    run_id: Uuid::now_v7(),
+                    location_id: location,
+                    target: "development".into(),
+                    job_key: "nightly_job_group".into(),
+                    reason: "Build the nightly group".into(),
+                    priority: 0,
+                    window: None,
+                    full_refresh: false,
+                    select: Vec::new(),
+                    exclude: Vec::new(),
+                },
+            )
+            .await
+            .expect("request group");
+            let lease = acquire_lease(store, (Uuid::now_v7(), None))
+                .await
+                .expect("elect")
+                .expect("leader");
+            let limits = BTreeMap::new();
+            let scope = (location, "development");
+            advance_groups(store, &lease, (&limits, scope))
+                .await
+                .expect("start group");
+            let staging = claim_next_run(store, &lease, &limits, Some(scope))
+                .await
+                .expect("claim staging")
+                .expect("staging ready");
+            finish(store, &staging, (NodeOutcome::Failed, RunOutcome::Failed)).await;
+            advance_groups(store, &lease, (&limits, scope))
+                .await
+                .expect("release marts");
+            let marts = claim_next_run(store, &lease, &limits, Some(scope))
+                .await
+                .expect("claim marts")
+                .expect("marts ready");
+            let worker = RunAuthority::Worker {
+                run_id: marts.request.run_id,
+                claim_id: marts.claim_id,
+            };
+            for change in [
+                RunChange::Started,
+                RunChange::NodeStarted {
+                    node_key: "inventory".into(),
+                },
+                node_finished("inventory", NodeOutcome::Success),
+                RunChange::CheckStarted {
+                    node_key: "audit:not_null:model:inventory:id".into(),
+                },
+                skipped_because("orders", "customers"),
+            ]
+            .into_iter()
+            .chain(test_case.audit.map(|outcome| RunChange::CheckFinished {
+                node_key: "audit:not_null:model:inventory:id".into(),
+                outcome,
+            }))
+            .chain([RunChange::Finished {
+                outcome: RunOutcome::Failed,
+                reason: "worker executor completed and closed its connections".into(),
+                exit_code: Some(1),
+            }]) {
+                change_run(
+                    store,
+                    worker,
+                    &RunChangeRequest {
+                        event_id: Uuid::now_v7(),
+                        run_id: marts.request.run_id,
+                        claim_id: Some(marts.claim_id),
+                        change,
+                    },
+                )
+                .await
+                .expect("marts reports");
+            }
+            let runs = list_runs(store, scope, 100).await.expect("runs");
+            let status_of = |job: &str| {
+                runs.iter()
+                    .find(|record| record.job_key.as_deref() == Some(job))
+                    .map(|record| record.status)
+            };
+            assert_eq!(
+                status_of("marts_job"),
+                Some(test_case.expected_marts_status),
+                "{}",
+                test_case.description
+            );
+            let jobs: BTreeMap<String, String> = runs
+                .iter()
+                .map(|record| {
+                    (
+                        record.run_id.to_string(),
+                        record.job_key.clone().unwrap_or_default(),
+                    )
+                })
+                .collect();
+            let mut alerts: Vec<String> = crate::runs::tests::helpers::rows(
+                store,
+                "SELECT run_id FROM recall_events WHERE event_type='platform_run_failed'",
+                vec![],
+            )
+            .await
+            .iter()
+            .filter_map(|row| jobs.get(row["run_id"].as_str()?).cloned())
+            .collect();
+            alerts.sort();
+            assert_eq!(
+                alerts, test_case.expected_alerts,
+                "{}: a blocked member raises no alert of its own",
                 test_case.description
             );
             close_test_store(fixture).await;

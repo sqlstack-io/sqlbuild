@@ -56,6 +56,7 @@ fn outcome(status: RunStatus) -> &'static str {
         RunStatus::Failed => "failed",
         RunStatus::Cancelled => "cancelled",
         RunStatus::Skipped => "skipped",
+        RunStatus::Blocked => "blocked by another job",
         RunStatus::Queued | RunStatus::Launched | RunStatus::Running | RunStatus::Unresponsive => {
             "ended"
         }
