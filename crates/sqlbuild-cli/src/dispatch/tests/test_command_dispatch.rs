@@ -1,6 +1,5 @@
 use crate::dispatch::constants::{
     BUILD_ROUTE, CLONE_ROUTE, COMPILE_ROUTE, DBT_PLAN_ROUTE, FORMAT_ROUTE, REFACTOR_ROUTE,
-    SCENARIO_CAPTURE_ROUTE,
 };
 use crate::dispatch::main::command_dispatch::command_dispatch;
 use crate::dispatch::models::{CommandFacts, Dispatch};
@@ -67,11 +66,6 @@ fn given_parsed_command_when_dispatching_then_selects_python_dispatcher_route() 
                     "C112",
                 )),
             ),
-        },
-        CommandDispatchTestCase {
-            description: "scenario capture runs the capture slot",
-            facts: facts("scenario", Some("capture")),
-            expected_dispatch: runs(&SCENARIO_CAPTURE_ROUTE),
         },
         CommandDispatchTestCase {
             description: "rename reads its pairs itself, so they may come only from a file",

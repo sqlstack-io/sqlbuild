@@ -4,12 +4,17 @@
 pub const JSON_OUTPUT_FLAG: &str = "--json-output";
 /// Flags that already request JSON output.
 pub const JSON_OUTPUT_FLAGS: [&str; 2] = ["--json", "--json-output"];
-/// Scenario test flags that take a value.
-pub const SCENARIO_VALUE_FLAGS: [&str; 4] = [
-    "--max-snapshot-rows",
-    "--max-snapshot-total-rows",
-    "--max-snapshot-bytes",
-    "--max-snapshot-total-bytes",
+/// Scenario test flags whose value is not a scenario selector.
+pub const SCENARIO_VALUE_FLAGS: [&str; 9] = [
+    "--scenario-namespace",
+    "--run-on",
+    "--concurrency",
+    "--scenario-timeout",
+    "--since",
+    "--json-output",
+    "--warehouse",
+    "--project-dir",
+    "--sqb-project-dir",
 ];
 /// Arguments of `scenario test` before its selectors.
 pub const SCENARIO_TEST_ARGUMENT_COUNT: usize = 2;

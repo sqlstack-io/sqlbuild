@@ -3,8 +3,8 @@ use std::path::{Path, PathBuf};
 use crate::nested_progress::models::NestedChildRow;
 use crate::scenario_command::errors::ScenarioCommandError;
 use crate::scenario_command::models::{
-    AssertionRow, CaptureRelationRow, CodedText, ExpectationSql, ExpectedRow, NamespaceCandidates,
-    RetainedRelation, RuntimeArtifact, ScenarioFile, ScenarioNamespace, ScenarioResultRow,
+    AssertionRow, CodedText, ExpectationSql, ExpectedRow, NamespaceCandidates, RetainedRelation,
+    RuntimeArtifact, ScenarioFile, ScenarioNamespace, ScenarioResultRow,
 };
 
 pub(super) const PROJECT_DIR: &str = "/work/orders_project";
@@ -112,20 +112,6 @@ pub(super) fn failing_result_row() -> ScenarioResultRow {
             },
         ],
         ..ScenarioResultRow::default()
-    }
-}
-
-pub(super) fn relation(
-    kind: &str,
-    logical_name: &str,
-    (passed, row_count, byte_count): (bool, i64, i64),
-) -> CaptureRelationRow {
-    CaptureRelationRow {
-        kind: kind.to_owned(),
-        logical_name: logical_name.to_owned(),
-        passed,
-        row_count,
-        byte_count,
     }
 }
 

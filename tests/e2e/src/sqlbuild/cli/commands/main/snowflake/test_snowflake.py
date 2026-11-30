@@ -19,7 +19,6 @@ from tests.e2e.src.sqlbuild.cli.commands.main.scenario.helpers import (
     assert_optional_local_replay_rows,
     build_real_warehouse_local_replay_project_files,
     build_real_warehouse_remote_scenario_project_files,
-    maybe_corrupt_scenario_snapshot_dialect,
 )
 from tests.e2e.src.sqlbuild.cli.commands.main.snowflake._test_types import (
     SnowflakeBuildE2ETestCase,
@@ -544,7 +543,7 @@ def test_given_existing_snapshot_targets_when_building_on_snowflake_then_apply_s
     "test_case",
     [
         SnowflakeScenarioLocalReplayE2ETestCase(
-            description="captures snowflake fixtures and replays transpilable SQL locally",
+            description="converts snowflake fixtures and runs transpilable SQL locally",
             model_sql=(
                 "MODEL (description 'Test model.', materialized table);\n\n"
                 "SELECT\n"
@@ -584,33 +583,6 @@ def test_given_existing_snapshot_targets_when_building_on_snowflake_then_apply_s
             ),
         ),
         SnowflakeScenarioLocalReplayE2ETestCase(
-            description="reports snowflake local transpilation failures as X607",
-            scenario_name="local_transpile_error",
-            model_sql=(
-                "MODEL (description 'Test model.', materialized table);\n\n"
-                "SELECT customer_id, amount_cents\n"
-                'FROM __source("raw_events")\n'
-            ),
-            scenario_sql=(
-                "SCENARIO (description 'Test scenario.');\n\n"
-                "WITH\n"
-                "__source__raw_events AS (\n"
-                "  SELECT 10 AS customer_id, 1500 AS amount_cents\n"
-                "),\n"
-                "__expected__event_rollup AS (\n"
-                "  SELECT 10 AS customer_id, 1500 AS amount_cents\n"
-                ")\n"
-                "SELECT 1\n"
-            ),
-            expected_stdout_fragments=(
-                "local_transpile_error",
-                "error: dialect",
-                "PASS=0  FAIL=0  NOT_RUN=1  TOTAL=1",
-            ),
-            expected_return_code=1,
-            corrupt_capture_dialect=True,
-        ),
-        SnowflakeScenarioLocalReplayE2ETestCase(
             description="reports snowflake local DuckDB execution failures as X608",
             scenario_name="local_execution_error",
             model_sql=(
@@ -642,7 +614,7 @@ def test_given_existing_snapshot_targets_when_building_on_snowflake_then_apply_s
     ],
     ids=lambda case: case.description,
 )
-def test_given_snowflake_scenario_capture_when_replaying_locally_then_transpilable_sql_passes(
+def test_given_snowflake_scenario_when_running_locally_then_transpilable_sql_passes(
     tmp_path: Path,
     test_case: SnowflakeScenarioLocalReplayE2ETestCase,
 ) -> None:
@@ -663,22 +635,6 @@ def test_given_snowflake_scenario_capture_when_replaying_locally_then_transpilab
     ensure_query_schema_ready(schema_name=schema_name)
 
     try:
-        capture_result: subprocess.CompletedProcess[str] = run_sqb(
-            command=(
-                "--no-color",
-                "scenario",
-                "capture",
-                test_case.scenario_name,
-            ),
-            project_dir=project_dir,
-        )
-        assert capture_result.returncode == 0, capture_result.stdout + capture_result.stderr
-        maybe_corrupt_scenario_snapshot_dialect(
-            project_dir=project_dir,
-            scenario_name=test_case.scenario_name,
-            enabled=test_case.corrupt_capture_dialect,
-        )
-
         replay_result: subprocess.CompletedProcess[str] = run_sqb(
             command=(
                 "--no-color",
@@ -712,7 +668,7 @@ def test_given_snowflake_scenario_capture_when_replaying_locally_then_transpilab
     "test_case",
     [
         SnowflakeDbtScenarioLocalReplayE2ETestCase(
-            description="captures snowflake dbt scenario and replays date_trunc locally",
+            description="converts a snowflake dbt scenario and runs date_trunc locally",
             scenario_name="dbt_event_rollup",
             expected_stdout_fragments=(
                 "dbt_event_rollup",
@@ -725,21 +681,10 @@ def test_given_snowflake_scenario_capture_when_replaying_locally_then_transpilab
                 "FROM __sqb_local__model__event_rollup ORDER BY customer_id"
             ),
         ),
-        SnowflakeDbtScenarioLocalReplayE2ETestCase(
-            description="reports snowflake dbt local transpilation failure as X607",
-            scenario_name="dbt_event_rollup",
-            expected_stdout_fragments=(
-                "dbt_event_rollup",
-                "error: dialect",
-                "PASS=0  FAIL=0  NOT_RUN=1  TOTAL=1",
-            ),
-            expected_return_code=1,
-            corrupt_capture_dialect=True,
-        ),
     ],
     ids=lambda case: case.description,
 )
-def test_given_snowflake_dbt_scenario_capture_when_replaying_locally_then_transpiles_to_duckdb(
+def test_given_snowflake_dbt_scenario_when_running_locally_then_transpiles_to_duckdb(
     tmp_path: Path,
     test_case: SnowflakeDbtScenarioLocalReplayE2ETestCase,
 ) -> None:
@@ -773,17 +718,6 @@ def test_given_snowflake_dbt_scenario_capture_when_replaying_locally_then_transp
                 f"CREATE TABLE {relation_name(schema_name=schema_name, name='events')} "
                 "(customer_id INTEGER, event_ts TIMESTAMP_NTZ)"
             ),
-        )
-
-        capture_result: subprocess.CompletedProcess[str] = run_sqb(
-            command=("--no-color", "dbt", "scenario", "capture", test_case.scenario_name),
-            project_dir=sqlbuild_project_dir,
-        )
-        assert capture_result.returncode == 0, capture_result.stdout + capture_result.stderr
-        maybe_corrupt_scenario_snapshot_dialect(
-            project_dir=sqlbuild_project_dir,
-            scenario_name=test_case.scenario_name,
-            enabled=test_case.corrupt_capture_dialect,
         )
 
         replay_result: subprocess.CompletedProcess[str] = run_sqb(

@@ -38,24 +38,6 @@ const CURSOR_OVERRIDES: Field = field(
     Source::Nested(class("CursorOverrides"), &CURSOR_FIELDS),
 );
 
-const SNAPSHOT_LIMIT_FIELDS: [Field; 5] = [
-    attr("max_snapshot_rows", "scenario_max_snapshot_rows"),
-    attr(
-        "max_snapshot_total_rows",
-        "scenario_max_snapshot_total_rows",
-    ),
-    attr("max_snapshot_bytes", "scenario_max_snapshot_bytes"),
-    attr(
-        "max_snapshot_total_bytes",
-        "scenario_max_snapshot_total_bytes",
-    ),
-    attr("force", "scenario_force"),
-];
-const SNAPSHOT_LIMITS: Field = field(
-    "limit_inputs",
-    Source::Nested(class("ScenarioSnapshotLimitInputs"), &SNAPSHOT_LIMIT_FIELDS),
-);
-
 /// A handler receiving one request positionally.
 const REQUEST_SHAPE: CallShape = CallShape {
     slot_positional: 1,
@@ -790,7 +772,7 @@ const SCENARIO_COMMON: [Field; 7] = [
     EXCLUDE,
     attr("retain", "scenario_retain"),
 ];
-const SCENARIO_TEST_FIELDS: [Field; 18] = [
+const SCENARIO_TEST_FIELDS: [Field; 15] = [
     SCENARIO_COMMON[0],
     SCENARIO_COMMON[1],
     SCENARIO_COMMON[2],
@@ -801,9 +783,6 @@ const SCENARIO_TEST_FIELDS: [Field; 18] = [
     same("run_on"),
     same("verbose"),
     same("concurrency"),
-    attr("sync_snapshots", "scenario_sync_snapshots"),
-    attr("refresh", "scenario_refresh"),
-    SNAPSHOT_LIMITS,
     JSON_OUTPUT,
     JSON_OUTPUT_PATH,
     same("scenario_timeout"),
@@ -818,27 +797,6 @@ pub(crate) const SCENARIO_TEST_ROUTE: Route = routed(
     "run_scenario",
     "run_scenario_test_command",
     &SCENARIO_TEST_ARGUMENTS,
-    REQUEST_KEYWORD_SHAPE,
-);
-
-const SCENARIO_CAPTURE_FIELDS: [Field; 8] = [
-    SCENARIO_COMMON[0],
-    SCENARIO_COMMON[1],
-    SCENARIO_COMMON[2],
-    SCENARIO_COMMON[3],
-    SCENARIO_COMMON[4],
-    SCENARIO_COMMON[5],
-    SCENARIO_COMMON[6],
-    SNAPSHOT_LIMITS,
-];
-const SCENARIO_CAPTURE_ARGUMENTS: [Field; 1] = [request(
-    class("ScenarioCaptureCommandRequest"),
-    &SCENARIO_CAPTURE_FIELDS,
-)];
-pub(crate) const SCENARIO_CAPTURE_ROUTE: Route = routed(
-    "run_scenario_capture",
-    "run_scenario_capture_command",
-    &SCENARIO_CAPTURE_ARGUMENTS,
     REQUEST_KEYWORD_SHAPE,
 );
 

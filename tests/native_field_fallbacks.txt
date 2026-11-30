@@ -66,9 +66,7 @@ crates/sqlbuild-python/src/bindings/_helpers/cli/dispatch.rs	CliNamespace.right_
 crates/sqlbuild-python/src/bindings/_helpers/cli/dispatch.rs	CliNamespace.run_audits
 crates/sqlbuild-python/src/bindings/_helpers/cli/dispatch.rs	CliNamespace.scenario_command
 crates/sqlbuild-python/src/bindings/_helpers/cli/dispatch.rs	CliNamespace.scenario_local
-crates/sqlbuild-python/src/bindings/_helpers/cli/dispatch.rs	CliNamespace.scenario_refresh
 crates/sqlbuild-python/src/bindings/_helpers/cli/dispatch.rs	CliNamespace.scenario_retain
-crates/sqlbuild-python/src/bindings/_helpers/cli/dispatch.rs	CliNamespace.scenario_sync_snapshots
 crates/sqlbuild-python/src/bindings/_helpers/cli/dispatch.rs	CliNamespace.select
 crates/sqlbuild-python/src/bindings/_helpers/cli/dispatch.rs	CliNamespace.select_file
 crates/sqlbuild-python/src/bindings/_helpers/cli/dispatch.rs	CliNamespace.vars
@@ -403,15 +401,11 @@ crates/sqlbuild-python-front/src/render/_helpers/expansion/macro_generated_refer
 crates/sqlbuild-python-output/src/result_output/_helpers/results/assets.rs	PlanReason.value
 crates/sqlbuild-python-output/src/result_output/_helpers/results/checks.rs	SqlValueKind.value
 crates/sqlbuild-python-compile/src/rules/_helpers/custom/custom_evaluation.rs	RuleSubject.value
-crates/sqlbuild-python/src/bindings/_helpers/scenario_command/capture_command.rs	ScenarioProgressRelay.on_scenario_complete
-crates/sqlbuild-python/src/bindings/_helpers/scenario_command/capture_command.rs	ScenarioProgressRelay.on_scenario_start
 crates/sqlbuild-python/src/bindings/_helpers/scenario_command/conversions.rs	ScenarioArtifactKind.value
 crates/sqlbuild-python/src/bindings/_helpers/scenario_command/presentation.rs	ConnectionProgressReporter.on_connection_start
 crates/sqlbuild-python/src/bindings/_helpers/scenario_command/presentation.rs	ScenarioConnectionRelay.on_connection_complete
 crates/sqlbuild-python/src/bindings/_helpers/scenario_command/presentation.rs	ScenarioConnectionRelay.on_connection_error
 crates/sqlbuild-python/src/bindings/_helpers/scenario_command/setup.rs	PlanningProgressReporter.on_progress
-crates/sqlbuild-python/src/bindings/_helpers/scenario_command/snapshot_sync.rs	ScenarioProgressRelay.on_scenario_complete
-crates/sqlbuild-python/src/bindings/_helpers/scenario_command/snapshot_sync.rs	ScenarioProgressRelay.on_scenario_start
 crates/sqlbuild-python-front/src/scopes/_helpers/relationships/compile_usages.rs	DeclarationKind.value
 crates/sqlbuild-python-front/src/scopes/_helpers/relationships/compile_usages.rs	ScopeKind.value
 crates/sqlbuild-python-front/src/scopes/_helpers/reports/scope_errors.rs	ScopeDiagnosticCode.value

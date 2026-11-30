@@ -36,20 +36,17 @@ pub const AUDITS_ASPECT: &str = "audits";
 pub const DEFINITION_ASPECT: &str = "definition";
 /// The authored file of a test or scenario.
 pub const FILE_ASPECT: &str = "file";
-/// Captured local snapshots of a scenario.
-pub const SNAPSHOTS_ASPECT: &str = "snapshots";
 /// Values of the project variables and environment variables a definition reads.
 pub const VARS_ASPECT: &str = "vars";
 
 /// How each aspect reads in a reason, in the order reasons list them.
-pub(crate) const ASPECT_LABELS: [(&str, &str); 8] = [
+pub(crate) const ASPECT_LABELS: [(&str, &str); 7] = [
     (SQL_ASPECT, "SQL"),
     (CONFIG_ASPECT, "config"),
     (COLUMNS_ASPECT, "columns"),
     (AUDITS_ASPECT, "audits"),
     (DEFINITION_ASPECT, "definition"),
     (FILE_ASPECT, "file"),
-    (SNAPSHOTS_ASPECT, "snapshots"),
     (VARS_ASPECT, "vars"),
 ];
 

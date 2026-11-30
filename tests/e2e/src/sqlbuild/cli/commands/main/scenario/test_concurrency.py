@@ -61,11 +61,18 @@ def test_given_concurrency_when_running_scenarios_then_results_match_sequential_
     )
 
     sequential: subprocess.CompletedProcess[str] = run_sqb(
-        command=("--no-color", "scenario", "test", "--concurrency", "1"),
+        command=("--no-color", "scenario", "test", "--run-on", "warehouse", "--concurrency", "1"),
         project_dir=sequential_dir,
     )
     concurrent: subprocess.CompletedProcess[str] = run_sqb(
-        command=("--no-color", "scenario", "test", *test_case.command_args),
+        command=(
+            "--no-color",
+            "scenario",
+            "test",
+            "--run-on",
+            "warehouse",
+            *test_case.command_args,
+        ),
         project_dir=concurrent_dir,
     )
 
@@ -87,7 +94,16 @@ def test_given_concurrency_when_running_scenarios_then_results_match_sequential_
     (
         ScenarioCliE2ETestCase(
             description="json output reports per-scenario and total durations",
-            command=("--no-color", "scenario", "test", "--concurrency", "4", "--json"),
+            command=(
+                "--no-color",
+                "scenario",
+                "test",
+                "--run-on",
+                "warehouse",
+                "--concurrency",
+                "4",
+                "--json",
+            ),
             expected_exit_code=1,
             expected_stderr_fragments=("(concurrency: 4)",),
         ),
@@ -127,7 +143,14 @@ def test_given_json_output_when_running_scenarios_concurrently_then_reports_dura
     (
         ScenarioCliE2ETestCase(
             description="retained table replaced by a view model is dropped as a table",
-            command=("--no-color", "scenario", "test", "order_totals_pass"),
+            command=(
+                "--no-color",
+                "scenario",
+                "test",
+                "--run-on",
+                "warehouse",
+                "order_totals_pass",
+            ),
             expected_exit_code=0,
             expected_stdout_fragments=("PASS=1  FAIL=0  TOTAL=1",),
         ),

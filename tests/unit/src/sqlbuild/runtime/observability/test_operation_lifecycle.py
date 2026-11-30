@@ -92,12 +92,6 @@ def test_given_terminal_attributes_when_completing_then_start_remains_unchanged(
             operation_name="janitor_cleanup_action",
         ),
         OperationLifecycleCase(
-            description="scenario snapshot write barrier",
-            expected_event_types=("operation_started", "operation_completed"),
-            operation_kind="scenario",
-            operation_name="scenario_snapshot_write",
-        ),
-        OperationLifecycleCase(
             description="discovery Python import barrier",
             expected_event_types=("operation_started", "operation_completed"),
             operation_kind="project",
@@ -166,7 +160,7 @@ def test_given_iterator_when_consumed_then_terminal_follows_exhaustion(
 
     with invocation_scope("inv-iterator"), dispatcher_scope(dispatcher):
         result: tuple[int, ...] = OperationLifecycle(
-            operation_kind="scenario", operation_name="scenario_capture"
+            operation_kind="scenario", operation_name="scenario_execution"
         ).consume(values())
 
     assert result == (1, 2)
@@ -485,7 +479,7 @@ def test_given_terminal_counts_when_operation_completes_then_counts_are_terminal
 
     with invocation_scope("inv-counts"), dispatcher_scope(dispatcher):
         with OperationLifecycle(
-            operation_kind="scenario", operation_name="scenario_snapshot_write"
+            operation_kind="scenario", operation_name="scenario_relation_read"
         ) as lifecycle:
             lifecycle.completed(metadata={"row_count": 2, "byte_count": 17})
 
