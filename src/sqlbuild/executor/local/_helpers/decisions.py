@@ -3,10 +3,16 @@
 from __future__ import annotations
 
 import json
+import sys
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, replace
+from functools import cache
+from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import Any
+
+from packaging.requirements import InvalidRequirement, Requirement
+from packaging.version import InvalidVersion, Version
 
 from sqlbuild._native import SqlTestPlanEntry, render_sql_test_comparison_segments
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
@@ -19,7 +25,7 @@ from sqlbuild.executor.local._helpers.conversion import (
 )
 from sqlbuild.executor.local._helpers.local_inputs import local_inputs
 from sqlbuild.executor.local._helpers.positions import placed_refusal
-from sqlbuild.executor.local._helpers.schema import project_schema
+from sqlbuild.executor.local._helpers.schema import project_schema, python_functions
 from sqlbuild.executor.local._helpers.session import session_time_zone
 from sqlbuild.executor.local.constants import (
     CONVERSION_CACHE_DIR,
@@ -66,6 +72,7 @@ def decision_context(
         rendered={},
         project_dir=location[0],
         compiled_paths=location[1],
+        python_functions=frozenset(function.name for function in python_functions(project)),
     )
     if run_on == RUN_ON_WAREHOUSE or dialect not in (CONVERTED_DIALECT, LOCAL_DIALECT):
         return context
@@ -106,11 +113,11 @@ def decisions_json(decisions: Sequence[RunOnDecision]) -> str:
 
 
 def _decision(*, entry: SqlTestPlanEntry, context: DecisionContext) -> RunOnDecision:
-    blocking: list[str] = _blocking_functions(entry=entry, context=context)
     if context.run_on == RUN_ON_WAREHOUSE:
         return RunOnDecision(name=entry.name, run_on=RUN_ON_WAREHOUSE)
+    blocking: list[LocalRefusal] = _blocking_functions(entry=entry, context=context)
     if blocking:
-        return _function_decision(name=entry.name, blocking=blocking)
+        return RunOnDecision(name=entry.name, run_on=RUN_ON_WAREHOUSE, refusals=tuple(blocking))
     if context.dialect == LOCAL_DIALECT:
         sql: str = context.rendered[entry.name][0]
         missing: str | None = local_check(
@@ -122,16 +129,61 @@ def _decision(*, entry: SqlTestPlanEntry, context: DecisionContext) -> RunOnDeci
     return _converted_decision(entry=entry, context=context)
 
 
-def _blocking_functions(*, entry: SqlTestPlanEntry, context: DecisionContext) -> list[str]:
-    """Functions the test calls whose temporary copy cannot be made in an empty DuckDB."""
+def _blocking_functions(*, entry: SqlTestPlanEntry, context: DecisionContext) -> list[LocalRefusal]:
+    """Why each called function cannot run in DuckDB: no copy there, or a missing package."""
 
-    return [
-        key.name
-        for key in entry.function_deps
-        if context.dialect != LOCAL_DIALECT
-        or key.name not in context.functions
-        or context.functions[key.name].references
-    ]
+    refusals: list[LocalRefusal] = []
+    for key in entry.function_deps:
+        function: Any = context.functions.get(key.name)
+        if context.dialect == CONVERTED_DIALECT and key.name in context.python_functions:
+            python_function: Any = context.functions[key.name]
+            reason: str | None = _runtime_mismatch(python_function.runtime_version) or (
+                _package_mismatch(tuple(python_function.packages))
+            )
+            if reason is not None:
+                refusals.append(_function_refusal(function=key.name, reason=reason))
+            continue
+        if context.dialect != LOCAL_DIALECT or function is None or function.references:
+            refusals.append(
+                _function_refusal(
+                    function=key.name, reason="whose temporary copy needs the warehouse"
+                )
+            )
+    return refusals
+
+
+def _runtime_mismatch(runtime_version: str | None) -> str | None:
+    """Why a Python function declaring another Python than this one's can't run here, or None."""
+
+    local: str = f"{sys.version_info.major}.{sys.version_info.minor}"
+    if runtime_version is None or runtime_version.strip() == local:
+        return None
+    return f"whose runtime version {runtime_version} is not the Python {local} the tests run on"
+
+
+@cache
+def _package_mismatch(packages: tuple[str, ...]) -> str | None:
+    """Why a Python function's packages keep it off this Python: one missing or off its pin."""
+
+    for package in packages:
+        try:
+            requirement: Requirement = Requirement(package)
+        except InvalidRequirement:
+            return f"whose package {package} is not a requirement the tests can check"
+        try:
+            installed: str | None = version(requirement.name)
+        except PackageNotFoundError:
+            return f"whose package {requirement.name} is not installed where the tests run"
+        try:
+            parsed: Version = Version(installed or "")
+        except InvalidVersion:
+            return f"whose package {requirement.name} has no version the tests can check"
+        if not requirement.specifier.contains(parsed, prereleases=True):
+            return (
+                f"whose package {package} does not match {requirement.name} {installed}, "
+                "installed where the tests run"
+            )
+    return None
 
 
 def _rendered(
@@ -144,21 +196,11 @@ def _rendered(
     )
 
 
-def _function_decision(*, name: str, blocking: Sequence[str]) -> RunOnDecision:
-    return RunOnDecision(
-        name=name,
-        run_on=RUN_ON_WAREHOUSE,
-        refusals=tuple(
-            LocalRefusal(
-                category=FUNCTION_REASON_CATEGORY,
-                construct=function,
-                reason=(
-                    f"the test calls project function {function}, whose temporary copy "
-                    "needs the warehouse"
-                ),
-            )
-            for function in blocking
-        ),
+def _function_refusal(*, function: str, reason: str) -> LocalRefusal:
+    return LocalRefusal(
+        category=FUNCTION_REASON_CATEGORY,
+        construct=function,
+        reason=f"the test calls project function {function}, {reason}",
     )
 
 

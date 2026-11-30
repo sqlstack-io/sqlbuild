@@ -59,6 +59,7 @@ def convert_options(
         allow=dict(inputs.allow),
         allow_location=LOCAL_ALLOW_LOCATION,
         overrides=inputs.overrides,
+        python_runtime=True,
     )
 
 
