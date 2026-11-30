@@ -560,6 +560,11 @@ fn member_summary(payload: &Value, requester: Option<&str>) -> Option<String> {
     let attempt = member.get("attempt")?.as_u64()?;
     if let Some(actor) = member.get("requested_by").and_then(Value::as_str) {
         let person = requester.unwrap_or(actor);
+        if let Some(upstream) = member.get("resumes_after").and_then(Value::as_str) {
+            return Some(format!(
+                "{job_key} resumes after {upstream}'s retry, requested by {person} (attempt {attempt})"
+            ));
+        }
         return Some(format!(
             "{job_key} retry requested by {person} (attempt {attempt})"
         ));

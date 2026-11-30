@@ -47,7 +47,7 @@ pub(crate) fn deferred_locations<'py>(
 }
 
 /// One relation location under the deferred target's naming rules.
-fn deferred_location<'py>(
+pub(crate) fn deferred_location<'py>(
     target: &Bound<'py, PyAny>,
     naming: &DeferredNaming<'py>,
 ) -> PyResult<Bound<'py, PyAny>> {

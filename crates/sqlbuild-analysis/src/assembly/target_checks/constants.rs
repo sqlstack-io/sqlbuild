@@ -12,5 +12,7 @@ pub const MANAGED_WRITE_SCHEMA_CODE: &str = "S103";
 pub const NAMED_TARGET_SCHEMA_CODE: &str = "S104";
 /// A target that keeps each model's schema has no schema for Python node results.
 pub const PRESERVED_NODE_RESULTS_CODE: &str = "S105";
+/// Two models, snapshots or seeds write one relation on a target.
+pub const DUPLICATE_RELATION_CODE: &str = "S106";
 pub(crate) const DATABASE_PART: &str = "database";
 pub(crate) const SCHEMA_PART: &str = "schema";
