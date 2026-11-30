@@ -71,6 +71,17 @@ def run_namespaced_scenario(project: Path, namespace: str, *, retain: bool = Fal
     assert f"namespace  {namespace} (from cli)" in result.stderr
 
 
+def run_scenario_test_command(
+    *, project_dir: Path, run_on: str, scenario_name: str
+) -> subprocess.CompletedProcess[str]:
+    """Run `sqb scenario test` for one scenario where `run_on` asks."""
+
+    return run_sqb(
+        command=("--no-color", "scenario", "test", "--run-on", run_on, scenario_name),
+        project_dir=project_dir,
+    )
+
+
 def build_scenario_project_files() -> dict[str, str]:
     """Build an inline project with passing and failing SQL scenarios."""
 

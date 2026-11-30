@@ -14,6 +14,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.scenario._test_types import (
 from tests.e2e.src.sqlbuild.cli.commands.main.scenario.helpers import (
     build_duckdb_fixture_conversion_project_files,
     build_snowflake_fixture_conversion_project_files,
+    run_scenario_test_command,
 )
 from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
     execute_duckdb,
@@ -34,6 +35,7 @@ _WAREHOUSE_STATEMENTS: str = "on the warehouse ("
             expected_exit_code=0,
             expected_fragments=("PASS=1  FAIL=0  TOTAL=1",),
             connects_to_warehouse=False,
+            absent_fragments=(_WAREHOUSE_STATEMENTS,),
         ),
         FixtureConversionTestCase(
             description="literal fixtures run locally under auto",
@@ -42,6 +44,7 @@ _WAREHOUSE_STATEMENTS: str = "on the warehouse ("
             expected_exit_code=0,
             expected_fragments=("PASS=1  FAIL=0  TOTAL=1",),
             connects_to_warehouse=False,
+            absent_fragments=(_WAREHOUSE_STATEMENTS,),
         ),
         FixtureConversionTestCase(
             description="a fixture reading a warehouse table is refused under local",
@@ -53,6 +56,7 @@ _WAREHOUSE_STATEMENTS: str = "on the warehouse ("
                 "0 passed \u00b7 1 couldn't run locally \u00b7 0 failed",
             ),
             connects_to_warehouse=False,
+            absent_fragments=(_WAREHOUSE_STATEMENTS,),
         ),
         FixtureConversionTestCase(
             description="a fixture reading a warehouse table runs on the warehouse under auto",
@@ -73,8 +77,38 @@ _WAREHOUSE_STATEMENTS: str = "on the warehouse ("
                 "0 passed \u00b7 1 couldn't run locally \u00b7 0 failed",
             ),
             connects_to_warehouse=False,
-            absent_fragments=("\u2500\u2500 fixture ",),
+            absent_fragments=(
+                _WAREHOUSE_STATEMENTS,
+                "\u2500\u2500 fixture ",
+            ),
         ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_snowflake_scenario_fixtures_when_testing_then_local_runs_need_only_convertible_fixtures(
+    test_case: FixtureConversionTestCase, tmp_path: Path
+) -> None:
+    project_dir: Path = prepare_inline_project(
+        tmp_path=tmp_path,
+        project_name="fixture_conversion",
+        repo_files=build_snowflake_fixture_conversion_project_files(),
+    )
+
+    result: subprocess.CompletedProcess[str] = run_scenario_test_command(
+        project_dir=project_dir, run_on=test_case.run_on, scenario_name=test_case.scenario_name
+    )
+
+    output: str = result.stdout + result.stderr
+    assert result.returncode == test_case.expected_exit_code, output
+    assert all(fragment in output for fragment in test_case.expected_fragments), output
+    assert not any(fragment in output for fragment in test_case.absent_fragments), output
+    assert (f"Connecting to {test_case.adapter}" in output) is test_case.connects_to_warehouse
+    assert not (project_dir / "tests" / "_scenario_snapshots").exists()
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
         FixtureConversionTestCase(
             description="duckdb literal fixtures run locally and report no warehouse statements",
             scenario_name="order_totals__literal",
@@ -82,6 +116,7 @@ _WAREHOUSE_STATEMENTS: str = "on the warehouse ("
             expected_exit_code=0,
             expected_fragments=("PASS=1  FAIL=0  TOTAL=1",),
             connects_to_warehouse=False,
+            absent_fragments=(_WAREHOUSE_STATEMENTS,),
             adapter="duckdb",
         ),
         FixtureConversionTestCase(
@@ -94,6 +129,7 @@ _WAREHOUSE_STATEMENTS: str = "on the warehouse ("
                 "0 passed \u00b7 1 couldn't run locally \u00b7 0 failed",
             ),
             connects_to_warehouse=False,
+            absent_fragments=(_WAREHOUSE_STATEMENTS,),
             adapter="duckdb",
         ),
         FixtureConversionTestCase(
@@ -108,32 +144,21 @@ _WAREHOUSE_STATEMENTS: str = "on the warehouse ("
     ],
     ids=lambda case: case.description,
 )
-def test_given_scenario_fixtures_when_testing_then_local_runs_need_only_convertible_fixtures(
+def test_given_duckdb_scenario_fixtures_when_testing_then_local_runs_need_only_convertible_fixtures(
     test_case: FixtureConversionTestCase, tmp_path: Path
 ) -> None:
     project_dir: Path = prepare_inline_project(
         tmp_path=tmp_path,
         project_name="fixture_conversion",
-        repo_files=build_duckdb_fixture_conversion_project_files()
-        if test_case.adapter == "duckdb"
-        else build_snowflake_fixture_conversion_project_files(),
+        repo_files=build_duckdb_fixture_conversion_project_files(),
     )
-    if test_case.adapter == "duckdb":
-        execute_duckdb(
-            db_path=project_dir / "fixture_conversion.duckdb",
-            sql="CREATE TABLE archived_orders AS SELECT 1 AS order_id, 15 AS amount",
-        )
+    execute_duckdb(
+        db_path=project_dir / "fixture_conversion.duckdb",
+        sql="CREATE TABLE archived_orders AS SELECT 1 AS order_id, 15 AS amount",
+    )
 
-    result: subprocess.CompletedProcess[str] = run_sqb(
-        command=(
-            "--no-color",
-            "scenario",
-            "test",
-            "--run-on",
-            test_case.run_on,
-            test_case.scenario_name,
-        ),
-        project_dir=project_dir,
+    result: subprocess.CompletedProcess[str] = run_scenario_test_command(
+        project_dir=project_dir, run_on=test_case.run_on, scenario_name=test_case.scenario_name
     )
 
     output: str = result.stdout + result.stderr
@@ -141,8 +166,6 @@ def test_given_scenario_fixtures_when_testing_then_local_runs_need_only_converti
     assert all(fragment in output for fragment in test_case.expected_fragments), output
     assert not any(fragment in output for fragment in test_case.absent_fragments), output
     assert (f"Connecting to {test_case.adapter}" in output) is test_case.connects_to_warehouse
-    if not test_case.connects_to_warehouse:
-        assert _WAREHOUSE_STATEMENTS not in output, output
     assert not (project_dir / "tests" / "_scenario_snapshots").exists()
 
 

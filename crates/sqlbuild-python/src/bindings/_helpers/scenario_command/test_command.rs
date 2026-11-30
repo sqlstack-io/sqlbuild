@@ -501,8 +501,7 @@ fn replay_source<'py>(run: &TestRun<'py>) -> PyResult<Bound<'py, PyAny>> {
     )
 }
 
-/// Each selected scenario's run-on decision, from the local runner, and the statements its
-/// in-memory DuckDB probe ran, which are local and stay out of the warehouse summary.
+/// Each selected scenario's run-on decision, and the local probe statements kept out of the warehouse summary.
 fn decide<'py>(
     run: &TestRun<'py>,
     (pipeline, scenarios): (&Bound<'py, PyAny>, &Bound<'py, PyTuple>),
