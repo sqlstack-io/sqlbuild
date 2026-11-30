@@ -584,6 +584,7 @@ RENDER_RAISED_CODES: frozenset[str] = frozenset(
         "P024",
         "P025",
         "P027",
+        "P028",
         "S026",
     }
 )

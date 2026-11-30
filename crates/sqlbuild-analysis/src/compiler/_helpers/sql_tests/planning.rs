@@ -19,7 +19,7 @@ use crate::compiler::_helpers::sql_tests::cte_slices::{SliceDialect, strip_state
 use crate::compiler::_helpers::sql_tests::cte_sql::{
     cte_definition_sql, leading_with_prefix_end, with_leading_ctes, with_unique_ctes,
 };
-use crate::compiler::_helpers::sql_tests::expected_columns::expected_columns;
+use crate::compiler::_helpers::sql_tests::expected_columns::mock_table_function_columns;
 use crate::compiler::_helpers::sql_tests::expected_columns::step_expected_columns;
 use crate::compiler::_helpers::sql_tests::helper_names::HELPER_PREFIX;
 use crate::compiler::_helpers::sql_tests::helper_scope::{
@@ -778,11 +778,10 @@ fn plan_model_test(
 ) -> Result<PlannedResponse, String> {
     let mut fixtures =
         classify_fixtures(plan.authored_ctes, plan.expected_ctes, plan.assertion_ctes);
-    fixtures.mock_table_function_columns = fixtures
-        .mock_table_functions
-        .iter()
-        .filter_map(|(name, sql)| Some((name.clone(), expected_columns(sql, context.parser)?)))
-        .collect();
+    fixtures.mock_table_function_columns = mock_table_function_columns(
+        &fixtures.mock_table_functions,
+        (context.parser, &context.patterns.lexical),
+    );
     fixtures.scope = ScopeGraph::new(&ScopeRequest {
         fixtures: &fixtures,
         patterns: &context.patterns,
@@ -933,7 +932,9 @@ fn plan_model_test(
             model_name: model_name.clone(),
             resolved_sql,
             expected_columns: authored_expected
-                .map(|sql| step_expected_columns(sql, context.parser, label))
+                .map(|sql| {
+                    step_expected_columns(sql, (context.parser, &context.patterns.lexical), label)
+                })
                 .transpose()?
                 .flatten(),
             expected_cte_sql: authored_expected

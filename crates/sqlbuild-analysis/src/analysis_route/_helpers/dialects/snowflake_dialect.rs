@@ -113,7 +113,11 @@ pub(crate) fn shared_parsed(sql: &str, dialect: Dialect) -> Result<Parsed, Parse
             },
             StrictFailure::Parse(error)
             | StrictFailure::Tokens(TokenizeFailure::Tokenizer(error)) => {
-                let offset: usize = error.start().unwrap_or_default();
+                let offset: usize = error.start().map_or(0, |characters| {
+                    sql.char_indices()
+                        .nth(characters)
+                        .map_or(sql.len(), |(byte, _)| byte)
+                });
                 let message: String = unplaced(error);
                 ParserGap {
                     construct: message.clone(),

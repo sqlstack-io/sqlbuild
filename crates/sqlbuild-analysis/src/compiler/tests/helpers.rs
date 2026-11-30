@@ -1911,9 +1911,10 @@ pub(crate) fn unreadable_chain_step_expected_columns_are_a_plan_error() -> bool 
     let duplicated: String = plan("SELECT 1 AS order_id, 2 AS ORDER_ID")
         .expect_err("a step whose columns can't be read doesn't plan");
     assert!(
-        duplicated.contains(
-            "SQL test 'orders_case' in 'tests/orders.sql': the columns of __expected__stg_orders can't be read"
-        ),
+        duplicated.starts_with("sql_test_expected_columns:")
+            && duplicated.contains(
+                "SQL test 'orders_case' in 'tests/orders.sql': the columns of __expected__stg_orders can't be read, because it names column ORDER_ID twice"
+            ),
         "{duplicated}"
     );
     let empty: String =
