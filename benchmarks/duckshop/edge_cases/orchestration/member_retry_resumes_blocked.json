@@ -1,0 +1,42 @@
+{
+  "description": "A nightly group loads customers while products builds on its own, then builds orders and inventory from customers. When the load fails, orders_job runs anyway and skips both of its nodes because of customers. A person then retries the load inside the still-running group run: orders_job's skipped nodes resume as its next attempt, which waits for the load, and are skipped again, naming customers, if the load fails again.",
+  "jobs": {
+    "loads_job": {
+      "description": "Load customers",
+      "selection": [
+        "customers"
+      ]
+    },
+    "orders_job": {
+      "description": "Build orders and inventory from customers",
+      "selection": [
+        "inventory",
+        "orders"
+      ]
+    },
+    "products_job": {
+      "description": "Build products",
+      "selection": [
+        "products"
+      ]
+    }
+  },
+  "groups": {
+    "nightly_job_group": {
+      "description": "Load customers, then build what reads them, beside products",
+      "selection": [
+        "customers",
+        "inventory",
+        "orders",
+        "products"
+      ],
+      "jobs": {
+        "loads_job": [],
+        "orders_job": [
+          "loads_job"
+        ],
+        "products_job": []
+      }
+    }
+  }
+}

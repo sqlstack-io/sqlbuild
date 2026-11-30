@@ -1114,6 +1114,12 @@ Details:
   automatic retry still waiting out its delay. It doesn't use up the job's `[retry]` attempts, and
   the group run's timeline shows `orders_job retry requested by <name> (attempt 2)`. Once the
   group run has ended, start a new run instead.
+- The same retry resumes what the failure blocked in other members that have ended: each one
+  builds the nodes it skipped because of the retried nodes, as its next attempt, once the retry
+  succeeds. If the retry fails again, those nodes are skipped again and name the failed node. The
+  timeline shows `marts_job resumes after orders_job's retry, requested by <name> (attempt 2)`. A
+  member that also failed on its own isn't resumed; retry it as well. The person needs `run.rerun`
+  on every member it resumes, or the whole retry is denied with the missing permission.
 - A group's own `[retry]` is a final sweep: after the group run ends `failed`, it
   queues one new linked rerun of the group's failed, cancelled and skipped nodes, and those it never reached.
 - So a retry of a whole run, a job's or a group's, is a new linked run, and a retry of a member

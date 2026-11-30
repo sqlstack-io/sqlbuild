@@ -475,6 +475,17 @@ def _target_cases() -> tuple[FailureCase, ...]:
                 ),
             },
         ),
+        failure_case(
+            name="target-duplicate-relation",
+            expected_code="S106",
+            expected_message="to the same relation",
+            files={
+                "sql/models/marts/orders_copy.sql": (
+                    'MODEL (\n  description "Orders aliased onto the staged orders",\n'
+                    "  alias stg_orders,\n);\n\nSELECT 1 AS order_id\n"
+                ),
+            },
+        ),
     )
 
 

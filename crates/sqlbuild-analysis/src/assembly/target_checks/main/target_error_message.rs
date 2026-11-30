@@ -53,5 +53,16 @@ pub fn target_error_message(error: &TargetError) -> String {
              results of loaders, assets and checks. Set targets.{target}.loader_schema; \
              Python node results are kept there."
         ),
+        TargetError::DuplicateRelation(duplicate) => format!(
+            "{} writes {} and {} to the same relation '{}', so one would overwrite the other. \
+             Set a different alias on one of them.",
+            duplicate.target.as_ref().map_or_else(
+                || "The project".to_owned(),
+                |target| format!("Target '{target}'")
+            ),
+            duplicate.first,
+            duplicate.second,
+            duplicate.relation,
+        ),
     }
 }

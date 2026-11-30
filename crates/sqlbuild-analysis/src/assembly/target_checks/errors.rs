@@ -1,6 +1,6 @@
 //! The target namespace check failures.
 
-use crate::assembly::target_checks::models::{LoaderCollision, MissingParts};
+use crate::assembly::target_checks::models::{DuplicateRelation, LoaderCollision, MissingParts};
 
 /// One target namespace check failure.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -17,4 +17,6 @@ pub enum TargetError {
     PreservedLoaderSchema(String),
     /// A target, by name, whose schema is `preserve` and that names no loader schema.
     PreservedNodeResults(String),
+    /// Two resources that write one relation on a target.
+    DuplicateRelation(DuplicateRelation),
 }
