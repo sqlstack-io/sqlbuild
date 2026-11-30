@@ -21,7 +21,7 @@ import { toHealthDetails, toServerHealth } from './http-health';
 import { roleDetailOf, toRoleDefinition } from './http-roles';
 import { jobDetailOf, runWindowOf, toJob, toTick, toTrigger, toTriggerStateEvent, triggerDetailOf } from './http-jobs';
 import { timelineOf } from './http-timeline';
-import { RUN_WINDOW, groupRunNodes, parseRunCursor, planResultOf, queueEntriesOf, toAdhocCheck, runDetailOf, runRowPageOver, runsMatching, runTabCountsOf, toRunNode, toRuns, toRunEvent, wireEventType, toRunOutput, toRunStatements, toIgnoredAuditFailures, toRunCostRows, toCostSummary, toNodeBuildCosts } from './http-runs';
+import { RUN_WINDOW, groupRunNodes, keepUnchanged, parseRunCursor, planResultOf, queueEntriesOf, toAdhocCheck, runDetailOf, runRowPageOver, runsMatching, runTabCountsOf, toRunNode, toRuns, toRunEvent, wireEventType, toRunOutput, toRunStatements, toIgnoredAuditFailures, toRunCostRows, toCostSummary, toNodeBuildCosts } from './http-runs';
 import { toSelectionEvaluation, toSelectionVocabulary } from './http-selection';
 import { costSeriesGroups, toCostSelection } from './http-cost';
 import type { ChangeSubscription, ChangedChannel, ChangedSignal, ConnectionState } from './signals';
@@ -421,7 +421,7 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, fetch: answer, 
 			const [own, ...children] = await Promise.all(
 				owners.map(async (owner) => {
 					const as = listed.find((r) => r.id === owner.run_id)!;
-					return (await nodesAt(scope, owner)).map((n) => toRunNode(n, as));
+					return nodesAt(scope, owner, as);
 				})
 			);
 			const detail = runDetailOf(run, wire, listed, groupRunNodes(own, children.flat()));
@@ -1592,13 +1592,18 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, fetch: answer, 
 	 * Each run's node rows with the event cursor they were read at. A run's rows change only with an event of its own,
 	 * which moves the cursor, so a group run's page reads again only the job runs that moved.
 	 */
-	const nodeReads = new Map<string, { cursor: number; read: Promise<Wire['RunNodeRecord'][]> }>();
+	const nodeReads = new Map<string, { cursor: number; read: Promise<RunNode[]> }>();
 	const NODE_READS_KEPT = 200;
-	function nodesAt(scope: Scope, wire: Wire['RunRecord']) {
+	/**
+	 * A run's nodes, read again only once its events have moved on. A new read keeps the object of each node whose
+	 * state hasn't changed, so the page redoes its work for the nodes that moved, not for every node on each change.
+	 */
+	function nodesAt(scope: Scope, wire: Wire['RunRecord'], run: Run): Promise<RunNode[]> {
 		const key = `${scope.locationId} ${wire.run_id}`;
 		const held = nodeReads.get(key);
 		if (held && held.cursor === wire.last_event_storage_id) return held.read;
-		const read = runNodes(scope, wire.run_id);
+		const before = held?.read.catch((): RunNode[] => []) ?? Promise.resolve([]);
+		const read = runNodes(scope, wire.run_id).then(async (records) => keepUnchanged(await before, records.map((n) => toRunNode(n, run))));
 		nodeReads.delete(key);
 		nodeReads.set(key, { cursor: wire.last_event_storage_id, read });
 		if (nodeReads.size > NODE_READS_KEPT) nodeReads.delete(nodeReads.keys().next().value!);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { RunEvent } from '$lib/api';
+import type { RunEvent, RunNode } from '$lib/api';
 import { logEntries } from './events';
 
 const event = (id: string, at: string, extra: Partial<RunEvent> = {}): RunEvent => ({
@@ -152,5 +152,49 @@ describe('run log', () => {
 			['out-staging-1', 'info'],
 			['out-orders-4', 'error']
 		]);
+	});
+});
+
+describe('a live log', () => {
+	const node = (key: string, extra: Partial<RunNode> = {}): RunNode => ({
+		nodeKey: key,
+		kind: 'table',
+		runId: 'staging',
+		jobKey: 'staging_job',
+		status: 'success',
+		attempt: 1,
+		startedAt: '2026-11-30T10:00:00Z',
+		endedAt: '2026-11-30T10:00:02Z',
+		rowsAffected: null,
+		tableRows: 10,
+		rowsSoFar: null,
+		noChangeReason: null,
+		errorCode: null,
+		errorMessage: null,
+		errorLocation: null,
+		errorDetail: null,
+		skippedBecauseOf: null,
+		critical: false,
+		...extra
+	});
+	const lineOf = (entries: ReturnType<typeof logEntries>, key: string) => entries.find((e) => e.nodeKey === key && e.category === 'nodes');
+
+	it("builds a node's line again only when the node, its events or its skip reason changed", () => {
+		const [built, building, skipped] = [node('model:built'), node('model:building', { status: 'running', endedAt: null, rowsSoFar: 5 }), node('model:skipped', { status: 'skipped', startedAt: null })];
+		const checked = event('c1', '2026-11-30T10:00:01Z', { nodeKey: 'model:built', type: 'audit_completed' });
+		const skip = (why: string) => (n: RunNode) => (n.status === 'skipped' ? why : null);
+		const before = logEntries([checked], [], { nodes: [built, building, skipped], skipCause: skip('skipped: model:a failed') });
+		// The next update: one node wrote more rows (a new object), another got a check, the skipped one's reason is unchanged.
+		const moved = { ...building, rowsSoFar: 9 };
+		const nextCheck = event('c2', '2026-11-30T10:00:02Z', { nodeKey: 'model:built', type: 'audit_completed' });
+		const after = logEntries([checked, nextCheck], [], { nodes: [built, moved, skipped], skipCause: skip('skipped: model:a failed') });
+		expect(['model:built', 'model:building', 'model:skipped'].map((k) => lineOf(after, k) === lineOf(before, k))).toEqual([false, false, true]);
+		expect(lineOf(after, 'model:building')?.text).toContain('9 rows so far');
+		// Nothing changed: every line is the one already built.
+		const again = logEntries([checked, nextCheck], [], { nodes: [built, moved, skipped], skipCause: skip('skipped: model:a failed') });
+		expect(['model:built', 'model:building', 'model:skipped'].map((k) => lineOf(again, k) === lineOf(after, k))).toEqual([true, true, true]);
+		// A new skip reason for the same node object builds its line again.
+		const reworded = logEntries([checked, nextCheck], [], { nodes: [built, moved, skipped], skipCause: skip('skipped: model:b failed') });
+		expect(lineOf(reworded, 'model:skipped')?.text).toContain('model:b failed');
 	});
 });
