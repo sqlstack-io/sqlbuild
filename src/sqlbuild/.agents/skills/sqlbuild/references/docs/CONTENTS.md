@@ -6,7 +6,7 @@ Bundled copies of every page on the SQLBuild documentation site, matching the in
 
 ## Getting Started
 
-- [Introduction](index.md) (`index`) - The refactorable warehouse. Verify early, test properly, and refactor safely.
+- [Introduction](index.md) (`index`) - The warehouse that keeps up. SQL and Python pipelines that change as fast as your code. (CI demo)
 - [Quickstart](quickstart.md) (`quickstart`) - Get a SQLBuild project running locally with DuckDB in under a minute.
 - [Set up a project](project-setup.md) (`project-setup`) - Connect a SQLBuild project to your warehouse with dev and prod targets and a personal local file.
 - [Using SQLBuild with dbt](concepts/dbt-compatibility/overview.md) (`concepts/dbt-compatibility/overview`) - Run dbt and SQLBuild side by side with coordinated selection and SQLBuild models downstream.
