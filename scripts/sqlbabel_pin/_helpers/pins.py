@@ -11,9 +11,9 @@ from typing import Any
 from scripts.sqlbabel_pin.constants import (
     CARGO_FILE,
     CARGO_LOCK_FILE,
-    CRATE_PREFIXES,
     EXACT_PIN,
     PACKAGE_NAME,
+    PARSER_CRATE_PREFIXES,
     PEELED_SUFFIX,
     PYPROJECT_FILE,
     SQLBABEL_GIT,
@@ -43,15 +43,11 @@ def crate_revs(cargo: Mapping[str, Any]) -> dict[str, str | None]:
 
 
 def locked_sources(lock: Mapping[str, Any]) -> tuple[tuple[str, str], ...]:
-    """Every locked SQLBabel or SQLQuack crate, as its name and version, and the source it names.
-
-    Entries are kept apart even when two share a name and version, so a second source of the
-    same crate cannot hide behind the first.
-    """
+    """Every locked SQLBabel or SQLQuack crate's name, version and source, duplicates included."""
     return tuple(
         (f"{package['name']} {package['version']}", package.get("source", ""))
         for package in lock.get("package", ())
-        if package["name"].startswith(CRATE_PREFIXES)
+        if package["name"].startswith(PARSER_CRATE_PREFIXES)
     )
 
 
