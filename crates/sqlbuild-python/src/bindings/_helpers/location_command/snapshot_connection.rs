@@ -8,20 +8,22 @@ use sqlbuild_orchestration::snapshots::constants::CONNECTION_DOCUMENT;
 use sqlbuild_orchestration::snapshots::main::reads::connection_details::connection_details;
 use sqlbuild_orchestration::snapshots::models::SnapshotInput;
 
-use crate::bindings::_helpers::command_runtime::connection::project_connection_config;
+use crate::bindings::_helpers::command_runtime::connection::{
+    local_database_files, project_connection_config,
+};
 use crate::bindings::_helpers::command_runtime::warehouse_scope::command_warehouse_scope;
 use crate::bindings::_helpers::query_command::project::ProjectAdapter;
 use sqlbuild_python_base::boundary::main::within::within;
 use sqlbuild_python_base::records::main::fields::field::field;
 
-/// The resolved connection's text settings; only `connection_details` decides which are published.
-fn text_settings(
-    project: &ProjectAdapter<'_>,
-    selected_target: &Bound<'_, PyAny>,
-) -> PyResult<Map<String, Value>> {
-    let py: Python<'_> = selected_target.py();
-    let none: Bound<'_, PyAny> = py.None().into_bound(py);
-    let unscoped: Bound<'_, PyAny> =
+/// The target's resolved connection settings.
+fn resolved_connection<'py>(
+    project: &ProjectAdapter<'py>,
+    selected_target: &Bound<'py, PyAny>,
+) -> PyResult<Bound<'py, PyDict>> {
+    let py: Python<'py> = selected_target.py();
+    let none: Bound<'py, PyAny> = py.None().into_bound(py);
+    let unscoped: Bound<'py, PyAny> =
         Bound::new(py, command_warehouse_scope(&none, &none, None)?)?.into_any();
     let config = within(&unscoped, |_| {
         project_connection_config(
@@ -31,8 +33,16 @@ fn text_settings(
             false,
         )
     })?;
+    Ok(config.cast_into::<PyDict>()?)
+}
+
+/// The resolved connection's text settings; only `connection_details` decides which are published.
+fn text_settings(
+    project: &ProjectAdapter<'_>,
+    selected_target: &Bound<'_, PyAny>,
+) -> PyResult<Map<String, Value>> {
     let mut settings: Map<String, Value> = Map::new();
-    for (key, value) in config.cast_into::<PyDict>()?.iter() {
+    for (key, value) in resolved_connection(project, selected_target)?.iter() {
         let shown = if value.is_none() {
             Value::Null
         } else if value.is_instance_of::<PyString>() {
@@ -43,6 +53,20 @@ fn text_settings(
         settings.insert(key.extract()?, shown);
     }
     Ok(settings)
+}
+
+/// The target's local database files, which a snapshot's file copy leaves out; a connection that cannot be resolved here names none.
+pub(super) fn location_database_files(
+    project: &ProjectAdapter<'_>,
+    selected_target: &Bound<'_, PyAny>,
+) -> PyResult<Vec<String>> {
+    let py: Python<'_> = selected_target.py();
+    let adapter: String = field(&project.adapter, "adapter_name")?.str()?.extract()?;
+    match resolved_connection(project, selected_target) {
+        Ok(config) => local_database_files(&adapter, &config),
+        Err(error) if error.is_instance_of::<PyException>(py) => Ok(Vec::new()),
+        Err(error) => Err(error),
+    }
 }
 
 /// Add the `connection` document; a connection that cannot be resolved here, such as one naming an unset secret, publishes none.

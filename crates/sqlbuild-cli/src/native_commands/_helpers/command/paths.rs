@@ -145,7 +145,7 @@ pub(crate) fn exclude_location_databases(
     watch
 }
 
-fn exclude_location_files(
+pub(crate) fn exclude_location_files(
     mut stamps: Vec<PathStamp>,
     root: &Path,
     local_files: &[PathBuf],

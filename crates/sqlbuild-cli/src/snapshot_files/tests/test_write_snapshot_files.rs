@@ -7,6 +7,8 @@ use crate::native_commands::_helpers::command::paths::location_watch;
 use crate::snapshot_files::main::snapshot_copy::snapshot_copy;
 use crate::snapshot_files::main::write_snapshot_files::write_snapshot_files;
 use crate::snapshot_files::tests::helpers::{file_names, snapshot, write_files};
+#[cfg(unix)]
+use crate::snapshot_files::tests::test_types::CopiedFileTestCase;
 use crate::snapshot_files::tests::test_types::WriteSnapshotFilesTestCase;
 
 #[test]
@@ -84,39 +86,38 @@ fn given_published_project_when_writing_snapshot_files_then_copy_holds_its_files
 fn given_stamped_file_when_writing_snapshot_files_then_copy_keeps_its_mode_or_fails_on_an_edit() {
     use std::os::unix::fs::PermissionsExt;
 
-    use crate::snapshot_files::tests::test_types::CopiedFileTestCase;
-
     let test_cases = [
         CopiedFileTestCase {
             description: "a private file stays private",
             mode: 0o600,
-            edited: None,
+            edited: &[],
             expected_mode: Some(0o600),
         },
         CopiedFileTestCase {
             description: "a script stays executable",
             mode: 0o755,
-            edited: None,
+            edited: &[],
             expected_mode: Some(0o755),
         },
         CopiedFileTestCase {
             description: "a file edited after the walk fails the copy instead of entering it",
             mode: 0o644,
-            edited: Some("select 22 as order_id"),
+            edited: &[("models/orders.sql", "select 22 as order_id")],
             expected_mode: None,
         },
     ];
     for test_case in test_cases {
         let project = tempfile::tempdir().expect("temporary project");
-        write_files(project.path(), &[("models/orders.sql", "select 1 as order_id")]);
+        write_files(
+            project.path(),
+            &[("models/orders.sql", "select 1 as order_id")],
+        );
         let file: PathBuf = project.path().join("models/orders.sql");
         std::fs::set_permissions(&file, std::fs::Permissions::from_mode(test_case.mode))
             .expect("set mode");
         let location: Uuid = Uuid::from_u128(7);
         let stamps = location_watch(project.path()).observed.0;
-        if let Some(text) = test_case.edited {
-            write_files(project.path(), &[("models/orders.sql", text)]);
-        }
+        write_files(project.path(), test_case.edited);
 
         let written = write_snapshot_files(project.path(), (location, snapshot(0)), &stamps);
 
@@ -136,13 +137,20 @@ fn given_stamped_file_when_writing_snapshot_files_then_copy_keeps_its_mode_or_fa
             test_case.description
         );
         let left: Vec<String> = std::fs::read_dir(
-            project.path().join(".sqlbuild/snapshots").join(location.to_string()),
+            project
+                .path()
+                .join(".sqlbuild/snapshots")
+                .join(location.to_string()),
         )
         .expect("location folder")
         .flatten()
         .map(|entry| entry.file_name().to_string_lossy().into_owned())
         .filter(|name| name.starts_with(".unfinished-"))
         .collect();
-        assert!(left.is_empty(), "{}: no unfinished copy stays", test_case.description);
+        assert!(
+            left.is_empty(),
+            "{}: no unfinished copy stays",
+            test_case.description
+        );
     }
 }

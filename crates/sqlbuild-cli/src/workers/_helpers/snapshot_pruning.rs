@@ -41,7 +41,7 @@ impl Workers {
             if let Err(error) = pruned {
                 drop(writeln!(
                     std::io::stderr().lock(),
-                    "Snapshot file copies of location {location_id} could not be pruned; the next prune retries: {error}"
+                    "Snapshot file copies of location {location_id} could not be pruned; a later prune retries: {error}"
                 ));
             }
         }

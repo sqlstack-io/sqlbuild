@@ -12,6 +12,7 @@ use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyModuleMethods, PyRes
 use pyo3::types::PyDict;
 use pyo3::{pyfunction, wrap_pyfunction};
 use sqlbuild_cli::snapshot_files::main::published_file_stamps::published_file_stamps;
+use sqlbuild_cli::snapshot_files::main::without_location_databases::without_location_databases;
 use sqlbuild_cli::snapshot_files::main::write_snapshot_files::write_snapshot_files;
 use sqlbuild_core::git_revisions::main::head_commit::head_commit;
 use sqlbuild_orchestration::declarations::models::{
@@ -31,7 +32,9 @@ use crate::bindings::_helpers::location_command::load_rules::load_rules;
 use crate::bindings::_helpers::location_command::runtime::run_runtime;
 use crate::bindings::_helpers::location_command::snapshot::build_orchestration_snapshot;
 use crate::bindings::_helpers::location_command::snapshot::orchestration_snapshot;
-use crate::bindings::_helpers::location_command::snapshot_connection::add_connection;
+use crate::bindings::_helpers::location_command::snapshot_connection::{
+    add_connection, location_database_files,
+};
 use crate::bindings::_helpers::location_command::types::HeldProject;
 use crate::bindings::_helpers::location_command::worker::blocked_nodes;
 use crate::bindings::_helpers::location_command::worker::execute_worker;
@@ -232,7 +235,7 @@ pub(super) fn location_arguments<'py>(
 pub(super) fn publish_location<'py>(
     py: Python<'py>,
     arguments: &KeywordArguments<'py>,
-) -> PyResult<Result<(PublishedGeneration, HeldProject<'py>), LocationRuleFailure>> {
+) -> PyResult<Result<(PublishedGeneration, HeldProject<'py>, Vec<String>), LocationRuleFailure>> {
     if arguments
         .value("action")?
         .extract::<Option<String>>()?
@@ -262,6 +265,8 @@ pub(super) fn publish_location<'py>(
         snapshot.input,
         (&project, &arguments.value("selected_target")?),
     )?;
+    let database_files: Vec<String> =
+        location_database_files(&project, &arguments.value("selected_target")?)?;
     let locations: BTreeSet<_> = snapshot
         .input
         .nodes
@@ -343,6 +348,7 @@ pub(super) fn publish_location<'py>(
             secrets_needed_by,
         },
         (project.discovered, compiled),
+        database_files,
     )))
 }
 
@@ -424,7 +430,7 @@ pub(crate) fn run_location<'py>(
                 seed: true,
             },
         )?;
-        let (PublishedGeneration { record, .. }, _) =
+        let (PublishedGeneration { record, .. }, _, database_files) =
             with_set_retries(|| publish_location(py, &arguments))?.map_err(|failure| {
                 PyValueError::new_err(format!(
                     "Compile failed: {} rule findings",
@@ -432,6 +438,7 @@ pub(crate) fn run_location<'py>(
                 ))
             })?;
         if let Some((directory, stamps)) = kept_files {
+            let stamps = without_location_databases(&directory, stamps, database_files);
             let ids = (record.location_id, record.snapshot_id);
             if let Err(error) = py.detach(|| write_snapshot_files(&directory, ids, &stamps)) {
                 write_stderr(

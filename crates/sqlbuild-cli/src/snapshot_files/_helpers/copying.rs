@@ -55,7 +55,7 @@ pub(crate) fn copy_files(
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
             Err(error) => return Err(error),
         };
-        if u64::try_from(bytes.len()).ok() != Some(stamp.size) || !stamp_unchanged(&source, stamp) {
+        if !stamp_unchanged(&source, stamp) {
             return Err(std::io::Error::other(format!(
                 "{} changed while the snapshot was compiled",
                 relative.display()

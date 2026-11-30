@@ -27,8 +27,8 @@ pub(crate) struct CopiedFileTestCase {
     pub(crate) description: &'static str,
     /// The file's mode when the walk stamps it.
     pub(crate) mode: u32,
-    /// Text written over the file after the walk and before the copy.
-    pub(crate) edited: Option<&'static str>,
+    /// Files written over after the walk and before the copy, each relative to the project with its text.
+    pub(crate) edited: &'static [(&'static str, &'static str)],
     /// The copied file's mode, or none when the copy fails and leaves nothing behind.
     pub(crate) expected_mode: Option<u32>,
 }
