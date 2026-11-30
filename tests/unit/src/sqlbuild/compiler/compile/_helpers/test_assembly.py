@@ -31,6 +31,7 @@ from tests.unit.src.sqlbuild.compiler.compile._helpers._test_types import (
 )
 from tests.unit.src.sqlbuild.compiler.compile._helpers.helpers import (
     DUCKDB_COMPILE_ADAPTER_CONTEXT,
+    SNOWFLAKE_COMPILE_ADAPTER_CONTEXT,
     SQLSERVER_COMPILE_ADAPTER_CONTEXT,
     compiled_sql_test_expected_model_names,
     compiled_sql_test_tested_resource_names,
@@ -867,6 +868,7 @@ schema = "CONN_SCHEMA"
             + "\n",
             expected_effective_target_database="CONN_DB",
             expected_effective_target_schema="CONN_SCHEMA",
+            adapter_context=SNOWFLAKE_COMPILE_ADAPTER_CONTEXT,
         ),
         AssembleCompiledProjectEffectiveTargetTestCase(
             description="an inline connection schema fills in beside a defaults database",
@@ -935,7 +937,7 @@ def test_given_connection_location_when_assembling_project_then_models_and_loade
     discovered: DiscoveredProjectInputs = discover_project_inputs(project_dir=tmp_path)
     compile_inputs: CompileInputsView = build_compile_inputs(
         discovered_inputs=discovered,
-        adapter_context=DUCKDB_COMPILE_ADAPTER_CONTEXT,
+        adapter_context=test_case.adapter_context or DUCKDB_COMPILE_ADAPTER_CONTEXT,
         run_id="test_run_id",
     )
 
