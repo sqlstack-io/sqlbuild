@@ -132,9 +132,23 @@ export function createRunDetailState(runId: string) {
 	const versions = $derived(spanVersions(run, detail?.children ?? [], run && isActiveRun(run.status) ? (app.snapshot?.generation ?? null) : null));
 	/** The newest version the run or any of its started jobs is on, whether or not its jobs differ. */
 	const newestStarted = $derived(Math.max(run?.snapshotGeneration ?? 0, ...(detail?.children ?? []).flatMap((c) => (c.startedAt && c.snapshotGeneration !== null ? [c.snapshotGeneration] : []))));
-	// A skipped version's publication is read too, for the header's note.
-	const versionKey = $derived([...versions, ...(run?.skippedVersions ?? []).map((s) => s.generation)].join(','));
-	const publishedRes = createResource((client, scope) => (versionKey ? client.listSnapshotChanges(scope, { limit: 20 }) : Promise.resolve([])), ['snapshot']);
+	/**
+	 * When each version from the group run's first to the newest was published, newest first, as many as that span.
+	 * Read from the run and its job runs as the detail's own run read lists them, before their nodes and the reads
+	 * that follow, so the versions a run took are marked as soon as it opens: for a live run, which may take the
+	 * newest at any moment, and for an ended one with a job started on another version or a version passed over.
+	 */
+	const familyRes = createResource((client, scope) => client.getRunFamily(scope, runId));
+	const spanLimit = $derived.by(() => {
+		const family = familyRes.data;
+		const first = family?.run.kind === 'group' ? family.run.snapshotGeneration : null;
+		const newest = app.snapshot?.generation ?? null;
+		if (!family || first === null || newest === null || newest <= first) return 0;
+		const moved = family.children.some((c) => c.startedAt && c.snapshotGeneration !== null && c.snapshotGeneration !== first);
+		const spans = isActiveRun(family.run.status) || family.run.skippedVersions.length > 0 || moved;
+		return spans ? Math.min(100, newest - first + 1) : 0;
+	});
+	const publishedRes = createResource((client, scope) => (spanLimit ? client.listPublications(scope, { limit: spanLimit }) : Promise.resolve([])), ['snapshot']);
 	const published = $derived(new Map((publishedRes.data ?? []).map((c) => [c.generation, c])));
 	const nodes = $derived(detail?.nodes ?? []);
 	/** A group run's nodes as they stand: each job's once, at its newest attempt; the tree and the counts read these. */

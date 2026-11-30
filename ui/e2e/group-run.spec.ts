@@ -749,7 +749,15 @@ test('a group run taking the newest version says when a newer one is out, and a 
 	const { fake, run } = server(['load_orders', 'stage_orders']);
 	run.published = 2;
 	await fake.install(page);
+	// The run's node reads are held: when its versions were published is read without waiting for them, and only
+	// for the versions the run spans, v1 to v2.
+	let release!: () => void;
+	const held = new Promise<void>((resolve) => (release = resolve));
+	await page.route('**/api/**/runs/*/nodes', async (route) => (await held, route.fallback()));
+	const versionReads = () => fake.requested.filter((r) => r.startsWith('snapshots') && r !== 'snapshots?limit=1');
 	await page.goto(`/runs/${run.id}`);
+	await expect.poll(versionReads, { timeout: 20_000 }).toEqual(['snapshots?limit=2']);
+	release();
 	// No job has started on v2 yet, but the next ones will: the chip says the run is moving to it, and the
 	// timeline marks when it was published.
 	const chip = page.getByTestId('version-chip');
@@ -757,6 +765,7 @@ test('a group run taking the newest version says when a newer one is out, and a 
 	await expect(chip).toHaveAttribute('title', /Jobs that start from now on, retries included, run on v2/);
 	await expect(page.getByTestId('publish-marker')).toHaveText('v2');
 	await expect(page.getByText(/^pinned to v/)).toHaveCount(0);
+	expect(versionReads()).toEqual(['snapshots?limit=2']);
 
 	run.versionPolicy = 'pinned';
 	await page.reload();

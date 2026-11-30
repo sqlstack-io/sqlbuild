@@ -65,6 +65,9 @@ test('Rerun failed retries the failed job inside the running group run, on the v
 	await expect(page.getByTestId('run-summary')).toContainText('3 jobs');
 	for (const job of ['load_job', 'stage_job', 'hold_job']) await expect(jobRows(page, job)).toHaveCount(1);
 	await expect(jobRows(page, 'load_job')).not.toContainText('failed');
+	// Opened again once it has ended, the run still marks when the version it moved to was published.
+	await page.reload();
+	await expect(page.getByTestId('publish-marker')).toHaveText('v2', { timeout: 30_000 });
 	// A rerun of the whole ended run builds each job's nodes once, however many attempts a job took.
 	await expect(page.getByRole('button', { name: 'Cancel run' })).toHaveCount(0, { timeout: 30_000 });
 	const counted = (await page.getByTestId('run-summary').innerText()).match(/([\d,]+) nodes/)![1];
