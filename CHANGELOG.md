@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.279.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.278.0...v0.279.0) (2026-11-30)
+
+
+### Features
+
+* build sqlbuild's SQL crates from SQLBabel 0.39.0 ([#1735](https://github.com/sqlstack-io/sqlbuild/issues/1735)) ([a1509e0](https://github.com/sqlstack-io/sqlbuild/commit/a1509e066b1cdc4fbe6c0eab57408edd23f18430))
+
 ## [0.278.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.277.0...v0.278.0) (2026-11-30)
 
 
