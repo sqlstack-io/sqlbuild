@@ -50,8 +50,15 @@ test('Rerun failed retries the failed job inside the running group run, on the v
 	await failedNodes.click();
 	await server.until('the retry to be queued', async () => (await server.members(groupRunId)).filter((m) => m.job_key === 'load_job').length === 2);
 	// The page reads the run again after the retry's answer, so its new attempt shows after any refusal would have.
-	// Queued with the later jobs it resumes, the attempt may be folded into the queued jobs' line.
-	await expect(jobRows(page, 'load_job').filter({ hasText: 'failed' })).toHaveCount(0, { timeout: 30_000 });
+	// Its row is the retry's: on its own, or under the queued jobs' line when it waits with the later jobs it resumes.
+	const retryId = latest(await server.members(groupRunId), 'load_job')!.run_id;
+	const retryRow = page.locator(`.line.job[data-row="j:${retryId}"]`);
+	const queuedFold = page.getByRole('button', { name: 'Open the queued jobs' });
+	await expect(retryRow.or(queuedFold).first()).toBeVisible({ timeout: 30_000 });
+	if (await queuedFold.isVisible()) await queuedFold.click();
+	await expect(retryRow).toHaveCount(1);
+	await expect(retryRow.getByRole('button', { name: 'load_job', exact: true })).toBeVisible();
+	await expect(retryRow).not.toContainText('failed');
 	await expect(page.getByRole('alert')).toHaveCount(0);
 	server.release();
 	await server.until('the group run to end', async () => !['queued', 'running'].includes((await server.status(groupRunId)) ?? 'queued'));
