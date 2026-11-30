@@ -102,7 +102,10 @@ def _tables(db_path: Path, name: str) -> set[str]:
             target_lines='schema = "preserve"\n',
             adapter_has_default_schema=False,
             expected_own_schema=None,
-            expected_error="error[S105]: Target 'live' keeps each model's own schema",
+            expected_error=(
+                "error[S105]: Target 'live' sets schema = 'preserve', so each model keeps its own "
+                "schema, and the duckdb_costs adapter has no default schema"
+            ),
         ),
     ],
     ids=lambda case: case.description,
@@ -128,6 +131,10 @@ def test_given_preserve_target_when_building_and_diffing_then_own_tables_avoid_a
         assert not db_path.exists() or not _tables(db_path, "orders")
         assert diff.returncode != 0, diff.stdout + diff.stderr
         assert test_case.expected_error in diff.stdout + diff.stderr, diff.stdout + diff.stderr
+        no_work: subprocess.CompletedProcess[str] = run_sqb(
+            command=("--no-color", "build", "--exclude", "orders"), project_dir=project_dir
+        )
+        assert no_work.returncode == 0, no_work.stdout + no_work.stderr
         return
     assert build.returncode == 0, build.stdout + build.stderr
     assert diff.returncode == 1, diff.stdout + diff.stderr
@@ -141,3 +148,33 @@ def test_given_preserve_target_when_building_and_diffing_then_own_tables_avoid_a
         sql=f"SELECT COUNT(*) FROM {test_case.expected_own_schema}._sqlbuild_resource_costs",
     )
     assert rows[0][0] > 0
+
+
+def test_given_snowflake_preserve_target_without_loader_schema_when_diffing_then_s105_names_the_fix(
+    tmp_path: Path,
+) -> None:
+    project_dir: Path = prepare_inline_project(
+        tmp_path=tmp_path,
+        project_name="snowflake_preserve",
+        repo_files={
+            "sqlbuild_project.toml": (
+                'name = "snowflake_preserve"\nadapter = "snowflake"\ndefault_target = "prod"\n\n'
+                '[connection]\naccount = "example-account"\nuser = "builder"\n'
+                'password = "unused"\nwarehouse = "TRANSFORM_WH"\n\n'
+                '[targets.prod]\ndatabase = "ANALYTICS"\nschema = "preserve"\n'
+            ),
+        },
+    )
+
+    diff: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "diff", *_DIFF_QUERIES), project_dir=project_dir
+    )
+
+    output: str = diff.stdout + diff.stderr
+    assert diff.returncode == 3, output
+    assert (
+        "error[S105]: Target 'prod' sets schema = 'preserve', so each model keeps its own schema, "
+        "and the snowflake adapter has no default schema, so SQLBuild has no schema for its query "
+        'diff scratch tables. Add loader_schema = "..." to [targets.prod] in sqlbuild_project.toml'
+    ) in output, output
+    assert "Query diff connection" not in output, output

@@ -65,6 +65,8 @@ pub(crate) struct CostRequest<'py> {
     pub(crate) started_at: Bound<'py, PyAny>,
     pub(crate) completed_at: Bound<'py, PyAny>,
     pub(crate) overrides: Vec<(&'static str, Bound<'py, PyAny>)>,
+    /// Whether this build ran work whose costs it records, so a `preserve` target needs a schema for them.
+    pub(crate) records_costs: bool,
 }
 
 /// `finalize_build_cost(BuildCostFinalization(...))`.
@@ -91,7 +93,7 @@ fn cost_finalization<'py>(
         (&context.get("connection_config")?, &adapter),
     )?;
     let (target_database, target_schema) =
-        if cost_aware(&adapter)? && reports_cost_capability(&adapter)? {
+        if cost.records_costs && cost_aware(&adapter)? && reports_cost_capability(&adapter)? {
             target.own_table_locations(&adapter, "resource cost history")?
         } else {
             target.node_locations(&adapter)?
@@ -143,6 +145,7 @@ fn finished_build_cost<'py>(
         started_at: started_at.clone(),
         completed_at: completed_at.clone(),
         overrides,
+        records_costs: true,
     };
     let adapter: Bound<'py, PyAny> = context.get("adapter")?;
     if !cost_aware(&adapter)? || !reports_cost_capability(&adapter)? {
@@ -204,6 +207,7 @@ pub(crate) fn record_pending_cost<'py>(
                 ("cost_status", cost_status(py, "PENDING")?),
                 ("cost_message", text(py, PENDING_MESSAGE)),
             ],
+            records_costs: true,
         },
     )?;
     Ok(started_at)
@@ -313,6 +317,7 @@ fn finalize_no_work(context: &BuildContext<'_>, pipeline: &Bound<'_, PyAny>) -> 
                 ("collect", boolean(py, false)),
                 ("had_executable_work", boolean(py, false)),
             ],
+            records_costs: false,
         },
     )?;
     let result: Bound<'_, PyAny> = call_with(
@@ -387,6 +392,7 @@ pub(crate) fn finalize_exceptional_cost(
                     ("cost_status", cost_status(py, "PARTIAL")?),
                     ("cost_message", text(py, INTERRUPTED_MESSAGE)),
                 ],
+                records_costs: true,
             },
         )
     })();
