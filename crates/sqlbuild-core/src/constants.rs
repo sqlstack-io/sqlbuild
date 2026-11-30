@@ -149,3 +149,14 @@ pub const CTE_AST_KIND: &str = "cte";
 pub const DEVELOPMENT_CONTROL_FILE_ENV: &str = "SQLBUILD_DEVELOPMENT_CONTROL_FILE";
 /// How `sqb dev` hands its location the folder it writes run output to.
 pub const DEVELOPMENT_OUTPUT_FOLDER_ENV: &str = "SQLBUILD_DEVELOPMENT_OUTPUT_FOLDER";
+/// Flat MODEL header keys that moved into the `clickhouse (...)` layout block.
+pub const CLICKHOUSE_BLOCK_MOVED_KEYS: [&str; 5] = [
+    "engine",
+    "order_by",
+    "partition_by",
+    "primary_key",
+    "table_settings",
+];
+/// Why a flat ClickHouse layout key fails, and where it moved.
+pub const CLICKHOUSE_BLOCK_MOVED_HELP: &str = "table layout moved into a per-warehouse block; write \
+     clickhouse (engine '...', order_by [...]) in the MODEL header";
