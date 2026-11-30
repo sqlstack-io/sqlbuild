@@ -1123,5 +1123,6 @@ class PinnedVersionFilesTestCase:
     # What the warehouse holds once the group ends.
     warehouse_query: str
     expected_rows: list[tuple[int, ...]]
-    # The local database file, created before version 1 publishes; a name without the `.duckdb` suffix is walked as content.
+    # The local database file, created before version 1 publishes; a name without the
+    # `.duckdb` suffix is walked as content.
     database_file: str = "warehouse.duckdb"
