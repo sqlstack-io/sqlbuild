@@ -105,7 +105,7 @@
 		'<div><span>Runs · 24h</span><p><b data-k="runs">4</b><small>100% succeeded</small></p><em data-k="runsnote">0 failed · 0 active</em></div>' +
 		'<div><span>Checks passing</span><p><b>1188</b><small>of 1189</small></p><em>0 failing · 1 warning</em></div>' +
 		'<div><span>Stale</span><p><b class="uil-stale" data-k="stale">15</b><small>nodes</small></p><em data-k="stalenote">0 changed · 15 behind</em></div>' +
-		'<div><span>Cost · 7 days</span><p><b data-k="cost">$184.27</b></p><em>38 runs · <a>By job and folder</a></em></div>' +
+		'<div><span>Cost · 7 days</span><p><b data-k="cost">$184.27</b></p><em>38 runs</em></div>' +
 		'</div>' +
 		'<div class="uil-panel"><div class="uil-phead"><b>Build status by folder</b><a>Open catalog →</a></div>' +
 		'<div class="uil-groups"><div class="uil-grow head"><span>Folder</span><span></span><span>Current</span><span>Changed</span><span>Behind</span><span>Failed</span></div>' +
@@ -130,7 +130,7 @@
 	function fit() {
 		var compact = root.clientWidth < 640;
 		W = compact ? 420 : BASE_W;
-		H = compact ? 640 : BASE_H;
+		H = compact ? 720 : BASE_H;
 		win.classList.toggle('is-compact', compact);
 		scaler.style.width = W + 'px';
 		win.style.height = H + 'px';

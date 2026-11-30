@@ -1278,7 +1278,7 @@
 
 .uil-metrics {
 	display: grid;
-	grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 1.3fr);
+	grid-template-columns: minmax(0, 1.03fr) minmax(0, 1fr) minmax(0, 0.98fr) minmax(0, 1.12fr) minmax(0, 0.87fr);
 	border: 1px solid var(--u-line);
 	border-radius: 3px;
 	background: var(--u-card);
