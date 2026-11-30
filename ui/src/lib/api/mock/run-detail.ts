@@ -14,7 +14,6 @@ import type {
 	RunEvent,
 	RunEventLevel,
 	RunInvocation,
-	RunLiveness,
 	RunNode,
 	RunNodeStatus,
 	RunOutputLine,
@@ -48,7 +47,8 @@ const finishedRows = (key: string, ms: number): number | null => {
 
 /** `crashed`: the worker stopped before building anything, as when its plan is refused; `crashError` says why. */
 /** `check_failed`: every node built, then an end-of-build check failed the run. */
-export type RunEnd = 'complete' | 'cancelled' | 'presumed_failed' | 'never_started' | 'crashed' | 'check_failed';
+/** `worker_lost`: the worker went quiet and was then reported gone, so the server failed the node it was building. */
+export type RunEnd = 'complete' | 'cancelled' | 'worker_lost' | 'never_started' | 'crashed' | 'check_failed';
 
 export type RunScript = {
 	verb: LaunchVerb;
@@ -199,14 +199,13 @@ export function computeNodes(record: RunRecord, siblings: RunRecord[], now: numb
 		if (s <= clock) {
 			// A prototype run reports rows so far while a node builds, for the timeline bar and the drawer.
 			if (!terminal) return { ...base(key, 'running'), startedAt: iso(s), rowsAffected: PROTO.test(run.id) && reportsRowsWhileRunning(key) ? Math.round(((clock - s) / 1000) * protoRate(key)) : null, rowsSoFar: runningRows(run.id, key, clock - s) };
-			if (script.end === 'presumed_failed')
+			if (script.end === 'worker_lost')
 				return {
 					...base(key, 'failed'),
 					startedAt: iso(s),
 					endedAt: run.endedAt,
-					errorCode: 'worker_lost',
-					errorMessage: 'Lost contact with the run while this node was building',
-					errorDetail: 'The run stopped sending heartbeats while this node was building and was marked failed.\nThe warehouse statement may still have finished; rerunning is safe because the write is idempotent.'
+					errorCode: 'R013',
+					errorMessage: workerLostMessage(run, script.lastHeartbeatAt)
 				};
 			return { ...base(key, 'cancelled'), startedAt: iso(s), endedAt: run.endedAt };
 		}
@@ -336,9 +335,8 @@ export function countNodes(nodes: RunNode[]): NodeCounts {
 
 /** Terminal status from node outcomes: failed whenever anything failed; the counts say how much built. */
 export function deriveTerminalStatus(end: RunEnd, nodes: RunNode[]): RunStatus {
-	if (end === 'never_started' || end === 'crashed' || end === 'check_failed') return 'failed';
+	if (end === 'never_started' || end === 'crashed' || end === 'check_failed' || end === 'worker_lost') return 'failed';
 	if (end === 'cancelled') return 'cancelled';
-	if (end === 'presumed_failed') return 'presumed_failed';
 	const c = countNodes(nodes);
 	const blocked = c.failed + nodes.filter((n) => n.skippedBecauseOf).length;
 	if (blocked) return 'failed';
@@ -384,7 +382,10 @@ const LEVEL: Record<RunEvent['type'], RunEventLevel> = {
 	claimed: 'info',
 	launched: 'info',
 	cancel_requested: 'warn',
-	presumed_failed: 'error',
+	launch_failed: 'error',
+	unresponsive: 'warn',
+	recovered: 'info',
+	worker_lost: 'error',
 	terminated: 'info',
 	member_retrying: 'warn',
 	retrying: 'warn',
@@ -417,7 +418,7 @@ export function invocations(record: RunRecord): RunInvocation[] {
 		? null
 		: run.status === 'cancelled'
 			? 143
-			: run.status === 'presumed_failed'
+			: record.script.end === 'worker_lost'
 				? 137
 				: run.status === 'success' || run.status === 'warn'
 					? 0
@@ -550,6 +551,8 @@ export function execution(record: RunRecord, nodes: RunNode[], now?: number, wai
 			} else if (n.status === 'success' && k !== 'asset' && k !== 'loader') {
 				ev('audit_completed', e - 60, n.nodeKey, 'All audits passed');
 			}
+			// A lost worker reports nothing more: the server fails the node it was building.
+			if (n.status === 'failed' && script.end === 'worker_lost') continue;
 			const dur = ((e - s) / 1000).toFixed(2);
 			if (n.status === 'failed') {
 				ev('resource_attempt_failed', e, n.nodeKey, `${n.errorCode}: ${n.errorMessage}`);
@@ -564,7 +567,7 @@ export function execution(record: RunRecord, nodes: RunNode[], now?: number, wai
 			}
 		}
 		if (run.endedAt && script.crashError) out('stderr', Date.parse(run.endedAt) - 500, script.crashError, true);
-		if (run.endedAt) {
+		if (run.endedAt && script.end !== 'worker_lost') {
 			const end = Date.parse(run.endedAt) - 400;
 			const c = countNodes(nodes);
 			const summary = `${c.success} ok · ${c.warn} warn · ${c.failed} failed · ${c.skipped} skipped`;
@@ -574,7 +577,8 @@ export function execution(record: RunRecord, nodes: RunNode[], now?: number, wai
 		}
 	}
 
-	if (run.status === 'presumed_failed' && run.endedAt) fact('presumed_failed', Date.parse(run.endedAt) - 100, run.statusReason ?? 'No heartbeat; worker killed');
+	if (record.script.end === 'worker_lost' && record.script.lastHeartbeatAt != null) fact('unresponsive', record.script.lastHeartbeatAt + 45_000, '');
+	if (record.script.end === 'worker_lost' && run.endedAt) fact('worker_lost', Date.parse(run.endedAt) - 100, `Worker ${workerOf(run)} exited with code 137`);
 	if (run.endedAt) fact('terminated', run.endedAt, `Terminated: ${run.status}${run.statusReason ? ` (${run.statusReason})` : ''}`);
 
 	const events = drafts
@@ -822,26 +826,19 @@ function protoExecution(record: RunRecord, nodes: RunNode[], now: number, { ev, 
 	}
 }
 
-export function liveness(record: RunRecord, now: number): RunLiveness | null {
+/** When the server last heard from a run's worker: while a worker holds the run, never before it starts or after it ends. */
+export function lastHeartbeatAt(record: RunRecord, now: number): string | null {
 	const { run, script } = record;
-	if (!script.nodes.length || !run.launchedAt) return null;
-	const base = {
-		workerInstance: `worker-${run.id.slice(-4)}`,
-		containerId: `c${(hash(run.id) % 0xffffffff).toString(16).padStart(8, '0')}`,
-		unresponsiveAfterSeconds: 45,
-		presumedFailedAfterSeconds: 600,
-		startDeadlineSeconds: 120
-	};
-	const heartbeat = script.lastHeartbeatAt ?? (run.endedAt ? Date.parse(run.endedAt) - 1000 : now - 4000);
-	if (!run.startedAt) {
-		if (isTerminal(run.status)) return { ...base, state: 'never_started', lastHeartbeatAt: null, exitCode: null };
-		return { ...base, state: 'healthy', lastHeartbeatAt: null, exitCode: null };
-	}
-	const exitCode = invocations(record)[0]?.exitCode ?? null;
-	if (run.status === 'presumed_failed') return { ...base, state: 'presumed_failed', lastHeartbeatAt: iso(heartbeat), exitCode };
-	if (run.status === 'unresponsive') return { ...base, state: 'unresponsive', lastHeartbeatAt: iso(heartbeat), exitCode: null };
-	if (isTerminal(run.status)) return { ...base, state: 'exited', lastHeartbeatAt: iso(heartbeat), exitCode };
-	return { ...base, state: 'healthy', lastHeartbeatAt: iso(heartbeat), exitCode: null };
+	if (!run.startedAt || isTerminal(run.status)) return null;
+	return iso(script.lastHeartbeatAt ?? now - 4000);
+}
+
+const workerOf = (run: Run) => `3bfa${run.id.replace(/\W/g, '').slice(-4).padStart(4, '0')}-66d0-5030-8df4-c901f5e2bda3`;
+
+/** The server's R013 message for the node a lost worker was building. */
+function workerLostMessage(run: Run, lastHeartbeat: number | null | undefined): string {
+	const heard = lastHeartbeat == null ? 'no heartbeat from it reached the server' : `its last heartbeat reached the server at ${new Date(lastHeartbeat).toISOString().slice(0, 19).replace('T', ' ')} UTC`;
+	return `Worker lost while building this node: worker ${workerOf(run)} exited with code 137 before finishing it; ${heard}`;
 }
 
 /** The check an `audit_completed` message of this mock describes, as the server reports it. */

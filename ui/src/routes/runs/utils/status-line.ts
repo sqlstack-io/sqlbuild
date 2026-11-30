@@ -25,14 +25,12 @@ export function statusLine(row: RunRow, now: number): StatusLine {
 			return { text: 'Starting…', tone: 'live', title: 'Container launched; waiting for it to report in' };
 		case 'running':
 			return { text: nodes ?? 'Running', tone: 'live' };
-		case 'unresponsive': {
-			const limit = formatSeconds(row.lostContactLimitSeconds);
+		case 'unresponsive':
 			return {
-				text: `Lost contact ${formatAgo(row.lastContactAt, now)}`,
+				text: run.lastHeartbeatAt ? `No heartbeat since ${formatAgo(run.lastHeartbeatAt, now)}` : 'No heartbeat',
 				tone: 'warn',
-				title: `No heartbeat since ${formatStamp(row.lastContactAt)}. Marked failed after ${limit} of silence; rerunning is safe then.`
+				title: `${run.lastHeartbeatAt ? `Last heartbeat ${formatStamp(run.lastHeartbeatAt)}. ` : ''}The run carries on if its worker comes back and fails if the worker is gone.`
 			};
-		}
 		case 'success':
 			return { text: progress.total > 1 ? `All ${progress.total} nodes succeeded` : progress.total ? '1 node succeeded' : 'Succeeded', tone: 'muted' };
 		case 'warn':
@@ -40,12 +38,6 @@ export function statusLine(row: RunRow, now: number): StatusLine {
 		case 'failed':
 			if (!run.startedAt) return { text: "Couldn't start", tone: 'error', title: run.statusReason ?? undefined };
 			return { text: outcomeCounts(run.nodeCounts) || 'Failed', tone: 'error', title: run.statusReason ?? undefined };
-		case 'presumed_failed':
-			return {
-				text: 'Lost contact',
-				tone: 'error',
-				title: [`Marked failed after ${formatSeconds(row.lostContactLimitSeconds).replace(/m 00s$/, ' min')} without contact`, run.statusReason].filter(Boolean).join('. ')
-			};
 		case 'cancelled':
 			return { text: run.statusReason?.startsWith('Cancelled') ? run.statusReason : 'Cancelled', tone: 'muted' };
 		case 'skipped':

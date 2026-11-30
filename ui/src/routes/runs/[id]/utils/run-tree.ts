@@ -179,7 +179,7 @@ function jobRow(run: Run, row: TreeRow): TreeRow {
 /** Running first, as what a reader looks for, then failed, then those that ended, then those still queued. */
 function runRank(status: Run['status']): number {
 	if (status === 'running' || status === 'launched' || status === 'unresponsive') return 0;
-	if (status === 'failed' || status === 'presumed_failed') return 1;
+	if (status === 'failed') return 1;
 	return status === 'queued' ? 3 : 2;
 }
 

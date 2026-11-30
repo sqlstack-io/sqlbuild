@@ -287,6 +287,22 @@ describe('run Recall reads', () => {
 		expect(mapped.map((e) => e.jobKey ?? null)).toEqual([null, null, null, 'partner_export_job', 'partner_export_job', null, null]);
 	});
 
+	it('keeps the facts of a worker going quiet, coming back and being lost', () => {
+		const fact = { invocation_id: 'scheduler/r1' };
+		const mapped = [
+			event('run_launch_failed', { ...fact, severity: 'error', message: 'docker run exited with code 125' }),
+			event('run_unresponsive', fact),
+			event('run_recovered', fact),
+			event('run_worker_lost', { ...fact, severity: 'error' })
+		].flatMap((e) => toRunEvent(e, 'r1') ?? []);
+		expect(mapped.map((e) => [e.type, e.level])).toEqual([
+			['launch_failed', 'error'],
+			['unresponsive', 'info'],
+			['recovered', 'info'],
+			['worker_lost', 'error']
+		]);
+	});
+
 	it("names the job, not a node, that a group run's version facts are about", () => {
 		const about = { invocation_id: 'scheduler/r1', resource_kind: 'job', resource_name: 'marts_job' };
 		const mapped = [

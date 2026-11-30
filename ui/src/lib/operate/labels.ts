@@ -3,7 +3,6 @@
 import { formatStamp } from '$lib/format/time';
 
 import type {
-	LivenessState,
 	NodeCounts,
 	NodeWait,
 	OnFailure,
@@ -44,22 +43,6 @@ export const nodeStatusLabel: Record<RunNodeStatus, string> = {
 
 /** Rail order: problems and live work first. */
 export const NODE_STATUS_ORDER: RunNodeStatus[] = ['failed', 'running', 'warn', 'success', 'skipped', 'cancelled', 'not_run', 'pending'];
-
-export const livenessLabel: Record<LivenessState, string> = {
-	healthy: 'Heartbeating',
-	unresponsive: 'Unresponsive',
-	presumed_failed: 'Presumed failed',
-	never_started: 'Never started',
-	exited: 'Exited'
-};
-
-export const livenessTone: Record<LivenessState, string> = {
-	healthy: 'var(--sb-success)',
-	unresponsive: 'var(--sb-warning)',
-	presumed_failed: 'var(--sb-error)',
-	never_started: 'var(--sb-error)',
-	exited: 'var(--sb-text-faint)'
-};
 
 export function formatCost(cost: RunCost | null): string {
 	if (!cost) return '—';

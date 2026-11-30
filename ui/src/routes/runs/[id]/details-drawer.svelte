@@ -73,14 +73,7 @@
 
 		<InspectorSection title="Where">
 			<dl>
-				{#if d.liveness}
-					<dt>Worker</dt>
-					<dd>
-						{@render copyable(d.liveness.workerInstance ?? '—', 'Copy worker')}
-						{#if d.liveness.lastHeartbeatAt}<div class="muted">Last heartbeat {formatAgo(d.liveness.lastHeartbeatAt, app.now)}</div>{/if}
-					</dd>
-					{#if d.liveness.containerId}<dt>Container</dt><dd>{@render copyable(d.liveness.containerId, 'Copy container ID')}</dd>{/if}
-				{/if}
+				{#if d.run.lastHeartbeatAt}<dt>Worker</dt><dd>Last heartbeat {formatAgo(d.run.lastHeartbeatAt, app.now)}</dd>{/if}
 				{#if p}<dt>{p.imageId ? 'Image' : 'sqb'}</dt><dd>{#if p.imageId}{@render copyable(p.imageId, 'Copy image', shortImage(p.imageId))}<div class="muted">sqb {p.sqbVersion}</div>{:else}{p.sqbVersion}{/if}</dd>{/if}
 				{#if d.invocations.length === 1}
 					{@const inv = d.invocations[0]}

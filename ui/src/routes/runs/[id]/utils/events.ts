@@ -77,10 +77,16 @@ export function eventSummary(e: RunEvent, loadMs?: number): string {
 			return releasedText(e.nodeWaits ?? []);
 		case 'launched':
 			return e.message || 'Worker started';
+		case 'launch_failed':
+			return e.message || 'Couldn’t start the worker';
+		case 'unresponsive':
+			return 'No heartbeat from the worker';
+		case 'recovered':
+			return 'Heartbeat back';
+		case 'worker_lost':
+			return e.message || 'Worker lost';
 		case 'cancel_requested':
 			return e.message;
-		case 'presumed_failed':
-			return 'Lost contact · failed';
 		case 'terminated':
 			// A run that never started says so, in the same words everywhere.
 			if (/^Terminated: skipped/.test(e.message)) return 'Not started';
@@ -193,12 +199,15 @@ const RUN_KINDS: Partial<Record<RunEvent['type'], string>> = {
 	queued: 'queued',
 	claimed: 'starting',
 	launched: 'started',
+	launch_failed: 'failed',
+	unresponsive: 'no heartbeat',
+	recovered: 'recovered',
+	worker_lost: 'failed',
 	invocation_started: 'ready',
 	invocation_phase: 'preparing',
 	invocation_completed: 'finished',
 	invocation_failed: 'failed',
 	terminated: 'finished',
-	presumed_failed: 'failed',
 	cancel_requested: 'cancelling',
 	member_retrying: 'retrying',
 	retrying: 'retrying',

@@ -16,8 +16,7 @@ export const runStatusTone: Record<RunStatus, string> = {
 	warn: 'var(--sb-warning)',
 	failed: 'var(--sb-error)',
 	cancelled: 'var(--sb-text-faint)',
-	skipped: 'var(--sb-text-faint)',
-	presumed_failed: 'var(--sb-error)'
+	skipped: 'var(--sb-text-faint)'
 };
 
 /** A finished run that let error-severity audit failures through instead of failing: it reads as a success with a warning. */
@@ -32,13 +31,12 @@ export const runStatusLabel: Record<RunStatus, string> = {
 	queued: 'Queued',
 	launched: 'Starting',
 	running: 'Running',
-	unresponsive: 'No signal',
+	unresponsive: 'No heartbeat',
 	success: 'Succeeded',
 	warn: 'Warnings',
 	failed: 'Failed',
 	cancelled: 'Cancelled',
-	skipped: 'Skipped',
-	presumed_failed: 'Lost contact'
+	skipped: 'Skipped'
 };
 
 /** Tooltip for each status: what it means, with the server's status name for debugging. */
@@ -46,17 +44,16 @@ export const runStatusHelp: Record<RunStatus, string> = {
 	queued: 'Waiting for its turn (queued)',
 	launched: 'The container was started and hasn’t reported in yet (launched)',
 	running: 'Running (running)',
-	unresponsive: 'The run stopped sending heartbeats; it is marked failed if the silence continues (unresponsive)',
+	unresponsive: 'The server has stopped hearing from the run’s worker; the run carries on if it comes back and fails if the worker is gone (unresponsive)',
 	success: 'Every node succeeded (success)',
 	warn: 'Finished; some checks warned (warn)',
 	failed: 'Failed (failed)',
 	cancelled: 'Cancelled (cancelled)',
-	skipped: 'Its group did not run it because a job it depends on failed (skipped)',
-	presumed_failed: 'The run went silent and was marked failed; rerunning is safe (presumed_failed)'
+	skipped: 'Its group did not run it because a job it depends on failed (skipped)'
 };
 
 const ACTIVE: ReadonlySet<RunStatus> = new Set(['queued', 'launched', 'running', 'unresponsive']);
-const PROBLEM: ReadonlySet<RunStatus> = new Set(['failed', 'presumed_failed']);
+const PROBLEM: ReadonlySet<RunStatus> = new Set(['failed']);
 
 /** Not yet terminal: waiting, starting or executing. */
 export function isActiveRun(status: RunStatus): boolean {

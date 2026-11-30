@@ -6,7 +6,7 @@ import { latestAttempts } from './members';
  * failure of its own, only nodes skipped for an upstream failure in another job, is blocked, not failed.
  */
 export const JOB_OUTCOMES: { text: string; of: readonly RunStatus[]; tone?: 'err' | 'run' | 'muted'; live?: boolean }[] = [
-	{ text: 'failed', of: ['failed', 'presumed_failed'], tone: 'err' },
+	{ text: 'failed', of: ['failed'], tone: 'err' },
 	{ text: 'blocked', of: [], tone: 'muted' },
 	{ text: 'running', of: ['launched', 'running', 'unresponsive'], tone: 'run', live: true },
 	{ text: 'queued', of: ['queued'], tone: 'muted', live: true },

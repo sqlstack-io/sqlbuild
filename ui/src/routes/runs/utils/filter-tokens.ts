@@ -29,7 +29,7 @@ const pick = <T extends string>(values: string[], allowed: readonly T[]): T[] =>
 export function toFilter(q: string): RunFilter {
 	const { tokens, text } = parseTokens(q);
 	const values = (key: TokenKey) => tokens.filter((t) => t.key === key).map((t) => t.value);
-	const statuses = values('status').flatMap((v) => (v === 'lost' ? ['presumed_failed'] : [v]));
+	const statuses = values('status');
 	const filter: RunFilter = {
 		kinds: pick<RunKind>(values('kind').map((v) => (v === 'ad-hoc' ? 'adhoc' : v)), RUN_KINDS),
 		origins: pick<RunOrigin>(values('origin'), RUN_ORIGINS),
@@ -50,7 +50,7 @@ export function invalidTokens(q: string): FilterToken[] {
 	const allowed: Partial<Record<TokenKey, readonly string[]>> = {
 		kind: [...RUN_KINDS, 'ad-hoc'],
 		origin: RUN_ORIGINS,
-		status: [...RUN_STATUSES, 'lost']
+		status: [...RUN_STATUSES]
 	};
 	return parseTokens(q).tokens.filter((t) => allowed[t.key] && !allowed[t.key]!.includes(t.value.toLowerCase()));
 }

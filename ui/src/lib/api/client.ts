@@ -128,7 +128,7 @@ export interface ApiClient extends PlatformApi {
 	getRun(scope: Scope, runId: string): Promise<Run | null>;
 	/** The run and its job runs, every attempt, without their nodes: read with the detail's own run read. */
 	getRunFamily(scope: Scope, runId: string): Promise<{ run: Run; children: Run[] } | null>;
-	/** Nodes, children, liveness, cancel progress and provenance for one run; `lineage: false` leaves `edges` empty and skips their read. */
+	/** Nodes, children, cancel progress and provenance for one run; `lineage: false` leaves `edges` empty and skips their read. */
 	getRunDetail(scope: Scope, runId: string, options?: { lineage?: boolean }): Promise<RunDetail | null>;
 	/** Recall events and scheduler facts in storage order, paged by `after`. */
 	listRunEvents(scope: Scope, runId: string, query?: RunEventQuery): Promise<RunEventPage>;

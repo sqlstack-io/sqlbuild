@@ -94,16 +94,7 @@
 				<div><dt>Run ID</dt><dd><code>{d.run.id}</code> <CopyButton value={d.run.id} label="Copy run ID" /></dd></div>
 				{#if d.run.runKey}<div><dt>Sensor run key</dt><dd><code>{d.run.runKey}</code></dd></div>{/if}
 				{#if d.run.tickScheduledFor}<div><dt>Scheduled for</dt><dd>{formatStamp(d.run.tickScheduledFor)} <span class="faint">· tick <code>{d.run.tickId}</code></span></dd></div>{/if}
-				{#if d.liveness}
-					<div>
-						<dt>Worker</dt>
-						<dd>
-							<code>{d.liveness.workerInstance ?? '—'}</code> · container <code>{d.liveness.containerId ?? '—'}</code>
-							{#if d.liveness.lastHeartbeatAt}<span class="faint"> · last heartbeat {formatAgo(d.liveness.lastHeartbeatAt, app.now)}</span>{/if}
-							{#if d.liveness.exitCode != null}<span class="faint"> · exit code {d.liveness.exitCode}</span>{/if}
-						</dd>
-					</div>
-				{/if}
+				{#if d.run.lastHeartbeatAt}<div><dt>Worker</dt><dd>Last heartbeat {formatAgo(d.run.lastHeartbeatAt, app.now)}</dd></div>{/if}
 			</dl>
 			{#if d.invocations.length}
 				<DataTable class="static compact" embedded columns={invocationColumns} rows={d.invocations} key={(inv) => inv.invocationId} empty="No sqb invocations.">

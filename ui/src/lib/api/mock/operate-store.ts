@@ -110,7 +110,7 @@ import {
 	invocations,
 	isActive,
 	isTerminal,
-	liveness,
+	lastHeartbeatAt,
 	sqlFor,
 	auditEvidence,
 	auditSql,
@@ -127,7 +127,8 @@ function plainTick(t: TickRecord): Tick {
 }
 const HOLDING = new Set(['launched', 'running', 'unresponsive']);
 const UNRESPONSIVE_MS = 45_000;
-const PRESUMED_FAILED_MS = 600_000;
+/** How long a quiet worker stays unresponsive before its launcher reports it gone. */
+const WORKER_GONE_MS = 600_000;
 const CANCEL_EXIT_MS = 30_000;
 
 /** Node scope of the `run.adhoc` grant per mock role; null means every node. */
@@ -247,8 +248,6 @@ export class MockOperate {
 				run: view,
 				progress: { done, total: nodes.length },
 				waits: view.status === 'queued' ? (waits.get(view.id) ?? []) : [],
-				lastContactAt: view.status === 'unresponsive' || view.status === 'presumed_failed' ? (liveness(rec, now)?.lastHeartbeatAt ?? null) : null,
-				lostContactLimitSeconds: PRESUMED_FAILED_MS / 1000,
 				cancelRequestedAt: cancel && !cancel.terminatedAt ? cancel.requestedAt : null,
 				selection: view.kind === 'adhoc' ? rec.script.select : [],
 				rerunFromFailureCount: nodes.filter(unfinished).length
@@ -319,7 +318,7 @@ export class MockOperate {
 			if (f.statuses?.length && !f.statuses.includes(view.status)) continue;
 			if (tab === 'active' && !isActive(view.status)) continue;
 			if (tab === 'queued' && view.status !== 'queued') continue;
-			if (tab === 'failed' && !['failed', 'presumed_failed'].includes(view.status)) continue;
+			if (tab === 'failed' && view.status !== 'failed') continue;
 			if (tab === 'cancelled' && view.status !== 'cancelled') continue;
 			out.push({ rec, view });
 		}
@@ -354,7 +353,6 @@ export class MockOperate {
 			nodes,
 			edges: edgesWithin(nodeKeys),
 			invocations: ownRecords.flatMap((r) => invocations(r)),
-			liveness: liveness(rec, now),
 			cancel: rec.script.cancel ? structuredClone(rec.script.cancel) : null,
 			provenance: {
 				snapshotId: rec.run.snapshotId,
@@ -981,7 +979,7 @@ export class MockOperate {
 	/** Liveness of an active run, for the overview's unresponsive item. */
 	lastHeartbeat(runId: string): string | null {
 		const rec = this.#byId(runId);
-		return rec ? (liveness(rec, Date.now())?.lastHeartbeatAt ?? null) : null;
+		return rec ? lastHeartbeatAt(rec, Date.now()) : null;
 	}
 
 	// ---- internals: records ----
@@ -1014,6 +1012,7 @@ export class MockOperate {
 		const run = { ...rec.run, locationId: scope.locationId, target: this.#ctx.target(scope) };
 		run.nodeCounts = countNodes(nodes);
 		run.waitingFor = this.#waitingFor(rec);
+		run.lastHeartbeatAt = lastHeartbeatAt(rec, Date.now());
 		run.cost = null;
 		if (run.endedAt && run.startedAt && this.#ctx.adapter(scope) === 'snowflake') {
 			const seconds = nodes.reduce((sum, n) => sum + (n.startedAt && n.endedAt ? (Date.parse(n.endedAt) - Date.parse(n.startedAt)) / 1000 : 0), 0);
@@ -1066,15 +1065,16 @@ export class MockOperate {
 		}
 		if (run.status === 'running' && script.lastHeartbeatAt != null && now - script.lastHeartbeatAt > UNRESPONSIVE_MS) {
 			run.status = 'unresponsive';
-			run.statusReason = `No signal for ${Math.round((now - script.lastHeartbeatAt) / 1000)}s`;
+			run.statusReason = `No heartbeat for ${Math.round((now - script.lastHeartbeatAt) / 1000)}s`;
 		}
 	}
 
-	#finish(rec: RunRecord, at: number, status: Run['status'], reason: string | null) {
+	/** `worker_lost` ends the run as the server does once a quiet worker is reported gone: failed, with R013 on the node it was building. */
+	#finish(rec: RunRecord, at: number, status: 'success' | 'cancelled' | 'worker_lost', reason: string | null) {
 		rec.run.endedAt = new Date(at).toISOString();
-		rec.script.end = status === 'cancelled' ? 'cancelled' : status === 'presumed_failed' ? 'presumed_failed' : 'complete';
+		rec.script.end = status === 'success' ? 'complete' : status;
 		const nodes = this.#nodesOf(rec, at);
-		rec.run.status = status === 'success' ? deriveTerminalStatus(rec.script.end, nodes) : status;
+		rec.run.status = status === 'cancelled' ? 'cancelled' : deriveTerminalStatus(rec.script.end, nodes);
 		rec.run.statusReason = reason ?? statusReason(rec.run.status, nodes);
 		if (rec.run.parentRunId) {
 			const parent = this.#byId(rec.run.parentRunId);
@@ -1082,7 +1082,7 @@ export class MockOperate {
 		}
 	}
 
-	/** One scheduler pass: liveness, cancels, launches and claims. */
+	/** One scheduler pass: heartbeats, cancels, launches and claims. */
 	#advance() {
 		const now = Date.now();
 		const changed = new Set<RunRecord>();
@@ -1115,8 +1115,8 @@ export class MockOperate {
 					this.#finish(rec, Date.parse(run.startedAt) + script.plannedMs, 'success', null);
 					changed.add(rec);
 				}
-			} else if (run.status === 'unresponsive' && script.lastHeartbeatAt != null && now - script.lastHeartbeatAt > PRESUMED_FAILED_MS) {
-				this.#finish(rec, script.lastHeartbeatAt + PRESUMED_FAILED_MS, 'presumed_failed', 'Lost contact: no heartbeat for 10 minutes, so the run was stopped and marked failed');
+			} else if (run.status === 'unresponsive' && script.lastHeartbeatAt != null && now - script.lastHeartbeatAt > WORKER_GONE_MS) {
+				this.#finish(rec, script.lastHeartbeatAt + WORKER_GONE_MS, 'worker_lost', null);
 				changed.add(rec);
 			}
 		}
@@ -1263,6 +1263,7 @@ export class MockOperate {
 				launchedAt: null,
 				startedAt: null,
 				endedAt: null,
+				lastHeartbeatAt: null,
 				nodeCounts: { success: 0, warn: 0, failed: 0, skipped: 0, running: 0, pending: 0 },
 				cost: null,
 				ignoredAuditFailures: 0,
