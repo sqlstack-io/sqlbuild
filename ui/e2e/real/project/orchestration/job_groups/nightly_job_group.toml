@@ -1,0 +1,3 @@
+name = "nightly_job_group"
+description = "Load, stage, then hold"
+jobs = ["load_job", "stage_job", "hold_job"]

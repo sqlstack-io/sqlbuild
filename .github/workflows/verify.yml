@@ -1372,6 +1372,45 @@ jobs:
       - name: Verify packaged Compose deployment and operational recovery
         run: make test-compose-packaged
 
+  ui_real:
+    # The browser flows in ui/e2e/real/ against a real `sqb server` and location, using the wheel
+    # built from this commit; the mock-backed UI job cannot catch a contract the server breaks.
+    name: UI on a real server
+    needs: [changes, lockfile, wheels]
+    if: needs.changes.outputs.ui == 'true' && needs.changes.outputs.wheels == 'true' && needs.changes.outputs.full == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-uv
+        with:
+          version: "0.12.3"
+          enable-cache: true
+      - name: Install Python dependencies without rebuilding the packages
+        run: |
+          uv python install 3.12
+          uv sync --locked --no-install-package sqlbuild --no-install-package sqlbuild-cli
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist-wheel-linux-x86_64
+          path: dist
+      - name: Install the wheel built from this commit
+        run: uv pip install --no-deps dist/*.whl
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - name: Build the UI
+        working-directory: ui
+        run: |
+          npm ci
+          npm run build
+          npx playwright install --with-deps chromium
+      - name: Group run, failure, new version and Rerun failed on a real server
+        working-directory: ui
+        run: SQB="${GITHUB_WORKSPACE}/.venv/bin/sqb" npx playwright test --project=real --reporter=line
+
   podman:
     name: Packaged Compose lifecycle on Podman
     needs: [changes, lockfile, wheels]
@@ -1526,6 +1565,7 @@ jobs:
         compose,
         podman,
         ui,
+        ui_real,
       ]
     runs-on: ubuntu-24.04
     steps:
@@ -1557,6 +1597,7 @@ jobs:
           PODMAN_RESULT: ${{ needs.podman.result }}
           UI_SELECTED: ${{ needs.changes.outputs.ui }}
           UI_RESULT: ${{ needs.ui.result }}
+          UI_REAL_RESULT: ${{ needs.ui_real.result }}
           LABEL_ONLY: ${{ (github.event.action == 'labeled' || github.event.action == 'unlabeled') && github.event.label.name != 'full-verify' }}
           PARTIAL: ${{ needs.changes.outputs.partial }}
           DUCKDB_SELECTED: ${{ needs.changes.outputs.duckdb }}
@@ -1605,6 +1646,7 @@ jobs:
             "${CLICKHOUSE_RESULT}" \
             "${WHEELS_RESULT}" \
             "${COMPOSE_RESULT}" \
+            "${UI_REAL_RESULT}" \
             "${PODMAN_RESULT}"; do
             if [[ "${result}" != "success" && "${result}" != "skipped" ]]; then
               echo "A selected verification suite did not pass: ${result}" >&2
@@ -1618,6 +1660,10 @@ jobs:
           fi
           # A full run must have run every suite its change selected; a skip here is never a pass.
           if [[ "${PARTIAL}" != "true" ]]; then
+            if [[ "${UI_SELECTED}" == "true" && "${WHEELS_SELECTED}" == "true" && "${UI_REAL_RESULT}" != "success" ]]; then
+              echo "The UI's real-server flows did not run to success: ${UI_REAL_RESULT}" >&2
+              exit 1
+            fi
             for pair in \
               "${DUCKDB_SELECTED}:${E2E_SHARDS_RESULT}" \
               "${COMPILER_DIFFERENTIAL_SELECTED}:${COMPILER_DIFFERENTIAL_RESULT}" \

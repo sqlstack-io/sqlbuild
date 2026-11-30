@@ -1,0 +1,14 @@
+# The project the real-server UI test serves. Small on purpose: three jobs in one group.
+name = "rerun_fixture"
+adapter = "duckdb"
+default_target = "dev"
+
+[connections.warehouse]
+database = "warehouse.duckdb"
+
+[targets.dev]
+connection = "warehouse"
+schema = "shop"
+
+[path_defaults.staging]
+materialized = "view"

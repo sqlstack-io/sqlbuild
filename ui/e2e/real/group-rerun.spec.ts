@@ -1,0 +1,80 @@
+import { expect, test, type Page } from '@playwright/test';
+import { RealServer, type RunRecord } from './server';
+
+// A night's group run on a real server, as someone on call lives it: a loader fails, a fix is
+// published while the run is still under way, and Rerun failed tries the failed job again inside the
+// same group run, on the new version. Every wait watches the server's state, never a clock.
+test.describe.configure({ mode: 'serial' });
+test.use({ viewport: { width: 1440, height: 900 } });
+
+let server: RealServer;
+let groupRunId: string;
+
+test.beforeAll(async () => {
+	test.setTimeout(300_000);
+	server = new RealServer();
+	await server.up();
+});
+
+test.afterAll(async () => {
+	await server?.down();
+});
+
+const latest = (members: RunRecord[], job: string) => members.filter((m) => m.job_key === job).at(-1);
+const jobRows = (page: Page, job: string) => page.locator('.line.job').filter({ has: page.getByRole('button', { name: job, exact: true }) });
+
+test('Rerun failed retries the failed job inside the running group run, on the version published since', async ({ page }) => {
+	test.setTimeout(300_000);
+	groupRunId = server.startGroupRun('nightly_job_group');
+	await page.goto(`${server.uiUrl}/runs/${groupRunId}`);
+
+	// The payments loader fails; the staging job skips what reads it; the hold job keeps the run going.
+	await server.until('load_job to fail and hold_job to start', async () => {
+		const members = await server.members(groupRunId);
+		return latest(members, 'load_job')?.status === 'failed' && latest(members, 'hold_job')?.status === 'running';
+	});
+	await expect(page.getByTestId('rerun-menu')).toHaveText('Rerun failed', { timeout: 30_000 });
+
+	// The fix is published mid-run.
+	server.edit('python/nodes/raw_payments/loader.py', 'BROKEN = True', 'BROKEN = False');
+	await server.until('version 2 to publish', async () => (await server.generation()) === 2);
+	await expect(page.getByTestId('publish-marker')).toHaveText('v2', { timeout: 30_000 });
+
+	// The menu says what each choice reruns, without naming jobs, and offers nothing the server refuses:
+	// stage_job's skipped nodes wait on load_job, so only the whole-job row would take it.
+	await page.getByTestId('rerun-menu').click();
+	const failedNodes = page.getByRole('menuitem', { name: /^Rerun failed nodes/ });
+	await expect(failedNodes).toContainText('1 node');
+	await expect(page.getByRole('menuitem', { name: /^Rerun failed jobs?\b/ })).toBeVisible();
+	await expect(page.getByRole('menu')).not.toContainText('load_job');
+	await failedNodes.click();
+	await server.until('the retry to be queued', async () => (await server.members(groupRunId)).filter((m) => m.job_key === 'load_job').length === 2);
+	// The page reads the run again after the retry's answer, so its new attempt shows after any refusal would have.
+	await expect(jobRows(page, 'load_job')).not.toContainText('failed', { timeout: 30_000 });
+	await expect(page.getByRole('alert')).toHaveCount(0);
+	server.release();
+	await server.until('the group run to end', async () => !['queued', 'running'].includes((await server.status(groupRunId)) ?? 'queued'));
+
+	const members = await server.members(groupRunId);
+	const retry = latest(members, 'load_job')!;
+	expect(retry, `load_job's retry ended ${retry.status}:\n${server.tail()}`).toMatchObject({ status: 'success', snapshot_generation: 2 });
+	expect(retry.rerun_of_run_id).toBe(members.find((m) => m.job_key === 'load_job')!.run_id);
+
+	// The page shows each job once, by its latest attempt, and says the run took two versions.
+	await expect(page.getByTestId('version-chip')).toHaveText('v1 → v2', { timeout: 30_000 });
+	await expect(page.getByTestId('run-summary')).toContainText('3 jobs');
+	for (const job of ['load_job', 'stage_job', 'hold_job']) await expect(jobRows(page, job)).toHaveCount(1);
+	await expect(jobRows(page, 'load_job')).not.toContainText('failed');
+	// A rerun of the whole ended run builds each job's nodes once, however many attempts a job took.
+	await expect(page.getByRole('button', { name: 'Cancel run' })).toHaveCount(0, { timeout: 30_000 });
+	const counted = (await page.getByTestId('run-summary').innerText()).match(/([\d,]+) nodes/)![1];
+	await page.getByTestId('rerun-menu').click();
+	await expect(page.getByRole('menuitem', { name: /^Rerun the whole run/ })).toContainText(`${counted} nodes`);
+});
+
+test('the nodes a failed job held back in later jobs build once its retry succeeds', async () => {
+	test.fail(true, 'A retry does not yet resume the nodes other jobs skipped because of it');
+	const stage = latest(await server.members(groupRunId), 'stage_job')!;
+	const nodes = await server.nodes(stage.run_id);
+	expect(nodes.filter((n) => n.node_key.endsWith('stg_payments') || n.node_key.endsWith('order_payments')).map((n) => n.status)).toEqual(['success', 'success']);
+});
