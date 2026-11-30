@@ -17,20 +17,32 @@ from sqlbuild._native import (
     resolve_connection_config,
     resolve_project_connection_config,
     resolve_target_connection_config,
+    run_cli,
 )
 from sqlbuild.adapter.contract.types import BuiltinAdapter
 from sqlbuild.compiler.compile.exceptions import CompileInputError
 from tests.unit.src.sqlbuild.cli.commands._helpers.runtime._test_types import (
+    EditedAdapterAnchorTestCase,
     ExplicitMemoryConnectionTestCase,
     MissingConnectionTestCase,
     NamedConnectionBehaviorTestCase,
     OfflineConnectionResolutionTestCase,
+    ProjectLocalAnchorTestCase,
     ResolveConnectionConfigWarningTestCase,
     ResolveDbtProfileConnectionConfigTestCase,
     ResolveEnvironmentConnectionConfigTestCase,
     ResolveProjectConnectionConfigTestCase,
 )
-from tests.unit.src.sqlbuild.cli.commands._helpers.runtime.helpers import write_dbt_profile
+from tests.unit.src.sqlbuild.cli.commands._helpers.runtime.helpers import (
+    write_case_adapter_file,
+    write_dbt_profile,
+)
+
+_CUSTOM_DUCKDB_ADAPTER: str = (
+    "from sqlbuild.adapters.duckdb.classes.duckdb_adapter import DuckDbAdapter\n\n\n"
+    "class CustomDuckDbAdapter(DuckDbAdapter):\n"
+    '    adapter_name = "custom_duckdb"\n'
+)
 
 
 @pytest.mark.parametrize(
@@ -673,6 +685,74 @@ def test_given_no_configured_connection_when_resolving_for_offline_mode_then_it_
 
     connection: dict[str, object] = resolve_project_connection_config(
         discovered_inputs=discovered_inputs, project_dir=tmp_path, require_connection=False
+    )
+
+    assert connection == test_case.expected_connection
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        ProjectLocalAnchorTestCase(
+            description="a project-local duckdb adapter's file is anchored with no command running",
+            adapter_file_contents=_CUSTOM_DUCKDB_ADAPTER,
+            raw_config={"database": "orders.duckdb"},
+            expected_connection={"database": "orders.duckdb"},
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_project_local_adapter_outside_a_command_when_resolving_then_its_file_is_anchored(
+    test_case: ProjectLocalAnchorTestCase,
+    tmp_path: Path,
+) -> None:
+    write_case_adapter_file(project_dir=tmp_path, contents=test_case.adapter_file_contents)
+
+    connection: dict[str, object] = resolve_connection_config(
+        raw_config=test_case.raw_config,
+        project_dir=tmp_path,
+        adapter_name="custom_duckdb",
+    )
+
+    assert connection == {
+        key: str(tmp_path / str(value)) for key, value in test_case.expected_connection.items()
+    }
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        EditedAdapterAnchorTestCase(
+            description="an adapter edited after a command is read as edited",
+            command=("debug", "--no-connection"),
+            adapter_file_contents=_CUSTOM_DUCKDB_ADAPTER,
+            edited_adapter_file_contents=(
+                _CUSTOM_DUCKDB_ADAPTER + "    local_database_path_key = None  # names no file\n"
+            ),
+            raw_config={"database": "orders.duckdb"},
+            expected_connection={"database": "orders.duckdb"},
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_finished_command_when_its_adapter_is_edited_then_connections_read_the_edit(
+    test_case: EditedAdapterAnchorTestCase,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    (tmp_path / "sqlbuild_project.toml").write_text(
+        'name = "shop"\nadapter = "custom_duckdb"\n\n[connection]\ndatabase = "orders.duckdb"\n',
+        encoding="utf-8",
+    )
+    write_case_adapter_file(project_dir=tmp_path, contents=test_case.adapter_file_contents)
+    exit_code: int = run_cli(["--project-dir", str(tmp_path), "--no-color", *test_case.command])
+    assert exit_code == 0, "".join(capsys.readouterr())
+    write_case_adapter_file(project_dir=tmp_path, contents=test_case.edited_adapter_file_contents)
+
+    connection: dict[str, object] = resolve_connection_config(
+        raw_config=test_case.raw_config,
+        project_dir=tmp_path,
+        adapter_name="custom_duckdb",
     )
 
     assert connection == test_case.expected_connection

@@ -74,7 +74,6 @@ pub enum AdapterHost {
     RowDiffTolerances,
     TableFreshnessMetadata,
     TableFreshnessRequest,
-    BuiltinAdapter,
     FrameworkType,
     MigrationTransfer,
     RetentionScope,

@@ -97,6 +97,25 @@ def test_given_debug_command_when_running_then_outputs_checks(
                 '[connection]\ndatabase = "shop.duckdb"\nschema = "sales"\n'
             ),
         ),
+        DebugCliTestCase(
+            description="a project-local duckdb adapter's connection file is not the models' database",
+            command=("debug", "--no-connection"),
+            expected_stdout_fragment=(
+                "  database: not configured [OK resolved]\n  schema: sales [OK resolved]\n"
+            ),
+            project_toml=(
+                'name = "debug_defaults"\nadapter = "local_duckdb"\n\n'
+                '[connection]\ndatabase = "shop.duckdb"\nschema = "sales"\n'
+            ),
+            extra_files=(
+                (
+                    "python/adapters/local_duckdb.py",
+                    "from sqlbuild.adapters.duckdb.classes.duckdb_adapter import DuckDbAdapter\n\n\n"
+                    "class LocalDuckDbAdapter(DuckDbAdapter):\n"
+                    "    adapter_name = 'local_duckdb'\n",
+                ),
+            ),
+        ),
     ],
     ids=lambda case: case.description,
 )
@@ -107,7 +126,7 @@ def test_given_project_location_when_debugging_then_reports_where_models_build(
     project_dir: Path = prepare_inline_project(
         tmp_path=tmp_path,
         project_name="debug_defaults",
-        repo_files={"sqlbuild_project.toml": test_case.project_toml},
+        repo_files={"sqlbuild_project.toml": test_case.project_toml, **dict(test_case.extra_files)},
     )
 
     result: subprocess.CompletedProcess[str] = run_sqb(
@@ -116,7 +135,7 @@ def test_given_project_location_when_debugging_then_reports_where_models_build(
     )
 
     assert result.returncode == test_case.expected_returncode, result.stderr
-    assert test_case.expected_stdout_fragment in result.stdout
+    assert test_case.expected_stdout_fragment in result.stdout, result.stdout
 
 
 @pytest.mark.parametrize(

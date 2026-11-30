@@ -118,6 +118,7 @@ class BaseAdapter(RetentionAdapterMixin, RunsTableMixin, StrictAdapter):
     relation_grants_supported: ClassVar[bool] = True
     views_read_with_reader_access: ClassVar[bool] = False
     allows_implicit_managed_write_schema: ClassVar[bool] = False
+    local_database_path_key: ClassVar[str | None] = None
     execution_duration_limit_seconds: ClassVar[int | None] = None
     statement_cancellation_is_asynchronous: ClassVar[bool] = False
     statement_limit_excludes_queueing: ClassVar[bool] = False

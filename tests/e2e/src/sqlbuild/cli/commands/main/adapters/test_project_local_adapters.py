@@ -6,10 +6,13 @@ from pathlib import Path
 import pytest
 
 from tests.e2e.src.sqlbuild.cli.commands.main.adapters._test_types import (
+    AdapterModuleRunsTestCase,
     ProjectLocalAdapterCliTestCase,
     ProjectLocalRenderingTestCase,
 )
 from tests.e2e.src.sqlbuild.cli.commands.main.adapters.helpers import (
+    ADAPTER_IMPORTS_FILE,
+    prepare_project_with_counted_adapter,
     prepare_project_with_local_adapter,
     prepare_project_with_rendering_adapter,
 )
@@ -73,3 +76,39 @@ def test_given_project_local_rendering_override_when_building_then_override_rend
         query_duckdb(db_path=database, sql="SELECT order_id, status FROM main.orders")
         == test_case.expected_model_rows
     )
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        AdapterModuleRunsTestCase(
+            description="a build imports the adapter module once",
+            command=("--no-color", "build", "--no-tests"),
+            expected_module_runs=1,
+        ),
+        AdapterModuleRunsTestCase(
+            description="a plan imports the adapter module once",
+            command=("--no-color", "plan"),
+            expected_module_runs=1,
+        ),
+        AdapterModuleRunsTestCase(
+            description="debug imports the adapter module once",
+            command=("--no-color", "debug", "--no-connection"),
+            expected_module_runs=1,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_project_local_adapter_when_running_a_command_then_its_module_runs_once(
+    tmp_path: Path,
+    test_case: AdapterModuleRunsTestCase,
+) -> None:
+    project_dir: Path = prepare_project_with_counted_adapter(tmp_path=tmp_path)
+
+    result: subprocess.CompletedProcess[str] = run_sqb(
+        command=test_case.command, project_dir=project_dir
+    )
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    imports: list[str] = (project_dir / ADAPTER_IMPORTS_FILE).read_text().splitlines()
+    assert len(imports) == test_case.expected_module_runs

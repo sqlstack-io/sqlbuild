@@ -22,8 +22,8 @@ use sqlbuild_python_front::model_config::main::config::run_id::run_id;
 
 const DATABASE_KEY: &str = "database";
 const SCHEMA_KEY: &str = "schema";
-/// Adapters whose database is a file, so a connection `database` is not a target location.
-pub(crate) const NAMESPACELESS_ADAPTERS: [&str; 2] = ["duckdb", "motherduck"];
+/// MotherDuck, whose connection `database` is an `md:` path rather than a target location.
+const MOTHERDUCK_ADAPTER: &str = "motherduck";
 
 /// Resolve the effective target and shared project-local compile-cache directory.
 #[pyfunction]
@@ -106,7 +106,9 @@ pub(crate) fn effective_target_namespace<'py>(
     (adapter_name, connection, adapter): (&str, &Bound<'py, PyAny>, &Bound<'py, PyAny>),
 ) -> PyResult<Bound<'py, PyTuple>> {
     let py: Python<'py> = adapter.py();
-    let connection_database: Bound<'py, PyAny> = if NAMESPACELESS_ADAPTERS.contains(&adapter_name) {
+    let connection_database: Bound<'py, PyAny> = if adapter_name == MOTHERDUCK_ADAPTER
+        || !native_field(adapter, "local_database_path_key")?.is_none()
+    {
         py.None().into_bound(py)
     } else {
         mapping_get(connection, DATABASE_KEY)?

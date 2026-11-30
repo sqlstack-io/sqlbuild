@@ -7,6 +7,7 @@ use pyo3::types::{PyDict, PyDictMethods, PyTuple};
 const MODEL_INPUTS_FIELD: &str = "model_inputs";
 const RUN_ID_FIELD: &str = "run_id";
 const NO_SQL_VALIDATION_FIELD: &str = "no_sql_validation";
+const LOCAL_DATABASE_PATH_KEY_FIELD: &str = "local_database_path_key";
 
 /// Compile inputs held as Python objects: user code, discovery or an integration owns them.
 pub(crate) struct BoundaryInputs {
@@ -67,6 +68,8 @@ pub(crate) struct InputsFields {
     pub(crate) run_id: String,
     pub(crate) effective_target_name: Option<String>,
     pub(crate) no_sql_validation: bool,
+    /// The connection key naming the adapter's local database file, when it has one.
+    pub(crate) local_database_path_key: Option<String>,
     pub(crate) model_inputs: Py<PyTuple>,
     pub(crate) boundary: BoundaryInputs,
     pub(crate) compiler: CompilerHandles,
@@ -87,6 +90,7 @@ impl InputsFields {
             run_id: required(fields, RUN_ID_FIELD)?.extract()?,
             effective_target_name: required(fields, "effective_target_name")?.extract()?,
             no_sql_validation: required(fields, NO_SQL_VALIDATION_FIELD)?.extract()?,
+            local_database_path_key: required(fields, LOCAL_DATABASE_PATH_KEY_FIELD)?.extract()?,
             model_inputs: required(fields, MODEL_INPUTS_FIELD)?
                 .cast_into::<PyTuple>()?
                 .unbind(),
@@ -130,6 +134,7 @@ impl InputsFields {
         fields.set_item(RUN_ID_FIELD, &self.run_id)?;
         fields.set_item("effective_target_name", &self.effective_target_name)?;
         fields.set_item(NO_SQL_VALIDATION_FIELD, self.no_sql_validation)?;
+        fields.set_item(LOCAL_DATABASE_PATH_KEY_FIELD, &self.local_database_path_key)?;
         fields.set_item(MODEL_INPUTS_FIELD, self.model_inputs.bind(py))?;
         fields.set_item("project_config", self.boundary.project_config.bind(py))?;
         fields.set_item("local_config", self.boundary.local_config.bind(py))?;

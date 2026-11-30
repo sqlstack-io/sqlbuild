@@ -61,9 +61,8 @@ pub(super) fn target_database_files(
     selected_target: &Bound<'_, PyAny>,
 ) -> PyResult<Vec<String>> {
     let py: Python<'_> = selected_target.py();
-    let adapter: String = field(&project.adapter, "adapter_name")?.str()?.extract()?;
     match resolved_connection(project, selected_target) {
-        Ok(config) => local_database_files(&adapter, &config),
+        Ok(config) => local_database_files(&project.adapter, &config),
         Err(error) if error.is_instance_of::<PyException>(py) => Ok(Vec::new()),
         Err(error) => Err(error),
     }

@@ -20,7 +20,6 @@ _TARGETS: dict[str, tuple[str, str]] = {
     "RowDiffTolerances": ("sqlbuild.adapter.contract.models", "RowDiffTolerances"),
     "TableFreshnessMetadata": ("sqlbuild.adapter.contract.models", "TableFreshnessMetadata"),
     "TableFreshnessRequest": ("sqlbuild.adapter.contract.models", "TableFreshnessRequest"),
-    "BuiltinAdapter": ("sqlbuild.adapter.contract.types", "BuiltinAdapter"),
     "FrameworkType": ("sqlbuild.adapter.contract.types", "FrameworkType"),
     "MigrationTransfer": ("sqlbuild.adapter.contract.types", "MigrationTransfer"),
     "RetentionScope": ("sqlbuild.adapter.contract.types", "RetentionScope"),

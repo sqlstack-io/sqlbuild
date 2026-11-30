@@ -14,7 +14,6 @@ from sqlbuild.adapter.contract.models import RowDiffTolerance as RowDiffToleranc
 from sqlbuild.adapter.contract.models import RowDiffTolerances as RowDiffTolerances
 from sqlbuild.adapter.contract.models import TableFreshnessMetadata as TableFreshnessMetadata
 from sqlbuild.adapter.contract.models import TableFreshnessRequest as TableFreshnessRequest
-from sqlbuild.adapter.contract.types import BuiltinAdapter as BuiltinAdapter
 from sqlbuild.adapter.contract.types import FrameworkType as FrameworkType
 from sqlbuild.adapter.contract.types import MigrationTransfer as MigrationTransfer
 from sqlbuild.adapter.contract.types import RetentionScope as RetentionScope

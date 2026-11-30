@@ -1,5 +1,6 @@
 //! The `sqb` entry: invocation scopes, parsing, observed dispatch and the error projection.
 
+use sqlbuild_python_base::command_runtime::models::CommandAdapterScope;
 use std::sync::Arc;
 use std::time::{Instant, SystemTime};
 
@@ -867,6 +868,7 @@ fn parsed_invocation<'py>(
             execute_parsed_invocation(args, handlers, identity, use_color)
         });
     }
+    let _adapters: CommandAdapterScope = CommandAdapterScope::open();
     with_given_settings(given, || {
         execute_parsed_invocation(args, handlers, identity, use_color)
     })
