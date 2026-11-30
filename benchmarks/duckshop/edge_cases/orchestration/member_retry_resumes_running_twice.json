@@ -1,0 +1,51 @@
+{
+  "description": "A nightly group loads customers and builds products side by side, then builds orders from customers and inventory from products. Both the load and products fail, and orders_job runs anyway, skipping orders because of customers and inventory because of products. While orders_job is still running, a person retries the load and then products: each retry authorizes its own part, and when orders_job ends it gets one next attempt of both nodes, not one per retry, so its attempts stay a single chain.",
+  "node_deps": {
+    "inventory": [
+      "products"
+    ],
+    "orders": [
+      "customers"
+    ]
+  },
+  "jobs": {
+    "loads_job": {
+      "description": "Load customers",
+      "selection": [
+        "customers"
+      ]
+    },
+    "orders_job": {
+      "description": "Build orders and inventory from customers",
+      "selection": [
+        "inventory",
+        "orders"
+      ]
+    },
+    "products_job": {
+      "description": "Build products",
+      "selection": [
+        "products"
+      ]
+    }
+  },
+  "groups": {
+    "nightly_job_group": {
+      "description": "Load customers and build products, then build what reads them",
+      "selection": [
+        "customers",
+        "inventory",
+        "orders",
+        "products"
+      ],
+      "jobs": {
+        "loads_job": [],
+        "orders_job": [
+          "loads_job",
+          "products_job"
+        ],
+        "products_job": []
+      }
+    }
+  }
+}

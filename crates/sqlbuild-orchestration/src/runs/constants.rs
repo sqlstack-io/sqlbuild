@@ -61,6 +61,8 @@ pub(crate) const VARS_SETTING: &str = "vars";
 pub(crate) const SUPERSEDED_CHILD: &str = "EXISTS(SELECT 1 FROM sqb_runs s WHERE s.parent_run_id=r.parent_run_id AND s.rerun_of_run_id=r.run_id)";
 /// The group run event recorded when a failed member is queued to run again.
 pub(crate) const MEMBER_RETRYING_EVENT: &str = "run_member_retrying";
+/// On a member running when a person retried another, the attempt that retry authorized for what it skips, queued once it ends.
+pub(crate) const MEMBER_RESUME_HELD_EVENT: &str = "run_member_resume_held";
 /// On a run whose failed nodes its automatic retry will build again.
 pub(crate) const RETRYING_EVENT: &str = "run_retrying";
 /// On a queued automatic retry whose nodes a person's rerun took over.
