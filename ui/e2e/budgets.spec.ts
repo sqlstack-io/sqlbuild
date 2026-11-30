@@ -1,12 +1,15 @@
+import { originalPositionFor, TraceMap } from '@jridgewell/trace-mapping';
 import { expect, test, type CDPSession, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 // Work budgets: what each interaction costs, counted rather than timed, so a slow or busy machine gives
 // the same numbers as a fast one. Each gesture is a fixed number of input events, each followed by two
 // awaited animation frames. Per gesture the suite counts Chrome's layouts and style recalculations
 // (Performance.getMetrics), DOM mutation records (every Svelte re-render that touches the page), the
-// DOM nodes and cards or rows on the page afterwards, the mock client's reads, and the app's own
-// JavaScript function calls (V8's precise coverage call counts for the app's scripts), which catch script
-// work that changes nothing on the page. Budgets sit just above the measured values; the breakdown next
+// DOM nodes and cards or rows on the page afterwards, the mock client's reads, and the UI's own
+// JavaScript function calls (V8's precise coverage call counts for the app's scripts, less the mock
+// client's, which stands in for the server), which catch script work that changes nothing on the page. Budgets sit just above the measured values; the breakdown next
 // to each says where the count comes from.
 
 type Cost = { layouts: number; styles: number; mutations: number; nodes: number; drawn: number; reads: number; calls: number };
@@ -47,16 +50,18 @@ async function counters(page: Page, cdp: CDPSession) {
 }
 
 /**
- * Runs in the page before the app. While a gesture is counted (`__sqbHold(true)`), the graph canvas's
- * settle timer (`settleMs`) is held and run once when counting stops, and interval ticks (the
- * one-second clock, the shell's polls) are skipped. Otherwise how often either fires inside a gesture
- * depends on how fast the machine runs the steps, and the counts with it.
+ * Runs in the page before the app. While a gesture runs (`__sqbHold(true)`), the graph canvas's settle
+ * timer (`settleMs`) is held and run once at its end, and until the gesture's counts are read
+ * (`__sqbCounting(false)`), interval ticks (the one-second clock, the shell's polls) are skipped.
+ * Otherwise how often either fires inside a gesture depends on how fast the machine runs the steps, and
+ * the counts with it.
  */
 function holdTimers(settleMs: number) {
 	const realSetTimeout = window.setTimeout.bind(window);
 	const realClearTimeout = window.clearTimeout.bind(window);
 	const realSetInterval = window.setInterval.bind(window);
 	let holding = false;
+	let counting = false;
 	let next = 1e9;
 	const held = new Map<number, () => void>();
 	window.setTimeout = ((handler: TimerHandler, ms?: number, ...args: unknown[]) => {
@@ -68,7 +73,10 @@ function holdTimers(settleMs: number) {
 		if (id === undefined || !held.delete(id)) realClearTimeout(id);
 	}) as typeof window.clearTimeout;
 	window.setInterval = ((handler: TimerHandler, ms?: number, ...args: unknown[]) =>
-		realSetInterval(typeof handler === 'function' ? (...a: unknown[]) => holding || handler(...a) : handler, ms, ...args)) as typeof window.setInterval;
+		realSetInterval(typeof handler === 'function' ? (...a: unknown[]) => counting || handler(...a) : handler, ms, ...args)) as typeof window.setInterval;
+	(window as unknown as { __sqbCounting: (on: boolean) => void }).__sqbCounting = (on) => {
+		counting = on;
+	};
 	(window as unknown as { __sqbHold: (on: boolean) => void }).__sqbHold = (on) => {
 		holding = on;
 		if (on) return;
@@ -78,6 +86,7 @@ function holdTimers(settleMs: number) {
 	};
 }
 
+const counting = (page: Page, on: boolean) => page.evaluate((o) => (window as unknown as { __sqbCounting: (on: boolean) => void }).__sqbCounting(o), on);
 const hold = (page: Page, on: boolean) => page.evaluate((o) => (window as unknown as { __sqbHold: (on: boolean) => void }).__sqbHold(o), on);
 
 /** Open `path`, wait for `ready`, start counting mutations and set the CPU rate. */
@@ -117,14 +126,55 @@ async function open(page: Page, path: string, ready: string): Promise<CDPSession
 	return cdp;
 }
 
+const MOCK_SOURCE = '/src/lib/api/mock/';
+const inMock = new Map<string, (offset: number) => boolean>();
+
 /**
- * The app's function calls since the last take, which resets the counts. Only the app's own scripts count:
- * Playwright's injected scripts poll locators on a timer, so their calls depend on how fast the machine runs.
+ * Whether the function starting at `offset` of the built script at `pathname` is the mock client's, from
+ * the build's source maps (`vite build --sourcemap`). The mock answers every read in the page, as the
+ * server would outside it, so its calls are the server's work, not the UI's.
  */
-async function appCalls(page: Page, cdp: CDPSession): Promise<number> {
+function mockAt(pathname: string): (offset: number) => boolean {
+	const known = inMock.get(pathname);
+	if (known) return known;
+	const file = fileURLToPath(new URL(`../build${pathname}`, import.meta.url));
+	let source: string;
+	let map: TraceMap;
+	try {
+		source = readFileSync(file, 'utf8');
+		map = new TraceMap(readFileSync(`${file}.map`, 'utf8'));
+	} catch (error) {
+		throw new Error(`The work budgets need the build's source maps to leave the mock client's calls out; build with \`npm run build -- --sourcemap\`. ${error}`);
+	}
+	const lineStarts = [0];
+	for (let i = 0; i < source.length; i++) if (source.charCodeAt(i) === 10) lineStarts.push(i + 1);
+	const test = (offset: number) => {
+		let line = 0;
+		for (let step = 1 << 20; step > 0; step >>= 1) if (line + step < lineStarts.length && lineStarts[line + step] <= offset) line += step;
+		return originalPositionFor(map, { line: line + 1, column: offset - lineStarts[line] }).source?.includes(MOCK_SOURCE) ?? false;
+	};
+	inMock.set(pathname, test);
+	return test;
+}
+
+/** The function call counts since the last take, which resets them. */
+const takeCalls = async (cdp: CDPSession) => (await cdp.send('Profiler.takePreciseCoverage')).result;
+
+/**
+ * The UI's function calls in a take. Only the app's own scripts count: Playwright's injected scripts poll
+ * locators on a timer, so their calls depend on how fast the machine runs. Of those, the mock client's
+ * are left out (`mockAt`), which reads source maps, so it runs after the gesture's other counts are read.
+ */
+function uiCalls(page: Page, result: Awaited<ReturnType<typeof takeCalls>>): number {
 	const origin = new URL(page.url()).origin;
-	const { result } = await cdp.send('Profiler.takePreciseCoverage');
-	return result.filter((script) => script.url.startsWith(origin)).reduce((sum, script) => sum + script.functions.reduce((n, fn) => n + fn.ranges[0].count, 0), 0);
+	let calls = 0;
+	for (const script of result) {
+		if (!script.url.startsWith(origin)) continue;
+		const { pathname } = new URL(script.url);
+		const mock = pathname.endsWith('.js') ? mockAt(pathname) : () => false;
+		for (const fn of script.functions) if (fn.ranges[0].count > 0 && !mock(fn.ranges[0].startOffset)) calls += fn.ranges[0].count;
+	}
+	return calls;
 }
 
 /** The cost of `act`, which ends with the page settled; `drawn` counts `drawnSelector` afterwards. */
@@ -132,14 +182,20 @@ async function cost(page: Page, cdp: CDPSession, drawnSelector: string, act: () 
 	await frames(page);
 	if (TRACE) await page.evaluate(() => ((window as unknown as { __sqbMutationKinds: Record<string, number> }).__sqbMutationKinds = {}));
 	const before = await counters(page, cdp);
-	await appCalls(page, cdp);
+	await takeCalls(cdp);
+	await counting(page, true);
 	await hold(page, true);
 	await act();
 	await hold(page, false);
 	await page.waitForLoadState('networkidle');
+	// The mock client answers in the page, so networkidle doesn't wait for it: the replies to the reads a
+	// step started, and what they draw, belong to that step (`holdReads` counts them, where it is used).
+	await page.waitForFunction(() => ((window as unknown as { __sqbRepliesPending?: number }).__sqbRepliesPending ?? 0) === 0);
 	await frames(page, 4);
-	const calls = await appCalls(page, cdp);
+	const took = await takeCalls(cdp);
 	const after = await counters(page, cdp);
+	await counting(page, false);
+	const calls = uiCalls(page, took);
 	const readNames = Object.entries(after.readsByName)
 		.map(([name, n]) => [name, n - (before.readsByName[name] ?? 0)] as const)
 		.filter(([, n]) => n > 0)
@@ -303,15 +359,25 @@ test('Plan: switching sections and showing more on a large changed build', async
 /**
  * Runs in the page before the app. While `__sqbHoldReads(true)`, the mock client's replies (each a
  * `readMs` timer) are held, and run when holding stops, so a test can see the page before a read lands.
+ * `__sqbRepliesPending` counts the replies not yet given, held or not, so a step can wait for them.
  */
 function holdReads(readMs: number) {
 	const realSetTimeout = window.setTimeout.bind(window);
 	let holding = false;
 	let next = 2e9;
 	const held: (() => void)[] = [];
+	// Replies not yet given, held or waiting out the latency, so a step can wait for the reads it started.
+	const w = window as unknown as { __sqbRepliesPending: number };
+	w.__sqbRepliesPending = 0;
 	window.setTimeout = ((handler: TimerHandler, ms?: number, ...args: unknown[]) => {
-		if (!holding || ms !== readMs || typeof handler !== 'function') return realSetTimeout(handler, ms, ...args);
-		held.push(() => handler(...args));
+		if (ms !== readMs || typeof handler !== 'function') return realSetTimeout(handler, ms, ...args);
+		w.__sqbRepliesPending += 1;
+		const reply = () => {
+			w.__sqbRepliesPending -= 1;
+			handler(...args);
+		};
+		if (!holding) return realSetTimeout(reply, ms);
+		held.push(reply);
 		return ++next;
 	}) as typeof window.setTimeout;
 	(window as unknown as { __sqbHoldReads: (on: boolean) => void }).__sqbHoldReads = (on) => {
@@ -437,13 +503,13 @@ const BUDGETS: Record<string, Budget> = {
 	// The 10,000-node project (`?huge`), measured the same way: DOM changes, nodes, rows and reads the
 	// same in every run but one (141 against 140 DOM changes going back to the Overview at 6×). The folder
 	// tree windows its rows like any long list; drawing every folder or node instead adds thousands of rows.
-	// These steps also budget the app's function calls, measured on 5 runs at 1× and 3 at 6×: the same in
-	// most runs, within 0.02% in the rest but for acknowledging, which reads 1,949,719 or 1,969,608. Each
-	// budget is about 1% over the highest count, so script work that costs more than that fails even when it
-	// changes nothing on the page, such as sorting 10,000 items on every acknowledgement (about 120,000 calls).
+	// These steps also budget the UI's function calls, measured on 5 runs at 1× and 3 at 6×: the same in
+	// every run, or within 0.6% (one folder's 156 calls). Each budget is about 1% over the highest count, so
+	// script work that costs more fails even when it changes nothing on the page: one more pass over the
+	// 10,000 nodes is 10,000 calls a function it calls.
 	// Opening the folder view reads the selection vocabulary once and draws 40 rows: their cells' classes,
 	// 40 rows' label and wrap classes, the rest the tab switch. Measured layouts 3, styles 12–19, mutations 274.
-	'10K open the folder view': { layouts: 5, styles: 24, mutations: 276, nodes: 7300, drawn: 44, reads: 1, calls: 921_000 },
+	'10K open the folder view': { layouts: 5, styles: 24, mutations: 276, nodes: 7300, drawn: 44, reads: 1, calls: 913_000 },
 	// Expand all swaps the window's rows for the expanded tree's (316 row insertions and removals) and
 	// gives the new rows' cells their classes. Measured layouts 1, styles 10–16, mutations 583.
 	'10K expand all': { layouts: 3, styles: 23, mutations: 585, nodes: 5700, drawn: 28, reads: 0, calls: 270_000 },
@@ -455,9 +521,11 @@ const BUDGETS: Record<string, Budget> = {
 	// Measured layouts 20, styles 45–54, mutations 4,284.
 	'10K opened tree scroll': { layouts: 22, styles: 63, mutations: 4286, nodes: 5700, drawn: 28, reads: 0, calls: 296_000 },
 	// Reads the Overview, its timeline and the cost summary once each, and draws the attention card's 9
-	// items and the timeline. Measured layouts 3–4, styles 22–31, mutations 140–141.
-	'10K back to the Overview': { layouts: 7, styles: 42, mutations: 143, nodes: 4600, drawn: 12, reads: 3, calls: 2_930_000 },
+	// items and the timeline, and counts the 10,000 nodes' statuses by folder (6 calls a node). Measured
+	// layouts 3–4, styles 22–31, mutations 140–141, calls 326,186–326,344.
+	'10K back to the Overview': { layouts: 7, styles: 42, mutations: 143, nodes: 4600, drawn: 12, reads: 3, calls: 329_500 },
 	// The acknowledgement and the Overview's read that follows it; the item leaves the list at once (the
-	// test holds that read back to check), so 6 DOM changes. Measured layouts 1, styles 6–7.
-	'10K acknowledge nodes out of date': { layouts: 3, styles: 10, mutations: 8, nodes: 4700, drawn: 11, reads: 2, calls: 1_990_000 }
+	// test holds that read back to check), so 6 DOM changes; the read counts the nodes by folder again.
+	// Measured layouts 1, styles 6–7, calls 107,128.
+	'10K acknowledge nodes out of date': { layouts: 3, styles: 10, mutations: 8, nodes: 4700, drawn: 11, reads: 2, calls: 108_200 }
 };

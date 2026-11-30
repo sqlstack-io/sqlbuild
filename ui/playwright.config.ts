@@ -2,8 +2,9 @@ import { defineConfig } from '@playwright/test';
 
 // The UI's browser suite against the mock client with awkward data, and a few flows against a real
 // server (the `real` project); it is not part of `npm test`.
-// CI builds the UI (`npm run build`) and runs the layout and work-budget projects as required steps,
-// and the perf project in its own job, which reports its timings but does not block merges.
+// CI builds the UI with source maps (`npm run build -- --sourcemap`), which the work budgets read,
+// and runs the layout and work-budget projects as required steps, and the perf project in its own job,
+// which reports its timings but does not block merges.
 export default defineConfig({
 	testDir: './e2e',
 	timeout: 120_000,
