@@ -438,11 +438,9 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, fetch: answer, 
 			};
 		},
 		async timeline(scope: Scope, window: { since: string; until: string }): Promise<Timeline> {
-			// Runs back to the window's start, at most ten windows; each schedule's recent ticks for covered markers.
+			// Runs back to the window's start, at most ten windows; the target's ticks since then, in one read, for covered markers.
 			const reached = (w: Wire['RunRecord'][][]) => w.length >= 10 || (w.at(-1)?.at(-1)?.queued_at ?? '') < window.since;
-			const [windows, jobs, triggers] = await Promise.all([runWindows(scope, reached), listedJobs(scope), listedTriggers(scope)]);
-			const schedules = triggers.filter((t) => 'schedule' in t.definition_json);
-			const ticks = (await Promise.all(schedules.map((t) => ticksOf(scope, t.trigger_id, 200)))).flat();
+			const [windows, jobs, triggers, ticks] = await Promise.all([runWindows(scope, reached), listedJobs(scope), listedTriggers(scope), targetTicksOf(scope, window.since)]);
 			return timelineOf({ runs: windows.flat(), jobs, triggers, ticks }, scope.locationId, window, Date.now());
 		},
 		async listRunEvents(scope: Scope, runId: string, query: RunEventQuery = {}): Promise<RunEventPage> {
@@ -1321,6 +1319,17 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, fetch: answer, 
 		const { locationId, target } = parseLocationKey(scope.locationId);
 		const { data, error, response } = await http.GET('/api/control/locations/{location_id}/targets/{target}/triggers/{trigger_id}/ticks', {
 			params: { path: { location_id: locationId, target, trigger_id: triggerId }, query: { limit } }
+		});
+		if (response.status === 401) onUnauthorized();
+		if (!data) throw new ApiError(errorText(error, response), response.status);
+		return data;
+	}
+
+	/** Each schedule's newest 200 ticks scheduled since `since`, newest first, so a busy schedule never crowds out another's markers. */
+	async function targetTicksOf(scope: Scope, since: string) {
+		const { locationId, target } = parseLocationKey(scope.locationId);
+		const { data, error, response } = await http.GET('/api/control/locations/{location_id}/targets/{target}/ticks', {
+			params: { path: { location_id: locationId, target }, query: { since, limit: 200 } }
 		});
 		if (response.status === 401) onUnauthorized();
 		if (!data) throw new ApiError(errorText(error, response), response.status);

@@ -29,6 +29,16 @@ pub(crate) async fn child_waits(
         return Ok((transaction, Vec::new()));
     };
     let (transaction, group) = load_group(transaction, parent_id).await?;
+    let waits = group_child_waits(&group, request)?;
+    Ok((transaction, waits))
+}
+
+/// What holds `request`, a child of `group`, back, from the group already loaded.
+pub(crate) fn group_child_waits(
+    group: &GroupContext,
+    request: &RunRequest,
+) -> Result<Vec<QueueWait>, ControlError> {
+    let parent_id = group.parent.request_json.run_id;
     let name = request
         .job_key
         .as_ref()
@@ -45,12 +55,9 @@ pub(crate) async fn child_waits(
         || group.parent.state.cancel_requested_at.is_some()
         || group.stopped()
         || (declaration.member_dependency_failure(name) == DependencyFailure::Skip
-            && failed_upstream(&group, &dependencies).is_some())
+            && failed_upstream(group, &dependencies).is_some())
     {
-        return Ok((
-            transaction,
-            vec![QueueWait::GroupParent { run_id: parent_id }],
-        ));
+        return Ok(vec![QueueWait::GroupParent { run_id: parent_id }]);
     }
     let waits: Vec<QueueWait> = group
         .children
@@ -66,7 +73,7 @@ pub(crate) async fn child_waits(
             )
         })
         .collect();
-    Ok((transaction, waits))
+    Ok(waits)
 }
 
 /// The upstream member, of `dependencies`, that ended without success; none while any still runs.

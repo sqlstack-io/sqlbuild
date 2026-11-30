@@ -78,3 +78,17 @@ test('the nodes a failed job held back in later jobs build once its retry succee
 	const nodes = await server.nodes(stage.run_id);
 	expect(nodes.filter((n) => n.node_key.endsWith('stg_payments') || n.node_key.endsWith('order_payments')).map((n) => n.status)).toEqual(['success', 'success']);
 });
+
+test('the timeline shows the group run and reads every schedule\'s ticks in one request', async ({ page }) => {
+	const perSchedule: string[] = [];
+	page.on('request', (request) => {
+		const path = new URL(request.url()).pathname;
+		if (/\/triggers\/[^/]+\/ticks$/.test(path)) perSchedule.push(path);
+	});
+	const ticks = page.waitForResponse((response) => /\/targets\/[^/]+\/ticks$/.test(new URL(response.url()).pathname));
+	await page.goto(`${server.uiUrl}/runs?view=timeline`);
+	expect((await ticks).status()).toBe(200);
+	await expect(page.getByRole('link', { name: /^nightly_job_group / }).first()).toBeVisible({ timeout: 30_000 });
+	await expect(page.getByRole('alert')).toHaveCount(0);
+	expect(perSchedule).toEqual([]);
+});

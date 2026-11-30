@@ -237,6 +237,10 @@ pub(crate) fn person_routes() -> Router<ControlStore> {
             get(crate::api::_helpers::resources::person_reads::ticks),
         )
         .route(
+            "/api/control/locations/{location_id}/targets/{target}/ticks",
+            get(crate::api::_helpers::resources::person_reads::target_ticks),
+        )
+        .route(
             "/api/control/locations/{location_id}/targets/{target}/triggers/{trigger_id}/changes",
             get(crate::api::_helpers::resources::person_reads::trigger_changes),
         )

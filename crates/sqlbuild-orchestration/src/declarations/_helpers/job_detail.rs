@@ -14,7 +14,26 @@ use crate::declarations::constants::{
 use crate::declarations::models::{
     Definitions, GroupDefinition, JobDefinition, JobMember, PoolSlots, PoolUse, ServerPoolCaps,
 };
+use crate::runs::models::RunKind;
 use crate::snapshots::models::SnapshotNode;
+use crate::store::errors::ControlError;
+
+/// The published job or group named `job_key` in its snapshot's declarations, with a group's members in run order.
+pub(crate) fn declared_job(
+    definitions: &Definitions,
+    job_key: &str,
+) -> Result<(RunKind, JobDefinition, Vec<JobMember>), ControlError> {
+    match (
+        definitions.jobs.get(job_key),
+        definitions.groups.get(job_key),
+    ) {
+        (Some(job), _) => Ok((RunKind::Job, job.clone(), Vec::new())),
+        (None, Some(group)) => Ok((RunKind::Group, group.job.clone(), members_in_order(group))),
+        (None, None) => Err(ControlError::Invalid(
+            "published job is absent from its snapshot".into(),
+        )),
+    }
+}
 
 /// Members whose waits are all earlier come next, by name among equals; validation rejected cycles.
 pub(crate) fn members_in_order(group: &GroupDefinition) -> Vec<JobMember> {

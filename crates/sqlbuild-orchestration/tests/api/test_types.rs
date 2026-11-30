@@ -148,6 +148,13 @@ pub(crate) struct StateTableClassificationTestCase {
     pub(crate) expected_last_kinds: [WarehouseHistoryKind; 2],
 }
 
+pub(crate) struct StatementCountTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// Each read's most store statements.
+    pub(crate) expected_budgets: [(&'static str, usize); 8],
+}
+
 pub(crate) struct WarehouseMetadataTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,

@@ -308,6 +308,9 @@ fn given_browser_session_roles_when_work_is_requested_then_scope_revocation_and_
                         format!("/api/control/locations/{location}/targets/development/triggers"),
                         format!("/api/control/locations/{location}/targets/development/snapshots"),
                         format!(
+                            "/api/control/locations/{location}/targets/development/ticks?since=2026-01-01T00:00:00Z"
+                        ),
+                        format!(
                             "/api/control/locations/{location}/targets/development/triggers/{}/ticks",
                             trigger.trigger_id
                         ),

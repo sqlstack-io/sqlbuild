@@ -10,6 +10,7 @@ pub mod read_person_node_sql;
 pub(crate) mod read_snapshot_documents;
 pub(crate) mod read_snapshot_keys;
 pub(crate) mod read_snapshot_nodes;
+pub(crate) mod read_snapshots_documents;
 pub mod snapshot_cell;
 pub mod snapshot_files_kept;
 pub(crate) mod snapshot_nodes;

@@ -5,12 +5,11 @@ use uuid::Uuid;
 use crate::authorization::main::decisions::authorize_listing::authorize_listing;
 use crate::credentials::models::{AuditContext, DefaultRole};
 use crate::declarations::_helpers::job_detail::{
-    critical_nodes, cursor_type, declared_settings, members_in_order, snapshot_relations,
+    critical_nodes, cursor_type, declared_job, declared_settings, snapshot_relations,
 };
 use crate::declarations::main::frozen_definitions::frozen_definitions;
 use crate::declarations::main::published_job::published_job;
 use crate::declarations::models::{JobDetailRecord, ServerPoolCaps};
-use crate::runs::models::RunKind;
 use crate::snapshots::main::reads::read_snapshot_nodes::read_snapshot_nodes;
 use crate::store::errors::ControlError;
 use crate::store::main::{begin::begin, commit::commit};
@@ -36,20 +35,9 @@ pub async fn read_person_job(
         commit(transaction).await?;
         return Ok(None);
     };
-    let (transaction, definitions) = frozen_definitions(transaction, snapshot_id).await?;
-    let definitions = definitions?;
-    let (kind, job, members) = match (
-        definitions.jobs.get(job_key),
-        definitions.groups.get(job_key),
-    ) {
-        (Some(job), _) => (RunKind::Job, job.clone(), Vec::new()),
-        (None, Some(group)) => (RunKind::Group, group.job.clone(), members_in_order(group)),
-        (None, None) => {
-            return Err(ControlError::Invalid(
-                "published job is absent from its snapshot".into(),
-            ));
-        }
-    };
+    let (transaction, mut frozen) = frozen_definitions(transaction, [snapshot_id]).await?;
+    let definitions = frozen.take(snapshot_id)?;
+    let (kind, job, members) = declared_job(&definitions, job_key)?;
     let (member_of, pools, concurrency) =
         snapshot_relations(&definitions, (job_key, &job), (caps, (location_id, target)));
     let (settings, ignore_audit_failures) = declared_settings(&job);

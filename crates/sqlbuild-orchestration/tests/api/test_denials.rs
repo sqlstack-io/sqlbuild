@@ -21,8 +21,9 @@ use crate::store::tests::store_test_types::Backend;
 use crate::tls::main::client_builder::client_builder;
 
 /// Location-scoped reads and the action each needs.
-const READS: [(&str, &str); 14] = [
+const READS: [(&str, &str); 15] = [
     ("runs", "view"),
+    ("ticks?since=2026-01-01T00:00:00Z", "view"),
     ("acknowledgements", "view"),
     ("nodes", "view"),
     ("nodes/orders/runs", "view"),
