@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.275.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.274.0...v0.275.0) (2026-11-30)
+
+
+### Features
+
+* local locations keep each version's files so older-version group members build them ([#1698](https://github.com/sqlstack-io/sqlbuild/issues/1698)) ([b7c32d5](https://github.com/sqlstack-io/sqlbuild/commit/b7c32d5619b3cb4b492e9b74b30e66566f9a94a4))
+* **ui:** Rerun on a group run under way retries its failed jobs inside it ([#1697](https://github.com/sqlstack-io/sqlbuild/issues/1697)) ([9ea0fca](https://github.com/sqlstack-io/sqlbuild/commit/9ea0fca6a68ded140b4ad1abe48501ec7f3832f9))
+
+
+### Performance Improvements
+
+* **ui:** the run page's log no longer rebuilds every line each second, and its scale guard counts work ([#1699](https://github.com/sqlstack-io/sqlbuild/issues/1699)) ([27345b6](https://github.com/sqlstack-io/sqlbuild/commit/27345b6b9c75c342f407f6f8b5f072998deff593))
+
 ## [0.274.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.273.0...v0.274.0) (2026-11-30)
 
 
