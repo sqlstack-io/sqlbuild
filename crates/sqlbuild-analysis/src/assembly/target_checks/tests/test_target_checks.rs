@@ -81,6 +81,15 @@ fn given_target_error_when_formatting_then_matches_python_message() {
             }),
             expected_message: "The project writes model 'a' and model 'b' to the same relation 'main.orders', so one would overwrite the other. Set a different alias on one of them.",
         },
+        MessageTestCase {
+            description: "a Snowflake preserve target without a loader schema for its cost history",
+            error: TargetError::PreservedOwnTables {
+                target: "prod".to_owned(),
+                adapter: "snowflake".to_owned(),
+                tables: "resource cost history",
+            },
+            expected_message: "Target 'prod' sets schema = 'preserve', so each model keeps its own schema, and the snowflake adapter has no default schema, so SQLBuild has no schema for its resource cost history. Add loader_schema = \"...\" to [targets.prod] in sqlbuild_project.toml; SQLBuild keeps its own tables there.",
+        },
     ];
 
     for test_case in test_cases {

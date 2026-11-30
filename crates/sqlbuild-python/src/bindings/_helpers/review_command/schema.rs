@@ -34,13 +34,14 @@ pub(crate) struct ReviewSchema {
     created_at: ArchiveTimestamp,
 }
 
-/// This run's review schema, refusing nodes that set a database when the target sets none.
+/// This run's review schema, with its marker in `marker_schema`, refusing nodes that set a database when the target sets none.
 pub(crate) fn review_schema(
     py: Python<'_>,
     (project, settings, validated): (&ReviewProject, &ReviewSettings, &[String]),
     ((created_at, compact), head, run_id): ((ArchiveTimestamp, String), &str, &str),
+    marker_schema: Option<String>,
 ) -> PyResult<ReviewSchema> {
-    let Some(marker_schema) = project.target_schema.clone() else {
+    let Some(marker_schema) = marker_schema else {
         return Err(review_error(
             py,
             "C771",

@@ -159,8 +159,8 @@ name belongs to one. A compatibility view that no longer exists is recorded as d
 
 [`sqb review`](review.md) builds into a schema it creates and drops for one run. When a
 review couldn't drop its schema, the janitor drops it once the timestamp in its name is more than 24
-hours old, so a running review is never touched. Only schemas with a review ownership marker in the
-active target schema's `_sqlbuild_fingerprints` table are dropped; a schema whose name only looks
+hours old, so a running review is never touched. Only schemas with a review ownership marker where
+[`sqb review`](review.md) writes it are dropped; a schema whose name only looks
 like a review schema is left alone.
 
 ### State history pruning
