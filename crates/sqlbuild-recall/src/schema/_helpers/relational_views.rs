@@ -49,16 +49,13 @@ fn events(postgres: bool, control: bool) -> String {
     format!("SELECT\n    {columns}\nFROM recall_events")
 }
 
-/// The statements view's body, over only the `recall_events` rows `within` selects when it is given.
-pub(crate) fn statements(postgres: bool, within: Option<&str>) -> String {
+/// The statements view's body.
+pub(crate) fn statements(postgres: bool) -> String {
     let available = relational_cast(postgres, ("artifact.digest IS NOT NULL", "INTEGER"));
-    let (materialized, scoped) = within.map_or((String::new(), String::new()), |within| {
-        (" MATERIALIZED".to_owned(), format!("({within}) AND "))
-    });
-    format!("WITH facts AS{materialized} (
+    format!("WITH facts AS (
     SELECT *
     FROM recall_events
-    WHERE {scoped}statement_id IS NOT NULL AND event_type LIKE 'statement!_%' ESCAPE '!'
+    WHERE statement_id IS NOT NULL AND event_type LIKE 'statement!_%' ESCAPE '!'
 ),
 firsts AS (
     SELECT invocation_id, invocation_started_at, statement_id, run_id, resource_id, resource_attempt_id, operation_id,
@@ -109,7 +106,7 @@ resources AS (
     SELECT invocation_id, resource_id, MIN(resource_name) AS resource_name,
         MIN(resource_kind) AS resource_kind
     FROM recall_events
-    WHERE {scoped}resource_id IS NOT NULL AND resource_name IS NOT NULL
+    WHERE resource_id IS NOT NULL AND resource_name IS NOT NULL
     GROUP BY invocation_id, resource_id
 )
 SELECT
@@ -567,7 +564,7 @@ WHERE position <= {OUTPUT_TAIL_RECORDS}"
 pub(crate) fn relational_view_bodies(postgres: bool, control: bool) -> Vec<(&'static str, String)> {
     vec![
         ("invocations", invocations(postgres)),
-        ("statements", statements(postgres, None)),
+        ("statements", statements(postgres)),
         ("audit_results", audit_results(postgres)),
         ("output_invocations", output_invocations(postgres)),
         ("output_tail", output_tail(postgres)),

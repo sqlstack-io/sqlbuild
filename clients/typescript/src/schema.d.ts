@@ -5112,6 +5112,11 @@ export interface components {
         RunStatementRecord: {
             /** Format: int64 */
             affected_rows?: number | null;
+            /**
+             * Format: int64
+             * @description Where the read that listed it stopped: pass it as `after` to read only the statements that changed since.
+             */
+            cursor: number;
             /** Format: double */
             duration_ms?: number | null;
             ended_at?: string | null;
@@ -9543,7 +9548,9 @@ export interface operations {
     listPersonRunStatements: {
         parameters: {
             query?: {
-                /** @description Maximum statements; defaults to 1000, capped at 5000 */
+                /** @description A `cursor` from an earlier read: only statements with events stored since are listed, each in full; defaults to 0, every statement */
+                after?: number;
+                /** @description Maximum statements; defaults to 1000, capped at 5000. A full page's `cursor` reads on from where it stopped */
                 limit?: number;
             };
             header?: never;
@@ -9556,7 +9563,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Statement metadata in start order, without SQL */
+            /** @description Statement metadata in start order, without SQL; each carries the cursor to read on from */
             200: {
                 headers: {
                     [name: string]: unknown;

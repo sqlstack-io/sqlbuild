@@ -24,6 +24,8 @@ pub(crate) mod store_helpers;
 pub(crate) mod store_test_types;
 #[path = "recall/test_contract.rs"]
 mod test_contract;
+#[path = "recall/test_run_statements.rs"]
+mod test_run_statements;
 #[path = "recall/test_types.rs"]
 mod test_types;
 #[path = "recall/test_views.rs"]

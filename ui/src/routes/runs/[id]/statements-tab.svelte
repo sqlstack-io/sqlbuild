@@ -8,7 +8,7 @@
 	import CircleXIcon from '@lucide/svelte/icons/circle-x';
 	import CircleSlashIcon from '@lucide/svelte/icons/circle-slash';
 	import LoaderIcon from '@lucide/svelte/icons/loader-circle';
-	import { STATEMENT_LIMIT, type RunStatement } from '$lib/api';
+	import type { RunStatement } from '$lib/api';
 	import SqlBlock from '$lib/components/code/sql-block.svelte';
 	import CopyButton from '$lib/components/copy-button.svelte';
 	import { formatStamp } from '$lib/format/time';
@@ -17,8 +17,7 @@
 	import { formatSpan } from './utils';
 
 	/** `focusId`: a statement to open and scroll to, as when a check's "In Statements" was clicked. */
-	/** `capped`: the runs, by job, whose statements reached the read's limit, so only their first ones are listed. */
-	let { statements, total, grouped, focusId = null, capped = [] }: { statements: RunStatement[]; total: number; grouped: boolean; focusId?: string | null; capped?: string[] } = $props();
+	let { statements, total, grouped, focusId = null }: { statements: RunStatement[]; total: number; grouped: boolean; focusId?: string | null } = $props();
 
 	type SqlState = { state: 'loading' } | { state: 'ok'; sql: string | null } | { state: 'error'; message: string };
 	let open = $state<Set<string>>(new Set());
@@ -88,9 +87,6 @@
 	]);
 </script>
 
-{#if capped.length}
-	<p class="capped" role="status" data-testid="statements-capped">Only the first {STATEMENT_LIMIT.toLocaleString('en-GB')} queries of {capped.join(', ')} are listed; the rest are in the warehouse's query history.</p>
-{/if}
 <DataTable class="compact statements" embedded columns={statementColumns} rows={statements} key={(st) => st.id} empty={total ? 'No queries match the filter.' : 'No queries yet.'}>
 	{#snippet row(st)}
 				<tr class="row expandable" class:open={open.has(st.id)} class:focused={st.id === focusId} data-sid={st.id} onclick={() => toggle(st)}>
@@ -147,11 +143,6 @@
 </DataTable>
 
 <style>
-	.capped {
-		margin: 6px 16px;
-		color: var(--sb-warning);
-		font-size: 12.5px;
-	}
 	tr.focused td {
 		background: color-mix(in srgb, var(--primary) 10%, transparent);
 	}

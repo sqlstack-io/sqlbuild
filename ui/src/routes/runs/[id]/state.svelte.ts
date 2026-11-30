@@ -1,12 +1,12 @@
 import { to } from '$lib/paths';
-import { STATEMENT_LIMIT, type MemberRetryScope, type RunEvent, type RunNode, type RunNodeError } from '$lib/api';
+import { type MemberRetryScope, type RunEvent, type RunNode, type RunNodeError } from '$lib/api';
 import { untrack } from 'svelte';
-import { followEvents, followOutput, newFollow, type RunFollow } from './api/follow';
+import { followEvents, followOutput, followStatements, newFollow, type RunFollow } from './api/follow';
 import { errorMessage } from '$lib/platform/labels';
 import { app } from '$lib/state/app.svelte';
 import { createResource } from '$lib/state/resource.svelte';
 import { createSelection } from '$lib/state/selection.svelte';
-import { nodeLabel, shortRunId } from '$lib/operate/labels';
+import { nodeLabel } from '$lib/operate/labels';
 import { planHref } from '$lib/run/command';
 import { pageMemory } from './utils/page-memory';
 import { runFailures, summaryOf, withNameToggled, type RunFailure } from './utils';
@@ -89,7 +89,7 @@ export function createRunDetailState(runId: string) {
 			}
 		};
 	}
-	// Each run's events and output carry on from where the last read stopped, and a run read once
+	// Each run's events, output and statements carry on from where the last read stopped, and a run read once
 	// after it ended is not read again: its record cannot change.
 	const follows = new Map<string, RunFollow>();
 	const followOf = (id: string) => follows.get(id) ?? follows.set(id, newFollow()).get(id)!;
@@ -119,7 +119,7 @@ export function createRunDetailState(runId: string) {
 	);
 	/** The runs' events with the lines their nodes logged with `ctx.log`, in time order. */
 	const events = $derived(nodeLogs.length ? [...(eventsRes.data ?? []), ...nodeLogs].sort((a, b) => a.occurredAt.localeCompare(b.occurredAt)) : (eventsRes.data ?? []));
-	const statementsOf = perRun((id) => app.client.listRunStatements(app.scope!, id));
+	const statementsOf = perRun((id) => followStatements(app.client, app.scope!, followOf(id), { id, ended: endedRuns().has(id) }));
 	const statementsRes = createResource((client) => (client.supports('listRunStatements') ? statementsOf.read() : Promise.resolve([])), runTopics, BULKY);
 	// A run's cost arrives only with a warehouse sync, not as the run moves.
 	const costOf = perRun((id) => app.client.listRunCost(app.scope!, id), () => ['warehouse_sync']);
@@ -193,13 +193,6 @@ export function createRunDetailState(runId: string) {
 			: []
 	);
 	const statements = $derived(statementsRes.data ?? []);
-	/** The page's runs, by job, whose statements reached the read's limit: only their first ones are listed. */
-	const cappedStatements = $derived.by(() => {
-		const counts = new Map<string, number>();
-		for (const s of statements) counts.set(s.runId, (counts.get(s.runId) ?? 0) + 1);
-		const runs = [detailRes.data?.run, ...(detailRes.data?.children ?? [])];
-		return [...counts].filter(([, n]) => n >= STATEMENT_LIMIT).map(([id]) => runs.find((r) => r?.id === id)?.jobKey ?? shortRunId(id));
-	});
 	const cost = $derived(costRes.data ? runCostOf(costRes.data) : null);
 	let showDetails = $state(false);
 
@@ -521,9 +514,6 @@ export function createRunDetailState(runId: string) {
 		},
 		get statements() {
 			return statements;
-		},
-		get cappedStatements() {
-			return cappedStatements;
 		},
 		get selected() {
 			return selected;
