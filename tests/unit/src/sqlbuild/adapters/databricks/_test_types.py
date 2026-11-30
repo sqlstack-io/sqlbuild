@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from sqlbuild._native import InferredNullability
-from sqlbuild.adapter.contract.models import RelationInfo, RelationUsageReport
+from sqlbuild.adapter.contract.models import ColumnInfo, RelationInfo, RelationUsageReport
 from tests.unit.src.sqlbuild.adapters.databricks.helpers import FakeDatabricksMetadataCursor
 
 
@@ -217,3 +217,12 @@ class DatabricksKeyedDeleteInsertTestCase:
     unique_key: tuple[str, ...]
     columns: tuple[str, ...]
     expected_statements: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class DescribeColumnsTestCase:
+    """DESCRIBE TABLE rows for one relation and the columns read from them."""
+
+    description: str
+    rows: list[tuple[object, ...]]
+    expected_columns: tuple[ColumnInfo, ...]

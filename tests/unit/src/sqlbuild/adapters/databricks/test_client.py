@@ -8,6 +8,7 @@ import pytest
 from sqlbuild._native import FunctionArgument, FunctionReturnColumn, InferredNullability
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
 from sqlbuild.adapter.contract.models import (
+    ColumnInfo,
     ExpressionInferenceProfile,
     RelationInfo,
     TableFreshnessMetadata,
@@ -35,6 +36,7 @@ from tests.unit.src.sqlbuild.adapters.databricks._test_types import (
     DatabricksStringTypeCastRenderingTestCase,
     DatabricksTableFreshnessBatchTestCase,
     DatabricksTableFreshnessMixedBatchTestCase,
+    DescribeColumnsTestCase,
 )
 from tests.unit.src.sqlbuild.adapters.databricks.helpers import (
     FailingDatabricksMetadataCursor,
@@ -894,3 +896,44 @@ def test_given_keyed_delete_insert_when_writing_then_databricks_runs_one_merge(
     )
 
     assert tuple(adapter.executed) == test_case.expected_statements
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        DescribeColumnsTestCase(
+            description="hash-named column kept and partition section not repeated",
+            rows=[
+                ("order_id", "bigint", None),
+                ("#rank", "int", None),
+                ("ordered_on", "date", None),
+                ("# Partition Information", "", ""),
+                ("# col_name", "data_type", "comment"),
+                ("ordered_on", "date", None),
+            ],
+            expected_columns=(
+                ColumnInfo(name="order_id", type="BIGINT"),
+                ColumnInfo(name="#rank", type="INT"),
+                ColumnInfo(name="ordered_on", type="DATE"),
+            ),
+        ),
+        DescribeColumnsTestCase(
+            description="blank separator row ends the columns",
+            rows=[("note", "string", None), ("", "", ""), ("# Detailed Table Information", "", "")],
+            expected_columns=(ColumnInfo(name="note", type="STRING"),),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_describe_rows_when_reading_existing_relation_columns_then_stops_at_first_section(
+    test_case: DescribeColumnsTestCase,
+) -> None:
+    cursor: FakeDatabricksMetadataCursor = FakeDatabricksMetadataCursor(rows=test_case.rows)
+    connection: FakeDatabricksMetadataConnection = FakeDatabricksMetadataConnection((cursor,))
+
+    columns: tuple[ColumnInfo, ...] = DatabricksAdapter().existing_relation_columns(
+        connection=connection, database="analytics", schema="marts", name="orders"
+    )
+
+    assert columns == test_case.expected_columns
+    assert cursor.executed_sql == "DESCRIBE TABLE `analytics`.`marts`.`orders`"

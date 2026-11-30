@@ -41,6 +41,9 @@ from sqlbuild.adapter.contract.exceptions import (
 )
 from sqlbuild.adapter.contract.main.column_name_key import column_name_key
 from sqlbuild.adapter.contract.main.estimates_one_at_a_time import estimates_one_at_a_time
+from sqlbuild.adapter.contract.main.information_schema_columns_sql import (
+    information_schema_columns_sql,
+)
 from sqlbuild.adapter.contract.main.run_relation_read_probe import run_relation_read_probe
 from sqlbuild.adapter.contract.main.same_view_definition import same_view_definition
 from sqlbuild.adapter.contract.main.unsupported_relation_usage import unsupported_relation_usage
@@ -556,13 +559,7 @@ class BaseAdapter(RetentionAdapterMixin, RunsTableMixin, StrictAdapter):
         schema: str | None,
         name: str,
     ) -> tuple[ColumnInfo, ...]:
-        query: str = (
-            "SELECT column_name, data_type FROM information_schema.columns "
-            f"WHERE table_name = {_quote_sql_string(name)}"
-            + (f" AND table_schema = {_quote_sql_string(schema)}" if schema else "")
-            + (f" AND table_catalog = {_quote_sql_string(database)}" if database else "")
-            + " ORDER BY ordinal_position"
-        )
+        query: str = information_schema_columns_sql(database=database, schema=schema, name=name)
         cursor: Any = connection.execute(query)
         return tuple(ColumnInfo(name=row[0], type=row[1]) for row in cursor.fetchall())
 

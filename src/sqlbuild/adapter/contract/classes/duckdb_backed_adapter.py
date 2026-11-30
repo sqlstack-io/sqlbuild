@@ -9,7 +9,6 @@ import re
 import time
 from datetime import date, datetime
 from decimal import Decimal
-from functools import partial
 from importlib.machinery import ModuleSpec
 from pathlib import Path
 from types import ModuleType
@@ -1273,14 +1272,13 @@ class DuckDbBackedAdapter(UnkeyedDiffMixin, BaseAdapter):
         """Answer from the build's listing of the schema; one relation's catalog read otherwise."""
 
         if schema is not None:
-            answered, listed = RunRelationListings.schema_relation(
+            answered, listed = RunRelationListings.listing_answer(
                 adapter=self,
-                scope=(database, schema),
+                connection=connection,
+                database=database,
+                schema=schema,
                 name=name,
-                stored_name=name,
-                read_listing=partial(
-                    self._schema_relations, connection=connection, database=database, schema=schema
-                ),
+                fold=str,
             )
             if answered:
                 return listed is not None
@@ -1300,18 +1298,6 @@ class DuckDbBackedAdapter(UnkeyedDiffMixin, BaseAdapter):
             query += f" AND table_catalog = {_duckdb_string_literal(database)}"
         result: Any = self.execute(connection=connection, sql=query).fetchone()
         return result is not None
-
-    def _schema_relations(
-        self, *, connection: Any, database: str | None, schema: str
-    ) -> dict[str, RelationInfo]:
-        """Every table and view in one schema, keyed by stored name, in one catalog read."""
-
-        return {
-            relation.name: relation
-            for relation in self.list_relations(
-                connection=connection, database=database, schemas=(schema,)
-            )
-        }
 
     def list_relations(
         self,
