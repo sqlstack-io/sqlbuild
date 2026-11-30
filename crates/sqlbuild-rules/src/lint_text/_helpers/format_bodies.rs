@@ -215,7 +215,7 @@ fn indented_continuation(body: &str, dialect: &str) -> String {
             indented.push('\n');
             while ranges.next_if(|&&(_, end)| end <= start).is_some() {}
             let inside: bool = ranges.peek().is_some_and(|&&(open, _)| open < start);
-            if !inside && !line.trim().is_empty() {
+            if !inside && !line.is_empty() {
                 indented.push_str(&step);
             }
         }

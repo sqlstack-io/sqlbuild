@@ -70,7 +70,12 @@ pub(crate) fn repository_projects(root: &Path) -> Vec<(PathBuf, Vec<FormatFile>)
         .args(["ls-files", "-z", "*sqlbuild_project.toml", "*.sql"])
         .current_dir(root)
         .output()
-        .expect("git lists the repository's files");
+        .expect("git runs in the repository");
+    assert!(
+        listed.status.success(),
+        "git lists the repository's files: {}",
+        String::from_utf8_lossy(&listed.stderr)
+    );
     let paths: Vec<PathBuf> = String::from_utf8_lossy(&listed.stdout)
         .split('\0')
         .filter(|path| !path.is_empty())
