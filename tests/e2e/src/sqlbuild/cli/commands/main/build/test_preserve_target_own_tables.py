@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 
 from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
+    OwnTablesJanitorE2ETestCase,
     PreservedTargetOwnTablesE2ETestCase,
     PreservedTargetOwnTablesRefusalE2ETestCase,
     SnowflakePreservedTargetRefusalE2ETestCase,
@@ -228,19 +229,27 @@ def test_given_snowflake_preserve_target_without_loader_schema_when_diffing_then
 
 
 @pytest.mark.parametrize(
-    "target_lines",
+    "test_case",
     [
-        'schema = "preserve"\nloader_schema = "sqlbuild_state"\n',
-        'schema = "${CTX:model.schema}"\nloader_schema = "sqlbuild_state"\n',
+        OwnTablesJanitorE2ETestCase(
+            description="preserve schema",
+            target_lines='schema = "preserve"\nloader_schema = "sqlbuild_state"\n',
+            expected_schemas_scanned=2,
+        ),
+        OwnTablesJanitorE2ETestCase(
+            description="per-model schema",
+            target_lines='schema = "${CTX:model.schema}"\nloader_schema = "sqlbuild_state"\n',
+            expected_schemas_scanned=2,
+        ),
     ],
-    ids=["preserve schema", "per-model schema"],
+    ids=lambda case: case.description,
 )
 def test_given_own_tables_in_the_loader_schema_when_running_the_janitor_then_it_scans_that_schema(
-    tmp_path: Path, target_lines: str
+    tmp_path: Path, test_case: OwnTablesJanitorE2ETestCase
 ) -> None:
     project_dir: Path = prepare_preserve_own_tables_project(
         tmp_path=tmp_path,
-        target_lines=target_lines + "\n[janitor]\nenabled = true\n",
+        target_lines=test_case.target_lines + "\n[janitor]\nenabled = true\n",
         adapter_source=_NO_DEFAULT_SCHEMA_COST_ADAPTER,
     )
 
@@ -254,4 +263,5 @@ def test_given_own_tables_in_the_loader_schema_when_running_the_janitor_then_it_
 
     assert build.returncode == 0, build.stdout + build.stderr
     assert janitor.returncode == 0, janitor.stdout + janitor.stderr
-    assert re.search(r"schemas scanned\s+2\n", janitor.stdout), janitor.stdout + janitor.stderr
+    scanned: str = rf"schemas scanned\s+{test_case.expected_schemas_scanned}\n"
+    assert re.search(scanned, janitor.stdout), janitor.stdout + janitor.stderr
