@@ -13,7 +13,7 @@ use pyo3::IntoPyObjectExt;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::pyfunction;
 use pyo3::types::PyDict as KeywordDict;
-use pyo3::types::{PyDict, PyDictMethods, PyFrozenSet, PyString, PyTuple};
+use pyo3::types::{PyDict, PyDictMethods, PyFrozenSet, PyTuple};
 use sqlbuild_analysis::fingerprint_storage::constants::NODE_TYPE_MODEL;
 use sqlbuild_analysis::fingerprint_storage::constants::NODE_TYPE_SEED;
 use sqlbuild_analysis::graph::main::reachable_keys::reachable_keys;
@@ -47,7 +47,7 @@ use sqlbuild_python_project::planner_phases::main::text::text;
 use sqlbuild_python_project::planner_phases::main::tuple::tuple;
 use sqlbuild_python_project::planner_scope::main::build_upstream_intermediate_source_map::build_upstream_intermediate_source_map;
 use sqlbuild_python_project::resource_views::main::source_reads::source_entry::source_entry;
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 #[derive(Default)]
 struct StateSchemas {
@@ -55,6 +55,36 @@ struct StateSchemas {
     freshness: BTreeSet<String>,
     old_names: BTreeSet<String>,
     migrations: BTreeSet<String>,
+}
+
+impl StateSchemas {
+    /// Note `schema` under the state table `name`; false when `name` is no state table.
+    fn record(&mut self, name: &str, schema: Option<String>) -> bool {
+        if name == MIGRATION_TABLE_NAME
+            && let Some(schema) = &schema
+        {
+            self.migrations.insert(schema.clone());
+        }
+        let state = if name == OLD_NAME_VIEW_TABLE_NAME {
+            &mut self.old_names
+        } else if name == FINGERPRINT_TABLE_NAME {
+            &mut self.fingerprints
+        } else if name == SOURCE_FRESHNESS_TABLE_NAME {
+            &mut self.freshness
+        } else {
+            return false;
+        };
+        if let Some(schema) = schema {
+            state.insert(schema);
+        }
+        true
+    }
+}
+
+/// One database the snapshot lists, with the selection's destination schemas in it.
+struct DatabaseSchemas {
+    database: Option<String>,
+    schemas: BTreeSet<String>,
 }
 
 pub(crate) fn lower(value: &Bound<'_, PyAny>) -> PyResult<String> {
@@ -110,41 +140,55 @@ fn relevant_state_keys<'py>(
     Ok(PyFrozenSet::new(py, KeyCache::new(py)?.keys(&reachable)?)?.into_any())
 }
 
-fn resolve_database<'py>(
-    project: &Bound<'py, PyAny>,
-    selected: &Bound<'py, PyAny>,
-) -> PyResult<Bound<'py, PyAny>> {
+/// State-table database: the first selected node's own, else the target's.
+fn state_database(
+    project: &Bound<'_, PyAny>,
+    selected: &Bound<'_, PyAny>,
+) -> PyResult<Option<String>> {
     for node in destination_nodes(project)? {
         if !selected_node(selected, &node)? {
             continue;
         }
-        let database = native_field(&sqlbuild_python_project::resource_views::main::resource_reads::destination::destination(&node)?, "database")?;
-        if !database.is_none() {
+        let database: Option<String> = native_field(&sqlbuild_python_project::resource_views::main::resource_reads::destination::destination(&node)?, "database")?.extract()?;
+        if database.is_some() {
             return Ok(database);
         }
     }
-    native_field(project, "effective_target_database")
+    native_field(project, "effective_target_database")?.extract()
 }
 
-fn target_schemas(
+/// The selection's destination schemas by each node's own database; `None` is the current one.
+fn target_locations(
     project: &Bound<'_, PyAny>,
     selected: &Bound<'_, PyAny>,
-) -> PyResult<BTreeSet<String>> {
-    let mut schemas: BTreeSet<_> = BTreeSet::new();
+) -> PyResult<Vec<DatabaseSchemas>> {
+    let target_database: Option<String> =
+        native_field(project, "effective_target_database")?.extract()?;
+    let mut by_database: BTreeMap<Option<String>, BTreeSet<String>> = BTreeMap::new();
     for node in destination_nodes(project)? {
         if !selected_node(selected, &node)? {
             continue;
         }
-        let schema = native_field(&sqlbuild_python_project::resource_views::main::resource_reads::destination::destination(&node)?, "schema")?;
-        if !schema.is_none() {
-            schemas.insert(schema.extract()?);
-        }
+        let destination = sqlbuild_python_project::resource_views::main::resource_reads::destination::destination(&node)?;
+        let Some(schema) = native_field(&destination, "schema")?.extract::<Option<String>>()?
+        else {
+            continue;
+        };
+        let database: Option<String> = native_field(&destination, "database")?.extract()?;
+        by_database.entry(database).or_default().insert(schema);
     }
-    let fallback = native_field(project, "effective_target_schema")?;
-    if schemas.is_empty() && !fallback.is_none() {
-        schemas.insert(fallback.extract()?);
+    if by_database.is_empty() {
+        let fallback: Option<String> =
+            native_field(project, "effective_target_schema")?.extract()?;
+        by_database
+            .entry(target_database)
+            .or_default()
+            .extend(fallback);
     }
-    Ok(schemas)
+    Ok(by_database
+        .into_iter()
+        .map(|(database, schemas)| DatabaseSchemas { database, schemas })
+        .collect())
 }
 
 fn source_table_name(entry: &Bound<'_, PyAny>) -> PyResult<String> {
@@ -246,14 +290,16 @@ fn metadata_name_filter(
 
 fn prefetch_schemas<'py>(
     request: &SnapshotRequest<'py>,
-    database: &Bound<'py, PyAny>,
-    schemas: &BTreeSet<String>,
+    locations: &[DatabaseSchemas],
     relevant: &Bound<'py, PyAny>,
 ) -> PyResult<()> {
     let py = request.project.py();
     let mut scopes: Vec<Bound<'py, PyAny>> = Vec::new();
-    for schema in schemas {
-        scopes.push(PyTuple::new(py, [database.clone(), text(py, schema)])?.into_any());
+    for location in locations {
+        let database = location.database.clone().into_bound_py_any(py)?;
+        for schema in &location.schemas {
+            scopes.push(PyTuple::new(py, [database.clone(), text(py, schema)])?.into_any());
+        }
     }
     for source in
         sqlbuild_python_project::compiled_views::main::project::sources::sources(&request.project)?
@@ -319,35 +365,49 @@ fn optional_names<'py>(
     }
 }
 
-fn location_identity<'py>(location: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
+/// A lowercased `(database, schema, name)`, the database being the one the relation is read in.
+fn relation_identity<'py>(
+    database: &Bound<'py, PyAny>,
+    location: &Bound<'py, PyAny>,
+) -> PyResult<Bound<'py, PyAny>> {
     let py = location.py();
-    let part = |name: &str| -> PyResult<Bound<'py, PyAny>> {
-        let value = native_field(location, name)?;
+    let lowered = |value: Bound<'py, PyAny>| -> PyResult<Bound<'py, PyAny>> {
         if value.is_none() {
             Ok(value)
         } else {
             value.call_method0("lower")
         }
     };
-    Ok(PyTuple::new(py, [part("database")?, part("schema")?, part("name")?])?.into_any())
+    Ok(PyTuple::new(
+        py,
+        [
+            lowered(database.clone())?,
+            lowered(native_field(location, "schema")?)?,
+            lowered(native_field(location, "name")?)?,
+        ],
+    )?
+    .into_any())
 }
 
+/// Add one database's relations to `result`; only a node's own database, schema and name answer it.
 fn gather_relations<'py>(
     request: &SnapshotRequest<'py>,
     database: &Bound<'py, PyAny>,
-    schemas: Bound<'py, PyAny>,
-    names: Bound<'py, PyAny>,
-) -> PyResult<(Bound<'py, PyDict>, StateSchemas)> {
+    (schemas, names): (Bound<'py, PyAny>, Bound<'py, PyAny>),
+    result: &Bound<'py, PyDict>,
+) -> PyResult<StateSchemas> {
     let py = request.project.py();
     let relations = list_relations(&request.reads, database, schemas, names)?;
     let logical = PyDict::new(py);
+    let mut node_names: HashSet<String> = HashSet::new();
     for node in destination_nodes(&request.project)? {
-        logical.set_item(
-            location_identity(&sqlbuild_python_project::resource_views::main::resource_reads::destination::destination(&node)?)?,
-            sqlbuild_python_project::resource_views::main::resource_reads::name::name(&node)?,
-        )?;
+        let destination = sqlbuild_python_project::resource_views::main::resource_reads::destination::destination(&node)?;
+        let node_database = native_field(&destination, "database")?;
+        let node_name =
+            sqlbuild_python_project::resource_views::main::resource_reads::name::name(&node)?;
+        node_names.insert(node_name.extract()?);
+        logical.set_item(relation_identity(&node_database, &destination)?, node_name)?;
     }
-    let result = PyDict::new(py);
     let mut states = StateSchemas::default();
     for relation in relations.try_iter()? {
         let relation = relation?;
@@ -358,33 +418,57 @@ fn gather_relations<'py>(
         } else {
             Some(lower(&schema)?)
         };
-        if name == MIGRATION_TABLE_NAME
-            && let Some(schema) = &schema
-        {
-            states.migrations.insert(schema.clone());
-        }
-        let state = if name == OLD_NAME_VIEW_TABLE_NAME {
-            Some(&mut states.old_names)
-        } else if name == FINGERPRINT_TABLE_NAME {
-            Some(&mut states.fingerprints)
-        } else if name == SOURCE_FRESHNESS_TABLE_NAME {
-            Some(&mut states.freshness)
-        } else {
-            None
-        };
-        if let Some(state) = state {
-            if let Some(schema) = schema {
-                state.insert(schema);
-            }
+        if states.record(&name, schema) {
             continue;
         }
-        let identity = native_field(&relation, "identity")?;
-        let key = logical
-            .get_item(&identity)?
-            .unwrap_or_else(|| PyString::new(py, &name).into_any());
-        result.set_item(key, relation)?;
+        match logical.get_item(relation_identity(database, &relation)?)? {
+            Some(key) => result.set_item(key, relation)?,
+            None if !node_names.contains(&name) && !result.contains(&name)? => {
+                result.set_item(&name, relation)?;
+            }
+            None => {}
+        }
     }
-    Ok((result, states))
+    Ok(states)
+}
+
+/// The state tables of `database` across every planned schema, which its state readers read.
+fn listed_state_schemas<'py>(
+    request: &SnapshotRequest<'py>,
+    database: &Option<String>,
+    schemas: &BTreeSet<String>,
+) -> PyResult<StateSchemas> {
+    let py = request.project.py();
+    let names: BTreeSet<String> = [
+        MIGRATION_TABLE_NAME,
+        OLD_NAME_VIEW_TABLE_NAME,
+        FINGERPRINT_TABLE_NAME,
+        SOURCE_FRESHNESS_TABLE_NAME,
+    ]
+    .iter()
+    .map(|name| (*name).to_owned())
+    .collect();
+    let relations = list_relations(
+        &request.reads,
+        &database.clone().into_bound_py_any(py)?,
+        optional_names(py, (!schemas.is_empty()).then_some(schemas))?,
+        optional_names(py, Some(&names))?,
+    )?;
+    let mut states = StateSchemas::default();
+    for relation in relations.try_iter()? {
+        let relation = relation?;
+        let schema = native_field(&relation, "schema")?;
+        let schema = if schema.is_none() {
+            None
+        } else {
+            Some(lower(&schema)?)
+        };
+        states.record(
+            &native_field(&relation, "name")?.extract::<String>()?,
+            schema,
+        );
+    }
+    Ok(states)
 }
 
 /// Listed columns of `relevant` nodes, the selection and the upstream its warnings check; else all.
@@ -455,16 +539,14 @@ fn shares_unfiltered(project: &Bound<'_, PyAny>, selected: &Bound<'_, PyAny>) ->
     Ok(all_selected || any_migration)
 }
 
+/// One database's fingerprints, and where Python node results are recorded.
 fn gather_fingerprints<'py>(
     request: &SnapshotRequest<'py>,
     database: &Bound<'py, PyAny>,
-    schemas: Option<&BTreeSet<String>>,
+    schemas: &BTreeSet<String>,
     (state_schemas, relevant): (&BTreeSet<String>, &Bound<'py, PyAny>),
-) -> PyResult<Bound<'py, PyAny>> {
+) -> PyResult<(Bound<'py, PyAny>, Option<NodeResultsLocation>)> {
     let py = request.project.py();
-    let Some(schemas) = schemas else {
-        return native(py, RecordId::WarehouseFingerprints, &[]);
-    };
     let location = node_results_location(request, database, schemas)?;
     let node_names: Option<BTreeSet<String>> = if relevant.is_none() {
         None
@@ -560,7 +642,54 @@ fn gather_fingerprints<'py>(
             }
         }
     }
-    if let Some(location) = location.filter(|location| location.read_as.is_none()) {
+    let record = native(
+        py,
+        RecordId::WarehouseFingerprints,
+        &[
+            ("models", models.into_any()),
+            ("functions", functions.into_any()),
+            ("seeds", seeds.into_any()),
+            ("python_nodes", python_nodes.into_any()),
+            ("unfiltered_schemas", unfiltered.into_any()),
+            ("unfiltered_database", database.clone()),
+        ],
+    )?;
+    Ok((record, location))
+}
+
+/// The databases' fingerprints as one record, the primary database's kept unfiltered.
+fn merge_fingerprints<'py>(
+    request: &SnapshotRequest<'py>,
+    databases: Vec<(Bound<'py, PyAny>, bool)>,
+    node_results: Option<NodeResultsLocation>,
+) -> PyResult<Bound<'py, PyAny>> {
+    let py = request.project.py();
+    if databases.is_empty() {
+        return native(py, RecordId::WarehouseFingerprints, &[]);
+    }
+    let merged: [Bound<'py, PyDict>; 4] = [
+        PyDict::new(py),
+        PyDict::new(py),
+        PyDict::new(py),
+        PyDict::new(py),
+    ];
+    let mut unfiltered = (PyDict::new(py).into_any(), py.None().into_bound(py));
+    for (record, primary) in databases {
+        for (field, into) in ["models", "functions", "seeds", "python_nodes"]
+            .iter()
+            .zip(&merged)
+        {
+            into.update(native_field(&record, field)?.cast::<pyo3::types::PyMapping>()?)?;
+        }
+        if primary {
+            unfiltered = (
+                native_field(&record, "unfiltered_schemas")?,
+                native_field(&record, "unfiltered_database")?,
+            );
+        }
+    }
+    let [models, functions, seeds, python_nodes] = merged;
+    if let Some(location) = node_results.filter(|location| location.read_as.is_none()) {
         read_node_result_fingerprints(request, location, &python_nodes)?;
     }
     native(
@@ -571,8 +700,8 @@ fn gather_fingerprints<'py>(
             ("functions", functions.into_any()),
             ("seeds", seeds.into_any()),
             ("python_nodes", python_nodes.into_any()),
-            ("unfiltered_schemas", unfiltered.into_any()),
-            ("unfiltered_database", database.clone()),
+            ("unfiltered_schemas", unfiltered.0),
+            ("unfiltered_database", unfiltered.1),
         ],
     )
 }
@@ -681,27 +810,66 @@ pub(crate) fn warehouse_snapshot<'py>(
     let py = request.project.py();
     let project = &request.project;
     let relevant = relevant_state_keys(project, &request.selected_keys)?;
-    let database = resolve_database(project, &relevant)?;
-    let schemas = target_schemas(project, &relevant)?;
+    let locations = target_locations(project, &relevant)?;
     let metadata_names = metadata_name_filter(project, &relevant)?;
-    if schemas.is_empty() && metadata_names.is_none() {
+    let listed_schemas: BTreeSet<String> = locations
+        .iter()
+        .flat_map(|location| location.schemas.iter().cloned())
+        .collect();
+    if listed_schemas.is_empty() && metadata_names.is_none() {
         return native(py, RecordId::WarehouseSnapshot, &[]);
     }
-    let query_schemas = (!schemas.is_empty()).then_some(&schemas);
-    prefetch_schemas(request, &database, &schemas, &relevant)?;
-    let (relations, states) = gather_relations(
-        request,
-        &database,
-        optional_names(py, query_schemas)?,
-        optional_names(py, metadata_names.as_ref())?,
-    )?;
+    prefetch_schemas(request, &locations, &relevant)?;
+    let target_database: Option<String> =
+        native_field(project, "effective_target_database")?.extract()?;
+    let primary = locations
+        .iter()
+        .position(|location| location.database == target_database)
+        .unwrap_or(0);
+    let state_database = state_database(project, &relevant)?;
+    let relations = PyDict::new(py);
+    let mut states: Option<StateSchemas> = None;
+    let mut database_fingerprints: Vec<(Bound<'py, PyAny>, bool)> = Vec::new();
+    let mut node_results: Option<NodeResultsLocation> = None;
+    for (index, location) in locations.iter().enumerate() {
+        let database = location.database.clone().into_bound_py_any(py)?;
+        let query_schemas = (!location.schemas.is_empty()).then_some(&location.schemas);
+        let database_states = gather_relations(
+            request,
+            &database,
+            (
+                optional_names(py, query_schemas)?,
+                optional_names(py, metadata_names.as_ref())?,
+            ),
+            &relations,
+        )?;
+        if let Some(schemas) = query_schemas {
+            let (record, results) = gather_fingerprints(
+                request,
+                &database,
+                schemas,
+                (&database_states.fingerprints, &relevant),
+            )?;
+            database_fingerprints.push((record, index == primary));
+            node_results = match (node_results, results) {
+                (Some(known), Some(here)) if here.read_as.is_some() => Some(NodeResultsLocation {
+                    read_as: here.read_as,
+                    ..known
+                }),
+                (known @ Some(_), _) => known,
+                (None, here) => here,
+            };
+        }
+        if location.database == state_database && location.schemas == listed_schemas {
+            states = Some(database_states);
+        }
+    }
+    let states = match states {
+        Some(states) => states,
+        None => listed_state_schemas(request, &state_database, &listed_schemas)?,
+    };
     let columns = gather_columns(request, &relations, &relevant)?;
-    let fingerprints = gather_fingerprints(
-        request,
-        &database,
-        query_schemas,
-        (&states.fingerprints, &relevant),
-    )?;
+    let fingerprints = merge_fingerprints(request, database_fingerprints, node_results)?;
     let full_refresh_names = if request.full_refresh_model_names.is_none() {
         effectively_full_refreshed_model_names(
             project,
@@ -735,15 +903,14 @@ pub(crate) fn warehouse_snapshot<'py>(
             existing_columns: Some(columns.clone()),
         },
     )?;
-    let listed = match query_schemas {
-        None => py.None().into_bound(py),
-        Some(schemas) => {
-            let mut lowered: BTreeSet<_> = BTreeSet::new();
-            for schema in schemas {
-                lowered.insert(lower(&text(py, schema))?);
-            }
-            names_set(py, &lowered)?
+    let listed = if listed_schemas.is_empty() {
+        py.None().into_bound(py)
+    } else {
+        let mut lowered: BTreeSet<_> = BTreeSet::new();
+        for schema in &listed_schemas {
+            lowered.insert(lower(&text(py, schema))?);
         }
+        names_set(py, &lowered)?
     };
     native(
         py,

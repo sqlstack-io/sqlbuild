@@ -253,8 +253,7 @@ class DuckDbBackedAdapter(UnkeyedDiffMixin, BaseAdapter):
             "SELECT 1 FROM information_schema.schemata "
             f"WHERE schema_name = {_duckdb_string_literal(schema)}"
         )
-        if database is not None:
-            query += f" AND catalog_name = {_duckdb_string_literal(database)}"
+        query += _catalog_filter(column="catalog_name", database=database)
         cursor: Any = self.execute(connection=connection, sql=query)
         return cursor.fetchone() is not None
 
@@ -1288,14 +1287,15 @@ class DuckDbBackedAdapter(UnkeyedDiffMixin, BaseAdapter):
         )
         if schema is not None:
             query += f" AND table_schema = {_duckdb_string_literal(schema)}"
+            query += _catalog_filter(column="table_catalog", database=database)
         else:
             query += (
                 " AND lower(table_schema) IN "
                 "(SELECT lower(search_schema) FROM "
                 "(SELECT UNNEST(current_schemas(true)) AS search_schema))"
             )
-        if database is not None:
-            query += f" AND table_catalog = {_duckdb_string_literal(database)}"
+            if database is not None:
+                query += _catalog_filter(column="table_catalog", database=database)
         result: Any = self.execute(connection=connection, sql=query).fetchone()
         return result is not None
 
@@ -1316,8 +1316,7 @@ class DuckDbBackedAdapter(UnkeyedDiffMixin, BaseAdapter):
         if names:
             quoted_names: str = ", ".join(_duckdb_string_literal(name) for name in names)
             query += f" AND table_name IN ({quoted_names})"
-        if database is not None:
-            query += f" AND table_catalog = {_duckdb_string_literal(database)}"
+        query += _catalog_filter(column="table_catalog", database=database)
         rows: list[tuple[Any, ...]] = self.execute(connection=connection, sql=query).fetchall()
         return tuple(
             RelationInfo(
@@ -1355,7 +1354,7 @@ class DuckDbBackedAdapter(UnkeyedDiffMixin, BaseAdapter):
             quoted_names: str = ", ".join(_duckdb_string_literal(name) for name in names)
             query += f" AND function_name IN ({quoted_names})"
         if database is not None:
-            query += f" AND database_name = {_duckdb_string_literal(database)}"
+            query += _catalog_filter(column="database_name", database=database)
         rows: list[tuple[Any, ...]] = self.execute(connection=connection, sql=query).fetchall()
         return tuple(
             FunctionInfo(
@@ -1381,8 +1380,7 @@ class DuckDbBackedAdapter(UnkeyedDiffMixin, BaseAdapter):
         )
         if schema is not None:
             query += f" AND table_schema = {_duckdb_string_literal(schema)}"
-        if database is not None:
-            query += f" AND table_catalog = {_duckdb_string_literal(database)}"
+        query += _catalog_filter(column="table_catalog", database=database)
         query += " ORDER BY ordinal_position"
         rows: list[tuple[Any, ...]] = self.execute(connection=connection, sql=query).fetchall()
         return tuple(ColumnInfo(name=row[0], type=row[1]) for row in rows)
@@ -1421,8 +1419,7 @@ class DuckDbBackedAdapter(UnkeyedDiffMixin, BaseAdapter):
         if names:
             quoted_names: str = ", ".join(_duckdb_string_literal(name) for name in names)
             query += f" AND table_name IN ({quoted_names})"
-        if database is not None:
-            query += f" AND table_catalog = {_duckdb_string_literal(database)}"
+        query += _catalog_filter(column="table_catalog", database=database)
         query += " ORDER BY table_name, ordinal_position"
         rows: list[tuple[Any, ...]] = self.execute(connection=connection, sql=query).fetchall()
         result: dict[str, list[ColumnInfo]] = {}
@@ -1865,9 +1862,7 @@ class DuckDbBackedAdapter(UnkeyedDiffMixin, BaseAdapter):
         )
         if prefetched[0]:
             return prefetched[1]
-        database_filter: str = (
-            "" if database is None else f" AND database_name = {_duckdb_string_literal(database)}"
-        )
+        database_filter: str = _catalog_filter(column="database_name", database=database)
         rows: list[tuple[Any, ...]] = self.execute(
             connection=connection,
             sql=(
@@ -1885,9 +1880,7 @@ class DuckDbBackedAdapter(UnkeyedDiffMixin, BaseAdapter):
 
         if not names:
             return {}
-        database_filter: str = (
-            "" if database is None else f" AND database_name = {_duckdb_string_literal(database)}"
-        )
+        database_filter: str = _catalog_filter(column="database_name", database=database)
         rows: list[tuple[Any, ...]] = self.execute(
             connection=connection,
             sql=(
@@ -2890,6 +2883,13 @@ def _without_catalog_qualifier(*, text: str, catalog: str) -> str:
 
 def _duckdb_string_literal(value: str) -> str:
     return "'" + value.replace("'", "''") + "'"
+
+
+def _catalog_filter(*, column: str, database: str | None) -> str:
+    """Match ``database``, or the connection's current database where unqualified names resolve."""
+
+    catalog: str = "current_database()" if database is None else _duckdb_string_literal(database)
+    return f" AND {column} = {catalog}"
 
 
 def _quote_duckdb_identifier(part: str) -> str:

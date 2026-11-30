@@ -96,7 +96,7 @@ def test_given_completion_write_failure_during_rebuild_when_retried_then_live_ta
         sql="INSERT INTO raw_events VALUES (2, '2026-01-01 01:15:00', 'b')",
     )
     failed: subprocess.CompletedProcess[str] = run_sqb(
-        command=("--no-color", "build"),
+        command=("--no-color", "build", "--full-refresh"),
         project_dir=project_dir,
         env={"SQLBUILD_FAIL_COMPLETION_WRITE": "1"},
         working_dir=project_dir,
