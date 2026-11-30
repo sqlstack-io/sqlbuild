@@ -5,6 +5,9 @@
 (function () {
 	var root = document.querySelector('[data-uilive]');
 	if (!root) return;
+	// Described as one image only once there is something to show; without JS the hero is text alone.
+	root.setAttribute('role', 'img');
+	root.setAttribute('aria-label', root.dataset.label);
 
 	var BEHIND = [
 		'int_app_sessions', 'int_cart_abandonment', 'int_cart_funnel', 'int_web_sessions',
@@ -13,10 +16,10 @@
 		'rpt_channel_attribution_daily', 'rpt_search_terms_top', 'rpt_product_affinity_top',
 		'rpt_wishlist_conversion', 'rpt_executive_kpis_daily',
 	];
-	// The window's design size. The hero passes the default; the full-width version passes its own.
-	// Phones get a compact window (no sidebar, metrics two by two) so the text stays readable.
-	var BASE_W = Number(root.dataset.w) || 760;
-	var BASE_H = Number(root.dataset.h) || 568;
+	// The window's design size. Phones get a compact window (no sidebar, metrics two by two)
+	// so the text stays readable.
+	var BASE_W = 760;
+	var BASE_H = 568;
 	var W = BASE_W;
 	var H = BASE_H;
 
@@ -181,18 +184,31 @@
 	reset();
 	if (reduced) return;
 
+	// The loop pauses while the window is off screen or the tab is hidden.
 	var visible = false;
+	var wake = null;
+	function check() {
+		if (wake && visible && !document.hidden) {
+			wake();
+			wake = null;
+		}
+	}
 	new IntersectionObserver(function (entries) {
 		visible = entries[0].isIntersecting;
+		check();
 	}).observe(root);
+	document.addEventListener('visibilitychange', check);
 
 	function sleep(ms) {
 		return new Promise(function (done) {
 			setTimeout(done, ms);
 		});
 	}
-	async function waitVisible() {
-		while (!visible || document.hidden) await sleep(250);
+	function waitVisible() {
+		if (visible && !document.hidden) return Promise.resolve();
+		return new Promise(function (done) {
+			wake = done;
+		});
 	}
 
 	async function loop() {

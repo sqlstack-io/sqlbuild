@@ -75,7 +75,7 @@
 						<a class="button" href="https://github.com/sqlstack-io/sqlbuild">View on GitHub</a>
 					</div>
 				</div>
-				<div class="uil" data-uilive role="img" aria-label="The SQLBuild UI's Overview page: a click on Rebuild 15 rebuilds the out-of-date models and the attention panel clears."></div>
+				<div class="uil" data-uilive data-label="The SQLBuild UI's Overview page: a click on Rebuild 15 rebuilds the out-of-date models and the attention panel clears."></div>
 			</div>
 
 			<section id="how">
@@ -476,6 +476,7 @@ run               <span class="dim">|</span> outcome <span class="dim">|</span> 
 						pair[1].classList.toggle('is-active', on);
 						if (on) pair[0].setAttribute('aria-current', 'step');
 						else pair[0].removeAttribute('aria-current');
+						pair[0].setAttribute('aria-expanded', String(on));
 					});
 				}
 				Array.prototype.forEach.call(steps.children, function (el) {
@@ -494,8 +495,13 @@ run               <span class="dim">|</span> outcome <span class="dim">|</span> 
 						var t = document.createElement('span');
 						t.textContent = label[1].trim();
 						button.append(n, t);
+						el.id = el.id || 'step-' + label[0].trim();
+						el.tabIndex = -1;
+						button.setAttribute('aria-controls', el.id);
 						button.addEventListener('click', function () {
 							show(el);
+							// Screen readers follow focus to the step that just appeared.
+							el.focus({ preventScroll: true });
 						});
 						nav.append(button);
 						pairs.push([button, el]);

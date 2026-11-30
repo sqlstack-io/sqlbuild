@@ -272,12 +272,6 @@ pre {
 	letter-spacing: -0.035em;
 }
 
-.tagline {
-	margin: 24px 0 0;
-	font-size: clamp(20px, 2.4vw, 26px);
-	font-weight: 550;
-	letter-spacing: -0.015em;
-}
 
 .lede {
 	max-width: 62ch;
@@ -390,26 +384,6 @@ h3 {
 	font-size: 18px;
 	font-weight: 650;
 	letter-spacing: -0.01em;
-}
-
-/* Problem */
-.problem {
-	display: grid;
-	grid-template-columns: repeat(2, 1fr);
-	gap: 16px;
-}
-
-.card {
-	padding: 24px;
-	border: 1px solid var(--panel-border);
-	border-radius: var(--radius);
-	background: var(--panel);
-}
-
-.card p {
-	margin: 10px 0 0;
-	color: var(--muted-foreground);
-	font-size: 15px;
 }
 
 /* Walkthrough */
@@ -664,7 +638,6 @@ footer a {
 }
 
 @media (max-width: 880px) {
-	.problem,
 	.grid,
 	.start,
 	.step {
@@ -810,6 +783,15 @@ main {
 	overflow: hidden;
 	max-width: 760px;
 	justify-self: end;
+}
+
+/* Without JS the window stays empty, so the headline takes the full width. */
+.uil:empty {
+	display: none;
+}
+
+.hero:has(.uil:empty) {
+	grid-template-columns: minmax(0, 1fr);
 }
 
 .uil-scale {
@@ -1446,8 +1428,7 @@ b.uil-stale {
 	pointer-events: none;
 }
 
-.uil-main,
-.uil-cursor {
+.uil-main {
 	transition: opacity 0.45s ease;
 }
 
@@ -1500,18 +1481,9 @@ b.uil-stale {
 	text-overflow: ellipsis;
 }
 
-.uil-user em {
-	color: var(--u-muted);
-	font-style: normal;
-}
-
 .uil-user a {
 	margin-left: auto;
 	color: var(--u-muted);
-}
-
-.uil-metrics em a {
-	color: var(--u-primary);
 }
 
 /* The compact window for phones. */
@@ -1583,7 +1555,8 @@ b.uil-stale {
 		display: grid;
 		gap: 2px;
 		position: sticky;
-		top: 24px;
+		/* Clear the sticky site header (81px). */
+		top: 105px;
 	}
 
 	.step-nav-group {
@@ -1643,6 +1616,10 @@ b.uil-stale {
 
 	.stepper .step.is-active {
 		visibility: visible;
+	}
+
+	.stepper .step:focus {
+		outline: none;
 	}
 
 	.stepper .terminal {

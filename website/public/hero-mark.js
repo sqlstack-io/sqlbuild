@@ -64,9 +64,12 @@
 		const box = root.getBoundingClientRect();
 		const t = text.getBoundingClientRect();
 		const total = LAYERS * HEIGHT + (LAYERS - 1) * GAP;
-		scale = t.width * SIZE;
+		// Below 1060px the text spans the column; cap the mark at its desktop size.
+		scale = Math.min(t.width, 480) * SIZE;
 		cx = t.left - box.left + t.width * 0.45;
 		cy = t.top - box.top + t.height / 2 - (scale * total * COS) / 2;
+		// Keep the turning square's highest corner inside the canvas, under the header.
+		cy = Math.max(cy, 24 + scale * HALF * Math.SQRT2 * SIN);
 	}
 
 	// Points along a square's sides, spaced evenly, with each side's outward normal.
