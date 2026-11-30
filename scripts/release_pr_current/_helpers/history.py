@@ -9,10 +9,10 @@ from pathlib import Path
 from typing import Any
 
 from scripts.release_pr_current.constants import (
-    BREAKING_FOOTERS,
     CHANGELOG_FILE,
     CONFIG_FILE,
     CONVENTIONAL_SUBJECT,
+    LISTED_FOOTER,
     MANIFEST_FILE,
 )
 from scripts.release_pr_current.models import UnlistedCommit
@@ -23,9 +23,22 @@ _RECORD_END: str = "\x1e"
 
 def release_commits(*, repo: Path, base: str, head: str) -> list[str]:
     """The release commits in `base..head`, oldest first."""
-    return git(
+    candidates: str = git(
         repo=repo, arguments=("rev-list", "--reverse", f"{base}..{head}", "--", MANIFEST_FILE)
-    ).split()
+    )
+    return [sha for sha in candidates.split() if is_release(repo=repo, sha=sha)]
+
+
+def is_release(*, repo: Path, sha: str) -> bool:
+    """Whether a commit that edits the manifest is a release: it also writes the changelog."""
+    return CHANGELOG_FILE in changed_files(repo=repo, sha=sha)
+
+
+def changed_files(*, repo: Path, sha: str) -> list[str]:
+    """The paths a commit changes."""
+    return git(
+        repo=repo, arguments=("diff-tree", "--no-commit-id", "--name-only", "-r", sha)
+    ).splitlines()
 
 
 def unlisted_commits(*, repo: Path, release: str) -> list[UnlistedCommit]:
@@ -36,12 +49,9 @@ def unlisted_commits(*, repo: Path, release: str) -> list[UnlistedCommit]:
     listed: str = git(repo=repo, arguments=("show", "--format=", release, "--", CHANGELOG_FILE))
     unlisted: list[UnlistedCommit] = []
     for sha, message in commits_since_previous_release(repo=repo, release=release):
-        changed: str = git(
-            repo=repo, arguments=("diff-tree", "--no-commit-id", "--name-only", "-r", sha)
-        )
         if (
             releasable(message=message, visible=visible)
-            and not only_excluded(changed_files=changed, excluded=excluded)
+            and not only_excluded(files=changed_files(repo=repo, sha=sha), excluded=excluded)
             and sha not in listed
         ):
             unlisted.append(UnlistedCommit(sha=sha, subject=message.splitlines()[0]))
@@ -50,9 +60,10 @@ def unlisted_commits(*, repo: Path, release: str) -> list[UnlistedCommit]:
 
 def commits_since_previous_release(*, repo: Path, release: str) -> list[tuple[str, str]]:
     """Each commit between the previous release commit and `release`, with its message."""
-    previous: str = git(
-        repo=repo, arguments=("rev-list", "-1", f"{release}^", "--", MANIFEST_FILE)
-    ).strip()
+    manifest_edits: str = git(repo=repo, arguments=("rev-list", f"{release}^", "--", MANIFEST_FILE))
+    previous: str = next(
+        (sha for sha in manifest_edits.split() if is_release(repo=repo, sha=sha)), ""
+    )
     span: str = f"{previous}..{release}^" if previous else f"{release}^"
     records: str = git(repo=repo, arguments=("log", "--format=%H%x00%B%x1e", span))
     commits: list[tuple[str, str]] = []
@@ -64,14 +75,14 @@ def commits_since_previous_release(*, repo: Path, release: str) -> list[tuple[st
 
 
 def releasable(*, message: str, visible: frozenset[str]) -> bool:
-    """Whether Release Please lists a commit: a shown type, or any breaking change."""
+    """Whether Release Please lists a commit: a shown type, a breaking change, or Release-As."""
     subject: re.Match[str] | None = CONVENTIONAL_SUBJECT.match(message)
     if subject is None:
         return False
     return (
         subject.group("type") in visible
         or subject.group("breaking") is not None
-        or any(footer in message for footer in BREAKING_FOOTERS)
+        or LISTED_FOOTER.search(message) is not None
     )
 
 
@@ -87,10 +98,9 @@ def excluded_paths(config: dict[str, Any]) -> tuple[str, ...]:
     return tuple(f"{path.rstrip('/')}/" for path in paths)
 
 
-def only_excluded(*, changed_files: str, excluded: tuple[str, ...]) -> bool:
-    """Whether every changed file sits under an excluded path."""
-    files: list[str] = changed_files.split()
-    return bool(files) and bool(excluded) and all(path.startswith(excluded) for path in files)
+def only_excluded(*, files: list[str], excluded: tuple[str, ...]) -> bool:
+    """Whether Release Please drops a commit for its paths: none outside excluded ones, or none."""
+    return bool(excluded) and all(path.startswith(excluded) for path in files)
 
 
 def git(*, repo: Path, arguments: tuple[str, ...]) -> str:

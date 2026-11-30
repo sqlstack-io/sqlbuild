@@ -45,6 +45,25 @@ _WEBSITE: HistoryCommit = HistoryCommit(
     files=(("website/index.md", "landing\n"),),
 )
 
+_MANIFEST_SYNC: HistoryCommit = HistoryCommit(
+    label="manifest_sync",
+    message="chore: sync the release manifest after a revert (#1746)",
+    files=((".release-please-manifest.json", '{".": "0.279.1"}'),),
+)
+_EMPTY: HistoryCommit = HistoryCommit(
+    label="empty", message="perf: an empty squash (#1747)", files=()
+)
+_RELEASE_AS: HistoryCommit = HistoryCommit(
+    label="release_as",
+    message="docs: pin the next version (#1748)\n\nRelease-As: 0.280.0",
+    files=(("docs/version.md", "0.280.0\n"),),
+)
+_MENTIONS_BREAKING: HistoryCommit = HistoryCommit(
+    label="mentions_breaking",
+    message="docs: explain when a BREAKING CHANGE: footer applies (#1749)",
+    files=(("docs/footers.md", "footers\n"),),
+)
+
 
 @pytest.mark.parametrize(
     "test_case",
@@ -82,6 +101,33 @@ _WEBSITE: HistoryCommit = HistoryCommit(
             base="website",
             expected_unlisted=(),
             expected_exit_code=0,
+        ),
+        ReleasePrCurrentTestCase(
+            description="a manifest edit without a changelog is not a release",
+            commits=(_PREVIOUS_RELEASE, _OUTAGES, _MANIFEST_SYNC, release_commit("outages")),
+            base="outages",
+            expected_unlisted=(),
+            expected_exit_code=0,
+        ),
+        ReleasePrCurrentTestCase(
+            description="an empty commit and a mid-line breaking mention need no entry",
+            commits=(
+                _PREVIOUS_RELEASE,
+                _OUTAGES,
+                _EMPTY,
+                _MENTIONS_BREAKING,
+                release_commit("outages"),
+            ),
+            base="outages",
+            expected_unlisted=(),
+            expected_exit_code=0,
+        ),
+        ReleasePrCurrentTestCase(
+            description="a hidden type with a Release-As footer needs an entry",
+            commits=(_PREVIOUS_RELEASE, _OUTAGES, _RELEASE_AS, release_commit("outages")),
+            base="release_as",
+            expected_unlisted=("release_as",),
+            expected_exit_code=1,
         ),
         ReleasePrCurrentTestCase(
             description="a group without a release commit",

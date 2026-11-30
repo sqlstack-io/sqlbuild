@@ -66,5 +66,7 @@ jobs:
           BASE_SHA: ${{ github.event.merge_group.base_sha }}
           HEAD_SHA: ${{ github.event.merge_group.head_sha }}
         run: |
-          git fetch --quiet --filter=blob:none --unshallow origin
+          if [ "$(git rev-parse --is-shallow-repository)" = true ]; then
+            git fetch --quiet --filter=blob:none --unshallow origin
+          fi
           python -m scripts.check_release_pr_current --base "${BASE_SHA}" --head "${HEAD_SHA}"

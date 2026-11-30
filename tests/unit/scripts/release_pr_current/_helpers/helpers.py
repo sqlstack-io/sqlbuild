@@ -54,7 +54,7 @@ def build_history(*, repo: Path, commits: tuple[HistoryCommit, ...]) -> dict[str
             target.parent.mkdir(parents=True, exist_ok=True)
             _ = target.write_text(_with_shas(text, shas), encoding="utf-8")
         _git(repo, ("add", "-A"))
-        _git(repo, ("commit", "-q", "-m", commit.message))
+        _git(repo, ("commit", "-q", "--allow-empty", "-m", commit.message))
         shas[commit.label] = _git(repo, ("rev-parse", "HEAD")).strip()
     return shas
 
