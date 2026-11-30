@@ -37,16 +37,16 @@ pub(super) async fn session_limits(mode: TransactionMode) -> Option<(String, Str
     ))
 }
 
-/// Run `session`'s statements, lowering a limit, pausing, then running one PostgreSQL cuts off, and report the cut-off as the health probe does.
+/// Run `session`'s statements in a transaction of its mode, lowering a limit, pausing, then running one PostgreSQL cuts off, and report the cut-off as the health probe does.
 pub(super) async fn cut_off_session(
-    (limit, pause_ms, statement): (&str, u64, &str),
+    (mode, limit, pause_ms, statement): (TransactionMode, &str, u64, &str),
 ) -> Option<CutOffReport> {
     let test_store = open_test_store(Backend::Postgres).await?;
     let store = &test_store.store;
     migrate_store(store).await.expect("migrate");
     let health = ServerHealth::new("test", false);
     health.attach_store(store);
-    let transaction = begin(store, TransactionMode::Read).await.expect("begin");
+    let transaction = begin(store, mode).await.expect("begin");
     let (transaction, _) = query(transaction, limit, Vec::new())
         .await
         .expect("lower the limit");

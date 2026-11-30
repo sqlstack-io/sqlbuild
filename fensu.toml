@@ -2084,6 +2084,12 @@ symbols = ["log_cause"]
 reason = "The server log is where operators find a control database failure: the request it failed, the sentence the API returned, and each cause's own message, never a password or stack trace. Requests and the health probe that meet the failure have no caller to return it to beyond the response."
 
 [[targets.rust.rule_exceptions]]
+rule = "FPRSH011"
+path = "crates/sqlbuild-orchestration/src/health/main/log_read_timeout.rs"
+symbols = ["log_read_timeout"]
+reason = "A read the control database stopped at its statement limit fails only that request, so health stays healthy; the server log is where operators still see which request and what it read. The request has no caller to return it to beyond its 504 response."
+
+[[targets.rust.rule_exceptions]]
 rule = "FPRSS130"
 path = "crates/sqlbuild-orchestration/src/warehouse_history/_helpers/audit_repeats.rs"
 symbols = ["audit_due", "record_audit"]

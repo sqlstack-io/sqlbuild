@@ -3,9 +3,10 @@
 use crate::health::main::note_session_cut_off::note_session_cut_off;
 use crate::store::_helpers::database::{postgres_query, sqlite_query};
 use crate::store::errors::ControlError;
-use crate::store::models::{Connection, ControlTransaction, Parameter};
+use crate::store::models::{Connection, ControlTransaction, Parameter, TransactionMode};
 use crate::store::types::Row;
 
+/// Runs `sql` in `transaction`. A read PostgreSQL stopped at its statement limit is that read's own failure, `ReadTimedOut`: the database answered, so its health stands. Any other cut-off session is kept for the health probe.
 pub(crate) async fn query(
     mut transaction: ControlTransaction,
     sql: &str,
@@ -29,10 +30,19 @@ pub(crate) async fn query(
             result?
         }
         Connection::Postgres(mut connection) => {
-            let result = postgres_query(&mut connection, sql, parameters).await;
-            if let Err(ControlError::Database(error)) = &result {
-                note_session_cut_off(&transaction.store, error);
-            }
+            let result = match postgres_query(&mut connection, sql, parameters).await {
+                Err(ControlError::Database(error))
+                    if transaction.mode == TransactionMode::Read
+                        && ControlError::statement_timed_out(&error) =>
+                {
+                    Err(ControlError::ReadTimedOut(error))
+                }
+                Err(ControlError::Database(error)) => {
+                    note_session_cut_off(&transaction.store, &error);
+                    Err(ControlError::Database(error))
+                }
+                other => other,
+            };
             transaction.connection = Some(Connection::Postgres(connection));
             result?
         }

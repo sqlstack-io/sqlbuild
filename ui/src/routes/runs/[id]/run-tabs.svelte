@@ -195,6 +195,10 @@
 <div class="log-area">
 <PageBody padding="0" bind:scroller {onscroll}>
 	{#if view.tab === 'statements'}
+		{#if view.statementsRes.error}
+			<!-- The read's own failure, here only: other pages and the server's health are untouched. -->
+			<p class="err" data-testid="statements-error">Couldn't load the statement list{view.statements.length ? '; showing the last one loaded' : ''}: {view.statementsRes.error}</p>
+		{/if}
 		<StatementsTab {statements} total={view.statements.length} {grouped} focusId={view.statementFocus} capped={view.cappedStatements} />
 	{:else if view.tab === 'cost'}
 		{#if view.cost}
