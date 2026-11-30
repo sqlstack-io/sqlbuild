@@ -11,24 +11,37 @@
 
 	// Every open problem, the location's and the server's, on one line: the worst leads with its
 	// location, the rest is a count. Red when one stops runs, amber otherwise; never the error itself.
+	// One pass over the events: the line needs the worst, the earliest of those, and counts, not an order.
 	const rank = (e: PlatformEvent) => (stopsRuns(e) ? 3 : e.severity === 'critical' ? 2 : e.severity === 'warning' ? 1 : 0);
-	const events = $derived(
-		app.platformEvents
-			.filter((e) => e.active && e.severity !== 'info' && only(e))
-			.sort((a, b) => rank(b) - rank(a) || a.occurredAt.localeCompare(b.occurredAt))
-	);
-	const red = $derived(events.some((e) => stopsRuns(e) || (e.locationId === null && e.severity === 'critical')));
-	const places = $derived(new Set(events.flatMap((e) => (e.locationId ? [e.locationId] : []))));
-	const lead = $derived(events[0] ?? null);
+	const open = $derived.by(() => {
+		let lead: PlatformEvent | null = null;
+		let leadRank = -1;
+		let count = 0;
+		let server = 0;
+		let red = false;
+		const places = new Set<string>();
+		for (const e of app.platformEvents) {
+			if (!e.active || e.severity === 'info' || !only(e)) continue;
+			count += 1;
+			const r = rank(e);
+			if (r > leadRank || (r === leadRank && e.occurredAt < lead!.occurredAt)) [lead, leadRank] = [e, r];
+			if (r === 3 || (e.locationId === null && e.severity === 'critical')) red = true;
+			if (e.locationId) places.add(e.locationId);
+			else server += 1;
+		}
+		return { lead, count, server, red, places: places.size };
+	});
+	const red = $derived(open.red);
+	const lead = $derived(open.lead);
 	const nameOf = (e: PlatformEvent) => app.bootstrap?.locations.find((l) => l.id === e.locationId)?.name ?? e.subject ?? 'A location';
 	const line = $derived.by(() => {
 		if (!lead) return null;
-		const server = events.filter((e) => e.locationId === null).length;
-		if (places.size > 1) {
-			return { text: `${places.size} locations have problems${server ? ` · ${plural(server, 'server problem')}` : ''}`, href: '/locations' };
+		const { server, places, count } = open;
+		if (places > 1) {
+			return { text: `${places} locations have problems${server ? ` · ${plural(server, 'server problem')}` : ''}`, href: '/locations' };
 		}
 		const what = lead.locationId ? `${nameOf(lead)}${problemPhrase(lead)}` : eventKindLabel[lead.kind];
-		const rest = events.length - 1;
+		const rest = count - 1;
 		const href = lead.locationId && !app.client.supports('getLocation') ? '/locations' : problemHref(lead);
 		return { text: `${what}${rest ? ` · ${plural(rest, 'more problem')}` : ''}`, href };
 	});

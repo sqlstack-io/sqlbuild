@@ -45,7 +45,8 @@ class AppState {
 	/** What the page shown reads again on Reconnect; set by the page's `RefreshButton`. */
 	#pageRefresh: (() => void) | null = null;
 	navCounts = $state<NavCounts | null>(null);
-	platformEvents = $state<PlatformEvent[]>([]);
+	/** Replaced whole on each read, never changed in place, so held raw: a page reads thousands without a proxy per field. */
+	platformEvents = $state.raw<PlatformEvent[]>([]);
 	warehouseSync = $state<WarehouseSync | null>(null);
 	/** The selected location's newest deployed version: undefined until read, null before its first deploy. */
 	snapshot = $state<Snapshot | null | undefined>(undefined);

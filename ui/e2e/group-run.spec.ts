@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { appCalls, TRACE } from './support/call-trace';
 import { FakeControl, type FakeGroupRun } from './support/fake-control';
 
 // A group run's page: one tree of its jobs, folders and nodes beside the timeline, the 40/60 split above
@@ -42,11 +43,14 @@ async function countCalls(page: Page, fake: FakeControl) {
 	const cdp = await page.context().newCDPSession(page);
 	await cdp.send('Profiler.enable');
 	await cdp.send('Profiler.startPreciseCoverage', { callCount: true, detailed: false });
+	let traced: Awaited<ReturnType<typeof cdp.send<'Profiler.takePreciseCoverage'>>>['result'] = [];
 	const take = async () => {
 		const { result } = await cdp.send('Profiler.takePreciseCoverage');
+		if (TRACE) traced.push(...result);
 		return result.filter((s) => s.url.includes('/_app/immutable/nodes/')).reduce((sum, s) => sum + s.functions.reduce((n, f) => n + f.ranges[0].count, 0), 0);
 	};
-	return async function settle(): Promise<number> {
+	return async function settle(label = ''): Promise<number> {
+		traced = [];
 		let total = 0;
 		// Quiet: two windows in a row with no new request and no call.
 		for (let quiet = 0, seen = -1, windows = 0; quiet < 2; windows++) {
@@ -57,6 +61,7 @@ async function countCalls(page: Page, fake: FakeControl) {
 			quiet = fake.requested.length === seen && calls === 0 ? quiet + 1 : 0;
 			seen = fake.requested.length;
 		}
+		if (TRACE) appCalls(traced, new URL(page.url()).origin, () => false, `${label} (route modules ${total})`);
 		return total;
 	};
 }
@@ -415,7 +420,7 @@ test('a 3,000-node group run draws only the rows in view, collapsed or with ever
 	const settle = await countCalls(page, fake);
 	await page.clock.pauseAt(Date.now() + 1000);
 	await page.clock.runFor(4000);
-	await settle();
+	await settle('open');
 
 	// The tree draws what is in view, not what the run holds.
 	expect(await domNodes(page)).toBeLessThan(3000);
@@ -424,7 +429,7 @@ test('a 3,000-node group run draws only the rows in view, collapsed or with ever
 	// A search every node matches opens every branch: the rows drawn stay a window, not thousands.
 	await page.getByLabel('Find a job, folder or node').fill('job_');
 	await page.clock.runFor(1000);
-	await settle();
+	await settle('search');
 	await expect(page.getByTestId('run-tree').locator('[role=treeitem].node').first()).toBeVisible();
 	expect(await page.getByTestId('run-tree').getByRole('treeitem').count()).toBeLessThan(80);
 	expect(await domNodes(page)).toBeLessThan(3000);
@@ -437,21 +442,21 @@ test('a 3,000-node group run draws only the rows in view, collapsed or with ever
 		el.scrollTop = el.scrollHeight / 2;
 	}));
 	await page.clock.runFor(1000);
-	await settle();
+	await settle('scroll');
 	expect(await firstRow()).not.toBe(top);
 	expect(await page.getByTestId('run-tree').getByRole('treeitem').count()).toBeLessThan(80);
 
 	// Work is counted in JavaScript calls, the same on a fast machine or a slow one. While nothing changes, a
 	// clock tick redraws what is in view (running times, the timeline's now), never a pass over the run's nodes.
 	await page.clock.runFor(5000);
-	const idle = await settle();
+	const idle = await settle('5 idle ticks');
 	expect(idle, `calls in 5 idle ticks: ${idle}`).toBeLessThan(5 * IDLE_CALLS_PER_TICK);
 
 	// While the run moves on, each read of what changed costs what it did when this budget was set.
 	for (let i = 0; i < 20; i++) fake.advance(run.members[i % run.members.length]);
-	let moving = await settle();
+	let moving = await settle('20 progress notices');
 	await page.clock.runFor(3000);
-	moving += await settle();
+	moving += await settle('3 ticks after them');
 	expect(moving, `calls for 20 progress notices and 3 ticks: ${moving}`).toBeLessThan(UPDATE_CALLS);
 	// And no single task comes near a second, however fast the machine.
 	expect(Math.max(0, ...(await longTasks(page)))).toBeLessThan(500);

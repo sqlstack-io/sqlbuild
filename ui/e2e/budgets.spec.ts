@@ -1,7 +1,5 @@
-import { originalPositionFor, TraceMap } from '@jridgewell/trace-mapping';
 import { expect, test, type CDPSession, type Page } from '@playwright/test';
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { appCalls, startCalls, takeCalls, TRACE } from './support/call-trace';
 
 // Work budgets: what each interaction costs, counted rather than timed, so a slow or busy machine gives
 // the same numbers as a fast one. Each gesture is a fixed number of input events, each followed by two
@@ -17,7 +15,6 @@ type Cost = { layouts: number; styles: number; mutations: number; nodes: number;
 type Budget = Omit<Cost, 'calls'> & { calls?: number };
 
 const RATE = Number(process.env.BUDGET_CPU_RATE ?? '1');
-const TRACE = !!process.env.BUDGET_TRACE;
 // Not reads: `supports` asks which methods exist. The app shell polls these on a 30 s wall-clock timer
 // whatever the page does, so whether one lands inside a gesture depends on when the gesture started.
 const NOT_COUNTED = new Set(['supports', 'getWarehouseSync', 'listPlatformEvents', 'navCounts']);
@@ -120,62 +117,14 @@ async function open(page: Page, path: string, ready: string): Promise<CDPSession
 	});
 	const cdp = await page.context().newCDPSession(page);
 	await cdp.send('Performance.enable');
-	await cdp.send('Profiler.enable');
-	await cdp.send('Profiler.startPreciseCoverage', { callCount: true, detailed: false });
+	await startCalls(cdp);
 	await cdp.send('Emulation.setCPUThrottlingRate', { rate: RATE });
 	return cdp;
 }
 
+// The mock client answers every read in the page, as the server would outside it, so its calls are the
+// server's work, not the UI's.
 const MOCK_SOURCE = '/src/lib/api/mock/';
-const inMock = new Map<string, (offset: number) => boolean>();
-
-/**
- * Whether the function starting at `offset` of the built script at `pathname` is the mock client's, from
- * the build's source maps (`vite build --sourcemap`). The mock answers every read in the page, as the
- * server would outside it, so its calls are the server's work, not the UI's.
- */
-function mockAt(pathname: string): (offset: number) => boolean {
-	const known = inMock.get(pathname);
-	if (known) return known;
-	const file = fileURLToPath(new URL(`../build${pathname}`, import.meta.url));
-	let source: string;
-	let map: TraceMap;
-	try {
-		source = readFileSync(file, 'utf8');
-		map = new TraceMap(readFileSync(`${file}.map`, 'utf8'));
-	} catch (error) {
-		throw new Error(`The work budgets need the build's source maps to leave the mock client's calls out; build with \`npm run build -- --sourcemap\`. ${error}`);
-	}
-	const lineStarts = [0];
-	for (let i = 0; i < source.length; i++) if (source.charCodeAt(i) === 10) lineStarts.push(i + 1);
-	const test = (offset: number) => {
-		let line = 0;
-		for (let step = 1 << 20; step > 0; step >>= 1) if (line + step < lineStarts.length && lineStarts[line + step] <= offset) line += step;
-		return originalPositionFor(map, { line: line + 1, column: offset - lineStarts[line] }).source?.includes(MOCK_SOURCE) ?? false;
-	};
-	inMock.set(pathname, test);
-	return test;
-}
-
-/** The function call counts since the last take, which resets them. */
-const takeCalls = async (cdp: CDPSession) => (await cdp.send('Profiler.takePreciseCoverage')).result;
-
-/**
- * The UI's function calls in a take. Only the app's own scripts count: Playwright's injected scripts poll
- * locators on a timer, so their calls depend on how fast the machine runs. Of those, the mock client's
- * are left out (`mockAt`), which reads source maps, so it runs after the gesture's other counts are read.
- */
-function uiCalls(page: Page, result: Awaited<ReturnType<typeof takeCalls>>): number {
-	const origin = new URL(page.url()).origin;
-	let calls = 0;
-	for (const script of result) {
-		if (!script.url.startsWith(origin)) continue;
-		const { pathname } = new URL(script.url);
-		const mock = pathname.endsWith('.js') ? mockAt(pathname) : () => false;
-		for (const fn of script.functions) if (fn.ranges[0].count > 0 && !mock(fn.ranges[0].startOffset)) calls += fn.ranges[0].count;
-	}
-	return calls;
-}
 
 /** The cost of `act`, which ends with the page settled; `drawn` counts `drawnSelector` afterwards. */
 async function cost(page: Page, cdp: CDPSession, drawnSelector: string, act: () => Promise<void>): Promise<Cost> {
@@ -195,7 +144,8 @@ async function cost(page: Page, cdp: CDPSession, drawnSelector: string, act: () 
 	const took = await takeCalls(cdp);
 	const after = await counters(page, cdp);
 	await counting(page, false);
-	const calls = uiCalls(page, took);
+	// Source maps are read after the gesture's other counts, so reading them costs the page nothing.
+	const calls = appCalls(took, new URL(page.url()).origin, (source) => source.includes(MOCK_SOURCE));
 	const readNames = Object.entries(after.readsByName)
 		.map(([name, n]) => [name, n - (before.readsByName[name] ?? 0)] as const)
 		.filter(([, n]) => n > 0)
