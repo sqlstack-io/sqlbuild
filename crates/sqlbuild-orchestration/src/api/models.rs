@@ -233,6 +233,14 @@ pub(crate) struct RunEventsQuery {
     pub(crate) types: String,
 }
 
+/// A page of a run's statements: those with events after the cursor `after`, at most `limit`.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct RunStatementsQuery {
+    pub(crate) after: Option<i64>,
+    pub(crate) limit: Option<u32>,
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct StatementSqlQuery {

@@ -22,7 +22,7 @@ pub(crate) fn note(cut_offs: &SessionCutOffs, store: &ControlStore, error: &sqlx
         .lock()
         .unwrap_or_else(PoisonError::into_inner);
     pending.push((
-        database(store),
+        store.identity(),
         SessionCutOff {
             at: Utc::now(),
             idle,
@@ -35,7 +35,7 @@ pub(crate) fn note(cut_offs: &SessionCutOffs, store: &ControlStore, error: &sqlx
 
 /// `store`'s cut-off sessions in `cut_offs`, which the caller now owns.
 pub(crate) fn take(cut_offs: &SessionCutOffs, store: &ControlStore) -> Vec<SessionCutOff> {
-    let key = database(store);
+    let key = store.identity();
     let mut pending = cut_offs
         .pending
         .lock()
@@ -51,7 +51,7 @@ pub(crate) fn restore(
     store: &ControlStore,
     unreported: Vec<SessionCutOff>,
 ) {
-    let key = database(store);
+    let key = store.identity();
     let mut pending = cut_offs
         .pending
         .lock()
@@ -75,20 +75,4 @@ fn cut_off(error: &sqlx_core::Error) -> Option<bool> {
         return None;
     };
     (error.code()?.as_ref() == IDLE_IN_TRANSACTION_CODE).then_some(true)
-}
-
-/// Which database a store is: its PostgreSQL host, port and database, or its SQLite file.
-fn database(store: &ControlStore) -> String {
-    match store {
-        ControlStore::Postgres(pool) => {
-            let options = pool.connect_options();
-            format!(
-                "{}:{}/{}",
-                options.get_host(),
-                options.get_port(),
-                options.get_database().unwrap_or_default()
-            )
-        }
-        ControlStore::Sqlite(sqlite) => sqlite.path.display().to_string(),
-    }
 }

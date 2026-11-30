@@ -1,5 +1,7 @@
 //! HTTP errors name the cause when the control database is unavailable; any other error never returns database diagnostics, connection strings or credentials.
 
+use std::sync::Arc;
+
 use axum::Json;
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
@@ -32,7 +34,20 @@ pub struct ApiError {
 
 impl From<ControlError> for ApiError {
     fn from(error: ControlError) -> Self {
-        let cause: Option<ControlCause> = control_cause(&error, (&ControlTarget::default(), false))
+        Self::from(&error)
+    }
+}
+
+/// A failure shared by every request that waited on one read.
+impl From<Arc<ControlError>> for ApiError {
+    fn from(error: Arc<ControlError>) -> Self {
+        Self::from(&*error)
+    }
+}
+
+impl From<&ControlError> for ApiError {
+    fn from(error: &ControlError) -> Self {
+        let cause: Option<ControlCause> = control_cause(error, (&ControlTarget::default(), false))
             .filter(ControlCause::unavailable);
         if let Some(cause) = cause {
             return Self {
@@ -57,7 +72,7 @@ impl From<ControlError> for ApiError {
             cause: None,
         };
         match error {
-            ControlError::Invalid(message) => plain(StatusCode::BAD_REQUEST, message, None),
+            ControlError::Invalid(message) => plain(StatusCode::BAD_REQUEST, message.clone(), None),
             ControlError::ReadTimedOut(_) => plain(
                 StatusCode::GATEWAY_TIMEOUT,
                 format!(
@@ -66,14 +81,16 @@ impl From<ControlError> for ApiError {
                 ),
                 None,
             ),
-            ControlError::NotCheckingIn(message) => plain(StatusCode::CONFLICT, message, None),
+            ControlError::NotCheckingIn(message) => {
+                plain(StatusCode::CONFLICT, message.clone(), None)
+            }
             ControlError::Denied {
                 reason,
                 decision_id,
             } => plain(
                 StatusCode::FORBIDDEN,
                 format!("{reason}; decision {decision_id}"),
-                Some(decision_id),
+                Some(*decision_id),
             ),
             ControlError::UnreadableSnapshot { .. }
             | ControlError::StaleGeneration

@@ -1,7 +1,11 @@
 //! A run's Recall rows: the scheduler invocation and its claimed worker's invocations, with fixed column lists.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
+use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 use std::time::Duration;
+
+use futures_util::FutureExt;
+use futures_util::future::{BoxFuture, Shared};
 
 use serde_json::{Value, json};
 use sqlbuild_core::event_export::constants::INVOCATION_START_EVENT_TYPE as INVOCATION_STARTED_EVENT;
@@ -13,7 +17,6 @@ use sqlbuild_core::redaction::main::redact_error_text::redact_error_text;
 use sqlbuild_recall::records::constants::{
     ARTIFACT_DIGEST_PREFIX, AUDIT_COMPLETED_EVENT, AUDIT_EVIDENCE_KIND,
 };
-use sqlbuild_recall::schema::main::scoped_statements::scoped_statements;
 use uuid::Uuid;
 
 use crate::authorization::main::decisions::authorize_listing::authorize_listing;
@@ -33,15 +36,55 @@ use crate::store::errors::ControlError;
 use crate::store::main::decode_row::decode_row;
 use crate::store::main::query::query;
 use crate::store::main::{begin::begin, commit::commit};
-use crate::store::models::{
-    Connection, ControlStore, ControlTransaction, Parameter, TransactionMode,
-};
+use crate::store::models::{ControlStore, ControlTransaction, Parameter, TransactionMode};
 use crate::store::types::Row;
 use crate::warehouse_history::_helpers::audit_repeats::{audit_due, record_audit};
 use crate::warehouse_history::_helpers::checks::evidence_table;
 use crate::warehouse_history::constants::{BUILTIN_CHECK_ROWS, CHECK_ROWS};
 use crate::warehouse_history::models::CheckEvidence;
 use crate::warehouse_history::types::RunEventPage;
+
+/// A page read every request asking for it at the same time waits on.
+type SharedPage =
+    Shared<BoxFuture<'static, Result<Arc<Vec<RunStatementRecord>>, Arc<ControlError>>>>;
+
+/// A page read's identity.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+struct PageKey {
+    store: String,
+    run_id: Uuid,
+    after: i64,
+    limit: u32,
+}
+
+/// A page read's place in the in-flight map, given up when the read ends, even by a panic.
+struct InFlightEntry(PageKey);
+
+impl Drop for InFlightEntry {
+    fn drop(&mut self) {
+        IN_FLIGHT
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&self.0);
+    }
+}
+
+/// The page reads under way.
+static IN_FLIGHT: LazyLock<Mutex<HashMap<PageKey, SharedPage>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+/// The most statements one read lists.
+const PAGE_LIMIT: u32 = 5000;
+
+/// A worker's nested invocations holding statements (`$1` its name and `/`, `$2` its name and `0`), one index probe each.
+pub(crate) const NESTED_INVOCATIONS: &str = "WITH RECURSIVE nested(invocation_id) AS ( \
+     SELECT MIN(invocation_id) FROM recall_events \
+     WHERE invocation_id >= $1 AND invocation_id < $2 AND statement_id IS NOT NULL \
+     UNION ALL \
+     SELECT (SELECT MIN(e.invocation_id) FROM recall_events AS e \
+     WHERE e.invocation_id > nested.invocation_id AND e.invocation_id < $2 AND e.statement_id IS NOT NULL) \
+     FROM nested WHERE nested.invocation_id IS NOT NULL) \
+     SELECT invocation_id FROM nested WHERE invocation_id IS NOT NULL";
 
 /// Events whose node may be named only in their payload: older node and check events, and audit results.
 const NODE_EVENTS: &str = "'run_node_started','run_node_finished','run_check_started','run_check_finished','audit_completed'";
@@ -73,6 +116,11 @@ pub(crate) struct RunRecallScope {
 }
 
 impl RunRecallScope {
+    /// The run's scheduler and worker invocations; a worker's nested ones share its name as a prefix.
+    pub(crate) fn namespaces(&self) -> &[String] {
+        &self.namespaces
+    }
+
     /// A run's invocations, for reads that authorize nothing by node.
     pub(crate) const fn of_invocations(namespaces: Vec<String>) -> Self {
         Self {
@@ -598,35 +646,6 @@ fn delay_text(seconds: u64) -> String {
     }
 }
 
-pub(crate) async fn run_statements_in(
-    transaction: ControlTransaction,
-    scope: &RunRecallScope,
-    limit: u32,
-) -> Result<(ControlTransaction, Vec<RunStatementRecord>), ControlError> {
-    let postgres = matches!(transaction.connection, Some(Connection::Postgres(_)));
-    recall_records(
-        transaction,
-        scope,
-        (
-            |filter: &str, next: usize| {
-                format!("SELECT invocation_id, statement_id, resource_id, resource_name, resource_kind, intent, statement_kind, \
-                 purpose, query_id, started_at, ended_at, outcome, error_type, error_code, duration_ms, row_count, affected_rows, \
-                 sql_available, sql_unavailable_reason FROM ({}) AS statements ORDER BY started_at, statement_id LIMIT ${next}",
-                 scoped_statements(postgres, filter))
-            },
-            vec![Parameter::Integer(i64::from(limit.min(5000)))],
-        ),
-        |row: &mut Row| {
-            let available = row
-                .get("sql_available")
-                .is_some_and(|value| value.as_bool().unwrap_or_else(|| value.as_i64() == Some(1)));
-            row.insert("sql_available".into(), Value::Bool(available));
-            Ok(())
-        },
-    )
-    .await
-}
-
 /// One check result's kept rows in this run, from its `audit_completed` event and the evidence artifact the event names; `None` when the run has no such result.
 pub(crate) async fn check_evidence_in(
     transaction: ControlTransaction,
@@ -700,12 +719,11 @@ pub(crate) async fn statement_sql_in(
     let (filter, mut parameters) = invocation_filter(scope, 1);
     let next = parameters.len() + 1;
     parameters.push(Parameter::Text(statement_id.into()));
-    let postgres = matches!(transaction.connection, Some(Connection::Postgres(_)));
     let (transaction, statements) = query(
         transaction,
         &format!(
-            "SELECT sql_digest FROM ({}) AS statements WHERE statement_id=${next}",
-            scoped_statements(postgres, &filter)
+            "SELECT sql_digest FROM recall_events WHERE {filter} AND statement_id=${next} \
+             AND event_type LIKE 'statement!_%' ESCAPE '!' ORDER BY invocation_sequence, occurred_at, event_id LIMIT 1"
         ),
         parameters.clone(),
     )
@@ -837,4 +855,284 @@ fn truncated_flag(flag: &Value) -> Option<String> {
         Value::String(flag) => Some(flag.clone()),
         flag => Some((flag.as_i64() == Some(1)).to_string()),
     }
+}
+
+/// The statement events of `invocations` (`$1..$n`), as the run page lists them.
+fn statement_events(invocations: &str) -> String {
+    format!(
+        "invocation_id IN ({invocations}) AND statement_id IS NOT NULL AND event_type LIKE 'statement!_%' ESCAPE '!'"
+    )
+}
+
+/// `$first, $first+1, ...` for `count` parameters.
+fn placeholders(first: usize, count: usize) -> String {
+    (first..first + count)
+        .map(|n| format!("${n}"))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// A page read for already-authorized requests: one under way is waited out, as its snapshot may predate them, and the next shared.
+pub(crate) async fn shared_run_statements(
+    store: &ControlStore,
+    run_id: Uuid,
+    (after, limit): (i64, u32),
+) -> Result<Arc<Vec<RunStatementRecord>>, Arc<ControlError>> {
+    let key = PageKey {
+        store: store.identity(),
+        run_id,
+        after,
+        limit,
+    };
+    let earlier = IN_FLIGHT
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get(&key)
+        .cloned();
+    if let Some(earlier) = earlier {
+        drop(earlier.await);
+    }
+    let read = IN_FLIGHT
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .entry(key.clone())
+        .or_insert_with(|| start_page_read(store.clone(), key))
+        .clone();
+    read.await
+}
+
+/// The page read in a task of its own, which finishes and leaves the in-flight map however its requests end.
+fn start_page_read(store: ControlStore, key: PageKey) -> SharedPage {
+    let (run_id, page) = (key.run_id, (key.after, key.limit));
+    let task = tokio::spawn(async move {
+        let _entry = InFlightEntry(key);
+        read_page(&store, run_id, page).await
+    });
+    async move {
+        match task.await {
+            Ok(read) => read.map(Arc::new).map_err(Arc::new),
+            Err(failed) => Err(Arc::new(ControlError::Worker(failed))),
+        }
+    }
+    .boxed()
+    .shared()
+}
+
+/// One page in a read transaction of its own, over the run's invocations as that transaction sees them.
+async fn read_page(
+    store: &ControlStore,
+    run_id: Uuid,
+    page: (i64, u32),
+) -> Result<Vec<RunStatementRecord>, ControlError> {
+    let transaction = begin(store, TransactionMode::Read).await?;
+    let (transaction, namespaces) = run_invocations(transaction, run_id).await?;
+    let scope = RunRecallScope::of_invocations(namespaces);
+    let (transaction, records) = run_statements_in(transaction, &scope, page).await?;
+    commit(transaction).await?;
+    Ok(records)
+}
+
+/// The run's statements with events after `after`, at most `limit`, in start order, each with the cursor to read on from.
+pub(crate) async fn run_statements_in(
+    transaction: ControlTransaction,
+    scope: &RunRecallScope,
+    (after, limit): (i64, u32),
+) -> Result<(ControlTransaction, Vec<RunStatementRecord>), ControlError> {
+    let limit = usize::try_from(limit.clamp(1, PAGE_LIMIT)).unwrap_or(1);
+    let (transaction, invocations) = invocations(transaction, scope).await?;
+    if invocations.is_empty() {
+        return Ok((transaction, Vec::new()));
+    }
+    let (transaction, (page, cursor)) = page(transaction, &invocations, (after, limit)).await?;
+    if page.is_empty() {
+        return Ok((transaction, Vec::new()));
+    }
+    let (transaction, rows) = summaries(transaction, &invocations, &page).await?;
+    let records = rows
+        .into_iter()
+        .map(|mut row| {
+            let available = row
+                .get("sql_available")
+                .is_some_and(|value| value.as_bool().unwrap_or_else(|| value.as_i64() == Some(1)));
+            row.insert("sql_available".into(), Value::Bool(available));
+            row.insert("cursor".into(), Value::from(cursor));
+            decode_row(row)
+        })
+        .collect::<Result<_, _>>()?;
+    Ok((transaction, records))
+}
+
+/// The run's invocations by name: the scheduler's and worker's, and each invocation nested in a worker's that holds statements.
+async fn invocations(
+    mut transaction: ControlTransaction,
+    scope: &RunRecallScope,
+) -> Result<(ControlTransaction, Vec<String>), ControlError> {
+    let mut names: Vec<String> = scope.namespaces().to_vec();
+    for namespace in scope
+        .namespaces()
+        .iter()
+        .filter(|n| n.starts_with("worker/"))
+    {
+        let (next, rows) = query(
+            transaction,
+            NESTED_INVOCATIONS,
+            vec![
+                Parameter::Text(format!("{namespace}/")),
+                Parameter::Text(format!("{namespace}0")),
+            ],
+        )
+        .await?;
+        transaction = next;
+        names.extend(
+            rows.iter()
+                .filter_map(|row| row["invocation_id"].as_str().map(str::to_owned)),
+        );
+    }
+    Ok((transaction, names))
+}
+
+/// A page's statements over `invocations` names (`$1..`), then the cursor and the limit plus one.
+pub(crate) fn page_sql(invocations: usize) -> String {
+    let next = invocations + 1;
+    format!(
+        "SELECT statement_id, MIN(storage_id) AS first_new, MAX(storage_id) AS last_new FROM recall_events \
+         WHERE {} AND storage_id > ${next} GROUP BY statement_id ORDER BY first_new LIMIT ${}",
+        statement_events(&placeholders(1, invocations)),
+        next + 1
+    )
+}
+
+/// Up to `limit` statements by first event after `after`, and a cursor before the first left out's first new event, else past the last.
+async fn page(
+    transaction: ControlTransaction,
+    invocations: &[String],
+    (after, limit): (i64, usize),
+) -> Result<(ControlTransaction, (Vec<String>, i64)), ControlError> {
+    let mut parameters: Vec<Parameter> = invocations.iter().cloned().map(Parameter::Text).collect();
+    parameters.push(Parameter::Integer(after));
+    parameters.push(Parameter::Integer(
+        i64::try_from(limit + 1).unwrap_or(i64::MAX),
+    ));
+    let (transaction, rows) = query(transaction, &page_sql(invocations.len()), parameters).await?;
+    let id = |row: &Row, column: &str| row[column].as_i64().unwrap_or(after);
+    let cursor = match rows.get(limit) {
+        Some(left_out) => id(left_out, "first_new") - 1,
+        None => rows
+            .iter()
+            .map(|row| id(row, "last_new"))
+            .max()
+            .unwrap_or(after),
+    };
+    let page: Vec<String> = rows
+        .iter()
+        .take(limit)
+        .filter_map(|row| row["statement_id"].as_str().map(str::to_owned))
+        .collect();
+    Ok((transaction, (page, cursor)))
+}
+
+/// Each of `statements` summarised from its events in start order: first facts, start, last outcome, kept SQL and resource name.
+async fn summaries(
+    transaction: ControlTransaction,
+    invocations: &[String],
+    statements: &[String],
+) -> Result<(ControlTransaction, Vec<Row>), ControlError> {
+    let mut parameters: Vec<Parameter> = invocations.iter().cloned().map(Parameter::Text).collect();
+    parameters.extend(statements.iter().cloned().map(Parameter::Text));
+    query(
+        transaction,
+        &summaries_sql(invocations.len(), statements.len()),
+        parameters,
+    )
+    .await
+}
+
+/// The summaries over `invocations` names (`$1..`), then `statements` IDs.
+pub(crate) fn summaries_sql(invocations: usize, statements: usize) -> String {
+    let within = placeholders(1, invocations);
+    let listed = placeholders(invocations + 1, statements);
+    format!(
+        "WITH facts AS (
+    SELECT invocation_id, invocation_sequence, occurred_at, event_id, event_type, statement_id, run_id, resource_id,
+        resource_attempt_id, operation_id, intent, statement_kind, purpose, sql_digest, started_at, query_id,
+        error_type, error_code, duration_ms, row_count, affected_rows, outcome
+    FROM recall_events
+    WHERE {events} AND statement_id IN ({listed})
+),
+firsts AS (
+    SELECT invocation_id, statement_id, run_id, resource_id, resource_attempt_id, operation_id, intent,
+        statement_kind, purpose, sql_digest,
+        ROW_NUMBER() OVER (PARTITION BY statement_id ORDER BY invocation_sequence, occurred_at, event_id) AS position
+    FROM facts
+),
+started AS (
+    SELECT statement_id, MIN(started_at) AS started_at
+    FROM (
+        SELECT statement_id, occurred_at AS started_at FROM facts WHERE event_type = 'statement_started'
+        UNION ALL
+        SELECT statement_id, started_at FROM facts WHERE started_at IS NOT NULL
+    ) AS starts
+    GROUP BY statement_id
+),
+query_ids AS (
+    SELECT statement_id, MAX(query_id) AS query_id FROM facts GROUP BY statement_id
+),
+terminals AS (
+    SELECT statement_id, event_type, occurred_at, query_id, error_type, error_code, duration_ms, row_count,
+        affected_rows, outcome,
+        ROW_NUMBER() OVER (PARTITION BY statement_id ORDER BY invocation_sequence DESC, occurred_at DESC, event_id DESC) AS position
+    FROM facts
+    WHERE event_type IN ('statement_completed', 'statement_failed')
+),
+captures AS (
+    SELECT firsts.statement_id, MAX(CASE WHEN artifact.digest IS NOT NULL THEN 1 ELSE 0 END) AS stored
+    FROM firsts
+    JOIN recall_artifact_refs AS ref
+        ON ref.invocation_id = firsts.invocation_id AND ref.digest = 'sha256:' || firsts.sql_digest
+    LEFT JOIN recall_artifacts AS artifact ON artifact.digest = ref.digest
+    WHERE firsts.position = 1
+    GROUP BY firsts.statement_id
+),
+resources AS (
+    SELECT invocation_id, resource_id, MIN(resource_name) AS resource_name, MIN(resource_kind) AS resource_kind
+    FROM recall_events
+    WHERE resource_name IS NOT NULL
+        AND (invocation_id, resource_id) IN (SELECT invocation_id, resource_id FROM firsts WHERE position = 1)
+    GROUP BY invocation_id, resource_id
+)
+SELECT
+    firsts.invocation_id,
+    firsts.statement_id,
+    firsts.resource_id,
+    resources.resource_name,
+    resources.resource_kind,
+    firsts.intent,
+    firsts.statement_kind,
+    firsts.purpose,
+    COALESCE(terminals.query_id, query_ids.query_id) AS query_id,
+    started.started_at,
+    terminals.occurred_at AS ended_at,
+    CASE terminals.event_type
+        WHEN 'statement_completed' THEN 'completed'
+        WHEN 'statement_failed' THEN CASE WHEN terminals.outcome = 'handled' THEN 'handled' ELSE 'failed' END
+        ELSE 'no_terminal'
+    END AS outcome,
+    terminals.error_type,
+    terminals.error_code,
+    terminals.duration_ms,
+    terminals.row_count,
+    terminals.affected_rows,
+    COALESCE(captures.stored, 0) AS sql_available,
+    CASE captures.stored WHEN 1 THEN NULL WHEN 0 THEN 'expired_or_not_captured' ELSE 'not_captured' END
+        AS sql_unavailable_reason
+FROM firsts
+LEFT JOIN started ON started.statement_id = firsts.statement_id
+LEFT JOIN query_ids ON query_ids.statement_id = firsts.statement_id
+LEFT JOIN terminals ON terminals.statement_id = firsts.statement_id AND terminals.position = 1
+LEFT JOIN captures ON captures.statement_id = firsts.statement_id
+LEFT JOIN resources ON resources.invocation_id = firsts.invocation_id AND resources.resource_id = firsts.resource_id
+WHERE firsts.position = 1
+ORDER BY started.started_at, firsts.statement_id",
+        events = statement_events(&within),
+    )
 }

@@ -97,6 +97,25 @@ pub(crate) enum Connection {
     Postgres(sqlx_core::transaction::Transaction<'static, sqlx_postgres::Postgres>),
 }
 
+impl ControlStore {
+    /// A PostgreSQL store's host, port, database and options (such as its schema), or a SQLite store's file.
+    pub(crate) fn identity(&self) -> String {
+        match self {
+            ControlStore::Postgres(pool) => {
+                let options = pool.connect_options();
+                format!(
+                    "{}:{}/{}?{}",
+                    options.get_host(),
+                    options.get_port(),
+                    options.get_database().unwrap_or_default(),
+                    options.get_options().unwrap_or_default()
+                )
+            }
+            ControlStore::Sqlite(sqlite) => sqlite.path.display().to_string(),
+        }
+    }
+}
+
 impl ControlTransaction {
     /// `column`, a compressed body, selected as hexadecimal text, never as bytes, which the store returns one JSON number per byte.
     pub(crate) fn hex_column(&self, column: &str) -> String {

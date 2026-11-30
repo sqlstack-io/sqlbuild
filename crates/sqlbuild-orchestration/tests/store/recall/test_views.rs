@@ -9,8 +9,9 @@ use crate::store::main::query::query;
 use crate::store::main::read_recall_view::read_recall_view;
 use crate::store::models::{Parameter, TransactionMode};
 use crate::warehouse_history::_helpers::run_recall::{
-    RunRecallScope, invocation_filter, run_statements_in, statement_sql_in,
+    NESTED_INVOCATIONS, page_sql, run_statements_in, summaries_sql,
 };
+use crate::warehouse_history::_helpers::run_recall::{RunRecallScope, statement_sql_in};
 use serde_json::{Value, json};
 use sqlbuild_recall::records::main::artifact_rows::artifact_rows;
 use sqlbuild_recall::records::main::delivery_row::delivery_row;
@@ -21,7 +22,6 @@ use sqlbuild_recall::records::main::output_row::output_row;
 use sqlbuild_recall::records::models::{
     ArtifactInput, DeliveryCounts, InvocationContext, OutputChunk, OutputStream, RowEnvelope,
 };
-use sqlbuild_recall::schema::main::scoped_statements::scoped_statements;
 
 use crate::store::tests::helpers::{
     RUN_STATEMENTS, publish_recall, read_recall_events, scoped_statement_rows,
@@ -268,9 +268,14 @@ fn given_runs_with_neighbouring_invocation_ids_when_reading_one_runs_statements_
                 .expect("publish statements");
             let scope = RunRecallScope::of_invocations(vec!["worker/orders".into()]);
             let transaction = begin(store, TransactionMode::Read).await.expect("begin");
-            let (transaction, scoped) = run_statements_in(transaction, &scope, 100)
+            let (transaction, scoped) = run_statements_in(transaction, &scope, (0, 100))
                 .await
                 .expect("run statements");
+            // Every record's cursor is past the run's last statement event, so the next read starts there.
+            let (transaction, last) = query(transaction,
+                "SELECT MAX(storage_id) AS last FROM recall_events WHERE (invocation_id=$1 OR invocation_id LIKE $2) AND statement_id IS NOT NULL",
+                vec![Parameter::Text("worker/orders".into()), Parameter::Text("worker/orders/%".into())]).await.expect("last event");
+            let cursor = last[0]["last"].clone();
             // The view, filtered after its windows as the read was before, is the reference.
             let (transaction, viewed) = query(transaction,
                 "SELECT invocation_id, statement_id, resource_id, resource_name, resource_kind, intent, statement_kind, purpose, query_id, \
@@ -284,6 +289,7 @@ fn given_runs_with_neighbouring_invocation_ids_when_reading_one_runs_statements_
                     let available =
                         row["sql_available"] == json!(true) || row["sql_available"] == json!(1);
                     row.insert("sql_available".into(), Value::Bool(available));
+                    row.insert("cursor".into(), cursor.clone());
                     decode_row(row).expect("view row")
                 })
                 .collect();
@@ -321,12 +327,46 @@ fn given_runs_with_neighbouring_invocation_ids_when_reading_one_runs_statements_
 }
 
 #[test]
-fn given_a_runs_statements_read_when_planning_on_sqlite_then_every_events_read_uses_the_invocation_index()
- {
-    let test_cases = [StatementPlanTestCase {
-        description: "SQLite run statements plan",
-        expected_index: "INDEX recall_events_invocation",
-    }];
+fn given_a_runs_statements_read_when_planning_on_sqlite_then_every_table_read_searches_an_index() {
+    let test_cases = [
+        StatementPlanTestCase {
+            description: "the invocations nested in a worker's",
+            sql: || NESTED_INVOCATIONS.to_owned(),
+            parameters: || {
+                vec![
+                    Parameter::Text("worker/orders/".into()),
+                    Parameter::Text("worker/orders0".into()),
+                ]
+            },
+            expected_scanned: &[],
+        },
+        StatementPlanTestCase {
+            description: "a page of statements after a cursor",
+            sql: || page_sql(2),
+            parameters: || {
+                vec![
+                    Parameter::Text("worker/orders".into()),
+                    Parameter::Text("worker/orders/session".into()),
+                    Parameter::Integer(0),
+                    Parameter::Integer(101),
+                ]
+            },
+            expected_scanned: &[],
+        },
+        StatementPlanTestCase {
+            description: "the page's statement summaries",
+            sql: || summaries_sql(2, 2),
+            parameters: || {
+                vec![
+                    Parameter::Text("worker/orders".into()),
+                    Parameter::Text("worker/orders/session".into()),
+                    Parameter::Text("worker/orders#finished".into()),
+                    Parameter::Text("worker/orders#running".into()),
+                ]
+            },
+            expected_scanned: &[],
+        },
+    ];
     for test_case in test_cases {
         run(async {
             let fixture = open_test_store(Backend::Sqlite)
@@ -339,39 +379,39 @@ fn given_a_runs_statements_read_when_planning_on_sqlite_then_every_events_read_u
             publish_recall(store, &scoped_statement_rows())
                 .await
                 .expect("publish statements");
-            let (filter, parameters) = invocation_filter(
-                &RunRecallScope::of_invocations(vec!["worker/orders".into()]),
-                1,
-            );
             let transaction = begin(store, TransactionMode::Read).await.expect("begin");
             let (transaction, plan) = query(
                 transaction,
-                &format!(
-                    "EXPLAIN QUERY PLAN SELECT statement_id FROM ({}) AS statements",
-                    scoped_statements(false, &filter)
-                ),
-                parameters,
+                &format!("EXPLAIN QUERY PLAN {}", (test_case.sql)()),
+                (test_case.parameters)(),
             )
             .await
             .expect("plan");
             commit(transaction).await.expect("commit");
-            // Work done, not time: every read of the events searches the invocation index, never scans.
-            let reads: Vec<&str> = plan
+            // Work done, not time: each table is searched by an index, never scanned whole.
+            let details: Vec<&str> = plan
                 .iter()
                 .filter_map(|row| row["detail"].as_str())
-                .filter(|detail| detail.contains("recall_events"))
+                .collect();
+            let scanned: Vec<&&str> = details
+                .iter()
+                .filter(|detail| {
+                    ["SCAN recall_events", "SCAN e", "SCAN ref", "SCAN artifact"]
+                        .iter()
+                        .any(|table| {
+                            detail.split(' ').take(2).collect::<Vec<_>>().join(" ") == *table
+                        })
+                })
                 .collect();
             assert!(
-                !reads.is_empty(),
-                "{}: the plan reads the events",
+                details.iter().any(|detail| detail.starts_with("SEARCH")),
+                "{}: {details:?}",
                 test_case.description
             );
-            assert!(
-                reads
-                    .iter()
-                    .all(|detail| detail.starts_with("SEARCH recall_events USING")
-                        && detail.contains(test_case.expected_index)),
-                "{}: {reads:?}",
+            assert_eq!(
+                scanned,
+                test_case.expected_scanned.iter().collect::<Vec<_>>(),
+                "{}: {details:?}",
                 test_case.description
             );
             close_test_store(fixture).await;

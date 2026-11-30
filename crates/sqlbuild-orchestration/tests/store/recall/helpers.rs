@@ -211,6 +211,19 @@ pub(crate) const RUN_STATEMENTS: &[(&str, &str, &str)] = &[
     ),
 ];
 
+/// The scheduler's record that `worker/{claim_id}` claimed run `run_id`.
+pub(crate) fn claimed_row(run_id: uuid::Uuid, claim_id: &str) -> RecallRow {
+    let envelope = RowEnvelope {
+        invocation_id: format!("scheduler/{run_id}"),
+        invocation_started_at: "2026-01-02T00:00:00Z".into(),
+        producer_version: "test".into(),
+    };
+    event_object_row(&envelope, json!({"event_id": format!("scheduler/{run_id}-run_claimed"), "event_type": "run_claimed",
+        "schema_version": 1, "occurred_at": "2026-01-02T00:00:00Z", "producer": "sqlbuild", "invocation_sequence": 1,
+        "payload": {"claim": {"claim_id": claim_id}}})
+        .as_object().expect("event object")).expect("claim fact")
+}
+
 /// Each invocation's statements, one finished and one running, on one resource id each names differently.
 pub(crate) fn scoped_statement_rows() -> Vec<RecallRow> {
     SCOPED_INVOCATIONS
@@ -238,4 +251,123 @@ pub(crate) fn scoped_statement_rows() -> Vec<RecallRow> {
             .collect::<Vec<_>>()
         })
         .collect()
+}
+
+/// The `running` statement of `invocation_id` completing, as its worker reports it later.
+pub(crate) fn finished_running_row(invocation_id: &str) -> RecallRow {
+    let envelope = RowEnvelope {
+        invocation_id: invocation_id.into(),
+        invocation_started_at: "2026-01-02T00:00:00Z".into(),
+        producer_version: "test".into(),
+    };
+    let statement_id = format!("{invocation_id}#running");
+    event_object_row(&envelope, json!({"event_id": format!("{statement_id}-statement_completed"), "event_type": "statement_completed",
+        "schema_version": 1, "occurred_at": "2026-01-02T00:00:04Z", "producer": "sqlbuild", "invocation_sequence": 4,
+        "statement_id": statement_id, "resource_id": "resource-orders", "payload": {"row_count": 3, "duration_ms": 2.5}})
+        .as_object().expect("event object")).expect("statement fact")
+}
+
+/// PostgreSQL rows for `statements` statements of `worker/{run}` over 50 nested invocations, each started and completed.
+pub(crate) fn large_run_sql(run: &str, statements: usize, offset: usize) -> String {
+    format!(
+        "INSERT INTO recall_events (event_id, invocation_sequence, occurred_at, event_type, event_kind, severity, producer, \
+         event_schema_version, statement_id, resource_id, resource_name, resource_kind, intent, statement_kind, sql_digest, \
+         duration_ms, payload, invocation_id, invocation_started_at, schema_version, producer_version, ingested_at, content_hash) \
+         SELECT '{run}-' || (n + {offset}) || '-' || step.kind, (n + {offset}) * 2 + step.position, \
+         TIMESTAMPTZ '2026-01-02 00:00:00Z' + (n + {offset}) * INTERVAL '1 second' + step.position * INTERVAL '1 millisecond', \
+         step.kind, 'statement', 'info', 'sqlbuild', 1, 'worker/{run}/part-' || (n % 50) || '#' || (n + {offset}), \
+         'model.shop.orders_' || (n + {offset}), CASE WHEN step.position = 0 THEN 'orders_' || (n + {offset}) END, \
+         CASE WHEN step.position = 0 THEN 'model' END, 'execute', 'CREATE', md5(n::text), 1.5, '{{}}'::jsonb, \
+         'worker/{run}/part-' || (n % 50), TIMESTAMPTZ '2026-01-02 00:00:00Z', 1, 'test', now(), md5('{run}' || n || step.kind) \
+         FROM generate_series(1, {statements}) AS series(n), \
+         (VALUES (0, 'statement_started'), (1, 'statement_completed')) AS step(position, kind) \
+         ORDER BY n, step.position"
+    )
+}
+
+/// The run `worker/orders`'s statements with events after `after`, at most `limit`, in a read of their own.
+pub(crate) async fn read_statements(
+    store: &ControlStore,
+    (after, limit): (i64, u32),
+) -> Vec<crate::runs::models::RunStatementRecord> {
+    let scope =
+        crate::warehouse_history::_helpers::run_recall::RunRecallScope::of_invocations(vec![
+            "worker/orders".into(),
+        ]);
+    let transaction = begin(store, TransactionMode::Read).await.expect("begin");
+    let (transaction, records) = crate::warehouse_history::_helpers::run_recall::run_statements_in(
+        transaction,
+        &scope,
+        (after, limit),
+    )
+    .await
+    .expect("run statements");
+    commit(transaction).await.expect("commit");
+    records
+}
+
+/// Runs `sql` in a write transaction of its own, such as seeding rows or `ANALYZE`.
+pub(crate) async fn execute(store: &ControlStore, sql: &str) {
+    let transaction = begin(store, TransactionMode::Write).await.expect("begin");
+    let (transaction, _) = query(transaction, sql, Vec::new()).await.expect(sql);
+    commit(transaction).await.expect("commit");
+}
+
+/// Waits, inside PostgreSQL, until a session of `pool`'s database is blocked on a table lock, as a read held by the test is.
+pub(crate) async fn until_a_read_waits_on_a_lock(pool: &sqlx_postgres::PgPool) {
+    sqlx_core::query::query(
+        "DO $$ BEGIN FOR attempt IN 1..1000 LOOP \
+         PERFORM pg_stat_clear_snapshot(); \
+         EXIT WHEN EXISTS (SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'); \
+         PERFORM pg_sleep(0.02); END LOOP; END $$",
+    )
+    .execute(pool)
+    .await
+    .expect("wait for a read to wait on the lock");
+}
+
+/// Vacuums and analyzes Recall events as autovacuum would, so plans do not depend on whether it ran yet.
+pub(crate) async fn settle_recall_events(store: &ControlStore) {
+    let ControlStore::Postgres(pool) = store else {
+        return;
+    };
+    sqlx_core::query::query("VACUUM ANALYZE recall_events")
+        .execute(pool)
+        .await
+        .expect("vacuum recall events");
+}
+
+/// The Recall table rows PostgreSQL read to answer `sql`: each scan's returned and filtered rows times its loops.
+pub(crate) async fn rows_read(store: &ControlStore, sql: &str, parameters: Vec<Parameter>) -> f64 {
+    let transaction = begin(store, TransactionMode::Read).await.expect("begin");
+    let (transaction, rows) = query(
+        transaction,
+        &format!("EXPLAIN (ANALYZE, FORMAT JSON) {sql}"),
+        parameters,
+    )
+    .await
+    .expect("explain");
+    commit(transaction).await.expect("commit");
+    let plan = &rows[0]["QUERY PLAN"];
+    let plan: serde_json::Value = plan.as_str().map_or_else(
+        || plan.clone(),
+        |text| serde_json::from_str(text).expect("plan JSON"),
+    );
+    scanned(&plan[0]["Plan"])
+}
+
+fn scanned(node: &serde_json::Value) -> f64 {
+    let number = |key: &str| node[key].as_f64().unwrap_or(0.0);
+    let own = node["Relation Name"]
+        .as_str()
+        .filter(|table| table.starts_with("recall_"))
+        .map_or(0.0, |_| {
+            (number("Actual Rows")
+                + number("Rows Removed by Filter")
+                + number("Rows Removed by Index Recheck"))
+                * number("Actual Loops")
+        });
+    own + node["Plans"]
+        .as_array()
+        .map_or(0.0, |plans| plans.iter().map(scanned).sum())
 }

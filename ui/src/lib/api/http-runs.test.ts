@@ -304,12 +304,12 @@ describe('run Recall reads', () => {
 		const seed = { resource_id: '3b7370f99e385665996e8f73523b4fd5', resource_kind: 'seed', resource_name: 'seed__order_type__alpha' };
 		const mapped = [event('resource_attempt_started', seed), event('resource_attempt_completed', { ...seed, outcome: 'success' }), event('statement_completed', { ...seed, statement_id: 's9' })].flatMap((e) => toRunEvent(e, 'r1') ?? []);
 		expect(mapped.map((e) => e.nodeKey)).toEqual(['seed:seed__order_type__alpha', 'seed:seed__order_type__alpha', 'seed:seed__order_type__alpha']);
-		const [statement] = toRunStatements([{ invocation_id: inv, statement_id: 's9', sql_available: true, ...seed }], 'r1');
+		const [statement] = toRunStatements([{ invocation_id: inv, statement_id: 's9', sql_available: true, cursor: 0, ...seed }], 'r1');
 		expect(statement.nodeKey).toBe('seed:seed__order_type__alpha');
 		// A model's rows carry its materialization, which the run keys as `model:`.
 		const table = { resource_id: '9c1e', resource_kind: 'table', resource_name: 'orders' };
 		const view = { resource_id: '9c1f', resource_kind: 'view', resource_name: 'customers' };
-		expect([toRunEvent(event('resource_attempt_failed', table), 'r1')?.nodeKey, toRunStatements([{ invocation_id: inv, statement_id: 's10', sql_available: true, ...view }], 'r1')[0].nodeKey]).toEqual(['model:orders', 'model:customers']);
+		expect([toRunEvent(event('resource_attempt_failed', table), 'r1')?.nodeKey, toRunStatements([{ invocation_id: inv, statement_id: 's10', sql_available: true, cursor: 0, ...view }], 'r1')[0].nodeKey]).toEqual(['model:orders', 'model:customers']);
 		// A hash alone names no node; the scheduler's node events carry none yet.
 		expect(toRunEvent(event('resource_attempt_started', { resource_id: '3b7370f99e385665996e8f73523b4fd5' }), 'r1')?.nodeKey).toBeNull();
 	});
@@ -332,7 +332,7 @@ describe('run Recall reads', () => {
 	});
 
 	it('orders statements as sent and tells running from finished by the end time', () => {
-		const statement = (id: string, extra: Partial<W['RunStatementRecord']>): W['RunStatementRecord'] => ({ invocation_id: inv, statement_id: id, sql_available: true, ...extra });
+		const statement = (id: string, extra: Partial<W['RunStatementRecord']>): W['RunStatementRecord'] => ({ invocation_id: inv, statement_id: id, sql_available: true, cursor: 0, ...extra });
 		const statements = toRunStatements(
 			[
 				statement('s1', { resource_id: `["${inv}","seed:countries"]`, statement_kind: 'CREATE', ended_at: '2026-11-08T06:00:01Z', affected_rows: 3 }),

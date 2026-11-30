@@ -719,19 +719,24 @@ test('a tab shows no count until its read has answered for every job run, never 
 	await expect(tab).toHaveText('Statements0');
 });
 
-test("a member whose statements reach the read's limit says only its first are listed, and the page asks for the limit", async ({ page }) => {
+test('a member with more statements than one read returns lists them all, reading on from where the first page stopped', async ({ page }) => {
 	const { fake, run } = server(['load_orders', 'stage_orders']);
 	await fake.install(page);
 	const big = run.members[1];
-	// One member with as many statements as one read returns: the server's cap.
-	const records = Array.from({ length: 5000 }, (_, i) => ({ statement_id: `s${i}`, invocation_id: `worker/${big.id}/execution`, started_at: new Date(Date.now() - 60_000 + i).toISOString(), ended_at: new Date(Date.now() - 59_000 + i).toISOString(), outcome: 'completed', statement_kind: 'INSERT', resource_kind: 'table', resource_name: 'payments', sql_available: false }));
-	await page.route(new RegExp(`/runs/${big.id}/statements`), (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(records) }));
+	// A full first page, then the rest past its cursor; a read past the end lists nothing.
+	const record = (i: number, cursor: number) => ({ statement_id: `s${i}`, invocation_id: `worker/${big.id}/execution`, started_at: new Date(Date.now() - 60_000 + i).toISOString(), ended_at: new Date(Date.now() - 59_000 + i).toISOString(), outcome: 'completed', statement_kind: 'INSERT', resource_kind: 'table', resource_name: 'payments', sql_available: false, cursor });
+	const pages: Record<string, unknown[]> = { '': Array.from({ length: 5000 }, (_, i) => record(i, 5000)), '5000': Array.from({ length: 1200 }, (_, i) => record(5000 + i, 6200)) };
+	const asked: string[] = [];
+	await page.route(new RegExp(`/runs/${big.id}/statements`), (route) => {
+		const after = new URL(route.request().url()).searchParams.get('after') ?? '';
+		asked.push(after);
+		return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(pages[after] ?? []) });
+	});
 	await page.goto(`/runs/${run.id}`);
-	await page.getByRole('tab', { name: /^Statements/ }).click({ timeout: 20_000 });
-	await expect(page.getByTestId('statements-capped')).toContainText('Only the first 5,000 queries of stage_orders are listed');
-	const reads = fake.requested.filter((r) => /^runs\/[^/]+\/statements/.test(r));
-	expect(reads.length).toBeGreaterThan(0);
-	expect(reads.every((r) => r.endsWith('?limit=5000')), reads.join(' ')).toBe(true);
+	const tab = page.getByRole('tab', { name: /^Statements/ });
+	await tab.click({ timeout: 20_000 });
+	await expect(tab).toHaveText(/^Statements6,?200$/);
+	expect(asked.slice(0, 2)).toEqual(['', '5000']);
 });
 
 test("a job group's History opens a member to its nodes, and says when its runs couldn't be read", async ({ page }) => {
