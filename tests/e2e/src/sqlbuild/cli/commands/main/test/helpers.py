@@ -2812,3 +2812,36 @@ def is_test_row(line: str) -> bool:
     """Whether a screen line is a test's result row, `  N/M  test  <name>  STATUS ...`."""
 
     return _TEST_ROW.match(line) is not None
+
+
+def build_expected_reference_project_files(*, expected_body: str) -> dict[str, str]:
+    """A Snowflake project of models `order_keys` and `orders`, which reads a mocked
+    `order_amounts`, and one test whose `__expected__orders` body is `expected_body`, read with the
+    `expected` rows CTE."""
+
+    return {
+        "sqlbuild_project.toml": (
+            'name = "orders"\nadapter = "snowflake"\n\n'
+            '[connection]\naccount = "example"\nuser = "builder"\n\n'
+            '[defaults]\ndatabase = "ANALYTICS"\nschema = "MARTS"\n\n'
+            "[scopes]\nenforce_placement = false\n"
+        ),
+        "sql/models/order_keys.sql": (
+            "MODEL (description 'Order keys.', materialized table);\n"
+            "SELECT 1 AS order_id, 100 AS order_key\n"
+        ),
+        "sql/models/order_amounts.sql": (
+            "MODEL (description 'Order amounts.', materialized table);\n"
+            "SELECT 1 AS order_id, 10 AS amount\n"
+        ),
+        "sql/models/orders.sql": (
+            "MODEL (description 'Orders.', materialized table);\n"
+            'SELECT order_id, amount FROM __ref("order_amounts")\n'
+        ),
+        "tests/unit/test_orders.sql": (
+            'TEST (name "orders_case");\n\nWITH\n'
+            "__ref__order_amounts AS (SELECT 1 AS order_id, 10 AS amount),\n"
+            "expected AS (SELECT 1 AS order_id, 10 AS amount),\n"
+            f"__expected__orders AS (\n  {expected_body}\n)\nSELECT 1\n"
+        ),
+    }

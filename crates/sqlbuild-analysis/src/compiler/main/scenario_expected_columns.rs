@@ -1,26 +1,37 @@
 //! Compare a scenario `__expected__` CTE's listed columns with its model's output columns.
 
+use sqlbuild_sqltext::sql_scan::main::dialect_lexical_syntax::dialect_lexical_syntax;
+
 use crate::compiler::_helpers::sql_tests::expected_columns::{
-    expected_columns, normalized_identifier,
+    UnreadableColumns, expected_columns, normalized_identifier,
 };
 use crate::compiler::_helpers::sql_tests::rendering::sql_test_parser;
 use crate::compiler::models::ScenarioExpectedColumns;
 
-/// The columns an expected CTE lists and how they differ from the known model output.
+/// The columns an expected CTE lists and how they differ from the known model output; none when they can't be read, so the scenario compares rows by position.
 #[must_use]
 pub fn scenario_expected_columns(
     expected_sql: &str,
     dialect: Option<&str>,
     model_columns: Option<&[String]>,
 ) -> ScenarioExpectedColumns {
-    let listed: Option<Vec<String>> =
-        sql_test_parser(dialect).and_then(|parser| expected_columns(expected_sql, parser));
-    let (Some(listed_columns), Some(model_columns)) = (listed.as_deref(), model_columns) else {
-        return ScenarioExpectedColumns {
-            listed,
-            unlisted: Vec::new(),
-            unknown: Vec::new(),
+    let only_listed = |listed: Option<Vec<String>>| ScenarioExpectedColumns {
+        listed,
+        unlisted: Vec::new(),
+        unknown: Vec::new(),
+    };
+    let Some(parser) = sql_test_parser(dialect) else {
+        return only_listed(None);
+    };
+    let listed_columns: Vec<String> =
+        match expected_columns(expected_sql, parser, &dialect_lexical_syntax(parser.name())) {
+            Ok(columns) => columns,
+            Err(UnreadableColumns::Unparsed { .. } | UnreadableColumns::Unnamed(_)) => {
+                return only_listed(None);
+            }
         };
+    let Some(model_columns) = model_columns else {
+        return only_listed(Some(listed_columns));
     };
     let listed_names: Vec<String> = listed_columns
         .iter()
@@ -43,7 +54,7 @@ pub fn scenario_expected_columns(
         .map(|(column, _)| column.clone())
         .collect();
     ScenarioExpectedColumns {
-        listed,
+        listed: Some(listed_columns),
         unlisted,
         unknown,
     }

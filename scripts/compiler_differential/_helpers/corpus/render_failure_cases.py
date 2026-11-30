@@ -354,6 +354,28 @@ def _reference_cases() -> tuple[FailureCase, ...]:
             },
         ),
         failure_case(
+            name="test-expected-columns-repeat-a-name",
+            expected_code="P028",
+            expected_message=(
+                "the columns of __expected__stg_orders can't be read, because it names column "
+                "ORDER_ID twice"
+            ),
+            expected_help="give every column one distinct name, as a bare column or an alias",
+            files={
+                FAILURE_CONFIG_PATH: FAILURE_BASE_CONFIG
+                + '\n[[rules.rule_ignores]]\nrules = ["SQLCLEAN010"]\n'
+                + 'paths = ["tests/unit/test_stg_orders.sql"]\n'
+                + 'reason = "The case repeats a column name in an expected CTE."\n',
+                "tests/unit/test_stg_orders.sql": (
+                    "TEST();\n\nWITH\n__source__raw_orders AS (\n"
+                    "  SELECT 1 AS order_id, 10 AS customer_id, CAST(5 AS DOUBLE) AS amount,"
+                    " 'placed' AS status\n),\n"
+                    "__expected__stg_orders AS (\n  SELECT 1 AS order_id, 2 AS ORDER_ID\n)\n"
+                    "SELECT 1\n"
+                ),
+            },
+        ),
+        failure_case(
             name="test-helper-reads-unknown-model",
             expected_code="P013",
             expected_message="SQL test helper CTE 'archived_orders' references unknown model",
