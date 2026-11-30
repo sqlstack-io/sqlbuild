@@ -14,6 +14,7 @@ use pyo3::types::{PyBool, PyCFunction, PyDict, PyTuple};
 use sqlbuild_host::compile_context::main::record_compile_timing::record_compile_timing;
 use sqlbuild_python_project::graph::main::python_nodes::resolve_node_sets::resolve_node_sets;
 
+use crate::compile_driver::_helpers::setup::duplicate_relations::duplicate_relations;
 use crate::compile_driver::_helpers::setup::dynamic::dynamic_refresh;
 use crate::compile_driver::_helpers::setup::target_defaults::TargetDefaults;
 use crate::compile_driver::_helpers::setup::target_defaults::apply_target_defaults;
@@ -216,11 +217,13 @@ fn targeted_project<'py>(
         &intermediate_loaders,
     )?;
     managed_write_schemas(adapter, project)?;
+    let adapter_schema: Bound<'py, PyAny> = adapter.call_method0("default_schema")?;
+    let adapter_database: Bound<'py, PyAny> = adapter.call_method0("default_database")?;
     let effective_schema: Bound<'py, PyAny> = native_field(project, "effective_target_schema")?;
     let default_schema: Bound<'py, PyAny> = if effective_schema.is_truthy()? {
         effective_schema
     } else {
-        adapter.call_method0("default_schema")?
+        adapter_schema.clone()
     };
     let project_config: Bound<'py, PyAny> = native_field(discovered, "project_config")?;
     let local_config: Bound<'py, PyAny> = native_field(discovered, "local_config")?;
@@ -232,7 +235,7 @@ fn targeted_project<'py>(
         if requires_explicit_targets(&adapter_name)? && effective_database.is_truthy()? {
             effective_database
         } else {
-            adapter.call_method0("default_database")?
+            adapter_database.clone()
         };
     let defaults: TargetDefaults<'py> = TargetDefaults {
         default_schema,
@@ -243,6 +246,15 @@ fn targeted_project<'py>(
     };
     let project: Bound<'py, PyAny> = apply_target_defaults(project, &defaults)?;
     project_targets(&adapter_name, &project)?;
+    duplicate_relations(
+        (discovered, request.cli_vars.bind(py)),
+        &project,
+        (
+            adapter_schema,
+            adapter_database,
+            defaults.render_qualified_name.clone(),
+        ),
+    )?;
     dynamic_refresh(&adapter_name, &project)?;
     let promotion_key: Bound<'py, PyAny> =
         pyo3::types::PyString::new(py, TABLE_PROMOTION_MODE_SETTING_KEY).into_any();

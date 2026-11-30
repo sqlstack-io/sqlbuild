@@ -1529,3 +1529,17 @@ class VerboseTestPlanningTestCase:
     command: tuple[str, ...]
     expected_planning_line_prefix: str
     expected_after_line_prefix: str
+
+
+@dataclass(frozen=True)
+class DuplicateRelationTestCase:
+    """DuckShop's duplicate-relation files under one pair of targets, and what a build does."""
+
+    description: str
+    targets_toml: str
+    fixture_files: tuple[str, ...]
+    expected_exit_code: int
+    expected_error: str
+    expected_rows: dict[str, list[tuple[object, ...]]] = field(default_factory=dict)
+    replacements: dict[str, tuple[str, str]] = field(default_factory=dict)
+    extra_files: dict[str, str] = field(default_factory=dict)
