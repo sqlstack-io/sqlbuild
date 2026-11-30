@@ -47,8 +47,9 @@ async fn heartbeat_loop(
                 return;
             }
             Err(_) if contact.elapsed() >= grace => {
-                lost.store(true, Ordering::Release);
-                cancelled.store(true, Ordering::Release);
+                if !cancelled.swap(true, Ordering::AcqRel) {
+                    lost.store(true, Ordering::Release);
+                }
                 return;
             }
             Err(_) => {}

@@ -1170,15 +1170,13 @@ impl WorkerBuild {
             )?;
         }
         let refusal: Option<String> = self.refusal.lock().map_err(|_| poisoned())?.clone();
-        let reason: String = match refusal {
-            Some(refusal) => refusal,
-            None => self
-                .worker
-                .bind(py)
-                .get()
-                .lost_control(py)?
-                .unwrap_or_else(|| "worker executor completed and closed its connections".into()),
-        };
+        let lost: Option<String> = (outcome == RunOutcome::Failed)
+            .then(|| self.worker.bind(py).get().lost_control(py))
+            .transpose()?
+            .flatten();
+        let reason: String = refusal
+            .or(lost)
+            .unwrap_or_else(|| "worker executor completed and closed its connections".into());
         py.detach(|| self.logs.close());
         let summary = py.detach(|| finish_output_upload(UPLOAD_CLOSE_BUDGET));
         if let Some((message, change)) = summary.as_ref().and_then(upload_loss) {

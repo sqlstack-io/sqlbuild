@@ -26,7 +26,8 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helper
 )
 
 # The most batch requests a run of a few hundred nodes makes beyond one per node start made while
-# the server answers, which waits for the server, and one per 200 other changes.
+# the server answers, which waits for the server, and one per 200 other changes; it also covers
+# items that start while the server goes down.
 _BATCH_OVERHEAD: int = 10
 
 
@@ -65,7 +66,9 @@ def test_given_the_control_server_down_mid_build_when_it_returns_then_the_run_su
     ):
         relay: ControlRelay = relays[0]
         database: str = url or f"sqlite://{worker.control_store}"
-        outage_during_the_build((tmp_path, test_case.items), relay, worker)
+        started_while_up: int = 1 + outage_during_the_build(
+            (tmp_path, test_case.items), relay, worker
+        )
         time.sleep(test_case.held_seconds)
         # The run page stops a silent run's clock at its last heartbeat, which the outage froze.
         with urlopen(
@@ -112,11 +115,6 @@ def test_given_the_control_server_down_mid_build_when_it_returns_then_the_run_su
         )[0]
         after: int = relay.requests["events/batches"] - before
         assert after <= changes // 200 + 3, (after, changes)
-        started_while_up: int = 1 + sum(
-            1
-            for marker in tmp_path.glob("*.started")
-            if marker.stat().st_mtime <= relay.down_since.timestamp()
-        )
         assert (
             relay.requests["events/batches"] <= started_while_up + nodes // 200 + _BATCH_OVERHEAD
         ), (relay.requests, started_while_up)
@@ -153,7 +151,7 @@ def test_given_the_control_server_down_past_the_grace_period_when_a_worker_build
             held_items_execution(test_case.description, tmp_path, test_case.items),
         ) as worker,
     ):
-        outage_during_the_build((tmp_path, test_case.items), relays[0], worker)
+        _ = outage_during_the_build((tmp_path, test_case.items), relays[0], worker)
         wait_for_log(worker.process, worker.log, test_case.expected_log, timeout=60)
         # The worker has exited by now; only then may the server end its run and free its claims.
         relays[0].up()

@@ -1083,21 +1083,23 @@ def held_items_execution(description: str, directory: Path, items: int) -> Worke
 
 def outage_during_the_build(
     place: tuple[Path, int], relay: ControlRelay, worker: ScheduledWorker
-) -> None:
+) -> int:
     """Take the server down once the first items have started, then let every item finish while
-    it is down."""
+    it is down: how many items had started before it went down."""
     directory, items = place
     deadline: float = time.monotonic() + 60
     while len(list(directory.glob("*.started"))) < min(items, 16):
         assert worker.process.poll() is None, worker.log.read_text()
         assert time.monotonic() < deadline, worker.log.read_text()
         time.sleep(0.05)
+    started: int = len(list(directory.glob("*.started")))
     relay.down()
     relay.down_since = datetime.now(UTC)
     (directory / "release").touch()
     while len(list(directory.glob("*.done"))) < items:
         assert time.monotonic() < deadline, worker.log.read_text()
         time.sleep(0.05)
+    return started
 
 
 @contextmanager
