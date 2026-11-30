@@ -89,6 +89,18 @@ pub(crate) async fn start_member_retry_group(
     store: &ControlStore,
     (retries, support_grants): (bool, serde_json::Value),
 ) -> crate::runs::tests::test_types::MemberRetryGroup {
+    start_group_case(
+        store,
+        ("member_retry_request.json", retries, support_grants),
+    )
+    .await
+}
+
+/// The DuckShop orchestration `case` published for the roles fixture's location, its group run started and its first ready member claimed. Without `retries` no job has a `[retry]` policy; the support person holds `support_grants`.
+pub(crate) async fn start_group_case(
+    store: &ControlStore,
+    (case, retries, support_grants): (&str, bool, serde_json::Value),
+) -> crate::runs::tests::test_types::MemberRetryGroup {
     use std::collections::BTreeMap;
 
     use serde_json::json;
@@ -109,14 +121,16 @@ pub(crate) async fn start_member_retry_group(
         input.nodes.get_mut(node).expect("node").definition["deps"] = json!(["customers"]);
     }
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../benchmarks/duckshop/edge_cases/orchestration/member_retry_request.json");
+        .join("../../benchmarks/duckshop/edge_cases/orchestration")
+        .join(case);
     let mut case: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(path).expect("DuckShop case"))
-            .expect("member retry case");
-    case["jobs"]["staging_job"]
-        .as_object_mut()
-        .expect("staging job")
-        .retain(|key, _| retries || key != "on_failure");
+            .expect("orchestration case");
+    for job in case["jobs"].as_object_mut().expect("jobs").values_mut() {
+        job.as_object_mut()
+            .expect("job")
+            .retain(|key, _| retries || key != "on_failure");
+    }
     input.documents.insert("jobs".into(), case["jobs"].clone());
     input
         .documents
@@ -207,4 +221,71 @@ pub(crate) fn rerun_only(nodes: &[&str]) -> serde_json::Value {
         serde_json::json!(["view", "run.rerun"]),
         nodes
     )])
+}
+
+/// The worker of `claim` runs it as its execution says: each node it must skip ends skipped with that cause, the rest succeed, and the run ends with `outcome`. The skipped nodes and their causes.
+pub(crate) async fn finish_as_executed(
+    store: &ControlStore,
+    (claim, outcome): (&RunClaim, crate::runs::models::RunOutcome),
+) -> std::collections::BTreeMap<String, String> {
+    use crate::runs::main::execution::run_execution::run_execution;
+
+    let skipped = run_execution(store, (claim.request.run_id, claim.claim_id))
+        .await
+        .expect("execution")
+        .expect("claimed")
+        .skipped_nodes;
+    report(store, claim, RunChange::Started).await;
+    for node in &claim.request.selection {
+        let cause = skipped.get(node).cloned();
+        let change = RunChange::NodeFinished {
+            node_key: node.clone(),
+            outcome: cause
+                .as_ref()
+                .map_or(NodeOutcome::Success, |_| NodeOutcome::Skipped),
+            rows_affected: cause.is_none().then_some(1),
+            table_rows: None,
+            no_change_reason: None,
+            error_code: None,
+            skipped_because_of: cause,
+            error_message: None,
+            phase: None,
+        };
+        report(store, claim, change).await;
+    }
+    report(
+        store,
+        claim,
+        RunChange::Finished {
+            outcome,
+            reason: "worker finished".into(),
+            exit_code: None,
+        },
+    )
+    .await;
+    skipped
+}
+
+/// Claim the runs ready in the group's location now, up to four, by job.
+pub(crate) async fn claim_ready(
+    store: &ControlStore,
+    group: &crate::runs::tests::test_types::MemberRetryGroup,
+) -> std::collections::BTreeMap<String, RunClaim> {
+    use crate::runs::main::execution::claim_next_run::claim_next_run;
+
+    let limits = std::collections::BTreeMap::new();
+    let mut claimed = std::collections::BTreeMap::new();
+    for _ in 0..4 {
+        let claim = claim_next_run(
+            store,
+            &group.lease,
+            &limits,
+            Some((group.location_id, "development")),
+        )
+        .await
+        .expect("claim");
+        claimed
+            .extend(claim.map(|claim| (claim.request.job_key.clone().unwrap_or_default(), claim)));
+    }
+    claimed
 }

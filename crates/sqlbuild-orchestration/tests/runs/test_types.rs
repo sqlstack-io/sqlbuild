@@ -939,3 +939,17 @@ pub(crate) struct SkippedVersionTestCase {
     /// The group run's version events: type, severity and message.
     pub(crate) expected_log: &'static [(&'static str, &'static str, &'static str)],
 }
+
+/// A person's retry of a failed member whose failure made another, ended member skip nodes.
+pub(crate) struct ResumedMemberRetryTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// How the retried member's next attempt ends.
+    pub(crate) upstream: (
+        crate::runs::models::NodeOutcome,
+        crate::runs::models::RunOutcome,
+    ),
+    /// The nodes the blocked member's next attempt skips, with their causes.
+    pub(crate) expected_skipped: &'static [(&'static str, &'static str)],
+    pub(crate) expected_group: crate::runs::models::RunStatus,
+}

@@ -16,16 +16,19 @@ use crate::runs::_helpers::requests::permissions::authorize_execution;
 use crate::runs::_helpers::requests::publication::{record_authored, request_retry};
 use crate::runs::_helpers::requests::rerun::rerun_write_set;
 use crate::runs::_helpers::requests::run_id::refuse_derived_run_id;
-use crate::runs::constants::{MEMBER_RETRY_AUDIT_TAG, MEMBER_RETRYING_EVENT, RETRY_ACTOR};
+use crate::runs::constants::{
+    MEMBER_RETRY_AUDIT_TAG, MEMBER_RETRYING_EVENT, RETRY_ACTOR, SKIPPED_RUN_NODE_STATUS,
+};
 use crate::runs::main::requests::queue_run::queue_run;
 use crate::runs::models::{
-    GroupRun, RetryMemberRequest, RetryMemberScope, RunChange, RunOrigin, RunRequest, RunStatus,
+    GroupContext, GroupRun, RetryMemberRequest, RetryMemberScope, RunChange, RunOrigin, RunRequest,
+    RunStatus,
 };
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
 use crate::store::models::{ControlTransaction, Parameter};
 
-/// The member's next attempt, attempt N+1, which its dependents wait for; it takes the place of a queued automatic retry and leaves the `[retry]` policy's count alone. Whether it was new.
+/// The member's next attempt, attempt N+1, which its dependents wait for, and the next attempts of the ended members its failure blocked; it takes the place of a queued automatic retry and leaves the `[retry]` policy's count alone. Whether it was new.
 pub(crate) async fn member_retry_in(
     transaction: ControlTransaction,
     (context, credentials): (&AuditContext, Uuid),
@@ -131,6 +134,8 @@ pub(crate) async fn member_retry_in(
         )
         .await?;
     }
+    let (transaction, resumed) =
+        resume_blocked_members(transaction, (&context, credentials), (&group, &frozen)).await?;
     let (transaction, _) = append_run_event(
         transaction,
         (
@@ -164,11 +169,98 @@ pub(crate) async fn member_retry_in(
         (
             json!({"location_id": frozen.location_id, "target": frozen.target, "job_key": job, "run_id": request.run_id}),
             json!({"group_run_id": request.group_run_id, "source_run_id": latest.run_id}),
-            json!({"request": request, "frozen": frozen}),
+            json!({"request": request, "frozen": frozen, "resumed": resumed}),
         ),
     )
     .await?;
     Ok((transaction, true))
+}
+
+/// The next attempt of each other ended member, of the nodes it skipped because of a node `retry` builds again. Each waits for `retry` as the member's dependents do, and ends skipped again, naming the cause, if `retry` fails. Their run IDs, in member order.
+async fn resume_blocked_members(
+    mut transaction: ControlTransaction,
+    (context, credentials): (&AuditContext, Uuid),
+    (group, retry): (&GroupContext, &RunRequest),
+) -> Result<(ControlTransaction, Vec<Uuid>), ControlError> {
+    let mut resumed: Vec<Uuid> = Vec::new();
+    for member in &group.children {
+        let latest = &member.request_json;
+        let Some(job) = latest.job_key.as_ref() else {
+            continue;
+        };
+        if latest.job_key == retry.job_key || !member.state.status.is_terminal() {
+            continue;
+        }
+        let rows;
+        (transaction, rows) = query(
+            transaction,
+            "SELECT node_key, skipped_because_of FROM sqb_run_nodes WHERE run_id=$1 AND kind='node' AND status=$2",
+            vec![
+                Parameter::Id(latest.run_id),
+                Parameter::Text(SKIPPED_RUN_NODE_STATUS.into()),
+            ],
+        )
+        .await?;
+        let selection: BTreeSet<String> = rows
+            .iter()
+            .filter(|row| {
+                row["skipped_because_of"]
+                    .as_str()
+                    .is_some_and(|cause| retry.selection.contains(cause))
+            })
+            .filter_map(|row| row["node_key"].as_str().map(str::to_owned))
+            .collect();
+        if selection.is_empty() {
+            continue;
+        }
+        let write_set;
+        (transaction, write_set) = rerun_write_set(transaction, latest, &selection).await?;
+        let attempt = latest.member_attempt.unwrap_or(1).saturating_add(1);
+        let next = RunRequest {
+            run_id: Uuid::new_v5(&retry.run_id, job.as_bytes()),
+            origin: RunOrigin::Rerun,
+            rerun_of_run_id: Some(latest.run_id),
+            chain_run_id: Some(latest.chain_run_id.unwrap_or(latest.run_id)),
+            requested_by: retry.requested_by.clone(),
+            selection,
+            write_set,
+            retry: None,
+            member_attempt: Some(attempt),
+            ..latest.clone()
+        };
+        let authorized;
+        (transaction, authorized) = authorize_execution(
+            transaction,
+            (context, credentials),
+            (&next, Action::RunRerun),
+        )
+        .await?;
+        transaction = queue_run(transaction, &next).await?;
+        (transaction, _) = append_run_event(
+            transaction,
+            (
+                group.parent.request_json.run_id,
+                Uuid::new_v5(&next.run_id, MEMBER_RETRYING_EVENT.as_bytes()),
+            ),
+            MEMBER_RETRYING_EVENT,
+            json!({
+                "resource_kind": "job",
+                "resource_name": job,
+                "member": {
+                    "job_key": job,
+                    "run_id": latest.run_id,
+                    "retry_run_id": next.run_id,
+                    "attempt": attempt,
+                    "requested_by": authorized.actor,
+                    "resumes_after": retry.job_key,
+                    "nodes": next.selection,
+                }
+            }),
+        )
+        .await?;
+        resumed.push(next.run_id);
+    }
+    Ok((transaction, resumed))
 }
 
 /// Whether the member's latest attempt is an automatic retry no worker has claimed, which a person's retry replaces.
