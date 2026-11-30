@@ -181,6 +181,8 @@ export type LogEntry = {
 	outcome?: string;
 	/** Structured details the row opens to in place, as key and value; `long` is text behind "show more". */
 	details?: [string, string][];
+	/** A running node line's start: its time so far is added where the line is drawn (`soFarText`), so the log isn't rebuilt every second. */
+	since?: string;
 	long?: string;
 };
 
@@ -311,7 +313,6 @@ export type NodeOutcomes = {
 	nodes: readonly RunNode[];
 	/** Why a skipped node was skipped, chain included, as the timeline says it. */
 	skipCause: (n: RunNode) => string | null;
-	now: number;
 };
 
 /** A node line's tag: built or merged, a warned check, failed, skipped, building or not run. */
@@ -331,6 +332,8 @@ function nodeTag(n: RunNode, checks: readonly RunEvent[]): LogEntry['tag'] {
 }
 
 const secsText = (ms: number) => (ms < 60_000 ? `${(ms / 1000).toFixed(1)}s` : `${Math.floor(ms / 60_000)}m ${Math.round((ms % 60_000) / 1000)}s`);
+/** A running node line's time so far, as its line ends: `12.3s so far`. */
+export const soFarText = (since: string, now: number) => `${secsText(Math.max(0, now - Date.parse(since)))} so far`;
 const BUILT: Record<string, string> = { table: 'rebuilt table', view: 'rebuilt view', incremental: 'incremental merge', seed: 'loaded seed', loader: 'loaded', asset: 'ran asset' };
 const BUILDING: Record<string, string> = { table: 'building table', view: 'building view', incremental: 'incremental merge', seed: 'loading seed', loader: 'loading', asset: 'running asset' };
 /** Kinds whose rows are what they added rather than what the table now holds. */
@@ -349,9 +352,12 @@ export function rowsText(n: RunNode): string | null {
 }
 
 
-/** What a node did, on one line: its outcome, rows, time and checks, with a warning or failed check named on it. */
-export function outcomeText(n: RunNode, checks: readonly RunEvent[], skip: string | null, now: number): { text: string; level: RunEventLevel; tone: string } {
-	const took = n.startedAt ? secsText((n.endedAt ? Date.parse(n.endedAt) : now) - Date.parse(n.startedAt)) : null;
+/**
+ * What a node did, on one line: its outcome, rows, time and checks, with a warning or failed check named on it.
+ * A running node's time so far is left to where the line is drawn (`LogEntry.since`).
+ */
+export function outcomeText(n: RunNode, checks: readonly RunEvent[], skip: string | null): { text: string; level: RunEventLevel; tone: string } {
+	const took = n.startedAt && n.endedAt ? secsText(Date.parse(n.endedAt) - Date.parse(n.startedAt)) : null;
 	const rows = rowsText(n);
 	const join = (parts: (string | null | false)[]) => parts.filter(Boolean).join(' · ');
 	switch (n.status) {
@@ -372,7 +378,7 @@ export function outcomeText(n: RunNode, checks: readonly RunEvent[], skip: strin
 		case 'skipped':
 			return { text: join(['⊘ skipped', skip?.replace(/^skipped: /, '') ?? null]), level: 'info', tone: 'var(--sb-text-faint)' };
 		case 'running':
-			return { text: join([`▸ ${BUILDING[n.kind ?? 'table'] ?? `building ${n.kind}`}`, rows, took && `${took} so far`]), level: 'info', tone: 'var(--sb-running)' };
+			return { text: join([`▸ ${BUILDING[n.kind ?? 'table'] ?? `building ${n.kind}`}`, rows]), level: 'info', tone: 'var(--sb-running)' };
 		case 'pending':
 			return { text: '· waiting', level: 'info', tone: 'var(--sb-text-faint)' };
 		default:
@@ -385,7 +391,7 @@ export function outcomeText(n: RunNode, checks: readonly RunEvent[], skip: strin
  * doing while it builds), with its checks folded in. Run-level events stay as they are; what sqb printed
  * for a node carries the node, so filtering by node keeps it.
  */
-function withOutcomes(events: readonly RunEvent[], output: readonly (RunOutputLine & { runId: string })[], { nodes, skipCause, now }: NodeOutcomes): LogEntry[] {
+function withOutcomes(events: readonly RunEvent[], output: readonly (RunOutputLine & { runId: string })[], { nodes, skipCause }: NodeOutcomes): LogEntry[] {
 	const id = (runId: string, key: string) => `${runId}|${key}`;
 	const known = new Map(nodes.map((n) => [id(n.runId, n.nodeKey), n]));
 	const byNode = new Map<string, RunEvent[]>();
@@ -401,7 +407,7 @@ function withOutcomes(events: readonly RunEvent[], output: readonly (RunOutputLi
 		const at = n.startedAt ?? n.endedAt ?? evs[0]?.occurredAt;
 		if (!at || n.status === 'pending') return [];
 		const checks = evs.filter((e) => e.type === 'audit_completed');
-		const o = outcomeText(n, checks, skipCause(n), now);
+		const o = outcomeText(n, checks, skipCause(n));
 		const where = n.errorLocation ? (n.errorLocation.line == null ? n.errorLocation.file : `${n.errorLocation.file}:${n.errorLocation.line}`) : null;
 		const details: [string, string][] = [
 			['Kind', n.kind ?? 'node'],
@@ -431,7 +437,8 @@ function withOutcomes(events: readonly RunEvent[], output: readonly (RunOutputLi
 				details,
 				checks: checksOf(checks),
 				node: n,
-				long: n.errorDetail ?? undefined
+				long: n.errorDetail ?? undefined,
+				...(n.status === 'running' && n.startedAt ? { since: n.startedAt } : {})
 			}
 		];
 	});

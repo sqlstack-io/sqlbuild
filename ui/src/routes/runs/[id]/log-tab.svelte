@@ -15,7 +15,8 @@
 	import { nodeLabel, shortRunId } from '$lib/operate/labels';
 	import type { LogEntry } from './utils';
 	import { describeQuery, holdsText, kindOf, outcomeOf, OUTCOMES, QUICK, QUICK_LIST, toggleText, type QuickFilter } from './utils/log-query';
-	import { CHECK_FAILED_CODE, fullStamp, tracebackOf } from './utils';
+	import { CHECK_FAILED_CODE, fullStamp, soFarText, tracebackOf } from './utils';
+	import { app } from '$lib/state/app.svelte';
 	import SegmentedFilter from '$lib/components/list/segmented-filter.svelte';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
 	import LogFilter, { type FilterOption } from './log-filter.svelte';
@@ -189,7 +190,7 @@
 		const line = (at: string, run: string, level: string, nodeKey: string | null, text: string) => [at, grouped ? run : null, level, nodeKey ?? '', text].filter((v) => v !== null).join('\t');
 		// A node line's queries follow it, indented.
 		const queries = (e: LogEntry) => (e.node ? queriesOf(e) : []).map((q) => line(q.startedAt, q.runId, q.status === 'failed' ? 'error' : 'info', q.nodeKey, `  ${queryText(q)}`));
-		const text = shown.flatMap((e) => [line(e.at, e.runId, e.level, e.nodeKey, e.text), ...queries(e)]).join('\n');
+		const text = shown.flatMap((e) => [line(e.at, e.runId, e.level, e.nodeKey, e.since ? `${e.text} · ${soFarText(e.since, app.now)}` : e.text), ...queries(e)]).join('\n');
 		const url = URL.createObjectURL(new Blob([text + '\n'], { type: 'text/plain' }));
 		const a = document.createElement('a');
 		a.href = url;
@@ -301,7 +302,8 @@
 						<div class="what">
 							{#if e.category === 'nodes' && e.id.startsWith('node-')}
 								<!-- A node's outcome line: its glyph in its colour, then what it did. -->
-								<span class="said" class:whole={!e.details?.length} title={e.text}><b class="glyph" style:color={e.tone}>{e.text.slice(0, 1)}</b>{e.text.slice(1)}</span>
+								{@const said = e.since ? `${e.text} · ${soFarText(e.since, app.now)}` : e.text}
+								<span class="said" class:whole={!e.details?.length} title={said}><b class="glyph" style:color={e.tone}>{said.slice(0, 1)}</b>{said.slice(1)}</span>
 							{:else}
 								<span class="said" class:whole={!e.details?.length} title={e.text}>{e.text}</span>
 							{/if}

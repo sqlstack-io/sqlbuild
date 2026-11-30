@@ -3,9 +3,15 @@ import { FakeControl, type FakeGroupRun } from './support/fake-control';
 
 // A group run's page: one tree of its jobs, folders and nodes beside the timeline, the 40/60 split above
 // the log, a job's detail, and what the page costs on a group run the size of a large nightly. Costs are
-// counted in DOM nodes, rows drawn and long tasks, never in time.
+// counted in DOM nodes, rows drawn and JavaScript calls, never in time.
 
 const GROUP = 'nightly';
+/**
+ * Calls in the run page's own code on the 3,000-node run, just above what it measured: 1,660 in five idle ticks,
+ * 431,000 at most for 20 progress notices and three ticks. A pass over every node on each tick adds 3,000 a tick.
+ */
+const IDLE_CALLS_PER_TICK = 1_500;
+const UPDATE_CALLS = 450_000;
 
 function server(jobs: string[], models?: number): { fake: FakeControl; run: FakeGroupRun } {
 	const fake = new FakeControl({
@@ -23,6 +29,37 @@ async function watchLongTasks(page: Page) {
 	});
 }
 const longTasks = (page: Page) => page.evaluate(() => (window as unknown as { __long: number[] }).__long);
+
+/**
+ * Counts the JavaScript calls the page's own code makes, in SvelteKit's route modules (Chrome's precise
+ * coverage): a count of work, not of time, so a busy runner gives the same. Shared modules are left out
+ * because the fake change feed reconnects on the browser's own timer and costs calls there. With the page's
+ * clock paused its code is idle, so `settle` waits until the page has done all a step set off, reads answered
+ * and drawn, however long that takes here; it returns the calls since the last settle, so work that finishes
+ * late still counts against its step.
+ */
+async function countCalls(page: Page, fake: FakeControl) {
+	const cdp = await page.context().newCDPSession(page);
+	await cdp.send('Profiler.enable');
+	await cdp.send('Profiler.startPreciseCoverage', { callCount: true, detailed: false });
+	const take = async () => {
+		const { result } = await cdp.send('Profiler.takePreciseCoverage');
+		return result.filter((s) => s.url.includes('/_app/immutable/nodes/')).reduce((sum, s) => sum + s.functions.reduce((n, f) => n + f.ranges[0].count, 0), 0);
+	};
+	return async function settle(): Promise<number> {
+		let total = 0;
+		// Quiet: two windows in a row with no new request and no call.
+		for (let quiet = 0, seen = -1, windows = 0; quiet < 2; windows++) {
+			if (windows === 50) throw new Error(`the page never went quiet with its clock paused: ${total} calls so far`);
+			await page.waitForTimeout(300);
+			const calls = await take();
+			total += calls;
+			quiet = fake.requested.length === seen && calls === 0 ? quiet + 1 : 0;
+			seen = fake.requested.length;
+		}
+		return total;
+	};
+}
 const domNodes = (page: Page) => page.evaluate(() => document.querySelectorAll('*').length);
 
 /** A browser that has this layout saved, as a person who changed it before; `install` clears storage on each load. */
@@ -140,6 +177,27 @@ test("a running node's rows so far show on its timeline row", async ({ page }) =
 	await expect(tree.locator(`[data-row$="${second}"] .note`)).toHaveText(/ so far$/);
 });
 
+// The log is built when nodes or events change, not each second: a running node's line draws its time so far
+// itself, and keeps it current as the clock moves.
+test("a running node's log line keeps its time so far current", async ({ page }) => {
+	const { fake, run } = server(['load_orders'], 3);
+	const member = run.members[0];
+	member.nodes[Object.keys(member.nodes)[0]] = 'running';
+	member.nodesStartedAgoMs = 10_000;
+	await page.clock.install();
+	await fake.install(page);
+	await page.goto(`/runs/${run.id}`);
+	const line = page.locator('.said', { hasText: 'building' });
+	await expect(line).toHaveText(/^▸ building table · [\d.]+s so far$/, { timeout: 20_000 });
+	// From here the page's time moves only when the test moves it.
+	await page.clock.pauseAt(Date.now() + 1000);
+	await page.clock.runFor(1000);
+	const soFar = async () => Number(/([\d.]+)s so far$/.exec((await line.textContent()) ?? '')![1]);
+	const before = await soFar();
+	await page.clock.runFor(5_000);
+	await expect.poll(soFar).toBeCloseTo(before + 5, 1);
+});
+
 test("a running bar that fills its track keeps its words inside the track, never cut off at its left", async ({ page }) => {
 	// Every node started when the run did, two minutes ago, and is still going: each bar runs from the left edge to now.
 	const { fake, run } = server(['load_orders', 'stage_orders'], 3);
@@ -224,7 +282,7 @@ test('a browser that chose the tree column opens group runs with it', async ({ p
 	await expect(page.getByTestId('tree-column')).toBeVisible({ timeout: 20_000 });
 });
 
-test('a 3,000-node group run draws only the rows in view, collapsed or with every branch open', async ({ page }) => {
+test('a 3,000-node group run draws only the rows in view, collapsed or with every branch open, and its work follows what changes', async ({ page }) => {
 	const jobs = Array.from({ length: 20 }, (_, i) => `job_${String(i).padStart(2, '0')}`);
 	const { fake, run } = server(jobs, 150);
 	// Most nodes built, one job failing, a few running, the rest waiting: the shape of a live nightly.
@@ -233,11 +291,16 @@ test('a 3,000-node group run draws only the rows in view, collapsed or with ever
 		keys.forEach((k, j) => (member.nodes[k] = j < 120 ? 'success' : j < 123 ? 'running' : 'pending'));
 		if (i === 3) member.nodes[keys[10]] = 'failed';
 	}
+	// The page's timers run on a clock the test moves, so its ticks and throttled reads happen as often on any machine.
+	await page.clock.install();
 	await fake.install(page);
 	await page.goto(`/runs/${run.id}`);
 	await watchLongTasks(page);
 	await expect(page.getByTestId('run-tree').getByRole('treeitem').first()).toBeVisible({ timeout: 30_000 });
-	await page.waitForTimeout(5000);
+	const settle = await countCalls(page, fake);
+	await page.clock.pauseAt(Date.now() + 1000);
+	await page.clock.runFor(4000);
+	await settle();
 
 	// The tree draws what is in view, not what the run holds.
 	expect(await domNodes(page)).toBeLessThan(3000);
@@ -245,20 +308,38 @@ test('a 3,000-node group run draws only the rows in view, collapsed or with ever
 
 	// A search every node matches opens every branch: the rows drawn stay a window, not thousands.
 	await page.getByLabel('Find a job, folder or node').fill('job_');
+	await page.clock.runFor(1000);
+	await settle();
 	await expect(page.getByTestId('run-tree').locator('[role=treeitem].node').first()).toBeVisible();
-	await page.waitForTimeout(2000);
 	expect(await page.getByTestId('run-tree').getByRole('treeitem').count()).toBeLessThan(80);
 	expect(await domNodes(page)).toBeLessThan(3000);
-	await page.getByTestId('run-tree').getByRole('tree').evaluate((el) => (el.scrollTop = el.scrollHeight / 2));
-	await page.waitForTimeout(1000);
+	// Halfway down, the rows drawn are another window of the same size. The scroll's redraw waits for a frame on
+	// the page's clock, so the clock moves only once the scroll has happened.
+	const firstRow = () => page.getByTestId('run-tree').getByRole('treeitem').first().getAttribute('data-row');
+	const top = await firstRow();
+	await page.getByTestId('run-tree').getByRole('tree').evaluate((el) => new Promise<void>((done) => {
+		el.addEventListener('scroll', () => done(), { once: true });
+		el.scrollTop = el.scrollHeight / 2;
+	}));
+	await page.clock.runFor(1000);
+	await settle();
+	expect(await firstRow()).not.toBe(top);
 	expect(await page.getByTestId('run-tree').getByRole('treeitem').count()).toBeLessThan(80);
 
-	// While the run moves on, the page stays responsive: few long tasks, none near a second.
+	// Work is counted in JavaScript calls, the same on a fast machine or a slow one. While nothing changes, a
+	// clock tick redraws what is in view (running times, the timeline's now), never a pass over the run's nodes.
+	await page.clock.runFor(5000);
+	const idle = await settle();
+	expect(idle, `calls in 5 idle ticks: ${idle}`).toBeLessThan(5 * IDLE_CALLS_PER_TICK);
+
+	// While the run moves on, each read of what changed costs what it did when this budget was set.
 	for (let i = 0; i < 20; i++) fake.advance(run.members[i % run.members.length]);
-	await page.waitForTimeout(6000);
-	const tasks = await longTasks(page);
-	expect(tasks.length, `long tasks: ${tasks.map(Math.round).join(', ')}`).toBeLessThanOrEqual(10);
-	expect(Math.max(0, ...tasks)).toBeLessThan(500);
+	let moving = await settle();
+	await page.clock.runFor(3000);
+	moving += await settle();
+	expect(moving, `calls for 20 progress notices and 3 ticks: ${moving}`).toBeLessThan(UPDATE_CALLS);
+	// And no single task comes near a second, however fast the machine.
+	expect(Math.max(0, ...(await longTasks(page)))).toBeLessThan(500);
 });
 
 test("a group run's page reads only the event types it shows, for the group and every member", async ({ page }) => {

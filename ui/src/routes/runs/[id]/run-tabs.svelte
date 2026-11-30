@@ -35,7 +35,8 @@
 	const filterKeys = $derived(view.focus ? view.focus.keys : ignoreSelection ? [] : view.selected);
 	const sel = $derived(new Set(filterKeys));
 	const filtering = $derived(sel.size > 0);
-	// One line per node outcome, with its checks folded in; `app.now` keeps a building node's line current.
+	// One line per node outcome, with its checks folded in. A building node's time so far is drawn by its row, so a
+	// clock tick redraws the running rows in view rather than rebuilding every line.
 	const edges = $derived(view.detail?.edges ?? []);
 	const skipCause = $derived(skipCauses(view.nodes, edges));
 	/**
@@ -73,7 +74,7 @@
 			if (--left === 0) break;
 		}
 	});
-	const entries = $derived(withoutAuditQueries(logEntries(view.events, view.outputRes.data ?? [], { nodes: logNodes, skipCause, now: app.now })));
+	const entries = $derived(withoutAuditQueries(logEntries(view.events, view.outputRes.data ?? [], { nodes: logNodes, skipCause })));
 	const statements = $derived(filtering ? view.statements.filter((s) => sel.has(s.nodeKey)) : view.statements);
 	/** Whether the log follows the selection: something is selected and nothing is typed in its box. */
 	const logFollows = $derived(filtering && !view.logQuery.trim());
