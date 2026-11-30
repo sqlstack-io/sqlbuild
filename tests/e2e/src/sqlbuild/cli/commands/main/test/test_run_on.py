@@ -497,14 +497,14 @@ def test_given_project_when_testing_locally_with_json_then_reports_where_and_why
             command=("scenario", "test", "--sync-snapshots"),
             expected_fragment=(
                 "--sync-snapshots was removed; scenarios now convert their fixture CTEs with "
-                "SQLQuack, so there are no snapshots to sync; run sqb scenario test --run-on local"
+                "SQLBabel, so there are no snapshots to sync; run sqb scenario test --run-on local"
             ),
         ),
         ScenarioRunOnFlagsE2ETestCase(
             description="scenario capture is gone and names local runs instead",
             command=("scenario", "capture"),
             expected_fragment=(
-                "'capture' was removed; scenarios now convert their fixture CTEs with SQLQuack"
+                "'capture' was removed; scenarios now convert their fixture CTEs with SQLBabel"
             ),
         ),
     ),
