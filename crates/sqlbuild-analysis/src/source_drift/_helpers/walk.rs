@@ -2,9 +2,9 @@
 
 use std::collections::HashSet;
 
+use sqlbabel_syntax::expressions::queries::models::{Join, JoinKind, Select, With};
+use sqlbabel_syntax::{Expression, ExpressionWalk};
 use sqlbuild_core::text::main::python_casefold::python_casefold;
-use sqlquack_syntax::expressions::queries::models::{Join, JoinKind, Select, With};
-use sqlquack_syntax::{Expression, ExpressionWalk};
 
 use crate::source_drift::constants::{COUNT_FUNCTION, OPAQUE_KINDS, SHARED_SCOPE_RELATIONS};
 

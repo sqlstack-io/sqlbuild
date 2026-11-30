@@ -2,7 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use sqlquack_syntax::{Expression, ExpressionWalk, Parsed};
+use sqlbabel_syntax::{Expression, ExpressionWalk, Parsed};
 
 use crate::analysis_route::types::NativeDialect;
 

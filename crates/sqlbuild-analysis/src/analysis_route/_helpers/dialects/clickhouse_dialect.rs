@@ -1,9 +1,9 @@
-//! ClickHouse's native module: SQLQuack's ClickHouse parser, profile and type spellings.
+//! ClickHouse's native module: SQLBabel's ClickHouse parser, profile and type spellings.
 
-use sqlquack_semantics::dialects::constants::CLICKHOUSE;
-use sqlquack_semantics::dialects::types::DialectProfile;
-use sqlquack_syntax::Parsed;
-use sqlquack_syntax_clickhouse::parse_strict;
+use sqlbabel_semantics::dialects::constants::CLICKHOUSE;
+use sqlbabel_semantics::dialects::types::DialectProfile;
+use sqlbabel_syntax::Parsed;
+use sqlbabel_syntax_clickhouse::parse_strict;
 
 use crate::analysis_route::_helpers::dialects::clickhouse_types::{
     clickhouse_spelling, clickhouse_type, clickhouse_type_match,

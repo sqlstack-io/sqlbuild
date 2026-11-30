@@ -1,8 +1,8 @@
 //! FLATTEN facts: the element each FLATTEN reads, and the whole elements a select item copies.
 
-use sqlquack_syntax::Expression;
-use sqlquack_syntax::expressions::functions::models::Function;
-use sqlquack_syntax::expressions::names::models::Literal;
+use sqlbabel_syntax::Expression;
+use sqlbabel_syntax::expressions::functions::models::Function;
+use sqlbabel_syntax::expressions::names::models::Literal;
 
 use crate::query_facts::models::{FlattenInput, WholeValue};
 

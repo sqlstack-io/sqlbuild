@@ -2,9 +2,9 @@
 
 use std::collections::{BTreeSet, HashMap};
 
+use sqlbabel_fingerprint::{FingerprintDialect, FingerprintError};
 use sqlbuild_core::fingerprint_identity::main::fingerprint_dialect::fingerprint_dialect;
 use sqlbuild_core::fingerprint_identity::main::recorded_model_local_hash::recorded_model_local_hash;
-use sqlquack_fingerprint::{FingerprintDialect, FingerprintError};
 use uuid::Uuid;
 
 use crate::snapshots::constants::MODEL_NODE_KIND;
@@ -90,7 +90,7 @@ fn rehash_text<'a>(node: &SnapshotNode, build: Option<&'a RecordedBuild>) -> Opt
 fn query_hash(sql: &str, dialect: Option<&str>, recorded: &str) -> String {
     let dialect = FingerprintDialect::from_name(fingerprint_dialect(dialect))
         .unwrap_or(FingerprintDialect::Generic);
-    sqlquack_fingerprint::query_fingerprint(sql, dialect)
+    sqlbabel_fingerprint::query_fingerprint(sql, dialect)
         .unwrap_or_else(|_: FingerprintError| recorded.to_owned())
 }
 

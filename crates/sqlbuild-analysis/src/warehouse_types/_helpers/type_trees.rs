@@ -1,32 +1,32 @@
-//! Type trees from SQLQuack's parsers: Postgres's type grammar, or a cast target's type.
+//! Type trees from SQLBabel's parsers: Postgres's type grammar, or a cast target's type.
 
 use serde_json::Value;
-use sqlquack_parse::parse_strict;
-use sqlquack_syntax::Expression;
-use sqlquack_syntax::expressions::types::models::DataType;
-use sqlquack_syntax::tokens::models::Dialect;
+use sqlbabel_parse::parse_strict;
+use sqlbabel_syntax::Expression;
+use sqlbabel_syntax::expressions::types::models::DataType;
+use sqlbabel_syntax::tokens::models::Dialect;
 
-use crate::parse_guard::main::sqlquack_parse_options::sqlquack_parse_options;
+use crate::parse_guard::main::sqlbabel_parse_options::sqlbabel_parse_options;
 use crate::warehouse_types::constants::{CAST_KEY, CAST_TARGET_KEY, DATA_TYPE_KEY, NAMED_TYPE_TAG};
 
-/// `spelling` read by `sqlquack-syntax-postgres`'s type grammar.
+/// `spelling` read by `sqlbabel-syntax-postgres`'s type grammar.
 pub(crate) fn postgres_type(spelling: &str) -> Result<Value, String> {
     let data_type =
-        sqlquack_syntax_postgres::parse_type(spelling).map_err(|error| format!("{error:?}"))?;
+        sqlbabel_syntax_postgres::parse_type(spelling).map_err(|error| format!("{error:?}"))?;
     serde_json::to_value(data_type).map_err(|error| error.to_string())
 }
 
-/// `spelling` read as a cast target by SQLQuack's core parser for `dialect`.
+/// `spelling` read as a cast target by SQLBabel's core parser for `dialect`.
 pub(crate) fn core_type(spelling: &str, dialect: Dialect) -> Result<Value, String> {
     let statements: Vec<Expression> =
-        parse_strict(&cast(spelling), dialect, &sqlquack_parse_options())
+        parse_strict(&cast(spelling), dialect, &sqlbabel_parse_options())
             .map_err(|error| format!("{error:?}"))?;
     single_cast_target(spelling, &statements)
 }
 
-/// `spelling` read as a cast target by `sqlquack-syntax-bigquery`.
+/// `spelling` read as a cast target by `sqlbabel-syntax-bigquery`.
 pub(crate) fn bigquery_type(spelling: &str) -> Result<Value, String> {
-    let statements: Vec<Expression> = sqlquack_syntax_bigquery::parse_strict(&cast(spelling))
+    let statements: Vec<Expression> = sqlbabel_syntax_bigquery::parse_strict(&cast(spelling))
         .map_err(|error| format!("{error:?}"))?
         .statements;
     single_cast_target(spelling, &statements)

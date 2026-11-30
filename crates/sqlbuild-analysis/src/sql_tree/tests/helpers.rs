@@ -17,7 +17,7 @@ const CLAUSE_KINDS: [&str; 10] = [
 /// How a name's fact reads unquoted, then quoted.
 const QUOTING: [&str; 2] = ["", " quoted"];
 
-/// The listed kinds' nodes with their parent's kind, sorted by position, since child order is SQLQuack's.
+/// The listed kinds' nodes with their parent's kind, sorted by position, since child order is SQLBabel's.
 pub(crate) fn shape(
     nodes: &[SqlTreeNode],
 ) -> Vec<(&'static str, usize, usize, Option<&'static str>)> {

@@ -1,8 +1,8 @@
-use sqlquack_semantics::lineage::models::{Nullability, SchemaColumn};
+use sqlbabel_semantics::lineage::models::{Nullability, SchemaColumn};
 
 use crate::assembly::analysis_session::constants::QUOTED_IDENTIFIER_DELIMITER;
 
-/// A stored column name as SQLQuack reads it: `"…"` is quoted, its inner `""` one quote.
+/// A stored column name as SQLBabel reads it: `"…"` is quoted, its inner `""` one quote.
 #[must_use]
 pub fn schema_column(
     name: &str,

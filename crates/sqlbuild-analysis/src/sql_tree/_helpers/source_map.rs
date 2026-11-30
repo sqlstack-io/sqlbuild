@@ -2,7 +2,7 @@
 
 use std::ops::Range;
 
-use sqlquack_syntax::tokens::models::Span;
+use sqlbabel_syntax::tokens::models::Span;
 
 use crate::relation_markers::types::MarkerRanges;
 use crate::sql_tree::_helpers::positions::{line_column, line_starts};
