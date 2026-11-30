@@ -66,10 +66,6 @@ pub(crate) const SCENARIO_OPTIONS: (&[&str], &[&str]) = (
     &["results"],
     &["local", "run_namespace", "namespace_source", "duration_ms"],
 );
-pub(crate) const SNAPSHOT_OPTIONS: (&[&str], &[&str]) = (
-    &["results"],
-    &["refresh", "run_namespace", "namespace_source"],
-);
 /// The optional sections of a document after `checks`.
 #[derive(Default)]
 pub(crate) struct Extras<'py> {

@@ -2,7 +2,7 @@
 
 use crate::dispatch::constants::{
     DBT_BUILD_ROUTE, DBT_DEBUG_ROUTE, DBT_INIT_ROUTE, DBT_PLAN_ROUTE, DBT_RUN_ROUTE,
-    SCENARIO_CAPTURE_ROUTE, SCENARIO_TEST_ROUTE,
+    SCENARIO_TEST_ROUTE,
 };
 use crate::dispatch::models::{CommandFacts, Dispatch, DispatchFailure, Route};
 
@@ -39,7 +39,6 @@ pub(crate) fn dbt_dispatch(subcommand: &str) -> Dispatch {
 pub(crate) fn scenario_dispatch(subcommand: &str) -> Dispatch {
     match subcommand {
         "test" => Dispatch::Run(&SCENARIO_TEST_ROUTE, None),
-        "capture" => Dispatch::Run(&SCENARIO_CAPTURE_ROUTE, None),
         _ => Dispatch::Fail(failure(
             "scenario requires a subcommand such as 'test'",
             "C450",

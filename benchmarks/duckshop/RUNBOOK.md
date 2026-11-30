@@ -1,7 +1,7 @@
 # DuckShop runbook
 
-How to load DuckShop's synthetic data into Snowflake, build and test the project, capture the
-scenario snapshots, run the edge-case area, and clean up afterwards. Run every command from
+How to load DuckShop's synthetic data into Snowflake, build and test the project, run the
+scenarios locally, run the edge-case area, and clean up afterwards. Run every command from
 `benchmarks/duckshop/project` unless it says otherwise.
 
 Steps 3 to 6 run the core project only: they exclude the edge-case area (models tagged
@@ -129,33 +129,16 @@ Unit tests and scenarios read only their own fixtures, not the loaded data, so t
 or after the build. Their expected values were derived by hand; all 266 tests and 8 scenarios pass
 on Snowflake. Report any failure rather than editing the expectations to match.
 
-## 6. Capture the scenario snapshots and commit them
+## 6. Run the scenarios locally
 
 ```bash
-sqb scenario capture --exclude edge_cases
-sqb scenario test --local --strict --exclude edge_cases
+sqb scenario test --run-on local --exclude edge_cases
 ```
 
-Capture materialises each scenario's fixtures in Snowflake, downloads them as JSONL into
-`tests/_scenario_snapshots/`, and drops what it created. The local run then replays all 8
-scenarios on your machine from those files, with no warehouse connection; `--strict` fails on a
-missing or stale snapshot instead of skipping it.
-
-With SQLBuild 0.175.0 the local run is expected to end with `ERROR=8`: five scenarios fail while
-translating Snowflake SQL to DuckDB, and three report `X602` (stale snapshot) because of a
-SQLBuild fingerprint issue. Both are described in the README's status section. Capturing again does
-not clear the `X602` errors.
-
-The snapshots hold only the synthetic fixture rows and column types, but check them before
-committing. From the repository root:
-
-```bash
-grep -ril "<your schema>\|<your account>" benchmarks/duckshop/project/tests/_scenario_snapshots
-git add benchmarks/duckshop/project/tests/_scenario_snapshots
-git commit -m "test(benchmarks): capture DuckShop scenario snapshots"
-```
-
-The `grep` must print nothing. The repository's publication checks run on commit and push as usual.
+The local run converts each scenario's fixtures and models from Snowflake SQL to DuckDB with
+SQLQuack and runs them on your machine, with no warehouse connection. A scenario SQLQuack can't
+convert is listed under `Can't run locally` and fails the run; report it rather than rewriting the
+scenario to avoid the construct.
 
 ## 7. Edge cases
 
@@ -247,9 +230,6 @@ without `WITHIN GROUP` or a `MAX_BY` whose keys tie. They output only order-free
 comment in the model or test says so; leave any column that can still differ between runs out of
 the expected CTE and check it with an assertion instead. Run the capture twice on such tests: the
 second run must leave the files unchanged.
-
-Capture scenario snapshots for the edge scenarios with
-`sqb scenario capture --target edge --select edge_cases`.
 
 ### Rows outside the window
 

@@ -1,4 +1,4 @@
-//! The capture time of a snapshot, as `YYYY-MM-DDTHH:MM:SSZ`.
+//! A UTC time to the second, as `YYYY-MM-DDTHH:MM:SSZ`.
 
 use crate::scenario_command::constants::{
     DAYS_PER_ERA, EPOCH_DAY_OFFSET, FEBRUARY, MARCH_BASED_JANUARY, SECONDS_PER_DAY, YEARS_PER_ERA,
@@ -28,7 +28,7 @@ fn civil_date(days: i64) -> (i64, i64, i64) {
 
 /// `datetime.now(UTC).replace(microsecond=0).isoformat()` with `+00:00` written as `Z`.
 #[must_use]
-pub fn format_captured_at(epoch_seconds: i64) -> String {
+pub fn format_utc_timestamp(epoch_seconds: i64) -> String {
     let (year, month, day) = civil_date(epoch_seconds.div_euclid(SECONDS_PER_DAY));
     let of_day: i64 = epoch_seconds.rem_euclid(SECONDS_PER_DAY);
     format!(

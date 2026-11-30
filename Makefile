@@ -213,7 +213,7 @@ E2E_DUCKDB_CLI_DATA_PATHS := \
 	tests/e2e/src/sqlbuild/cli/commands/main/providers \
 	tests/e2e/src/sqlbuild/cli/commands/main/scenario/test_authored_check_sql.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/scenario/test_scenario.py \
-	tests/e2e/src/sqlbuild/cli/commands/main/scenario/test_capture.py \
+	tests/e2e/src/sqlbuild/cli/commands/main/scenario/test_fixture_conversion.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/scenario/test_namespace.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/scenario/test_promotion.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/scenario/test_concurrency.py \
@@ -227,7 +227,6 @@ E2E_DUCKDB_CLI_DATA_PATHS := \
 	tests/e2e/src/sqlbuild/cli/commands/main/scenario/test_local_guard.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/scenario/test_local_macro_dialect.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/scenario/test_local_escaped_quotes.py \
-	tests/e2e/src/sqlbuild/cli/commands/main/scenario/test_snapshot_staleness.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/scenario/test_unmocked_inputs.py
 
 E2E_DUCKDB_CLI_PATHS := \

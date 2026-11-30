@@ -22,7 +22,7 @@ benchmarks/duckshop/
 ├── scripts/      tooling that is not part of the project: the construct census, cleanup SQL, the
 │                 core-only copy and edge-case expectation capture
 ├── tests/        offline checks for the synthetic data loaders
-└── RUNBOOK.md    loading, building, testing and capturing on Snowflake, and cleaning up
+└── RUNBOOK.md    loading, building and testing on Snowflake, running scenarios locally, and cleaning up
 ```
 
 ## Domain
@@ -64,9 +64,9 @@ The core project, without the [edge-case area](#edge-cases):
 `tests/scenarios/` holds 8 core scenarios: one each for catalogue, clickstream, orders, fulfilment,
 support and inventory, and two that cross areas (a regional scorecard, and campaign return on ad
 spend). Two use `expected_columns "all"`. Expected values are derived by hand from the fixtures,
-and every test and scenario passes on Snowflake (see [Status](#status)); the scenarios' captured
-snapshots are in `tests/_scenario_snapshots/`. Unit tests and scenarios read only their own fixtures, so they do not depend on the
-synthetic data, and capturing a scenario snapshots its fixtures rather than loaded tables.
+and every test and scenario passes on Snowflake (see [Status](#status)). Unit tests and scenarios
+read only their own fixtures, so they do not depend on the synthetic data, and run locally from
+those fixtures without Snowflake.
 
 ```bash
 cd benchmarks/duckshop/project
@@ -183,25 +183,13 @@ Last verified on Snowflake with SQLBuild 0.175.0 at `data_scale = "1"`:
 | `sqb build` | Passes; one warn-severity audit (`orders_balance_to_payments`) reports findings |
 | `sqb test` | 266 of 266 pass |
 | `sqb scenario test` | 8 of 8 pass |
-| `sqb scenario capture` | Captures all 8; snapshots are in `project/tests/_scenario_snapshots/` |
-| `sqb scenario test --local --strict --exclude edge_cases` | 0 of 8 pass: 5 fail in translation, 3 report a stale snapshot |
 
-Local replay translates each scenario's Snowflake SQL to DuckDB on a best-effort basis. These five
-failures are the baseline that better translation should remove:
-
-| Scenario | Model | Construct that fails |
-|----------|-------|----------------------|
-| `category_tree__rolls_sales_up_built_paths` | `stg_categories` | `OBJECT_KEYS` is passed through unchanged |
-| `cart_funnel__assigns_furthest_stage_per_session` | `int_cart_funnel` | `::ARRAY` cast of a lambda result becomes an untyped `CAST(... AS ARRAY)` |
-| `region_scorecard__combines_sales_and_recognised_revenue` | `rpt_daily_sales_by_region` | `TO_VARCHAR` is passed through unchanged |
-| `support_sla__weekly_breaches_and_monthly_reasons` | `rpt_contact_reasons_monthly` | `TO_VARCHAR` is passed through unchanged |
-| `stock_outs__finds_longest_run_per_week` | `rpt_stock_outs_weekly` | `DATEADD('day', <window function>, ...)` becomes an invalid `(...) DAY` interval |
-
-The other three scenarios (`campaign_roas__attributes_orders_to_channel_spend`,
-`carrier_performance__weekly_rates_from_shipment_facts` and
-`payments__fully_refunded_orders_collect_nothing`) never reach translation: their snapshots are
-reported stale straight after capture. The snapshot fingerprint now hashes the authored fixture
-SQL, so these results predate that fix; recapture the snapshots to replay them.
+`sqb scenario test --run-on local`, run without Snowflake on the core and edge-case scenarios (13):
+2 pass, 3 fail and 8 can't run locally. The three failures are the local contract check comparing
+DuckDB type names with the declared Snowflake types (`DECIMAL(18,2)` against `NUMBER(18,2)`). The
+scenarios that can't run locally are SQLQuack tool gaps (`UNPIVOT`, `IS_DOUBLE`, three guards), two
+constructs to rewrite (`TO_VARCHAR` and `PERCENTILE_CONT` over types SQLQuack does not cover) and one
+known difference to allow (`source_variant_json`).
 
 The project no longer sets `QUOTED_IDENTIFIERS_IGNORE_CASE = true` on its connection. With SQLBuild
 0.184.0, a core build without it passes with the same results as with it: every core model holds

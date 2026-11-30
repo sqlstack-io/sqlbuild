@@ -106,11 +106,6 @@ data_scale = "1"
 edge_delivery_batch = "2"
 # <<< edge-case area
 
-[scenario.local_type_overrides.snowflake]
-"VARIANT" = "JSON"
-"OBJECT" = "JSON"
-"ARRAY" = "JSON"
-
 [rules]
 select = ["SQLCLEAN", "SQBRGRAPH", "SQBRCONTRACT", "SQBRTEST", "XSQBRDUCK"]
 # SQLCLEAN021: `SELECT * FROM final` and the change-log macro's pass-through CTEs are the house

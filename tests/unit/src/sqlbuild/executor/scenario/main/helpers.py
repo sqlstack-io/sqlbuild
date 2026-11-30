@@ -18,12 +18,10 @@ from sqlbuild._native import (
     ScenarioGraphPlan,
     ScenarioRelationMap,
     ScenarioRelationPlan,
-    SeedCsvSettings,
     SeedPlanEntry,
 )
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
-from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
-from sqlbuild.adapter.contract.models import ColumnInfo, QueryResult, RelationInfo
+from sqlbuild.adapter.contract.models import RelationInfo
 from sqlbuild.spec.contracts.constants import DEFAULT_SEED_CSV_SETTINGS
 
 
@@ -128,104 +126,6 @@ class ScenarioCatalogTestAdapter(ScenarioFixtureTestAdapter):
     def _execute(self, connection: object, sql: str) -> object:
         _CATALOG_CREATE_STRATEGIES[self.interrupt_on_create and sql.startswith("CREATE ")]()
         return super()._execute(connection, sql)
-
-
-class ScenarioSnapshotCaptureStepsTestAdapter(BaseAdapter):
-    """Adapter that records capture orchestration operations."""
-
-    adapter_name: ClassVar[str] = "scenario-snapshot-steps-test"
-
-    def __init__(
-        self,
-        *,
-        fail_on_create_target: str | None = None,
-        fail_on_seed: bool = False,
-        fail_on_query_target: str | None = None,
-    ) -> None:
-        self.fail_on_create_target: str | None = fail_on_create_target
-        self.fail_on_seed: bool = fail_on_seed
-        self.fail_on_query_target: str | None = fail_on_query_target
-        self.events: list[str] = []
-
-    def connect(self, config: dict[str, object]) -> object:
-        del config
-        return object()
-
-    def _execute(self, connection: object, sql: str) -> object:
-        del connection
-        self.events.append(sql)
-        return object()
-
-    def close(self, connection: object) -> None:
-        del connection
-
-    def create_table_as(
-        self,
-        connection: Any,
-        *,
-        destination: str,
-        sql: str,
-        config: dict[str, Any] | None = None,
-        statement_recorder: StatementRecorder,
-    ) -> None:
-        del connection, sql, config
-        self.events.append(f"create:{destination}")
-        _CAPTURE_CREATE_STRATEGIES[
-            self.fail_on_create_target is not None and self.fail_on_create_target in destination
-        ]()
-        statement_recorder.record(f"CREATE TABLE {destination}")
-
-    def drop(
-        self,
-        connection: Any,
-        *,
-        destination: str,
-        if_exists: bool = True,
-        statement_recorder: StatementRecorder,
-    ) -> None:
-        del connection, if_exists
-        self.events.append(f"drop:{destination}")
-        statement_recorder.record(f"DROP TABLE {destination}")
-
-    def load_seed(
-        self,
-        connection: Any,
-        *,
-        destination: str,
-        file_path: Path,
-        columns: tuple[ColumnInfo, ...],
-        csv_settings: SeedCsvSettings = DEFAULT_SEED_CSV_SETTINGS,
-        replace: bool = True,
-        infer_types: bool = False,
-        statement_recorder: StatementRecorder,
-    ) -> None:
-        del connection, file_path, columns, csv_settings, replace, infer_types
-        self.events.append(f"seed:{destination}")
-        _CAPTURE_SEED_STRATEGIES[self.fail_on_seed]()
-        statement_recorder.record(f"LOAD SEED {destination}")
-
-    def query(self, connection: Any, sql: str, *, limit: int | None) -> QueryResult:
-        del connection, limit
-        self.events.append(f"query:{sql}")
-        _CAPTURE_QUERY_FAILURE_STRATEGIES[
-            self.fail_on_query_target is not None and self.fail_on_query_target in sql
-        ]()
-        query_key: tuple[bool, bool, bool, bool] = (
-            "COUNT(*)" in sql,
-            "__sqb_51b385aebe20__source__raw__orders" in sql,
-            "__sqb_51b385aebe20__ref__stg_customers" in sql,
-            "__sqb_51b385aebe20__seed__country_codes" in sql,
-        )
-        return _CAPTURE_QUERY_RESULTS.get(query_key, _unexpected_query)(sql)
-
-    def describe_relation(self, connection: Any, relation: str) -> tuple[ColumnInfo, ...]:
-        del connection
-        relation_key: tuple[bool, bool, bool] = (
-            "__sqb_51b385aebe20__source__raw__orders" in relation,
-            "__sqb_51b385aebe20__ref__stg_customers" in relation,
-            "__sqb_51b385aebe20__seed__country_codes" in relation,
-        )
-        return _CAPTURE_RELATION_COLUMNS.get(relation_key, _unexpected_describe)(relation)
 
 
 def build_scenario_fixture_plan(
@@ -449,84 +349,9 @@ def _raise_scenario_execute_error(*, target: str | None) -> None:
     raise RuntimeError(f"failed target {target}")
 
 
-def _raise_capture_create_error() -> None:
-    raise RuntimeError("fixture create failed")
-
-
-def _raise_capture_seed_error() -> None:
-    raise RuntimeError("seed load failed")
-
-
-def _raise_capture_query_error() -> None:
-    raise RuntimeError("warehouse read failed")
-
-
-def _constant_query_result(result: QueryResult) -> Callable[[str], QueryResult]:
-    def resolve(_sql: str) -> QueryResult:
-        return result
-
-    return resolve
-
-
-def _unexpected_query(sql: str) -> QueryResult:
-    raise RuntimeError(f"unexpected query: {sql}")
-
-
-def _constant_columns(
-    columns: tuple[ColumnInfo, ...],
-) -> Callable[[str], tuple[ColumnInfo, ...]]:
-    def resolve(_relation: str) -> tuple[ColumnInfo, ...]:
-        return columns
-
-    return resolve
-
-
-def _unexpected_describe(relation: str) -> tuple[ColumnInfo, ...]:
-    raise RuntimeError(f"unexpected describe: {relation}")
-
-
 _SCENARIO_EXECUTE_STRATEGIES: dict[bool, Callable[..., None]] = {
     True: _raise_scenario_execute_error,
     False: _no_op_strategy,
-}
-_CAPTURE_CREATE_STRATEGIES: dict[bool, Callable[..., None]] = {
-    True: _raise_capture_create_error,
-    False: _no_op_strategy,
-}
-_CAPTURE_SEED_STRATEGIES: dict[bool, Callable[..., None]] = {
-    True: _raise_capture_seed_error,
-    False: _no_op_strategy,
-}
-_CAPTURE_QUERY_FAILURE_STRATEGIES: dict[bool, Callable[..., None]] = {
-    True: _raise_capture_query_error,
-    False: _no_op_strategy,
-}
-_CAPTURE_QUERY_RESULTS: dict[tuple[bool, bool, bool, bool], Callable[[str], QueryResult]] = {
-    (True, True, False, False): _constant_query_result(
-        QueryResult(columns=("count",), rows=((1,),))
-    ),
-    (True, False, True, False): _constant_query_result(
-        QueryResult(columns=("count",), rows=((1,),))
-    ),
-    (True, False, False, True): _constant_query_result(
-        QueryResult(columns=("count",), rows=((1,),))
-    ),
-    (False, True, False, False): _constant_query_result(
-        QueryResult(columns=("order_id",), rows=((1,),))
-    ),
-    (False, False, True, False): _constant_query_result(
-        QueryResult(columns=("customer_id",), rows=((10,),))
-    ),
-    (False, False, False, True): _constant_query_result(
-        QueryResult(columns=("country_code",), rows=(("US",),))
-    ),
-}
-_CAPTURE_RELATION_COLUMNS: dict[
-    tuple[bool, bool, bool], Callable[[str], tuple[ColumnInfo, ...]]
-] = {
-    (True, False, False): _constant_columns((ColumnInfo(name="order_id", type="INTEGER"),)),
-    (False, True, False): _constant_columns((ColumnInfo(name="customer_id", type="INTEGER"),)),
-    (False, False, True): _constant_columns((ColumnInfo(name="country_code", type="VARCHAR"),)),
 }
 
 

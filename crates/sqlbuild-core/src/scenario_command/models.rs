@@ -26,15 +26,6 @@ pub struct ScenarioTestFlags {
     /// The run sends every scenario to the warehouse (`--run-on warehouse`).
     pub warehouse: bool,
     pub retain: bool,
-    pub sync_snapshots: bool,
-    pub refresh: bool,
-}
-
-/// Which scenario command needs SQL analysis, as its error messages name it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SqlAnalysisCommand {
-    LocalTest,
-    Capture,
 }
 
 /// A coded result error: its message with optional code and help.
@@ -93,67 +84,6 @@ pub struct ScenarioResultRow {
     pub local_duckdb_path: Option<String>,
     pub expected: Vec<ExpectedRow>,
     pub assertions: Vec<AssertionRow>,
-}
-
-/// One captured scenario input relation.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct CaptureRelationRow {
-    pub kind: String,
-    pub logical_name: String,
-    pub passed: bool,
-    pub row_count: i64,
-    pub byte_count: i64,
-}
-
-/// The scenario-owned inputs a retained capture kept.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct RetainedInputs {
-    pub fixtures: Vec<RetainedRelation>,
-    pub seeds: Vec<String>,
-}
-
-/// One finished scenario snapshot capture as its result row shows it.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct CaptureRow {
-    pub name: String,
-    pub passed: bool,
-    pub error: Option<CodedText>,
-    pub retained: bool,
-    /// The captured relations, when the capture wrote a snapshot result.
-    pub relations: Option<Vec<CaptureRelationRow>>,
-    /// The snapshot manifest path shown to the user, when there is one.
-    pub snapshot_path: Option<String>,
-    /// The retained inputs, when the capture was retained and planned.
-    pub retained_inputs: Option<RetainedInputs>,
-}
-
-/// Snapshot limit overrides from the command line.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct SnapshotLimitInputs {
-    pub max_rows_per_relation: Option<i64>,
-    pub max_total_rows: Option<i64>,
-    pub max_bytes_per_relation: Option<i64>,
-    pub max_total_bytes: Option<i64>,
-    pub force: bool,
-}
-
-/// Snapshot limits configured under `[scenario.snapshot_limits]`.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct SnapshotLimitConfig {
-    pub max_rows_per_relation: Option<i64>,
-    pub max_total_rows: Option<i64>,
-    pub max_bytes_per_relation: Option<i64>,
-    pub max_total_bytes: Option<i64>,
-}
-
-/// The effective snapshot capture limits.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct SnapshotLimits {
-    pub max_rows_per_relation: i64,
-    pub max_total_rows: i64,
-    pub max_bytes_per_relation: i64,
-    pub max_total_bytes: i64,
-    pub force: bool,
 }
 
 /// One compiled scenario as selectors see it.
@@ -223,17 +153,6 @@ pub struct WarehouseRuntimeInputs {
     pub final_cleanup: Option<Vec<String>>,
 }
 
-/// A snapshot relation a local replay loaded into DuckDB.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct LoadedRelation {
-    pub kind: String,
-    pub logical_name: String,
-    /// The snapshot file, as a POSIX path.
-    pub file_path: String,
-    pub table_name: String,
-    pub row_count: i64,
-}
-
 /// A function a local replay created, with its rendered statements.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct FunctionStatements {
@@ -242,10 +161,11 @@ pub struct FunctionStatements {
     pub statements: Vec<String>,
 }
 
-/// Everything a local scenario replay writes under `target/run/scenarios/<name>/local/`.
+/// Everything a local scenario run writes under `target/run/scenarios/<name>/local/`.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct LocalRuntimeInputs {
-    pub loaded_relations: Vec<LoadedRelation>,
+    /// The converted fixtures, created as DuckDB tables in planned order.
+    pub fixtures: Vec<FixtureStatements>,
     pub functions: Vec<FunctionStatements>,
     /// Each planned model's relative path and resolved SQL.
     pub models: Vec<(PathBuf, String)>,

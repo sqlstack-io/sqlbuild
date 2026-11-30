@@ -8,17 +8,13 @@ use pyo3::types::{PyBool, PyDict, PyDictMethods, PyInt, PyString, PyTuple};
 use sqlbuild_core::cli_text::models::CliStyle;
 use sqlbuild_core::scenario_command::constants::SCENARIO_NAMESPACE_ENV;
 use sqlbuild_core::scenario_command::errors::ScenarioCommandError;
-use sqlbuild_core::scenario_command::main::capture_dialect_required_error::capture_dialect_required_error;
-use sqlbuild_core::scenario_command::main::format_captured_at::format_captured_at;
-use sqlbuild_core::scenario_command::main::render_namespace_header::render_namespace_header;
+use sqlbuild_core::scenario_command::main::local_dialect_required_error::local_dialect_required_error;
 use sqlbuild_core::scenario_command::main::resolve_scenario_namespace::resolve_scenario_namespace;
-use sqlbuild_core::scenario_command::main::resolve_snapshot_limits::resolve_snapshot_limits;
 use sqlbuild_core::scenario_command::main::select_scenarios::select_scenarios;
 use sqlbuild_core::scenario_command::main::sql_analysis_purpose::sql_analysis_purpose;
 use sqlbuild_core::scenario_command::main::sql_analysis_required_error::sql_analysis_required_error;
 use sqlbuild_core::scenario_command::models::{
-    NamespaceCandidates, ScenarioFile, ScenarioNamespace, ScenarioSelection, SnapshotLimitConfig,
-    SnapshotLimitInputs, SnapshotLimits, SqlAnalysisCommand,
+    NamespaceCandidates, ScenarioFile, ScenarioNamespace, ScenarioSelection,
 };
 use sqlbuild_host::entries::models::ExecutorHost;
 
@@ -38,15 +34,10 @@ use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_compile::compile_driver::main::setup::run_compile_only_pipeline::run_compile_only_pipeline;
 use sqlbuild_python_compile::compile_driver::main::stages::discover_project_inputs::discover_project_inputs;
 use sqlbuild_python_front::contracts::main::resolve_effective_adapter_name::resolve_effective_adapter_name;
-use sqlbuild_python_front::contracts::main::resolve_effective_scenario_config::resolve_effective_scenario_config;
 use sqlbuild_python_front::discovery::main::failures::sql_analysis_guidance::sql_analysis_guidance;
 use sqlbuild_python_output::build_progress::main::write_execution_header::write_execution_header;
 use sqlbuild_python_output::build_progress::models::PlanningProgressReporter;
 use sqlbuild_python_project::planner_selection::main::reject_unit_test_selectors::reject_unit_test_selectors;
-
-const METADATA_MODULE: &str = "importlib.metadata";
-const DISTRIBUTION_NAME: &str = "sqlbuild";
-const UNKNOWN_VERSION: &str = "unknown";
 
 pub(crate) fn text<'py>(py: Python<'py>, value: &str) -> Bound<'py, PyAny> {
     PyString::new(py, value).into_any()
@@ -166,15 +157,15 @@ pub(crate) fn discover_project<'py>(
 /// Raise when SQL analysis is off by flag or by a config file.
 pub(crate) fn require_sql_analysis(
     project: &ScenarioProject<'_>,
-    (command, disabled_by_flag): (SqlAnalysisCommand, bool),
+    disabled_by_flag: bool,
 ) -> PyResult<()> {
     let py: Python<'_> = project.discovered.py();
     let guidance: Option<(String, String)> = if disabled_by_flag {
         None
     } else {
-        sql_analysis_guidance(&project.discovered, sql_analysis_purpose(command))?
+        sql_analysis_guidance(&project.discovered, sql_analysis_purpose())?
     };
-    match sql_analysis_required_error(command, disabled_by_flag, guidance) {
+    match sql_analysis_required_error(disabled_by_flag, guidance) {
         Some(error) => Err(cli_user_error(py, error)),
         None => Ok(()),
     }
@@ -197,14 +188,13 @@ pub(crate) fn resolve_adapter<'py>(
     resolve_cli_adapter(&text(py, adapter_name), &project.project_dir)
 }
 
-/// The adapter's SQL analysis dialect, which snapshots require.
-pub(crate) fn require_capture_dialect(
+/// The adapter's SQL analysis dialect, which a local run converts its scenarios from.
+pub(crate) fn require_local_dialect(
     adapter: &Bound<'_, PyAny>,
     adapter_name: &str,
 ) -> PyResult<String> {
     let dialect: Option<String> = adapter.call_method0("sql_analysis_dialect")?.extract()?;
-    dialect
-        .ok_or_else(|| cli_user_error(adapter.py(), capture_dialect_required_error(adapter_name)))
+    dialect.ok_or_else(|| cli_user_error(adapter.py(), local_dialect_required_error(adapter_name)))
 }
 
 pub(crate) fn project_connection_config<'py>(
@@ -282,38 +272,6 @@ pub(crate) fn write_execution<'py>(
             ],
         )?),
     )
-}
-
-/// Write the namespace line, then the execution header with the selected target.
-pub(crate) fn write_headers<'py>(
-    stream: &Bound<'py, PyAny>,
-    project: &ScenarioProject<'py>,
-    (command, concurrency, style): (&str, i64, CliStyle),
-) -> PyResult<Bound<'py, PyAny>> {
-    let py: Python<'py> = stream.py();
-    write(stream, &render_namespace_header(&project.namespace))?;
-    let selectors: Vec<String> = project.selectors.extract()?;
-    let planning: Bound<'py, PyAny> = Bound::new(
-        py,
-        PlanningProgressReporter::new(py, stream, style.use_color)?,
-    )?
-    .into_any();
-    write(stream, "\n")?;
-    let target: Option<String> = (!selectors.is_empty()).then(|| selectors.join(" "));
-    write_execution_header(
-        py,
-        Some(keywords(
-            py,
-            &[
-                ("stream", stream.clone()),
-                ("command", text(py, command)),
-                ("target", optional_text(py, target.as_deref())),
-                ("concurrency", int(py, concurrency)),
-                ("use_color", boolean(py, style.use_color)),
-            ],
-        )?),
-    )?;
-    Ok(planning)
 }
 
 /// The adapter, compile options and planning progress of one scenario compile.
@@ -394,90 +352,6 @@ pub(crate) fn selected_scenarios<'py>(
     )
     .map_err(|error| cli_user_error(py, error))?;
     PyTuple::new(py, indices.into_iter().map(|index| compiled[index].clone()))
-}
-
-fn optional_int(value: &Bound<'_, PyAny>, name: &str) -> PyResult<Option<i64>> {
-    native_field(value, name)?.extract()
-}
-
-/// The snapshot capture limits from the request, the scenario config and the defaults.
-pub(crate) fn capture_limits<'py>(
-    request: &Bound<'py, PyAny>,
-    project: &ScenarioProject<'py>,
-) -> PyResult<Bound<'py, PyAny>> {
-    let py: Python<'py> = request.py();
-    let inputs: Bound<'py, PyAny> = native_field(request, "limit_inputs")?;
-    let configured: Bound<'py, PyAny> = resolve_effective_scenario_config(
-        &native_field(&project.discovered, "project_config")?,
-        &native_field(&project.discovered, "local_config")?,
-    )?
-    .getattr("snapshot_limits")?;
-    let limits: SnapshotLimits = resolve_snapshot_limits(
-        SnapshotLimitInputs {
-            max_rows_per_relation: optional_int(&inputs, "max_snapshot_rows")?,
-            max_total_rows: optional_int(&inputs, "max_snapshot_total_rows")?,
-            max_bytes_per_relation: optional_int(&inputs, "max_snapshot_bytes")?,
-            max_total_bytes: optional_int(&inputs, "max_snapshot_total_bytes")?,
-            force: native_field(&inputs, "force")?.is_truthy()?,
-        },
-        SnapshotLimitConfig {
-            max_rows_per_relation: optional_int(&configured, "max_rows_per_relation")?,
-            max_total_rows: optional_int(&configured, "max_total_rows")?,
-            max_bytes_per_relation: optional_int(&configured, "max_bytes_per_relation")?,
-            max_total_bytes: optional_int(&configured, "max_total_bytes")?,
-        },
-    );
-    call_with(
-        &host_entry(py, ExecutorHost::ScenarioSnapshotCaptureLimits)?,
-        &[
-            (
-                "max_rows_per_relation",
-                int(py, limits.max_rows_per_relation),
-            ),
-            ("max_total_rows", int(py, limits.max_total_rows)),
-            (
-                "max_bytes_per_relation",
-                int(py, limits.max_bytes_per_relation),
-            ),
-            ("max_total_bytes", int(py, limits.max_total_bytes)),
-            ("force", boolean(py, limits.force)),
-        ],
-    )
-}
-
-fn sqlbuild_version(py: Python<'_>) -> PyResult<String> {
-    let metadata: Bound<'_, PyAny> = py.import(METADATA_MODULE)?.into_any();
-    match native_field(&metadata, "version")?.call1((DISTRIBUTION_NAME,)) {
-        Ok(version) => version.extract(),
-        Err(error) if error.is_instance(py, &native_field(&metadata, "PackageNotFoundError")?) => {
-            Ok(UNKNOWN_VERSION.to_owned())
-        }
-        Err(error) => Err(error),
-    }
-}
-
-/// Capture settings with the current capture time and SQLBuild version.
-pub(crate) fn capture_settings<'py>(
-    py: Python<'py>,
-    (capture_adapter, capture_dialect, retain): (&str, &str, bool),
-    limits: Bound<'py, PyAny>,
-) -> PyResult<Bound<'py, PyAny>> {
-    let epoch_seconds: i64 = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |elapsed| {
-            i64::try_from(elapsed.as_secs()).unwrap_or(i64::MAX)
-        });
-    call_with(
-        &host_entry(py, ExecutorHost::ScenarioCaptureSettings)?,
-        &[
-            ("captured_at", text(py, &format_captured_at(epoch_seconds))),
-            ("capture_adapter", text(py, capture_adapter)),
-            ("capture_dialect", text(py, capture_dialect)),
-            ("sqlbuild_version", text(py, &sqlbuild_version(py)?)),
-            ("retain", boolean(py, retain)),
-            ("limits", limits),
-        ],
-    )
 }
 
 pub(crate) fn int(py: Python<'_>, value: i64) -> Bound<'_, PyAny> {

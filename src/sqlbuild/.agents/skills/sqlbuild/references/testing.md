@@ -168,14 +168,14 @@ is its unique name), with a `SCENARIO (description "...", tags [...]);` header a
 conventions.
 
 ```bash
-sqb scenario test --select daily_revenue_minimal           # build in isolated relations
-sqb scenario capture --select daily_revenue_minimal        # snapshot inputs as JSONL
-sqb scenario test --local                                  # replay locally in DuckDB
-sqb scenario test --local --sync-snapshots                 # capture stale snapshots, then replay
+sqb scenario test --select daily_revenue_minimal           # locally when its SQL converts
+sqb scenario test --run-on local                           # every scenario in DuckDB
+sqb scenario test --run-on warehouse                       # build in isolated warehouse relations
 ```
 
-Snapshots go to `tests/_scenario_snapshots/<name>/` and can be committed, so CI can run scenarios
-without warehouse credentials.
+Local runs convert each fixture CTE with SQLQuack, as unit tests do, so CI can run scenarios
+without warehouse credentials. Write fixtures with literal values: a fixture that reads a
+warehouse table can't run locally.
 
 ## Audits
 

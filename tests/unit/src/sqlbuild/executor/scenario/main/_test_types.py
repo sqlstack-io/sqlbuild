@@ -1,10 +1,5 @@
-from dataclasses import dataclass, field
-from pathlib import Path
+from dataclasses import dataclass
 
-from sqlbuild.executor.scenario.models import (
-    ScenarioSnapshotCaptureLimits,
-    ScenarioSnapshotCaptureResult,
-)
 from sqlbuild.executor.scheduling.types import ExecutionStatus
 
 
@@ -42,25 +37,6 @@ class ExecuteScenarioModelsTestCase:
     expected_model_names: tuple[str, ...]
     expected_sql_fragments: tuple[str, ...]
     expected_error_fragment: str | None = None
-
-
-@dataclass(frozen=True)
-class ExecuteScenarioSnapshotCaptureTestCase:
-    description: str
-    expected_result: ScenarioSnapshotCaptureResult
-    expected_jsonl_files: dict[Path, str]
-    expected_manifest_fragment: str
-    expected_query_fragments: tuple[str, ...] = field(default_factory=tuple)
-
-
-@dataclass(frozen=True)
-class ExecuteScenarioSnapshotCaptureLimitTestCase:
-    description: str
-    limits: ScenarioSnapshotCaptureLimits
-    expected_error_fragment: str
-    expected_missing_relative_path: Path
-    expected_query_fragment: str
-    unexpected_query_fragment: str
 
 
 @dataclass(frozen=True)

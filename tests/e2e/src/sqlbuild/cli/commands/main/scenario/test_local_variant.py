@@ -8,13 +8,12 @@ from pathlib import Path
 import pytest
 
 from tests.e2e.src.sqlbuild.cli.commands.main.scenario._test_types import (
-    CapturedVariantTextScenarioTestCase,
     LocalVariantScenarioTestCase,
+    VariantTextScenarioTestCase,
 )
 from tests.e2e.src.sqlbuild.cli.commands.main.scenario.helpers import (
     build_local_variant_scenario_project_files,
     build_snowflake_variant_scenario_project_files,
-    write_snowflake_variant_snapshot,
 )
 from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import prepare_inline_project, run_sqb
 
@@ -23,7 +22,7 @@ from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import prepare_inline_pr
     "test_case",
     [
         LocalVariantScenarioTestCase(
-            description="a captured VARIANT fixture replays locally in strict mode",
+            description="a VARIANT fixture runs locally",
             repo_files=build_local_variant_scenario_project_files(),
             scenario_name="orders__keep_payload",
             expected_stdout_fragment="PASS=1  FAIL=0  TOTAL=1",
@@ -79,18 +78,12 @@ from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import prepare_inline_pr
     ],
     ids=lambda case: case.description,
 )
-def test_given_captured_variant_fixture_when_replaying_locally_then_the_scenario_passes(
+def test_given_variant_fixture_when_running_locally_then_the_scenario_passes(
     test_case: LocalVariantScenarioTestCase, tmp_path: Path
 ) -> None:
     project_dir: Path = prepare_inline_project(
         tmp_path=tmp_path, project_name="local_variant", repo_files=test_case.repo_files
     )
-    captured: subprocess.CompletedProcess[str] = run_sqb(
-        command=("--no-color", "scenario", "capture", test_case.scenario_name),
-        project_dir=project_dir,
-    )
-    assert captured.returncode == 0, captured.stdout + captured.stderr
-
     replayed: subprocess.CompletedProcess[str] = run_sqb(
         command=(
             "--no-color",
@@ -111,23 +104,23 @@ def test_given_captured_variant_fixture_when_replaying_locally_then_the_scenario
 @pytest.mark.parametrize(
     "test_case",
     [
-        CapturedVariantTextScenarioTestCase(
+        VariantTextScenarioTestCase(
             description="pretty-printed JSON text in another key order equals the expected value",
-            captured_payload_text='{\n  "note": "x",\n  "qty": 2\n}',
+            fixture_payload_text='{\n  "note": "x",\n  "qty": 2\n}',
             expected_payload_json='{"qty": 2, "note": "x"}',
             expected_returncode=0,
             expected_stdout_fragment="PASS=1  FAIL=0  TOTAL=1",
         ),
-        CapturedVariantTextScenarioTestCase(
+        VariantTextScenarioTestCase(
             description="nested objects in another key order equal the expected value",
-            captured_payload_text='{\n  "a": [\n    1,\n    {\n      "d": 2,\n      "c": 3\n    }\n  ],\n  "b": null\n}',
+            fixture_payload_text='{\n  "a": [\n    1,\n    {\n      "d": 2,\n      "c": 3\n    }\n  ],\n  "b": null\n}',
             expected_payload_json='{"b": null, "a": [1, {"c": 3, "d": 2}]}',
             expected_returncode=0,
             expected_stdout_fragment="PASS=1  FAIL=0  TOTAL=1",
         ),
-        CapturedVariantTextScenarioTestCase(
+        VariantTextScenarioTestCase(
             description="a different value still fails the comparison",
-            captured_payload_text='{\n  "note": "x",\n  "qty": 3\n}',
+            fixture_payload_text='{\n  "note": "x",\n  "qty": 3\n}',
             expected_payload_json='{"qty": 2, "note": "x"}',
             expected_returncode=1,
             expected_stdout_fragment="expected rows of stg_payloads differ: 1 missing, 1 extra",
@@ -135,20 +128,16 @@ def test_given_captured_variant_fixture_when_replaying_locally_then_the_scenario
     ],
     ids=lambda case: case.description,
 )
-def test_given_snowflake_variant_text_snapshot_when_replaying_locally_then_json_values_compare_semantically(
-    test_case: CapturedVariantTextScenarioTestCase, tmp_path: Path
+def test_given_snowflake_variant_text_fixture_when_running_locally_then_json_values_compare_semantically(
+    test_case: VariantTextScenarioTestCase, tmp_path: Path
 ) -> None:
     project_dir: Path = prepare_inline_project(
         tmp_path=tmp_path,
         project_name="snowflake_variant",
         repo_files=build_snowflake_variant_scenario_project_files(
-            expected_payload_json=test_case.expected_payload_json
+            fixture_payload_text=test_case.fixture_payload_text,
+            expected_payload_json=test_case.expected_payload_json,
         ),
-    )
-    write_snowflake_variant_snapshot(
-        project_dir=project_dir,
-        scenario_name="payloads__variant_compare",
-        payload_text=test_case.captured_payload_text,
     )
 
     replayed: subprocess.CompletedProcess[str] = run_sqb(

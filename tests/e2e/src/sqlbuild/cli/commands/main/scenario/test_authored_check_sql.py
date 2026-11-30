@@ -15,7 +15,6 @@ from tests.e2e.src.sqlbuild.cli.commands.main.scenario._test_types import (
 from tests.e2e.src.sqlbuild.cli.commands.main.scenario.helpers import (
     build_offline_snowflake_project_toml,
     build_scenario_project_files,
-    restamp_scenario_snapshot_capture_adapter,
 )
 from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import prepare_inline_project, run_sqb
 
@@ -192,22 +191,9 @@ def test_given_project_dialect_scenario_sql_when_replaying_locally_then_resolves
         f"__assert__no_named_totals AS (\n  {test_case.assertion_sql}\n)\n"
         "SELECT 1\n"
     )
+    repo_files["sqlbuild_project.toml"] = build_offline_snowflake_project_toml()
     project_dir: Path = prepare_inline_project(
         tmp_path=tmp_path, project_name="project_dialect_local_replay", repo_files=repo_files
-    )
-    capture_result: subprocess.CompletedProcess[str] = run_sqb(
-        command=("--no-color", "scenario", "capture", test_case.scenario_name),
-        project_dir=project_dir,
-    )
-    assert capture_result.returncode == 0, capture_result.stdout + capture_result.stderr
-    (project_dir / "sqlbuild_project.toml").write_text(
-        build_offline_snowflake_project_toml(), encoding="utf-8"
-    )
-    restamp_scenario_snapshot_capture_adapter(
-        project_dir=project_dir,
-        scenario_name=test_case.scenario_name,
-        source_fixture_sql={"raw_orders": test_case.source_fixture_sql},
-        capture_adapter="snowflake",
     )
 
     result: subprocess.CompletedProcess[str] = run_sqb(

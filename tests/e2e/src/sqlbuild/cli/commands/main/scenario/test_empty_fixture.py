@@ -66,7 +66,7 @@ def test_given_empty_fixture_scenario_when_running_rules_and_scenario_then_types
         command=("--no-color", "rules", "run", "SQLCLEAN021"), project_dir=project_dir
     )
     scenario: subprocess.CompletedProcess[str] = run_sqb(
-        command=("--no-color", "scenario", "test"), project_dir=project_dir
+        command=("--no-color", "scenario", "test", "--run-on", "warehouse"), project_dir=project_dir
     )
 
     assert rules.returncode == 0, rules.stdout + rules.stderr
@@ -105,7 +105,7 @@ def test_given_typed_empty_fixture_when_running_scenario_then_fixture_casts_decl
     )
 
     result: subprocess.CompletedProcess[str] = run_sqb(
-        command=("--no-color", "scenario", "test"), project_dir=project_dir
+        command=("--no-color", "scenario", "test", "--run-on", "warehouse"), project_dir=project_dir
     )
 
     assert result.returncode == test_case.expected_exit_code, result.stdout + result.stderr
