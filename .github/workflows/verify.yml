@@ -529,6 +529,21 @@ jobs:
         env:
           DUPES_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || 'origin/main' }}
 
+  # Docs-only, UI-only and release-metadata changes skip Static checks, whose check-ci runs
+  # check-docs-skill, yet a website docs edit can leave the skill pages generated from it out of
+  # date. This runs that check alone, with no dependencies. It leaves out the investigation guide's
+  # Recall schema section, which needs the built package and only a code change can move.
+  docs_skill:
+    name: Docs skill pages
+    needs: changes
+    if: needs.changes.outputs.checks == 'false'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the skill pages against the website docs
+        run: python3 -m scripts.check_docs_skill --investigation-guide ''
+
   tests:
     # check-test-shards, part of the static checks, proves that the TEST_SHARD_*_PATHS lists in
     # the Makefile run every test once; each of those lists needs an entry here.
@@ -1560,6 +1575,7 @@ jobs:
         lockfile,
         native_build,
         checks,
+        docs_skill,
         tests,
         native_checks,
         e2e_shards,
@@ -1591,6 +1607,7 @@ jobs:
           LOCKFILE_RESULT: ${{ needs.lockfile.result }}
           NATIVE_BUILD_RESULT: ${{ needs.native_build.result }}
           CHECKS_RESULT: ${{ needs.checks.result }}
+          DOCS_SKILL_RESULT: ${{ needs.docs_skill.result }}
           TESTS_RESULT: ${{ needs.tests.result }}
           NATIVE_CHECKS_RESULT: ${{ needs.native_checks.result }}
           E2E_SHARDS_RESULT: ${{ needs.e2e_shards.result }}
@@ -1641,6 +1658,12 @@ jobs:
               exit 1
             fi
           done
+          # Static checks cover the skill pages when they run; otherwise this job must pass.
+          if [[ "${DOCS_SKILL_RESULT}" != "success" ]] && \
+             ! [[ "${CHECKS_SELECTED}" == "true" && "${DOCS_SKILL_RESULT}" == "skipped" ]]; then
+            echo "The docs skill pages check did not pass: ${DOCS_SKILL_RESULT}" >&2
+            exit 1
+          fi
           if [[ "${WHEELS_RESULT}" == "success" && "${COMPOSE_RESULT}" != "success" ]]; then
             echo "Required packaged Compose verification did not pass: ${COMPOSE_RESULT}" >&2
             exit 1
