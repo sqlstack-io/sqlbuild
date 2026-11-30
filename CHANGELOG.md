@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.280.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.279.0...v0.280.0) (2026-11-30)
+
+
+### Features
+
+* **server:** keep runs going through control server and launcher outages ([#1742](https://github.com/sqlstack-io/sqlbuild/issues/1742)) ([db48cb8](https://github.com/sqlstack-io/sqlbuild/commit/db48cb8b98ed213792a2013710b316b3cc6e070a))
+
 ## [0.279.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.278.0...v0.279.0) (2026-11-30)
 
 

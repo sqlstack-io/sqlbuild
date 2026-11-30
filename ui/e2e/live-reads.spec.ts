@@ -107,6 +107,55 @@ test('a group run page under a steady stream of progress reads its run at most o
 	for (const member of run.members) expect(statementsRead.get(member.jobKey), member.jobKey).toBeGreaterThanOrEqual(TICKS - 1);
 });
 
+// The page's clock stands still between steps, so how long a read took is what the test says, not the machine's speed.
+test('a read that answered slowly is not asked again until as long again has passed, though the run moved meanwhile', async ({ page }) => {
+	const { fake, run } = server();
+	const moving = run.members[2];
+	let release = () => {};
+	let held: Promise<void> | null = null;
+	let asked = 0;
+	await page.clock.install();
+	await fake.install(page);
+	// Registered after the fake, so it answers first: counts the moving job run's statements reads as they are made,
+	// and holds one while the test says.
+	await page.route(new RegExp(`/runs/${moving.id}/statements`), async (route) => {
+		asked += 1;
+		if (held) await held;
+		await route.fallback();
+	});
+	await page.goto(`/runs/${run.id}`);
+	await expect(page.getByText(run.members[0].jobKey).first()).toBeVisible({ timeout: 20_000 });
+	await page.clock.pauseAt(Date.now() + 1000);
+	await page.clock.runFor(4000);
+	await page.waitForTimeout(500);
+
+	// The job run moves; its statements read starts and takes 5 s of the page's time, while it moves again.
+	held = new Promise<void>((r) => (release = r));
+	const before = asked;
+	fake.advance(moving);
+	await page.waitForTimeout(600);
+	await page.clock.runFor(1000);
+	await expect.poll(() => asked).toBe(before + 1);
+	fake.advance(moving);
+	await page.waitForTimeout(600);
+	await page.clock.runFor(5000);
+	// One more move while the read is still held: its wait is replaced by the back-off once the read answers, not kept.
+	fake.advance(moving);
+	await page.waitForTimeout(600);
+	held = null;
+	release();
+	// It answered, and the moves it missed are still to read: not in the next second.
+	await page.waitForTimeout(1500);
+	await page.clock.runFor(1000);
+	await page.waitForTimeout(1500);
+	expect(asked).toBe(before + 1);
+	// Once as long again has passed, they are, in one read.
+	await page.clock.runFor(6000);
+	await expect.poll(() => asked).toBe(before + 2);
+	await page.waitForTimeout(1500);
+	expect(asked).toBe(before + 2);
+});
+
 test('a group page with its run under way reads only that run as a job run moves, not the jobs or runs listings', async ({ page }) => {
 	const { fake, run } = server();
 	await fake.install(page);
