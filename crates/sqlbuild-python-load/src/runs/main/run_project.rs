@@ -15,7 +15,9 @@ use std::sync::Arc;
 use sqlload::python_sources::types::PythonHost;
 
 use crate::runs::_helpers::stack::on_load_stack;
-use crate::runs::_helpers::tables::{load_messages, missing_tables, planned_tables};
+use crate::runs::_helpers::tables::{
+    load_messages, missing_tables, planned_tables, unloaded_tables,
+};
 use crate::runs::models::{LoadedTable, ProjectRun};
 
 /// Each selected table's load of the project `text` with the `python` sources `host` runs; nothing loads when the plan lacks a `required` table.
@@ -73,6 +75,7 @@ pub fn run_project(
                 retryable: outcome.retryable,
             });
         }
+        tables.extend(unloaded_tables(&project, &plan, &tables));
         Ok(ProjectRun {
             tables,
             planned,

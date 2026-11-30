@@ -9,3 +9,6 @@ pub(crate) const SQLLOAD_COMMAND: &str = "  sqlload ";
 /// What a loader's host answers for `rename`: a loader names its columns on the source it fills.
 pub(crate) const RENAME_PROBLEM: &str =
     "a @loader takes no rename function; name its columns on the source it fills";
+/// Why a table SQLLoad planned and left unblocked fails when its load reports no outcome.
+pub(crate) const NO_OUTCOME: &str =
+    "SQLLoad planned this table but reported no outcome for it, so nothing was loaded";

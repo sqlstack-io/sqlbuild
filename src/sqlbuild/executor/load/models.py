@@ -270,6 +270,18 @@ class LoadRuntimeParams:
 
 
 @dataclass(frozen=True)
+class LoaderCursorWindow:
+    """One loader's window as SQLLoad takes it: typed by family, or in the declared cursor type."""
+
+    start_ts: str | None = None
+    end_ts: str | None = None
+    start_int: str | None = None
+    end_int: str | None = None
+    start: str | None = None
+    end: str | None = None
+
+
+@dataclass(frozen=True)
 class EngineLoaderInputs:
     """What one loader's engine run loads: its project, Python source and cursor window."""
 
@@ -277,10 +289,7 @@ class EngineLoaderInputs:
     project: str
     source: str
     reload: bool
-    start_cursor_ts: str | None = None
-    end_cursor_ts: str | None = None
-    start_cursor_int: str | None = None
-    end_cursor_int: str | None = None
+    window: LoaderCursorWindow
 
 
 @dataclass(frozen=True)

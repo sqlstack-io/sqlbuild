@@ -39,7 +39,7 @@ from sqlbuild.executor.dynamic_pauses.classes.dynamic_hold import DynamicHold
 from sqlbuild.executor.dynamic_pauses.main.hold_dynamic_models import (
     hold_dynamic_models,
 )
-from sqlbuild.executor.load.main._cursor_window import refuse_loaders_without_cursor
+from sqlbuild.executor.load.main._cursor_window import refuse_unusable_windows
 from sqlbuild.executor.load.models import LoadExecutionResult
 from sqlbuild.executor.migrations.main._apply import apply_model_migrations
 from sqlbuild.executor.migrations.main._apply_columns import apply_column_migrations
@@ -65,9 +65,9 @@ def execute_build_plan(
     loaded_sources: list[SourceEntry] = [
         plan.source_map[entry.key.name] for entry in plan.source_load_entries
     ]
-    _ = refuse_loaders_without_cursor(
+    _ = refuse_unusable_windows(
         loaders=(
-            (source.loader, source.cursor_column)
+            (source.loader, source.cursor_column, source)
             for source in loaded_sources
             if source.loader is not None
         ),
@@ -77,6 +77,7 @@ def execute_build_plan(
             runtime.start_cursor_int,
             runtime.end_cursor_int,
         ),
+        dialect=adapter.adapter_name,
     )
     hold: DynamicHold | None = hold_dynamic_models(
         plan=plan, adapter=adapter, runtime=runtime, connection_config=connection_config
