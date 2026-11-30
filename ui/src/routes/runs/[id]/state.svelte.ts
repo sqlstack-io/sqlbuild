@@ -12,9 +12,11 @@ import { pageMemory } from './utils/page-memory';
 import { runFailures, summaryOf, withNameToggled, type RunFailure } from './utils';
 import { holdsText, QUICK, toggleText } from './utils/log-query';
 import { isActiveRun } from '$lib/status';
+import { formatStamp } from '$lib/format/time';
 import type { BottomTab } from './types';
-import { bannersFor, groupNodes, memberVersions, progressOf, runCostOf } from './utils';
+import { bannersFor, currentNodes, groupNodes, latestAttempts, progressOf, runCostOf, spanVersions } from './utils';
 import type { RowState } from './utils/run-tree';
+import { groupRetryRows } from './utils/group-retry-rows';
 
 function message(error: unknown): string {
 	return error instanceof Error ? error.message : String(error);
@@ -125,9 +127,9 @@ export function createRunDetailState(runId: string) {
 
 	const detail = $derived(detailRes.data ?? null);
 	const run = $derived(detail?.run ?? null);
-	// The versions a group's members started on, when more than one, and when each was published: read only
-	// for such a run, and again only when its versions change.
-	const versions = $derived(memberVersions(detail?.children ?? []));
+	// The versions a group run has gone through, when more than one, and when each was published: read only for
+	// such a run, and again only when its versions change.
+	const versions = $derived(spanVersions(run, detail?.children ?? [], run && isActiveRun(run.status) ? (app.snapshot?.generation ?? null) : null));
 	/** The newest version the run or any of its started jobs is on, whether or not its jobs differ. */
 	const newestStarted = $derived(Math.max(run?.snapshotGeneration ?? 0, ...(detail?.children ?? []).flatMap((c) => (c.startedAt && c.snapshotGeneration !== null ? [c.snapshotGeneration] : []))));
 	// A skipped version's publication is read too, for the header's note.
@@ -135,8 +137,10 @@ export function createRunDetailState(runId: string) {
 	const publishedRes = createResource((client, scope) => (versionKey ? client.listSnapshotChanges(scope, { limit: 20 }) : Promise.resolve([])), ['snapshot']);
 	const published = $derived(new Map((publishedRes.data ?? []).map((c) => [c.generation, c])));
 	const nodes = $derived(detail?.nodes ?? []);
+	/** A group run's nodes as they stand: each job's once, at its newest attempt; the tree and the counts read these. */
+	const current = $derived(currentNodes(detail?.children ?? [], nodes));
 	const active = $derived(!!run && isActiveRun(run.status));
-	const progress = $derived(progressOf(nodes));
+	const progress = $derived(progressOf(current));
 	const nodeGroups = $derived(groupNodes(nodes, active));
 	/** The timeline shows every node: quick filters narrow the log, through its filter text, and nothing else. */
 	const shownNodes = $derived(nodes);
@@ -148,6 +152,11 @@ export function createRunDetailState(runId: string) {
 	let treeFilter = $state<RowState | null>(remembered('treeFilter', null));
 	/** On a group run, the member job whose detail is open above the log. */
 	let memberRun = $state<string | null>(remembered('memberRun', null));
+	/** Each job's latest attempt, by job, so an open job and a refusal follow a retry. */
+	const latestByJob = $derived(new Map(latestAttempts(detail?.children ?? []).map((c) => [c.jobKey ?? c.id, c.id])));
+	const jobOfRun = (id: string) => (detail?.children ?? []).find((c) => c.id === id)?.jobKey ?? id;
+	/** The open job's latest attempt: a retry queued while it is open takes its place. */
+	const openMember = $derived(memberRun ? (latestByJob.get(jobOfRun(memberRun)) ?? memberRun) : null);
 	/** Session option: a header job count narrows a group run's tree to the jobs with that outcome. */
 	let jobFilter = $state<string | null>(remembered('jobFilter', null));
 	const cause = $derived(outputRes.data?.find((l) => l.error)?.text ?? null);
@@ -155,7 +164,7 @@ export function createRunDetailState(runId: string) {
 	const housekeeping = (text: string | null) => !!text && /worker executor completed|closed its connections/.test(text);
 	/** What made the run fail, with the error text read so far (behind view.evidence); the summary, the menu and the banners share it. */
 	const failures = $derived(
-		runFailures(nodes, events, statementsRes.data ?? [], run?.target ?? '', {
+		runFailures(current, events, statementsRes.data ?? [], run?.target ?? '', {
 			node: (n) => {
 				const read = nodeErrors[`${n.runId}/${n.nodeKey}`];
 				return read && 'nodeKey' in read ? read.message : null;
@@ -261,7 +270,7 @@ export function createRunDetailState(runId: string) {
 
 	/** A group run's job: its detail opens above the log, which gets `job:<name>`, and statements and cost follow its nodes. Again closes it. */
 	function openJob(runId: string, jobKey: string, keys: string[]) {
-		const closing = memberRun === runId;
+		const closing = openMember === runId;
 		memberRun = closing ? null : runId;
 		// The job takes the right-hand panel: a node or Details open there gives way.
 		if (!closing) {
@@ -326,7 +335,7 @@ export function createRunDetailState(runId: string) {
 		Object.assign(memory, { treeFilter, jobFilter, memberRun, select: selection.select, exclude: selection.exclude, tab, focus: $state.snapshot(focus), logQuery, drawer, codeLine });
 	});
 
-	const summary = $derived(summaryOf(nodes, events, active));
+	const summary = $derived(summaryOf(current, events, active));
 	/** Plan these: the plan page for the selection, as the job (or the group) would build it. */
 	const planLink = $derived(
 		selection.select.trim()
@@ -336,7 +345,15 @@ export function createRunDetailState(runId: string) {
 
 	// ---- actions ----
 	let busy = $state<'cancel' | 'retry' | null>(null);
-	let actionError = $state<string | null>(null);
+	/** What the last action couldn't do; a retry refusal names its jobs, and shows only while one of them can still be retried. */
+	let actionError = $state<{ text: string; jobs: string[] } | null>(null);
+	// Read only while a retry refusal is shown.
+	const retriable = $derived(new Set(groupRetryRows(detail?.children ?? [], nodes).flatMap((r) => r.jobs)));
+	const shownError = $derived(actionError && (!actionError.jobs.length || actionError.jobs.some((j) => retriable.has(j))) ? actionError.text : null);
+	// Once it no longer applies it is gone for good: when the job can be retried again, its attempt has failed anew.
+	$effect(() => {
+		if (actionError && !shownError) actionError = null;
+	});
 	let cancelArmed = $state(false);
 
 	async function cancel() {
@@ -353,7 +370,7 @@ export function createRunDetailState(runId: string) {
 			await app.client.cancelRun(scope, run.id);
 			detailRes.refresh();
 		} catch (e) {
-			actionError = message(e);
+			actionError = { text: message(e), jobs: [] };
 		} finally {
 			busy = null;
 		}
@@ -365,21 +382,25 @@ export function createRunDetailState(runId: string) {
 		if (!location || !run) return;
 		busy = 'retry';
 		actionError = null;
-		const failed: string[] = [];
+		const failed: { job: string; why: string }[] = [];
 		for (const job of jobs) {
 			try {
 				await app.client.retryGroupMember(location, run.id, job, scope);
 			} catch (e) {
-				failed.push(`${job}: ${message(e)}`);
+				failed.push({ job, why: message(e) });
 			}
 		}
-		if (failed.length) actionError = `Couldn't rerun ${failed.join('; ')}`;
+		if (failed.length) actionError = { text: `Couldn't rerun ${failed.map((f) => `${f.job}: ${f.why}`).join('; ')}`, jobs: failed.map((f) => f.job) };
 		detailRes.refresh();
 		busy = null;
 	}
 
 	return {
 		retryMembers,
+		/** A refusal is about the action that drew it: opening the menu again, to try something else, clears it. */
+		clearActionError() {
+			actionError = null;
+		},
 		detailRes,
 		eventsRes,
 		get events() {
@@ -409,6 +430,9 @@ export function createRunDetailState(runId: string) {
 		get detail() {
 			return detail;
 		},
+		get currentNodes() {
+			return current;
+		},
 		get run() {
 			return run;
 		},
@@ -420,6 +444,13 @@ export function createRunDetailState(runId: string) {
 			return newestStarted;
 		},
 		/** When a version was published, once read; null until then or when it's older than the read reaches. */
+		/** Each version after the first, on the timeline at the moment it was published, once that is read. */
+		get marks() {
+			return versions.slice(1).flatMap((v) => {
+				const at = published.get(v)?.publishedAt;
+				return at ? [{ label: `v${v}`, at: Date.parse(at), title: `v${v} published ${formatStamp(at)}: jobs that started after it run on it` }] : [];
+			});
+		},
 		publishedAt(generation: number | null) {
 			return generation === null ? null : (published.get(generation)?.publishedAt ?? null);
 		},
@@ -438,7 +469,7 @@ export function createRunDetailState(runId: string) {
 		},
 		/** The log's filter text: the one filter the log has. */
 		get memberRun() {
-			return memberRun;
+			return openMember;
 		},
 		openJob,
 		get treeFilter() {
@@ -566,7 +597,7 @@ export function createRunDetailState(runId: string) {
 			return busy;
 		},
 		get actionError() {
-			return actionError;
+			return shownError;
 		},
 		get cancelArmed() {
 			return cancelArmed;

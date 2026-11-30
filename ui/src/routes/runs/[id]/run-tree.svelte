@@ -47,7 +47,8 @@
 		onreset,
 		focus = null,
 		group = null,
-		publishedAt = () => null
+		publishedAt = () => null,
+		marks = []
 	}: {
 		tree: TreeRow[];
 		/** Node keys the default view shows. */
@@ -75,6 +76,8 @@
 		group?: Run | null;
 		/** When a version was published, once read. */
 		publishedAt?: (generation: number | null) => string | null;
+		/** Moments to mark on the timeline, in ms since the epoch: a version published while the run went. */
+		marks?: { label: string; at: number; title: string }[];
 	} = $props();
 
 	const ROW = 27;
@@ -183,6 +186,8 @@
 	let trackWidth = $state(800);
 	const step = $derived(tickStep(span, Math.max(2, Math.floor(trackWidth / 110))));
 	const ticks = $derived(axisTicks(ui.v0 + span, step).filter((t) => t >= ui.v0));
+	/** Only the versions published inside the window: one zoomed past would be drawn over the names. */
+	const shownMarks = $derived(marks.filter((m) => sec(m.at)! >= ui.v0 && sec(m.at)! <= ui.v0 + span));
 	function zoom(factor: number, at = ui.v0 + span / 2) {
 		const next = Math.min(fullSpan * 1.5, Math.max(10, span / factor));
 		ui.v0 = Math.max(0, at - ((at - ui.v0) / span) * next);
@@ -254,6 +259,7 @@
 		{#if mode === 'timeline'}
 			<div class="axis" bind:clientWidth={trackWidth}>
 				{#each ticks as t (t)}<span class="tick" class:first={t === 0} style:--t={t}>{formatTick(t, step)}</span>{/each}
+				{#each shownMarks as m (m.label)}<span class="mark-label" style:--t={sec(m.at)} title={m.title} data-testid="publish-marker">{m.label}</span>{/each}
 			</div>
 		{/if}
 	</div>
@@ -345,7 +351,10 @@
 				{/each}
 			</div>
 		</div>
-		{#if mode === 'timeline'}<span class="now" style:--t={nowSec} aria-hidden="true"></span>{/if}
+		{#if mode === 'timeline'}
+			<span class="now" style:--t={nowSec} aria-hidden="true"></span>
+			{#each shownMarks as m (m.label)}<span class="mark" style:--t={sec(m.at)} aria-hidden="true"></span>{/each}
+		{/if}
 	</div>
 </div>
 
@@ -563,6 +572,30 @@
 	.note.waiting {
 		left: 8px;
 		color: var(--sb-text-faint);
+	}
+	/* A version published while the run went: a quiet dashed line, and its name on the axis. Neutral, as it is
+	   news, not a state. Jobs to its right started on it or later. */
+	.mark {
+		position: absolute;
+		top: 0;
+		bottom: 0;
+		left: calc(var(--name) + (var(--t) - var(--v0)) / var(--vspan) * (100% - var(--name)));
+		border-left: 1px dashed var(--sb-text-faint);
+		pointer-events: none;
+	}
+	.mark-label {
+		position: absolute;
+		top: 2px;
+		left: calc((var(--t) - var(--v0)) / var(--vspan) * 100%);
+		transform: translateX(-50%);
+		padding: 0 5px;
+		border: 1px solid var(--border);
+		border-radius: var(--radius);
+		background: var(--background);
+		color: var(--foreground);
+		font-weight: 500;
+		line-height: 16px;
+		cursor: default;
 	}
 	.now {
 		position: absolute;

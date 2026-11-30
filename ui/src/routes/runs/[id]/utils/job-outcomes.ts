@@ -1,4 +1,5 @@
 import type { Run, RunNode, RunStatus } from '$lib/api';
+import { latestAttempts } from './members';
 
 /**
  * A job group's members by outcome, problems first, adding up to every job. A member that failed with no
@@ -24,7 +25,8 @@ export function memberOutcomes(members: readonly Run[], nodes: readonly RunNode[
 		own.set(n.runId, c);
 	}
 	const out = new Map<string, string>();
-	for (const m of members) {
+	// A retried job counts once, by its latest attempt.
+	for (const m of latestAttempts(members)) {
 		const text = JOB_OUTCOMES.find((o) => o.of.includes(m.status))?.text;
 		if (!text) continue;
 		const c = own.get(m.id);

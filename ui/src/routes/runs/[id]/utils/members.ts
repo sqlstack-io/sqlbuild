@@ -1,6 +1,6 @@
 // Group member attempts: a member the group retried has later attempts as sibling job runs.
 
-import type { Run } from '$lib/api';
+import type { Run, RunNode } from '$lib/api';
 
 /** How many member jobs of a group run the group retried. */
 export function retriedMembers(children: readonly Run[]): number {
@@ -16,23 +16,69 @@ export function attemptLabel(run: Run, siblings: readonly Run[]): string | null 
 }
 
 /**
- * The versions a group run's members started on, oldest first, when they started on more than one; empty
- * otherwise. A member that never started built nothing, so its version isn't counted.
+ * The versions a group run has gone through, oldest first, when more than one; empty otherwise. These are the
+ * versions its started members started on (the run's own until one starts), and, while `newest` is given for
+ * a run still going, a newer one its next jobs will take: one it hasn't passed over, unless it is pinned.
  */
-export function memberVersions(children: readonly Run[]): number[] {
-	const started = children.flatMap((child) => (child.startedAt && child.snapshotGeneration !== null ? [child.snapshotGeneration] : []));
-	const versions = [...new Set(started)].sort((a, b) => a - b);
+export function spanVersions(run: Run | null, children: readonly Run[], newest: number | null): number[] {
+	if (!run) return [];
+	const seen = new Set(children.flatMap((child) => (child.startedAt && child.snapshotGeneration !== null ? [child.snapshotGeneration] : [])));
+	if (!seen.size && run.snapshotGeneration !== null) seen.add(run.snapshotGeneration);
+	const taken = newest !== null && run.versionPolicy === 'newest' && !run.skippedVersions.some((s) => s.generation === newest);
+	if (taken && newest > Math.max(0, ...seen)) seen.add(newest);
+	const versions = [...seen].sort((a, b) => a - b);
 	return versions.length > 1 ? versions : [];
-}
-
-/** `v41 and v42`, or `v41, v42 and v43`. */
-export function versionsText(versions: readonly number[]): string {
-	const named = versions.map((v) => `v${v}`);
-	return named.length < 2 ? named.join('') : `${named.slice(0, -1).join(', ')} and ${named.at(-1)}`;
 }
 
 /** A started member's version for its row, `v42`, only when it differs from the version its group run started on. */
 export function memberVersionTag(member: Run, group: Run | null): string | null {
 	if (!group || !member.startedAt || member.snapshotGeneration === null || group.snapshotGeneration === null) return null;
 	return member.snapshotGeneration === group.snapshotGeneration ? null : `v${member.snapshotGeneration}`;
+}
+
+/**
+ * Each job's latest attempt: a retried job's earlier attempts are siblings of it in the group run. As on the
+ * server, an attempt another one retried is passed over, so a person's retry that replaced a waiting automatic
+ * one, with the same attempt number, is the latest.
+ */
+export function latestAttempts(children: readonly Run[]): Run[] {
+	const superseded = new Set(children.map((c) => c.rerunOfRunId));
+	const latest = new Map<string, Run>();
+	for (const child of children) {
+		if (superseded.has(child.id)) continue;
+		const key = child.jobKey ?? child.id;
+		const seen = latest.get(key);
+		if (!seen || (child.memberAttempt ?? 1) > (seen.memberAttempt ?? 1)) latest.set(key, child);
+	}
+	return [...latest.values()];
+}
+
+/**
+ * A group run's nodes as they stand: each job's nodes once, at its newest attempt that has them. A retry of the
+ * failed nodes holds only those, so the nodes an earlier attempt built stay counted, as built. A run nobody
+ * retried returns its nodes as they are, without a pass over them.
+ */
+export function currentNodes(children: readonly Run[], nodes: readonly RunNode[]): readonly RunNode[] {
+	if (!children.some((c) => c.rerunOfRunId)) return nodes;
+	// Later attempts win. A person's retry that replaced a waiting automatic one has its number, and wins over
+	// the attempt it replaced; queue times, which can tie, only break what is left.
+	const replaced = new Set(children.map((c) => c.rerunOfRunId));
+	const order = [...children].sort(
+		(a, b) => (a.memberAttempt ?? 1) - (b.memberAttempt ?? 1) || Number(replaced.has(b.id)) - Number(replaced.has(a.id)) || a.queuedAt.localeCompare(b.queuedAt)
+	);
+	const rank = new Map(order.map((c, i) => [c.id, i]));
+	const job = new Map(order.map((c) => [c.id, c.jobKey ?? c.id]));
+	const current = new Map<string, RunNode>();
+	const own: RunNode[] = []; // the group run's own rows, for nodes no job holds
+	for (const n of nodes) {
+		const at = rank.get(n.runId);
+		if (at === undefined) {
+			own.push(n);
+			continue;
+		}
+		const key = `${job.get(n.runId)}\u0000${n.nodeKey}`;
+		const seen = current.get(key);
+		if (!seen || rank.get(seen.runId)! < at) current.set(key, n);
+	}
+	return [...own, ...current.values()];
 }

@@ -18,22 +18,22 @@ describe('the Rerun rows of a group run under way', () => {
 		// The second attempt failed too, on another node: only its nodes count.
 		const rows = groupRetryRows([first, job('a2', 'core', 'failed', 2)], [...nodes, node('a2', 'orders', 'success'), node('a2', 'revenue', 'failed')]);
 		expect(rows.map((r) => [r.scope, r.label, r.description, r.count, r.jobs])).toEqual([
-			['unfinished_nodes', 'Rerun failed nodes', 'revenue, in core', '1 node', ['core']],
-			['whole_job', 'Rerun all of core', 'Every node of the job again, including those that built', '2 nodes', ['core']]
+			['unfinished_nodes', 'Rerun failed nodes', 'Failed nodes and what they blocked', '1 node', ['core']],
+			['whole_job', 'Rerun failed job', 'Every node again, including those that built', '2 nodes', ['core']]
 		]);
 	});
 
 	it('retries a cancelled job by what it left unfinished, and several failed jobs together', () => {
 		const cancelled = groupRetryRows([job('c', 'exports', 'cancelled'), job('s', 'stage', 'success')], [node('c', 'files', 'success'), node('c', 'feed', 'cancelled'), node('c', 'archive', 'not_run'), node('s', 'orders', 'success')]);
 		expect(cancelled.map((r) => [r.label, r.description, r.count])).toEqual([
-			['Rerun unfinished nodes', "The 2 nodes that didn't run, in exports", '2 nodes'],
-			['Rerun all of exports', 'Every node of the job again, including those that built', '3 nodes']
+			['Rerun unfinished nodes', "Nodes that didn't run", '2 nodes'],
+			['Rerun failed job', 'Every node again, including those that built', '3 nodes']
 		]);
 
 		const two = groupRetryRows([job('x', 'core', 'failed'), job('y', 'finance', 'failed')], [node('x', 'orders', 'failed'), node('x', 'revenue', 'skipped'), node('y', 'ledger', 'failed'), node('y', 'close', 'success')]);
 		expect(two.map((r) => [r.label, r.description, r.count, r.jobs])).toEqual([
-			['Rerun failed nodes', '2 failed nodes and the 1 node they held back, in core and finance', '3 nodes', ['core', 'finance']],
-			['Rerun the 2 failed jobs in full', 'Every node of each again, including those that built', '4 nodes', ['core', 'finance']]
+			['Rerun failed nodes', 'Failed nodes and what they blocked', '3 nodes', ['core', 'finance']],
+			['Rerun failed jobs', 'Every node again, including those that built', '4 nodes', ['core', 'finance']]
 		]);
 
 		// marketplace's nodes were skipped because partners' loader failed, not by a failure of its own: the server
@@ -42,15 +42,15 @@ describe('the Rerun rows of a group run under way', () => {
 		const own = { ...node('x', 'revenue', 'skipped'), skippedBecauseOf: { nodeKey: 'model:orders', runId: 'x', jobKey: 'core' } } as RunNode;
 		const across = groupRetryRows([job('x', 'core', 'failed'), job('m', 'marketplace', 'failed')], [node('x', 'orders', 'failed'), own, upstream, node('m', 'gmv', 'success')]);
 		expect(across.map((r) => [r.description, r.count, r.jobs])).toEqual([
-			['orders and the 1 node it held back, in core', '2 nodes', ['core']],
-			['Every node of each again, including those that built', '4 nodes', ['core', 'marketplace']]
+			['Failed nodes and what they blocked', '2 nodes', ['core']],
+			['Every node again, including those that built', '4 nodes', ['core', 'marketplace']]
 		]);
 
 		// finance failed only an audit, so it has nothing unfinished: only the whole-job row retries it.
 		const audit = groupRetryRows([job('x', 'core', 'failed'), job('y', 'finance', 'failed')], [node('x', 'orders', 'failed'), node('y', 'close', 'success')]);
 		expect(audit.map((r) => [r.description, r.jobs])).toEqual([
-			['orders, in core', ['core']],
-			['Every node of each again, including those that built', ['core', 'finance']]
+			['Failed nodes and what they blocked', ['core']],
+			['Every node again, including those that built', ['core', 'finance']]
 		]);
 	});
 
@@ -60,8 +60,8 @@ describe('the Rerun rows of a group run under way', () => {
 		const waiting = job('a2', 'core', 'queued', 2, { rerunOfRunId: 'a1', requestedBy: RETRY });
 		const rows = groupRetryRows([first, waiting], [...nodes, node('a2', 'revenue', 'pending'), node('a2', 'margin', 'pending')]);
 		expect(rows.map((r) => [r.scope, r.description, r.count, r.jobs])).toEqual([
-			['unfinished_nodes', 'revenue and the 1 node it held back, in core', '2 nodes', ['core']],
-			['whole_job', 'Every node of the job again, including those that built', '3 nodes', ['core']]
+			['unfinished_nodes', 'Failed nodes and what they blocked', '2 nodes', ['core']],
+			['whole_job', 'Every node again, including those that built', '3 nodes', ['core']]
 		]);
 		// Once launched, the automatic retry is running: nothing to offer.
 		expect(groupRetryRows([first, { ...waiting, launchedAt: '2026-11-29T02:05:00Z' }], nodes)).toEqual([]);

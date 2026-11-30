@@ -31,7 +31,7 @@
 		rerunRows({
 			failures,
 			unfinished: detail?.rerunFromFailureNodes ?? [],
-			total: view.nodes.length,
+			total: view.currentNodes.length,
 			jobKey: view.run?.jobKey ?? null
 		})
 	);
@@ -44,7 +44,7 @@
 
 {#if retryRows.length}
 	<span title={canRetry ? undefined : "You don't have permission to rerun this (run.rerun)"}>
-		<DropdownMenu.Root>
+		<DropdownMenu.Root onOpenChange={(open) => open && view.clearActionError()}>
 			<DropdownMenu.Trigger class={buttonVariants({ variant: 'default', size: 'sm' })} disabled={!canRetry || view.busy !== null} aria-busy={view.busy === 'retry'} data-testid="rerun-menu"><RotateCcwIcon />{label} <ChevronDownIcon /></DropdownMenu.Trigger>
 			<DropdownMenu.Content class="w-80 p-1.5" align="end">
 				{#each retryRows as r (r.scope)}

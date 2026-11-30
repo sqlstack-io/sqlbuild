@@ -12,7 +12,7 @@
 	import RerunMenu from './rerun-menu.svelte';
 	import SkippedVersions from './skipped-versions.svelte';
 	import PanelRightIcon from '@lucide/svelte/icons/panel-right';
-	import { retriedMembers, versionsText } from './utils';
+	import { retriedMembers } from './utils';
 	import type { RunDetailState } from './state.svelte';
 
 	let { view, runId }: { view: RunDetailState; runId: string } = $props();
@@ -24,20 +24,19 @@
 	const retried = $derived(retriedMembers(view.detail?.children ?? []));
 	/** A group's member that never started: "not started", never "skipped". */
 	const notStarted = $derived(!!run?.parentRunId && run.status === 'skipped' && !run.startedAt);
-	type Fact = { text: string; href?: string; title?: string; live?: boolean; skipped?: boolean };
+	type Fact = { text: string; href?: string; title?: string; live?: boolean; skipped?: boolean; chip?: boolean };
 	/** A full run ID links to its run; a typed prefix is shown as written. */
 	const FULL_RUN_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 	/** The past runs an ad-hoc run's command reran from, read from its command alone. */
 	const fromRuns = $derived(run?.command ? runsNamed(run.command.join(' ')) : []);
-	const newest = $derived(app.snapshot ?? null);
-	/** Which version each of a mixed run's versions is, and when it was published, once that's read. */
+	/** The versions the run went through, each with when it was published, once that's read. */
 	const versionsTitle = $derived(
-		`Its jobs started on different versions of the project: ${view.versions
+		`${view.versions
 			.map((v) => {
 				const at = view.publishedAt(v);
 				return at ? `v${v} published ${formatStamp(at)}` : `v${v}`;
 			})
-			.join(', ')}. Each job's row shows its version where it differs from the run's.`
+			.join('; ')}. ${view.active ? `Jobs that start from now on, retries included, run on v${view.versions.at(-1)}` : 'Each job ran on the newest version when it started'}; a job's row shows its version where it differs from the run's.`
 	);
 	/** The first line's facts, in order; a missing one leaves no separator behind. */
 	const facts = $derived.by((): Fact[] => {
@@ -54,14 +53,12 @@
 			...fromRuns.map((written): Fact => ({ text: `from run ${shortRunId(written)}`, href: FULL_RUN_ID.test(written) ? `/runs/${written}` : undefined, title: `sqb ${run.command?.join(' ')}` })),
 			run.window ? { text: `window ${run.window.start} → ${run.window.end}` } : null,
 			retried ? { text: `${retried} retried`, title: 'Member jobs the group retried inside this run' } : null,
-			view.versions.length ? { text: `${view.active ? 'on' : 'ran on'} ${versionsText(view.versions)}`, title: versionsTitle } : null,
+			// A version published while the run went: a chip, from the first version to the newest, as news to notice.
+			view.versions.length ? { text: `v${view.versions[0]} → v${view.versions.at(-1)}`, title: versionsTitle, chip: true } : null,
 			run.versionPolicy === 'pinned' && run.snapshotGeneration !== null
 				? { text: `pinned to v${run.snapshotGeneration}`, title: `Every job runs on v${run.snapshotGeneration}, the version the run started on (pin_version in the group's file); a newer version is used from the next run` }
 				: null,
 			run.skippedVersions.length ? { text: '', skipped: true } : null,
-			run.versionPolicy === 'newest' && view.active && newest && run.snapshotGeneration !== null && newest.generation > view.newestStarted && !run.skippedVersions.some((s) => s.generation === newest.generation)
-				? { text: `v${newest.generation} published ${formatAgo(newest.publishedAt, app.now)} · jobs starting now use it`, title: `Jobs already running finish on their version; jobs that start from now on, retries included, run on v${newest.generation}, published ${formatStamp(newest.publishedAt)}` }
-				: null,
 			{ text: `by ${run.requestedBy.displayName}`, title: run.requestedBy.name },
 			run.startedAt ? { text: formatAgo(run.startedAt, app.now), title: `Started ${formatStamp(run.startedAt)}` } : { text: `queued ${formatAgo(run.queuedAt, app.now)}`, title: formatStamp(run.queuedAt) },
 			run.startedAt ? { text: `${view.active ? 'running for ' : ''}${formatDuration(run.startedAt, run.endedAt, app.now)}`, live: view.active, title: view.active ? 'Running for' : 'Took' } : null
@@ -84,7 +81,7 @@
 					<span class="meta">
 						{#each facts as f, i (i)}
 							{#if i}<span class="sep">{' · '}</span>{/if}
-							{#if f.skipped}<SkippedVersions {run} {view} />{:else if f.href}<a href={to(f.href)} title={f.title}>{f.text}</a>{:else}<span class:live={f.live} title={f.title}>{f.text}</span>{/if}
+							{#if f.skipped}<SkippedVersions {run} {view} />{:else if f.chip}<span class="version-chip" title={f.title} data-testid="version-chip">{f.text}</span>{:else if f.href}<a href={to(f.href)} title={f.title}>{f.text}</a>{:else}<span class:live={f.live} title={f.title}>{f.text}</span>{/if}
 						{/each}
 						<span class="sep">{' · '}</span><span class="run-id" title={runId}>run <span class="mono">{shortRunId(runId)}</span><CopyButton value={runId} label="Copy run ID" /></span>
 					</span>
@@ -132,6 +129,16 @@
 	.left {
 		min-width: 0;
 		flex: 1;
+	}
+	.version-chip {
+		display: inline-block;
+		padding: 0 6px;
+		border: 1px solid var(--border);
+		border-radius: var(--radius);
+		color: var(--foreground);
+		font-weight: 500;
+		line-height: 18px;
+		cursor: default;
 	}
 	.mono,
 	code {

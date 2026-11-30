@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { latestAttempts } from './utils';
 	import type { RowState } from './utils/run-tree';
 	import { plural } from '$lib/format/plural';
 	import type { RunDetailState } from './state.svelte';
@@ -16,6 +17,8 @@
 
 	const s = $derived(view.summary);
 	const members = $derived(view.detail?.children ?? []);
+	/** Jobs, not attempts: a retried job counts once. */
+	const jobTotal = $derived(latestAttempts(members).length);
 	const live = $derived(view.active);
 	const quiet = $derived(members.length > 0);
 	const n = (x: number) => x.toLocaleString('en-GB');
@@ -83,9 +86,9 @@
 		return shown.some((f) => f.n > 0 || f.on) || live ? shown : figs.filter((f) => f.key === done && f.n > 0);
 	}
 
-	const nodeTotal = $derived(view.nodes.length);
+	const nodeTotal = $derived(view.currentNodes.length);
 	/** Slots are as wide as the larger total's figures, so the jobs' and the nodes' line up. */
-	const widest = $derived(Math.max(members.length, nodeTotal));
+	const widest = $derived(Math.max(jobTotal, nodeTotal));
 	/** The bar's parts: every figure that fills it, in the figures' order, as shares of the total. */
 	const segments = (figs: Fig[], total: number) => (total ? figs.filter((f) => f.n && f.colour !== 'transparent').map((f) => ({ key: f.key, share: f.n / total, colour: f.colour })) : []);
 	/** The bar's title: every state with a count. */
@@ -121,7 +124,7 @@
 
 <div class="summary" class:rows={live && members.length > 0} data-testid="run-summary">
 	{#if members.length}
-		{@render line('job', members.length, jobFigs, allJobFigs, 'job-count')}
+		{@render line('job', jobTotal, jobFigs, allJobFigs, 'job-count')}
 	{/if}
 	{#if nodeTotal}
 		{@render line('node', nodeTotal, nodeFigs, allNodeFigs, undefined)}

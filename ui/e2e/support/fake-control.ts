@@ -113,6 +113,8 @@ export class FakeControl {
 	readonly requested: string[] = [];
 	/** A group run under way on `shop`, from `startGroupRun`. */
 	groupRun: FakeGroupRun | null = null;
+	/** The next member retry is refused with this message, as the server refuses one it can't take. */
+	retryRefusal: string | null = null;
 	/** Extra events of a run, as the server lists them, by run ID; each read answers those after its cursor. */
 	readonly runEvents: Record<string, Record<string, unknown>[]> = {};
 	/** The rows a run kept of a check result, by `<run ID>/<result ID>`, as the server returns them. */
@@ -264,10 +266,10 @@ export class FakeControl {
 			return json(route, { snapshot_id: SNAPSHOT, version: this.#states[name].version, states });
 		}
 		if (rest.startsWith('snapshots') && name === 'shop' && this.groupRun) {
-			// Each version the group run's jobs started on, newest first, each published on its own day.
+			// Each version the group run's jobs started on, newest first: the first before the run, each later one during it.
 			const live = this.groupRun;
 			const versions = [...new Set([1, ...live.members.map((m) => m.generation ?? 1), ...(live.skippedVersions ?? []).map((s) => s.generation), ...(live.published ? [live.published] : [])])].sort((a, b) => b - a);
-			return json(route, versions.map((generation) => ({ snapshot_id: `${SNAPSHOT}-${generation}`, generation, git_revision: null, git_dirty: false, git_author: null, environment_hash: 'e'.repeat(64), sqb_version: '0.0.0', published_at: `2026-11-${String(10 + generation)}T02:00:00Z`, changes: [], connection: null })));
+			return json(route, versions.map((generation) => ({ snapshot_id: `${SNAPSHOT}-${generation}`, generation, git_revision: null, git_dirty: false, git_author: null, environment_hash: 'e'.repeat(64), sqb_version: '0.0.0', published_at: generation === 1 ? '2026-11-11T02:00:00Z' : new Date(Date.now() - 100_000 + generation * 5_000).toISOString(), changes: [], connection: null })));
 		}
 		if (rest.startsWith('snapshots')) return json(route, [{ snapshot_id: SNAPSHOT, generation: 1, git_revision: null, git_dirty: false, git_author: null, environment_hash: 'e'.repeat(64), sqb_version: '0.0.0', published_at: '2026-11-01T00:00:00Z', changes: [], connection: null }]);
 		if (rest === 'jobs') return json(route, target.jobs.map((job) => this.#job(job)));
@@ -397,6 +399,11 @@ export class FakeControl {
 		const attempts = live?.members.filter((m) => m.jobKey === body.job_key) ?? [];
 		const latest = attempts.at(-1);
 		if (!live || live.id !== body.group_run_id || !latest) return json(route, { error: `${body.job_key} is not a member of this group run` }, 400);
+		if (this.retryRefusal) {
+			const error = this.retryRefusal;
+			this.retryRefusal = null;
+			return json(route, { error }, 400);
+		}
 		// An automatic retry still waiting out its delay is replaced: the new attempt takes its number and its nodes.
 		const waiting = !!latest.queued && !!latest.retry?.automatic && !latest.replaced;
 		if (!latest.failed && !waiting) return json(route, { error: `${body.job_key} is still queued or running` }, 400);
