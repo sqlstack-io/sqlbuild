@@ -15,10 +15,10 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helpers import (
     control_database,
-    location_health_reports,
     location_process,
     snapshot_api,
     wait_for_generation,
+    wait_for_location_health,
 )
 from tests.integration.src.sqlbuild.compiler.graph.helpers import write_files
 from tests.unit.src.sqlbuild.python_nodes.helpers import node_module_files
@@ -178,7 +178,9 @@ def test_given_an_item_naming_what_the_project_lacks_when_publishing_then_only_i
             for removed in test_case.removed:
                 (project / removed).unlink()
             published: dict[str, Any] = wait_for_generation(api, "development", 2, process, log)
-            health: str = str(location_health_reports(api))
+            discovery: dict[str, Any] = wait_for_location_health(
+                api, "development", {"kind": "discovery", "generation": 2}, process, log
+            )
 
     assets: set[str] = set(filter(lambda key: key.startswith("asset:"), published["nodes"]))
     assert assets == test_case.expected_nodes, log.read_text()
@@ -187,7 +189,10 @@ def test_given_an_item_naming_what_the_project_lacks_when_publishing_then_only_i
     assert saved["fulfilment_plan"]["status"] == "failed"
     error: str = saved["fulfilment_plan"]["error"]
     assert "'pack'" in error and f"'{test_case.missing}'" in error, error
-    assert "fulfilment_plan" in health and "failed" in health, health
+    statuses: dict[str, str] = {
+        found["name"]: found["status"] for found in discovery["report"]["health"]["sets"]
+    }
+    assert statuses["fulfilment_plan"] == "failed", discovery
 
 
 @pytest.mark.parametrize(
@@ -340,7 +345,9 @@ def test_given_an_item_naming_a_tag_no_node_carries_when_publishing_then_only_it
             for path, text in test_case.edits.items():
                 (project / path).write_text(text)
             published: dict[str, Any] = wait_for_generation(api, "development", 2, process, log)
-            health: str = str(location_health_reports(api))
+            discovery: dict[str, Any] = wait_for_location_health(
+                api, "development", {"kind": "discovery", "generation": 2}, process, log
+            )
 
     assets: set[str] = set(filter(lambda key: key.startswith("asset:"), published["nodes"]))
     assert assets == test_case.expected_nodes, log.read_text()
@@ -348,4 +355,7 @@ def test_given_an_item_naming_a_tag_no_node_carries_when_publishing_then_only_it
     assert saved["support_plan"]["status"] == "ok"
     assert saved["fulfilment_plan"]["status"] == "failed"
     assert test_case.expected_error in saved["fulfilment_plan"]["error"]
-    assert "fulfilment_plan" in health and "failed" in health, health
+    statuses: dict[str, str] = {
+        found["name"]: found["status"] for found in discovery["report"]["health"]["sets"]
+    }
+    assert statuses["fulfilment_plan"] == "failed", discovery
