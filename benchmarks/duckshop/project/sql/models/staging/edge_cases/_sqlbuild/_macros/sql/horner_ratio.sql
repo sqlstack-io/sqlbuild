@@ -1,5 +1,5 @@
 MACRO (
-  description "A ratio of two polynomials in Horner form, for x near one half; NULL for NULL x",
+  description "x scaled by a ratio of two polynomials in Horner form at a fixed point; NULL for NULL x",
   arguments (x FLOAT),
   returns FLOAT,
 );
@@ -7,7 +7,7 @@ MACRO (
 CASE
   WHEN (@x) IS NULL
   THEN NULL
-  ELSE (
+  ELSE @x * (
     SELECT
       CASE
         WHEN ABS(q) <= 0.5
@@ -58,8 +58,8 @@ CASE
       END
     FROM (
       SELECT
-        @x - 0.5 AS q,
-        0.25 - (@x - 0.5) * (@x - 0.5) AS r
+        0.125 AS q,
+        0.234375 AS r
     )
   )
 END
