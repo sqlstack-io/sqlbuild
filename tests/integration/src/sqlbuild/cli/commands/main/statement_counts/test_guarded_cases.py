@@ -197,7 +197,7 @@ def test_given_scenario_leftovers_when_testing_again_then_the_scenario_passes(
     test_case: ScenarioLeftoverTestCase, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     project_dir: Path = write_orders_project(project_dir=tmp_path)
-    retain: tuple[str, ...] = ("scenario", "test", "--retain")
+    retain: tuple[str, ...] = ("scenario", "test", "--run-on", "warehouse", "--retain")
     earlier: tuple[tuple[int, str, dict[str, int], tuple[str, ...]], ...] = tuple(
         run_counted(project_dir=project_dir, args=retain, capsys=capsys)
         for _ in range(test_case.retained_runs)
@@ -214,7 +214,7 @@ def test_given_scenario_leftovers_when_testing_again_then_the_scenario_passes(
     code, output, _, _ = run_counted(project_dir=project_dir, args=retain, capsys=capsys)
     rerun: tuple[tuple[str, str], ...] = scenario_relation_kinds(project_dir)
     final_code, final_output, _, _ = run_counted(
-        project_dir=project_dir, args=("scenario", "test"), capsys=capsys
+        project_dir=project_dir, args=("scenario", "test", "--run-on", "warehouse"), capsys=capsys
     )
 
     assert tuple(run[0] for run in earlier) == (0,) * test_case.retained_runs

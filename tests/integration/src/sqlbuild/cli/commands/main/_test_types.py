@@ -1387,6 +1387,7 @@ class RuleFailureStaleArtifactTestCase:
 class SignalledScenarioTestCase:
     description: str
     sent_signal: signal.Signals
+    run_on: str
     expected_exit_code: int
     expected_last_line: str
 

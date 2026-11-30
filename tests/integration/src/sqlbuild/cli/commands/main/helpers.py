@@ -1349,9 +1349,12 @@ def write_endless_scenario_project(project_dir: Path) -> Path:
 
 
 def signalled_scenario_run(
-    *, project_dir: Path, sent_signal: signal.Signals
+    *, project_dir: Path, sent_signal: signal.Signals, run_on: str
 ) -> tuple[int, str, float]:
-    """Exit code, output and seconds to stop of `sqb --debug scenario test` signalled mid-run."""
+    """Exit code, output and seconds to stop of `sqb --debug scenario test` signalled mid-run.
+
+    `run_on` is explicit: under `auto` a local run holds its lines until the scenario settles.
+    """
 
     process: subprocess.Popen[str] = subprocess.Popen(
         [
@@ -1364,6 +1367,8 @@ def signalled_scenario_run(
             "test",
             "--concurrency",
             "1",
+            "--run-on",
+            run_on,
         ],
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
