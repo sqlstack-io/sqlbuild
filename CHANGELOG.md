@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.275.2](https://github.com/sqlstack-io/sqlbuild/compare/v0.275.1...v0.275.2) (2026-11-30)
+
+
+### Performance Improvements
+
+* **ui:** a group run's page reads its version times as it opens, and only those it spans ([#1710](https://github.com/sqlstack-io/sqlbuild/issues/1710)) ([efa3c23](https://github.com/sqlstack-io/sqlbuild/commit/efa3c2308195527d14ca5968e9c97bb40aa7800b))
+
 ## [0.275.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.275.0...v0.275.1) (2026-11-30)
 
 
