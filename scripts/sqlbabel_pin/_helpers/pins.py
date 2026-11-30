@@ -67,9 +67,10 @@ def tag_commit(version: str) -> str | None:
         capture_output=True,
         text=True,
     ).stdout
-    refs: dict[str, str] = {
-        ref: sha for sha, _, ref in (line.partition("\t") for line in listed.splitlines())
-    }
+    refs: dict[str, str] = {}
+    for line in listed.splitlines():
+        sha, _, ref = line.partition("\t")
+        refs[ref] = sha
     return refs.get(f"{tag}{PEELED_SUFFIX}", refs.get(tag))
 
 
