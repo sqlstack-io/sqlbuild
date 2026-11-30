@@ -142,7 +142,7 @@ location, which is degraded once it hasn't reported for 90 seconds, and each eve
 server forwards to (see [Receive platform events](#receive-platform-events)). The worker launcher
 is degraded while the Docker or Podman API fails or doesn't answer, for example while the host
 rebuilds an image: the server keeps serving, starts no run, and tries again with a wait that
-doubles up to 30 seconds. The report's `status` is `unavailable` while the control database is,
+doubles up to 5 seconds. The report's `status` is `unavailable` while the control database is,
 `degraded` while any other part isn't healthy, and `healthy` otherwise. Point a load balancer's
 liveness check at `/livez`, and monitoring at `/api/health`.
 
@@ -850,7 +850,7 @@ once.
 A worker sends what it prints in batches of about 4 MB, or every 2 seconds. Each line keeps the
 time the worker read it, to the millisecond. When a node prints faster than the worker can send,
 the node waits for the worker. If the server stops accepting
-output for 30 seconds, the worker drops what it cannot send. It prints
+output for longer than the worker's grace period (`SQLBUILD_WORKER_CONTROL_GRACE`), the worker drops what it cannot send. It prints
 `Run output: N bytes of run output were not stored` to its log, with the reason, and adds the same
 warning to the run.
 

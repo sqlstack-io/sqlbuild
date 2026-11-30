@@ -12,6 +12,7 @@ use sqlbuild_orchestration::credentials::main::tokens::issue_token::issue_token;
 use sqlbuild_orchestration::credentials::models::{AuditContext, CredentialScope};
 use sqlbuild_orchestration::runs::main::execution::advance_groups::advance_groups;
 use sqlbuild_orchestration::runs::main::execution::change_run::change_run;
+use sqlbuild_orchestration::runs::main::execution::change_run_batch::change_run_batch;
 use sqlbuild_orchestration::runs::main::execution::claim_next_run::claim_next_run;
 use sqlbuild_orchestration::runs::main::execution::observe_run::observe_run;
 use sqlbuild_orchestration::runs::models::{
@@ -120,10 +121,8 @@ impl sqlbuild_orchestration::scheduler::types::RunLauncher for Workers {
                         RunOutcome::Failed
                     };
                     worker.publish_launch_failure(store, lease).await?;
-                    if worker.child.is_some() && outcome == RunOutcome::Failed {
-                        publish_worker_lost(store, lease, &worker.claim, (&state, worker.exit))
-                            .await?;
-                    }
+                    let lost = (worker.child.is_some() && outcome == RunOutcome::Failed)
+                        .then_some((&state, worker.exit));
                     let reason = if worker.child.is_none() {
                         "worker launch preparation failed before a child started"
                     } else if worker.recovered
@@ -134,10 +133,9 @@ impl sqlbuild_orchestration::scheduler::types::RunLauncher for Workers {
                     } else {
                         "worker stopped; physical exit or absence confirmed"
                     };
-                    publish(
-                        store,
-                        lease,
-                        &worker.claim,
+                    publish_end(
+                        (store, lease, &worker.claim),
+                        lost,
                         (
                             "local-exit",
                             RunChange::Finished {
@@ -534,30 +532,34 @@ pub(in crate::workers) async fn publish(
     Ok(())
 }
 
-/// Fail the nodes a stopped worker was still building with the lost-worker code, naming it and its last heartbeat; a worker that never started the run was building none.
-pub(in crate::workers) async fn publish_worker_lost(
-    store: &ControlStore,
-    lease: &SchedulerLease,
-    claim: &RunClaim,
-    (state, exit): (&RunObservation, Option<WorkerExit>),
+/// End the run with `finished`. When `lost` says its worker stopped while the run was going, first fail the nodes it was still building with the lost-worker code, naming it and its last heartbeat, in the same transaction, so a restart never finds one without the other; a worker that never started the run was building none.
+pub(in crate::workers) async fn publish_end(
+    (store, lease, claim): (&ControlStore, &SchedulerLease, &RunClaim),
+    lost: Option<(&RunObservation, Option<WorkerExit>)>,
+    (event, finished): (&str, RunChange),
 ) -> Result<(), ControlError> {
-    if !matches!(state.status, RunStatus::Running | RunStatus::Unresponsive) {
-        return Ok(());
-    }
-    publish(
-        store,
-        lease,
-        claim,
-        (
+    let request = |event: &str, change: RunChange| RunChangeRequest {
+        event_id: Uuid::new_v5(&claim.claim_id, event.as_bytes()),
+        run_id: claim.request.run_id,
+        claim_id: Some(claim.claim_id),
+        change,
+    };
+    let mut requests: Vec<RunChangeRequest> = Vec::with_capacity(2);
+    if let Some((state, exit)) = lost
+        .filter(|(state, _)| matches!(state.status, RunStatus::Running | RunStatus::Unresponsive))
+    {
+        requests.push(request(
             "local-worker-lost",
             RunChange::WorkerLost {
                 worker_id: claim.claim_id,
                 last_heartbeat_at: state.last_heartbeat_at,
                 exit_code: exit.and_then(WorkerExit::code),
             },
-        ),
-    )
-    .await
+        ));
+    }
+    requests.push(request(event, finished));
+    change_run_batch(store, (RunAuthority::Scheduler(lease), &requests), None).await?;
+    Ok(())
 }
 
 pub(in crate::workers) fn terminal(status: RunStatus) -> bool {

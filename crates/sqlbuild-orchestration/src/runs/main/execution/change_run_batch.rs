@@ -1,6 +1,6 @@
 //! A worker's queued lifecycle changes, applied in order in one transaction.
 
-use chrono::{SubsecRound, TimeDelta, Utc};
+use chrono::{SubsecRound, TimeDelta};
 
 use crate::runs::_helpers::lifecycle::change_run::change_run_in;
 use crate::runs::models::{RunAuthority, RunChangeRequest};
@@ -18,9 +18,7 @@ pub async fn change_run_batch(
         let mut applied = Vec::with_capacity(requests.len());
         for (index, request) in requests.iter().enumerate() {
             if index > 0 {
-                let after: chrono::DateTime<Utc> =
-                    transaction.now.trunc_subsecs(6) + TimeDelta::microseconds(1);
-                transaction.now = Utc::now().trunc_subsecs(6).max(after);
+                transaction.now = transaction.now.trunc_subsecs(6) + TimeDelta::microseconds(1);
             }
             let changed;
             (transaction, changed) =

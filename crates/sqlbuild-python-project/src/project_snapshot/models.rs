@@ -1057,7 +1057,8 @@ impl WorkerBuild {
 
     /// Never call unseen nodes successful unless the executor returned; a refused command proves only its failures.
     pub fn outcome(&self, py: Python<'_>, exit_code: i32) -> PyResult<RunOutcome> {
-        let cancelled = self.worker.bind(py).get().refresh_cancellation(py)?;
+        let worker = self.worker.bind(py).get();
+        let cancelled = worker.lost_control(py)?.is_none() && worker.refresh_cancellation(py)?;
         let checks_only = self.checks_only();
         if checks_only && !cancelled {
             let checked = self.checked.lock().map_err(|_| poisoned())?.clone();
@@ -1168,12 +1169,16 @@ impl WorkerBuild {
                 },
             )?;
         }
-        let reason: String = self
-            .refusal
-            .lock()
-            .map_err(|_| poisoned())?
-            .clone()
-            .unwrap_or_else(|| "worker executor completed and closed its connections".into());
+        let refusal: Option<String> = self.refusal.lock().map_err(|_| poisoned())?.clone();
+        let reason: String = match refusal {
+            Some(refusal) => refusal,
+            None => self
+                .worker
+                .bind(py)
+                .get()
+                .lost_control(py)?
+                .unwrap_or_else(|| "worker executor completed and closed its connections".into()),
+        };
         py.detach(|| self.logs.close());
         let summary = py.detach(|| finish_output_upload(UPLOAD_CLOSE_BUDGET));
         if let Some((message, change)) = summary.as_ref().and_then(upload_loss) {
@@ -1306,6 +1311,11 @@ impl NativeOrchestrationWorker {
             let owner = self.owner.lock().map_err(|_| unavailable())?;
             work(owner.as_ref().ok_or_else(unavailable)?)
         })
+    }
+
+    /// Why the worker stopped on its own after losing its control server, if it did; that is a failure, not a cancellation.
+    pub fn lost_control(&self, py: Python<'_>) -> PyResult<Option<String>> {
+        self.with_owner(py, |owner| Ok(owner.session.lost_control()))
     }
 
     /// SIGTERM may arrive before the periodic heartbeat observes the durable cancellation fact. While the server is unreachable the last observed state stands; the heartbeat sees a cancellation once it answers.
