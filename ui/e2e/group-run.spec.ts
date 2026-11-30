@@ -123,6 +123,82 @@ test("a live run's jobs keep their order while the pointer is over the tree, and
 	await expect.poll(order).toEqual(['load_orders', 'stage_orders']);
 });
 
+// While a group run is under way, Rerun retries a failed job inside it, as the job's next attempt; a job the
+// server can't retry says why, on the page.
+test("Rerun on a group run under way retries the failed job inside it, and says why when it can't", async ({ page }) => {
+	const { fake, run } = server(['load_orders', 'stage_orders'], 3);
+	const [running, failing] = run.members;
+	fake.advance(running);
+	const [built, broken, held] = Object.keys(failing.nodes);
+	Object.assign(failing.nodes, { [built]: 'success', [broken]: 'failed', [held]: 'skipped' });
+	failing.failed = true;
+	await fake.install(page);
+	await page.goto(`/runs/${run.id}`);
+
+	await page.getByTestId('rerun-menu').click({ timeout: 20_000 });
+	const nodes = page.getByRole('menuitem', { name: /Rerun failed nodes/ });
+	await expect(nodes).toContainText('2 nodes');
+	await expect(nodes).toContainText('stage_orders_1 and the 1 node it held back, in stage_orders');
+	await expect(page.getByRole('menuitem', { name: /Rerun all of stage_orders/ })).toContainText('3 nodes');
+	await nodes.click();
+
+	await expect.poll(() => fake.writes.filter((w) => w.path === '/runs/retry-member').map((w) => w.body)).toEqual([
+		{ run_id: expect.stringMatching(/^[0-9a-f-]{36}$/), group_run_id: run.id, job_key: 'stage_orders', scope: 'unfinished_nodes', reason: 'Retried from the web UI' }
+	]);
+	// The attempt is queued inside the group run, so the job has nothing left to retry and the button goes.
+	expect(run.members.at(-1)).toMatchObject({ jobKey: 'stage_orders', retry: { of: failing.id, attempt: 2 }, nodes: { [broken]: 'pending', [held]: 'pending' } });
+	await expect(page.getByTestId('rerun-menu')).toHaveCount(0);
+
+	// A retry the server refuses is said on the page, not dropped.
+	run.members.pop();
+	await page.reload();
+	await page.getByTestId('rerun-menu').click({ timeout: 20_000 });
+	failing.failed = false;
+	await page.getByRole('menuitem', { name: /Rerun all of stage_orders/ }).click();
+	await expect(page.getByRole('alert')).toContainText("Couldn't rerun stage_orders: stage_orders is still queued or running");
+});
+
+test('a group run whose cancel was requested offers no Rerun, and its Cancel says the cancel is already requested', async ({ page }) => {
+	const { fake, run } = server(['load_orders', 'stage_orders'], 3);
+	const [running, failing] = run.members;
+	fake.advance(running);
+	Object.assign(failing.nodes, { [Object.keys(failing.nodes)[0]]: 'failed' });
+	failing.failed = true;
+	run.cancelRequestedAt = new Date(Date.now() - 30_000).toISOString();
+	await fake.install(page);
+	await page.goto(`/runs/${run.id}`);
+	const cancel = page.getByRole('button', { name: 'Cancelling…' });
+	await expect(cancel).toBeDisabled({ timeout: 20_000 });
+	await expect(page.locator('span', { has: cancel })).toHaveAttribute('title', 'Cancel already requested; see the progress below');
+	// The server says when, not who: the banner names no one rather than guess.
+	await expect(page.getByText(/Cancelling\. ?Cancel requested 30s ago\. Asking the run to stop…/).last()).toBeVisible();
+	await expect(page.getByTestId('rerun-menu')).toHaveCount(0);
+});
+
+test("Rerun replaces a failed job's automatic retry that is still waiting out its delay", async ({ page }) => {
+	const { fake, run } = server(['load_orders', 'stage_orders'], 3);
+	const [running, failing] = run.members;
+	fake.advance(running);
+	const [built, broken, held] = Object.keys(failing.nodes);
+	Object.assign(failing.nodes, { [built]: 'success', [broken]: 'failed', [held]: 'skipped' });
+	failing.failed = true;
+	// The server queued its automatic retry of the two unfinished nodes, which waits out its delay.
+	run.members.push({ id: `${failing.id.slice(0, -3)}998`, jobKey: 'stage_orders', cursor: 1, nodes: { [broken]: 'pending', [held]: 'pending' }, queued: true, retry: { of: failing.id, attempt: 2, automatic: true } });
+	await fake.install(page);
+	await page.goto(`/runs/${run.id}`);
+
+	await page.getByTestId('rerun-menu').click({ timeout: 20_000 });
+	const nodes = page.getByRole('menuitem', { name: /Rerun failed nodes/ });
+	await expect(nodes).toContainText('2 nodes');
+	await expect(page.getByRole('menuitem', { name: /Rerun all of stage_orders/ })).toContainText('3 nodes');
+	await nodes.click();
+	await expect.poll(() => fake.writes.filter((w) => w.path === '/runs/retry-member').length).toBe(1);
+	// The person's retry took the waiting one's place and number; the job has nothing left to retry.
+	expect(run.members.at(-1)).toMatchObject({ jobKey: 'stage_orders', retry: { attempt: 2 }, nodes: { [broken]: 'pending', [held]: 'pending' } });
+	expect(run.members.at(-2)).toMatchObject({ replaced: true });
+	await expect(page.getByTestId('rerun-menu')).toHaveCount(0);
+});
+
 // What a running node has written so far is on its own row of the timeline, beside its time.
 test("a running node's rows so far show on its timeline row", async ({ page }) => {
 	const { fake, run } = server(['load_orders'], 3);

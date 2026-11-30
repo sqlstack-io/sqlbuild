@@ -9,21 +9,24 @@ const short = (seconds: number) => formatSeconds(seconds).replace(/^(\d+)m 00s$/
 
 /** Cancel progress in words, e.g. "Stopping: queries cancelled 12s ago; force stop in 48s if still running". */
 export function cancelWords(cancel: CancelProgress, now: number): string {
-	const by = cancel.requestedBy.displayName;
+	const by = cancel.requestedBy ? ` by ${cancel.requestedBy.displayName}` : '';
 	if (cancel.terminatedAt) {
-		if (cancel.sigkillAt) return `Cancelled by ${by}. It didn't stop within ${cancel.graceSeconds}s, so it was force-stopped.`;
-		if (!cancel.sigtermAt) return `Cancelled by ${by} before it started.`;
-		return `Cancelled by ${by} ${formatAgo(cancel.terminatedAt, now)}.`;
+		if (cancel.sigkillAt) return `Cancelled${by}. It didn't stop within ${cancel.graceSeconds}s, so it was force-stopped.`;
+		if (!cancel.sigtermAt) return `Cancelled${by} before it started.`;
+		return `Cancelled${by} ${formatAgo(cancel.terminatedAt, now)}.`;
 	}
-	if (!cancel.sigtermAt) return `Cancel requested by ${by} ${formatAgo(cancel.requestedAt, now)}. Asking the run to stop…`;
+	if (!cancel.sigtermAt) return `Cancel requested${by} ${formatAgo(cancel.requestedAt, now)}. Asking the run to stop…`;
 	const killAt = Date.parse(cancel.sigtermAt) + cancel.graceSeconds * 1000;
 	const left = Math.max(0, (killAt - now) / 1000);
 	return `Stopping: running queries were cancelled ${formatAgo(cancel.sigtermAt, now)}. ${left > 0 ? `Force stop in ${short(left)} if it's still running.` : 'Force-stopping now.'}`;
 }
 
 function cancelTechnical(cancel: CancelProgress): string {
+	const requested = `cancel_requested ${formatStamp(cancel.requestedAt)}${cancel.requestedBy ? ` by ${cancel.requestedBy.name}` : ''}`;
+	// Before the worker is signalled there is nothing more to say, and the server reports no more than the request.
+	if (!cancel.sigtermAt && !cancel.terminatedAt) return requested;
 	return [
-		`cancel_requested ${formatStamp(cancel.requestedAt)} by ${cancel.requestedBy.name}`,
+		requested,
 		`SIGTERM ${cancel.sigtermAt ? formatStamp(cancel.sigtermAt) : '—'} (grace ${cancel.graceSeconds}s)`,
 		`SIGKILL ${cancel.sigkillAt ? formatStamp(cancel.sigkillAt) : '—'}`,
 		`exit code ${cancel.exitCode ?? '—'}`

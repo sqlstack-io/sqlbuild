@@ -1,5 +1,5 @@
 import { to } from '$lib/paths';
-import { STATEMENT_LIMIT, type RunEvent, type RunNode, type RunNodeError } from '$lib/api';
+import { STATEMENT_LIMIT, type MemberRetryScope, type RunEvent, type RunNode, type RunNodeError } from '$lib/api';
 import { untrack } from 'svelte';
 import { followEvents, followOutput, newFollow, type RunFollow } from './api/follow';
 import { errorMessage } from '$lib/platform/labels';
@@ -335,7 +335,7 @@ export function createRunDetailState(runId: string) {
 	);
 
 	// ---- actions ----
-	let busy = $state<'cancel' | null>(null);
+	let busy = $state<'cancel' | 'retry' | null>(null);
 	let actionError = $state<string | null>(null);
 	let cancelArmed = $state(false);
 
@@ -359,7 +359,27 @@ export function createRunDetailState(runId: string) {
 		}
 	}
 
+	/** Retries failed jobs of this group run inside it, one request per job; a job that couldn't be retried says why. */
+	async function retryMembers(jobs: readonly string[], scope: MemberRetryScope) {
+		const location = app.scope;
+		if (!location || !run) return;
+		busy = 'retry';
+		actionError = null;
+		const failed: string[] = [];
+		for (const job of jobs) {
+			try {
+				await app.client.retryGroupMember(location, run.id, job, scope);
+			} catch (e) {
+				failed.push(`${job}: ${message(e)}`);
+			}
+		}
+		if (failed.length) actionError = `Couldn't rerun ${failed.join('; ')}`;
+		detailRes.refresh();
+		busy = null;
+	}
+
 	return {
+		retryMembers,
 		detailRes,
 		eventsRes,
 		get events() {

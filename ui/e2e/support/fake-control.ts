@@ -48,14 +48,18 @@ export type FakeMemberRun = {
 	id: string;
 	jobKey: string;
 	cursor: number;
-	nodes: Record<string, 'pending' | 'running' | 'success' | 'failed'>;
+	nodes: Record<string, 'pending' | 'running' | 'success' | 'failed' | 'skipped'>;
 	queued?: boolean;
 	/** The project version it started on; the group's, 1, when unset. */
 	generation?: number;
 	/** How long ago its started nodes started; a minute when unset, a minute after the group run. */
 	nodesStartedAgoMs?: number;
-	/** A retry: the attempt it retries, and its attempt number from 2. */
-	retry?: { of: string; attempt: number };
+	/** A retry: the attempt it retries, its attempt number from 2, and whether the server's automatic retry queued it. */
+	retry?: { of: string; attempt: number; automatic?: boolean };
+	/** Cancelled: a person's retry replaced this waiting automatic one. */
+	replaced?: boolean;
+	/** The job run has ended failed. */
+	failed?: boolean;
 	/** Nodes it read that an earlier job built on an older version and that changed since, as the server sends them. */
 	staleReads?: { node_key: string; built_on_generation: number; changed_in_generation: number; built_by_run_id: string }[];
 	/** Rows a running node has written so far, as the server reports them, by node key. */
@@ -66,6 +70,8 @@ export type FakeGroupRun = {
 	id: string;
 	jobKey: string;
 	members: FakeMemberRun[];
+	/** When a person asked to cancel the group run, which is still stopping. */
+	cancelRequestedAt?: string;
 	/** How its jobs pick their version; `newest` when unset. */
 	versionPolicy?: 'newest' | 'pinned';
 	/** Newer versions its jobs could not start on, as the server sends them. */
@@ -189,6 +195,7 @@ export class FakeControl {
 		if (this.outage) {
 			return json(route, { error: this.outage.message, request_id: '0190d1a0-0000-7000-8000-0000000000ff', cause: { case: this.outage.case, since: this.outage.since } }, 503);
 		}
+		if (path === '/api/control/runs/retry-member' && request.method() === 'POST') return this.#retryMember(route, request.postDataJSON() as Record<string, unknown>);
 		if (this.signedOut && path === '/api/control/bootstrap') return json(route, { error: 'sign in required' }, 401);
 		if (path === '/api/control/bootstrap') {
 			return json(route, {
@@ -376,11 +383,29 @@ export class FakeControl {
 		return {
 			run_id: run.id, location_id: LOCATIONS.shop, target: 'dev', snapshot_id: SNAPSHOT, snapshot_generation: (member && run.generation) || 1, git_revision: null, git_dirty: false, sqb_version: '0.0.0', image_id: null,
 			job_key: run.jobKey, kind: member ? 'job' : 'group', origin: 'manual', parent_run_id: member ? live.id : null, root_run_id: live.id, trigger_id: null, trigger_name: null, tick_id: null, rerun_of_run_id: (member && run.retry?.of) || null,
-			requested_by: 'principal:tester', requester_name: 'tester', priority: 0, rewrite_history: false, status: queued ? 'queued' : 'running', status_reason: null,
-			queued_at: at, launched_at: queued ? null : at, started_at: queued ? null : at, ended_at: null, cancel_requested_at: null, selection_json: member ? Object.keys(run.nodes) : MODELS.map((m) => `model:${m}`), node_counts_json: counts,
+			requested_by: member && run.retry?.automatic ? 'system:retry' : 'principal:tester', requester_name: member && run.retry?.automatic ? null : 'tester', priority: 0, rewrite_history: false, status: member && run.replaced ? 'cancelled' : queued ? 'queued' : member && run.failed ? 'failed' : 'running', status_reason: null,
+			queued_at: at, launched_at: queued ? null : at, started_at: queued ? null : at, ended_at: member && run.failed ? at : null, cancel_requested_at: member ? null : (live.cancelRequestedAt ?? null), selection_json: member ? Object.keys(run.nodes) : MODELS.map((m) => `model:${m}`), node_counts_json: counts,
 			ignored_audit_failures: 0, last_event_storage_id: member ? run.cursor : 1, narrowing: null, member_attempt: (member && run.retry?.attempt) || null,
 			version_policy: member ? null : (live.versionPolicy ?? 'newest'), skipped_versions: member ? [] : (live.skippedVersions ?? []), stale_reads: (member && run.staleReads) || []
 		};
+	}
+
+	/** As the server: the job's next attempt inside the group run under way, once its latest attempt has ended. */
+	#retryMember(route: Route, body: Record<string, unknown>) {
+		this.writes.push({ target: 'shop', path: '/runs/retry-member', body, status: 200 });
+		const live = this.groupRun;
+		const attempts = live?.members.filter((m) => m.jobKey === body.job_key) ?? [];
+		const latest = attempts.at(-1);
+		if (!live || live.id !== body.group_run_id || !latest) return json(route, { error: `${body.job_key} is not a member of this group run` }, 400);
+		// An automatic retry still waiting out its delay is replaced: the new attempt takes its number and its nodes.
+		const waiting = !!latest.queued && !!latest.retry?.automatic && !latest.replaced;
+		if (!latest.failed && !waiting) return json(route, { error: `${body.job_key} is still queued or running` }, 400);
+		const source = waiting && body.scope === 'whole_job' ? attempts[0] : latest;
+		const nodes = Object.entries(source.nodes).filter(([, s]) => body.scope === 'whole_job' || s !== 'success').map(([k]) => [k, 'pending' as const]);
+		if (waiting) latest.replaced = true;
+		const attempt = waiting ? latest.retry!.attempt : (latest.retry?.attempt ?? 1) + 1;
+		live.members.push({ id: String(body.run_id), jobKey: latest.jobKey, cursor: 1, nodes: Object.fromEntries(nodes), queued: true, retry: { of: latest.id, attempt } });
+		return json(route, { applied: true });
 	}
 
 	#write(route: Route, name: TargetName, rest: string, body: Record<string, unknown>) {

@@ -4,6 +4,7 @@ import { ApiError } from '../client';
 import { LocalChangeBus, type ConnectionState } from '../signals';
 import { stateOf } from '../node-states';
 import type {
+	MemberRetryScope,
 	AuthMode,
 	AdhocRunCheck,
 	AttentionAcknowledgement,
@@ -367,6 +368,11 @@ export class MockApiClient implements ApiClient {
 	async cancelRun(scope: Scope, runId: string): Promise<Run> {
 		this.#location(scope);
 		return this.#operate.cancelRun(scope, runId);
+	}
+
+	async retryGroupMember(scope: Scope, groupRunId: string, jobKey: string, retry: MemberRetryScope): Promise<string> {
+		this.#location(scope);
+		return this.#operate.retryGroupMember(scope, groupRunId, jobKey, retry);
 	}
 
 	async acknowledgeRun(scope: Scope, runId: string, acknowledged: boolean): Promise<void> {

@@ -7,6 +7,7 @@
 	import { buildHref } from '$lib/selection/command';
 	import { app } from '$lib/state/app.svelte';
 	import { rerunChoices } from './utils';
+	import { groupRetryRows } from './utils/group-retry-rows';
 	import type { RunDetailState } from './state.svelte';
 	import { presetText, rerunRows } from './utils/rerun-rows';
 	import RotateCcwIcon from '@lucide/svelte/icons/rotate-ccw';
@@ -15,7 +16,7 @@
 	// rows that don't apply are left out, and two rows that would run the same thing show once. Each opens
 	// the plan page on its selection, where it is checked before it runs.
 	let { view }: { view: RunDetailState } = $props();
-	// Prominence follows usefulness: tinted (never red) when the run didn't succeed, quiet like Details when it did.
+	// Prominence follows usefulness: solid (never red, which means destructive) when the run didn't succeed, quiet like Details when it did.
 	const succeeded = $derived(view.run?.status === 'success' || view.run?.status === 'warn');
 
 	const detail = $derived(view.detail);
@@ -32,12 +33,35 @@
 		})
 	);
 	const hrefOf = (r: (typeof rows)[number]) => buildHref({ select: presetText(r, runId), exclude: '' });
+	// A group run still under way retries its failed jobs inside itself; once it has ended, a rerun is a new run.
+	// A group whose cancel was requested takes no retries: the server says it has ended.
+	const retryRows = $derived(view.active && view.run?.kind === 'group' && !detail?.cancel ? groupRetryRows(detail?.children ?? [], view.nodes) : []);
+	const canRetry = $derived(app.can('run.rerun'));
 </script>
+
+{#if retryRows.length}
+	<span title={canRetry ? undefined : "You don't have permission to rerun this (run.rerun)"}>
+		<DropdownMenu.Root>
+			<DropdownMenu.Trigger class={buttonVariants({ variant: 'default', size: 'sm' })} disabled={!canRetry || view.busy !== null} aria-busy={view.busy === 'retry'} data-testid="rerun-menu"><RotateCcwIcon />Rerun <ChevronDownIcon /></DropdownMenu.Trigger>
+			<DropdownMenu.Content class="w-80 p-1.5" align="end">
+				{#each retryRows as r (r.scope)}
+					<DropdownMenu.Item class="items-start gap-3 px-2.5 py-2" onSelect={() => view.retryMembers(r.jobs, r.scope)}>
+						<span class="flex min-w-0 flex-1 flex-col gap-0.5">
+							<span class="text-[13px] font-medium">{r.label}</span>
+							<small class="text-muted-foreground text-[11.5px]">{r.description}</small>
+						</span>
+						<span class="text-muted-foreground shrink-0 pt-px text-[12px] tabular-nums">{r.count}</span>
+					</DropdownMenu.Item>
+				{/each}
+			</DropdownMenu.Content>
+		</DropdownMenu.Root>
+	</span>
+{:else if !view.active}
 
 {#if failures.length || detail?.rerunFromFailureNodes.length}
 	<span title={blocked ?? undefined}>
 		<DropdownMenu.Root>
-			<DropdownMenu.Trigger class={buttonVariants({ variant: succeeded ? 'ghost' : 'accent', size: 'sm' })} disabled={!!blocked} data-testid="rerun-menu"><RotateCcwIcon />Rerun <ChevronDownIcon /></DropdownMenu.Trigger>
+			<DropdownMenu.Trigger class={buttonVariants({ variant: succeeded ? 'ghost' : 'default', size: 'sm' })} disabled={!!blocked} data-testid="rerun-menu"><RotateCcwIcon />Rerun <ChevronDownIcon /></DropdownMenu.Trigger>
 			<DropdownMenu.Content class="w-80 p-1.5" align="end">
 				{#each rows as r, i (r.key)}
 					{#if r.mode === 'all' && i > 0}<DropdownMenu.Separator />{/if}
@@ -55,4 +79,5 @@
 {:else if succeeded && view.nodes.length}
 	<!-- Nothing failed: one choice, the whole run, so no menu; quiet like Details. -->
 	<Button variant="ghost" size="sm" href={blocked ? undefined : to(buildHref({ select: `run:${runId}`, exclude: '' }))} disabled={!!blocked} title={blocked ?? 'Open a rerun of the whole run'} data-testid="rerun-menu"><RotateCcwIcon />Rerun</Button>
+{/if}
 {/if}

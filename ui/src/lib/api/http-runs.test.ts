@@ -246,6 +246,15 @@ describe('run detail', () => {
 		expect(run.gitRevision).toBe('c31f0b9');
 		expect(runDetailOf(bare, wire('bare'), [bare], []).provenance).toBeNull();
 	});
+
+	it('carries a cancel requested on a run still under way, and none once the run has ended', () => {
+		const at = '2026-11-29T21:00:00Z';
+		const live = wire('live', { status: 'running', cancel_requested_at: at });
+		const ended = wire('ended', { status: 'cancelled', cancel_requested_at: at, ended_at: '2026-11-29T21:01:00Z' });
+		const [running, cancelled] = toRuns([live, ended], LOCATION);
+		expect(runDetailOf(running, live, [running], []).cancel).toEqual({ requestedAt: at, requestedBy: null, sigtermAt: null, graceSeconds: 0, sigkillAt: null, exitCode: null, terminatedAt: null });
+		expect(runDetailOf(cancelled, ended, [cancelled], []).cancel).toBeNull();
+	});
 });
 
 describe('run Recall reads', () => {
