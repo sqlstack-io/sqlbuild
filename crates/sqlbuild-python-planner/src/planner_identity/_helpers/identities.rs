@@ -177,6 +177,7 @@ pub(crate) fn direct_model_version_identities<'py>(
             &model,
             Some(function_hashes.as_any()),
             Some(hook_hashes.as_any()),
+            dialect.as_deref(),
         )?;
         let recorded_model: Bound<'py, PyAny> = mapping_get(&recorded_models, &name)?;
         let query_fingerprint: String = baselined_model_query_hash(

@@ -15,6 +15,7 @@ use sqlbuild_analysis::planner_identity::constants::{
     MODEL_PRE_HOOKS_CONFIG_KEY, SQL_HOOK_IDENTITY_FIELDS, VERSION_IDENTITY_CONFIG_KEYS,
 };
 use sqlbuild_core::fingerprint_identity::main::stable_identity_hash::stable_identity_hash;
+use sqlbuild_model_config::model_validation::constants::LAYOUT_BLOCK_KEYS;
 
 use crate::microbatches::main::timestamp::timestamp;
 use sqlbuild_python_base::boundary::main::imported::imported;
@@ -54,10 +55,17 @@ const SEED_DIALECT_OPTIONS: [&str; 5] = [
     "skipinitialspace",
 ];
 
-/// The config entries that affect a model's produced version identity.
-fn version_identity_config<'py>(config_values: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyDict>> {
+/// The config entries that affect a model's produced version identity, with only the layout block `dialect` applies.
+fn version_identity_config<'py>(
+    config_values: &Bound<'py, PyAny>,
+    dialect: Option<&str>,
+) -> PyResult<Bound<'py, PyDict>> {
     let identity: Bound<'py, PyDict> = PyDict::new(config_values.py());
-    for key in std::iter::once(CURSOR_INPUTS_CONFIG_KEY).chain(VERSION_IDENTITY_CONFIG_KEYS) {
+    let applied_block = dialect.filter(|dialect| LAYOUT_BLOCK_KEYS.contains(dialect));
+    for key in std::iter::once(CURSOR_INPUTS_CONFIG_KEY)
+        .chain(VERSION_IDENTITY_CONFIG_KEYS)
+        .chain(applied_block)
+    {
         if config_values.contains(key)? {
             identity.set_item(key, config_values.get_item(key)?)?;
         }
@@ -68,7 +76,7 @@ fn version_identity_config<'py>(config_values: &Bound<'py, PyAny>) -> PyResult<B
 /// Deterministic metadata JSON for model version identity.
 pub(crate) fn version_identity_metadata_json(
     model_name: &Bound<'_, PyAny>,
-    config_values: &Bound<'_, PyAny>,
+    (config_values, dialect): (&Bound<'_, PyAny>, Option<&str>),
     (local_function_hashes, execution_signature): (
         Option<Bound<'_, PyAny>>,
         Option<Bound<'_, PyAny>>,
@@ -76,7 +84,7 @@ pub(crate) fn version_identity_metadata_json(
 ) -> PyResult<String> {
     let py: Python<'_> = model_name.py();
     let payload: Bound<'_, PyDict> = PyDict::new(py);
-    payload.set_item("config", version_identity_config(config_values)?)?;
+    payload.set_item("config", version_identity_config(config_values, dialect)?)?;
     payload.set_item("execution_signature", or_empty(execution_signature, py)?)?;
     payload.set_item(
         LOCAL_FUNCTION_HASHES_KEY,
@@ -458,16 +466,17 @@ fn seed_rows<'py>(
 
 /// Deterministic metadata JSON for model version identity.
 #[pyfunction]
-#[pyo3(signature = (*, model_name, config_values, local_function_hashes = None, execution_signature = None))]
+#[pyo3(signature = (*, model_name, config_values, local_function_hashes = None, execution_signature = None, dialect = None))]
 pub(crate) fn build_version_identity_metadata_json<'py>(
     model_name: &Bound<'py, PyAny>,
     config_values: &Bound<'py, PyAny>,
     local_function_hashes: Option<Bound<'py, PyAny>>,
     execution_signature: Option<Bound<'py, PyAny>>,
+    dialect: Option<String>,
 ) -> PyResult<String> {
     version_identity_metadata_json(
         model_name,
-        config_values,
+        (config_values, dialect.as_deref()),
         (local_function_hashes, execution_signature),
     )
 }

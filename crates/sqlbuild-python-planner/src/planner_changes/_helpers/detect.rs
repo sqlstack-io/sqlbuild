@@ -247,6 +247,9 @@ pub(crate) fn model_change<'py>(
             model,
             Some(&pass.function_local_hashes),
             Some(&pass.hook_version_hashes),
+            native_field(snapshot, "column_dialect")?
+                .extract::<Option<String>>()?
+                .as_deref(),
         )?,
     };
     let metadata_json: String = with_declared_columns_hash(&base_metadata, &columns_hash);

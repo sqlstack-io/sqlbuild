@@ -1,9 +1,12 @@
 //! The warning of an incremental model whose existing table keeps an outdated physical layout.
 
-use serde_json::Value;
+use std::collections::BTreeSet;
+
+use serde_json::{Map, Value};
+use sqlbuild_model_config::model_validation::constants::LAYOUT_BLOCK_KEYS;
 
 use crate::planner_strategy::constants::{
-    METADATA_CONFIG_MEMBER, PHYSICAL_LAYOUT_CONFIG_KEYS, PHYSICAL_LAYOUT_PENDING_WARNING_CODE,
+    METADATA_CONFIG_MEMBER, PHYSICAL_LAYOUT_PENDING_WARNING_CODE,
 };
 use crate::planner_strategy::models::{MaterializationType, WarningRow, WarningSeverity};
 
@@ -18,9 +21,9 @@ pub fn physical_layout_warning(
     }
     let previous: Value = config(previous_metadata_json?)?;
     let current: Value = config(current_metadata_json?)?;
-    let changed: Vec<&str> = PHYSICAL_LAYOUT_CONFIG_KEYS
+    let changed: Vec<String> = LAYOUT_BLOCK_KEYS
         .into_iter()
-        .filter(|key| layout_value(&previous, key) != layout_value(&current, key))
+        .flat_map(|block| changed_fields(block, (&previous, &current)))
         .collect();
     if changed.is_empty() {
         return None;
@@ -45,7 +48,23 @@ fn config(metadata_json: &str) -> Option<Value> {
     }
 }
 
-/// A key's value, with an absent key read as null.
-fn layout_value<'a>(config: &'a Value, key: &str) -> &'a Value {
-    config.get(key).unwrap_or(&Value::Null)
+/// The `block.field` names whose values differ between two recorded configs' layout block.
+fn changed_fields(block: &str, (previous, current): (&Value, &Value)) -> Vec<String> {
+    let empty: Map<String, Value> = Map::new();
+    let fields = |config: &Value| -> Map<String, Value> {
+        config
+            .get(block)
+            .and_then(Value::as_object)
+            .unwrap_or(&empty)
+            .clone()
+    };
+    let (previous, current) = (fields(previous), fields(current));
+    previous
+        .keys()
+        .chain(current.keys())
+        .collect::<BTreeSet<&String>>()
+        .into_iter()
+        .filter(|field| previous.get(*field) != current.get(*field))
+        .map(|field| format!("{block}.{field}"))
+        .collect()
 }
