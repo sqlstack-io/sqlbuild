@@ -47,6 +47,10 @@ LOCAL_INPUTS_CHECK_SQL: str = "SELECT 1 AS checked"
 
 CONVERSION_CACHE_DIR: str = "target/sqlbabel-cache"
 RETIRED_CONVERSION_CACHE_NAME: str = "sqlquack-cache"
+RETIRED_CONVERSION_CACHE_NOTICE: str = (
+    "note: {retired} holds conversions from SQLQuack, which local tests no longer read; they are "
+    "kept in {directory} now. Delete {retired} to free its space.\n"
+)
 CONVERSION_CACHE_INDEX: str = "used.json"
 CONVERSION_CACHE_LIFETIME_SECONDS: float = 7 * 24 * 60 * 60
 

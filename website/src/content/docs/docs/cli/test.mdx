@@ -163,19 +163,19 @@ per cause with its tests, models and places, grouped by who can act on it:
 Can't run locally (40 tests):
 
 Fix in your SQL (31 tests):
-  SBL0003  SQLBabel can't convert DATEDIFF for these types     8 tests · 8 models · 8 places  [1]
-  SBL0003  SQLBabel can't convert TO_VARCHAR for these types   6 tests · 6 models · 6 places  [2]
+  SBL0003  SQLBabel can't convert DATEDIFF for these types    8 tests · 8 models · 8 places  [1]
+  SBL0003  SQLBabel can't convert TO_VARCHAR for these types  6 tests · 6 models · 6 places  [2]
   +12 more causes · 17 tests
   [1] convert the value to a wall time first: `CONVERT_TIMEZONE('UTC', col)::TIMESTAMP_NTZ`
   [2] the label names the operand types this function covers; cast the operand to one of them
 
 Allow a known difference (2 tests):
-  SBL0008  HASH gives a different value in DuckDB                      2 tests · 2 models  [3]
+  SBL0008  HASH gives a different value in DuckDB                     2 tests · 2 models  [3]
   [3] allow it for local tests in sqlbuild_project.toml with `[testing.local] allow = { hash = true }`
 
 Tool gaps (7 tests):
-          SQLBabel guard: json_fidelity, float_text +1                               5 tests
-  SBL0002  SQLBabel can't convert IS_DOUBLE yet                              2 tests · 1 model
+           SQLBabel guard: json_fidelity, float_text +1                              5 tests
+  SBL0002  SQLBabel can't convert IS_DOUBLE yet                             2 tests · 1 model
 
   Every cause in full: target/test-refusals.txt or --verbose; every test: --json (refusals[].tests).
 ```

@@ -14,6 +14,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.test._test_types import (
     LocalPlacementE2ETestCase,
     LocalTestInputsE2ETestCase,
     RefusalReportE2ETestCase,
+    RetiredConversionCacheE2ETestCase,
     RunOnFallbackProgressE2ETestCase,
     RunOnLocalJsonE2ETestCase,
     RunOnPrecedenceE2ETestCase,
@@ -703,3 +704,47 @@ def test_given_refused_tests_when_testing_locally_then_summarises_and_writes_the
     assert test_case.expected_report in report, report
     assert cleared.returncode == 0, cleared.stdout + cleared.stderr
     assert not report_file.exists()
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    (
+        RetiredConversionCacheE2ETestCase(
+            description="SQLQuack's folder is still there: a note names it and where conversions are",
+            folder="sqlquack-cache",
+            expected_note_count=1,
+        ),
+        RetiredConversionCacheE2ETestCase(
+            description="another folder beside the conversions: no note",
+            folder="other-cache",
+            expected_note_count=0,
+        ),
+    ),
+    ids=lambda case: case.description,
+)
+def test_given_sqlquack_conversion_folder_when_testing_locally_then_a_note_says_to_delete_it(
+    tmp_path: Path, test_case: RetiredConversionCacheE2ETestCase
+) -> None:
+    project: Path = prepare_inline_project(
+        tmp_path=tmp_path, project_name="retired_cache", repo_files=SNOWFLAKE_FILES
+    )
+    folder: Path = project / "target" / test_case.folder
+    folder.mkdir(parents=True)
+    _ = (folder / "used.json").write_text("{}", encoding="utf-8")
+
+    result: CompletedProcess[str] = run_sqb(
+        command=("--no-color", "test", "--sql", "--run-on", "local", "--json"),
+        project_dir=project,
+    )
+
+    retired: Path = project / "target" / "sqlquack-cache"
+    note: str = (
+        f"note: {retired} holds conversions from SQLQuack, which local tests no longer read; "
+        f"they are kept in {project / 'target' / 'sqlbabel-cache'} now. Delete {retired} to "
+        "free its space."
+    )
+    assert result.stderr.count(note) == test_case.expected_note_count, result.stderr
+    assert result.stderr.count("SQLQuack") == test_case.expected_note_count, result.stderr
+    assert json.loads(result.stdout)["checks"], result.stdout
+    assert (project / "target" / "sqlbabel-cache").is_dir()
+    assert folder.is_dir()

@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import hashlib
 import json
-import logging
 import multiprocessing
 import os
 import re
+import sys
 import threading
 from collections.abc import Mapping, Sequence
 from concurrent.futures import ProcessPoolExecutor
@@ -17,6 +17,7 @@ from typing import Any
 import sqlbabel
 from sqlbabel.api.constants import DEFAULT_PATH
 
+from sqlbuild._native import shared_transient_line_coordinator
 from sqlbuild.errors.contracts.exceptions import ExecutorInputError
 from sqlbuild.executor.local._helpers.local_inputs import convert_options, relied_on
 from sqlbuild.executor.local.classes.empty_duckdb import EmptyDuckDb
@@ -24,6 +25,7 @@ from sqlbuild.executor.local.constants import (
     CONVERSION_CACHE_INDEX,
     CONVERSION_CACHE_LIFETIME_SECONDS,
     RETIRED_CONVERSION_CACHE_NAME,
+    RETIRED_CONVERSION_CACHE_NOTICE,
     TIMEZONE_PARAMETER,
     UTC_TIME_ZONE,
 )
@@ -40,7 +42,6 @@ _CHUNKS_PER_WORKER: int = 4
 _IDENTIFIER: re.Pattern[str] = re.compile(r"[A-Za-z_][A-Za-z0-9_$]*")
 
 _CACHE_FORMAT: str = "sqlbuild-local-conversion/2"
-_LOGGER: logging.Logger = logging.getLogger("sqlbuild.execution")
 
 type _CheckKey = tuple[str, str, str, bool, str]
 type _CheckJob = tuple[str, dict[str, Any] | None, dict[str, str], bool, LocalInputs]
@@ -74,9 +75,11 @@ class _LocalWork:
         with self._lock:
             return self._inputs
 
-    def use_cache_dir(self, directory: Path | None) -> None:
+    def use_cache_dir(self, directory: Path | None) -> bool:
         with self._lock:
+            changed: bool = directory != self._cache_dir
             self._cache_dir = directory
+            return changed
 
     def cache_dir(self) -> Path | None:
         with self._lock:
@@ -176,20 +179,16 @@ _WORK: _LocalWork = _LocalWork()
 
 
 def use_conversion_cache(directory: Path | None) -> None:
-    """Keep conversions in `directory` across runs; warn of SQLQuack's unread folder beside it."""
+    """Keep conversions in `directory` across runs; note SQLQuack's unread folder beside it."""
 
-    retired: Path | None = (
-        None if directory is None else directory.with_name(RETIRED_CONVERSION_CACHE_NAME)
-    )
-    if retired is not None and directory != _WORK.cache_dir() and retired.is_dir():
-        _LOGGER.warning(
-            "%s holds conversions SQLQuack kept for local tests, which SQLBuild no longer reads; "
-            "they are kept in %s instead. Delete %s to free its space.",
-            retired,
-            directory,
-            retired,
+    if not _WORK.use_cache_dir(directory) or directory is None:
+        return
+    retired: Path = directory.with_name(RETIRED_CONVERSION_CACHE_NAME)
+    if retired.is_dir():
+        shared_transient_line_coordinator().write_persistent(
+            stream=sys.stderr,
+            text=RETIRED_CONVERSION_CACHE_NOTICE.format(retired=retired, directory=directory),
         )
-    _WORK.use_cache_dir(directory)
 
 
 def use_local_inputs(inputs: LocalInputs) -> None:

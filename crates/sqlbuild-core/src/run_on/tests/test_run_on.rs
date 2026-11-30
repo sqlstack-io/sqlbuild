@@ -33,34 +33,34 @@ const MANY_CAUSES_SUMMARY: &str = "
 Can't run locally (35 tests):
 
 Fix in your SQL (20 tests):
-  SBL0003  SQLBabel can't convert FN_00 for these types                         1 test · 1 model  [1]
-  SBL0003  SQLBabel can't convert FN_01 for these types                         1 test · 1 model  [2]
-  SBL0003  SQLBabel can't convert FN_02 for these types                         1 test · 1 model  [3]
-  SBL0003  SQLBabel can't convert FN_03 for these types                         1 test · 1 model  [1]
-  SBL0003  SQLBabel can't convert FN_04 for these types                         1 test · 1 model  [2]
-  SBL0003  SQLBabel can't convert FN_05 for these types                         1 test · 1 model  [3]
+  SBL0003  SQLBabel can't convert FN_00 for these types                        1 test · 1 model  [1]
+  SBL0003  SQLBabel can't convert FN_01 for these types                        1 test · 1 model  [2]
+  SBL0003  SQLBabel can't convert FN_02 for these types                        1 test · 1 model  [3]
+  SBL0003  SQLBabel can't convert FN_03 for these types                        1 test · 1 model  [1]
+  SBL0003  SQLBabel can't convert FN_04 for these types                        1 test · 1 model  [2]
+  SBL0003  SQLBabel can't convert FN_05 for these types                        1 test · 1 model  [3]
   +14 more causes · 14 tests
   [1] cast the operand to one of the types the label names
   [2] declare the columns' Snowflake types in `sources/*.yml`
   [3] convert the value to a wall time first with `CONVERT_TIMEZONE('UTC', col)`
 
 Allow a known difference (2 tests):
-  SBL0008  HASH gives a different value in DuckDB                               1 test · 1 model  [4]
-  SBL0008  RANDOM gives a different value in DuckDB                             1 test · 1 model  [5]
+  SBL0008  HASH gives a different value in DuckDB                              1 test · 1 model  [4]
+  SBL0008  RANDOM gives a different value in DuckDB                            1 test · 1 model  [5]
   [4] allow it with `[testing.local] allow = { hash = true }`
   [5] allow it with `[testing.local] allow = { random = true }`
 
 Tool gaps (12 tests):
-          SQLBabel guard: json_fidelity, date_text_spelling +2                               4 tests
-          project function: sku_family, luhn_valid                                           2 tests
-  SBL0002  FN_GAP_0 has no DuckDB equivalent                                         1 test · 1 model
-  SBL0002  FN_GAP_1 has no DuckDB equivalent                                         1 test · 1 model
-  SBL0002  FN_GAP_2 has no DuckDB equivalent                                         1 test · 1 model
-  SBL0002  FN_GAP_3 has no DuckDB equivalent                                         1 test · 1 model
+           SQLBabel guard: json_fidelity, date_text_spelling +2                              4 tests
+           project function: sku_family, luhn_valid                                          2 tests
+  SBL0002  FN_GAP_0 has no DuckDB equivalent                                        1 test · 1 model
+  SBL0002  FN_GAP_1 has no DuckDB equivalent                                        1 test · 1 model
+  SBL0002  FN_GAP_2 has no DuckDB equivalent                                        1 test · 1 model
+  SBL0002  FN_GAP_3 has no DuckDB equivalent                                        1 test · 1 model
   +2 more causes · 2 tests
 
 Internal errors (1 test):
-  error[SBL0008]: SQLBuild problem: SQLBabel can't convert JOIN for these types                  1 test
+  error[SBL0008]: SQLBuild problem: SQLBabel can't convert JOIN for these types                 1 test
      = note: SQLBuild wrote this construct in the comparison it generates
      = help: allow it for local tests in sqlbuild_project.toml with
              `[testing.local] allow = { hash = true }`; `sqlbabel explain hash` says when it is safe
@@ -188,7 +188,7 @@ fn given_refusals_when_rendering_report_then_groups_by_cause_and_lists_origins()
             errors: true,
             verbose: false,
             columns: 80,
-            expected_text: "\nCan't run locally (4 tests):\n\nerror[SBL0008]: HASH gives a different value in DuckDB          2 tests · 1 model\n   = note: Equal inputs still get equal hashes within one run.\n   = help: allow it for local tests in sqlbuild_project.toml with\n           `[testing.local] allow = { hash = true }`; `sqlbabel explain hash` says when it is safe\n     --> sql/models/staging/stg_orders.sql:26:3\n      |\n   26 |   HASH(status) AS status_hash\n      |   ^^^^^^^^^^^^ DuckDB computes its own hash, never Snowflake's\n\nerror[SBL0002]: fn:IS_DOUBLE has no DuckDB equivalent            1 test · 1 model\n   = help: run these tests on the warehouse with --run-on auto\n     --> sql/models/staging/stg_orders.sql:40:3\n      |\n   40 |   IS_DOUBLE(payload) AS is_number\n      |   ^^^^^^^^^^^^^^^^^ no rule converts this function\n\nerror: missing rule                                                       1 test\n   └── node:method_call  1 test   test_fact_orders\n   = note: no rule converts METHOD CALL\n   = help: run these tests on the warehouse with --run-on auto\n",
+            expected_text: "\nCan't run locally (4 tests):\n\nerror[SBL0008]: HASH gives a different value in DuckDB         2 tests · 1 model\n   = note: Equal inputs still get equal hashes within one run.\n   = help: allow it for local tests in sqlbuild_project.toml with\n           `[testing.local] allow = { hash = true }`; `sqlbabel explain hash` says when it is safe\n     --> sql/models/staging/stg_orders.sql:26:3\n      |\n   26 |   HASH(status) AS status_hash\n      |   ^^^^^^^^^^^^ DuckDB computes its own hash, never Snowflake's\n\nerror[SBL0002]: fn:IS_DOUBLE has no DuckDB equivalent           1 test · 1 model\n   = help: run these tests on the warehouse with --run-on auto\n     --> sql/models/staging/stg_orders.sql:40:3\n      |\n   40 |   IS_DOUBLE(payload) AS is_number\n      |   ^^^^^^^^^^^^^^^^^ no rule converts this function\n\nerror: missing rule                                                       1 test\n   └── node:method_call  1 test   test_fact_orders\n   = note: no rule converts METHOD CALL\n   = help: run these tests on the warehouse with --run-on auto\n",
         },
         RenderTestCase {
             description: "--run-on local at 160 columns",
@@ -201,7 +201,7 @@ fn given_refusals_when_rendering_report_then_groups_by_cause_and_lists_origins()
             errors: true,
             verbose: false,
             columns: 160,
-            expected_text: "\nCan't run locally (4 tests):\n\nerror[SBL0008]: HASH gives a different value in DuckDB                                                                                          2 tests · 1 model\n   = note: Equal inputs still get equal hashes within one run.\n   = help: allow it for local tests in sqlbuild_project.toml with\n           `[testing.local] allow = { hash = true }`; `sqlbabel explain hash` says when it is safe\n     --> sql/models/staging/stg_orders.sql:26:3\n      |\n   26 |   HASH(status) AS status_hash\n      |   ^^^^^^^^^^^^ DuckDB computes its own hash, never Snowflake's\n\nerror[SBL0002]: fn:IS_DOUBLE has no DuckDB equivalent                                                                                            1 test · 1 model\n   = help: run these tests on the warehouse with --run-on auto\n     --> sql/models/staging/stg_orders.sql:40:3\n      |\n   40 |   IS_DOUBLE(payload) AS is_number\n      |   ^^^^^^^^^^^^^^^^^ no rule converts this function\n\nerror: missing rule                                                                                                                                       1 test\n   └── node:method_call  1 test   test_fact_orders\n   = note: no rule converts METHOD CALL\n   = help: run these tests on the warehouse with --run-on auto\n",
+            expected_text: "\nCan't run locally (4 tests):\n\nerror[SBL0008]: HASH gives a different value in DuckDB                                                                                         2 tests · 1 model\n   = note: Equal inputs still get equal hashes within one run.\n   = help: allow it for local tests in sqlbuild_project.toml with\n           `[testing.local] allow = { hash = true }`; `sqlbabel explain hash` says when it is safe\n     --> sql/models/staging/stg_orders.sql:26:3\n      |\n   26 |   HASH(status) AS status_hash\n      |   ^^^^^^^^^^^^ DuckDB computes its own hash, never Snowflake's\n\nerror[SBL0002]: fn:IS_DOUBLE has no DuckDB equivalent                                                                                           1 test · 1 model\n   = help: run these tests on the warehouse with --run-on auto\n     --> sql/models/staging/stg_orders.sql:40:3\n      |\n   40 |   IS_DOUBLE(payload) AS is_number\n      |   ^^^^^^^^^^^^^^^^^ no rule converts this function\n\nerror: missing rule                                                                                                                                       1 test\n   └── node:method_call  1 test   test_fact_orders\n   = note: no rule converts METHOD CALL\n   = help: run these tests on the warehouse with --run-on auto\n",
         },
         RenderTestCase {
             description: "auto --verbose: the tests run on the warehouse, so each cause is a note",
@@ -212,7 +212,7 @@ fn given_refusals_when_rendering_report_then_groups_by_cause_and_lists_origins()
             errors: false,
             verbose: true,
             columns: 80,
-            expected_text: "\nOn the warehouse (2 tests):\n\nnote[SBL0008]: HASH gives a different value in DuckDB            1 test · 1 model\n   = note: Equal inputs still get equal hashes within one run.\n   = help: allow it for local tests in sqlbuild_project.toml with\n           `[testing.local] allow = { hash = true }`; `sqlbabel explain hash` says when it is safe\n     --> sql/models/staging/stg_orders.sql:26:3\n      |\n   26 |   HASH(status) AS status_hash\n      |   ^^^^^^^^^^^^ DuckDB computes its own hash, never Snowflake's\n\nnote: missing rule                                                        1 test\n   └── node:method_call  1 test   test_fact_orders\n   = note: no rule converts METHOD CALL\n",
+            expected_text: "\nOn the warehouse (2 tests):\n\nnote[SBL0008]: HASH gives a different value in DuckDB           1 test · 1 model\n   = note: Equal inputs still get equal hashes within one run.\n   = help: allow it for local tests in sqlbuild_project.toml with\n           `[testing.local] allow = { hash = true }`; `sqlbabel explain hash` says when it is safe\n     --> sql/models/staging/stg_orders.sql:26:3\n      |\n   26 |   HASH(status) AS status_hash\n      |   ^^^^^^^^^^^^ DuckDB computes its own hash, never Snowflake's\n\nnote: missing rule                                                        1 test\n   └── node:method_call  1 test   test_fact_orders\n   = note: no rule converts METHOD CALL\n",
         },
         RenderTestCase {
             description: "two places of one cause are one group with both frames",
@@ -342,7 +342,7 @@ fn given_refusal_in_macro_when_rendering_then_frames_the_macro_source_or_the_cal
             errors: true,
             verbose: false,
             columns: 80,
-            expected_text: "\nCan't run locally (1 test):\n\nerror[SBL0008]: HASH gives a different value in DuckDB           1 test · 1 model\n   = note: Equal inputs still get equal hashes within one run.\n   = help: allow it for local tests in sqlbuild_project.toml with\n           `[testing.local] allow = { hash = true }`; `sqlbabel explain hash` says when it is safe\n    --> sql/macros/status_hash.sql:3:5\n     |\n   3 |     HASH(status)\n     |     ^^^^^^^^^^^^ DuckDB computes its own hash, never Snowflake's\n    = used by 1 model:\n      stg_orders (1)\n",
+            expected_text: "\nCan't run locally (1 test):\n\nerror[SBL0008]: HASH gives a different value in DuckDB          1 test · 1 model\n   = note: Equal inputs still get equal hashes within one run.\n   = help: allow it for local tests in sqlbuild_project.toml with\n           `[testing.local] allow = { hash = true }`; `sqlbabel explain hash` says when it is safe\n    --> sql/macros/status_hash.sql:3:5\n     |\n   3 |     HASH(status)\n     |     ^^^^^^^^^^^^ DuckDB computes its own hash, never Snowflake's\n    = used by 1 model:\n      stg_orders (1)\n",
         },
         RenderTestCase {
             description: "the construct isn't in the macro's file, so the call site is framed",
@@ -350,7 +350,7 @@ fn given_refusal_in_macro_when_rendering_then_frames_the_macro_source_or_the_cal
             errors: true,
             verbose: false,
             columns: 80,
-            expected_text: "\nCan't run locally (1 test):\n\nerror[SBL0008]: HASH gives a different value in DuckDB           1 test · 1 model\n   = note: Equal inputs still get equal hashes within one run.\n   = help: allow it for local tests in sqlbuild_project.toml with\n           `[testing.local] allow = { hash = true }`; `sqlbabel explain hash` says when it is safe\n     --> sql/models/staging/stg_orders.sql:12:5\n      |\n   12 |   status, HASH(status) AS status_hash\n      |           ^^^^^^^^^^^^ DuckDB computes its own hash, never Snowflake's\n      = expanded from @py.status_hash at sql/models/staging/stg_orders.sql:12:5\n",
+            expected_text: "\nCan't run locally (1 test):\n\nerror[SBL0008]: HASH gives a different value in DuckDB          1 test · 1 model\n   = note: Equal inputs still get equal hashes within one run.\n   = help: allow it for local tests in sqlbuild_project.toml with\n           `[testing.local] allow = { hash = true }`; `sqlbabel explain hash` says when it is safe\n     --> sql/models/staging/stg_orders.sql:12:5\n      |\n   12 |   status, HASH(status) AS status_hash\n      |           ^^^^^^^^^^^^ DuckDB computes its own hash, never Snowflake's\n      = expanded from @py.status_hash at sql/models/staging/stg_orders.sql:12:5\n",
         },
     ];
     for test_case in test_cases {
