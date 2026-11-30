@@ -20,6 +20,7 @@ from sqlbuild.executor.local.constants import (
     CANNOT_RUN_LOCALLY_CODE,
     CANNOT_RUN_LOCALLY_HELP,
     CONVERTED_DIALECT,
+    FUNCTION_REASON_CATEGORY,
     UTC_TIME_ZONE,
 )
 from sqlbuild.executor.local.models import ConvertedSql
@@ -149,15 +150,27 @@ class LocalTestAdapter(DuckDbAdapter):
             missing: list[Mapping[str, Any]] = [
                 function for function in functions if function["name"] not in registered
             ]
-            registered.update(function["name"] for function in missing)
         if not missing:
             return
+        handlers: dict[str, Callable[..., Any]] = {
+            function["name"]: self._handler(function["name"]) for function in missing
+        }
         connection.complete()
-        sqlbabel.register_functions(
-            connection=connection.raw_connection,
-            functions=missing,
-            handlers={function["name"]: self._handler(function["name"]) for function in missing},
-        )
+        try:
+            sqlbabel.register_functions(
+                connection=connection.raw_connection, functions=missing, handlers=handlers
+            )
+        except Exception as error:
+            names: str = ", ".join(handlers)
+            raise LocalRunRefusedError(
+                f"the test calls project function {names}, which DuckDB could not register "
+                f"where the tests run: {type(error).__name__}: {error}",
+                category=FUNCTION_REASON_CATEGORY,
+                construct=names,
+                help=CANNOT_RUN_LOCALLY_HELP,
+            ) from error
+        with self._macros_lock:
+            registered.update(handlers)
 
     def _handler(self, name: str) -> Callable[..., Any]:
         """The project function `name` resolves to, imported from its file once per run."""
@@ -167,8 +180,17 @@ class LocalTestAdapter(DuckDbAdapter):
         if handler is not None:
             return handler
         source_file_path, entry_point = self._function_sources[name]
-        handler = self._load_python_udf_callable(
-            source_file_path=source_file_path, entry_point=entry_point
-        )
+        try:
+            handler = self._load_python_udf_callable(
+                source_file_path=source_file_path, entry_point=entry_point
+            )
+        except Exception as error:
+            raise LocalRunRefusedError(
+                f"the test calls project function {name}, whose Python code does not load "
+                f"where the tests run: {type(error).__name__}: {error}",
+                category=FUNCTION_REASON_CATEGORY,
+                construct=name,
+                help=CANNOT_RUN_LOCALLY_HELP,
+            ) from error
         with self._macros_lock:
             return self._handlers.setdefault(name, handler)

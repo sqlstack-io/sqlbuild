@@ -718,6 +718,7 @@ class LocalPythonUdfE2ETestCase:
     command: tuple[str, ...]
     expected_exit_code: int
     expected_text: str
+    imports: str = ""
 
 
 @dataclass(frozen=True)

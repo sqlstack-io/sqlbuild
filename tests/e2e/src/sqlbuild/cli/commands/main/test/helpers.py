@@ -2652,8 +2652,10 @@ UNMOCKED_SOURCE_FILES: dict[str, str] = {
 }
 
 
-def python_udf_files(*, packages: str) -> dict[str, str]:
+def python_udf_files(*, packages: str, imports: str = "") -> dict[str, str]:
     """A Snowflake project whose model calls the Python UDF `shout`, with `packages` declared.
+
+    `imports` heads its Python file, such as a module only the warehouse runtime has.
 
     `test_loud_customers` expects the shouted names, a NULL name staying NULL; and
     `test_quiet_customers` expects an unshouted one, so it fails wherever the UDF really runs.
@@ -2670,7 +2672,7 @@ def python_udf_files(*, packages: str) -> dict[str, str]:
             "      - name: name\n        type: VARCHAR\n"
         ),
         "sql/functions/python/shout.py": (
-            "from sqlbuild.functions import udf\n\n\n"
+            f"{imports}from sqlbuild.functions import udf\n\n\n"
             '@udf(arguments={"text": "STRING"}, returns="STRING", runtime_version="3.12", '
             f"packages={packages})\n"
             "def shout(text):\n"

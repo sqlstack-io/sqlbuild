@@ -327,6 +327,25 @@ def test_given_snowflake_project_when_tests_need_conversion_then_reports_sqlbabe
             expected_exit_code=2,
             expected_text="whose package sqlbuild-absent-package is not installed where the tests",
         ),
+        LocalPythonUdfE2ETestCase(
+            description="a UDF whose code does not load locally keeps every test calling it off",
+            packages="[]",
+            command=("test", "--sql", "--run-on", "local"),
+            expected_exit_code=2,
+            expected_text="0 passed · 2 couldn't run locally · 0 failed",
+            imports="import _snowflake\n",
+        ),
+        LocalPythonUdfE2ETestCase(
+            description="--run-on local names the import that failed",
+            packages="[]",
+            command=("test", "--sql", "--run-on", "local", "--verbose"),
+            expected_exit_code=2,
+            expected_text=(
+                "whose Python code does not load where the tests run: "
+                "ModuleNotFoundError: No module named '_snowflake'"
+            ),
+            imports="import _snowflake\n",
+        ),
     ),
     ids=lambda case: case.description,
 )
@@ -336,7 +355,7 @@ def test_given_snowflake_python_udf_when_testing_locally_then_duckdb_runs_it_or_
     project: Path = prepare_inline_project(
         tmp_path=tmp_path,
         project_name="run_on_python_udf",
-        repo_files=python_udf_files(packages=test_case.packages),
+        repo_files=python_udf_files(packages=test_case.packages, imports=test_case.imports),
     )
 
     result: CompletedProcess[str] = run_sqb(
