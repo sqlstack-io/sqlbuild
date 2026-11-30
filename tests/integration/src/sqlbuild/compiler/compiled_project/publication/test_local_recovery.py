@@ -27,7 +27,6 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helpers import (
     cancel_running_statement,
     location_process,
-    node_statuses,
     running_statement,
     scheduled_worker,
     wait_for_interpreter,
@@ -383,10 +382,6 @@ def test_given_a_worker_killed_mid_node_when_the_run_ends_then_that_node_names_t
         running: dict[str, Any] = wait_for_run(
             worker.api, worker.process, worker.log, pending=frozenset({"queued", "launched"})
         )
-        deadline: float = time.monotonic() + 15
-        while node_statuses(worker.control_store, "asset:fulfil").get("asset:fulfil") != "running":
-            assert time.monotonic() < deadline, worker.log.read_text()
-            time.sleep(0.05)
         heard_before: datetime = datetime.fromisoformat(
             wait_for_run(
                 worker.api, worker.process, worker.log, pending=frozenset({"queued", "launched"})

@@ -1783,9 +1783,9 @@ def test_given_an_executing_scheduled_worker_when_cancelled_then_the_statement_s
             "a rejected start report stops the run at concurrency 2",
             "SELECT count(*) AS amount FROM range(500000000) t(value) WHERE value % 7 = 0",
             "SELECT table_name FROM duckdb_tables() "
-            "WHERE table_name IN ('orders', 'returns') ORDER BY table_name",
+            "WHERE table_name IN ('refunds', 'returns') ORDER BY table_name",
             "failed",
-            [("orders",)],
+            [],
             files={
                 "sqlbuild_project.toml": (
                     'name = "orders"\nadapter = "duckdb"\n'

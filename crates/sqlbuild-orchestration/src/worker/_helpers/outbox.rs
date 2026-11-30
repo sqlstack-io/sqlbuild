@@ -39,6 +39,31 @@ impl OutboxShared {
 impl RunOutbox {
     /// Queue `request` after every earlier change. Waits only while the queue is full; fails once sending has stopped, with why.
     pub fn push(&self, request: RunChangeRequest) -> Result<(), WorkerError> {
+        drop(self.enqueue(request)?);
+        self.shared.wake.notify_all();
+        Ok(())
+    }
+
+    /// Queue `request` and wait until the server has it, so what follows, such as a node's first write, is on record while the server answers; while the server is unreachable this doesn't wait, and the build goes on. Fails once sending has stopped, with why.
+    pub fn confirm(&self, request: RunChangeRequest) -> Result<(), WorkerError> {
+        let (mut state, position) = self.enqueue(request)?;
+        state.confirming += 1;
+        self.shared.wake.notify_all();
+        while state.failure.is_none() && state.acknowledged < position && !state.waiting_out {
+            state = self.shared.wait(state, None);
+        }
+        state.confirming -= 1;
+        match &state.failure {
+            Some(failure) => Err(WorkerError::Unreported(failure.clone())),
+            None => Ok(()),
+        }
+    }
+
+    /// The locked queue with `request` at its end, and that change's position among every change ever queued.
+    fn enqueue(
+        &self,
+        request: RunChangeRequest,
+    ) -> Result<(MutexGuard<'_, OutboxState>, u64), WorkerError> {
         let mut state = self.shared.locked();
         while state.failure.is_none() && state.queued.len() >= OUTBOX_QUEUED_CHANGES {
             state = self.shared.wait(state, None);
@@ -48,9 +73,9 @@ impl RunOutbox {
         }
         state.oldest.get_or_insert_with(Instant::now);
         state.queued.push_back(request);
-        drop(state);
-        self.shared.wake.notify_all();
-        Ok(())
+        state.pushed += 1;
+        let position: u64 = state.pushed;
+        Ok((state, position))
     }
 
     /// Wait until the server has acknowledged every queued change; fails if sending stopped first.
@@ -109,6 +134,7 @@ pub(crate) fn send_changes(
                 }
                 let waited: Option<Duration> = state.oldest.map(|oldest| oldest.elapsed());
                 let due: bool = state.flushing
+                    || state.confirming > 0
                     || state.closing
                     || state.queued.len() >= OUTBOX_BATCH_CHANGES
                     || waited.is_some_and(|waited| waited >= OUTBOX_BATCH_WINDOW);
@@ -122,12 +148,19 @@ pub(crate) fn send_changes(
             state.queued.iter().take(count).cloned().collect()
         };
         let sent = retry_through_outage((grace, lost), || {
-            runtime.block_on(client.report_batch(&batch))
+            let answer = runtime.block_on(client.report_batch(&batch));
+            if answer.as_ref().is_err_and(ClientError::retryable) {
+                shared.locked().waiting_out = true;
+                shared.wake.notify_all();
+            }
+            answer
         });
         let mut state = shared.locked();
+        state.waiting_out = false;
         match sent {
             Ok(_) => {
                 state.queued.drain(..batch.len());
+                state.acknowledged += batch.len() as u64;
                 if state.queued.is_empty() {
                     state.oldest = None;
                 }

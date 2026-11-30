@@ -25,8 +25,8 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helper
     wait_for_run,
 )
 
-# The most batch requests a run of a few hundred nodes makes beyond one per 200 changes: its start,
-# the orders model and the first items, each sent within a quarter second of being made.
+# The most batch requests a run of a few hundred nodes makes beyond one per node start made while
+# the server answers, which waits for the server, and one per 200 other changes.
 _BATCH_OVERHEAD: int = 10
 
 
@@ -102,7 +102,8 @@ def test_given_the_control_server_down_mid_build_when_it_returns_then_the_run_su
             run["run_id"],
         ) == [(0, 0)]
         # Every change queued while the server was down arrives in a few full batches, and the
-        # run as a whole sends about one request per 200 changes, counted, never timed.
+        # run as a whole sends one request per node start made while the server answered, plus
+        # about one per 200 other changes, counted, never timed.
         (changes,) = control_query(
             database,
             "SELECT count(*) FROM recall_events WHERE run_id=? "
@@ -111,7 +112,14 @@ def test_given_the_control_server_down_mid_build_when_it_returns_then_the_run_su
         )[0]
         after: int = relay.requests["events/batches"] - before
         assert after <= changes // 200 + 3, (after, changes)
-        assert relay.requests["events/batches"] <= nodes // 200 + _BATCH_OVERHEAD, relay.requests
+        started_while_up: int = 1 + sum(
+            1
+            for marker in tmp_path.glob("*.started")
+            if marker.stat().st_mtime <= relay.down_since.timestamp()
+        )
+        assert (
+            relay.requests["events/batches"] <= started_while_up + nodes // 200 + _BATCH_OVERHEAD
+        ), (relay.requests, started_while_up)
         assert relay.requests["events"] <= 1, relay.requests
         assert run["last_heartbeat_at"] is None, run
 

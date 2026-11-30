@@ -1331,7 +1331,7 @@ impl NativeOrchestrationWorker {
         self.with_owner(py, |owner| Ok(owner.session.execution.clone()))
     }
 
-    /// Queue `change` behind this run's earlier changes; the outbox keeps its event identity across retries. A terminal change waits until the server has every change.
+    /// Queue `change` behind this run's earlier changes; the outbox keeps its event identity across retries. A node's start waits until the server has it, unless the server is unreachable, so a node never writes before the run records it; a terminal change waits until the server has every change.
     pub fn change(&self, py: Python<'_>, key: &str, change: RunChange) -> PyResult<()> {
         py.detach(|| self.send_change(key, change))
     }
@@ -1371,11 +1371,12 @@ impl NativeOrchestrationWorker {
                 },
             )
         };
-        let terminal = matches!(request.change, RunChange::Finished { .. });
-        outbox
-            .push(request)
-            .and_then(|()| if terminal { outbox.drain() } else { Ok(()) })
-            .map_err(|error| ControlServerLost::new_err(error.to_string()))
+        match request.change {
+            RunChange::NodeStarted { .. } => outbox.confirm(request),
+            RunChange::Finished { .. } => outbox.push(request).and_then(|()| outbox.drain()),
+            _ => outbox.push(request),
+        }
+        .map_err(|error| ControlServerLost::new_err(error.to_string()))
     }
 
     /// Verify this retained baseline before the caller applies run settings or opens a warehouse.

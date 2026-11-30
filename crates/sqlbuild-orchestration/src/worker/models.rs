@@ -58,6 +58,13 @@ pub(crate) struct OutboxState {
     pub(crate) failure: Option<String>,
     /// The server refused a batch for a reason other than this worker's claim, so it still takes the run's single reports, such as its last one.
     pub(crate) answering: bool,
+    /// How many changes were ever queued, and how many of those the server has acknowledged.
+    pub(crate) pushed: u64,
+    pub(crate) acknowledged: u64,
+    /// Build threads waiting for their change to be acknowledged, so the sender doesn't wait for a fuller batch.
+    pub(crate) confirming: usize,
+    /// The latest batch failed and is being retried through an outage, so nobody waits for an acknowledgement.
+    pub(crate) waiting_out: bool,
 }
 
 /// Why a worker gave up a request: the server refused it, or stayed unreachable past the grace period.

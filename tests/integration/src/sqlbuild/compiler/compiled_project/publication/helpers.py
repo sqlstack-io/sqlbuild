@@ -3049,15 +3049,3 @@ def marked_output(control_store: Path, run_id: str, node_key: str) -> list[str]:
                 (run_id, node_key),
             ).fetchall()
         ]
-
-
-def node_statuses(control_store: Path, key_pattern: str) -> dict[str, str]:
-    """The status on the server of each node whose key matches the SQL LIKE `key_pattern`; the
-    server hears of a node's start within the worker's batch window."""
-    with closing(sqlite3.connect(control_store)) as control:
-        return dict(
-            control.execute(
-                "SELECT node_key, status FROM sqb_run_nodes WHERE kind='node' AND node_key LIKE ?",
-                (key_pattern,),
-            ).fetchall()
-        )
