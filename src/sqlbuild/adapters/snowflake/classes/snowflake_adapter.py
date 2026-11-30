@@ -62,6 +62,7 @@ from sqlbuild.adapter.contract.main.complete_table_freshness_results import (
 )
 from sqlbuild.adapter.contract.main.is_quoted_identifier import is_quoted_identifier
 from sqlbuild.adapter.contract.main.normalize_seed_csv_value import normalize_seed_csv_value
+from sqlbuild.adapter.contract.main.physical_layout import physical_layout
 from sqlbuild.adapter.contract.main.run_relation_read_probe import run_relation_read_probe
 from sqlbuild.adapter.contract.main.same_view_definition import same_view_definition
 from sqlbuild.adapter.contract.main.temporary_function_copy import temporary_function_copy
@@ -162,6 +163,7 @@ from sqlbuild.adapters.snowflake._helpers.show_metadata import (
 from sqlbuild.adapters.snowflake._helpers.state_table_retention import (
     is_invalid_retention_error,
 )
+from sqlbuild.adapters.snowflake._helpers.table_layout import render_table_layout
 from sqlbuild.adapters.snowflake.classes.python_table_function_handler import (
     PythonTableFunctionHandler,
 )
@@ -1180,11 +1182,18 @@ class SnowflakeAdapter(
         )
 
     def _render_create_table_as_type(
-        self, *, destination: str, sql: str, table_type: str, change_tracking: bool = False
+        self,
+        *,
+        destination: str,
+        sql: str,
+        table_type: str,
+        change_tracking: bool = False,
+        layout: dict[str, Any] | None = None,
     ) -> tuple[str, ...]:
         table_kind: str = "TABLE" if table_type == TableType.PERMANENT else "TRANSIENT TABLE"
         tracking: str = " CHANGE_TRACKING = TRUE" if change_tracking else ""
-        return (f"CREATE OR REPLACE {table_kind} {destination}{tracking} AS {sql}",)
+        clauses: str = render_table_layout(layout or {})
+        return (f"CREATE OR REPLACE {table_kind} {destination}{clauses}{tracking} AS {sql}",)
 
     def render_create_view_as(self, *, destination: str, sql: str) -> tuple[str, ...]:
         return (f"CREATE OR REPLACE VIEW {destination} AS {sql}",)
@@ -1385,6 +1394,7 @@ class SnowflakeAdapter(
             sql=sql,
             table_type=table_type,
             change_tracking=bool((config or {}).get("change_tracking", False)),
+            layout=physical_layout(config),
         )
         statement_recorder.record_many(statements)
         stmt: str

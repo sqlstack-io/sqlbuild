@@ -557,3 +557,10 @@ class AddedCostColumnsTestCase:
     database: str | None
     schema: str
     expected_statements: list[str]
+
+
+@dataclass(frozen=True)
+class TableLayoutTestCase:
+    description: str
+    layout: dict[str, object]
+    expected_clauses: str

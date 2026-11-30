@@ -56,6 +56,7 @@ from sqlbuild.adapter.contract.main.complete_table_freshness_results import (
     complete_table_freshness_results,
 )
 from sqlbuild.adapter.contract.main.estimates_one_at_a_time import estimates_one_at_a_time
+from sqlbuild.adapter.contract.main.physical_layout import physical_layout
 from sqlbuild.adapter.contract.main.run_relation_read_probe import run_relation_read_probe
 from sqlbuild.adapter.contract.main.same_view_definition import same_view_definition
 from sqlbuild.adapter.contract.models import (
@@ -127,6 +128,7 @@ from sqlbuild.adapters.bigquery._helpers.grants import (
 )
 from sqlbuild.adapters.bigquery._helpers.relation_usage import bigquery_relation_usage
 from sqlbuild.adapters.bigquery._helpers.statement_telemetry import affected_rows
+from sqlbuild.adapters.bigquery._helpers.table_layout import render_table_layout
 from sqlbuild.adapters.bigquery.classes.bigquery_connection import _BigQueryConnection
 from sqlbuild.adapters.bigquery.classes.bigquery_cursor import _BigQueryCursor
 from sqlbuild.adapters.bigquery.constants import (
@@ -701,7 +703,9 @@ class BigQueryAdapter(
         config: dict[str, Any] | None = None,
         statement_recorder: StatementRecorder,
     ) -> None:
-        statements: tuple[str, ...] = self.render_create_table_as(destination=destination, sql=sql)
+        statements: tuple[str, ...] = self._render_create_table_with_layout(
+            destination=destination, sql=sql, layout=physical_layout(config)
+        )
         statement_recorder.record_many(statements)
         stmt: str
         for stmt in statements:
@@ -1743,7 +1747,13 @@ class BigQueryAdapter(
         return (f"DROP SCHEMA IF EXISTS {self._quote_identifier_path(target)} CASCADE",)
 
     def render_create_table_as(self, *, destination: str, sql: str) -> tuple[str, ...]:
-        return (f"CREATE OR REPLACE TABLE {self._quote_identifier_path(destination)} AS {sql}",)
+        return self._render_create_table_with_layout(destination=destination, sql=sql, layout={})
+
+    def _render_create_table_with_layout(
+        self, *, destination: str, sql: str, layout: dict[str, Any]
+    ) -> tuple[str, ...]:
+        target: str = self._quote_identifier_path(destination)
+        return (f"CREATE OR REPLACE TABLE {target}{render_table_layout(layout)} AS {sql}",)
 
     def render_create_view_as(self, *, destination: str, sql: str) -> tuple[str, ...]:
         return (f"CREATE OR REPLACE VIEW {self._quote_identifier_path(destination)} AS {sql}",)
