@@ -302,7 +302,7 @@ def test_given_several_schemas_when_running_janitor_then_reads_and_writes_scale_
         assert count_statements(
             statements=statements,
             fragments=("FROM information_schema.tables", f"table_schema IN ('{schema}')"),
-            excluded=("table_catalog",),
+            excluded=("table_catalog = '",),
         ) == (test_case.expected_listings_per_schema)
         assert count_statements(
             statements=statements,

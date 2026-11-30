@@ -157,7 +157,7 @@ fn state_database(
     native_field(project, "effective_target_database")?.extract()
 }
 
-/// The selection's destination schemas grouped by each node's own database, else the target's.
+/// The selection's destination schemas by each node's own database; `None` is the current one.
 fn target_locations(
     project: &Bound<'_, PyAny>,
     selected: &Bound<'_, PyAny>,
@@ -175,10 +175,7 @@ fn target_locations(
             continue;
         };
         let database: Option<String> = native_field(&destination, "database")?.extract()?;
-        by_database
-            .entry(database.or_else(|| target_database.clone()))
-            .or_default()
-            .insert(schema);
+        by_database.entry(database).or_default().insert(schema);
     }
     if by_database.is_empty() {
         let fallback: Option<String> =
@@ -401,7 +398,6 @@ fn gather_relations<'py>(
 ) -> PyResult<StateSchemas> {
     let py = request.project.py();
     let relations = list_relations(&request.reads, database, schemas, names)?;
-    let target_database = native_field(&request.project, "effective_target_database")?;
     let logical = PyDict::new(py);
     let mut node_names: HashSet<String> = HashSet::new();
     for node in destination_nodes(&request.project)? {
@@ -410,17 +406,7 @@ fn gather_relations<'py>(
         let node_name =
             sqlbuild_python_project::resource_views::main::resource_reads::name::name(&node)?;
         node_names.insert(node_name.extract()?);
-        logical.set_item(
-            relation_identity(
-                if node_database.is_none() {
-                    &target_database
-                } else {
-                    &node_database
-                },
-                &destination,
-            )?,
-            node_name,
-        )?;
+        logical.set_item(relation_identity(&node_database, &destination)?, node_name)?;
     }
     let mut states = StateSchemas::default();
     for relation in relations.try_iter()? {
