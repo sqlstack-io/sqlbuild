@@ -6395,7 +6395,7 @@ dependencies = [
 
 [[package]]
 name = "sqlbuild-cli"
-version = "0.275.2"
+version = "0.276.0"
 dependencies = [
  "axum",
  "blake3",
@@ -6580,7 +6580,7 @@ dependencies = [
 
 [[package]]
 name = "sqlbuild-python"
-version = "0.275.2"
+version = "0.276.0"
 dependencies = [
  "chrono",
  "fensu-policy",
