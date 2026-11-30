@@ -96,7 +96,7 @@ pub(crate) async fn start_member_retry_group(
     .await
 }
 
-/// The DuckShop orchestration `case` published for the roles fixture's location, its group run started and its first ready member claimed. Without `retries` no job has a `[retry]` policy; the support person holds `support_grants`.
+/// The DuckShop orchestration `case` published for the roles fixture's location, with inventory and orders reading customers unless its `node_deps` say otherwise, its group run started and its first ready member claimed. Without `retries` no job has a `[retry]` policy; the support person holds `support_grants`.
 pub(crate) async fn start_group_case(
     store: &ControlStore,
     (case, retries, support_grants): (&str, bool, serde_json::Value),
@@ -130,6 +130,9 @@ pub(crate) async fn start_group_case(
         job.as_object_mut()
             .expect("job")
             .retain(|key, _| retries || key != "on_failure");
+    }
+    for (node, deps) in case["node_deps"].as_object().into_iter().flatten() {
+        input.nodes.get_mut(node).expect("node").definition["deps"] = deps.clone();
     }
     input.documents.insert("jobs".into(), case["jobs"].clone());
     input
@@ -288,4 +291,56 @@ pub(crate) async fn claim_ready(
             .extend(claim.map(|claim| (claim.request.job_key.clone().unwrap_or_default(), claim)));
     }
     claimed
+}
+
+/// Fail the load the group run started with, advance the group, and claim what is ready then. The claims before the failure, with the load's, and those after it.
+pub(crate) async fn fail_load(
+    store: &ControlStore,
+    group: &crate::runs::tests::test_types::MemberRetryGroup,
+) -> (
+    std::collections::BTreeMap<String, RunClaim>,
+    std::collections::BTreeMap<String, RunClaim>,
+) {
+    use crate::runs::main::execution::advance_groups::advance_groups;
+    use crate::runs::models::RunOutcome;
+    use crate::runs::tests::claim_helpers::finish;
+
+    let mut first = claim_ready(store, group).await;
+    first.insert(
+        group.staging.request.job_key.clone().unwrap_or_default(),
+        group.staging.clone(),
+    );
+    finish(
+        store,
+        &first["loads_job"],
+        (NodeOutcome::Failed, RunOutcome::Failed),
+    )
+    .await;
+    advance_groups(
+        store,
+        &group.lease,
+        (
+            &std::collections::BTreeMap::new(),
+            (group.location_id, "development"),
+        ),
+    )
+    .await
+    .expect("advance after the load fails");
+    let after = claim_ready(store, group).await;
+    (first, after)
+}
+
+/// A node the worker skipped because of `cause`.
+pub(crate) fn skipped_because(node_key: &str, cause: &str) -> RunChange {
+    RunChange::NodeFinished {
+        node_key: node_key.into(),
+        outcome: NodeOutcome::Skipped,
+        rows_affected: None,
+        table_rows: None,
+        no_change_reason: None,
+        error_code: None,
+        skipped_because_of: Some(cause.into()),
+        error_message: None,
+        phase: None,
+    }
 }

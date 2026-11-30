@@ -1,0 +1,42 @@
+{
+  "description": "A nightly group loads customers while products builds on its own, then builds orders and inventory from customers. When the load fails, orders_job runs anyway, skips inventory because of customers and fails orders. A person retries orders_job first: its attempt 2 builds only orders, which it skips because of customers. When the person then retries the load, both skips resume as attempt 3, inventory's from attempt 1 and orders' from attempt 2, so a skip held only on an earlier attempt is not lost.",
+  "jobs": {
+    "loads_job": {
+      "description": "Load customers",
+      "selection": [
+        "customers"
+      ]
+    },
+    "orders_job": {
+      "description": "Build orders and inventory from customers",
+      "selection": [
+        "inventory",
+        "orders"
+      ]
+    },
+    "products_job": {
+      "description": "Build products",
+      "selection": [
+        "products"
+      ]
+    }
+  },
+  "groups": {
+    "nightly_job_group": {
+      "description": "Load customers, then build what reads them, beside products",
+      "selection": [
+        "customers",
+        "inventory",
+        "orders",
+        "products"
+      ],
+      "jobs": {
+        "loads_job": [],
+        "orders_job": [
+          "loads_job"
+        ],
+        "products_job": []
+      }
+    }
+  }
+}

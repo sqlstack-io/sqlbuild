@@ -222,36 +222,7 @@ async fn finish_group(
 ) -> Result<ControlTransaction, ControlError> {
     let parent = &group.parent;
     let parent_id = parent.request_json.run_id;
-    let (mut transaction, rows) = query(transaction,
-        "SELECT n.*, r.rerun_of_run_id AS previous_attempt FROM sqb_run_nodes n JOIN sqb_runs r ON r.run_id=n.run_id \
-         WHERE r.parent_run_id=$1 AND n.kind='node' ORDER BY r.run_id, n.node_key",
-        vec![Parameter::Id(parent_id)]).await?;
-    let mut latest: BTreeMap<(Uuid, String), (usize, RunNodeRecord)> = BTreeMap::new();
-    let previous: BTreeMap<Uuid, Uuid> = rows
-        .iter()
-        .map(previous_attempt)
-        .filter_map(Result::transpose)
-        .collect::<Result<_, ControlError>>()?;
-    let runs: BTreeSet<Uuid> = rows
-        .iter()
-        .map(|row| stored_id(&row["run_id"]))
-        .collect::<Result<_, ControlError>>()?;
-    for row in rows {
-        let run: Uuid = serde_json::from_value(row["run_id"].clone())
-            .map_err(|error| ControlError::Invalid(error.to_string()))?;
-        let (mut first, mut attempt) = (run, 1);
-        while let Some(earlier) = previous
-            .get(&first)
-            .filter(|earlier| runs.contains(*earlier))
-        {
-            (first, attempt) = (*earlier, attempt + 1);
-        }
-        let node: RunNodeRecord = decode_row(row)?;
-        let key = (first, node.node_key.clone());
-        if latest.get(&key).is_none_or(|(seen, _)| attempt > *seen) {
-            latest.insert(key, (attempt, node));
-        }
-    }
+    let (mut transaction, latest) = latest_member_nodes(transaction, parent_id).await?;
     let mut nodes: BTreeMap<String, RunNodeRecord> = BTreeMap::new();
     let rank = |status: &str| match status {
         "failed" => 5,
@@ -261,7 +232,7 @@ async fn finish_group(
         "success" => 1,
         _ => 0,
     };
-    for (_, node) in latest.into_values() {
+    for node in latest.into_values() {
         if nodes
             .get(&node.node_key)
             .is_none_or(|previous| rank(&node.status) > rank(&previous.status))
@@ -350,6 +321,46 @@ async fn finish_group(
         origin,
     )
     .await
+}
+
+/// Each member node's record from the member's latest attempt that ran it, keyed by the member's first attempt in the group run and the node.
+pub(crate) async fn latest_member_nodes(
+    transaction: ControlTransaction,
+    parent_id: Uuid,
+) -> Result<(ControlTransaction, BTreeMap<(Uuid, String), RunNodeRecord>), ControlError> {
+    let (transaction, rows) = query(transaction,
+        "SELECT n.*, r.rerun_of_run_id AS previous_attempt FROM sqb_run_nodes n JOIN sqb_runs r ON r.run_id=n.run_id \
+         WHERE r.parent_run_id=$1 AND n.kind='node' ORDER BY r.run_id, n.node_key",
+        vec![Parameter::Id(parent_id)]).await?;
+    let mut latest: BTreeMap<(Uuid, String), (usize, RunNodeRecord)> = BTreeMap::new();
+    let previous: BTreeMap<Uuid, Uuid> = rows
+        .iter()
+        .map(previous_attempt)
+        .filter_map(Result::transpose)
+        .collect::<Result<_, ControlError>>()?;
+    let runs: BTreeSet<Uuid> = rows
+        .iter()
+        .map(|row| stored_id(&row["run_id"]))
+        .collect::<Result<_, ControlError>>()?;
+    for row in rows {
+        let (mut first, mut attempt) = (stored_id(&row["run_id"])?, 1);
+        while let Some(earlier) = previous
+            .get(&first)
+            .filter(|earlier| runs.contains(*earlier))
+        {
+            (first, attempt) = (*earlier, attempt + 1);
+        }
+        let node: RunNodeRecord = decode_row(row)?;
+        let key = (first, node.node_key.clone());
+        if latest.get(&key).is_none_or(|(seen, _)| attempt > *seen) {
+            latest.insert(key, (attempt, node));
+        }
+    }
+    let latest: BTreeMap<(Uuid, String), RunNodeRecord> = latest
+        .into_iter()
+        .map(|(key, (_, node))| (key, node))
+        .collect();
+    Ok((transaction, latest))
 }
 
 /// A stored run ID column.
