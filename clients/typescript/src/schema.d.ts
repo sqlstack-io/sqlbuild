@@ -4631,6 +4631,21 @@ export interface components {
             /** Format: int64 */
             exit_code?: number | null;
             /** @enum {string} */
+            kind: "worker_lost";
+            /**
+             * Format: date-time
+             * @description The last heartbeat the server had from it; `None` when none arrived.
+             */
+            last_heartbeat_at?: string | null;
+            /**
+             * Format: uuid
+             * @description The claim the worker held, its identity on the server.
+             */
+            worker_id: string;
+        } | {
+            /** Format: int64 */
+            exit_code?: number | null;
+            /** @enum {string} */
             kind: "finished";
             outcome: components["schemas"]["RunOutcome"];
             reason: string;
@@ -4951,6 +4966,11 @@ export interface components {
             kind: components["schemas"]["RunKind"];
             /** Format: int64 */
             last_event_storage_id: number;
+            /**
+             * Format: date-time
+             * @description The latest heartbeat the server has from the run's worker, while a worker holds the run; null before one claims it and once the run ends.
+             */
+            last_heartbeat_at?: string | null;
             /** Format: date-time */
             launched_at?: string | null;
             /** Format: uuid */

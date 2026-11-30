@@ -6,9 +6,9 @@ use std::time::{Duration, Instant};
 
 use crate::api::errors::ClientError;
 use crate::runs::models::RunChangeRequest;
-use crate::worker::main::retry_through_outage::retry_through_outage;
 use crate::worker::constants::{OUTBOX_BATCH_CHANGES, OUTBOX_BATCH_WINDOW, OUTBOX_QUEUED_CHANGES};
 use crate::worker::errors::WorkerError;
+use crate::worker::main::retry_through_outage::retry_through_outage;
 use crate::worker::models::{OutboxShared, OutboxState, RunOutbox, Unsent, WorkerClient};
 
 impl OutboxShared {
@@ -28,7 +28,10 @@ impl OutboxShared {
                     .unwrap_or_else(PoisonError::into_inner)
                     .0
             }
-            None => self.wake.wait(state).unwrap_or_else(PoisonError::into_inner),
+            None => self
+                .wake
+                .wait(state)
+                .unwrap_or_else(PoisonError::into_inner),
         }
     }
 }

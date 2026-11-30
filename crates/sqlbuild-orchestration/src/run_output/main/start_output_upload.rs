@@ -14,25 +14,15 @@ pub fn start_output_upload(
     client: &WorkerClient,
     (grace, lost): (Duration, Arc<AtomicBool>),
 ) -> Result<Arc<RunOutputUploader>, WorkerError> {
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()?;
-    let independent = {
-        let _entered = runtime.enter();
-        WorkerClient {
-            connection: client.connection.independent()?,
-            ..client.clone()
-        }
-    };
     let shared: Arc<UploadShared> = Arc::new(UploadShared {
         grace,
         lost,
         ..UploadShared::default()
     });
     let sending: Arc<UploadShared> = Arc::clone(&shared);
-    let sender = std::thread::Builder::new()
-        .name("sqlbuild-run-output".into())
-        .spawn(move || send_batches(&sending, &independent, &runtime))?;
+    let sender = client.sender_thread("sqlbuild-run-output", move |client, runtime| {
+        send_batches(&sending, client, runtime);
+    })?;
     let uploader = Arc::new(RunOutputUploader {
         shared,
         sender: Mutex::new(Some(sender)),

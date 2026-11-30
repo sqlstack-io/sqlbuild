@@ -41,7 +41,7 @@ use sqlbuild_python_compile::compile_command::constants::COMPILE_COMMAND_NAME;
 use sqlbuild_python_compile::compile_command::main::invocation::format_compile_error_json::format_compile_error_json;
 use crate::bindings::_helpers::cost_report::attribution::take_cost_status;
 use crate::bindings::_helpers::cost_report::deferred::collect_deferred_cost_after_finish;
-use sqlbuild_python_project::project_snapshot::exception_types::ControlServerLost;
+use sqlbuild_python_project::project_snapshot::main::control_server_lost::control_server_lost;
 use crate::bindings::_helpers::diff_report::output::render_diff_error_json;
 use sqlbuild_python_base::native_host::models::InterruptHandler;
 use sqlbuild_python_base::native_host::main::interrupted::interrupted;
@@ -973,7 +973,7 @@ fn execute_parsed_invocation<'py>(
         };
         let Some(outcome) = worker.finish(py, i32::try_from(code).unwrap_or(1))? else {
             if let Err(error) = dispatched
-                && !error.is_instance_of::<ControlServerLost>(py)
+                && !control_server_lost(py, &error)
             {
                 return Err(error);
             }

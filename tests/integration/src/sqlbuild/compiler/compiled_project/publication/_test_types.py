@@ -1148,3 +1148,4 @@ class LostWorkerTestCase:
     description: str
     # The DuckShop edge case that holds the expected node statuses, codes and message.
     fixture: str
+    expected_status: str

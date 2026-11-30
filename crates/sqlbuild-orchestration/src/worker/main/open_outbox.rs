@@ -13,21 +13,11 @@ pub fn open_outbox(
     client: &WorkerClient,
     (grace, lost): (Duration, Arc<AtomicBool>),
 ) -> Result<RunOutbox, WorkerError> {
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()?;
-    let independent = {
-        let _entered = runtime.enter();
-        WorkerClient {
-            connection: client.connection.independent()?,
-            ..client.clone()
-        }
-    };
     let shared: Arc<OutboxShared> = Arc::default();
     let sending: Arc<OutboxShared> = Arc::clone(&shared);
-    let sender = std::thread::Builder::new()
-        .name("sqlbuild-run-events".into())
-        .spawn(move || send_changes(&sending, (&independent, &runtime), (grace, &lost)))?;
+    let sender = client.sender_thread("sqlbuild-run-events", move |client, runtime| {
+        send_changes(&sending, (client, runtime), (grace, &lost));
+    })?;
     Ok(RunOutbox {
         shared,
         sender: Some(sender),

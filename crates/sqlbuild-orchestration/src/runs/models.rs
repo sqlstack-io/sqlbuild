@@ -991,6 +991,43 @@ impl RunChange {
         }
     }
 
+    /// The error text and failure phase a node's finishing fact gives it: what its worker reported, or which lost worker it was building on and when the server last heard from that worker.
+    pub(crate) fn node_failure(self) -> (Option<String>, Option<String>) {
+        match self {
+            Self::NodeFinished {
+                error_message,
+                phase,
+                ..
+            } => (error_message, phase),
+            Self::WorkerLost {
+                worker_id,
+                last_heartbeat_at,
+                exit_code,
+            } => {
+                let ended: String = exit_code.map_or_else(
+                    || "stopped or vanished".to_owned(),
+                    |code| format!("exited with code {code}"),
+                );
+                let heard: String = last_heartbeat_at.map_or_else(
+                    || "no heartbeat from it reached the server".to_owned(),
+                    |at| {
+                        format!(
+                            "its last heartbeat reached the server at {}",
+                            at.format("%Y-%m-%d %H:%M:%S UTC")
+                        )
+                    },
+                );
+                (
+                    Some(format!(
+                        "Worker lost while building this node: worker {worker_id} {ended} before finishing it; {heard}"
+                    )),
+                    None,
+                )
+            }
+            _ => (None, None),
+        }
+    }
+
     /// The node or check the change is about, keyed `<kind>:<name>`.
     pub(crate) fn node_key(&self) -> Option<&str> {
         match self {

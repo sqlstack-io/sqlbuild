@@ -27,6 +27,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helpers import (
     cancel_running_statement,
     location_process,
+    node_statuses,
     running_statement,
     scheduled_worker,
     wait_for_interpreter,
@@ -42,6 +43,26 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.person
 from tests.unit.src.sqlbuild.python_nodes.helpers import node_module_files
 
 fcntl: ModuleType = pytest.importorskip("fcntl")
+
+
+_HELD_UNTIL_KILLED: str = '''\
+import os
+import time
+from pathlib import Path
+
+from sqlbuild.assets import AssetContext, asset
+from sqlbuild.refs import model
+
+DIRECTORY = Path({directory!r})
+
+
+@asset(depends_on=model("orders"))
+def fulfil(ctx: AssetContext) -> None:
+    """Say which process builds this, then hold until that process is killed."""
+    (DIRECTORY / "worker.pid.partial").write_text(str(os.getpid()))
+    (DIRECTORY / "worker.pid.partial").rename(DIRECTORY / "worker.pid")
+    time.sleep(120)
+'''
 
 
 @pytest.mark.skipif(sys.platform != "linux", reason="Linux inherited-lock and pidfd recovery")
@@ -317,26 +338,6 @@ def test_given_a_worker_lost_with_its_scheduler_when_restarted_then_the_run_fail
             assert "Worker launched for run" not in log.read_text()
 
 
-_HELD_UNTIL_KILLED: str = '''\
-import os
-import time
-from pathlib import Path
-
-from sqlbuild.assets import AssetContext, asset
-from sqlbuild.refs import model
-
-DIRECTORY = Path({directory!r})
-
-
-@asset(depends_on=model("orders"))
-def fulfil(ctx: AssetContext) -> None:
-    """Say which process builds this, then hold until that process is killed."""
-    (DIRECTORY / "worker.pid.partial").write_text(str(os.getpid()))
-    (DIRECTORY / "worker.pid.partial").rename(DIRECTORY / "worker.pid")
-    time.sleep(120)
-'''
-
-
 @pytest.mark.skipif(sys.platform != "linux", reason="Linux process signals")
 @pytest.mark.parametrize(
     "test_case",
@@ -344,6 +345,7 @@ def fulfil(ctx: AssetContext) -> None:
         LostWorkerTestCase(
             "a worker killed while it builds a node",
             "benchmarks/duckshop/edge_cases/orchestration/worker_lost_mid_node.json",
+            "failed",
         )
     ],
     ids=lambda case: case.description,
@@ -356,7 +358,7 @@ def test_given_a_worker_killed_mid_node_when_the_run_ends_then_that_node_names_t
         description=test_case.description,
         model_sql="SELECT 1 AS amount",
         warehouse_query="",
-        expected_status="failed",
+        expected_status=test_case.expected_status,
         expected_rows=[],
         files=node_module_files(
             "python/nodes/fulfil.py", _HELD_UNTIL_KILLED.format(directory=str(tmp_path))
@@ -382,7 +384,7 @@ def test_given_a_worker_killed_mid_node_when_the_run_ends_then_that_node_names_t
             worker.api, worker.process, worker.log, pending=frozenset({"queued", "launched"})
         )
         deadline: float = time.monotonic() + 15
-        while _node_status(worker.control_store, "asset:fulfil") != "running":
+        while node_statuses(worker.control_store, "asset:fulfil").get("asset:fulfil") != "running":
             assert time.monotonic() < deadline, worker.log.read_text()
             time.sleep(0.05)
         heard_before: datetime = datetime.fromisoformat(
@@ -417,7 +419,7 @@ def test_given_a_worker_killed_mid_node_when_the_run_ends_then_that_node_names_t
             failure: dict[str, Any] = json.load(response)
 
     assert running["status"] == "running"
-    assert run["status"] == execution.expected_status, worker.log.read_text()
+    assert run["status"] == test_case.expected_status, worker.log.read_text()
     assert nodes == edge_case["expected_statuses"]
     assert failure["error_code"] == edge_case["expected_statuses"]["asset:fulfil"][1]
     worker_id: UUID = uuid5(UUID(run["run_id"]), "run_claimed")
@@ -427,12 +429,3 @@ def test_given_a_worker_killed_mid_node_when_the_run_ends_then_that_node_names_t
     assert message is not None, failure["message"]
     heard: datetime = datetime.strptime(message["heard"], "%Y-%m-%d %H:%M:%S").replace(tzinfo=UTC)
     assert heard_before.replace(microsecond=0) <= heard <= killed_at, (heard_before, failure)
-
-
-def _node_status(control_store: Path, node_key: str) -> str | None:
-    """The node's status on the server, or `None` before the run lists it."""
-    with sqlite3.connect(control_store) as control:
-        row: tuple[str] | None = control.execute(
-            "SELECT status FROM sqb_run_nodes WHERE node_key=?", (node_key,)
-        ).fetchone()
-    return None if row is None else row[0]

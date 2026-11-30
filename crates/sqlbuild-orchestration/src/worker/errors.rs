@@ -47,7 +47,7 @@ impl WorkerError {
     pub fn retryable(&self) -> bool {
         match self {
             Self::Transport(_) => true,
-            Self::Rejected(status) => crate::api::errors::retryable_status(*status),
+            Self::Rejected(status) => crate::api::errors::ClientError::retryable_status(*status),
             _ => false,
         }
     }

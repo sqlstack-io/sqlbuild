@@ -14,7 +14,11 @@ use crate::worker::models::{WorkerClient, WorkerSession};
 /// Heartbeat every interval. Once none has reached the server for `grace`, mark control lost and cancel the session, so the build cancels its statements and starts nothing more before the server's silence limit.
 async fn heartbeat_loop(
     client: WorkerClient,
-    (cancelled, waiting, lost): (Arc<AtomicBool>, Arc<Mutex<BTreeSet<String>>>, Arc<AtomicBool>),
+    (cancelled, waiting, lost): (
+        Arc<AtomicBool>,
+        Arc<Mutex<BTreeSet<String>>>,
+        Arc<AtomicBool>,
+    ),
     (mut stop, grace): (tokio::sync::watch::Receiver<bool>, Duration),
 ) {
     let mut interval = tokio::time::interval(HEARTBEAT_INTERVAL);

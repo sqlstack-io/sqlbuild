@@ -23,7 +23,8 @@ pub async fn change_run_batch(
                 transaction.now = Utc::now().trunc_subsecs(6).max(after);
             }
             let changed;
-            (transaction, changed) = change_run_in(transaction, (authority, request), origin).await?;
+            (transaction, changed) =
+                change_run_in(transaction, (authority, request), origin).await?;
             applied.push(changed);
         }
         Ok((transaction, applied))

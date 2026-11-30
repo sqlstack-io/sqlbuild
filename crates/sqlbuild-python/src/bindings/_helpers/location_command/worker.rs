@@ -60,9 +60,9 @@ use sqlbuild_python_project::job_settings::main::with_frozen_job::with_frozen_jo
 use sqlbuild_python_project::job_settings::main::within_pinned_build::within_pinned_build;
 use sqlbuild_python_project::job_settings::models::{FrozenRunFlags, PinnedBuild};
 use sqlbuild_python_project::project_snapshot::main::attached_nodes::attached_nodes;
+use sqlbuild_python_project::project_snapshot::main::control_server_lost::control_server_lost;
 use sqlbuild_python_project::project_snapshot::models::NativeOrchestrationSnapshot;
 use sqlbuild_python_project::project_snapshot::models::NativeOrchestrationWorker;
-use sqlbuild_python_project::project_snapshot::exception_types::ControlServerLost;
 use sqlbuild_python_project::project_snapshot::models::WorkerBuild;
 use sqlbuild_python_project::project_snapshot::types::NodeKeys;
 
@@ -381,7 +381,7 @@ pub(super) fn execute_worker<'py>(
     } else {
         let Some(outcome) = worker.finish(py, code)? else {
             return match result {
-                Err(error) if !error.is_instance_of::<ControlServerLost>(py) => Err(error),
+                Err(error) if !control_server_lost(py, &error) => Err(error),
                 _ => Ok(code.max(1)),
             };
         };

@@ -1,6 +1,5 @@
 //! Public records of project snapshot.
 
-use crate::project_snapshot::exception_types::ControlServerLost;
 use crate::compiled_project::constants::HARD_SKIP_MODE;
 use crate::compiled_project::constants::NO_CHANGE_REASON;
 use crate::compiled_project::constants::PROGRESS_INTERVAL;
@@ -9,6 +8,7 @@ use crate::compiled_project::constants::SQL_TEST_KEY_PREFIX;
 use crate::compiled_project::constants::UNCHANGED_REASON;
 use crate::native_host::main::write_stderr_line::write_stderr_line;
 use crate::native_host::models::DeferredCost;
+use crate::project_snapshot::_helpers::snapshot::exception_types::ControlServerLost;
 use crate::project_snapshot::_helpers::snapshot::snapshot_execution::is_function;
 use crate::project_snapshot::_helpers::snapshot::snapshot_execution::planned_key;
 use crate::project_snapshot::_helpers::snapshot::snapshot_execution::poisoned;
@@ -57,8 +57,8 @@ use sqlbuild_orchestration::snapshots::main::publication::publish_remote_snapsho
 use sqlbuild_orchestration::snapshots::models::SnapshotInput;
 use sqlbuild_orchestration::snapshots::models::SnapshotRecord;
 use sqlbuild_orchestration::worker::errors::WorkerError;
-use sqlbuild_orchestration::worker::main::open_outbox::open_outbox;
 use sqlbuild_orchestration::worker::main::connect_worker::connect_worker;
+use sqlbuild_orchestration::worker::main::open_outbox::open_outbox;
 use sqlbuild_orchestration::worker::main::start_worker::start_worker;
 use sqlbuild_python_base::event_exporting::main::take_closed_export::take_closed_export;
 use sqlbuild_python_base::invocation_phases::constants::MATCHED_PHASE;
@@ -76,6 +76,7 @@ use std::collections::BTreeSet;
 use std::collections::VecDeque;
 use std::sync::Arc;
 use std::sync::Mutex;
+use std::sync::PoisonError;
 use std::sync::atomic::AtomicBool;
 use std::sync::atomic::AtomicU32;
 use std::sync::atomic::Ordering;
@@ -1126,7 +1127,13 @@ impl WorkerBuild {
             Ok(outcome) => Ok(Some(outcome)),
             Err(error) if error.is_instance_of::<ControlServerLost>(py) => {
                 let worker = self.worker.bind(py).get();
-                py.detach(|| worker.report_refusal(i64::from(exit_code)));
+                if let Some(unrecorded) = py.detach(|| worker.report_refusal(i64::from(exit_code)))
+                {
+                    write_stderr_line(
+                        py,
+                        &format!("The run's failure wasn't recorded either: {unrecorded}\n"),
+                    )?;
+                }
                 write_stderr_line(
                     py,
                     &format!(
@@ -1329,17 +1336,11 @@ impl NativeOrchestrationWorker {
         py.detach(|| self.send_change(key, change))
     }
 
-    /// End the run as failed, naming the refusal that stopped its reports, when the server refused them but still answers; on an outage or a lost claim it can't hear this, and the worker's stderr says why instead.
-    fn report_refusal(&self, exit_code: i64) {
-        let Ok(owner) = self.owner.lock() else {
-            return;
-        };
-        let Some(owner) = owner.as_ref() else {
-            return;
-        };
-        let Some(refusal) = owner.outbox.refusal() else {
-            return;
-        };
+    /// End the run as failed, naming the refusal that stopped its reports, when the server refused them but still answers; on an outage or a lost claim it can't hear this, and the worker's stderr says why instead. Why that report failed too, if it did.
+    fn report_refusal(&self, exit_code: i64) -> Option<WorkerError> {
+        let owner = self.owner.lock().unwrap_or_else(PoisonError::into_inner);
+        let owner = owner.as_ref()?;
+        let refusal = owner.outbox.refusal()?;
         let change = RunChange::Finished {
             outcome: RunOutcome::Failed,
             reason: format!(
@@ -1348,9 +1349,10 @@ impl NativeOrchestrationWorker {
             exit_code: Some(exit_code),
         };
         let event_id = Uuid::new_v5(&owner.session.execution.claim.claim_id, b"worker-finished");
-        if let Err(error) = owner.runtime.block_on(owner.client.report(event_id, change)) {
-            eprintln!("The run's failure wasn't recorded either: {error}");
-        }
+        owner
+            .runtime
+            .block_on(owner.client.report(event_id, change))
+            .err()
     }
 
     /// `change` from a thread that holds no Python lock, such as the worker's log sender.
@@ -1393,16 +1395,17 @@ impl NativeOrchestrationWorker {
                 .enable_all()
                 .build()
                 .map_err(|error| PyRuntimeError::new_err(error.to_string()))?;
-            let connected = runtime.block_on(async {
-                let client = connect_worker(server_url, bearer, identity)?;
-                let session = start_worker(&client, &snapshot.input).await?;
-                Ok::<_, WorkerError>((client, session))
-            })
-            .and_then(|(client, session)| {
-                let grace = session.grace;
-                let outbox = Arc::new(open_outbox(&client, (grace, session.control_lost()))?);
-                Ok((client, session, (outbox, grace)))
-            });
+            let connected = runtime
+                .block_on(async {
+                    let client = connect_worker(server_url, bearer, identity)?;
+                    let session = start_worker(&client, &snapshot.input).await?;
+                    Ok::<_, WorkerError>((client, session))
+                })
+                .and_then(|(client, session)| {
+                    let grace = session.grace;
+                    let outbox = Arc::new(open_outbox(&client, (grace, session.control_lost()))?);
+                    Ok((client, session, (outbox, grace)))
+                });
             match connected {
                 Ok((client, session, (outbox, grace))) => Ok(NativeOrchestrationWorker {
                     owner: Mutex::new(Some(WorkerOwner {

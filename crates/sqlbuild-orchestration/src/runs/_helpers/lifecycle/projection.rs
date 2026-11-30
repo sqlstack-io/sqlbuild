@@ -174,7 +174,10 @@ pub(crate) async fn project_run_state(
             (transaction, _) = query(
                 transaction,
                 "UPDATE sqb_runs SET node_counts_json=$1 WHERE run_id=$2",
-                vec![Parameter::Json(json!(counts)), Parameter::Id(request.run_id)],
+                vec![
+                    Parameter::Json(json!(counts)),
+                    Parameter::Id(request.run_id),
+                ],
             )
             .await?;
         }

@@ -5,7 +5,7 @@ use serde_json::Value;
 
 use sqlbuild_core::redaction::main::redact_error_text::redact_error_text;
 
-use crate::runs::models::{RunChange, RunChangeRequest};
+use crate::runs::models::RunChangeRequest;
 use crate::store::errors::ControlError;
 
 /// The longest failure phase token a worker may report.
@@ -40,50 +40,9 @@ pub(crate) fn finished_failure(
         return Ok((None, None));
     }
     Ok(
-        match serde_json::from_value::<RunChangeRequest>(payload["change"].clone())
+        serde_json::from_value::<RunChangeRequest>(payload["change"].clone())
             .map_err(|error| ControlError::Invalid(error.to_string()))?
             .change
-        {
-            RunChange::NodeFinished {
-                error_message,
-                phase,
-                ..
-            } => (error_message, phase),
-            RunChange::WorkerLost {
-                worker_id,
-                last_heartbeat_at,
-                exit_code,
-            } => (
-                Some(worker_lost_message(
-                    worker_id,
-                    last_heartbeat_at,
-                    exit_code,
-                )),
-                None,
-            ),
-            _ => (None, None),
-        },
+            .node_failure(),
     )
-}
-
-/// What a node whose worker was lost says: which worker, how it ended, and when the server last heard from it.
-fn worker_lost_message(
-    worker_id: uuid::Uuid,
-    last_heartbeat_at: Option<chrono::DateTime<chrono::Utc>>,
-    exit_code: Option<i64>,
-) -> String {
-    let ended: String = exit_code.map_or_else(
-        || "stopped or vanished".to_owned(),
-        |code| format!("exited with code {code}"),
-    );
-    let heard: String = last_heartbeat_at.map_or_else(
-        || "no heartbeat from it reached the server".to_owned(),
-        |at| {
-            format!(
-                "its last heartbeat reached the server at {}",
-                at.format("%Y-%m-%d %H:%M:%S UTC")
-            )
-        },
-    );
-    format!("Worker lost while building this node: worker {worker_id} {ended} before finishing it; {heard}")
 }

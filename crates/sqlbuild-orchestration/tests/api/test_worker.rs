@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 
+use crate::api::errors::ClientError;
 use crate::credentials::main::tokens::issue_token::issue_token;
 use crate::credentials::models::{AuditContext, CredentialScope};
 use crate::runs::main::execution::change_run::change_run;
@@ -10,7 +11,6 @@ use crate::runs::models::{
 };
 use crate::scheduler::tests::contracts::helpers::{acquire_lease, hold_lease};
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
-use crate::api::errors::ClientError;
 use crate::store::errors::ControlError;
 use crate::store::main::migrate_store::migrate_store;
 use crate::worker::errors::WorkerError;
@@ -196,9 +196,7 @@ fn given_a_claimed_run_when_a_worker_connects_then_it_verifies_before_start_and_
             };
             assert!(
                 matches!(
-                    worker
-                        .report_batch(&[finished.clone(), foreign])
-                        .await,
+                    worker.report_batch(&[finished.clone(), foreign]).await,
                     Err(ClientError::Rejected(reqwest::StatusCode::FORBIDDEN))
                 ),
                 "{}: a batch carrying another claim's change is refused whole",
@@ -206,12 +204,27 @@ fn given_a_claimed_run_when_a_worker_connects_then_it_verifies_before_start_and_
             );
             assert!(
                 matches!(
-                    worker
-                        .report_batch(&vec![finished.clone(); 501])
-                        .await,
+                    worker.report_batch(&vec![finished.clone(); 501]).await,
                     Err(ClientError::Rejected(reqwest::StatusCode::BAD_REQUEST))
                 ),
                 "{}: a batch past 500 changes is refused",
+                test_case.description
+            );
+            assert!(
+                matches!(
+                    worker
+                        .report(
+                            Uuid::now_v7(),
+                            RunChange::WorkerLost {
+                                worker_id: identity.1,
+                                last_heartbeat_at: None,
+                                exit_code: None,
+                            }
+                        )
+                        .await,
+                    Err(WorkerError::Rejected(reqwest::StatusCode::BAD_REQUEST))
+                ),
+                "{}: only the server says a run's worker was lost",
                 test_case.description
             );
             // A batch whose acknowledgement was lost is sent again with the same event IDs.
