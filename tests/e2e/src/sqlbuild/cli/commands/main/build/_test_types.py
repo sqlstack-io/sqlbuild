@@ -1844,6 +1844,36 @@ class RollingWindowBuildTestCase:
 
 
 @dataclass(frozen=True)
+class BatchWindowStep:
+    """One build of a batch-window case: the rows it sees and the model's values after it."""
+
+    description: str
+    events: int
+    command: tuple[str, ...]
+    expected_exit_code: int
+    expected_values: tuple[int, ...] | None
+
+
+@dataclass(frozen=True)
+class BatchWindowTestCase:
+    """A rolling-window model whose output cursor is `output_ts`, built step by step."""
+
+    description: str
+    output_ts: str
+    steps: tuple[BatchWindowStep, ...]
+    expected_refusal: str = "[R012]"
+
+
+@dataclass(frozen=True)
+class ReplayWindowTestCase:
+    """A cursor delete_insert model read by order day and replaced by delivery day, step by step."""
+
+    description: str
+    steps: tuple[BatchWindowStep, ...]
+    expected_refusal: str = "[R012]"
+
+
+@dataclass(frozen=True)
 class SnapshotValidityTypeTestCase:
     """A snapshot's strategy and updated_at type, and the types its validity columns must take."""
 

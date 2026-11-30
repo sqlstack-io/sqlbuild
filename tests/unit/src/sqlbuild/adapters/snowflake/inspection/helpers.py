@@ -52,6 +52,8 @@ _CURSOR_BOUND_PATTERN: re.Pattern[str] = re.compile(
     re.IGNORECASE | re.DOTALL,
 )
 _CURSOR_BATCH_PATTERN: re.Pattern[str] = re.compile(r"^SELECT \d+ AS _read, ", re.IGNORECASE)
+# A microbatch batch's staged row count and cursor range; the double stages no rows.
+_STAGED_WINDOW_PATTERN: re.Pattern[str] = re.compile(r"^SELECT COUNT\(\*\), COUNT\(.*__delta$")
 _CURSOR_BATCH_BRANCH: re.Pattern[str] = re.compile(
     r"^SELECT (?P<read>\d+) AS _read, (?P<select>.*?)(?:\s+FROM\s+(?P<relation>[^\s()]+))?$",
     re.IGNORECASE | re.DOTALL,
@@ -356,6 +358,7 @@ class RecordingSnowflakeWarehouse:
             (_CURRENT_DATABASE_PATTERN, self._answer_current_database),
             (_USE_DATABASE_PATTERN, self._answer_use_database),
             (_SHOW_SCHEMAS_PATTERN, self._answer_show_schemas),
+            (_STAGED_WINDOW_PATTERN, _answer_empty_staged_window),
             (_ANY_PATTERN, _answer_status),
         )
         route: tuple[re.Pattern[str], Callable[..., Any]] = next(
@@ -719,6 +722,13 @@ def _answer_empty_metadata(
 ) -> tuple[list[tuple[Any, ...]], Any]:
     del sql, params
     return [], (("value",),)
+
+
+def _answer_empty_staged_window(
+    *, sql: str, params: tuple[object, ...]
+) -> tuple[list[tuple[Any, ...]], Any]:
+    del sql, params
+    return [(0, 0, 0, None, None)], (("_0",), ("_1",), ("_2",), ("_3",), ("_4",))
 
 
 def _answer_status(*, sql: str, params: tuple[object, ...]) -> tuple[list[tuple[Any, ...]], Any]:

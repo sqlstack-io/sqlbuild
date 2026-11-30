@@ -491,6 +491,18 @@ class StrictAdapter(
         ...
 
     @abstractmethod
+    def render_cursor_window(
+        self,
+        *,
+        column_sql: str,
+        cursor_start: str,
+        cursor_end: str,
+        cursor_type: str | None = None,
+    ) -> str:
+        """The condition that `column_sql` lies in the cursor window a delete_insert replaces."""
+        ...
+
+    @abstractmethod
     def render_delete_insert_cursor(
         self,
         *,

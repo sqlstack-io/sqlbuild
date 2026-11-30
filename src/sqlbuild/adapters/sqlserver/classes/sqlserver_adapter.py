@@ -2370,6 +2370,24 @@ class SqlServerAdapter(
         )
         return (delete_sql, *insert_stmts)
 
+    def render_cursor_window(
+        self,
+        *,
+        column_sql: str,
+        cursor_start: str,
+        cursor_end: str,
+        cursor_type: str | None = None,
+    ) -> str:
+        """The condition that `column_sql` lies in the cursor window a delete_insert replaces."""
+
+        start_literal: str = self.render_cursor_bound_literal(
+            value=cursor_start, cursor_type=cursor_type
+        )
+        end_literal: str = self.render_cursor_bound_literal(
+            value=cursor_end, cursor_type=cursor_type
+        )
+        return f"{column_sql} >= {start_literal} AND {column_sql} < {end_literal}"
+
     def render_delete_insert_cursor(
         self,
         *,
@@ -2382,16 +2400,11 @@ class SqlServerAdapter(
         cursor_type: str | None = None,
         unique_key: tuple[str, ...] = (),
     ) -> tuple[str, ...]:
-        start_literal: str = self.render_cursor_bound_literal(
-            value=cursor_start, cursor_type=cursor_type
-        )
-        end_literal: str = self.render_cursor_bound_literal(
-            value=cursor_end, cursor_type=cursor_type
-        )
-        delete_sql: str = (
-            f"DELETE FROM {destination} "
-            f"WHERE {self.render_identifier(cursor_column)} >= {start_literal} "
-            f"AND {self.render_identifier(cursor_column)} < {end_literal}"
+        delete_sql: str = f"DELETE FROM {destination} WHERE " + self.render_cursor_window(
+            column_sql=self.render_identifier(cursor_column),
+            cursor_start=cursor_start,
+            cursor_end=cursor_end,
+            cursor_type=cursor_type,
         )
         if unique_key:
             return (

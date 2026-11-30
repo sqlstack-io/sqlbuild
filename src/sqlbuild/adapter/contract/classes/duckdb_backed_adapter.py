@@ -1634,6 +1634,21 @@ class DuckDbBackedAdapter(UnkeyedDiffMixin, BaseAdapter):
         )
         return (delete_sql, *insert_stmts)
 
+    def render_cursor_window(
+        self,
+        *,
+        column_sql: str,
+        cursor_start: str,
+        cursor_end: str,
+        cursor_type: str | None = None,
+    ) -> str:
+        """The condition that `column_sql` lies in the cursor window a delete_insert replaces."""
+
+        return (
+            f"{column_sql} >= {self._quote_sql_string(cursor_start)} "
+            f"AND {column_sql} < {self._quote_sql_string(cursor_end)}"
+        )
+
     def render_delete_insert_cursor(
         self,
         *,
@@ -1646,11 +1661,11 @@ class DuckDbBackedAdapter(UnkeyedDiffMixin, BaseAdapter):
         cursor_type: str | None = None,
         unique_key: tuple[str, ...] = (),
     ) -> tuple[str, ...]:
-        delete_sql: str = (
-            f"DELETE FROM {destination} "
-            f"WHERE {self.render_identifier(cursor_column)} >= "
-            f"{self._quote_sql_string(cursor_start)} "
-            f"AND {self.render_identifier(cursor_column)} < {self._quote_sql_string(cursor_end)}"
+        delete_sql: str = f"DELETE FROM {destination} WHERE " + self.render_cursor_window(
+            column_sql=self.render_identifier(cursor_column),
+            cursor_start=cursor_start,
+            cursor_end=cursor_end,
+            cursor_type=cursor_type,
         )
         if unique_key:
             return (

@@ -1818,6 +1818,21 @@ class BigQueryAdapter(
             return (f"INSERT INTO {quoted_target} ({col_list}) {sql}",)
         return (f"INSERT INTO {quoted_target} {sql}",)
 
+    def render_cursor_window(
+        self,
+        *,
+        column_sql: str,
+        cursor_start: str,
+        cursor_end: str,
+        cursor_type: str | None = None,
+    ) -> str:
+        """The condition that `column_sql` lies in the cursor window a delete_insert replaces."""
+
+        return (
+            f"{column_sql} >= {self._render_cursor_bound_string(cursor_start)} "
+            f"AND {column_sql} < {self._render_cursor_bound_string(cursor_end)}"
+        )
+
     def render_delete_insert_cursor(
         self,
         *,
@@ -1839,11 +1854,11 @@ class BigQueryAdapter(
                 f"__source.{self.render_identifier(column)}" for column in columns
             )
             insert_clause = f"INSERT ({column_list}) VALUES ({values_list})"
-        cursor_filter: str = (
-            f"__target.{self.render_identifier(cursor_column)} >= "
-            f"{self._render_cursor_bound_string(cursor_start)} "
-            f"AND __target.{self.render_identifier(cursor_column)} < "
-            f"{self._render_cursor_bound_string(cursor_end)}"
+        cursor_filter: str = self.render_cursor_window(
+            column_sql=f"__target.{self.render_identifier(cursor_column)}",
+            cursor_start=cursor_start,
+            cursor_end=cursor_end,
+            cursor_type=cursor_type,
         )
         if unique_key and columns is not None:
             (merge_sql,) = self.render_merge(
