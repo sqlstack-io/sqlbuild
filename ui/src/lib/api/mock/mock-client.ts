@@ -41,7 +41,7 @@ import type {
 	NodeOutputPage,
 	NodeOutputSearch,
 	CheckEvidence,
-	RunStatement,
+	RunStatementPage,
 	RunCostRow,
 	IgnoredAuditFailure,
 	CostSummary,
@@ -303,7 +303,7 @@ export class MockApiClient implements ApiClient {
 		return this.#operate.listRunEvents(scope, runId, query);
 	}
 
-	async listRunStatements(scope: Scope, runId: string): Promise<RunStatement[]> {
+	async listRunStatements(scope: Scope, runId: string): Promise<RunStatementPage> {
 		this.#location(scope);
 		return this.#operate.listRunStatements(scope, runId);
 	}

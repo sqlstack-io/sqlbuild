@@ -541,14 +541,18 @@ fn given_published_locations_and_scheduled_work_when_read_through_http_then_reso
                 typed.len() < run_events.len(),
                 "the filter leaves other types out"
             );
-            let mut statements: Vec<(String, Option<f64>)> =
-                read_person_run_statements(store, (&audit, viewer), (run, 100), DefaultRole::None)
-                    .await
-                    .expect("viewer statements")
-                    .expect("claimed run")
-                    .into_iter()
-                    .map(|statement| (statement.invocation_id, statement.duration_ms))
-                    .collect();
+            let mut statements: Vec<(String, Option<f64>)> = read_person_run_statements(
+                store,
+                (&audit, viewer),
+                (run, (0, 100)),
+                DefaultRole::None,
+            )
+            .await
+            .expect("viewer statements")
+            .expect("claimed run")
+            .iter()
+            .map(|statement| (statement.invocation_id.clone(), statement.duration_ms))
+            .collect();
             statements.sort_by(|left, right| left.0.cmp(&right.0));
             assert_eq!(
                 statements,
@@ -563,16 +567,17 @@ fn given_published_locations_and_scheduled_work_when_read_through_http_then_reso
             let statement_id = read_person_run_statements(
                 store,
                 (&audit, administrator),
-                (run, 100),
+                (run, (0, 100)),
                 DefaultRole::None,
             )
             .await
             .expect("statements")
             .expect("claimed run")
-            .into_iter()
+            .iter()
             .find(|statement| statement.invocation_id == execution)
             .expect("execution statement")
-            .statement_id;
+            .statement_id
+            .clone();
             for refused in [
                 read_person_run_statement_sql(
                     store,

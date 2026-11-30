@@ -38,7 +38,7 @@ import type {
 	NodeOutputSearch,
 	RunRowPage,
 	RunRowQuery,
-	RunStatement,
+	RunStatementPage,
 	IgnoredAuditFailure,
 	RunCostRow,
 	CostSummary,
@@ -135,7 +135,8 @@ export interface ApiClient extends PlatformApi {
 	getRunEdges(scope: Scope, runId: string, nodeCount: number): Promise<RunEdge[]>;
 	/** Recall events and scheduler facts in storage order, paged by `after`. */
 	listRunEvents(scope: Scope, runId: string, query?: RunEventQuery): Promise<RunEventPage>;
-	listRunStatements(scope: Scope, runId: string): Promise<RunStatement[]>;
+	/** The run's statements with events after `after`, a page at a time; from the start without it. */
+	listRunStatements(scope: Scope, runId: string, after?: number | null): Promise<RunStatementPage>;
 	/** The audit failures a run and its group's current member runs let through, run by run. */
 	listRunIgnoredAudits(scope: Scope, runId: string): Promise<IgnoredAuditFailure[]>;
 	/** The latest estimated query cost observations of one run; empty until a collection synced. */

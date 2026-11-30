@@ -52,7 +52,7 @@ import type {
 	RunRow,
 	RunRowPage,
 	RunRowQuery,
-	RunStatement,
+	RunStatementPage,
 	RunCostRow,
 	CostSummary,
 	NodeBuildCost,
@@ -399,10 +399,11 @@ export class MockOperate {
 		return this.#ctx.reply({ events: page, nextCursor: page.length ? (more || isActive(rec.run.status) ? page[page.length - 1].storageId : null) : after || null });
 	}
 
-	listRunStatements(scope: Scope, runId: string): Promise<RunStatement[]> {
+	/** Every statement each time, with no cursor: a whole page each reader merges by ID. */
+	listRunStatements(scope: Scope, runId: string): Promise<RunStatementPage> {
 		const rec = this.#require(runId);
 		const now = Date.now();
-		return this.#ctx.reply(execution(rec, this.#nodesOf(rec, now), now).statements);
+		return this.#ctx.reply({ statements: execution(rec, this.#nodesOf(rec, now), now).statements, cursor: null, more: false });
 	}
 
 	listRunCost(scope: Scope, runId: string): Promise<RunCostRow[]> {

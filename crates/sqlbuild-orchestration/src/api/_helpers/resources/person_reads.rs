@@ -1,5 +1,7 @@
 //! Person reads of run nodes and their errors, node run history, catalog nodes, jobs and one job's declaration, triggers, ticks and publications; refusal precedes every lookup, so unknown objects look forbidden.
 
+use std::sync::Arc;
+
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
@@ -12,8 +14,8 @@ use crate::api::_helpers::resources::runs::no_output_store;
 use crate::api::errors::ApiError;
 use crate::api::models::BrowserOrigin;
 use crate::api::models::{
-    CostQuery, PlatformEventsQuery, ReadQuery, RunEventsQuery, RunNodePath, ServerFacts,
-    StatementSqlQuery, TargetTicksQuery,
+    CostQuery, PlatformEventsQuery, ReadQuery, RunEventsQuery, RunNodePath, RunStatementsQuery,
+    ServerFacts, StatementSqlQuery, TargetTicksQuery,
 };
 use crate::credentials::models::{AuditContext, AuthenticatedPerson, DefaultRole};
 use crate::declarations::main::list_person_jobs::list_person_jobs;
@@ -261,8 +263,9 @@ pub(crate) async fn run_events(
 
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/statements", operation_id = "listPersonRunStatements",
     params(("location_id" = Uuid, Path), ("target" = String, Path), ("run_id" = Uuid, Path),
-        ("limit" = Option<u32>, Query, description = "Maximum statements; defaults to 1000, capped at 5000")),
-    responses((status = 200, body = Vec<RunStatementRecord>, description = "Statement metadata in start order, without SQL"),
+        ("after" = Option<i64>, Query, description = "A `cursor` from an earlier read: only statements with events stored since are listed, each in full; defaults to 0, every statement"),
+        ("limit" = Option<u32>, Query, description = "Maximum statements; defaults to 1000, capped at 5000. A full page's `cursor` reads on from where it stopped")),
+    responses((status = 200, body = Vec<RunStatementRecord>, description = "Statement metadata in start order, without SQL; each carries the cursor to read on from"),
         (status = 401, description = "Session rejected"), (status = 403, body = crate::api::models::ApiErrorBody),
         (status = 404, description = "Run not found for a person who may view the whole target")),
     security(("session" = []), ("cliSession" = [])))]
@@ -271,7 +274,7 @@ pub(crate) async fn run_statements(
     Extension(default_role): Extension<DefaultRole>,
     (Path((location_id, target, run_id)), Query(options)): (
         Path<(Uuid, String, Uuid)>,
-        Query<ReadQuery>,
+        Query<RunStatementsQuery>,
     ),
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
 ) -> Result<Json<Vec<RunStatementRecord>>, ApiError> {
@@ -280,12 +283,12 @@ pub(crate) async fn run_statements(
         (&context, principal),
         (
             (location_id, &target, run_id),
-            options.limit.unwrap_or(1000),
+            (options.after.unwrap_or(0), options.limit.unwrap_or(1000)),
         ),
         default_role,
     )
     .await?
-    .map(Json)
+    .map(|statements| Json(Arc::unwrap_or_clone(statements)))
     .ok_or_else(|| not_found("run not found"))
 }
 

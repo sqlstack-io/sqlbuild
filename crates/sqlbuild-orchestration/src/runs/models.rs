@@ -653,6 +653,8 @@ pub struct RunStatementRecord {
     pub affected_rows: Option<i64>,
     pub sql_available: bool,
     pub sql_unavailable_reason: Option<String>,
+    /// Where the read that listed it stopped: pass it as `after` to read only the statements that changed since.
+    pub cursor: i64,
 }
 
 /// One statement's executed SQL; `sql` is null when capture was off or retention dropped it.

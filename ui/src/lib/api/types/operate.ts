@@ -517,8 +517,20 @@ export type NodeBuildCost = {
 	queryCount: number;
 };
 
-/** The most statements one read of a run returns, the server's cap; a run with more lists its first this many. */
+/** The most statements one read of a run returns, the server's cap; a run with more is read on in pages. */
 export const STATEMENT_LIMIT = 5000;
+
+/**
+ * The statements with events after a cursor: new ones, and earlier ones that moved on, which replace their
+ * earlier record by `id`. `sequence` is left for the reader to number once the pages are merged.
+ */
+export type RunStatementPage = {
+	statements: RunStatement[];
+	/** Pass back as `after` to read only what changed since; null when the page listed nothing. */
+	cursor: number | null;
+	/** Whether the page was full, so more statements wait past `cursor` now. */
+	more: boolean;
+};
 
 export type RunStatement = {
 	id: string;
