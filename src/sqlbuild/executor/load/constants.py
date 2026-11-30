@@ -12,6 +12,8 @@ LOADER_NAMING: str = "source"
 NOT_CALLED: object = object()
 HTTP_CONTEXT_CLIENTS: frozenset[str] = frozenset({"http"})
 TIMESTAMP_TZ_TYPE: str = "timestamp_tz"
+NATIVE_CURSOR_TYPE_PREFIX: str = "native("
+UNKNOWN_CURSOR_TYPE: str = "unknown"
 TIMESTAMP_NTZ_TYPE: str = "timestamp_ntz"
 CURSOR_VALUE_TYPES: tuple[tuple[type, str], ...] = (
     (date, "date"),

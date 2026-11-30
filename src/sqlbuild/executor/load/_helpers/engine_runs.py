@@ -19,7 +19,9 @@ from sqlbuild.executor.load.constants import (
     HTTP_CONTEXT_CLIENTS,
     INTERMEDIATE_WRITE_STRATEGY,
     LOADER_NAMING,
+    NATIVE_CURSOR_TYPE_PREFIX,
     NOT_CALLED,
+    UNKNOWN_CURSOR_TYPE,
 )
 from sqlbuild.executor.load.models import (
     EngineLoaderInputs,
@@ -51,7 +53,7 @@ def engine_run(
         context: LoaderContext = cast(
             LoaderContext,
             LoaderContext.from_read(
-                read,
+                _portable_cursor(read),
                 logger=sqlbuild.logger,
                 sqlbuild=sqlbuild,
                 connection_name=read.get("connection"),
@@ -93,6 +95,15 @@ def engine_run(
         ),
         start=started,
     )
+
+
+def _portable_cursor(read: Mapping[str, Any]) -> Mapping[str, Any]:
+    """`read` with a warehouse-native cursor read as untyped, so its bounds arrive typed."""
+
+    cursor: Mapping[str, Any] = read.get("cursor") or {}
+    if not str(cursor.get("column_type") or "").startswith(NATIVE_CURSOR_TYPE_PREFIX):
+        return read
+    return {**read, "cursor": {**cursor, "column_type": UNKNOWN_CURSOR_TYPE}}
 
 
 def engine_result(

@@ -1,19 +1,20 @@
-//! Whether a type spelling names one of a dialect's own warehouse types.
+//! A type spelling as a dialect's warehouse names it, when it is one of the warehouse's own types.
 
 use crate::analysis_route::_helpers::dialects::clickhouse_types::clickhouse_type;
 use crate::analysis_route::constants::{ARRAY_SUFFIX, CLICKHOUSE_DIALECT, DIALECT_TYPE_NAMES};
 
-/// Whether `spelling` is a type `dialect`'s warehouse knows: ClickHouse's as `toTypeName` reads it, others by base name.
+/// `spelling` as `dialect`'s warehouse names the type, or `None` when it doesn't know it: ClickHouse's as `toTypeName` reads it, so an alias such as `TIMESTAMP` is `DateTime`; others as written, known by base name.
 #[must_use]
-pub fn names_dialect_type(dialect: &str, spelling: &str) -> bool {
+pub fn dialect_type_name(dialect: &str, spelling: &str) -> Option<String> {
     if dialect == CLICKHOUSE_DIALECT {
-        return clickhouse_type(spelling).is_some();
+        return clickhouse_type(spelling);
     }
     let base: String = base_name(spelling);
     DIALECT_TYPE_NAMES
         .iter()
         .find(|(name, _)| *name == dialect)
         .is_some_and(|(_, names)| names.contains(&base.as_str()))
+        .then(|| spelling.trim().to_owned())
 }
 
 /// The upper-cased words before a type's arguments (`(`, `<`) and array suffixes.

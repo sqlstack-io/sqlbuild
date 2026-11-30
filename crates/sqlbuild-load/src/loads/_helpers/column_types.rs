@@ -1,6 +1,6 @@
 //! Declared column types as SQLLoad reads them: its own logical types, or the warehouse's own pinned verbatim.
 
-use sqlbuild_analysis::analysis_route::main::names_dialect_type::names_dialect_type;
+use sqlbuild_analysis::analysis_route::main::dialect_type_name::dialect_type_name;
 use sqlload::adapters::contract::types::SqlAdapter;
 use sqlload::adapters::dispatch::main::dialect::sql_adapter::sql_adapter;
 use sqlload::column_types::main::parse_type::parse_type;
@@ -9,15 +9,15 @@ use sqlload::column_types::models::Warehouse;
 use crate::loads::constants::{NATIVE_CLOSE, NATIVE_OPEN};
 use crate::warehouses::main::warehouse_dialect::warehouse_dialect;
 
-/// `declared` as SQLLoad takes it in `warehouse`: as written when SQLLoad reads it, `native("...")` when only the warehouse knows it, so declared types are literal.
+/// `declared` as SQLLoad takes it in `warehouse`: as written when SQLLoad reads it, `native("...")` of the warehouse's own name for it when only the warehouse knows it, so declared types are literal and match the type the warehouse reports back.
 pub(crate) fn sqlload_column_type(declared: &str, warehouse: Warehouse) -> String {
     let written: &str = declared.trim();
     match parse_type(written, &[warehouse]) {
         Ok(_logical) => written.to_owned(),
-        Err(_unread) if names_dialect_type(warehouse_dialect(warehouse), written) => {
-            pinned(written)
-        }
-        Err(_refused) => written.to_owned(),
+        Err(_unread) => match dialect_type_name(warehouse_dialect(warehouse), written) {
+            Some(named) => pinned(&named),
+            None => written.to_owned(),
+        },
     }
 }
 

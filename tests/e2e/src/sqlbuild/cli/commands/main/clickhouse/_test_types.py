@@ -389,3 +389,14 @@ class ClickHouseNativeColumnTypesE2ETestCase:
     rows: str
     expected_types: tuple[tuple[str, str], ...]
     expected_rows: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
+class ClickHouseLoaderCursorBoundsE2ETestCase:
+    """A TIMESTAMP-cursor `delete_insert` loader loaded into ClickHouse three times: in full,
+    again from the table's own maximum, then bounded by `bounds`: its calls and the table's rows."""
+
+    description: str
+    bounds: tuple[str, ...]
+    expected_calls: tuple[str, ...]
+    expected_rows: tuple[tuple[object, ...], ...]
