@@ -289,3 +289,55 @@ pub(crate) async fn claim_ready(
     }
     claimed
 }
+
+/// Fail the load the group run started with, advance the group, and claim what is ready then. The claims before the failure, with the load's, and those after it.
+pub(crate) async fn fail_load(
+    store: &ControlStore,
+    group: &crate::runs::tests::test_types::MemberRetryGroup,
+) -> (
+    std::collections::BTreeMap<String, RunClaim>,
+    std::collections::BTreeMap<String, RunClaim>,
+) {
+    use crate::runs::main::execution::advance_groups::advance_groups;
+    use crate::runs::models::RunOutcome;
+    use crate::runs::tests::claim_helpers::finish;
+
+    let mut first = claim_ready(store, group).await;
+    first.insert(
+        group.staging.request.job_key.clone().unwrap_or_default(),
+        group.staging.clone(),
+    );
+    finish(
+        store,
+        &first["loads_job"],
+        (NodeOutcome::Failed, RunOutcome::Failed),
+    )
+    .await;
+    advance_groups(
+        store,
+        &group.lease,
+        (
+            &std::collections::BTreeMap::new(),
+            (group.location_id, "development"),
+        ),
+    )
+    .await
+    .expect("advance after the load fails");
+    let after = claim_ready(store, group).await;
+    (first, after)
+}
+
+/// A node the worker skipped because of `cause`.
+pub(crate) fn skipped_because(node_key: &str, cause: &str) -> RunChange {
+    RunChange::NodeFinished {
+        node_key: node_key.into(),
+        outcome: NodeOutcome::Skipped,
+        rows_affected: None,
+        table_rows: None,
+        no_change_reason: None,
+        error_code: None,
+        skipped_because_of: Some(cause.into()),
+        error_message: None,
+        phase: None,
+    }
+}

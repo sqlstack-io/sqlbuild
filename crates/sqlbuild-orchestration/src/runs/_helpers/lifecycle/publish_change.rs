@@ -9,6 +9,7 @@ use crate::runs::_helpers::lifecycle::retries::{
     QueuedRetry, cancel_queued_retries, queue_node_retry, queue_retry, record_member_recovery,
 };
 use crate::runs::_helpers::lifecycle::run_failure::publish_run_failure;
+use crate::runs::_helpers::requests::member_retry::resume_held;
 use crate::runs::models::{ChangingRun, NodeOutcome, RunChange, RunChangeRequest, RunOutcome};
 use crate::store::errors::ControlError;
 use crate::store::main::append_control_event::append_control_event;
@@ -72,6 +73,9 @@ pub(crate) async fn publish_change(
         return Ok(transaction);
     }
     let mut transaction = project_change(transaction, request, state).await?;
+    if matches!(request.change, RunChange::Finished { .. }) {
+        transaction = resume_held(transaction, request.run_id).await?;
+    }
     match request.change {
         RunChange::Finished {
             outcome: outcome @ RunOutcome::Failed,
