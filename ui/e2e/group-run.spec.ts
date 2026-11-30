@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { FakeControl, type FakeGroupRun } from './support/fake-control';
 
 // A group run's page: one tree of its jobs, folders and nodes beside the timeline, the 40/60 split above
@@ -539,6 +539,39 @@ test("jobs ticked beside a group run's graph are drawn as those jobs, closed, an
 	await page.getByTestId('reset-view').click();
 	await expect(boxes).toHaveCount(0);
 	await expect(members).toHaveCount(3);
+});
+
+test("an opened job's folder cards count its waiting nodes beside those done, and its folder boxes close one level at a time while the job is selected", async ({ page }) => {
+	const { fake, run } = server(['load_orders', 'stage_orders', 'orders_mart'], 160);
+	const job = run.members.find((m) => m.jobKey === 'load_orders')!;
+	job.nodes['model:load_orders_0'] = 'success';
+	job.nodes['model:load_orders_1'] = 'running';
+	await fake.install(page);
+	await page.setViewportSize({ width: 1600, height: 1000 });
+	await page.goto(`/runs/${run.id}`);
+	await page.getByRole('tablist', { name: 'View' }).getByRole('tab', { name: 'Graph' }).click({ timeout: 20_000 });
+	// Clicking the job selects it and opens it in place.
+	await page.locator('.svelte-flow__node-member').filter({ hasText: 'load_orders' }).click({ timeout: 20_000 });
+	const folders = page.locator('.svelte-flow__node-folder');
+	const boxes = page.locator('.svelte-flow__node-folderBox');
+	await expect(folders).toHaveCount(1);
+	await expect(folders.locator('.status span')).toHaveText(['1 running', '1 ok', '158 waiting']);
+
+	await folders.first().click();
+	await expect(boxes).toHaveCount(1);
+	await folders.first().click();
+	await expect(boxes).toHaveCount(2);
+	// A person clicks the header by its chevron: there, not under the selected job's box, the inner box closes.
+	const heads = boxes.locator('.folder-head');
+	const press = async (head: Locator) => {
+		const at = (await head.boundingBox())!;
+		await page.mouse.click(at.x + 20, at.y + at.height / 2);
+	};
+	await press(heads.last());
+	await expect(boxes).toHaveCount(1);
+	await press(heads.first());
+	await expect(boxes).toHaveCount(0);
+	await expect(folders).toHaveCount(1);
 });
 
 test('a folder that shares its directory with another job ticks its own nodes, and ticks fully again after a node came back', async ({ page }) => {

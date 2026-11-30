@@ -192,9 +192,10 @@
 	/* Edges, plain, highlighted or selected, are drawn beneath every card, so they never take a card's
 	   click. The library raises edges from inside an open box to the box's contents' level, above the
 	   cards outside it; cards are put above every edge (and selected nodes are raised by at most about
-	   1000 per level of boxes). Open boxes (`parent`) keep the library's order, beneath the edges inside
-	   them. An edge is hit only on its stroke. */
-	.graph-canvas :global(.svelte-flow__node:not(.parent)) {
+	   1000 per level of boxes). Open boxes keep the library's order, beneath the edges inside them; they are
+	   known by type, since the library's `parent` class is fixed when a node mounts, and a job card that
+	   opens in place would stay raised above the folder boxes inside it. An edge is hit only on its stroke. */
+	.graph-canvas :global(.svelte-flow__node:not(:is(.svelte-flow__node-memberBox, .svelte-flow__node-folderBox, .svelte-flow__node-job))) {
 		z-index: 100000 !important;
 	}
 	.graph-canvas :global(.svelte-flow__edges svg) {
