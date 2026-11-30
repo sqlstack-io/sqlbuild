@@ -4,11 +4,14 @@ import { expect, test, type CDPSession, type Page } from '@playwright/test';
 // the same numbers as a fast one. Each gesture is a fixed number of input events, each followed by two
 // awaited animation frames. Per gesture the suite counts Chrome's layouts and style recalculations
 // (Performance.getMetrics), DOM mutation records (every Svelte re-render that touches the page), the
-// DOM nodes and cards or rows on the page afterwards, and the mock client's reads. Budgets sit just
-// above the measured values; the breakdown next to each says where the count comes from.
+// DOM nodes and cards or rows on the page afterwards, the mock client's reads, and the app's own
+// JavaScript function calls (V8's precise coverage call counts for the app's scripts), which catch script
+// work that changes nothing on the page. Budgets sit just above the measured values; the breakdown next
+// to each says where the count comes from.
 
-type Cost = { layouts: number; styles: number; mutations: number; nodes: number; drawn: number; reads: number };
-type Budget = Cost;
+type Cost = { layouts: number; styles: number; mutations: number; nodes: number; drawn: number; reads: number; calls: number };
+// Only some gestures budget their calls; the rest report them.
+type Budget = Omit<Cost, 'calls'> & { calls?: number };
 
 const RATE = Number(process.env.BUDGET_CPU_RATE ?? '1');
 const TRACE = !!process.env.BUDGET_TRACE;
@@ -108,8 +111,20 @@ async function open(page: Page, path: string, ready: string): Promise<CDPSession
 	});
 	const cdp = await page.context().newCDPSession(page);
 	await cdp.send('Performance.enable');
+	await cdp.send('Profiler.enable');
+	await cdp.send('Profiler.startPreciseCoverage', { callCount: true, detailed: false });
 	await cdp.send('Emulation.setCPUThrottlingRate', { rate: RATE });
 	return cdp;
+}
+
+/**
+ * The app's function calls since the last take, which resets the counts. Only the app's own scripts count:
+ * Playwright's injected scripts poll locators on a timer, so their calls depend on how fast the machine runs.
+ */
+async function appCalls(page: Page, cdp: CDPSession): Promise<number> {
+	const origin = new URL(page.url()).origin;
+	const { result } = await cdp.send('Profiler.takePreciseCoverage');
+	return result.filter((script) => script.url.startsWith(origin)).reduce((sum, script) => sum + script.functions.reduce((n, fn) => n + fn.ranges[0].count, 0), 0);
 }
 
 /** The cost of `act`, which ends with the page settled; `drawn` counts `drawnSelector` afterwards. */
@@ -117,11 +132,13 @@ async function cost(page: Page, cdp: CDPSession, drawnSelector: string, act: () 
 	await frames(page);
 	if (TRACE) await page.evaluate(() => ((window as unknown as { __sqbMutationKinds: Record<string, number> }).__sqbMutationKinds = {}));
 	const before = await counters(page, cdp);
+	await appCalls(page, cdp);
 	await hold(page, true);
 	await act();
 	await hold(page, false);
 	await page.waitForLoadState('networkidle');
 	await frames(page, 4);
+	const calls = await appCalls(page, cdp);
 	const after = await counters(page, cdp);
 	const readNames = Object.entries(after.readsByName)
 		.map(([name, n]) => [name, n - (before.readsByName[name] ?? 0)] as const)
@@ -141,13 +158,14 @@ async function cost(page: Page, cdp: CDPSession, drawnSelector: string, act: () 
 		mutations: after.mutations - before.mutations,
 		nodes: after.nodes,
 		drawn: await page.locator(drawnSelector).count(),
-		reads: after.reads - before.reads
+		reads: after.reads - before.reads,
+		calls
 	};
 }
 
 function judge(name: string, measured: Cost, budget: Budget) {
 	console.info(`BUDGET ${name} rate=${RATE} ${JSON.stringify(measured)}`);
-	const over = (Object.keys(budget) as (keyof Cost)[]).filter((k) => measured[k] > budget[k]).map((k) => `${k} ${measured[k]} > ${budget[k]}`);
+	const over = (Object.keys(budget) as (keyof Cost)[]).filter((k) => budget[k] !== undefined && measured[k] > budget[k]).map((k) => `${k} ${measured[k]} > ${budget[k]}`);
 	// Soft, so one test reports every gesture that is over, not only the first.
 	expect.soft(over, `${name}: over its work budget`).toEqual([]);
 }
@@ -419,23 +437,27 @@ const BUDGETS: Record<string, Budget> = {
 	// The 10,000-node project (`?huge`), measured the same way: DOM changes, nodes, rows and reads the
 	// same in every run but one (141 against 140 DOM changes going back to the Overview at 6×). The folder
 	// tree windows its rows like any long list; drawing every folder or node instead adds thousands of rows.
+	// These steps also budget the app's function calls, measured on 5 runs at 1× and 3 at 6×: the same in
+	// most runs, within 0.02% in the rest but for acknowledging, which reads 1,949,719 or 1,969,608. Each
+	// budget is about 1% over the highest count, so script work that costs more than that fails even when it
+	// changes nothing on the page, such as sorting 10,000 items on every acknowledgement (about 120,000 calls).
 	// Opening the folder view reads the selection vocabulary once and draws 40 rows: their cells' classes,
 	// 40 rows' label and wrap classes, the rest the tab switch. Measured layouts 3, styles 12–19, mutations 274.
-	'10K open the folder view': { layouts: 5, styles: 24, mutations: 276, nodes: 7300, drawn: 44, reads: 1 },
+	'10K open the folder view': { layouts: 5, styles: 24, mutations: 276, nodes: 7300, drawn: 44, reads: 1, calls: 921_000 },
 	// Expand all swaps the window's rows for the expanded tree's (316 row insertions and removals) and
 	// gives the new rows' cells their classes. Measured layouts 1, styles 10–16, mutations 583.
-	'10K expand all': { layouts: 3, styles: 23, mutations: 585, nodes: 5700, drawn: 28, reads: 0 },
+	'10K expand all': { layouts: 3, styles: 23, mutations: 585, nodes: 5700, drawn: 28, reads: 0, calls: 270_000 },
 	// Opening one folder inserts its 20 subfolder rows and gives their cells their classes; the rows already
 	// drawn keep theirs. Measured layouts 1–2, styles 9–15, mutations 51.
-	'10K open one folder': { layouts: 5, styles: 23, mutations: 53, nodes: 7500, drawn: 48, reads: 0 },
+	'10K open one folder': { layouts: 5, styles: 23, mutations: 53, nodes: 7500, drawn: 48, reads: 0, calls: 29_400 },
 	// 20 wheel steps of 400 px over the expanded tree: like the Checks list, each step swaps rows in and out
 	// of the window (2,142) and gives only the new rows' cells their classes, one layout per step.
 	// Measured layouts 20, styles 45–54, mutations 4,284.
-	'10K opened tree scroll': { layouts: 22, styles: 63, mutations: 4286, nodes: 5700, drawn: 28, reads: 0 },
+	'10K opened tree scroll': { layouts: 22, styles: 63, mutations: 4286, nodes: 5700, drawn: 28, reads: 0, calls: 296_000 },
 	// Reads the Overview, its timeline and the cost summary once each, and draws the attention card's 9
 	// items and the timeline. Measured layouts 3–4, styles 22–31, mutations 140–141.
-	'10K back to the Overview': { layouts: 7, styles: 42, mutations: 143, nodes: 4600, drawn: 12, reads: 3 },
+	'10K back to the Overview': { layouts: 7, styles: 42, mutations: 143, nodes: 4600, drawn: 12, reads: 3, calls: 2_930_000 },
 	// The acknowledgement and the Overview's read that follows it; the item leaves the list at once (the
 	// test holds that read back to check), so 6 DOM changes. Measured layouts 1, styles 6–7.
-	'10K acknowledge nodes out of date': { layouts: 3, styles: 10, mutations: 8, nodes: 4700, drawn: 11, reads: 2 }
+	'10K acknowledge nodes out of date': { layouts: 3, styles: 10, mutations: 8, nodes: 4700, drawn: 11, reads: 2, calls: 1_990_000 }
 };
