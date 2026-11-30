@@ -119,3 +119,10 @@ pub(super) struct PhysicalLayoutWarningTestCase {
     pub(super) current_metadata_json: &'static str,
     pub(super) expected_message: Option<&'static str>,
 }
+
+pub(super) struct LayoutBlockNoteTestCase {
+    pub(super) description: &'static str,
+    pub(super) applied_block: Option<&'static str>,
+    pub(super) present_blocks: &'static [&'static str],
+    pub(super) expected_message: Option<&'static str>,
+}

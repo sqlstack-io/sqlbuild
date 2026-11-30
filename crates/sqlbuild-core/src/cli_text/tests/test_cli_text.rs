@@ -220,6 +220,7 @@ fn given_plan_report_when_rendering_then_groups_models_by_reason() {
                     severity: "warning".to_owned(),
                     message: "orders lag\nsecond line".to_owned(),
                     model_name: Some("orders".to_owned()),
+                    code: None,
                 }],
                 ..plan_report(vec![
                     ModelPlanText {
@@ -258,11 +259,27 @@ fn given_plan_report_when_rendering_then_groups_models_by_reason() {
                     severity: "error".to_owned(),
                     message: "would replace analytics.orders".to_owned(),
                     model_name: None,
+                    code: None,
                 }],
                 ..plan_report(vec![table_model("orders", "no_change")])
             },
             expected_text: "Plan ready  1 selected\n\nModels (1)\n\u{2514}\u{2500}\u{2500} orders               table\n\nErrors (1)\n\u{2514}\u{2500}\u{2500} would replace analytics.orders",
             expected_completion: "\u{2717} Plan failed with errors  1 selected",
+        },
+        PlanTextTestCase {
+            description: "a table layout note gets its own section, apart from warnings",
+            report: PlanTextReport {
+                warnings: vec![PlanWarningText {
+                    severity: "info".to_owned(),
+                    message: "applies no table layout; bigquery (...) is for another adapter and not applied"
+                        .to_owned(),
+                    model_name: Some("orders".to_owned()),
+                    code: Some("TABLE_LAYOUT_BLOCKS".to_owned()),
+                }],
+                ..plan_report(vec![table_model("orders", "no_change")])
+            },
+            expected_text: "Plan ready  1 selected\n\nModels (1)\n\u{2514}\u{2500}\u{2500} orders               table\n\nTable layout (1)\n\u{2514}\u{2500}\u{2500} orders\n    \u{2514}\u{2500}\u{2500} applies no table layout; bigquery (...) is for another adapter and not applied",
+            expected_completion: "\u{2713} Plan complete  1 selected",
         },
         PlanTextTestCase {
             description: "a plan whose audit failures are ignored says so under its header",

@@ -160,3 +160,5 @@ pub const CLICKHOUSE_BLOCK_MOVED_KEYS: [&str; 5] = [
 /// Why a flat ClickHouse layout key fails, and where it moved.
 pub const CLICKHOUSE_BLOCK_MOVED_HELP: &str = "table layout moved into a per-warehouse block; write \
      clickhouse (engine '...', order_by [...]) in the MODEL header";
+/// The plan note code naming which of a model's table layout blocks the target applies.
+pub const TABLE_LAYOUT_NOTE_CODE: &str = "TABLE_LAYOUT_BLOCKS";

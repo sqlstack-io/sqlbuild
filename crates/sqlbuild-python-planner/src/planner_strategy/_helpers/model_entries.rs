@@ -11,6 +11,7 @@ use sqlbuild_python_base::native_host::models::Dialect;
 use sqlbuild_python_base::native_host::types::Syntax;
 
 use sqlbuild_analysis::planner_strategy::main::group_replacement_refusal::group_replacement_refusal;
+use sqlbuild_analysis::planner_strategy::main::layout_block_note::layout_block_note;
 use sqlbuild_analysis::planner_strategy::main::materialization_type::materialization_type;
 use sqlbuild_analysis::planner_strategy::main::microbatch_lookback::microbatch_lookback;
 use sqlbuild_analysis::planner_strategy::main::physical_layout_warning::physical_layout_warning;
@@ -419,6 +420,9 @@ fn model_warnings<'py>(
     if let Some(layout_warning) = layout_warning(request, &name)? {
         warnings.push(layout_warning);
     }
+    if let Some(note) = layout_note(request, &name)? {
+        warnings.push(note);
+    }
     PyTuple::new(py, warnings)
 }
 
@@ -445,6 +449,28 @@ fn layout_warning<'py>(
     )
     .map(|row| plan_warning(name, row))
     .transpose()
+}
+
+/// The note naming which of the model's layout blocks the target's adapter applies.
+fn layout_note<'py>(
+    request: &ModelEntryDecisions<'py>,
+    name: &Bound<'py, PyAny>,
+) -> PyResult<Option<Bound<'py, PyAny>>> {
+    let py: Python<'py> = name.py();
+    let values: ConfigValues<'py> = model_values(&request.model)?;
+    let mut present: Vec<&str> = Vec::new();
+    for block in LAYOUT_BLOCK_KEYS {
+        if !config_value(py, &values, block)?.is_none() {
+            present.push(block);
+        }
+    }
+    let dialect: Option<String> = request
+        .dialect
+        .syntax("sql_analysis_dialect_name")?
+        .extract()?;
+    layout_block_note(dialect.as_deref(), &present)
+        .map(|row| plan_warning(name, row))
+        .transpose()
 }
 
 /// The cursor bounds the logical DDL renders: placeholders for runtime-owned windows, else the batch range or cursor bounds.
