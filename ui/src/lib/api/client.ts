@@ -51,6 +51,7 @@ import type {
 	Snapshot,
 	RunTabCounts,
 	RepublishResult, Scope,
+	Publication,
 	SnapshotChange,
 	SelectionEvaluation,
 	SelectionRequest,
@@ -112,6 +113,8 @@ export interface ApiClient extends PlatformApi {
 	getCheckEvidence(scope: Scope, checkId: string, evaluationId: string): Promise<CheckEvidence>;
 	/** The change feed: one entry per published snapshot, newest first. */
 	listSnapshotChanges(scope: Scope, query?: { limit?: number }): Promise<SnapshotChange[]>;
+	/** When the newest `limit` snapshots were published, newest first: the change feed's dates, without its changes' runs. */
+	listPublications(scope: Scope, query: { limit: number }): Promise<Publication[]>;
 	// ---- end BUILD ----
 
 	// ---- OPERATE: runs, queue, plan page, jobs and triggers (types/operate.ts) ----
@@ -123,6 +126,8 @@ export interface ApiClient extends PlatformApi {
 	/** Requests a cancel of every active run matching the query ("Cancel all"). `run.cancel` */
 	cancelMatchingRuns(scope: Scope, query: RunRowQuery): Promise<BulkRunResult>;
 	getRun(scope: Scope, runId: string): Promise<Run | null>;
+	/** The run and its job runs, every attempt, without their nodes: read with the detail's own run read. */
+	getRunFamily(scope: Scope, runId: string): Promise<{ run: Run; children: Run[] } | null>;
 	/** Nodes, children, liveness, cancel progress and provenance for one run; `lineage: false` leaves `edges` empty and skips their read. */
 	getRunDetail(scope: Scope, runId: string, options?: { lineage?: boolean }): Promise<RunDetail | null>;
 	/** Recall events and scheduler facts in storage order, paged by `after`. */

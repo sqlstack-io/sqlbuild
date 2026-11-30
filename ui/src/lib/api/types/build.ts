@@ -384,6 +384,9 @@ export type EnvironmentChange = { before: string; after: string; detail: string 
 /** Average cost per run of a job before and after the deploy, from cost rollups. */
 export type CostChange = { jobKey: string; before: number; after: number; unit: CostUnit; runsAfter: number };
 
+/** When a snapshot was published, and by whom when known. */
+export type Publication = Pick<SnapshotChange, 'generation' | 'publishedAt' | 'publishedBy'>;
+
 export type SnapshotChange = {
 	snapshotId: string;
 	generation: number;

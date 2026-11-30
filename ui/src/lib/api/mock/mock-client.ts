@@ -50,7 +50,7 @@ import type {
 	CostSeriesGroup,
 	NodeState,
 	NodeStates,
-	RepublishResult, Scope,
+	Publication, RepublishResult, Scope,
 	Snapshot,
 	SnapshotNode,
 	Timeline,
@@ -249,6 +249,10 @@ export class MockApiClient implements ApiClient {
 		return this.#build.listSnapshotChanges(...args);
 	}
 
+	async listPublications(scope: Scope, query: { limit: number }): Promise<Publication[]> {
+		return (await this.listSnapshotChanges(scope, query)).map(({ generation, publishedAt, publishedBy }) => ({ generation, publishedAt, publishedBy }));
+	}
+
 	// ---- end BUILD ----
 
 	// ---- OPERATE: delegated to the operate store (operate-store.ts) ----
@@ -281,6 +285,11 @@ export class MockApiClient implements ApiClient {
 	async getRunDetail(scope: Scope, runId: string): Promise<RunDetail | null> {
 		this.#location(scope);
 		return this.#operate.getRunDetail(scope, runId);
+	}
+
+	async getRunFamily(scope: Scope, runId: string): Promise<{ run: Run; children: Run[] } | null> {
+		const detail = await this.getRunDetail(scope, runId);
+		return detail && { run: detail.run, children: detail.children };
 	}
 
 	async listRunEvents(scope: Scope, runId: string, query?: RunEventQuery): Promise<RunEventPage> {
