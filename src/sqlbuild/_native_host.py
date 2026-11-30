@@ -455,10 +455,6 @@ _TARGETS: dict[str, tuple[str, str]] = {
     ),
     "run_build_pipeline": ("sqlbuild.executor.pipeline.main.run", "run_build_pipeline"),
     "plan_loads": ("sqlbuild.executor.loads.main.plan_loads", "plan_loads"),
-    "run_scenario_capture_pipeline": (
-        "sqlbuild.executor.pipeline.main.run",
-        "run_scenario_capture_pipeline",
-    ),
     "run_scenario_local_test_pipeline": (
         "sqlbuild.executor.pipeline.main.run",
         "run_scenario_local_test_pipeline",
@@ -486,10 +482,6 @@ _TARGETS: dict[str, tuple[str, str]] = {
         "check_local_test_inputs",
     ),
     "decide_scenario_run_on": ("sqlbuild.executor.pipeline.main.run", "decide_scenario_run_on"),
-    "select_scenario_snapshot_capture_candidates": (
-        "sqlbuild.executor.pipeline.main.run",
-        "select_scenario_snapshot_capture_candidates",
-    ),
     "TestPipelineCallbacks": ("sqlbuild.executor.pipeline.models", "TestPipelineCallbacks"),
     "RunItemTimeouts": ("sqlbuild.runtime.execution_limits.models", "RunItemTimeouts"),
     "ScenarioTestSettings": ("sqlbuild.executor.scenario.models", "ScenarioTestSettings"),
@@ -522,12 +514,7 @@ _TARGETS: dict[str, tuple[str, str]] = {
     "PythonNodeRunState": ("sqlbuild.executor.python_nodes.models", "PythonNodeRunState"),
     "PythonNodeRuntime": ("sqlbuild.executor.python_nodes.models", "PythonNodeRuntime"),
     "ModelExecutionResult": ("sqlbuild.executor.run.models", "ModelExecutionResult"),
-    "ScenarioCaptureSettings": ("sqlbuild.executor.scenario.models", "ScenarioCaptureSettings"),
     "ScenarioLocalReplaySource": ("sqlbuild.executor.scenario.models", "ScenarioLocalReplaySource"),
-    "ScenarioSnapshotCaptureLimits": (
-        "sqlbuild.executor.scenario.models",
-        "ScenarioSnapshotCaptureLimits",
-    ),
     "ExecutionStatus": ("sqlbuild.executor.scheduling.types", "ExecutionStatus"),
     "SqlTestExecutionResult": ("sqlbuild.executor.testing.models", "SqlTestExecutionResult"),
     "MicrobatchEventCodec": ("sqlbuild.microbatches.classes.event_codec", "MicrobatchEventCodec"),

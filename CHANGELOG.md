@@ -1,5 +1,33 @@
 # Changelog
 
+## [0.276.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.275.2...v0.276.0) (2026-11-30)
+
+
+### ⚠ BREAKING CHANGES
+
+* scenario snapshots are gone. To upgrade:
+    - delete tests/_scenario_snapshots/;
+    - remove [scenario.snapshot_limits] and [scenario.local_type_overrides]
+      from sqlbuild_project.toml and local config;
+    - remove `sqb scenario capture` and the --sync-snapshots, --refresh,
+      --force, --max-snapshot-rows, --max-snapshot-total-rows,
+      --max-snapshot-bytes and --max-snapshot-total-bytes flags from scripts
+      and CI;
+    - rewrite any fixture CTE that reads a warehouse table with plain values
+      to keep running it locally, or run that scenario with --run-on
+      warehouse or auto.
+
+### Features
+
+* scenarios convert fixture CTEs locally instead of capturing snapshots ([#1708](https://github.com/sqlstack-io/sqlbuild/issues/1708)) ([d20a007](https://github.com/sqlstack-io/sqlbuild/commit/d20a00793572749bfe2f6aa7b5a0a646b748a85c))
+
+## [0.275.2](https://github.com/sqlstack-io/sqlbuild/compare/v0.275.1...v0.275.2) (2026-11-30)
+
+
+### Performance Improvements
+
+* **ui:** a group run's page reads its version times as it opens, and only those it spans ([#1710](https://github.com/sqlstack-io/sqlbuild/issues/1710)) ([efa3c23](https://github.com/sqlstack-io/sqlbuild/commit/efa3c2308195527d14ca5968e9c97bb40aa7800b))
+
 ## [0.275.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.275.0...v0.275.1) (2026-11-30)
 
 

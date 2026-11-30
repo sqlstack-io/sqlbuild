@@ -10,7 +10,7 @@ use sqlbuild_analysis::definition_changes::constants::{
     AUDITS_ASPECT, COLUMNS_ASPECT, CONFIG_ASPECT, CONNECTION_KIND, DEFINITION_ASPECT,
     DEFINITION_SNAPSHOT_FORMAT, DEPENDENCIES_KIND, FILE_ASPECT, MACRO_KIND, MATERIALIZATION_KIND,
     MODEL_KIND, PROJECT_NODE_NAME, PYTHON_NODE_KINDS, SCENARIO_KIND, SEED_KIND, SETTINGS_KIND,
-    SNAPSHOTS_ASPECT, SOURCE_KIND, SQL_ASPECT, TEST_FILE_KIND, VARS_ASPECT,
+    SOURCE_KIND, SQL_ASPECT, TEST_FILE_KIND, VARS_ASPECT,
 };
 use sqlbuild_analysis::definition_changes::main::definition_digest::definition_digest;
 use sqlbuild_analysis::definition_changes::main::node_key::node_key;
@@ -19,7 +19,6 @@ use sqlbuild_analysis::definition_changes::main::sql_macro_definition_digest::sq
 use sqlbuild_analysis::definition_changes::models::{DefinitionSnapshot, NodeDefinition};
 
 use crate::bindings::_helpers::change_selection::fingerprints::Fingerprinting;
-use crate::bindings::_helpers::change_selection::fingerprints::directory_digest;
 use crate::bindings::_helpers::change_selection::fingerprints::file_digest;
 use crate::bindings::_helpers::change_selection::fingerprints::text_of;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
@@ -41,7 +40,6 @@ const MATERIALIZED_KEY: &str = "materialized";
 /// Which header keys were authored, rather than inherited from defaults, does not change a model.
 const AUTHORED_KEYS_FIELD: &str = "model_header_keys";
 const SOURCE_EXPRESSION_FIELD: &str = "expression";
-const SCENARIO_SNAPSHOT_ROOT: [&str; 2] = ["tests", "_scenario_snapshots"];
 const CONTRACT_KEY: &str = "contract";
 /// Source declaration fields that shape a source mock's columns.
 const SOURCE_SHAPE_FIELDS: [&str; 3] = ["columns", "contract", "type_enforcement"];
@@ -542,18 +540,13 @@ fn test_file_nodes(
     Ok(nodes)
 }
 
-/// Each scenario by its file, captured snapshots and the variables it reads.
+/// Each scenario by its file and the variables it reads.
 fn scenario_nodes(
     project: &Bound<'_, PyAny>,
     fingerprints: &Fingerprinting,
     uses: &BTreeMap<String, BTreeSet<String>>,
 ) -> PyResult<Vec<(String, NodeDefinition)>> {
     let mut nodes: Vec<(String, NodeDefinition)> = Vec::new();
-    let snapshot_root: PathBuf = SCENARIO_SNAPSHOT_ROOT
-        .iter()
-        .fold(fingerprints.project_dir.clone(), |path, part| {
-            path.join(part)
-        });
     for scenario in native_field(project, "sql_scenarios")?.try_iter()? {
         let scenario: Bound<'_, PyAny> = scenario?;
         let name: String = native_field(&scenario, "name")?.extract()?;
@@ -563,9 +556,6 @@ fn scenario_nodes(
         )?)?;
         let file: PathBuf = fingerprints.project_dir.join(&path);
         let mut aspects: Vec<(&str, String)> = vec![(FILE_ASPECT, file_digest(&file))];
-        if let Some(digest) = directory_digest(&snapshot_root.join(&name)) {
-            aspects.push((SNAPSHOTS_ASPECT, digest));
-        }
         let contents: String = match std::fs::read_to_string(&file) {
             Ok(contents) => contents,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),

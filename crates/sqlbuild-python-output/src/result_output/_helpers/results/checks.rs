@@ -25,22 +25,11 @@ use sqlbuild_python_planner::plan_output::main::text::text;
 const DECIMAL_KIND: &str = "decimal";
 const SCALAR_KINDS: [&str; 5] = ["string", "integer", "boolean", "float", "null"];
 const COLLECTION_KINDS: [&str; 2] = ["list", "set"];
-const ERROR_FIELDS: [&str; 3] = ["error_code", "error_help", "error_message"];
 const COMPARISON_COMPLETED: &str = "completed";
 const COMPARISON_NOT_RUN: &str = "not_run";
 
 fn value<'py>(result: &Bound<'py, PyAny>, field: &str) -> PyResult<Bound<'py, PyAny>> {
     native_field(&native_field(result, field)?, "value")
-}
-
-fn fields<'py>(
-    result: &Bound<'py, PyAny>,
-    names: &[&'static str],
-) -> PyResult<Vec<(&'static str, Bound<'py, PyAny>)>> {
-    names
-        .iter()
-        .map(|name| Ok((*name, native_field(result, name)?)))
-        .collect()
 }
 
 fn tuple_of<'py>(py: Python<'py>, entries: Vec<Bound<'py, PyDict>>) -> PyResult<Bound<'py, PyAny>> {
@@ -409,14 +398,6 @@ pub(crate) fn python_checks<'py>(
     })
 }
 
-fn with_errors<'py>(
-    result: &Bound<'py, PyAny>,
-    mut entries: Vec<(&'static str, Bound<'py, PyAny>)>,
-) -> PyResult<Bound<'py, PyDict>> {
-    entries.extend(fields(result, &ERROR_FIELDS)?);
-    without_none(result.py(), entries)
-}
-
 /// The scenario check with its expected-result and assertion outcomes.
 pub(crate) fn scenario_check<'py>(
     py: Python<'py>,
@@ -560,45 +541,4 @@ pub(crate) fn scenario_result<'py>(
         ),
     )?);
     without_none(py, entries)
-}
-
-/// The capture outcome of one scenario snapshot sync or refresh.
-pub(crate) fn snapshot_result<'py>(result: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyDict>> {
-    let py: Python<'py> = result.py();
-    let capture: Bound<'py, PyAny> = native_field(result, "capture_result")?;
-    let mut relations: Vec<Bound<'py, PyDict>> = Vec::new();
-    let mut manifest_path: Bound<'py, PyAny> = py.None().into_bound(py);
-    if !capture.is_none() {
-        for relation in items(&native_field(&capture, "relation_results")?)? {
-            relations.push(with_errors(
-                &relation,
-                vec![
-                    ("kind", value(&relation, "kind")?),
-                    ("logical_name", native_field(&relation, "logical_name")?),
-                    (
-                        "source_relation",
-                        native_field(&relation, "source_relation")?,
-                    ),
-                    (
-                        "file_path",
-                        native_field(&relation, "file_path")?.str()?.into_any(),
-                    ),
-                    ("status", value(&relation, "status")?),
-                    ("row_count", native_field(&relation, "row_count")?),
-                    ("byte_count", native_field(&relation, "byte_count")?),
-                ],
-            )?);
-        }
-        manifest_path = native_field(&capture, "manifest_path")?.str()?.into_any();
-    }
-    with_errors(
-        result,
-        vec![
-            ("name", native_field(result, "scenario_name")?),
-            ("status", value(result, "status")?),
-            ("retained", native_field(result, "retained")?),
-            ("relations", tuple_of(py, relations)?),
-            ("manifest_path", manifest_path),
-        ],
-    )
 }

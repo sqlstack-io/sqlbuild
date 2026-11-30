@@ -56,8 +56,9 @@ test('a group run page reads again only the job run that moved, and nothing when
 	expect(Math.max(...Object.values(without(reads)))).toBeLessThanOrEqual(2);
 });
 
-// The page's clock is driven in 3 s ticks, so what is counted is reads per tick of its throttles, not per second of
-// however long the machine took: a read that skips the throttle shows as a second read in one tick. Halfway, the
+// The page's clock is driven in 3 s ticks of three 1 s steps, so what is counted is reads per tick of its throttles,
+// not per second of however long the machine took: a read that skips its throttle reloads after each step's burst of
+// notices and shows as three reads in one tick. Halfway, the
 // server lists the same job runs in another order, as it may when they were queued in the same instant: the same
 // runs, so nothing is read again for it.
 test('a group run page under a steady stream of progress reads its run at most once a second and each job run at most once a 3 s tick', async ({ page }) => {
@@ -76,13 +77,23 @@ test('a group run page under a steady stream of progress reads its run at most o
 	for (let tick = 0; tick < TICKS; tick++) {
 		const from = fake.requested.length;
 		if (tick === TICKS / 2) run.members.reverse();
-		// Every job run moves on many times: far more notices than reads.
-		for (let i = 0; i < 24; i++) fake.advance(run.members[i % run.members.length]);
-		// The change feed delivers them in real time while the page's clock stands still; then one tick passes,
-		// and the reads it started answer.
-		await page.waitForTimeout(600);
-		await page.clock.runFor(3000);
-		await page.waitForTimeout(600);
+		// Every job run moves on many times through the tick, a burst each second: far more notices than reads,
+		// spread so that a read reloading after every burst, rather than once a tick, reads three times.
+		for (let second = 0; second < 3; second++) {
+			for (let i = 0; i < 8; i++) fake.advance(run.members[i % run.members.length]);
+			// The change feed delivers them in real time while the page's clock stands still; then a second
+			// passes, and the reads it started answer.
+			await page.waitForTimeout(600);
+			await page.clock.runFor(1000);
+			await page.waitForTimeout(600);
+		}
+		// The last second's reads, and the node reads that follow their answers, are counted in this tick, not
+		// the next: with the page's clock stopped, nothing starts once the requests stop coming.
+		await expect.poll(async () => {
+			const seen = fake.requested.length;
+			await page.waitForTimeout(300);
+			return fake.requested.length === seen;
+		}).toBe(true);
 		const reads = fake.readsSince(from);
 		expect(reads[`runs?run=<${GROUP}>`] ?? 0, `tick ${tick}: group run`).toBeLessThanOrEqual(3);
 		for (const member of run.members) {

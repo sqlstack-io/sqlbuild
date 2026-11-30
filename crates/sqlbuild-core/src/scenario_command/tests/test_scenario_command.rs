@@ -1,24 +1,16 @@
 use std::path::Path;
 
-use crate::scenario_command::main::format_captured_at::format_captured_at;
-use crate::scenario_command::main::render_namespace_header::render_namespace_header;
+use crate::scenario_command::main::format_utc_timestamp::format_utc_timestamp;
 use crate::scenario_command::main::resolve_scenario_namespace::resolve_scenario_namespace;
-use crate::scenario_command::main::resolve_snapshot_limits::resolve_snapshot_limits;
-use crate::scenario_command::main::scenario_activity_message::scenario_activity_message;
 use crate::scenario_command::main::select_scenarios::select_scenarios;
-use crate::scenario_command::main::snapshot_capture_warning::snapshot_capture_warning;
 use crate::scenario_command::main::sql_analysis_required_error::sql_analysis_required_error;
 use crate::scenario_command::main::validate_scenario_test_flags::validate_scenario_test_flags;
-use crate::scenario_command::models::{
-    ScenarioNamespace, ScenarioSelection, ScenarioTestFlags, SnapshotLimitConfig,
-    SnapshotLimitInputs, SnapshotLimits, SqlAnalysisCommand,
-};
+use crate::scenario_command::models::{ScenarioNamespace, ScenarioSelection, ScenarioTestFlags};
 use crate::scenario_command::tests::helpers::{
     PROJECT_DIR, candidates, invalid_namespace, namespace, scenario_files, selected_names, strings,
 };
 use crate::scenario_command::tests::test_types::{
-    CapturedAtTestCase, FlagsTestCase, LimitsTestCase, NamespaceTestCase, NamespaceTextTestCase,
-    SelectionTestCase, SqlAnalysisTestCase, WarningTestCase,
+    FlagsTestCase, NamespaceTestCase, SelectionTestCase, SqlAnalysisTestCase, TimestampTestCase,
 };
 
 #[test]
@@ -110,45 +102,6 @@ fn given_namespace_sources_when_resolving_then_highest_precedence_wins() {
         assert_eq!(
             resolve_scenario_namespace(test_case.candidates),
             test_case.expected_namespace,
-            "{}",
-            test_case.description
-        );
-    }
-}
-
-#[test]
-fn given_namespace_when_rendering_progress_then_names_value_and_source() {
-    let test_cases = [
-        NamespaceTextTestCase {
-            description: "a set namespace",
-            namespace: ScenarioNamespace {
-                value: Some("job-1".to_owned()),
-                source: "cli".to_owned(),
-            },
-            expected_header: "Scenario namespace: job-1 (source: cli)\n",
-            expected_activity: "Running scenarios... (namespace: job-1; source: cli)",
-        },
-        NamespaceTextTestCase {
-            description: "no namespace",
-            namespace: ScenarioNamespace {
-                value: None,
-                source: "unset".to_owned(),
-            },
-            expected_header: "Scenario namespace: (unset) (source: unset)\n",
-            expected_activity: "Running scenarios... (namespace: (unset); source: unset)",
-        },
-    ];
-
-    for test_case in test_cases {
-        assert_eq!(
-            (
-                render_namespace_header(&test_case.namespace),
-                scenario_activity_message("Running scenarios...", &test_case.namespace)
-            ),
-            (
-                test_case.expected_header.to_owned(),
-                test_case.expected_activity.to_owned()
-            ),
             "{}",
             test_case.description
         );
@@ -310,37 +263,17 @@ fn given_scenario_test_flags_when_validating_then_rejects_unsupported_combinatio
             expected_code: Some("C452"),
         },
         FlagsTestCase {
-            description: "sync on the warehouse",
-            flags: ScenarioTestFlags {
-                warehouse: true,
-                sync_snapshots: true,
-                ..ScenarioTestFlags::default()
-            },
-            expected_code: Some("C454"),
-        },
-        FlagsTestCase {
-            description: "refresh on the warehouse",
-            flags: ScenarioTestFlags {
-                warehouse: true,
-                refresh: true,
-                ..ScenarioTestFlags::default()
-            },
-            expected_code: Some("C454"),
-        },
-        FlagsTestCase {
-            description: "local refresh",
+            description: "local without retain",
             flags: ScenarioTestFlags {
                 local: true,
-                refresh: true,
                 ..ScenarioTestFlags::default()
             },
             expected_code: None,
         },
         FlagsTestCase {
-            description: "auto sync and retain",
+            description: "auto with retain",
             flags: ScenarioTestFlags {
                 retain: true,
-                sync_snapshots: true,
                 ..ScenarioTestFlags::default()
             },
             expected_code: None,
@@ -364,7 +297,6 @@ fn given_sql_analysis_off_when_checking_scenario_command_then_explains_how_to_tu
     let test_cases = [
         SqlAnalysisTestCase {
             description: "local replay turned off by flag",
-            command: SqlAnalysisCommand::LocalTest,
             disabled_by_flag: true,
             guidance: None,
             expected_error: Some((
@@ -373,31 +305,19 @@ fn given_sql_analysis_off_when_checking_scenario_command_then_explains_how_to_tu
             )),
         },
         SqlAnalysisTestCase {
-            description: "capture turned off by flag",
-            command: SqlAnalysisCommand::Capture,
-            disabled_by_flag: true,
-            guidance: None,
-            expected_error: Some((
-                "scenario capture requires SQL analysis, but `--no-sql-analysis` turns it off",
-                "run the capture without `--no-sql-analysis`",
-            )),
-        },
-        SqlAnalysisTestCase {
-            description: "capture turned off by config",
-            command: SqlAnalysisCommand::Capture,
+            description: "local replay turned off by config",
             disabled_by_flag: false,
             guidance: Some((
                 "the project turns it off".to_owned(),
                 "turn it on".to_owned(),
             )),
             expected_error: Some((
-                "scenario capture requires SQL analysis; the project turns it off",
+                "scenario test --run-on local requires SQL analysis; the project turns it off",
                 "turn it on",
             )),
         },
         SqlAnalysisTestCase {
             description: "analysis on",
-            command: SqlAnalysisCommand::LocalTest,
             disabled_by_flag: false,
             guidance: None,
             expected_error: None,
@@ -406,12 +326,8 @@ fn given_sql_analysis_off_when_checking_scenario_command_then_explains_how_to_tu
 
     for test_case in test_cases {
         assert_eq!(
-            sql_analysis_required_error(
-                test_case.command,
-                test_case.disabled_by_flag,
-                test_case.guidance
-            )
-            .map(|error| (error.code, error.message, error.help)),
+            sql_analysis_required_error(test_case.disabled_by_flag, test_case.guidance)
+                .map(|error| (error.code, error.message, error.help)),
             test_case.expected_error.map(|(message, help)| (
                 "C455",
                 message.to_owned(),
@@ -424,66 +340,19 @@ fn given_sql_analysis_off_when_checking_scenario_command_then_explains_how_to_tu
 }
 
 #[test]
-fn given_limit_sources_when_resolving_then_cli_beats_config_beats_default() {
+fn given_epoch_seconds_when_formatting_utc_timestamp_then_writes_utc_seconds() {
     let test_cases = [
-        LimitsTestCase {
-            description: "defaults",
-            inputs: SnapshotLimitInputs::default(),
-            config: SnapshotLimitConfig::default(),
-            expected_limits: SnapshotLimits {
-                max_rows_per_relation: 10_000,
-                max_total_rows: 50_000,
-                max_bytes_per_relation: 5_000_000,
-                max_total_bytes: 25_000_000,
-                force: false,
-            },
-        },
-        LimitsTestCase {
-            description: "cli then config",
-            inputs: SnapshotLimitInputs {
-                max_rows_per_relation: Some(5),
-                force: true,
-                ..SnapshotLimitInputs::default()
-            },
-            config: SnapshotLimitConfig {
-                max_rows_per_relation: Some(1),
-                max_total_bytes: Some(10),
-                ..SnapshotLimitConfig::default()
-            },
-            expected_limits: SnapshotLimits {
-                max_rows_per_relation: 5,
-                max_total_rows: 50_000,
-                max_bytes_per_relation: 5_000_000,
-                max_total_bytes: 10,
-                force: true,
-            },
-        },
-    ];
-
-    for test_case in test_cases {
-        assert_eq!(
-            resolve_snapshot_limits(test_case.inputs, test_case.config),
-            test_case.expected_limits,
-            "{}",
-            test_case.description
-        );
-    }
-}
-
-#[test]
-fn given_epoch_seconds_when_formatting_capture_time_then_writes_utc_seconds() {
-    let test_cases = [
-        CapturedAtTestCase {
+        TimestampTestCase {
             description: "epoch",
             epoch_seconds: 0,
             expected_text: "1970-01-01T00:00:00Z",
         },
-        CapturedAtTestCase {
+        TimestampTestCase {
             description: "leap day",
             epoch_seconds: 1_709_210_096,
             expected_text: "2024-02-29T12:34:56Z",
         },
-        CapturedAtTestCase {
+        TimestampTestCase {
             description: "end of year",
             epoch_seconds: 1_798_761_599,
             expected_text: "2026-12-31T23:59:59Z",
@@ -492,32 +361,7 @@ fn given_epoch_seconds_when_formatting_capture_time_then_writes_utc_seconds() {
 
     for test_case in test_cases {
         assert_eq!(
-            format_captured_at(test_case.epoch_seconds),
-            test_case.expected_text,
-            "{}",
-            test_case.description
-        );
-    }
-}
-
-#[test]
-fn given_force_when_warning_about_snapshots_then_mentions_bypassed_limits() {
-    let test_cases = [
-        WarningTestCase {
-            description: "limits enforced",
-            force: false,
-            expected_text: "Review captured scenario snapshots before committing; they may contain sensitive warehouse data.",
-        },
-        WarningTestCase {
-            description: "limits bypassed",
-            force: true,
-            expected_text: "Review captured scenario snapshots before committing; they may contain sensitive warehouse data. Size limits are bypassed.",
-        },
-    ];
-
-    for test_case in test_cases {
-        assert_eq!(
-            snapshot_capture_warning(test_case.force),
+            format_utc_timestamp(test_case.epoch_seconds),
             test_case.expected_text,
             "{}",
             test_case.description

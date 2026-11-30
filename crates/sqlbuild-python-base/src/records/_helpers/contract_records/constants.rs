@@ -423,27 +423,10 @@ const R_SNAPSHOTS_CONFIG: RecordSpec = RecordSpec {
         ),
     ],
 };
-const R_SCENARIO_SNAPSHOT_LIMITS_CONFIG: RecordSpec = RecordSpec {
-    name: "ScenarioSnapshotLimitsConfig",
-    doc: "Scenario snapshot capture safety limits.",
-    fields: &[
-        FieldSpec::new("max_rows_per_relation", FieldDefault::None),
-        FieldSpec::new("max_total_rows", FieldDefault::None),
-        FieldSpec::new("max_bytes_per_relation", FieldDefault::None),
-        FieldSpec::new("max_total_bytes", FieldDefault::None),
-    ],
-};
 const R_SCENARIO_CONFIG: RecordSpec = RecordSpec {
     name: "ScenarioConfig",
     doc: "Scenario command configuration.",
-    fields: &[
-        FieldSpec::new("run_namespace", FieldDefault::None),
-        FieldSpec::new("local_type_overrides", FieldDefault::EmptyDict),
-        FieldSpec::new(
-            "snapshot_limits",
-            FieldDefault::NativeCall(RecordId::ScenarioSnapshotLimitsConfig),
-        ),
-    ],
+    fields: &[FieldSpec::new("run_namespace", FieldDefault::None)],
 };
 const R_DBT_CONFIG: RecordSpec = RecordSpec {
     name: "DbtConfig",
@@ -789,7 +772,6 @@ pub(crate) const CONTRACT_RECORDS: &[RecordSpec] = &[
     R_JANITOR_CONFIG,
     R_MIGRATIONS_CONFIG,
     R_SNAPSHOTS_CONFIG,
-    R_SCENARIO_SNAPSHOT_LIMITS_CONFIG,
     R_SCENARIO_CONFIG,
     R_DBT_CONFIG,
     R_LOCAL_DBT_CONFIG,

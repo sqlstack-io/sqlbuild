@@ -11,10 +11,10 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_
     EmptyDiscoveryTestCase,
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helpers import (
-    location_health_reports,
     location_process,
     snapshot_api,
     wait_for_generation,
+    wait_for_location_health,
     wait_for_log,
 )
 from tests.integration.src.sqlbuild.compiler.graph.helpers import write_files
@@ -111,12 +111,17 @@ def test_given_no_items_when_checking_and_publishing_then_the_set_fails_and_the_
             for path, text in edited.items():
                 (project / path).write_text(text)
             second: dict[str, Any] = wait_for_generation(api, "development", 2, process, log)
-            health: str = str(location_health_reports(api))
+            discovery: dict[str, Any] = wait_for_location_health(
+                api, "development", {"kind": "discovery", "generation": 2}, process, log
+            )
 
     assert frozenset(second["nodes"]) == test_case.expected_nodes, log.read_text()
     saved: dict[str, Any] = second["documents"]["discovered"]["fulfilment_plan"]
     assert (saved["status"], saved["error"]) == ("failed", _ERROR)
     kept: list[dict[str, Any]] = saved.get("result", {"items": []})["items"]
     assert tuple(item["id"] for item in kept) == test_case.expected_kept_items
-    assert "fulfilment_plan" in health and "failed" in health, health
+    statuses: dict[str, str] = {
+        found["name"]: found["status"] for found in discovery["report"]["health"]["sets"]
+    }
+    assert statuses["fulfilment_plan"] == "failed", discovery
     assert second["documents"]["discovered_assets"] == {"fulfilment_plan": ["fulfil"]}

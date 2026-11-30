@@ -1,4 +1,4 @@
-//! Scenario progress: section headers, live status, per-scenario rows and connection timing.
+//! Scenario progress: the run's live status, per-scenario rows and connection timing.
 
 use std::collections::HashSet;
 use std::path::PathBuf;
@@ -8,11 +8,8 @@ use pyo3::types::{PyDict, PyDictMethods, PyFloat, PyTuple};
 use pyo3::{pyclass, pymethods};
 use sqlbuild_core::cli_text::models::CliStyle;
 use sqlbuild_core::nested_progress::models::NestedChildRow;
-use sqlbuild_core::scenario_command::main::render_capture_result::render_capture_result;
-use sqlbuild_core::scenario_command::main::render_snapshot_sync_result::render_snapshot_sync_result;
-use sqlbuild_core::scenario_command::main::scenario_activity_message::scenario_activity_message;
 use sqlbuild_core::scenario_command::main::scenario_steps::scenario_steps;
-use sqlbuild_core::scenario_command::models::{CodedText, ScenarioNamespace, ScenarioResultRow};
+use sqlbuild_core::scenario_command::models::{CodedText, ScenarioResultRow};
 use sqlbuild_core::test_command::main::expectation_child_rows::expectation_child_rows;
 use sqlbuild_host::entries::models::ExecutorHost;
 use sqlbuild_host::models::ScenarioRunResult;
@@ -22,11 +19,9 @@ use sqlbuild_python_output::build_progress::main::local_attempt::local_attempt;
 use sqlbuild_python_output::build_progress::models::LocalAttemptStep;
 
 use crate::bindings::_helpers::scenario_command::conversions::{
-    capture_row, scenario_result_row, write_local_runtime_target, write_warehouse_runtime_target,
+    scenario_result_row, write_local_runtime_target, write_warehouse_runtime_target,
 };
-use crate::bindings::_helpers::scenario_command::setup::{
-    boolean, flush, stream_isatty, text, write,
-};
+use crate::bindings::_helpers::scenario_command::setup::{boolean, text};
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::build_progress::main::transient_status::status_reporter::status_reporter;
@@ -35,30 +30,13 @@ use sqlbuild_python_base::native_host::types::ReadResult;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_output::build_progress::models::ConnectionProgressReporter;
 
-/// How a finished scenario is reported.
-#[derive(Clone, Debug)]
-pub(crate) enum CompletionKind {
-    /// A test run: write its runtime SQL under `target_dir` and its result row.
-    Run { target_dir: PathBuf },
-    /// A snapshot capture: its capture row.
-    Capture,
-    /// A local snapshot sync or refresh: its sync row.
-    Sync { refresh: bool },
-}
-
-/// Starts the live status per scenario and reports each finished scenario.
+/// Reports each finished scenario of a test run: its runtime SQL under `target_dir` and its row.
 #[pyclass(module = "sqlbuild._native", frozen)]
 pub(crate) struct ScenarioProgressRelay {
-    stream: Py<PyAny>,
-    status: Py<PyAny>,
-    status_is_tty: bool,
-    activity: String,
-    use_color: bool,
-    project_dir: Py<PyAny>,
     adapter: Py<PyAny>,
-    kind: CompletionKind,
-    /// The run's row reporter, which a test run reports each scenario to.
-    progress: Option<Py<PyAny>>,
+    target_dir: PathBuf,
+    /// The run's row reporter.
+    progress: Py<PyAny>,
     /// Scenarios that can't run locally under `--run-on local`, by name.
     refused: HashSet<String>,
     local_only: bool,
@@ -67,21 +45,13 @@ pub(crate) struct ScenarioProgressRelay {
 #[pymethods]
 impl ScenarioProgressRelay {
     fn on_scenario_start(&self, py: Python<'_>, scenario: Bound<'_, PyAny>) -> PyResult<()> {
-        if let Some(progress) = &self.progress {
-            call_with(
-                &progress.bind(py).getattr("on_item_start")?,
-                &[
-                    ("group_name", text(py, "")),
-                    ("item_name", native_field(&scenario, "name")?),
-                ],
-            )?;
-            return Ok(());
-        }
-        if self.status_is_tty {
-            self.status
-                .bind(py)
-                .call_method1("start", (self.activity.as_str(),))?;
-        }
+        call_with(
+            &self.progress.bind(py).getattr("on_item_start")?,
+            &[
+                ("group_name", text(py, "")),
+                ("item_name", native_field(&scenario, "name")?),
+            ],
+        )?;
         Ok(())
     }
 
@@ -92,49 +62,25 @@ impl ScenarioProgressRelay {
         scenario_plan: Bound<'_, PyAny>,
         result: Bound<'_, PyAny>,
     ) -> PyResult<()> {
-        if self.status_is_tty && self.progress.is_none() {
-            self.status.bind(py).call_method0("close")?;
-        }
-        let style: CliStyle = CliStyle {
-            use_color: self.use_color,
-        };
         if local_attempt(LocalAttemptStep::SettleReplay(&result))? {
             return Ok(());
         }
-        let plan: Option<&Bound<'_, PyAny>> = (!scenario_plan.is_none()).then_some(&scenario_plan);
-        let project_dir: &Bound<'_, PyAny> = self.project_dir.bind(py);
-        let rendered: String = match &self.kind {
-            CompletionKind::Run { target_dir } => {
-                if let Some(plan) = plan {
-                    let adapter: &Bound<'_, PyAny> = self.adapter.bind(py);
-                    if native_field(&result, "local_status")?.is_none() {
-                        write_warehouse_runtime_target(target_dir, (adapter, plan, &result))?;
-                    } else {
-                        write_local_runtime_target(target_dir, (adapter, plan, &result))?;
-                    }
-                }
-                let row: ScenarioResultRow =
-                    scenario_result_row(py, &ScenarioRunResult::read(&result)?)?;
-                let refused: bool = self.local_only
-                    && (self.refused.contains(&row.name)
-                        || !native_field(&result, "local_refusal")?.is_none());
-                return match &self.progress {
-                    Some(progress) => report_row(progress.bind(py), &row, refused),
-                    None => Ok(()),
-                };
+        if !scenario_plan.is_none() {
+            let adapter: &Bound<'_, PyAny> = self.adapter.bind(py);
+            if native_field(&result, "local_status")?.is_none() {
+                write_warehouse_runtime_target(
+                    &self.target_dir,
+                    (adapter, &scenario_plan, &result),
+                )?;
+            } else {
+                write_local_runtime_target(&self.target_dir, (adapter, &scenario_plan, &result))?;
             }
-            CompletionKind::Capture => {
-                render_capture_result(&capture_row(&result, (project_dir, plan))?, style)
-            }
-            CompletionKind::Sync { refresh } => render_snapshot_sync_result(
-                &capture_row(&result, (project_dir, plan))?,
-                *refresh,
-                style,
-            ),
-        };
-        let stream: &Bound<'_, PyAny> = self.stream.bind(py);
-        write(stream, &rendered)?;
-        flush(stream)
+        }
+        let row: ScenarioResultRow = scenario_result_row(py, &ScenarioRunResult::read(&result)?)?;
+        let refused: bool = self.local_only
+            && (self.refused.contains(&row.name)
+                || !native_field(&result, "local_refusal")?.is_none());
+        report_row(self.progress.bind(py), &row, refused)
     }
 }
 
@@ -317,35 +263,9 @@ pub(crate) fn connection_hooks<'py>(
     )
 }
 
-/// The live status of one scenario section and whether it animates on a terminal.
+/// The live status of a test run's section, whose rows and footer its row reporter draws.
 pub(crate) struct SectionStatus<'py> {
     pub(crate) status: Bound<'py, PyAny>,
-    pub(crate) status_is_tty: bool,
-    pub(crate) activity: String,
-}
-
-/// Write the section header and preamble, then the activity line when not on a terminal.
-pub(crate) fn begin_section<'py>(
-    stream: &Bound<'py, PyAny>,
-    (header, preamble, activity): (&str, &str, String),
-    style: CliStyle,
-) -> PyResult<SectionStatus<'py>> {
-    write(
-        stream,
-        &format!("\n{}\n\n{preamble}", style.success_strong(header)),
-    )?;
-    flush(stream)?;
-    let status: Bound<'py, PyAny> = status_reporter(stream, style.use_color)?;
-    let status_is_tty: bool = stream_isatty(stream)?;
-    if !status_is_tty {
-        write(stream, &format!("{activity}\n\n"))?;
-        flush(stream)?;
-    }
-    Ok(SectionStatus {
-        status,
-        status_is_tty,
-        activity,
-    })
 }
 
 /// The section status of a test run, whose rows and footer the run's row reporter draws instead.
@@ -355,72 +275,23 @@ pub(crate) fn quiet_section<'py>(
 ) -> PyResult<SectionStatus<'py>> {
     Ok(SectionStatus {
         status: status_reporter(stream, style.use_color)?,
-        status_is_tty: false,
-        activity: String::new(),
     })
 }
 
-/// The project directory, adapter, completion kind and style a progress relay reports with.
-pub(crate) struct RelayContext<'a, 'py> {
-    pub(crate) project_dir: &'a Bound<'py, PyAny>,
-    pub(crate) adapter: &'a Bound<'py, PyAny>,
-    pub(crate) kind: CompletionKind,
-    pub(crate) style: CliStyle,
-    /// A test run's row reporter, the scenarios that can't run locally, and whether that is an error.
-    pub(crate) rows: Option<(&'a Bound<'py, PyAny>, HashSet<String>, bool)>,
-}
-
-/// The relay reporting one section's scenarios.
+/// The relay reporting a test run's scenarios to `progress`, writing runtime SQL under `target_dir`.
 pub(crate) fn progress_relay<'py>(
-    stream: &Bound<'py, PyAny>,
-    section: &SectionStatus<'py>,
-    RelayContext {
-        project_dir,
-        adapter,
-        kind,
-        style,
-        rows,
-    }: RelayContext<'_, 'py>,
+    adapter: &Bound<'py, PyAny>,
+    target_dir: PathBuf,
+    (progress, refused, local_only): (&Bound<'py, PyAny>, HashSet<String>, bool),
 ) -> PyResult<Bound<'py, ScenarioProgressRelay>> {
-    let (progress, refused, local_only) = match rows {
-        Some((progress, refused, local_only)) => {
-            (Some(progress.clone().unbind()), refused, local_only)
-        }
-        None => (None, HashSet::new(), false),
-    };
     Bound::new(
-        stream.py(),
+        adapter.py(),
         ScenarioProgressRelay {
-            stream: stream.clone().unbind(),
-            status: section.status.clone().unbind(),
-            status_is_tty: section.status_is_tty,
-            activity: section.activity.clone(),
-            use_color: style.use_color,
-            project_dir: project_dir.clone().unbind(),
             adapter: adapter.clone().unbind(),
-            kind,
-            progress,
+            target_dir,
+            progress: progress.clone().unbind(),
             refused,
             local_only,
         },
     )
-}
-
-/// `<activity> (namespace: ...; source: ...)`.
-pub(crate) fn activity(activity: &str, namespace: &ScenarioNamespace) -> String {
-    scenario_activity_message(activity, namespace)
-}
-
-/// The explicit terminal state of the namespaced run.
-pub(crate) fn write_completion(
-    stream: &Bound<'_, PyAny>,
-    (namespace, succeeded): (&ScenarioNamespace, bool),
-) -> PyResult<()> {
-    let state: &str = if succeeded {
-        "Scenario execution complete"
-    } else {
-        "Scenario execution failed"
-    };
-    write(stream, &format!("{}\n", activity(state, namespace)))?;
-    flush(stream)
 }

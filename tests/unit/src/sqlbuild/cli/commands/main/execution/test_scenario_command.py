@@ -65,7 +65,7 @@ def test_given_scenario_compile_when_running_then_presentation_has_one_owner(
     try:
         with dispatcher_scope(dispatcher):
             exit_code: int = run_scenario_test_command(
-                request=ScenarioTestCommandRequest(project_dir=tmp_path)
+                request=ScenarioTestCommandRequest(project_dir=tmp_path, run_on="warehouse")
             )
     finally:
         projector.restore(token)

@@ -5,9 +5,9 @@ use std::collections::BTreeMap;
 use crate::models::ConfigValue;
 use crate::project::_helpers::durations::parse_duration;
 use crate::project::_helpers::fields::{
-    coerce_mapping, get, has, insert_entry, key_name, keyed, member, object, object_mapping,
-    optional_bool, optional_choice, optional_int, optional_nullable_int, optional_str,
-    optional_text_field, string_mapping, string_sequence, text_or_none, value_or_none,
+    coerce_mapping, get, has, key_name, keyed, member, object, object_mapping, optional_bool,
+    optional_choice, optional_int, optional_nullable_int, optional_str, optional_text_field,
+    string_sequence, text_or_none, value_or_none,
 };
 use crate::project::_helpers::keys::{Place, reject_removed_virtual_keys, validate_allowed_keys};
 use crate::project::_helpers::targets::seconds_value;
@@ -26,10 +26,10 @@ use crate::project::constants::{
     LEGACY_COLUMN_CONTRACT_MODE_KEY, LEGACY_CONCURRENCY_KEY, LEGACY_SQL_VALIDATION_KEY,
     LOCAL_DBT_KEYS, MAX_BATCHES_KEY, MICROBATCH_LIMIT_ACTIONS, OLD_NAME_VIEWS_KEY,
     QUERY_CHANGE_TRACKING_KEY, REQUIRE_SQL_ANALYSIS_KEY, REVIEW_DOWNSTREAM_POLICIES, REVIEW_KEYS,
-    RUN_NAMESPACE_KEY, RUN_NAMESPACE_MAX_LENGTH, SCENARIO_KEYS, SETTINGS_KEYS,
-    SNAPSHOT_FULL_REFRESH_POLICIES, SNAPSHOT_KEYS, SNAPSHOT_LIMIT_KEYS,
-    SNAPSHOT_SCHEMA_CHANGE_POLICIES, SQL_ANALYSIS_KEY, UNACCOUNTED_PARTITION_POLICIES,
-    USD_PER_CREDIT_KEY, ZERO_FIXED_DURATION, ZERO_FLOAT,
+    RUN_NAMESPACE_KEY, RUN_NAMESPACE_MAX_LENGTH, SCENARIO_KEYS, SCENARIO_REMOVED_KEYS,
+    SETTINGS_KEYS, SNAPSHOT_FULL_REFRESH_POLICIES, SNAPSHOT_KEYS, SNAPSHOT_SCHEMA_CHANGE_POLICIES,
+    SQL_ANALYSIS_KEY, UNACCOUNTED_PARTITION_POLICIES, USD_PER_CREDIT_KEY, ZERO_FIXED_DURATION,
+    ZERO_FLOAT,
 };
 use crate::project::constants::{
     CHANGE_COUNTS, CHANGE_REACHES, CHANGES_KEYS, CONTROL_KEYS, MAX_POOL_LIMIT,
@@ -971,66 +971,28 @@ pub(crate) fn load_snapshots(payload: Option<&ConfigValue>, file: ConfigFile) ->
     Ok(object("SnapshotsConfig", fields))
 }
 
-fn is_negative(value: Option<&ConfigValue>) -> bool {
-    value.is_some_and(|number| int_below(number, 0))
-}
-
 fn is_run_namespace(value: &ConfigValue) -> bool {
     matches!(value, ConfigValue::String(text)
         if (1..=RUN_NAMESPACE_MAX_LENGTH).contains(&text.len())
             && text.bytes().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'.' | b'-')))
 }
 
-fn local_type_overrides(mapping: &Entries, file: ConfigFile) -> Loaded<Built> {
-    let overrides = coerce_mapping(
-        get(mapping, "local_type_overrides"),
-        place(file, "scenario.local_type_overrides"),
-    )?;
-    let mut loaded: Vec<(String, Built)> = Vec::new();
-    for (dialect, rules) in overrides {
-        let name = str::trim(key_name(dialect));
-        if name.is_empty() {
-            return Err(ConfigFailure::at(
-                file,
-                "scenario.local_type_overrides contains an empty dialect key",
-            ));
-        }
-        loaded = insert_entry(loaded, name.to_owned(), string_mapping(Some(rules), file)?);
-    }
-    Ok(Built::Dict(loaded))
-}
-
-fn snapshot_limits(payload: Option<&ConfigValue>, file: ConfigFile) -> Loaded<Built> {
-    let mapping = coerce_mapping(payload, place(file, "scenario.snapshot_limits"))?;
-    validate_allowed_keys(
-        mapping,
-        &SNAPSHOT_LIMIT_KEYS,
-        place(file, "scenario.snapshot_limits"),
-    )?;
-    let limits = SNAPSHOT_LIMIT_KEYS
-        .into_iter()
-        .map(|key| keyed(key, optional_nullable_int(mapping, key)))
-        .collect::<Loaded<Vec<_>>>()?;
-    if limits.iter().any(|(_, value)| is_negative(value.as_ref())) {
-        return Err(ConfigFailure::at(
-            file,
-            "scenario.snapshot_limits values must be >= 0",
-        ));
-    }
-    Ok(object(
-        "ScenarioSnapshotLimitsConfig",
-        limits
-            .into_iter()
-            .map(|(key, value)| (key, value_or_none(value)))
-            .collect(),
-    ))
-}
-
 /// `_load_scenario`.
 pub(crate) fn load_scenario(payload: Option<&ConfigValue>, file: ConfigFile) -> Loaded<Built> {
     let mapping = coerce_mapping(payload, place(file, "scenario"))?;
+    let removed = present_keys(mapping, &SCENARIO_REMOVED_KEYS);
+    if !removed.is_empty() {
+        return Err(ConfigFailure::at(
+            file,
+            format!(
+                "[scenario] option(s) were removed: {}; scenarios now convert their fixture CTEs \
+                 with SQLQuack, so there are no snapshots to capture or type. Delete them, and \
+                 delete tests/_scenario_snapshots/",
+                removed.join(", ")
+            ),
+        ));
+    }
     validate_allowed_keys(mapping, &SCENARIO_KEYS, place(file, "scenario"))?;
-    let overrides = local_type_overrides(mapping, file)?;
     let run_namespace = match get(mapping, RUN_NAMESPACE_KEY) {
         None => Built::Value(ConfigValue::Null),
         Some(value) if is_run_namespace(value) => Built::Value(value.clone()),
@@ -1044,14 +1006,7 @@ pub(crate) fn load_scenario(payload: Option<&ConfigValue>, file: ConfigFile) -> 
     };
     Ok(object(
         "ScenarioConfig",
-        vec![
-            ("run_namespace", run_namespace),
-            ("local_type_overrides", overrides),
-            (
-                "snapshot_limits",
-                snapshot_limits(get(mapping, "snapshot_limits"), file)?,
-            ),
-        ],
+        vec![("run_namespace", run_namespace)],
     ))
 }
 

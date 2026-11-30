@@ -27,7 +27,7 @@ import { costSeriesGroups, toCostSelection } from './http-cost';
 import type { ChangeSubscription, ChangedChannel, ChangedSignal, ConnectionState } from './signals';
 import type { AuthMode, Bootstrap, BuiltInRole, Capability, DiscoveredSet, Location, MemberRetryScope, NavCounts, PlatformEvent, RepublishResult, Scope, Snapshot, WarehouseSync } from './types';
 import type { Account, AuditEntry, AuditQuery, ConnectionTest, IssuedToken, KeyRotation, LocationDetail, NewPasswordAccount, NewServiceAccount, ServiceAccount, ServerSettings, WarehouseConnection, LocationSummary, PlatformEventQuery, PlatformEventRecord, PlatformHealth, ServerHealth, HealthComponentDetails, MaintenanceHistory, ProviderConnection, RoleAssignment, RoleAssignmentRequest, RoleDefinition, RoleDetail } from './types/platform';
-import type { Acknowledgement, CatalogNode, CatalogNodeDetail, Check, CheckDetail, CheckEvidence, CheckSql, NodeStates, NodeStatusDelta, Overview, SnapshotChange, ColumnLineage, AttentionAcknowledgement, ConditionShape, AutomaticWithdrawal } from './types/build';
+import type { Acknowledgement, CatalogNode, CatalogNodeDetail, Check, CheckDetail, CheckEvidence, CheckSql, NodeStates, NodeStatusDelta, Overview, Publication, SnapshotChange, ColumnLineage, AttentionAcknowledgement, ConditionShape, AutomaticWithdrawal } from './types/build';
 import type { NodeOutputIndex, NodeOutputMatches, NodeOutputPage, NodeOutputSearch, RunNode, RunEdge, RunOutputFollow, AdhocRunCheck, AdhocRunRequest, BulkRunResult, SelectionEvaluation, SelectionRequest, SelectionVocabulary, PlanDiff, PlanPage, PlanPageSection, PlanResult, QueueEntry, Timeline, Job, JobDetail, JobLaunchOptions, SnapshotNode, Run, RunDetail, RunListQuery, RunRowPage, RunRowQuery, RunTabCounts, Trigger, TriggerDetail, TriggerState, RunEventPage, RunEventQuery, RunNodeError, RunOutputLine, RunStatement, IgnoredAuditFailure, RunCostRow, CostSummary, CostSelection, CostSelectionQuery, CostSeriesGroup, NodeBuildCost, StatementSql } from './types/operate';
 import { newRequestId } from '$lib/browser/request-id';
 
@@ -43,6 +43,7 @@ const SUPPORTED: ReadonlySet<string> = new Set<keyof ApiClient>([
 	'runTabCounts',
 	'listRuns',
 	'getRun',
+	'getRunFamily',
 	'getRunDetail',
 	'listQueue',
 	'navCounts',
@@ -84,6 +85,7 @@ const SUPPORTED: ReadonlySet<string> = new Set<keyof ApiClient>([
 	'getCatalogNode',
 	'getColumnLineage',
 	'listSnapshotChanges',
+	'listPublications',
 	'listAuditEntries',
 	'listAccounts',
 	'listRoleAssignments',
@@ -407,6 +409,10 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, fetch: answer, 
 		},
 		runTabCounts: async (scope: Scope, query: RunRowQuery = {}): Promise<RunTabCounts> => runTabCountsOf(await listedRuns(scope), scope.locationId, query),
 		getRun: async (scope: Scope, runId: string): Promise<Run | null> => (await findRun(scope, runId))?.run ?? null,
+		async getRunFamily(scope: Scope, runId: string): Promise<{ run: Run; children: Run[] } | null> {
+			const found = await findRun(scope, runId);
+			return found && { run: found.run, children: found.listed.filter((r) => r.parentRunId === found.run.id) };
+		},
 		async getRunDetail(scope: Scope, runId: string, { lineage = true } = {}): Promise<RunDetail | null> {
 			const found = await findRun(scope, runId);
 			if (!found) return null;
@@ -779,6 +785,15 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, fetch: answer, 
 			if (snapshots.response.status === 401) onUnauthorized();
 			if (!snapshots.data) throw new ApiError(errorText(snapshots.error, snapshots.response), snapshots.response.status);
 			return toSnapshotChanges(snapshots.data, runs);
+		},
+		async listPublications(scope: Scope, query: { limit: number }): Promise<Publication[]> {
+			const { locationId, target } = parseLocationKey(scope.locationId);
+			const { data, error, response } = await http.GET('/api/control/locations/{location_id}/targets/{target}/snapshots', {
+				params: { path: { location_id: locationId, target }, query: { limit: query.limit } }
+			});
+			if (response.status === 401) onUnauthorized();
+			if (!data) throw new ApiError(errorText(error, response), response.status);
+			return data.map((s) => ({ generation: s.generation, publishedAt: s.published_at, publishedBy: null }));
 		},
 		/** Newest first, reading at most `AUDIT_PAGES` server pages to find `limit` matching entries. */
 		async listAuditEntries(query: AuditQuery = {}): Promise<AuditEntry[]> {

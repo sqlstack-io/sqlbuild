@@ -1,4 +1,4 @@
-"""E2E tests for Ctrl-C during scenario test, local replay, and capture."""
+"""E2E tests for Ctrl-C during scenario test and local runs."""
 
 from __future__ import annotations
 
@@ -31,24 +31,17 @@ _DEBUG: tuple[str, ...] = ("--debug",)
     [
         ScenarioInterruptE2ETestCase(
             description="sequential run cancels the in-flight statement",
-            args=("test", "--concurrency", "1", "--json"),
+            args=("test", "--run-on", "warehouse", "--concurrency", "1", "--json"),
             trigger="order_totals START",
             global_args=_DEBUG,
             long_model=True,
         ),
         ScenarioInterruptE2ETestCase(
             description="concurrent run cancels every in-flight statement",
-            args=("test", "--concurrency", "4", "--json"),
+            args=("test", "--run-on", "warehouse", "--concurrency", "4", "--json"),
             trigger="order_totals START",
             global_args=_DEBUG,
             long_model=True,
-        ),
-        ScenarioInterruptE2ETestCase(
-            description="capture cancels the in-flight fixture statement",
-            args=("capture", "slow_0"),
-            trigger="slow_0 START",
-            trigger_stream="stdout",
-            long_fixture=True,
         ),
     ],
     ids=lambda case: case.description,
@@ -115,9 +108,6 @@ def test_given_local_replay_when_interrupted_then_stops_promptly_with_clean_json
             slow_hook=False,
         ),
     )
-    capture: subprocess.CompletedProcess[str] = run_sqb(
-        command=("--no-color", "scenario", "capture"), project_dir=project_dir
-    )
 
     result: InterruptedScenarioRun = interrupt_scenario_run(
         project_dir=project_dir,
@@ -128,7 +118,6 @@ def test_given_local_replay_when_interrupted_then_stops_promptly_with_clean_json
         global_args=test_case.global_args,
     )
 
-    assert capture.returncode == 0, capture.stdout + capture.stderr
     assert result.returncode != 0, result.output
     assert result.stdout == ""
     assert result.stop_seconds < test_case.expected_max_stop_seconds, result.output
@@ -142,7 +131,7 @@ def test_given_local_replay_when_interrupted_then_stops_promptly_with_clean_json
     [
         ScenarioInterruptE2ETestCase(
             description="second interrupt abandons cleanup of busy workers",
-            args=("test", "--concurrency", "4", "--json"),
+            args=("test", "--run-on", "warehouse", "--concurrency", "4", "--json"),
             trigger="order_totals START",
             global_args=_DEBUG,
             slow_hook_seconds=60.0,
@@ -179,7 +168,7 @@ def test_given_repeat_interrupt_when_workers_are_busy_then_exits_and_next_run_cl
     )
     leftovers: tuple[str, ...] = list_scenario_relation_names(db_path=db_path)
     rerun: subprocess.CompletedProcess[str] = run_sqb(
-        command=("--no-color", "scenario", "test"), project_dir=project_dir
+        command=("--no-color", "scenario", "test", "--run-on", "warehouse"), project_dir=project_dir
     )
 
     assert result.returncode != 0, result.output

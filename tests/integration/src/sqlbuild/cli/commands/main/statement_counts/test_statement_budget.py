@@ -77,7 +77,7 @@ _UNCHANGED_BUILD: dict[str, int] = {
                 ),
                 StatementStep(
                     "scenario",
-                    ("scenario", "test"),
+                    ("scenario", "test", "--run-on", "warehouse"),
                     0,
                     {
                         "DROP TABLE relation": 2,

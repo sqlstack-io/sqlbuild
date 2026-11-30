@@ -3325,13 +3325,6 @@ class CliNamespace:
     scenario_namespace: str | None
     scenario_local: bool
     scenario_strict: bool
-    scenario_sync_snapshots: bool
-    scenario_refresh: bool
-    scenario_force: bool
-    scenario_max_snapshot_rows: int | None
-    scenario_max_snapshot_total_rows: int | None
-    scenario_max_snapshot_bytes: int | None
-    scenario_max_snapshot_total_bytes: int | None
     skills_global: bool
     skills_target: list[str]
     skills_force: bool
@@ -4118,9 +4111,6 @@ def resolve_effective_collection_rendering(
 def resolve_effective_scenario_config(
     *, project_config: ProjectConfig, local_config: LocalConfig
 ) -> ScenarioConfig: ...
-def scenario_local_type_overrides_for_dialect(
-    *, scenario_config: ScenarioConfig, sql_analysis_dialect: str | None
-) -> dict[str, str]: ...
 def run_clone_pipeline_with_options(
     *,
     discovered_inputs: DiscoveredProjectInputs,
@@ -7142,23 +7132,6 @@ class PlaygroundCommandRequest(NativeRecord):
         template: str = ...,
     ) -> None: ...
 
-class ScenarioSnapshotLimitInputs(NativeRecord):
-    """CLI snapshot capture-limit overrides for one scenario run."""
-
-    max_snapshot_rows: int | None
-    max_snapshot_total_rows: int | None
-    max_snapshot_bytes: int | None
-    max_snapshot_total_bytes: int | None
-    force: bool
-    def __init__(
-        self,
-        max_snapshot_rows: int | None = None,
-        max_snapshot_total_rows: int | None = None,
-        max_snapshot_bytes: int | None = None,
-        max_snapshot_total_bytes: int | None = None,
-        force: bool = False,
-    ) -> None: ...
-
 class ScenarioTestCommandRequest(NativeRecord):
     """CLI inputs for one `sqb scenario test` invocation."""
 
@@ -7172,9 +7145,6 @@ class ScenarioTestCommandRequest(NativeRecord):
     run_on: str | None
     verbose: bool
     concurrency: int | None
-    sync_snapshots: bool
-    refresh: bool
-    limit_inputs: ScenarioSnapshotLimitInputs
     json_output: bool
     json_output_path: Path | None
     scenario_timeout: str | None
@@ -7192,37 +7162,11 @@ class ScenarioTestCommandRequest(NativeRecord):
         run_on: str | None = None,
         verbose: bool = False,
         concurrency: int | None = None,
-        sync_snapshots: bool = False,
-        refresh: bool = False,
-        limit_inputs: ScenarioSnapshotLimitInputs = ...,
         json_output: bool = False,
         json_output_path: Path | None = None,
         scenario_timeout: str | None = None,
         since: str | None = None,
         explain: bool = False,
-    ) -> None: ...
-
-class ScenarioCaptureCommandRequest(NativeRecord):
-    """CLI inputs for one `sqb scenario capture` invocation."""
-
-    project_dir: Path | None
-    scenario_namespace: str | None
-    no_sql_validation: bool
-    no_color: bool
-    selectors: tuple[str, ...]
-    exclude: tuple[str, ...]
-    retain: bool
-    limit_inputs: ScenarioSnapshotLimitInputs
-    def __init__(
-        self,
-        project_dir: Path | None = None,
-        scenario_namespace: str | None = None,
-        no_sql_validation: bool = False,
-        no_color: bool = False,
-        selectors: tuple[str, ...] = (),
-        exclude: tuple[str, ...] = (),
-        retain: bool = False,
-        limit_inputs: ScenarioSnapshotLimitInputs = ...,
     ) -> None: ...
 
 class TestCommandRequest(NativeRecord):
@@ -7582,7 +7526,6 @@ class CliEntrypointHandlers(NativeRecord):
     run_skills_update: SkillsUpdateCommandHandler
     run_format: FormatCommandHandler
     run_scenario: Callable[..., int]
-    run_scenario_capture: Callable[..., int]
     run_rules: Callable[..., int]
     run_scope: ScopeCommandHandler
     run_contract: Callable[..., int] | None
@@ -7619,7 +7562,6 @@ class CliEntrypointHandlers(NativeRecord):
         run_skills_update: SkillsUpdateCommandHandler,
         run_format: FormatCommandHandler,
         run_scenario: Callable[..., int],
-        run_scenario_capture: Callable[..., int],
         run_rules: Callable[..., int],
         run_scope: ScopeCommandHandler,
         run_contract: Callable[..., int] | None = None,
@@ -12517,33 +12459,11 @@ class SnapshotsConfig(NativeRecord):
         wildcard_check_schema_change: str = ...,
     ) -> None: ...
 
-class ScenarioSnapshotLimitsConfig(NativeRecord):
-    """Scenario snapshot capture safety limits."""
-
-    max_rows_per_relation: int | None
-    max_total_rows: int | None
-    max_bytes_per_relation: int | None
-    max_total_bytes: int | None
-    def __init__(
-        self,
-        max_rows_per_relation: int | None = ...,
-        max_total_rows: int | None = ...,
-        max_bytes_per_relation: int | None = ...,
-        max_total_bytes: int | None = ...,
-    ) -> None: ...
-
 class ScenarioConfig(NativeRecord):
     """Scenario command configuration."""
 
     run_namespace: str | None
-    local_type_overrides: dict[str, dict[str, str]]
-    snapshot_limits: ScenarioSnapshotLimitsConfig
-    def __init__(
-        self,
-        run_namespace: str | None = ...,
-        local_type_overrides: dict[str, dict[str, str]] = ...,
-        snapshot_limits: ScenarioSnapshotLimitsConfig = ...,
-    ) -> None: ...
+    def __init__(self, run_namespace: str | None = ...) -> None: ...
 
 class DbtConfig(NativeRecord):
     """dbt interop configuration."""

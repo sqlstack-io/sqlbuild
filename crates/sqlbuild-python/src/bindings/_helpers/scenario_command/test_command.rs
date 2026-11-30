@@ -30,7 +30,7 @@ use sqlbuild_core::scenario_command::main::render_retained_section::render_retai
 use sqlbuild_core::scenario_command::main::scenario_steps::scenario_steps;
 use sqlbuild_core::scenario_command::main::validate_scenario_test_flags::validate_scenario_test_flags;
 use sqlbuild_core::scenario_command::models::{
-    CodedText, ScenarioNamespace, ScenarioResultRow, ScenarioTestFlags, SqlAnalysisCommand,
+    CodedText, ScenarioNamespace, ScenarioResultRow, ScenarioTestFlags,
 };
 use sqlbuild_core::test_command::main::test_exit_code::test_exit_code;
 use sqlbuild_core::test_command::main::test_failure_entry::test_failure_entry;
@@ -55,15 +55,14 @@ use crate::bindings::_helpers::change_selection::selection::{
 use crate::bindings::_helpers::native_host::statement_report::{StatementReport, StatementSource};
 use crate::bindings::_helpers::scenario_command::conversions::scenario_result_row;
 use crate::bindings::_helpers::scenario_command::presentation::{
-    CompletionKind, RelayContext, SectionStatus, connection_hooks, progress_relay, quiet_section,
+    SectionStatus, connection_hooks, progress_relay, quiet_section,
 };
 use crate::bindings::_helpers::scenario_command::setup::{
     CompileInputs, ScenarioProject, boolean, cli_user_error, compile, discover_project, flush, int,
     offline_project_connection_config, optional_text, planning_reporter, project_adapter_name,
-    project_connection_config, require_capture_dialect, require_sql_analysis, resolve_adapter,
+    project_connection_config, require_local_dialect, require_sql_analysis, resolve_adapter,
     selected_scenarios, style, text, write, write_execution,
 };
-use crate::bindings::_helpers::scenario_command::snapshot_sync::{LocalSync, sync_local_snapshots};
 use crate::bindings::_helpers::sql_test_command::test_command::timeout_record;
 use crate::bindings::_helpers::sql_test_command::timeouts::{TimeoutKind, resolve_run_timeout};
 use sqlbuild_python_base::boundary::main::call_with::call_with;
@@ -98,7 +97,8 @@ pub(crate) struct TestRun<'py> {
     pub(crate) adapter: Bound<'py, PyAny>,
     pub(crate) project_adapter_name: String,
     pub(crate) project_adapter: Bound<'py, PyAny>,
-    pub(crate) capture_dialect: String,
+    /// The SQL dialect the project's scenarios are written in, which a local run converts.
+    pub(crate) dialect: String,
     pub(crate) connection_config: Bound<'py, PyAny>,
     pub(crate) stream: Bound<'py, PyAny>,
     pub(crate) style: CliStyle,
@@ -118,13 +118,7 @@ fn prepare<'py>(
 ) -> PyResult<TestRun<'py>> {
     let py: Python<'py> = request.py();
     if local {
-        require_sql_analysis(
-            &project,
-            (
-                SqlAnalysisCommand::LocalTest,
-                flag(request, "no_sql_validation")?,
-            ),
-        )?;
+        require_sql_analysis(&project, flag(request, "no_sql_validation")?)?;
     }
     let project_adapter_name: String = project_adapter_name(&project)?;
     let adapter_name: String = if local {
@@ -134,8 +128,8 @@ fn prepare<'py>(
     };
     let adapter: Bound<'py, PyAny> = resolve_adapter(&project, &adapter_name)?;
     let project_adapter: Bound<'py, PyAny> = resolve_adapter(&project, &project_adapter_name)?;
-    let capture_dialect: String = if local {
-        require_capture_dialect(&project_adapter, &project_adapter_name)?
+    let dialect: String = if local {
+        require_local_dialect(&project_adapter, &project_adapter_name)?
     } else {
         String::new()
     };
@@ -166,7 +160,7 @@ fn prepare<'py>(
         adapter,
         project_adapter_name,
         project_adapter,
-        capture_dialect,
+        dialect,
         connection_config,
         stream,
         style,
@@ -413,7 +407,7 @@ fn execute_batch<'py>(
     request: &Bound<'py, PyAny>,
     run: &TestRun<'py>,
     (pipeline, scenarios): (&Bound<'py, PyAny>, &Bound<'py, PyTuple>),
-    (section, fallback, rows): (&SectionStatus<'py>, bool, &RowReporter<'py>),
+    (fallback, rows): (bool, &RowReporter<'py>),
 ) -> PyResult<Vec<ScenarioRunResult<Bound<'py, PyAny>>>> {
     let py: Python<'py> = request.py();
     if scenarios.is_empty() {
@@ -425,19 +419,13 @@ fn execute_batch<'py>(
         .extract::<PathBuf>()?
         .join(TARGET_DIR);
     let relay = progress_relay(
-        &run.stream,
-        section,
-        RelayContext {
-            project_dir: &run.project.project_dir,
-            adapter: &run.adapter,
-            kind: CompletionKind::Run { target_dir },
-            style: run.style,
-            rows: Some((
-                rows.progress.as_any(),
-                rows.refused.clone(),
-                rows.local_only,
-            )),
-        },
+        &run.adapter,
+        target_dir,
+        (
+            rows.progress.as_any(),
+            rows.refused.clone(),
+            rows.local_only,
+        ),
     )?;
     let project_name: Bound<'_, PyAny> = native_field(
         &native_field(&run.project.discovered, "project_config")?,
@@ -454,11 +442,20 @@ fn execute_batch<'py>(
             relay.getattr("on_scenario_complete")?,
         ),
     ];
+    let timeouts: Bound<'py, PyAny> = timeout_record(
+        py,
+        &resolve_run_timeout(
+            (&native_field(pipeline, "project")?, &run.project.discovered),
+            request.getattr("scenario_timeout")?.extract()?,
+            TimeoutKind::Scenario,
+        )?,
+    )?;
     let runner: ExecutorHost = if run.local {
         arguments.extend([
             ("project_dir", run.project.project_dir.clone()),
             ("replay_source", replay_source(run)?),
             ("local_test_allow", local_test_allow(run)?),
+            ("timeouts", timeouts),
         ]);
         ExecutorHost::RunScenarioLocalTestPipeline
     } else {
@@ -471,17 +468,7 @@ fn execute_batch<'py>(
                     &[
                         ("retain", request.getattr("retain")?),
                         ("concurrency", int(py, run.concurrency)),
-                        (
-                            "timeouts",
-                            timeout_record(
-                                py,
-                                &resolve_run_timeout(
-                                    (&native_field(pipeline, "project")?, &run.project.discovered),
-                                    request.getattr("scenario_timeout")?.extract()?,
-                                    TimeoutKind::Scenario,
-                                )?,
-                            )?,
-                        ),
+                        ("timeouts", timeouts),
                     ],
                 )?,
             ),
@@ -508,19 +495,19 @@ fn replay_source<'py>(run: &TestRun<'py>) -> PyResult<Bound<'py, PyAny>> {
                 "lexical_syntax",
                 run.project_adapter.getattr("sql_lexical_syntax")?,
             ),
-            ("capture_adapter", text(py, &run.project_adapter_name)),
-            ("capture_dialect", text(py, &run.capture_dialect)),
+            ("dialect", text(py, &run.dialect)),
         ],
     )
 }
 
-/// Each selected scenario's run-on decision, from the local runner.
+/// Each selected scenario's run-on decision, and the local probe statements kept out of the warehouse summary.
 fn decide<'py>(
     run: &TestRun<'py>,
     (pipeline, scenarios): (&Bound<'py, PyAny>, &Bound<'py, PyTuple>),
     mode: RunOn,
-) -> PyResult<Vec<RunOnDecision>> {
+) -> PyResult<(Vec<RunOnDecision>, StatementSummary)> {
     let py: Python<'py> = run.stream.py();
+    let before: StatementSummary = statement_summary(py)?;
     let project_name: Bound<'_, PyAny> = native_field(
         &native_field(&run.project.discovered, "project_config")?,
         "name",
@@ -539,7 +526,8 @@ fn decide<'py>(
         ],
     )?
     .extract()?;
-    read_run_on_decisions(&json).map_err(value_error)
+    let probed: StatementSummary = statement_summary_delta(&before, &statement_summary(py)?);
+    Ok((read_run_on_decisions(&json).map_err(value_error)?, probed))
 }
 
 /// The statements the installed projector has counted so far.
@@ -681,8 +669,6 @@ pub(crate) fn run_scenario_test_command(
         local: mode == RunOn::Local,
         warehouse: mode == RunOn::Warehouse,
         retain: flag(request, "retain")?,
-        sync_snapshots: flag(request, "sync_snapshots")?,
-        refresh: flag(request, "refresh")?,
     })
     .map_err(|error| cli_user_error(py, error))?;
     let mut run: TestRun<'_> = prepare(request, project, mode != RunOn::Warehouse)?;
@@ -690,25 +676,22 @@ pub(crate) fn run_scenario_test_command(
     let base: Option<BaseComparison> = since_base(request, &run)?;
     let (pipeline, scenarios, since_json) = compiled(request, &run, &planning, base)?;
     run.since_json = since_json;
-    if run.local && (flag(request, "sync_snapshots")? || flag(request, "refresh")?) {
-        let synced: LocalSync<'_> = sync_local_snapshots(request, &run, (&pipeline, &scenarios))?;
-        if synced.exit_code != 0 {
-            return synced.write_failure_json(request, &run.project.namespace);
-        }
-    }
-    let mut decisions: Vec<RunOnDecision> = if run.local {
+    let (mut decisions, probed): (Vec<RunOnDecision>, StatementSummary) = if run.local {
         decide(&run, (&pipeline, &scenarios), mode)?
     } else {
-        scenarios
-            .iter()
-            .map(|scenario| {
-                Ok(RunOnDecision {
-                    name: native_field(&scenario, "name")?.extract()?,
-                    run_on: "warehouse".to_owned(),
-                    ..RunOnDecision::default()
+        (
+            scenarios
+                .iter()
+                .map(|scenario| {
+                    Ok(RunOnDecision {
+                        name: native_field(&scenario, "name")?.extract()?,
+                        run_on: "warehouse".to_owned(),
+                        ..RunOnDecision::default()
+                    })
                 })
-            })
-            .collect::<PyResult<_>>()?
+                .collect::<PyResult<_>>()?,
+            StatementSummary::default(),
+        )
     };
     let local_names: Vec<String> = decisions
         .iter()
@@ -794,7 +777,7 @@ pub(crate) fn run_scenario_test_command(
     let started: Instant = Instant::now();
     let ran: PyResult<Ran<'_>> = (|| {
         let mut results: Vec<ScenarioRunResult<Bound<'_, PyAny>>> = Vec::new();
-        let mut local_statements: StatementSummary = StatementSummary::default();
+        let mut local_statements: StatementSummary = probed;
         if run.local {
             let before: StatementSummary = statement_summary(py)?;
             let ran = execute_batch(
@@ -807,10 +790,14 @@ pub(crate) fn run_scenario_test_command(
                         &local_names.iter().map(String::as_str).collect::<Vec<_>>(),
                     )?,
                 ),
-                (&section, mode == RunOn::Auto, &rows),
+                (mode == RunOn::Auto, &rows),
             )?;
             results.extend(split_scenario_fallbacks(ran, (&mut decisions, mode))?);
-            local_statements = statement_summary_delta(&before, &statement_summary(py)?);
+            let batch: StatementSummary = statement_summary_delta(&before, &statement_summary(py)?);
+            for (kind, count) in batch.by_kind {
+                *local_statements.by_kind.entry(kind).or_default() += count;
+            }
+            local_statements.query_ids.extend(batch.query_ids);
         }
         let warehouse_names: Vec<&str> = decisions
             .iter()
@@ -823,7 +810,7 @@ pub(crate) fn run_scenario_test_command(
                     request,
                     &run,
                     (&pipeline, &named(&scenarios, &warehouse_names)?),
-                    (&section, false, &rows),
+                    (false, &rows),
                 )?);
             }
             run
@@ -834,7 +821,7 @@ pub(crate) fn run_scenario_test_command(
                 request,
                 &remote,
                 (&pipeline, &named(&scenarios, &warehouse_names)?),
-                (&section, false, &rows),
+                (false, &rows),
             )?);
             remote
         };
