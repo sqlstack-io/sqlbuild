@@ -1543,3 +1543,14 @@ class DuplicateRelationTestCase:
     expected_rows: dict[str, list[tuple[object, ...]]] = field(default_factory=dict)
     replacements: dict[str, tuple[str, str]] = field(default_factory=dict)
     extra_files: dict[str, str] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class SkippedTargetClashTestCase:
+    """A clash only one target's vars or env file make, which the dev compile leaves to it."""
+
+    description: str
+    targets_toml: str
+    alias_template: str
+    expected_error: str
+    extra_files: dict[str, str] = field(default_factory=dict)
