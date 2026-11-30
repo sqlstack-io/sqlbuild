@@ -1,7 +1,8 @@
-"""CLI e2e coverage: where a `preserve` target keeps SQLBuild's own tables, never in a schema named preserve."""
+"""CLI e2e coverage: where a target whose schema names none keeps SQLBuild's own tables, never in a schema named preserve."""
 
 from __future__ import annotations
 
+import re
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -9,6 +10,7 @@ from typing import Any
 import pytest
 
 from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
+    OwnTablesJanitorE2ETestCase,
     PreservedTargetOwnTablesE2ETestCase,
     PreservedTargetOwnTablesRefusalE2ETestCase,
     SnowflakePreservedTargetRefusalE2ETestCase,
@@ -69,6 +71,18 @@ _DIFF_QUERIES: tuple[str, ...] = (
             adapter_source=_COST_ADAPTER,
             expected_own_schema="main",
         ),
+        PreservedTargetOwnTablesE2ETestCase(
+            description="a per-model schema uses the adapter's default schema before the loader's",
+            target_lines='schema = "${CTX:model.schema}"\nloader_schema = "sqlbuild_state"\n',
+            adapter_source=_COST_ADAPTER,
+            expected_own_schema="main",
+        ),
+        PreservedTargetOwnTablesE2ETestCase(
+            description="a per-model schema without an adapter default uses the loader schema",
+            target_lines='schema = "${CTX:model.schema}"\nloader_schema = "sqlbuild_state"\n',
+            adapter_source=_NO_DEFAULT_SCHEMA_COST_ADAPTER,
+            expected_own_schema="sqlbuild_state",
+        ),
     ],
     ids=lambda case: case.description,
 )
@@ -116,6 +130,15 @@ def test_given_preserve_target_when_building_and_diffing_then_own_tables_avoid_a
             expected_error=(
                 "error[S105]: Target 'live' sets schema = 'preserve', so each model keeps its own "
                 "schema, and the duckdb_costs adapter has no default schema"
+            ),
+        ),
+        PreservedTargetOwnTablesRefusalE2ETestCase(
+            description="a per-model schema without loader or adapter default schema refuses",
+            target_lines='schema = "${CTX:model.schema}"\n',
+            adapter_source=_NO_DEFAULT_SCHEMA_COST_ADAPTER,
+            expected_error=(
+                "error[S105]: Target 'live' sets schema = '${CTX:model.schema}', which each model "
+                "resolves for itself, and the duckdb_costs adapter has no default schema"
             ),
         ),
     ],
@@ -166,6 +189,15 @@ def test_given_preserve_target_without_own_table_schema_when_building_then_s105_
                 "[targets.prod] in sqlbuild_project.toml"
             ),
         ),
+        SnowflakePreservedTargetRefusalE2ETestCase(
+            description="a per-model snowflake schema needs a loader schema for a query diff",
+            target_lines='database = "ANALYTICS"\nschema = "${CTX:model.schema}"\n',
+            expected_error=(
+                "error[S105]: Target 'prod' sets schema = '${CTX:model.schema}', which each model "
+                "resolves for itself, and the snowflake adapter has no default schema, so SQLBuild "
+                "has no schema for its query diff scratch tables."
+            ),
+        ),
     ],
     ids=lambda case: case.description,
 )
@@ -194,3 +226,42 @@ def test_given_snowflake_preserve_target_without_loader_schema_when_diffing_then
     assert diff.returncode == 3, output
     assert test_case.expected_error in output, output
     assert "Query diff connection" not in output, output
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        OwnTablesJanitorE2ETestCase(
+            description="preserve schema",
+            target_lines='schema = "preserve"\nloader_schema = "sqlbuild_state"\n',
+            expected_schemas_scanned=2,
+        ),
+        OwnTablesJanitorE2ETestCase(
+            description="per-model schema",
+            target_lines='schema = "${CTX:model.schema}"\nloader_schema = "sqlbuild_state"\n',
+            expected_schemas_scanned=2,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_own_tables_in_the_loader_schema_when_running_the_janitor_then_it_scans_that_schema(
+    tmp_path: Path, test_case: OwnTablesJanitorE2ETestCase
+) -> None:
+    project_dir: Path = prepare_preserve_own_tables_project(
+        tmp_path=tmp_path,
+        target_lines=test_case.target_lines + "\n[janitor]\nenabled = true\n",
+        adapter_source=_NO_DEFAULT_SCHEMA_COST_ADAPTER,
+    )
+
+    build: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "build"), project_dir=project_dir
+    )
+    janitor: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "janitor", "--auto-approve", "--verbose"),
+        project_dir=project_dir,
+    )
+
+    assert build.returncode == 0, build.stdout + build.stderr
+    assert janitor.returncode == 0, janitor.stdout + janitor.stderr
+    scanned: str = rf"schemas scanned\s+{test_case.expected_schemas_scanned}\n"
+    assert re.search(scanned, janitor.stdout), janitor.stdout + janitor.stderr
