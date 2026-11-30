@@ -30,7 +30,7 @@
 	const key = $derived(view.drawer);
 	const n = $derived(key ? (view.nodes.find((x) => x.nodeKey === key) ?? null) : null);
 	const name = $derived(key ? nodeLabel(key) : '');
-	const cause = $derived(n ? skipCauses(view.nodes, view.detail?.edges ?? [])(n) : null);
+	const cause = $derived(n ? skipCauses(view.nodes, view.detail?.edges ?? [], [...(view.run ? [view.run] : []), ...(view.detail?.children ?? [])])(n) : null);
 	const checks = $derived(key ? view.events.filter((e) => e.type === 'audit_completed' && e.nodeKey === key) : []);
 	const statements = $derived(key ? view.statements.filter((s) => s.nodeKey === key && s.runId === n?.runId) : []);
 	const running = $derived(statements.find((s) => s.status === 'running') ?? null);
@@ -109,7 +109,14 @@
 					<div><span>Checks</span><b>{checks.length ? `${checks.filter((c) => c.level === 'info').length}/${checks.length} passed` : '—'}</b></div>
 					<div><span>Cost</span><b>{cost ? formatQueryCost(cost) : '—'}</b></div>
 				</div>
-				{#if cause}<p class="why">{cause}</p>{/if}
+				{#if cause}
+					<p class="why" data-testid="node-cause">
+						{cause}{#if n.skippedBecauseOf}{@const by = n.skippedBecauseOf}
+							<!-- raw-button: opens the failed node the skip names in the panel -->
+							· <button class="cause-link" onclick={() => view.clickNode(by.nodeKey)} title="Open {nodeLabel(by.nodeKey)}">open {nodeLabel(by.nodeKey)}</button>
+						{/if}
+					</p>
+				{/if}
 				<dl class="kv">
 					{#if n.startedAt}<div><dt>Started</dt><dd class="mono">{fullStamp(n.startedAt)}</dd></div>{/if}
 					{#if running?.queryId}
@@ -259,6 +266,12 @@
 	.desc {
 		margin: 6px 0 0;
 		color: var(--muted-foreground);
+	}
+	.cause-link {
+		color: var(--primary);
+	}
+	.cause-link:hover {
+		text-decoration: underline;
 	}
 	.error {
 		margin-top: 6px;

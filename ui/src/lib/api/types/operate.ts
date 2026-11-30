@@ -34,11 +34,12 @@ export type NodeCounts = {
 	success: number;
 	warn: number;
 	failed: number;
+	/** Nodes left out because a node they depend on did not succeed. */
 	skipped: number;
+	/** Nodes that never ran because the run stopped first, such as its worker stopping. */
+	notRun: number;
 	running: number;
 	pending: number;
-	/** Of `skipped`, the nodes that never ran because the run stopped first: "not run", not "skipped". */
-	notRun?: number;
 };
 
 /** Compute estimate for a finished run; null where the adapter reports no cost. */

@@ -140,7 +140,7 @@ function countsOf(wire: Wire['RunRecord']): NodeCounts {
 		success: n('success'),
 		warn: n('warn'),
 		failed: n('failed') + n('cancelled'),
-		skipped: n('skipped') + n('not_run'),
+		skipped: n('skipped'),
 		notRun: n('not_run'),
 		running: n('running'),
 		pending: n('pending')
@@ -402,11 +402,21 @@ export function runDetailOf(run: Run, wire: Wire['RunRecord'], listed: Run[], no
 
 /**
  * A run's nodes with its job runs' nodes. A group run's own rows repeat its job runs' nodes, so they
- * stay only for nodes no job run has, such as those of members that never started.
+ * stay only for nodes no job run has, such as those of members that never started. The server names a
+ * skip's cause by node key alone; one its own run doesn't hold is another job's: the job run that has
+ * that node failed, cancelled or not run.
  */
 export function groupRunNodes(own: RunNode[], children: RunNode[]): RunNode[] {
 	const covered = new Set(children.map((n) => n.nodeKey));
-	return [...own.filter((n) => !covered.has(n.nodeKey)), ...children];
+	const inRun = new Set(children.map((n) => `${n.runId}\u0000${n.nodeKey}`));
+	const holder = new Map<string, RunNode>();
+	for (const n of children) if (isUnfinishedNode(n.status) && n.status !== 'skipped') holder.set(n.nodeKey, n);
+	const resolved = (n: RunNode): RunNode => {
+		const why = n.skippedBecauseOf;
+		const at = why && !inRun.has(`${n.runId}\u0000${why.nodeKey}`) ? holder.get(why.nodeKey) : undefined;
+		return at ? { ...n, skippedBecauseOf: { nodeKey: why!.nodeKey, runId: at.runId, jobKey: at.jobKey } } : n;
+	};
+	return [...own.filter((n) => !covered.has(n.nodeKey)), ...children].map(resolved);
 }
 
 const KNOWN_EVENTS: ReadonlySet<string> = new Set(RECALL_EVENT_TYPES);

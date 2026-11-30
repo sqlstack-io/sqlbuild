@@ -9,7 +9,7 @@ const event = (id: string, kind: PlatformEvent['kind'], locationId: string | nul
 	kind: 'platform_event',
 	event: { id, kind, severity: 'warning', stopsRuns: false, occurredAt: ago(5), active: true, locationId, subject: null, message: `${kind} message`, ...over }
 });
-const run = (id: string, jobKey: string | null): AttentionRun => ({ id, jobKey, kind: 'job', status: 'unresponsive', statusReason: null, nodeCounts: { success: 0, warn: 0, failed: 0, skipped: 0, running: 1, pending: 0 }, startedAt: ago(30), endedAt: null });
+const run = (id: string, jobKey: string | null): AttentionRun => ({ id, jobKey, kind: 'job', status: 'unresponsive', statusReason: null, nodeCounts: { success: 0, warn: 0, failed: 0, skipped: 0, notRun: 0, running: 1, pending: 0 }, startedAt: ago(30), endedAt: null });
 const unresponsive = (id: string, jobKey: string | null, heardMinutesAgo: number): AttentionItem => ({ kind: 'run_unresponsive', run: run(id, jobKey), lastHeartbeatAt: ago(heardMinutesAgo), acknowledged: null });
 const waiting = (id: string, jobKey: string | null, waitingFor: Extract<AttentionItem, { kind: 'run_waiting' }>['waitingFor']): AttentionItem => ({ kind: 'run_waiting', run: { ...run(id, jobKey), status: 'running' }, waitingFor });
 const queued = (runId: string, jobKey: string | null, waits: Extract<AttentionItem, { kind: 'queue_blocked' }>['waits']): AttentionItem => ({ kind: 'queue_blocked', runId, jobKey, queuedAt: ago(20), waits });

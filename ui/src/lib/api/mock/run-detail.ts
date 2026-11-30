@@ -324,10 +324,8 @@ export function countNodes(nodes: RunNode[]): NodeCounts {
 		if (n.status === 'success') c.success++;
 		else if (n.status === 'warn') c.warn++;
 		else if (n.status === 'failed') c.failed++;
-		else if (n.status === 'skipped' || n.status === 'cancelled' || n.status === 'not_run') {
-			c.skipped++;
-			if (n.status !== 'skipped') c.notRun!++;
-		}
+		else if (n.status === 'skipped') c.skipped++;
+		else if (n.status === 'cancelled' || n.status === 'not_run') c.notRun++;
 		else if (n.status === 'running') c.running++;
 		else c.pending++;
 	}

@@ -141,6 +141,7 @@ export function formatNodeCounts(counts: NodeCounts): string {
 	if (counts.success) parts.push(`${counts.success} ok`);
 	if (counts.warn) parts.push(`${counts.warn} warn`);
 	if (counts.failed) parts.push(`${counts.failed} failed`);
+	if (counts.notRun) parts.push(`${counts.notRun} not run`);
 	if (counts.skipped) parts.push(`${counts.skipped} skipped`);
 	if (counts.pending) parts.push(`${counts.pending} pending`);
 	return parts.join(' · ') || '—';

@@ -13,6 +13,7 @@
 	import AppTopbar from '$lib/components/app-topbar.svelte';
 	import { app } from '$lib/state/app.svelte';
 	import FailureSummary from './failure-summary.svelte';
+	import RootCauses from './root-causes.svelte';
 	import CantRunProblem from '$lib/run/cant-run-problem.svelte';
 	import { runDetailCantRun } from '$lib/run/cant-run';
 	import IgnoredAuditsPanel from './ignored-audits-panel.svelte';
@@ -28,7 +29,7 @@
 	import RunGantt from './run-gantt.svelte';
 	import RunTree, { treeUi, type TreeUi } from './run-tree.svelte';
 	import PanelLeftIcon from '@lucide/svelte/icons/panel-left';
-	import { memberOutcomes } from './utils/job-outcomes';
+	import { memberOutcomes, rootCauses } from './utils/job-outcomes';
 	import { attentionKeys, keysUnder, runTree, stateOfNode } from './utils/run-tree';
 	import { useCatalogNodes } from '$lib/state/catalog.svelte';
 	import RunHeader from './run-header.svelte';
@@ -59,7 +60,7 @@
 	/** The graph is always offered: the run's nodes on their lineage, by folder. */
 	const hasGraph = $derived(nodes.length > 0);
 	const names = $derived([...new Map(nodes.map((n) => [nodeLabel(n.nodeKey), { value: nodeLabel(n.nodeKey), hint: n.jobKey ?? '' }])).values()]);
-	const skipCause = $derived(skipCauses(nodes, detail?.edges ?? []));
+	const skipCause = $derived(skipCauses(nodes, detail?.edges ?? [], [...(view.run ? [view.run] : []), ...(detail?.children ?? [])]));
 	const nodeByKey = $derived(new Map(nodes.map((n) => [n.nodeKey, n])));
 	const causeOf = (key: string) => {
 		const n = nodeByKey.get(key);
@@ -154,6 +155,8 @@
 	const columnMode = $derived(isGroup && treeColumn);
 	/** A header job count shows only the jobs with that outcome. */
 	const outcomes = $derived(memberOutcomes(view.detail?.children ?? [], nodes));
+	/** The jobs that failed on their own account, for the line under the title, as soon as one does. */
+	const causes = $derived(isGroup ? rootCauses(view.detail?.children ?? [], view.currentNodes) : []);
 	const shownTree = $derived(view.jobFilter ? tree.filter((r) => outcomes.get(r.runId) === view.jobFilter) : tree);
 	/**
 	 * Opening a job zooms the timeline to it. The window is taken once, when the job opens, so a
@@ -229,8 +232,8 @@
 	<RunHeader {view} {runId} />
 
 	{#if detail}
-		<!-- A group run has no failure line: its header figures filter the tree, and an error shows at the top of its job's or node's detail. -->
-		{#if !isGroup}<FailureSummary {view} />{/if}
+		<!-- A group run's failure line names its root causes; each job's error shows at the top of its detail. -->
+		{#if !isGroup}<FailureSummary {view} />{:else}<RootCauses causes={causes} onopen={(id) => openJob(id, true)} onmore={() => (view.jobFilter = 'failed')} />{/if}
 		<RunBanners banners={view.banners} />
 		{#if cantRun.length}
 			<div class="cant-run" data-testid="run-cant-run">
