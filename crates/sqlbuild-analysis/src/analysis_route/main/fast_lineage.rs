@@ -2,9 +2,9 @@
 
 use std::collections::HashMap;
 
+use sqlbabel_semantics::lineage::models::{Nullability, SchemaColumn};
 use sqlbuild_sqltext::compiler::main::placeholder_defaults::placeholder_defaults;
 use sqlbuild_sqltext::sql_scan::main::dialect_lexical_syntax::dialect_lexical_syntax;
-use sqlquack_semantics::lineage::models::{Nullability, SchemaColumn};
 
 use crate::analysis_route::_helpers::analysis::located_gap::{located, unreadable_reason};
 use crate::analysis_route::_helpers::analysis::marker_names::{distinct_calls, first_call_names};

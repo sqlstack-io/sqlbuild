@@ -6,7 +6,7 @@ import shutil
 import socket
 import subprocess
 import sys
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from http.client import HTTPConnection, HTTPResponse
 from http.server import BaseHTTPRequestHandler
@@ -142,12 +142,18 @@ def worker_container(location: DockerLocation, location_id: str, run_id: str) ->
 
 
 @contextmanager
-def lost_start_response(directory: Path, upstream: Path, inspection: Event) -> Iterator[Path]:
-    """Fail the real start result and hold physical inspection until explicitly restored."""
+def docker_fault_proxy(
+    directory: Path,
+    upstream: Path,
+    answer: Callable[[str, str, int, bytes], tuple[int, bytes]],
+    dropping: Event,
+) -> Iterator[Path]:
+    """Relay Docker API requests to `upstream` with `answer`'s status and body, or close each
+    connection unanswered while `dropping` is set."""
     proxy: Path = directory / "docker-proxy.sock"
 
     class Handler(BaseHTTPRequestHandler):
-        def forward(self) -> None:
+        def relay(self) -> None:
             connection: HTTPConnection = HTTPConnection("localhost", timeout=5)
             connection.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
             connection.sock.settimeout(5)
@@ -158,28 +164,19 @@ def lost_start_response(directory: Path, upstream: Path, inspection: Event) -> I
                     self.command, self.path, body, {"Content-Type": "application/json"}
                 )
                 response: HTTPResponse = connection.getresponse()
-                payload: bytes = response.read()
-                status: int = response.status
-                started: bool = self.command == "POST" and self.path.endswith("/start")
-                unavailable: bool = (
-                    self.command == "GET"
-                    and self.path.startswith("/containers/sqlbuild-")
-                    and not inspection.is_set()
-                )
-                assert not started or status == 204, (
-                    "The actual Docker start must succeed before faulting"
-                )
-                status, payload = {
-                    (False, False): (status, payload),
-                    (True, False): (503, b'{"message":"synthetic lost start response"}'),
-                    (False, True): (503, b'{"message":"synthetic inspection outage"}'),
-                }[(started, unavailable)]
+                status, payload = answer(self.command, self.path, response.status, response.read())
                 self.send_response(status)
                 self.send_header("Content-Length", str(len(payload)))
                 self.end_headers()
                 self.wfile.write(payload)
             finally:
                 connection.close()
+
+        def drop(self) -> None:
+            self.close_connection = True
+
+        def forward(self) -> None:
+            {False: self.relay, True: self.drop}[dropping.is_set()]()
 
         def do_GET(self) -> None:
             self.forward()
@@ -200,3 +197,37 @@ def lost_start_response(directory: Path, upstream: Path, inspection: Event) -> I
             thread.join(timeout=6)
             assert not thread.is_alive(), "Docker fault proxy did not stop"
             proxy.unlink(missing_ok=True)
+
+
+@contextmanager
+def lost_start_response(directory: Path, upstream: Path, inspection: Event) -> Iterator[Path]:
+    """Fail the real start result and hold physical inspection until explicitly restored."""
+
+    def answer(command: str, path: str, status: int, payload: bytes) -> tuple[int, bytes]:
+        started: bool = command == "POST" and path.endswith("/start")
+        unavailable: bool = (
+            command == "GET"
+            and path.startswith("/containers/sqlbuild-")
+            and not inspection.is_set()
+        )
+        assert not started or status == 204, "The actual Docker start must succeed before faulting"
+        return {
+            (False, False): (status, payload),
+            (True, False): (503, b'{"message":"synthetic lost start response"}'),
+            (False, True): (503, b'{"message":"synthetic inspection outage"}'),
+        }[(started, unavailable)]
+
+    with docker_fault_proxy(directory, upstream, answer, Event()) as proxy:
+        yield proxy
+
+
+@contextmanager
+def unreachable_api(directory: Path, upstream: Path, outage: Event) -> Iterator[Path]:
+    """Close every Docker API connection unanswered while `outage` is set, as a restarting Podman
+    API service does."""
+
+    def answer(_command: str, _path: str, status: int, payload: bytes) -> tuple[int, bytes]:
+        return status, payload
+
+    with docker_fault_proxy(directory, upstream, answer, outage) as proxy:
+        yield proxy

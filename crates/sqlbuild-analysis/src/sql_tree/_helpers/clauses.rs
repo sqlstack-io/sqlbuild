@@ -1,11 +1,11 @@
-//! Clauses SQLQuack keeps as statement fields rather than expressions: CTEs, joins, a query's other clauses and a window's.
+//! Clauses SQLBabel keeps as statement fields rather than expressions: CTEs, joins, a query's other clauses and a window's.
 
-use sqlquack_syntax::Expression;
-use sqlquack_syntax::expressions::names::models::Identifier;
-use sqlquack_syntax::expressions::queries::models::{
+use sqlbabel_syntax::Expression;
+use sqlbabel_syntax::expressions::names::models::Identifier;
+use sqlbabel_syntax::expressions::queries::models::{
     Cte, From, Join, JoinKind, OrderBy, Ordered, Over, Select, Where, With,
 };
-use sqlquack_syntax::tokens::models::Span;
+use sqlbabel_syntax::tokens::models::Span;
 
 use crate::sql_tree::constants::{
     CTE_KIND, FROM_KIND, GROUP_BY_KIND, HAVING_KIND, JOIN_KIND, LIMIT_KIND, ORDER_BY_KIND,

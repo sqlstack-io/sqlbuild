@@ -1,4 +1,4 @@
-//! Custom rules' SQL documents: the SQLQuack syntax tree of one SQL text and its common structures.
+//! Custom rules' SQL documents: the SQLBabel syntax tree of one SQL text and its common structures.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -122,7 +122,7 @@ impl SqlTreeNode {
         self.extent().map(|extent| extent.span)
     }
 
-    /// The node's direct children, in SQLQuack's traversal order.
+    /// The node's direct children, in SQLBabel's traversal order.
     #[getter]
     fn children<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyTuple>> {
         let children: PyResult<Vec<Py<SqlTreeNode>>> = self.tree.children[self.index]
@@ -172,7 +172,7 @@ impl SqlTreeNode {
     }
 }
 
-/// One SQL text a custom rule reads, parsed on first use by its dialect's SQLQuack parser.
+/// One SQL text a custom rule reads, parsed on first use by its dialect's SQLBabel parser.
 #[pyclass(module = "sqlbuild._native", frozen)]
 pub(crate) struct SqlDocument {
     #[pyo3(get)]

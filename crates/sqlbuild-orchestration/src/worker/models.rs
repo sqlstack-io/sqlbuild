@@ -24,6 +24,55 @@ pub struct WorkerSession {
     pub(crate) cancel_requested: Arc<AtomicBool>,
     /// The nodes other runs still held at the latest heartbeat.
     pub(crate) waiting_nodes: Arc<Mutex<BTreeSet<String>>>,
+    /// Set once no heartbeat has reached the server for the grace period; the session is then also cancelled.
+    pub(crate) control_lost: Arc<AtomicBool>,
+    /// How long the worker keeps going without its server.
+    pub grace: std::time::Duration,
     pub(crate) stop: tokio::sync::watch::Sender<bool>,
     pub(crate) thread: Option<std::thread::JoinHandle<()>>,
+}
+
+/// A run's lifecycle changes, in the order the build made them, and the thread that sends them in batches; build threads never wait for the server unless it is full.
+#[derive(Debug)]
+pub struct RunOutbox {
+    pub(crate) shared: Arc<OutboxShared>,
+    pub(crate) sender: Option<std::thread::JoinHandle<()>>,
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct OutboxShared {
+    pub(crate) state: Mutex<OutboxState>,
+    pub(crate) wake: std::sync::Condvar,
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct OutboxState {
+    /// Unacknowledged changes, oldest first; the sender's batch is a prefix of them.
+    pub(crate) queued: std::collections::VecDeque<crate::runs::models::RunChangeRequest>,
+    /// When the oldest queued change arrived.
+    pub(crate) oldest: Option<std::time::Instant>,
+    /// Someone waits for the queue to drain, so the sender doesn't wait for a fuller batch.
+    pub(crate) flushing: bool,
+    pub(crate) closing: bool,
+    /// Why sending stopped; every later change and drain fails with it.
+    pub(crate) failure: Option<String>,
+    /// The server refused a batch for a reason other than this worker's claim, so it still takes the run's single reports, such as its last one.
+    pub(crate) answering: bool,
+    /// How many changes were ever queued, and how many of those the server has acknowledged.
+    pub(crate) pushed: u64,
+    pub(crate) acknowledged: u64,
+    /// Build threads waiting for their change to be acknowledged, so the sender doesn't wait for a fuller batch.
+    pub(crate) confirming: usize,
+    /// The latest batch failed and is being retried through an outage, so nobody waits for an acknowledgement.
+    pub(crate) waiting_out: bool,
+}
+
+/// Why a worker gave up a request: the server refused it, or stayed unreachable past the grace period.
+#[derive(Debug)]
+pub(crate) enum Unsent {
+    Refused(crate::api::errors::ClientError),
+    Outage {
+        grace: std::time::Duration,
+        error: crate::api::errors::ClientError,
+    },
 }

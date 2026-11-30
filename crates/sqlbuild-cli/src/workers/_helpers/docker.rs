@@ -187,6 +187,19 @@ impl DockerWorker {
     }
 }
 
+impl DockerLauncher {
+    /// Fails while the Docker or Podman API doesn't answer, so the scheduler never claims a run it can't start.
+    pub(in crate::workers) async fn reachable(&self) -> Result<(), ControlError> {
+        docker_client(&self.socket)?
+            .get("http://localhost/_ping")
+            .send()
+            .await
+            .and_then(reqwest::Response::error_for_status)
+            .map_err(docker_error)?;
+        Ok(())
+    }
+}
+
 /// The job's resources, then launcher run defaults, then the location container's limits. A job never exceeds `max_memory`, or without it the location container's limits. Only positive limits are sent because Podman applies a zero; the container's unlimited `-1` passes through.
 fn host_config(container: &Value, location: &DockerLauncher, job: RunResources) -> Value {
     let parent = &container["HostConfig"];
@@ -260,8 +273,9 @@ fn network_mode(container: &Value) -> Value {
     }
 }
 
+/// A request the Docker or Podman API failed, refused or didn't answer: the launcher is degraded, never the control plane's data.
 fn docker_error(error: reqwest::Error) -> ControlError {
-    ControlError::Invalid(format!("Docker daemon request failed: {error}"))
+    ControlError::Launcher(format!("the Docker API request failed: {error}"))
 }
 
 #[cfg(unix)]

@@ -2,8 +2,8 @@
 
 use std::collections::HashMap;
 
-use sqlquack_semantics::lineage::models::{Nullability, SchemaColumn};
-use sqlquack_semantics::lineage::types::LineageSchema;
+use sqlbabel_semantics::lineage::models::{Nullability, SchemaColumn};
+use sqlbabel_semantics::lineage::types::LineageSchema;
 
 use crate::analysis_route::main::analysis_route::analysis_route;
 use crate::analysis_route::models::{AnalysisInput, AnalysisRoute, NativeAnalysis};
