@@ -8,5 +8,5 @@ class SqlBabelPinTestCase:
     dependencies: tuple[str, ...]
     workspace_dependencies: Mapping[str, object]
     tags: Mapping[str, str]
-    lock_sources: Mapping[str, str]
+    lock_sources: tuple[tuple[str, str], ...]
     expected_errors: tuple[str, ...]

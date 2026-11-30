@@ -6,10 +6,8 @@ CARGO_LOCK_FILE: str = "Cargo.lock"
 PACKAGE_NAME: str = "sqlbabel"
 EXACT_PIN: str = "=="
 SQLBABEL_GIT: str = "https://github.com/sqlstack-io/sqlbabel.git"
-RETIRED_GIT: str = "https://github.com/sqlstack-io/sqlquack.git"
-GIT_SOURCE_PREFIX: str = "git+"
-RESOLVED_COMMIT_MARK: str = "#"
-QUERY_MARK: str = "?"
+# Crates of SQLBabel and of SQLQuack, its retired predecessor, whatever source a lock entry names.
+CRATE_PREFIXES: tuple[str, ...] = ("sqlbabel", "sqlquack")
 TAG_PREFIX: str = "v"
 PEELED_SUFFIX: str = "^{}"
 TAGS_REF_PREFIX: str = "refs/tags/"

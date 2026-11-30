@@ -2,7 +2,7 @@ import pytest
 
 from scripts.sqlbabel_pin._helpers.pins import (
     crate_revs,
-    locked_commits,
+    locked_sources,
     pin_errors,
     python_version,
 )
@@ -27,11 +27,14 @@ _RETIRED: str = "https://github.com/sqlstack-io/sqlquack.git"
                 "stacker": "0.1",
             },
             tags={"0.39.0": _TAGGED, "0.40.0": _OTHER},
-            lock_sources={
-                "sqlbabel-parse": f"git+{_GIT}?rev={_TAGGED}#{_TAGGED}",
-                "sqlclean": f"git+https://github.com/sqlstack-io/sqlclean.git?rev={_OTHER}#{_OTHER}",
-                "stacker": "registry+https://github.com/rust-lang/crates.io-index",
-            },
+            lock_sources=(
+                ("sqlbabel-parse", f"git+{_GIT}?rev={_TAGGED}#{_TAGGED}"),
+                (
+                    "sqlclean",
+                    f"git+https://github.com/sqlstack-io/sqlclean.git?rev={_OTHER}#{_OTHER}",
+                ),
+                ("stacker", "registry+https://github.com/rust-lang/crates.io-index"),
+            ),
             expected_errors=(),
         ),
         SqlBabelPinTestCase(
@@ -42,7 +45,7 @@ _RETIRED: str = "https://github.com/sqlstack-io/sqlquack.git"
                 "sqlbabel-parse": {"git": _GIT, "rev": _OTHER},
             },
             tags={"0.39.0": _TAGGED},
-            lock_sources={},
+            lock_sources=(),
             expected_errors=(
                 f"Cargo.toml pins sqlbabel-parse to rev {_OTHER}, not {_TAGGED}, the commit of "
                 "v0.39.0 that pyproject.toml pins",
@@ -53,7 +56,7 @@ _RETIRED: str = "https://github.com/sqlstack-io/sqlquack.git"
             dependencies=("sqlbabel==0.39.0",),
             workspace_dependencies={"sqlbabel-parse": {"git": _GIT, "branch": "main"}},
             tags={"0.39.0": _TAGGED},
-            lock_sources={},
+            lock_sources=(),
             expected_errors=(
                 f"Cargo.toml pins sqlbabel-parse to rev None, not {_TAGGED}, the commit of "
                 "v0.39.0 that pyproject.toml pins",
@@ -64,7 +67,7 @@ _RETIRED: str = "https://github.com/sqlstack-io/sqlquack.git"
             dependencies=("sqlbabel==0.39.0",),
             workspace_dependencies={"sqlbabel-parse": {"git": _GIT, "rev": _TAGGED}},
             tags={"0.38.0": _TAGGED},
-            lock_sources={},
+            lock_sources=(),
             expected_errors=(f"{_GIT} has no tag v0.39.0",),
         ),
         SqlBabelPinTestCase(
@@ -72,7 +75,7 @@ _RETIRED: str = "https://github.com/sqlstack-io/sqlquack.git"
             dependencies=("sqlbabel>=0.39.0",),
             workspace_dependencies={"sqlbabel-parse": {"git": _GIT, "rev": _TAGGED}},
             tags={"0.39.0": _TAGGED},
-            lock_sources={},
+            lock_sources=(),
             expected_errors=("pyproject.toml does not pin sqlbabel with ==",),
         ),
         SqlBabelPinTestCase(
@@ -80,7 +83,7 @@ _RETIRED: str = "https://github.com/sqlstack-io/sqlquack.git"
             dependencies=("sqlbabel==0.39.0",),
             workspace_dependencies={"stacker": "0.1"},
             tags={"0.39.0": _TAGGED},
-            lock_sources={},
+            lock_sources=(),
             expected_errors=(f"Cargo.toml has no dependency on {_GIT}",),
         ),
         SqlBabelPinTestCase(
@@ -88,13 +91,13 @@ _RETIRED: str = "https://github.com/sqlstack-io/sqlquack.git"
             dependencies=("sqlbabel==0.39.0",),
             workspace_dependencies={"sqlbabel-parse": {"git": _GIT, "rev": _TAGGED}},
             tags={"0.39.0": _TAGGED},
-            lock_sources={
-                "sqlbabel-parse": f"git+{_GIT}?rev={_TAGGED}#{_TAGGED}",
-                "sqlquack-parse": f"git+{_RETIRED}?rev={_OTHER}#{_OTHER}",
-            },
+            lock_sources=(
+                ("sqlbabel-parse", f"git+{_GIT}?rev={_TAGGED}#{_TAGGED}"),
+                ("sqlquack-parse", f"git+{_RETIRED}?rev={_OTHER}#{_OTHER}"),
+            ),
             expected_errors=(
-                f"Cargo.lock builds sqlquack-parse 0.1.0 from {_RETIRED} at {_OTHER}, not {_GIT} "
-                f"at {_TAGGED}; move the dependency that needs it to v0.39.0",
+                f"Cargo.lock builds sqlquack-parse 0.1.0 from git+{_RETIRED}?rev={_OTHER}#{_OTHER}, "
+                f"not git+{_GIT}?rev={_TAGGED}#{_TAGGED}; move the dependency that needs it to v0.39.0",
             ),
         ),
         SqlBabelPinTestCase(
@@ -102,10 +105,47 @@ _RETIRED: str = "https://github.com/sqlstack-io/sqlquack.git"
             dependencies=("sqlbabel==0.39.0",),
             workspace_dependencies={"sqlbabel-parse": {"git": _GIT, "rev": _TAGGED}},
             tags={"0.39.0": _TAGGED},
-            lock_sources={"sqlbabel-syntax": f"git+{_GIT}?rev={_OTHER}#{_OTHER}"},
+            lock_sources=(("sqlbabel-syntax", f"git+{_GIT}?rev={_OTHER}#{_OTHER}"),),
             expected_errors=(
-                f"Cargo.lock builds sqlbabel-syntax 0.1.0 from {_GIT} at {_OTHER}, not {_GIT} "
-                f"at {_TAGGED}; move the dependency that needs it to v0.39.0",
+                f"Cargo.lock builds sqlbabel-syntax 0.1.0 from git+{_GIT}?rev={_OTHER}#{_OTHER}, "
+                f"not git+{_GIT}?rev={_TAGGED}#{_TAGGED}; move the dependency that needs it to v0.39.0",
+            ),
+        ),
+        SqlBabelPinTestCase(
+            description="a second build of the same crate sorts before the tagged one",
+            dependencies=("sqlbabel==0.39.0",),
+            workspace_dependencies={"sqlbabel-syntax": {"git": _GIT, "rev": _TAGGED}},
+            tags={"0.39.0": _OTHER},
+            lock_sources=(
+                ("sqlbabel-syntax", f"git+{_GIT}?rev={_TAGGED}#{_TAGGED}"),
+                ("sqlbabel-syntax", f"git+{_GIT}?rev={_OTHER}#{_OTHER}"),
+            ),
+            expected_errors=(
+                f"Cargo.toml pins sqlbabel-syntax to rev {_TAGGED}, not {_OTHER}, the commit of "
+                "v0.39.0 that pyproject.toml pins",
+                f"Cargo.lock builds sqlbabel-syntax 0.1.0 from git+{_GIT}?rev={_TAGGED}#{_TAGGED}, "
+                f"not git+{_GIT}?rev={_OTHER}#{_OTHER}; move the dependency that needs it to v0.39.0",
+            ),
+        ),
+        SqlBabelPinTestCase(
+            description="the tagged commit reached through a tag or another URL spelling",
+            dependencies=("sqlbabel==0.39.0",),
+            workspace_dependencies={"sqlbabel-parse": {"git": _GIT, "rev": _TAGGED}},
+            tags={"0.39.0": _TAGGED},
+            lock_sources=(
+                ("sqlbabel-parse", f"git+{_GIT}?rev={_TAGGED}#{_TAGGED}"),
+                ("sqlbabel-syntax", f"git+{_GIT}?tag=v0.39.0#{_TAGGED}"),
+                (
+                    "sqlbabel-tokenize",
+                    f"git+https://github.com/sqlstack-io/sqlbabel?rev={_TAGGED}#{_TAGGED}",
+                ),
+            ),
+            expected_errors=(
+                f"Cargo.lock builds sqlbabel-syntax 0.1.0 from git+{_GIT}?tag=v0.39.0#{_TAGGED}, "
+                f"not git+{_GIT}?rev={_TAGGED}#{_TAGGED}; move the dependency that needs it to v0.39.0",
+                "Cargo.lock builds sqlbabel-tokenize 0.1.0 from "
+                f"git+https://github.com/sqlstack-io/sqlbabel?rev={_TAGGED}#{_TAGGED}, "
+                f"not git+{_GIT}?rev={_TAGGED}#{_TAGGED}; move the dependency that needs it to v0.39.0",
             ),
         ),
     ],
@@ -117,11 +157,11 @@ def test_given_sqlbabel_pins_when_checked_then_crates_must_build_from_the_packag
     errors: tuple[str, ...] = pin_errors(
         version=python_version({"project": {"dependencies": list(test_case.dependencies)}}),
         revs=crate_revs({"workspace": {"dependencies": dict(test_case.workspace_dependencies)}}),
-        locked=locked_commits(
+        locked=locked_sources(
             {
                 "package": [
                     {"name": name, "version": "0.1.0", "source": source}
-                    for name, source in test_case.lock_sources.items()
+                    for name, source in test_case.lock_sources
                 ]
             }
         ),

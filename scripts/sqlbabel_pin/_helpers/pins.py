@@ -4,21 +4,18 @@ from __future__ import annotations
 
 import subprocess
 import tomllib
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
 from scripts.sqlbabel_pin.constants import (
     CARGO_FILE,
     CARGO_LOCK_FILE,
+    CRATE_PREFIXES,
     EXACT_PIN,
-    GIT_SOURCE_PREFIX,
     PACKAGE_NAME,
     PEELED_SUFFIX,
     PYPROJECT_FILE,
-    QUERY_MARK,
-    RESOLVED_COMMIT_MARK,
-    RETIRED_GIT,
     SQLBABEL_GIT,
     TAG_PREFIX,
     TAGS_REF_PREFIX,
@@ -45,17 +42,17 @@ def crate_revs(cargo: Mapping[str, Any]) -> dict[str, str | None]:
     }
 
 
-def locked_commits(lock: Mapping[str, Any]) -> dict[str, tuple[str, str]]:
-    """Each locked package built from a SQLBabel or SQLQuack checkout: its repository and commit."""
-    locked: dict[str, tuple[str, str]] = {}
-    package: Mapping[str, Any]
-    for package in lock.get("package", ()):
-        source: str = package.get("source", "")
-        location, _, commit = source.removeprefix(GIT_SOURCE_PREFIX).partition(RESOLVED_COMMIT_MARK)
-        repository: str = location.partition(QUERY_MARK)[0]
-        if source.startswith(GIT_SOURCE_PREFIX) and repository in (SQLBABEL_GIT, RETIRED_GIT):
-            locked[f"{package['name']} {package['version']}"] = (repository, commit)
-    return locked
+def locked_sources(lock: Mapping[str, Any]) -> tuple[tuple[str, str], ...]:
+    """Every locked SQLBabel or SQLQuack crate, as its name and version, and the source it names.
+
+    Entries are kept apart even when two share a name and version, so a second source of the
+    same crate cannot hide behind the first.
+    """
+    return tuple(
+        (f"{package['name']} {package['version']}", package.get("source", ""))
+        for package in lock.get("package", ())
+        if package["name"].startswith(CRATE_PREFIXES)
+    )
 
 
 def tag_commit(version: str) -> str | None:
@@ -78,7 +75,7 @@ def pin_errors(
     *,
     version: str | None,
     revs: Mapping[str, str | None],
-    locked: Mapping[str, tuple[str, str]],
+    locked: Sequence[tuple[str, str]],
     commit_of: Callable[[str], str | None],
 ) -> tuple[str, ...]:
     """Why the crates and the package are not pinned to the same SQLBabel release."""
@@ -95,11 +92,12 @@ def pin_errors(
         for name, rev in sorted(revs.items())
         if rev != commit
     )
+    expected: str = f"git+{SQLBABEL_GIT}?rev={commit}#{commit}"
     return pinned + tuple(
-        f"{CARGO_LOCK_FILE} builds {package} from {repository} at {resolved}, not {SQLBABEL_GIT} "
-        f"at {commit}; move the dependency that needs it to {TAG_PREFIX}{version}"
-        for package, (repository, resolved) in sorted(locked.items())
-        if (repository, resolved) != (SQLBABEL_GIT, commit)
+        f"{CARGO_LOCK_FILE} builds {package} from {source or 'a path'}, not {expected}; "
+        f"move the dependency that needs it to {TAG_PREFIX}{version}"
+        for package, source in sorted(locked)
+        if source != expected
     )
 
 
@@ -114,6 +112,6 @@ def get_sqlbabel_pin_errors(root: Path) -> tuple[str, ...]:
     return pin_errors(
         version=python_version(pyproject),
         revs=crate_revs(cargo),
-        locked=locked_commits(lock),
+        locked=locked_sources(lock),
         commit_of=tag_commit,
     )
