@@ -342,7 +342,7 @@ fn given_a_runs_statements_read_when_planning_on_sqlite_then_every_table_read_se
         },
         StatementPlanTestCase {
             description: "a page of statements after a cursor",
-            sql: || page_sql(2),
+            sql: || page_sql(false, 2),
             parameters: || {
                 vec![
                     Parameter::Text("worker/orders".into()),
@@ -355,7 +355,7 @@ fn given_a_runs_statements_read_when_planning_on_sqlite_then_every_table_read_se
         },
         StatementPlanTestCase {
             description: "the page's statement summaries",
-            sql: || summaries_sql(2, 2),
+            sql: || summaries_sql(false, 2, 2),
             parameters: || {
                 vec![
                     Parameter::Text("worker/orders".into()),

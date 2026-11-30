@@ -117,9 +117,14 @@ impl ControlStore {
 }
 
 impl ControlTransaction {
+    /// Whether the store is PostgreSQL, for the few reads written differently there.
+    pub(crate) fn is_postgres(&self) -> bool {
+        matches!(self.connection, Some(Connection::Postgres(_)))
+    }
+
     /// `column`, a compressed body, selected as hexadecimal text, never as bytes, which the store returns one JSON number per byte.
     pub(crate) fn hex_column(&self, column: &str) -> String {
-        if matches!(self.connection, Some(Connection::Postgres(_))) {
+        if self.is_postgres() {
             format!("encode({column}, 'hex')")
         } else {
             format!("hex({column})")

@@ -162,8 +162,13 @@ fn given_a_run_of_ten_thousand_statements_when_reading_its_statement_list_then_e
             let mut paged = named();
             paged.extend([Parameter::Integer(0), Parameter::Integer(5_001)]);
             let first_rows = rows_read(store, NESTED_INVOCATIONS, nested()).await
-                + rows_read(store, &page_sql(invocations.len()), paged).await
-                + rows_read(store, &summaries_sql(invocations.len(), 5_000), listed).await;
+                + rows_read(store, &page_sql(true, invocations.len()), paged).await
+                + rows_read(
+                    store,
+                    &summaries_sql(true, invocations.len(), 5_000),
+                    listed,
+                )
+                .await;
             // Five statements arrive: the next read sees only them.
             execute(store, &large_run_sql("orders", 5, test_case.statements)).await;
             let (new, new_cost) = counted((after, 5_000)).await;
@@ -172,10 +177,10 @@ fn given_a_run_of_ten_thousand_statements_when_reading_its_statement_list_then_e
             let mut new_listed = named();
             new_listed.extend(new.iter().map(|r| Parameter::Text(r.statement_id.clone())));
             let new_rows = rows_read(store, NESTED_INVOCATIONS, nested()).await
-                + rows_read(store, &page_sql(invocations.len()), since).await
+                + rows_read(store, &page_sql(true, invocations.len()), since).await
                 + rows_read(
                     store,
-                    &summaries_sql(invocations.len(), new.len()),
+                    &summaries_sql(true, invocations.len(), new.len()),
                     new_listed,
                 )
                 .await;

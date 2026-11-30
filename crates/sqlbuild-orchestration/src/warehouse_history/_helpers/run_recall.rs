@@ -872,6 +872,14 @@ fn placeholders(first: usize, count: usize) -> String {
         .join(", ")
 }
 
+/// `($first), ($first+1), ...`: `count` parameters as the rows of a `VALUES` list.
+fn rows(first: usize, count: usize) -> String {
+    (first..first + count)
+        .map(|n| format!("(${n})"))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
 /// A page read for already-authorized requests: one under way is waited out, as its snapshot may predate them, and the next shared.
 pub(crate) async fn shared_run_statements(
     store: &ControlStore,
@@ -992,13 +1000,29 @@ async fn invocations(
 }
 
 /// A page's statements over `invocations` names (`$1..`), then the cursor and the limit plus one.
-pub(crate) fn page_sql(invocations: usize) -> String {
+///
+/// PostgreSQL reads each invocation's events by its index, one invocation at a time: given the whole
+/// list, its planner may scan the table instead when the run holds much of it, as a new store's first
+/// large run does, and table statistics would decide which. `OFFSET 0` keeps the planner from turning
+/// the per-invocation read back into a join it could answer with a scan. SQLite always searches the index.
+pub(crate) fn page_sql(postgres: bool, invocations: usize) -> String {
     let next = invocations + 1;
+    let limit = next + 1;
+    if postgres {
+        return format!(
+            "SELECT statement_id, MIN(storage_id) AS first_new, MAX(storage_id) AS last_new \
+             FROM (VALUES {}) AS invocation(id) \
+             CROSS JOIN LATERAL (SELECT statement_id, storage_id FROM recall_events \
+             WHERE {} AND storage_id > ${next} OFFSET 0) AS event \
+             GROUP BY statement_id ORDER BY first_new LIMIT ${limit}",
+            rows(1, invocations),
+            statement_events("invocation.id"),
+        );
+    }
     format!(
         "SELECT statement_id, MIN(storage_id) AS first_new, MAX(storage_id) AS last_new FROM recall_events \
-         WHERE {} AND storage_id > ${next} GROUP BY statement_id ORDER BY first_new LIMIT ${}",
+         WHERE {} AND storage_id > ${next} GROUP BY statement_id ORDER BY first_new LIMIT ${limit}",
         statement_events(&placeholders(1, invocations)),
-        next + 1
     )
 }
 
@@ -1013,7 +1037,8 @@ async fn page(
     parameters.push(Parameter::Integer(
         i64::try_from(limit + 1).unwrap_or(i64::MAX),
     ));
-    let (transaction, rows) = query(transaction, &page_sql(invocations.len()), parameters).await?;
+    let sql = page_sql(transaction.is_postgres(), invocations.len());
+    let (transaction, rows) = query(transaction, &sql, parameters).await?;
     let id = |row: &Row, column: &str| row[column].as_i64().unwrap_or(after);
     let cursor = match rows.get(limit) {
         Some(left_out) => id(left_out, "first_new") - 1,
@@ -1039,25 +1064,61 @@ async fn summaries(
 ) -> Result<(ControlTransaction, Vec<Row>), ControlError> {
     let mut parameters: Vec<Parameter> = invocations.iter().cloned().map(Parameter::Text).collect();
     parameters.extend(statements.iter().cloned().map(Parameter::Text));
-    query(
-        transaction,
-        &summaries_sql(invocations.len(), statements.len()),
-        parameters,
-    )
-    .await
+    let sql = summaries_sql(
+        transaction.is_postgres(),
+        invocations.len(),
+        statements.len(),
+    );
+    query(transaction, &sql, parameters).await
 }
 
 /// The summaries over `invocations` names (`$1..`), then `statements` IDs.
-pub(crate) fn summaries_sql(invocations: usize, statements: usize) -> String {
+///
+/// PostgreSQL reads each listed statement's events, and each statement's resource name, by index, one
+/// key at a time, as `page_sql` does its invocations: with the whole list, its planner may scan the table.
+pub(crate) fn summaries_sql(postgres: bool, invocations: usize, statements: usize) -> String {
     let within = placeholders(1, invocations);
-    let listed = placeholders(invocations + 1, statements);
+    let columns = "invocation_id, invocation_sequence, occurred_at, event_id, event_type, statement_id, run_id, resource_id,
+        resource_attempt_id, operation_id, intent, statement_kind, purpose, sql_digest, started_at, query_id,
+        error_type, error_code, duration_ms, row_count, affected_rows, outcome";
+    let facts = if postgres {
+        format!(
+            "SELECT event.* FROM (VALUES {listed}) AS listed(statement_id)
+    CROSS JOIN LATERAL (
+        SELECT {columns} FROM recall_events
+        WHERE recall_events.statement_id = listed.statement_id AND {events}
+        OFFSET 0
+    ) AS event",
+            listed = rows(invocations + 1, statements),
+            events = statement_events(&within),
+        )
+    } else {
+        format!(
+            "SELECT {columns}
+    FROM recall_events
+    WHERE {events} AND statement_id IN ({listed})",
+            listed = placeholders(invocations + 1, statements),
+            events = statement_events(&within),
+        )
+    };
+    let resources = if postgres {
+        "SELECT keyed.invocation_id, keyed.resource_id, named.resource_name, named.resource_kind
+    FROM (SELECT DISTINCT invocation_id, resource_id FROM firsts WHERE position = 1) AS keyed
+    CROSS JOIN LATERAL (
+        SELECT MIN(resource_name) AS resource_name, MIN(resource_kind) AS resource_kind FROM recall_events
+        WHERE recall_events.invocation_id = keyed.invocation_id AND recall_events.resource_id = keyed.resource_id
+            AND resource_name IS NOT NULL
+    ) AS named"
+    } else {
+        "SELECT invocation_id, resource_id, MIN(resource_name) AS resource_name, MIN(resource_kind) AS resource_kind
+    FROM recall_events
+    WHERE resource_name IS NOT NULL
+        AND (invocation_id, resource_id) IN (SELECT invocation_id, resource_id FROM firsts WHERE position = 1)
+    GROUP BY invocation_id, resource_id"
+    };
     format!(
         "WITH facts AS (
-    SELECT invocation_id, invocation_sequence, occurred_at, event_id, event_type, statement_id, run_id, resource_id,
-        resource_attempt_id, operation_id, intent, statement_kind, purpose, sql_digest, started_at, query_id,
-        error_type, error_code, duration_ms, row_count, affected_rows, outcome
-    FROM recall_events
-    WHERE {events} AND statement_id IN ({listed})
+    {facts}
 ),
 firsts AS (
     SELECT invocation_id, statement_id, run_id, resource_id, resource_attempt_id, operation_id, intent,
@@ -1094,11 +1155,7 @@ captures AS (
     GROUP BY firsts.statement_id
 ),
 resources AS (
-    SELECT invocation_id, resource_id, MIN(resource_name) AS resource_name, MIN(resource_kind) AS resource_kind
-    FROM recall_events
-    WHERE resource_name IS NOT NULL
-        AND (invocation_id, resource_id) IN (SELECT invocation_id, resource_id FROM firsts WHERE position = 1)
-    GROUP BY invocation_id, resource_id
+    {resources}
 )
 SELECT
     firsts.invocation_id,
@@ -1132,7 +1189,6 @@ LEFT JOIN terminals ON terminals.statement_id = firsts.statement_id AND terminal
 LEFT JOIN captures ON captures.statement_id = firsts.statement_id
 LEFT JOIN resources ON resources.invocation_id = firsts.invocation_id AND resources.resource_id = firsts.resource_id
 WHERE firsts.position = 1
-ORDER BY started.started_at, firsts.statement_id",
-        events = statement_events(&within),
+ORDER BY started.started_at, firsts.statement_id"
     )
 }
