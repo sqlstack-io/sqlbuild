@@ -2,6 +2,7 @@
 
 use crate::compile_driver::_helpers::setup::model_free_locations::model_free_locations;
 use crate::compile_driver::_helpers::setup::targets::planner_error;
+use crate::compile_driver::types::OwnTableLocation;
 use pyo3::IntoPyObjectExt;
 use pyo3::prelude::Bound;
 use pyo3::prelude::Py;
@@ -78,6 +79,14 @@ impl InputsRequest {
     }
 }
 
+/// Why a `preserve` target has no schema for SQLBuild's own tables: S105's message, code and help.
+#[derive(Debug)]
+pub struct OwnTablesRefusal {
+    pub message: String,
+    pub code: &'static str,
+    pub help: String,
+}
+
 /// The active target's locations as SQLBuild resolves them (default: unset); `preserve` stays as written until `record`.
 #[derive(Debug, Clone, Default)]
 pub struct TargetSettingsValues {
@@ -134,25 +143,41 @@ impl TargetSettingsValues {
         adapter: &Bound<'py, PyAny>,
         tables: &'static str,
     ) -> PyResult<(Bound<'py, PyAny>, Bound<'py, PyAny>)> {
+        self.own_table_locations_or_refusal(adapter, tables)?
+            .map_err(|refusal| {
+                planner_error(
+                    adapter.py(),
+                    refusal.message,
+                    refusal.code,
+                    Some(refusal.help),
+                )
+            })
+    }
+
+    /// `own_table_locations`, with its S105 refusal returned as values for callers that report it themselves.
+    pub fn own_table_locations_or_refusal<'py>(
+        &self,
+        adapter: &Bound<'py, PyAny>,
+        tables: &'static str,
+    ) -> PyResult<Result<OwnTableLocation<'py>, OwnTablesRefusal>> {
         let (database, schema) = self.node_locations(adapter)?;
         if !schema.is_none() || self.schema.as_deref() != Some(PRESERVE_TARGET_VALUE) {
-            return Ok((database, schema));
+            return Ok(Ok((database, schema)));
         }
         let target: String = self.name.clone().unwrap_or_default();
-        Err(planner_error(
-            adapter.py(),
-            target_error_message(&TargetError::PreservedOwnTables {
+        Ok(Err(OwnTablesRefusal {
+            message: target_error_message(&TargetError::PreservedOwnTables {
                 target: target.clone(),
                 adapter: native_field(adapter, "adapter_name")?.extract()?,
                 tables,
             }),
-            PRESERVED_NODE_RESULTS_CODE,
-            Some(format!(
+            code: PRESERVED_NODE_RESULTS_CODE,
+            help: format!(
                 "to keep SQLBuild's own tables in a schema, set this in sqlbuild_project.toml:\n            \
                  [targets.{target}]\n            \
                  loader_schema = \"my_schema\""
-            )),
-        ))
+            ),
+        }))
     }
 
     /// The `TargetSettings` record: a `preserve` location reads `None` with its flag set.

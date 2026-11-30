@@ -15,6 +15,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.postgres.helpers import (
     cleanup_postgres_schema,
     execute_postgres_sql,
     fetch_postgres_rows,
+    postgres_table_schemas,
 )
 from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import prepare_inline_project, run_sqb
 
@@ -36,29 +37,18 @@ _COST_ADAPTER: str = (
 )
 
 
-def _own_table_schemas(config: dict[str, object]) -> set[str]:
-    rows = fetch_postgres_rows(
-        sql=(
-            "SELECT table_schema FROM information_schema.tables "
-            "WHERE table_name = '_sqlbuild_resource_costs'"
-        ),
-        config=config,
-    )
-    return {str(row[0]) for row in rows}
-
-
 @pytest.mark.parametrize(
     "test_case",
     [
         PostgresPreservedOwnTablesE2ETestCase(
             description="own tables and diff scratch tables go to the loader schema",
-            loader_schema=True,
-            expected_own_schema=None,
+            loader_line_template='loader_schema = "{state_schema}"\n',
+            expected_own_schema_template="{state_schema}",
         ),
         PostgresPreservedOwnTablesE2ETestCase(
             description="own tables and diff scratch tables go to public without a loader schema",
-            loader_schema=False,
-            expected_own_schema="public",
+            loader_line_template="",
+            expected_own_schema_template="public",
         ),
     ],
     ids=lambda case: case.description,
@@ -70,8 +60,10 @@ def test_given_preserve_target_when_building_and_diffing_on_postgres_then_no_pre
 ) -> None:
     model_schema: str = build_unique_schema_name(prefix="sqlbuild_preserve_models")
     state_schema: str = build_unique_schema_name(prefix="sqlbuild_preserve_state")
-    expected_own_schema: str = test_case.expected_own_schema or state_schema
-    loader_line: str = f'loader_schema = "{state_schema}"\n' if test_case.loader_schema else ""
+    expected_own_schema: str = test_case.expected_own_schema_template.format(
+        state_schema=state_schema
+    )
+    loader_line: str = test_case.loader_line_template.format(state_schema=state_schema)
     config: dict[str, object] = postgres_e2e_config
     project_dir: Path = prepare_inline_project(
         tmp_path=tmp_path,
@@ -123,7 +115,9 @@ def test_given_preserve_target_when_building_and_diffing_on_postgres_then_no_pre
             sql="SELECT 1 FROM information_schema.schemata WHERE schema_name = 'preserve'",
             config=config,
         )
-        assert _own_table_schemas(config) == {expected_own_schema}
+        assert postgres_table_schemas(name="_sqlbuild_resource_costs", config=config) == {
+            expected_own_schema
+        }
     finally:
         execute_postgres_sql(
             sql="DROP TABLE IF EXISTS public._sqlbuild_resource_costs", config=config

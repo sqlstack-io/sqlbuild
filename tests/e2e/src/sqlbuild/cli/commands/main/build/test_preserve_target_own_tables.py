@@ -4,11 +4,19 @@ from __future__ import annotations
 
 import subprocess
 from pathlib import Path
+from typing import Any
 
 import pytest
 
 from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
     PreservedTargetOwnTablesE2ETestCase,
+    PreservedTargetOwnTablesRefusalE2ETestCase,
+    SnowflakePreservedTargetRefusalE2ETestCase,
+)
+from tests.e2e.src.sqlbuild.cli.commands.main.build.helpers import (
+    duckdb_schema_names,
+    duckdb_table_schemas,
+    prepare_preserve_own_tables_project,
 )
 from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
     prepare_inline_project,
@@ -33,7 +41,9 @@ _COST_ADAPTER: str = (
     '            rate_source=kwargs["rate_source"],\n'
     "        )\n"
 )
-_NO_DEFAULT_SCHEMA: str = "\n    def default_schema(self):\n        return None\n"
+_NO_DEFAULT_SCHEMA_COST_ADAPTER: str = (
+    _COST_ADAPTER + "\n    def default_schema(self):\n        return None\n"
+)
 _DIFF_QUERIES: tuple[str, ...] = (
     "--left-query",
     "SELECT order_id, amount_cents FROM marts.orders",
@@ -44,68 +54,20 @@ _DIFF_QUERIES: tuple[str, ...] = (
 )
 
 
-def _preserve_project(tmp_path: Path, test_case: PreservedTargetOwnTablesE2ETestCase) -> Path:
-    adapter: str = _COST_ADAPTER + (
-        "" if test_case.adapter_has_default_schema else _NO_DEFAULT_SCHEMA
-    )
-    return prepare_inline_project(
-        tmp_path=tmp_path,
-        project_name="preserve_own_tables",
-        repo_files={
-            "sqlbuild_project.toml": (
-                'name = "preserve_own_tables"\nadapter = "duckdb_costs"\ndefault_target = "live"\n\n'
-                '[connection]\ndatabase = "warehouse.duckdb"\n\n'
-                f"[targets.live]\n{test_case.target_lines}\n"
-                '[defaults]\nmaterialized = "table"\nschema = "marts"\n\n'
-                "[rules]\nselect = []\n"
-            ),
-            "sql/models/orders.sql": (
-                'MODEL (description "Orders.");\n\n'
-                "SELECT 1 AS order_id, 100 AS amount_cents\n"
-                "UNION ALL\nSELECT 2 AS order_id, 200 AS amount_cents\n"
-            ),
-            "python/adapters/duckdb_costs.py": adapter,
-        },
-    )
-
-
-def _schemas(db_path: Path) -> set[str]:
-    rows = query_duckdb(db_path=db_path, sql="SELECT schema_name FROM information_schema.schemata")
-    return {str(row[0]) for row in rows}
-
-
-def _tables(db_path: Path, name: str) -> set[str]:
-    rows = query_duckdb(
-        db_path=db_path,
-        sql=f"SELECT table_schema FROM information_schema.tables WHERE table_name = '{name}'",
-    )
-    return {str(row[0]) for row in rows}
-
-
 @pytest.mark.parametrize(
     "test_case",
     [
         PreservedTargetOwnTablesE2ETestCase(
             description="own tables go to the loader schema",
             target_lines='schema = "preserve"\nloader_schema = "sqlbuild_state"\n',
-            adapter_has_default_schema=True,
+            adapter_source=_COST_ADAPTER,
             expected_own_schema="sqlbuild_state",
         ),
         PreservedTargetOwnTablesE2ETestCase(
             description="own tables go to the adapter's default schema without a loader schema",
             target_lines='schema = "preserve"\n',
-            adapter_has_default_schema=True,
+            adapter_source=_COST_ADAPTER,
             expected_own_schema="main",
-        ),
-        PreservedTargetOwnTablesE2ETestCase(
-            description="no loader schema and no adapter default schema refuses before running",
-            target_lines='schema = "preserve"\n',
-            adapter_has_default_schema=False,
-            expected_own_schema=None,
-            expected_error=(
-                "error[S105]: Target 'live' sets schema = 'preserve', so each model keeps its own "
-                "schema, and the duckdb_costs adapter has no default schema"
-            ),
         ),
     ],
     ids=lambda case: case.description,
@@ -114,7 +76,11 @@ def test_given_preserve_target_when_building_and_diffing_then_own_tables_avoid_a
     tmp_path: Path,
     test_case: PreservedTargetOwnTablesE2ETestCase,
 ) -> None:
-    project_dir: Path = _preserve_project(tmp_path, test_case)
+    project_dir: Path = prepare_preserve_own_tables_project(
+        tmp_path=tmp_path,
+        target_lines=test_case.target_lines,
+        adapter_source=test_case.adapter_source,
+    )
     db_path: Path = project_dir / "warehouse.duckdb"
 
     build: subprocess.CompletedProcess[str] = run_sqb(
@@ -124,34 +90,88 @@ def test_given_preserve_target_when_building_and_diffing_then_own_tables_avoid_a
         command=("--no-color", "diff", *_DIFF_QUERIES), project_dir=project_dir
     )
 
-    if test_case.expected_own_schema is None:
-        assert build.returncode != 0, build.stdout + build.stderr
-        assert test_case.expected_error in build.stdout + build.stderr, build.stdout + build.stderr
-        assert "resource cost history" in build.stdout + build.stderr
-        assert not db_path.exists() or not _tables(db_path, "orders")
-        assert diff.returncode != 0, diff.stdout + diff.stderr
-        assert test_case.expected_error in diff.stdout + diff.stderr, diff.stdout + diff.stderr
-        no_work: subprocess.CompletedProcess[str] = run_sqb(
-            command=("--no-color", "build", "--exclude", "orders"), project_dir=project_dir
-        )
-        assert no_work.returncode == 0, no_work.stdout + no_work.stderr
-        return
     assert build.returncode == 0, build.stdout + build.stderr
     assert diff.returncode == 1, diff.stdout + diff.stderr
     assert "order_id=1 | 100 -> 101" in diff.stdout, diff.stdout + diff.stderr
     assert "Query diff immediate cleanup  OK" in diff.stderr, diff.stderr
-    assert "preserve" not in _schemas(db_path)
-    assert _tables(db_path, "orders") == {"marts"}
-    assert _tables(db_path, "_sqlbuild_resource_costs") == {test_case.expected_own_schema}
-    rows = query_duckdb(
+    assert "preserve" not in duckdb_schema_names(db_path)
+    assert duckdb_table_schemas(db_path, "orders") == {"marts"}
+    assert duckdb_table_schemas(db_path, "_sqlbuild_resource_costs") == {
+        test_case.expected_own_schema
+    }
+    rows: list[tuple[Any, ...]] = query_duckdb(
         db_path=db_path,
         sql=f"SELECT COUNT(*) FROM {test_case.expected_own_schema}._sqlbuild_resource_costs",
     )
     assert rows[0][0] > 0
 
 
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        PreservedTargetOwnTablesRefusalE2ETestCase(
+            description="no loader schema and no adapter default schema refuses before running",
+            target_lines='schema = "preserve"\n',
+            adapter_source=_NO_DEFAULT_SCHEMA_COST_ADAPTER,
+            expected_error=(
+                "error[S105]: Target 'live' sets schema = 'preserve', so each model keeps its own "
+                "schema, and the duckdb_costs adapter has no default schema"
+            ),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_preserve_target_without_own_table_schema_when_building_then_s105_refuses_before_running(
+    tmp_path: Path,
+    test_case: PreservedTargetOwnTablesRefusalE2ETestCase,
+) -> None:
+    project_dir: Path = prepare_preserve_own_tables_project(
+        tmp_path=tmp_path,
+        target_lines=test_case.target_lines,
+        adapter_source=test_case.adapter_source,
+    )
+    db_path: Path = project_dir / "warehouse.duckdb"
+
+    build: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "build"), project_dir=project_dir
+    )
+    diff: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "diff", *_DIFF_QUERIES), project_dir=project_dir
+    )
+    no_work: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "build", "--exclude", "orders"), project_dir=project_dir
+    )
+
+    build_output: str = build.stdout + build.stderr
+    diff_output: str = diff.stdout + diff.stderr
+    assert build.returncode != 0, build_output
+    assert test_case.expected_error in build_output, build_output
+    assert "resource cost history" in build_output, build_output
+    assert not db_path.exists() or not duckdb_table_schemas(db_path, "orders")
+    assert diff.returncode != 0, diff_output
+    assert test_case.expected_error in diff_output, diff_output
+    assert no_work.returncode == 0, no_work.stdout + no_work.stderr
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        SnowflakePreservedTargetRefusalE2ETestCase(
+            description="snowflake has no default schema, so a query diff needs a loader schema",
+            target_lines='database = "ANALYTICS"\nschema = "preserve"\n',
+            expected_error=(
+                "error[S105]: Target 'prod' sets schema = 'preserve', so each model keeps its own "
+                "schema, and the snowflake adapter has no default schema, so SQLBuild has no "
+                'schema for its query diff scratch tables. Add loader_schema = "..." to '
+                "[targets.prod] in sqlbuild_project.toml"
+            ),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
 def test_given_snowflake_preserve_target_without_loader_schema_when_diffing_then_s105_names_the_fix(
     tmp_path: Path,
+    test_case: SnowflakePreservedTargetRefusalE2ETestCase,
 ) -> None:
     project_dir: Path = prepare_inline_project(
         tmp_path=tmp_path,
@@ -161,7 +181,7 @@ def test_given_snowflake_preserve_target_without_loader_schema_when_diffing_then
                 'name = "snowflake_preserve"\nadapter = "snowflake"\ndefault_target = "prod"\n\n'
                 '[connection]\naccount = "example-account"\nuser = "builder"\n'
                 'password = "unused"\nwarehouse = "TRANSFORM_WH"\n\n'
-                '[targets.prod]\ndatabase = "ANALYTICS"\nschema = "preserve"\n'
+                f"[targets.prod]\n{test_case.target_lines}"
             ),
         },
     )
@@ -172,9 +192,5 @@ def test_given_snowflake_preserve_target_without_loader_schema_when_diffing_then
 
     output: str = diff.stdout + diff.stderr
     assert diff.returncode == 3, output
-    assert (
-        "error[S105]: Target 'prod' sets schema = 'preserve', so each model keeps its own schema, "
-        "and the snowflake adapter has no default schema, so SQLBuild has no schema for its query "
-        'diff scratch tables. Add loader_schema = "..." to [targets.prod] in sqlbuild_project.toml'
-    ) in output, output
+    assert test_case.expected_error in output, output
     assert "Query diff connection" not in output, output

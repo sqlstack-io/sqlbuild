@@ -18,7 +18,6 @@ use crate::bindings::_helpers::command_runtime::connection::resolve_project_conn
 use crate::bindings::_helpers::diff_report::support::call;
 use crate::bindings::_helpers::diff_report::support::cli_error;
 use crate::bindings::_helpers::diff_report::support::error_text;
-use crate::bindings::_helpers::diff_report::support::matches_native;
 use crate::bindings::_helpers::diff_report::support::object;
 use crate::bindings::_helpers::diff_report::support::progress_line;
 use crate::bindings::_helpers::diff_report::tolerances::cli_tolerance_overrides;
@@ -35,6 +34,7 @@ use sqlbuild_python_base::records::types::ErrorId;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_base::types::CompilerDetach;
 use sqlbuild_python_compile::compile_driver::main::setup::selected_target_settings::selected_target_settings;
+use sqlbuild_python_compile::compile_driver::models::OwnTablesRefusal;
 use sqlbuild_python_compile::compile_driver::models::TargetSettingsValues;
 use sqlbuild_python_front::compile_attachment::main::build_effective_runtime_config::build_effective_runtime_config;
 use sqlbuild_python_front::contracts::main::resolve_effective_adapter_name::resolve_effective_adapter_name;
@@ -166,19 +166,6 @@ fn read_only_query(
     Ok(normalized.to_owned())
 }
 
-/// A planner refusal, such as S105, as the diff's user error with its own code and help.
-fn planner_refusal(py: Python<'_>, error: &PyErr) -> PyResult<PyErr> {
-    let value = error.value(py);
-    Ok(user_failure(
-        py,
-        DiffUserError {
-            message: value.getattr("message")?.extract()?,
-            code: value.getattr("code")?.extract()?,
-            help: value.getattr("help")?.extract()?,
-        },
-    ))
-}
-
 /// Resolve raw SQL, the active target namespace, the adapter and its connection.
 pub(crate) fn prepare_query_diff<'py>(
     request: &Bound<'py, PyAny>,
@@ -213,14 +200,17 @@ pub(crate) fn prepare_query_diff<'py>(
         (&config, &runtime.get_item(1)?, &adapter),
     )?;
     let (database, schema) = target
-        .own_table_locations(&adapter, "query diff scratch tables")
-        .map_err(
-            |error| match matches_native(py, &error, ErrorId::PlannerInput) {
-                Ok(true) => planner_refusal(py, &error).unwrap_or_else(|failed| failed),
-                Ok(false) => error,
-                Err(failed) => failed,
-            },
-        )?;
+        .own_table_locations_or_refusal(&adapter, "query diff scratch tables")?
+        .map_err(|refusal: OwnTablesRefusal| {
+            user_failure(
+                py,
+                DiffUserError {
+                    message: refusal.message,
+                    code: refusal.code.to_owned(),
+                    help: Some(refusal.help),
+                },
+            )
+        })?;
     if schema.is_none() {
         return Err(failure(
             py,
