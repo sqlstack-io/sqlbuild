@@ -1,4 +1,4 @@
-"""E2E coverage of local replay of captured-dialect lambdas, which DuckDB 2.0 needs as lambda x:."""
+"""E2E coverage of local runs of Snowflake lambdas, which DuckDB 2.0 needs as lambda x:."""
 
 from __future__ import annotations
 
@@ -8,11 +8,10 @@ from pathlib import Path
 import pytest
 
 from tests.e2e.src.sqlbuild.cli.commands.main.scenario._test_types import (
-    CapturedLambdaScenarioTestCase,
+    LambdaScenarioTestCase,
 )
 from tests.e2e.src.sqlbuild.cli.commands.main.scenario.helpers import (
     build_snowflake_lambda_scenario_project_files,
-    write_snowflake_order_ids_snapshot,
 )
 from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import prepare_inline_project, run_sqb
 
@@ -20,7 +19,7 @@ from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import prepare_inline_pr
 @pytest.mark.parametrize(
     "test_case",
     [
-        CapturedLambdaScenarioTestCase(
+        LambdaScenarioTestCase(
             description="a Snowflake FILTER with an arrow lambda replays locally",
             scenario_name="order_quantities__lambda",
             expected_stdout_fragment="PASS=1  FAIL=0  TOTAL=1",
@@ -29,15 +28,12 @@ from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import prepare_inline_pr
     ids=lambda case: case.description,
 )
 def test_given_snowflake_arrow_lambda_when_replaying_locally_then_the_scenario_passes(
-    test_case: CapturedLambdaScenarioTestCase, tmp_path: Path
+    test_case: LambdaScenarioTestCase, tmp_path: Path
 ) -> None:
     project_dir: Path = prepare_inline_project(
         tmp_path=tmp_path,
         project_name="snowflake_lambda",
         repo_files=build_snowflake_lambda_scenario_project_files(),
-    )
-    write_snowflake_order_ids_snapshot(
-        project_dir=project_dir, scenario_name=test_case.scenario_name
     )
 
     replayed: subprocess.CompletedProcess[str] = run_sqb(

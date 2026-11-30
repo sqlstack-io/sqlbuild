@@ -335,11 +335,6 @@ pub(crate) const ENTRIES: &[HostEntry] = &[
         edge: HostEdge::Executor,
     },
     HostEntry {
-        name: "run_scenario_capture_pipeline",
-        kind: HostKind::Function,
-        edge: HostEdge::Executor,
-    },
-    HostEntry {
         name: "run_scenario_local_test_pipeline",
         kind: HostKind::Function,
         edge: HostEdge::Executor,
@@ -381,11 +376,6 @@ pub(crate) const ENTRIES: &[HostEntry] = &[
     },
     HostEntry {
         name: "decide_scenario_run_on",
-        kind: HostKind::Function,
-        edge: HostEdge::Executor,
-    },
-    HostEntry {
-        name: "select_scenario_snapshot_capture_candidates",
         kind: HostKind::Function,
         edge: HostEdge::Executor,
     },
@@ -460,17 +450,7 @@ pub(crate) const ENTRIES: &[HostEntry] = &[
         edge: HostEdge::Executor,
     },
     HostEntry {
-        name: "ScenarioCaptureSettings",
-        kind: HostKind::Class,
-        edge: HostEdge::Executor,
-    },
-    HostEntry {
         name: "ScenarioLocalReplaySource",
-        kind: HostKind::Class,
-        edge: HostEdge::Executor,
-    },
-    HostEntry {
-        name: "ScenarioSnapshotCaptureLimits",
         kind: HostKind::Class,
         edge: HostEdge::Executor,
     },

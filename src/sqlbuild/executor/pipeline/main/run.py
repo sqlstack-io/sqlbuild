@@ -37,16 +37,10 @@ from sqlbuild.executor.pipeline._helpers.scenario import (
     decide_scenario_run_on as decide_scenario_run_on,
 )
 from sqlbuild.executor.pipeline._helpers.scenario import (
-    run_scenario_capture_pipeline as run_scenario_capture_pipeline,
-)
-from sqlbuild.executor.pipeline._helpers.scenario import (
     run_scenario_local_test_pipeline as run_scenario_local_test_pipeline,
 )
 from sqlbuild.executor.pipeline._helpers.scenario import (
     run_scenario_test_pipeline as run_scenario_test_pipeline,
-)
-from sqlbuild.executor.pipeline._helpers.scenario import (
-    select_scenario_snapshot_capture_candidates as select_scenario_snapshot_capture_candidates,
 )
 from sqlbuild.executor.pipeline._helpers.seeding import (
     run_seed_pipeline as run_seed_pipeline,

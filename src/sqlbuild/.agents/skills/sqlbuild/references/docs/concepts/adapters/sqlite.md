@@ -107,7 +107,7 @@ SQLite stores values by type affinity, so SQLBuild keeps column types explicitly
 | Snapshots (timestamp, check, historical) | Supported |
 | Schema changes | Add, drop and rename columns in place; type changes rebuild the table and its indexes in one transaction |
 | `sqb diff`, `sqb clone` | Supported; clones are physical copies |
-| Scenarios, `sqb scenario capture` | Supported on SQLite; see below |
+| Scenarios | Supported on SQLite; see below |
 | Statement time limits | Connection interrupt |
 | Loads and `@loader` | Not supported: SQLLoad can't write to SQLite, so compile refuses a project that declares either |
 
@@ -117,7 +117,7 @@ Scenario fixtures and models are tables in the same file, named
 `<schema>____sqb_<run>__<kind>__<name>`, and are dropped when the scenario finishes unless you
 pass `--retain`. Concurrent scenarios queue for the file's single writer.
 
-Scenarios run on the SQLite file. Local replay converts Snowflake SQL only, so with
+Scenarios run on the SQLite file. Local runs convert Snowflake SQL only, so with
 `--run-on auto` SQLite scenarios run on SQLite (reason `dialect: sqlite`), and `--run-on local`
 refuses them.
 

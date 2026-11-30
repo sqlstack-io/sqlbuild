@@ -1,8 +1,9 @@
-"""Local scenario replay entrypoint."""
+"""Local scenario runs: fixtures converted by SQLQuack into DuckDB tables, then the scenario."""
 
 from __future__ import annotations
 
-from dataclasses import replace
+from collections.abc import Mapping
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -14,6 +15,7 @@ from sqlbuild._native import (
     ScenarioAssertionExpectationPlan,
     ScenarioExecutionPlan,
     ScenarioExpectedExpectationPlan,
+    ScenarioFixturePlan,
     ScenarioRelationPlan,
     SourceEntry,
     error_code,
@@ -30,9 +32,7 @@ from sqlbuild.executor.build.models import FunctionExecutionResult
 from sqlbuild.executor.functions.main._execute import execute_function
 from sqlbuild.executor.local.constants import (
     CANNOT_RUN_LOCALLY_CODE,
-    SNAPSHOT_INVALID_CATEGORY,
-    SNAPSHOT_MISSING_CATEGORY,
-    SNAPSHOT_STALE_CATEGORY,
+    RELATION_REASON_CATEGORY,
     UTC_TIME_ZONE,
 )
 from sqlbuild.executor.local.main._local_failure_refusal import local_failure_refusal
@@ -47,18 +47,11 @@ from sqlbuild.executor.scenario._helpers.lifecycle.expectations import (
     execute_scenario_expected_expectations,
 )
 from sqlbuild.executor.scenario._helpers.lifecycle.failures import first_failure_details
-from sqlbuild.executor.scenario._helpers.local.snapshots import (
-    load_scenario_snapshot_into_duckdb,
-    local_snapshot_table_name,
-)
 from sqlbuild.executor.scenario._helpers.local.sql import (
     convert_sql_for_local_duckdb,
+    local_table_name,
     replace_local_relations,
-)
-from sqlbuild.executor.scenario._helpers.snapshots.core import (
-    build_scenario_snapshot_input_fingerprint,
-    build_scenario_snapshot_input_specs,
-    classify_scenario_snapshot_state,
+    snowflake_type,
 )
 from sqlbuild.executor.scenario.classes.running_scenarios import RunningScenarios
 from sqlbuild.executor.scenario.constants import (
@@ -69,92 +62,55 @@ from sqlbuild.executor.scenario.constants import (
     SCENARIO_EXEC_EXPECTED_FAILED,
     SCENARIO_LOCAL_FUNCTION_FAILED,
     SCENARIO_LOCAL_INTERNAL,
-    SCENARIO_LOCAL_MANIFEST_INVALID,
     SCENARIO_LOCAL_MODEL_FAILED,
-    SCENARIO_LOCAL_SNAPSHOT_MISSING,
-    SCENARIO_LOCAL_SNAPSHOT_STALE,
 )
 from sqlbuild.executor.scenario.exceptions import LocalSqlRefusedError
+from sqlbuild.executor.scenario.main._fixtures import execute_scenario_fixture
 from sqlbuild.executor.scenario.models import (
     LocalConversion,
     LocalSql,
     ScenarioAssertionExpectationExecutionResult,
     ScenarioExpectedExpectationExecutionResult,
     ScenarioFailureDetails,
-    ScenarioLocalSnapshotLoadedRelation,
-    ScenarioLocalSnapshotLoadResult,
+    ScenarioFixtureExecutionResult,
     ScenarioRunResult,
-    ScenarioSnapshotManifest,
-    ScenarioSnapshotRelation,
-    ScenarioSnapshotStateResult,
 )
-from sqlbuild.executor.scenario.types import ScenarioLocalRunStatus, ScenarioSnapshotState
+from sqlbuild.executor.scenario.types import ScenarioLocalRunStatus
 from sqlbuild.executor.scheduling.types import ExecutionStatus
 from sqlbuild.runtime.observability.classes.resource_attempt_lifecycle import (
     ResourceAttemptLifecycle,
 )
 
 _LOCAL_STEP_FAILED_MESSAGE: str = "local scenario step failed"
-_CANNOT_REPLAY_LOCALLY_HELP: str = "Run this scenario on the warehouse with --run-on warehouse."
+_CANNOT_RUN_LOCALLY_HELP: str = "Run this scenario on the warehouse with --run-on warehouse."
 _UTC_SESSION_SQL: str = f"SET TimeZone = '{UTC_TIME_ZONE}'"
+_FIXTURE_RESOURCE_KIND: str = "fixture"
+_TYPE_REASON_CATEGORY: str = "fixture type"
+_FIXTURE_REASON_CATEGORY: str = "fixture"
+_MEMORY_DATABASE: str = ":memory:"
 
 
-def execute_local_scenario_load_only_run(
+@dataclass(frozen=True)
+class _LocalInputs:
+    """The fixture tables a local run created, and their columns as SQLQuack's schema."""
+
+    fixture_results: tuple[ScenarioFixtureExecutionResult, ...]
+    relations: Mapping[str, list[list[str]]]
+
+
+def execute_local_scenario_run(
     *,
     project_dir: Path,
     scenario_plan: ScenarioExecutionPlan,
     adapter: BaseAdapter,
     promotion_mode: TablePromotionMode,
-    capture_adapter: str | None = None,
-    capture_dialect: str | None = None,
+    source_dialect: str | None,
     running: RunningScenarios | None = None,
     conversion: LocalConversion | None = None,
 ) -> ScenarioRunResult:
-    """Run one scenario locally against a run-scoped DuckDB database."""
+    """Run one scenario in a run-scoped DuckDB database, its fixtures converted by SQLQuack."""
 
     resolved_conversion: LocalConversion = conversion or LocalConversion()
-
-    snapshot_state: ScenarioSnapshotStateResult = classify_scenario_snapshot_state(
-        project_dir=project_dir,
-        scenario_plan=scenario_plan,
-        capture_adapter=capture_adapter,
-        capture_dialect=capture_dialect,
-    )
-    if snapshot_state.state == ScenarioSnapshotState.MISSING:
-        return _local_snapshot_unavailable_result(
-            scenario_name=scenario_plan.name,
-            status=ScenarioLocalRunStatus.ERROR,
-            code=SCENARIO_LOCAL_SNAPSHOT_MISSING,
-            message=(
-                f"Scenario '{scenario_plan.name}' is missing local snapshot manifest "
-                f"'{snapshot_state.manifest_path.as_posix()}'."
-            ),
-            help=f"Run `sqb scenario capture {scenario_plan.name}` to create the snapshot.",
-        )
-    if snapshot_state.state == ScenarioSnapshotState.STALE:
-        return _local_snapshot_unavailable_result(
-            scenario_name=scenario_plan.name,
-            status=ScenarioLocalRunStatus.ERROR,
-            code=SCENARIO_LOCAL_SNAPSHOT_STALE,
-            message=(
-                f"Scenario '{scenario_plan.name}' local snapshot "
-                f"'{snapshot_state.manifest_path.as_posix()}' is stale."
-            ),
-            help=f"Run `sqb scenario capture {scenario_plan.name}` to refresh the snapshot.",
-        )
-    if snapshot_state.state == ScenarioSnapshotState.INVALID:
-        return _local_snapshot_unavailable_result(
-            scenario_name=scenario_plan.name,
-            status=ScenarioLocalRunStatus.ERROR,
-            code=snapshot_state.error_code or SCENARIO_LOCAL_MANIFEST_INVALID,
-            message=snapshot_state.error_message
-            or (
-                f"Scenario '{scenario_plan.name}' has invalid local snapshot manifest "
-                f"'{snapshot_state.manifest_path.as_posix()}'."
-            ),
-            help="Fix scenario.json or regenerate it with `sqb scenario capture`.",
-        )
-
     run_dir: Path = project_dir / "target" / "run" / "scenarios" / scenario_plan.name
     run_dir.mkdir(parents=True, exist_ok=True)
     use_local_conversion_cache(project_dir)
@@ -168,25 +124,31 @@ def execute_local_scenario_load_only_run(
     if running is not None:
         running.start(scenario_plan=scenario_plan, connection=connection)
     try:
-        input_fingerprint: str = build_scenario_snapshot_input_fingerprint(
-            scenario_name=scenario_plan.name,
-            input_specs=build_scenario_snapshot_input_specs(scenario_plan=scenario_plan),
-            capture_adapter=capture_adapter,
-            capture_dialect=capture_dialect,
-        )
-        load_result: ScenarioLocalSnapshotLoadResult = load_scenario_snapshot_into_duckdb(
-            project_dir=project_dir,
-            scenario_name=scenario_plan.name,
-            current_input_fingerprint=input_fingerprint,
+        _ = adapter.execute(connection=connection, sql=_UTC_SESSION_SQL)
+        inputs: _LocalInputs = _create_local_fixtures(
+            scenario_plan=scenario_plan,
+            source_dialect=source_dialect,
+            conversion=resolved_conversion,
+            adapter=adapter,
             connection=connection,
         )
+        if _has_failed(inputs.fixture_results):
+            return _local_result(
+                scenario_plan=scenario_plan,
+                local_status=ScenarioLocalRunStatus.ERROR,
+                duckdb_path=duckdb_path,
+                fixture_results=inputs.fixture_results,
+                failure=first_failure_details(
+                    results=inputs.fixture_results,
+                    fallback_message=_LOCAL_STEP_FAILED_MESSAGE,
+                ),
+            )
         local_plan, macros = _build_local_execution_plan(
             scenario_plan=scenario_plan,
-            load_result=load_result,
-            source_dialect=load_result.manifest.capture_dialect,
+            relations=inputs.relations,
+            source_dialect=source_dialect,
             conversion=resolved_conversion,
         )
-        _ = adapter.execute(connection=connection, sql=_UTC_SESSION_SQL)
         for macro in macros:
             _ = adapter.execute(connection=connection, sql=macro)
         result: ScenarioRunResult = _execute_local_plan(
@@ -196,7 +158,7 @@ def execute_local_scenario_load_only_run(
             run_id=f"local-{scenario_plan.name}",
             promotion_mode=promotion_mode,
             duckdb_path=duckdb_path,
-            loaded_relations=load_result.relations,
+            fixture_results=inputs.fixture_results,
         )
     except Exception as exc:
         return _with_local_refusal(
@@ -222,133 +184,232 @@ def execute_local_scenario_load_only_run(
 
 def local_scenario_refusals(
     *,
-    project_dir: Path,
     scenario_plan: ScenarioExecutionPlan,
-    capture_adapter: str | None,
-    capture_dialect: str | None,
+    adapter: BaseAdapter,
+    source_dialect: str | None,
     conversion: LocalConversion,
 ) -> tuple[dict[str, object], ...]:
-    """Why a scenario cannot replay locally: its snapshot or SQLQuack's refusals, or nothing."""
+    """Why a scenario cannot run locally, from its fixtures created in an in-memory DuckDB."""
 
-    snapshot_state: ScenarioSnapshotStateResult = classify_scenario_snapshot_state(
-        project_dir=project_dir,
-        scenario_plan=scenario_plan,
-        capture_adapter=capture_adapter,
-        capture_dialect=capture_dialect,
-    )
-    category: str | None = {
-        ScenarioSnapshotState.MISSING: SNAPSHOT_MISSING_CATEGORY,
-        ScenarioSnapshotState.STALE: SNAPSHOT_STALE_CATEGORY,
-        ScenarioSnapshotState.INVALID: SNAPSHOT_INVALID_CATEGORY,
-    }.get(snapshot_state.state)
-    manifest: ScenarioSnapshotManifest | None = snapshot_state.manifest
-    if category is not None or manifest is None:
-        path: str = (
-            snapshot_state.manifest_path.relative_to(project_dir).as_posix()
-            if snapshot_state.manifest_path.is_relative_to(project_dir)
-            else snapshot_state.manifest_path.as_posix()
-        )
-        code, help_text = _snapshot_refusal_guidance(
-            state=snapshot_state, scenario_name=scenario_plan.name
-        )
-        return (
-            {
-                "category": category or SNAPSHOT_MISSING_CATEGORY,
-                "construct": f"scenario:{scenario_plan.name}",
-                "reason": snapshot_state.error_message or f"{path} is not a fresh snapshot",
-                "path": path,
-                "code": code,
-                "help": help_text,
-            },
-        )
-    load_result: ScenarioLocalSnapshotLoadResult = ScenarioLocalSnapshotLoadResult(
-        scenario_name=scenario_plan.name,
-        manifest=manifest,
-        relations=tuple(
-            ScenarioLocalSnapshotLoadedRelation(
-                kind=relation.kind,
-                logical_name=relation.logical_name,
-                file_path=relation.file_path,
-                table_name=local_snapshot_table_name(
-                    kind=relation.kind, logical_name=relation.logical_name
-                ),
-                row_count=0,
-            )
-            for relation in manifest.relations
-        ),
-    )
+    unfixtured: tuple[dict[str, object], ...] = _unfixtured_seed_refusals(scenario_plan)
+    if unfixtured:
+        return unfixtured
+    connection: Any = adapter.connect({"database": _MEMORY_DATABASE})
     try:
+        _ = adapter.execute(connection=connection, sql=_UTC_SESSION_SQL)
+        inputs: _LocalInputs = _create_local_fixtures(
+            scenario_plan=scenario_plan,
+            source_dialect=source_dialect,
+            conversion=conversion,
+            adapter=adapter,
+            connection=connection,
+        )
+        if _has_failed(inputs.fixture_results):
+            return _failed_fixture_refusals(inputs.fixture_results)
         _ = _build_local_execution_plan(
             scenario_plan=scenario_plan,
-            load_result=load_result,
-            source_dialect=manifest.capture_dialect,
+            relations=inputs.relations,
+            source_dialect=source_dialect,
             conversion=conversion,
         )
     except LocalSqlRefusedError as refused:
         return tuple(dict(refusal) for refusal in refused.refusals)
+    finally:
+        adapter.close(connection)
     return ()
 
 
-def _local_schema(
-    *,
-    load_result: ScenarioLocalSnapshotLoadResult,
-    scenario_plan: ScenarioExecutionPlan,
-    conversion: LocalConversion,
-) -> dict[str, object]:
-    """The loaded snapshot tables and the scenario's model tables, as SQLQuack's schema."""
+def _failed_fixture_refusals(
+    results: tuple[ScenarioFixtureExecutionResult, ...],
+) -> tuple[dict[str, object], ...]:
+    """A fixture DuckDB could not create: a SQLQuack guard's raise, or the fixture's own error."""
 
-    relations: dict[str, list[list[str]]] = {}
-    captured: dict[tuple[ScenarioArtifactKind, str], ScenarioSnapshotRelation] = {
-        (relation.kind, relation.logical_name): relation
-        for relation in load_result.manifest.relations
-    }
-    loaded: ScenarioLocalSnapshotLoadedRelation
-    for loaded in load_result.relations:
-        relation: ScenarioSnapshotRelation | None = captured.get((loaded.kind, loaded.logical_name))
-        if relation is None:
+    refusals: list[dict[str, object]] = []
+    result: ScenarioFixtureExecutionResult
+    for result in results:
+        if result.status != ExecutionStatus.FAILED:
             continue
-        columns: list[list[str]] = [
-            [column.name.upper(), column.warehouse_type] for column in relation.columns
-        ]
-        relations[loaded.table_name.upper()] = columns
-    model_name: str
-    for model_name in scenario_plan.graph_plan.model_names:
-        declared: tuple[tuple[str, str], ...] | None = conversion.model_columns.get(model_name)
-        if not declared:
-            continue
-        table: str = local_snapshot_table_name(
-            kind=ScenarioArtifactKind.MODEL, logical_name=model_name
+        name: str = f"__{result.kind.value}__{result.logical_name}"
+        message: str = result.error_message or "DuckDB could not create the fixture"
+        refused: LocalRunRefusedError | None = local_failure_refusal(message)
+        refusals.append(
+            dict[str, object](
+                category=_FIXTURE_REASON_CATEGORY,
+                construct=name,
+                reason=message,
+                help=f"fix fixture `{name}` or rewrite it with plain values",
+            )
+            if refused is None
+            else dict[str, object](
+                category=refused.category,
+                construct=refused.construct,
+                reason=refused.message,
+                help=refused.help,
+            )
         )
-        columns = [[name.upper(), column_type] for name, column_type in declared]
-        relations[table.upper()] = columns
-    return {"relations": relations}
+    return tuple(refusals)
+
+
+def _unfixtured_seed_refusals(
+    scenario_plan: ScenarioExecutionPlan,
+) -> tuple[dict[str, object], ...]:
+    """A seed the scenario loads from its CSV file, as unit tests treat an unmocked relation."""
+
+    return tuple(
+        dict[str, object](
+            category=RELATION_REASON_CATEGORY,
+            construct=f"seed:{seed_entry.name}",
+            reason=f"the scenario loads seed '{seed_entry.name}', which only the warehouse has",
+            help=f"give the scenario rows for it in a `__seed__{seed_entry.name}` fixture",
+        )
+        for seed_entry in scenario_plan.seed_entries
+    )
+
+
+def _create_local_fixtures(
+    *,
+    scenario_plan: ScenarioExecutionPlan,
+    source_dialect: str | None,
+    conversion: LocalConversion,
+    adapter: BaseAdapter,
+    connection: Any,
+) -> _LocalInputs:
+    """Convert and create each fixture in planned order; later fixtures read earlier ones."""
+
+    replacements: dict[str, str] = _build_relation_replacements(scenario_plan=scenario_plan)
+    relations: dict[str, list[list[str]]] = {}
+    results: list[ScenarioFixtureExecutionResult] = []
+    fixture_plan: ScenarioFixturePlan
+    for fixture_plan in scenario_plan.fixture_plans:
+        table: str = local_table_name(
+            kind=fixture_plan.kind, logical_name=fixture_plan.logical_name
+        )
+        fixture_name: str = f"__{fixture_plan.kind.value}__{fixture_plan.logical_name}"
+        local: LocalSql = _converted_fixture(
+            sql=replace_local_relations(sql=fixture_plan.sql, relation_replacements=replacements),
+            fixture_name=fixture_name,
+            scenario_plan=scenario_plan,
+            source_dialect=source_dialect,
+            conversion=conversion,
+            relations=relations,
+        )
+        for macro in local.macros:
+            _ = adapter.execute(connection=connection, sql=macro)
+        result: ScenarioFixtureExecutionResult = execute_scenario_fixture(
+            scenario_name=scenario_plan.name,
+            fixture_plan=replace(fixture_plan, destination=_local_target(table), sql=local.sql),
+            adapter=adapter,
+            connection=connection,
+            schema_prepared=True,
+        )
+        results.append(result)
+        if result.status == ExecutionStatus.FAILED:
+            break
+        relations[table.upper()] = _fixture_columns(
+            adapter=adapter,
+            connection=connection,
+            table=table,
+            fixture_name=fixture_name,
+            declared=conversion.relation_columns.get(
+                (fixture_plan.kind, fixture_plan.logical_name), {}
+            ),
+        )
+    return _LocalInputs(fixture_results=tuple(results), relations=relations)
+
+
+def _converted_fixture(
+    *,
+    sql: str,
+    fixture_name: str,
+    scenario_plan: ScenarioExecutionPlan,
+    source_dialect: str | None,
+    conversion: LocalConversion,
+    relations: Mapping[str, list[list[str]]],
+) -> LocalSql:
+    """The fixture's DuckDB SQL; a refusal names the fixture and asks for plain values."""
+
+    try:
+        return convert_sql_for_local_duckdb(
+            sql=sql,
+            source_dialect=source_dialect,
+            schema={"relations": dict(relations)},
+            time_zone=conversion.time_zone,
+            resource=(scenario_plan.name, _FIXTURE_RESOURCE_KIND, fixture_name),
+            file=conversion.scenario_files.get(scenario_plan.name),
+        )
+    except LocalSqlRefusedError as refused:
+        raise LocalSqlRefusedError(
+            str(refused),
+            refusals=tuple(
+                {**refusal, "help": f"rewrite fixture `{fixture_name}` with plain values"}
+                for refusal in refused.refusals
+            ),
+        ) from refused
+
+
+def _fixture_columns(
+    *,
+    adapter: BaseAdapter,
+    connection: Any,
+    table: str,
+    fixture_name: str,
+    declared: Mapping[str, str],
+) -> list[list[str]]:
+    """The created table's columns with Snowflake types: declared where the project types them."""
+
+    rows: list[tuple[Any, ...]] = adapter.execute(
+        connection=connection, sql=f'DESCRIBE "{table}"'
+    ).fetchall()
+    columns: list[list[str]] = []
+    for row in rows:
+        name: str = str(row[0])
+        local_type: str = str(row[1])
+        column_type: str | None = declared.get(name.upper()) or snowflake_type(local_type)
+        if column_type is None:
+            reason: str = (
+                f"fixture `{fixture_name}` column {name} has DuckDB type {local_type}, "
+                "which has no Snowflake type"
+            )
+            raise LocalSqlRefusedError(
+                reason,
+                refusals=(
+                    {
+                        "category": _TYPE_REASON_CATEGORY,
+                        "construct": local_type,
+                        "reason": reason,
+                        "help": f"rewrite fixture `{fixture_name}` with plain values",
+                    },
+                ),
+            )
+        columns.append([name.upper(), column_type])
+    return columns
 
 
 def _build_local_execution_plan(
     *,
     scenario_plan: ScenarioExecutionPlan,
-    load_result: ScenarioLocalSnapshotLoadResult,
+    relations: Mapping[str, list[list[str]]],
     source_dialect: str | None,
     conversion: LocalConversion,
 ) -> tuple[ScenarioExecutionPlan, tuple[str, ...]]:
-    """The scenario plan over the local snapshot tables, and the DuckDB macros its SQL calls."""
+    """The scenario plan over the local fixture tables, and the DuckDB macros its SQL calls."""
+
     relation_replacements: dict[str, str] = _build_relation_replacements(
-        scenario_plan=scenario_plan,
-        load_result=load_result,
+        scenario_plan=scenario_plan
     )
-    relation_plan: ScenarioRelationPlan = _build_local_relation_plan(
-        scenario_plan=scenario_plan,
-        load_result=load_result,
-    )
-    schema: dict[str, object] = _local_schema(
-        load_result=load_result, scenario_plan=scenario_plan, conversion=conversion
-    )
+    relation_plan: ScenarioRelationPlan = _build_local_relation_plan(scenario_plan=scenario_plan)
+    schema: dict[str, object] = {
+        "relations": {
+            **relations,
+            **_model_relations(scenario_plan=scenario_plan, conversion=conversion),
+        }
+    }
 
     macros: list[str] = []
 
     def convert(*, sql: str, resource_kind: str, resource_name: str) -> LocalSql:
         return convert_sql_for_local_duckdb(
-            sql=sql,
+            sql=replace_local_relations(sql=sql, relation_replacements=relation_replacements),
             source_dialect=source_dialect,
             schema=schema,
             time_zone=conversion.time_zone,
@@ -362,36 +423,30 @@ def _build_local_execution_plan(
     function_entry: FunctionPlanEntry
     for function_entry in scenario_plan.function_entries:
         function_sql: str = replace_local_relations(
-            sql=function_entry.body_sql,
-            relation_replacements=relation_replacements,
+            sql=function_entry.body_sql, relation_replacements=relation_replacements
         )
         if function_entry.language == FunctionLanguage.SQL:
             function_local: LocalSql = convert(
-                sql=function_sql,
+                sql=function_entry.body_sql,
                 resource_kind=str(function_entry.key.resource_type),
                 resource_name=function_entry.name,
             )
-            function_sql = function_local.sql
             macros.extend(function_local.macros)
+            function_sql = function_local.sql
         function_entries.append(replace(function_entry, body_sql=function_sql))
 
     model_entries: list[ModelPlanEntry] = []
     entry: ModelPlanEntry
     for entry in scenario_plan.model_entries:
-        local_sql: str = replace_local_relations(
-            sql=entry.resolved_sql,
-            relation_replacements=relation_replacements,
-        )
         model_local: LocalSql = convert(
-            sql=local_sql, resource_kind=MODEL_RESOURCE_KIND, resource_name=entry.name
+            sql=entry.resolved_sql, resource_kind=MODEL_RESOURCE_KIND, resource_name=entry.name
         )
-        local_sql = model_local.sql
         macros.extend(model_local.macros)
         model_entries.append(
             replace(
                 entry,
                 destination=relation_plan.model_locations[entry.name],
-                resolved_sql=local_sql,
+                resolved_sql=model_local.sql,
                 pre_hooks=None,
                 post_hooks=None,
                 type_enforcement=False,
@@ -401,40 +456,30 @@ def _build_local_execution_plan(
     expected_expectations: list[ScenarioExpectedExpectationPlan] = []
     expected_expectation: ScenarioExpectedExpectationPlan
     for expected_expectation in scenario_plan.expected_expectations:
-        expected_sql: str = replace_local_relations(
-            sql=expected_expectation.expected_sql,
-            relation_replacements=relation_replacements,
-        )
         expected_local: LocalSql = convert(
-            sql=expected_sql,
+            sql=expected_expectation.expected_sql,
             resource_kind="expected comparison",
             resource_name=expected_expectation.model_name,
         )
-        expected_sql = expected_local.sql
         macros.extend(expected_local.macros)
         expected_expectations.append(
             replace(
                 expected_expectation,
                 actual_destination=relation_plan.model_locations[expected_expectation.model_name],
-                expected_sql=expected_sql,
+                expected_sql=expected_local.sql,
             )
         )
 
     assertion_expectations: list[ScenarioAssertionExpectationPlan] = []
     assertion_expectation: ScenarioAssertionExpectationPlan
     for assertion_expectation in scenario_plan.assertion_expectations:
-        assertion_sql: str = replace_local_relations(
-            sql=assertion_expectation.sql,
-            relation_replacements=relation_replacements,
-        )
         assertion_local: LocalSql = convert(
-            sql=assertion_sql,
+            sql=assertion_expectation.sql,
             resource_kind="assertion",
             resource_name=assertion_expectation.name,
         )
-        assertion_sql = assertion_local.sql
         macros.extend(assertion_local.macros)
-        assertion_expectations.append(replace(assertion_expectation, sql=assertion_sql))
+        assertion_expectations.append(replace(assertion_expectation, sql=assertion_local.sql))
 
     local_plan: ScenarioExecutionPlan = replace(
         scenario_plan,
@@ -449,6 +494,22 @@ def _build_local_execution_plan(
     return local_plan, tuple(dict.fromkeys(macros))
 
 
+def _model_relations(
+    *, scenario_plan: ScenarioExecutionPlan, conversion: LocalConversion
+) -> dict[str, list[list[str]]]:
+    """The scenario's model tables whose every column the project types, as SQLQuack's schema."""
+
+    relations: dict[str, list[list[str]]] = {}
+    model_name: str
+    for model_name in scenario_plan.graph_plan.model_names:
+        declared: tuple[tuple[str, str], ...] | None = conversion.model_columns.get(model_name)
+        if not declared:
+            continue
+        table: str = local_table_name(kind=ScenarioArtifactKind.MODEL, logical_name=model_name)
+        relations[table.upper()] = [[name.upper(), column_type] for name, column_type in declared]
+    return relations
+
+
 def _execute_local_plan(
     *,
     scenario_plan: ScenarioExecutionPlan,
@@ -457,7 +518,7 @@ def _execute_local_plan(
     run_id: str,
     promotion_mode: TablePromotionMode,
     duckdb_path: Path,
-    loaded_relations: tuple[ScenarioLocalSnapshotLoadedRelation, ...],
+    fixture_results: tuple[ScenarioFixtureExecutionResult, ...],
 ) -> ScenarioRunResult:
     function_results: tuple[FunctionExecutionResult, ...] = _execute_local_functions(
         scenario_plan=scenario_plan,
@@ -469,9 +530,8 @@ def _execute_local_plan(
         return _local_result(
             scenario_plan=scenario_plan,
             local_status=ScenarioLocalRunStatus.ERROR,
-            retained=True,
             duckdb_path=duckdb_path,
-            loaded_relations=loaded_relations,
+            fixture_results=fixture_results,
             function_results=function_results,
             failure=first_failure_details(
                 results=function_results,
@@ -494,9 +554,8 @@ def _execute_local_plan(
         return _local_result(
             scenario_plan=scenario_plan,
             local_status=ScenarioLocalRunStatus.ERROR,
-            retained=True,
             duckdb_path=duckdb_path,
-            loaded_relations=loaded_relations,
+            fixture_results=fixture_results,
             function_results=function_results,
             model_results=local_model_results,
             failure=first_failure_details(
@@ -523,49 +582,30 @@ def _execute_local_plan(
         )
     )
     check_results: tuple[object, ...] = (*expected_results, *assertion_results)
+    status: ScenarioLocalRunStatus = ScenarioLocalRunStatus.PASS
+    failure: ScenarioFailureDetails | None = None
     if _has_local_check_error(check_results):
-        return _local_result(
-            scenario_plan=scenario_plan,
-            local_status=ScenarioLocalRunStatus.ERROR,
-            retained=True,
-            duckdb_path=duckdb_path,
-            loaded_relations=loaded_relations,
-            function_results=function_results,
-            model_results=model_results,
-            expected_results=expected_results,
-            assertion_results=assertion_results,
-            failure=first_failure_details(
-                results=check_results,
-                fallback_message=_LOCAL_STEP_FAILED_MESSAGE,
-                fallback_code=SCENARIO_LOCAL_MODEL_FAILED,
-            ),
+        status = ScenarioLocalRunStatus.ERROR
+        failure = first_failure_details(
+            results=check_results,
+            fallback_message=_LOCAL_STEP_FAILED_MESSAGE,
+            fallback_code=SCENARIO_LOCAL_MODEL_FAILED,
         )
-    if _has_failed(check_results):
-        return _local_result(
-            scenario_plan=scenario_plan,
-            local_status=ScenarioLocalRunStatus.FAIL,
-            retained=True,
-            duckdb_path=duckdb_path,
-            loaded_relations=loaded_relations,
-            function_results=function_results,
-            model_results=model_results,
-            expected_results=expected_results,
-            assertion_results=assertion_results,
-            failure=first_failure_details(
-                results=check_results,
-                fallback_message=_LOCAL_STEP_FAILED_MESSAGE,
-            ),
+    elif _has_failed(check_results):
+        status = ScenarioLocalRunStatus.FAIL
+        failure = first_failure_details(
+            results=check_results, fallback_message=_LOCAL_STEP_FAILED_MESSAGE
         )
     return _local_result(
         scenario_plan=scenario_plan,
-        local_status=ScenarioLocalRunStatus.PASS,
-        retained=True,
+        local_status=status,
         duckdb_path=duckdb_path,
-        loaded_relations=loaded_relations,
+        fixture_results=fixture_results,
         function_results=function_results,
         model_results=model_results,
         expected_results=expected_results,
         assertion_results=assertion_results,
+        failure=failure,
     )
 
 
@@ -614,154 +654,109 @@ def _execute_local_functions(
     return tuple(results)
 
 
-def _build_local_relation_plan(
-    *, scenario_plan: ScenarioExecutionPlan, load_result: ScenarioLocalSnapshotLoadResult
-) -> ScenarioRelationPlan:
+def _local_names(
+    scenario_plan: ScenarioExecutionPlan,
+) -> dict[tuple[ScenarioArtifactKind, str], str]:
+    """The DuckDB table of every fixture and model the scenario reads or builds."""
+
+    graph: Any = scenario_plan.graph_plan
+    kinds: tuple[tuple[ScenarioArtifactKind, tuple[str, ...]], ...] = (
+        (ScenarioArtifactKind.SOURCE, graph.source_fixture_names),
+        (ScenarioArtifactKind.REF, graph.ref_fixture_names),
+        (ScenarioArtifactKind.DBT_REF, graph.dbt_ref_fixture_names),
+        (ScenarioArtifactKind.SEED, graph.seed_fixture_names),
+        (ScenarioArtifactKind.MODEL, graph.model_names),
+    )
+    names: dict[tuple[ScenarioArtifactKind, str], str] = {}
+    for kind, logical_names in kinds:
+        names.update(
+            {(kind, name): local_table_name(kind=kind, logical_name=name) for name in logical_names}
+        )
+    return names
+
+
+def _build_local_relation_plan(*, scenario_plan: ScenarioExecutionPlan) -> ScenarioRelationPlan:
+    names: dict[tuple[ScenarioArtifactKind, str], str] = _local_names(scenario_plan)
+    graph: Any = scenario_plan.graph_plan
     source_map: dict[str, SourceEntry] = dict(scenario_plan.relation_plan.source_map)
     source_fixture_locations: dict[str, CompiledRelationLocation] = {}
-    ref_fixture_locations: dict[str, CompiledRelationLocation] = {}
-    dbt_ref_fixture_locations: dict[str, CompiledRelationLocation] = {}
-    seed_fixture_locations: dict[str, CompiledRelationLocation] = {}
-    seed_locations: dict[str, CompiledRelationLocation] = {}
-    model_locations: dict[str, CompiledRelationLocation] = {}
-
-    loaded_targets: dict[tuple[ScenarioArtifactKind, str], CompiledRelationLocation] = {
-        (relation.kind, relation.logical_name): _local_target(relation.table_name)
-        for relation in load_result.relations
-    }
     source_name: str
-    for source_name in scenario_plan.graph_plan.source_fixture_names:
-        target: CompiledRelationLocation = loaded_targets[
-            (ScenarioArtifactKind.SOURCE, source_name)
-        ]
+    for source_name in graph.source_fixture_names:
+        target: CompiledRelationLocation = _local_target(
+            names[(ScenarioArtifactKind.SOURCE, source_name)]
+        )
         source_fixture_locations[source_name] = target
-        source_entry: SourceEntry = source_map[source_name]
         source_map[source_name] = replace(
-            source_entry,
+            source_map[source_name],
             database=None,
             schema=None,
             table=None,
             expression=target.name,
             type_enforcement=False,
         )
-    ref_name: str
-    for ref_name in scenario_plan.graph_plan.ref_fixture_names:
-        target = loaded_targets[(ScenarioArtifactKind.REF, ref_name)]
-        ref_fixture_locations[ref_name] = target
-        model_locations[ref_name] = target
-    dbt_ref_name: str
-    for dbt_ref_name in scenario_plan.graph_plan.dbt_ref_fixture_names:
-        dbt_ref_fixture_locations[dbt_ref_name] = loaded_targets[
-            (ScenarioArtifactKind.DBT_REF, dbt_ref_name)
-        ]
-    seed_name: str
-    for seed_name in scenario_plan.graph_plan.seed_names:
-        target = loaded_targets[(ScenarioArtifactKind.SEED, seed_name)]
-        seed_locations[seed_name] = target
-        if seed_name in scenario_plan.graph_plan.seed_fixture_names:
-            seed_fixture_locations[seed_name] = target
-    model_name: str
-    for model_name in scenario_plan.graph_plan.model_names:
-        model_locations[model_name] = _local_target(
-            local_snapshot_table_name(kind=ScenarioArtifactKind.MODEL, logical_name=model_name)
-        )
-
+    ref_fixture_locations: dict[str, CompiledRelationLocation] = {
+        name: _local_target(names[(ScenarioArtifactKind.REF, name)])
+        for name in graph.ref_fixture_names
+    }
+    seed_fixture_locations: dict[str, CompiledRelationLocation] = {
+        name: _local_target(names[(ScenarioArtifactKind.SEED, name)])
+        for name in graph.seed_fixture_names
+    }
     return replace(
         scenario_plan.relation_plan,
-        model_locations=model_locations,
-        seed_locations=seed_locations,
+        model_locations={
+            **{
+                name: _local_target(names[(ScenarioArtifactKind.MODEL, name)])
+                for name in graph.model_names
+            },
+            **ref_fixture_locations,
+        },
+        seed_locations=seed_fixture_locations,
         source_map=source_map,
         source_fixture_locations=source_fixture_locations,
         ref_fixture_locations=ref_fixture_locations,
-        dbt_ref_fixture_locations=dbt_ref_fixture_locations,
+        dbt_ref_fixture_locations={
+            name: _local_target(names[(ScenarioArtifactKind.DBT_REF, name)])
+            for name in graph.dbt_ref_fixture_names
+        },
         seed_fixture_locations=seed_fixture_locations,
     )
 
 
-def _build_relation_replacements(
-    *, scenario_plan: ScenarioExecutionPlan, load_result: ScenarioLocalSnapshotLoadResult
-) -> dict[str, str]:
-    replacements: dict[str, str] = {}
-    loaded_names: dict[tuple[ScenarioArtifactKind, str], str] = {
-        (relation.kind, relation.logical_name): relation.table_name
-        for relation in load_result.relations
-    }
-    source_name: str
-    for source_name, target in scenario_plan.relation_plan.source_fixture_locations.items():
-        replacements.update(
-            _target_replacements(
-                target=target,
-                local_name=loaded_names[(ScenarioArtifactKind.SOURCE, source_name)],
-            )
-        )
-    ref_name: str
-    for ref_name, target in scenario_plan.relation_plan.ref_fixture_locations.items():
-        replacements.update(
-            _target_replacements(
-                target=target,
-                local_name=loaded_names[(ScenarioArtifactKind.REF, ref_name)],
-            )
-        )
-    dbt_ref_name: str
-    for dbt_ref_name, target in scenario_plan.relation_plan.dbt_ref_fixture_locations.items():
-        replacements.update(
-            _target_replacements(
-                target=target,
-                local_name=loaded_names[(ScenarioArtifactKind.DBT_REF, dbt_ref_name)],
-            )
-        )
-    seed_name: str
-    for seed_name, target in scenario_plan.relation_plan.seed_locations.items():
-        replacements.update(
-            _target_replacements(
-                target=target,
-                local_name=loaded_names[(ScenarioArtifactKind.SEED, seed_name)],
-            )
-        )
-    model_name: str
-    for model_name, target in scenario_plan.relation_plan.model_locations.items():
-        if model_name in scenario_plan.graph_plan.ref_fixture_names:
-            continue
-        replacements.update(
-            _target_replacements(
-                target=target,
-                local_name=local_snapshot_table_name(
-                    kind=ScenarioArtifactKind.MODEL,
-                    logical_name=model_name,
-                ),
-            )
-        )
-    return replacements
+def _build_relation_replacements(*, scenario_plan: ScenarioExecutionPlan) -> dict[str, str]:
+    """Each planned scenario relation name the SQL spells, mapped to its DuckDB table."""
 
-
-def _local_snapshot_unavailable_result(
-    *,
-    scenario_name: str,
-    status: ScenarioLocalRunStatus,
-    code: str,
-    message: str,
-    help: str,
-) -> ScenarioRunResult:
-    return ScenarioRunResult(
-        scenario_name=scenario_name,
-        status=ExecutionStatus.SKIPPED
-        if status == ScenarioLocalRunStatus.SKIP
-        else ExecutionStatus.FAILED,
-        local_status=status,
-        retained=False,
-        error_code=code,
-        error_help=help,
-        error_message=message,
+    names: dict[tuple[ScenarioArtifactKind, str], str] = _local_names(scenario_plan)
+    relation_plan: ScenarioRelationPlan = scenario_plan.relation_plan
+    planned: tuple[tuple[ScenarioArtifactKind, Mapping[str, CompiledRelationLocation]], ...] = (
+        (ScenarioArtifactKind.SOURCE, relation_plan.source_fixture_locations),
+        (ScenarioArtifactKind.REF, relation_plan.ref_fixture_locations),
+        (ScenarioArtifactKind.DBT_REF, relation_plan.dbt_ref_fixture_locations),
+        (ScenarioArtifactKind.SEED, relation_plan.seed_fixture_locations),
+        (
+            ScenarioArtifactKind.MODEL,
+            {
+                name: target
+                for name, target in relation_plan.model_locations.items()
+                if name not in scenario_plan.graph_plan.ref_fixture_names
+            },
+        ),
     )
+    replacements: dict[str, str] = {}
+    for kind, targets in planned:
+        for name, target in targets.items():
+            local_name: str | None = names.get((kind, name))
+            if local_name is not None:
+                replacements.update(_target_replacements(target=target, local_name=local_name))
+    return replacements
 
 
 def _local_result(
     *,
     scenario_plan: ScenarioExecutionPlan,
     local_status: ScenarioLocalRunStatus,
-    retained: bool,
-    duckdb_path: Path | None,
-    loaded_relations: tuple[ScenarioLocalSnapshotLoadedRelation, ...] = (),
+    duckdb_path: Path,
+    fixture_results: tuple[ScenarioFixtureExecutionResult, ...] = (),
     function_results: tuple[FunctionExecutionResult, ...] = (),
     model_results: tuple[ModelExecutionResult, ...] = (),
     expected_results: tuple[ScenarioExpectedExpectationExecutionResult, ...] = (),
@@ -777,11 +772,11 @@ def _local_result(
         if local_status == ScenarioLocalRunStatus.PASS
         else ExecutionStatus.FAILED,
         local_status=local_status,
-        retained=retained,
+        retained=True,
         local_duckdb_path=duckdb_path,
         local_execution_plan=scenario_plan,
-        local_snapshot_relations=loaded_relations,
         relation_map=None,
+        fixture_results=fixture_results,
         function_results=function_results,
         model_results=model_results,
         expected_results=expected_results,
@@ -800,6 +795,7 @@ def _with_local_refusal(result: ScenarioRunResult) -> ScenarioRunResult:
         message
         for step in (
             result,
+            *result.fixture_results,
             *result.function_results,
             *result.model_results,
             *result.expected_results,
@@ -814,7 +810,7 @@ def _with_local_refusal(result: ScenarioRunResult) -> ScenarioRunResult:
         return replace(
             result,
             error_code=CANNOT_RUN_LOCALLY_CODE,
-            error_help=_CANNOT_REPLAY_LOCALLY_HELP,
+            error_help=_CANNOT_RUN_LOCALLY_HELP,
             error_message=refused.message,
             local_refusal={
                 "test": result.scenario_name,
@@ -876,39 +872,31 @@ def _with_local_model_error_codes(
 def _with_local_expected_check_error_codes(
     results: tuple[ScenarioExpectedExpectationExecutionResult, ...],
 ) -> tuple[ScenarioExpectedExpectationExecutionResult, ...]:
-    remapped_results: list[ScenarioExpectedExpectationExecutionResult] = []
-    result: ScenarioExpectedExpectationExecutionResult
-    for result in results:
-        if result.error_code == SCENARIO_EXEC_EXPECTED_ERRORED:
-            remapped_results.append(
-                replace(
-                    result,
-                    error_code=SCENARIO_LOCAL_MODEL_FAILED,
-                    error_help="Inspect the retained local DuckDB database and local SQL.",
-                )
-            )
-            continue
-        remapped_results.append(result)
-    return tuple(remapped_results)
+    return tuple(
+        replace(
+            result,
+            error_code=SCENARIO_LOCAL_MODEL_FAILED,
+            error_help="Inspect the retained local DuckDB database and local SQL.",
+        )
+        if result.error_code == SCENARIO_EXEC_EXPECTED_ERRORED
+        else result
+        for result in results
+    )
 
 
 def _with_local_assertion_check_error_codes(
     results: tuple[ScenarioAssertionExpectationExecutionResult, ...],
 ) -> tuple[ScenarioAssertionExpectationExecutionResult, ...]:
-    remapped_results: list[ScenarioAssertionExpectationExecutionResult] = []
-    result: ScenarioAssertionExpectationExecutionResult
-    for result in results:
-        if result.error_code == SCENARIO_EXEC_ASSERTION_ERRORED:
-            remapped_results.append(
-                replace(
-                    result,
-                    error_code=SCENARIO_LOCAL_MODEL_FAILED,
-                    error_help="Inspect the retained local DuckDB database and local SQL.",
-                )
-            )
-            continue
-        remapped_results.append(result)
-    return tuple(remapped_results)
+    return tuple(
+        replace(
+            result,
+            error_code=SCENARIO_LOCAL_MODEL_FAILED,
+            error_help="Inspect the retained local DuckDB database and local SQL.",
+        )
+        if result.error_code == SCENARIO_EXEC_ASSERTION_ERRORED
+        else result
+        for result in results
+    )
 
 
 def _has_failed(results: tuple[object, ...]) -> bool:
@@ -927,27 +915,3 @@ def _has_local_check_error(results: tuple[object, ...]) -> bool:
 def _remove_local_duckdb_files(duckdb_path: Path) -> None:
     duckdb_path.unlink(missing_ok=True)
     duckdb_path.with_name(f"{duckdb_path.name}.wal").unlink(missing_ok=True)
-
-
-def _snapshot_refusal_guidance(
-    *, state: ScenarioSnapshotStateResult, scenario_name: str
-) -> tuple[str, str]:
-    """The code of a snapshot that can't replay, and the capture that makes it replay."""
-
-    guidance: dict[ScenarioSnapshotState, tuple[str, str]] = {
-        ScenarioSnapshotState.STALE: (
-            SCENARIO_LOCAL_SNAPSHOT_STALE,
-            f"Run `sqb scenario capture {scenario_name}` to refresh the snapshot.",
-        ),
-        ScenarioSnapshotState.INVALID: (
-            state.error_code or SCENARIO_LOCAL_MANIFEST_INVALID,
-            "Fix scenario.json or regenerate it with `sqb scenario capture`.",
-        ),
-    }
-    return guidance.get(
-        state.state,
-        (
-            SCENARIO_LOCAL_SNAPSHOT_MISSING,
-            f"Run `sqb scenario capture {scenario_name}` to create the snapshot.",
-        ),
-    )

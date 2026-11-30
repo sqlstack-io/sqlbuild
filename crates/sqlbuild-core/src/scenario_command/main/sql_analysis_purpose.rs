@@ -1,14 +1,7 @@
-//! The purpose SQL analysis guidance names for a scenario command.
+//! The purpose SQL analysis guidance names for local scenario runs.
 
-use crate::scenario_command::models::SqlAnalysisCommand;
-
-/// The purpose a config file's SQL analysis guidance names for `command`.
+/// The purpose a config file's SQL analysis guidance names for `sqb scenario test --run-on local`.
 #[must_use]
-pub fn sql_analysis_purpose(command: SqlAnalysisCommand) -> &'static str {
-    match command {
-        SqlAnalysisCommand::LocalTest => {
-            "to run local scenario replay, snapshot sync, or snapshot refresh"
-        }
-        SqlAnalysisCommand::Capture => "to capture snapshots for local scenario replay",
-    }
+pub fn sql_analysis_purpose() -> &'static str {
+    "to run scenarios locally"
 }

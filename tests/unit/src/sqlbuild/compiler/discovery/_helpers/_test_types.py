@@ -263,15 +263,6 @@ class LoadProjectConfigTestCase:
     expected_historical_full_refresh: str = "require_confirmation"
     expected_snapshot_schema_change: str = "append_new_columns"
     expected_wildcard_check_schema_change: str = "require_confirmation"
-    expected_scenario_local_type_overrides: dict[str, dict[str, str]] = field(default_factory=dict)
-    expected_snapshot_limits: dict[str, int | None] = field(
-        default_factory=lambda: {
-            "max_rows_per_relation": None,
-            "max_total_rows": None,
-            "max_bytes_per_relation": None,
-            "max_total_bytes": None,
-        }
-    )
     expected_dbt_project_dir: str | None = None
     expected_dbt_profiles_dir: str | None = None
     expected_dbt_target: str | None = None
@@ -299,15 +290,6 @@ class LoadLocalConfigTestCase:
     expected_auto_load_sources: bool = True
     expected_targets: dict[str, dict[str, object]] = field(default_factory=dict)
     expected_missing_attributes: tuple[str, ...] = ()
-    expected_scenario_local_type_overrides: dict[str, dict[str, str]] = field(default_factory=dict)
-    expected_snapshot_limits: dict[str, int | None] = field(
-        default_factory=lambda: {
-            "max_rows_per_relation": None,
-            "max_total_rows": None,
-            "max_bytes_per_relation": None,
-            "max_total_bytes": None,
-        }
-    )
 
 
 @dataclass(frozen=True)

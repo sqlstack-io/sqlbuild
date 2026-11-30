@@ -1,10 +1,12 @@
-"""Local scenario SQL: SQLQuack's DuckDB conversion of captured-dialect SQL, and relation names."""
+"""Local scenario SQL: SQLQuack's DuckDB conversion of project-dialect SQL, and relation names."""
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 from typing import Any
 
+from sqlbuild._native import ScenarioArtifactKind
 from sqlbuild.executor.local.constants import (
     CONVERTED_DIALECT,
     DIALECT_REASON_CATEGORY,
@@ -17,6 +19,55 @@ from sqlbuild.executor.local.main._convert_local_sql import (
 from sqlbuild.executor.local.models import ConvertedSql
 from sqlbuild.executor.scenario.exceptions import LocalSqlRefusedError
 from sqlbuild.executor.scenario.models import LocalSql
+
+_DECIMAL_TYPE: re.Pattern[str] = re.compile(r"DECIMAL\((\d+),\s*(\d+)\)")
+_INTEGER_TYPES: frozenset[str] = frozenset(
+    {
+        "TINYINT",
+        "SMALLINT",
+        "INTEGER",
+        "BIGINT",
+        "HUGEINT",
+        "UTINYINT",
+        "USMALLINT",
+        "UINTEGER",
+        "UBIGINT",
+        "UHUGEINT",
+    }
+)
+_SNOWFLAKE_TYPES: dict[str, str] = {
+    "VARCHAR": "VARCHAR",
+    "BOOLEAN": "BOOLEAN",
+    "DATE": "DATE",
+    "TIME": "TIME",
+    "TIME_NS": "TIME",
+    "TIMESTAMP": "TIMESTAMP_NTZ",
+    "TIMESTAMP_NS": "TIMESTAMP_NTZ",
+    "TIMESTAMP_MS": "TIMESTAMP_NTZ",
+    "TIMESTAMP_S": "TIMESTAMP_NTZ",
+    "TIMESTAMP WITH TIME ZONE": "TIMESTAMP_TZ",
+    "FLOAT": "FLOAT",
+    "DOUBLE": "FLOAT",
+    "JSON": "VARIANT",
+    "BLOB": "BINARY",
+}
+
+
+def local_table_name(*, kind: ScenarioArtifactKind, logical_name: str) -> str:
+    """The DuckDB table a local run creates for one fixture or builds for one model."""
+
+    return f"__sqb_local__{kind.value}__{logical_name}"
+
+
+def snowflake_type(local_type: str) -> str | None:
+    """The Snowflake type SQLQuack converts to DuckDB's `local_type`, or None when there is none."""
+
+    decimal: re.Match[str] | None = _DECIMAL_TYPE.fullmatch(local_type)
+    if decimal is not None:
+        return f"NUMBER({decimal.group(1)},{decimal.group(2)})"
+    if local_type in _INTEGER_TYPES:
+        return "NUMBER(38,0)"
+    return _SNOWFLAKE_TYPES.get(local_type)
 
 
 def convert_sql_for_local_duckdb(

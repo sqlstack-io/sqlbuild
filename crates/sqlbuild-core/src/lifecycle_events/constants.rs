@@ -226,7 +226,7 @@ pub const OPERATION_KINDS: [&str; 10] = [
 ];
 
 /// Includes retired names, such as removed loads and Python tasks, so stored history still decodes.
-pub const OPERATION_NAMES: [&str; 57] = [
+pub const OPERATION_NAMES: [&str; 54] = [
     "adbc_driver_install",
     "audit_evaluation",
     "clone_execution",
@@ -265,13 +265,10 @@ pub const OPERATION_NAMES: [&str; 57] = [
     "retention_application",
     "retention_inspection",
     "runtime_schema_inspection",
-    "scenario_capture",
     "scenario_cleanup",
     "scenario_execution",
     "scenario_relation_read",
     "scenario_schema_inspection",
-    "scenario_snapshot_serialization",
-    "scenario_snapshot_write",
     "scenario_target_connection",
     "schema_synchronization",
     "source_freshness_metadata_observation",

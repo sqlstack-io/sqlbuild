@@ -77,7 +77,7 @@ pub(crate) const INT_CONVERTER: &str = "int";
 pub(crate) const PATH_CONVERTER: &str = "Path";
 
 /// Every `CliNamespace` attribute with a default, in declaration order.
-pub(crate) const CLI_NAMESPACE_DEFAULTS: [(&str, NamespaceDefault); 194] = [
+pub(crate) const CLI_NAMESPACE_DEFAULTS: [(&str, NamespaceDefault); 187] = [
     ("command", NamespaceDefault::None),
     ("project_dir", NamespaceDefault::None),
     ("dbt_project_dir", NamespaceDefault::None),
@@ -223,13 +223,6 @@ pub(crate) const CLI_NAMESPACE_DEFAULTS: [(&str, NamespaceDefault); 194] = [
     ("scenario_retain", NamespaceDefault::Bool(false)),
     ("scenario_namespace", NamespaceDefault::None),
     ("run_on", NamespaceDefault::None),
-    ("scenario_sync_snapshots", NamespaceDefault::Bool(false)),
-    ("scenario_refresh", NamespaceDefault::Bool(false)),
-    ("scenario_force", NamespaceDefault::Bool(false)),
-    ("scenario_max_snapshot_rows", NamespaceDefault::None),
-    ("scenario_max_snapshot_total_rows", NamespaceDefault::None),
-    ("scenario_max_snapshot_bytes", NamespaceDefault::None),
-    ("scenario_max_snapshot_total_bytes", NamespaceDefault::None),
     ("skills_global", NamespaceDefault::Bool(false)),
     ("skills_target", NamespaceDefault::EmptyList),
     ("skills_force", NamespaceDefault::Bool(false)),

@@ -307,9 +307,6 @@ from sqlbuild.executor.pipeline.main.run import (
 )
 from sqlbuild.executor.pipeline.main.run import run_build_pipeline as run_build_pipeline
 from sqlbuild.executor.pipeline.main.run import (
-    run_scenario_capture_pipeline as run_scenario_capture_pipeline,
-)
-from sqlbuild.executor.pipeline.main.run import (
     run_scenario_local_test_pipeline as run_scenario_local_test_pipeline,
 )
 from sqlbuild.executor.pipeline.main.run import (
@@ -317,9 +314,6 @@ from sqlbuild.executor.pipeline.main.run import (
 )
 from sqlbuild.executor.pipeline.main.run import run_seed_pipeline as run_seed_pipeline
 from sqlbuild.executor.pipeline.main.run import run_test_pipeline as run_test_pipeline
-from sqlbuild.executor.pipeline.main.run import (
-    select_scenario_snapshot_capture_candidates as select_scenario_snapshot_capture_candidates,
-)
 from sqlbuild.executor.pipeline.models import TestPipelineCallbacks as TestPipelineCallbacks
 from sqlbuild.executor.python_nodes.main._checks import (
     execute_python_checks as execute_python_checks,
@@ -353,11 +347,7 @@ from sqlbuild.executor.review.main.leftover_review_schemas import (
     leftover_review_schemas as leftover_review_schemas,
 )
 from sqlbuild.executor.run.models import ModelExecutionResult as ModelExecutionResult
-from sqlbuild.executor.scenario.models import ScenarioCaptureSettings as ScenarioCaptureSettings
 from sqlbuild.executor.scenario.models import ScenarioLocalReplaySource as ScenarioLocalReplaySource
-from sqlbuild.executor.scenario.models import (
-    ScenarioSnapshotCaptureLimits as ScenarioSnapshotCaptureLimits,
-)
 from sqlbuild.executor.scenario.models import ScenarioTestSettings as ScenarioTestSettings
 from sqlbuild.executor.scheduling.types import ExecutionStatus as ExecutionStatus
 from sqlbuild.executor.testing.models import SqlTestExecutionResult as SqlTestExecutionResult

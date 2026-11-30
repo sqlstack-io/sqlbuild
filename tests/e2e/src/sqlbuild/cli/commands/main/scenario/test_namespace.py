@@ -64,6 +64,8 @@ def test_given_two_namespaces_when_running_and_tearing_down_then_results_are_ind
         command=(
             "scenario",
             "test",
+            "--run-on",
+            "warehouse",
             "order_totals_pass",
             "--scenario-namespace",
             test_case.namespace_b,
@@ -100,6 +102,8 @@ def test_given_interleaved_cli_runs_when_b_tears_down_then_a_finishes_correctly(
                 "--no-color",
                 "scenario",
                 "test",
+                "--run-on",
+                "warehouse",
                 "order_totals_pass",
                 "--scenario-namespace",
                 test_case.namespace_b,
@@ -124,6 +128,8 @@ def test_given_interleaved_cli_runs_when_b_tears_down_then_a_finishes_correctly(
             "--no-color",
             "scenario",
             "test",
+            "--run-on",
+            "warehouse",
             "order_totals_pass",
             "--scenario-namespace",
             test_case.namespace_a,
@@ -156,7 +162,14 @@ def test_given_invalid_namespace_when_running_cli_then_no_warehouse_is_created(
     project: Path = prepare_namespace_project(tmp_path)
     result: subprocess.CompletedProcess[str] = run_sqb(
         project_dir=project,
-        command=("scenario", "test", "--scenario-namespace", test_case.namespace_a),
+        command=(
+            "scenario",
+            "test",
+            "--run-on",
+            "warehouse",
+            "--scenario-namespace",
+            test_case.namespace_a,
+        ),
     )
     assert result.returncode == test_case.expected_exit_code
     assert test_case.expected_error in result.stderr
@@ -239,6 +252,8 @@ def test_given_namespace_sources_when_running_cli_then_reports_effective_value(
             "--no-color",
             "scenario",
             "test",
+            "--run-on",
+            "warehouse",
             "order_totals_pass",
             "--json",
             *test_case.cli_args,
@@ -249,34 +264,6 @@ def test_given_namespace_sources_when_running_cli_then_reports_effective_value(
     payload: dict[str, Any] = json.loads(result.stdout)
     assert payload["execution"]["scenario_namespace"] == test_case.expected_namespace
     assert payload["execution"]["scenario_namespace_source"] == test_case.expected_source
-
-
-@pytest.mark.parametrize(
-    "test_case",
-    (ScenarioNamespaceE2ETestCase("capture cleanup leaves another run intact"),),
-    ids=lambda case: case.description,
-)
-def test_given_retained_run_when_capturing_another_namespace_then_cleanup_is_isolated(
-    test_case: ScenarioNamespaceE2ETestCase, tmp_path: Path
-) -> None:
-    project: Path = prepare_namespace_project(tmp_path)
-    database: Path = project / "scenario_demo.duckdb"
-    run_namespaced_scenario(project, test_case.namespace_a, retain=True)
-    names_a: tuple[str, ...] = list_scenario_relation_names(db_path=database)
-    result: subprocess.CompletedProcess[str] = run_sqb(
-        project_dir=project,
-        command=(
-            "--no-color",
-            "scenario",
-            "capture",
-            "order_totals_pass",
-            "--scenario-namespace",
-            test_case.namespace_b,
-        ),
-    )
-    assert result.returncode == test_case.expected_exit_code, result.stdout + result.stderr
-    assert f"Scenario namespace: {test_case.namespace_b} (source: cli)" in result.stdout
-    assert list_scenario_relation_names(db_path=database) == names_a
 
 
 if __name__ == "__main__":

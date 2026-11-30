@@ -103,7 +103,7 @@ def test_given_promotion_configuration_when_running_scenario_then_matches_build_
     )
 
     result: subprocess.CompletedProcess[str] = run_sqb(
-        command=("--no-color", "scenario", "test"),
+        command=("--no-color", "scenario", "test", "--run-on", "warehouse"),
         project_dir=project_dir,
     )
 
