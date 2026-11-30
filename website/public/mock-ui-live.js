@@ -16,7 +16,7 @@
 	// The window's design size. The hero passes the default; the full-width version passes its own.
 	// Phones get a compact window (no sidebar, metrics two by two) so the text stays readable.
 	var BASE_W = Number(root.dataset.w) || 760;
-	var BASE_H = Number(root.dataset.h) || 548;
+	var BASE_H = Number(root.dataset.h) || 568;
 	var W = BASE_W;
 	var H = BASE_H;
 
@@ -32,6 +32,16 @@
 		runs: icon('<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>'),
 		jobs: icon('<path d="m6 4 14 8-14 8z"/>'),
 		triggers: icon('<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>'),
+		cost: icon('<circle cx="12" cy="12" r="9"/><path d="M15 9.5c-.5-1-1.6-1.5-3-1.5-1.7 0-3 .9-3 2s1.3 1.7 3 2 3 .9 3 2-1.3 2-3 2c-1.4 0-2.5-.5-3-1.5M12 6v2M12 16v2"/>'),
+		pin: icon('<path d="M12 21s-6-5.3-6-10a6 6 0 0 1 12 0c0 4.7-6 10-6 10z"/><circle cx="12" cy="11" r="2"/>'),
+		plug: icon('<path d="M9 2v6M15 2v6M6 8h12v4a6 6 0 0 1-12 0zM12 18v4"/>'),
+		puzzle: icon('<path d="M4 8h4a2 2 0 1 1 4 0h4v4a2 2 0 1 1 0 4v4H4z"/>'),
+		wrench: icon('<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.5-2.5z"/>'),
+		users: icon('<circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M16 4.5a3.5 3.5 0 0 1 0 7M21 20c0-2.6-1.6-4.9-4-5.7"/>'),
+		shield: icon('<path d="M12 3 5 6v6c0 4.4 3 7.6 7 9 4-1.4 7-4.6 7-9V6z"/>'),
+		scroll: icon('<path d="M8 3h11v14a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3v-1h11v1a3 3 0 0 0 3 3M8 3a3 3 0 0 0-3 3v10M11 8h5M11 12h5"/>'),
+		activity: icon('<path d="M3 12h4l3-8 4 16 3-8h4"/>'),
+		settings: icon('<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>'),
 		alert: icon('<circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/>'),
 		history: icon('<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/>'),
 		hammer: icon('<path d="m15 12-8.5 8.5a2.1 2.1 0 0 1-3-3L12 9"/><path d="M17.6 15 22 10.6 13.4 2 9 6.4z"/>'),
@@ -41,7 +51,9 @@
 
 	var nav = [
 		['Build', [['overview', 'Overview', '', true], ['lineage', 'Lineage'], ['catalog', 'Catalog', '413'], ['checks', 'Checks', '1'], ['changes', 'Changes']]],
-		['Operate', [['runs', 'Runs'], ['jobs', 'Jobs'], ['triggers', 'Triggers', '4']]],
+		['Operate', [['runs', 'Runs'], ['jobs', 'Jobs'], ['triggers', 'Triggers', '4'], ['cost', 'Cost']]],
+		['Platform', [['pin', 'Locations'], ['plug', 'Connections'], ['puzzle', 'Providers'], ['wrench', 'Maintenance']]],
+		['Admin', [['users', 'People'], ['shield', 'Roles'], ['scroll', 'Audit log']]],
 	];
 	var side = nav
 		.map(function (group) {
@@ -73,14 +85,17 @@
 
 	root.innerHTML =
 		'<div class="uil-scale"><div class="uil-win" aria-hidden="true">' +
-		'<div class="uil-chrome"><i></i><i></i><i></i><span>sqb dev</span></div>' +
+		'<div class="uil-chrome"><i></i><i></i><i></i><span>control.example.com</span></div>' +
 		'<div class="uil-body">' +
 		'<aside class="uil-side"><div class="uil-brand"><img src="/assets/icon.png" alt="" width="16" height="16"><b>SQLBuild</b></div>' +
-		'<div class="uil-loc"><span>D</span><div><b>duckshop</b><small>dev</small></div></div>' + side + '</aside>' +
+		'<div class="uil-loc"><span>P</span><div><b>production</b><small>prod · Snowflake</small></div></div>' +
+		'<div class="uil-navlist">' + side + '</div>' +
+		'<div class="uil-sidefoot"><span class="uil-nav">' + I.activity + '<span>Status</span></span><span class="uil-nav">' + I.settings + '<span>Settings</span></span>' +
+		'<div class="uil-user"><i>SL</i><span>Sam Lee</span><a>Sign out</a></div></div></aside>' +
 		'<div class="uil-main">' +
-		'<div class="uil-top"><b>Overview</b><span>duckshop · dev</span><em><i></i>Live · v3</em></div>' +
+		'<div class="uil-top"><b>Overview</b><span>production · Snowflake</span><em><i></i>Live · v3</em></div>' +
 		'<div class="uil-health"><div class="uil-health-in">' +
-		'<div class="uil-hhead">' + I.alert + '<div><b>duckshop needs attention</b><span>Last run succeeded 42m ago</span></div></div>' +
+		'<div class="uil-hhead">' + I.alert + '<div><b>production needs attention</b><span>Last run succeeded 42m ago</span></div></div>' +
 		'<div class="uil-issue">' + I.history + '<div><b data-k="title">15 nodes out of date</b><span data-k="detail">15 are behind an upstream rebuild. Including int_app_sessions, int_cart_abandonment, int_cart_funnel and 12 more.</span></div>' +
 		'<span class="uil-ack">' + I.bell + 'Ack</span><span class="uil-rebuild" data-k="button">' + I.hammer + '<span>Rebuild 15</span></span><a>View in catalog →</a></div>' +
 		'</div></div>' +
@@ -90,6 +105,7 @@
 		'<div><span>Runs · 24h</span><p><b data-k="runs">4</b><small>100% succeeded</small></p><em data-k="runsnote">0 failed · 0 active</em></div>' +
 		'<div><span>Checks passing</span><p><b>1188</b><small>of 1189</small></p><em>0 failing · 1 warning</em></div>' +
 		'<div><span>Stale</span><p><b class="uil-stale" data-k="stale">15</b><small>nodes</small></p><em data-k="stalenote">0 changed · 15 behind</em></div>' +
+		'<div><span>Cost · 7 days</span><p><b data-k="cost">$184.27</b></p><em>38 runs · <a>By job and folder</a></em></div>' +
 		'</div>' +
 		'<div class="uil-panel"><div class="uil-phead"><b>Build status by folder</b><a>Open catalog →</a></div>' +
 		'<div class="uil-groups"><div class="uil-grow head"><span>Folder</span><span></span><span>Current</span><span>Changed</span><span>Behind</span><span>Failed</span></div>' +

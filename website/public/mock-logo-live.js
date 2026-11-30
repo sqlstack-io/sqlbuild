@@ -42,7 +42,7 @@
 	};
 
 	const params = new URLSearchParams(location.search);
-	let pick = VARIANTS[params.get('logo')] ? params.get('logo') : '1';
+	let pick = VARIANTS[params.get('logo')] ? params.get('logo') : '6';
 	let cfg;
 
 	function hexToRgb(value) {
@@ -318,7 +318,7 @@
 			.map((key) => `<button type="button" data-key="${key}">${key}</button>`)
 			.join('') +
 		'<span></span>';
-	document.body.append(switcher);
+	if (params.has('logo')) document.body.append(switcher);
 	switcher.addEventListener('click', (event) => {
 		const key = event.target.closest('button')?.dataset.key;
 		if (!key) return;

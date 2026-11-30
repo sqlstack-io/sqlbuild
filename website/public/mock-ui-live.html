@@ -334,35 +334,21 @@ lifetime_orders
 							<div class="step-text">
 								<span class="num">09 · Investigate</span>
 								<h3>Look back at past runs</h3>
-								<p>
-									SQLBuild keeps a record of every run: what ran, the SQL, audit results and the output. Query it in SQL, and query the warehouse with the same command.
-								</p>
-								<p>
-									Here an audit started warning but the build still passed. Two queries find when it started and what the run printed; a third finds the bad row, still in prod.
-								</p>
-								<p>The record is a SQLite file in your project, or ClickHouse for a team.</p>
+								<p>Every run is recorded: what ran, its SQL, audits and output. Query it in SQL to see when a problem started.</p>
 								<p class="more"><a href="/docs/concepts/observability/recall/">How Recall works →</a></p>
 							</div>
-<pre class="terminal"><span class="cmd">sqb recall query &quot;SELECT substr(a.invocation_started_at, 1, 16) AS run,
-  a.outcome, a.violation_count, i.status, i.exit_code FROM audit_results a
-  JOIN invocations i USING (invocation_id)
-  WHERE a.audit_name = 'revenue_is_non_negative' ORDER BY run DESC LIMIT 3&quot;</span>
+<pre class="terminal"><span class="cmd">sqb recall query &quot;SELECT substr(invocation_started_at, 1, 16) AS run, outcome, violation_count
+  FROM audit_results WHERE audit_name = 'revenue_is_non_negative' ORDER BY run DESC LIMIT 3&quot;</span>
 
-run               <span class="dim">|</span> outcome <span class="dim">|</span> violation_count <span class="dim">|</span> status    <span class="dim">|</span> exit_code
-2026-10-20T00:01  <span class="dim">|</span> <span class="warn">warn</span>    <span class="dim">|</span> <span class="warn">1</span>               <span class="dim">|</span> completed <span class="dim">|</span> 0
-2026-10-20T00:00  <span class="dim">|</span> <span class="ok">pass</span>    <span class="dim">|</span> 0               <span class="dim">|</span> completed <span class="dim">|</span> 0
-2026-10-19T23:59  <span class="dim">|</span> <span class="ok">pass</span>    <span class="dim">|</span> 0               <span class="dim">|</span> completed <span class="dim">|</span> 0
+run               <span class="dim">|</span> outcome <span class="dim">|</span> violation_count
+2026-10-20T00:01  <span class="dim">|</span> <span class="warn">warn</span>    <span class="dim">|</span> <span class="warn">1</span>
+2026-10-20T00:00  <span class="dim">|</span> <span class="ok">pass</span>    <span class="dim">|</span> 0
+2026-10-19T23:59  <span class="dim">|</span> <span class="ok">pass</span>    <span class="dim">|</span> 0
 
 <span class="cmd">sqb recall output last --tail 4</span>
   daily_revenue
     audit revenue_is_non_negative returned 1 row
-<span class="warn strong">✓ Completed with warnings</span>  PASS=89  WARN=1  FAIL=0  <span class="dim">…</span>
-
-<span class="cmd">sqb recall query --backend warehouse &quot;SELECT payment_id, order_id, amount_cents, paid_at
-  FROM prod.stg_payments WHERE amount_cents &lt; 0&quot;</span>
-
-payment_id <span class="dim">|</span> order_id <span class="dim">|</span> amount_cents <span class="dim">|</span> paid_at
-9          <span class="dim">|</span> 8        <span class="dim">|</span> <span class="warn">-2200</span>        <span class="dim">|</span> 2026-04-03 15:42:00</pre>
+<span class="warn strong">✓ Completed with warnings</span>  PASS=89  WARN=1  FAIL=0  <span class="dim">…</span></pre>
 						</div>
 					</div>
 					<p class="caption">Real output from SQLBuild's example project, trimmed to the relevant lines.</p>
