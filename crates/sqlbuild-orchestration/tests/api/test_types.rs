@@ -748,8 +748,8 @@ pub(crate) struct LocationHealthFeedTestCase {
 pub(crate) struct RepublishLoadTestCase {
     pub(crate) description: &'static str,
     pub(crate) nodes: usize,
-    /// The whole-snapshot decodes, catalogs and node-state bodies the republish may make, whatever the readers do meanwhile.
-    pub(crate) expected_copies_at_most: [usize; 3],
+    /// The whole-snapshot decodes, catalogs and node-state bodies the republish makes, whatever the readers do meanwhile; it must make one of each to catch up.
+    pub(crate) expected_copies: [usize; 3],
     pub(crate) expected_slowest_livez_ms_at_most: u64,
     pub(crate) expected_longest_idle_in_transaction_ms_at_most: u64,
 }

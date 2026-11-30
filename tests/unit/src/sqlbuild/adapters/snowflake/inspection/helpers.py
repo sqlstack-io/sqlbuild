@@ -228,7 +228,7 @@ class RecordingSnowflakeWarehouse:
     _lock: threading.Lock = field(default_factory=threading.Lock)
     _active: dict[bool, int] = field(default_factory=lambda: {True: 0, False: 0})
     _peak: dict[bool, int] = field(default_factory=lambda: {True: 0, False: 0})
-    _joined: int = 0
+    _joined: int = field(init=False, default=0)
 
     def __post_init__(self) -> None:
         self._rendezvous: threading.Barrier = threading.Barrier(
