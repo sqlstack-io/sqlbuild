@@ -18,3 +18,22 @@ pub struct LoaderCollision {
     pub database: Option<String>,
     pub schema: Option<String>,
 }
+
+/// One relation a build writes, with the resource that writes it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WrittenRelation {
+    /// The resource as a message names it, such as `model 'orders'`.
+    pub resource: String,
+    /// The relation's qualified name as the adapter renders it.
+    pub relation: String,
+}
+
+/// Two resources that write one relation on a target.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DuplicateRelation {
+    /// The target, or `None` for a project without named targets.
+    pub target: Option<String>,
+    pub relation: String,
+    pub first: String,
+    pub second: String,
+}

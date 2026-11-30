@@ -1,0 +1,7 @@
+seeds:
+  - name: order_codes
+    description: Order codes loaded into the extra schema.
+    schema: extra
+    columns:
+      - name: order_code
+        type: VARCHAR

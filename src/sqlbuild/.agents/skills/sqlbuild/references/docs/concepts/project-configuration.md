@@ -312,6 +312,15 @@ SQLBuild rejects targets on the same warehouse/database when their managed loade
 resolve to the same schema. Two targets may read the same schema through deferral, but they
 cannot both own loader writes there.
 
+Every target must give each enabled model, snapshot and seed a relation of its own. A literal
+target `schema` puts every model in that schema, so two models with the same `alias` in different
+schemas land on one relation. Commands that compile the project stop with `S106`, naming the
+target, both resources and the relation; set a different `alias` on one of them.
+
+A compile checks the selected target and every other target with the same project variables
+and `env_file`, unless a model's config reads `CTX:run.target`. Other targets are checked when
+you compile them, as is a target whose schema or database depends on each model.
+
 ### Selecting a target
 
 The active target is determined by (in order of precedence):

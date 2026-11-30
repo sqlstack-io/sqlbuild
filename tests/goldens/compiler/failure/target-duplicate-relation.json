@@ -1,0 +1,18 @@
+{
+ "commands": [
+  {
+   "label": "compile",
+   "exit_code": 1,
+   "diagnostics": [
+    {
+     "phase": "compile",
+     "severity": "error",
+     "code": "S106",
+     "message": "The project writes model 'orders_copy' and model 'stg_orders' to the same relation 'main.stg_orders', so one would overwrite the other. Set a different alias on one of them."
+    }
+   ]
+  }
+ ],
+ "compiled": {},
+ "manifest": null
+}
