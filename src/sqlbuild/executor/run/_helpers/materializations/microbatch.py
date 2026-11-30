@@ -521,11 +521,18 @@ def execute_microbatch_entry(
         )
     if full_refresh_relations is not None:
         try:
-            context.adapter.drop_table(
+            if relation_exists(
+                adapter=context.adapter,
                 connection=context.connection,
-                destination=full_refresh_relations.rebuild_qualified,
-                statement_recorder=state.statement_recorder,
-            )
+                database=context.entry.destination.database,
+                schema=context.entry.destination.schema,
+                name=full_refresh_relations.rebuild_name,
+            ):
+                context.adapter.drop_table(
+                    connection=context.connection,
+                    destination=full_refresh_relations.rebuild_qualified,
+                    statement_recorder=state.statement_recorder,
+                )
         except Exception as exc:
             return replace(
                 build_failed_result(
