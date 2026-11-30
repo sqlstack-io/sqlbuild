@@ -2841,7 +2841,7 @@ export interface components {
          * @description A part of the server whose health is reported.
          * @enum {string}
          */
-        HealthComponent: "server" | "control_database" | "scheduler" | "location" | "event_forwarding";
+        HealthComponent: "server" | "control_database" | "scheduler" | "location" | "event_forwarding" | "launcher";
         /** @description `GET /api/health/details`: what administrators see beside the public report. */
         HealthDetails: {
             components: components["schemas"]["ComponentDetails"][];

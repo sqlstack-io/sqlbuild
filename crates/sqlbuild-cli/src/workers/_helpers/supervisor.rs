@@ -217,6 +217,11 @@ impl Workers {
                         && worker.claim.request.target == scope.target
                 })
                 .count();
+            if running < scope.max_workers.get()
+                && let Launcher::Docker(docker) = location
+            {
+                docker.reachable().await?;
+            }
             for _ in running..scope.max_workers.get() {
                 if renewed.elapsed() >= Duration::from_secs(RENEW_INTERVAL_SECONDS) {
                     renew_lease(store, lease).await?;

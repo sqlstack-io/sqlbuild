@@ -289,6 +289,54 @@ def test_given_an_unreachable_docker_api_when_a_worker_runs_then_the_server_stay
 @pytest.mark.parametrize(
     "test_case",
     [
+        WorkerExecutionTestCase(
+            "a run due during a Docker API outage waits queued and runs once the API answers",
+            "SELECT 41 AS amount",
+            "SELECT amount FROM orders",
+            "success",
+            [(41,)],
+            launcher="docker",
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_an_unreachable_docker_api_when_a_run_is_due_then_it_waits_queued_instead_of_failing(
+    test_case: WorkerExecutionTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    outage: Event = Event()
+    outage.set()
+
+    @contextmanager
+    def deployment(directory: Path, executable: str) -> Iterator[WorkerDeployment]:
+        with docker_deployment(directory, executable) as actual:
+            assert actual.docker is not None
+            with unreachable_api(directory, actual.docker.socket, outage) as proxy:
+                yield actual._replace(configuration=actual.configuration | {"socket": str(proxy)})
+
+    monkeypatch.setattr(helpers, "docker_deployment", deployment)
+    with scheduled_worker(tmp_path, monkeypatch, test_case, embedded_server=True) as worker:
+        _ = wait_for_log_count(
+            worker.process, worker.log, "Worker launcher unavailable; the scheduler retries", 3
+        )
+        _ = wait_for_launcher_health(worker.process, worker.log, "degraded")
+        with sqlite3.connect(worker.control_store) as control:
+            # The scheduled run is due but never claimed into the outage.
+            assert control.execute("SELECT status FROM sqb_runs").fetchall() == [("queued",)]
+            assert control.execute(
+                "SELECT COUNT(*) FROM recall_events WHERE event_type IN "
+                "('run_launched','run_launch_failed','platform_launch_failed')"
+            ).fetchone() == (0,)
+        outage.clear()
+        run: dict[str, Any] = worker_result(worker, test_case)
+        assert run["status"] == test_case.expected_status, worker.log.read_text()
+        _ = wait_for_launcher_health(worker.process, worker.log, "healthy")
+        assert worker.process.poll() is None, worker.log.read_text()
+
+
+@REQUIRES_DOCKER
+@pytest.mark.parametrize(
+    "test_case",
+    [
         WorkerRestartTestCase(
             "graceful scheduler restart retains the executing container",
             "SELECT sum(sin(value)) AS amount FROM range(10000000000) t(value)",
