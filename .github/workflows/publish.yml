@@ -151,7 +151,10 @@ jobs:
       # every distribution is checked before any is uploaded.
       - name: Check every distribution fits PyPI's file size limit
         run: source/scripts/check_distribution_sizes.sh dist/*
+      # A re-run after a partial upload skips the files PyPI already has. PyPI never accepts a
+      # file name twice, so a skipped file is the one this tag already published.
       - name: Publish distributions
         uses: pypa/gh-action-pypi-publish@release/v1
         with:
           packages-dir: dist
+          skip-existing: true

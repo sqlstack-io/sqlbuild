@@ -1,4 +1,5 @@
 pub(crate) mod compiled;
+pub(crate) mod duplicate_relations;
 pub(crate) mod dynamic;
 pub(crate) mod expanded_loader_namespace;
 pub(crate) mod inputs;
