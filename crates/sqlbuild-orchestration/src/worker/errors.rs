@@ -27,6 +27,22 @@ pub enum WorkerError {
         "this worker runs SQLBuild {version} and can't read a run request from a newer server ({detail}); upgrade the location"
     )]
     NewerServer { version: String, detail: String },
+    /// The run's lifecycle changes could not be delivered: the server refused them or stayed unreachable past the grace period.
+    #[error("{0}")]
+    Unreported(String),
+}
+
+impl WorkerError {
+    /// Whether the server may answer the same request later: it was unreachable, failing or busy, rather than refusing it.
+    pub fn retryable(&self) -> bool {
+        match self {
+            Self::Transport(_) => true,
+            Self::Rejected(status) => {
+                status.is_server_error() || *status == reqwest::StatusCode::TOO_MANY_REQUESTS
+            }
+            _ => false,
+        }
+    }
 }
 
 impl From<crate::api::errors::ClientError> for WorkerError {

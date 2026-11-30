@@ -21,6 +21,19 @@ pub enum ClientError {
     Rejected(reqwest::StatusCode),
 }
 
+impl ClientError {
+    /// Whether the server may accept the same request later: it was unreachable, failing or busy, rather than refusing it.
+    pub(crate) fn retryable(&self) -> bool {
+        match self {
+            Self::Transport(_) => true,
+            Self::Rejected(status) => {
+                status.is_server_error() || *status == reqwest::StatusCode::TOO_MANY_REQUESTS
+            }
+            Self::Configuration(_) => false,
+        }
+    }
+}
+
 #[derive(Debug)]
 pub struct ApiError {
     pub(crate) status: StatusCode,

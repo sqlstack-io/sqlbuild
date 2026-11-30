@@ -380,6 +380,8 @@ pub struct RunOutputUploader {
 pub(crate) struct UploadShared {
     pub(crate) state: std::sync::Mutex<UploadState>,
     pub(crate) wake: std::sync::Condvar,
+    /// How long the sender retries while the server is unreachable, and a printing thread waits for it.
+    pub(crate) grace: std::time::Duration,
 }
 
 /// What the capture has handed over and the sender has still to send.

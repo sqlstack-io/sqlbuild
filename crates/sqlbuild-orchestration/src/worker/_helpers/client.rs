@@ -7,7 +7,9 @@ use crate::api::errors::ClientError;
 use crate::api::main::client_response::client_response;
 use crate::api::models::MutationResponse;
 use crate::runs::models::HeartbeatResponse;
-use crate::runs::models::{OutputPublication, RunChange, RunChangeRequest, RunExecution};
+use crate::runs::models::{
+    OutputPublication, RunChange, RunChangeBatchReceipt, RunChangeRequest, RunExecution,
+};
 use crate::worker::errors::WorkerError;
 use crate::worker::models::WorkerClient;
 
@@ -83,6 +85,20 @@ impl WorkerClient {
             other => other.into(),
         })?;
         Ok(result.applied)
+    }
+
+    /// Send queued changes in order; a retried batch keeps its event IDs, so each change is stored once.
+    pub(crate) async fn report_batch(
+        &self,
+        changes: &[RunChangeRequest],
+    ) -> Result<RunChangeBatchReceipt, ClientError> {
+        client_response(
+            self.connection
+                .client
+                .post(format!("{}events/batches", self.run_url))
+                .json(&serde_json::json!({ "changes": changes })),
+        )
+        .await
     }
 
     /// Retry the same chunks after an uncertain response; differing retries never overwrite bytes.

@@ -21,6 +21,7 @@ import sys
 import termios
 import threading
 import time
+from collections import Counter
 from collections.abc import Callable, Iterator
 from contextlib import (
     AbstractContextManager,
@@ -914,6 +915,82 @@ def control_database(backend: str) -> AbstractContextManager[str | None]:
         "postgres": postgres_database,
     }
     return databases[backend]()
+
+
+# A worker's request line: the part of its run's API path after the run ID.
+_RUN_REQUEST: re.Pattern[bytes] = re.compile(
+    rb"(?:GET|POST) /api/runs/[0-9a-f-]+/([a-z/]+) HTTP/1\.1\r\n"
+)
+
+
+class ControlRelay:
+    """A TCP relay in front of a control server that counts each worker request by its path after
+    the run ID, and goes down as a stopped server does: refusing connections and dropping open
+    ones."""
+
+    def __init__(self, upstream: str) -> None:
+        address: list[str] = upstream.removeprefix("http://").split(":")
+        self.upstream: tuple[str, int] = (address[0], int(address[1]))
+        self.requests: Counter[str] = Counter()
+        self._lock: threading.Lock = threading.Lock()
+        self._listener: socket.socket | None = None
+        self._connections: set[socket.socket] = set()
+        listener: socket.socket = socket.create_server(("127.0.0.1", 0))
+        self.port: int = listener.getsockname()[1]
+        self._serve(listener)
+
+    @property
+    def url(self) -> str:
+        return f"http://127.0.0.1:{self.port}"
+
+    def down(self) -> None:
+        with self._lock:
+            listener, self._listener = self._listener, None
+            connections, self._connections = self._connections, set()
+        for stopped in [listener, *connections]:
+            if stopped is not None:
+                stopped.close()
+
+    def up(self) -> None:
+        self._serve(socket.create_server(("127.0.0.1", self.port)))
+
+    def _serve(self, listener: socket.socket) -> None:
+        with self._lock:
+            self._listener = listener
+        threading.Thread(target=self._accept, args=(listener,), daemon=True).start()
+
+    def _accept(self, listener: socket.socket) -> None:
+        while True:
+            try:
+                client, _ = listener.accept()
+                server: socket.socket = socket.create_connection(self.upstream)
+            except OSError:
+                return
+            with self._lock:
+                self._connections |= {client, server}
+            for source, target, counted in ((client, server, True), (server, client, False)):
+                threading.Thread(
+                    target=self._pump, args=(source, target, counted), daemon=True
+                ).start()
+
+    def _pump(self, source: socket.socket, target: socket.socket, counted: bool) -> None:
+        pending: bytes = b""
+        try:
+            while data := source.recv(65536):
+                if counted:
+                    pending += data
+                    end: int = 0
+                    for request in _RUN_REQUEST.finditer(pending):
+                        with self._lock:
+                            self.requests[request.group(1).decode()] += 1
+                        end = request.end()
+                    pending = pending[end:][-512:]
+                target.sendall(data)
+        except OSError:
+            pass
+        finally:
+            source.close()
+            target.close()
 
 
 @contextmanager

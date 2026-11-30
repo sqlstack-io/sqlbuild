@@ -78,6 +78,24 @@ process group, so Ctrl+C in the server's terminal reaches only the server. A sec
 SIGTERM while the workers stop kills their process groups at once; the server still records the
 runs and releases their claims before it exits.
 
+## Keep runs going while the server is unreachable
+
+A worker keeps building while it can't reach its server, for example while the server restarts.
+It keeps the run's results and output in order and sends them when the server answers. Docker
+workers keep running through a server restart, and the restarted server adopts them.
+
+After 5 minutes without the server, the worker stops and its run fails. The worker's last line
+names the outage:
+
+```text
+Run stopped: the worker stopped reporting its run: the control server was unreachable for 5m, the worker's grace period (SQLBUILD_WORKER_CONTROL_GRACE); the last attempt failed with: …
+This worker's output is kept on its host: in its stderr and the project's logs folder.
+```
+
+To wait longer or shorter, set `SQLBUILD_WORKER_CONTROL_GRACE` to a duration such as `15m` or
+`1h`. Local workers read it from the server's environment, and Docker workers from the location
+container's.
+
 ## Check the server's health
 
 Each server keeps its own health in memory, so it can answer while its control database can't be
@@ -90,9 +108,12 @@ reached:
 | `/api/health/details` | People who may manage people | Where the control database is, each cause's own message and the IDs of requests that failed |
 
 The parts are the server (version and uptime), the control database (checked every 10 seconds),
-the scheduler on servers that run one, each location, which is degraded once it hasn't
-reported for 90 seconds, and each event webhook the server forwards to (see
-[Receive platform events](#receive-platform-events)). The report's `status` is `unavailable` while the control database is,
+the scheduler on servers that run one, the worker launcher on servers with Docker launchers, each
+location, which is degraded once it hasn't reported for 90 seconds, and each event webhook the
+server forwards to (see [Receive platform events](#receive-platform-events)). The worker launcher
+is degraded while the Docker or Podman API fails or doesn't answer, for example while the host
+rebuilds an image: the server keeps serving, starts no run, and tries again with a wait that
+doubles up to 30 seconds. The report's `status` is `unavailable` while the control database is,
 `degraded` while any other part isn't healthy, and `healthy` otherwise. Point a load balancer's
 liveness check at `/livez`, and monitoring at `/api/health`.
 

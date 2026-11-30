@@ -1475,3 +1475,16 @@ pub struct ViewedSelection {
     /// Why `sqb` refuses the selection; then no key is picked.
     pub error: Option<SelectionProblem>,
 }
+
+/// A worker's queued changes in the order it made them, sent together.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RunChangeBatch {
+    pub changes: Vec<RunChangeRequest>,
+}
+
+/// For each change of a batch, in order, whether it was new rather than a retry already stored.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct RunChangeBatchReceipt {
+    pub applied: Vec<bool>,
+}

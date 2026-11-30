@@ -9,12 +9,13 @@ use chrono::{DateTime, SubsecRound, Utc};
 use crate::api::errors::ClientError;
 use crate::run_output::constants::{
     BATCH_TEXT_BYTES, BATCH_WINDOW, MAX_BATCH_SEGMENTS, MAX_PARTIAL_LINE_BYTES, MAX_QUEUED_BATCHES,
-    UPLOAD_ATTEMPTS, UTF8_CONTINUATION, UTF8_PREFIX_MASK,
+    UTF8_CONTINUATION, UTF8_PREFIX_MASK,
 };
 use crate::run_output::models::{
     OutputBatch, OutputSegment, OutputStream, RunOutputUploader, UploadShared, UploadState,
 };
-use crate::worker::models::WorkerClient;
+use crate::worker::_helpers::outage::retry_through_outage;
+use crate::worker::models::{Unsent, WorkerClient};
 
 /// The run output of this process's run; a worker process runs one run.
 pub(crate) static ATTACHED: Mutex<Option<Arc<RunOutputUploader>>> = Mutex::new(None);
@@ -247,7 +248,7 @@ pub(crate) fn send_batches(
         let sent: Result<(), String> = if past_budget {
             Err("the run finished before its last output could be sent".into())
         } else {
-            send(client, runtime, &batch)
+            send(client, runtime, (&batch, shared.grace))
         };
         let mut state = shared.locked();
         shared.wake.notify_all();
@@ -264,44 +265,21 @@ pub(crate) fn send_batches(
     }
 }
 
-/// Send one batch, again while the server is unreachable or busy; a refusal says why.
+/// Send one batch, again while the server is unreachable or busy, for at most `grace`; a refusal says why.
 fn send(
     client: &WorkerClient,
     runtime: &tokio::runtime::Runtime,
-    batch: &OutputBatch,
+    (batch, grace): (&OutputBatch, std::time::Duration),
 ) -> Result<(), String> {
-    let mut attempt: u32 = 0;
-    loop {
-        attempt += 1;
-        match runtime.block_on(client.publish_output_batch(batch)) {
-            Ok(_) => return Ok(()),
-            Err(ClientError::Rejected(status))
-                if status == reqwest::StatusCode::NOT_FOUND
-                    || status == reqwest::StatusCode::METHOD_NOT_ALLOWED =>
-            {
-                return Err(
-                    "the control server is older than this worker and does not accept run output; upgrade the server before its workers".into(),
-                );
-            }
-            Err(error) if attempt < UPLOAD_ATTEMPTS && retryable(&error) => {
-                std::thread::sleep(std::time::Duration::from_millis(200 * u64::from(attempt)));
-            }
-            Err(error) => {
-                return Err(format!(
-                    "the control server did not accept run output: {error}"
-                ));
-            }
+    match retry_through_outage(grace, || runtime.block_on(client.publish_output_batch(batch))) {
+        Ok(_) => Ok(()),
+        Err(Unsent::Refused(ClientError::Rejected(status)))
+            if status == reqwest::StatusCode::NOT_FOUND
+                || status == reqwest::StatusCode::METHOD_NOT_ALLOWED =>
+        {
+            Err("the control server is older than this worker and does not accept run output; upgrade the server before its workers".into())
         }
-    }
-}
-
-fn retryable(error: &ClientError) -> bool {
-    match error {
-        ClientError::Transport(_) => true,
-        ClientError::Rejected(status) => {
-            status.is_server_error() || *status == reqwest::StatusCode::TOO_MANY_REQUESTS
-        }
-        _ => false,
+        Err(unsent) => Err(format!("the control server did not accept run output: {unsent}")),
     }
 }
 

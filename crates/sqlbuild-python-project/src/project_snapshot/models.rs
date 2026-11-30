@@ -1,12 +1,11 @@
 //! Public records of project snapshot.
 
+use crate::project_snapshot::errors::ControlServerLost;
 use crate::compiled_project::constants::HARD_SKIP_MODE;
 use crate::compiled_project::constants::NO_CHANGE_REASON;
 use crate::compiled_project::constants::PROGRESS_INTERVAL;
-use crate::compiled_project::constants::REPORT_ATTEMPTS;
 use crate::compiled_project::constants::SKIP_ACTION;
 use crate::compiled_project::constants::SQL_TEST_KEY_PREFIX;
-use crate::compiled_project::constants::STORE_BUSY_STATUS;
 use crate::compiled_project::constants::UNCHANGED_REASON;
 use crate::native_host::main::write_stderr_line::write_stderr_line;
 use crate::native_host::models::DeferredCost;
@@ -49,6 +48,7 @@ use sqlbuild_orchestration::run_output::types::NodeLogReport;
 use sqlbuild_orchestration::runs::models::NodeLogLevel;
 use sqlbuild_orchestration::runs::models::NodeOutcome;
 use sqlbuild_orchestration::runs::models::RunChange;
+use sqlbuild_orchestration::runs::models::RunChangeRequest;
 use sqlbuild_orchestration::runs::models::RunCommand;
 use sqlbuild_orchestration::runs::models::RunExecution;
 use sqlbuild_orchestration::runs::models::RunOrigin;
@@ -57,6 +57,8 @@ use sqlbuild_orchestration::snapshots::main::publication::publish_remote_snapsho
 use sqlbuild_orchestration::snapshots::models::SnapshotInput;
 use sqlbuild_orchestration::snapshots::models::SnapshotRecord;
 use sqlbuild_orchestration::worker::errors::WorkerError;
+use sqlbuild_orchestration::worker::main::control_grace::control_grace;
+use sqlbuild_orchestration::worker::main::open_outbox::open_outbox;
 use sqlbuild_orchestration::worker::main::connect_worker::connect_worker;
 use sqlbuild_orchestration::worker::main::start_worker::start_worker;
 use sqlbuild_python_base::event_exporting::main::take_closed_export::take_closed_export;
@@ -259,7 +261,7 @@ impl WorkerBuild {
             released: Mutex::default(),
         });
         worker.get().with_owner(worker.py(), |owner| {
-            start_output_upload(&owner.client)
+            start_output_upload(&owner.client, owner.grace)
                 .map(drop)
                 .map_err(|error| PyRuntimeError::new_err(error.to_string()))
         })?;
@@ -1119,8 +1121,25 @@ impl WorkerBuild {
         Ok(outcome)
     }
 
-    /// Terminal publication follows executor teardown and the invocation's bounded Recall drain.
-    pub fn finish(&self, py: Python<'_>, exit_code: i32) -> PyResult<RunOutcome> {
+    /// Terminal publication follows executor teardown and the invocation's bounded Recall drain. `None` once the worker has lost its control server, after saying why on stderr: that is the run's failure.
+    pub fn finish(&self, py: Python<'_>, exit_code: i32) -> PyResult<Option<RunOutcome>> {
+        match self.publish_finish(py, exit_code) {
+            Ok(outcome) => Ok(Some(outcome)),
+            Err(error) if error.is_instance_of::<ControlServerLost>(py) => {
+                write_stderr_line(
+                    py,
+                    &format!(
+                        "Run stopped: {}\nThis worker's output is kept on its host: in its stderr and the project's logs folder.\n",
+                        error.value(py)
+                    ),
+                )?;
+                Ok(None)
+            }
+            Err(error) => Err(error),
+        }
+    }
+
+    fn publish_finish(&self, py: Python<'_>, exit_code: i32) -> PyResult<RunOutcome> {
         let outcome = self.outcome(py, exit_code)?;
         let unfinished: Vec<String> = self
             .checks
@@ -1281,17 +1300,17 @@ impl NativeOrchestrationWorker {
         })
     }
 
-    /// SIGTERM may arrive before the periodic heartbeat observes the durable cancellation fact.
+    /// SIGTERM may arrive before the periodic heartbeat observes the durable cancellation fact. While the server is unreachable the last observed state stands; the heartbeat sees a cancellation once it answers.
     pub fn refresh_cancellation(&self, py: Python<'_>) -> PyResult<bool> {
         self.with_owner(py, |owner| {
             if owner.session.cancel_requested() {
                 return Ok(true);
             }
-            let heartbeat = owner
-                .runtime
-                .block_on(owner.client.heartbeat())
-                .map_err(|error| PyRuntimeError::new_err(error.to_string()))?;
-            owner.session.observe(heartbeat);
+            match owner.runtime.block_on(owner.client.heartbeat()) {
+                Ok(heartbeat) => owner.session.observe(heartbeat),
+                Err(error) if error.retryable() => {}
+                Err(error) => return Err(PyRuntimeError::new_err(error.to_string())),
+            }
             Ok(owner.session.cancel_requested())
         })
     }
@@ -1304,40 +1323,32 @@ impl NativeOrchestrationWorker {
         self.with_owner(py, |owner| Ok(owner.session.execution.clone()))
     }
 
-    /// A bounded retry keeps the event identity across an uncertain acknowledgement or busy store.
+    /// Queue `change` behind this run's earlier changes; the outbox keeps its event identity across retries. A terminal change waits until the server has every change.
     pub fn change(&self, py: Python<'_>, key: &str, change: RunChange) -> PyResult<()> {
         py.detach(|| self.send_change(key, change))
     }
 
     /// `change` from a thread that holds no Python lock, such as the worker's log sender.
     pub fn send_change(&self, key: &str, change: RunChange) -> PyResult<()> {
-        let owner = self.owner.lock().map_err(|_| unavailable())?;
-        let owner: &WorkerOwner = owner.as_ref().ok_or_else(unavailable)?;
-        {
-            let event_id = Uuid::new_v5(&owner.session.execution.claim.claim_id, key.as_bytes());
-            owner.runtime.block_on(async {
-                let mut attempts = 0;
-                loop {
-                    attempts += 1;
-                    match owner.client.report(event_id, change.clone()).await {
-                        Ok(_) => return Ok(()),
-                        Err(error)
-                            if attempts < REPORT_ATTEMPTS
-                                && match &error {
-                                    WorkerError::Transport(_) => true,
-                                    WorkerError::Rejected(status) => {
-                                        status.as_u16() == STORE_BUSY_STATUS
-                                    }
-                                    _ => false,
-                                } =>
-                        {
-                            tokio::time::sleep(std::time::Duration::from_millis(200)).await;
-                        }
-                        Err(error) => return Err(PyRuntimeError::new_err(error.to_string())),
-                    }
-                }
-            })
-        }
+        let (outbox, request) = {
+            let owner = self.owner.lock().map_err(|_| unavailable())?;
+            let owner: &WorkerOwner = owner.as_ref().ok_or_else(unavailable)?;
+            let claim = &owner.session.execution.claim;
+            (
+                Arc::clone(&owner.outbox),
+                RunChangeRequest {
+                    event_id: Uuid::new_v5(&claim.claim_id, key.as_bytes()),
+                    run_id: claim.request.run_id,
+                    claim_id: Some(claim.claim_id),
+                    change,
+                },
+            )
+        };
+        let terminal = matches!(request.change, RunChange::Finished { .. });
+        outbox
+            .push(request)
+            .and_then(|()| if terminal { outbox.drain() } else { Ok(()) })
+            .map_err(|error| ControlServerLost::new_err(error.to_string()))
     }
 
     /// Verify this retained baseline before the caller applies run settings or opens a warehouse.
@@ -1358,16 +1369,23 @@ impl NativeOrchestrationWorker {
                 .build()
                 .map_err(|error| PyRuntimeError::new_err(error.to_string()))?;
             let connected = runtime.block_on(async {
+                let grace = control_grace()?;
                 let client = connect_worker(server_url, bearer, identity)?;
                 let session = start_worker(&client, &snapshot.input).await?;
-                Ok::<_, sqlbuild_orchestration::worker::errors::WorkerError>((client, session))
+                Ok::<_, WorkerError>((client, session, grace))
+            })
+            .and_then(|(client, session, grace)| {
+                let outbox = Arc::new(open_outbox(&client, grace)?);
+                Ok((client, session, (outbox, grace)))
             });
             match connected {
-                Ok((client, session)) => Ok(NativeOrchestrationWorker {
+                Ok((client, session, (outbox, grace))) => Ok(NativeOrchestrationWorker {
                     owner: Mutex::new(Some(WorkerOwner {
                         runtime,
                         client,
                         session,
+                        outbox,
+                        grace,
                     })),
                 }),
                 Err(error) => {

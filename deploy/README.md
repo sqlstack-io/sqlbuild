@@ -116,7 +116,9 @@ docker compose up -d --no-deps location
 ```
 
 Active workers keep their existing image, process, mounts, and independent network endpoint.
-New publications affect only new runs. A failed compile does not replace the last good snapshot;
+They also keep running while the server restarts: a worker holds its run's results and output
+until the server answers again, for up to `SQLBUILD_WORKER_CONTROL_GRACE` (5 minutes by default),
+and the restarted server adopts it. New publications affect only new runs. A failed compile does not replace the last good snapshot;
 its scheduled jobs still launch from the last good image even while the new location is broken.
 Keep the warehouse mounts, network, working directory, and warehouse environment compatible with
 that image. Changing those deployment settings requires a coordinated maintenance window.

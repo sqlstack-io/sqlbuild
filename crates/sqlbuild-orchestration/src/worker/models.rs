@@ -27,3 +27,39 @@ pub struct WorkerSession {
     pub(crate) stop: tokio::sync::watch::Sender<bool>,
     pub(crate) thread: Option<std::thread::JoinHandle<()>>,
 }
+
+/// A run's lifecycle changes, in the order the build made them, and the thread that sends them in batches; build threads never wait for the server unless it is full.
+#[derive(Debug)]
+pub struct RunOutbox {
+    pub(crate) shared: Arc<OutboxShared>,
+    pub(crate) sender: Option<std::thread::JoinHandle<()>>,
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct OutboxShared {
+    pub(crate) state: Mutex<OutboxState>,
+    pub(crate) wake: std::sync::Condvar,
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct OutboxState {
+    /// Unacknowledged changes, oldest first; the sender's batch is a prefix of them.
+    pub(crate) queued: std::collections::VecDeque<crate::runs::models::RunChangeRequest>,
+    /// When the oldest queued change arrived.
+    pub(crate) oldest: Option<std::time::Instant>,
+    /// Someone waits for the queue to drain, so the sender doesn't wait for a fuller batch.
+    pub(crate) flushing: bool,
+    pub(crate) closing: bool,
+    /// Why sending stopped; every later change and drain fails with it.
+    pub(crate) failure: Option<String>,
+}
+
+/// Why a worker gave up a request: the server refused it, or stayed unreachable past the grace period.
+#[derive(Debug)]
+pub(crate) enum Unsent {
+    Refused(crate::api::errors::ClientError),
+    Outage {
+        grace: std::time::Duration,
+        error: crate::api::errors::ClientError,
+    },
+}
