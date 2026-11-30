@@ -62,12 +62,8 @@
 			<div class="hero wrap">
 				<div class="hero-text">
 				<p class="eyebrow">Rust-powered · Free and open source · Apache-2.0</p>
-				<h1>The refactorable warehouse</h1>
-				<p class="tagline">Verify early, test properly, and refactor safely.</p>
-				<p class="lede">
-					Change your warehouse as often as your code. SQLBuild brings compile-time checks, E2E tests and safe renames
-					to your SQL, so change stops being risky.
-				</p>
+				<h1>The warehouse that keeps up</h1>
+				<p class="tagline">SQL and Python pipelines that change as fast as your code, with your team's rules built into the compiler.</p>
 				<div class="actions">
 					<div class="install">
 						<span><span class="prompt">$</span> pip install sqlbuild</span>
@@ -89,31 +85,6 @@
 <span class="hv-l hv-l1"><span class="cmd">sqb plan</span></span><span class="hv-l hv-l2"><span class="strong">Migrations</span> <span class="dim">(1)</span></span><span class="hv-l hv-l3"><span class="tree"><span class="dim">└──</span></span> daily_revenue  <span class="info strong">migrate</span><span class="hv-wide">  <span class="dim">prod.revenue -&gt;</span> prod.daily_revenue</span></span><span class="hv-l hv-l4"><span class="tree">    <span class="dim">├──</span></span> <span class="dim">compatibility</span>  <span class="ok">compatible</span></span><span class="hv-l hv-l5"><span class="tree">    <span class="dim">├──</span></span> <span class="dim">transfer</span>  physical copy<span class="hv-wide">, promote by staged rename</span></span><span class="hv-l hv-l6"><span class="tree">    <span class="dim">└──</span></span> <span class="dim">old name</span>  prod.revenue</span><span class="hv-l hv-l7"><span class="tree">        <span class="dim">├──</span></span> <span class="dim">view</span>  until 2026-11-05</span><span class="hv-l hv-l8"><span class="tree">        <span class="dim">└──</span></span> <span class="dim">old table</span>  archived</span></div>
 			</div>
 
-			<section>
-				<div class="wrap">
-					<div class="section-head">
-						<h2>Why warehouses resist change</h2>
-					</div>
-					<div class="problem">
-						<div class="card">
-							<h3>Valid isn't the same as correct</h3>
-							<p>SQL can run cleanly and still return the wrong number.</p>
-						</div>
-						<div class="card">
-							<h3>Lessons get forgotten</h3>
-							<p>Hard-won rules live in review comments, until someone misses one.</p>
-						</div>
-						<div class="card">
-							<h3>Code review can't see the data</h3>
-							<p>A pull request shows what the SQL changed, not what the numbers did.</p>
-						</div>
-						<div class="card">
-							<h3>Names are tied to data</h3>
-							<p>Rename an incremental model and you rebuild its history from scratch.</p>
-						</div>
-					</div>
-				</div>
-			</section>
 
 			<section id="how">
 				<div class="wrap">
@@ -162,7 +133,7 @@
 								<h3>Turn review comments into compile errors</h3>
 								<p>
 									
-									A few lines of Python turn a review comment into a compile error, for people and agents alike. Here a mart reads a raw source directly.
+									Hard-won rules live in review comments, until someone misses one. A few lines of Python turn a review comment into a compile error, for people and agents alike. Here a mart reads a raw source directly.
 								</p>
 							</div>
 <pre class="terminal"><span class="cm"># rules/layers.py</span>
@@ -225,7 +196,7 @@
 								<h3>Test the logic, not just the columns</h3>
 								<p>
 									
-									Tests mock the sources and check the result across every model in between. A dropped filter fails, so the table is left alone.
+									SQL can run cleanly and still return the wrong number. Tests mock the sources and check the result across every model in between. A dropped filter fails, so the table is left alone.
 								</p>
 							</div>
 <pre class="terminal"><span class="cm">-- tests/unit/test_daily_revenue_chain.sql (trimmed)</span>
@@ -292,7 +263,7 @@ Upstream changed (1)
 								<h3>See what the tests missed</h3>
 								<p>
 									
-									Tests only cover the cases someone wrote down. Here a tidy-up passed its build, but a customer disappeared and two lost an order.
+									A pull request shows what the SQL changed, not what the numbers did. Here a tidy-up passed its build, but a customer disappeared and two lost an order.
 								</p>
 							</div>
 <pre class="terminal"><span class="cmd">sqb diff prod:dev --select dim_customers --full</span>
@@ -328,7 +299,7 @@ lifetime_orders
 								<h3>Rename models without rebuilding history</h3>
 								<p>
 									
-									<code>sqb rename</code> and <code>sqb mv</code> update every reference and keep the existing table, so an incremental model doesn't start again. The old name keeps working as a view. Renamed columns keep their history too. The old table is never modified during the migration.
+									Rename an incremental model and you normally rebuild its history from scratch. <code>sqb rename</code> and <code>sqb mv</code> update every reference and keep the existing table instead. The old name keeps working as a view, and renamed columns keep their history too.
 								</p>
 								<p class="more"><a href="/docs/concepts/models/migrations/">How migrations work →</a></p>
 							</div>
@@ -513,6 +484,53 @@ payment_id <span class="dim">|</span> order_id <span class="dim">|</span> amount
 			</div>
 		</footer>
 
+		<script>
+			// On wide screens the walkthrough shows one step at a time, picked from a list of all nine.
+			(function () {
+				var steps = document.querySelector('.steps');
+				if (!steps) return;
+				var stepper = document.createElement('div');
+				stepper.className = 'stepper';
+				var nav = document.createElement('nav');
+				nav.className = 'step-nav';
+				nav.setAttribute('aria-label', 'Walkthrough steps');
+				var pairs = [];
+				function show(step) {
+					pairs.forEach(function (pair) {
+						var on = pair[1] === step;
+						pair[1].classList.toggle('is-active', on);
+						if (on) pair[0].setAttribute('aria-current', 'step');
+						else pair[0].removeAttribute('aria-current');
+					});
+				}
+				Array.prototype.forEach.call(steps.children, function (el) {
+					if (el.classList.contains('step-group')) {
+						var group = document.createElement('p');
+						group.className = 'step-nav-group';
+						group.textContent = el.textContent;
+						nav.append(group);
+					} else if (el.classList.contains('step')) {
+						var button = document.createElement('button');
+						button.type = 'button';
+						var n = document.createElement('span');
+						n.className = 'n';
+						var label = el.querySelector('.num').textContent.split('·');
+						n.textContent = label[0].trim();
+						var t = document.createElement('span');
+						t.textContent = label[1].trim();
+						button.append(n, t);
+						button.addEventListener('click', function () {
+							show(el);
+						});
+						nav.append(button);
+						pairs.push([button, el]);
+					}
+				});
+				steps.before(stepper);
+				stepper.append(nav, steps);
+				show(pairs[0][1]);
+			})();
+		</script>
 		<script>
 			document.querySelector('[data-theme-toggle]').addEventListener('click', function () {
 				var next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
