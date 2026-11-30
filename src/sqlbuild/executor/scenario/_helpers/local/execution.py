@@ -66,6 +66,7 @@ from sqlbuild.executor.scenario.constants import (
 )
 from sqlbuild.executor.scenario.exceptions import LocalSqlRefusedError
 from sqlbuild.executor.scenario.main._fixtures import execute_scenario_fixture
+from sqlbuild.executor.scenario.main._timed_out_result import timed_out_scenario_result
 from sqlbuild.executor.scenario.models import (
     LocalConversion,
     LocalSql,
@@ -77,6 +78,10 @@ from sqlbuild.executor.scenario.models import (
 )
 from sqlbuild.executor.scenario.types import ScenarioLocalRunStatus
 from sqlbuild.executor.scheduling.types import ExecutionStatus
+from sqlbuild.runtime.execution_limits.classes.item_deadline import ItemDeadline
+from sqlbuild.runtime.execution_limits.main.item_deadline_scope import item_deadline_scope
+from sqlbuild.runtime.execution_limits.models import ItemTimeoutPolicy
+from sqlbuild.runtime.execution_limits.types import ItemKind
 from sqlbuild.runtime.observability.classes.resource_attempt_lifecycle import (
     ResourceAttemptLifecycle,
 )
@@ -107,6 +112,7 @@ def execute_local_scenario_run(
     source_dialect: str | None,
     running: RunningScenarios | None = None,
     conversion: LocalConversion | None = None,
+    timeout: ItemTimeoutPolicy | None = None,
 ) -> ScenarioRunResult:
     """Run one scenario in a run-scoped DuckDB database, its fixtures converted by SQLQuack."""
 
@@ -123,45 +129,26 @@ def execute_local_scenario_run(
     )
     if running is not None:
         running.start(scenario_plan=scenario_plan, connection=connection)
+    deadline: ItemDeadline | None = None
     try:
-        _ = adapter.execute(connection=connection, sql=_UTC_SESSION_SQL)
-        inputs: _LocalInputs = _create_local_fixtures(
-            scenario_plan=scenario_plan,
-            source_dialect=source_dialect,
-            conversion=resolved_conversion,
+        with item_deadline_scope(
+            kind=ItemKind.SCENARIO,
+            name=scenario_plan.name,
+            policy=timeout,
             adapter=adapter,
             connection=connection,
-        )
-        if _has_failed(inputs.fixture_results):
-            return _local_result(
+        ) as deadline:
+            result: ScenarioRunResult = _run_local_scenario(
                 scenario_plan=scenario_plan,
-                local_status=ScenarioLocalRunStatus.ERROR,
+                adapter=adapter,
+                connection=connection,
+                promotion_mode=promotion_mode,
+                source_dialect=source_dialect,
+                conversion=resolved_conversion,
                 duckdb_path=duckdb_path,
-                fixture_results=inputs.fixture_results,
-                failure=first_failure_details(
-                    results=inputs.fixture_results,
-                    fallback_message=_LOCAL_STEP_FAILED_MESSAGE,
-                ),
             )
-        local_plan, macros = _build_local_execution_plan(
-            scenario_plan=scenario_plan,
-            relations=inputs.relations,
-            source_dialect=source_dialect,
-            conversion=resolved_conversion,
-        )
-        for macro in macros:
-            _ = adapter.execute(connection=connection, sql=macro)
-        result: ScenarioRunResult = _execute_local_plan(
-            scenario_plan=local_plan,
-            adapter=adapter,
-            connection=connection,
-            run_id=f"local-{scenario_plan.name}",
-            promotion_mode=promotion_mode,
-            duckdb_path=duckdb_path,
-            fixture_results=inputs.fixture_results,
-        )
     except Exception as exc:
-        return _with_local_refusal(
+        result = _with_local_refusal(
             ScenarioRunResult(
                 scenario_name=scenario_plan.name,
                 status=ExecutionStatus.FAILED,
@@ -179,7 +166,57 @@ def execute_local_scenario_run(
         adapter.close(connection)
         _ = prune_local_conversion_cache()
 
+    if deadline is not None and deadline.expired and result.status != ExecutionStatus.SUCCESS:
+        return timed_out_scenario_result(result=result, report=deadline.report())
     return result
+
+
+def _run_local_scenario(
+    *,
+    scenario_plan: ScenarioExecutionPlan,
+    adapter: BaseAdapter,
+    connection: Any,
+    promotion_mode: TablePromotionMode,
+    source_dialect: str | None,
+    conversion: LocalConversion,
+    duckdb_path: Path,
+) -> ScenarioRunResult:
+    _ = adapter.execute(connection=connection, sql=_UTC_SESSION_SQL)
+    inputs: _LocalInputs = _create_local_fixtures(
+        scenario_plan=scenario_plan,
+        source_dialect=source_dialect,
+        conversion=conversion,
+        adapter=adapter,
+        connection=connection,
+    )
+    if _has_failed(inputs.fixture_results):
+        return _local_result(
+            scenario_plan=scenario_plan,
+            local_status=ScenarioLocalRunStatus.ERROR,
+            duckdb_path=duckdb_path,
+            fixture_results=inputs.fixture_results,
+            failure=first_failure_details(
+                results=inputs.fixture_results,
+                fallback_message=_LOCAL_STEP_FAILED_MESSAGE,
+            ),
+        )
+    local_plan, macros = _build_local_execution_plan(
+        scenario_plan=scenario_plan,
+        relations=inputs.relations,
+        source_dialect=source_dialect,
+        conversion=conversion,
+    )
+    for macro in macros:
+        _ = adapter.execute(connection=connection, sql=macro)
+    return _execute_local_plan(
+        scenario_plan=local_plan,
+        adapter=adapter,
+        connection=connection,
+        run_id=f"local-{scenario_plan.name}",
+        promotion_mode=promotion_mode,
+        duckdb_path=duckdb_path,
+        fixture_results=inputs.fixture_results,
+    )
 
 
 def local_scenario_refusals(

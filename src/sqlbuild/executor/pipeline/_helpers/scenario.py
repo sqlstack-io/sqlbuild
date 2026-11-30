@@ -47,10 +47,7 @@ from sqlbuild.executor.pipeline._helpers.connections import (
     close_connections,
     open_worker_connections,
 )
-from sqlbuild.executor.pipeline._helpers.scenario_timeouts import (
-    scenario_timeout,
-    timed_out_scenario_result,
-)
+from sqlbuild.executor.pipeline._helpers.scenario_timeouts import scenario_timeout
 from sqlbuild.executor.pipeline._helpers.settings import resolve_promotion_mode
 from sqlbuild.executor.pipeline.main.raise_warehouse_connection_failure import (
     raise_warehouse_connection_failure,
@@ -66,6 +63,7 @@ from sqlbuild.executor.scenario.main._cleanup_interrupted import cleanup_interru
 from sqlbuild.executor.scenario.main._local import execute_local_scenario_run
 from sqlbuild.executor.scenario.main._local_refusals import local_scenario_refusals
 from sqlbuild.executor.scenario.main._run import execute_scenario_run
+from sqlbuild.executor.scenario.main._timed_out_result import timed_out_scenario_result
 from sqlbuild.executor.scenario.models import (
     LocalConversion,
     ScenarioLocalReplaySource,
@@ -79,7 +77,7 @@ from sqlbuild.executor.scheduling.types import ExecutionStatus
 from sqlbuild.runtime.contracts.models import ConnectionHooks
 from sqlbuild.runtime.execution_limits.classes.connection_recovery import ConnectionRecovery
 from sqlbuild.runtime.execution_limits.main.item_deadline_scope import item_deadline_scope
-from sqlbuild.runtime.execution_limits.models import ItemTimeoutPolicy
+from sqlbuild.runtime.execution_limits.models import ItemTimeoutPolicy, RunItemTimeouts
 from sqlbuild.runtime.execution_limits.types import ItemKind
 from sqlbuild.runtime.observability.classes.operation_lifecycle import OperationLifecycle
 from sqlbuild.runtime.observability.classes.resource_attempt_lifecycle import (
@@ -289,6 +287,7 @@ def run_scenario_local_test_pipeline(
     project_name: str,
     replay_source: ScenarioLocalReplaySource,
     local_test_allow: Mapping[str, bool],
+    timeouts: RunItemTimeouts | None = None,
     on_scenario_start: Callable[[CompiledSqlScenario], None] | None = None,
     on_scenario_complete: Callable[
         [CompiledSqlScenario, ScenarioExecutionPlan | None, ScenarioRunResult], None
@@ -303,6 +302,10 @@ def run_scenario_local_test_pipeline(
     running: RunningScenarios = RunningScenarios(adapter=adapter)
     conversion: LocalConversion = local_conversion(pipeline_result)
     use_local_test_inputs(project_dir=project_dir, allow=local_test_allow)
+    policies: dict[str, ItemTimeoutPolicy | None] = {
+        scenario.name: scenario_timeout(scenario=scenario, timeouts=timeouts)
+        for scenario in scenarios
+    }
 
     def execute(scenario_plan: ScenarioExecutionPlan) -> ScenarioRunResult:
         return execute_local_scenario_run(
@@ -313,6 +316,7 @@ def run_scenario_local_test_pipeline(
             source_dialect=replay_source.dialect,
             running=running,
             conversion=conversion,
+            timeout=policies.get(scenario_plan.name),
         )
 
     def failed(*, scenario_name: str, exc: Exception) -> ScenarioRunResult:

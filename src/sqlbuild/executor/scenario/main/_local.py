@@ -12,6 +12,7 @@ from sqlbuild.executor.scenario._helpers.local.execution import (
 )
 from sqlbuild.executor.scenario.classes.running_scenarios import RunningScenarios
 from sqlbuild.executor.scenario.models import LocalConversion, ScenarioRunResult
+from sqlbuild.runtime.execution_limits.models import ItemTimeoutPolicy
 
 
 def execute_local_scenario_run(
@@ -23,6 +24,7 @@ def execute_local_scenario_run(
     source_dialect: str | None,
     running: RunningScenarios | None = None,
     conversion: LocalConversion | None = None,
+    timeout: ItemTimeoutPolicy | None = None,
 ) -> ScenarioRunResult:
     """Run one scenario locally against a run-scoped DuckDB database."""
 
@@ -34,4 +36,5 @@ def execute_local_scenario_run(
         source_dialect=source_dialect,
         running=running,
         conversion=conversion,
+        timeout=timeout,
     )

@@ -442,11 +442,20 @@ fn execute_batch<'py>(
             relay.getattr("on_scenario_complete")?,
         ),
     ];
+    let timeouts: Bound<'py, PyAny> = timeout_record(
+        py,
+        &resolve_run_timeout(
+            (&native_field(pipeline, "project")?, &run.project.discovered),
+            request.getattr("scenario_timeout")?.extract()?,
+            TimeoutKind::Scenario,
+        )?,
+    )?;
     let runner: ExecutorHost = if run.local {
         arguments.extend([
             ("project_dir", run.project.project_dir.clone()),
             ("replay_source", replay_source(run)?),
             ("local_test_allow", local_test_allow(run)?),
+            ("timeouts", timeouts),
         ]);
         ExecutorHost::RunScenarioLocalTestPipeline
     } else {
@@ -459,17 +468,7 @@ fn execute_batch<'py>(
                     &[
                         ("retain", request.getattr("retain")?),
                         ("concurrency", int(py, run.concurrency)),
-                        (
-                            "timeouts",
-                            timeout_record(
-                                py,
-                                &resolve_run_timeout(
-                                    (&native_field(pipeline, "project")?, &run.project.discovered),
-                                    request.getattr("scenario_timeout")?.extract()?,
-                                    TimeoutKind::Scenario,
-                                )?,
-                            )?,
-                        ),
+                        ("timeouts", timeouts),
                     ],
                 )?,
             ),
