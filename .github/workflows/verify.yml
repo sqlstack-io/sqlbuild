@@ -168,7 +168,8 @@ jobs:
           changed=false
           # A change that only touches the website, root-level Markdown, the README demo GIFs or the
           # skill pages generated from the website docs skips the Python checks and test suites.
-          # The website builds in its own workflow.
+          # The website builds in its own workflow, and the Docs skill pages job still checks that
+          # the skill pages match the website docs.
           docs_only=true
           # A change that only touches the web UI (and documentation) runs the UI checks and the
           # wheels that embed its build, but not the Python and native checks it cannot affect.
