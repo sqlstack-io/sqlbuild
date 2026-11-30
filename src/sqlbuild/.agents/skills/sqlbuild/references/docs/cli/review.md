@@ -111,8 +111,10 @@ A review builds into a schema named `<prefix>_<UTC timestamp>_<commit>_<run>` in
 example `review_20261023t101500z_3f9c2ab_4e1d0a`. Lowercase is how warehouses that fold unquoted
 names to lowercase store it, and warehouses that fold to uppercase compare schema names without
 case, so the review, the existence checks and the janitor all find the same schema. Before creating
-it, the review writes an ownership marker to the active target schema's `_sqlbuild_fingerprints`
-table, and it refuses a schema that already exists.
+it, the review writes an ownership marker to the `_sqlbuild_fingerprints` table of the active
+target's schema, or with `schema = "preserve"` of
+[SQLBuild's own tables](../concepts/project-configuration.md#sqlbuilds-own-tables-on-a-preserve-target),
+and it refuses a schema that already exists.
 
 Every model and seed the review builds goes to the review schema in the active target's database,
 including nodes that set their own `database`. When the active target sets no database, or sets it
