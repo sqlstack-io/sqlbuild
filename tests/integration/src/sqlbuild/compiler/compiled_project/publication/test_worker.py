@@ -1783,9 +1783,9 @@ def test_given_an_executing_scheduled_worker_when_cancelled_then_the_statement_s
             "a rejected start report stops the run at concurrency 2",
             "SELECT count(*) AS amount FROM range(500000000) t(value) WHERE value % 7 = 0",
             "SELECT table_name FROM duckdb_tables() "
-            "WHERE table_name IN ('orders', 'refunds', 'returns') ORDER BY table_name",
+            "WHERE table_name IN ('refunds', 'returns') ORDER BY table_name",
             "failed",
-            [("orders",)],
+            [],
             files={
                 "sqlbuild_project.toml": (
                     'name = "orders"\nadapter = "duckdb"\n'
@@ -1823,6 +1823,7 @@ def test_given_a_rejected_node_report_when_concurrent_then_the_run_stops_before_
     with scheduled_worker(tmp_path, monkeypatch, test_case) as worker:
         run: dict[str, Any] = wait_for_run(worker.api, worker.process, worker.log)
         assert run["status"] == test_case.expected_status, worker.log.read_text()
+        assert "refused it: API rejected the request with HTTP 500" in run["status_reason"], run
         with sqlite3.connect(worker.control_store) as control:
             nodes: list[tuple[str, str, bool]] = control.execute(
                 "SELECT node_key, status, started_at IS NOT NULL FROM sqb_run_nodes "

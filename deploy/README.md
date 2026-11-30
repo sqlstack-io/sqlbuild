@@ -116,6 +116,10 @@ docker compose up -d --no-deps location
 ```
 
 Active workers keep their existing image, process, mounts, and independent network endpoint.
+They also keep running while the server restarts: a worker holds its run's results and output
+until the server answers again, for up to `SQLBUILD_WORKER_CONTROL_GRACE` (5 minutes by default,
+at most 8), and the restarted server adopts it. A longer outage fails the run; see
+[Keep runs going while the server is unreachable](https://sqlbuild.com/docs/cli/server/#keep-runs-going-while-the-server-is-unreachable).
 New publications affect only new runs. A failed compile does not replace the last good snapshot;
 its scheduled jobs still launch from the last good image even while the new location is broken.
 Keep the warehouse mounts, network, working directory, and warehouse environment compatible with

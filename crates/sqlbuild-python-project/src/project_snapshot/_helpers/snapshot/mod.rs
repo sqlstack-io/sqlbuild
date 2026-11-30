@@ -1,3 +1,4 @@
+pub(crate) mod exception_types;
 pub(crate) mod relative_path;
 pub(crate) mod snapshot_boundary;
 pub(crate) mod snapshot_declarations;

@@ -20,6 +20,9 @@ pub enum ControlError {
     OutputStore(#[from] object_store::Error),
     #[error("invalid control-plane data: {0}")]
     Invalid(String),
+    /// The worker launcher's API failed or didn't answer, such as Docker or Podman restarting; the scheduler retries with back-off and reports the launcher degraded.
+    #[error("worker launcher unavailable: {0}")]
+    Launcher(String),
     #[error("control-plane operation denied: {reason}; decision {decision_id}")]
     Denied {
         reason: String,

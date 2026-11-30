@@ -132,6 +132,7 @@ use crate::api::_helpers::resources::{
     snapshots::metadata,
     runs::execution,
     runs::report,
+    runs::report_batch,
     runs::heartbeat,
     runs::output,
     runs::output_batch,

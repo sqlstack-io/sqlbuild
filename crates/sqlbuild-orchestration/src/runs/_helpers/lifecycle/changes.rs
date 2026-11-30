@@ -152,6 +152,10 @@ pub(crate) fn validate_change(
         | RunChange::SinkDeliveries { .. } => {
             matches!(state.status, Running | Unresponsive)
         }
+        RunChange::WorkerLost { worker_id, .. } => {
+            matches!(state.status, Running | Unresponsive)
+                && state.worker_instance == Some(worker_id)
+        }
         RunChange::Unresponsive => state.status == Running,
         RunChange::Recovered => state.status == Unresponsive,
         RunChange::CancelRequested { .. } => state.cancel_requested_at.is_none(),

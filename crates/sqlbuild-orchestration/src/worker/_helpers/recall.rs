@@ -185,16 +185,7 @@ impl WorkerRecallStore {
         )
         .await
         .map_err(|_| failure("Recall delivery deadline expired", true))?
-        .map_err(|error| {
-            let retryable = match &error {
-                crate::worker::errors::WorkerError::Transport(_) => true,
-                crate::worker::errors::WorkerError::Rejected(status) => {
-                    status.is_server_error() || *status == reqwest::StatusCode::TOO_MANY_REQUESTS
-                }
-                _ => false,
-            };
-            failure(error.to_string(), retryable)
-        })?;
+        .map_err(|error| failure(error.to_string(), error.retryable()))?;
         for (table, count) in outcome.delivered {
             if let Some((_, previous)) = result
                 .delivered

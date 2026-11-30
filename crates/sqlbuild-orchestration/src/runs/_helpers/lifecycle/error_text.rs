@@ -5,7 +5,7 @@ use serde_json::Value;
 
 use sqlbuild_core::redaction::main::redact_error_text::redact_error_text;
 
-use crate::runs::models::{RunChange, RunChangeRequest};
+use crate::runs::models::RunChangeRequest;
 use crate::store::errors::ControlError;
 
 /// The longest failure phase token a worker may report.
@@ -40,16 +40,9 @@ pub(crate) fn finished_failure(
         return Ok((None, None));
     }
     Ok(
-        match serde_json::from_value::<RunChangeRequest>(payload["change"].clone())
+        serde_json::from_value::<RunChangeRequest>(payload["change"].clone())
             .map_err(|error| ControlError::Invalid(error.to_string()))?
             .change
-        {
-            RunChange::NodeFinished {
-                error_message,
-                phase,
-                ..
-            } => (error_message, phase),
-            _ => (None, None),
-        },
+            .node_failure(),
     )
 }

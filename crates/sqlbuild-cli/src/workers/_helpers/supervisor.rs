@@ -12,10 +12,12 @@ use sqlbuild_orchestration::credentials::main::tokens::issue_token::issue_token;
 use sqlbuild_orchestration::credentials::models::{AuditContext, CredentialScope};
 use sqlbuild_orchestration::runs::main::execution::advance_groups::advance_groups;
 use sqlbuild_orchestration::runs::main::execution::change_run::change_run;
+use sqlbuild_orchestration::runs::main::execution::change_run_batch::change_run_batch;
 use sqlbuild_orchestration::runs::main::execution::claim_next_run::claim_next_run;
 use sqlbuild_orchestration::runs::main::execution::observe_run::observe_run;
 use sqlbuild_orchestration::runs::models::{
-    RunAuthority, RunChange, RunChangeRequest, RunClaim, RunDispatch, RunOutcome, RunStatus,
+    RunAuthority, RunChange, RunChangeRequest, RunClaim, RunDispatch, RunObservation, RunOutcome,
+    RunStatus,
 };
 use sqlbuild_orchestration::scheduler::constants::RENEW_INTERVAL_SECONDS;
 use sqlbuild_orchestration::scheduler::main::renew_lease::renew_lease;
@@ -23,6 +25,7 @@ use sqlbuild_orchestration::scheduler::models::{SchedulerCycle, SchedulerLease};
 use sqlbuild_orchestration::snapshots::main::reads::current_snapshot_record::current_snapshot_record;
 use sqlbuild_orchestration::store::errors::ControlError;
 use sqlbuild_orchestration::store::models::ControlStore;
+use sqlbuild_orchestration::worker::constants::WORKER_SILENCE_LIMIT;
 use sqlbuild_process_ownership::ownership::main::{
     prepare_worker::prepare_worker, start_worker::start_worker,
 };
@@ -86,9 +89,11 @@ impl sqlbuild_orchestration::scheduler::types::RunLauncher for Workers {
                     && state
                         .claimed_at
                         .is_some_and(|claimed| now - claimed > TimeDelta::minutes(2));
-                let silent = state
-                    .last_heartbeat_at
-                    .is_some_and(|last| now - last > TimeDelta::minutes(10));
+                let silent = state.last_heartbeat_at.is_some_and(|last| {
+                    (now - last)
+                        .to_std()
+                        .is_ok_and(|silent| silent > WORKER_SILENCE_LIMIT)
+                });
                 if (state.cancel_requested_at.is_some() || not_started || silent)
                     && worker.stopping.is_none()
                 {
@@ -116,6 +121,8 @@ impl sqlbuild_orchestration::scheduler::types::RunLauncher for Workers {
                         RunOutcome::Failed
                     };
                     worker.publish_launch_failure(store, lease).await?;
+                    let lost = (worker.child.is_some() && outcome == RunOutcome::Failed)
+                        .then_some((&state, worker.exit));
                     let reason = if worker.child.is_none() {
                         "worker launch preparation failed before a child started"
                     } else if worker.recovered
@@ -126,10 +133,9 @@ impl sqlbuild_orchestration::scheduler::types::RunLauncher for Workers {
                     } else {
                         "worker stopped; physical exit or absence confirmed"
                     };
-                    publish(
-                        store,
-                        lease,
-                        &worker.claim,
+                    publish_end(
+                        (store, lease, &worker.claim),
+                        lost,
                         (
                             "local-exit",
                             RunChange::Finished {
@@ -177,16 +183,25 @@ impl sqlbuild_orchestration::scheduler::types::RunLauncher for Workers {
 
     /// A claim whose commit outcome is unknown is adopted by the next recovery pass.
     fn retrying(&mut self, error: &ControlError) {
-        self.recovered_epoch = None;
+        let subject = match error {
+            ControlError::Launcher(_) => "Worker launcher unavailable",
+            ControlError::Fenced => "Scheduler fenced",
+            _ => "Control store unavailable",
+        };
+        if !matches!(error, ControlError::Launcher(_)) {
+            self.recovered_epoch = None;
+        }
         drop(writeln!(
             std::io::stderr().lock(),
-            "{}; the scheduler retries: {error}",
-            if matches!(error, ControlError::Fenced) {
-                "Scheduler fenced"
-            } else {
-                "Control store unavailable"
-            }
+            "{subject}; the scheduler retries: {error}"
         ));
+    }
+}
+
+impl Workers {
+    /// Whether workers start through the Docker or Podman API, whose health the server reports.
+    pub(crate) fn uses_container_api(&self) -> bool {
+        !self.configuration.docker.is_empty()
     }
 }
 
@@ -208,6 +223,11 @@ impl Workers {
                         && worker.claim.request.target == scope.target
                 })
                 .count();
+            if running < scope.max_workers.get()
+                && let Launcher::Docker(docker) = location
+            {
+                docker.reachable().await?;
+            }
             for _ in running..scope.max_workers.get() {
                 if renewed.elapsed() >= Duration::from_secs(RENEW_INTERVAL_SECONDS) {
                     renew_lease(store, lease).await?;
@@ -509,6 +529,36 @@ pub(in crate::workers) async fn publish(
         },
     )
     .await?;
+    Ok(())
+}
+
+/// End the run with `finished`. When `lost` says its worker stopped while the run was going, first fail the nodes it was still building with the lost-worker code, naming it and its last heartbeat, in the same transaction, so a restart never finds one without the other; a worker that never started the run was building none.
+pub(in crate::workers) async fn publish_end(
+    (store, lease, claim): (&ControlStore, &SchedulerLease, &RunClaim),
+    lost: Option<(&RunObservation, Option<WorkerExit>)>,
+    (event, finished): (&str, RunChange),
+) -> Result<(), ControlError> {
+    let request = |event: &str, change: RunChange| RunChangeRequest {
+        event_id: Uuid::new_v5(&claim.claim_id, event.as_bytes()),
+        run_id: claim.request.run_id,
+        claim_id: Some(claim.claim_id),
+        change,
+    };
+    let mut requests: Vec<RunChangeRequest> = Vec::with_capacity(2);
+    if let Some((state, exit)) = lost
+        .filter(|(state, _)| matches!(state.status, RunStatus::Running | RunStatus::Unresponsive))
+    {
+        requests.push(request(
+            "local-worker-lost",
+            RunChange::WorkerLost {
+                worker_id: claim.claim_id,
+                last_heartbeat_at: state.last_heartbeat_at,
+                exit_code: exit.and_then(WorkerExit::code),
+            },
+        ));
+    }
+    requests.push(request(event, finished));
+    change_run_batch(store, (RunAuthority::Scheduler(lease), &requests), None).await?;
     Ok(())
 }
 
