@@ -1,10 +1,11 @@
 //! Which required destination tables a plan leaves out, and the plan lines SQLBuild shows.
 
 use sqlbuild_load::loads::main::load_message::load_message;
-use sqlload::loader::models::ProjectPlan;
+use sqlload::loader::models::{ProjectPlan, TablePlan};
 use sqlload::project::models::ProjectConfig;
 
-use crate::runs::constants::{PLAN_SUMMARY_MARKS, SQLLOAD_COMMAND};
+use crate::runs::constants::{NO_OUTCOME, PLAN_SUMMARY_MARKS, SQLLOAD_COMMAND};
+use crate::runs::models::LoadedTable;
 
 /// The destination table of every table `plan` loads or leaves as it is, in plan order.
 pub(crate) fn planned_tables(plan: &ProjectPlan) -> Vec<String> {
@@ -20,6 +21,40 @@ pub(crate) fn planned_tables(plan: &ProjectPlan) -> Vec<String> {
                 .to_owned()
         }))
         .collect()
+}
+
+/// A failure for each table `plan` loads that `loaded` holds no outcome for: a blocked table with why SQLLoad blocked it, so a load that never ran is never a success.
+pub(crate) fn unloaded_tables(
+    project: &ProjectConfig,
+    plan: &ProjectPlan,
+    loaded: &[LoadedTable],
+) -> Vec<LoadedTable> {
+    plan.tables
+        .iter()
+        .filter(|table| !has_outcome(loaded, table))
+        .map(|table| {
+            let reasons: Vec<String> = match &table.schema.blocked {
+                Some(blocked) => blocked.reasons.clone(),
+                None => vec![NO_OUTCOME.to_owned()],
+            };
+            LoadedTable {
+                table: table.outcome_name(),
+                loaded: Err(format!(
+                    "{}: {}",
+                    table.outcome_name(),
+                    load_messages(project, reasons).join("; ")
+                )),
+                changes: Vec::new(),
+                warnings: Vec::new(),
+                retryable: false,
+            }
+        })
+        .collect()
+}
+
+fn has_outcome(loaded: &[LoadedTable], table: &TablePlan) -> bool {
+    let name: String = table.outcome_name();
+    loaded.iter().any(|done| done.table == name)
 }
 
 /// The names in `required` that `planned` doesn't hold, in `required`'s order.

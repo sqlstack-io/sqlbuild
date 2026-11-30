@@ -3,6 +3,8 @@
 from datetime import date
 from decimal import Decimal
 
+from sqlbuild.adapter.contract.types import TypeFamily
+
 LOADER_RELATION_QUALIFIER_SEPARATOR: str = "."
 LOADER_SESSION: str = "sqlbuild_warehouse"
 INTERMEDIATE_WRITE_STRATEGY: str = "replace"
@@ -16,4 +18,11 @@ CURSOR_VALUE_TYPES: tuple[tuple[type, str], ...] = (
     (int, "int"),
     (float, "float"),
     (Decimal, "decimal"),
+)
+TIME_CURSOR_FAMILIES: frozenset[TypeFamily] = frozenset(
+    {TypeFamily.DATE, TypeFamily.TIMESTAMP, TypeFamily.DATETIME}
+)
+CURSOR_WINDOW_HELP: str = (
+    "give --start-cursor/--end-cursor in the loader's cursor type, or leave its source out "
+    "with --exclude"
 )

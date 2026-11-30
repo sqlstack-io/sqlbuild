@@ -243,3 +243,14 @@ class PostgresNativeColumnTypesE2ETestCase:
     rows: str
     expected_types: tuple[tuple[str, str], ...]
     expected_rows: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
+class PostgresLoaderCursorBoundsE2ETestCase:
+    """A full load of a DATE-cursor `delete_insert` loader into Postgres, then a load bounded by
+    `bounds`: the loader's calls and the table's rows."""
+
+    description: str
+    bounds: tuple[str, ...]
+    expected_calls: tuple[str, ...]
+    expected_rows: tuple[tuple[object, ...], ...]

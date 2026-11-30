@@ -13,7 +13,7 @@ use crate::bindings::_helpers::run_binding::{run_report, session_connections};
 use crate::runs::main::run_project::run_project;
 use crate::runs::models::LoaderHost;
 
-/// Load `loader` (an `EngineLoaderRun`: its project text, Python source, reload and cursor window) through `sessions`; the report `run_sqlload_project` gives.
+/// Load `loader` (an `EngineLoaderRun`: its project text, Python source, reload and cursor window, typed by family or in the cursor's own type) through `sessions`; the report `run_sqlload_project` gives.
 #[pyfunction]
 #[pyo3(signature = (*, loader, sessions))]
 pub(crate) fn run_sqlload_loader(
@@ -27,6 +27,8 @@ pub(crate) fn run_sqlload_loader(
         })?;
     let options = PlanOptions {
         reload: loader.getattr("reload")?.extract()?,
+        start_cursor: text("start_cursor")?,
+        end_cursor: text("end_cursor")?,
         typed_cursors: TypedCursors {
             start_ts: text("start_cursor_ts")?,
             end_ts: text("end_cursor_ts")?,

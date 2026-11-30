@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 import time
 from collections.abc import Callable, Mapping
-from datetime import datetime
 from itertools import chain
 from typing import Any, cast
 
@@ -13,6 +12,7 @@ from sqlload_api import Context, literal_paths
 
 from sqlbuild._native import DiscoveredLoaderFunction, SourceEntry
 from sqlbuild.executor.load._helpers.execution import load_resource_kind
+from sqlbuild.executor.load._helpers.loader_windows import declared_cursor_type, loader_window
 from sqlbuild.executor.load.classes.engine_loader_run import EngineLoaderRun
 from sqlbuild.executor.load.classes.loader_context import LoaderContext
 from sqlbuild.executor.load.constants import (
@@ -23,6 +23,7 @@ from sqlbuild.executor.load.constants import (
 )
 from sqlbuild.executor.load.models import (
     EngineLoaderInputs,
+    LoaderCursorWindow,
     LoaderRunState,
     LoadExecutionResult,
     LoadRuntimeParams,
@@ -62,6 +63,20 @@ def engine_run(
             function=loader_function.function, context=context, providers=runtime.providers
         )
 
+    window: LoaderCursorWindow = loader_window(
+        loader=loader_function.name,
+        cursor=(
+            loader_function.cursor_column,
+            declared_cursor_type(source=source_entry, cursor_column=loader_function.cursor_column),
+        ),
+        window=(
+            runtime.start_cursor_ts,
+            runtime.end_cursor_ts,
+            runtime.start_cursor_int,
+            runtime.end_cursor_int,
+        ),
+        dialect=sqlbuild.adapter.adapter_name,
+    )
     return EngineLoaderRun(
         inputs=EngineLoaderInputs(
             name=loader_function.name,
@@ -74,10 +89,7 @@ def engine_run(
                 )
             ),
             reload=runtime.is_reload,
-            start_cursor_ts=_cursor_text(runtime.start_cursor_ts),
-            end_cursor_ts=_cursor_text(runtime.end_cursor_ts),
-            start_cursor_int=_cursor_text(runtime.start_cursor_int),
-            end_cursor_int=_cursor_text(runtime.end_cursor_int),
+            window=window,
         ),
         start=started,
     )
@@ -142,9 +154,3 @@ def _run_source(
     settings["tables"][name].setdefault("write_strategy", INTERMEDIATE_WRITE_STRATEGY)
     paths: dict[str, Any] | None = literal_paths(callable_, context_clients=HTTP_CONTEXT_CLIENTS)
     return {**declared, "http_paths": {} if paths is None else {name: paths}}
-
-
-def _cursor_text(value: datetime | int | None) -> str | None:
-    if value is None:
-        return None
-    return value.isoformat() if isinstance(value, datetime) else str(value)

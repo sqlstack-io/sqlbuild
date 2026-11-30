@@ -174,3 +174,32 @@ class LoaderWindowSettingE2ETestCase:
     description: str
     option: str
     expected_error_fragment: str
+
+
+@dataclass(frozen=True)
+class LoaderCursorBoundsE2ETestCase:
+    """A full load of a `delete_insert` loader whose source declares `columns` over `values`, then
+    a load bounded by `bounds`: its outcome, the loader's calls and the rows."""
+
+    description: str
+    columns: str
+    values: str
+    bounds: tuple[str, ...]
+    expected_return_code: int
+    expected_fragment: str
+    expected_calls: tuple[str, ...]
+    expected_rows: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
+class IntermediateLoaderCursorBoundsE2ETestCase:
+    """A full load through an intermediate loader with cursor `cursor_type` over `values`, then a
+    load bounded by `bounds` that is refused: the message, the loader's calls and the rows."""
+
+    description: str
+    cursor_type: str
+    values: str
+    bounds: tuple[str, ...]
+    expected_fragment: str
+    expected_calls: tuple[str, ...]
+    expected_rows: tuple[tuple[object, ...], ...]
