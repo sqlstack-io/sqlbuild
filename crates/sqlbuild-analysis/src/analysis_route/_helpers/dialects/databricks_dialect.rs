@@ -1,9 +1,9 @@
-//! Databricks' native module: SQLQuack's Databricks SQL parser and the Databricks semantics profile.
+//! Databricks' native module: SQLBabel's Databricks SQL parser and the Databricks semantics profile.
 
-use sqlquack_semantics::dialects::constants::DATABRICKS;
-use sqlquack_semantics::dialects::types::DialectProfile;
-use sqlquack_syntax::{DataType, Expression};
-use sqlquack_syntax_databricks::{Parsed, StrictFailure, parse_strict};
+use sqlbabel_semantics::dialects::constants::DATABRICKS;
+use sqlbabel_semantics::dialects::types::DialectProfile;
+use sqlbabel_syntax::{DataType, Expression};
+use sqlbabel_syntax_databricks::{Parsed, StrictFailure, parse_strict};
 
 use crate::analysis_route::_helpers::dialects::type_spelling::family_session_type;
 use crate::analysis_route::constants::{

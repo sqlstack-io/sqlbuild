@@ -1,7 +1,7 @@
 //! Relation marker calls in a serialized pre-order walk of a parsed statement's relations.
 
-use sqlquack_syntax::expressions::queries::models::{From, Join};
-use sqlquack_syntax::{Expression, ExpressionWalk};
+use sqlbabel_syntax::expressions::queries::models::{From, Join};
+use sqlbabel_syntax::{Expression, ExpressionWalk};
 
 use crate::compiler::_helpers::sql_tests::planning::DBT_REF_FUNCTION;
 use crate::relation_markers::constants::MARKER_NAME_PREFIX;

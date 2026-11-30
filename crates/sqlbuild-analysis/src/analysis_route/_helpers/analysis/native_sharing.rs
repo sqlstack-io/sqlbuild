@@ -6,8 +6,8 @@ use std::hash::{Hash, Hasher};
 use rayon::ThreadPool;
 use rayon::iter::{IntoParallelIterator, IntoParallelRefIterator, ParallelIterator};
 use sha2::{Digest, Sha256};
+use sqlbabel_semantics::lineage::models::SchemaColumn;
 use sqlbuild_core::identifier_text::main::is_lowercase_identifier::is_lowercase_identifier;
-use sqlquack_semantics::lineage::models::SchemaColumn;
 
 use crate::analysis_route::_helpers::analysis::native_outcome::{
     analysed_sql, native_outcome, native_sql,

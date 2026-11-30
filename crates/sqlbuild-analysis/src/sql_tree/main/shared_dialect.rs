@@ -1,6 +1,6 @@
-//! `shared_dialect`: the grammar of SQLQuack's shared parser that reads a dialect's SQL.
+//! `shared_dialect`: the grammar of SQLBabel's shared parser that reads a dialect's SQL.
 
-use sqlquack_syntax::Dialect;
+use sqlbabel_syntax::Dialect;
 
 use crate::sql_tree::constants::{
     DUCKDB_DIALECTS, POSTGRES_DIALECTS, SNOWFLAKE_DIALECT, SQLITE_DIALECT,

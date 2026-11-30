@@ -3,7 +3,7 @@
 use std::borrow::Cow;
 use std::collections::HashMap;
 
-use sqlquack_semantics::lineage::models::{Nullability, SchemaColumn};
+use sqlbabel_semantics::lineage::models::{Nullability, SchemaColumn};
 
 use crate::analysis_route::main::schema_column::schema_column;
 use crate::analysis_route::models::{AnalysisInput, NativeAnalysis, ParserGap};

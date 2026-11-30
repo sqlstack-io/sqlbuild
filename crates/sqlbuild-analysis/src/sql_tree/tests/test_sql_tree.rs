@@ -269,7 +269,7 @@ fn given_sql_when_building_a_rule_tree_then_nodes_carry_names_literals_and_sourc
 fn given_sql_without_a_full_tree_when_building_a_rule_tree_then_the_reason_is_reported() {
     let test_cases = [
         TreeFailureTestCase {
-            description: "a dialect SQLQuack does not parse",
+            description: "a dialect SQLBabel does not parse",
             dialect: "bigquery",
             sql: "SELECT 1".to_owned(),
             expected_error: |error| matches!(error, SqlTreeError::UnavailableDialect(name) if name == "bigquery"),

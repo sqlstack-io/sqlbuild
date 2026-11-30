@@ -3,10 +3,10 @@
 use std::collections::{BTreeMap, HashSet};
 
 use serde_json::json;
+use sqlbabel_syntax::expressions::names::models::Identifier;
+use sqlbabel_syntax::expressions::queries::models::Select;
+use sqlbabel_syntax::{Expression, Parsed};
 use sqlbuild_sqltext::sql_scan::models::LexicalSyntax;
-use sqlquack_syntax::expressions::names::models::Identifier;
-use sqlquack_syntax::expressions::queries::models::Select;
-use sqlquack_syntax::{Expression, Parsed};
 
 use crate::analysis_route::types::NativeDialect;
 use crate::compiler::_helpers::sql_tests::extraction::{

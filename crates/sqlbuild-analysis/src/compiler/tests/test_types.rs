@@ -1,6 +1,6 @@
 use crate::compiler::_helpers::sql_tests::expected_columns::UnreadableColumns;
+use sqlbabel_syntax::Dialect;
 use sqlbuild_sqltext::sql_scan::models::Unclosed;
-use sqlquack_syntax::Dialect;
 
 pub(crate) struct SqlTestExtractionTestCase {
     pub(crate) description: &'static str,

@@ -5,10 +5,10 @@ use std::collections::{HashMap, HashSet};
 use rayon::ThreadPool;
 use rayon::iter::{IntoParallelRefIterator, ParallelIterator};
 use serde_json::{Map, Value};
+use sqlbabel_syntax::{CallMode, Dialect, Expression};
 use sqlbuild_core::panics::main::catch_compiler_panic::catch_compiler_panic;
 use sqlbuild_core::panics::main::native_failure::native_failure;
 use sqlbuild_sqltext::sql_scan::main::dialect_lexical_syntax::dialect_lexical_syntax;
-use sqlquack_syntax::{CallMode, Dialect, Expression};
 
 use crate::assembly::analysis_session::_helpers::dict_walk::{
     casefold, column_name, dict_list, identifier_name, is_single_wildcard, nested, node_key,
@@ -25,7 +25,7 @@ use crate::assembly::analysis_session::models::{
     ColumnFact, ContractProof, DynamicFamily, PivotModel, PivotOutcome, PivotTables,
 };
 use crate::assembly::analysis_session::types::Shapes;
-use crate::parse_guard::main::sqlquack_parse_options::sqlquack_parse_options;
+use crate::parse_guard::main::sqlbabel_parse_options::sqlbabel_parse_options;
 use crate::relation_markers::constants::MARKER_NAME_PREFIX;
 use crate::relation_markers::main::markers_as_names::markers_as_names;
 use crate::relation_markers::types::MarkerCall;
@@ -124,7 +124,7 @@ pub(crate) fn pivot_outcome(
     .map_err(|reason| native_failure(PIVOT_CONTEXT, &reason))
 }
 
-/// The one statement of `sql` as SQLQuack's tagged JSON tree, marker relations as their names.
+/// The one statement of `sql` as SQLBabel's tagged JSON tree, marker relations as their names.
 fn parsed(sql: &str, dialect: &str) -> Result<Result<Value, String>, String> {
     let (lexical_dialect, dialect): (&str, Dialect) = if dialect == SNOWFLAKE_DIALECT {
         (SNOWFLAKE_DIALECT, Dialect::Snowflake)
@@ -132,10 +132,10 @@ fn parsed(sql: &str, dialect: &str) -> Result<Result<Value, String>, String> {
         (DUCKDB_DIALECT, Dialect::DuckDB)
     };
     let (named, calls) = markers_as_names(sql, &dialect_lexical_syntax(lexical_dialect))?;
-    let parsed = sqlquack_parse::parse_statements_with(
+    let parsed = sqlbabel_parse::parse_statements_with(
         &named,
         dialect,
-        &sqlquack_parse_options(),
+        &sqlbabel_parse_options(),
         CallMode::Faithful,
     );
     let mut statements: Vec<Expression> = match parsed {
@@ -441,7 +441,7 @@ fn has_dynamic_values(field: &Value) -> bool {
         .any(|value| DYNAMIC_VALUE_SOURCE_KINDS.contains(&node_key(Some(value))))
 }
 
-/// The one argument of a call SQLQuack keeps by name, such as Snowflake's `SUM(amount)`.
+/// The one argument of a call SQLBabel keeps by name, such as Snowflake's `SUM(amount)`.
 fn sole_argument(payload: &Map<String, Value>) -> Option<&Value> {
     match payload
         .get("args")

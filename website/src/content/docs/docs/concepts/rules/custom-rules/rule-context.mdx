@@ -83,7 +83,7 @@ for node in sql.ast().walk():
 
 `ast()` returns a `document` node whose children are the statements. Every `SqlTreeNode` has a
 `kind`, a `line` and `column` where it starts, `children`, and `walk()`, which yields the node and
-its descendants in pre-order. Kinds are SQLQuack's snake_case names, such as `select`, `subquery`,
+its descendants in pre-order. Kinds are SQLBabel's snake_case names, such as `select`, `subquery`,
 `star`, `join`, `cte`, `alias`, `column`, `table`, `literal`, `function` and `window_function`.
 
 A statement's clauses are nodes too, each owning the expressions written in it, so a rule can look
@@ -143,12 +143,12 @@ the marker call as written.
 Parsing is lazy. A path or contract Rule does not pay for SQL parsing merely because syntax tree
 access exists elsewhere.
 
-The tree comes from the SQLQuack parser SQLBuild uses for the project's dialect:
+The tree comes from the SQLBabel parser SQLBuild uses for the project's dialect:
 
 | Dialect | Syntax tree |
 | --- | --- |
 | PostgreSQL | Native PostgreSQL parser |
-| DuckDB, MotherDuck, Snowflake, SQLite | SQLQuack's shared parser |
+| DuckDB, MotherDuck, Snowflake, SQLite | SQLBabel's shared parser |
 | Other dialects | Unavailable |
 
 A node without a source span has no end: `end_line`, `end_column` and `span` are `None`, and it

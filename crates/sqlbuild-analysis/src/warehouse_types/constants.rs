@@ -12,5 +12,5 @@ pub(crate) const SNOWFLAKE_DIALECT: &str = "snowflake";
 pub(crate) const BIGQUERY_DIALECT: &str = "bigquery";
 /// The tree key naming a type's kind.
 pub(crate) const DATA_TYPE_KEY: &str = "data_type";
-/// The kind of a type SQLQuack keeps as written with its parameters in fields, such as Snowflake's `NUMBER(10, 2)`.
+/// The kind of a type SQLBabel keeps as written with its parameters in fields, such as Snowflake's `NUMBER(10, 2)`.
 pub(crate) const NAMED_TYPE_TAG: &str = "named";

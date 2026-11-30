@@ -1,7 +1,7 @@
 //! `sql_tree_nodes`: a rule's SQL syntax tree as nodes in pre-order.
 
+use sqlbabel_syntax::Expression;
 use sqlbuild_sqltext::sql_scan::main::dialect_lexical_syntax::dialect_lexical_syntax;
-use sqlquack_syntax::Expression;
 
 use crate::sql_tree::_helpers::parse::parse;
 use crate::sql_tree::_helpers::rules_tree_parser::rules_tree_parser;
