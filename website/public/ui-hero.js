@@ -90,7 +90,7 @@
 		'<div class="uil-scale"><div class="uil-win" aria-hidden="true">' +
 		'<div class="uil-chrome"><i></i><i></i><i></i><span>control.example.com</span></div>' +
 		'<div class="uil-body">' +
-		'<aside class="uil-side"><div class="uil-brand"><img src="/assets/icon.png" alt="" width="16" height="16"><b>SQLBuild</b></div>' +
+		'<aside class="uil-side"><div class="uil-brand"><img class="logo-for-light" src="/assets/logo-light.png" alt="" width="62" height="16"><img class="logo-for-dark" src="/assets/logo-dark.png" alt="" width="62" height="16"></div>' +
 		'<div class="uil-loc"><span>P</span><div><b>production</b><small>prod · Snowflake</small></div></div>' +
 		'<div class="uil-navlist">' + side + '</div>' +
 		'<div class="uil-sidefoot"><span class="uil-nav">' + I.activity + '<span>Status</span></span><span class="uil-nav">' + I.settings + '<span>Settings</span></span>' +
