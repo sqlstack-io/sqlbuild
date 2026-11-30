@@ -15,6 +15,7 @@ export function skipCauses(nodes: readonly RunNode[], edges: readonly RunEdge[],
 	const parentsOf = new Map<string, (RunNode | undefined)[]>();
 	for (const e of edges) (parentsOf.get(e.to) ?? parentsOf.set(e.to, []).get(e.to)!).push(byKey.get(e.from));
 	const reasonOf = new Map(runs.map((r) => [r.id, r.statusReason]));
+	const inRun = new Map(nodes.map((x) => [`${x.runId}\u0000${x.nodeKey}`, x]));
 	return (n) => {
 		if (n.status === 'not_run' || n.status === 'cancelled') {
 			const reason = reasonOf.get(n.runId);
@@ -26,8 +27,9 @@ export function skipCauses(nodes: readonly RunNode[], edges: readonly RunEdge[],
 		if (!why) return 'skipped: an upstream node did not run';
 		const across = why.runId !== n.runId ? ` in ${why.jobKey ?? why.runId}` : '';
 		// A cause its run stopped before reaching did not fail; it never ran.
-		const cause = byKey.get(why.nodeKey);
-		const ended = cause && cause.runId === why.runId && (cause.status === 'not_run' || cause.status === 'cancelled') ? 'did not run' : 'failed';
+		// The cause as its own run left it: a retried job's attempts each hold the node.
+		const cause = inRun.get(`${why.runId}\u0000${why.nodeKey}`);
+		const ended = cause && (cause.status === 'not_run' || cause.status === 'cancelled') ? 'did not run' : 'failed';
 		const parents = parentsOf.get(n.nodeKey) ?? [];
 		if (parents.some((p) => p?.nodeKey === why.nodeKey)) return `skipped: ${nodeLabel(why.nodeKey)} ${ended}${across}`;
 		const via = parents.find((p) => p?.status === 'skipped' && p.skippedBecauseOf?.nodeKey === why.nodeKey);
