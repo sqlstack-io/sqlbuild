@@ -63,7 +63,7 @@
 				<div class="hero-text">
 				<p class="eyebrow">Rust-powered · Free and open source · Apache-2.0</p>
 				<h1>The warehouse that keeps up</h1>
-				<p class="tagline">SQL and Python pipelines that change as fast as your code, with your team's rules built into the compiler.</p>
+				<p class="lede">SQL and Python pipelines that change as fast as your code, with your team's rules built into the compiler.</p>
 				<div class="actions">
 					<div class="install">
 						<span><span class="prompt">$</span> pip install sqlbuild</span>
@@ -85,15 +85,11 @@
 <span class="hv-l hv-l1"><span class="cmd">sqb plan</span></span><span class="hv-l hv-l2"><span class="strong">Migrations</span> <span class="dim">(1)</span></span><span class="hv-l hv-l3"><span class="tree"><span class="dim">└──</span></span> daily_revenue  <span class="info strong">migrate</span><span class="hv-wide">  <span class="dim">prod.revenue -&gt;</span> prod.daily_revenue</span></span><span class="hv-l hv-l4"><span class="tree">    <span class="dim">├──</span></span> <span class="dim">compatibility</span>  <span class="ok">compatible</span></span><span class="hv-l hv-l5"><span class="tree">    <span class="dim">├──</span></span> <span class="dim">transfer</span>  physical copy<span class="hv-wide">, promote by staged rename</span></span><span class="hv-l hv-l6"><span class="tree">    <span class="dim">└──</span></span> <span class="dim">old name</span>  prod.revenue</span><span class="hv-l hv-l7"><span class="tree">        <span class="dim">├──</span></span> <span class="dim">view</span>  until 2026-11-05</span><span class="hv-l hv-l8"><span class="tree">        <span class="dim">└──</span></span> <span class="dim">old table</span>  archived</span></div>
 			</div>
 
-
 			<section id="how">
 				<div class="wrap">
 					<div class="section-head">
-						<h2>One refactor, start to finish</h2>
-						<p>
-							Rewrite a few models, rename an incremental rollup and move a model between folders. Each step
-							catches something the one before it can't.
-						</p>
+						<h2>From first edit to production</h2>
+						<p>Follow one refactor through SQLBuild. Each step catches something the one before it can't.</p>
 					</div>
 
 					<div class="steps">

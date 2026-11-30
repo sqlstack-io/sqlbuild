@@ -1,0 +1,351 @@
+/* Design mock-ups B and C (mock-logo.html, mock-layers.html). Not linked from the live page. */
+
+:root {
+	--layer-1: #00b0ff;
+	--layer-2: #0a62ff;
+	--layer-3: #171a1f;
+	--layer-3-ink: #ffffff;
+}
+
+[data-theme='dark'] {
+	--layer-3: #eef1f5;
+	--layer-3-ink: #171a1f;
+}
+
+/* B: the SQLBuild logo, exploded. Three slabs in the logo's colours, one per stage. */
+.xlogo {
+	display: grid;
+	justify-items: center;
+	gap: 20px;
+	width: 460px;
+}
+
+.xlogo-scene {
+	position: relative;
+	width: 460px;
+	height: 400px;
+}
+
+.xlogo-tower {
+	position: absolute;
+	left: 50%;
+	top: 58%;
+	width: 230px;
+	height: 230px;
+	margin: -115px 0 0 -115px;
+	transform-style: preserve-3d;
+	transform: perspective(2200px) rotateX(60deg) rotateZ(-45deg);
+}
+
+.xl-slab,
+.xl-hit {
+	position: absolute;
+	inset: 0;
+	transform-style: preserve-3d;
+	transform: translateZ(calc(var(--i) * 92px));
+	transition: transform 0.9s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.xlogo.is-assembled .xl-slab {
+	transform: translateZ(calc(var(--i) * 40px));
+}
+
+.xl-slab {
+	pointer-events: none;
+	--c: var(--layer-1);
+	--ink: #ffffff;
+}
+
+.xl-slab.l2 {
+	--c: var(--layer-2);
+}
+
+.xl-slab.l3 {
+	--c: var(--layer-3);
+	--ink: var(--layer-3-ink);
+}
+
+.xl-slab.is-active {
+	transform: translateZ(calc(var(--i) * 92px + 22px));
+}
+
+.xl-face {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	flex-direction: column;
+	justify-content: flex-end;
+	gap: 6px;
+	padding: 18px;
+	border-radius: 3px;
+	background: var(--c);
+	color: var(--ink);
+	overflow: hidden;
+	transition: box-shadow 0.3s ease;
+}
+
+.xl-face::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+	background: radial-gradient(circle at 1px 1px, rgb(255 255 255 / 0.35) 1px, transparent 1.6px) 0 0 / 9px 9px;
+	opacity: 0.5;
+	pointer-events: none;
+}
+
+.xl-slab.l3 .xl-face::after {
+	background-image: radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--ink) 30%, transparent) 1px, transparent 1.6px);
+}
+
+.xl-slab.is-active .xl-face {
+	box-shadow: 0 0 0 2px var(--background), 0 0 0 4px var(--c), 0 30px 60px -20px var(--c);
+}
+
+/* The slab's edges: each hangs below its side of the face. */
+.xl-side {
+	position: absolute;
+	background: color-mix(in srgb, var(--c) 72%, #000);
+}
+
+.xl-side.s-b {
+	left: 0;
+	right: 0;
+	top: 100%;
+	height: 30px;
+	transform-origin: top;
+	transform: translateY(-1px) rotateX(-90deg);
+}
+
+
+.xl-side.s-l {
+	top: 0;
+	bottom: 0;
+	right: 100%;
+	width: 30px;
+	transform-origin: right;
+	transform: translateX(1px) rotateY(-90deg);
+	background: color-mix(in srgb, var(--c) 58%, #000);
+}
+
+
+.xl-label {
+	position: relative;
+	z-index: 1;
+	font-size: 15px;
+	font-weight: 700;
+	letter-spacing: -0.01em;
+}
+
+.xl-line {
+	position: relative;
+	z-index: 1;
+	font-family: var(--font-mono);
+	font-size: 9.5px;
+	line-height: 1.4;
+	white-space: pre;
+	opacity: 0.9;
+}
+
+.xl-hit {
+	cursor: pointer;
+}
+
+.xlogo-chips {
+	display: flex;
+	gap: 8px;
+}
+
+.xlogo-chips button {
+	padding: 7px 12px;
+	border: 1px solid var(--panel-border);
+	border-radius: var(--radius);
+	background: var(--panel);
+	color: var(--muted-foreground);
+	font: inherit;
+	font-size: 13px;
+	cursor: pointer;
+}
+
+.xlogo-chips button:hover {
+	color: var(--foreground);
+}
+
+.xlogo-chips button[aria-pressed='true'] {
+	border-color: var(--primary);
+	box-shadow: inset 0 0 0 1px var(--primary);
+	color: var(--foreground);
+}
+
+.xlogo-caption {
+	min-height: 48px;
+	max-width: 400px;
+	margin: 0;
+	color: var(--muted-foreground);
+	font-size: 15px;
+	text-align: center;
+}
+
+.xlogo-caption strong {
+	color: var(--foreground);
+	font-weight: 600;
+}
+
+@media (max-width: 1060px) {
+	.xlogo {
+		width: 100%;
+		margin-top: 24px;
+	}
+}
+
+@media (max-width: 620px) {
+	.xlogo-scene {
+		width: 100%;
+		height: 330px;
+	}
+
+	.xlogo-tower {
+		transform: perspective(2200px) rotateX(60deg) rotateZ(-45deg) scale(0.78);
+	}
+
+	.xlogo-chips button {
+		padding: 6px 9px;
+		font-size: 12px;
+	}
+}
+
+/* C: the walkthrough as a stack of planes, one per step, that a change drops through. */
+.xsteps-scene {
+	display: none;
+}
+
+@media (min-width: 881px) {
+	.mock-layers .stepper {
+		grid-template-columns: 380px minmax(0, 1fr);
+	}
+
+	.mock-layers .step-nav {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+	}
+
+	.mock-layers .step-nav:focus-within {
+		position: static;
+		width: auto;
+		height: auto;
+		clip-path: none;
+	}
+
+	.xsteps-scene {
+		display: block;
+		position: sticky;
+		top: 24px;
+		height: 720px;
+	}
+
+	.xsteps-tower {
+		position: absolute;
+		left: 50%;
+		top: 470px;
+		width: 210px;
+		height: 210px;
+		margin-left: -105px;
+		transform-style: preserve-3d;
+		transform: perspective(2200px) rotateX(58deg) rotateZ(-40deg);
+	}
+
+	.xs-plane,
+	.xs-hit,
+	.xs-token {
+		position: absolute;
+		inset: 0;
+		transform: translateZ(calc((8 - var(--i)) * 46px));
+	}
+
+	.xs-plane {
+		--c: var(--layer-1);
+		display: flex;
+		align-items: flex-end;
+		padding: 10px 12px;
+		border: 1px solid color-mix(in srgb, var(--c) 70%, transparent);
+		border-radius: 3px;
+		background: color-mix(in srgb, var(--background) 86%, var(--c));
+		color: var(--muted-foreground);
+		pointer-events: none;
+		transition: transform 0.4s cubic-bezier(0.2, 0.7, 0.2, 1), background-color 0.3s ease, color 0.3s ease;
+	}
+
+	.xs-plane::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+		background: radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--c) 45%, transparent) 1px, transparent 1.6px) 0 0 / 9px 9px;
+		opacity: 0.4;
+	}
+
+	.xs-plane.g2 {
+		--c: var(--layer-2);
+	}
+
+	.xs-plane.g3 {
+		--c: var(--layer-3);
+	}
+
+	.xs-plane.is-active {
+		background: color-mix(in srgb, var(--background) 70%, var(--c));
+		color: var(--foreground);
+		transform: translateZ(calc((8 - var(--i)) * 46px + 14px));
+		box-shadow: 0 0 0 1px var(--c), 0 30px 50px -24px var(--c);
+	}
+
+	.xs-plane.is-passed {
+		color: var(--foreground);
+	}
+
+	.xs-label {
+		position: relative;
+		z-index: 1;
+		font-size: 13px;
+		font-weight: 600;
+	}
+
+	.xs-label .n {
+		margin-right: 6px;
+		color: var(--primary);
+		font-family: var(--font-mono);
+		font-size: 11px;
+	}
+
+	.xs-hit {
+		cursor: pointer;
+	}
+
+	/* The change: a small file tile that travels down through the planes. */
+	.xs-token {
+		inset: auto auto 46px -36px;
+		width: 64px;
+		height: 64px;
+		display: grid;
+		place-items: center;
+		border-radius: 3px;
+		background: var(--primary);
+		color: #fff;
+		font-family: var(--font-mono);
+		font-size: 9px;
+		text-align: center;
+		box-shadow: 0 0 24px 4px color-mix(in srgb, var(--primary) 55%, transparent);
+		pointer-events: none;
+		transform: translateZ(calc((8 - var(--at)) * 46px + 24px));
+		transition: transform 0.8s cubic-bezier(0.5, 0, 0.3, 1);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.xl-slab,
+	.xs-plane,
+	.xs-token {
+		transition: none;
+	}
+}
