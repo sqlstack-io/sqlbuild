@@ -1,0 +1,553 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>SQLBuild mock-up · UI below the hero</title>
+		<meta
+			name="description"
+			content="SQLBuild makes your data warehouse refactorable. Catch errors before anything runs, test the logic, diff real data against production, and rename models without rebuilding their history. Free and open source."
+		/>
+		<meta property="og:title" content="SQLBuild · The refactorable warehouse" />
+		<meta
+			property="og:description"
+			content="Verify early, test properly, and refactor safely. Free and open source."
+		/>
+		<meta property="og:type" content="website" />
+		<meta property="og:url" content="https://sqlbuild.com/" />
+		<meta property="og:image" content="https://sqlbuild.com/assets/og-sqlbuild-card.png" />
+		<meta property="og:image:width" content="1200" />
+		<meta property="og:image:height" content="630" />
+		<meta property="og:image:alt" content="SQLBuild. The refactorable warehouse. Verify early, test properly, and refactor safely." />
+		<meta name="twitter:card" content="summary_large_image" />
+		<meta name="twitter:image" content="https://sqlbuild.com/assets/og-sqlbuild-card.png" />
+		<link rel="icon" type="image/png" href="assets/icon.png" />
+		<link rel="preload" href="/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
+		<link rel="stylesheet" href="styles.css" />
+		<link rel="stylesheet" href="brand.css" />
+		<link rel="stylesheet" href="mock.css" />
+		<script>
+			(function () {
+				var stored = localStorage.getItem('sqlbuild-theme');
+				var dark = stored ? stored === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
+				document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+			})();
+		</script>
+	</head>
+	<body class="mock-uiwide">
+		<header class="site-header">
+			<div class="wrap">
+				<div class="brand-group">
+					<a class="brand" href="/" aria-label="SQLBuild home">
+						<img class="logo-for-light" src="assets/logo-light.png" alt="SQLBuild" width="116" height="30" />
+						<img class="logo-for-dark" src="assets/logo-dark.png" alt="SQLBuild" width="116" height="30" />
+					</a>
+					<a class="brand-byline" href="https://sqlstack.io">by SQLStack</a>
+				</div>
+				<nav class="nav" aria-label="Main">
+					<a class="hide-sm" href="#how">How it works</a>
+					<a href="/docs/">Docs</a>
+					<a class="hide-sm" href="/docs/quickstart/">Quickstart</a>
+					<a class="nav-icon" href="https://github.com/sqlstack-io/sqlbuild" aria-label="SQLBuild on GitHub">
+						<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z" /></svg>
+					</a>
+					<button class="theme-toggle" type="button" aria-label="Toggle dark mode" data-theme-toggle>
+						<svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" /></svg>
+						<svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></svg>
+					</button>
+				</nav>
+			</div>
+		</header>
+
+		<main>
+			<div class="hero wrap">
+				<div class="hero-text">
+				<p class="eyebrow">Rust-powered · Free and open source · Apache-2.0</p>
+				<h1>The warehouse that keeps up</h1>
+				<p class="lede">SQL and Python pipelines that change as fast as your code, with your team's rules built into the compiler.</p>
+				<div class="actions">
+					<div class="install">
+						<span><span class="prompt">$</span> pip install sqlbuild</span>
+						<button class="copy" type="button" data-copy="pip install sqlbuild">Copy</button>
+					</div>
+					<a class="button primary" href="/docs/quickstart/">Read the docs</a>
+					<a class="button" href="https://github.com/sqlstack-io/sqlbuild">View on GitHub</a>
+				</div>
+				</div>
+				
+			</div>
+			<div class="wrap uiwide">
+				<div class="uiwide-tabs" role="tablist" aria-label="SQLBuild UI"><button type="button" role="tab" aria-selected="true" data-view="overview" data-note="What needs attention, runs and checks at a glance.">Overview</button><button type="button" role="tab" aria-selected="false" data-view="changes" data-note="Every deploy and the nodes it changed.">Changes</button><button type="button" role="tab" aria-selected="false" data-view="checks" data-note="Every audit and test, with its last result.">Checks</button><p>What needs attention, runs and checks at a glance. Run <code>sqb dev</code> to open it.</p></div>
+				<div class="uiframe"><div class="uiframe-bar" aria-hidden="true"><i></i><i></i><i></i><span>sqb dev</span></div><img class="logo-for-light" data-view="overview" src="/assets/mock-ui/overview-light.webp" width="1360" height="788" alt="The SQLBuild UI: Overview" /><img class="logo-for-dark" data-view="overview" src="/assets/mock-ui/overview-dark.webp" width="1360" height="788" alt="" /><img class="logo-for-light" data-view="changes" src="/assets/mock-ui/changes-light.webp" width="1360" height="788" alt="The SQLBuild UI: Changes" hidden /><img class="logo-for-dark" data-view="changes" src="/assets/mock-ui/changes-dark.webp" width="1360" height="788" alt="" hidden /><img class="logo-for-light" data-view="checks" src="/assets/mock-ui/checks-light.webp" width="1360" height="788" alt="The SQLBuild UI: Checks" hidden /><img class="logo-for-dark" data-view="checks" src="/assets/mock-ui/checks-dark.webp" width="1360" height="788" alt="" hidden /></div>
+			</div>
+
+			<section id="how">
+				<div class="wrap">
+					<div class="section-head">
+						<h2>From first edit to production</h2>
+						<p>Follow one refactor through SQLBuild. Each step catches something the one before it can't.</p>
+					</div>
+
+					<div class="steps">
+						<p class="step-group">Before anything runs</p>
+						<div class="step">
+							<div class="step-text">
+								<span class="num">01 · Verify early</span>
+								<h3>Catch errors before anything runs</h3>
+								<p>
+									
+									Every column and type is checked offline against your declared contracts. A missing column fails in seconds, pointing at the line.
+								</p>
+							</div>
+<pre class="terminal"><span class="cmd">sqb compile</span>
+<span class="bad">error[B002]: Unknown column 'qty' in table 'stg_orders' (context: SELECT)</span>
+  model: fact_orders
+  --&gt; models/marts/fact_orders.sql:16:5
+     |
+  16 |   o.qty,
+     |     ^
+  <span class="dim">= help:</span> review the SQL expression, input types, and authoritative schema
+
+<span class="bad">error[B217]: Incompatible comparison between timestamp and integer</span>
+  model: fact_orders
+  --&gt; models/marts/fact_orders.sql:27:7
+     |
+  27 | WHERE o.ordered_at &gt; 5
+     |       ^
+  <span class="dim">= help:</span> review the SQL expression, input types, and authoritative schema
+
+<span class="bad">✗</span> <span class="bad strong">Project compiled</span>  <span class="dim">12 models, 1 seed, 2 functions, 4 errors, 0 warnings</span></pre>
+						</div>
+
+						<div class="step">
+							<div class="step-text">
+								<span class="num">02 · Make lessons permanent</span>
+								<h3>Turn review comments into compile errors</h3>
+								<p>
+									
+									Hard-won rules live in review comments, until someone misses one. A few lines of Python turn a review comment into a compile error, for people and agents alike. Here a mart reads a raw source directly.
+								</p>
+							</div>
+<pre class="terminal"><span class="cm"># rules/layers.py</span>
+<span class="fn">@</span><span class="fn">rule</span>(
+    <span class="arg">code</span>=<span class="str">&quot;XSQBRARCH001&quot;</span>,
+    <span class="arg">message</span>=<span class="str">&quot;Marts must read sources through staging&quot;</span>,
+    <span class="arg">remediation</span>=<span class="str">&quot;Reference a staging model with __ref() instead.&quot;</span>,
+)
+<span class="kw">def</span> <span class="fn">marts_use_staging</span>(*, model: <span class="ty">Model</span>, ctx: <span class="ty">RuleContext</span>) -&gt; <span class="ty">list</span>[<span class="ty">Finding</span>]:
+    layer = ctx.project.tree.relative_parts(<span class="arg">path</span>=model.path, <span class="arg">under</span>=<span class="str">&quot;models&quot;</span>)[<span class="num">0</span>]
+    <span class="arg">sql</span> = ctx.sql.for_model(model).authored.source
+    <span class="kw">if</span> layer != <span class="str">&quot;marts&quot;</span> <span class="kw">or</span> <span class="str">&quot;__source(&quot;</span> <span class="kw">not</span> <span class="kw">in</span> sql:
+        <span class="kw">return</span> []
+    line = sql[: sql.index(<span class="str">&quot;__source(&quot;</span>)].count(<span class="str">&quot;\n&quot;</span>) + <span class="num">1</span>
+    <span class="kw">return</span> [ctx.finding(<span class="arg">subject</span>=model, <span class="arg">line</span>=line)]
+
+<span class="cmd">sqb compile</span>
+<span class="bad">error[XSQBRARCH001]</span>: Marts must read sources through staging
+  --&gt; models/marts/daily_revenue.sql:24:1
+     |
+  24 | INNER JOIN __source("raw__payments") p ON o.order_id = p.order_id AND p.status = 'success'
+     | <span class="bad">^</span>
+  = help: Reference a staging model with __ref() instead.</pre>
+						</div>
+
+						<div class="step">
+							<div class="step-text">
+								<span class="num">03 · Move models safely</span>
+								<h3>Reorganise without breaking anything</h3>
+								<p>
+									
+									Declarations live next to the models that use them, and the compiler enforces who can see them. <code>sqb scope</code> shows what a move would break, and <code>sqb mv</code> moves the model's private macros, enums and constants with it.
+								</p>
+							</div>
+<pre class="terminal"><span class="tree">models/marts/
+├── _sqlbuild/
+│   ├── _enums/                <span class="cm"># "_" = visible only to models directly in marts/</span>
+│   │   └── payment_status.sql
+│   └── _macros/
+│       ├── currency.py        <span class="cm"># cents_to_dollars</span>
+│       └── datetime.py        <span class="cm"># timestamp_trunc</span>
+└── daily_revenue.sql          <span class="cm"># uses payment_status and cents_to_dollars</span></span>
+<span class="cmd">sqb scope model:daily_revenue --as-path models/intermediate/daily_revenue.sql</span>
+<span class="strong">Move preview</span>
+  <span class="dim">Resource:</span> model:daily_revenue
+  <span class="dim">Destination:</span> models/intermediate/daily_revenue.sql
+  <span class="warn strong">Lost</span> <span class="warn">(3)</span>
+    <span class="dim">├─</span> <span class="bad">●</span> enum:payment_status  <span class="dim">models/marts/_sqlbuild/_enums/payment_status.sql:1</span>
+    <span class="dim">├─</span> <span class="bad">●</span> macro:cents_to_dollars  <span class="dim">models/marts/_sqlbuild/_macros/currency.py:4</span>
+    <span class="dim">└─ ○</span> macro:timestamp_trunc  <span class="dim">models/marts/_sqlbuild/_macros/datetime.py:4</span>
+  <span class="bad strong">Invalidated usages</span> <span class="bad">(2)</span>
+    <span class="bad">- enum:payment_status</span>
+    <span class="bad">- macro:cents_to_dollars</span></pre>
+						</div>
+
+						<p class="step-group">Before production changes</p>
+						<div class="step">
+							<div class="step-text">
+								<span class="num">04 · Test properly</span>
+								<h3>Test the logic, not just the columns</h3>
+								<p>
+									
+									SQL can run cleanly and still return the wrong number. Tests mock the sources and check the result across every model in between. A dropped filter fails, so the table is left alone.
+								</p>
+							</div>
+<pre class="terminal"><span class="cm">-- tests/unit/test_daily_revenue_chain.sql (trimmed)</span>
+<span class="fn">TEST</span>();
+
+<span class="kw">WITH</span>
+<span class="ty">__source__raw__payments</span> <span class="kw">AS</span> (
+  <span class="kw">SELECT</span> <span class="num">10</span> <span class="kw">AS</span> id, <span class="num">1</span> <span class="kw">AS</span> order_id, <span class="num">2850</span> <span class="kw">AS</span> amount_cents, <span class="str">&#x27;success&#x27;</span> <span class="kw">AS</span> status
+  <span class="kw">UNION</span> <span class="kw">ALL</span>
+  <span class="kw">SELECT</span> <span class="num">11</span> <span class="kw">AS</span> id, <span class="num">2</span> <span class="kw">AS</span> order_id, <span class="num">850</span> <span class="kw">AS</span> amount_cents, <span class="str">&#x27;failed&#x27;</span> <span class="kw">AS</span> status
+),
+<span class="ty">__expected__daily_revenue</span> <span class="kw">AS</span> (
+  <span class="kw">SELECT</span>
+    <span class="kw">CAST</span>(<span class="str">&#x27;2026-04-01&#x27;</span> <span class="kw">AS</span> <span class="kw">DATE</span>) <span class="kw">AS</span> revenue_date,
+    <span class="num">1</span> <span class="kw">AS</span> order_count,
+    <span class="num">2850</span> <span class="kw">AS</span> total_revenue_cents
+),
+<span class="ty">__assert__daily_revenue_is_non_negative</span> <span class="kw">AS</span> (
+  <span class="kw">SELECT</span> * <span class="kw">FROM</span> <span class="fn">__ref</span>(<span class="str">&quot;daily_revenue&quot;</span>) <span class="kw">WHERE</span> total_revenue_cents &lt; <span class="num">0</span>
+)
+<span class="kw">SELECT</span> <span class="num">1</span>
+
+<span class="cmd">sqb build --select daily_revenue</span>
+test      test_daily_revenue_chain                      <span class="bad">FAIL</span>
+    ├── expect  expected daily_revenue                  <span class="bad">FAIL</span>
+    │     unexpected=1; missing=1; <span class="dim">…</span>
+    │     differing column total_revenue_cents: actual=3700, expected=2850
+    ├── expect  assertion daily_revenue_is_non_negative <span class="ok">PASS</span>
+    └── error   [T003] test 'test_daily_revenue_chain' failed <span class="dim">…</span>
+<span class="bad">✗ Completed with errors</span>  PASS=0  FAIL=1  SKIP=1</pre>
+						</div>
+
+						<div class="step">
+							<div class="step-text">
+								<span class="num">05 · Plan every change</span>
+								<h3>Know what will rebuild, and why</h3>
+								<p>
+									
+									<code>sqb plan</code> shows why each model will run and how much it will rebuild. You choose per model how far a change replays: forward only, a set window like 14 days, or the full history.
+								</p>
+							</div>
+<pre class="terminal"><span class="cmd">sqb plan --select daily_order_rollup+</span>
+Query changed (1)
+└── daily_order_rollup                 <span class="note">rebuild last 14d, add column</span>
+    ├── policy  replay_on_change=bounded-14d
+    ├── schema diff:
+      <span class="ok">+ avg_order_cents   (added)</span>
+    └── query diff:
+      <span class="dim">@@ -2,6 +2,7 @@</span>
+         SUM(waffles_ordered) AS waffles_ordered,
+      <span class="bad">-  SUM(revenue_cents) AS revenue_cents</span>
+      <span class="ok">+  SUM(revenue_cents) AS revenue_cents,</span>
+      <span class="ok">+  SUM(revenue_cents) / NULLIF(SUM(orders_placed), 0) AS avg_order_cents</span>
+       FROM __ref("hourly_order_activity")
+
+Upstream changed (1)
+└── hourly_activity_with_daily_context <span class="note">rebuild last 14d</span>
+    └── cause  daily_order_rollup (query changed)</pre>
+						</div>
+
+						<div class="step">
+							<div class="step-text">
+								<span class="num">06 · Compare real data</span>
+								<h3>See what the tests missed</h3>
+								<p>
+									
+									A pull request shows what the SQL changed, not what the numbers did. Here a tidy-up passed its build, but a customer disappeared and two lost an order.
+								</p>
+							</div>
+<pre class="terminal"><span class="cmd">sqb diff prod:dev --select dim_customers --full</span>
+Rows
+prod count             dev count
+    5       <span class="bad">(-20.00%)</span>      4
+
+<span class="boxes">┏━┯━┯━┯━┯━┓              ╭──┬──────────┬─────────╮
+┃-│-│-│-│-┃              │ 1│ <span class="bad">prod only</span>│ (20.00%)│
+┠─┼─┼─┼─┼─┨╌╌╌┏━┯━┯━┯━┯━┓├──┼──────────┼─────────┤╌╮
+┃ │ │ │ │ ┃ = ┃ │ │ │ │ ┃│ 2│ equal    │ (50.00%)│ │
+┠─┼─┼─┼─┼─┨╌╌╌┠─┼─┼─┼─┼─┨├──┼──────────┼─────────┤╌├╴  4  joined
+┃ │ │ │ │ ┃ ≠ ┃ │ │ │ │ ┃│ 2│ <span class="warn">unequal</span>  │ (50.00%)│ │
+┗━┷━┷━┷━┷━┛╌╌╌┗━┷━┷━┷━┷━┛├──┼──────────┼─────────┤╌╯
+                         │ 0│ dev only │  (0.00%)│
+                         ╰──┴──────────┴─────────╯</span>
+Changed Columns
+<span class="boxes">┌─────────────────┬──────────────┬──────────────┐
+│ lifetime_orders │ mismatches=2 │ match=60.00% │
+└─────────────────┴──────────────┴──────────────┘</span>
+lifetime_orders
+  - customer_id=2 | <span class="warn">2 -&gt; 1</span>
+  - customer_id=3 | <span class="warn">2 -&gt; 1</span>
+
+<span class="bad">prod only</span>
+  - customer_id=5</pre>
+						</div>
+
+						<p class="step-group">When production changes</p>
+						<div class="step">
+							<div class="step-text">
+								<span class="num">07 · Refactor safely</span>
+								<h3>Rename models without rebuilding history</h3>
+								<p>
+									
+									Rename an incremental model and you normally rebuild its history from scratch. <code>sqb rename</code> and <code>sqb mv</code> update every reference and keep the existing table instead. The old name keeps working as a view, and renamed columns keep their history too.
+								</p>
+								<p class="more"><a href="/docs/concepts/models/migrations/">How migrations work →</a></p>
+							</div>
+<pre class="terminal"><span class="cmd">sqb rename daily_activity_rollup daily_order_rollup</span>
+<span class="info strong">Rename model  daily_activity_rollup -&gt; daily_order_rollup</span>
+<span class="dim">├──</span> models/marts/daily_order_rollup.sql<span class="dim">  (moved from models/marts/daily_activity_rollup.sql)</span>
+<span class="dim">│   └──</span> 1:8     migration + migrate_from daily_activity_rollup
+<span class="dim">└──</span> models/marts/hourly_activity_with_daily_context.sql
+<span class="dim">    ├──</span> 11:5    header    daily_activity_rollup  -&gt;  daily_order_rollup
+<span class="dim">    └──</span> 45:21   reference __ref(&quot;daily_activity_rollup&quot;)  -&gt;  __ref(&quot;daily_order_rollup&quot;)
+<span class="ok strong">Compiled: ok, 2 files changed</span>
+
+<span class="cmd">sqb plan</span>
+<span class="strong">Migrations</span> <span class="dim">(1)</span>
+<span class="dim">└──</span> daily_order_rollup  <span class="info strong">migrate</span>  <span class="dim">dev.daily_activity_rollup -&gt;</span> dev.daily_order_rollup
+    <span class="dim">├── compatibility</span>  <span class="ok">compatible</span>
+    <span class="dim">├── transfer</span>  physical copy, promote by staged rename
+    <span class="dim">└── old name</span>  dev.daily_activity_rollup
+        <span class="dim">├── view</span>  until 2026-11-05
+        <span class="dim">└── old table</span>  archived</pre>
+						</div>
+						<div class="step">
+							<div class="step-text">
+								<span class="num">08 · Tidy up safely</span>
+								<h3>Archive old tables before deleting them</h3>
+								<p>
+									The janitor renames tables your project no longer builds, and only drops them once the archive expires, 14 days later by default. Until then an archive can be renamed back, and every move is recorded.
+								</p>
+								<p class="more"><a href="/docs/cli/janitor/">How the janitor works →</a></p>
+							</div>
+<pre class="terminal"><span class="cmd">sqb janitor</span>
+<span class="info strong">Janitor preview</span>  prod
+  relations to archive   <span class="warn">1</span>
+  archives to delete     <span class="info">0</span>
+  archive retention      <span class="info">14 days</span>
+
+<span class="ok">Relations to archive</span>
+  prod.weekly_revenue  -&gt;  prod._sqb_archive__20260925t155417z__weekly_revenue  <span class="dim">…</span></pre>
+						</div>
+						<p class="step-group">After production changes</p>
+						<div class="step">
+							<div class="step-text">
+								<span class="num">09 · Investigate</span>
+								<h3>Look back at past runs</h3>
+								<p>
+									SQLBuild keeps a record of every run: what ran, the SQL, audit results and the output. Query it in SQL, and query the warehouse with the same command.
+								</p>
+								<p>
+									Here an audit started warning but the build still passed. Two queries find when it started and what the run printed; a third finds the bad row, still in prod.
+								</p>
+								<p>The record is a SQLite file in your project, or ClickHouse for a team.</p>
+								<p class="more"><a href="/docs/concepts/observability/recall/">How Recall works →</a></p>
+							</div>
+<pre class="terminal"><span class="cmd">sqb recall query &quot;SELECT substr(a.invocation_started_at, 1, 16) AS run,
+  a.outcome, a.violation_count, i.status, i.exit_code FROM audit_results a
+  JOIN invocations i USING (invocation_id)
+  WHERE a.audit_name = 'revenue_is_non_negative' ORDER BY run DESC LIMIT 3&quot;</span>
+
+run               <span class="dim">|</span> outcome <span class="dim">|</span> violation_count <span class="dim">|</span> status    <span class="dim">|</span> exit_code
+2026-10-20T00:01  <span class="dim">|</span> <span class="warn">warn</span>    <span class="dim">|</span> <span class="warn">1</span>               <span class="dim">|</span> completed <span class="dim">|</span> 0
+2026-10-20T00:00  <span class="dim">|</span> <span class="ok">pass</span>    <span class="dim">|</span> 0               <span class="dim">|</span> completed <span class="dim">|</span> 0
+2026-10-19T23:59  <span class="dim">|</span> <span class="ok">pass</span>    <span class="dim">|</span> 0               <span class="dim">|</span> completed <span class="dim">|</span> 0
+
+<span class="cmd">sqb recall output last --tail 4</span>
+  daily_revenue
+    audit revenue_is_non_negative returned 1 row
+<span class="warn strong">✓ Completed with warnings</span>  PASS=89  WARN=1  FAIL=0  <span class="dim">…</span>
+
+<span class="cmd">sqb recall query --backend warehouse &quot;SELECT payment_id, order_id, amount_cents, paid_at
+  FROM prod.stg_payments WHERE amount_cents &lt; 0&quot;</span>
+
+payment_id <span class="dim">|</span> order_id <span class="dim">|</span> amount_cents <span class="dim">|</span> paid_at
+9          <span class="dim">|</span> 8        <span class="dim">|</span> <span class="warn">-2200</span>        <span class="dim">|</span> 2026-04-03 15:42:00</pre>
+						</div>
+					</div>
+					<p class="caption">Real output from SQLBuild's example project, trimmed to the relevant lines.</p>
+				</div>
+			</section>
+
+			<section>
+				<div class="wrap">
+					<div class="section-head">
+						<h2>Built for safe change</h2>
+						<p>The rest of what it takes to change a warehouse with confidence.</p>
+					</div>
+					<div class="grid">
+						<div class="item">
+							<h3>Audits that block bad data</h3>
+							<p>Failing audits stop bad data before it reaches production, for full builds and incremental batches alike.</p>
+						</div>
+						<div class="item">
+							<h3>Data contracts</h3>
+							<p>Declared columns and types, checked at compile time and again before the table replaces production.</p>
+						</div>
+						<div class="item">
+							<h3>Column lineage</h3>
+							<p>See where every column comes from and which models use it, worked out at compile time.</p>
+						</div>
+						<div class="item">
+							<h3>End-to-end scenarios</h3>
+							<p>Run the real model graph against test data, then replay it locally on DuckDB in CI.</p>
+						</div>
+						<div class="item">
+							<h3>Python macros</h3>
+							<p>Logic lives in plain, testable Python functions, not Jinja blocks in your SQL.</p>
+						</div>
+						<div class="item">
+							<h3>Python in the same graph</h3>
+							<p>Loaders, tasks, assets and checks run in the same build as your SQL.</p>
+						</div>
+					</div>
+				</div>
+			</section>
+
+			<section id="start">
+				<div class="wrap start">
+					<div>
+						<h2>Start simple</h2>
+						<p class="lede">
+							SQLBuild runs as a normal build tool. Its state lives in append-only tables in your warehouse,
+							next to your data.
+						</p>
+						<ul>
+							<li>No external state service, manifest files or account.</li>
+							<li>Try it locally on DuckDB, with no warehouse credentials.</li>
+							<li>Free and open source, with no paid tier.</li>
+						</ul>
+						<div class="adapters" aria-label="Supported warehouses">
+							<span>Snowflake</span>
+							<span>DuckDB</span>
+							<span>MotherDuck</span>
+							<span>PostgreSQL</span>
+							<span>BigQuery <small>Beta</small></span>
+							<span>Databricks <small>Beta</small></span>
+							<span>SQL Server <small>Beta</small></span>
+						</div>
+					</div>
+<pre class="terminal"><span class="cmd">pip install sqlbuild</span>
+<span class="cmd">sqb playground waffle-shop</span>
+<span class="cmd">cd waffle-shop</span>
+<span class="cmd">sqb build</span>
+<span class="ok">✓ Completed successfully</span>  PASS=99  FAIL=0  TOTAL=99  <span class="dim">(2.13s)</span>
+<span class="cmd">sqb test</span></pre>
+				</div>
+			</section>
+
+			<section class="closing">
+				<div class="wrap">
+					<h2>Change your warehouse like you change code</h2>
+					<p>The docs cover models, testing, diffs, migrations and every command.</p>
+					<div class="actions">
+						<a class="button primary" href="/docs/">Read the docs</a>
+						<a class="button" href="/docs/quickstart/">Quickstart</a>
+					</div>
+				</div>
+			</section>
+		</main>
+
+		<footer>
+			<div class="wrap">
+				<span>SQLBuild · Apache-2.0</span>
+				<span>
+					<a href="/docs/">Docs</a> ·
+					<a href="https://github.com/sqlstack-io/sqlbuild">GitHub</a> ·
+					<a href="https://pypi.org/project/sqlbuild/">PyPI</a>
+				</span>
+			</div>
+			<div class="wrap sqlstack-family">
+				<a class="sqlstack-parent" href="https://sqlstack.io">
+					<img class="sqlstack-for-light" src="/assets/sqlstack.png" width="28" height="23" alt="" />
+					<img class="sqlstack-for-dark" src="/assets/sqlstack-dark.png" width="28" height="23" alt="" />
+					<span>Part of SQLStack</span>
+				</a>
+				<nav class="sqlstack-products" aria-label="SQLStack products">
+					<a href="/">SQLBuild</a>
+					<a href="https://sqlclean.io">SQLClean</a>
+					<a href="https://sqlbabel.io">SQLBabel</a>
+					<a href="https://sqlload.io">SQLLoad</a>
+					<a href="https://sqltide.io/">SQLTide</a>
+					<a href="https://fensu.io/">Fensu</a>
+				</nav>
+			</div>
+		</footer>
+
+		<script>
+			// On wide screens the walkthrough shows one step at a time, picked from a list of all nine.
+			(function () {
+				var steps = document.querySelector('.steps');
+				if (!steps) return;
+				var stepper = document.createElement('div');
+				stepper.className = 'stepper';
+				var nav = document.createElement('nav');
+				nav.className = 'step-nav';
+				nav.setAttribute('aria-label', 'Walkthrough steps');
+				var pairs = [];
+				function show(step) {
+					pairs.forEach(function (pair) {
+						var on = pair[1] === step;
+						pair[1].classList.toggle('is-active', on);
+						if (on) pair[0].setAttribute('aria-current', 'step');
+						else pair[0].removeAttribute('aria-current');
+					});
+				}
+				Array.prototype.forEach.call(steps.children, function (el) {
+					if (el.classList.contains('step-group')) {
+						var group = document.createElement('p');
+						group.className = 'step-nav-group';
+						group.textContent = el.textContent;
+						nav.append(group);
+					} else if (el.classList.contains('step')) {
+						var button = document.createElement('button');
+						button.type = 'button';
+						var n = document.createElement('span');
+						n.className = 'n';
+						var label = el.querySelector('.num').textContent.split('·');
+						n.textContent = label[0].trim();
+						var t = document.createElement('span');
+						t.textContent = label[1].trim();
+						button.append(n, t);
+						button.addEventListener('click', function () {
+							show(el);
+						});
+						nav.append(button);
+						pairs.push([button, el]);
+					}
+				});
+				steps.before(stepper);
+				stepper.append(nav, steps);
+				show(pairs[0][1]);
+			})();
+		</script>
+		<script>
+			document.querySelector('[data-theme-toggle]').addEventListener('click', function () {
+				var next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+				document.documentElement.dataset.theme = next;
+				localStorage.setItem('sqlbuild-theme', next);
+			});
+			document.querySelectorAll('[data-copy]').forEach(function (button) {
+				button.addEventListener('click', function () {
+					navigator.clipboard.writeText(button.dataset.copy).then(function () {
+						button.textContent = 'Copied';
+						setTimeout(function () {
+							button.textContent = 'Copy';
+						}, 1500);
+					});
+				});
+			});
+		</script>
+		<script>
+			document.querySelectorAll('.uiwide-tabs button').forEach(function (button, n, all) {
+				button.addEventListener('click', function () {
+					all.forEach(function (b) { b.setAttribute('aria-selected', String(b === button)); });
+					document.querySelectorAll('.uiwide .uiframe img').forEach(function (img) { img.hidden = img.dataset.view !== button.dataset.view; });
+					document.querySelector('.uiwide-tabs p').innerHTML = button.dataset.note + ' Run <code>sqb dev</code> to open it.';
+				});
+			});
+		</script>
+	</body>
+</html>

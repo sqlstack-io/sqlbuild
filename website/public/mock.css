@@ -670,3 +670,186 @@
 .x3d[data-variant='4'] .x3d-tile {
 	backface-visibility: hidden;
 }
+
+/* E: the logo's layers in dots (mock-dots.html, mock-dots.js). */
+.dots {
+	position: relative;
+	width: 460px;
+}
+
+.dots canvas {
+	display: block;
+	width: 100%;
+	height: 420px;
+}
+
+.dots-layer {
+	position: absolute;
+	display: block;
+	border-radius: 50%;
+	outline-offset: 4px;
+}
+
+.dots-layer.l1 {
+	--accent: var(--layer-1);
+}
+
+.dots-layer.l2 {
+	--accent: var(--layer-2);
+}
+
+.dots-layer.l3 {
+	--accent: var(--layer-3);
+}
+
+.dots-caption {
+	min-height: 22px;
+	margin: 4px 0 0;
+	color: var(--muted-foreground);
+	font-size: 14px;
+	text-align: center;
+	opacity: 0;
+	transition: opacity 0.2s ease;
+}
+
+.dots-caption.is-shown {
+	opacity: 1;
+}
+
+/* F: the SQLBuild UI (mock-ui.html beside the hero text, mock-ui-wide.html below it). */
+.uiframe {
+	overflow: hidden;
+	border: 1px solid var(--panel-border);
+	border-radius: 6px;
+	background: var(--panel);
+	box-shadow: 0 40px 80px -40px rgb(0 0 0 / 0.35), 0 0 0 1px var(--inner-line);
+}
+
+.uiframe-bar {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	height: 30px;
+	padding: 0 12px;
+	border-bottom: 1px solid var(--inner-line);
+	background: var(--code-bg);
+	color: var(--muted-foreground);
+	font-family: var(--font-mono);
+	font-size: 11px;
+}
+
+.uiframe-bar i {
+	width: 9px;
+	height: 9px;
+	border-radius: 50%;
+	background: var(--inner-line);
+}
+
+.uiframe-bar span {
+	margin-left: 10px;
+}
+
+.uiframe img {
+	display: block;
+	width: 100%;
+	height: auto;
+}
+
+.ui-side {
+	width: 560px;
+	perspective: 1800px;
+}
+
+.ui-side .uiframe {
+	transform: rotateY(-12deg) rotateX(4deg);
+	transform-origin: left center;
+}
+
+.ui-note {
+	margin: 14px 0 0;
+	color: var(--muted-foreground);
+	font-size: 13px;
+	text-align: center;
+}
+
+.ui-note code {
+	font-family: var(--font-mono);
+	font-size: 12px;
+}
+
+.mock-uiwide .hero {
+	grid-template-columns: 1fr;
+	padding-bottom: 40px;
+}
+
+.uiwide {
+	padding-bottom: 72px;
+}
+
+.uiwide-tabs {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 6px 20px;
+	margin-bottom: 16px;
+}
+
+.uiwide-tabs button {
+	padding: 6px 0;
+	border: 0;
+	border-bottom: 2px solid transparent;
+	background: none;
+	color: var(--muted-foreground);
+	font: inherit;
+	font-size: 15px;
+	cursor: pointer;
+}
+
+.uiwide-tabs button[aria-selected='true'] {
+	border-bottom-color: var(--primary);
+	color: var(--foreground);
+	font-weight: 600;
+}
+
+.uiwide-tabs p {
+	margin: 0 0 0 auto;
+	color: var(--muted-foreground);
+	font-size: 14px;
+}
+
+.uiwide .uiframe img[hidden] {
+	display: none;
+}
+
+@media (max-width: 1060px) {
+	.ui-side,
+	.dots {
+		width: 100%;
+		margin-top: 24px;
+	}
+
+	.ui-side .uiframe {
+		transform: none;
+	}
+}
+
+@media (max-width: 620px) {
+	.dots canvas {
+		height: 340px;
+	}
+
+	.uiwide-tabs p {
+		margin-left: 0;
+		flex-basis: 100%;
+	}
+}
+
+.uiframe .logo-for-dark,
+:root[data-theme='dark'] .uiframe .logo-for-light,
+.uiframe img[hidden] {
+	display: none;
+}
+
+:root[data-theme='dark'] .uiframe .logo-for-dark:not([hidden]) {
+	display: block;
+}
