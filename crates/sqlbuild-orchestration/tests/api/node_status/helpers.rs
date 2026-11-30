@@ -671,9 +671,9 @@ async fn fingerprint_scheme_change_reads(
     let text = |key: &str| data[key].as_str().expect(key).to_owned();
     let metadata: String = data["metadata"].to_string();
     let current_hash: String = recorded_model_local_hash(
-        &sqlquack_fingerprint::query_fingerprint(
+        &sqlbabel_fingerprint::query_fingerprint(
             &text("definition"),
-            sqlquack_fingerprint::FingerprintDialect::DuckDB,
+            sqlbabel_fingerprint::FingerprintDialect::DuckDB,
         )
         .expect("current fingerprint"),
         &metadata,

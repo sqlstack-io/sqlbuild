@@ -237,7 +237,7 @@ def test_given_one_model_under_its_dialect_when_completing_natively_then_has_exp
 
 @pytest.mark.xfail(
     strict=True,
-    reason="SQLQuack's Snowflake and BigQuery profiles do not yet check or type these",
+    reason="SQLBabel's Snowflake and BigQuery profiles do not yet check or type these",
 )
 @pytest.mark.parametrize(
     "test_case",
@@ -302,7 +302,7 @@ def test_given_cte_over_failed_upstream_when_completing_natively_then_model_keep
 @pytest.mark.xfail(
     strict=True,
     reason=(
-        "SQLQuack drops PostgreSQL's follow-on finding of a CTE whose own finding type "
+        "SQLBabel drops PostgreSQL's follow-on finding of a CTE whose own finding type "
         "recovery then drops as poisoned, so the model is left with none"
     ),
 )

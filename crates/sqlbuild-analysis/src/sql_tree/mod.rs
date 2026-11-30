@@ -1,4 +1,4 @@
-//! SQL syntax trees for custom rules, parsed by the SQLQuack parser of each dialect.
+//! SQL syntax trees for custom rules, parsed by the SQLBabel parser of each dialect.
 
 pub(crate) mod _helpers;
 mod constants;

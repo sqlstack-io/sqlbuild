@@ -1,7 +1,7 @@
 //! The route a dialect's analysis takes, and what stops a native parser reading SQL whole.
 
-use sqlquack_semantics::lineage::models::{Nullability, SchemaColumn};
-use sqlquack_semantics::lineage::types::LineageSchema;
+use sqlbabel_semantics::lineage::models::{Nullability, SchemaColumn};
+use sqlbabel_semantics::lineage::types::LineageSchema;
 
 use crate::analysis_route::types::NativeDialect;
 use crate::assembly::analysis_session::models::{ColumnFact, LineageRow};
@@ -148,7 +148,7 @@ impl LineageSchema for StandInSchema {
     }
 }
 
-/// BigQuery, whose SQL SQLQuack's GoogleSQL parser reads.
+/// BigQuery, whose SQL SQLBabel's GoogleSQL parser reads.
 #[derive(Clone, Copy, Debug)]
 pub struct BigQueryDialect;
 
@@ -158,11 +158,11 @@ pub(crate) struct BigQueryTypes<'a> {
     pub(crate) schema: &'a dyn LineageSchema,
 }
 
-/// ClickHouse, whose SQL SQLQuack's ClickHouse parser reads.
+/// ClickHouse, whose SQL SQLBabel's ClickHouse parser reads.
 #[derive(Clone, Copy, Debug)]
 pub struct ClickHouseDialect;
 
-/// Databricks, whose SQL SQLQuack's Databricks SQL parser reads.
+/// Databricks, whose SQL SQLBabel's Databricks SQL parser reads.
 #[derive(Clone, Copy, Debug)]
 pub struct DatabricksDialect;
 
@@ -170,15 +170,15 @@ pub struct DatabricksDialect;
 #[derive(Clone, Copy, Debug)]
 pub struct DuckDbDialect;
 
-/// PostgreSQL, whose SQL SQLQuack's PostgreSQL 18 parser reads.
+/// PostgreSQL, whose SQL SQLBabel's PostgreSQL 18 parser reads.
 #[derive(Clone, Copy, Debug)]
 pub struct PostgresDialect;
 
-/// Snowflake, whose SQL SQLQuack's Snowflake parser reads.
+/// Snowflake, whose SQL SQLBabel's Snowflake parser reads.
 #[derive(Clone, Copy, Debug)]
 pub struct SnowflakeDialect;
 
-/// SQLite, whose SQL SQLQuack's native SQLite parser reads.
+/// SQLite, whose SQL SQLBabel's native SQLite parser reads.
 #[derive(Clone, Copy, Debug)]
 pub struct SqliteDialect;
 
@@ -203,7 +203,7 @@ pub struct TypeSpelling {
     pub arrays: bool,
 }
 
-/// SQL Server, whose SQL SQLQuack's T-SQL parser reads.
+/// SQL Server, whose SQL SQLBabel's T-SQL parser reads.
 #[derive(Clone, Copy, Debug)]
 pub struct TsqlDialect;
 

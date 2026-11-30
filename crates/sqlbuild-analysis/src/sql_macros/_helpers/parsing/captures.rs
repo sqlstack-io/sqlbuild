@@ -1,7 +1,7 @@
 //! Plain `COLUMNS` slot reads inside a subquery, and the subquery relations their bare names meet.
 
-use sqlquack_syntax::expressions::queries::models::Select;
-use sqlquack_syntax::{Expression, ExpressionWalk};
+use sqlbabel_syntax::expressions::queries::models::Select;
+use sqlbabel_syntax::{Expression, ExpressionWalk};
 
 use crate::analysis_route::types::NativeDialect;
 

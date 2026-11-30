@@ -1,4 +1,4 @@
-//! `type_tree`: a type name as one of SQLQuack's parsers reads it.
+//! `type_tree`: a type name as one of SQLBabel's parsers reads it.
 
 use serde_json::Value;
 

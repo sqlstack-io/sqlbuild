@@ -1,7 +1,7 @@
 //! A parsed type's normalization: its tag, parameters and dialect spelling.
 
 use serde_json::Value;
-use sqlquack_syntax::tokens::models::Dialect;
+use sqlbabel_syntax::tokens::models::Dialect;
 
 use crate::type_system::_helpers::fallback::{
     normalize_with_fallback, python_or_default, simple, snowflake_integer,
@@ -22,7 +22,7 @@ use crate::type_system::models::{NormalizedType, PythonInteger, TypeDialect, Typ
 use crate::warehouse_types::main::type_tree::type_tree;
 use crate::warehouse_types::models::TypeParser;
 
-/// The type tree of `type_sql` from SQLQuack's parser, else SQLBuild's reader, or the error.
+/// The type tree of `type_sql` from SQLBabel's parser, else SQLBuild's reader, or the error.
 pub(crate) fn parse_type(type_sql: &str, dialect: SpellingDialect) -> Result<Value, String> {
     if nesting_bound(type_sql) > MAX_TYPE_NESTING {
         return Err("the type nests too deeply".to_owned());

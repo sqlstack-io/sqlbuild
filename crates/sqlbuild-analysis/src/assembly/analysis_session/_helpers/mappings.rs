@@ -4,7 +4,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::sync::OnceLock;
 
 use sha2::{Digest, Sha256};
-use sqlquack_semantics::lineage::models::{Nullability, NullabilityRule, SchemaColumn};
+use sqlbabel_semantics::lineage::models::{Nullability, NullabilityRule, SchemaColumn};
 
 use crate::analysis_route::main::schema_column::schema_column;
 use crate::analysis_route::types::NativeDialect;

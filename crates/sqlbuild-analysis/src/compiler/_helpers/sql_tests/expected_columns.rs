@@ -2,9 +2,9 @@
 
 use std::collections::HashSet;
 
-use sqlquack_syntax::expressions::names::models::Identifier;
-use sqlquack_syntax::expressions::queries::models::Select;
-use sqlquack_syntax::{Expression, Parsed};
+use sqlbabel_syntax::expressions::names::models::Identifier;
+use sqlbabel_syntax::expressions::queries::models::Select;
+use sqlbabel_syntax::{Expression, Parsed};
 
 use crate::analysis_route::types::NativeDialect;
 use crate::compiler::_helpers::sql_tests::extraction::{

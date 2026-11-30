@@ -930,7 +930,7 @@ fn given_snowflake_table_function_calls_when_formatting_then_each_call_is_kept_w
 #[test]
 fn given_engine_response_when_dialect_is_unavailable_then_each_file_gets_one_warning() {
     const REASON: &str =
-        "SQL lint is unavailable for the tsql dialect: SQLQuack does not parse it yet";
+        "SQL lint is unavailable for the tsql dialect: SQLBabel does not parse it yet";
     let test_cases = [
         UnavailableLintTestCase {
             description: "an unavailable reason warns once at the file's first body",

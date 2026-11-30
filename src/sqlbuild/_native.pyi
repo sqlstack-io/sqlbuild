@@ -4391,7 +4391,7 @@ class NativeModelValidator:
     ) -> int | NativeConfigError | None: ...
 
 class SqlDocument:
-    """One SQL text a custom rule reads, parsed on first use by its dialect's SQLQuack parser."""
+    """One SQL text a custom rule reads, parsed on first use by its dialect's SQLBabel parser."""
 
     source: str
     def __init__(

@@ -23,7 +23,7 @@ _REPOSITORY_ROOT: Path = Path(__file__).resolve().parents[5]
             ),
         ),
         UnguardedSiteTestCase(
-            description="SQLQuack's default options",
+            description="SQLBabel's default options",
             text="fn b() { parse_strict(sql, d, &ParseOptions::default()); }",
             expected_sites=(r"x.rs:1 ParseOptions::default\(\)",),
         ),
@@ -51,12 +51,12 @@ _REPOSITORY_ROOT: Path = Path(__file__).resolve().parents[5]
         ),
         UnguardedSiteTestCase(
             description=(
-                "SQLQuack's per-dialect parsers are excluded: they take no options and keep their "
-                "own depth limits until SQLQuack accepts options for them"
+                "SQLBabel's per-dialect parsers are excluded: they take no options and keep their "
+                "own depth limits until SQLBabel accepts options for them"
             ),
             text=(
-                "fn k() { sqlquack_syntax_postgres::parse_strict(sql) }\n"
-                "fn l() { sqlquack_syntax_bigquery::parse_type(spelling) }\n"
+                "fn k() { sqlbabel_syntax_postgres::parse_strict(sql) }\n"
+                "fn l() { sqlbabel_syntax_bigquery::parse_type(spelling) }\n"
                 "fn m(parser: &dyn NativeDialect) { parser.parse(sql) }\n"
             ),
             expected_sites=(),
