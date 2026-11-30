@@ -20,7 +20,7 @@ const BUDGETS: [(&str, usize); 9] = [
     ("queue listing", 32),
     ("timeline", 30),
     ("cost summary", 5),
-    ("group run nodes", 7),
+    ("group run nodes", 8),
 ];
 
 #[test]

@@ -7,11 +7,12 @@ import { FakeControl, type FakeGroupRun } from './support/fake-control';
 
 const GROUP = 'nightly';
 /**
- * Calls in the run page's own code on the 3,000-node run, just above what it measured: 1,660 in five idle ticks,
- * 431,000 at most for 20 progress notices and three ticks. A pass over every node on each tick adds 3,000 a tick.
+ * Calls in the run page's own code on the 3,000-node run, just above what it measured: 1,634 in five idle ticks,
+ * 390,550 at most for 20 progress notices and three ticks with a log line per built node. A pass over every node on
+ * each tick adds 3,000 a tick; rebuilding every log line on each reload, as deep state's new node proxies do, 443,000.
  */
 const IDLE_CALLS_PER_TICK = 1_500;
-const UPDATE_CALLS = 450_000;
+const UPDATE_CALLS = 405_000;
 
 function server(jobs: string[], models?: number): { fake: FakeControl; run: FakeGroupRun } {
 	const fake = new FakeControl({
@@ -405,6 +406,13 @@ test('a 3,000-node group run draws only the rows in view, collapsed or with ever
 		const keys = Object.keys(member.nodes);
 		keys.forEach((k, j) => (member.nodes[k] = j < 120 ? 'success' : j < 123 ? 'running' : 'pending'));
 		if (i === 3) member.nodes[keys[10]] = 'failed';
+		// Each built node logged its finish, so the Log tab has a line per node to keep or rebuild.
+		const at = new Date(Date.now() - 60_000).toISOString();
+		fake.runEvents[member.id] = keys.slice(0, 120).map((k, j) => ({
+			storage_id: j + 1, event_id: `${member.id}-${j}`, invocation_id: `worker/${member.id}/execution`, occurred_at: at, event_type: 'resource_attempt_completed',
+			severity: 'info', producer: 'sqlbuild', resource_kind: 'table', resource_name: k.slice('model:'.length), resource_id: null, resource_attempt_id: null,
+			statement_id: null, error_type: null, error_code: null, duration_ms: 1200, row_count: 10, affected_rows: 10
+		}));
 	}
 	// The page's timers run on a clock the test moves, so its ticks and throttled reads happen as often on any machine.
 	await page.clock.install();
@@ -756,13 +764,25 @@ test("a job group's History opens a member to its nodes, and says when its runs 
 	await expect(payments.locator('.sq.small[title*="failed"]')).toHaveCount(1);
 });
 
-test("a group run's page shows its jobs while its lineage can't be read, and says so", async ({ page }) => {
+test("a group run's page shows its jobs while its lineage can't be read, says so, and reads it again on the next change", async ({ page }) => {
 	const { fake, run } = server(['load_orders', 'stage_orders']);
+	run.members[0].nodes['model:orders'] = 'success';
 	await fake.install(page);
-	await page.route(new RegExp(`/runs/${run.id}/edges$`), (route) => route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'the control store is unavailable' }) }));
+	let refuse = true;
+	await page.route(new RegExp(`/runs/${run.id}/edges$`), (route) =>
+		refuse ? route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'the control store is unavailable' }) }) : route.fallback()
+	);
 	await page.goto(`/runs/${run.id}`);
 	await expect(page.getByTestId('run-tree').getByRole('treeitem', { name: /stage_orders/ }).first()).toBeVisible({ timeout: 20_000 });
 	await expect(page.getByRole('alert').filter({ hasText: 'lineage' })).toHaveText("Couldn't load this run's lineage: the control store is unavailable");
+	// Without lineage no waiting node is known to have its inputs built, so none is called ready.
+	await page.getByLabel('Find a job, folder or node').fill('customers');
+	await expect(page.getByTestId('run-tree').locator('[role=treeitem].node').first()).toBeVisible();
+	await expect(page.getByTestId('run-tree').getByText(/\bready\b/)).toHaveCount(0);
+	// The next change to the run reads the lineage again.
+	refuse = false;
+	fake.advance(run.members[1]);
+	await expect(page.getByRole('alert').filter({ hasText: 'lineage' })).toHaveCount(0, { timeout: 20_000 });
 });
 
 test('a group run whose jobs started on different versions names them, and tags only the jobs that differ', async ({ page }) => {

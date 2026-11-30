@@ -90,7 +90,7 @@
 	const jobOf = $derived(new Map((detail?.children ?? []).map((c) => [c.id, c.jobKey])));
 	/** On a group run, the job runs under way: only their waiting nodes can be ready, not a queued job's. */
 	const startedJobs = $derived(detail?.children.length ? new Set(detail.children.filter((c) => ['launched', 'running', 'unresponsive'].includes(c.status)).map((c) => c.id)) : null);
-	const attention = $derived(attentionKeys(nodes, view.edges, view.active, startedJobs));
+	const attention = $derived(attentionKeys(nodes, view.edges, view.active && view.edgesKnown, startedJobs));
 	let treeState = $state<TreeUi>((mem.tree as TreeUi) ?? treeUi());
 	/** A header figure's state: the tree, timeline and graph show only nodes in it. */
 	const stateFilter = $derived(view.treeFilter);

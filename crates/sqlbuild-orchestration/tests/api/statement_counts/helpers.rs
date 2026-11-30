@@ -251,6 +251,18 @@ pub(crate) async fn production_target(
     .await;
     assert_eq!(summary.expect("cost summary").runs, RUNS as i64);
     counts.insert("cost summary", statements);
+    // A node in every job run couldn't run for a missing secret: their messages are read together, not per run.
+    let transaction = begin(store, TransactionMode::Write).await.expect("begin");
+    let (transaction, _) = query(
+        transaction,
+        "UPDATE sqb_run_nodes SET status='failed', error_code=$2, started_at=NULL \
+         WHERE run_id IN (SELECT run_id FROM sqb_runs WHERE parent_run_id=$1) AND kind='node' \
+         AND node_key=(SELECT MIN(m.node_key) FROM sqb_run_nodes m WHERE m.run_id=sqb_run_nodes.run_id AND m.kind='node')",
+        vec![Parameter::Id(group_run), Parameter::Text("D012".into())],
+    )
+    .await
+    .expect("missing secrets");
+    commit(transaction).await.expect("commit");
     let (members, statements) = counted(list_person_member_nodes(
         store,
         person,
