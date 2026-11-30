@@ -1,5 +1,32 @@
 # Changelog
 
+## [0.274.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.273.0...v0.274.0) (2026-11-30)
+
+
+### ⚠ BREAKING CHANGES
+
+* group members start on the newest published version unless the group pins one ([#1689](https://github.com/sqlstack-io/sqlbuild/issues/1689))
+
+### Features
+
+* group members start on the newest published version unless the group pins one ([#1689](https://github.com/sqlstack-io/sqlbuild/issues/1689)) ([68a8260](https://github.com/sqlstack-io/sqlbuild/commit/68a826079b18eb40fc995b1050a778b8971c5879))
+* retry a failed member job inside its running group run ([#1693](https://github.com/sqlstack-io/sqlbuild/issues/1693)) ([1e16db0](https://github.com/sqlstack-io/sqlbuild/commit/1e16db0fec65ee93aae86b4a501f07ed133d20f1))
+* **ui:** show a group run's version policy, the versions its jobs passed over, and stale reads ([#1694](https://github.com/sqlstack-io/sqlbuild/issues/1694)) ([b302b0b](https://github.com/sqlstack-io/sqlbuild/commit/b302b0b94fc10eb1c889cfe220136fd8c407a345))
+
+
+### Bug Fixes
+
+* **cli:** print background test planning under its phase and keep cursor reads for --verbose ([#1691](https://github.com/sqlstack-io/sqlbuild/issues/1691)) ([f3ec7d7](https://github.com/sqlstack-io/sqlbuild/commit/f3ec7d738611441b0f2dbc7fba85ce2d592462bf))
+* run pages read their lineage from each run's pinned snapshot ([#1681](https://github.com/sqlstack-io/sqlbuild/issues/1681)) ([4aa6bb4](https://github.com/sqlstack-io/sqlbuild/commit/4aa6bb43df501261967b6e548092ca22317ceb81))
+* **ui:** drop the running-statement strip and show a running node's rows on its timeline row ([#1687](https://github.com/sqlstack-io/sqlbuild/issues/1687)) ([144463b](https://github.com/sqlstack-io/sqlbuild/commit/144463b06f8dcc0a2bfeb7db2aa1943882ef8cb6))
+* **ui:** keep a live run's job order while the mouse rests, even when the rows move under it ([#1696](https://github.com/sqlstack-io/sqlbuild/issues/1696)) ([67547c1](https://github.com/sqlstack-io/sqlbuild/commit/67547c1cdf6797654bfa8866772a1170605984ce))
+
+
+### Performance Improvements
+
+* answer per-node DuckDB catalog lookups without scanning the catalog ([#1688](https://github.com/sqlstack-io/sqlbuild/issues/1688)) ([6cd5706](https://github.com/sqlstack-io/sqlbuild/commit/6cd5706bfc90d81ef10d1031bf6ef5028a0a0c7f))
+* answer per-node existence checks from schema listings on Postgres, SQL Server and Databricks ([#1695](https://github.com/sqlstack-io/sqlbuild/issues/1695)) ([d2f93ad](https://github.com/sqlstack-io/sqlbuild/commit/d2f93adb6fcb85b016fce921d6e037961cbd605a))
+
 ## [0.273.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.272.0...v0.273.0) (2026-11-29)
 
 
