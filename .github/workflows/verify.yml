@@ -1487,7 +1487,8 @@ jobs:
       - name: Unit tests
         run: npm test
       - name: Build the static bundle sqb server embeds
-        run: npm run build
+        # With source maps, which the work budgets read to leave the mock client's calls out.
+        run: npm run build -- --sourcemap
       - name: Install the layout test's browser
         run: npx playwright install --with-deps chromium
       - name: Layout test (every page with awkward mock data at 1440 and 1920 px)
