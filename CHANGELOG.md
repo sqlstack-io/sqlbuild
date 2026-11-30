@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.275.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.275.0...v0.275.1) (2026-11-30)
+
+
+### Bug Fixes
+
+* a person's retry of a failed group member resumes what its failure blocked in other members ([#1706](https://github.com/sqlstack-io/sqlbuild/issues/1706)) ([d07c09a](https://github.com/sqlstack-io/sqlbuild/commit/d07c09a83912b59dfee9a57d96699a705800d5d5))
+* keep incrementals' rows when other models build into another database ([#1703](https://github.com/sqlstack-io/sqlbuild/issues/1703)) ([934fddd](https://github.com/sqlstack-io/sqlbuild/commit/934fdddc43d4ac682db882ad0b5d9bbcec7bd872))
+* refuse two resources that write one relation on any target ([#1702](https://github.com/sqlstack-io/sqlbuild/issues/1702)) ([b7de4a0](https://github.com/sqlstack-io/sqlbuild/commit/b7de4a0954e67ab6855e837bcb58ab5ac91b7ce8))
+
 ## [0.275.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.274.0...v0.275.0) (2026-11-30)
 
 
