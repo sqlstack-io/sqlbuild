@@ -44,3 +44,6 @@ pub const SQL_TEST_CTE_SCAN_ALGORITHM: &str = "expanded-sql-test-ctes-v1";
 
 /// The scan store namespace of the models SQL tests expect.
 pub const SQL_TEST_EXPECTED_MODELS_SCAN_ALGORITHM: &str = "sql-test-expected-models-v1";
+
+/// The diagnostic code of an expected CTE whose output columns can't be read.
+pub const SQL_TEST_EXPECTED_COLUMNS_CODE: &str = "P028";

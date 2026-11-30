@@ -50,6 +50,7 @@ fn given_a_session_past_its_limit_when_postgres_cuts_it_off_then_health_and_a_pl
         CutOffTestCase {
             description: "a transaction left idle past its limit",
             session: (
+                TransactionMode::Read,
                 "SET LOCAL idle_in_transaction_session_timeout = 300",
                 1500,
                 "SELECT 1 AS one",
@@ -62,13 +63,35 @@ fn given_a_session_past_its_limit_when_postgres_cuts_it_off_then_health_and_a_pl
             },
         },
         CutOffTestCase {
-            description: "a statement that ran past its limit",
-            session: ("SET LOCAL statement_timeout = 300", 0, "SELECT pg_sleep(3)"),
+            description: "a write statement that ran past its limit",
+            session: (
+                TransactionMode::Write,
+                "SET LOCAL statement_timeout = 300",
+                0,
+                "SELECT pg_sleep(3)",
+            ),
             expected_report: CutOffReport {
                 cause: Some(ControlCauseCase::SessionCutOff),
                 reported: true,
                 health: Some(ControlCauseCase::SessionCutOff),
                 events: vec![false],
+            },
+        },
+        // A slow read, such as a page's list of a large run's statements, fails on its own: the
+        // database answered, so the control database stays healthy and no outage is recorded.
+        CutOffTestCase {
+            description: "a read statement that ran past its limit",
+            session: (
+                TransactionMode::Read,
+                "SET LOCAL statement_timeout = 300",
+                0,
+                "SELECT pg_sleep(3)",
+            ),
+            expected_report: CutOffReport {
+                cause: Some(ControlCauseCase::SessionCutOff),
+                reported: false,
+                health: None,
+                events: vec![],
             },
         },
     ];

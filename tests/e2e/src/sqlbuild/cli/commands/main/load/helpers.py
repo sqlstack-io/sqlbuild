@@ -561,3 +561,100 @@ def build_round_trip_cursor_project_files() -> dict[str, str]:
     files["python/nodes/assets/fetch_scores/asset.py"] = _FETCH_SCORES_ASSET
     files["python/nodes/assets/__init__.py"] = "from .fetch_scores.asset import fetch_scores\n"
     return files
+
+
+LOADER_CALLS_FILE: str = "target/loader_calls.txt"
+_CURSOR_BOUNDS_LOADER: str = '''import datetime
+import decimal
+import pathlib
+
+from sqlbuild.loaders import loader
+
+VALUES = {values}
+
+
+@loader({options})
+def {name}(ctx):
+    """One sale per cursor value, marked with the load that read it."""
+    with pathlib.Path(__file__).parents[4].joinpath("{calls}").open("a") as calls:
+        calls.write(f"{{ctx.cursor_value!r}} {{ctx.cursor_end!r}}\\n")
+    start, end = ctx.cursor_value, ctx.cursor_end
+    return [
+        {{"sale_key": value, "pass": "full" if end is None else "bounded"}}
+        for value in VALUES
+        if (start is None or value >= start) and (end is None or value < end)
+    ]
+'''
+
+
+def declared_cursor_columns(*, cursor_type: str) -> str:
+    """The cursor bounds source's `columns:` block, with cursor `sale_key` of `cursor_type`."""
+
+    return (
+        "    columns:\n"
+        f"      - name: sale_key\n        type: {cursor_type}\n"
+        "      - name: pass\n        type: TEXT\n"
+    )
+
+
+def build_cursor_bounds_project_files(*, columns: str, values: str) -> dict[str, str]:
+    """A `delete_insert` loader on cursor `sale_key` over the Python list `values` that records
+    each window it reads in `LOADER_CALLS_FILE`; its source declares the `columns:` block given."""
+
+    return {
+        "sqlbuild_project.toml": (
+            'name = "cursor_bounds"\nadapter = "duckdb"\n\n'
+            '[connection]\ndatabase = "cursor_bounds.duckdb"\n'
+        ),
+        "sql/sources/raw.yml": (
+            "sources:\n  - name: raw_sales\n    description: Sales.\n    managed: true\n" + columns
+        ),
+        "python/nodes/loaders/__init__.py": "from .raw_sales.loader import raw_sales\n",
+        "python/nodes/loaders/raw_sales/loader.py": _CURSOR_BOUNDS_LOADER.format(
+            options='write_strategy="delete_insert", cursor_column="sale_key"',
+            name="raw_sales",
+            values=values,
+            calls=LOADER_CALLS_FILE,
+        ),
+    }
+
+
+_FROM_INTERMEDIATE_LOADER: str = """from sqlbuild.loaders import loader
+
+from python.nodes.loaders.fetch_sales.loader import fetch_sales
+
+
+@loader(depends_on=[fetch_sales], cursor_column="sale_key")
+def raw_sales(ctx):
+    \"\"\"The sales `fetch_sales` read.\"\"\"
+    sales = ctx.loader(fetch_sales)
+    ctx.execute_sql(
+        f"CREATE OR REPLACE TABLE {ctx.destination} AS "
+        f"SELECT sale_key, pass FROM {sales.destination}"
+    )
+"""
+
+
+def build_intermediate_cursor_bounds_project_files(
+    *, cursor_type: str, values: str
+) -> dict[str, str]:
+    """`build_cursor_bounds_project_files` with the recording loader moved to an intermediate
+    `delete_insert` loader `fetch_sales` with cursor `sale_key` of `cursor_type`, which a
+    self-managed `raw_sales` copies."""
+
+    columns: str = (
+        f'columns=[{{"name": "sale_key", "type": "{cursor_type}"}}, '
+        '{"name": "pass", "type": "TEXT"}]'
+    )
+    return build_cursor_bounds_project_files(columns="", values=values) | {
+        "python/nodes/loaders/__init__.py": (
+            "from .fetch_sales.loader import fetch_sales\nfrom .raw_sales.loader import raw_sales\n"
+        ),
+        "python/nodes/loaders/fetch_sales/loader.py": _CURSOR_BOUNDS_LOADER.format(
+            options=f'write_strategy="delete_insert", cursor_column="sale_key", {columns}',
+            name="fetch_sales",
+            values=values,
+            calls=LOADER_CALLS_FILE,
+        ),
+        "python/nodes/loaders/raw_sales/loader.py": _FROM_INTERMEDIATE_LOADER,
+    }

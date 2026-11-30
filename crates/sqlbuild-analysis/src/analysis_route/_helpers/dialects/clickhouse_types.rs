@@ -251,6 +251,7 @@ pub(crate) fn clickhouse_type(spelling: &str) -> Option<String> {
         ("Decimal", None) => Some(CLICKHOUSE_DECIMAL_DEFAULT.to_owned()),
         ("Decimal", Some(arguments)) => decimal(arguments),
         ("FixedString", None) => None,
+        ("DateTime", Some(arguments)) => date_time(arguments),
         (_, None) => Some(family.to_owned()),
         (_, Some(_))
             if CLICKHOUSE_NUMBER_FAMILIES
@@ -269,6 +270,24 @@ pub(crate) fn clickhouse_type(spelling: &str) -> Option<String> {
             }
         }
     }
+}
+
+/// `DateTime(arguments)` as ClickHouse stores it: a precision above 0 makes it `DateTime64`, a precision of 0 drops it.
+fn date_time(arguments: &str) -> Option<String> {
+    let listed: String = listed(arguments);
+    let (first, rest): (&str, Option<&str>) = match listed.split_once(", ") {
+        Some((first, rest)) => (first, Some(rest)),
+        None => (listed.as_str(), None),
+    };
+    let Ok(precision) = first.parse::<u8>() else {
+        return Some(format!("DateTime({listed})"));
+    };
+    Some(match (precision, rest) {
+        (0, None) => "DateTime".to_owned(),
+        (0, Some(zone)) => format!("DateTime({zone})"),
+        (_, None) => format!("DateTime64({precision})"),
+        (_, Some(zone)) => format!("DateTime64({precision}, {zone})"),
+    })
 }
 
 /// The family a type name or alias stands for, matched with case where ClickHouse does.

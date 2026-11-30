@@ -3,6 +3,7 @@ pub mod control_target;
 pub mod failing_forwarding;
 pub mod health_report;
 pub mod log_cause;
+pub(crate) mod log_read_timeout;
 pub(crate) mod note_session_cut_off;
 pub mod probe_control_database;
 pub mod read_health_details;

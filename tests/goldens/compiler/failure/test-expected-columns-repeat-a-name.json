@@ -1,0 +1,31 @@
+{
+ "commands": [
+  {
+   "label": "compile",
+   "exit_code": 1,
+   "diagnostics": [
+    {
+     "phase": "compile",
+     "severity": "error",
+     "code": "P028",
+     "message": "SQL test 'test_stg_orders' in 'tests/unit/test_stg_orders.sql': the columns of __expected__stg_orders can't be read, because it names column ORDER_ID twice, so its rows can't be compared with model 'stg_orders' by name",
+     "help": "give every column one distinct name, as a bare column or an alias"
+    }
+   ]
+  }
+ ],
+ "compiled": {
+  "sql/models/marts/customer_totals.sql": [
+   "SELECT customer_id, SUM(amount) AS total_amount",
+   "FROM __ref(\"stg_orders\")",
+   "GROUP BY customer_id",
+   ""
+  ],
+  "sql/models/staging/stg_orders.sql": [
+   "SELECT order_id, customer_id, amount, status",
+   "FROM __source(\"raw_orders\")",
+   ""
+  ]
+ },
+ "manifest": null
+}

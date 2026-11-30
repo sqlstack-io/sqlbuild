@@ -1,3 +1,4 @@
+use crate::compiler::_helpers::sql_tests::expected_columns::UnreadableColumns;
 use sqlbabel_syntax::Dialect;
 use sqlbuild_sqltext::sql_scan::models::Unclosed;
 
@@ -23,7 +24,8 @@ pub(crate) struct ExpectedColumnsTestCase {
     pub(crate) description: &'static str,
     pub(crate) dialect: &'static str,
     pub(crate) sql: &'static str,
-    pub(crate) expected_columns: Option<&'static [&'static str]>,
+    /// The columns read, or why they can't be: where the body stops parsing, or why its columns aren't named.
+    pub(crate) expected_result: Result<&'static [&'static str], UnreadableColumns>,
 }
 
 pub(crate) struct TopLevelScanTestCase {

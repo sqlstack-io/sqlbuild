@@ -26,10 +26,12 @@ class EngineLoaderRun:
         self.project: str = inputs.project
         self.source: str = inputs.source
         self.reload: bool = inputs.reload
-        self.start_cursor_ts: str | None = inputs.start_cursor_ts
-        self.end_cursor_ts: str | None = inputs.end_cursor_ts
-        self.start_cursor_int: str | None = inputs.start_cursor_int
-        self.end_cursor_int: str | None = inputs.end_cursor_int
+        self.start_cursor_ts: str | None = inputs.window.start_ts
+        self.end_cursor_ts: str | None = inputs.window.end_ts
+        self.start_cursor_int: str | None = inputs.window.start_int
+        self.end_cursor_int: str | None = inputs.window.end_int
+        self.start_cursor: str | None = inputs.window.start
+        self.end_cursor: str | None = inputs.window.end
         self._start: Callable[[Mapping[str, Any]], tuple[Context, object]] = start
         self.context: Context | None = None
         self.skipped: LoaderSkipResult | None = None

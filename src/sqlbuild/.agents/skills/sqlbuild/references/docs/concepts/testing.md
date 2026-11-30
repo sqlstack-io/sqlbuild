@@ -255,6 +255,8 @@ SQLBuild reads test CTEs strictly. Other forms are compile errors that name the 
 | A CTE name is an unquoted ASCII identifier: letters, digits and underscores, not starting with a digit | `"recent orders"`, `` `recent orders` ``, names with `$` or non-ASCII characters |
 | The CTE body follows `AS` directly | `AS MATERIALIZED (...)`, `AS NOT MATERIALIZED (...)` |
 | Every column of an expected CTE has a name | `amount IS NULL` or `CASE ... END` without an alias |
+| Each column name appears once in an expected CTE, in any case | `1 AS order_id, 2 AS ORDER_ID` |
+| An expected CTE parses in the project's SQL dialect; the error names the line and column where it stops | On Snowflake, a table function call without `TABLE( )`, such as `FROM order_lookup('x')` |
 | An expected CTE is a plain `SELECT`, optionally combined with `UNION`, `INTERSECT` or `EXCEPT` | Parenthesized branches, a `WITH` inside the CTE |
 | An expected CTE lists its columns | `SELECT *`, `SELECT DISTINCT *`, `t.*` |
 

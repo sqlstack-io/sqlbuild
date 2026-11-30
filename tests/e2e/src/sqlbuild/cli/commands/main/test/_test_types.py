@@ -783,3 +783,14 @@ class RetiredConversionCacheE2ETestCase:
     description: str
     folder: str
     expected_note_count: int
+
+
+@dataclass(frozen=True)
+class ExpectedReferenceShapeE2ETestCase:
+    """A Snowflake `__expected__` CTE body reading a model through `__ref()`."""
+
+    description: str
+    expected_body: str
+    command: tuple[str, ...]
+    expected_return_code: int
+    expected_output_fragment: str

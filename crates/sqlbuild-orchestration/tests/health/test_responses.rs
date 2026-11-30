@@ -8,7 +8,7 @@ use crate::api::_helpers::resources::request_ids::identify_request;
 use crate::api::errors::ApiError;
 use crate::health::_helpers::details::health_details;
 use crate::health::models::{ControlCauseCase, ServerHealth};
-use crate::health::tests::helpers::{coded, io, sqlite_busy, target};
+use crate::health::tests::helpers::{coded, io, read_timed_out, sqlite_busy, target};
 use crate::health::tests::test_types::CauseResponseTestCase;
 use crate::store::errors::ControlError;
 use crate::store::tests::store_helpers::run;
@@ -113,6 +113,14 @@ fn given_each_control_database_failure_when_a_request_meets_it_then_the_response
             },
             expected_status: 500,
             expected_message: "control-store operation failed",
+            expected_case: None,
+            expected_unavailable: false,
+        },
+        CauseResponseTestCase {
+            description: "a read stopped at the statement limit fails alone, leaving health untouched",
+            error: read_timed_out,
+            expected_status: 504,
+            expected_message: "This read ran past the control database's 5-minute limit and was stopped",
             expected_case: None,
             expected_unavailable: false,
         },

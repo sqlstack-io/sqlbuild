@@ -250,6 +250,26 @@ fn given_clickhouse_contract_types_when_matching_then_aliases_compare_as_the_eng
             },
         },
         TypeMatchTestCase {
+            description: "a TIMESTAMP with precision is the engine's DateTime64",
+            declared: "TIMESTAMP(3)",
+            inferred: Some("DateTime64(3)"),
+            inferred_nullable: false,
+            expected_match: TypeMatch::Compared {
+                same_type: true,
+                nullable_into_non_null: false,
+            },
+        },
+        TypeMatchTestCase {
+            description: "a zoned DateTime with precision 0 is the engine's DateTime in that zone",
+            declared: "DateTime(0, 'UTC')",
+            inferred: Some("DateTime('UTC')"),
+            inferred_nullable: false,
+            expected_match: TypeMatch::Compared {
+                same_type: true,
+                nullable_into_non_null: false,
+            },
+        },
+        TypeMatchTestCase {
             description: "a declared BIGINT is the engine's Int64",
             declared: "BIGINT",
             inferred: Some("Int64"),
