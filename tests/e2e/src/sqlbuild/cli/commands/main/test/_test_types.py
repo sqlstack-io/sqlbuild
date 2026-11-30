@@ -719,6 +719,7 @@ class LocalPythonUdfE2ETestCase:
     expected_exit_code: int
     expected_text: str
     imports: str = ""
+    runtime_version: str | None = None
 
 
 @dataclass(frozen=True)

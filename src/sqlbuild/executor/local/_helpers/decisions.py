@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import json
-import re
+import sys
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, replace
+from functools import cache
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import Any
+
+from packaging.requirements import InvalidRequirement, Requirement
 
 from sqlbuild._native import SqlTestPlanEntry, render_sql_test_comparison_segments
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
@@ -43,8 +46,6 @@ from sqlbuild.executor.local.models import (
     Segment,
     TestSources,
 )
-
-_PACKAGE_NAME: re.Pattern[str] = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 
 
 def decision_context(
@@ -134,14 +135,12 @@ def _blocking_functions(*, entry: SqlTestPlanEntry, context: DecisionContext) ->
     for key in entry.function_deps:
         function: Any = context.functions.get(key.name)
         if context.dialect == CONVERTED_DIALECT and key.name in context.python_functions:
-            missing: str | None = _missing_package(context.functions[key.name].packages)
-            if missing is not None:
-                refusals.append(
-                    _function_refusal(
-                        function=key.name,
-                        reason=f"whose package {missing} is not installed where the tests run",
-                    )
-                )
+            python_function: Any = context.functions[key.name]
+            reason: str | None = _runtime_mismatch(python_function.runtime_version) or (
+                _package_mismatch(tuple(python_function.packages))
+            )
+            if reason is not None:
+                refusals.append(_function_refusal(function=key.name, reason=reason))
             continue
         if context.dialect != LOCAL_DIALECT or function is None or function.references:
             refusals.append(
@@ -152,17 +151,33 @@ def _blocking_functions(*, entry: SqlTestPlanEntry, context: DecisionContext) ->
     return refusals
 
 
-def _missing_package(packages: Sequence[str]) -> str | None:
-    """The first of a Python function's packages not installed in this Python, or None."""
+def _runtime_mismatch(runtime_version: str | None) -> str | None:
+    """Why a Python function declaring another Python than this one's can't run here, or None."""
+
+    local: str = f"{sys.version_info.major}.{sys.version_info.minor}"
+    if runtime_version is None or runtime_version.strip() == local:
+        return None
+    return f"whose runtime version {runtime_version} is not the Python {local} the tests run on"
+
+
+@cache
+def _package_mismatch(packages: tuple[str, ...]) -> str | None:
+    """Why a Python function's packages keep it off this Python: one missing or off its pin."""
 
     for package in packages:
-        name: re.Match[str] | None = _PACKAGE_NAME.match(package)
-        if name is None:
-            return package
         try:
-            _ = version(name.group(0))
+            requirement: Requirement = Requirement(package)
+        except InvalidRequirement:
+            return f"whose package {package} is not a requirement the tests can check"
+        try:
+            installed: str = version(requirement.name)
         except PackageNotFoundError:
-            return name.group(0)
+            return f"whose package {requirement.name} is not installed where the tests run"
+        if not requirement.specifier.contains(installed, prereleases=True):
+            return (
+                f"whose package {package} does not match {requirement.name} {installed}, "
+                "installed where the tests run"
+            )
     return None
 
 

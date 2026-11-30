@@ -6,6 +6,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from subprocess import CompletedProcess
@@ -2652,10 +2653,16 @@ UNMOCKED_SOURCE_FILES: dict[str, str] = {
 }
 
 
-def python_udf_files(*, packages: str, imports: str = "") -> dict[str, str]:
+LOCAL_PYTHON: str = f"{sys.version_info.major}.{sys.version_info.minor}"
+
+
+def python_udf_files(
+    *, packages: str, imports: str = "", runtime_version: str = LOCAL_PYTHON
+) -> dict[str, str]:
     """A Snowflake project whose model calls the Python UDF `shout`, with `packages` declared.
 
-    `imports` heads its Python file, such as a module only the warehouse runtime has.
+    `imports` heads its Python file, such as a module only the warehouse runtime has, and
+    `runtime_version` is the Python it declares, by default the one running the tests.
 
     `test_loud_customers` expects the shouted names, a NULL name staying NULL; and
     `test_quiet_customers` expects an unshouted one, so it fails wherever the UDF really runs.
@@ -2673,7 +2680,8 @@ def python_udf_files(*, packages: str, imports: str = "") -> dict[str, str]:
         ),
         "sql/functions/python/shout.py": (
             f"{imports}from sqlbuild.functions import udf\n\n\n"
-            '@udf(arguments={"text": "STRING"}, returns="STRING", runtime_version="3.12", '
+            '@udf(arguments={"text": "STRING"}, returns="STRING", '
+            f'runtime_version="{runtime_version}", '
             f"packages={packages})\n"
             "def shout(text):\n"
             '    """Shout a name."""\n'

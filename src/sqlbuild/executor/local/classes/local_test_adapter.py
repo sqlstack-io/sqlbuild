@@ -150,27 +150,27 @@ class LocalTestAdapter(DuckDbAdapter):
             missing: list[Mapping[str, Any]] = [
                 function for function in functions if function["name"] not in registered
             ]
-        if not missing:
-            return
-        handlers: dict[str, Callable[..., Any]] = {
-            function["name"]: self._handler(function["name"]) for function in missing
-        }
-        connection.complete()
-        try:
-            sqlbabel.register_functions(
-                connection=connection.raw_connection, functions=missing, handlers=handlers
-            )
-        except Exception as error:
-            names: str = ", ".join(handlers)
-            raise LocalRunRefusedError(
-                f"the test calls project function {names}, which DuckDB could not register "
-                f"where the tests run: {type(error).__name__}: {error}",
-                category=FUNCTION_REASON_CATEGORY,
-                construct=names,
-                help=CANNOT_RUN_LOCALLY_HELP,
-            ) from error
-        with self._macros_lock:
-            registered.update(handlers)
+        if missing:
+            connection.complete()
+        for function in missing:
+            name: str = function["name"]
+            handler: Callable[..., Any] = self._handler(name)
+            try:
+                sqlbabel.register_functions(
+                    connection=connection.raw_connection,
+                    functions=[function],
+                    handlers={name: handler},
+                )
+            except Exception as error:
+                raise LocalRunRefusedError(
+                    f"the test calls project function {name}, which DuckDB could not register "
+                    f"where the tests run: {type(error).__name__}: {error}",
+                    category=FUNCTION_REASON_CATEGORY,
+                    construct=name,
+                    help=CANNOT_RUN_LOCALLY_HELP,
+                ) from error
+            with self._macros_lock:
+                registered.add(name)
 
     def _handler(self, name: str) -> Callable[..., Any]:
         """The project function `name` resolves to, imported from its file once per run."""
