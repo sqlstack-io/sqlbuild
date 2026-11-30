@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, replace
+from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import Any
 
@@ -19,7 +21,7 @@ from sqlbuild.executor.local._helpers.conversion import (
 )
 from sqlbuild.executor.local._helpers.local_inputs import local_inputs
 from sqlbuild.executor.local._helpers.positions import placed_refusal
-from sqlbuild.executor.local._helpers.schema import project_schema
+from sqlbuild.executor.local._helpers.schema import project_schema, python_functions
 from sqlbuild.executor.local._helpers.session import session_time_zone
 from sqlbuild.executor.local.constants import (
     CONVERSION_CACHE_DIR,
@@ -41,6 +43,8 @@ from sqlbuild.executor.local.models import (
     Segment,
     TestSources,
 )
+
+_PACKAGE_NAME: re.Pattern[str] = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 
 
 def decision_context(
@@ -66,6 +70,7 @@ def decision_context(
         rendered={},
         project_dir=location[0],
         compiled_paths=location[1],
+        python_functions=frozenset(function.name for function in python_functions(project)),
     )
     if run_on == RUN_ON_WAREHOUSE or dialect not in (CONVERTED_DIALECT, LOCAL_DIALECT):
         return context
@@ -106,11 +111,11 @@ def decisions_json(decisions: Sequence[RunOnDecision]) -> str:
 
 
 def _decision(*, entry: SqlTestPlanEntry, context: DecisionContext) -> RunOnDecision:
-    blocking: list[str] = _blocking_functions(entry=entry, context=context)
+    blocking: list[LocalRefusal] = _blocking_functions(entry=entry, context=context)
     if context.run_on == RUN_ON_WAREHOUSE:
         return RunOnDecision(name=entry.name, run_on=RUN_ON_WAREHOUSE)
     if blocking:
-        return _function_decision(name=entry.name, blocking=blocking)
+        return RunOnDecision(name=entry.name, run_on=RUN_ON_WAREHOUSE, refusals=tuple(blocking))
     if context.dialect == LOCAL_DIALECT:
         sql: str = context.rendered[entry.name][0]
         missing: str | None = local_check(
@@ -122,16 +127,43 @@ def _decision(*, entry: SqlTestPlanEntry, context: DecisionContext) -> RunOnDeci
     return _converted_decision(entry=entry, context=context)
 
 
-def _blocking_functions(*, entry: SqlTestPlanEntry, context: DecisionContext) -> list[str]:
-    """Functions the test calls whose temporary copy cannot be made in an empty DuckDB."""
+def _blocking_functions(*, entry: SqlTestPlanEntry, context: DecisionContext) -> list[LocalRefusal]:
+    """Why each called function cannot run in DuckDB: no copy there, or a missing package."""
 
-    return [
-        key.name
-        for key in entry.function_deps
-        if context.dialect != LOCAL_DIALECT
-        or key.name not in context.functions
-        or context.functions[key.name].references
-    ]
+    refusals: list[LocalRefusal] = []
+    for key in entry.function_deps:
+        function: Any = context.functions.get(key.name)
+        if context.dialect == CONVERTED_DIALECT and key.name in context.python_functions:
+            missing: str | None = _missing_package(context.functions[key.name].packages)
+            if missing is not None:
+                refusals.append(
+                    _function_refusal(
+                        function=key.name,
+                        reason=f"whose package {missing} is not installed where the tests run",
+                    )
+                )
+            continue
+        if context.dialect != LOCAL_DIALECT or function is None or function.references:
+            refusals.append(
+                _function_refusal(
+                    function=key.name, reason="whose temporary copy needs the warehouse"
+                )
+            )
+    return refusals
+
+
+def _missing_package(packages: Sequence[str]) -> str | None:
+    """The first of a Python function's packages not installed in this Python, or None."""
+
+    for package in packages:
+        name: re.Match[str] | None = _PACKAGE_NAME.match(package)
+        if name is None:
+            return package
+        try:
+            _ = version(name.group(0))
+        except PackageNotFoundError:
+            return name.group(0)
+    return None
 
 
 def _rendered(
@@ -144,21 +176,11 @@ def _rendered(
     )
 
 
-def _function_decision(*, name: str, blocking: Sequence[str]) -> RunOnDecision:
-    return RunOnDecision(
-        name=name,
-        run_on=RUN_ON_WAREHOUSE,
-        refusals=tuple(
-            LocalRefusal(
-                category=FUNCTION_REASON_CATEGORY,
-                construct=function,
-                reason=(
-                    f"the test calls project function {function}, whose temporary copy "
-                    "needs the warehouse"
-                ),
-            )
-            for function in blocking
-        ),
+def _function_refusal(*, function: str, reason: str) -> LocalRefusal:
+    return LocalRefusal(
+        category=FUNCTION_REASON_CATEGORY,
+        construct=function,
+        reason=f"the test calls project function {function}, {reason}",
     )
 
 

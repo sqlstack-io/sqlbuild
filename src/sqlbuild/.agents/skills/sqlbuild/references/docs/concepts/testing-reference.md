@@ -465,8 +465,14 @@ How SQLBuild decides, at compile time, before anything runs:
   SQLBabel the declared columns of the project's sources, seeds and models.
 - **DuckDB projects.** The SQL is already DuckDB SQL, so tests run locally as written.
 - **Project functions.** A local run makes temporary copies of the functions a test calls. A
-  function whose body reads a table or view, or any function in a project that isn't DuckDB, needs
-  the warehouse (reason `project function: <name>`).
+  function whose body reads a table or view, or a SQL function in a project that isn't DuckDB,
+  needs the warehouse (reason `project function: <name>`).
+- **Python UDFs in Snowflake projects.** A local run calls the UDF's Python code in DuckDB, with
+  its declared argument and return types and its NULL handling. Every package in its `packages`
+  must be installed in the Python that runs `sqb test`; otherwise the test needs the warehouse, and
+  the reason names the package. A value the UDF returns that DuckDB can't hold as Snowflake would,
+  such as a datetime with a time zone in a `VARIANT`, sends the test to the warehouse (reason
+  `SQLBabel guard: python_value_crossing`). Python table functions need the warehouse.
 - **Unmocked relations.** A test whose SQL still reads a relation the local database doesn't have,
   rather than one of its fixtures, needs the warehouse (reason `warehouse relation: <name>`). In a
   Snowflake project SQLBabel refuses names the project doesn't declare, and a declared relation the

@@ -12,6 +12,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.scenario.helpers import (
 )
 from tests.e2e.src.sqlbuild.cli.commands.main.test._test_types import (
     LocalPlacementE2ETestCase,
+    LocalPythonUdfE2ETestCase,
     LocalTestInputsE2ETestCase,
     RefusalReportE2ETestCase,
     RetiredConversionCacheE2ETestCase,
@@ -27,6 +28,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.test.helpers import (
     SNOWFLAKE_FILES,
     UNMOCKED_SOURCE_FILES,
     check_placements,
+    python_udf_files,
     refusal_places,
     refused_tests,
     run_on_counts,
@@ -267,6 +269,74 @@ def test_given_snowflake_project_when_tests_need_conversion_then_reports_sqlbabe
 ) -> None:
     project: Path = prepare_inline_project(
         tmp_path=tmp_path, project_name="run_on_snowflake", repo_files=SNOWFLAKE_FILES
+    )
+
+    result: CompletedProcess[str] = run_sqb(
+        command=("--no-color", *test_case.command), project_dir=project
+    )
+
+    assert result.returncode == test_case.expected_exit_code, result.stdout + result.stderr
+    assert test_case.expected_text in _DURATION.sub("", result.stdout), result.stdout
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    (
+        LocalPythonUdfE2ETestCase(
+            description="a Python UDF runs in DuckDB, a NULL name staying NULL",
+            packages="[]",
+            command=("test", "--sql", "--run-on", "local", "--select", "test_loud_customers"),
+            expected_exit_code=0,
+            expected_text="PASS=1  FAIL=0  TOTAL=1",
+        ),
+        LocalPythonUdfE2ETestCase(
+            description="the UDF's own result is compared, so a wrong expectation fails",
+            packages="[]",
+            command=("test", "--sql", "--run-on", "local", "--select", "test_quiet_customers"),
+            expected_exit_code=1,
+            expected_text="PASS=0  FAIL=1  TOTAL=1",
+        ),
+        LocalPythonUdfE2ETestCase(
+            description="a UDF whose packages are installed locally runs in DuckDB",
+            packages='["duckdb"]',
+            command=("test", "--sql", "--inspect", "--select", "test_loud_customers"),
+            expected_exit_code=0,
+            expected_text="test_loud_customers\n  runs on: local\n",
+        ),
+        LocalPythonUdfE2ETestCase(
+            description="a UDF whose package is missing locally needs the warehouse",
+            packages='["sqlbuild-absent-package"]',
+            command=("test", "--sql", "--inspect", "--select", "test_loud_customers"),
+            expected_exit_code=0,
+            expected_text=(
+                "test_loud_customers\n  runs on: warehouse  (project function: shout)\n"
+            ),
+        ),
+        LocalPythonUdfE2ETestCase(
+            description="--run-on local names the missing package",
+            packages='["sqlbuild-absent-package"]',
+            command=(
+                "test",
+                "--sql",
+                "--run-on",
+                "local",
+                "--verbose",
+                "--select",
+                "test_loud_customers",
+            ),
+            expected_exit_code=2,
+            expected_text="whose package sqlbuild-absent-package is not installed where the tests",
+        ),
+    ),
+    ids=lambda case: case.description,
+)
+def test_given_snowflake_python_udf_when_testing_locally_then_duckdb_runs_it_or_names_why_not(
+    tmp_path: Path, test_case: LocalPythonUdfE2ETestCase
+) -> None:
+    project: Path = prepare_inline_project(
+        tmp_path=tmp_path,
+        project_name="run_on_python_udf",
+        repo_files=python_udf_files(packages=test_case.packages),
     )
 
     result: CompletedProcess[str] = run_sqb(
