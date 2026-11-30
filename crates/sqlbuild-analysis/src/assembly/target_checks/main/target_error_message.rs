@@ -53,15 +53,33 @@ pub fn target_error_message(error: &TargetError) -> String {
              results of loaders, assets and checks. Set targets.{target}.loader_schema; \
              Python node results are kept there."
         ),
-        TargetError::PreservedOwnTables {
-            target,
+        TargetError::UnplacedOwnTables {
+            target: None,
             adapter,
             tables,
+            ..
         } => format!(
-            "Target '{target}' sets schema = '{PRESERVE_TARGET_VALUE}', so each model keeps its own \
-             schema, and the {adapter} adapter has no default schema, so SQLBuild has no schema for \
-             its {tables}. Add loader_schema = \"...\" to [targets.{target}] in \
+            "No target is selected, and the {adapter} adapter has no default schema, so SQLBuild \
+             has no schema for its {tables}. Select a target with a schema or loader_schema in \
              sqlbuild_project.toml; SQLBuild keeps its own tables there."
+        ),
+        TargetError::UnplacedOwnTables {
+            target: Some(target),
+            adapter,
+            tables,
+            schema,
+        } => format!(
+            "Target '{target}' {}, and the {adapter} adapter has no default schema, so SQLBuild \
+             has no schema for its {tables}. Add loader_schema = \"...\" to [targets.{target}] in \
+             sqlbuild_project.toml; SQLBuild keeps its own tables there.",
+            match schema.as_deref() {
+                Some(PRESERVE_TARGET_VALUE) => format!(
+                    "sets schema = '{PRESERVE_TARGET_VALUE}', so each model keeps its own schema"
+                ),
+                Some(schema) if !schema.is_empty() =>
+                    format!("sets schema = '{schema}', which each model resolves for itself"),
+                _ => "sets no schema".to_owned(),
+            }
         ),
         TargetError::DuplicateRelation(duplicate) => format!(
             "{} writes {} and {} to the same relation '{}', so one would overwrite the other. \
