@@ -186,6 +186,7 @@ class SqliteAdapter(
     max_identifier_length: ClassVar[int] = 1024
     relation_grants_supported: ClassVar[bool] = False
     allows_implicit_managed_write_schema: ClassVar[bool] = True
+    local_database_path_key: ClassVar[str | None] = "path"
     _snapshot_sql_dialect: ClassVar[SnapshotSqlDialect] = SnapshotSqlDialect(
         timestamp_type="TEXT",
         distinct_condition=render_is_distinct_from,

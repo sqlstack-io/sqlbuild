@@ -60,10 +60,7 @@ pub(crate) fn connection_config<'py>(
         (&project_dir, &adapter_name),
         (&discovered, &py.None().into_bound(py)),
     )?;
-    anchor_local_database_path(
-        &config,
-        (&project_dir, &adapter_name.str()?.extract::<String>()?),
-    )?;
+    anchor_local_database_path(&config, (&project_dir, &adapter_name))?;
     let config = config.into_any();
     apply_command_warehouse(
         py,

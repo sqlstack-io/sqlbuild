@@ -46,6 +46,7 @@ from sqlbuild.adapter.contract.types import RetentionChangePhase
 from sqlbuild.adapter.relations.classes.inspection_catalog import InspectionCatalog
 from sqlbuild.adapters.duckdb.classes.duckdb_adapter import DuckDbAdapter
 from tests.integration.src.sqlbuild.cli.commands.main._test_types import (
+    RUN_RECORD_PROJECT_HEAD,
     ExpansionBoundaryTestCase,
     RepeatedJsonParseTestCase,
 )
@@ -1637,17 +1638,18 @@ RUN_RECORD_MARTS_SCHEMA: str = (
 
 
 def write_run_record_project(
-    *, project_dir: Path, settings: str, extra_files: dict[str, str] | None = None
+    *,
+    project_dir: Path,
+    settings: str,
+    extra_files: dict[str, str] | None = None,
+    project_head: str = RUN_RECORD_PROJECT_HEAD,
 ) -> None:
-    """Write the project with `extra_files`, and `settings` appended after its `dev` target."""
+    """Write the project with `extra_files`, and `settings` appended after `project_head`."""
 
     files: dict[str, str] = {
         **RUN_RECORD_PROJECT_FILES,
         **(extra_files or {}),
-        "sqlbuild_project.toml": (
-            'name = "demo"\nadapter = "duckdb"\ndefault_target = "dev"\n\n'
-            '[connection]\ndatabase = "demo.duckdb"\n\n[targets.dev]\n' + settings
-        ),
+        "sqlbuild_project.toml": project_head + settings,
     }
     for relative_path, contents in files.items():
         destination: Path = project_dir / relative_path

@@ -65,11 +65,6 @@ pub(crate) const ENTRIES: &[HostEntry] = &[
         edge: HostEdge::Adapter,
     },
     HostEntry {
-        name: "BuiltinAdapter",
-        kind: HostKind::Class,
-        edge: HostEdge::Adapter,
-    },
-    HostEntry {
         name: "FrameworkType",
         kind: HostKind::Class,
         edge: HostEdge::Adapter,

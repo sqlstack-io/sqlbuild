@@ -8,8 +8,6 @@ use pyo3::types::{PyDict, PyDictMethods, PyList, PyString, PyStringMethods, PyTu
 
 use sqlbuild_analysis::assembly::project::main::configured_namespace::configured_namespace;
 
-use sqlbuild_host::entries::models::AdapterHost;
-
 use crate::compile_attachment::main::connection_is_default_target::connection_is_default_target;
 use crate::compile_attachment::main::project_location::project_location;
 use crate::compile_driver::_helpers::assembly::assembly_analysis::AnalysisContext;
@@ -26,17 +24,14 @@ use crate::compile_driver::_helpers::stages::assembly::AssemblyRequest;
 use crate::compile_driver::_helpers::stages::assembly::AssemblyStage;
 use crate::semantic_checks::main::completed_semantic_project::completed_semantic_project;
 use crate::semantic_checks::models::SemanticCompletion;
-use pyo3::IntoPyObjectExt;
 use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::compile_driver::constants::SEMANTIC_COMPLETION;
 use sqlbuild_python_base::compile_driver::main::count_stage::count_stage;
-use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::records::main::construct::new_record::new_record;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::mapping_get::mapping_get;
 use sqlbuild_python_base::records::main::fields::path_posix::path_posix;
 use sqlbuild_python_base::records::types::RecordId;
-use sqlbuild_python_front::contracts::main::resolve_effective_adapter_name::resolve_effective_adapter_name;
 use sqlbuild_python_front::contracts::main::resolve_effective_scenario_config::resolve_effective_scenario_config;
 use sqlbuild_python_front::model_config::main::config::early_model_templates::early_model_templates;
 use sqlbuild_python_front::scopes::main::checks::scope_index_with_compile_usages::scope_index_with_compile_usages;
@@ -208,23 +203,13 @@ fn effective_target_values<'py>(inputs: &Bound<'py, PyAny>) -> PyResult<Bound<'p
     )
 }
 
-/// The adapter the project compiles for.
-fn effective_adapter_name<'py>(inputs: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
-    resolve_effective_adapter_name(
-        &native_field(inputs, "project_config")?,
-        &native_field(inputs, "local_config")?,
-    )
-    .and_then(|value| value.into_bound_py_any(inputs.py()))
-}
-
-/// The connection's database, except under DuckDB, whose database is a file.
+/// The connection's database, except under adapters whose connection names a local database file.
 fn connection_database_fallback<'py>(
     inputs: &Bound<'py, PyAny>,
     connection: &Bound<'py, PyAny>,
 ) -> PyResult<Bound<'py, PyAny>> {
     let py: Python<'py> = inputs.py();
-    let adapter_name: Bound<'py, PyAny> = effective_adapter_name(inputs)?;
-    if adapter_name.eq(host_entry(py, AdapterHost::BuiltinAdapter)?.getattr("DUCKDB")?)? {
+    if !native_field(inputs, "local_database_path_key")?.is_none() {
         return Ok(py.None().into_bound(py));
     }
     str_or_none(&mapping_get(connection, "database")?)

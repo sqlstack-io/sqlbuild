@@ -359,7 +359,7 @@ fn build_report(
         ConnectionCheck::Skipped
     };
     Ok(DebugReport {
-        local_files: local_database_files(&facts.adapter_name, &connection_config)?,
+        local_files: local_database_files(&context.adapter, &connection_config)?,
         history_reads_wake_compute: history_reads_wake_compute(&context.adapter)?,
         runtime: debug_runtime_lines(&runtime(py)?),
         configuration: debug_configuration_lines(&facts, &warehouses),

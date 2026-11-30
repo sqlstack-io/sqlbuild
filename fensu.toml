@@ -84,7 +84,7 @@ reason = "Native code resolves these through the sqlbuild._native_host name tabl
 
 [[targets.python.dead_code.roots]]
 modules = ["sqlbuild.adapter.contract.types"]
-symbols = ["BuiltinAdapter", "FrameworkType", "MigrationTransfer", "RetentionScope", "TableFreshnessStatus"]
+symbols = ["FrameworkType", "MigrationTransfer", "RetentionScope", "TableFreshnessStatus"]
 reason = "Native code resolves these through the sqlbuild._native_host name table."
 
 [[targets.python.dead_code.roots]]
@@ -2421,7 +2421,7 @@ pending_budgets = [
     "crates/sqlbuild-python-compile/src/compile_driver/_helpers/assembly/assembly_analysis.rs=12",
     "crates/sqlbuild-python-compile/src/compile_driver/_helpers/assembly/assembly_checks.rs=5",
     "crates/sqlbuild-python-compile/src/compile_driver/_helpers/assembly/assembly_models.rs=3",
-    "crates/sqlbuild-python-compile/src/compile_driver/_helpers/assembly/assembly_project.rs=6",
+    "crates/sqlbuild-python-compile/src/compile_driver/_helpers/assembly/assembly_project.rs=5",
     "crates/sqlbuild-python-compile/src/compile_driver/_helpers/assembly/assembly_sql_tests.rs=6",
     "crates/sqlbuild-python-compile/src/compile_driver/_helpers/setup/inputs.rs=3",
     "crates/sqlbuild-python-compile/src/compile_driver/_helpers/setup/pipeline.rs=1",

@@ -10,9 +10,6 @@ pub const CONNECTION_SOURCE_KEY: &str = "source";
 pub const DBT_PROFILE_CONNECTION_SOURCE: &str = "dbt_profile";
 pub const DUCKDB_ADAPTER: &str = "duckdb";
 pub const DUCKDB_MEMORY_DATABASE: &str = ":memory:";
-/// Adapters whose connection names a local database file, and the key that names it.
-pub const LOCAL_DATABASE_PATH_KEYS: [(&str, &str); 2] =
-    [(DUCKDB_ADAPTER, "database"), ("sqlite", "path")];
 pub const LOCAL_CONFIG_FILENAME: &str = "sqlbuild_local.toml";
 /// Connection keys a dbt profile connection routes on rather than connects with.
 pub const DBT_PROFILE_ROUTING_KEYS: [&str; 5] =

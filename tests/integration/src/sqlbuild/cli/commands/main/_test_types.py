@@ -1408,6 +1408,12 @@ class JobSelectorBuildTestCase:
     expected_fragment: str = ""
 
 
+RUN_RECORD_PROJECT_HEAD: str = (
+    'name = "demo"\nadapter = "duckdb"\ndefault_target = "dev"\n\n'
+    '[connection]\ndatabase = "demo.duckdb"\n\n[targets.dev]\n'
+)
+
+
 @dataclass(frozen=True)
 class RunRecordTestCase:
     description: str
@@ -1417,6 +1423,9 @@ class RunRecordTestCase:
     expected_rows: list[tuple[str, str, str, str, str, str | None, str | None]]
     settings: str = ""
     expected_host_recorded: bool = True
+    project_head: str = RUN_RECORD_PROJECT_HEAD
+    extra_files: tuple[tuple[str, str], ...] = ()
+    expected_target_name: str | None = "dev"
 
 
 @dataclass(frozen=True)

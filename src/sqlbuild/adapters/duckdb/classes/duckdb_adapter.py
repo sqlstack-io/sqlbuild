@@ -23,6 +23,7 @@ class DuckDbAdapter(
 
     adapter_name: ClassVar[str] = BuiltinAdapter.DUCKDB.value
     allows_implicit_managed_write_schema: ClassVar[bool] = True
+    local_database_path_key: ClassVar[str | None] = "database"
 
     def supports_concurrent_microbatch_dml(self) -> bool:
         return True

@@ -163,6 +163,10 @@ pub(crate) fn compile_inputs<'py>(
                 "no_sql_validation",
                 request.no_sql_validation.bind(py).clone(),
             ),
+            (
+                "local_database_path_key",
+                native_field(&value_renderer, "local_database_path_key")?,
+            ),
             ("effective_vars", target.vars.clone()),
             ("macro_context", target.macro_context.clone()),
             (

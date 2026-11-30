@@ -264,7 +264,7 @@ def test_given_json_flag_when_janitor_fails_mid_phase_then_stdout_holds_one_run_
             description="each schema is listed once, its views read once, and events chunked",
             stale_tables={"main": 150, "mart": 3, "staging": 3},
             renamed_models=("revenue", "customers"),
-            expected_listings_per_schema=1,
+            expected_listings={"main": 2, "mart": 1, "staging": 1},
             expected_multi_schema_listings=0,
             expected_existence_queries_per_schema=1,
             expected_view_definition_reads=3,
@@ -299,11 +299,13 @@ def test_given_several_schemas_when_running_janitor_then_reads_and_writes_scale_
     schema: str
     inserts: int
     for schema, inserts in test_case.expected_event_inserts.items():
-        assert count_statements(
-            statements=statements,
-            fragments=("FROM information_schema.tables", f"table_schema IN ('{schema}')"),
-            excluded=("table_catalog = '",),
-        ) == (test_case.expected_listings_per_schema)
+        assert (
+            count_statements(
+                statements=statements,
+                fragments=("FROM information_schema.tables", f"table_schema IN ('{schema}')"),
+            )
+            == (test_case.expected_listings[schema])
+        )
         assert count_statements(
             statements=statements,
             fragments=(f"SELECT event_id FROM {schema}._sqlbuild_janitor_events WHERE",),
@@ -315,6 +317,7 @@ def test_given_several_schemas_when_running_janitor_then_reads_and_writes_scale_
     assert count_statements(
         statements=statements, fragments=("FROM information_schema.tables", "', '")
     ) == (test_case.expected_multi_schema_listings)
+    assert count_statements(statements=statements, fragments=("table_catalog = '",)) == 0
     assert count_statements(statements=statements, fragments=("FROM duckdb_views()",)) == (
         test_case.expected_view_definition_reads
     )

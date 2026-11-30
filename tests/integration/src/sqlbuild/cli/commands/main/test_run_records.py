@@ -153,6 +153,35 @@ _SUCCEEDED_TWO: str = '{"succeeded":2,"warned":0,"failed":0,"skipped":0,"not_sta
             settings="\n[settings]\nrecord_run_host = false\n",
             expected_host_recorded=False,
         ),
+        RunRecordTestCase(
+            description="a project-local DuckDB adapter records in the file it connects to",
+            build_args=("--select", "stg_orders"),
+            expected_exit_code=0,
+            expected_rows=[
+                ("started", "build", '["stg_orders"]', "[]", "[]", None, None),
+                (
+                    "finished",
+                    "build",
+                    '["stg_orders"]',
+                    "[]",
+                    "[]",
+                    "succeeded",
+                    '{"succeeded":1,"warned":0,"failed":0,"skipped":0,"not_started":0}',
+                ),
+            ],
+            project_head=(
+                'name = "demo"\nadapter = "local_duckdb"\n\n[connection]\ndatabase = "demo.duckdb"\n'
+            ),
+            extra_files=(
+                (
+                    "python/adapters/local_duckdb.py",
+                    "from sqlbuild.adapters.duckdb.classes.duckdb_adapter import DuckDbAdapter\n\n\n"
+                    "class LocalDuckDbAdapter(DuckDbAdapter):\n"
+                    "    adapter_name = 'local_duckdb'\n",
+                ),
+            ),
+            expected_target_name=None,
+        ),
     ],
     ids=lambda case: case.description,
 )
@@ -160,8 +189,17 @@ def test_given_a_build_when_it_runs_then_it_records_its_start_and_end(
     test_case: RunRecordTestCase,
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    write_run_record_project(project_dir=tmp_path, settings=test_case.settings)
+    write_run_record_project(
+        project_dir=tmp_path,
+        settings=test_case.settings,
+        extra_files=dict(test_case.extra_files),
+        project_head=test_case.project_head,
+    )
+    working_dir: Path = tmp_path.parent / f"{tmp_path.name}-elsewhere"
+    working_dir.mkdir()
+    monkeypatch.chdir(working_dir)
 
     exit_code: int = main(
         ["--project-dir", str(tmp_path), "--no-color", "build", "--no-tests", *test_case.build_args]
@@ -169,6 +207,8 @@ def test_given_a_build_when_it_runs_then_it_records_its_start_and_end(
     captured: str = "".join(capsys.readouterr())
 
     assert exit_code == test_case.expected_exit_code, captured
+    assert "could not record" not in captured, captured
+    assert list(working_dir.iterdir()) == []
     assert run_rows(project_dir=tmp_path, columns=RUN_RECORD_COLUMNS) == test_case.expected_rows
     identities: list[tuple[object, ...]] = run_rows(
         project_dir=tmp_path,
@@ -177,7 +217,16 @@ def test_given_a_build_when_it_runs_then_it_records_its_start_and_end(
     )
     assert len({identity[0] for identity in identities}) == 1
     assert {identity[1:] for identity in identities} == {
-        (1, None, None, "dev", None, True, test_case.expected_host_recorded, True)
+        (
+            1,
+            None,
+            None,
+            test_case.expected_target_name,
+            None,
+            True,
+            test_case.expected_host_recorded,
+            True,
+        )
     }
     assert "s3cret-value" not in str(run_rows(project_dir=tmp_path, columns="*"))
 

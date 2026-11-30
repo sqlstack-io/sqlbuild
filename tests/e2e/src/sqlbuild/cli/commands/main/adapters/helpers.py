@@ -64,3 +64,35 @@ def prepare_project_with_rendering_adapter(*, tmp_path: Path) -> Path:
             ),
         },
     )
+
+
+ADAPTER_IMPORTS_FILE: str = "adapter_imports.log"
+
+
+def prepare_project_with_counted_adapter(*, tmp_path: Path) -> Path:
+    """Prepare a project whose project-local DuckDB adapter notes each import of its module."""
+
+    return prepare_inline_project(
+        tmp_path=tmp_path,
+        project_name="counted_adapter",
+        repo_files={
+            "sqlbuild_project.toml": (
+                'name = "counted_adapter"\n'
+                'adapter = "duckdb_counted"\n\n'
+                "[connection]\n"
+                'database = "local.duckdb"\n'
+            ),
+            "python/adapters/duckdb_counted.py": (
+                "from pathlib import Path\n\n"
+                "from sqlbuild.adapters.duckdb.classes.duckdb_adapter import DuckDbAdapter\n\n"
+                f"with (Path(__file__).parents[2] / {ADAPTER_IMPORTS_FILE!r}).open('a') as log:\n"
+                "    log.write('imported\\n')\n\n\n"
+                "class DuckDbCountedAdapter(DuckDbAdapter):\n"
+                "    adapter_name = 'duckdb_counted'\n"
+            ),
+            "sql/models/orders.sql": (
+                'MODEL (description "Orders", materialized table);\n\n'
+                "SELECT 1 AS order_id, 'shipped' AS status\n"
+            ),
+        },
+    )

@@ -518,6 +518,8 @@ class CompileInputsView(Protocol):
     @property
     def no_sql_validation(self) -> bool: ...
     @property
+    def local_database_path_key(self) -> str | None: ...
+    @property
     def effective_vars(self) -> dict[str, object]: ...
     @property
     def macro_context(self) -> MacroContext | None: ...
@@ -1511,6 +1513,8 @@ class NativeInputsView:
     def effective_settings(self) -> SettingsConfig: ...
     @property
     def no_sql_validation(self) -> bool: ...
+    @property
+    def local_database_path_key(self) -> str | None: ...
     @property
     def effective_vars(self) -> dict[str, object]: ...
     @property
@@ -9537,6 +9541,7 @@ class CompileProjectInputs(NativeRecord):
     effective_connection: dict[str, object]
     effective_settings: SettingsConfig
     no_sql_validation: bool
+    local_database_path_key: str | None
     effective_vars: dict[str, object]
     macro_context: MacroContext | None
     loaded_macros: dict[str, LoadedMacro]
@@ -9567,6 +9572,7 @@ class CompileProjectInputs(NativeRecord):
         effective_connection: dict[str, object] = ...,
         effective_settings: SettingsConfig = ...,
         no_sql_validation: bool = ...,
+        local_database_path_key: str | None = ...,
         effective_vars: dict[str, object] = ...,
         macro_context: MacroContext | None = ...,
         loaded_macros: dict[str, LoadedMacro] = ...,
