@@ -87,6 +87,8 @@ pub enum RunEventKind {
     Cancelled,
     /// A group member the group did not run because a job it depends on failed.
     Skipped,
+    /// A group member that failed nothing of its own and skipped nodes because another member's nodes did not succeed.
+    Blocked,
 }
 
 impl RunEventKind {
@@ -99,6 +101,7 @@ impl RunEventKind {
             Self::Failed => "failed",
             Self::Cancelled => "cancelled",
             Self::Skipped => "skipped",
+            Self::Blocked => "blocked",
         }
     }
 
@@ -112,6 +115,7 @@ impl RunEventKind {
                 | (Self::Failed, RunOutcome::Failed)
                 | (Self::Cancelled, RunOutcome::Cancelled)
                 | (Self::Skipped, RunOutcome::Skipped)
+                | (Self::Blocked, RunOutcome::Blocked)
         )
     }
 }

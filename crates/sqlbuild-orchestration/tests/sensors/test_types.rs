@@ -44,6 +44,16 @@ pub(crate) struct SkippedMemberSensorTestCase {
     pub(crate) expected_fired: &'static [(&'static str, usize)],
 }
 
+pub(crate) struct BlockedMemberStatusTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// The outcome of the audit the marts worker ran on the node it built; None when the worker was lost before it finished.
+    pub(crate) audit: Option<NodeOutcome>,
+    pub(crate) expected_marts_status: RunStatus,
+    /// The members whose runs raised a run failure alert, sorted.
+    pub(crate) expected_alerts: &'static [&'static str],
+}
+
 pub(crate) struct CheckEventTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
