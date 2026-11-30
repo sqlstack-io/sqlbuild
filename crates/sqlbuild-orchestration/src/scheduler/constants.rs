@@ -21,3 +21,7 @@ pub(crate) const FAILED_SENSOR: &str =
     "this sensor's check failed and was skipped; it is checked again in a minute";
 /// Why a trigger is skipped while its stored job or snapshot can't be read.
 pub(crate) const UNREADABLE_TRIGGER: &str = "this trigger's job was published by an earlier SQLBuild release and can't be read; it runs again after its location publishes again";
+/// The longest wait between retries while the worker launcher keeps failing.
+pub(crate) const LAUNCHER_RETRY_CEILING: std::time::Duration = std::time::Duration::from_secs(30);
+/// How many times the launcher retry wait doubles from one second before the ceiling caps it.
+pub(crate) const LAUNCHER_BACKOFF_DOUBLINGS: u32 = 5;

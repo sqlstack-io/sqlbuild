@@ -624,6 +624,37 @@ def wait_for_log_count(
     return logged
 
 
+def launcher_health(health_url: str) -> dict[str, Any]:
+    """The worker launcher's component in a server's health report."""
+    try:
+        with urlopen(health_url, timeout=5) as response:
+            report: dict[str, Any] = json.load(response)
+    except HTTPError as degraded:
+        # A report with a component that isn't healthy is served as 503.
+        assert degraded.code == 503
+        report = json.load(degraded)
+    launchers: list[dict[str, Any]] = [
+        component for component in report["components"] if component["component"] == "launcher"
+    ]
+    assert len(launchers) == 1, report
+    return launchers[0]
+
+
+def wait_for_launcher_health(
+    process: subprocess.Popen[bytes], log: Path, status: str, *, timeout: float = 45
+) -> dict[str, Any]:
+    """Wait until the running `sqb server` reports its worker launcher as `status`, while the
+    server keeps running; returns that component."""
+    health_url: str = api_address(process, log) + "/api/health"
+    deadline: float = time.monotonic() + timeout
+    while (launcher := launcher_health(health_url))["status"] != status:
+        assert process.poll() is None, log.read_text()
+        assert time.monotonic() < deadline, (launcher, log.read_text())
+        time.sleep(0.1)
+    assert process.poll() is None, log.read_text()
+    return launcher
+
+
 def wait_for_development_ready(
     process: subprocess.Popen[bytes], log: Path, *, timeout: float = 60
 ) -> tuple[str, str]:
@@ -1030,8 +1061,11 @@ def scheduled_worker(
     serve_sensors: bool = True,
     scheduler_settings: dict[str, Any] | None = None,
     database_url: str | None = None,
+    embedded_server: bool = False,
 ) -> Iterator[ScheduledWorker]:
-    """Declare, publish and schedule isolated DuckDB work without provisioning claims."""
+    """Declare, publish and schedule isolated DuckDB work without provisioning claims; with
+    `embedded_server`, a `sqb server` runs the scheduler and serves its health, as deployments
+    do."""
     project: Path = directory / "project"
     write_files(
         project_dir=project,
@@ -1158,11 +1192,14 @@ def scheduled_worker(
         with ExitStack() as serving:
             # A project with sensors gets a serving location, which runs their functions.
             _ = serving.enter_context(locations[serves]())
+            role: list[str] = {False: ["scheduler"], True: ["server", "--port", "0"]}[
+                embedded_server
+            ]
             process: subprocess.Popen[bytes] = serving.enter_context(
                 location_process(
                     [
                         executable,
-                        "scheduler",
+                        *role,
                         "--database-env",
                         "SQLBUILD_SCHEDULER_TEST_STORE",
                         "--config",

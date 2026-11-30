@@ -77,6 +77,9 @@ fn start_scheduler(
     workers: Workers,
 ) {
     drop(write_output(&[(Stream::Stderr, "Starting scheduler...\n")]));
+    if workers.uses_container_api() {
+        health.track_launcher();
+    }
     tasks.spawn(async move {
         run_scheduler(
             &store,

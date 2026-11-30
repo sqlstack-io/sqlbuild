@@ -260,8 +260,9 @@ fn network_mode(container: &Value) -> Value {
     }
 }
 
+/// A request the Docker or Podman API failed, refused or didn't answer: the launcher is degraded, never the control plane's data.
 fn docker_error(error: reqwest::Error) -> ControlError {
-    ControlError::Invalid(format!("Docker daemon request failed: {error}"))
+    ControlError::Launcher(format!("the Docker API request failed: {error}"))
 }
 
 #[cfg(unix)]

@@ -177,16 +177,25 @@ impl sqlbuild_orchestration::scheduler::types::RunLauncher for Workers {
 
     /// A claim whose commit outcome is unknown is adopted by the next recovery pass.
     fn retrying(&mut self, error: &ControlError) {
-        self.recovered_epoch = None;
+        let subject = match error {
+            ControlError::Launcher(_) => "Worker launcher unavailable",
+            ControlError::Fenced => "Scheduler fenced",
+            _ => "Control store unavailable",
+        };
+        if !matches!(error, ControlError::Launcher(_)) {
+            self.recovered_epoch = None;
+        }
         drop(writeln!(
             std::io::stderr().lock(),
-            "{}; the scheduler retries: {error}",
-            if matches!(error, ControlError::Fenced) {
-                "Scheduler fenced"
-            } else {
-                "Control store unavailable"
-            }
+            "{subject}; the scheduler retries: {error}"
         ));
+    }
+}
+
+impl Workers {
+    /// Whether workers start through the Docker or Podman API, whose health the server reports.
+    pub(crate) fn uses_container_api(&self) -> bool {
+        !self.configuration.docker.is_empty()
     }
 }
 
