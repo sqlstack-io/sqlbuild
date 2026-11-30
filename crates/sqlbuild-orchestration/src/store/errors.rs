@@ -1,5 +1,7 @@
 //! Control-store failures; callers must not publish a successful state after one.
 
+use crate::store::constants::QUERY_CANCELED_CODE;
+
 /// A rejected control-plane operation or failed durable write.
 #[derive(Debug, thiserror::Error)]
 pub enum ControlError {
@@ -7,6 +9,9 @@ pub enum ControlError {
     Database(#[from] sqlx_core::Error),
     #[error("control store: {0}")]
     Sqlite(#[from] rusqlite::Error),
+    /// A read ran past PostgreSQL's statement limit and was cancelled: that read's own failure, which leaves the control database's health alone.
+    #[error("control store read ran past its time limit: {0}")]
+    ReadTimedOut(sqlx_core::Error),
     #[error("control-store worker failed: {0}")]
     Worker(#[from] tokio::task::JoinError),
     #[error("control-store filesystem: {0}")]
@@ -91,6 +96,15 @@ impl ControlError {
             ),
             _ => false,
         }
+    }
+
+    /// Whether PostgreSQL cancelled the statement for running past its statement limit.
+    pub(crate) fn statement_timed_out(error: &sqlx_core::Error) -> bool {
+        let sqlx_core::Error::Database(error) = error else {
+            return false;
+        };
+        error.code().as_deref() == Some(QUERY_CANCELED_CODE)
+            && error.message().contains("statement timeout")
     }
 
     pub(crate) fn transient_database(error: &sqlx_core::Error) -> bool {

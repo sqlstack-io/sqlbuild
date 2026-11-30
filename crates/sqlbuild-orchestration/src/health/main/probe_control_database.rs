@@ -7,6 +7,7 @@ use tokio::sync::watch;
 use crate::health::constants::HEALTH_PROBE_INTERVAL;
 use crate::health::main::control_cause::control_cause;
 use crate::health::main::log_cause::log_cause;
+use crate::health::main::note_session_cut_off::note_session_cut_off;
 use crate::health::models::{ServerHealth, StoredLocationReport};
 use crate::store::errors::ControlError;
 use crate::store::main::query_records::query_records;
@@ -59,7 +60,7 @@ pub async fn probe_control_database(
     }
 }
 
-/// Every active location with its instances' newest report.
+/// Every active location with its instances' newest report. Unlike a page's read, the probe's own small read stopped at the statement limit says the database is struggling, so it is kept as a cut-off session for the next round to report.
 async fn active_locations(store: &ControlStore) -> Result<Vec<StoredLocationReport>, ControlError> {
     let transaction = begin(store, TransactionMode::Read).await?;
     let (transaction, locations) = query_records(
@@ -69,7 +70,12 @@ async fn active_locations(store: &ControlStore) -> Result<Vec<StoredLocationRepo
          FROM sqb_locations l WHERE l.archived_at IS NULL ORDER BY l.name",
         Vec::new(),
     )
-    .await?;
+    .await
+    .inspect_err(|error| {
+        if let ControlError::ReadTimedOut(error) = error {
+            note_session_cut_off(store, error);
+        }
+    })?;
     commit(transaction).await?;
     Ok(locations)
 }

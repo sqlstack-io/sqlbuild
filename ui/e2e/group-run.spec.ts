@@ -457,6 +457,25 @@ test('a 3,000-node group run draws only the rows in view, collapsed or with ever
 	expect(Math.max(0, ...(await longTasks(page)))).toBeLessThan(500);
 });
 
+test("a statement list read the control database stopped at its limit fails in the Statements tab alone, and the Runs page still loads", async ({ page }) => {
+	const { fake, run } = server(['load_orders', 'orders_mart']);
+	await fake.install(page);
+	// As the server answers a read PostgreSQL cancelled at its statement limit: that read's failure, not an outage.
+	const stopped = "This read ran past the control database's 5-minute limit and was stopped";
+	await page.route('**/statements**', (route) => route.fulfill({ status: 504, contentType: 'application/json', body: JSON.stringify({ error: stopped }) }));
+	await page.goto(`/runs/${run.id}`);
+	await page.getByRole('tab', { name: /^Statements/ }).click({ timeout: 20_000 });
+	await expect(page.getByTestId('statements-error')).toContainText(stopped);
+	await expect(page.getByTestId('outage')).toHaveCount(0);
+	await expect(page.getByTestId('run-tree')).toBeVisible();
+
+	// Within the same page load, as a person carries on after the failed read.
+	await page.getByRole('link', { name: /^Runs/ }).first().click();
+	await expect(page).toHaveURL(/\/runs$/);
+	await expect(page.getByText(GROUP).first()).toBeVisible();
+	await expect(page.getByTestId('outage')).toHaveCount(0);
+});
+
 test("a group run's page reads only the event types it shows, for the group and every member", async ({ page }) => {
 	const { fake, run } = server(['load_orders', 'stage_orders', 'orders_mart']);
 	await fake.install(page);

@@ -8,6 +8,7 @@ use uuid::Uuid;
 use crate::api::models::{ApiErrorBody, ErrorReply};
 use crate::health::main::control_cause::control_cause;
 use crate::health::models::{ControlCause, ControlTarget};
+use crate::store::constants::STATEMENT_TIMEOUT;
 use crate::store::errors::ControlError;
 
 #[derive(Debug, thiserror::Error)]
@@ -57,6 +58,14 @@ impl From<ControlError> for ApiError {
         };
         match error {
             ControlError::Invalid(message) => plain(StatusCode::BAD_REQUEST, message, None),
+            ControlError::ReadTimedOut(_) => plain(
+                StatusCode::GATEWAY_TIMEOUT,
+                format!(
+                    "This read ran past the control database's {}-minute limit and was stopped",
+                    STATEMENT_TIMEOUT.as_secs() / 60
+                ),
+                None,
+            ),
             ControlError::NotCheckingIn(message) => plain(StatusCode::CONFLICT, message, None),
             ControlError::Denied {
                 reason,

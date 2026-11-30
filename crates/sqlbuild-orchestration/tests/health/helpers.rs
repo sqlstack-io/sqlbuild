@@ -20,6 +20,14 @@ pub(crate) fn coded(code: &'static str, message: &'static str) -> ControlError {
     })))
 }
 
+/// A read PostgreSQL stopped at its statement limit, as `query` returns it.
+pub(crate) fn read_timed_out() -> ControlError {
+    ControlError::ReadTimedOut(sqlx_core::Error::Database(Box::new(CodedError {
+        code: "57014",
+        message: "canceling statement due to statement timeout",
+    })))
+}
+
 pub(crate) fn io(kind: std::io::ErrorKind, message: &'static str) -> ControlError {
     ControlError::Database(sqlx_core::Error::Io(std::io::Error::new(kind, message)))
 }
