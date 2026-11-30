@@ -953,3 +953,10 @@ pub(crate) struct ResumedMemberRetryTestCase {
     pub(crate) expected_skipped: &'static [(&'static str, &'static str)],
     pub(crate) expected_group: crate::runs::models::RunStatus,
 }
+
+/// A person who may retry the failed member but not a member its failure blocked.
+pub(crate) struct ResumeDenialTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) expected_refusal: &'static str,
+}

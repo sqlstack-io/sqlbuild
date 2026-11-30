@@ -16,15 +16,15 @@ use crate::runs::models::{
 };
 use crate::runs::models::{RerunRequest, RetryMemberRequest};
 use crate::runs::tests::claim_helpers::{finish, wait_out_retry_delay};
-use crate::runs::tests::helpers::rows;
+use crate::runs::tests::helpers::{json_column, rows};
 use crate::runs::tests::retry_helpers::{
     claim_ready, finish_as_executed, member_retry, messages_of, node_finished, refusal, report,
     rerun_only, retries_of, start_group_case, start_member_retry_group, view_only,
 };
 use crate::runs::tests::test_types::{
     MemberRetryRefusalTestCase, MemberRetryScopeTestCase, NodeLimitedMemberRetryTestCase,
-    ReplacedMemberRetryTestCase, RerunGroupMemberRetryTestCase, ResumedMemberRetryTestCase,
-    UnstartedMemberRetryTestCase,
+    ReplacedMemberRetryTestCase, RerunGroupMemberRetryTestCase, ResumeDenialTestCase,
+    ResumedMemberRetryTestCase, UnstartedMemberRetryTestCase,
 };
 use crate::runs::types::RunsListing;
 use crate::store::main::{begin::begin, commit::commit, migrate_store::migrate_store};
@@ -812,7 +812,7 @@ fn given_a_member_that_skipped_nodes_because_another_failed_when_a_person_retrie
                     resumed.queue.as_ref().expect("queue state").waits.clone()
                 ),
                 (
-                    Uuid::new_v5(&request.run_id, b"orders_job"),
+                    Uuid::new_v5(&request.run_id, b"resume/orders_job"),
                     Some(2),
                     vec![QueueWait::UpstreamJob {
                         run_id: request.run_id,
@@ -847,7 +847,7 @@ fn given_a_member_that_skipped_nodes_because_another_failed_when_a_person_retrie
                         .collect::<Vec<_>>()
                 ),
                 (
-                    Uuid::new_v5(&request.run_id, b"orders_job"),
+                    Uuid::new_v5(&request.run_id, b"resume/orders_job"),
                     vec!["inventory", "orders"]
                 ),
                 "{}: orders_job's attempt 2 builds the nodes it skipped",
@@ -898,4 +898,198 @@ fn given_a_member_that_skipped_nodes_because_another_failed_when_a_person_retrie
         });
     }
     assert_eq!(completed, 4, "both backends run");
+}
+
+#[test]
+fn given_a_blocked_member_with_a_failure_of_its_own_when_a_person_retries_the_upstream_then_it_is_left_for_its_own_retry()
+ {
+    let test_cases = [
+        MemberRetryScopeTestCase {
+            description: "SQLite",
+            backend: Backend::Sqlite,
+            scope: RetryMemberScope::UnfinishedNodes,
+            expected_selection: &["orders"],
+        },
+        MemberRetryScopeTestCase {
+            description: "PostgreSQL",
+            backend: Backend::Postgres,
+            scope: RetryMemberScope::UnfinishedNodes,
+            expected_selection: &["orders"],
+        },
+    ];
+    let mut completed = 0;
+    for test_case in test_cases {
+        run(async {
+            let fixture = open_test_store(test_case.backend)
+                .await
+                .expect("required backend");
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let started = start_group_case(
+                store,
+                ("member_retry_resumes_blocked.json", false, view_only()),
+            )
+            .await;
+            let (limits, lease) = (BTreeMap::new(), &started.lease);
+            let scope = (started.location_id, "development");
+            let admin = (&started.context, started.people.0);
+            let mut first = claim_ready(store, &started).await;
+            first.insert(
+                started.staging.request.job_key.clone().unwrap_or_default(),
+                started.staging.clone(),
+            );
+            finish(
+                store,
+                &first["loads_job"],
+                (NodeOutcome::Failed, RunOutcome::Failed),
+            )
+            .await;
+            advance_groups(store, lease, (&limits, scope))
+                .await
+                .expect("advance after the load fails");
+            let blocked = claim_ready(store, &started).await;
+            for change in [
+                RunChange::Started,
+                RunChange::NodeFinished {
+                    node_key: "inventory".into(),
+                    outcome: NodeOutcome::Skipped,
+                    rows_affected: None,
+                    table_rows: None,
+                    no_change_reason: None,
+                    error_code: None,
+                    skipped_because_of: Some("customers".into()),
+                    error_message: None,
+                    phase: None,
+                },
+                node_finished("orders", NodeOutcome::Failed),
+                RunChange::Finished {
+                    outcome: RunOutcome::Failed,
+                    reason: "orders failed".into(),
+                    exit_code: Some(1),
+                },
+            ] {
+                report(store, &blocked["orders_job"], change).await;
+            }
+            advance_groups(store, lease, (&limits, scope))
+                .await
+                .expect("advance after orders_job ends");
+
+            let upstream = member_retry(&started, ("loads_job", RetryMemberScope::UnfinishedNodes));
+            assert!(
+                request_member_retry(store, admin, &upstream)
+                    .await
+                    .expect("retry the load"),
+                "{}: the load's retry is queued",
+                test_case.description
+            );
+            let own = member_retry(&started, ("orders_job", test_case.scope));
+            assert!(
+                request_member_retry(store, admin, &own)
+                    .await
+                    .expect("orders_job has no attempt queued, so a person may retry it"),
+                "{}: orders_job's retry is queued",
+                test_case.description
+            );
+            let selection: Vec<String> = serde_json::from_value(json_column(
+                &rows(
+                    store,
+                    "SELECT selection_json FROM sqb_runs WHERE run_id=$1",
+                    vec![Parameter::Id(own.run_id)],
+                )
+                .await[0]["selection_json"],
+            ))
+            .expect("selection");
+            assert_eq!(
+                selection, test_case.expected_selection,
+                "{}: orders_job's own retry still finds its failed node",
+                test_case.description
+            );
+            completed += 1;
+            close_test_store(fixture).await;
+        });
+    }
+    assert_eq!(completed, 2, "both backends run");
+}
+
+#[test]
+fn given_a_person_who_may_not_rerun_a_blocked_member_when_they_retry_the_upstream_then_the_whole_retry_is_denied()
+ {
+    const DENIED: &str =
+        "control-plane operation denied: missing run.rerun permission for this target";
+    let test_cases = [
+        ResumeDenialTestCase {
+            description: "SQLite",
+            backend: Backend::Sqlite,
+            expected_refusal: DENIED,
+        },
+        ResumeDenialTestCase {
+            description: "PostgreSQL",
+            backend: Backend::Postgres,
+            expected_refusal: DENIED,
+        },
+    ];
+    let mut completed = 0;
+    for test_case in test_cases {
+        run(async {
+            let fixture = open_test_store(test_case.backend)
+                .await
+                .expect("required backend");
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let started = start_group_case(
+                store,
+                (
+                    "member_retry_resumes_blocked.json",
+                    false,
+                    rerun_only(&["customers"]),
+                ),
+            )
+            .await;
+            let (limits, lease) = (BTreeMap::new(), &started.lease);
+            let scope = (started.location_id, "development");
+            let support = (&started.context, started.people.1);
+            let mut first = claim_ready(store, &started).await;
+            first.insert(
+                started.staging.request.job_key.clone().unwrap_or_default(),
+                started.staging.clone(),
+            );
+            finish(
+                store,
+                &first["loads_job"],
+                (NodeOutcome::Failed, RunOutcome::Failed),
+            )
+            .await;
+            advance_groups(store, lease, (&limits, scope))
+                .await
+                .expect("advance after the load fails");
+            let blocked = claim_ready(store, &started).await;
+            let _ = finish_as_executed(store, (&blocked["orders_job"], RunOutcome::Failed)).await;
+            advance_groups(store, lease, (&limits, scope))
+                .await
+                .expect("advance after orders_job ends");
+
+            let request = member_retry(&started, ("loads_job", RetryMemberScope::UnfinishedNodes));
+            assert_eq!(
+                refusal(request_member_retry(store, support, &request).await),
+                test_case.expected_refusal,
+                "{}: the resume of orders_job needs run.rerun on it",
+                test_case.description
+            );
+            assert_eq!(
+                rows(
+                    store,
+                    "SELECT run_id FROM sqb_runs WHERE parent_run_id=$1 AND job_key IN ('loads_job', 'orders_job')",
+                    vec![Parameter::Id(started.group)],
+                )
+                .await
+                .len(),
+                2,
+                "{}: neither the load's retry nor orders_job's resume is queued",
+                test_case.description
+            );
+            completed += 1;
+            close_test_store(fixture).await;
+        });
+    }
+    assert_eq!(completed, 2, "both backends run");
 }
