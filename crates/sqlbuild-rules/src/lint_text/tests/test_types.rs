@@ -127,3 +127,9 @@ pub(crate) struct ExpressionMacroFormatTestCase {
     pub(crate) contents: String,
     pub(crate) expected_formatted: String,
 }
+
+pub(crate) struct FormatIdempotenceTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) dialect: &'static str,
+    pub(crate) expected_second_pass_changes: Vec<String>,
+}

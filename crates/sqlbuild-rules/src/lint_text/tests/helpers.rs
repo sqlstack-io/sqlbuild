@@ -1,3 +1,5 @@
+use std::path::{Path, PathBuf};
+
 use crate::lint_text::constants::{DIRECTIVE_FIX_REASON, DIRECTIVE_MESSAGE};
 use crate::lint_text::errors::LintTextError;
 use crate::lint_text::main::format_sql_bodies::format_sql_bodies;
@@ -60,4 +62,50 @@ pub(crate) fn formatted_macro(contents: &str, dialect: &str) -> Result<String, L
         .into_iter()
         .next()
         .map_or_else(|| contents.to_string(), |(_, text)| text))
+}
+
+/// Each SQLBuild project Git tracks under `root`, with the tracked `.sql` files whose innermost project it is.
+pub(crate) fn repository_projects(root: &Path) -> Vec<(PathBuf, Vec<FormatFile>)> {
+    let listed = std::process::Command::new("git")
+        .args(["ls-files", "-z", "*sqlbuild_project.toml", "*.sql"])
+        .current_dir(root)
+        .output()
+        .expect("git lists the repository's files");
+    let paths: Vec<PathBuf> = String::from_utf8_lossy(&listed.stdout)
+        .split('\0')
+        .filter(|path| !path.is_empty())
+        .map(PathBuf::from)
+        .collect();
+    let projects: Vec<PathBuf> = paths
+        .iter()
+        .filter(|path| path.ends_with("sqlbuild_project.toml"))
+        .filter_map(|path| path.parent().map(Path::to_path_buf))
+        .collect();
+    projects
+        .iter()
+        .map(|project| {
+            let files: Vec<FormatFile> = paths
+                .iter()
+                .filter(|path| path.extension().is_some_and(|extension| extension == "sql"))
+                .filter(|path| {
+                    projects
+                        .iter()
+                        .filter(|candidate| path.starts_with(candidate))
+                        .max_by_key(|candidate| candidate.components().count())
+                        == Some(project)
+                })
+                .map(|path| FormatFile {
+                    relative_parts: path.strip_prefix(project).ok().map(|relative| {
+                        relative
+                            .components()
+                            .map(|part| part.as_os_str().to_string_lossy().into_owned())
+                            .collect()
+                    }),
+                    contents: std::fs::read_to_string(root.join(path))
+                        .expect("a tracked SQL file reads"),
+                })
+                .collect();
+            (root.join(project), files)
+        })
+        .collect()
 }

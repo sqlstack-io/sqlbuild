@@ -21,10 +21,10 @@ use crate::dsl_headers::models::HeaderSpan;
 use crate::lint_text::_helpers::sites::compiled;
 use crate::lint_text::constants::{
     BLOCK_COMMENT_OPENER, DECLARATION_GROUP_DIRECTORY, DECLINED_WITHOUT_REASON,
-    EXPRESSION_SELECT_PREFIX, FIXTURE_HEADER_KINDS, FORMAT_API_VERSION, FUNCTION_HEADER_KIND,
-    GLOBAL_NAMED_ROOTS, GROUPED_NAMED_ROLES, LINE_COMMENT_PREFIX, LINTED_EXPRESSION_ALIAS,
-    MACRO_HEADER_KIND, MOVED_EXPRESSION_ALIAS, MOVED_OMITTED_SELECT, OMITTED_CEREMONIAL_SELECT_SQL,
-    OMITTED_SELECT_SUFFIX_PATTERN,
+    EXPRESSION_SELECT_PREFIX, FIXTURE_HEADER_KINDS, FORMAT_API_VERSION, FORMAT_INDENT,
+    FUNCTION_HEADER_KIND, GLOBAL_NAMED_ROOTS, GROUPED_NAMED_ROLES, LINE_COMMENT_PREFIX,
+    LINTED_EXPRESSION_ALIAS, MACRO_HEADER_KIND, MOVED_EXPRESSION_ALIAS, MOVED_OMITTED_SELECT,
+    OMITTED_CEREMONIAL_SELECT_SQL, OMITTED_SELECT_SUFFIX_PATTERN,
 };
 use crate::lint_text::errors::LintTextError;
 use crate::lint_text::main::neutralize_interpolation::neutralize_interpolation;
@@ -70,7 +70,7 @@ impl RequestTable {
             dialect: options.0.to_string(),
             max_function_call_depth: Some(MAX_FUNCTION_CALL_DEPTH),
             line_width: Some(options.1),
-            indent: None,
+            indent: Some(FORMAT_INDENT),
             token_widths: widths.into_iter().collect(),
         });
         let _ = self.index.insert(key, self.requests.len() - 1);
@@ -176,7 +176,7 @@ pub(crate) fn prepare_file(
         let mut sql: String = if wraps_expression {
             format!(
                 "{EXPRESSION_SELECT_PREFIX}{}\n{LINTED_EXPRESSION_ALIAS}",
-                neutralized.text
+                indented_continuation(&neutralized.text, dialect)
             )
         } else {
             neutralized.text
@@ -200,6 +200,29 @@ pub(crate) fn prepare_file(
         prepared.push((body, sql, widths));
     }
     Ok(prepared)
+}
+
+/// `body` with each code line after the first one step right, which [`unwrapped_expression`] takes off again, so lines the formatter keeps as written stay put.
+fn indented_continuation(body: &str, dialect: &str) -> String {
+    let opaque: Vec<(usize, usize)> =
+        dialect_non_code_ranges(body, &dialect_lexical_syntax(dialect));
+    let mut ranges = opaque.iter().peekable();
+    let step: String = " ".repeat(FORMAT_INDENT);
+    let mut indented: String = String::with_capacity(body.len());
+    let mut start: usize = 0;
+    for (index, line) in body.split('\n').enumerate() {
+        if index > 0 {
+            indented.push('\n');
+            while ranges.next_if(|&&(_, end)| end <= start).is_some() {}
+            let inside: bool = ranges.peek().is_some_and(|&&(open, _)| open < start);
+            if !inside && !line.trim().is_empty() {
+                indented.push_str(&step);
+            }
+        }
+        indented.push_str(line);
+        start += line.len() + 1;
+    }
+    indented
 }
 
 /// How a SQL macro or function body starts, which decides how it is formatted.

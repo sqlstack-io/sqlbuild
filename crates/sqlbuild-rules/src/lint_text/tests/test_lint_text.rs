@@ -39,6 +39,9 @@ const E_STRING_MACRO: &str = "MACRO (arguments (v VARCHAR), returns VARCHAR);\n\
 const E_STRING_FORMATTED: &str = "MACRO (arguments (v VARCHAR), returns VARCHAR);\n\nCONCAT(@v, E'O\\'Brien\n      kept indent', 'tail')\n";
 const BLOCK_COMMENT_MACRO: &str = "MACRO (arguments (v VARCHAR), returns VARCHAR);\n\nCOALESCE(\n  @v, /* first\n      second */\n  'x'\n)\n";
 const BLOCK_COMMENT_FORMATTED: &str = "MACRO (arguments (v VARCHAR), returns VARCHAR);\n\nCOALESCE(\n  @v, /* first\n      second */ 'x'\n)\n";
+/// A Horner-form polynomial in a subquery whose select item has no alias, so Snowflake keeps it as written.
+const HORNER_MACRO: &str = "MACRO (arguments (x FLOAT), returns FLOAT);\n\nCASE\n  WHEN (\n    @x\n  ) IS NULL\n  THEN NULL\n  ELSE (\n    SELECT\n      CASE\n        WHEN ABS(q) <= 0.5\n        THEN q\n        * (\n          (\n            (\n              1.5 * r + 2.5\n            )\n            * r + 3.5\n          )\n          * r + 4.5\n        )\n        ELSE 0\n      END\n    FROM (\n      SELECT\n        @x - 0.5 AS q,\n        0.25 - (@x - 0.5) * (@x - 0.5) AS r\n    )\n  )\nEND\n";
+const HORNER_MACRO_FORMATTED: &str = "MACRO (arguments (x FLOAT), returns FLOAT);\n\nCASE\n  WHEN (@x) IS NULL\n  THEN NULL\n  ELSE (\n    SELECT CASE\n        WHEN ABS(q) <= 0.5\n        THEN q\n        * (\n          (\n            (\n              1.5 * r + 2.5\n            )\n            * r + 3.5\n          )\n          * r + 4.5\n        )\n        ELSE 0\n      END\n    FROM (\n      SELECT\n        @x - 0.5 AS q,\n        0.25 - (@x - 0.5) * (@x - 0.5) AS r\n    )\n  )\nEND\n";
 const NORMALISE_NAME_FORMATTED: &str = "MACRO (\n  description \"Normalise a name\",\n  arguments (column_name VARCHAR),\n  returns VARCHAR,\n);\n\nREGEXP_REPLACE(\n  TRIM(\n    UPPER(\n      -- Collapse repeated spaces\n      REGEXP_REPLACE(@column_name, '[[:space:]]+', ' ')\n    )\n  ),\n  '(^| )([A-Z]) ',\n  '\\\\1\\\\2'\n)\n";
 
 #[test]
@@ -1036,6 +1039,12 @@ fn given_expression_macro_bodies_when_formatting_twice_then_every_dialect_lays_t
             dialects: &["duckdb", "snowflake", "databricks"],
             contents: nested_macro(15, ""),
             expected_formatted: nested_macro(15, "  "),
+        },
+        ExpressionMacroFormatTestCase {
+            description: "a nested polynomial in a subquery item Snowflake keeps as written",
+            dialects: &["snowflake"],
+            contents: HORNER_MACRO.to_string(),
+            expected_formatted: HORNER_MACRO_FORMATTED.to_string(),
         },
         ExpressionMacroFormatTestCase {
             description: "a multi-line string after a backslash-escaped quote",
