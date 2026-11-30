@@ -114,7 +114,7 @@
 	function fit() {
 		var compact = root.clientWidth < 640;
 		W = compact ? 420 : BASE_W;
-		H = compact ? 616 : BASE_H;
+		H = compact ? 640 : BASE_H;
 		win.classList.toggle('is-compact', compact);
 		scaler.style.width = W + 'px';
 		win.style.height = H + 'px';
