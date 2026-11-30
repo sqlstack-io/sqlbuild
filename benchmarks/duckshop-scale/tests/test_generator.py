@@ -47,12 +47,13 @@ def test_given_the_project_when_counting_then_it_is_sized_like_a_large_productio
         len(re.findall(r"\bnot_null\b|\bunique\b|\baccepted_values\b", t)) for t in models.values()
     )
     incremental = [t for t in models.values() if "materialized incremental" in t]
-    # About 3,300 nodes in all: models, loaders, audits and seeds.
-    assert 2_700 <= len(models) <= 2_800
-    assert len(loaders) == 154
+    # About 3,900 nodes in all: models, loaders, audits and seeds; a group run builds about 3,600.
+    assert 3_300 <= len(models) <= 3_450
+    assert len(loaders) == 184
     assert audits >= 300
     assert len(incremental) >= 10
-    assert 3_100 <= len(models) + len(loaders) + audits + 2 <= 3_400
+    assert 3_500 <= len(models) + len(loaders) + 2 <= 3_650
+    assert 3_800 <= len(models) + len(loaders) + audits + 2 <= 3_950
 
 
 def test_given_the_nightly_group_when_reading_it_then_it_runs_every_job() -> None:
@@ -63,8 +64,20 @@ def test_given_the_nightly_group_when_reading_it_then_it_runs_every_job() -> Non
     )
     group = files()["orchestration/job_groups/nightly_job_group.toml"]
     members = re.findall(r'^  "([a-z_]+)",$', group, re.M)
-    assert 18 <= len(jobs) <= 24
+    assert 60 <= len(jobs) <= 66
     assert sorted(members) == jobs
+
+
+def test_given_the_nightly_group_when_reading_its_jobs_then_each_model_is_in_exactly_one() -> None:
+    folders = [
+        word
+        for path, text in files().items()
+        if path.startswith("orchestration/jobs/")
+        for word in re.findall(r'^select = "([^"]*)"$', text, re.M)[0].split()
+        if word.startswith("sql/models/")
+    ]
+    owners = {path: [f for f in folders if path.startswith(f"{f}/")] for path in _models()}
+    assert [path for path, found in owners.items() if len(found) != 1] == []
 
 
 def test_given_the_project_when_reading_it_then_the_failures_on_purpose_are_there() -> None:
@@ -95,7 +108,7 @@ def test_given_the_written_project_when_compiling_then_it_has_no_errors_or_warni
     result = subprocess.run([_sqb(), "compile"], cwd=written, capture_output=True, text=True)
     assert result.returncode == 0, result.stdout[-3000:] + result.stderr[-3000:]
     assert re.search(
-        r"Project compiled\s+2\d{3} models, 2 seeds, 0 functions, 0 errors, 0 warnings",
+        r"Project compiled\s+3\d{3} models, 2 seeds, 0 functions, 0 errors, 0 warnings",
         result.stdout + result.stderr,
     )
 
