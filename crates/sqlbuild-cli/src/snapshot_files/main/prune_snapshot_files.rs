@@ -9,6 +9,7 @@ use crate::snapshot_files::_helpers::layout::{blobs_dir, location_dir};
 use crate::snapshot_files::_helpers::pruning::{
     listed_contents, remove, stale_content, stale_entry,
 };
+use crate::snapshot_files::constants::UNFINISHED_PREFIX;
 
 /// Keep only the copies of `kept` for `location_id`; contents another location's copy lists stay.
 pub fn prune_snapshot_files(
@@ -22,7 +23,7 @@ pub fn prune_snapshot_files(
     }
     for entry in std::fs::read_dir(&location)?.flatten() {
         if stale_entry(&entry.path(), kept)? {
-            remove(&entry.path())?;
+            remove(&unfinished_first(&location, entry.path())?)?;
         }
     }
     let listed: BTreeSet<String> = listed_contents(project_dir)?;
@@ -32,4 +33,21 @@ pub fn prune_snapshot_files(
         }
     }
     Ok(())
+}
+
+/// A finished copy renamed unfinished before its removal, so one only partly removed is never started from; a later prune removes the rest.
+fn unfinished_first(location: &Path, entry: PathBuf) -> std::io::Result<PathBuf> {
+    let finished: bool = entry.is_dir()
+        && !entry
+            .file_name()
+            .is_some_and(|name| name.to_string_lossy().starts_with(UNFINISHED_PREFIX));
+    if !finished {
+        return Ok(entry);
+    }
+    let unfinished: PathBuf = location.join(format!("{UNFINISHED_PREFIX}{}", Uuid::new_v4()));
+    match std::fs::rename(&entry, &unfinished) {
+        Ok(()) => Ok(unfinished),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(entry),
+        Err(error) => Err(error),
+    }
 }

@@ -2,6 +2,8 @@
 
 use std::path::{Path, PathBuf};
 
+use sqlbuild_core::process_environment::main::state_project_dir::state_project_dir;
+
 use crate::compute_logs::_helpers::files::is_symlink;
 use crate::compute_logs::constants::DEFAULT_LOG_DIRECTORY;
 use crate::compute_logs::errors::{ComputeLogError, ComputeLogErrorKind};
@@ -13,7 +15,7 @@ fn symlink_root() -> ComputeLogError {
     )
 }
 
-/// The resolved root, `<project_dir>/logs` unless `root` is given; rejects symlinks and files.
+/// The resolved root, the state project's `logs` unless `root` is given; rejects symlinks and files.
 pub fn open_log_root(
     project_dir: &Path,
     root: Option<&Path>,
@@ -26,7 +28,7 @@ pub fn open_log_root(
         ));
     }
     let configured: PathBuf = root.map_or_else(
-        || project_dir.join(DEFAULT_LOG_DIRECTORY),
+        || state_project_dir(project_dir).join(DEFAULT_LOG_DIRECTORY),
         Path::to_path_buf,
     );
     if is_symlink(&configured) {

@@ -112,6 +112,11 @@ def test_given_expired_audit_rows_when_server_runs_then_only_delivered_rows_are_
             ("--run-log-retention-count", "65536"),
             "--run-log-retention-count must be between 1 and 65535",
         ),
+        RetentionRejectionTestCase(
+            "Zero snapshot file days",
+            ("--snapshot-files-retention-days", "0"),
+            "--snapshot-files-retention-days must be between 1 and 65535",
+        ),
     ],
     ids=lambda case: case.description,
 )

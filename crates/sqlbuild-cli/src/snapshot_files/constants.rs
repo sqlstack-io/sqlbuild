@@ -2,9 +2,9 @@
 
 /// The folder, relative to the project, that holds each location's copies and the shared file contents.
 pub(crate) const SNAPSHOT_FILES_DIRECTORY: &str = ".sqlbuild/snapshots";
-/// The folder inside [`SNAPSHOT_FILES_DIRECTORY`] holding each file content once, named by its BLAKE3 digest.
+/// The folder inside [`SNAPSHOT_FILES_DIRECTORY`] holding each file content once, named by its BLAKE3 digest and, on Unix, its mode.
 pub(crate) const BLOBS_DIRECTORY: &str = "blobs";
-/// The extension of the file beside a copy that lists the contents it uses, one digest per line.
+/// The extension of the file beside a copy that lists the contents it uses, one name per line.
 pub(crate) const MANIFEST_EXTENSION: &str = "blobs";
 /// The stamped file kinds a location walk records with their contents: files and links to files.
 pub(crate) const CONTENT_KINDS: [&str; 2] = ["f", "fl"];

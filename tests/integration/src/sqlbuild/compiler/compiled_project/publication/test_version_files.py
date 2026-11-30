@@ -48,12 +48,13 @@ def hold(ctx: AssetContext) -> None:
     "test_case",
     [
         PinnedVersionFilesTestCase(
-            description="a pinned member starts from its version's file copy after a newer version publishes",
+            description="a pinned member starts from its version's file copy after a newer version publishes and builds into the project's database, not the copy's",
             keep_copy=True,
             expected_marts_status="success",
             expected_reason="",
             warehouse_query="SELECT amount FROM totals",
             expected_rows=[(11,)],
+            database_file="warehouse.db",
         ),
         PinnedVersionFilesTestCase(
             description="without its version's file copy the member refuses the changed project",
@@ -79,7 +80,12 @@ def test_given_a_pinned_group_when_a_newer_version_publishes_mid_run_then_later_
             expected_rows=[],
         ),
         files=edge_case["files"]
-        | node_module_files("python/nodes/staging.py", _HOLD.format(directory=str(tmp_path))),
+        | node_module_files("python/nodes/staging.py", _HOLD.format(directory=str(tmp_path)))
+        | {
+            "sqlbuild_project.toml": 'name = "orders"\nadapter = "duckdb"\n'
+            f'[connections.local]\ndatabase = "{test_case.database_file}"\n'
+            '[targets.development]\nschema = "main"\n'
+        },
         default_job_files={},
     )
     with scheduled_worker(tmp_path, monkeypatch, execution) as worker:
@@ -128,6 +134,16 @@ def test_given_a_pinned_group_when_a_newer_version_publishes_mid_run_then_later_
         assert group["status"] == {"success": "success"}.get(
             test_case.expected_marts_status, "failed"
         ), log
-    with duckdb.connect(str(worker.project / "warehouse.duckdb"), read_only=True) as warehouse:
+    with duckdb.connect(str(worker.project / test_case.database_file), read_only=True) as warehouse:
         rows: list[tuple[int, ...]] = warehouse.execute(test_case.warehouse_query).fetchall()
     assert rows == test_case.expected_rows, test_case.description
+    copied_databases: list[Path] = list(copies.glob(f"*/{test_case.database_file}"))
+    assert bool(copied_databases) == (not test_case.database_file.endswith(".duckdb")), (
+        f"{test_case.description}: only a database without the `.duckdb` suffix is copied"
+    )
+    for copied in copied_databases:
+        with duckdb.connect(str(copied), read_only=True) as stale:
+            built: list[tuple[int, ...]] = stale.execute(
+                "SELECT count(*) FROM duckdb_tables() WHERE table_name='totals'"
+            ).fetchall()
+        assert built == [(0,)], f"{test_case.description}: {copied} stays as published"

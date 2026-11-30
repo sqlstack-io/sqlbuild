@@ -11,7 +11,8 @@ use pyo3::exceptions::{PyRuntimeError, PyValueError};
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyModuleMethods, PyResult, Python};
 use pyo3::types::PyDict;
 use pyo3::{pyfunction, wrap_pyfunction};
-use sqlbuild_cli::snapshot_files::main::write_published_files::write_published_files;
+use sqlbuild_cli::snapshot_files::main::published_file_stamps::published_file_stamps;
+use sqlbuild_cli::snapshot_files::main::write_snapshot_files::write_snapshot_files;
 use sqlbuild_core::git_revisions::main::head_commit::head_commit;
 use sqlbuild_orchestration::declarations::models::{
     Schedule, TriggerDeclaration, TriggerDefinition,
@@ -401,6 +402,16 @@ pub(crate) fn run_location<'py>(
         return run_runtime(py, options.unwrap_or_else(|| PyDict::new(py)));
     }
     let publication = (|| {
+        let kept_files = match arguments.value("image_id")?.extract::<Option<String>>()? {
+            Some(_) => None,
+            None => {
+                let directory = arguments
+                    .value("project_dir")?
+                    .extract::<std::path::PathBuf>()?;
+                let stamps = py.detach(|| published_file_stamps(&directory));
+                Some((directory, stamps))
+            }
+        };
         discover_for_publication(
             &arguments,
             DiscoveryPublishRequest {
@@ -420,12 +431,9 @@ pub(crate) fn run_location<'py>(
                     failure.finding_count
                 ))
             })?;
-        if arguments.value("image_id")?.extract::<Option<String>>()?.is_none() {
-            let directory = arguments
-                .value("project_dir")?
-                .extract::<std::path::PathBuf>()?;
+        if let Some((directory, stamps)) = kept_files {
             let ids = (record.location_id, record.snapshot_id);
-            if let Err(error) = py.detach(|| write_published_files(&directory, ids)) {
+            if let Err(error) = py.detach(|| write_snapshot_files(&directory, ids, &stamps)) {
                 write_stderr(
                     py,
                     &format!(

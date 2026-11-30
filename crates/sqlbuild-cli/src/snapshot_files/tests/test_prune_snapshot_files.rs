@@ -12,7 +12,7 @@ use crate::snapshot_files::tests::test_types::PruneSnapshotFilesTestCase;
 
 #[test]
 fn given_copies_of_two_locations_when_pruning_one_then_only_its_unkept_copies_and_unlisted_contents_go()
-{
+ {
     let test_cases = [
         PruneSnapshotFilesTestCase {
             description: "an unkept copy goes; a content another location's copy lists stays",
@@ -28,7 +28,10 @@ fn given_copies_of_two_locations_when_pruning_one_then_only_its_unkept_copies_an
         },
         PruneSnapshotFilesTestCase {
             description: "nothing kept removes every copy of the location and only its contents",
-            copies: &[(true, 0, "select 1 as old"), (false, 1, "select 1 as other")],
+            copies: &[
+                (true, 0, "select 1 as old"),
+                (false, 1, "select 1 as other"),
+            ],
             kept: &[],
             expected_copies: &[1],
             expected_contents: &["select 1 as other"],
@@ -58,13 +61,17 @@ fn given_copies_of_two_locations_when_pruning_one_then_only_its_unkept_copies_an
             .map(|(_, index, _)| *index)
             .collect();
         assert_eq!(left, test_case.expected_copies, "{}", test_case.description);
-        let contents: BTreeSet<String> = std::fs::read_dir(project.path().join(".sqlbuild/snapshots/blobs"))
-            .expect("contents")
-            .flatten()
-            .map(|entry| std::fs::read_to_string(entry.path()).expect("content"))
+        let contents: BTreeSet<String> =
+            std::fs::read_dir(project.path().join(".sqlbuild/snapshots/blobs"))
+                .expect("contents")
+                .flatten()
+                .map(|entry| std::fs::read_to_string(entry.path()).expect("content"))
+                .collect();
+        let expected: BTreeSet<String> = test_case
+            .expected_contents
+            .iter()
+            .map(ToString::to_string)
             .collect();
-        let expected: BTreeSet<String> =
-            test_case.expected_contents.iter().map(ToString::to_string).collect();
         assert_eq!(contents, expected, "{}", test_case.description);
     }
 }

@@ -20,3 +20,15 @@ pub(crate) struct PruneSnapshotFilesTestCase {
     /// The texts whose contents are left afterwards.
     pub(crate) expected_contents: &'static [&'static str],
 }
+
+/// One stamped file, what happens to it between the walk and the copy, and what the copy holds.
+#[cfg(unix)]
+pub(crate) struct CopiedFileTestCase {
+    pub(crate) description: &'static str,
+    /// The file's mode when the walk stamps it.
+    pub(crate) mode: u32,
+    /// Text written over the file after the walk and before the copy.
+    pub(crate) edited: Option<&'static str>,
+    /// The copied file's mode, or none when the copy fails and leaves nothing behind.
+    pub(crate) expected_mode: Option<u32>,
+}

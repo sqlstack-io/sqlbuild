@@ -1,7 +1,7 @@
 //! One privileged owner supervises both launchers; workers receive only claim-scoped HTTP.
 
-use sqlbuild_core::process_environment::main::environment_without_env_file::environment_without_env_file;
 use sqlbuild_core::process_environment::constants::PROJECT_STATE_DIR_VARIABLE;
+use sqlbuild_core::process_environment::main::environment_without_env_file::environment_without_env_file;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{ExitStatus, Stdio};
@@ -284,19 +284,23 @@ impl Workers {
                 )
                 .await?;
                 let local_command = match location {
-                    Launcher::Local(location) => match prepare_spawn(
-                        (location, started_copy(store, location, claim).await?.as_deref()),
-                        claim,
-                        &credential.bearer,
-                        &self.control_variable,
-                    ) {
-                        Ok(command) => Some(command),
-                        Err(error) => {
-                            worker.launch_failure = Some("local_preparation_failed");
-                            worker.publish_launch_failure(store, lease).await?;
-                            return Err(error);
+                    Launcher::Local(location) => {
+                        match started_copy(store, location, claim).await.and_then(|copy| {
+                            prepare_spawn(
+                                (location, copy.as_deref()),
+                                claim,
+                                &credential.bearer,
+                                &self.control_variable,
+                            )
+                        }) {
+                            Ok(command) => Some(command),
+                            Err(error) => {
+                                worker.launch_failure = Some("local_preparation_failed");
+                                worker.publish_launch_failure(store, lease).await?;
+                                return Err(error);
+                            }
                         }
-                    },
+                    }
                     Launcher::Docker(_) => None,
                 };
                 publish(

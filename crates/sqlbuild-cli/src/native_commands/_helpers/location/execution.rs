@@ -16,7 +16,6 @@ use crate::dev_session::main::run_dev_session::run_dev_session;
 use crate::dev_session::models::{DevProject, LocationPipes};
 use crate::dev_stop::main::stop_switch::stop_switch;
 use crate::dev_stop::models::DevEnd;
-use crate::snapshot_files::main::write_snapshot_files::write_snapshot_files;
 use crate::native_commands::_helpers::command::decision::{
     control_database, control_database_variable, flag, text,
 };
@@ -80,6 +79,7 @@ use crate::native_commands::models::{
 use crate::native_commands::types::LoadOutcome;
 use crate::native_commands::types::{NextGeneration, Settled};
 use crate::server_config::models::ServerSection;
+use crate::snapshot_files::main::write_snapshot_files::write_snapshot_files;
 use crate::workers::main::docker_image_sources::docker_image_sources;
 use crate::workers::main::open_development_workers::open_development_workers;
 use crate::workers::main::open_workers::open_workers;
@@ -1901,10 +1901,11 @@ pub(crate) async fn compile_next_generation(
     {
         let (project, stamps) = (options.project_dir.clone(), observed.to_vec());
         let ids = (options.location_id, loaded.snapshot_id);
-        let copied = tokio::task::spawn_blocking(move || write_snapshot_files(&project, ids, &stamps))
-            .await
-            .map_err(std::io::Error::other)
-            .and_then(|copied| copied);
+        let copied =
+            tokio::task::spawn_blocking(move || write_snapshot_files(&project, ids, &stamps))
+                .await
+                .map_err(std::io::Error::other)
+                .and_then(|copied| copied);
         if let Err(error) = copied {
             drop(write_output(&[(
                 Stream::Stderr,

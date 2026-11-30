@@ -25,7 +25,11 @@ pub fn write_snapshot_files(
     std::fs::create_dir_all(&blobs)?;
     let unfinished: PathBuf = unfinished_copy(&location, snapshot_id)?;
     let skipped = env_files(project_dir);
-    let digests = copy_files(project_dir, (&unfinished, &blobs), stamps, &skipped)?;
-    write_manifest(&location, snapshot_id, digests)?;
+    let written = copy_files(project_dir, (&unfinished, &blobs), stamps, &skipped)
+        .and_then(|names| write_manifest(&location, snapshot_id, names));
+    if let Err(error) = written {
+        drop(std::fs::remove_dir_all(&unfinished));
+        return Err(error);
+    }
     std::fs::rename(&unfinished, &copy)
 }
