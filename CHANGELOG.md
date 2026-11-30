@@ -3,9 +3,19 @@
 ## [0.280.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.279.0...v0.280.0) (2026-11-30)
 
 
+### ⚠ BREAKING CHANGES
+
+* on a preserve target, _sqlbuild_resource_costs, query-diff scratch tables and review markers move to loader_schema, or the adapter's default schema. Adapters without one (Snowflake, BigQuery, Databricks) need targets.<name>.loader_schema for a query diff or review, and on Snowflake for every build; otherwise they fail with S105. Cost rows recorded earlier stay in the old preserve schema.
+
 ### Features
 
+* keep SQLBuild's own tables out of a schema named preserve ([#1741](https://github.com/sqlstack-io/sqlbuild/issues/1741)) ([58d0b32](https://github.com/sqlstack-io/sqlbuild/commit/58d0b329d9478f18d67dd7131c4dd64c6c1e6b81))
 * **server:** keep runs going through control server and launcher outages ([#1742](https://github.com/sqlstack-io/sqlbuild/issues/1742)) ([db48cb8](https://github.com/sqlstack-io/sqlbuild/commit/db48cb8b98ed213792a2013710b316b3cc6e070a))
+
+
+### Performance Improvements
+
+* **server:** read a run's statements a page at a time from a cursor ([#1737](https://github.com/sqlstack-io/sqlbuild/issues/1737)) ([22aae29](https://github.com/sqlstack-io/sqlbuild/commit/22aae297b7ab0b3bea7faf122753ded5a99925f9))
 
 ## [0.279.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.278.0...v0.279.0) (2026-11-30)
 
