@@ -729,7 +729,7 @@ delta_compile = true
 | `unit_test_max_real_models` | `10` | Most real (unmocked) models one SQL unit test may execute; a larger test fails compilation. See [Unit test and scenario limits](#unit-test-and-scenario-limits). |
 | `test_timeout` | `30s` | Time limit for each SQL unit test, or `"disabled"` |
 | `scenario_timeout` | none | Time limit for each scenario, or `"disabled"` |
-| `test_run_on` | `auto` | Where `sqb test` runs unit tests: `auto` (locally in DuckDB when SQLQuack converts a test, otherwise on the warehouse), `local` or `warehouse`. See [Running tests locally](testing-reference.md#running-tests-locally) |
+| `test_run_on` | `auto` | Where `sqb test` runs unit tests: `auto` (locally in DuckDB when SQLBabel converts a test, otherwise on the warehouse), `local` or `warehouse`. See [Running tests locally](testing-reference.md#running-tests-locally) |
 | `scenario_run_on` | `auto` | Where `sqb scenario test` runs scenarios: `auto` (locally with a fresh snapshot whose SQL converts, otherwise on the warehouse), `local` or `warehouse`. See [Local scenario testing](scenarios.md#local-scenario-testing) |
 | `delta_compile` | `true` | After an edit to model SQL or SQL test files only, compile just the changed files against the previous compile. See [Compiling after an edit](../cli/compile.md#compiling-after-an-edit). |
 | `allow_missing_secrets` | `false` | Let `compile`, `rules run`, `format`, `dag`, `lineage` and `scope` run without any provider's secrets on this machine. `sqlbuild_local.toml` only; a target lists the providers it expects to miss in [`[targets.<name>] allow_missing_secrets`](#allowed-missing-secrets). See [Secrets](python-nodes/providers.md#allowing-missing-secrets). |
@@ -927,7 +927,7 @@ See [Scenarios](scenarios.md) for details on local type overrides and capture li
 
 ## Testing
 
-The SQLQuack known differences that local unit tests may rely on, by name:
+The SQLBabel known differences that local unit tests may rely on, by name:
 
 ```toml
 [testing.local]
@@ -1097,7 +1097,7 @@ Python is supported only under `python/`, `rules/`, `orchestration/`, `sql/hooks
 
 The project's `tests/` directory holds SQL tests and scenarios, and pytest tests of project Python
 under `tests/python/nodes/`, `tests/python/providers/` and `tests/orchestration/`, which `sqb test`
-runs; see [Python tests](../cli/test.md#python-tests). `tests/overrides/` holds the SQLQuack
+runs; see [Python tests](../cli/test.md#python-tests). `tests/overrides/` holds the SQLBabel
 overrides local unit tests use; see
 [Allowing known differences and overrides](testing-reference.md#allowing-known-differences-and-overrides). Orchestrator code such as Dagster or Rivers
 definitions lives outside the SQLBuild project directory and points at it; see

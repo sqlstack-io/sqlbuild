@@ -3652,7 +3652,7 @@
          "local",
          "warehouse"
         ],
-        "help": "Where unit tests run: auto (locally when SQLQuack converts them, otherwise on the warehouse), local or warehouse; overrides the target and [settings] test_run_on",
+        "help": "Where unit tests run: auto (locally when SQLBabel converts them, otherwise on the warehouse), local or warehouse; overrides the target and [settings] test_run_on",
         "group": 1
        },
        {
