@@ -159,7 +159,7 @@ from tests.unit.src.sqlbuild.executor.scenario._helpers._test_types import (
             expected_local_type="JSON",
         ),
         ScenarioSnapshotLocalTypeMappingTestCase(
-            description="snowflake variant is held as json as sqlquack converts it",
+            description="snowflake variant is held as json as sqlbabel converts it",
             sql_analysis_dialect="snowflake",
             warehouse_type="VARIANT",
             expected_local_type="JSON",
@@ -923,7 +923,7 @@ def test_given_warehouse_type_when_mapping_to_local_type_then_returns_expected_d
             expected_local_type="JSON",
         ),
         ScenarioSnapshotLocalTypeMappingTestCase(
-            description="snowflake variant is held as json as sqlquack converts it",
+            description="snowflake variant is held as json as sqlbabel converts it",
             sql_analysis_dialect="snowflake",
             warehouse_type="VARIANT",
             expected_local_type="JSON",

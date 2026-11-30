@@ -1,4 +1,4 @@
-"""Once per unique SQL: SQLQuack's conversion and the relation an empty DuckDB lacks."""
+"""Once per unique SQL: SQLBabel's conversion and the relation an empty DuckDB lacks."""
 
 from __future__ import annotations
 
@@ -7,21 +7,25 @@ import json
 import multiprocessing
 import os
 import re
+import sys
 import threading
 from collections.abc import Mapping, Sequence
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 from typing import Any
 
-import sqlquack
-from sqlquack.api.constants import DEFAULT_PATH
+import sqlbabel
+from sqlbabel.api.constants import DEFAULT_PATH
 
+from sqlbuild._native import shared_transient_line_coordinator
 from sqlbuild.errors.contracts.exceptions import ExecutorInputError
 from sqlbuild.executor.local._helpers.local_inputs import convert_options, relied_on
 from sqlbuild.executor.local.classes.empty_duckdb import EmptyDuckDb
 from sqlbuild.executor.local.constants import (
     CONVERSION_CACHE_INDEX,
     CONVERSION_CACHE_LIFETIME_SECONDS,
+    RETIRED_CONVERSION_CACHE_NAME,
+    RETIRED_CONVERSION_CACHE_NOTICE,
     TIMEZONE_PARAMETER,
     UTC_TIME_ZONE,
 )
@@ -71,9 +75,11 @@ class _LocalWork:
         with self._lock:
             return self._inputs
 
-    def use_cache_dir(self, directory: Path | None) -> None:
+    def use_cache_dir(self, directory: Path | None) -> bool:
         with self._lock:
+            changed: bool = directory != self._cache_dir
             self._cache_dir = directory
+            return changed
 
     def cache_dir(self) -> Path | None:
         with self._lock:
@@ -173,9 +179,16 @@ _WORK: _LocalWork = _LocalWork()
 
 
 def use_conversion_cache(directory: Path | None) -> None:
-    """Keep conversions in `directory` across runs, keyed by SQL, schema and SQLQuack version."""
+    """Keep conversions in `directory` across runs; note SQLQuack's unread folder beside it."""
 
-    _WORK.use_cache_dir(directory)
+    if not _WORK.use_cache_dir(directory) or directory is None:
+        return
+    retired: Path = directory.with_name(RETIRED_CONVERSION_CACHE_NAME)
+    if retired.is_dir():
+        shared_transient_line_coordinator().write_persistent(
+            stream=sys.stderr,
+            text=RETIRED_CONVERSION_CACHE_NOTICE.format(retired=retired, directory=directory),
+        )
 
 
 def use_local_inputs(inputs: LocalInputs) -> None:
@@ -187,7 +200,7 @@ def use_local_inputs(inputs: LocalInputs) -> None:
 def converted(
     *, sql: str, schema: Mapping[str, Any] | None, time_zone: str | None, path: str
 ) -> ConvertedSql:
-    """SQLQuack's conversion of `sql`: DuckDB SQL and its macros, or the refusals."""
+    """SQLBabel's conversion of `sql`: DuckDB SQL and its macros, or the refusals."""
 
     conversion: ConvertedSql | None = local_check(
         sql=sql, schema=schema, time_zone=time_zone, path=path
@@ -316,12 +329,12 @@ def _session(*, time_zone: str | None) -> dict[str, str]:
 
 
 def _check(*, job: _CheckJob, empty: EmptyDuckDb, path: str) -> LocalSqlCheck:
-    """Convert Snowflake SQL, whose unknown names SQLQuack refuses; bind DuckDB SQL as authored."""
+    """Convert Snowflake SQL, whose unknown names SQLBabel refuses; bind DuckDB SQL as authored."""
 
     sql, schema, session, convert, inputs = job
     if not convert:
         return LocalSqlCheck(conversion=None, missing=empty.missing_relation(sql=sql, macros=()))
-    conversion: Any = sqlquack.convert(
+    conversion: Any = sqlbabel.convert(
         sql=sql,
         options=convert_options(inputs=inputs, schema=schema, session=session),
         path=path,
@@ -349,7 +362,7 @@ def _cache_file(job: _CheckJob) -> Path | None:
         return None
     digest: str = hashlib.sha256(
         json.dumps(
-            [_CACHE_FORMAT, sqlquack.__version__, sql, schema, session, inputs.digest],
+            [_CACHE_FORMAT, sqlbabel.__version__, sql, schema, session, inputs.digest],
             sort_keys=True,
         ).encode()
     ).hexdigest()

@@ -337,7 +337,7 @@ SCENARIO_LOCAL_DUCKDB_CASE_FIXTURES: tuple[ScenarioLocalRetainE2ETestCase, ...] 
         expected_stdout_fragments=(
             "local_sql_function_transpile_error",
             "error: dialect",
-            "SQLQuack converts Snowflake SQL only, not not_a_sql_analysis_dialect",
+            "SQLBabel converts Snowflake SQL only, not not_a_sql_analysis_dialect",
             "PASS=0  FAIL=0  NOT_RUN=1  TOTAL=1",
         ),
         retained_duckdb_relative_path=Path(

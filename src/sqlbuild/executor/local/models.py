@@ -20,7 +20,7 @@ class MacroPlace:
 
 @dataclass(frozen=True)
 class LocalRefusal:
-    """One SQLQuack refusal, or one of SQLBuild's own reasons, placed in the file that holds it."""
+    """One SQLBabel refusal, or one of SQLBuild's own reasons, placed in the file that holds it."""
 
     category: str
     construct: str
@@ -46,7 +46,7 @@ class LocalRefusal:
 
     @property
     def title(self) -> str:
-        """`<category>: <construct>`, as SQLQuack's census labels a refusal."""
+        """`<category>: <construct>`, as SQLBabel's census labels a refusal."""
 
         return f"{self.category}: {self.construct}"
 
@@ -110,7 +110,7 @@ class DecisionContext:
 
 @dataclass(frozen=True)
 class ConvertedSql:
-    """What SQLBuild keeps of a SQLQuack conversion: its DuckDB SQL and macros, or its refusals."""
+    """What SQLBuild keeps of a SQLBabel conversion: its DuckDB SQL and macros, or its refusals."""
 
     converted: bool
     sql: str
@@ -122,7 +122,7 @@ class ConvertedSql:
 
 @dataclass(frozen=True)
 class LocalInputs:
-    """What a project adds to SQLQuack's conversion of its local test SQL: allowances, overrides."""
+    """What a project adds to SQLBabel's conversion of its local test SQL: allowances, overrides."""
 
     allow: tuple[tuple[str, bool], ...] = ()
     overrides: str | None = None
@@ -131,7 +131,7 @@ class LocalInputs:
 
 @dataclass(frozen=True)
 class LocalSqlCheck:
-    """One statement's SQLQuack conversion, when asked for, and the relation DuckDB lacks for it."""
+    """One statement's SQLBabel conversion, when asked for, and the relation DuckDB lacks for it."""
 
     conversion: ConvertedSql | None
     missing: str | None

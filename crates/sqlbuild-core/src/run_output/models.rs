@@ -112,7 +112,7 @@ pub struct HeaderCause {
     /// `fn:HASH`, or `project function`.
     pub label: String,
     pub count: usize,
-    /// `SQ0008 · 12 models`.
+    /// `SBL0008 · 12 models`.
     pub detail: String,
 }
 

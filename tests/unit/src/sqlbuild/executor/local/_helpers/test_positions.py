@@ -41,16 +41,16 @@ _COMPARISON_SQL: str = (
             description="a known difference is allowed in SQLBuild's own settings",
             help_text=(
                 "allow it with hash = true under [testing.local] allow in sqlbuild_project.toml;"
-                " `sqlquack explain hash` says when it is safe"
+                " `sqlbabel explain hash` says when it is safe"
             ),
             expected_help=(
                 "allow it for local tests in sqlbuild_project.toml with"
                 " `[testing.local] allow = { hash = true }`;"
-                " `sqlquack explain hash` says when it is safe"
+                " `sqlbabel explain hash` says when it is safe"
             ),
         ),
         SqlbuildHelpTestCase(
-            description="SQLQuack's source files are SQLBuild's",
+            description="SQLBabel's source files are SQLBuild's",
             help_text="declare it in a source file of the project (`sources/*.yml`)",
             expected_help="declare it in a source file of the project (`sql/sources/`)",
         ),
@@ -62,7 +62,7 @@ _COMPARISON_SQL: str = (
     ],
     ids=lambda case: case.description,
 )
-def test_given_sqlquack_help_when_shown_then_points_at_sqlbuild_settings(
+def test_given_sqlbabel_help_when_shown_then_points_at_sqlbuild_settings(
     test_case: SqlbuildHelpTestCase,
 ) -> None:
     assert sqlbuild_help(test_case.help_text) == test_case.expected_help

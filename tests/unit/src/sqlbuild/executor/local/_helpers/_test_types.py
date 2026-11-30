@@ -130,7 +130,7 @@ class ReliedOnTestCase:
 
 @dataclass(frozen=True)
 class SqlbuildHelpTestCase:
-    """SQLQuack help text, and the help SQLBuild shows for it."""
+    """SQLBabel help text, and the help SQLBuild shows for it."""
 
     description: str
     help_text: str

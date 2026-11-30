@@ -3,7 +3,7 @@
 from pathlib import Path
 
 import pytest
-import sqlquack
+import sqlbabel
 
 from sqlbuild.executor.local._helpers.conversion import use_conversion_cache, use_local_inputs
 from sqlbuild.executor.local._helpers.local_inputs import local_inputs
@@ -80,7 +80,7 @@ def test_given_conversions_kept_on_disk_when_a_later_run_checks_them_then_none_c
     "test_case",
     [
         CachedConversionTestCase(
-            description="another SQLQuack version converts again",
+            description="another SQLBabel version converts again",
             statement_count=2,
             expected_first_conversions=2,
             expected_later_conversions=2,
@@ -89,7 +89,7 @@ def test_given_conversions_kept_on_disk_when_a_later_run_checks_them_then_none_c
     ],
     ids=lambda case: case.description,
 )
-def test_given_another_sqlquack_version_when_checking_then_kept_conversions_are_not_read(
+def test_given_another_sqlbabel_version_when_checking_then_kept_conversions_are_not_read(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, test_case: CachedConversionTestCase
 ) -> None:
     schema: dict[str, object] = {"relations": dict(ORDERS_SCHEMA_RELATIONS)}
@@ -104,7 +104,7 @@ def test_given_another_sqlquack_version_when_checking_then_kept_conversions_are_
     first_work: LocalWorkCounts = work_delta(first)
     fresh_run(monkeypatch)
     use_conversion_cache(tmp_path)
-    monkeypatch.setattr(sqlquack, "__version__", f"{sqlquack.__version__}.other")
+    monkeypatch.setattr(sqlbabel, "__version__", f"{sqlbabel.__version__}.other")
     later: LocalWorkCounts = work_counts()
 
     _ = check_each(statements=statements, schema=schema, repeats=1, convert=True)

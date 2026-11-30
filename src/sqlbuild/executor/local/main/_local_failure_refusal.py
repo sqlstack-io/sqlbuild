@@ -7,6 +7,6 @@ from sqlbuild.executor.local._helpers.runtime import local_failure_refusal as _r
 
 
 def local_failure_refusal(message: str) -> LocalRunRefusedError | None:
-    """A SQLQuack guard's raise or DuckDB internal error in `message`, or None."""
+    """A SQLBabel guard's raise or DuckDB internal error in `message`, or None."""
 
     return _refusal(message)

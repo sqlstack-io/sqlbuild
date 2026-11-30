@@ -53,7 +53,7 @@ pub(crate) fn group_counts(group: &RefusalGroup, nouns: (&str, &str)) -> String 
     counts.join(" \u{00b7} ")
 }
 
-/// The block's head message: the category of an unplaced group, else SQLQuack's message.
+/// The block's head message: the category of an unplaced group, else SQLBabel's message.
 pub(crate) fn group_message(group: &RefusalGroup) -> String {
     let refusal: &LocalRefusal = &group.refusal;
     if group.unplaced {

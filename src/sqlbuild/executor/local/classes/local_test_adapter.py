@@ -1,4 +1,4 @@
-"""A run-scoped in-memory DuckDB that runs a project's unit test SQL, converted by SQLQuack."""
+"""A run-scoped in-memory DuckDB that runs a project's unit test SQL, converted by SQLBabel."""
 
 from __future__ import annotations
 
@@ -98,7 +98,7 @@ class LocalTestAdapter(DuckDbAdapter):
         )
         if not conversion.converted:
             raise ExecutorInputError(
-                "SQLQuack refused SQL the local test run needed: "
+                "SQLBabel refused SQL the local test run needed: "
                 + "; ".join(
                     f"{refusal.get('code')}: {refusal.get('label')}"
                     for refusal in conversion.refusals

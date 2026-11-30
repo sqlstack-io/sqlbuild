@@ -228,7 +228,7 @@ def local_scenario_refusals(
     capture_dialect: str | None,
     conversion: LocalConversion,
 ) -> tuple[dict[str, object], ...]:
-    """Why a scenario cannot replay locally: its snapshot or SQLQuack's refusals, or nothing."""
+    """Why a scenario cannot replay locally: its snapshot or SQLBabel's refusals, or nothing."""
 
     snapshot_state: ScenarioSnapshotStateResult = classify_scenario_snapshot_state(
         project_dir=project_dir,
@@ -295,7 +295,7 @@ def _local_schema(
     scenario_plan: ScenarioExecutionPlan,
     conversion: LocalConversion,
 ) -> dict[str, object]:
-    """The loaded snapshot tables and the scenario's model tables, as SQLQuack's schema."""
+    """The loaded snapshot tables and the scenario's model tables, as SQLBabel's schema."""
 
     relations: dict[str, list[list[str]]] = {}
     captured: dict[tuple[ScenarioArtifactKind, str], ScenarioSnapshotRelation] = {
@@ -794,7 +794,7 @@ def _local_result(
 
 
 def _with_local_refusal(result: ScenarioRunResult) -> ScenarioRunResult:
-    """`result` as a refusal when a SQLQuack guard or DuckDB internal error failed it locally."""
+    """`result` as a refusal when a SQLBabel guard or DuckDB internal error failed it locally."""
 
     messages: list[str] = [
         message

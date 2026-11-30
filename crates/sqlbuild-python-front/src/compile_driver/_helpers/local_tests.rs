@@ -1,4 +1,4 @@
-//! `[testing.local] allow` and `tests/overrides`: refused outside Snowflake projects, checked by SQLQuack in them.
+//! `[testing.local] allow` and `tests/overrides`: refused outside Snowflake projects, checked by SQLBabel in them.
 
 use std::path::PathBuf;
 
@@ -14,7 +14,7 @@ use crate::compile_driver::models::ProjectConfiguration;
 use crate::contracts::main::resolve_effective_adapter_name::resolve_effective_adapter_name;
 use crate::native_host::main::local_test_inputs_problem::local_test_inputs_problem;
 
-/// Refuse local test allowances outside a Snowflake project, and what SQLQuack can't use in one.
+/// Refuse local test allowances outside a Snowflake project, and what SQLBabel can't use in one.
 pub(crate) fn reject_invalid_local_test_inputs(
     config: &ProjectConfiguration<'_, '_>,
 ) -> PyResult<()> {
@@ -29,7 +29,7 @@ pub(crate) fn reject_invalid_local_test_inputs(
                 py,
                 ErrorId::ProjectConfig,
                 &format!(
-                    "[testing.local] allow in sqlbuild_project.toml allows SQLQuack known \
+                    "[testing.local] allow in sqlbuild_project.toml allows SQLBabel known \
                      differences when local tests convert Snowflake SQL, and this is a {adapter} \
                      project"
                 ),

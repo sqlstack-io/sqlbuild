@@ -1,4 +1,4 @@
-"""The project's declared relations and column types, as SQLQuack's schema option takes them."""
+"""The project's declared relations and column types, as SQLBabel's schema option takes them."""
 
 from __future__ import annotations
 
