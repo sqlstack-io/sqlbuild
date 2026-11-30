@@ -1,7 +1,9 @@
 """`sqb test --run-on`: unit tests run locally in DuckDB when SQLBabel converts them."""
 
 import json
+import os
 import re
+from importlib.metadata import version
 from pathlib import Path
 from subprocess import CompletedProcess
 
@@ -12,6 +14,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.scenario.helpers import (
 )
 from tests.e2e.src.sqlbuild.cli.commands.main.test._test_types import (
     LocalPlacementE2ETestCase,
+    LocalPythonUdfE2ETestCase,
     LocalTestInputsE2ETestCase,
     RefusalReportE2ETestCase,
     RetiredConversionCacheE2ETestCase,
@@ -24,9 +27,11 @@ from tests.e2e.src.sqlbuild.cli.commands.main.test._test_types import (
 from tests.e2e.src.sqlbuild.cli.commands.main.test.helpers import (
     EVENT_FILES,
     GUARDED_FILES,
+    LOCAL_PYTHON,
     SNOWFLAKE_FILES,
     UNMOCKED_SOURCE_FILES,
     check_placements,
+    python_udf_files,
     refusal_places,
     refused_tests,
     run_on_counts,
@@ -39,6 +44,13 @@ from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
 )
 
 _DURATION: re.Pattern[str] = re.compile(r"  \d+\.\d+s$", re.MULTILINE)
+_DUCKDB: str = version("duckdb")
+_UNVERSIONED_PACKAGE: tuple[tuple[str, str], ...] = (
+    (
+        "sqlbuild_unversioned-0.dist-info/METADATA",
+        "Metadata-Version: 2.1\nName: sqlbuild_unversioned\n",
+    ),
+)
 _PROJECTS: dict[str, dict[str, str]] = {"snowflake": SNOWFLAKE_FILES}
 _ALLOW_HASH: str = "\n[testing.local]\nallow = { hash = true }\n"
 _HASH_OVERRIDE: str = (
@@ -271,6 +283,147 @@ def test_given_snowflake_project_when_tests_need_conversion_then_reports_sqlbabe
 
     result: CompletedProcess[str] = run_sqb(
         command=("--no-color", *test_case.command), project_dir=project
+    )
+
+    assert result.returncode == test_case.expected_exit_code, result.stdout + result.stderr
+    assert test_case.expected_text in _DURATION.sub("", result.stdout), result.stdout
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    (
+        LocalPythonUdfE2ETestCase(
+            description="a Python UDF runs in DuckDB, a NULL name staying NULL",
+            packages="[]",
+            command=("test", "--sql", "--run-on", "local", "--select", "test_loud_customers"),
+            expected_exit_code=0,
+            expected_text="PASS=1  FAIL=0  TOTAL=1",
+        ),
+        LocalPythonUdfE2ETestCase(
+            description="the UDF's own result is compared, so a wrong expectation fails",
+            packages="[]",
+            command=("test", "--sql", "--run-on", "local", "--select", "test_quiet_customers"),
+            expected_exit_code=1,
+            expected_text="PASS=0  FAIL=1  TOTAL=1",
+        ),
+        LocalPythonUdfE2ETestCase(
+            description="a UDF whose packages are installed locally runs in DuckDB",
+            packages='["duckdb"]',
+            command=("test", "--sql", "--inspect", "--select", "test_loud_customers"),
+            expected_exit_code=0,
+            expected_text="test_loud_customers\n  runs on: local\n",
+        ),
+        LocalPythonUdfE2ETestCase(
+            description="a UDF whose package is missing locally needs the warehouse",
+            packages='["sqlbuild-absent-package"]',
+            command=("test", "--sql", "--inspect", "--select", "test_loud_customers"),
+            expected_exit_code=0,
+            expected_text=(
+                "test_loud_customers\n  runs on: warehouse  (project function: shout)\n"
+            ),
+        ),
+        LocalPythonUdfE2ETestCase(
+            description="--run-on local names the missing package",
+            packages='["sqlbuild-absent-package"]',
+            command=(
+                "test",
+                "--sql",
+                "--run-on",
+                "local",
+                "--verbose",
+                "--select",
+                "test_loud_customers",
+            ),
+            expected_exit_code=2,
+            expected_text="whose package sqlbuild-absent-package is not installed where the tests",
+        ),
+        LocalPythonUdfE2ETestCase(
+            description="a UDF whose package pin the local version satisfies runs in DuckDB",
+            packages=f'["duckdb=={_DUCKDB}"]',
+            command=("test", "--sql", "--run-on", "local", "--select", "test_loud_customers"),
+            expected_exit_code=0,
+            expected_text="PASS=1  FAIL=0  TOTAL=1",
+        ),
+        LocalPythonUdfE2ETestCase(
+            description="a UDF pinned to another version than installed names both",
+            packages='["duckdb<1"]',
+            command=("test", "--sql", "--run-on", "local", "--verbose"),
+            expected_exit_code=2,
+            expected_text=(
+                f"whose package duckdb<1 does not match duckdb {_DUCKDB}, installed where the tests"
+            ),
+        ),
+        LocalPythonUdfE2ETestCase(
+            description="a UDF declaring another Python than the local one names both",
+            packages="[]",
+            command=("test", "--sql", "--run-on", "local", "--verbose"),
+            expected_exit_code=2,
+            expected_text=f"whose runtime version 3.9 is not the Python {LOCAL_PYTHON} the tests",
+            runtime_version="3.9",
+        ),
+        LocalPythonUdfE2ETestCase(
+            description="a package installed without a version keeps the test off DuckDB",
+            packages='["sqlbuild-unversioned"]',
+            command=("test", "--sql", "--run-on", "local", "--verbose"),
+            expected_exit_code=2,
+            expected_text="whose package sqlbuild-unversioned has no version the tests can check",
+            site_files=_UNVERSIONED_PACKAGE,
+        ),
+        LocalPythonUdfE2ETestCase(
+            description="a warehouse run never reads the UDF's package versions",
+            packages='["sqlbuild-unversioned"]',
+            command=("test", "--sql", "--run-on", "warehouse", "--inspect"),
+            expected_exit_code=0,
+            expected_text="test_loud_customers\n  runs on: warehouse\n",
+            site_files=_UNVERSIONED_PACKAGE,
+        ),
+        LocalPythonUdfE2ETestCase(
+            description="a UDF whose code does not load locally keeps every test calling it off",
+            packages="[]",
+            command=("test", "--sql", "--run-on", "local"),
+            expected_exit_code=2,
+            expected_text="0 passed · 2 couldn't run locally · 0 failed",
+            imports="import _snowflake\n",
+        ),
+        LocalPythonUdfE2ETestCase(
+            description="--run-on local names the import that failed",
+            packages="[]",
+            command=("test", "--sql", "--run-on", "local", "--verbose"),
+            expected_exit_code=2,
+            expected_text=(
+                "whose Python code does not load where the tests run: "
+                "ModuleNotFoundError: No module named '_snowflake'"
+            ),
+            imports="import _snowflake\n",
+        ),
+    ),
+    ids=lambda case: case.description,
+)
+def test_given_snowflake_python_udf_when_testing_locally_then_duckdb_runs_it_or_names_why_not(
+    tmp_path: Path, test_case: LocalPythonUdfE2ETestCase
+) -> None:
+    project: Path = prepare_inline_project(
+        tmp_path=tmp_path,
+        project_name="run_on_python_udf",
+        repo_files=python_udf_files(
+            packages=test_case.packages,
+            imports=test_case.imports,
+            runtime_version=test_case.runtime_version or LOCAL_PYTHON,
+        ),
+    )
+
+    site: Path = tmp_path / "site"
+    for relative_path, text in test_case.site_files:
+        site_file: Path = site / relative_path
+        site_file.parent.mkdir(parents=True, exist_ok=True)
+        _ = site_file.write_text(text, encoding="utf-8")
+
+    result: CompletedProcess[str] = run_sqb(
+        command=("--no-color", *test_case.command),
+        project_dir=project,
+        env={
+            "PYTHONPATH": os.pathsep.join(filter(None, (str(site), os.environ.get("PYTHONPATH"))))
+        },
     )
 
     assert result.returncode == test_case.expected_exit_code, result.stdout + result.stderr

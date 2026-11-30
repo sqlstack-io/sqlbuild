@@ -710,6 +710,20 @@ class RunOnTextE2ETestCase:
 
 
 @dataclass(frozen=True)
+class LocalPythonUdfE2ETestCase:
+    """A Python UDF's declared packages, one `sqb test` invocation and the text it must print."""
+
+    description: str
+    packages: str
+    command: tuple[str, ...]
+    expected_exit_code: int
+    expected_text: str
+    imports: str = ""
+    runtime_version: str | None = None
+    site_files: tuple[tuple[str, str], ...] = ()
+
+
+@dataclass(frozen=True)
 class RefusalReportE2ETestCase:
     """A local run with refusals: its summary, its full report file, and a later clean run."""
 

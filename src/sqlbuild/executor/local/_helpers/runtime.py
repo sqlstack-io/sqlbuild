@@ -12,6 +12,7 @@ from sqlbuild.executor.local.constants import (
 )
 
 _GUARD_RAISE: re.Pattern[str] = re.compile(r"'([a-z][a-z0-9_]*)#(?:[0-9a-f]{12}|\?): ([^']*)")
+_CROSSING_RAISE: re.Pattern[str] = re.compile(r"CrossingError: '([a-z][a-z0-9_]*): ([^']*)'")
 _INTERNAL_PREFIX: re.Pattern[str] = re.compile(r"^\s*INTERNAL Error:\s*")
 _INTERNAL_MARKER: re.Pattern[str] = re.compile(r"INTERNAL Error:\s*")
 _CONSTRUCT_WIDTH: int = 80
@@ -41,7 +42,9 @@ def local_failure_refusal(message: str) -> LocalRunRefusedError | None:
 
 
 def _guard_refusal(message: str) -> LocalRunRefusedError | None:
-    raised: re.Match[str] | None = _GUARD_RAISE.search(message)
+    """A SQLBabel guard's raise, or a project Python function's value its runtime cannot cross."""
+
+    raised: re.Match[str] | None = _GUARD_RAISE.search(message) or _CROSSING_RAISE.search(message)
     if raised is None:
         return None
     guard: str = raised.group(1)
