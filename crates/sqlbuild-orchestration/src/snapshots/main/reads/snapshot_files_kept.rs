@@ -25,10 +25,7 @@ pub async fn snapshot_files_kept(
          OR EXISTS(SELECT 1 FROM sqb_current_snapshots c WHERE c.snapshot_id=s.snapshot_id) \
          OR EXISTS(SELECT 1 FROM sqb_runs r WHERE r.snapshot_id=s.snapshot_id \
          AND (r.status IN ('queued','launched','running','unresponsive') OR r.ended_at>=$2)))",
-        vec![
-            Parameter::Id(location_id),
-            Parameter::Time(since),
-        ],
+        vec![Parameter::Id(location_id), Parameter::Time(since)],
     )
     .await?;
     commit(transaction).await?;

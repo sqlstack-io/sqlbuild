@@ -9,8 +9,8 @@ use crate::declarations::main::list_triggers::list_triggers;
 use crate::runs::tests::helpers::{request, request_run};
 use crate::scheduler::tests::contracts::ticks::helpers::snapshot;
 use crate::snapshots::main::publication::prune_snapshots::prune_snapshots;
-use crate::snapshots::main::reads::snapshot_files_kept::snapshot_files_kept;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
+use crate::snapshots::main::reads::snapshot_files_kept::snapshot_files_kept;
 use crate::snapshots::models::SnapshotRetention;
 use crate::snapshots::tests::helpers::{retained_snapshot_state, retention_counts};
 use crate::snapshots::tests::test_types::{SnapshotFilesKeptTestCase, SnapshotRetentionTestCase};
@@ -134,7 +134,7 @@ fn given_twelve_snapshots_when_collected_then_ten_newest_and_run_referenced_snap
 
 #[test]
 fn given_old_snapshots_when_reading_kept_file_copies_then_current_and_used_ones_stay_until_their_days_pass()
-{
+ {
     let test_cases = [
         SnapshotFilesKeptTestCase {
             description: "SQLite keeps the current snapshot and the one a queued run uses",
@@ -186,9 +186,12 @@ fn given_old_snapshots_when_reading_kept_file_copies_then_current_and_used_ones_
                     .expect("publish");
                 snapshots.push(published.snapshot_id);
                 let queued: bool = generation != 1
-                    || request_run(store, &request((location, published.snapshot_id), 1, 0, &["orders"]))
-                        .await
-                        .expect("run on the first snapshot");
+                    || request_run(
+                        store,
+                        &request((location, published.snapshot_id), 1, 0, &["orders"]),
+                    )
+                    .await
+                    .expect("run on the first snapshot");
                 assert!(queued, "{}", test_case.description);
             }
             let ended_days_ago: Option<i64> = test_case.run_ended_days_ago;
