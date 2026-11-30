@@ -34,7 +34,13 @@ pub(crate) async fn states_json(view: &Arc<TargetView>) -> Result<CachedJson, Co
     let held = view.clone();
     let body = view
         .states_body
-        .get_or_try_init(|| serialized(move || serde_json::to_vec(&state_record(&held))))
+        .get_or_try_init(|| {
+            #[cfg(test)]
+            crate::store::_helpers::copy_count::count_copy(
+                crate::store::_helpers::copy_count::STATES_BODY,
+            );
+            serialized(move || serde_json::to_vec(&state_record(&held)))
+        })
         .await?
         .clone();
     Ok(CachedJson { etag: None, body })

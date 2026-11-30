@@ -56,7 +56,8 @@ _CURSOR_BATCH_BRANCH: re.Pattern[str] = re.compile(
     r"^SELECT (?P<read>\d+) AS _read, (?P<select>.*?)(?:\s+FROM\s+(?P<relation>[^\s()]+))?$",
     re.IGNORECASE | re.DOTALL,
 )
-# How long cursor-bound statements that must be in flight together wait for each other; it only stops a hang when they are issued one at a time.
+# How long cursor-bound statements that must be in flight together wait for each other;
+# it only stops a hang when they are issued one at a time.
 _RENDEZVOUS_TIMEOUT_SECONDS: float = 60.0
 _DESCRIBE_PATTERN: re.Pattern[str] = re.compile(r"\) AS __describe_source LIMIT 0$")
 _ANY_PATTERN: re.Pattern[str] = re.compile(r"")
@@ -213,7 +214,8 @@ class RecordingSnowflakeWarehouse:
 
     relations: tuple[FakeRelation, ...]
     statement_latency_seconds: float = 0.0
-    # Cursor-bound statements that must all be in flight before the first of them answers; 0 lets each answer alone.
+    # Cursor-bound statements that must all be in flight before the first of them answers;
+    # 0 lets each answer alone.
     cursor_bound_rendezvous: int = 0
     failing_relations: frozenset[str] = frozenset()
     failing_metadata_schemas: frozenset[str] = frozenset()
