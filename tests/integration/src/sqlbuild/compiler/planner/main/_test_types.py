@@ -118,7 +118,8 @@ class SnowflakeCursorBoundsBudgetTestCase:
     """Cursor-bound reads issued while planning a synthetic Snowflake project."""
 
     description: str
-    statement_latency_seconds: float
+    # Cursor-bound statements the warehouse holds until all are in flight; planning fails if they are issued one at a time.
+    parallel_batches: int
     expected_max_concurrency: int
 
 
