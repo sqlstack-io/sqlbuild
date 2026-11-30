@@ -376,21 +376,17 @@ pub(crate) async fn whole_scans(
         || plan.clone(),
         |text| serde_json::from_str(text).expect("plan JSON"),
     );
-    fn walk(node: &serde_json::Value, found: &mut Vec<String>) {
-        if node["Node Type"] == "Seq Scan"
-            && let Some(table) = node["Relation Name"]
-                .as_str()
-                .filter(|t| *t == "recall_events")
-        {
-            found.push(table.to_owned());
-        }
-        for child in node["Plans"].as_array().into_iter().flatten() {
-            walk(child, found);
-        }
+    fn plan_nodes(node: &serde_json::Value) -> Vec<&serde_json::Value> {
+        let children = node["Plans"].as_array().into_iter().flatten();
+        std::iter::once(node)
+            .chain(children.flat_map(plan_nodes))
+            .collect()
     }
-    let mut found = Vec::new();
-    walk(&plan[0]["Plan"], &mut found);
-    found
+    plan_nodes(&plan[0]["Plan"])
+        .into_iter()
+        .filter(|node| node["Node Type"] == "Seq Scan" && node["Relation Name"] == "recall_events")
+        .map(|_| "recall_events".to_owned())
+        .collect()
 }
 
 fn scanned(node: &serde_json::Value) -> f64 {

@@ -999,12 +999,7 @@ async fn invocations(
     Ok((transaction, names))
 }
 
-/// A page's statements over `invocations` names (`$1..`), then the cursor and the limit plus one.
-///
-/// PostgreSQL reads each invocation's events by its index, one invocation at a time: given the whole
-/// list, its planner may scan the table instead when the run holds much of it, as a new store's first
-/// large run does, and table statistics would decide which. `OFFSET 0` keeps the planner from turning
-/// the per-invocation read back into a join it could answer with a scan. SQLite always searches the index.
+/// A page's statements over `invocations` names (`$1..`), then the cursor and the limit plus one; PostgreSQL looks up each invocation by index.
 pub(crate) fn page_sql(postgres: bool, invocations: usize) -> String {
     let next = invocations + 1;
     let limit = next + 1;
@@ -1072,10 +1067,7 @@ async fn summaries(
     query(transaction, &sql, parameters).await
 }
 
-/// The summaries over `invocations` names (`$1..`), then `statements` IDs.
-///
-/// PostgreSQL reads each listed statement's events, and each statement's resource name, by index, one
-/// key at a time, as `page_sql` does its invocations: with the whole list, its planner may scan the table.
+/// The summaries over `invocations` names (`$1..`), then `statements` IDs; PostgreSQL looks up each key by index, as `page_sql` does.
 pub(crate) fn summaries_sql(postgres: bool, invocations: usize, statements: usize) -> String {
     let within = placeholders(1, invocations);
     let columns = "invocation_id, invocation_sequence, occurred_at, event_id, event_type, statement_id, run_id, resource_id,
