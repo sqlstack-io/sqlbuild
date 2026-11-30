@@ -204,6 +204,7 @@ pub const PROJECTED_ATTRIBUTES: [(&str, &[&str]); 15] = [
             "effective_connection",
             "effective_settings",
             "no_sql_validation",
+            "local_database_path_key",
             "effective_vars",
             "macro_context",
             "loaded_macros",
