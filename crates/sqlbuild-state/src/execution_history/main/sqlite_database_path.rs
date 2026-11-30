@@ -2,6 +2,7 @@
 
 use sqlbuild_core::posix_path::main::posix_join::posix_join;
 use sqlbuild_core::posix_path::main::posix_parts::posix_parts;
+use sqlbuild_core::process_environment::main::state_project_dir::state_project_dir;
 
 use crate::execution_history::constants::{
     MEMORY_PATH, MIN_TIMEOUT, SQLITE_DIRECTORY_NAME, SQLITE_FILE_NAME,
@@ -26,10 +27,15 @@ pub fn sqlite_database_path(location: &SqliteLocation) -> Result<String, History
             "busy_timeout_ms must be a positive integer",
         ));
     }
+    let state_dir: Option<String> = location.project_dir.as_deref().map(|project_dir| {
+        state_project_dir(std::path::Path::new(project_dir))
+            .to_string_lossy()
+            .into_owned()
+    });
     let selected: &str = location
         .path
         .as_deref()
-        .or(location.project_dir.as_deref())
+        .or(state_dir.as_deref())
         .unwrap_or(&location.working_directory);
     if selected == MEMORY_PATH {
         return Ok(MEMORY_PATH.to_owned());

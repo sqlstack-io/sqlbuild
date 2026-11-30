@@ -1110,3 +1110,19 @@ class LogOverflowTestCase:
     lines: int
     expected_kept: int
     expected_last_log: tuple[str, str]
+
+
+@dataclass(frozen=True)
+class PinnedVersionFilesTestCase:
+    description: str
+    # Whether version 1's file copy is still there when the marts job starts.
+    keep_copy: bool
+    expected_marts_status: str
+    # Text the marts run's status reason holds; empty matches any.
+    expected_reason: str
+    # What the warehouse holds once the group ends.
+    warehouse_query: str
+    expected_rows: list[tuple[int, ...]]
+    # The local database file, created before version 1 publishes; a name without the
+    # `.duckdb` suffix is walked as content.
+    database_file: str = "warehouse.duckdb"

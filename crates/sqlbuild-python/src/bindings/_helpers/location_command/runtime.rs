@@ -84,7 +84,7 @@ pub(super) fn run_runtime(py: Python<'_>, options: Bound<'_, PyDict>) -> PyResul
                     let mut error_text: Option<String> = None;
                     let (published, rules) =
                         match with_set_retries(|| publish_location(py, &arguments)) {
-                            Ok(Ok((published, project))) => {
+                            Ok(Ok((published, project, _))) => {
                                 held = Some(project);
                                 (Some(published), None)
                             }

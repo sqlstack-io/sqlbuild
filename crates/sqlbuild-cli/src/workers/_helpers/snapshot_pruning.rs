@@ -1,0 +1,51 @@
+//! The owner of local launchers removes the snapshot file copies no run needs any more, at most once an hour.
+
+use std::collections::BTreeSet;
+use std::io::Write;
+use std::path::PathBuf;
+use std::time::{Duration, Instant};
+
+use sqlbuild_orchestration::snapshots::main::reads::snapshot_files_kept::snapshot_files_kept;
+use sqlbuild_orchestration::store::errors::ControlError;
+use sqlbuild_orchestration::store::models::ControlStore;
+use uuid::Uuid;
+
+use crate::snapshot_files::constants::PRUNE_INTERVAL_SECONDS;
+use crate::snapshot_files::main::prune_snapshot_files::prune_snapshot_files;
+use crate::workers::models::Workers;
+
+impl Workers {
+    /// A copy that cannot be removed is reported and tried again at the next prune.
+    pub(in crate::workers) async fn prune_snapshot_files(
+        &mut self,
+        store: &ControlStore,
+    ) -> Result<(), ControlError> {
+        let (days, pruned_at) = self.snapshot_files;
+        if pruned_at.is_some_and(|at| at.elapsed() < Duration::from_secs(PRUNE_INTERVAL_SECONDS)) {
+            return Ok(());
+        }
+        let locations: BTreeSet<(PathBuf, Uuid)> = self
+            .configuration
+            .local
+            .iter()
+            .map(|location| (location.project_dir.clone(), location.location_id))
+            .collect();
+        for (project_dir, location_id) in locations {
+            let kept: BTreeSet<Uuid> = snapshot_files_kept(store, location_id, days).await?;
+            let pruned = tokio::task::spawn_blocking(move || {
+                prune_snapshot_files(&project_dir, location_id, &kept)
+            })
+            .await
+            .map_err(std::io::Error::other)
+            .and_then(|pruned| pruned);
+            if let Err(error) = pruned {
+                drop(writeln!(
+                    std::io::stderr().lock(),
+                    "Snapshot file copies of location {location_id} could not be pruned; a later prune retries: {error}"
+                ));
+            }
+        }
+        self.snapshot_files.1 = Some(Instant::now());
+        Ok(())
+    }
+}

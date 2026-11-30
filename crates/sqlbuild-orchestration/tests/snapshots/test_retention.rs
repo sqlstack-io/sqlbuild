@@ -1,6 +1,8 @@
 //! Snapshot GC keeps the newest generations and every referenced snapshot, and collects content.
 
+use chrono::TimeDelta;
 use serde_json::json;
+use uuid::Uuid;
 
 use crate::credentials::tests::location_helpers::create_location;
 use crate::declarations::main::list_triggers::list_triggers;
@@ -8,10 +10,14 @@ use crate::runs::tests::helpers::{request, request_run};
 use crate::scheduler::tests::contracts::ticks::helpers::snapshot;
 use crate::snapshots::main::publication::prune_snapshots::prune_snapshots;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
+use crate::snapshots::main::reads::snapshot_files_kept::snapshot_files_kept;
 use crate::snapshots::models::SnapshotRetention;
 use crate::snapshots::tests::helpers::{retained_snapshot_state, retention_counts};
-use crate::snapshots::tests::test_types::SnapshotRetentionTestCase;
+use crate::snapshots::tests::test_types::{SnapshotFilesKeptTestCase, SnapshotRetentionTestCase};
 use crate::store::main::migrate_store::migrate_store;
+use crate::store::main::query::query;
+use crate::store::main::write::write;
+use crate::store::models::Parameter;
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
 
@@ -120,6 +126,105 @@ fn given_twelve_snapshots_when_collected_then_ten_newest_and_run_referenced_snap
                     .expect("triggers after collection"),
                 triggers,
                 "collection never changes live trigger state"
+            );
+            close_test_store(fixture).await;
+        });
+    }
+}
+
+#[test]
+fn given_old_snapshots_when_reading_kept_file_copies_then_current_and_used_ones_stay_until_their_days_pass()
+ {
+    let test_cases = [
+        SnapshotFilesKeptTestCase {
+            description: "SQLite keeps the current snapshot and the one a queued run uses",
+            backend: Backend::Sqlite,
+            run_ended_days_ago: None,
+            expected_generations: &[1, 3],
+        },
+        SnapshotFilesKeptTestCase {
+            description: "PostgreSQL keeps the current snapshot and the one a queued run uses",
+            backend: Backend::Postgres,
+            run_ended_days_ago: None,
+            expected_generations: &[1, 3],
+        },
+        SnapshotFilesKeptTestCase {
+            description: "a run that ended within the days keeps its snapshot",
+            backend: Backend::Sqlite,
+            run_ended_days_ago: Some(6),
+            expected_generations: &[1, 3],
+        },
+        SnapshotFilesKeptTestCase {
+            description: "a run that ended before the days no longer keeps its snapshot",
+            backend: Backend::Sqlite,
+            run_ended_days_ago: Some(8),
+            expected_generations: &[3],
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let Some(fixture) = open_test_store(test_case.backend).await else {
+                return;
+            };
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let location = create_location(store, "orders", "test-admin")
+                .await
+                .expect("location");
+            let generation_input = |generation: i64| {
+                let mut input = snapshot(location);
+                input.generation = generation;
+                let node = input.nodes.get_mut("orders").expect("orders node");
+                node.raw_sql = Some(format!("select {generation} as order_id"));
+                node.compiled_sql = node.raw_sql.clone();
+                input
+            };
+            let mut snapshots: Vec<Uuid> = Vec::new();
+            for generation in 1..=3 {
+                let published = publish_snapshot(store, &generation_input(generation))
+                    .await
+                    .expect("publish");
+                snapshots.push(published.snapshot_id);
+                let queued: bool = generation != 1
+                    || request_run(
+                        store,
+                        &request((location, published.snapshot_id), 1, 0, &["orders"]),
+                    )
+                    .await
+                    .expect("run on the first snapshot");
+                assert!(queued, "{}", test_case.description);
+            }
+            let ended_days_ago: Option<i64> = test_case.run_ended_days_ago;
+            write(store, |transaction| async move {
+                let published = transaction.now - TimeDelta::days(30);
+                let ended = ended_days_ago.map(|days| transaction.now - TimeDelta::days(days));
+                let (transaction, _) = query(
+                    transaction,
+                    "UPDATE sqb_snapshots SET published_at=$1 WHERE location_id=$2",
+                    vec![Parameter::Time(published), Parameter::Id(location)],
+                )
+                .await?;
+                query(
+                    transaction,
+                    "UPDATE sqb_runs SET ended_at=$1, status=CASE WHEN $1 IS NULL THEN status ELSE 'success' END WHERE run_id=$2",
+                    vec![Parameter::OptionalTime(ended), Parameter::Id(Uuid::from_u128(1))],
+                )
+                .await
+            })
+            .await
+            .expect("date the snapshots and the run");
+
+            let kept = snapshot_files_kept(store, location, 7).await.expect("kept");
+
+            let generations: Vec<i64> = (1..=3)
+                .zip(&snapshots)
+                .filter(|(_, snapshot_id)| kept.contains(snapshot_id))
+                .map(|(generation, _)| generation)
+                .collect();
+            assert_eq!(
+                generations, test_case.expected_generations,
+                "{}",
+                test_case.description
             );
             close_test_store(fixture).await;
         });

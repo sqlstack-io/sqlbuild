@@ -22,7 +22,7 @@ use crate::native_commands::_helpers::command::decision::{
 use crate::native_commands::_helpers::command::init::run_init;
 use crate::native_commands::_helpers::command::package::installed_package;
 use crate::native_commands::_helpers::command::paths::exclude_location_databases;
-use crate::native_commands::_helpers::command::paths::{location_database_files, project_location};
+use crate::native_commands::_helpers::command::paths::project_location;
 use crate::native_commands::_helpers::command::project_facts::has_no_runtime_extensions;
 use crate::native_commands::_helpers::command::project_facts::{
     development_project_name, project_name,
@@ -79,6 +79,8 @@ use crate::native_commands::models::{
 use crate::native_commands::types::LoadOutcome;
 use crate::native_commands::types::{NextGeneration, Settled};
 use crate::server_config::models::ServerSection;
+use crate::snapshot_files::main::location_database_files::location_database_files;
+use crate::snapshot_files::main::write_snapshot_files::write_snapshot_files;
 use crate::workers::main::docker_image_sources::docker_image_sources;
 use crate::workers::main::open_development_workers::open_development_workers;
 use crate::workers::main::open_workers::open_workers;
@@ -1171,10 +1173,15 @@ pub(crate) async fn open_migrated_store(url: &str) -> Result<ControlStore, Contr
 pub(crate) async fn open_control_workers(
     (store, namespace): (&ControlStore, &Namespace),
     (server, launchers): (&ServerSection, Launchers),
-    scheduler_enabled: bool,
+    (scheduler_enabled, snapshot_files_days): (bool, u16),
 ) -> Result<(Workers, RunHandoff), ControlError> {
     let variable = control_database_variable(namespace, server);
-    let workers = open_workers(store, launchers, (variable, scheduler_enabled)).await?;
+    let workers = open_workers(
+        store,
+        launchers,
+        (variable, scheduler_enabled, snapshot_files_days),
+    )
+    .await?;
     let images = docker_image_sources(&workers);
     Ok((workers, (images, adhoc_planner())))
 }
@@ -1890,6 +1897,26 @@ pub(crate) async fn compile_next_generation(
         stopped.as_mut(),
     )
     .await?;
+    if let Some(Ok(loaded)) = &load
+        && options.image_id.is_none()
+    {
+        let (project, stamps) = (options.project_dir.clone(), observed.to_vec());
+        let ids = (options.location_id, loaded.snapshot_id);
+        let copied =
+            tokio::task::spawn_blocking(move || write_snapshot_files(&project, ids, &stamps))
+                .await
+                .map_err(std::io::Error::other)
+                .and_then(|copied| copied);
+        if let Err(error) = copied {
+            drop(write_output(&[(
+                Stream::Stderr,
+                &format!(
+                    "Snapshot {} was published, but its file copy could not be kept, so a group member that starts on it after a newer version fails: {error}\n",
+                    loaded.snapshot_id
+                ),
+            )]));
+        }
+    }
     Ok(load.map(|load| (Ok((load, generation)), metadata, compiled_inputs)))
 }
 

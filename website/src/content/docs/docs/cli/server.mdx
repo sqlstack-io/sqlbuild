@@ -46,7 +46,7 @@ executable = "/usr/local/bin/sqb"
 | Section | Keys |
 | --- | --- |
 | `[server]` | `host` (default `127.0.0.1`), `port` (`8000`), `database_env` (`SQLBUILD_CONTROL_DATABASE_URL`), `password_origin`, `default_role` (`none`), `scheduler` (`true`), `attention_snooze` (`"24h"`); see [Acknowledge attention items](#acknowledge-attention-items) |
-| `[retention]` | `statistics_days`, `audit_days`, `snapshot_count`, `run_log_days`, `run_log_count`, `state_history_versions`, `run_output_days`; see [Set retention](#set-retention) |
+| `[retention]` | `statistics_days`, `audit_days`, `snapshot_count`, `run_log_days`, `run_log_count`, `state_history_versions`, `run_output_days`, `snapshot_files_days`; see [Set retention](#set-retention) |
 | `[output]` | `store` (an `output` folder beside a SQLite control database, or `~/.local/state/sqlbuild/output` with PostgreSQL), `max_bytes_per_run`; see [Keep run output](#keep-run-output) |
 | `[oidc]` | `origin`, `issuer`, `client_id`, `identities`, and optionally `client_secret_env`, `certificate_authority`, `groups_claim` and `group_roles` |
 | `[trusted_proxy]` | `origin`, and optionally `trusted_peers` (`127.0.0.1` and `::1`), `allowed_hosts`, `username_header` (`X-SQB-User`), `display_name_header`, `email_header`, `unknown_users` (`provision_viewer`), `proxy_logout_url` and `identities`; see [Sign in through a reverse proxy](#sign-in-through-a-reverse-proxy) |
@@ -661,6 +661,7 @@ run_log_days = 7
 run_log_count = 100
 state_history_versions = 10
 run_output_days = 7
+snapshot_files_days = 3
 ```
 
 | Data | `[retention]` key | Option | Default | Range |
@@ -672,6 +673,7 @@ run_output_days = 7
 | Finished runs per location and target that keep their logs | `run_log_count` | `--run-log-retention-count` | `200` | `1`–`65535` |
 | Builds and check results kept for each node | `state_history_versions` | `--state-history-retention-versions` | `5` on SQLite, `20` on PostgreSQL | `1`–`65535` |
 | Output that finished runs printed | `run_output_days` | None | `run_log_days` | `1`–`65535` |
+| A local launcher's copies of older snapshots' project files | `snapshot_files_days` | `--snapshot-files-retention-days` | `7` | `1`–`65535` |
 | Skipped and covered schedule ticks | None | None | 30 days | Fixed |
 
 Statistics samples older than the horizon disappear from statistics reads at once and are then
@@ -698,6 +700,14 @@ is older than `run_log_days` or when more than `run_log_count` newer runs
 have finished in its location and target, whichever comes first. The run itself, its node results,
 and the run history the scheduler recorded stay, so run lists, node status and history are
 unchanged; only the run's log, statements and SQL are no longer shown. A running run keeps its log.
+
+A location whose workers run without an image keeps each snapshot's project files under
+`.sqlbuild/snapshots/` in its project, so a run that starts after a later publish
+[builds its own snapshot](/docs/cli/location#republish). Files that don't change between
+snapshots are stored once. About once an hour each `[[launchers.local]]` server removes the copies
+of its location that are not current, not used by a queued or running run, and not published or
+run within `snapshot_files_days`. A copy it can't remove is reported on stderr and tried again at
+the next pass.
 
 Locations copy the builds and check results recorded in the warehouse's
 `_sqlbuild_fingerprints` and `_sqlbuild_audit_results` tables into the control database. The

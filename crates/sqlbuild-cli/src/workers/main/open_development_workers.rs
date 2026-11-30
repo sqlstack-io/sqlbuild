@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use sqlbuild_orchestration::store::errors::ControlError;
 use uuid::Uuid;
 
+use crate::snapshot_files::constants::DEFAULT_SNAPSHOT_FILES_DAYS;
 use crate::workers::models::{Launchers, LocalLauncher, Workers};
 
 pub(crate) fn open_development_workers(
@@ -31,5 +32,6 @@ pub(crate) fn open_development_workers(
         active: Vec::new(),
         control_variable: "SQLBUILD_CONTROL_DATABASE_URL".into(),
         recovered_epoch: None,
+        snapshot_files: (DEFAULT_SNAPSHOT_FILES_DAYS, None),
     })
 }

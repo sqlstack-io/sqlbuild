@@ -1526,6 +1526,16 @@
        {
         "kind": "store",
         "options": [
+         "--snapshot-files-retention-days"
+        ],
+        "dest": "control_snapshot_files_retention_days",
+        "type": "int",
+        "help": "days a location without a worker image keeps an older snapshot's file copy after it was last published or run; a copy a queued or running run uses always stays (default: 7)",
+        "group": 1
+       },
+       {
+        "kind": "store",
+        "options": [
          "--state-history-retention-versions"
         ],
         "dest": "control_state_history_retention_versions",
