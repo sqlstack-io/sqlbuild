@@ -12,27 +12,28 @@
 	--layer-3-ink: #171a1f;
 }
 
-/* B: the SQLBuild logo, exploded. Three slabs in the logo's colours, one per stage. */
+/* B: the SQLBuild logo's three layers, pulled apart. Thin, dot-shaded panes in the logo's colours,
+   each showing real output from one stage, in the style of the sqlstack.io tool stack. */
 .xlogo {
 	display: grid;
 	justify-items: center;
-	gap: 20px;
+	gap: 18px;
 	width: 460px;
 }
 
 .xlogo-scene {
 	position: relative;
 	width: 460px;
-	height: 400px;
+	height: 420px;
 }
 
 .xlogo-tower {
 	position: absolute;
 	left: 50%;
-	top: 58%;
-	width: 230px;
-	height: 230px;
-	margin: -115px 0 0 -115px;
+	top: 65%;
+	width: 250px;
+	height: 250px;
+	margin: -125px 0 0 -125px;
 	transform-style: preserve-3d;
 	transform: perspective(2200px) rotateX(60deg) rotateZ(-45deg);
 }
@@ -41,19 +42,28 @@
 .xl-hit {
 	position: absolute;
 	inset: 0;
-	transform-style: preserve-3d;
-	transform: translateZ(calc(var(--i) * 92px));
+	transform: translateZ(calc(var(--i) * 96px));
 	transition: transform 0.9s cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 
 .xlogo.is-assembled .xl-slab {
-	transform: translateZ(calc(var(--i) * 40px));
+	transform: translateZ(calc(var(--i) * 14px));
 }
 
 .xl-slab {
-	pointer-events: none;
 	--c: var(--layer-1);
-	--ink: #ffffff;
+	display: flex;
+	flex-direction: column;
+	justify-content: flex-end;
+	padding: 18px 20px;
+	overflow: hidden;
+	border: 1px solid color-mix(in srgb, var(--c) 65%, transparent);
+	border-radius: 4px;
+	background: color-mix(in srgb, var(--background) 84%, transparent);
+	color: var(--muted-foreground);
+	pointer-events: none;
+	box-shadow: 0 30px 50px -30px rgb(0 0 0 / 0.25);
+	transition: transform 0.9s cubic-bezier(0.2, 0.7, 0.2, 1), background-color 0.3s ease, box-shadow 0.3s ease, color 0.3s ease;
 }
 
 .xl-slab.l2 {
@@ -62,88 +72,44 @@
 
 .xl-slab.l3 {
 	--c: var(--layer-3);
-	--ink: var(--layer-3-ink);
 }
 
-.xl-slab.is-active {
-	transform: translateZ(calc(var(--i) * 92px + 22px));
-}
-
-.xl-face {
-	position: absolute;
-	inset: 0;
-	display: flex;
-	flex-direction: column;
-	justify-content: flex-end;
-	gap: 6px;
-	padding: 18px;
-	border-radius: 3px;
-	background: var(--c);
-	color: var(--ink);
-	overflow: hidden;
-	transition: box-shadow 0.3s ease;
-}
-
-.xl-face::after {
+.xl-slab::after {
 	content: '';
 	position: absolute;
 	inset: 0;
-	background: radial-gradient(circle at 1px 1px, rgb(255 255 255 / 0.35) 1px, transparent 1.6px) 0 0 / 9px 9px;
-	opacity: 0.5;
+	background: radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--c) 50%, transparent) 1px, transparent 1.6px) 0 0 / 9px 9px;
+	opacity: 0.4;
 	pointer-events: none;
+	transition: opacity 0.3s ease;
 }
 
-.xl-slab.l3 .xl-face::after {
-	background-image: radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--ink) 30%, transparent) 1px, transparent 1.6px);
+.xl-slab.is-active {
+	color: var(--foreground);
+	background: color-mix(in srgb, var(--c) 10%, var(--background));
+	transform: translateZ(calc(var(--i) * 96px + 26px));
+	box-shadow: 0 0 0 1px var(--c), 0 40px 60px -30px color-mix(in srgb, var(--c) 60%, transparent);
 }
 
-.xl-slab.is-active .xl-face {
-	box-shadow: 0 0 0 2px var(--background), 0 0 0 4px var(--c), 0 30px 60px -20px var(--c);
+.xl-slab.is-active::after {
+	opacity: 0.75;
 }
 
-/* The slab's edges: each hangs below its side of the face. */
-.xl-side {
-	position: absolute;
-	background: color-mix(in srgb, var(--c) 72%, #000);
-}
-
-.xl-side.s-b {
-	left: 0;
-	right: 0;
-	top: 100%;
-	height: 30px;
-	transform-origin: top;
-	transform: translateY(-1px) rotateX(-90deg);
-}
-
-
-.xl-side.s-l {
-	top: 0;
-	bottom: 0;
-	right: 100%;
-	width: 30px;
-	transform-origin: right;
-	transform: translateX(1px) rotateY(-90deg);
-	background: color-mix(in srgb, var(--c) 58%, #000);
-}
-
-
-.xl-label {
+/* A copy of the stage's real terminal, shrunk to fit the pane. */
+.xl-mini {
 	position: relative;
 	z-index: 1;
-	font-size: 15px;
-	font-weight: 700;
-	letter-spacing: -0.01em;
-}
-
-.xl-line {
-	position: relative;
-	z-index: 1;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: inherit;
 	font-family: var(--font-mono);
-	font-size: 9.5px;
-	line-height: 1.4;
+	font-size: 6.5px;
+	line-height: 1.5;
 	white-space: pre;
-	opacity: 0.9;
+	overflow: hidden;
+	opacity: 0.8;
 }
 
 .xl-hit {
@@ -200,11 +166,12 @@
 @media (max-width: 620px) {
 	.xlogo-scene {
 		width: 100%;
-		height: 330px;
+		height: 400px;
 	}
 
 	.xlogo-tower {
-		transform: perspective(2200px) rotateX(60deg) rotateZ(-45deg) scale(0.78);
+		top: 69%;
+		transform: perspective(2200px) rotateX(60deg) rotateZ(-45deg) scale(0.74);
 	}
 
 	.xlogo-chips button {
@@ -344,6 +311,7 @@
 
 @media (prefers-reduced-motion: reduce) {
 	.xl-slab,
+	.xl-hit,
 	.xs-plane,
 	.xs-token {
 		transition: none;

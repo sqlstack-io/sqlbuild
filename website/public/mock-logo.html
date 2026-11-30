@@ -75,7 +75,7 @@
 				</div>
 				</div>
 				<div class="xlogo" data-xlogo>
-					<div class="xlogo-scene" aria-hidden="true"><div class="xlogo-tower"><div class="xl-slab l3" style="--i:0" data-stage="2"><div class="xl-side s-b"></div><div class="xl-side s-l"></div><div class="xl-face"><span class="xl-label">When production changes</span><span class="xl-line">daily_order_rollup  migrate</span><span class="xl-line">relations to archive   1</span></div></div><div class="xl-slab l2" style="--i:1" data-stage="1"><div class="xl-side s-b"></div><div class="xl-side s-l"></div><div class="xl-face"><span class="xl-label">Before production changes</span><span class="xl-line">test_daily_revenue_chain  FAIL</span><span class="xl-line">rebuild last 14d, add column</span></div></div><div class="xl-slab l1" style="--i:2" data-stage="0"><div class="xl-side s-b"></div><div class="xl-side s-l"></div><div class="xl-face"><span class="xl-label">Before anything runs</span><span class="xl-line">error[B002]: Unknown column 'qty'</span><span class="xl-line">error[XSQBRARCH001]: Marts must…</span></div></div><div class="xl-hit" style="--i:0" data-stage="2"></div><div class="xl-hit" style="--i:1" data-stage="1"></div><div class="xl-hit" style="--i:2" data-stage="0"></div></div></div>
+					<div class="xlogo-scene" aria-hidden="true"><div class="xlogo-tower"><div class="xl-slab l3" style="--i:0" data-stage="2" data-step="6"></div><div class="xl-slab l2" style="--i:1" data-stage="1" data-step="4"></div><div class="xl-slab l1" style="--i:2" data-stage="0" data-step="1"></div><div class="xl-hit" style="--i:0" data-stage="2"></div><div class="xl-hit" style="--i:1" data-stage="1"></div><div class="xl-hit" style="--i:2" data-stage="0"></div></div></div>
 					<div class="xlogo-chips" role="group" aria-label="Show a stage"><button type="button" aria-pressed="false">Before it runs</button><button type="button" aria-pressed="false">Before production</button><button type="button" aria-pressed="false">In production</button></div>
 					<p class="xlogo-caption" aria-live="polite"></p>
 				</div>
@@ -485,6 +485,13 @@ payment_id <span class="dim">|</span> order_id <span class="dim">|</span> amount
 				var caption = root.querySelector('.xlogo-caption');
 				var captions = ["<strong>Before anything runs.</strong> Compile errors and your team's rules, checked offline in seconds.", "<strong>Before production changes.</strong> Tests across models, a plan of what will rebuild, and a diff of real data.", "<strong>When production changes.</strong> Renames without rebuilds, archives before deletes, and a record of every run."];
 				var reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+				// Each pane shows the real terminal of one step from the walkthrough below.
+				var terminals = document.querySelectorAll('.steps .step .terminal');
+				slabs.forEach(function (slab) {
+					var mini = terminals[Number(slab.dataset.step)].cloneNode(true);
+					mini.className = 'xl-mini';
+					slab.append(mini);
+				});
 				var current = 0;
 				var timer = null;
 				function show(stage) {
