@@ -133,8 +133,12 @@ impl DurationDigits {
         .into_iter()
         .try_fold(0_i64, |total, (digits, unit)| {
             digits
-                .parse::<i64>()
-                .ok()?
+                .bytes()
+                .try_fold(0_i64, |amount, digit| {
+                    amount
+                        .checked_mul(10)?
+                        .checked_add(i64::from(digit - b'0'))
+                })?
                 .checked_mul(unit)
                 .and_then(|part| total.checked_add(part))
         })

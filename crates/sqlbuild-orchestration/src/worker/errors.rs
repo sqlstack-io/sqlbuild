@@ -1,5 +1,8 @@
 //! Transport failures are distinct from rejected pinned execution inputs.
 
+use crate::worker::_helpers::outage::spoken;
+use crate::worker::constants::{MAX_CONTROL_GRACE, WORKER_SILENCE_LIMIT};
+
 #[derive(Debug, thiserror::Error)]
 pub enum WorkerError {
     #[error("invalid worker connection: {0}")]
@@ -27,6 +30,13 @@ pub enum WorkerError {
         "this worker runs SQLBuild {version} and can't read a run request from a newer server ({detail}); upgrade the location"
     )]
     NewerServer { version: String, detail: String },
+    /// `SQLBUILD_WORKER_CONTROL_GRACE` isn't a duration this worker can wait out and still stop before its server would stop it.
+    #[error(
+        "SQLBUILD_WORKER_CONTROL_GRACE is {value:?}; set a duration from 1s to {max}, such as \"5m\", so the worker stops itself before the server stops a worker it hasn't heard from for {silence}",
+        max = spoken(&MAX_CONTROL_GRACE),
+        silence = spoken(&WORKER_SILENCE_LIMIT)
+    )]
+    ControlGrace { value: String },
     /// The run's lifecycle changes could not be delivered: the server refused them or stayed unreachable past the grace period.
     #[error("{0}")]
     Unreported(String),

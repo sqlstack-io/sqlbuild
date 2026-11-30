@@ -352,6 +352,9 @@ pub struct RunRecord {
     pub started_at: Option<DateTime<Utc>>,
     pub ended_at: Option<DateTime<Utc>>,
     pub cancel_requested_at: Option<DateTime<Utc>>,
+    /// The latest heartbeat the server has from the run's worker, while a worker holds the run; null before one claims it and once the run ends.
+    #[serde(default)]
+    pub last_heartbeat_at: Option<DateTime<Utc>>,
     pub selection_json: BTreeSet<String>,
     pub node_counts_json: BTreeMap<String, i64>,
     /// Error-severity audit failures the run let through; a group sums its members'.

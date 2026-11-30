@@ -1897,6 +1897,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/runs/{run_id}/events/batches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["report_run_event_batch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/runs/{run_id}/execution": {
         parameters: {
             query?: never;
@@ -4633,6 +4649,14 @@ export interface components {
             sinks: components["schemas"]["SinkDelivery"][];
             /** @description Each sink provider whose teardown raised, such as `'kafka' (KafkaProducer) raised KafkaException`. */
             teardown_failures?: string[];
+        };
+        /** @description A worker's queued changes in the order it made them, sent together. */
+        RunChangeBatch: {
+            changes: components["schemas"]["RunChangeRequest"][];
+        };
+        /** @description For each change of a batch, in order, whether it was new rather than a retry already stored. */
+        RunChangeBatchReceipt: {
+            applied: boolean[];
         };
         RunChangeRequest: {
             change: components["schemas"]["RunChange"];
@@ -11731,6 +11755,53 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MutationResponse"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Invalid credential */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Run not authorized */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    report_run_event_batch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunChangeBatch"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunChangeBatchReceipt"];
                 };
             };
             400: {

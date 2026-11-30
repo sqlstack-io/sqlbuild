@@ -13,6 +13,12 @@ impl WorkerSession {
         self.cancel_requested.load(Ordering::Acquire)
     }
 
+    /// Set once no heartbeat has reached the server for the grace period; requests waiting out the outage give up then.
+    #[must_use]
+    pub fn control_lost(&self) -> std::sync::Arc<std::sync::atomic::AtomicBool> {
+        std::sync::Arc::clone(&self.control_lost)
+    }
+
     /// The nodes other runs held at the latest heartbeat.
     #[must_use]
     pub fn waiting_nodes(&self) -> BTreeSet<String> {

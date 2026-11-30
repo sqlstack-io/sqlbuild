@@ -1,11 +1,12 @@
 //! A run's ordered change queue: build threads add to it, one sender thread posts it in batches.
 
+use std::sync::atomic::AtomicBool;
 use std::sync::{MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use crate::api::errors::ClientError;
 use crate::runs::models::RunChangeRequest;
-use crate::worker::_helpers::outage::retry_through_outage;
+use crate::worker::main::retry_through_outage::retry_through_outage;
 use crate::worker::constants::{OUTBOX_BATCH_CHANGES, OUTBOX_BATCH_WINDOW, OUTBOX_QUEUED_CHANGES};
 use crate::worker::errors::WorkerError;
 use crate::worker::models::{OutboxShared, OutboxState, RunOutbox, Unsent, WorkerClient};
@@ -88,7 +89,7 @@ impl Drop for RunOutbox {
 pub(crate) fn send_changes(
     shared: &OutboxShared,
     (client, runtime): (&WorkerClient, &tokio::runtime::Runtime),
-    grace: Duration,
+    (grace, lost): (Duration, &AtomicBool),
 ) {
     loop {
         let batch: Vec<RunChangeRequest> = {
@@ -111,7 +112,9 @@ pub(crate) fn send_changes(
             let count: usize = state.queued.len().min(OUTBOX_BATCH_CHANGES);
             state.queued.iter().take(count).cloned().collect()
         };
-        let sent = retry_through_outage(grace, || runtime.block_on(client.report_batch(&batch)));
+        let sent = retry_through_outage((grace, lost), || {
+            runtime.block_on(client.report_batch(&batch))
+        });
         let mut state = shared.locked();
         match sent {
             Ok(_) => {
@@ -130,6 +133,11 @@ pub(crate) fn send_changes(
 /// Why the run's changes stopped, naming an older server's upgrade order or the outage.
 fn undelivered(unsent: &Unsent) -> String {
     match unsent {
+        Unsent::Refused(ClientError::Rejected(status))
+            if matches!(status.as_u16(), 401 | 403 | 410) =>
+        {
+            "the control server has already ended this run or given it to another worker, so the worker's queued changes were not applied".into()
+        }
         Unsent::Refused(ClientError::Rejected(status))
             if matches!(status.as_u16(), 404 | 405 | 422) =>
         {

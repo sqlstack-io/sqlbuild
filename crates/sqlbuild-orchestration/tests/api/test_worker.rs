@@ -228,8 +228,17 @@ fn given_a_claimed_run_when_a_worker_connects_then_it_verifies_before_start_and_
                 );
             }
             let outboxed = worker.clone();
-            tokio::task::spawn_blocking(move || {
-                let outbox = open_outbox(&outboxed, std::time::Duration::from_secs(5))?;
+            let late = tokio::task::spawn_blocking(move || {
+                let open = || {
+                    open_outbox(
+                        &outboxed,
+                        (
+                            std::time::Duration::from_secs(5),
+                            std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+                        ),
+                    )
+                };
+                let outbox = open()?;
                 outbox.push(RunChangeRequest {
                     event_id: Uuid::now_v7(),
                     run_id: identity.0,
@@ -240,11 +249,28 @@ fn given_a_claimed_run_when_a_worker_connects_then_it_verifies_before_start_and_
                         exit_code: Some(0),
                     },
                 })?;
-                outbox.drain()
+                outbox.drain()?;
+                // A change buffered past the run's end, as after a reconnect, is refused, never merged in.
+                let reconnected = open()?;
+                reconnected.push(RunChangeRequest {
+                    event_id: Uuid::now_v7(),
+                    run_id: identity.0,
+                    claim_id: Some(identity.1),
+                    change: RunChange::NodeStarted {
+                        node_key: "orders".into(),
+                    },
+                })?;
+                Ok::<_, WorkerError>(reconnected.drain())
             })
             .await
             .expect("outbox thread")
             .expect("finish through the outbox");
+            assert!(
+                matches!(&late, Err(WorkerError::Unreported(reason))
+                    if reason.contains("has already ended this run or given it to another worker")),
+                "{}: {late:?}",
+                test_case.description
+            );
             assert!(matches!(
                 worker.publish_recall(&recall_batch).await,
                 Err(WorkerError::Rejected(reqwest::StatusCode::UNAUTHORIZED))

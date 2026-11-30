@@ -1134,7 +1134,10 @@ class ControlOutageTestCase:
     backend: Literal["sqlite", "postgres"]
     # How many items the held asset builds; each finishes while the control server is down.
     items: int
+    expected_status: str
     # How long the control server stays down once every item has finished.
     held_seconds: float = 0
-    # The worker's SQLBUILD_WORKER_CONTROL_GRACE, or None for its default.
-    grace: str | None = None
+    # The worker's SQLBUILD_WORKER_CONTROL_GRACE; empty for its default.
+    grace: str = ""
+    # A line the server's log must show, such as why the worker stopped.
+    expected_log: str = ""

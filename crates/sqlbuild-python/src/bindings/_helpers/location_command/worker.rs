@@ -62,7 +62,7 @@ use sqlbuild_python_project::job_settings::models::{FrozenRunFlags, PinnedBuild}
 use sqlbuild_python_project::project_snapshot::main::attached_nodes::attached_nodes;
 use sqlbuild_python_project::project_snapshot::models::NativeOrchestrationSnapshot;
 use sqlbuild_python_project::project_snapshot::models::NativeOrchestrationWorker;
-use sqlbuild_python_project::project_snapshot::errors::ControlServerLost;
+use sqlbuild_python_project::project_snapshot::exception_types::ControlServerLost;
 use sqlbuild_python_project::project_snapshot::models::WorkerBuild;
 use sqlbuild_python_project::project_snapshot::types::NodeKeys;
 

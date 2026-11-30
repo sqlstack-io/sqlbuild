@@ -24,6 +24,10 @@ pub struct WorkerSession {
     pub(crate) cancel_requested: Arc<AtomicBool>,
     /// The nodes other runs still held at the latest heartbeat.
     pub(crate) waiting_nodes: Arc<Mutex<BTreeSet<String>>>,
+    /// Set once no heartbeat has reached the server for the grace period; the session is then also cancelled.
+    pub(crate) control_lost: Arc<AtomicBool>,
+    /// How long the worker keeps going without its server.
+    pub grace: std::time::Duration,
     pub(crate) stop: tokio::sync::watch::Sender<bool>,
     pub(crate) thread: Option<std::thread::JoinHandle<()>>,
 }

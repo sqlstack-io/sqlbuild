@@ -22,6 +22,7 @@ use sqlbuild_orchestration::scheduler::main::renew_lease::renew_lease;
 use sqlbuild_orchestration::scheduler::models::{SchedulerCycle, SchedulerLease};
 use sqlbuild_orchestration::snapshots::main::reads::current_snapshot_record::current_snapshot_record;
 use sqlbuild_orchestration::store::errors::ControlError;
+use sqlbuild_orchestration::worker::constants::WORKER_SILENCE_LIMIT;
 use sqlbuild_orchestration::store::models::ControlStore;
 use sqlbuild_process_ownership::ownership::main::{
     prepare_worker::prepare_worker, start_worker::start_worker,
@@ -88,7 +89,9 @@ impl sqlbuild_orchestration::scheduler::types::RunLauncher for Workers {
                         .is_some_and(|claimed| now - claimed > TimeDelta::minutes(2));
                 let silent = state
                     .last_heartbeat_at
-                    .is_some_and(|last| now - last > TimeDelta::minutes(10));
+                    .is_some_and(|last| {
+                        (now - last).to_std().is_ok_and(|silent| silent > WORKER_SILENCE_LIMIT)
+                    });
                 if (state.cancel_requested_at.is_some() || not_started || silent)
                     && worker.stopping.is_none()
                 {

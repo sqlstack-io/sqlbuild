@@ -14,7 +14,7 @@ use crate::run_output::constants::{
 use crate::run_output::models::{
     OutputBatch, OutputSegment, OutputStream, RunOutputUploader, UploadShared, UploadState,
 };
-use crate::worker::_helpers::outage::retry_through_outage;
+use crate::worker::main::retry_through_outage::retry_through_outage;
 use crate::worker::models::{Unsent, WorkerClient};
 
 /// The run output of this process's run; a worker process runs one run.
@@ -248,7 +248,7 @@ pub(crate) fn send_batches(
         let sent: Result<(), String> = if past_budget {
             Err("the run finished before its last output could be sent".into())
         } else {
-            send(client, runtime, (&batch, shared.grace))
+            send(client, runtime, (&batch, shared))
         };
         let mut state = shared.locked();
         shared.wake.notify_all();
@@ -265,13 +265,15 @@ pub(crate) fn send_batches(
     }
 }
 
-/// Send one batch, again while the server is unreachable or busy, for at most `grace`; a refusal says why.
+/// Send one batch, again while the server is unreachable or busy, until the worker gives up on it; a refusal says why.
 fn send(
     client: &WorkerClient,
     runtime: &tokio::runtime::Runtime,
-    (batch, grace): (&OutputBatch, std::time::Duration),
+    (batch, shared): (&OutputBatch, &UploadShared),
 ) -> Result<(), String> {
-    match retry_through_outage(grace, || runtime.block_on(client.publish_output_batch(batch))) {
+    match retry_through_outage((shared.grace, &shared.lost), || {
+        runtime.block_on(client.publish_output_batch(batch))
+    }) {
         Ok(_) => Ok(()),
         Err(Unsent::Refused(ClientError::Rejected(status)))
             if status == reqwest::StatusCode::NOT_FOUND

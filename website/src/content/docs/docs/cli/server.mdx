@@ -84,17 +84,29 @@ A worker keeps building while it can't reach its server, for example while the s
 It keeps the run's results and output in order and sends them when the server answers. Docker
 workers keep running through a server restart, and the restarted server adopts them.
 
-After 5 minutes without the server, the worker stops and its run fails. The worker's last line
-names the outage:
+| Variable | Default | What it sets |
+| --- | --- | --- |
+| `SQLBUILD_WORKER_CONTROL_GRACE` | `5m` | How long a worker keeps going without its server: a duration from `1s` to `8m`, such as `15s` or `8m` |
+
+Local workers read it from the server's environment, and Docker workers from the location
+container's. A worker with a value outside that range refuses its run before it writes anything,
+and the run fails naming the variable.
+
+When the grace period runs out, the worker:
+
+1. Starts no more nodes and cancels the statements it is running.
+2. Fails its run with a last line that names the outage.
+3. Keeps its output on its host: in its stderr and the project's `logs` folder.
 
 ```text
 Run stopped: the worker stopped reporting its run: the control server was unreachable for 5m, the worker's grace period (SQLBUILD_WORKER_CONTROL_GRACE); the last attempt failed with: …
 This worker's output is kept on its host: in its stderr and the project's logs folder.
 ```
 
-To wait longer or shorter, set `SQLBUILD_WORKER_CONTROL_GRACE` to a duration such as `15m` or
-`1h`. Local workers read it from the server's environment, and Docker workers from the location
-container's.
+The server stops a worker it hasn't heard from for 10 minutes, and releases the run's tables only
+once the worker has exited, so another run never writes them while this one still could. A worker
+that reconnects after its run has ended applies none of its held results; it stops with
+`the control server has already ended this run or given it to another worker`.
 
 ## Check the server's health
 

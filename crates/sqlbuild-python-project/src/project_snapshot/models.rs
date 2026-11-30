@@ -1,6 +1,6 @@
 //! Public records of project snapshot.
 
-use crate::project_snapshot::errors::ControlServerLost;
+use crate::project_snapshot::exception_types::ControlServerLost;
 use crate::compiled_project::constants::HARD_SKIP_MODE;
 use crate::compiled_project::constants::NO_CHANGE_REASON;
 use crate::compiled_project::constants::PROGRESS_INTERVAL;
@@ -57,7 +57,6 @@ use sqlbuild_orchestration::snapshots::main::publication::publish_remote_snapsho
 use sqlbuild_orchestration::snapshots::models::SnapshotInput;
 use sqlbuild_orchestration::snapshots::models::SnapshotRecord;
 use sqlbuild_orchestration::worker::errors::WorkerError;
-use sqlbuild_orchestration::worker::main::control_grace::control_grace;
 use sqlbuild_orchestration::worker::main::open_outbox::open_outbox;
 use sqlbuild_orchestration::worker::main::connect_worker::connect_worker;
 use sqlbuild_orchestration::worker::main::start_worker::start_worker;
@@ -261,7 +260,7 @@ impl WorkerBuild {
             released: Mutex::default(),
         });
         worker.get().with_owner(worker.py(), |owner| {
-            start_output_upload(&owner.client, owner.grace)
+            start_output_upload(&owner.client, (owner.grace, owner.session.control_lost()))
                 .map(drop)
                 .map_err(|error| PyRuntimeError::new_err(error.to_string()))
         })?;
@@ -1369,13 +1368,13 @@ impl NativeOrchestrationWorker {
                 .build()
                 .map_err(|error| PyRuntimeError::new_err(error.to_string()))?;
             let connected = runtime.block_on(async {
-                let grace = control_grace()?;
                 let client = connect_worker(server_url, bearer, identity)?;
                 let session = start_worker(&client, &snapshot.input).await?;
-                Ok::<_, WorkerError>((client, session, grace))
+                Ok::<_, WorkerError>((client, session))
             })
-            .and_then(|(client, session, grace)| {
-                let outbox = Arc::new(open_outbox(&client, grace)?);
+            .and_then(|(client, session)| {
+                let grace = session.grace;
+                let outbox = Arc::new(open_outbox(&client, (grace, session.control_lost()))?);
                 Ok((client, session, (outbox, grace)))
             });
             match connected {
