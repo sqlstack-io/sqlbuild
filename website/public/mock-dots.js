@@ -34,7 +34,7 @@
 
 	// Points evenly spaced round a rounded square (straight sides, quarter-circle corners), with
 	// their outward normals.
-	const edge = (() => {
+	function makeEdge(EDGE_POINTS) {
 		const flat = HALF - CORNER;
 		const side = flat * 2;
 		const arc = (Math.PI / 2) * CORNER;
@@ -63,7 +63,7 @@
 			points.push([x, z, nx, nz]);
 		}
 		return points;
-	})();
+	}
 
 	const inside = (x, z) => {
 		const flat = HALF - CORNER;
@@ -72,13 +72,16 @@
 		return Math.abs(x) <= HALF && Math.abs(z) <= HALF && Math.hypot(dx, dz) <= CORNER;
 	};
 
-	const top = [];
-	for (let a = 0; a < GRID; a += 1) {
-		for (let b = 0; b < GRID; b += 1) {
-			const x = HALF * (((a + 0.5) / GRID) * 2 - 1);
-			const z = HALF * (((b + 0.5) / GRID) * 2 - 1);
-			if (inside(x * 1.04, z * 1.04)) top.push([x, z]);
+	function makeTop(GRID) {
+		const top = [];
+		for (let a = 0; a < GRID; a += 1) {
+			for (let b = 0; b < GRID; b += 1) {
+				const x = HALF * (((a + 0.5) / GRID) * 2 - 1);
+				const z = HALF * (((b + 0.5) / GRID) * 2 - 1);
+				if (inside(x * 1.04, z * 1.04)) top.push([x, z]);
+			}
 		}
+		return top;
 	}
 
 	// Convex hull (monotone chain) of 2D points given as [x, y].
@@ -103,6 +106,11 @@
 		const links = [...root.querySelectorAll('[data-layer]')];
 		const caption = root.querySelector('.dots-caption');
 		const ctx = canvas.getContext('2d');
+		// A backdrop (data-grid) draws finer dots than the default.
+		const grid = Number(root.dataset.grid) || GRID;
+		const ROWS_HERE = Number(root.dataset.rows) || ROWS;
+		const edge = makeEdge(Math.round((EDGE_POINTS * grid) / GRID));
+		const top = makeTop(grid);
 		const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
 		const count = links.length;
 		const total = count * HEIGHT + (count - 1) * GAP;
@@ -158,7 +166,7 @@
 			ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 			ctx.clearRect(0, 0, width, height);
 			const lit = Math.max(...layers.map((layer) => layer.glow));
-			const dot = scale / 150;
+			const dot = scale / (10 * grid);
 			const ca = Math.cos(angle);
 			const sa = Math.sin(angle);
 			const turn = (x, z) => [x * ca - z * sa, x * sa + z * ca];
@@ -191,8 +199,8 @@
 					const [nx, nz] = turn(enx, enz);
 					if (nz < -0.05) continue;
 					const light = 0.2 + 0.8 * Math.max(0, nx * LIGHT[0] + nz * LIGHT[2]);
-					for (let row = 0; row < ROWS; row += 1) {
-						const y = layer.top + ((row + 0.5) / ROWS) * HEIGHT;
+					for (let row = 0; row < ROWS_HERE; row += 1) {
+						const y = layer.top + ((row + 0.5) / ROWS_HERE) * HEIGHT;
 						add(cx + scale * x, cy + scale * (y * COS + z * SIN), light);
 					}
 				}

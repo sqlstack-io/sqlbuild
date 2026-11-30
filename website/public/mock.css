@@ -786,39 +786,27 @@
 	padding-bottom: 72px;
 }
 
-.uiwide-tabs {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: baseline;
-	gap: 6px 20px;
-	margin-bottom: 16px;
+.uiwide .uil {
+	max-width: none;
 }
 
-.uiwide-tabs button {
-	padding: 6px 0;
-	border: 0;
-	border-bottom: 2px solid transparent;
-	background: none;
-	color: var(--muted-foreground);
-	font: inherit;
-	font-size: 15px;
-	cursor: pointer;
+.mock-uiwide main {
+	position: relative;
+	overflow-x: clip;
 }
 
-.uiwide-tabs button[aria-selected='true'] {
-	border-bottom-color: var(--primary);
-	color: var(--foreground);
-	font-weight: 600;
+/* The dot logo fills the hero's empty right half and fades out before the window. */
+.uilive-backdrop.uiwide-backdrop {
+	top: -80px;
+	left: auto;
+	right: calc(50% - 900px);
+	width: 900px;
+	height: 760px;
 }
 
-.uiwide-tabs p {
-	margin: 0 0 0 auto;
-	color: var(--muted-foreground);
-	font-size: 14px;
-}
-
-.uiwide .uiframe img[hidden] {
-	display: none;
+.mock-uiwide .hero-text {
+	position: relative;
+	max-width: 720px;
 }
 
 @media (max-width: 1060px) {
@@ -837,11 +825,6 @@
 	.dots canvas {
 		height: 340px;
 	}
-
-	.uiwide-tabs p {
-		margin-left: 0;
-		flex-basis: 100%;
-	}
 }
 
 .uiframe .logo-for-dark,
@@ -852,4 +835,763 @@
 
 :root[data-theme='dark'] .uiframe .logo-for-dark:not([hidden]) {
 	display: block;
+}
+
+/* G: the live UI hero (mock-ui-live.html, mock-ui-live.js). The window uses the UI's own tokens. */
+.mock-uilive main {
+	position: relative;
+	overflow-x: clip;
+}
+
+.uilive-backdrop {
+	position: absolute;
+	top: -40px;
+	left: calc(50% - 980px);
+	width: 1100px;
+	height: 900px;
+	opacity: 0.55;
+	pointer-events: none;
+	-webkit-mask-image: radial-gradient(closest-side, #000 55%, transparent);
+	mask-image: radial-gradient(closest-side, #000 55%, transparent);
+}
+
+.uilive-backdrop canvas {
+	display: block;
+	width: 100%;
+	height: 100%;
+}
+
+.uilive-backdrop .dots-layer {
+	pointer-events: none;
+	font-size: 0;
+}
+
+.mock-uilive .hero {
+	position: relative;
+	grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+	gap: 48px;
+	padding: 112px 0 96px;
+}
+
+.mock-uilive .hero-text {
+	position: relative;
+	isolation: isolate;
+}
+
+/* A soft wash of the page colour behind the text, so the dots never run under the words. */
+.mock-uilive .hero-text::before {
+	content: '';
+	position: absolute;
+	inset: -48px -64px;
+	z-index: -1;
+	background: radial-gradient(closest-side, var(--background) 62%, transparent);
+	opacity: 0.9;
+	pointer-events: none;
+}
+
+.mock-uilive .hero h1 {
+	font-size: clamp(40px, 4vw, 58px);
+}
+
+/* Install on its own row, the two buttons together below it. */
+.mock-uilive .hero .actions .row-break {
+	flex-basis: 100%;
+	height: 0;
+}
+
+.uil {
+	position: relative;
+	width: 100%;
+	min-width: 0;
+	overflow: hidden;
+	max-width: 760px;
+	justify-self: end;
+}
+
+.uil-scale {
+	width: 760px;
+	transform-origin: top left;
+}
+
+.uil-win {
+	--u-bg: #ffffff;
+	--u-fg: #171a1f;
+	--u-muted: #626a76;
+	--u-faint: #98a0ad;
+	--u-side: #ffffff;
+	--u-line: rgba(28, 32, 38, 0.1);
+	--u-inner: rgba(28, 32, 38, 0.055);
+	--u-card: #ffffff;
+	--u-surface: #f7f8fa;
+	--u-primary: #2677d9;
+	--u-accent: rgba(38, 119, 217, 0.1);
+	--u-success: #16825c;
+	--u-stale: #7756b9;
+	--u-behind: #a089d3;
+	--u-running: #2677d9;
+	position: relative;
+	height: 548px;
+	overflow: hidden;
+	border: 1px solid var(--u-line);
+	border-radius: 8px;
+	background: var(--u-bg);
+	color: var(--u-fg);
+	font-family: 'Inter', sans-serif;
+	font-size: 11px;
+	line-height: 1.35;
+	box-shadow: 0 50px 100px -40px rgb(15 30 60 / 0.35), 0 0 0 1px rgb(0 0 0 / 0.02);
+}
+
+:root[data-theme='dark'] .uil-win {
+	--u-bg: #0d0f12;
+	--u-fg: #e9ebef;
+	--u-muted: #9ba1ac;
+	--u-faint: #6b717c;
+	--u-side: #080a0d;
+	--u-line: rgba(176, 184, 198, 0.14);
+	--u-inner: rgba(176, 184, 198, 0.09);
+	--u-card: #171a1f;
+	--u-surface: #131619;
+	--u-primary: #3788e8;
+	--u-accent: rgba(55, 136, 232, 0.14);
+	--u-success: #54cf8e;
+	--u-stale: #a78bfa;
+	--u-behind: #8a77c4;
+	--u-running: #69aaf6;
+	box-shadow: 0 50px 120px -40px rgb(55 136 232 / 0.35), 0 0 0 1px rgb(255 255 255 / 0.03);
+}
+
+.uil-win svg {
+	width: 13px;
+	height: 13px;
+	flex: none;
+}
+
+.uil-chrome {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	height: 26px;
+	padding: 0 10px;
+	border-bottom: 1px solid var(--u-line);
+	background: var(--u-side);
+	color: var(--u-faint);
+	font-family: var(--font-mono);
+	font-size: 10px;
+}
+
+.uil-chrome i {
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+	background: var(--u-line);
+}
+
+.uil-chrome span {
+	margin-left: 8px;
+}
+
+.uil-body {
+	display: grid;
+	grid-template-columns: 138px minmax(0, 1fr);
+	height: calc(100% - 26px);
+}
+
+.uil-side {
+	padding: 10px 8px;
+	border-right: 1px solid var(--u-line);
+	background: var(--u-side);
+	color: var(--u-muted);
+}
+
+.uil-brand {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding: 2px 4px 10px;
+	color: var(--u-fg);
+	font-size: 12px;
+}
+
+.uil-loc {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	margin-bottom: 8px;
+	padding: 6px;
+	border: 1px solid var(--u-line);
+	border-radius: 3px;
+}
+
+.uil-loc > span {
+	display: grid;
+	place-items: center;
+	width: 16px;
+	height: 16px;
+	border-radius: 2px;
+	background: var(--u-surface);
+	font-size: 9px;
+}
+
+.uil-loc b {
+	display: block;
+	color: var(--u-fg);
+	font-weight: 600;
+}
+
+.uil-loc small {
+	font-size: 9px;
+}
+
+.uil-navhead {
+	margin: 10px 6px 4px;
+	font-size: 10px;
+}
+
+.uil-nav {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 5px 6px;
+	border-radius: 3px;
+}
+
+.uil-nav small {
+	margin-left: auto;
+	color: var(--u-faint);
+}
+
+.uil-nav.is-on {
+	background: var(--u-accent);
+	color: var(--u-fg);
+}
+
+.uil-main {
+	display: flex;
+	flex-direction: column;
+	gap: 9px;
+	min-width: 0;
+	padding: 0 12px 12px;
+	overflow: hidden;
+}
+
+.uil-main > * {
+	flex-shrink: 0;
+}
+
+.uil-top {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	height: 38px;
+	margin: 0 -12px;
+	padding: 0 12px;
+	border-bottom: 1px solid var(--u-line);
+}
+
+.uil-top b {
+	font-size: 13px;
+}
+
+.uil-top span {
+	color: var(--u-muted);
+}
+
+.uil-top em {
+	display: flex;
+	align-items: center;
+	gap: 5px;
+	margin-left: auto;
+	color: var(--u-muted);
+	font-style: normal;
+}
+
+.uil-top em i {
+	width: 6px;
+	height: 6px;
+	border-radius: 50%;
+	background: var(--u-success);
+}
+
+.uil-health {
+	display: grid;
+	grid-template-rows: 1fr;
+	transition: grid-template-rows 0.6s cubic-bezier(0.3, 0.6, 0.2, 1), opacity 0.4s ease, margin 0.6s ease;
+}
+
+.uil-health-in {
+	min-height: 0;
+	overflow: hidden;
+	border: 1px solid var(--u-line);
+	border-left: 2px solid var(--u-stale);
+	border-radius: 3px;
+	background: var(--u-card);
+	transition: border-color 0.3s ease;
+}
+
+.uil-win[data-phase='running'] .uil-health-in {
+	border-left-color: var(--u-running);
+}
+
+.uil-win[data-phase='done'] .uil-health,
+.uil-win[data-phase='fade'] .uil-health {
+	grid-template-rows: 0fr;
+	opacity: 0;
+	margin-bottom: -9px;
+}
+
+.uil-hhead,
+.uil-issue {
+	display: flex;
+	align-items: flex-start;
+	gap: 8px;
+	padding: 8px 10px;
+}
+
+.uil-hhead {
+	border-bottom: 1px solid var(--u-inner);
+}
+
+.uil-hhead svg {
+	color: var(--u-stale);
+}
+
+.uil-hhead b,
+.uil-issue b {
+	display: block;
+	font-weight: 600;
+}
+
+.uil-hhead span,
+.uil-issue div span {
+	display: block;
+	color: var(--u-muted);
+	font-size: 10px;
+}
+
+.uil-issue svg {
+	color: var(--u-stale);
+}
+
+.uil-issue > div {
+	flex: 1;
+	min-width: 0;
+}
+
+.uil-issue div span {
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.uil-win[data-phase='running'] .uil-issue > svg {
+	color: var(--u-running);
+}
+
+.uil-ack {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	color: var(--u-muted);
+	font-size: 10px;
+	white-space: nowrap;
+}
+
+.uil-ack svg {
+	width: 11px;
+	height: 11px;
+}
+
+.uil-rebuild {
+	display: flex;
+	align-items: center;
+	gap: 5px;
+	padding: 3px 8px;
+	border: 1px solid var(--u-stale);
+	border-radius: 3px;
+	color: var(--u-stale);
+	font-size: 10px;
+	font-weight: 500;
+	white-space: nowrap;
+	transition: background-color 0.15s ease, transform 0.12s ease, color 0.2s ease, border-color 0.2s ease;
+}
+
+.uil-rebuild svg {
+	width: 11px;
+	height: 11px;
+}
+
+.uil-win[data-phase='press'] .uil-rebuild {
+	background: color-mix(in srgb, var(--u-stale) 14%, transparent);
+	transform: scale(0.95);
+}
+
+.uil-win[data-phase='running'] .uil-rebuild {
+	border-color: var(--u-running);
+	color: var(--u-running);
+}
+
+.uil-win[data-phase='running'] .uil-rebuild svg {
+	animation: uil-tap 0.6s ease-in-out infinite;
+}
+
+@keyframes uil-tap {
+	50% {
+		transform: rotate(-24deg);
+	}
+}
+
+.uil-issue a {
+	color: var(--u-primary);
+	font-size: 10px;
+	white-space: nowrap;
+}
+
+.uil-quiet {
+	display: none;
+	align-items: center;
+	gap: 6px;
+	margin: 0;
+	padding: 2px 2px 0;
+	color: var(--u-muted);
+}
+
+.uil-quiet svg {
+	color: var(--u-success);
+}
+
+.uil-win[data-phase='done'] .uil-quiet,
+.uil-win[data-phase='fade'] .uil-quiet {
+	display: flex;
+	animation: uil-in 0.5s 0.4s ease both;
+}
+
+@keyframes uil-in {
+	from {
+		opacity: 0;
+		transform: translateY(4px);
+	}
+}
+
+.uil-metrics {
+	display: grid;
+	grid-template-columns: repeat(4, 1fr);
+	border: 1px solid var(--u-line);
+	border-radius: 3px;
+	background: var(--u-card);
+}
+
+.uil-metrics > div {
+	padding: 8px 10px;
+}
+
+.uil-metrics > div + div {
+	border-left: 1px solid var(--u-inner);
+}
+
+.uil-metrics span,
+.uil-metrics em {
+	display: block;
+	color: var(--u-muted);
+	font-size: 10px;
+	font-style: normal;
+}
+
+.uil-metrics p {
+	display: flex;
+	align-items: baseline;
+	gap: 4px;
+	margin: 3px 0;
+}
+
+.uil-metrics b {
+	font-size: 18px;
+	font-weight: 500;
+	font-variant-numeric: tabular-nums;
+}
+
+.uil-metrics small {
+	color: var(--u-muted);
+}
+
+b.uil-stale {
+	color: var(--u-stale);
+}
+
+.uil-panel {
+	border: 1px solid var(--u-line);
+	border-radius: 3px;
+	background: var(--u-card);
+}
+
+.uil-phead {
+	display: flex;
+	align-items: baseline;
+	gap: 8px;
+	padding: 8px 10px;
+	border-bottom: 1px solid var(--u-inner);
+}
+
+.uil-phead span {
+	color: var(--u-muted);
+	font-size: 10px;
+}
+
+.uil-phead a {
+	margin-left: auto;
+	color: var(--u-primary);
+	font-size: 10px;
+}
+
+.uil-groups {
+	padding: 4px 10px 6px;
+}
+
+.uil-grow {
+	display: grid;
+	grid-template-columns: 70px minmax(0, 1fr) 56px 50px 46px 40px;
+	align-items: center;
+	gap: 8px;
+	padding: 3px 0;
+	font-variant-numeric: tabular-nums;
+}
+
+.uil-grow.head {
+	color: var(--u-muted);
+	font-size: 10px;
+}
+
+.uil-grow b {
+	font-weight: 400;
+	text-align: right;
+}
+
+.uil-grow b.uil-behind {
+	color: var(--u-behind);
+	font-weight: 600;
+}
+
+.uil-bar {
+	display: flex;
+	height: 5px;
+	overflow: hidden;
+	border-radius: 1px;
+	background: var(--u-inner);
+}
+
+.uil-bar i {
+	display: block;
+	height: 100%;
+	transition: width 0.28s ease;
+}
+
+.uil-bar .fresh {
+	background: var(--u-success);
+}
+
+.uil-bar .behind {
+	background: var(--u-behind);
+}
+
+.uil-activity {
+	flex: 1;
+}
+
+.uil-axis,
+.uil-trow {
+	display: grid;
+	grid-template-columns: 112px minmax(0, 1fr);
+	align-items: center;
+	padding: 0 10px;
+}
+
+.uil-axis {
+	height: 22px;
+	color: var(--u-faint);
+	font-size: 9px;
+}
+
+.uil-axis > div {
+	position: relative;
+	display: flex;
+	justify-content: space-between;
+	padding-right: 9%;
+}
+
+/* The Now pill sits where 09:00 would, so that label keeps its slot but is not drawn. */
+.uil-axis > div > i:last-of-type {
+	visibility: hidden;
+}
+
+.uil-now {
+	position: absolute;
+	left: 86%;
+	padding: 0 4px;
+	border-radius: 2px;
+	background: var(--u-primary);
+	color: #fff;
+	font-weight: 500;
+	transform: translateX(-50%);
+}
+
+.uil-trow {
+	height: 21px;
+	border-top: 1px solid var(--u-inner);
+}
+
+.uil-trow > span {
+	overflow: hidden;
+	color: var(--u-muted);
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.uil-trow em {
+	font-style: normal;
+	font-variant-numeric: tabular-nums;
+}
+
+.uil-track {
+	position: relative;
+	height: 100%;
+}
+
+.uil-track::after {
+	content: '';
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	left: 86%;
+	border-left: 1px solid var(--u-primary);
+	opacity: 0.6;
+}
+
+.uil-tick {
+	position: absolute;
+	top: 5px;
+	width: 3px;
+	height: 11px;
+	border-radius: 1px;
+	background: var(--u-success);
+}
+
+.uil-adhoc {
+	opacity: 0;
+	transition: opacity 0.3s ease;
+}
+
+.uil-win[data-phase='running'] .uil-adhoc,
+.uil-win[data-phase='done'] .uil-adhoc,
+.uil-win[data-phase='fade'] .uil-adhoc {
+	opacity: 1;
+}
+
+.uil-runbar {
+	position: absolute;
+	top: 5px;
+	left: 86%;
+	width: 3px;
+	height: 11px;
+	border-radius: 1px;
+	background: var(--u-running);
+	transition: width 4.6s linear, background-color 0.3s ease;
+}
+
+.uil-win[data-phase='running'] .uil-runbar {
+	width: 5%;
+	animation: uil-pulse 1s ease-in-out infinite;
+}
+
+.uil-win[data-phase='done'] .uil-runbar,
+.uil-win[data-phase='fade'] .uil-runbar {
+	width: 5%;
+	background: var(--u-success);
+	transition: none;
+}
+
+@keyframes uil-pulse {
+	50% {
+		opacity: 0.55;
+	}
+}
+
+.uil-win[data-phase='idle'] .uil-runbar {
+	transition: none;
+}
+
+.uil-cursor {
+	position: absolute;
+	top: 0;
+	left: 0;
+	width: 18px !important;
+	height: 18px !important;
+	fill: #fff;
+	stroke: #111;
+	stroke-width: 1.4px;
+	stroke-linejoin: round;
+	filter: drop-shadow(0 2px 3px rgb(0 0 0 / 0.3));
+	transition-property: transform;
+	transition-timing-function: cubic-bezier(0.45, 0.05, 0.25, 1);
+	pointer-events: none;
+}
+
+.uil-main,
+.uil-cursor {
+	transition: opacity 0.45s ease;
+}
+
+.uil-win[data-phase='fade'] .uil-main {
+	opacity: 0.35;
+}
+
+/* The compact window for phones. */
+.uil-win.is-compact .uil-body {
+	grid-template-columns: minmax(0, 1fr);
+}
+
+.uil-win.is-compact .uil-side,
+.uil-win.is-compact .uil-issue a,
+.uil-win.is-compact .uil-ack,
+.uil-win.is-compact .uil-phead a,
+.uil-win.is-compact .uil-grow > :nth-child(4),
+.uil-win.is-compact .uil-grow > :nth-child(6) {
+	display: none;
+}
+
+.uil-win.is-compact .uil-groups .uil-grow {
+	grid-template-columns: 70px minmax(0, 1fr) 56px 46px;
+}
+
+.uil-win.is-compact .uil-metrics {
+	grid-template-columns: repeat(2, 1fr);
+}
+
+.uil-win.is-compact .uil-metrics > div:nth-child(3) {
+	border-left: 0;
+}
+
+.uil-win.is-compact .uil-metrics > div:nth-child(n + 3) {
+	border-top: 1px solid var(--u-inner);
+}
+
+.uil-win.is-compact .uil-axis,
+.uil-win.is-compact .uil-trow {
+	grid-template-columns: 96px minmax(0, 1fr);
+}
+
+@media (max-width: 1060px) {
+	.mock-uilive .hero {
+		grid-template-columns: minmax(0, 1fr);
+		padding-top: 72px;
+	}
+
+	.uil {
+		justify-self: stretch;
+		max-width: none;
+	}
+
+	.uilive-backdrop {
+		left: calc(50% - 700px);
+		top: -120px;
+	}
 }

@@ -60,6 +60,7 @@
 		</header>
 
 		<main>
+			<div class="uilive-backdrop uiwide-backdrop" data-dots data-grid="44" data-rows="7" aria-hidden="true"><canvas></canvas><span class="dots-layer l1" data-layer></span><span class="dots-layer l2" data-layer></span><span class="dots-layer l3" data-layer></span></div>
 			<div class="hero wrap">
 				<div class="hero-text">
 				<p class="eyebrow">Rust-powered · Free and open source · Apache-2.0</p>
@@ -77,8 +78,7 @@
 				
 			</div>
 			<div class="wrap uiwide">
-				<div class="uiwide-tabs" role="tablist" aria-label="SQLBuild UI"><button type="button" role="tab" aria-selected="true" data-view="overview" data-note="What needs attention, runs and checks at a glance.">Overview</button><button type="button" role="tab" aria-selected="false" data-view="changes" data-note="Every deploy and the nodes it changed.">Changes</button><button type="button" role="tab" aria-selected="false" data-view="checks" data-note="Every audit and test, with its last result.">Checks</button><p>What needs attention, runs and checks at a glance. Run <code>sqb dev</code> to open it.</p></div>
-				<div class="uiframe"><div class="uiframe-bar" aria-hidden="true"><i></i><i></i><i></i><span>sqb dev</span></div><img class="logo-for-light" data-view="overview" src="/assets/mock-ui/overview-light.webp" width="1360" height="788" alt="The SQLBuild UI: Overview" /><img class="logo-for-dark" data-view="overview" src="/assets/mock-ui/overview-dark.webp" width="1360" height="788" alt="" /><img class="logo-for-light" data-view="changes" src="/assets/mock-ui/changes-light.webp" width="1360" height="788" alt="The SQLBuild UI: Changes" hidden /><img class="logo-for-dark" data-view="changes" src="/assets/mock-ui/changes-dark.webp" width="1360" height="788" alt="" hidden /><img class="logo-for-light" data-view="checks" src="/assets/mock-ui/checks-light.webp" width="1360" height="788" alt="The SQLBuild UI: Checks" hidden /><img class="logo-for-dark" data-view="checks" src="/assets/mock-ui/checks-dark.webp" width="1360" height="788" alt="" hidden /></div>
+				<div class="uil" data-uilive data-w="1240" data-h="566"></div>
 			</div>
 
 			<section id="how">
@@ -540,14 +540,7 @@ payment_id <span class="dim">|</span> order_id <span class="dim">|</span> amount
 				});
 			});
 		</script>
-		<script>
-			document.querySelectorAll('.uiwide-tabs button').forEach(function (button, n, all) {
-				button.addEventListener('click', function () {
-					all.forEach(function (b) { b.setAttribute('aria-selected', String(b === button)); });
-					document.querySelectorAll('.uiwide .uiframe img').forEach(function (img) { img.hidden = img.dataset.view !== button.dataset.view; });
-					document.querySelector('.uiwide-tabs p').innerHTML = button.dataset.note + ' Run <code>sqb dev</code> to open it.';
-				});
-			});
-		</script>
+		<script src="mock-dots.js"></script>
+		<script src="mock-ui-live.js"></script>
 	</body>
 </html>
