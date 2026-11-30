@@ -20,9 +20,14 @@ from sqlbuild._native import (
 )
 from sqlbuild.adapter.contract.models import RelationInfo
 from sqlbuild.adapter.contract.types import TablePromotionMode
+from sqlbuild.adapter.relations.main.cached_relation_exists import cached_relation_exists
+from sqlbuild.adapter.relations.main.resolve_relation_location_qualified_name import (
+    resolve_relation_location_qualified_name,
+)
 from sqlbuild.errors.contracts.exceptions import ExecutorInputError
 from sqlbuild.executor.build.constants import (
     BUILD_CUSTOM_MATERIALIZATION_MISSING_CODE,
+    BUILD_FIRST_BUILD_OVER_EXISTING_CODE,
     BUILD_SOURCE_FRESHNESS_BLOCKED_CODE,
     DYNAMIC_ACTIONS,
     INCREMENTAL_ACTIONS,
@@ -142,6 +147,9 @@ def _dispatch_model_entry(
             on_progress=on_progress,
         )
 
+    if _first_build_would_replace_rows(context=context):
+        return _first_build_over_existing_result(context=context)
+
     is_microbatch: bool = entry.incremental_mode == IncrementalMode.MICROBATCH
     is_full_refresh_microbatch: bool = is_microbatch and replaces_incremental_relation(
         materialization_type=entry.materialization_type, action=entry.action
@@ -180,6 +188,47 @@ def _dispatch_model_entry(
         declared_columns=entry.declared_columns,
         promotion_mode=promotion_mode,
         is_full_refresh=entry.reason == PlanReason.FULL_REFRESH,
+    )
+
+
+def _first_build_would_replace_rows(*, context: ModelMaterializationContext) -> bool:
+    """Whether an incremental planned as a first build would replace a relation that exists."""
+
+    entry: ModelPlanEntry = context.entry
+    return (
+        entry.reason == PlanReason.FIRST_RUN
+        and entry.materialization_type == MaterializationType.INCREMENTAL
+        and cached_relation_exists(
+            adapter=context.adapter,
+            connection=context.connection,
+            database=entry.destination.database,
+            schema=entry.destination.schema,
+            name=entry.destination.name,
+        )
+    )
+
+
+def _first_build_over_existing_result(
+    *, context: ModelMaterializationContext
+) -> ModelExecutionResult:
+    """Fail the model, leaving its existing rows untouched."""
+
+    entry: ModelPlanEntry = context.entry
+    relation: str = resolve_relation_location_qualified_name(
+        adapter=context.adapter, location=entry.destination
+    )
+    return ModelExecutionResult(
+        model_name=entry.name,
+        status=ExecutionStatus.FAILED,
+        error_code=BUILD_FIRST_BUILD_OVER_EXISTING_CODE,
+        error_message=(
+            f"incremental model '{entry.name}' was planned as a first build, but {relation} "
+            "already exists; a first build would replace its rows, so nothing was changed"
+        ),
+        error_help=(
+            "the plan did not see the existing table. To rebuild it from scratch on purpose, "
+            f"run `sqb build --full-refresh --select {entry.name}`"
+        ),
     )
 
 

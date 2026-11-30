@@ -1798,7 +1798,7 @@ def test_given_missing_right_table_when_swapping_then_left_table_preserved(
     ],
     ids=lambda case: case.description,
 )
-def test_given_partly_read_result_when_registering_python_function_then_function_is_callable(
+def test_given_partly_read_result_when_registering_python_function_then_function_is_callable_and_listed(
     test_case: PythonFunctionRegistrationTestCase,
     adapter: DuckDbAdapter,
     connection: Any,
@@ -1815,6 +1815,12 @@ def test_given_partly_read_result_when_registering_python_function_then_function
     )
 
     assert connection.execute(test_case.call_sql).fetchall() == test_case.expected_rows
+    assert [
+        function.name
+        for function in adapter.list_functions(
+            connection=connection, database=None, schemas=None, names=("double_amount",)
+        )
+    ] == ["double_amount"]
 
 
 @pytest.mark.parametrize(

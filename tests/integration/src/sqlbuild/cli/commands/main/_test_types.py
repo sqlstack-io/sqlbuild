@@ -1669,3 +1669,27 @@ class NotRunAuditTestCase:
     expected_exit_code: int
     expected_texts: tuple[str, ...]
     expected_absent: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class AttachedDatabaseIncrementalTestCase:
+    """A project whose models build into the target database and an attached one."""
+
+    description: str
+    model_files: tuple[tuple[str, str], ...]
+    expected_relation: str
+    expected_rows: tuple[tuple[object, ...], ...]
+    attached_setup_sql: str = "SELECT 1"
+    target_setup_sql: str = "SELECT 1"
+    source_files: tuple[tuple[str, str], ...] = ()
+
+
+@dataclass(frozen=True)
+class FirstBuildOverExistingTestCase:
+    """An incremental the plan wrongly sees as new while its table exists."""
+
+    description: str
+    hidden_relation: str
+    expected_exit_code: int
+    expected_fragments: tuple[str, ...]
+    expected_rows: tuple[tuple[object, ...], ...]
