@@ -5,15 +5,32 @@
 	import { Handle, Position, type NodeProps } from '@xyflow/svelte';
 	import type { GroupCard } from '$lib/lineage/catalog-graph';
 	import CompactFace from '$lib/components/graph/compact-face.svelte';
+	import { measureSans } from '$lib/components/graph/compact-title';
+	import { fonts } from '$lib/components/graph/fonts.svelte';
 
 	let { id, data }: NodeProps = $props();
 	const d = $derived(data as GroupCard);
 	// Zoomed out, the folder's colour: anything running, as the run tree's rows do, then any failure, then any stale node, then ok.
+	// The status line's counts, most pressing first. When they don't fit in words, each keeps its dot and
+	// number; the card's title still names them all.
+	const counts = $derived(
+		[
+			{ n: d.running, word: 'running', mark: 'running' },
+			{ n: d.ok, word: 'ok', color: 'var(--sb-success)' },
+			{ n: d.stale, word: 'stale', color: 'var(--sb-stale)' },
+			{ n: d.failed, word: 'failed', color: 'var(--sb-error)' },
+			{ n: d.skipped, word: 'skipped', mark: 'skipped' },
+			{ n: d.waiting, word: 'waiting', mark: 'waiting' }
+		].filter((c): c is typeof c & { n: number } => !!c.n)
+	);
+	const said = $derived(counts.map((c) => `${c.n} ${c.word}`).join(', '));
+	/** The card's 236 px less its border and the status line's padding; each count is a 6 px dot and a 5 px gap, 10 px apart. Measured again once the font has loaded. */
+	const words = $derived((void fonts.ready, void fonts.version, counts.reduce((w, c) => w + 11 + measureSans(`${c.n} ${c.word}`, 11, 400), 10 * (counts.length - 1)) <= 236 - 2 - 32 - 10));
 	const tone = $derived(d.running ? 'var(--sb-running)' : d.failed ? 'var(--sb-error)' : d.stale ? 'var(--sb-stale)' : d.ok ? 'var(--sb-success)' : 'var(--sb-text-faint)');
 </script>
 
 <!-- A closed folder; clicking it opens the folder into a box around its folders and nodes. -->
-<div class="group" class:dimmed={d.dimmed} title="Open {d.group}: {plural(d.count, d.noun ?? 'node')}">
+<div class="group" class:dimmed={d.dimmed} title="Open {d.group}: {plural(d.count, d.noun ?? 'node')}{said && ` (${said})`}">
 	<Handle type="target" position={Position.Left} class="node-handle" />
 	<div class="head">
 		<FolderIcon size={14} strokeWidth={1.75} class="glyph" />
@@ -22,12 +39,8 @@
 		<span class="hit" aria-hidden="true"><ChevronRightIcon size={13} class="glyph" /></span>
 	</div>
 	<div class="status">
-		{#if d.running}<span><i class="sb-mark" data-state="running"></i>{d.running} running</span>{/if}
-		{#if d.ok}<span><i style:background="var(--sb-success)"></i>{d.ok} ok</span>{/if}
-		{#if d.stale}<span><i style:background="var(--sb-stale)"></i>{d.stale} stale</span>{/if}
-		{#if d.failed}<span><i style:background="var(--sb-error)"></i>{d.failed} failed</span>{/if}
-		{#if d.skipped}<span><i class="sb-mark" data-state="skipped"></i>{d.skipped} skipped</span>{/if}
-		{#if !d.ok && !d.stale && !d.failed && !d.running && !d.skipped}<span class="faint">{d.empty ?? 'No builds'}</span>{/if}
+		{#each counts as c (c.word)}<span><i class={c.mark && 'sb-mark'} data-state={c.mark} style:background={c.color}></i>{c.n}{#if words}&nbsp;{c.word}{/if}</span>{/each}
+		{#if !counts.length}<span class="faint">{d.empty ?? 'No builds'}</span>{/if}
 	</div>
 	<CompactFace {id} title={d.label ?? d.group} {tone} kind="group" badge={d.count} running={!!d.running} />
 	<Handle type="source" position={Position.Right} class="node-handle" />

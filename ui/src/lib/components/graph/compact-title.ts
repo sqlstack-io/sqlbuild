@@ -140,5 +140,8 @@ const cardFamily = pageFamily('--font-mono', 'monospace');
 /** The cards' name and status line font, as the status line measures it. */
 export const measureText: Measure = measureIn(cardFamily, 0.62);
 
+/** The folder cards' status line font, as the page sets `--font-sans` (Inter). */
+export const measureSans: Measure = measureIn(pageFamily('--font-sans', 'sans-serif'), 0.56);
+
 /** The pills' name font: whatever the page sets `--font-node-compact` to. */
 export const measureCompact: Measure = measureIn(pageFamily('--font-node-compact', 'sans-serif'), 0.66);

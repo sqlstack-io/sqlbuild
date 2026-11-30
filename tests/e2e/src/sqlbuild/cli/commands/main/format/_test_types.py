@@ -166,3 +166,13 @@ class RefusedQuoteFixTestCase:
     path: str
     contents: str
     expected_fix: tuple[str, str, int, str]
+
+
+@dataclass(frozen=True)
+class FormatConvergenceTestCase:
+    """One adapter whose `sqb format` must leave its own output unchanged on a second run."""
+
+    description: str
+    adapter: str
+    expected_second_run_unchanged: bool
+    expected_check_returncode: int

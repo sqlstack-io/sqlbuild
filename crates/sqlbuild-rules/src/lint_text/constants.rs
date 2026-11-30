@@ -67,6 +67,8 @@ pub(crate) const UNIT_TEST_ROOT: [&str; 2] = ["tests", "unit"];
 pub(crate) const SQL_SUFFIX: &str = ".sql";
 
 pub(crate) const FORMAT_API_VERSION: u32 = 1;
+/// Spaces per indent step that format requests ask for, and that an expression body is moved right by before formatting and left by after.
+pub(crate) const FORMAT_INDENT: usize = 2;
 pub(crate) const OMITTED_CEREMONIAL_SELECT_SQL: &str = "\nSELECT 1";
 pub(crate) const OMITTED_SELECT_SUFFIX_PATTERN: &str = r"(?i)\s*\bSELECT\s+1\s*\z";
 pub(crate) const FIXTURE_HEADER_KINDS: [&str; 2] = ["TEST", "SCENARIO"];
