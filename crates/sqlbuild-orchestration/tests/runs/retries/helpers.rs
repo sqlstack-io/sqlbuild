@@ -96,7 +96,7 @@ pub(crate) async fn start_member_retry_group(
     .await
 }
 
-/// The DuckShop orchestration `case` published for the roles fixture's location, its group run started and its first ready member claimed. Without `retries` no job has a `[retry]` policy; the support person holds `support_grants`.
+/// The DuckShop orchestration `case` published for the roles fixture's location, with inventory and orders reading customers unless its `node_deps` say otherwise, its group run started and its first ready member claimed. Without `retries` no job has a `[retry]` policy; the support person holds `support_grants`.
 pub(crate) async fn start_group_case(
     store: &ControlStore,
     (case, retries, support_grants): (&str, bool, serde_json::Value),
@@ -130,6 +130,9 @@ pub(crate) async fn start_group_case(
         job.as_object_mut()
             .expect("job")
             .retain(|key, _| retries || key != "on_failure");
+    }
+    for (node, deps) in case["node_deps"].as_object().into_iter().flatten() {
+        input.nodes.get_mut(node).expect("node").definition["deps"] = deps.clone();
     }
     input.documents.insert("jobs".into(), case["jobs"].clone());
     input

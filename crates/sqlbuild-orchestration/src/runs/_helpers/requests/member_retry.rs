@@ -298,24 +298,29 @@ async fn queue_resumed(
             .await?;
             continue;
         }
-        transaction = queue_resume(transaction, (next, actor), retry.job_key.as_deref()).await?;
+        transaction = queue_run(transaction, next).await?;
+        transaction = resume_event(
+            transaction,
+            (next, &next.selection),
+            (next.run_id, actor, retry.job_key.as_deref()),
+        )
+        .await?;
     }
     Ok(transaction)
 }
 
-/// Queue a member's resumed attempt, with the group run event naming who asked for it and whose retry it follows.
-async fn queue_resume(
+/// The group run event for resumed attempt `next`, naming the `nodes` that `actor` asked for after the retry of `resumes_after`; one per retry it follows, seeded by that retry's resume ID.
+async fn resume_event(
     transaction: ControlTransaction,
-    (next, actor): (&RunRequest, &str),
-    resumes_after: Option<&str>,
+    (next, nodes): (&RunRequest, &BTreeSet<String>),
+    (seed, actor, resumes_after): (Uuid, &str, Option<&str>),
 ) -> Result<ControlTransaction, ControlError> {
     let job = next.job_key.clone().unwrap_or_default();
-    let transaction = queue_run(transaction, next).await?;
     let (transaction, _) = append_run_event(
         transaction,
         (
             next.parent_run_id.unwrap_or_default(),
-            Uuid::new_v5(&next.run_id, MEMBER_RETRYING_EVENT.as_bytes()),
+            Uuid::new_v5(&seed, MEMBER_RETRYING_EVENT.as_bytes()),
         ),
         MEMBER_RETRYING_EVENT,
         json!({
@@ -328,7 +333,7 @@ async fn queue_resume(
                 "attempt": next.member_attempt,
                 "requested_by": actor,
                 "resumes_after": resumes_after,
-                "nodes": next.selection,
+                "nodes": nodes,
             }
         }),
     )
@@ -336,7 +341,7 @@ async fn queue_resume(
     Ok(transaction)
 }
 
-/// When a member running at a person's retry of another ends, queue the attempt that retry authorized for it then, narrowed to the nodes it did skip because of that retry's nodes; none if it has unfinished nodes of its own, was cancelled, or its group run is ending.
+/// When a member running at a person's retry of another ends, queue one next attempt of the nodes it did skip because of the nodes of each retry held on it, each part authorized at its retry; none if it already has a next attempt, if it has unfinished nodes of its own, was cancelled, or its group run is ending.
 pub(crate) async fn resume_held(
     transaction: ControlTransaction,
     run_id: Uuid,
@@ -390,13 +395,14 @@ pub(crate) async fn resume_held(
         ],
     )
     .await?;
+    let mut parts: Vec<(RunRequest, String, Option<String>)> = Vec::new();
     for event in held {
         let payload = &event["payload"];
-        let mut next: RunRequest = serde_json::from_value(payload["resume"].clone())
+        let mut part: RunRequest = serde_json::from_value(payload["resume"].clone())
             .map_err(|error| ControlError::Invalid(error.to_string()))?;
         let causes: BTreeSet<String> = serde_json::from_value(payload["causes"].clone())
             .map_err(|error| ControlError::Invalid(error.to_string()))?;
-        next.selection = skipped
+        part.selection = skipped
             .iter()
             .filter(|row| {
                 row["skipped_because_of"]
@@ -404,30 +410,48 @@ pub(crate) async fn resume_held(
                     .is_some_and(|cause| causes.contains(cause))
             })
             .filter_map(|row| row["node_key"].as_str().map(str::to_owned))
-            .filter(|key| next.selection.contains(key))
+            .filter(|key| part.selection.contains(key))
             .collect();
-        let taken;
-        (transaction, taken) = query(
-            transaction,
-            "SELECT 1 FROM sqb_runs WHERE run_id=$1",
-            vec![Parameter::Id(next.run_id)],
-        )
-        .await?;
-        if next.selection.is_empty() || !taken.is_empty() {
-            continue;
+        if !part.selection.is_empty() {
+            let actor = payload["actor"].as_str().unwrap_or_default().to_owned();
+            parts.push((
+                part,
+                actor,
+                payload["resumes_after"].as_str().map(str::to_owned),
+            ));
         }
-        let first;
-        (transaction, first) = first_attempt(
+    }
+    let Some((mut next, actor, _)) = parts.first().cloned() else {
+        return Ok(transaction);
+    };
+    let taken;
+    (transaction, taken) = query(
+        transaction,
+        "SELECT 1 FROM sqb_runs WHERE rerun_of_run_id=$1 AND parent_run_id=$2",
+        vec![Parameter::Id(run_id), Parameter::Id(group_id)],
+    )
+    .await?;
+    if !taken.is_empty() {
+        return Ok(transaction);
+    }
+    next.selection = parts
+        .iter()
+        .flat_map(|(part, _, _)| part.selection.iter().cloned())
+        .collect();
+    next.requested_by = actor;
+    let first;
+    (transaction, first) = first_attempt(
+        transaction,
+        (group_id, next.job_key.as_deref().unwrap_or_default()),
+    )
+    .await?;
+    (transaction, next.write_set) = rerun_write_set(transaction, &first, &next.selection).await?;
+    transaction = queue_run(transaction, &next).await?;
+    for (part, actor, resumes_after) in &parts {
+        transaction = resume_event(
             transaction,
-            (group_id, next.job_key.as_deref().unwrap_or_default()),
-        )
-        .await?;
-        (transaction, next.write_set) =
-            rerun_write_set(transaction, &first, &next.selection).await?;
-        transaction = queue_resume(
-            transaction,
-            (&next, payload["actor"].as_str().unwrap_or_default()),
-            payload["resumes_after"].as_str(),
+            (&next, &part.selection),
+            (part.run_id, actor, resumes_after.as_deref()),
         )
         .await?;
     }
