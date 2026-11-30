@@ -317,3 +317,356 @@
 		transition: none;
 	}
 }
+
+/* D: variations of the hero's 3D object (mock-3d.html, mock-3d.js). Nine tiles, one per step,
+   in the logo's three colours by stage. */
+.variant-bar {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px 16px;
+	padding: 10px 0;
+	border-bottom: 1px solid var(--inner-line);
+	font-size: 13px;
+}
+
+.variant-bar a {
+	color: var(--muted-foreground);
+}
+
+.variant-bar a[aria-current] {
+	color: var(--foreground);
+	font-weight: 600;
+}
+
+.x3d {
+	display: grid;
+	justify-items: center;
+	gap: 18px;
+	width: 480px;
+}
+
+.x3d-scene {
+	position: relative;
+	width: 480px;
+	height: 440px;
+	perspective: 2200px;
+}
+
+.x3d-tower {
+	position: absolute;
+	left: 50%;
+	top: var(--ty, 60%);
+	width: 0;
+	height: 0;
+	transform-style: preserve-3d;
+	transform: rotateX(60deg) rotateZ(-45deg);
+}
+
+.x3d[data-variant='4'] .x3d-scene {
+	perspective: 1400px;
+}
+
+.x3d[data-variant='4'] .x3d-tower {
+	transform: rotateX(-10deg) rotateY(var(--spin, 0deg));
+	transition: transform 1s cubic-bezier(0.3, 0.6, 0.2, 1);
+}
+
+.x3d-tile,
+.x3d-hit {
+	position: absolute;
+	left: calc(var(--w) / -2);
+	top: calc(var(--h) / -2);
+	width: var(--w);
+	height: var(--h);
+	transform: var(--t);
+}
+
+.x3d-tile {
+	--c: var(--layer-1);
+	display: flex;
+	flex-direction: column;
+	justify-content: flex-end;
+	padding: 12px 14px;
+	overflow: hidden;
+	border: 1px solid color-mix(in srgb, var(--c) 65%, transparent);
+	border-radius: 3px;
+	background: color-mix(in srgb, var(--background) 84%, transparent);
+	color: var(--muted-foreground);
+	pointer-events: none;
+	box-shadow: 0 24px 40px -28px rgb(0 0 0 / 0.25);
+	transition: transform 0.5s cubic-bezier(0.2, 0.7, 0.2, 1), background-color 0.3s ease, box-shadow 0.3s ease, color 0.3s ease;
+}
+
+.x3d[data-variant='4'] .x3d-tile {
+	pointer-events: auto;
+	cursor: pointer;
+}
+
+.x3d-tile.g1 {
+	--c: var(--layer-2);
+}
+
+.x3d-tile.g2 {
+	--c: var(--layer-3);
+}
+
+.x3d-tile::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+	background: radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--c) 50%, transparent) 1px, transparent 1.6px) 0 0 / 9px 9px;
+	opacity: 0.4;
+	pointer-events: none;
+}
+
+.x3d-tile.is-active {
+	color: var(--foreground);
+	background: color-mix(in srgb, var(--c) 12%, var(--background));
+	transform: var(--t) translateZ(24px);
+	box-shadow: 0 0 0 1px var(--c), 0 36px 56px -28px color-mix(in srgb, var(--c) 65%, transparent);
+}
+
+.x3d-tile.is-active::after {
+	opacity: 0.75;
+}
+
+.x3d-mini {
+	position: relative;
+	z-index: 1;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: inherit;
+	font-family: var(--font-mono);
+	font-size: 5.5px;
+	line-height: 1.5;
+	white-space: pre;
+	overflow: hidden;
+	opacity: 0.85;
+}
+
+.x3d-hit {
+	cursor: pointer;
+}
+
+.x3d-chips {
+	display: flex;
+	gap: 8px;
+}
+
+.x3d-chips button {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	padding: 7px 12px;
+	border: 1px solid var(--panel-border);
+	border-radius: var(--radius);
+	background: var(--panel);
+	color: var(--muted-foreground);
+	font: inherit;
+	font-size: 13px;
+	cursor: pointer;
+}
+
+.x3d-chips button::before {
+	content: '';
+	width: 8px;
+	height: 8px;
+	border-radius: 1px;
+	background: var(--c);
+}
+
+.x3d-chips button:hover {
+	color: var(--foreground);
+}
+
+.x3d-chips button[aria-pressed='true'] {
+	border-color: var(--primary);
+	box-shadow: inset 0 0 0 1px var(--primary);
+	color: var(--foreground);
+}
+
+.x3d-caption {
+	min-height: 24px;
+	margin: 0;
+	color: var(--muted-foreground);
+	font-size: 15px;
+	text-align: center;
+}
+
+.x3d-caption strong {
+	color: var(--foreground);
+	font-weight: 600;
+}
+
+@media (max-width: 1060px) {
+	.x3d {
+		width: 100%;
+		margin-top: 24px;
+	}
+}
+
+@media (max-width: 620px) {
+	.x3d-scene {
+		width: 100%;
+		height: 400px;
+	}
+
+	.x3d-tower {
+		scale: 0.74;
+	}
+
+	.x3d-chips button {
+		padding: 6px 9px;
+		font-size: 12px;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.x3d-tile,
+	.x3d[data-variant='4'] .x3d-tower {
+		transition: none;
+	}
+}
+
+/* D, second pass: readable tiles (step name plus the one line that matters), three-stack
+   variation, and ?bare=1 to hide the chips and caption. */
+.x3d-tower {
+	left: calc(50% + var(--ox, 0px));
+}
+
+.x3d-tile {
+	justify-content: flex-start;
+	gap: 8px;
+	padding: 14px 16px;
+}
+
+.x3d-step {
+	position: relative;
+	z-index: 1;
+	font-size: 13px;
+	font-weight: 600;
+	color: var(--foreground);
+	white-space: nowrap;
+}
+
+.x3d-step .n {
+	color: var(--primary);
+	font-family: var(--font-mono);
+	font-size: 12px;
+	font-weight: 500;
+}
+
+.x3d-tile .x3d-term {
+	position: relative;
+	z-index: 1;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	background: none;
+	font-size: 11px;
+	line-height: 1.5;
+	white-space: pre-wrap;
+	overflow: hidden;
+	opacity: 0.55;
+	transition: opacity 0.3s ease;
+}
+
+.x3d-tile.is-active {
+	background: color-mix(in srgb, var(--c) 8%, var(--background));
+	transform: var(--t) translateZ(34px);
+}
+
+.x3d-tile.is-active .x3d-term {
+	opacity: 1;
+}
+
+.x3d[data-variant='2'] .x3d-step .s,
+.x3d[data-variant='2'] .x3d-term {
+	display: none;
+}
+
+.x3d[data-variant='2'] .x3d-tile.is-active .x3d-term {
+	display: block;
+}
+
+.x3d[data-variant='5'] {
+	width: 560px;
+}
+
+.x3d[data-variant='5'] .x3d-scene {
+	width: 560px;
+	height: 380px;
+}
+
+.x3d[data-variant='5'] .x3d-tile {
+	padding: 10px 12px;
+	gap: 6px;
+}
+
+.x3d[data-variant='5'] .x3d-step {
+	font-size: 12px;
+}
+
+.x3d[data-variant='5'] .x3d-tile .x3d-term {
+	font-size: 10px;
+}
+
+.x3d-stack-labels {
+	position: absolute;
+	left: 0;
+	right: 0;
+	bottom: 0;
+	display: grid;
+	grid-template-columns: repeat(3, 1fr);
+	color: var(--muted-foreground);
+	font-size: 13px;
+	font-weight: 600;
+	text-align: center;
+}
+
+.x3d-stack-labels span::before {
+	content: '';
+	display: inline-block;
+	width: 8px;
+	height: 8px;
+	margin-right: 8px;
+	border-radius: 1px;
+	background: var(--layer-1);
+}
+
+.x3d-stack-labels .g1::before {
+	background: var(--layer-2);
+}
+
+.x3d-stack-labels .g2::before {
+	background: var(--layer-3);
+}
+
+.x3d.is-bare .x3d-chips,
+.x3d.is-bare .x3d-caption {
+	display: none;
+}
+
+.variant-bar a[data-bare] {
+	margin-left: auto;
+}
+
+@media (max-width: 1060px) {
+	.x3d[data-variant='5'],
+	.x3d[data-variant='5'] .x3d-scene {
+		width: 100%;
+	}
+}
+
+@media (max-width: 620px) {
+	.x3d[data-variant='5'] .x3d-tower {
+		left: calc(50% + var(--ox, 0px) * 0.55);
+		scale: 0.5;
+	}
+}
+
+.x3d[data-variant='4'] .x3d-tile {
+	backface-visibility: hidden;
+}
