@@ -478,6 +478,7 @@ RENDER_NON_COLLECTION_FIELDS: frozenset[str] = frozenset(
         "effective_target",
         "compile_cache_dir",
         "effective_connection",
+        "local_database_path_key",
         "effective_settings",
         "no_sql_validation",
         "effective_vars",
