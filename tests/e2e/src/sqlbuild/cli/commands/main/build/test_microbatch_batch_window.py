@@ -9,6 +9,8 @@ import pytest
 from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
     BatchWindowStep,
     BatchWindowTestCase,
+    PartialRebuildStep,
+    PartialRebuildTestCase,
     ReplayWindowTestCase,
 )
 from tests.e2e.src.sqlbuild.cli.commands.main.build.helpers import (
@@ -17,12 +19,16 @@ from tests.e2e.src.sqlbuild.cli.commands.main.build.helpers import (
     prepare_batch_window_project,
     prepare_delivery_window_project,
     write_batch_window_events,
+    write_batch_window_model,
     write_delivery_window_rows,
 )
 from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import run_sqb
 
 _BUILD: tuple[str, ...] = ("--no-color", "build")
 _FULL_REFRESH: tuple[str, ...] = ("--no-color", "build", "--full-refresh")
+_FAILS_ON_FOURTH_DAY: str = (
+    "CAST(CASE WHEN value = 4 THEN 'x' ELSE CAST(value AS VARCHAR) END AS INTEGER)"
+)
 
 
 @pytest.mark.parametrize(
@@ -124,3 +130,48 @@ def test_given_cursor_rows_outside_the_replay_window_when_building_then_the_repl
             step.description
         )
         assert delivery_window_ids(project_dir=project_dir) == step.expected_values, output
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        PartialRebuildTestCase(
+            description="a first build that failed partway is rebuilt, never published",
+            steps=(
+                PartialRebuildStep(
+                    "the fourth batch fails the first build", _FAILS_ON_FOURTH_DAY, 1, None
+                ),
+                PartialRebuildStep(
+                    "the next build fails again and publishes nothing",
+                    _FAILS_ON_FOURTH_DAY,
+                    1,
+                    None,
+                ),
+                PartialRebuildStep(
+                    "once fixed, every batch is built once", "value", 0, (1, 2, 3, 4, 5)
+                ),
+            ),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_first_build_failed_at_a_later_batch_when_building_again_then_no_partial_table_is_published(
+    test_case: PartialRebuildTestCase, tmp_path: Path
+) -> None:
+    today: date = datetime.now(UTC).date()
+    project_dir: Path = prepare_batch_window_project(tmp_path=tmp_path, today=today, output_ts="ts")
+    write_batch_window_events(project_dir=project_dir, today=today, events=5)
+
+    step: PartialRebuildStep
+    for step in test_case.steps:
+        write_batch_window_model(
+            project_dir=project_dir, today=today, output_value=step.output_value
+        )
+        result: subprocess.CompletedProcess[str] = run_sqb(command=_BUILD, project_dir=project_dir)
+        output: str = result.stdout + result.stderr
+
+        assert result.returncode == step.expected_exit_code, output
+        assert (test_case.expected_failure in output) == (step.expected_exit_code == 1), (
+            step.description
+        )
+        assert batch_window_values(project_dir=project_dir) == step.expected_values, output

@@ -1964,7 +1964,7 @@ _BATCH_WINDOW_MODEL: str = dedent(
       ),
     );
 
-    SELECT {output_ts} AS ts, value
+    SELECT {output_ts} AS ts, {output_value} AS value
     FROM __seed("events")
     WHERE ts >= __cursor_start() AND ts < __cursor_end()
     """
@@ -1984,11 +1984,27 @@ def prepare_batch_window_project(*, tmp_path: Path, today: date, output_ts: str)
                 "seeds:\n- name: events\n  description: Events.\n  columns:\n"
                 "  - name: ts\n    type: TIMESTAMP\n  - name: value\n    type: INTEGER\n"
             ),
-            "sql/models/daily_events.sql": _BATCH_WINDOW_MODEL.format(
-                start=today - timedelta(days=4), output_ts=output_ts
-            )
-            + "\n",
+            "sql/models/daily_events.sql": _batch_window_model(
+                today=today, output_ts=output_ts, output_value="value"
+            ),
         },
+    )
+
+
+def write_batch_window_model(*, project_dir: Path, today: date, output_value: str) -> None:
+    """Rewrite the model so it writes `output_value` as its value and its input's ts unchanged."""
+
+    (project_dir / "sql/models/daily_events.sql").write_text(
+        _batch_window_model(today=today, output_ts="ts", output_value=output_value)
+    )
+
+
+def _batch_window_model(*, today: date, output_ts: str, output_value: str) -> str:
+    return (
+        _BATCH_WINDOW_MODEL.format(
+            start=today - timedelta(days=4), output_ts=output_ts, output_value=output_value
+        )
+        + "\n"
     )
 
 

@@ -1865,6 +1865,25 @@ class BatchWindowTestCase:
 
 
 @dataclass(frozen=True)
+class PartialRebuildStep:
+    """One build of a partial-rebuild case: the model's value expression and the table after it."""
+
+    description: str
+    output_value: str
+    expected_exit_code: int
+    expected_values: tuple[int, ...] | None
+
+
+@dataclass(frozen=True)
+class PartialRebuildTestCase:
+    """A rolling-window first build whose later batch fails, built again step by step."""
+
+    description: str
+    steps: tuple[PartialRebuildStep, ...]
+    expected_failure: str = "Conversion Error"
+
+
+@dataclass(frozen=True)
 class ReplayWindowTestCase:
     """A cursor delete_insert model read by order day and replaced by delivery day, step by step."""
 

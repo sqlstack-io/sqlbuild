@@ -520,14 +520,22 @@ def execute_microbatch_entry(
             **_microbatch_result_fields(history=history_context, succeeded=False),
         )
     if full_refresh_relations is not None:
-        preparation_failure: ModelExecutionResult | None = _prepare_full_refresh_rebuild(
-            context=context,
-            state=state,
-            relations=full_refresh_relations,
-        )
-        if preparation_failure is not None:
+        try:
+            context.adapter.drop_table(
+                connection=context.connection,
+                destination=full_refresh_relations.rebuild_qualified,
+                statement_recorder=state.statement_recorder,
+            )
+        except Exception as exc:
             return replace(
-                preparation_failure,
+                build_failed_result(
+                    entry=context.entry,
+                    phase=ExecutionPhase.STAGING,
+                    error=exc,
+                    warnings=state.warnings,
+                    audit_results=state.audit_results,
+                    statement_recorder=state.statement_recorder,
+                ),
                 **_microbatch_result_fields(history=history_context, succeeded=False),
             )
     batch_outcome: MicrobatchPhaseOutcome = _execute_microbatch_batches(
@@ -3154,54 +3162,6 @@ def _complete_microbatch_batch(
         sqlbuild_window=window_text,
         sqlbuild_status="ok",
     )
-
-
-def _prepare_full_refresh_rebuild(
-    *,
-    context: ModelMaterializationContext,
-    state: MicrobatchLifecycleState,
-    relations: FullRefreshRelations,
-) -> ModelExecutionResult | None:
-    """Inspect or initialize the deterministic full-refresh rebuild relation."""
-
-    try:
-        live_exists: bool = relation_exists(
-            adapter=context.adapter,
-            connection=context.connection,
-            database=context.entry.destination.database,
-            schema=context.entry.destination.schema,
-            name=relations.target_name,
-        )
-        rebuild_exists: bool = relation_exists(
-            adapter=context.adapter,
-            connection=context.connection,
-            database=context.entry.destination.database,
-            schema=context.entry.destination.schema,
-            name=relations.rebuild_name,
-        )
-        if not live_exists and rebuild_exists:
-            context.adapter.rename(
-                connection=context.connection,
-                origin=relations.rebuild_qualified,
-                destination=relations.target_qualified,
-                statement_recorder=state.statement_recorder,
-            )
-        elif rebuild_exists:
-            context.adapter.drop_table(
-                connection=context.connection,
-                destination=relations.rebuild_qualified,
-                statement_recorder=state.statement_recorder,
-            )
-    except Exception as exc:
-        return build_failed_result(
-            entry=context.entry,
-            phase=ExecutionPhase.STAGING,
-            error=exc,
-            warnings=state.warnings,
-            audit_results=state.audit_results,
-            statement_recorder=state.statement_recorder,
-        )
-    return None
 
 
 def _promote_microbatch_full_refresh(
