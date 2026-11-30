@@ -55,7 +55,12 @@ export function groupRetryRows(children: readonly Run[], nodes: readonly RunNode
 	const ids = new Set(failedJobs.map((j) => j.id));
 	const ofJobs = nodes.filter((n) => ids.has(n.runId));
 	const failed = ofJobs.filter((n) => n.status === 'failed');
-	const held = ofJobs.filter((n) => n.status === 'skipped' || n.status === 'cancelled' || n.status === 'not_run');
+	// As on the server, a node skipped because of another job's failure isn't this job's to finish: its own retry
+	// can't build it before that job's does.
+	const ownKeys = new Map<string, Set<string>>();
+	for (const n of ofJobs) (ownKeys.get(n.runId) ?? ownKeys.set(n.runId, new Set()).get(n.runId)!).add(n.nodeKey);
+	const ownCause = (n: RunNode) => !n.skippedBecauseOf || ownKeys.get(n.runId)!.has(n.skippedBecauseOf.nodeKey);
+	const held = ofJobs.filter((n) => (n.status === 'skipped' || n.status === 'cancelled' || n.status === 'not_run') && ownCause(n));
 	const jobs = failedJobs.map((j) => j.jobKey ?? j.id);
 	// A whole-job retry builds every node of the job's first attempt, which a narrower retry may not have had.
 	const firsts = new Set(children.filter((c) => jobs.includes(c.jobKey ?? c.id) && (c.memberAttempt ?? 1) === 1).map((c) => c.id));

@@ -36,6 +36,16 @@ describe('the Rerun rows of a group run under way', () => {
 			['Rerun the 2 failed jobs in full', 'Every node of each again, including those that built', '4 nodes', ['core', 'finance']]
 		]);
 
+		// marketplace's nodes were skipped because partners' loader failed, not by a failure of its own: the server
+		// refuses to retry them as unfinished, so only the whole-job row offers marketplace.
+		const upstream = { ...node('m', 'listings', 'skipped'), skippedBecauseOf: { nodeKey: 'model:partner_feed', runId: 'm', jobKey: 'marketplace' } } as RunNode;
+		const own = { ...node('x', 'revenue', 'skipped'), skippedBecauseOf: { nodeKey: 'model:orders', runId: 'x', jobKey: 'core' } } as RunNode;
+		const across = groupRetryRows([job('x', 'core', 'failed'), job('m', 'marketplace', 'failed')], [node('x', 'orders', 'failed'), own, upstream, node('m', 'gmv', 'success')]);
+		expect(across.map((r) => [r.description, r.count, r.jobs])).toEqual([
+			['orders and the 1 node it held back, in core', '2 nodes', ['core']],
+			['Every node of each again, including those that built', '4 nodes', ['core', 'marketplace']]
+		]);
+
 		// finance failed only an audit, so it has nothing unfinished: only the whole-job row retries it.
 		const audit = groupRetryRows([job('x', 'core', 'failed'), job('y', 'finance', 'failed')], [node('x', 'orders', 'failed'), node('y', 'close', 'success')]);
 		expect(audit.map((r) => [r.description, r.jobs])).toEqual([
