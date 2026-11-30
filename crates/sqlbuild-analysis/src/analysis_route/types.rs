@@ -1,7 +1,7 @@
 //! What a dialect's native analysis module provides.
 
-use sqlquack_semantics::dialects::types::DialectProfile;
-use sqlquack_syntax::{Expression, Parsed};
+use sqlbabel_semantics::dialects::types::DialectProfile;
+use sqlbabel_syntax::{Expression, Parsed};
 
 use crate::analysis_route::_helpers::analysis::native_analysis::native_analysis;
 use crate::analysis_route::_helpers::analysis::whole_gap::whole_gap;
@@ -14,7 +14,7 @@ use crate::assembly::analysis_session::models::SessionSchema;
 use crate::assembly::analysis_session::types::Shapes;
 use crate::type_system::models::NormalizedType;
 
-/// A dialect whose SQL SQLQuack analyses in place of Polyglot.
+/// A dialect whose SQL SQLBabel analyses in place of Polyglot.
 pub trait NativeDialect: Sync {
     /// The adapter's analysis dialect name, such as `postgres`.
     fn name(&self) -> &'static str;
@@ -25,7 +25,7 @@ pub trait NativeDialect: Sync {
     /// Every statement of `sql` with the parser's named gaps, or the first error that stops it.
     fn parse(&self, sql: &str) -> Result<Parsed, ParserGap>;
 
-    /// The dialect's sqlquack-semantics profile: how its names resolve, compare and type.
+    /// The dialect's sqlbabel-semantics profile: how its names resolve, compare and type.
     fn profile(&self) -> &'static dyn DialectProfile;
 
     /// The profile `input` is analysed under; a dialect whose name rules follow a setting overrides it.

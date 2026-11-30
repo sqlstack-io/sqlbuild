@@ -1,9 +1,9 @@
 //! A SQL macro body parsed as SQL, its parameter references located and replaced in place.
 
-use sqlquack_syntax::expressions::names::models::{Column, Identifier};
-use sqlquack_syntax::expressions::operators::models::DotAccess;
-use sqlquack_syntax::expressions::queries::models::Select;
-use sqlquack_syntax::{Expression, ExpressionWalk, Parsed};
+use sqlbabel_syntax::expressions::names::models::{Column, Identifier};
+use sqlbabel_syntax::expressions::operators::models::DotAccess;
+use sqlbabel_syntax::expressions::queries::models::Select;
+use sqlbabel_syntax::{Expression, ExpressionWalk, Parsed};
 
 use crate::analysis_route::main::analysis_route::analysis_route;
 use crate::analysis_route::models::AnalysisRoute;

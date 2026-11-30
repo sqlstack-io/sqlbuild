@@ -1,9 +1,9 @@
 //! Nodes of a rule's SQL syntax tree.
 
-/// One node: its SQLQuack kind, where it starts and ends, what it names or holds, and its parent's index in pre-order.
+/// One node: its SQLBabel kind, where it starts and ends, what it names or holds, and its parent's index in pre-order.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SqlTreeNode {
-    /// SQLQuack's snake_case node kind, such as `select`, `subquery`, `star`, `join` or `cte`.
+    /// SQLBabel's snake_case node kind, such as `select`, `subquery`, `star`, `join` or `cte`.
     pub kind: &'static str,
     /// 1-based line of the node's first character; a node without a span takes its parent's.
     pub line: usize,
@@ -41,7 +41,7 @@ pub struct NodeName {
     pub qualifier: Vec<String>,
 }
 
-/// A literal's value as written, without quotes, and its SQLQuack type, such as `string` or `number`.
+/// A literal's value as written, without quotes, and its SQLBabel type, such as `string` or `number`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NodeLiteral {
     /// The value's text.
@@ -50,11 +50,11 @@ pub struct NodeLiteral {
     pub literal_type: &'static str,
 }
 
-/// The SQLQuack parser that reads a dialect's SQL for rules.
+/// The SQLBabel parser that reads a dialect's SQL for rules.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum TreeParser {
-    /// `sqlquack_syntax_postgres`'s native PostgreSQL parser.
+    /// `sqlbabel_syntax_postgres`'s native PostgreSQL parser.
     Postgres,
-    /// `sqlquack_syntax`'s shared parser for one dialect, recording node spans.
-    Shared(sqlquack_syntax::Dialect),
+    /// `sqlbabel_syntax`'s shared parser for one dialect, recording node spans.
+    Shared(sqlbabel_syntax::Dialect),
 }

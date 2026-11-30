@@ -1,4 +1,4 @@
-//! SQLBuild's own type reader, which builds the tree SQLQuack's type parsers build.
+//! SQLBuild's own type reader, which builds the tree SQLBabel's type parsers build.
 
 use serde_json::{Map, Value, json};
 

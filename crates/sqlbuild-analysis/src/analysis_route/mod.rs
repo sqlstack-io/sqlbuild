@@ -1,4 +1,4 @@
-//! Which native module analyses a dialect's SQL over SQLQuack, if any does.
+//! Which native module analyses a dialect's SQL over SQLBabel, if any does.
 
 pub(crate) mod _helpers;
 pub(crate) mod constants;

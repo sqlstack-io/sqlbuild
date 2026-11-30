@@ -30,13 +30,13 @@ partner API, so a group run takes several minutes on a laptop.
 
 | | Count |
 |---|---|
-| Models | 2,746: 1,144 staging, 1,290 intermediate, 312 marts |
+| Models | 3,384: 1,448 staging, 1,594 intermediate, 342 marts |
 | Incremental models | 13, with timestamp cursors |
-| Python loaders | 154, one per source instance |
-| Sources | 1,144: 154 loaded by the loaders, the rest DuckDB expressions |
-| Audits | 314 (`not_null`, `unique`, `accepted_values`) |
+| Python loaders | 184, one per source instance |
+| Sources | 1,448: 184 loaded by the loaders, the rest DuckDB expressions |
+| Audits | 310 (`not_null`, `unique`, `accepted_values`) |
 | Seeds and unit tests | 2 and 15 |
-| Jobs | 21, all members of `nightly_job_group` (about 2,900 nodes per group run) |
+| Jobs | 63, all members of `nightly_job_group` (about 3,600 nodes per group run): each system's staging, conformed, facts and reports, and six shared jobs |
 
 Each source instance's tables are staged, brought to a shared shape (amounts converted with the
 `currencies` seed), unioned per system, published as facts with audits, kept incrementally where the

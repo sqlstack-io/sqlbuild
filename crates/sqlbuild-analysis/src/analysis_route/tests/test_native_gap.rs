@@ -58,7 +58,7 @@ fn given_a_dialect_when_routing_analysis_then_a_native_module_or_nothing_analyse
             expected_module: Some("bigquery"),
         },
         RouteTestCase {
-            description: "databricks, read by SQLQuack's Databricks SQL parser",
+            description: "databricks, read by SQLBabel's Databricks SQL parser",
             dialect: Some("databricks"),
             expected_module: Some("databricks"),
         },

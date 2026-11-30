@@ -1,8 +1,8 @@
 //! A CTE-list macro body's CTEs renamed for one call's `__cte` name, located by parsing.
 
-use sqlquack_syntax::expressions::names::models::{Identifier, TableRef};
-use sqlquack_syntax::expressions::queries::models::With;
-use sqlquack_syntax::{Expression, ExpressionWalk};
+use sqlbabel_syntax::expressions::names::models::{Identifier, TableRef};
+use sqlbabel_syntax::expressions::queries::models::With;
+use sqlbabel_syntax::{Expression, ExpressionWalk};
 
 use crate::analysis_route::types::NativeDialect;
 

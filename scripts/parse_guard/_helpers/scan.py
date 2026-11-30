@@ -1,4 +1,4 @@
-"""Find Polyglot and SQLQuack shared or Snowflake parses that use a library default depth."""
+"""Find Polyglot and SQLBabel shared or Snowflake parses that use a library default depth."""
 
 from __future__ import annotations
 

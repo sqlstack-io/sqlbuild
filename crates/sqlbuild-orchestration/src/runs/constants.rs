@@ -90,6 +90,9 @@ pub(crate) const AUDIT_KEY_PREFIX: &str = "audit:";
 /// A followed run's repeated output reads are audited at most once per person, run and kind in this window, on each server.
 pub(crate) const REPEATED_READ_AUDIT: std::time::Duration = std::time::Duration::from_secs(600);
 
+/// The code a node fails with when its worker stopped or vanished while building it, after the worker's own execution codes `R001` to `R012`.
+pub(crate) const WORKER_LOST_ERROR_CODE: &str = "R013";
+
 /// The code a node fails with when its provider is missing secrets.
 pub(crate) const MISSING_SECRET_ERROR_CODE: &str = "D012";
 /// How a worker's message for such a node starts, and the phrase after its variables.
@@ -109,3 +112,5 @@ pub(crate) const SKIPPED_RUN_NODE_STATUS: &str = "skipped";
 pub(crate) const NOT_RUN_STATUS: &str = "not_run";
 /// The kind of a run node row that records an attached check.
 pub(crate) const CHECK_KIND: &str = "check";
+/// The most changes a worker sends in one batch; the server refuses a larger one.
+pub(crate) const MAX_RUN_CHANGE_BATCH: usize = 500;

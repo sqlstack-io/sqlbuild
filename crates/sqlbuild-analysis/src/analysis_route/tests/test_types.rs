@@ -1,9 +1,9 @@
-use sqlquack_parse::parse_strict;
-use sqlquack_semantics::dialects::constants::{DUCKDB, POSTGRES, SNOWFLAKE};
-use sqlquack_semantics::dialects::types::DialectProfile;
-use sqlquack_semantics::lineage::models::{Nullability, NullabilityRule};
-use sqlquack_syntax::expressions::statements::models::Command;
-use sqlquack_syntax::{Dialect, Expression, ParseOptions, Parsed};
+use sqlbabel_parse::parse_strict;
+use sqlbabel_semantics::dialects::constants::{DUCKDB, POSTGRES, SNOWFLAKE};
+use sqlbabel_semantics::dialects::types::DialectProfile;
+use sqlbabel_semantics::lineage::models::{Nullability, NullabilityRule};
+use sqlbabel_syntax::expressions::statements::models::Command;
+use sqlbabel_syntax::{Dialect, Expression, ParseOptions, Parsed};
 
 use crate::analysis_route::models::{AnalysisRoute, GapSite, LocatedGap, ParserGap, TypeMatch};
 use crate::analysis_route::types::NativeDialect;
@@ -67,7 +67,7 @@ impl NativeDialect for PivotlessDialect {
                 syntax: false,
             });
         }
-        sqlquack_syntax_postgres::parse(sql).map_err(|error| ParserGap {
+        sqlbabel_syntax_postgres::parse(sql).map_err(|error| ParserGap {
             construct: error.message.clone(),
             message: error.message,
             offset: error.position,
