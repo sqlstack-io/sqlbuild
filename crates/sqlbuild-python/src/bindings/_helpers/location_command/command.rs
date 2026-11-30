@@ -11,6 +11,7 @@ use pyo3::exceptions::{PyRuntimeError, PyValueError};
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyModuleMethods, PyResult, Python};
 use pyo3::types::PyDict;
 use pyo3::{pyfunction, wrap_pyfunction};
+use sqlbuild_cli::snapshot_files::main::location_database_files::location_database_files;
 use sqlbuild_cli::snapshot_files::main::published_file_stamps::published_file_stamps;
 use sqlbuild_cli::snapshot_files::main::without_location_databases::without_location_databases;
 use sqlbuild_cli::snapshot_files::main::write_snapshot_files::write_snapshot_files;
@@ -33,9 +34,9 @@ use crate::bindings::_helpers::location_command::runtime::run_runtime;
 use crate::bindings::_helpers::location_command::snapshot::build_orchestration_snapshot;
 use crate::bindings::_helpers::location_command::snapshot::orchestration_snapshot;
 use crate::bindings::_helpers::location_command::snapshot_connection::{
-    add_connection, location_database_files,
+    add_connection, target_database_files,
 };
-use crate::bindings::_helpers::location_command::types::HeldProject;
+use crate::bindings::_helpers::location_command::types::PublishedLocation;
 use crate::bindings::_helpers::location_command::worker::blocked_nodes;
 use crate::bindings::_helpers::location_command::worker::execute_worker;
 use crate::bindings::_helpers::query_command::project::ProjectAdapter;
@@ -235,7 +236,7 @@ pub(super) fn location_arguments<'py>(
 pub(super) fn publish_location<'py>(
     py: Python<'py>,
     arguments: &KeywordArguments<'py>,
-) -> PyResult<Result<(PublishedGeneration, HeldProject<'py>, Vec<String>), LocationRuleFailure>> {
+) -> PyResult<Result<PublishedLocation<'py>, LocationRuleFailure>> {
     if arguments
         .value("action")?
         .extract::<Option<String>>()?
@@ -266,7 +267,7 @@ pub(super) fn publish_location<'py>(
         (&project, &arguments.value("selected_target")?),
     )?;
     let database_files: Vec<String> =
-        location_database_files(&project, &arguments.value("selected_target")?)?;
+        target_database_files(&project, &arguments.value("selected_target")?)?;
     let locations: BTreeSet<_> = snapshot
         .input
         .nodes
@@ -438,7 +439,8 @@ pub(crate) fn run_location<'py>(
                 ))
             })?;
         if let Some((directory, stamps)) = kept_files {
-            let stamps = without_location_databases(&directory, stamps, database_files);
+            let local_files = location_database_files(&directory, database_files);
+            let stamps = without_location_databases(stamps, &directory, &local_files);
             let ids = (record.location_id, record.snapshot_id);
             if let Err(error) = py.detach(|| write_snapshot_files(&directory, ids, &stamps)) {
                 write_stderr(

@@ -56,7 +56,7 @@ fn text_settings(
 }
 
 /// The target's local database files, which a snapshot's file copy leaves out; a connection that cannot be resolved here names none.
-pub(super) fn location_database_files(
+pub(super) fn target_database_files(
     project: &ProjectAdapter<'_>,
     selected_target: &Bound<'_, PyAny>,
 ) -> PyResult<Vec<String>> {

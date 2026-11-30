@@ -1,23 +1,16 @@
-//! Leave a location's local database files out of the files `sqb location publish` keeps, as the serve watch does.
+//! Leave a location's local database files out of the files it watches and keeps.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use sqlbuild_cache::project_snapshot::models::PathStamp;
 
-use crate::native_commands::_helpers::command::paths::{
-    exclude_location_files, location_database_files,
-};
-
-/// `stamps` without the connection's database `files` and their journal and WAL files, which a worker reads from the location's project, never from a copy.
+/// `stamps` without the files of `local_files`, which a worker reads from the location's project, never from a copy.
 #[must_use]
 pub fn without_location_databases(
-    project_dir: &Path,
-    stamps: Vec<PathStamp>,
-    files: Vec<String>,
+    mut stamps: Vec<PathStamp>,
+    root: &Path,
+    local_files: &[PathBuf],
 ) -> Vec<PathStamp> {
-    exclude_location_files(
-        stamps,
-        project_dir,
-        &location_database_files(project_dir, files),
-    )
+    stamps.retain(|stamp| !local_files.contains(&root.join(&stamp.relative_path)));
+    stamps
 }

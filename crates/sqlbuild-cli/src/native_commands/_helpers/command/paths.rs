@@ -3,6 +3,7 @@
 use std::path::{Component, Path, PathBuf};
 use std::time::Duration;
 
+use sqlbuild_cache::project_snapshot::main::pathlib_path::pathlib_path;
 use sqlbuild_cache::project_snapshot::main::project_snapshot_rules::project_snapshot_rules;
 use sqlbuild_cache::project_snapshot::main::snapshot_project_files::snapshot_project_files;
 use sqlbuild_cache::project_snapshot::models::{PathStamp, SnapshotRules};
@@ -16,6 +17,8 @@ use crate::native_commands::constants::{
 use crate::native_commands::errors::PythonNeeded;
 use crate::native_commands::models::{GenerationLookups, LocationWatch, ProjectLocation};
 use crate::replay::main::output_file_identities::output_file_identities;
+use crate::snapshot_files::main::location_database_files::location_database_files;
+use crate::snapshot_files::main::without_location_databases::without_location_databases;
 
 /// Observe the same project inputs as compiler reuse, excluding redirected command output.
 pub(crate) fn location_watch(root: &Path) -> LocationWatch {
@@ -99,7 +102,7 @@ pub(crate) fn location_files(
             .iter()
             .any(|suffix| stamp.relative_path.ends_with(suffix))
     });
-    stamps = exclude_location_files(stamps, root, local_files);
+    stamps = without_location_databases(stamps, root, local_files);
     stamps.retain(|stamp| {
         let path: PathBuf = root.join(&stamp.relative_path);
         !output_folders.iter().any(|folder| path.starts_with(folder))
@@ -135,39 +138,14 @@ pub(crate) fn exclude_location_databases(
     watch.local_files.extend(files);
     watch.local_files.sort();
     watch.local_files.dedup();
-    watch.observed.0 = exclude_location_files(watch.observed.0, root, &watch.local_files);
+    watch.observed.0 = without_location_databases(watch.observed.0, root, &watch.local_files);
     watch.attempted = watch.attempted.map(|(stamps, commit)| {
         (
-            exclude_location_files(stamps, root, &watch.local_files),
+            without_location_databases(stamps, root, &watch.local_files),
             commit,
         )
     });
     watch
-}
-
-pub(crate) fn exclude_location_files(
-    mut stamps: Vec<PathStamp>,
-    root: &Path,
-    local_files: &[PathBuf],
-) -> Vec<PathStamp> {
-    stamps.retain(|stamp| !local_files.contains(&root.join(&stamp.relative_path)));
-    stamps
-}
-
-pub(crate) fn location_database_files(root: &Path, files: Vec<String>) -> Vec<PathBuf> {
-    let mut paths: Vec<PathBuf> = Vec::new();
-    for file in files {
-        let authored = pathlib_path(&root.join(file));
-        let resolved = project_real_path(&authored);
-        for path in [authored, resolved] {
-            for suffix in ["", ".wal", "-wal", "-shm", "-journal"] {
-                let mut file = path.as_os_str().to_os_string();
-                file.push(suffix);
-                paths.push(PathBuf::from(file));
-            }
-        }
-    }
-    paths
 }
 
 /// `folder` inside `root`, as authored and as resolved, both spelled from `root`; none when it is `root` or above it, so the watch stays on.
@@ -189,18 +167,6 @@ pub(crate) fn location_output_folders(root: &Path, folder: Option<&Path>) -> Vec
     .flatten()
     .map(|inside| root.join(inside))
     .collect()
-}
-
-/// `Path(text)`: repeated separators, `.` parts and trailing separators dropped.
-pub(crate) fn pathlib_path(text: &Path) -> PathBuf {
-    let path: PathBuf = text
-        .components()
-        .filter(|component| *component != Component::CurDir)
-        .collect();
-    if path.as_os_str().is_empty() {
-        return PathBuf::from(".");
-    }
-    path
 }
 
 /// `Path.resolve()`: absolute, with every existing prefix's links followed, as `realpath` does.
