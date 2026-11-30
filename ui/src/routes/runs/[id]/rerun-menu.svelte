@@ -18,6 +18,8 @@
 	let { view }: { view: RunDetailState } = $props();
 	// Prominence follows usefulness: solid (never red, which means destructive) when the run didn't succeed, quiet like Details when it did.
 	const succeeded = $derived(view.run?.status === 'success' || view.run?.status === 'warn');
+	// Says what it reruns without a count, so it keeps its width as failures come in; the header and the rows count.
+	const label = $derived(view.failures.length ? 'Rerun failed' : 'Rerun unfinished');
 
 	const detail = $derived(view.detail);
 	const runId = $derived(view.run?.id ?? '');
@@ -42,7 +44,7 @@
 {#if retryRows.length}
 	<span title={canRetry ? undefined : "You don't have permission to rerun this (run.rerun)"}>
 		<DropdownMenu.Root>
-			<DropdownMenu.Trigger class={buttonVariants({ variant: 'default', size: 'sm' })} disabled={!canRetry || view.busy !== null} aria-busy={view.busy === 'retry'} data-testid="rerun-menu"><RotateCcwIcon />Rerun <ChevronDownIcon /></DropdownMenu.Trigger>
+			<DropdownMenu.Trigger class={buttonVariants({ variant: 'default', size: 'sm' })} disabled={!canRetry || view.busy !== null} aria-busy={view.busy === 'retry'} data-testid="rerun-menu"><RotateCcwIcon />{label} <ChevronDownIcon /></DropdownMenu.Trigger>
 			<DropdownMenu.Content class="w-80 p-1.5" align="end">
 				{#each retryRows as r (r.scope)}
 					<DropdownMenu.Item class="items-start gap-3 px-2.5 py-2" onSelect={() => view.retryMembers(r.jobs, r.scope)}>
@@ -61,7 +63,7 @@
 {#if failures.length || detail?.rerunFromFailureNodes.length}
 	<span title={blocked ?? undefined}>
 		<DropdownMenu.Root>
-			<DropdownMenu.Trigger class={buttonVariants({ variant: succeeded ? 'ghost' : 'default', size: 'sm' })} disabled={!!blocked} data-testid="rerun-menu"><RotateCcwIcon />Rerun <ChevronDownIcon /></DropdownMenu.Trigger>
+			<DropdownMenu.Trigger class={buttonVariants({ variant: succeeded ? 'ghost' : 'default', size: 'sm' })} disabled={!!blocked} data-testid="rerun-menu"><RotateCcwIcon />{label} <ChevronDownIcon /></DropdownMenu.Trigger>
 			<DropdownMenu.Content class="w-80 p-1.5" align="end">
 				{#each rows as r, i (r.key)}
 					{#if r.mode === 'all' && i > 0}<DropdownMenu.Separator />{/if}

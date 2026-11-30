@@ -172,7 +172,9 @@ test("Rerun on a group run under way retries the failed job inside it, and says 
 	await fake.install(page);
 	await page.goto(`/runs/${run.id}`);
 
-	await page.getByTestId('rerun-menu').click({ timeout: 20_000 });
+	// The button says what it reruns without a count, so its width holds as failures come in.
+	await expect(page.getByTestId('rerun-menu')).toHaveText('Rerun failed', { timeout: 20_000 });
+	await page.getByTestId('rerun-menu').click();
 	const nodes = page.getByRole('menuitem', { name: /Rerun failed nodes/ });
 	await expect(nodes).toContainText('2 nodes');
 	await expect(nodes).toContainText('stage_orders_1 and the 1 node it held back, in stage_orders');
