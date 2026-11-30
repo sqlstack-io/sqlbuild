@@ -893,13 +893,20 @@ main {
 	color: var(--u-muted);
 }
 
+/* The UI's sidebar shows the logo image, as the site header does. */
 .uil-brand {
 	display: flex;
 	align-items: center;
-	gap: 6px;
 	padding: 2px 4px 10px;
-	color: var(--u-fg);
-	font-size: 12px;
+}
+
+.uil-brand .logo-for-dark,
+:root[data-theme='dark'] .uil-brand .logo-for-light {
+	display: none;
+}
+
+:root[data-theme='dark'] .uil-brand .logo-for-dark {
+	display: block;
 }
 
 .uil-loc {
