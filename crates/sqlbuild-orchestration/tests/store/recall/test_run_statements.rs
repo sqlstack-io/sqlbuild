@@ -9,6 +9,7 @@ use crate::store::models::{ControlStore, Parameter};
 use crate::store::tests::helpers::{
     claimed_row, execute, finished_running_row, large_run_sql, publish_recall, read_statements,
     rows_read, scoped_statement_rows, settle_recall_events, until_a_read_waits_on_a_lock,
+    whole_scans,
 };
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
@@ -161,6 +162,18 @@ fn given_a_run_of_ten_thousand_statements_when_reading_its_statement_list_then_e
             listed.extend(first_page.iter().take(5_000).cloned().map(Parameter::Text));
             let mut paged = named();
             paged.extend([Parameter::Integer(0), Parameter::Integer(5_001)]);
+            // The plans, not only their cost on this store: no read scans the events table whole,
+            // whatever its statistics say.
+            let mut scans =
+                whole_scans(store, &page_sql(true, invocations.len()), paged.clone()).await;
+            scans.extend(
+                whole_scans(
+                    store,
+                    &summaries_sql(true, invocations.len(), 5_000),
+                    listed.clone(),
+                )
+                .await,
+            );
             let first_rows = rows_read(store, NESTED_INVOCATIONS, nested()).await
                 + rows_read(store, &page_sql(true, invocations.len()), paged).await
                 + rows_read(
@@ -176,6 +189,17 @@ fn given_a_run_of_ten_thousand_statements_when_reading_its_statement_list_then_e
             since.extend([Parameter::Integer(after), Parameter::Integer(5_001)]);
             let mut new_listed = named();
             new_listed.extend(new.iter().map(|r| Parameter::Text(r.statement_id.clone())));
+            scans.extend(
+                whole_scans(store, &page_sql(true, invocations.len()), since.clone()).await,
+            );
+            scans.extend(
+                whole_scans(
+                    store,
+                    &summaries_sql(true, invocations.len(), new.len()),
+                    new_listed.clone(),
+                )
+                .await,
+            );
             let new_rows = rows_read(store, NESTED_INVOCATIONS, nested()).await
                 + rows_read(store, &page_sql(true, invocations.len()), since).await
                 + rows_read(
@@ -195,9 +219,17 @@ fn given_a_run_of_ten_thousand_statements_when_reading_its_statement_list_then_e
                         .all(|cost| *cost <= test_case.max_store_statements),
                     first_rows <= test_case.max_rows_first_page,
                     new_rows <= test_case.max_rows_new_events,
+                    scans,
                 ),
-                (test_case.expected_pages.to_vec(), 5, true, true, true),
-                "{}: statements per read {costs:?}, rows read for the first page {first_rows}, for the new events {new_rows}",
+                (
+                    test_case.expected_pages.to_vec(),
+                    5,
+                    true,
+                    true,
+                    true,
+                    Vec::<String>::new()
+                ),
+                "{}: statements per read {costs:?}, rows read for the first page {first_rows}, for the new events {new_rows}; tables scanned whole are listed last",
                 test_case.description
             );
         });

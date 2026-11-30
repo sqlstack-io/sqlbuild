@@ -356,6 +356,43 @@ pub(crate) async fn rows_read(store: &ControlStore, sql: &str, parameters: Vec<P
     scanned(&plan[0]["Plan"])
 }
 
+/// The Recall events tables PostgreSQL would read whole to answer `sql`: each sequential scan's table.
+pub(crate) async fn whole_scans(
+    store: &ControlStore,
+    sql: &str,
+    parameters: Vec<Parameter>,
+) -> Vec<String> {
+    let transaction = begin(store, TransactionMode::Read).await.expect("begin");
+    let (transaction, rows) = query(
+        transaction,
+        &format!("EXPLAIN (FORMAT JSON) {sql}"),
+        parameters,
+    )
+    .await
+    .expect("explain");
+    commit(transaction).await.expect("commit");
+    let plan = &rows[0]["QUERY PLAN"];
+    let plan: serde_json::Value = plan.as_str().map_or_else(
+        || plan.clone(),
+        |text| serde_json::from_str(text).expect("plan JSON"),
+    );
+    fn walk(node: &serde_json::Value, found: &mut Vec<String>) {
+        if node["Node Type"] == "Seq Scan"
+            && let Some(table) = node["Relation Name"]
+                .as_str()
+                .filter(|t| *t == "recall_events")
+        {
+            found.push(table.to_owned());
+        }
+        for child in node["Plans"].as_array().into_iter().flatten() {
+            walk(child, found);
+        }
+    }
+    let mut found = Vec::new();
+    walk(&plan[0]["Plan"], &mut found);
+    found
+}
+
 fn scanned(node: &serde_json::Value) -> f64 {
     let number = |key: &str| node[key].as_f64().unwrap_or(0.0);
     let own = node["Relation Name"]
