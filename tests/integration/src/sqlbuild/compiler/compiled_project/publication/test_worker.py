@@ -5,6 +5,7 @@ import os
 import re
 import signal
 import sqlite3
+import subprocess
 import time
 from dataclasses import replace
 from datetime import datetime
@@ -32,6 +33,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.helpers import (
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_types import (
     BlockedMemberTestCase,
+    BlockedProducerLoadTestCase,
     CheckExecutionTestCase,
     CheckResultsTestCase,
     ClaimedLoadTestCase,
@@ -63,13 +65,16 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helper
     current_snapshot,
     duckdb_rows,
     launch_adhoc,
+    loader_member_outcome,
     member_attempts,
     open_gate,
     processes_naming,
     provider_secrets_health,
+    publish_generation,
     report_worker_change,
     request_adhoc,
     retry_group_member,
+    round_trip_loader_files,
     run_and_node_status,
     run_event_order,
     run_failure_alerts,
@@ -345,6 +350,141 @@ def test_given_a_member_held_back_by_another_s_failure_when_nobody_retries_it_th
         str(group.worker.project / "warehouse.duckdb"), read_only=True
     ) as warehouse:
         assert warehouse.sql(BLOCKED_GROUP_WAREHOUSE).fetchall() == test_case.expected_warehouse
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        BlockedProducerLoadTestCase(
+            "SQLite, the member with the asset runs the loader",
+            "sqlite",
+            loader_job="marts_job",
+            selections={"marts_job": "orders totals export_orders raw_exports"},
+            expected_waits=["staging_job"],
+            expected_nodes=[
+                ("asset:export_orders", "skipped", "model:broken_orders"),
+                ("model:orders", "success", None),
+                ("model:totals", "skipped", "model:broken_orders"),
+                ("source:raw_exports", "skipped", "model:broken_orders"),
+            ],
+        ),
+        BlockedProducerLoadTestCase(
+            "PostgreSQL, the member with the asset runs the loader",
+            "postgres",
+            loader_job="marts_job",
+            selections={"marts_job": "orders totals export_orders raw_exports"},
+            expected_waits=["staging_job"],
+            expected_nodes=[
+                ("asset:export_orders", "skipped", "model:broken_orders"),
+                ("model:orders", "success", None),
+                ("model:totals", "skipped", "model:broken_orders"),
+                ("source:raw_exports", "skipped", "model:broken_orders"),
+            ],
+        ),
+        BlockedProducerLoadTestCase(
+            "SQLite, a member of its own runs the loader after the member with the asset",
+            "sqlite",
+            loader_job="exports_job",
+            selections={"marts_job": "orders totals export_orders", "exports_job": "raw_exports"},
+            expected_waits=["marts_job"],
+            expected_nodes=[("source:raw_exports", "skipped", "model:broken_orders")],
+        ),
+        BlockedProducerLoadTestCase(
+            "PostgreSQL, a member of its own runs the loader after the member with the asset",
+            "postgres",
+            loader_job="exports_job",
+            selections={"marts_job": "orders totals export_orders", "exports_job": "raw_exports"},
+            expected_waits=["marts_job"],
+            expected_nodes=[("source:raw_exports", "skipped", "model:broken_orders")],
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_load_whose_producer_another_member_s_failure_blocks_when_the_group_runs_it_then_the_load_is_skipped_unrun(
+    test_case: BlockedProducerLoadTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    files: dict[str, str] = round_trip_loader_files(test_case, "Build exports.")
+    with blocked_member_group(tmp_path, monkeypatch, test_case.backend, files=files) as group:
+        open_gate(group.gate)
+        ran: dict[str, Any] = wait_for_run(
+            group.worker.api, group.worker.process, group.worker.log, job_key=test_case.loader_job
+        )
+        assert ran["snapshot_generation"] == 1, group.worker.log.read_text()
+        assert loader_member_outcome(group, test_case.loader_job, ran) == (
+            test_case.expected_waits,
+            test_case.expected_nodes,
+            False,
+        ), group.worker.log.read_text()
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        BlockedProducerLoadTestCase(
+            "SQLite, a person retries the member with the asset and the loader",
+            "sqlite",
+            loader_job="marts_job",
+            selections={"marts_job": "orders totals export_orders raw_exports"},
+            expected_waits=["staging_job"],
+            expected_nodes=[
+                ("asset:export_orders", "skipped", "model:broken_orders"),
+                ("model:orders", "success", None),
+                ("model:totals", "skipped", "model:broken_orders"),
+                ("source:raw_exports", "skipped", "model:broken_orders"),
+            ],
+        ),
+        BlockedProducerLoadTestCase(
+            "PostgreSQL, a person retries the member with the asset and the loader",
+            "postgres",
+            loader_job="marts_job",
+            selections={"marts_job": "orders totals export_orders raw_exports"},
+            expected_waits=["staging_job"],
+            expected_nodes=[
+                ("asset:export_orders", "skipped", "model:broken_orders"),
+                ("model:orders", "success", None),
+                ("model:totals", "skipped", "model:broken_orders"),
+                ("source:raw_exports", "skipped", "model:broken_orders"),
+            ],
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_load_whose_producer_another_member_s_failure_blocks_when_a_person_retries_its_member_on_a_newer_version_then_the_load_is_skipped_unrun(
+    test_case: BlockedProducerLoadTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    files: dict[str, str] = round_trip_loader_files(test_case, "Build exports.")
+    with blocked_member_group(tmp_path, monkeypatch, test_case.backend, files=files) as group:
+        open_gate(group.gate)
+        _ = wait_for_run(
+            group.worker.api, group.worker.process, group.worker.log, job_key=test_case.loader_job
+        )
+        write_files(
+            project_dir=group.worker.project,
+            files=round_trip_loader_files(test_case, "Build exports again."),
+        )
+        published: subprocess.CompletedProcess[str] = publish_generation(
+            group.worker.project, group.worker.api, 2
+        )
+        assert published.returncode == 0, published.stderr
+        assert retry_group_member(
+            group, tmp_path / "control", test_case.loader_job, scope="whole_job"
+        ) == {"applied": True}
+        retry_id: str = str(
+            control_query(
+                group.database,
+                "SELECT run_id FROM sqb_runs WHERE job_key=? ORDER BY queued_at DESC",
+                test_case.loader_job,
+            )[0][0]
+        )
+        retried: dict[str, Any] = wait_for_run(
+            group.worker.api, group.worker.process, group.worker.log, run_id=retry_id
+        )
+        assert retried["snapshot_generation"] == 2, group.worker.log.read_text()
+        assert loader_member_outcome(group, test_case.loader_job, retried) == (
+            test_case.expected_waits,
+            test_case.expected_nodes,
+            False,
+        ), group.worker.log.read_text()
 
 
 @pytest.mark.parametrize(
