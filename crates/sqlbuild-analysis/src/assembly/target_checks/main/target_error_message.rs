@@ -53,6 +53,11 @@ pub fn target_error_message(error: &TargetError) -> String {
              results of loaders, assets and checks. Set targets.{target}.loader_schema; \
              Python node results are kept there."
         ),
+        TargetError::PreservedOwnTables { target, tables } => format!(
+            "Target '{target}' keeps each model's own schema, and its adapter has no default \
+             schema, so it has no schema for {tables}. Set targets.{target}.loader_schema; \
+             SQLBuild keeps its own tables there."
+        ),
         TargetError::DuplicateRelation(duplicate) => format!(
             "{} writes {} and {} to the same relation '{}', so one would overwrite the other. \
              Set a different alias on one of them.",

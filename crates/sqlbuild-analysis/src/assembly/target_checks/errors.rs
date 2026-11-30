@@ -17,6 +17,11 @@ pub enum TargetError {
     PreservedLoaderSchema(String),
     /// A target, by name, whose schema is `preserve` and that names no loader schema.
     PreservedNodeResults(String),
+    /// A target, by name, whose schema is `preserve` and that resolves no schema for the named SQLBuild tables.
+    PreservedOwnTables {
+        target: String,
+        tables: &'static str,
+    },
     /// Two resources that write one relation on a target.
     DuplicateRelation(DuplicateRelation),
 }

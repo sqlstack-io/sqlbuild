@@ -39,6 +39,8 @@ use sqlbuild_python_base::records::main::construct::new_record_with::new_record_
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_compile::compile_driver::main::setup::plan_has_executable_work::plan_has_executable_work;
+use sqlbuild_python_compile::compile_driver::main::setup::project_target_settings::project_target_settings;
+use sqlbuild_python_compile::compile_driver::models::TargetSettingsValues;
 use sqlbuild_python_compile::compile_outputs::main::write_python_check_runtime_target::write_python_check_runtime_target;
 use sqlbuild_python_compile::compile_outputs::main::write_runtime_target::write_runtime_target;
 use sqlbuild_python_front::cost_context::main::cost_aware::cost_aware;
@@ -82,23 +84,29 @@ fn cost_finalization<'py>(
 ) -> PyResult<Bound<'py, PyAny>> {
     let py: Python<'py> = context.py();
     let project: Bound<'py, PyAny> = native_field(pipeline, "project")?;
+    let adapter: Bound<'py, PyAny> = context.get("adapter")?;
+    let target: TargetSettingsValues = project_target_settings(
+        &context.get("discovered_inputs")?,
+        &project,
+        (&context.get("connection_config")?, &adapter),
+    )?;
+    let (target_database, target_schema) =
+        if cost_aware(&adapter)? && reports_cost_capability(&adapter)? {
+            target.own_table_locations(&adapter, "resource cost history")?
+        } else {
+            target.node_locations(&adapter)?
+        };
     let mut fields: Vec<(&str, Bound<'py, PyAny>)> = vec![
         ("project_dir", context.get("effective_project_dir")?),
         ("adapter_name", context.get("adapter_name")?),
-        ("adapter", context.get("adapter")?),
+        ("adapter", adapter),
         ("connection_config", context.get("connection_config")?),
         (
             "target_name",
             native_field(&project, "effective_target_name")?,
         ),
-        (
-            "target_database",
-            native_field(&project, "effective_target_database")?,
-        ),
-        (
-            "target_schema",
-            native_field(&project, "effective_target_schema")?,
-        ),
+        ("target_database", target_database),
+        ("target_schema", target_schema),
         ("run_id", native_field(&project, "run_id")?),
         ("build_status", text(py, cost.status)),
         ("started_at", cost.started_at),

@@ -1,15 +1,21 @@
 //! Public records of compile driver.
 
 use crate::compile_driver::_helpers::setup::model_free_locations::model_free_locations;
+use crate::compile_driver::_helpers::setup::targets::planner_error;
 use pyo3::IntoPyObjectExt;
 use pyo3::prelude::Bound;
 use pyo3::prelude::Py;
 use pyo3::prelude::PyAny;
+use pyo3::prelude::PyAnyMethods;
 use pyo3::prelude::PyResult;
 use pyo3::prelude::Python;
 use pyo3::types::PyBool;
 use sqlbuild_analysis::assembly::project::types::ObjectKey;
-use sqlbuild_analysis::assembly::target_checks::constants::PRESERVE_TARGET_VALUE;
+use sqlbuild_analysis::assembly::target_checks::constants::{
+    PRESERVE_TARGET_VALUE, PRESERVED_NODE_RESULTS_CODE,
+};
+use sqlbuild_analysis::assembly::target_checks::errors::TargetError;
+use sqlbuild_analysis::assembly::target_checks::main::target_error_message::target_error_message;
 use sqlbuild_analysis::job_settings::models::NodeJobSettings;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
@@ -81,6 +87,12 @@ pub struct TargetSettingsValues {
 }
 
 impl TargetSettingsValues {
+    /// The selected target's name; none without named targets.
+    #[must_use]
+    pub fn name(&self) -> Option<&str> {
+        self.name.as_deref()
+    }
+
     /// The resolved schema managed loader data goes to.
     #[must_use]
     pub fn loader_schema(&self) -> Option<&str> {
@@ -113,6 +125,32 @@ impl TargetSettingsValues {
             self.loader_schema(),
             adapter,
         )
+    }
+
+    /// Where SQLBuild keeps its own `tables` for the target, as `node_locations` picks; raises S105 when a `preserve` schema resolves none.
+    pub fn own_table_locations<'py>(
+        &self,
+        adapter: &Bound<'py, PyAny>,
+        tables: &'static str,
+    ) -> PyResult<(Bound<'py, PyAny>, Bound<'py, PyAny>)> {
+        let (database, schema) = self.node_locations(adapter)?;
+        if !schema.is_none() || self.schema.as_deref() != Some(PRESERVE_TARGET_VALUE) {
+            return Ok((database, schema));
+        }
+        let target: String = self.name.clone().unwrap_or_default();
+        Err(planner_error(
+            adapter.py(),
+            target_error_message(&TargetError::PreservedOwnTables {
+                target: target.clone(),
+                tables,
+            }),
+            PRESERVED_NODE_RESULTS_CODE,
+            Some(format!(
+                "to keep SQLBuild's own tables in a schema, set this in sqlbuild_project.toml:\n            \
+                 [targets.{target}]\n            \
+                 loader_schema = \"my_schema\""
+            )),
+        ))
     }
 
     /// The `TargetSettings` record: a `preserve` location reads `None` with its flag set.

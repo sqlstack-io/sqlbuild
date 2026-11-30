@@ -1909,3 +1909,14 @@ class ReturningSnapshotKeyTestCase:
     description: str
     rounds: tuple[str, ...]
     expected_stale_valid_from: str
+
+
+@dataclass(frozen=True)
+class PreservedTargetOwnTablesE2ETestCase:
+    """A `preserve` target, the adapter it builds with, and where SQLBuild's own tables must go."""
+
+    description: str
+    target_lines: str
+    adapter_has_default_schema: bool
+    expected_own_schema: str | None
+    expected_error: str = ""

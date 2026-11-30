@@ -1,6 +1,5 @@
 //! Raw-query `sqb diff`: preparation, artifact materialization, comparison and cleanup.
 
-use sqlbuild_python_base::positional_record;
 use std::time::Instant;
 
 use pyo3::exceptions::PyException;
@@ -19,6 +18,7 @@ use crate::bindings::_helpers::command_runtime::connection::resolve_project_conn
 use crate::bindings::_helpers::diff_report::support::call;
 use crate::bindings::_helpers::diff_report::support::cli_error;
 use crate::bindings::_helpers::diff_report::support::error_text;
+use crate::bindings::_helpers::diff_report::support::matches_native;
 use crate::bindings::_helpers::diff_report::support::object;
 use crate::bindings::_helpers::diff_report::support::progress_line;
 use crate::bindings::_helpers::diff_report::tolerances::cli_tolerance_overrides;
@@ -34,7 +34,8 @@ use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::ErrorId;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_base::types::CompilerDetach;
-use sqlbuild_python_compile::compile_attachment::main::effective_target_namespace::effective_target_namespace;
+use sqlbuild_python_compile::compile_driver::main::setup::selected_target_settings::selected_target_settings;
+use sqlbuild_python_compile::compile_driver::models::TargetSettingsValues;
 use sqlbuild_python_front::compile_attachment::main::build_effective_runtime_config::build_effective_runtime_config;
 use sqlbuild_python_front::contracts::main::resolve_effective_adapter_name::resolve_effective_adapter_name;
 
@@ -165,15 +166,17 @@ fn read_only_query(
     Ok(normalized.to_owned())
 }
 
-positional_record! {
-    extract;
-    /// The target name, target, database and schema a raw-query diff resolves.
-    struct ResolvedNamespace<'py> {
-        target_name: Bound<'py, PyAny>,
-        _target: Bound<'py, PyAny>,
-        database: Bound<'py, PyAny>,
-        schema: Bound<'py, PyAny>,
-    }
+/// A planner refusal, such as S105, as the diff's user error with its own code and help.
+fn planner_refusal(py: Python<'_>, error: &PyErr) -> PyResult<PyErr> {
+    let value = error.value(py);
+    Ok(user_failure(
+        py,
+        DiffUserError {
+            message: value.getattr("message")?.extract()?,
+            code: value.getattr("code")?.extract()?,
+            help: value.getattr("help")?.extract()?,
+        },
+    ))
 }
 
 /// Resolve raw SQL, the active target namespace, the adapter and its connection.
@@ -197,17 +200,27 @@ pub(crate) fn prepare_query_diff<'py>(
             ],
         )?),
     )?;
-    let namespace: Bound<'py, PyAny> = effective_target_namespace(
+    let runtime: Bound<'py, PyTuple> = build_effective_runtime_config(
+        discovered,
+        Some(selected_target.clone()).filter(|value| !value.is_none()),
+        Some(cli_vars.clone()).filter(|value| !value.is_none()),
+    )
+    .and_then(|value| pyo3::IntoPyObjectExt::into_bound_py_any(value, py))?
+    .cast_into()?;
+    let target: TargetSettingsValues = selected_target_settings(
         (discovered, &selected_target),
-        (&adapter_name, &config, &adapter),
-    )?
-    .into_any();
-    let ResolvedNamespace {
-        target_name,
-        database,
-        schema,
-        ..
-    }: ResolvedNamespace<'py> = namespace.extract()?;
+        &adapter_name,
+        (&config, &runtime.get_item(1)?, &adapter),
+    )?;
+    let (database, schema) = target
+        .own_table_locations(&adapter, "query diff scratch tables")
+        .map_err(
+            |error| match matches_native(py, &error, ErrorId::PlannerInput) {
+                Ok(true) => planner_refusal(py, &error).unwrap_or_else(|failed| failed),
+                Ok(false) => error,
+                Err(failed) => failed,
+            },
+        )?;
     if schema.is_none() {
         return Err(failure(
             py,
@@ -230,13 +243,6 @@ pub(crate) fn prepare_query_diff<'py>(
     )?;
     let left_sql: String = read_only_query(py, &left_sql, "left", &adapter)?;
     let right_sql: String = read_only_query(py, &right_sql, "right", &adapter)?;
-    let runtime: Bound<'py, PyTuple> = build_effective_runtime_config(
-        discovered,
-        Some(selected_target.clone()).filter(|value| !value.is_none()),
-        Some(cli_vars.clone()).filter(|value| !value.is_none()),
-    )
-    .and_then(|value| pyo3::IntoPyObjectExt::into_bound_py_any(value, py))?
-    .cast_into()?;
     let label = |name: &str, default: &str| -> PyResult<String> {
         let value: Bound<'py, PyAny> = native_field(request, name)?;
         let text: String = if value.is_truthy()? {
@@ -268,7 +274,7 @@ pub(crate) fn prepare_query_diff<'py>(
                 "right_label",
                 &object(py, label("right_label", "right query")?)?,
             ),
-            ("selected_target", &target_name),
+            ("selected_target", &object(py, target.name())?),
             ("database", &database),
             ("schema", &schema),
             ("run_id", &runtime.get_item(2)?),
