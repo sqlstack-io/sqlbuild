@@ -1141,3 +1141,10 @@ class ControlOutageTestCase:
     grace: str = ""
     # A line the server's log must show, such as why the worker stopped.
     expected_log: str = ""
+
+
+@dataclass(frozen=True)
+class LostWorkerTestCase:
+    description: str
+    # The DuckShop edge case that holds the expected node statuses, codes and message.
+    fixture: str

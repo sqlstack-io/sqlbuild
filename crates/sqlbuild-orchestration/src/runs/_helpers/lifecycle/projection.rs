@@ -8,6 +8,7 @@ use crate::run_output::constants::NODE_LOG_MESSAGE_BYTES;
 use crate::runs::_helpers::lifecycle::checks::check_execution_history;
 use crate::runs::_helpers::lifecycle::claims::release_nodes;
 use crate::runs::_helpers::lifecycle::nodes::project_node;
+use crate::runs::constants::WORKER_LOST_ERROR_CODE;
 use crate::runs::models::{ChangingRun, RunChange, RunChangeRequest, RunOutcome};
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
@@ -156,6 +157,27 @@ pub(crate) async fn project_run_state(
             )
             .await?;
         }
+        RunChange::WorkerLost { .. } => {
+            (transaction, _) = query(
+                transaction,
+                "UPDATE sqb_run_nodes SET status='failed', error_code=$1, ended_at=$2 \
+                 WHERE run_id=$3 AND kind='node' AND status='running'",
+                vec![
+                    Parameter::Text(WORKER_LOST_ERROR_CODE.into()),
+                    Parameter::Time(now),
+                    Parameter::Id(request.run_id),
+                ],
+            )
+            .await?;
+            let counts;
+            (transaction, counts) = count_nodes(transaction, request.run_id).await?;
+            (transaction, _) = query(
+                transaction,
+                "UPDATE sqb_runs SET node_counts_json=$1 WHERE run_id=$2",
+                vec![Parameter::Json(json!(counts)), Parameter::Id(request.run_id)],
+            )
+            .await?;
+        }
         RunChange::Finished {
             outcome, reason, ..
         } => {
@@ -166,18 +188,7 @@ pub(crate) async fn project_run_state(
                 vec![Parameter::Text(if cancelled { "cancelled" } else { "failed" }.into()),
                     Parameter::Text(if cancelled { "cancelled" } else { "not_run" }.into()), Parameter::Time(now), Parameter::Id(request.run_id)]).await?;
             let counts;
-            (transaction, counts) = query(transaction,
-                "SELECT status, COUNT(*) AS count FROM sqb_run_nodes WHERE run_id=$1 AND kind='node' GROUP BY status",
-                vec![Parameter::Id(request.run_id)]).await?;
-            let counts: BTreeMap<String, i64> = counts
-                .into_iter()
-                .filter_map(|row| {
-                    Some((
-                        row.get("status")?.as_str()?.into(),
-                        row.get("count")?.as_i64()?,
-                    ))
-                })
-                .collect();
+            (transaction, counts) = count_nodes(transaction, request.run_id).await?;
             (transaction, _) = query(
                 transaction,
                 "UPDATE sqb_runs SET status=$1, status_reason=$2, ended_at=$3, node_counts_json=$5 WHERE run_id=$4",
@@ -193,4 +204,27 @@ pub(crate) async fn project_run_state(
         }
     }
     Ok(transaction)
+}
+
+/// How many of the run's nodes are in each status.
+async fn count_nodes(
+    transaction: ControlTransaction,
+    run_id: uuid::Uuid,
+) -> Result<(ControlTransaction, BTreeMap<String, i64>), ControlError> {
+    let (transaction, rows) = query(
+        transaction,
+        "SELECT status, COUNT(*) AS count FROM sqb_run_nodes WHERE run_id=$1 AND kind='node' GROUP BY status",
+        vec![Parameter::Id(run_id)],
+    )
+    .await?;
+    let counts: BTreeMap<String, i64> = rows
+        .into_iter()
+        .filter_map(|row| {
+            Some((
+                row.get("status")?.as_str()?.into(),
+                row.get("count")?.as_i64()?,
+            ))
+        })
+        .collect();
+    Ok((transaction, counts))
 }

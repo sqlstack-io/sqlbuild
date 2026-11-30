@@ -15,7 +15,8 @@ use sqlbuild_orchestration::runs::main::execution::change_run::change_run;
 use sqlbuild_orchestration::runs::main::execution::claim_next_run::claim_next_run;
 use sqlbuild_orchestration::runs::main::execution::observe_run::observe_run;
 use sqlbuild_orchestration::runs::models::{
-    RunAuthority, RunChange, RunChangeRequest, RunClaim, RunDispatch, RunOutcome, RunStatus,
+    RunAuthority, RunChange, RunChangeRequest, RunClaim, RunDispatch, RunObservation, RunOutcome,
+    RunStatus,
 };
 use sqlbuild_orchestration::scheduler::constants::RENEW_INTERVAL_SECONDS;
 use sqlbuild_orchestration::scheduler::main::renew_lease::renew_lease;
@@ -119,6 +120,10 @@ impl sqlbuild_orchestration::scheduler::types::RunLauncher for Workers {
                         RunOutcome::Failed
                     };
                     worker.publish_launch_failure(store, lease).await?;
+                    if worker.child.is_some() && outcome == RunOutcome::Failed {
+                        publish_worker_lost(store, lease, &worker.claim, (&state, worker.exit))
+                            .await?;
+                    }
                     let reason = if worker.child.is_none() {
                         "worker launch preparation failed before a child started"
                     } else if worker.recovered
@@ -527,6 +532,32 @@ pub(in crate::workers) async fn publish(
     )
     .await?;
     Ok(())
+}
+
+/// Fail the nodes a stopped worker was still building with the lost-worker code, naming it and its last heartbeat; a worker that never started the run was building none.
+pub(in crate::workers) async fn publish_worker_lost(
+    store: &ControlStore,
+    lease: &SchedulerLease,
+    claim: &RunClaim,
+    (state, exit): (&RunObservation, Option<WorkerExit>),
+) -> Result<(), ControlError> {
+    if !matches!(state.status, RunStatus::Running | RunStatus::Unresponsive) {
+        return Ok(());
+    }
+    publish(
+        store,
+        lease,
+        claim,
+        (
+            "local-worker-lost",
+            RunChange::WorkerLost {
+                worker_id: claim.claim_id,
+                last_heartbeat_at: state.last_heartbeat_at,
+                exit_code: exit.and_then(WorkerExit::code),
+            },
+        ),
+    )
+    .await
 }
 
 pub(in crate::workers) fn terminal(status: RunStatus) -> bool {

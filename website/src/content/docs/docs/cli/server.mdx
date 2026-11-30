@@ -108,6 +108,23 @@ once the worker has exited, so another run never writes them while this one stil
 that reconnects after its run has ended applies none of its held results; it stops with
 `the control server has already ended this run or given it to another worker`.
 
+## Read a run whose worker stopped
+
+When a worker exits or disappears before it finishes its run, for example because it was killed or
+its host stopped, the server fails the run and records what the worker left:
+
+| Node | Ends as |
+| --- | --- |
+| A node the worker was building | `failed` with error code `R013` and a message naming the worker and when its last heartbeat reached the server |
+| A node the worker hadn't reached | `not_run` |
+| A node the worker finished | What the worker reported |
+
+```text
+Worker lost while building this node: worker 3bfa9044-66d0-5030-8df4-c901f5e2bda3 exited with code 137 before finishing it; its last heartbeat reached the server at 2026-11-30 18:16:05 UTC
+```
+
+While the run is going, its `last_heartbeat_at` says when the server last heard from its worker.
+
 ## Check the server's health
 
 Each server keeps its own health in memory, so it can answer while its control database can't be

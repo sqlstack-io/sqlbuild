@@ -2,19 +2,25 @@
 
 import json
 import os
+import re
 import signal
 import sqlite3
 import sys
 import time
 from contextlib import suppress
+from datetime import UTC, datetime
 from pathlib import Path
 from types import ModuleType
 from typing import Any
+from urllib.parse import quote
+from urllib.request import Request, urlopen
+from uuid import UUID, uuid5
 
 import pytest
 
 from tests.integration.src.sqlbuild.compiler.compiled_project.helpers import duckshop_orchestration
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_types import (
+    LostWorkerTestCase,
     ScheduledWorker,
     WorkerExecutionTestCase,
 )
@@ -28,6 +34,12 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helper
     wait_for_run,
     worker_result,
 )
+from tests.integration.src.sqlbuild.compiler.compiled_project.publication.person.helpers import (
+    person_headers,
+    person_login,
+    provision_person,
+)
+from tests.unit.src.sqlbuild.python_nodes.helpers import node_module_files
 
 fcntl: ModuleType = pytest.importorskip("fcntl")
 
@@ -303,3 +315,124 @@ def test_given_a_worker_lost_with_its_scheduler_when_restarted_then_the_run_fail
                 edge_case["expected_reason"],
             ), log.read_text()
             assert "Worker launched for run" not in log.read_text()
+
+
+_HELD_UNTIL_KILLED: str = '''\
+import os
+import time
+from pathlib import Path
+
+from sqlbuild.assets import AssetContext, asset
+from sqlbuild.refs import model
+
+DIRECTORY = Path({directory!r})
+
+
+@asset(depends_on=model("orders"))
+def fulfil(ctx: AssetContext) -> None:
+    """Say which process builds this, then hold until that process is killed."""
+    (DIRECTORY / "worker.pid.partial").write_text(str(os.getpid()))
+    (DIRECTORY / "worker.pid.partial").rename(DIRECTORY / "worker.pid")
+    time.sleep(120)
+'''
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="Linux process signals")
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        LostWorkerTestCase(
+            "a worker killed while it builds a node",
+            "benchmarks/duckshop/edge_cases/orchestration/worker_lost_mid_node.json",
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_worker_killed_mid_node_when_the_run_ends_then_that_node_names_the_lost_worker(
+    test_case: LostWorkerTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    edge_case: dict[str, Any] = json.loads(Path(test_case.fixture).read_text())
+    execution: WorkerExecutionTestCase = WorkerExecutionTestCase(
+        description=test_case.description,
+        model_sql="SELECT 1 AS amount",
+        warehouse_query="",
+        expected_status="failed",
+        expected_rows=[],
+        files=node_module_files(
+            "python/nodes/fulfil.py", _HELD_UNTIL_KILLED.format(directory=str(tmp_path))
+        ),
+        default_job_files={
+            "orchestration/jobs/annual_orders_job.toml": (
+                'name = "annual_orders_job"\n'
+                'description = "Build orders, then fulfil them."\n'
+                'select = "orders fulfil"\n'
+                'schedule = { cron = "0 0 * * *", timezone = "UTC", '
+                'starts_at = "2000-01-01T00:00:00Z" }\n'
+            )
+        },
+    )
+    with scheduled_worker(
+        tmp_path,
+        monkeypatch,
+        execution,
+        server_arguments=("--password-origin", "https://control.example.com"),
+    ) as worker:
+        pid: int = wait_for_interpreter(worker.process, tmp_path / "worker.pid", worker.log)
+        running: dict[str, Any] = wait_for_run(
+            worker.api, worker.process, worker.log, pending=frozenset({"queued", "launched"})
+        )
+        deadline: float = time.monotonic() + 15
+        while _node_status(worker.control_store, "asset:fulfil") != "running":
+            assert time.monotonic() < deadline, worker.log.read_text()
+            time.sleep(0.05)
+        heard_before: datetime = datetime.fromisoformat(
+            wait_for_run(
+                worker.api, worker.process, worker.log, pending=frozenset({"queued", "launched"})
+            )["last_heartbeat_at"]
+        )
+        os.kill(pid, signal.SIGKILL)
+        killed_at: datetime = datetime.now(UTC)
+        run: dict[str, Any] = wait_for_run(worker.api, worker.process, worker.log)
+        with sqlite3.connect(worker.control_store) as control:
+            nodes: dict[str, list[str | None]] = {
+                key: [status, code]
+                for key, status, code in control.execute(
+                    "SELECT node_key, status, error_code FROM sqb_run_nodes "
+                    "WHERE run_id=? AND kind='node'",
+                    (run["run_id"],),
+                ).fetchall()
+            }
+        admin: dict[str, Any] = provision_person(
+            worker.control_store.parent.parent, "create-user", "orders-admin"
+        )
+        session: tuple[str, str] = person_login(worker.api, admin["name"])
+        with urlopen(
+            Request(
+                f"{worker.api.url}/api/control/locations/{worker.api.location_id}/targets/"
+                f"development/runs/{run['run_id']}/nodes/{quote('asset:fulfil', safe='')}/error",
+                headers=person_headers(session),
+            ),
+            timeout=5,
+        ) as response:
+            failure: dict[str, Any] = json.load(response)
+
+    assert running["status"] == "running"
+    assert run["status"] == execution.expected_status, worker.log.read_text()
+    assert nodes == edge_case["expected_statuses"]
+    assert failure["error_code"] == edge_case["expected_statuses"]["asset:fulfil"][1]
+    worker_id: UUID = uuid5(UUID(run["run_id"]), "run_claimed")
+    message: re.Match[str] | None = re.match(
+        edge_case["expected_message"].format(worker_id=worker_id), failure["message"]
+    )
+    assert message is not None, failure["message"]
+    heard: datetime = datetime.strptime(message["heard"], "%Y-%m-%d %H:%M:%S").replace(tzinfo=UTC)
+    assert heard_before.replace(microsecond=0) <= heard <= killed_at, (heard_before, failure)
+
+
+def _node_status(control_store: Path, node_key: str) -> str | None:
+    """The node's status on the server, or `None` before the run lists it."""
+    with sqlite3.connect(control_store) as control:
+        row: tuple[str] | None = control.execute(
+            "SELECT status FROM sqb_run_nodes WHERE node_key=?", (node_key,)
+        ).fetchone()
+    return None if row is None else row[0]

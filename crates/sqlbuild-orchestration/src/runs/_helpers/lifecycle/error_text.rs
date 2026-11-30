@@ -49,7 +49,41 @@ pub(crate) fn finished_failure(
                 phase,
                 ..
             } => (error_message, phase),
+            RunChange::WorkerLost {
+                worker_id,
+                last_heartbeat_at,
+                exit_code,
+            } => (
+                Some(worker_lost_message(
+                    worker_id,
+                    last_heartbeat_at,
+                    exit_code,
+                )),
+                None,
+            ),
             _ => (None, None),
         },
     )
+}
+
+/// What a node whose worker was lost says: which worker, how it ended, and when the server last heard from it.
+fn worker_lost_message(
+    worker_id: uuid::Uuid,
+    last_heartbeat_at: Option<chrono::DateTime<chrono::Utc>>,
+    exit_code: Option<i64>,
+) -> String {
+    let ended: String = exit_code.map_or_else(
+        || "stopped or vanished".to_owned(),
+        |code| format!("exited with code {code}"),
+    );
+    let heard: String = last_heartbeat_at.map_or_else(
+        || "no heartbeat from it reached the server".to_owned(),
+        |at| {
+            format!(
+                "its last heartbeat reached the server at {}",
+                at.format("%Y-%m-%d %H:%M:%S UTC")
+            )
+        },
+    );
+    format!("Worker lost while building this node: worker {worker_id} {ended} before finishing it; {heard}")
 }

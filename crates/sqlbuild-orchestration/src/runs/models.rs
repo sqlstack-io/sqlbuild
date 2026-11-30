@@ -907,6 +907,14 @@ pub enum RunChange {
         #[serde(default)]
         reason: String,
     },
+    /// The server confirmed the run's worker stopped or vanished without finishing it; each node it was still building fails with the lost-worker code and this as its record. Only the scheduler publishes it, just before `Finished`.
+    WorkerLost {
+        /// The claim the worker held, its identity on the server.
+        worker_id: Uuid,
+        /// The last heartbeat the server had from it; `None` when none arrived.
+        last_heartbeat_at: Option<DateTime<Utc>>,
+        exit_code: Option<i64>,
+    },
     Finished {
         outcome: RunOutcome,
         reason: String,
@@ -975,6 +983,7 @@ impl RunChange {
             Self::Unresponsive => "run_unresponsive",
             Self::Recovered => "run_recovered",
             Self::CancelRequested { .. } => "run_cancel_requested",
+            Self::WorkerLost { .. } => "run_worker_lost",
             Self::Finished { .. } => "run_terminated",
             Self::ClaimsReleased { .. } => "run_claims_released",
             Self::AuditFailuresIgnored { .. } => "run_audit_failures_ignored",
