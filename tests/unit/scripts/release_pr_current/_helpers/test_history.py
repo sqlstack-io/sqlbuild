@@ -58,6 +58,11 @@ _RELEASE_AS: HistoryCommit = HistoryCommit(
     message="docs: pin the next version (#1748)\n\nRelease-As: 0.280.0",
     files=(("docs/version.md", "0.280.0\n"),),
 )
+_RELEASE_AS_NEXT: HistoryCommit = HistoryCommit(
+    label="release_as_next",
+    message="docs: no version to pin yet (#1750)\n\nRelease-As: next",
+    files=(("docs/next.md", "next\n"),),
+)
 _MENTIONS_BREAKING: HistoryCommit = HistoryCommit(
     label="mentions_breaking",
     message="docs: explain when a BREAKING CHANGE: footer applies (#1749)",
@@ -110,17 +115,18 @@ _MENTIONS_BREAKING: HistoryCommit = HistoryCommit(
             expected_exit_code=0,
         ),
         ReleasePrCurrentTestCase(
-            description="an empty commit and a mid-line breaking mention need no entry",
+            description="an empty releasable squash needs an entry, a breaking mention does not",
             commits=(
                 _PREVIOUS_RELEASE,
                 _OUTAGES,
                 _EMPTY,
                 _MENTIONS_BREAKING,
+                _RELEASE_AS_NEXT,
                 release_commit("outages"),
             ),
             base="outages",
-            expected_unlisted=(),
-            expected_exit_code=0,
+            expected_unlisted=("empty",),
+            expected_exit_code=1,
         ),
         ReleasePrCurrentTestCase(
             description="a hidden type with a Release-As footer needs an entry",
