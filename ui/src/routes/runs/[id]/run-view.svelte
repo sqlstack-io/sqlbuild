@@ -85,7 +85,9 @@
 	const isGroup = $derived(!!detail?.children.length);
 	const catalog = useCatalogNodes();
 	const catalogByKey = $derived(new Map((catalog.data ?? []).map((n) => [n.key, n])));
-	const tree = $derived(isGroup && detail ? runTree(detail.children, nodes, catalogByKey) : []);
+	const tree = $derived(isGroup && detail ? runTree(detail.children, view.currentNodes, catalogByKey) : []);
+	/** Each attempt's job. */
+	const jobOf = $derived(new Map((detail?.children ?? []).map((c) => [c.id, c.jobKey])));
 	/** On a group run, the job runs under way: only their waiting nodes can be ready, not a queued job's. */
 	const startedJobs = $derived(detail?.children.length ? new Set(detail.children.filter((c) => ['launched', 'running', 'unresponsive'].includes(c.status)).map((c) => c.id)) : null);
 	const attention = $derived(attentionKeys(nodes, detail?.edges ?? [], view.active, startedJobs));
@@ -122,21 +124,26 @@
 	let lineage = $state<RunLineage>();
 	/** The tree row of the node open in the drawer, marked as the one shown. */
 	const openedRow = $derived.by(() => {
-		const n = view.drawer ? nodes.find((x) => x.nodeKey === view.drawer) : null;
-		return n ? `n:${n.runId}:${n.nodeKey}` : null;
+		const n = view.drawer ? view.currentNodes.find((x) => x.nodeKey === view.drawer) : null;
+		if (!n) return null;
+		// A job's row, and its nodes' rows, are by its latest attempt, whichever attempt built the node.
+		const job = jobOf.get(n.runId);
+		return `n:${tree.find((r) => r.kind === 'job' && r.run?.jobKey === job)?.runId ?? n.runId}:${n.nodeKey}`;
 	});
 	/** The job whose detail is open: its error once, then its log and statements below. */
 	const jobRow = $derived(view.memberRun ? (tree.find((r) => r.runId === view.memberRun) ?? null) : null);
+	/** The open job's nodes as they stand, across its attempts. */
+	const jobNodes = $derived(jobRow ? view.currentNodes.filter((n) => jobOf.get(n.runId) === jobRow.run?.jobKey) : []);
 	/** The row of what the panel beside the page shows: a node's drawer, else the open job. */
 	const focusRow = $derived(openedRow ?? (jobRow && !view.showDetails ? jobRow.id : null));
 	/** What blocked the open job: the first of its skipped nodes' causes, the failed node upstream and its job. */
 	const jobBlocker = $derived.by(() => {
-		const n = jobRow ? nodes.find((x) => x.runId === jobRow.runId && x.status === 'skipped') : null;
+		const n = jobNodes.find((x) => x.status === 'skipped');
 		const why = n?.skippedBecauseOf;
-		if (why) return `${nodeLabel(why.nodeKey)} failed${why.jobKey && why.runId !== n!.runId ? ` in ${why.jobKey}` : ''}`;
+		if (why) return `${nodeLabel(why.nodeKey)} failed${why.jobKey && why.jobKey !== jobOf.get(n!.runId) ? ` in ${why.jobKey}` : ''}`;
 		return n ? (causeOf(n.nodeKey)?.replace(/^skipped: /, '') ?? null) : null;
 	});
-	const jobFailures = $derived(jobRow ? nodes.filter((n) => n.runId === jobRow.runId && n.status === 'failed') : []);
+	const jobFailures = $derived(jobNodes.filter((n) => n.status === 'failed'));
 	/** The tree as a full-height column beside the view and the log, in place of the 40/60 split; remembered per browser. */
 	const TREE_COLUMN = 'sqlbuild.run.treeColumn';
 	let treeColumn = $state(browser && localStorage.getItem(TREE_COLUMN) === '1');
@@ -234,13 +241,13 @@
 
 		<div class="flex min-h-0 flex-1">
 		{#if columnMode}
-			<div class="tree-column" data-testid="tree-column"><RunTree tree={shownTree} group={view.run} publishedAt={view.publishedAt} {attention} {origin} now={app.now} live={view.active} mode="filter" ontick={(row, all) => view.tick(row.selector, all)} bind:ui={treeState} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} onopennode={(key) => view.openDrawer(key)} focus={focusRow} onopenjob={openJob} onreset={() => ((view.jobFilter = null), lineage?.reset())} /></div>
+			<div class="tree-column" data-testid="tree-column"><RunTree tree={shownTree} group={view.run} publishedAt={view.publishedAt} marks={view.marks} {attention} {origin} now={app.now} live={view.active} mode="filter" ontick={(row, all) => view.tick(row.selector, all)} bind:ui={treeState} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} onopennode={(key) => view.openDrawer(key)} focus={focusRow} onopenjob={openJob} onreset={() => ((view.jobFilter = null), lineage?.reset())} /></div>
 		{/if}
 		<div class="flex min-h-0 min-w-0 flex-1 flex-col" class:select-none={dragging}>
 			{#if nodes.length}
 				<!-- One toolbar row above the chart: the view, the selection to plan, and Plan these. -->
 				<div class="pick">
-					<SelectionBar selection={view.selection} {names} total={nodes.length} build={false} copy={false}>
+					<SelectionBar selection={view.selection} {names} total={view.currentNodes.length} build={false} copy={false}>
 						{#snippet leading()}
 							{#if isGroup}<Button variant={treeColumn ? 'accent' : 'ghost'} size="icon-sm" aria-pressed={treeColumn} aria-label="Tree beside the view and the log" title={treeColumn ? 'Put the tree back above the log' : 'Show the tree as a column beside the view and the log'} data-testid="tree-column-toggle" onclick={toggleTreeColumn}><PanelLeftIcon /></Button>{/if}
 							<SegmentedFilter label="View" bind:value={topView} options={[{ value: 'timeline', label: 'Timeline' }, { value: 'graph', label: 'Graph' }]} />
@@ -268,10 +275,10 @@
 							{:else if columnMode}
 								<div class="graph"><RunLineage bind:this={lineage} {view} {narrowed} /></div>
 							{:else if isGroup && topView === 'timeline'}
-								<RunTree tree={shownTree} group={view.run} publishedAt={view.publishedAt} {attention} {origin} now={app.now} live={view.active} bind:ui={treeState} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} onopennode={(key) => view.openDrawer(key)} focus={focusRow} onopenjob={openJob} onreset={() => ((view.jobFilter = null), lineage?.reset())} />
+								<RunTree tree={shownTree} group={view.run} publishedAt={view.publishedAt} marks={view.marks} {attention} {origin} now={app.now} live={view.active} bind:ui={treeState} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} onopennode={(key) => view.openDrawer(key)} focus={focusRow} onopenjob={openJob} onreset={() => ((view.jobFilter = null), lineage?.reset())} />
 							{:else if isGroup}
 								<div class="graph-with-tree">
-									<div class="tree-filter"><RunTree tree={shownTree} group={view.run} publishedAt={view.publishedAt} {attention} {origin} now={app.now} live={view.active} mode="filter" ontick={(row, all) => view.tick(row.selector, all)} bind:ui={treeState} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} onopennode={(key) => view.openDrawer(key)} focus={focusRow} onopenjob={openJob} onreset={() => ((view.jobFilter = null), lineage?.reset())} /></div>
+									<div class="tree-filter"><RunTree tree={shownTree} group={view.run} publishedAt={view.publishedAt} marks={view.marks} {attention} {origin} now={app.now} live={view.active} mode="filter" ontick={(row, all) => view.tick(row.selector, all)} bind:ui={treeState} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} onopennode={(key) => view.openDrawer(key)} focus={focusRow} onopenjob={openJob} onreset={() => ((view.jobFilter = null), lineage?.reset())} /></div>
 									<div class="graph"><RunLineage bind:this={lineage} {view} {narrowed} /></div>
 								</div>
 							{:else if topView === 'timeline' || !hasGraph}
@@ -322,7 +329,7 @@
 	{/if}
 </div>
 <NodeDrawer {view} />
-{#if jobRow && !view.drawer && !view.showDetails}<JobDrawer {view} job={jobRow} outcome={outcomes.get(jobRow.runId) ?? jobRow.run?.status ?? ''} failures={jobFailures} blocker={jobBlocker} nodes={nodes.filter((n) => n.runId === jobRow.runId)} onclose={() => openJob(jobRow.runId, false)} />{/if}
+{#if jobRow && !view.drawer && !view.showDetails}<JobDrawer {view} job={jobRow} outcome={outcomes.get(jobRow.runId) ?? jobRow.run?.status ?? ''} failures={jobFailures} blocker={jobBlocker} nodes={jobNodes} onclose={() => openJob(jobRow.runId, false)} />{/if}
 <DetailsDrawer {view} />
 </div>
 

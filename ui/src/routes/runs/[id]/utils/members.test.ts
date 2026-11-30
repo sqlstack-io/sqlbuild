@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { Run } from '$lib/api';
-import { attemptLabel, memberVersions, memberVersionTag, retriedMembers, versionsText } from './members';
+import type { Run, RunNode } from '$lib/api';
+import { attemptLabel, currentNodes, memberVersionTag, spanVersions, retriedMembers } from './members';
 
 const member = (id: string, jobKey: string, memberAttempt: number | null, rerunOfRunId: string | null = null) =>
 	({ id, jobKey, memberAttempt, rerunOfRunId, parentRunId: 'group' }) as unknown as Run;
@@ -26,15 +26,26 @@ describe('member attempts of a group run', () => {
 describe('the versions of a group run', () => {
 	const run = (snapshotGeneration: number | null, startedAt: string | null = '2026-11-29T02:00:00Z') => ({ snapshotGeneration, startedAt }) as unknown as Run;
 
-	it('names the versions started members ran on, oldest first, and leaves out members that never started', () => {
-		expect(memberVersions([run(42), run(41), run(42), run(43, null)])).toEqual([41, 42]);
-		expect(versionsText([41, 42])).toBe('v41 and v42');
-		expect(versionsText([41, 42, 43])).toBe('v41, v42 and v43');
+	const group = (generation: number, more: Partial<Run> = {}) => ({ snapshotGeneration: generation, versionPolicy: 'newest', skippedVersions: [], ...more }) as unknown as Run;
+
+	it('spans the versions started members ran on, oldest first, and leaves out members that never started', () => {
+		expect(spanVersions(group(41), [run(42), run(41), run(42), run(43, null)], null)).toEqual([41, 42]);
+	});
+
+	it('adds a newer version the next jobs will take, unless the run passed over it or is pinned', () => {
+		// No job has started on v42 yet: the run is already going from v41 to it.
+		expect(spanVersions(group(41), [run(41), run(41, null)], 42)).toEqual([41, 42]);
+		// Before any job starts, the run's own version is where it starts from.
+		expect(spanVersions(group(41), [run(41, null)], 42)).toEqual([41, 42]);
+		expect(spanVersions(group(41, { skippedVersions: [{ generation: 42 }] } as Partial<Run>), [run(41)], 42)).toEqual([]);
+		expect(spanVersions(group(41, { versionPolicy: 'pinned' }), [run(41)], 42)).toEqual([]);
+		// Every job started on v42, the newest: nothing changed while the run went.
+		expect(spanVersions(group(41), [run(42), run(42)], 42)).toEqual([]);
 	});
 
 	it('names none when every started member ran on one version, or a version was pruned', () => {
-		expect(memberVersions([run(42), run(42), run(41, null)])).toEqual([]);
-		expect(memberVersions([run(42), run(null)])).toEqual([]);
+		expect(spanVersions(group(42), [run(42), run(42), run(41, null)], null)).toEqual([]);
+		expect(spanVersions(group(42), [run(42), run(null)], null)).toEqual([]);
 	});
 
 	it("tags a member only when its version differs from its group's", () => {
@@ -44,5 +55,40 @@ describe('the versions of a group run', () => {
 		expect(memberVersionTag(run(null), group)).toBeNull();
 		expect(memberVersionTag(run(42), null)).toBeNull();
 		expect(memberVersionTag(run(42, null), group)).toBeNull();
+	});
+});
+
+describe("a group run's current nodes", () => {
+	const at = (id: string, jobKey: string, attempt: number | null, of: string | null, queuedAt: string) => ({ ...member(id, jobKey, attempt, of), queuedAt }) as unknown as Run;
+	const node = (runId: string, name: string, status: RunNode['status']) => ({ runId, nodeKey: `model:${name}`, status }) as RunNode;
+	const show = (nodes: readonly RunNode[]) => nodes.map((n) => `${n.runId}/${n.nodeKey.slice(6)}=${n.status}`).sort();
+
+	it('keeps what an earlier attempt built when a retry holds only the failed nodes, and leaves other jobs alone', () => {
+		// Attempt 1 built orders and failed revenue, skipping margin. A person's retry replaced the automatic one
+		// waiting out its delay, which never ran, so the replacement's nodes are current.
+		// Listed newest first, as the server lists runs, all queued in the same millisecond: order comes from the attempts.
+		const jobs = [at('b1', 'finance', null, null, '01'), at('a3', 'core', 2, 'a2', '01'), at('a2', 'core', 2, 'a1', '01'), at('a1', 'core', null, null, '01')];
+		const nodes = [
+			// Listed out of attempt order, as a read may return them.
+			node('a3', 'revenue', 'success'), node('a3', 'margin', 'running'),
+			node('a2', 'revenue', 'cancelled'), node('a2', 'margin', 'cancelled'),
+			node('a1', 'orders', 'success'), node('a1', 'revenue', 'failed'), node('a1', 'margin', 'skipped'),
+			// finance builds a node of the same name: still its own.
+			node('b1', 'revenue', 'failed')
+		];
+		expect(show(currentNodes(jobs, nodes))).toEqual(['a1/orders=success', 'a3/margin=running', 'a3/revenue=success', 'b1/revenue=failed']);
+	});
+
+	it('takes each node from the latest attempt that holds it, along a chain of retries', () => {
+		// Attempt 2 built revenue and failed margin; attempt 3 retries only margin. All queued in the same millisecond.
+		const jobs = [at('a3', 'core', 3, 'a2', '01'), at('a2', 'core', 2, 'a1', '01'), at('a1', 'core', null, null, '01')];
+		// The group run's own row, for a node no job holds, stays as it is.
+		const nodes = [node('a3', 'margin', 'running'), node('a2', 'revenue', 'success'), node('a2', 'margin', 'failed'), node('a1', 'revenue', 'failed'), node('a1', 'margin', 'skipped'), node('group', 'orders', 'pending')];
+		expect(show(currentNodes(jobs, nodes))).toEqual(['a2/revenue=success', 'a3/margin=running', 'group/orders=pending']);
+	});
+
+	it('returns the nodes of a run nobody retried as they are', () => {
+		const nodes = [node('a1', 'orders', 'success')];
+		expect(currentNodes([at('a1', 'core', null, null, '01')], nodes)).toBe(nodes);
 	});
 });

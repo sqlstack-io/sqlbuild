@@ -1,0 +1,21 @@
+sources:
+  - name: raw_orders
+    description: Orders from the shop's order API
+    managed: true
+    columns:
+      - name: order_id
+        type: BIGINT
+      - name: customer_id
+        type: BIGINT
+      - name: amount_minor
+        type: BIGINT
+  - name: raw_payments
+    description: Payments from the payment provider's API
+    managed: true
+    columns:
+      - name: payment_id
+        type: BIGINT
+      - name: order_id
+        type: BIGINT
+      - name: amount_minor
+        type: BIGINT

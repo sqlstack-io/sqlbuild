@@ -1,0 +1,3 @@
+name = "hold_job"
+description = "Waits for the test, so the group run is still under way when it retries"
+select = "hold"

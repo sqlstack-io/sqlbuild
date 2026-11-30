@@ -117,6 +117,7 @@ for (const how of ['✕', 'Esc'] as const) {
 // widen it, and Run sends exactly the command shown, which the new run names as where it came from.
 test('Rerun opens the plan page on what failed, and Run sends the command shown', async ({ page }) => {
 	await open(page, '/runs/run-pa93?mock');
+	await expect(page.getByTestId('rerun-menu')).toHaveText('Rerun failed');
 	await page.getByTestId('rerun-menu').click();
 	await page.getByRole('menuitem', { name: /Rerun what didn't succeed/ }).click();
 	const command = page.getByRole('textbox', { name: 'Command' });

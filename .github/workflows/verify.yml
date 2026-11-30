@@ -51,6 +51,7 @@ jobs:
       recovery: ${{ steps.scope.outputs.recovery }}
       ui: ${{ steps.scope.outputs.ui }}
       podman: ${{ steps.scope.outputs.podman }}
+      ui_real: ${{ steps.scope.outputs.ui_real }}
       cold_models: ${{ steps.tiers.outputs.cold_models }}
       dense_models: ${{ steps.tiers.outputs.dense_models }}
       cache_models: ${{ steps.tiers.outputs.cache_models }}
@@ -81,11 +82,12 @@ jobs:
               echo "recovery=${10}"
               echo "ui=${11}"
               echo "podman=${12}"
+              echo "ui_real=${13}"
             } >> "${GITHUB_OUTPUT}"
           }
 
           if [[ "${EVENT_NAME}" != "pull_request" && "${EVENT_NAME}" != "merge_group" ]]; then
-            write_scope true true true true true true true true true true true true
+            write_scope true true true true true true true true true true true true true
             exit 0
           fi
 
@@ -97,7 +99,7 @@ jobs:
           if [[ -z "${BASE_SHA}" || -z "${HEAD_SHA}" ]] || \
              ! git diff --name-only -z "${BASE_SHA}...${HEAD_SHA}" > "${changed_paths}"; then
             echo "Could not diff ${BASE_SHA:-<none>}...${HEAD_SHA:-<none>}; running every suite" >&2
-            write_scope true true true true true true true true true true true true
+            write_scope true true true true true true true true true true true true true
             exit 0
           fi
 
@@ -146,7 +148,7 @@ jobs:
                 && "${HEAD_REF}" == release-please--branches--* ]]; } && release_metadata_only; then
             echo "The change is only release metadata; skipping the suites" \
               | tee -a "${GITHUB_STEP_SUMMARY}"
-            write_scope false false false false false false false false false false false false
+            write_scope false false false false false false false false false false false false false
             exit 0
           fi
 
@@ -161,6 +163,7 @@ jobs:
           recovery=false
           ui=false
           podman=false
+          ui_real=false
           broad=false
           changed=false
           # A change that only touches the website, root-level Markdown, the README demo GIFs or the
@@ -205,6 +208,15 @@ jobs:
             case "${path}" in
               crates/sqlbuild-orchestration/*|crates/sqlbuild-process-ownership/*|crates/sqlbuild-cli/*|Cargo.toml|Cargo.lock|.github/workflows/verify.yml)
                 recovery=true
+                ;;
+            esac
+            case "${path}" in
+              # The UI's flows on a real server (ui/e2e/real/): the UI, and the server code a group
+              # run's Rerun goes through: group runs and retries, the run, retry, snapshot and change
+              # handlers, publication, and the control store. Every crate path here also selects the
+              # wheels the job installs.
+              ui/*|.github/workflows/verify.yml|crates/sqlbuild-orchestration/src/runs/*|crates/sqlbuild-orchestration/src/snapshots/*|crates/sqlbuild-orchestration/src/store/*|crates/sqlbuild-orchestration/src/store_migrations/*|crates/sqlbuild-orchestration/src/api/_helpers/resources/runs.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/run_reads.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/person_operations.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/snapshots.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/changes.rs)
+                ui_real=true
                 ;;
             esac
             case "${path}" in
@@ -286,7 +298,7 @@ jobs:
           done < "${changed_paths}"
 
           if [[ "${changed}" != "true" ]]; then
-            write_scope true true true true true true true true true true true true
+            write_scope true true true true true true true true true true true true true
             exit 0
           fi
 
@@ -314,7 +326,8 @@ jobs:
             "${clickhouse}" \
             "${recovery}" \
             "${ui}" \
-            "${podman}"
+            "${podman}" \
+            "${ui_real}"
 
       # Pull requests and merge groups run the 3k-model compile jobs and the 1k dense job; the
       # nightly run and manual runs add 5k and 10k. Budgets and ratio gates are the same in both.
@@ -1372,6 +1385,46 @@ jobs:
       - name: Verify packaged Compose deployment and operational recovery
         run: make test-compose-packaged
 
+  ui_real:
+    # The browser flows in ui/e2e/real/ against a real `sqb server` and location, using the wheel
+    # built from this commit; the mock-backed UI job cannot catch a contract the server breaks.
+    # It runs when the UI or the server code those flows go through changes, not on every full run.
+    name: UI on a real server
+    needs: [changes, lockfile, wheels]
+    if: needs.changes.outputs.ui_real == 'true' && needs.changes.outputs.wheels == 'true' && needs.changes.outputs.full == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-uv
+        with:
+          version: "0.12.3"
+          enable-cache: true
+      - name: Install Python dependencies without rebuilding the packages
+        run: |
+          uv python install 3.12
+          uv sync --locked --no-install-package sqlbuild --no-install-package sqlbuild-cli
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist-wheel-linux-x86_64
+          path: dist
+      - name: Install the wheel built from this commit
+        run: uv pip install --no-deps dist/*.whl
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - name: Build the UI
+        working-directory: ui
+        run: |
+          npm ci
+          npm run build
+          npx playwright install --with-deps chromium
+      - name: Group run, failure, new version and Rerun failed on a real server
+        working-directory: ui
+        run: SQB="${GITHUB_WORKSPACE}/.venv/bin/sqb" npx playwright test --project=real --reporter=line
+
   podman:
     name: Packaged Compose lifecycle on Podman
     needs: [changes, lockfile, wheels]
@@ -1526,6 +1579,7 @@ jobs:
         compose,
         podman,
         ui,
+        ui_real,
       ]
     runs-on: ubuntu-24.04
     steps:
@@ -1557,6 +1611,7 @@ jobs:
           PODMAN_RESULT: ${{ needs.podman.result }}
           UI_SELECTED: ${{ needs.changes.outputs.ui }}
           UI_RESULT: ${{ needs.ui.result }}
+          UI_REAL_RESULT: ${{ needs.ui_real.result }}
           LABEL_ONLY: ${{ (github.event.action == 'labeled' || github.event.action == 'unlabeled') && github.event.label.name != 'full-verify' }}
           PARTIAL: ${{ needs.changes.outputs.partial }}
           DUCKDB_SELECTED: ${{ needs.changes.outputs.duckdb }}
@@ -1568,6 +1623,7 @@ jobs:
           CLICKHOUSE_SELECTED: ${{ needs.changes.outputs.clickhouse }}
           WHEELS_SELECTED: ${{ needs.changes.outputs.wheels }}
           PODMAN_SELECTED: ${{ needs.changes.outputs.podman }}
+          UI_REAL_SELECTED: ${{ needs.changes.outputs.ui_real }}
         run: |
           if [[ "${LABEL_ONLY}" == "true" ]]; then
             echo "A label other than full-verify changed; this run verifies nothing"
@@ -1605,6 +1661,7 @@ jobs:
             "${CLICKHOUSE_RESULT}" \
             "${WHEELS_RESULT}" \
             "${COMPOSE_RESULT}" \
+            "${UI_REAL_RESULT}" \
             "${PODMAN_RESULT}"; do
             if [[ "${result}" != "success" && "${result}" != "skipped" ]]; then
               echo "A selected verification suite did not pass: ${result}" >&2
@@ -1618,6 +1675,10 @@ jobs:
           fi
           # A full run must have run every suite its change selected; a skip here is never a pass.
           if [[ "${PARTIAL}" != "true" ]]; then
+            if [[ "${UI_REAL_SELECTED}" == "true" && "${WHEELS_SELECTED}" == "true" && "${UI_REAL_RESULT}" != "success" ]]; then
+              echo "The UI's real-server flows did not run to success: ${UI_REAL_RESULT}" >&2
+              exit 1
+            fi
             for pair in \
               "${DUCKDB_SELECTED}:${E2E_SHARDS_RESULT}" \
               "${COMPILER_DIFFERENTIAL_SELECTED}:${COMPILER_DIFFERENTIAL_RESULT}" \

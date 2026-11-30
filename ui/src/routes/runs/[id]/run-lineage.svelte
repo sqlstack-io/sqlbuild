@@ -18,6 +18,7 @@
 	import { useCatalogNodes } from '$lib/state/catalog.svelte';
 	import { createResource } from '$lib/state/resource.svelte';
 	import type { RunDetailState } from './state.svelte';
+	import { latestAttempts } from './utils';
 
 	// The run's Graph: the Lineage page's own graph, by folder, with each card coloured
 	// by what happened to it in this run. A group run draws the group's lineage instead, its member jobs as
@@ -30,7 +31,7 @@
 	/** The run's nodes as catalog nodes, with this run's outcome as their status: whether they are stale now is Lineage's question, not the run's. */
 	const runCatalog = $derived.by((): CatalogNode[] => {
 		const byKey = new Map((catalog.data ?? []).map((n) => [n.key, n]));
-		return view.nodes.flatMap((r) => {
+		return view.currentNodes.flatMap((r) => {
 			if (narrowed && !narrowed.has(r.nodeKey)) return [];
 			const c = byKey.get(r.nodeKey);
 			return c ? [{ ...c, liveStatus: LIVE[r.status] as CatalogNode['liveStatus'], status: null, stale: [], lastBuild: r.endedAt ? { ...(c.lastBuild ?? { fingerprintRunId: r.runId, runId: r.runId, jobKey: r.jobKey, fingerprint: '' }), builtAt: r.endedAt } : c.lastBuild }] : [];
@@ -121,11 +122,13 @@
 	const groupKey = $derived(view.run?.kind === 'group' ? (view.run.jobKey ?? '') : null);
 	const groupJob = createResource((client, scope) => (groupKey ? client.getJob(scope, groupKey) : Promise.resolve(null)), ['jobs', 'snapshot']);
 	const memberNodes = createResource(async (client, scope) => (groupKey !== null ? new Map((await client.listJobs(scope)).map((j) => [j.key, j.nodes ?? null])) : null), ['jobs', 'snapshot']);
+	const jobOf = $derived(new Map((view.detail?.children ?? []).map((c) => [c.id, c.jobKey])));
 	const info = $derived(
 		new Map<string, MemberInfo>(
-			(view.detail?.children ?? []).flatMap((c) => {
+			latestAttempts(view.detail?.children ?? []).flatMap((c) => {
 				if (!c.jobKey) return [];
-				const own = view.nodes.filter((n) => n.runId === c.id && (!narrowed || narrowed.has(n.nodeKey)));
+				// Its nodes as they stand, across its attempts; its last run is its latest attempt.
+				const own = view.currentNodes.filter((n) => jobOf.get(n.runId) === c.jobKey && (!narrowed || narrowed.has(n.nodeKey)));
 				// Narrowed, a job holds only its nodes the narrowing keeps.
 				const keys = narrowed ? own.map((n) => n.nodeKey) : (memberNodes.data?.get(c.jobKey) ?? null);
 				return [[c.jobKey, { nodeCount: own.length || null, lastRun: { id: c.id, status: c.status, startedAt: c.startedAt, endedAt: c.endedAt }, nodes: keys }]];

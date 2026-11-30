@@ -172,11 +172,18 @@ test("Rerun on a group run under way retries the failed job inside it, and says 
 	await fake.install(page);
 	await page.goto(`/runs/${run.id}`);
 
-	await page.getByTestId('rerun-menu').click({ timeout: 20_000 });
+	// The button says what it reruns without a count, so its width holds as failures come in.
+	await expect(page.getByTestId('rerun-menu')).toHaveText('Rerun failed', { timeout: 20_000 });
+	// The failed job's panel is open while it is retried.
+	await page.getByTestId('run-tree').getByRole('button', { name: 'stage_orders', exact: true }).click();
+	await expect(page.getByRole('link', { name: 'Its run ↗' })).toHaveAttribute('href', new RegExp(`${failing.id}$`));
+	await page.getByTestId('rerun-menu').click();
 	const nodes = page.getByRole('menuitem', { name: /Rerun failed nodes/ });
 	await expect(nodes).toContainText('2 nodes');
-	await expect(nodes).toContainText('stage_orders_1 and the 1 node it held back, in stage_orders');
-	await expect(page.getByRole('menuitem', { name: /Rerun all of stage_orders/ })).toContainText('3 nodes');
+	await expect(nodes).toContainText('Failed nodes and what they blocked');
+	// Fixed words: no job named, so the menu reads the same for one failed job or forty.
+	await expect(page.getByRole('menu')).not.toContainText('stage_orders');
+	await expect(page.getByRole('menuitem', { name: /^Rerun failed job\b/ })).toContainText('3 nodes');
 	await nodes.click();
 
 	await expect.poll(() => fake.writes.filter((w) => w.path === '/runs/retry-member').map((w) => w.body)).toEqual([
@@ -185,14 +192,46 @@ test("Rerun on a group run under way retries the failed job inside it, and says 
 	// The attempt is queued inside the group run, so the job has nothing left to retry and the button goes.
 	expect(run.members.at(-1)).toMatchObject({ jobKey: 'stage_orders', retry: { of: failing.id, attempt: 2 }, nodes: { [broken]: 'pending', [held]: 'pending' } });
 	await expect(page.getByTestId('rerun-menu')).toHaveCount(0);
+	// The job stays one row, by its new attempt, which holds only the two nodes it retries: the node its first
+	// attempt built is still counted, as built.
+	const stageRow = page.locator('.line.job').filter({ has: page.getByRole('button', { name: 'stage_orders', exact: true }) });
+	await expect(stageRow).toHaveCount(1);
+	await expect(stageRow).toContainText('1 built');
+	await expect(stageRow).toContainText('2 waiting');
+	await expect(page.getByTestId('run-summary')).toContainText('2 jobs');
+	// The open panel follows the job to its new attempt.
+	await expect(page.getByRole('link', { name: 'Its run ↗' })).toHaveAttribute('href', new RegExp(`${run.members.at(-1)!.id}$`));
+	// The selection bar counts each node once too, not once per attempt.
+	const counted = (await page.getByTestId('run-summary').innerText()).match(/([\d,]+) nodes/)![1];
+	await expect(page.getByText(/^All [\d,]+ nodes$/)).toHaveText(`All ${counted} nodes`);
 
-	// A retry the server refuses is said on the page, not dropped.
+	// A retry the server refuses is said on the page, not dropped, and stays while the job can still be retried.
 	run.members.pop();
 	await page.reload();
-	await page.getByTestId('rerun-menu').click({ timeout: 20_000 });
+	const refuse = async () => {
+		fake.retryRefusal = 'the control store is busy; try again';
+		await page.getByTestId('rerun-menu').click({ timeout: 20_000 });
+		await page.getByRole('menuitem', { name: /^Rerun failed job\b/ }).click();
+		await expect(page.getByRole('alert')).toContainText("Couldn't rerun stage_orders: the control store is busy; try again");
+	};
+	await refuse();
+	fake.notify();
+	await expect(page.getByRole('alert')).toBeVisible();
+	// Opening the menu again, to try something else, clears it.
+	await page.getByTestId('rerun-menu').click();
+	await expect(page.getByRole('alert')).toHaveCount(0);
+	await page.keyboard.press('Escape');
+	// Once the job can't be retried, the refusal no longer applies and goes, and stays gone when the job fails
+	// again and can be retried once more: that is news of its own.
+	await refuse();
 	failing.failed = false;
-	await page.getByRole('menuitem', { name: /Rerun all of stage_orders/ }).click();
-	await expect(page.getByRole('alert')).toContainText("Couldn't rerun stage_orders: stage_orders is still queued or running");
+	fake.notify();
+	await expect(page.getByTestId('rerun-menu')).toHaveCount(0);
+	await expect(page.getByRole('alert')).toHaveCount(0);
+	failing.failed = true;
+	fake.notify();
+	await expect(page.getByTestId('rerun-menu')).toHaveText('Rerun failed');
+	await expect(page.getByRole('alert')).toHaveCount(0);
 });
 
 test('a group run whose cancel was requested offers no Rerun, and its Cancel says the cancel is already requested', async ({ page }) => {
@@ -227,7 +266,7 @@ test("Rerun replaces a failed job's automatic retry that is still waiting out it
 	await page.getByTestId('rerun-menu').click({ timeout: 20_000 });
 	const nodes = page.getByRole('menuitem', { name: /Rerun failed nodes/ });
 	await expect(nodes).toContainText('2 nodes');
-	await expect(page.getByRole('menuitem', { name: /Rerun all of stage_orders/ })).toContainText('3 nodes');
+	await expect(page.getByRole('menuitem', { name: /^Rerun failed job\b/ })).toContainText('3 nodes');
 	await nodes.click();
 	await expect.poll(() => fake.writes.filter((w) => w.path === '/runs/retry-member').length).toBe(1);
 	// The person's retry took the waiting one's place and number; the job has nothing left to retry.
@@ -673,7 +712,7 @@ test('a group run whose jobs started on different versions names them, and tags 
 	const tree = page.getByTestId('run-tree');
 	const row = (job: string) => tree.getByRole('treeitem', { name: new RegExp(job) }).first();
 	await expect(row('load_orders')).toBeVisible({ timeout: 20_000 });
-	await expect(page.getByText('on v1 and v2', { exact: true })).toBeVisible();
+	await expect(page.getByTestId('version-chip')).toHaveText('v1 → v2');
 	await expect(row('stage_orders').locator('.version')).toHaveText('v2');
 	await expect(row('orders_mart').locator('.version')).toHaveText('v2');
 	await expect(row('load_orders').locator('.version')).toHaveCount(0);
@@ -688,7 +727,8 @@ test('a group run whose jobs all started on its version shows no version', async
 	const tree = page.getByTestId('run-tree');
 	await expect(tree.getByRole('treeitem', { name: /load_orders/ }).first()).toBeVisible({ timeout: 20_000 });
 	await expect(tree.locator('.version')).toHaveCount(0);
-	await expect(page.getByText(/^(ran )?on v\d/)).toHaveCount(0);
+	await expect(page.getByTestId('version-chip')).toHaveCount(0);
+	await expect(page.getByTestId('publish-marker')).toHaveCount(0);
 	// Only the topbar's latest version: the run reads no version history when its jobs agree.
 	expect(fake.requested.filter((r) => r.startsWith('snapshots'))).toEqual(['snapshots?limit=1']);
 });
@@ -710,13 +750,18 @@ test('a group run taking the newest version says when a newer one is out, and a 
 	run.published = 2;
 	await fake.install(page);
 	await page.goto(`/runs/${run.id}`);
-	await expect(page.getByText(/^v2 published .* · jobs starting now use it$/)).toBeVisible({ timeout: 20_000 });
+	// No job has started on v2 yet, but the next ones will: the chip says the run is moving to it, and the
+	// timeline marks when it was published.
+	const chip = page.getByTestId('version-chip');
+	await expect(chip).toHaveText('v1 → v2', { timeout: 20_000 });
+	await expect(chip).toHaveAttribute('title', /Jobs that start from now on, retries included, run on v2/);
+	await expect(page.getByTestId('publish-marker')).toHaveText('v2');
 	await expect(page.getByText(/^pinned to v/)).toHaveCount(0);
 
 	run.versionPolicy = 'pinned';
 	await page.reload();
 	await expect(page.getByText('pinned to v1', { exact: true })).toBeVisible({ timeout: 20_000 });
-	await expect(page.getByText(/jobs starting now use it/)).toHaveCount(0);
+	await expect(page.getByTestId('version-chip')).toHaveCount(0);
 });
 
 test('a group run that passed over a version says which and why, in its header, its log and the runs list', async ({ page }) => {
@@ -768,7 +813,7 @@ test('a group run whose jobs all started on a newer version than its own counts 
 	await fake.install(page);
 	await page.goto(`/runs/${run.id}`);
 	await expect(page.getByTestId('run-tree').getByRole('treeitem', { name: /load_orders/ }).first()).toBeVisible({ timeout: 20_000 });
-	await expect(page.getByText(/jobs starting now use it/)).toHaveCount(0);
+	await expect(page.getByTestId('version-chip')).toHaveCount(0);
 
 	// Then v3 was passed over: the jobs stay on v2, not on the run's own v1.
 	run.skippedVersions = [{ generation: 3, reason_code: 'writes_more', message: 'writes 2 more nodes in stage_orders' }];

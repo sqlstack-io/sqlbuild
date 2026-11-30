@@ -7,6 +7,7 @@ import type { CatalogNode, Run, RunEdge, RunNode } from '$lib/api';
 import { folderOf } from '$lib/lineage/catalog-graph';
 import { nodeLabel } from '$lib/operate/labels';
 import { canSelectByPath } from '$lib/project-layout';
+import { latestAttempts } from './members';
 
 /**
  * The states a row can be in, the one it shows first: a row takes the first state inside it. Running
@@ -182,13 +183,16 @@ function runRank(status: Run['status']): number {
 	return status === 'queued' ? 3 : 2;
 }
 
-/** The group run's tree: one row per member job, running first, then failed, ended and queued. */
+/** The group run's tree: one row per member job, by its latest attempt with its current nodes, running first, then failed, ended and queued. */
 export function runTree(members: readonly Run[], nodes: readonly RunNode[], catalog: ReadonlyMap<string, CatalogNode>): TreeRow[] {
-	const byRun = new Map<string, RunNode[]>();
+	// `nodes` are the run's current nodes (`currentNodes`), so a retried job's come from more than one attempt.
+	const jobOf = new Map(members.map((m) => [m.id, m.jobKey ?? m.id]));
+	const byJob = new Map<string, RunNode[]>();
 	for (const n of nodes) {
-		const own = byRun.get(n.runId);
+		const job = jobOf.get(n.runId) ?? n.runId;
+		const own = byJob.get(job);
 		if (own) own.push(n);
-		else byRun.set(n.runId, [n]);
+		else byJob.set(job, [n]);
 	}
 	const inProject = new Map<string, number>();
 	for (const c of catalog.values()) {
@@ -197,8 +201,9 @@ export function runTree(members: readonly Run[], nodes: readonly RunNode[], cata
 			inProject.set(dir, (inProject.get(dir) ?? 0) + 1);
 		}
 	}
-	return members
-		.map((run) => jobRow(run, branch({ id: `j:${run.id}`, kind: 'job', label: run.jobKey ?? run.id, selector: [`job:${run.jobKey ?? run.id}`], runId: run.id, run }, memberRows(run.id, byRun.get(run.id) ?? [], catalog, inProject))))
+	// One row per job: its latest attempt. Earlier attempts are in the job's panel.
+	return latestAttempts(members)
+		.map((run) => jobRow(run, branch({ id: `j:${run.id}`, kind: 'job', label: run.jobKey ?? run.id, selector: [`job:${run.jobKey ?? run.id}`], runId: run.id, run }, memberRows(run.id, byJob.get(run.jobKey ?? run.id) ?? [], catalog, inProject))))
 		.sort((a, b) => runRank(a.run!.status) - runRank(b.run!.status) || (b.end ?? 0) - (a.end ?? 0) || (a.start ?? Infinity) - (b.start ?? Infinity) || a.label.localeCompare(b.label));
 }
 
