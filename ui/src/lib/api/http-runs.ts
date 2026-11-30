@@ -394,7 +394,6 @@ export function runDetailOf(run: Run, wire: Wire['RunRecord'], listed: Run[], no
 		parent: run.parentRunId ? (byId.get(run.parentRunId) ?? null) : null,
 		children: listed.filter((r) => r.parentRunId === run.id).sort((a, b) => a.queuedAt.localeCompare(b.queuedAt)),
 		nodes,
-		edges: [],
 		invocations: [],
 		liveness: null,
 		// The server reports when a cancel was requested, not by whom or how far it got; a run that has ended says so itself.

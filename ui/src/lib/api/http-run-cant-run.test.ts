@@ -88,6 +88,10 @@ function server(runs: Wire['RunRecord'][], nodes: Record<string, Wire['RunNodeRe
 			paths.push(path);
 			if (path.endsWith('/runs')) return Response.json(runs);
 			if (path.endsWith(`/runs/${RUN}/edges`)) return edges();
+			if (path.endsWith(`/runs/${RUN}/member-nodes`)) {
+				const members = runs.filter((r) => r.run_id === RUN || r.parent_run_id === RUN);
+				return Response.json(members.map((r) => ({ run_id: r.run_id, nodes: nodes[r.run_id] ?? [] })));
+			}
 			const run = /\/runs\/([^/]+)\/nodes$/.exec(path)?.[1];
 			return run ? Response.json(nodes[run] ?? []) : Response.json({ error: 'unexpected read' }, { status: 500 });
 		})
@@ -146,7 +150,7 @@ describe("a run's Couldn't run blocks over HTTP", () => {
 			[RUN]: keys.map((key) => failed(key, `provider region: REGION_CODE not set (missing from ${places})`))
 		});
 		expect(entries.map((e) => e.nodes)).toEqual([keys]);
-		expect(paths.map((path) => path.split('/targets/production')[1])).toEqual(['/runs', `/runs/${RUN}/nodes`, `/runs/${RUN}/edges`]);
+		expect(paths.map((path) => path.split('/targets/production')[1])).toEqual(['/runs', `/runs/${RUN}/nodes`]);
 	});
 
 	it('shows a sink, which fails no node, alone or beside its provider', async () => {
@@ -202,36 +206,41 @@ describe("a run's lineage over HTTP", () => {
 	it("names a skip's path from the group's lineage, read once while its nodes stay the same", async () => {
 		const { client, paths } = server([group, member(9)], nodes(), () => Response.json(lineage));
 		const detail = (await client.getRunDetail(SCOPE, RUN))!;
-		expect(detail.edges).toEqual(lineage);
-		const cause = skipCauses(detail.nodes, detail.edges);
+		const edges = await client.getRunEdges(SCOPE, RUN, detail.nodes.length);
+		expect(edges).toEqual(lineage);
+		const cause = skipCauses(detail.nodes, edges);
 		expect(detail.nodes.map(cause)).toEqual([null, 'skipped: stg_orders failed', 'skipped: orders was skipped (after stg_orders failed)']);
-		await client.getRunDetail(SCOPE, RUN);
+		await client.getRunEdges(SCOPE, RUN, (await client.getRunDetail(SCOPE, RUN))!.nodes.length);
 		expect(edgeReads(paths)).toBe(1);
+	});
+
+	it("reads a group's nodes in one request, and the detail doesn't wait for the lineage", async () => {
+		const second = '0191f0aa-0000-7000-8000-000000000003';
+		const runs = [group, member(9), runRecord('a node failed', { run_id: second, parent_run_id: RUN })];
+		const { client, paths } = server(runs, { ...nodes(), [second]: [notRun('model:customers')] }, () => Response.json({ error: 'not asked for' }, { status: 500 }));
+		const detail = (await client.getRunDetail(SCOPE, RUN))!;
+		expect(detail.nodes.map((n) => n.nodeKey).sort()).toEqual(['model:customers', 'model:order_totals', 'model:orders', 'model:stg_orders']);
+		expect(paths.map((path) => path.split('/targets/production')[1])).toEqual(['/runs', `/runs/${RUN}/member-nodes`]);
 	});
 
 	it('reads the lineage again when nodes join the run', async () => {
 		const runs = [group, member(9)];
 		const held = nodes();
 		const { client, paths } = server(runs, held, () => Response.json(lineage));
-		await client.getRunDetail(SCOPE, RUN);
+		const edgesNow = async () => client.getRunEdges(SCOPE, RUN, (await client.getRunDetail(SCOPE, RUN))!.nodes.length);
+		await edgesNow();
 		runs[1] = member(10);
 		held[child].push(notRun('model:customers'));
-		await client.getRunDetail(SCOPE, RUN);
+		await edgesNow();
 		expect(edgeReads(paths)).toBe(2);
-	});
-
-	it('skips the lineage read for a caller that only wants the nodes', async () => {
-		const { client, paths } = server([group, member(9)], nodes(), () => Response.json(lineage));
-		await expect(client.getRunDetail(SCOPE, RUN, { lineage: false })).resolves.toMatchObject({ edges: [] });
-		expect(edgeReads(paths)).toBe(0);
 	});
 
 	it('fails the read when the lineage is refused, and asks again next time', async () => {
 		let refuse = true;
 		const { client, paths } = server([group, member(9)], nodes(), () => (refuse ? Response.json({ error: 'view is required' }, { status: 403 }) : Response.json(lineage)));
-		await expect(client.getRunDetail(SCOPE, RUN)).rejects.toMatchObject({ status: 403 });
+		await expect(client.getRunEdges(SCOPE, RUN, 3)).rejects.toMatchObject({ status: 403 });
 		refuse = false;
-		await expect(client.getRunDetail(SCOPE, RUN)).resolves.toMatchObject({ edges: lineage });
+		await expect(client.getRunEdges(SCOPE, RUN, 3)).resolves.toEqual(lineage);
 		expect(edgeReads(paths)).toBe(2);
 	});
 });

@@ -1,5 +1,5 @@
 import { to } from '$lib/paths';
-import { STATEMENT_LIMIT, type MemberRetryScope, type RunEvent, type RunNode, type RunNodeError } from '$lib/api';
+import { STATEMENT_LIMIT, type MemberRetryScope, type RunEdge, type RunEvent, type RunNode, type RunNodeError } from '$lib/api';
 import { untrack } from 'svelte';
 import { followEvents, followOutput, newFollow, type RunFollow } from './api/follow';
 import { errorMessage } from '$lib/platform/labels';
@@ -22,6 +22,8 @@ function message(error: unknown): string {
 	return error instanceof Error ? error.message : String(error);
 }
 
+const NO_EDGES: RunEdge[] = [];
+
 /** Run detail state: data, the node selection that filters the bottom pane, and actions. */
 export function createRunDetailState(runId: string) {
 	// Back to this page restores it as it was.
@@ -33,6 +35,10 @@ export function createRunDetailState(runId: string) {
 	const BULKY = { every: 3000 };
 	// `runs` too: a job run or rerun of this run is queued as a run of its own.
 	const detailRes = createResource((client, scope) => client.getRunDetail(scope, runId), (): string[] => ['runs', ...runTopics()], { every: 1000 });
+	// The page shows without the lineage, read once the nodes are and again only when their count moves; skip
+	// causes and the graph's lines fill in when it comes.
+	const nodeCount = $derived(detailRes.data?.nodes.length ?? null);
+	const edgesRes = createResource((client, scope) => (nodeCount === null ? Promise.resolve(NO_EDGES) : client.getRunEdges(scope, runId, nodeCount)), [], { raw: true });
 	// A group run's own reads are nearly empty, so its log and statements gather its job runs' too.
 	// A string of the sorted IDs, so the reads below reload only when the set of runs changes: not on every detail
 	// reload, nor when a reload lists the job runs in another order, which would read every one again at once.
@@ -416,6 +422,7 @@ export function createRunDetailState(runId: string) {
 			actionError = null;
 		},
 		detailRes,
+		edgesRes,
 		eventsRes,
 		get events() {
 			return events;
@@ -443,6 +450,10 @@ export function createRunDetailState(runId: string) {
 		},
 		get detail() {
 			return detail;
+		},
+		/** Lineage between the run's nodes; empty until it is read. */
+		get edges() {
+			return edgesRes.data ?? NO_EDGES;
 		},
 		get currentNodes() {
 			return current;

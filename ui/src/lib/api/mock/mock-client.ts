@@ -31,6 +31,7 @@ import type {
 	QueueEntry,
 	Run,
 	RunDetail,
+	RunEdge,
 	RunEventPage,
 	RunEventQuery,
 	RunListQuery,
@@ -285,6 +286,11 @@ export class MockApiClient implements ApiClient {
 	async getRunDetail(scope: Scope, runId: string): Promise<RunDetail | null> {
 		this.#location(scope);
 		return this.#operate.getRunDetail(scope, runId);
+	}
+
+	async getRunEdges(scope: Scope, runId: string): Promise<RunEdge[]> {
+		this.#location(scope);
+		return this.#operate.getRunEdges(runId);
 	}
 
 	async getRunFamily(scope: Scope, runId: string): Promise<{ run: Run; children: Run[] } | null> {

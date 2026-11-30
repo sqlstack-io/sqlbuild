@@ -25,6 +25,7 @@ import type {
 	QueueEntry,
 	Run,
 	RunDetail,
+	RunEdge,
 	RunEventPage,
 	RunEventQuery,
 	RunListQuery,
@@ -129,7 +130,9 @@ export interface ApiClient extends PlatformApi {
 	/** The run and its job runs, every attempt, without their nodes: read with the detail's own run read. */
 	getRunFamily(scope: Scope, runId: string): Promise<{ run: Run; children: Run[] } | null>;
 	/** Nodes, children, liveness, cancel progress and provenance for one run; `lineage: false` leaves `edges` empty and skips their read. */
-	getRunDetail(scope: Scope, runId: string, options?: { lineage?: boolean }): Promise<RunDetail | null>;
+	getRunDetail(scope: Scope, runId: string): Promise<RunDetail | null>;
+	/** Lineage between the run's nodes, and its job runs' for a group, from the snapshots they were pinned to; read again once `nodeCount`, the run's node count, moves. */
+	getRunEdges(scope: Scope, runId: string, nodeCount: number): Promise<RunEdge[]>;
 	/** Recall events and scheduler facts in storage order, paged by `after`. */
 	listRunEvents(scope: Scope, runId: string, query?: RunEventQuery): Promise<RunEventPage>;
 	listRunStatements(scope: Scope, runId: string): Promise<RunStatement[]>;

@@ -30,7 +30,7 @@
 	const key = $derived(view.drawer);
 	const n = $derived(key ? (view.nodes.find((x) => x.nodeKey === key) ?? null) : null);
 	const name = $derived(key ? nodeLabel(key) : '');
-	const cause = $derived(n ? skipCauses(view.nodes, view.detail?.edges ?? [])(n) : null);
+	const cause = $derived(n ? skipCauses(view.nodes, view.edges)(n) : null);
 	const checks = $derived(key ? view.events.filter((e) => e.type === 'audit_completed' && e.nodeKey === key) : []);
 	const statements = $derived(key ? view.statements.filter((s) => s.nodeKey === key && s.runId === n?.runId) : []);
 	const running = $derived(statements.find((s) => s.status === 'running') ?? null);

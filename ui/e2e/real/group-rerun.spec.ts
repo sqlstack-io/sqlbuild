@@ -102,3 +102,31 @@ test('the timeline shows the group run and reads every schedule\'s ticks in one 
 	await expect(page.getByRole('alert')).toHaveCount(0);
 	expect(perSchedule).toEqual([]);
 });
+
+// API reads the run page starts before its tree's first row shows, opened cold. Counted, never timed;
+// only ever lowered. Left out: the edges read, which starts once the nodes are read, as the tree shows,
+// and the platform problems the app shell polls on a wall-clock timer, as the work budgets leave them out.
+const FIRST_LOAD_READS = 24;
+
+test("a group run's page shows its tree after one read of all its runs' nodes, however many jobs it has", async ({ page }) => {
+	await page.addInitScript(() => {
+		const seen = new MutationObserver(() => {
+			if (!document.querySelector('[role=treeitem]')) return;
+			(window as unknown as { treeAt: number }).treeAt = performance.now();
+			seen.disconnect();
+		});
+		seen.observe(document, { childList: true, subtree: true });
+	});
+	await page.goto(`${server.uiUrl}/runs/${groupRunId}`);
+	await page.waitForFunction(() => 'treeAt' in window, null, { timeout: 30_000 });
+	const reads = await page.evaluate(() => {
+		const treeAt = (window as unknown as { treeAt: number }).treeAt;
+		return performance
+			.getEntriesByType('resource')
+			.filter((r) => r.name.includes('/api/') && r.startTime <= treeAt)
+			.map((r) => new URL(r.name).pathname.replace(/^.*\/targets\/[^/]+/, '').replace(/[0-9a-f-]{36}/g, ':id'));
+	});
+	expect(reads.filter((path) => /^\/runs\/:id\/(nodes|member-nodes)$/.test(path))).toEqual(['/runs/:id/member-nodes']);
+	const counted = reads.filter((path) => !path.endsWith('/edges') && !path.endsWith('/platform/problems'));
+	expect(counted.length, counted.join('\n')).toBeLessThanOrEqual(FIRST_LOAD_READS);
+});

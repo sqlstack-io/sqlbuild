@@ -37,7 +37,7 @@
 	const filtering = $derived(sel.size > 0);
 	// One line per node outcome, with its checks folded in. A building node's time so far is drawn by its row, so a
 	// clock tick redraws the running rows in view rather than rebuilding every line.
-	const edges = $derived(view.detail?.edges ?? []);
+	const edges = $derived(view.edges);
 	const skipCause = $derived(skipCauses(view.nodes, edges));
 	/**
 	 * A failed node's error is an audited read, not part of the run's nodes. Once read, its line says what

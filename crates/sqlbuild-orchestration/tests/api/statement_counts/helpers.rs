@@ -22,6 +22,7 @@ use crate::declarations::main::list_person_jobs::list_person_jobs;
 use crate::declarations::main::list_person_triggers::list_person_triggers;
 use crate::declarations::models::ServerPoolCaps;
 use crate::runs::main::execution::advance_groups::advance_groups;
+use crate::runs::main::listings::list_person_member_nodes::list_person_member_nodes;
 use crate::runs::main::listings::list_person_runs::list_person_runs;
 use crate::runs::main::requests::request_job_run::request_job_run;
 use crate::runs::models::JobRunRequest;
@@ -82,7 +83,9 @@ pub(crate) async fn production_target(
         .expect("elect")
         .expect("leader");
     let limits = BTreeMap::new();
+    let mut group_run = Uuid::nil();
     for version in 0..GROUP_VERSIONS {
+        group_run = Uuid::now_v7();
         input.generation += 1;
         let changed = input.nodes.get_mut("wide_0000").expect("wide node");
         changed.compiled_sql = Some(format!("select {version} as id"));
@@ -91,7 +94,7 @@ pub(crate) async fn production_target(
             store,
             (person.0, None),
             &JobRunRequest {
-                run_id: Uuid::now_v7(),
+                run_id: group_run,
                 location_id: location,
                 target: target.into(),
                 job_key: "nightly".into(),
@@ -248,6 +251,23 @@ pub(crate) async fn production_target(
     .await;
     assert_eq!(summary.expect("cost summary").runs, RUNS as i64);
     counts.insert("cost summary", statements);
+    let (members, statements) = counted(list_person_member_nodes(
+        store,
+        person,
+        (location, target, group_run),
+        DefaultRole::None,
+    ))
+    .await;
+    let members = members.expect("group run nodes").expect("group run");
+    assert_eq!(
+        (
+            members.len(),
+            members.iter().map(|run| run.nodes.len()).sum::<usize>()
+        ),
+        (JOBS + 1, NODES * 2),
+        "the group run's own rows and its job runs' rows, each run once"
+    );
+    counts.insert("group run nodes", statements);
     counts
 }
 
