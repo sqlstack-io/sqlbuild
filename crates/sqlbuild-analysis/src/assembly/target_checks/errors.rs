@@ -17,8 +17,7 @@ pub enum TargetError {
     PreservedLoaderSchema(String),
     /// A target, by name, whose schema is `preserve` and that names no loader schema.
     PreservedNodeResults(String),
-    /// A target, by name if one is selected, whose `schema` setting names no single schema, without
-    /// a loader schema, on an adapter, by name, with no default schema: the named SQLBuild tables have none.
+    /// A target whose `schema` names no single schema, with no loader or adapter default schema for the named tables.
     UnplacedOwnTables {
         target: Option<String>,
         adapter: String,
