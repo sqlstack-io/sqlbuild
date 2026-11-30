@@ -89,6 +89,27 @@ test('the nodes a failed job held back in later jobs build once its retry succee
 	expect(nodes.filter((n) => n.node_key.endsWith('stg_payments') || n.node_key.endsWith('order_payments')).map((n) => n.status)).toEqual(['success', 'success']);
 });
 
+test('a run\'s statements read one at a time from the cursor are the same as one read, and the page lists them all', async ({ page }) => {
+	const members = await server.members(groupRunId);
+	let total = 0;
+	for (const member of members) {
+		const whole = await server.statements(member.run_id);
+		const paged = new Map<string, string | null>();
+		for (let after = 0, page = await server.statements(member.run_id, after, 1); page.length; page = await server.statements(member.run_id, after, 1)) {
+			for (const s of page) paged.set(s.statement_id, s.outcome);
+			after = page[0].cursor;
+		}
+		expect(paged, member.job_key).toEqual(new Map(whole.map((s) => [s.statement_id, s.outcome])));
+		total += whole.length;
+	}
+	expect(total).toBeGreaterThan(0);
+	await page.goto(`${server.uiUrl}/runs/${groupRunId}`);
+	const tab = page.getByRole('tab', { name: /^Statements/ });
+	await tab.click({ timeout: 30_000 });
+	await expect(tab).toHaveText(`Statements${total.toLocaleString('en-GB')}`, { timeout: 30_000 });
+	await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
 test('the timeline shows the group run and reads every schedule\'s ticks in one request', async ({ page }) => {
 	const perSchedule: string[] = [];
 	page.on('request', (request) => {

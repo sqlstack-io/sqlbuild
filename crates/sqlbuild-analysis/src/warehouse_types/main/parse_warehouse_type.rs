@@ -1,7 +1,7 @@
-//! `parse_warehouse_type`: a warehouse type name as SQLQuack's parser for its dialect reads it.
+//! `parse_warehouse_type`: a warehouse type name as SQLBabel's parser for its dialect reads it.
 
 use serde_json::Value;
-use sqlquack_syntax::tokens::models::Dialect;
+use sqlbabel_syntax::tokens::models::Dialect;
 
 use crate::warehouse_types::constants::{BIGQUERY_DIALECT, POSTGRES_DIALECT, SNOWFLAKE_DIALECT};
 use crate::warehouse_types::main::type_tree::type_tree;

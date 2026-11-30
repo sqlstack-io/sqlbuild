@@ -11,7 +11,7 @@ use sqlbuild_orchestration::scheduler::models::SchedulerLease;
 use sqlbuild_orchestration::store::errors::ControlError;
 use sqlbuild_orchestration::store::models::ControlStore;
 
-use crate::workers::_helpers::supervisor::{publish, terminal};
+use crate::workers::_helpers::supervisor::{publish_end, terminal};
 use crate::workers::models::{ClaimedWorker, WorkerChild, WorkerExit, Workers};
 
 impl ClaimedWorker {
@@ -70,10 +70,11 @@ impl ClaimedWorker {
             } else {
                 "scheduler confirmed its worker stopped or absent"
             };
-            publish(
-                store,
-                lease,
-                &self.claim,
+            let lost = (self.child.is_some() && state.cancel_requested_at.is_none())
+                .then_some((&state, self.exit));
+            publish_end(
+                (store, lease, &self.claim),
+                lost,
                 (
                     "local-shutdown",
                     RunChange::Finished {

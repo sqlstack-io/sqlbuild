@@ -1,5 +1,5 @@
-use sqlquack_syntax::Expression;
-use sqlquack_syntax::tokens::models::TokenType;
+use sqlbabel_syntax::Expression;
+use sqlbabel_syntax::tokens::models::TokenType;
 use std::collections::BTreeSet;
 
 use crate::lint_text::main::map_expanded_offset::map_expanded_offset;
@@ -215,7 +215,7 @@ impl QueryFacts {
     }
 }
 
-/// An SQL-test fixture query parsed with SQLQuack, with the function-call facts its rules read.
+/// An SQL-test fixture query parsed with SQLBabel, with the function-call facts its rules read.
 #[derive(Debug)]
 pub(crate) struct ParsedFixture {
     pub(crate) statement: Expression,

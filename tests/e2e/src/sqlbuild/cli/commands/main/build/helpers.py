@@ -2109,3 +2109,49 @@ def delivery_window_ids(*, project_dir: Path) -> tuple[int, ...]:
             sql="SELECT delivery_id FROM main.delivery_events ORDER BY delivery_id",
         )
     )
+
+
+def prepare_preserve_own_tables_project(
+    *, tmp_path: Path, target_lines: str, adapter_source: str
+) -> Path:
+    """An inline DuckDB project built with a cost-recording adapter and a `preserve` target."""
+
+    return prepare_inline_project(
+        tmp_path=tmp_path,
+        project_name="preserve_own_tables",
+        repo_files={
+            "sqlbuild_project.toml": (
+                'name = "preserve_own_tables"\nadapter = "duckdb_costs"\n'
+                'default_target = "live"\n\n'
+                '[connection]\ndatabase = "warehouse.duckdb"\n\n'
+                f"[targets.live]\n{target_lines}\n"
+                '[defaults]\nmaterialized = "table"\nschema = "marts"\n\n'
+                "[rules]\nselect = []\n"
+            ),
+            "sql/models/orders.sql": (
+                'MODEL (description "Orders.");\n\n'
+                "SELECT 1 AS order_id, 100 AS amount_cents\n"
+                "UNION ALL\nSELECT 2 AS order_id, 200 AS amount_cents\n"
+            ),
+            "python/adapters/duckdb_costs.py": adapter_source,
+        },
+    )
+
+
+def duckdb_schema_names(db_path: Path) -> set[str]:
+    """The schemas in a DuckDB file."""
+
+    rows: list[tuple[Any, ...]] = query_duckdb(
+        db_path=db_path, sql="SELECT schema_name FROM information_schema.schemata"
+    )
+    return {str(row[0]) for row in rows}
+
+
+def duckdb_table_schemas(db_path: Path, name: str) -> set[str]:
+    """The schemas holding a table called `name` in a DuckDB file."""
+
+    rows: list[tuple[Any, ...]] = query_duckdb(
+        db_path=db_path,
+        sql=f"SELECT table_schema FROM information_schema.tables WHERE table_name = '{name}'",
+    )
+    return {str(row[0]) for row in rows}

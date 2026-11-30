@@ -1,14 +1,14 @@
-//! The SQLQuack parsers that read warehouse type names.
+//! The SQLBabel parsers that read warehouse type names.
 
-use sqlquack_syntax::tokens::models::Dialect;
+use sqlbabel_syntax::tokens::models::Dialect;
 
-/// Which SQLQuack parser reads a type name.
+/// Which SQLBabel parser reads a type name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TypeParser {
-    /// `sqlquack-syntax-postgres`'s type grammar.
+    /// `sqlbabel-syntax-postgres`'s type grammar.
     Postgres,
-    /// A cast target read by `sqlquack-syntax-bigquery`.
+    /// A cast target read by `sqlbabel-syntax-bigquery`.
     BigQuery,
-    /// A cast target read by SQLQuack's core parser for the dialect.
+    /// A cast target read by SQLBabel's core parser for the dialect.
     Core(Dialect),
 }

@@ -254,7 +254,12 @@ warehouse-size credit rate, and estimates USD from a price per credit. The price
    "est."; a region not in SQLBuild's table is priced as AWS US East.
 
 The rate sheet or list price is looked up once per account per UTC day and kept in
-`target/cost/credit_price.json`. Each row of `_sqlbuild_resource_costs` records the price it used
+`target/cost/credit_price.json`. Builds record costs in a `_sqlbuild_resource_costs` table in the
+target's schema. A target with `schema = "preserve"` keeps it in its `loader_schema`; without one,
+Snowflake has no default schema for it, so any build with work to run stops with `S105` before
+running anything (see
+[SQLBuild's own tables](/docs/concepts/project-configuration#sqlbuilds-own-tables-on-a-preserve-target)).
+Each row of `_sqlbuild_resource_costs` records the price it used
 in `usd_per_credit` and where it came from in `usd_per_credit_source` (`config`, `rate_sheet` or
 `list_price`). SQLBuild adds both columns to an existing table the first time it writes to it; rows
 recorded before then leave them empty. Use `sqb cost`, `sqb cost latest`, `sqb cost <run_id>`, or

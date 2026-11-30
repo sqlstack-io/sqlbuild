@@ -1,9 +1,9 @@
-//! SQL Server's native module: SQLQuack's T-SQL parser and its sqlquack-semantics profile.
+//! SQL Server's native module: SQLBabel's T-SQL parser and its sqlbabel-semantics profile.
 
-use sqlquack_semantics::dialects::constants::SQL_SERVER;
-use sqlquack_semantics::dialects::types::DialectProfile;
-use sqlquack_syntax::{DataType, Expression, Gap, Parsed};
-use sqlquack_syntax_sqlserver::parse_strict;
+use sqlbabel_semantics::dialects::constants::SQL_SERVER;
+use sqlbabel_semantics::dialects::types::DialectProfile;
+use sqlbabel_syntax::{DataType, Expression, Gap, Parsed};
+use sqlbabel_syntax_sqlserver::parse_strict;
 
 use crate::analysis_route::_helpers::dialects::engine_types::tsql_engine_type;
 use crate::analysis_route::constants::{

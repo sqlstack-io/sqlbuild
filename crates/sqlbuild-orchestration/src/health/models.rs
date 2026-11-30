@@ -101,6 +101,8 @@ pub enum HealthComponent {
     Location,
     /// The server forwarding platform or security audit events to a webhook.
     EventForwarding,
+    /// The scheduler's worker launcher, such as the Docker or Podman API it starts workers through.
+    Launcher,
 }
 
 /// How a component, or the server as a whole, stands.
@@ -155,6 +157,8 @@ pub(crate) struct HealthState {
     pub(crate) locations: BTreeMap<Uuid, SeenLocation>,
     /// Each webhook this server forwards events to, by its name.
     pub(crate) forwarding: BTreeMap<String, ComponentState>,
+    /// `None` when this server's scheduler launches no workers.
+    pub(crate) launcher: Option<ComponentState>,
 }
 
 /// One server's in-memory health, shared by its API, scheduler and control database probe.
@@ -401,6 +405,33 @@ impl ServerHealth {
             .forwarding
             .entry(name.to_owned())
             .or_default()
+            .fail(ComponentFailure {
+                at,
+                since: at,
+                reason: reason.to_owned(),
+                case: None,
+                chain: Vec::new(),
+                request_ids: VecDeque::new(),
+            });
+    }
+
+    /// This server's scheduler launches workers, so the report shows its launcher.
+    pub fn track_launcher(&self) {
+        self.state().launcher.get_or_insert_default();
+    }
+
+    /// The worker launcher answered every request of the scheduler cycle at `at`.
+    pub fn launcher_succeeded(&self, at: DateTime<Utc>) {
+        if let Some(launcher) = self.state().launcher.as_mut() {
+            launcher.succeed(at);
+        }
+    }
+
+    /// A worker launcher request failed at `at`, because of `reason`; the scheduler retries it.
+    pub fn launcher_failed(&self, reason: &str, at: DateTime<Utc>) {
+        self.state()
+            .launcher
+            .get_or_insert_default()
             .fail(ComponentFailure {
                 at,
                 since: at,

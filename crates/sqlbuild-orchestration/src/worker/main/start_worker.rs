@@ -6,16 +6,24 @@ use crate::runs::models::{RunChange, RunOutcome};
 use crate::snapshots::main::publication::verify_execution::verify_execution;
 use crate::snapshots::models::SnapshotInput;
 use crate::store::errors::ControlError;
+use crate::worker::_helpers::control_grace::control_grace;
 use crate::worker::_helpers::heartbeat::start_session;
 use crate::worker::constants::{REFUSAL_ATTEMPTS, REFUSAL_RETRY_DELAY, STORE_BUSY_STATUS};
 use crate::worker::errors::WorkerError;
 use crate::worker::models::{WorkerClient, WorkerSession};
 
-/// Verify the baseline compile before planning, cloning, applying run settings or executing.
+/// Verify the worker's grace period and the baseline compile before planning, cloning, applying run settings or executing.
 pub async fn start_worker(
     client: &WorkerClient,
     baseline: &SnapshotInput,
 ) -> Result<WorkerSession, WorkerError> {
+    let grace = match control_grace() {
+        Ok(grace) => grace,
+        Err(error) => {
+            refuse(client, &error, b"worker-control-grace-refused").await;
+            return Err(error);
+        }
+    };
     let expected = match client.execution().await {
         Err(WorkerError::UnreadableExecution(detail)) => {
             let error = WorkerError::NewerServer {
@@ -36,7 +44,7 @@ pub async fn start_worker(
         return Err(WorkerError::Cancelled);
     }
     let event_id = Uuid::new_v5(&expected.claim.claim_id, b"worker-started");
-    let session = start_session(client.clone(), expected).await?;
+    let session = start_session(client.clone(), (expected, grace)).await?;
     client.report(event_id, RunChange::Started).await?;
     Ok(session)
 }

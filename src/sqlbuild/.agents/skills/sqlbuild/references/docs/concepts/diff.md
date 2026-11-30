@@ -356,8 +356,9 @@ stable digest so an operator can still identify them without flooding terminal o
 
 ### Stable query results and cleanup
 
-SQLBuild materializes each raw query once in the selected target's default schema before comparing
-it. Artifacts use a reserved run-owned name and are dropped immediately when the command finishes,
+SQLBuild materializes each raw query once in the selected target's schema before comparing it; a
+target with `schema = "preserve"` uses the schema of
+[SQLBuild's own tables](project-configuration.md#sqlbuilds-own-tables-on-a-preserve-target). Artifacts use a reserved run-owned name and are dropped immediately when the command finishes,
 including after comparison errors.
 
 Each successfully created artifact publishes an immutable `query_diff_artifact` fingerprint. The

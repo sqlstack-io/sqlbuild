@@ -1909,3 +1909,32 @@ class ReturningSnapshotKeyTestCase:
     description: str
     rounds: tuple[str, ...]
     expected_stale_valid_from: str
+
+
+@dataclass(frozen=True)
+class PreservedTargetOwnTablesE2ETestCase:
+    """A `preserve` target, the adapter it builds with, and where SQLBuild's own tables must go."""
+
+    description: str
+    target_lines: str
+    adapter_source: str
+    expected_own_schema: str
+
+
+@dataclass(frozen=True)
+class PreservedTargetOwnTablesRefusalE2ETestCase:
+    """A `preserve` target with no schema for SQLBuild's own tables, and the S105 it must raise."""
+
+    description: str
+    target_lines: str
+    adapter_source: str
+    expected_error: str
+
+
+@dataclass(frozen=True)
+class SnowflakePreservedTargetRefusalE2ETestCase:
+    """A Snowflake `preserve` target without a loader schema, and the S105 a query diff raises."""
+
+    description: str
+    target_lines: str
+    expected_error: str

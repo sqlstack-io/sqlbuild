@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::sync::Mutex;
 
-use sqlquack_syntax::Dialect;
+use sqlbabel_syntax::Dialect;
 
 use crate::compiler::_helpers::sql_tests::planning::{analysis_template, parsed_analysis_template};
 use crate::compiler::_helpers::sql_tests::rendering::sql_test_parser;

@@ -254,3 +254,12 @@ class PostgresLoaderCursorBoundsE2ETestCase:
     bounds: tuple[str, ...]
     expected_calls: tuple[str, ...]
     expected_rows: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
+class PostgresPreservedOwnTablesE2ETestCase:
+    """A `preserve` target on Postgres and the schema SQLBuild's own tables must go to."""
+
+    description: str
+    loader_line_template: str
+    expected_own_schema_template: str

@@ -1,8 +1,8 @@
-//! SQLite's native module: SQLQuack's native SQLite parser reads its SQL. Validation only.
+//! SQLite's native module: SQLBabel's native SQLite parser reads its SQL. Validation only.
 
-use sqlquack_semantics::dialects::constants::SQLITE;
-use sqlquack_semantics::dialects::types::DialectProfile;
-use sqlquack_syntax_sqlite::{Parsed, StrictFailure, parse_strict};
+use sqlbabel_semantics::dialects::constants::SQLITE;
+use sqlbabel_semantics::dialects::types::DialectProfile;
+use sqlbabel_syntax_sqlite::{Parsed, StrictFailure, parse_strict};
 
 use crate::analysis_route::_helpers::dialects::type_spelling::respelt;
 use crate::analysis_route::constants::{

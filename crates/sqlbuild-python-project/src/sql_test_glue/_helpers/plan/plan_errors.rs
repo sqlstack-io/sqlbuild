@@ -1,6 +1,7 @@
 //! Project native planning failures into existing located diagnostic exceptions.
 
 use crate::sql_test_glue::_helpers::plan::plan_values::string;
+use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult, Python};
 use pyo3::types::{PyDict, PyDictMethods};
 use sqlbuild_analysis::sql_test_attachment::main::sql_test_cte_location::sql_test_cte_location;
@@ -83,7 +84,21 @@ pub(crate) fn planning_error(
             error_class(py, class)?.call((message,), Some(&kwargs))?,
         ));
     }
-    let (class, message) = if let Some(message) = message.strip_prefix("compile_input:") {
+    let kwargs = PyDict::new(py);
+    let (class, message) = if let Some(payload) = message.strip_prefix("sql_test_expected_columns:")
+    {
+        let payload: serde_json::Value = serde_json::from_str(payload)
+            .map_err(|error| PyValueError::new_err(error.to_string()))?;
+        kwargs.set_item("help", payload["help"].as_str())?;
+        kwargs.set_item(
+            "code",
+            crate::sql_test_glue::constants::SQL_TEST_EXPECTED_COLUMNS_CODE,
+        )?;
+        let message = payload["message"].as_str().ok_or_else(|| {
+            PyValueError::new_err("an unreadable expected-columns error carries no message")
+        })?;
+        (ErrorId::CompileInput, message.to_owned())
+    } else if let Some(message) = message.strip_prefix("compile_input:") {
         (ErrorId::CompileInput, message.to_owned())
     } else if let Some(message) = message.strip_prefix("planner_input:") {
         (ErrorId::PlannerInput, message.to_owned())
@@ -94,6 +109,6 @@ pub(crate) fn planning_error(
         )
     };
     Ok(PyErr::from_value(
-        error_class(py, class)?.call1((string(py, &message),))?,
+        error_class(py, class)?.call((string(py, &message),), Some(&kwargs))?,
     ))
 }

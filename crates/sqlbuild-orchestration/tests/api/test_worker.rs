@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 
+use crate::api::errors::ClientError;
 use crate::credentials::main::tokens::issue_token::issue_token;
 use crate::credentials::models::{AuditContext, CredentialScope};
 use crate::runs::main::execution::change_run::change_run;
@@ -14,6 +15,7 @@ use crate::store::errors::ControlError;
 use crate::store::main::migrate_store::migrate_store;
 use crate::worker::errors::WorkerError;
 use crate::worker::main::connect_worker::connect_worker;
+use crate::worker::main::open_outbox::open_outbox;
 use crate::worker::main::start_worker::start_worker;
 use axum::Router;
 use axum::response::Redirect;
@@ -172,34 +174,116 @@ fn given_a_claimed_run_when_a_worker_connects_then_it_verifies_before_start_and_
                 "{}",
                 test_case.description
             );
-            worker
-                .report(
-                    Uuid::now_v7(),
-                    RunChange::NodeFinished {
-                        node_key: "orders".into(),
-                        outcome: NodeOutcome::Success,
-                        rows_affected: Some(7),
-                        table_rows: None,
-                        no_change_reason: None,
-                        error_code: None,
-                        skipped_because_of: None,
-                        error_message: None,
-                        phase: None,
-                    },
-                )
-                .await
-                .expect("node outcome");
-            worker
-                .report(
-                    Uuid::now_v7(),
-                    RunChange::Finished {
+            let finished = RunChangeRequest {
+                event_id: Uuid::now_v7(),
+                run_id: identity.0,
+                claim_id: Some(identity.1),
+                change: RunChange::NodeFinished {
+                    node_key: "orders".into(),
+                    outcome: NodeOutcome::Success,
+                    rows_affected: Some(7),
+                    table_rows: None,
+                    no_change_reason: None,
+                    error_code: None,
+                    skipped_because_of: None,
+                    error_message: None,
+                    phase: None,
+                },
+            };
+            let foreign = RunChangeRequest {
+                claim_id: Some(Uuid::now_v7()),
+                ..finished.clone()
+            };
+            assert!(
+                matches!(
+                    worker.report_batch(&[finished.clone(), foreign]).await,
+                    Err(ClientError::Rejected(reqwest::StatusCode::FORBIDDEN))
+                ),
+                "{}: a batch carrying another claim's change is refused whole",
+                test_case.description
+            );
+            assert!(
+                matches!(
+                    worker.report_batch(&vec![finished.clone(); 501]).await,
+                    Err(ClientError::Rejected(reqwest::StatusCode::BAD_REQUEST))
+                ),
+                "{}: a batch past 500 changes is refused",
+                test_case.description
+            );
+            assert!(
+                matches!(
+                    worker
+                        .report(
+                            Uuid::now_v7(),
+                            RunChange::WorkerLost {
+                                worker_id: identity.1,
+                                last_heartbeat_at: None,
+                                exit_code: None,
+                            }
+                        )
+                        .await,
+                    Err(WorkerError::Rejected(reqwest::StatusCode::BAD_REQUEST))
+                ),
+                "{}: only the server says a run's worker was lost",
+                test_case.description
+            );
+            // A batch whose acknowledgement was lost is sent again with the same event IDs.
+            for expected in [true, false] {
+                assert_eq!(
+                    worker
+                        .report_batch(std::slice::from_ref(&finished))
+                        .await
+                        .expect("node outcome batch")
+                        .applied,
+                    vec![expected],
+                    "{}",
+                    test_case.description
+                );
+            }
+            let outboxed = worker.clone();
+            let late = tokio::task::spawn_blocking(move || {
+                let open = || {
+                    open_outbox(
+                        &outboxed,
+                        (
+                            std::time::Duration::from_secs(5),
+                            std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+                        ),
+                    )
+                };
+                let outbox = open()?;
+                outbox.push(RunChangeRequest {
+                    event_id: Uuid::now_v7(),
+                    run_id: identity.0,
+                    claim_id: Some(identity.1),
+                    change: RunChange::Finished {
                         outcome: RunOutcome::Success,
                         reason: "warehouse work completed".into(),
                         exit_code: Some(0),
                     },
-                )
-                .await
-                .expect("finish");
+                })?;
+                outbox.drain()?;
+                // A change buffered past the run's end, as after a reconnect, is refused, never merged in.
+                let reconnected = open()?;
+                reconnected.push(RunChangeRequest {
+                    event_id: Uuid::now_v7(),
+                    run_id: identity.0,
+                    claim_id: Some(identity.1),
+                    change: RunChange::NodeStarted {
+                        node_key: "orders".into(),
+                    },
+                })?;
+                Ok::<_, WorkerError>(reconnected.drain())
+            })
+            .await
+            .expect("outbox thread")
+            .expect("finish through the outbox");
+            assert!(
+                matches!(&late, Err(WorkerError::Unreported(reason))
+                    if reason.contains("has already ended this run or given it to another worker")),
+                "{}: {late:?}",
+                test_case.description
+            );
             assert!(matches!(
                 worker.publish_recall(&recall_batch).await,
                 Err(WorkerError::Rejected(reqwest::StatusCode::UNAUTHORIZED))

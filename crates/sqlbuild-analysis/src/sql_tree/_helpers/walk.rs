@@ -2,8 +2,8 @@
 
 use std::collections::HashMap;
 
-use sqlquack_syntax::tokens::models::Span;
-use sqlquack_syntax::{Expression, ExpressionWalk};
+use sqlbabel_syntax::tokens::models::Span;
+use sqlbabel_syntax::{Expression, ExpressionWalk};
 
 use crate::sql_tree::_helpers::clauses::clauses;
 use crate::sql_tree::_helpers::node_facts::{named, node_literal, node_name, table_span};

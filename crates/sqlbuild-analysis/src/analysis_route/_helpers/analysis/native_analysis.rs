@@ -1,12 +1,12 @@
-//! The provided native analysis: sqlquack-semantics lineage and findings as SQLBuild's facts.
+//! The provided native analysis: sqlbabel-semantics lineage and findings as SQLBuild's facts.
 
-use sqlquack_semantics::dialects::types::DialectProfile;
-use sqlquack_semantics::lineage::models::{
+use sqlbabel_semantics::dialects::types::DialectProfile;
+use sqlbabel_semantics::lineage::models::{
     LineageContext, NameFinding, Nullability, OutputLineage, QueryLineage, SourceColumn,
     TransformKind,
 };
-use sqlquack_semantics::statement_lineage_and_findings;
-use sqlquack_syntax::Expression;
+use sqlbabel_semantics::statement_lineage_and_findings;
+use sqlbabel_syntax::Expression;
 
 use crate::analysis_route::constants::{
     ERROR_SEVERITY, UNKNOWN_COLUMN_CODE, UNKNOWN_FUNCTION_CODE,
@@ -208,7 +208,7 @@ fn diagnostic_row(
     })
 }
 
-/// An unknown column's message with a quoted name as written, which SQLQuack quotes in lower case.
+/// An unknown column's message with a quoted name as written, which SQLBabel quotes in lower case.
 fn authored_message(finding: &NameFinding) -> String {
     if finding.code != UNKNOWN_COLUMN_CODE || finding.written.is_empty() {
         return finding.message.clone();

@@ -380,6 +380,10 @@ pub struct RunOutputUploader {
 pub(crate) struct UploadShared {
     pub(crate) state: std::sync::Mutex<UploadState>,
     pub(crate) wake: std::sync::Condvar,
+    /// How long the sender retries while the server is unreachable, and a printing thread waits for it.
+    pub(crate) grace: std::time::Duration,
+    /// Set once the worker has given up on its server; the sender stops retrying then.
+    pub(crate) lost: Arc<std::sync::atomic::AtomicBool>,
 }
 
 /// What the capture has handed over and the sender has still to send.

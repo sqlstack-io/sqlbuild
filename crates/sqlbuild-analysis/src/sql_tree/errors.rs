@@ -2,10 +2,10 @@
 
 use std::fmt::{self, Display};
 
-/// A dialect SQLQuack does not parse, SQL it rejects, or SQL it read only as opaque text.
+/// A dialect SQLBabel does not parse, SQL it rejects, or SQL it read only as opaque text.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SqlTreeError {
-    /// No SQLQuack parser reads this dialect yet.
+    /// No SQLBabel parser reads this dialect yet.
     UnavailableDialect(String),
     /// The parser read the SQL but kept part of it as unparsed text or refused its depth.
     Unanalysable(String),
@@ -20,7 +20,7 @@ impl Display for SqlTreeError {
         match self {
             Self::UnavailableDialect(dialect) => write!(
                 formatter,
-                "SQL syntax trees are unavailable for the {dialect} dialect: SQLQuack does not parse it yet"
+                "SQL syntax trees are unavailable for the {dialect} dialect: SQLBabel does not parse it yet"
             ),
             Self::Unanalysable(reason) => {
                 write!(formatter, "SQL syntax tree is unavailable: {reason}")

@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
+use sqlbabel_semantics::lineage::models::{Nullability, SchemaColumn};
 use sqlbuild_attachments::cursor_intrinsics::main::replace_intrinsics_with_spans::replace_intrinsics_with_spans;
-use sqlquack_semantics::lineage::models::{Nullability, SchemaColumn};
 
 use crate::analysis_route::_helpers::analysis::native_outcome::{
     analysed_sql, native_outcome, native_sql,

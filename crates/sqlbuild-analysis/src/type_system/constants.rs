@@ -9,7 +9,7 @@ pub(crate) const FLOAT_TYPE_NAMES: &[&str] = &["DOUBLE", "FLOAT", "FLOAT64", "RE
 pub(crate) const INTEGER_TYPE_NAMES: &[&str] = &[
     "BIGINT", "INT", "INT64", "INTEGER", "LONG", "SMALLINT", "TINYINT",
 ];
-/// The deepest type nesting SQLBuild reads: SQLQuack's syntax tree depth.
+/// The deepest type nesting SQLBuild reads: SQLBabel's syntax tree depth.
 pub(crate) const MAX_TYPE_NESTING: usize = 512;
 /// The type nesting read on the caller's stack; deeper types get their own.
 pub(crate) const SHALLOW_TYPE_NESTING: usize = 32;

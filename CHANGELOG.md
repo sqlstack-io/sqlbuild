@@ -1,5 +1,30 @@
 # Changelog
 
+## [0.279.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.278.0...v0.279.0) (2026-11-30)
+
+
+### Features
+
+* build sqlbuild's SQL crates from SQLBabel 0.39.0 ([#1735](https://github.com/sqlstack-io/sqlbuild/issues/1735)) ([a1509e0](https://github.com/sqlstack-io/sqlbuild/commit/a1509e066b1cdc4fbe6c0eab57408edd23f18430))
+
+## [0.278.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.277.0...v0.278.0) (2026-11-30)
+
+
+### ⚠ BREAKING CHANGES
+
+* a load whose table SQLLoad blocked used to report success with zero rows and now fails with the reason, and window bounds that don't fit a loader's declared cursor type now fail the run before it loads. To upgrade, give --start-cursor/--end-cursor in the cursor's type (dates for a DATE cursor) and fix what the reported reason names.
+
+### Features
+
+* a bounded loader run loads its window in the cursor's type, or fails ([#1723](https://github.com/sqlstack-io/sqlbuild/issues/1723)) ([0c17cc9](https://github.com/sqlstack-io/sqlbuild/commit/0c17cc9be6663f268e1c47bcaafcaa29173a2326))
+
+
+### Bug Fixes
+
+* a microbatch rebuild left by a failed run is rebuilt, never published ([#1731](https://github.com/sqlstack-io/sqlbuild/issues/1731)) ([9e6eed3](https://github.com/sqlstack-io/sqlbuild/commit/9e6eed33df1f8e77a74c0f6d93d195e258db8678))
+* **format:** keep SQL macro expressions in place across format runs ([#1729](https://github.com/sqlstack-io/sqlbuild/issues/1729)) ([cf1dbd7](https://github.com/sqlstack-io/sqlbuild/commit/cf1dbd78ef6279a5f694af9ac59c4e36e0612ee2))
+* **ui:** nested folder boxes close inside a selected job, and folder cards count waiting nodes ([#1732](https://github.com/sqlstack-io/sqlbuild/issues/1732)) ([75bf4f3](https://github.com/sqlstack-io/sqlbuild/commit/75bf4f33f315aa7995e0a29dc514cb5624f9dc75))
+
 ## [0.277.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.276.0...v0.277.0) (2026-11-30)
 
 

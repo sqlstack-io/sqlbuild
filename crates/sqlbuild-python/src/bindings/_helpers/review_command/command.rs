@@ -44,6 +44,7 @@ use crate::bindings::_helpers::review_command::support::{
     error_parts, failed_error, invocation_id, phase, plan_error, progress_stream, utc_now_compact,
 };
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
+use sqlbuild_python_compile::compile_driver::main::setup::project_target_settings::project_target_settings;
 use sqlbuild_python_output::recall::main::write_stderr::write_stderr;
 use sqlbuild_python_output::recall::main::write_stdout_bytes::write_stdout_bytes;
 
@@ -443,20 +444,27 @@ fn open_review<'py>(
     report: &ReviewReport,
 ) -> PyResult<(Bound<'py, PyAny>, Bound<'py, PyAny>, ReviewSchema)> {
     let py: Python<'py> = request.py();
-    let (discovered, adapter, _) = compiled;
+    let (discovered, adapter, graph) = compiled;
     let run_id: String = report
         .invocation_id
         .clone()
         .unwrap_or_else(|| format!("{:x}", std::process::id()));
-    let schema: ReviewSchema = review_schema(
-        py,
-        (project, settings, &report.plan.validated),
-        (utc_now_compact(py)?, &report.baseline.head, &run_id),
-    )?;
     let config: Bound<'py, PyAny> = connection_config(
         request,
         (&(&project.project_dir).into_pyobject(py)?, discovered),
         settings,
+    )?;
+    let (_, marker_schema) = project_target_settings(
+        discovered,
+        &native_field(graph, "project")?,
+        (&config, adapter),
+    )?
+    .own_table_locations(adapter, "review ownership markers")?;
+    let schema: ReviewSchema = review_schema(
+        py,
+        (project, settings, &report.plan.validated),
+        (utc_now_compact(py)?, &report.baseline.head, &run_id),
+        marker_schema.extract()?,
     )?;
     let connection: Bound<'py, PyAny> = adapter.call_method1("connect", (&config,))?;
     Ok((config, connection, schema))
