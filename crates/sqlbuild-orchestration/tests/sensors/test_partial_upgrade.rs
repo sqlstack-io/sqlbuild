@@ -165,9 +165,11 @@ fn given_a_store_with_partial_runs_and_sensors_when_upgraded_then_they_are_faile
             )
             .await
             .expect("trigger rows");
-            let (transaction, definitions) = frozen_definitions(transaction, published.snapshot_id)
-                .await
-                .expect("read the snapshot");
+            let (transaction, mut frozen) =
+                frozen_definitions(transaction, [published.snapshot_id])
+                    .await
+                    .expect("read the snapshot");
+            let definitions = frozen.take(published.snapshot_id);
             commit(transaction).await.expect("commit");
             let events = read_recall_events(store, 0, 500).await.expect("facts");
             let outcome = |event_type: &str, pointer: &str| {

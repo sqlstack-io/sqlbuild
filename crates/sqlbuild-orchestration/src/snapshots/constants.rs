@@ -105,3 +105,6 @@ pub(crate) const LOADER_POINTER: &str = "/entry/loader";
 pub(crate) const LOADS_FIELD: &str = "loads";
 /// The frozen setting for `--no-load-sources`; `false` stops a build loading sources its models read.
 pub(crate) const LOAD_SOURCES_SETTING: &str = "load_sources";
+
+/// Snapshots whose documents one statement reads.
+pub(crate) const SNAPSHOTS_PER_STATEMENT: usize = 100;

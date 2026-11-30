@@ -13,7 +13,7 @@ use crate::api::errors::ApiError;
 use crate::api::models::BrowserOrigin;
 use crate::api::models::{
     CostQuery, PlatformEventsQuery, ReadQuery, RunEventsQuery, RunNodePath, ServerFacts,
-    StatementSqlQuery,
+    StatementSqlQuery, TargetTicksQuery,
 };
 use crate::credentials::models::{AuditContext, AuthenticatedPerson, DefaultRole};
 use crate::declarations::main::list_person_jobs::list_person_jobs;
@@ -48,6 +48,7 @@ use crate::runs::models::{
     NodeRunRecord, RunEdgeRecord, RunEventRecord, RunIgnoredAuditFailure, RunNodeFailure,
     RunNodeRecord, RunOutput, RunStatementRecord, RunStatementSql,
 };
+use crate::scheduler::main::list_person_target_ticks::list_person_target_ticks;
 use crate::scheduler::main::list_person_ticks::list_person_ticks;
 use crate::scheduler::models::TickRecord;
 use crate::sensors::main::read_person_sensor::read_person_sensor;
@@ -776,6 +777,34 @@ pub(crate) async fn ticks(
     .await?
     .map(Json)
     .ok_or_else(|| not_found("trigger not found"))
+}
+
+#[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/ticks", operation_id = "listPersonTargetTicks",
+    params(("location_id" = Uuid, Path), ("target" = String, Path),
+        ("since" = chrono::DateTime<chrono::Utc>, Query, description = "Earliest scheduled time"),
+        ("limit" = Option<u32>, Query, description = "Maximum ticks per trigger; defaults to 200, capped at 1000")),
+    responses((status = 200, body = Vec<TickRecord>, description = "Each current trigger's newest ticks, newest first"),
+        (status = 401, description = "Session rejected"),
+        (status = 403, body = crate::api::models::ApiErrorBody)),
+    security(("session" = []), ("cliSession" = [])))]
+pub(crate) async fn target_ticks(
+    (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
+    Extension(default_role): Extension<DefaultRole>,
+    (Path((location_id, target)), Query(options)): (Path<(Uuid, String)>, Query<TargetTicksQuery>),
+    Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
+) -> Result<Json<Vec<TickRecord>>, ApiError> {
+    Ok(Json(
+        list_person_target_ticks(
+            &store,
+            (&context, principal),
+            (
+                (location_id, &target),
+                (options.since, options.limit.unwrap_or(200)),
+            ),
+            default_role,
+        )
+        .await?,
+    ))
 }
 
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/triggers/{trigger_id}/changes", operation_id = "listPersonTriggerChanges",

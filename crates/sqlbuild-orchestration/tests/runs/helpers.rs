@@ -51,6 +51,17 @@ pub(crate) async fn request_run(
     Ok(applied)
 }
 
+/// Publishes every request in one transaction, for fixtures with thousands of runs.
+pub(crate) async fn request_runs(store: &ControlStore, requests: &[RunRequest]) {
+    let mut transaction = begin(store, TransactionMode::Write).await.expect("begin");
+    for request in requests {
+        (transaction, _) = publish_request(transaction, request)
+            .await
+            .expect("queue request");
+    }
+    commit(transaction).await.expect("commit requests");
+}
+
 pub(crate) fn snapshot(location_id: Uuid) -> SnapshotInput {
     SnapshotInput {
         location_id,

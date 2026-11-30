@@ -1,21 +1,23 @@
 //! Why queued runs wait, read with the admission rules the scheduler claims by; it reserves nothing.
 
+use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 
 use uuid::Uuid;
 
 use crate::runs::_helpers::groups::admission::{earlier_waiters, limit_waiters, slot_pool};
-use crate::runs::_helpers::groups::selection::child_waits;
+use crate::runs::_helpers::groups::context::load_group;
+use crate::runs::_helpers::groups::selection::group_child_waits;
 use crate::runs::models::{
-    LimitWaiter, NodeWait, QueueCandidate, QueueHolder, QueueWait, RunOrigin, RunQueueState,
-    RunRecord, RunningJob, WaitingNode,
+    GroupContext, LimitWaiter, NodeWait, QueueCandidate, QueueHolder, QueueWait, RunOrigin,
+    RunQueueState, RunRecord, RunningJob, WaitingNode,
 };
 use crate::store::errors::ControlError;
 use crate::store::main::{decode_row::decode_row, query::query};
 use crate::store::models::{ControlTransaction, Parameter};
 use crate::store::types::Row;
 
-/// Set each run's position and waits; `runs` are this scope's queued runs in claim order.
+/// Set each run's position and waits; `runs` are this scope's queued runs in claim order. Each group is read once, however many of its members wait.
 pub(crate) async fn queue_states(
     transaction: ControlTransaction,
     (location_id, target): (Uuid, &str),
@@ -42,13 +44,21 @@ pub(crate) async fn queue_states(
          AND (r.worker_instance IS NOT NULL OR (r.kind='group' AND r.status='running'))",
         scope).await?;
     let running: Vec<RunningJob> = decoded(rows)?;
+    let mut groups: BTreeMap<Uuid, GroupContext> = BTreeMap::new();
     for (position, run) in (1..).zip(runs.iter_mut()) {
         let Some(candidate) = candidates.get(&run.run_id) else {
             continue;
         };
         let request = &candidate.request_json;
-        let mut waits;
-        (transaction, waits) = child_waits(transaction, request).await?;
+        let mut waits: Vec<QueueWait> = Vec::new();
+        if let Some(parent_id) = request.parent_run_id {
+            if let Entry::Vacant(entry) = groups.entry(parent_id) {
+                let group;
+                (transaction, group) = load_group(transaction, parent_id).await?;
+                entry.insert(group);
+            }
+            waits = group_child_waits(&groups[&parent_id], request)?;
+        }
         if let Some(retry) = request.retry.filter(|_| !request.due(transaction.now)) {
             waits.push(QueueWait::RetryDelay {
                 attempt: retry.attempt,

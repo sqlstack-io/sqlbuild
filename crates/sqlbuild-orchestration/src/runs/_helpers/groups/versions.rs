@@ -1,6 +1,5 @@
 //! A member of a group that runs the newest version starts on the newest published version that can still serve it, records on its group run each newer one it passed over, and records the inputs an earlier member built on an older version that have changed since.
 
-use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::json;
@@ -135,7 +134,8 @@ async fn version_fit(
     if snapshot_id == request.snapshot_id {
         return Ok((transaction, Fit::Own));
     }
-    let (transaction, definitions) = frozen_definitions(transaction, snapshot_id).await?;
+    let (transaction, mut frozen) = frozen_definitions(transaction, [snapshot_id]).await?;
+    let definitions = frozen.take(snapshot_id);
     let Ok(definitions) = definitions else {
         return Ok((
             transaction,
@@ -280,7 +280,8 @@ async fn group_policy(
     else {
         return Ok((transaction, None));
     };
-    let (transaction, definitions) = frozen_definitions(transaction, group.snapshot_id).await?;
+    let (transaction, mut frozen) = frozen_definitions(transaction, [group.snapshot_id]).await?;
+    let definitions = frozen.take(group.snapshot_id);
     let Ok(definitions) = definitions else {
         return Ok((transaction, None));
     };
@@ -288,21 +289,28 @@ async fn group_policy(
     Ok((transaction, policy))
 }
 
-/// Each listed group run's version policy, read once per snapshot the listed groups pinned.
+/// Each listed group run's version policy, from the snapshots the listed groups pinned, read 100 snapshots per statement; an unreadable snapshot leaves its runs' policy unset.
 pub(crate) async fn version_policies(
-    mut transaction: ControlTransaction,
+    transaction: ControlTransaction,
     runs: &mut [RunRecord],
 ) -> Result<ControlTransaction, ControlError> {
+    let pinned: BTreeSet<Uuid> = runs
+        .iter()
+        .filter(|run| run.kind == RunKind::Group)
+        .map(|run| run.snapshot_id)
+        .collect();
+    let (transaction, mut frozen) = frozen_definitions(transaction, pinned.iter().copied()).await?;
     let mut known: BTreeMap<Uuid, Definitions> = BTreeMap::new();
-    for run in runs.iter_mut().filter(|run| run.kind == RunKind::Group) {
-        if let Entry::Vacant(entry) = known.entry(run.snapshot_id) {
-            let definitions;
-            (transaction, definitions) = frozen_definitions(transaction, run.snapshot_id).await?;
-            let Ok(definitions) = definitions else {
-                continue;
-            };
-            entry.insert(definitions);
+    for snapshot_id in pinned {
+        match frozen.take(snapshot_id) {
+            Ok(definitions) => {
+                known.insert(snapshot_id, definitions);
+            }
+            Err(ControlError::UnreadableSnapshot { .. }) => {}
+            Err(error) => return Err(error),
         }
+    }
+    for run in runs.iter_mut().filter(|run| run.kind == RunKind::Group) {
         run.version_policy = run
             .job_key
             .as_ref()

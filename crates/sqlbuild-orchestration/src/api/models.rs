@@ -72,6 +72,7 @@ use crate::api::_helpers::resources::{
     person_reads::providers,
     person_reads::triggers,
     person_reads::ticks,
+    person_reads::target_ticks,
     person_reads::trigger_changes,
     person_reads::sensor_state,
     person_reads::sensor_events,
@@ -181,6 +182,14 @@ pub(crate) struct RepublishWaitQuery {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct ReadQuery {
+    pub(crate) limit: Option<u32>,
+}
+
+/// A target's ticks scheduled at or after `since`, at most `limit`.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct TargetTicksQuery {
+    pub(crate) since: chrono::DateTime<chrono::Utc>,
     pub(crate) limit: Option<u32>,
 }
 

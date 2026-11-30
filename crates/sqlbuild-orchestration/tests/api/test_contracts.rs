@@ -42,6 +42,8 @@ mod republish_load_helpers;
 mod service_accounts_helpers;
 #[path = "state_history/helpers.rs"]
 mod state_history_helpers;
+#[path = "statement_counts/helpers.rs"]
+mod statement_counts_helpers;
 #[path = "statistics/eligibility/helpers.rs"]
 mod statistics_eligibility;
 #[path = "statistics/helpers.rs"]
@@ -122,6 +124,8 @@ mod test_proxy_hosts;
 mod test_proxy_provisioning;
 #[path = "test_publish_encoding.rs"]
 mod test_publish_encoding;
+#[path = "test_read_statement_counts.rs"]
+mod test_read_statement_counts;
 #[path = "test_read_transactions.rs"]
 mod test_read_transactions;
 #[path = "test_reads.rs"]

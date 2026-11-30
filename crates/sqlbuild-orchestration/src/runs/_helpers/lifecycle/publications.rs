@@ -149,7 +149,8 @@ async fn read_publication(
 ) -> Result<(ControlTransaction, CachedPublication), ControlError> {
     let (transaction, node_keys) = read_snapshot_keys(transaction, snapshot_id).await?;
     let nodes = snapshot_nodes(&transaction.store, snapshot_id).await?;
-    let (transaction, definitions) = frozen_definitions(transaction, snapshot_id).await?;
+    let (transaction, mut frozen) = frozen_definitions(transaction, [snapshot_id]).await?;
+    let definitions = frozen.take(snapshot_id);
     let definitions = definitions?;
     let jobs = PublishedJobs {
         selections: definitions

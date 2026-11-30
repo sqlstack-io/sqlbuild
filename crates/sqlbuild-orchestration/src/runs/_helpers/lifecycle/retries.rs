@@ -67,7 +67,8 @@ pub(crate) async fn queue_retry(
     else {
         return Ok((transaction, QueuedRetry::None));
     };
-    let (transaction, definitions) = frozen_definitions(transaction, source.snapshot_id).await?;
+    let (transaction, mut frozen) = frozen_definitions(transaction, [source.snapshot_id]).await?;
+    let definitions = frozen.take(source.snapshot_id);
     let Ok(definitions) = definitions else {
         return Ok((not_retried(transaction, run_id).await?, QueuedRetry::None));
     };
@@ -198,7 +199,8 @@ pub(crate) async fn queue_node_retry(
     }) else {
         return Ok(transaction);
     };
-    let (transaction, definitions) = frozen_definitions(transaction, source.snapshot_id).await?;
+    let (transaction, mut frozen) = frozen_definitions(transaction, [source.snapshot_id]).await?;
+    let definitions = frozen.take(source.snapshot_id);
     let Ok(definitions) = definitions else {
         return Ok(transaction);
     };
