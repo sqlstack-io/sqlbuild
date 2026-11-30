@@ -36,6 +36,8 @@ use crate::warehouse_metadata::models::{
 
 /// Store statements a drain of the stale-source fixture issues at most, measured at 10,558 on SQLite and 10,566 on PostgreSQL; one more statement per source lookup makes about 19,000.
 const DRAIN_STATEMENTS_AT_MOST: usize = 11_000;
+/// Store statements completing one tick over the imported sources issues at most, measured at 30 on SQLite and PostgreSQL for 104 sources; one lookup per source makes at least 134.
+const PAGE_STATEMENTS_AT_MOST: usize = 40;
 
 #[test]
 fn given_imported_source_versions_when_consuming_then_late_facts_queue_once_and_rebuilds_do_not_repeat()
@@ -217,15 +219,20 @@ fn given_imported_source_versions_when_consuming_then_late_facts_queue_once_and_
                     .expect("retry"),
                 Some(pending.clone())
             );
-            assert_eq!(
-                tokio::time::timeout(
-                    Duration::from_secs(5),
-                    complete_starting_job(store, &lease, &pending)
-                )
-                .await
-                .expect("bounded source page")
-                .expect("complete"),
-                1
+            let (started, page_statements) = STATEMENTS
+                .scope(Cell::new(0), async {
+                    let started = complete_starting_job(store, &lease, &pending)
+                        .await
+                        .expect("complete");
+                    (started, STATEMENTS.with(Cell::get))
+                })
+                .await;
+            assert_eq!(started, 1);
+            assert!(
+                page_statements <= PAGE_STATEMENTS_AT_MOST,
+                "{}: completing the retried tick issued {page_statements} store statements for {} sources; a source page must not read each source",
+                test_case.description,
+                records.len()
             );
             assert_eq!(
                 complete_starting_job(store, &lease, &pending)

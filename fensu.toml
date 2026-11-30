@@ -4229,6 +4229,12 @@ reason = "Each method writes one discovery feature's own fixture files for the c
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSS130"
+path = "crates/sqlbuild-orchestration/src/store/_helpers/copy_count.rs"
+symbols = ["count_copy"]
+reason = "Test-only (cfg(test)): the republish load test counts the whole-snapshot copies the API server makes while it serves readers, and the server's request tasks have no handle to the test and inherit no task-local; the measurement runs alone in its own process, so the process-wide count is the test's own."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSS130"
 path = "crates/sqlbuild-orchestration/src/run_output/_helpers/worker/upload.rs"
 symbols = ["attached"]
 reason = "A worker process runs one run, and the bytes it prints reach the uploader through the process-wide output capture, which has no handle to the worker; the uploader is attached once when the run starts and taken once when it finishes."
