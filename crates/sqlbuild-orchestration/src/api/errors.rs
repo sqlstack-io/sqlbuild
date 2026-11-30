@@ -22,16 +22,25 @@ pub enum ClientError {
 }
 
 impl ClientError {
-    /// Whether the server may accept the same request later: it was unreachable, failing or busy, rather than refusing it.
+    /// Whether the server may accept the same request later: it was unreachable or busy, rather than refusing it.
     pub(crate) fn retryable(&self) -> bool {
         match self {
             Self::Transport(_) => true,
-            Self::Rejected(status) => {
-                status.is_server_error() || *status == reqwest::StatusCode::TOO_MANY_REQUESTS
-            }
+            Self::Rejected(status) => retryable_status(*status),
             Self::Configuration(_) => false,
         }
     }
+}
+
+/// Whether an HTTP answer says the server, or a proxy in front of it, couldn't take the request now: rate limited, its store unavailable or busy, or no answer from behind a gateway. A plain 500 is a store failure that a retry meets again, so it isn't one.
+pub(crate) fn retryable_status(status: reqwest::StatusCode) -> bool {
+    matches!(
+        status,
+        reqwest::StatusCode::TOO_MANY_REQUESTS
+            | reqwest::StatusCode::BAD_GATEWAY
+            | reqwest::StatusCode::SERVICE_UNAVAILABLE
+            | reqwest::StatusCode::GATEWAY_TIMEOUT
+    )
 }
 
 #[derive(Debug)]

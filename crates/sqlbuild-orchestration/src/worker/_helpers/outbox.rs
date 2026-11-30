@@ -65,6 +65,12 @@ impl RunOutbox {
         }
     }
 
+    /// Why sending stopped, when the server refused a batch but still answers this run's single reports.
+    pub fn refusal(&self) -> Option<String> {
+        let state = self.shared.locked();
+        state.failure.clone().filter(|_| state.answering)
+    }
+
     /// Send what is queued, within the grace period, then stop the sender.
     pub fn close(mut self) {
         self.stop();
@@ -123,7 +129,14 @@ pub(crate) fn send_changes(
                     state.oldest = None;
                 }
             }
-            Err(unsent) => state.failure = Some(undelivered(&unsent)),
+            Err(unsent) => {
+                state.answering = matches!(
+                    &unsent,
+                    Unsent::Refused(ClientError::Rejected(status))
+                        if !matches!(status.as_u16(), 401 | 403 | 410)
+                );
+                state.failure = Some(undelivered(&unsent));
+            }
         }
         drop(state);
         shared.wake.notify_all();

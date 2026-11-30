@@ -43,13 +43,11 @@ pub enum WorkerError {
 }
 
 impl WorkerError {
-    /// Whether the server may answer the same request later: it was unreachable, failing or busy, rather than refusing it.
+    /// Whether the server may answer the same request later: it was unreachable or busy, rather than refusing it.
     pub fn retryable(&self) -> bool {
         match self {
             Self::Transport(_) => true,
-            Self::Rejected(status) => {
-                status.is_server_error() || *status == reqwest::StatusCode::TOO_MANY_REQUESTS
-            }
+            Self::Rejected(status) => crate::api::errors::retryable_status(*status),
             _ => false,
         }
     }

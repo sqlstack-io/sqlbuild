@@ -56,6 +56,8 @@ pub(crate) struct OutboxState {
     pub(crate) closing: bool,
     /// Why sending stopped; every later change and drain fails with it.
     pub(crate) failure: Option<String>,
+    /// The server refused a batch for a reason other than this worker's claim, so it still takes the run's single reports, such as its last one.
+    pub(crate) answering: bool,
 }
 
 /// Why a worker gave up a request: the server refused it, or stayed unreachable past the grace period.

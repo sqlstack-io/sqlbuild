@@ -48,6 +48,17 @@ def fulfil(ctx: AssetContext) -> None:
 '''
 
 
+def _fulfil_statuses(control_store: Path) -> dict[str, str]:
+    """Each step's status on the server, which hears of a start within the worker's batch window."""
+    with sqlite3.connect(control_store) as control:
+        return dict(
+            control.execute(
+                "SELECT node_key, status FROM sqb_run_nodes "
+                "WHERE kind='node' AND node_key LIKE 'asset:fulfil[%'"
+            ).fetchall()
+        )
+
+
 @pytest.mark.parametrize(
     "test_case",
     [
@@ -125,13 +136,11 @@ def test_given_running_steps_when_reading_the_server_then_only_those_with_a_slot
         while len(list(tmp_path.glob("*.running"))) < test_case.expected_running:
             assert time.monotonic() < deadline, worker.log.read_text()
             time.sleep(0.05)
-        with sqlite3.connect(worker.control_store) as control:
-            during: dict[str, str] = dict(
-                control.execute(
-                    "SELECT node_key, status FROM sqb_run_nodes "
-                    "WHERE kind='node' AND node_key LIKE 'asset:fulfil[%'"
-                ).fetchall()
-            )
+        during: dict[str, str] = _fulfil_statuses(worker.control_store)
+        while Counter(during.values())["running"] < test_case.expected_running:
+            assert time.monotonic() < deadline, during
+            time.sleep(0.05)
+            during = _fulfil_statuses(worker.control_store)
         held: set[str] = {f"asset:fulfil[{marker.stem}]" for marker in tmp_path.glob("*.running")}
         (tmp_path / "release").touch()
         run: dict[str, Any] = wait_for_run(

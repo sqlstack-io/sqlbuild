@@ -1125,6 +1125,8 @@ impl WorkerBuild {
         match self.publish_finish(py, exit_code) {
             Ok(outcome) => Ok(Some(outcome)),
             Err(error) if error.is_instance_of::<ControlServerLost>(py) => {
+                let worker = self.worker.bind(py).get();
+                py.detach(|| worker.report_refusal(i64::from(exit_code)));
                 write_stderr_line(
                     py,
                     &format!(
@@ -1325,6 +1327,30 @@ impl NativeOrchestrationWorker {
     /// Queue `change` behind this run's earlier changes; the outbox keeps its event identity across retries. A terminal change waits until the server has every change.
     pub fn change(&self, py: Python<'_>, key: &str, change: RunChange) -> PyResult<()> {
         py.detach(|| self.send_change(key, change))
+    }
+
+    /// End the run as failed, naming the refusal that stopped its reports, when the server refused them but still answers; on an outage or a lost claim it can't hear this, and the worker's stderr says why instead.
+    fn report_refusal(&self, exit_code: i64) {
+        let Ok(owner) = self.owner.lock() else {
+            return;
+        };
+        let Some(owner) = owner.as_ref() else {
+            return;
+        };
+        let Some(refusal) = owner.outbox.refusal() else {
+            return;
+        };
+        let change = RunChange::Finished {
+            outcome: RunOutcome::Failed,
+            reason: format!(
+                "{refusal}; the run's record stops there, and the worker's output on its host has the rest"
+            ),
+            exit_code: Some(exit_code),
+        };
+        let event_id = Uuid::new_v5(&owner.session.execution.claim.claim_id, b"worker-finished");
+        if let Err(error) = owner.runtime.block_on(owner.client.report(event_id, change)) {
+            eprintln!("The run's failure wasn't recorded either: {error}");
+        }
     }
 
     /// `change` from a thread that holds no Python lock, such as the worker's log sender.
