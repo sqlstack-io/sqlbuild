@@ -3276,7 +3276,7 @@ def blocked_member_group(
 
 def wait_until_gate_read(group: BlockedGroup) -> None:
     """Wait until gate_job reads the gate: it has verified its inputs on the version it was pinned
-    to, so the test can change the location's files without racing its launch."""
+    to, so the test can change the location's files once its launch is over."""
     deadline: float = time.monotonic() + 30
     while not control_query(
         group.database,
