@@ -21,19 +21,37 @@ export type RunSummary = {
 
 /** What the run did, for the line under the header: built nodes and the rows incrementals added, failures, skips and checks. */
 export function summaryOf(nodes: readonly RunNode[], events: readonly RunEvent[], active: boolean): RunSummary {
-	const built = nodes.filter((n) => n.status === 'success' || n.status === 'warn');
-	const incremental = built.filter((n) => n.kind === 'incremental');
+	// One pass over the nodes: a large live run reads this on every update.
+	let built = 0, incremental = 0, incrementalRows = 0, failed = 0, warned = 0, skipped = 0, notRun = 0, running = 0, waiting = 0;
+	for (const n of nodes) {
+		const s = n.status;
+		if (s === 'success' || s === 'warn') {
+			built++;
+			if (n.kind === 'incremental') {
+				incremental++;
+				incrementalRows += n.rowsAffected ?? 0;
+			}
+			if (s === 'warn') warned++;
+		} else if (s === 'failed') failed++;
+		else if (s === 'skipped') skipped++;
+		else if (s === 'not_run' || s === 'cancelled') notRun++;
+		else if (s === 'running') running++;
+		else if (s === 'pending') {
+			if (active) waiting++;
+			else notRun++;
+		}
+	}
 	const checks = events.filter((e) => e.type === 'audit_completed');
 	return {
-		built: built.length,
-		incremental: incremental.length,
-		incrementalRows: incremental.reduce((sum, n) => sum + (n.rowsAffected ?? 0), 0),
-		failed: nodes.filter((n) => n.status === 'failed').length,
-		warned: nodes.filter((n) => n.status === 'warn').length,
-		skipped: nodes.filter((n) => n.status === 'skipped').length,
-		notRun: nodes.filter((n) => n.status === 'not_run' || n.status === 'cancelled' || (!active && n.status === 'pending')).length,
-		running: nodes.filter((n) => n.status === 'running').length,
-		waiting: active ? nodes.filter((n) => n.status === 'pending').length : 0,
+		built,
+		incremental,
+		incrementalRows,
+		failed,
+		warned,
+		skipped,
+		notRun,
+		running,
+		waiting,
 		checksPassed: checks.filter((e) => e.level === 'info' && e.check?.outcome !== 'not-run').length,
 		checksWarned: checks.filter((e) => e.level === 'warn').length,
 		checksFailed: checks.filter((e) => e.level === 'error').length,

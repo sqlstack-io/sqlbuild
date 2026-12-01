@@ -22,7 +22,7 @@ use crate::store::main::commit::commit;
 use crate::store::main::query::query;
 use crate::store::models::{ControlStore, ControlTransaction, Parameter, TransactionMode};
 use crate::store::types::Row;
-use crate::warehouse_history::main::runs::read_run_failure_recall::read_run_failure_recall;
+use crate::warehouse_history::main::runs::read_run_failure_recalls::read_run_failure_recalls;
 
 /// Each run `ids` names in `(location_id, target)`, or why one can't be read: too short, unknown or ambiguous.
 pub(crate) async fn read_past_runs(
@@ -195,8 +195,9 @@ async fn run_results(
             open.remove(key);
         }
     }
-    let (transaction, recall) =
-        read_run_failure_recall(transaction, (run_id, PAST_RUN_AUDIT_LIMIT)).await?;
+    let (transaction, mut recalls) =
+        read_run_failure_recalls(transaction, (&[run_id], PAST_RUN_AUDIT_LIMIT)).await?;
+    let recall = recalls.remove(&run_id).unwrap_or_default();
     results.failed.extend(
         recall
             .audits

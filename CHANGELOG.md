@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.282.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.281.0...v0.282.0) (2026-12-01)
+
+
+### ⚠ BREAKING CHANGES
+
+* loads run on SQLLoad 0.90.0, which matches a loader's column keys by source or loaded name ([#1769](https://github.com/sqlstack-io/sqlbuild/issues/1769))
+* a group run whose member was cancelled, and that has no failed member, now ends cancelled instead of failed, with a status reason naming each cancel. run_event sensors on the group see CANCELLED rather than FAILED, no failure alert fires for it, and the group's own [retry] does not sweep it. A group run with a failed member still ends failed. A run-mode member now skips the nodes downstream of a cancelled member instead of running them.
+
+### Features
+
+* cancel one member of a running group run, and skip what reads it ([#1767](https://github.com/sqlstack-io/sqlbuild/issues/1767)) ([822ad93](https://github.com/sqlstack-io/sqlbuild/commit/822ad939dd098dd9e1c34cba11ab9f1092582db1))
+* loads run on SQLLoad 0.90.0, which matches a loader's column keys by source or loaded name ([#1769](https://github.com/sqlstack-io/sqlbuild/issues/1769)) ([c6cfb7b](https://github.com/sqlstack-io/sqlbuild/commit/c6cfb7b8b7e9de33ea9ec5635564a87ec2fb145f))
+
+
+### Bug Fixes
+
+* **ui:** a run whose worker goes quiet says so, and carries on ([#1762](https://github.com/sqlstack-io/sqlbuild/issues/1762)) ([143028d](https://github.com/sqlstack-io/sqlbuild/commit/143028d6ec2278a8a7cbb1c91d8f033103d7e67f))
+* **ui:** an open folder of jobs draws its subfolders, so every job it counts shows ([#1776](https://github.com/sqlstack-io/sqlbuild/issues/1776)) ([12cbbb4](https://github.com/sqlstack-io/sqlbuild/commit/12cbbb47fc1cc8bac16e1788c497b8aac3de3946))
+* **ui:** edges stay off an open folder's header, so a nested folder closes on a click ([#1770](https://github.com/sqlstack-io/sqlbuild/issues/1770)) ([bd2cbb2](https://github.com/sqlstack-io/sqlbuild/commit/bd2cbb219f4b2cde0b638a3ec08f757f5d8b2748))
+
 ## [0.281.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.280.0...v0.281.0) (2026-12-01)
 
 

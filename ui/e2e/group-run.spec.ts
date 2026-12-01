@@ -8,11 +8,15 @@ import { FakeControl, type FakeGroupRun } from './support/fake-control';
 const GROUP = 'nightly';
 /**
  * Calls in the run page's own code on the 3,000-node run, just above what it measured: 1,634 in five idle ticks,
- * 390,550 at most for 20 progress notices and three ticks with a log line per built node. A pass over every node on
- * each tick adds 3,000 a tick; rebuilding every log line on each reload, as deep state's new node proxies do, 443,000.
+ * 221,145 for 20 progress notices and three ticks with a log line per built node and printed lines per job. A pass
+ * over every node on each tick adds 3,000 a tick; printed lines made new objects on each read, so every job's log
+ * is rebuilt, 295,000; filtering and counting the whole log again on each update, rather than the jobs that moved,
+ * 391,000; rebuilding every log line on each reload, as deep state's new node proxies do, 443,000.
  */
 const IDLE_CALLS_PER_TICK = 1_500;
-const UPDATE_CALLS = 405_000;
+const UPDATE_CALLS = 250_000;
+/** How much more the same five updates may cost in a group run twice the size: work per update follows the jobs it moved. */
+const UPDATE_SCALING = 1.6;
 
 function server(jobs: string[], models?: number): { fake: FakeControl; run: FakeGroupRun } {
 	const fake = new FakeControl({
@@ -398,17 +402,22 @@ test('a browser that chose the tree column opens group runs with it', async ({ p
 	await expect(page.getByTestId('tree-column')).toBeVisible({ timeout: 20_000 });
 });
 
-test('a 3,000-node group run draws only the rows in view, collapsed or with every branch open, and its work follows what changes', async ({ page }) => {
-	const jobs = Array.from({ length: 20 }, (_, i) => `job_${String(i).padStart(2, '0')}`);
-	const { fake, run } = server(jobs, 150);
-	// Most nodes built, one job failing, a few running, the rest waiting: the shape of a live nightly.
+/**
+ * A live nightly of `jobs` jobs of `models` nodes each, open on its run page with the page's clock paused:
+ * most nodes built, one job failing, a few running, the rest waiting. Each built node logged its finish and
+ * each job printed lines, so the Log tab has lines to keep or rebuild. Returns the run and a `settle` counting calls from here.
+ */
+async function liveNightly(page: Page, jobs: number, models: number) {
+	const { fake, run } = server(Array.from({ length: jobs }, (_, i) => `job_${String(i).padStart(2, '0')}`), models);
+	const built = Math.floor(models * 0.8);
 	for (const [i, member] of run.members.entries()) {
 		const keys = Object.keys(member.nodes);
-		keys.forEach((k, j) => (member.nodes[k] = j < 120 ? 'success' : j < 123 ? 'running' : 'pending'));
+		keys.forEach((k, j) => (member.nodes[k] = j < built ? 'success' : j < built + 3 ? 'running' : 'pending'));
 		if (i === 3) member.nodes[keys[10]] = 'failed';
-		// Each built node logged its finish, so the Log tab has a line per node to keep or rebuild.
 		const at = new Date(Date.now() - 60_000).toISOString();
-		fake.runEvents[member.id] = keys.slice(0, 120).map((k, j) => ({
+		// What the job printed, read as a live run's output is.
+		fake.outputs[`${member.id}/null`] = Array.from({ length: 20 }, (_, j) => `${member.id} line ${j}`);
+		fake.runEvents[member.id] = keys.slice(0, built).map((k, j) => ({
 			storage_id: j + 1, event_id: `${member.id}-${j}`, invocation_id: `worker/${member.id}/execution`, occurred_at: at, event_type: 'resource_attempt_completed',
 			severity: 'info', producer: 'sqlbuild', resource_kind: 'table', resource_name: k.slice('model:'.length), resource_id: null, resource_attempt_id: null,
 			statement_id: null, error_type: null, error_code: null, duration_ms: 1200, row_count: 10, affected_rows: 10
@@ -424,6 +433,11 @@ test('a 3,000-node group run draws only the rows in view, collapsed or with ever
 	await page.clock.pauseAt(Date.now() + 1000);
 	await page.clock.runFor(4000);
 	await settle();
+	return { fake, run, settle };
+}
+
+test('a 3,000-node group run draws only the rows in view, collapsed or with every branch open, and its work follows what changes', async ({ page }) => {
+	const { fake, run, settle } = await liveNightly(page, 20, 150);
 
 	// The tree draws what is in view, not what the run holds.
 	expect(await domNodes(page)).toBeLessThan(3000);
@@ -463,6 +477,24 @@ test('a 3,000-node group run draws only the rows in view, collapsed or with ever
 	expect(moving, `calls for 20 progress notices and 3 ticks: ${moving}`).toBeLessThan(UPDATE_CALLS);
 	// And no single task comes near a second, however fast the machine.
 	expect(Math.max(0, ...(await longTasks(page)))).toBeLessThan(500);
+});
+
+test('a live update costs what the jobs it moved hold, not what the whole group run holds', async ({ browser, baseURL }) => {
+	// The same five jobs move in a run of 20 jobs and in one of 40, each job the same size.
+	const cost = async (jobs: number) => {
+		const context = await browser.newContext({ baseURL });
+		const page = await context.newPage();
+		const { fake, run, settle } = await liveNightly(page, jobs, 75);
+		for (let i = 0; i < 5; i++) fake.advance(run.members[i]);
+		let calls = await settle();
+		await page.clock.runFor(3000);
+		calls += await settle();
+		await context.close();
+		return calls;
+	};
+	const small = await cost(20);
+	const large = await cost(40);
+	expect(large / small, `calls for 5 updates: ${small} at 20 jobs, ${large} at 40`).toBeLessThan(UPDATE_SCALING);
 });
 
 test("a statement list read the control database stopped at its limit fails in the Statements tab alone, and the Runs page still loads", async ({ page }) => {

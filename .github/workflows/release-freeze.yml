@@ -9,6 +9,7 @@ on:
   workflow_dispatch:
 
 permissions:
+  actions: read
   contents: read
   statuses: read
 
@@ -35,12 +36,15 @@ jobs:
           owner: ${{ github.repository_owner }}
           repositories: ${{ github.event.repository.name }}
           permission-contents: write
+          # Lists the pull requests held for the release through the issues API.
+          permission-issues: read
           permission-pull-requests: write
 
       - name: Return pull requests held for a release attempt that ended
         env:
           GH_TOKEN: ${{ steps.delivery-token.outputs.token }}
           RELEASE_FREEZE_MINUTES: ${{ vars.RELEASE_FREEZE_MINUTES }}
-          # The delivery app is not granted commit statuses; the workflow's token reads them.
-          STATUSES_GH_TOKEN: ${{ github.token }}
+          # The delivery app is not granted commit statuses or workflow runs; the workflow's token
+          # reads them.
+          WORKFLOW_GH_TOKEN: ${{ github.token }}
         run: scripts/release_freeze.sh requeue

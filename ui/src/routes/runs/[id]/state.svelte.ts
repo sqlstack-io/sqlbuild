@@ -113,7 +113,8 @@ export function createRunDetailState(runId: string) {
 		const d = untrack(() => detailRes.data);
 		return new Set([d?.run, ...(d?.children ?? [])].filter((r) => r && !isActiveRun(r.status)).map((r) => r!.id));
 	};
-	let nodeLogs = $state<RunEvent[]>([]);
+	// Replaced whole on each read, never changed in place: kept raw, so a line keeps its object and its run's log part is kept.
+	let nodeLogs = $state.raw<RunEvent[]>([]);
 	const eventsOf = perRun((id) => followEvents(app.client, app.scope!, followOf(id), { id, ended: endedRuns().has(id) }));
 	const eventsRes = createResource(
 		(client) => (client.supports('listRunEvents') ? eventsOf.read().then((events) => events.sort((a, b) => a.occurredAt.localeCompare(b.occurredAt))) : Promise.resolve([])),
@@ -130,7 +131,7 @@ export function createRunDetailState(runId: string) {
 			});
 		},
 		runTopics,
-		BULKY
+		{ ...BULKY, raw: true }
 	);
 	/** The runs' events with the lines their nodes logged with `ctx.log`, in time order. */
 	const events = $derived(nodeLogs.length ? [...(eventsRes.data ?? []), ...nodeLogs].sort((a, b) => a.occurredAt.localeCompare(b.occurredAt)) : (eventsRes.data ?? []));

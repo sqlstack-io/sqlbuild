@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { RunEvent, RunNode } from '$lib/api';
 import { toRunEvent } from '$lib/api/http-runs';
-import { logEntries } from './events';
+import { inTimeOrder, logEntries, logParts, type LogEntry, type LogPart } from './events';
 import { isError } from './log-query';
 
 const event = (id: string, at: string, extra: Partial<RunEvent> = {}): RunEvent => ({
@@ -214,5 +214,24 @@ describe('a live log', () => {
 		// A new skip reason for the same node object builds its line again.
 		const reworded = logEntries([checked, nextCheck], [], { nodes: [built, moved, skipped], skipCause: skip('skipped: model:b failed') });
 		expect(lineOf(reworded, 'model:skipped')?.text).toContain('model:b failed');
+	});
+
+	it('keeps the part of every run the update did not move, and reads the parts back in time order', () => {
+		const a = node('model:a', { runId: 'job_a', startedAt: '2026-11-30T10:00:00Z' });
+		const b = node('model:b', { runId: 'job_b', startedAt: '2026-11-30T10:00:01Z' });
+		const c = node('model:c', { runId: 'job_c', startedAt: '2026-11-30T10:00:03Z', status: 'skipped', endedAt: null });
+		const startedB = event('s', '2026-11-30T09:59:59Z', { runId: 'job_b', nodeKey: null, type: 'queued' });
+		const held = new Map<string, LogPart>();
+		const why = (text: string) => (n: RunNode) => (n.status === 'skipped' ? text : null);
+		const before = logParts([startedB], [], { nodes: [a, b, c], skipCause: why('skipped: model:x failed') }, held);
+		// job_b logs another line and job_c's skip reason changes; job_a is as it was.
+		const checkB = event('k', '2026-11-30T10:00:02Z', { runId: 'job_b', nodeKey: null, type: 'unresponsive' });
+		const after = logParts([startedB, checkB], [], { nodes: [a, b, c], skipCause: why('skipped: model:y failed') }, held);
+		const part = (parts: LogEntry[][], runId: string) => parts.find((p) => p[0]?.runId === runId);
+		expect(['job_a', 'job_b', 'job_c'].map((r) => part(after, r) === part(before, r))).toEqual([true, false, false]);
+		expect(inTimeOrder(after).map((e) => e.at)).toEqual(['2026-11-30T09:59:59Z', '2026-11-30T10:00:00Z', '2026-11-30T10:00:01Z', '2026-11-30T10:00:02Z', '2026-11-30T10:00:03Z']);
+		// A run that is gone takes its part with it.
+		logParts([], [], { nodes: [a], skipCause: why('') }, held);
+		expect([...held.keys()]).toEqual(['job_a']);
 	});
 });
