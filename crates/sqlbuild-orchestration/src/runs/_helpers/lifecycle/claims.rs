@@ -129,14 +129,38 @@ fn free_slots(occupied: &[Row], (amount, limit): (u32, u32)) -> Option<Vec<i64>>
     (free.len() == amount as usize).then_some(free)
 }
 
+/// The job key of the group run `request` is a member of, if its parent is one.
+pub(crate) async fn group_key(
+    transaction: ControlTransaction,
+    request: &RunRequest,
+) -> Result<(ControlTransaction, Option<String>), ControlError> {
+    let Some(parent) = request.parent_run_id else {
+        return Ok((transaction, None));
+    };
+    let (transaction, rows) = query(
+        transaction,
+        "SELECT job_key FROM sqb_runs WHERE run_id=$1 AND kind='group'",
+        vec![Parameter::Id(parent)],
+    )
+    .await?;
+    let key: Option<String> = rows
+        .first()
+        .and_then(|row| row.get("job_key"))
+        .and_then(serde_json::Value::as_str)
+        .map(str::to_owned);
+    Ok((transaction, key))
+}
+
 /// Publish ownership once its slots are reserved, then take its nodes in the order runs are claimed.
 pub(crate) async fn publish_claim(
     transaction: ControlTransaction,
     request: RunRequest,
 ) -> Result<(ControlTransaction, RunClaim), ControlError> {
+    let (transaction, group_key) = group_key(transaction, &request).await?;
     let claim = RunClaim {
         claim_id: Uuid::new_v5(&request.run_id, b"run_claimed"),
         request,
+        group_key,
     };
     let now = transaction.now;
     let (transaction, claimed) = query(

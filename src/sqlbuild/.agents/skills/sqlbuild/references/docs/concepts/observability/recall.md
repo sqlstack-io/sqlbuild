@@ -236,7 +236,8 @@ from, so a local check reads differently from a failed scheduled build:
 - `external_context` is the JSON object the integration supplied. The `invocations` view exposes
   its common fields as columns: `integration` (for example `dagster`), `integration_job`,
   `integration_run_id` and `integration_retry`. The Dagster integration also records `step_key`
-  and `partition_key`, which you read from `external_context` with the store's JSON functions.
+  and `partition_key`, and a SQLBuild server records `group_name` for a job that ran in a group;
+  read these from `external_context` with the store's JSON functions.
 
 ## Settings
 
