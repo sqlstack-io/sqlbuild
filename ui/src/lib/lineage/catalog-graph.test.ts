@@ -1,7 +1,7 @@
 import { withServerStatus } from '$lib/build-area/status-fixtures';
 import { describe, expect, it } from 'vitest';
 import type { CatalogNode } from '$lib/api';
-import { cardData, folderOf, groupCard } from './catalog-graph';
+import { cardData, folderOf, groupCard, managedLoaders } from './catalog-graph';
 
 function node(key: string, path: string, upstream: string[] = [], extra: Partial<CatalogNode> = {}): CatalogNode {
 	const kind = key.startsWith('source:') ? 'source' : key.startsWith('seed:') ? 'seed' : 'table';
@@ -39,5 +39,18 @@ describe('a folder card while its run goes on', () => {
 		const run = (key: string, liveStatus: CatalogNode['liveStatus']) => ({ ...node(key, `sql/models/marts/${key}.sql`), liveStatus });
 		const card = groupCard('marts', [run('model:orders', 'ok'), run('model:customers', 'notrun'), run('model:payments', 'notrun'), run('model:refunds', 'wait')]);
 		expect(card).toMatchObject({ count: 4, ok: 1, notRun: 2, waiting: 1, running: 0, failed: 0, skipped: 0 });
+	});
+});
+
+describe('managed loaders', () => {
+	it("are the loader nodes among a source's upstream, never another kind it reads", () => {
+		const nodes = [
+			node('loader:raw_orders', 'python/nodes/loaders/raw_orders.py', [], { kind: 'loader' }),
+			node('asset:orders_feed', 'python/nodes/feeds/orders_feed.py', [], { kind: 'asset' }),
+			node('source:raw_orders', 'sql/sources/shop.yml', ['loader:raw_orders', 'asset:orders_feed'], { kind: 'source' }),
+			node('source:raw_refunds', 'sql/sources/shop.yml', ['asset:orders_feed'], { kind: 'source' }),
+			node('model:orders', 'sql/models/marts/orders.sql', ['source:raw_orders', 'loader:raw_orders'])
+		];
+		expect(managedLoaders(nodes)).toEqual(new Map([['source:raw_orders', ['loader:raw_orders']]]));
 	});
 });

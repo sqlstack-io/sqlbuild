@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { managedLoaders } from '$lib/lineage/catalog-graph';
 	import { countBy } from '$lib/list/count-by';
 	import { readValues } from '$lib/list/choice';
 	import { folderSelections } from '$lib/selection/folders';
@@ -61,7 +62,8 @@
 		selection.select = select;
 	}
 	// What `sqb build -s … --exclude …` selects, kept in the URL; Status only changes the view.
-	const selection = createSelection({ url: true, replaces: ['group'] });
+	const loaders = $derived(managedLoaders(all));
+	const selection = createSelection({ url: true, replaces: ['group'], loaders: () => loaders });
 	// Older links name top-level folders with `?group=`: once the nodes are known, each becomes its selection.
 	let linkedGroups = readValues(params, 'group');
 	$effect(() => {
