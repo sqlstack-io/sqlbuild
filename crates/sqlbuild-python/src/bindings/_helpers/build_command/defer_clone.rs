@@ -16,6 +16,7 @@ use sqlbuild_core::graph_walk::models::ClonePolicy;
 use sqlbuild_core::build_command::errors::BuildCommandError;
 use sqlbuild_host::entries::models::ExecutorHost;
 
+use crate::bindings::_helpers::build_command::completion::require_cost_history_place;
 use crate::bindings::_helpers::build_command::invocation::BuildContext;
 use crate::bindings::_helpers::build_command::policies::build_command_error;
 use crate::bindings::_helpers::build_command::policies::enforce_model_execution_limit_binding;
@@ -488,7 +489,11 @@ fn clone_boundaries<'py>(
 }
 
 /// Clone the selected boundary relations from the origin before build planning.
-fn run_prephase(context: &BuildContext<'_>, prephase: &Prephase<'_>) -> PyResult<()> {
+fn run_prephase(
+    context: &BuildContext<'_>,
+    prephase: &Prephase<'_>,
+    project: &Bound<'_, PyAny>,
+) -> PyResult<()> {
     let py: Python<'_> = context.py();
     if prephase.select.is_empty() {
         return Ok(());
@@ -510,6 +515,7 @@ fn run_prephase(context: &BuildContext<'_>, prephase: &Prephase<'_>) -> PyResult
             "C410",
         ));
     }
+    require_cost_history_place(context, project)?;
     progress(
         &native_field(&context.invocation, "planning_progress")?.getattr("on_progress")?,
         "Preparing defer clone plan...",
@@ -621,6 +627,7 @@ pub(crate) fn run_defer_clone_boundary_prephase(
             caused_by: native_field(&split, "select")?,
             project_dir,
         },
+        &project,
     )
 }
 
