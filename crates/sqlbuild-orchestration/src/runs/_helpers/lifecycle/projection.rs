@@ -213,7 +213,7 @@ pub(crate) async fn project_run_state(
                 "UPDATE sqb_runs SET status=$1, status_reason=$2, ended_at=$3, node_counts_json=$5 WHERE run_id=$4",
                 vec![
                     Parameter::Text(status.as_str().into()),
-                    Parameter::Text(reason.clone()),
+                    Parameter::OptionalText((!reason.is_empty()).then(|| reason.clone())),
                     Parameter::Time(now),
                     Parameter::Id(request.run_id),
                     Parameter::Json(json!(counts)),
