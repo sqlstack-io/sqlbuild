@@ -118,7 +118,7 @@
 			{#if !selection.active}All <b>{total.toLocaleString('en')}</b> nodes
 			{:else if problem}0 nodes
 			{:else if selection.countWithin !== null}<b>{selection.countWithin.toLocaleString('en')}</b> {noun(selection.countWithin, 'node')}
-			{:else if selection.evaluation}{@const { audits } = selection.evaluation}{@const count = selection.evaluation.count + selection.loadersHeld}{#if count - audits || !audits}<b>{(count - audits).toLocaleString('en')}</b> {noun(count - audits, 'node')}{/if}{#if count - audits && audits} · {/if}{#if audits}<b>{audits.toLocaleString('en')}</b> {noun(audits, 'audit')}{/if}
+			{:else if selection.evaluation}{@const { audits } = selection.evaluation}{@const count = selection.evaluation.count + (selection.evaluating ? 0 : selection.loadersHeld)}{#if count - audits || !audits}<b>{(count - audits).toLocaleString('en')}</b> {noun(count - audits, 'node')}{/if}{#if count - audits && audits} · {/if}{#if audits}<b>{audits.toLocaleString('en')}</b> {noun(audits, 'audit')}{/if}
 			{:else}—{/if}
 		</span>
 		{#if offerCopy}<Button variant="outline" size="bar" disabled={blocked} onclick={copy} title={command}>{#if copied}<CheckIcon />Copied{:else}<CopyIcon />Copy as <code>sqb build -s …</code>{/if}</Button>{/if}

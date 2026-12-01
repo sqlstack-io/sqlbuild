@@ -246,7 +246,7 @@ export function createSelection(options: { url?: boolean; follow?: boolean; init
 		get keys() {
 			return scoped;
 		},
-		/** How many managed loaders the selection holds beyond the keys the server answered, through their sources. */
+		/** How many managed loaders the selection holds beyond the keys the server answered, through their sources; read once evaluation settles, since `keys` lags a paged answer. */
 		get loadersHeld() {
 			return withLoaders && keys ? withLoaders.size - keys.size : 0;
 		},
