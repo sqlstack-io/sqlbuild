@@ -1,4 +1,5 @@
 <script lang="ts">
+	import GraphBoundary from '$lib/components/graph/graph-boundary.svelte';
 	import { createCopyState } from '$lib/browser/copy-state.svelte';
 	import { noun, plural } from '$lib/format/plural';
 	import PageBody from '$lib/components/page-body.svelte';
@@ -503,7 +504,7 @@
 					<p class="faint graph-note">{picked.length} nodes are too many to draw, so the graph shows only the {graphKeys.length === 1 ? 'model' : `${graphKeys.length} models`} this plan changes.</p>
 				{/if}
 				{#if graphKeys.length}
-					<div class="graph"><ScopeGraph keys={graphKeys} catalog={catalog.data} onselect={() => {}} /></div>
+					<div class="graph"><GraphBoundary><ScopeGraph keys={graphKeys} catalog={catalog.data} onselect={() => {}} /></GraphBoundary></div>
 				{/if}
 			{:else if tab === 'checks' && shown?.verb === 'build' && plan}
 				<div class="checks">

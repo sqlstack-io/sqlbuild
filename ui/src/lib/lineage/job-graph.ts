@@ -220,8 +220,24 @@ export function layoutLayer(items: Item[], pairs: ReadonlyArray<readonly [string
  * the cards outside any box, ordered by the lineage and wait edges between them. Cards use their
  * measured size, and a card's position is relative to its box, as Svelte Flow expects.
  */
+/**
+ * What a layout needs of the nodes it is given: every parent drawn, before its children, as Svelte Flow
+ * draws them. A graph that breaks this fails with what is wrong, rather than leaving cards at the origin.
+ */
+export function assertLayoutInput(nodes: readonly Node[]): void {
+	const seen = new Set<string>();
+	for (const n of nodes) {
+		if (n.parentId && !seen.has(n.parentId)) {
+			const drawn = nodes.some((p) => p.id === n.parentId);
+			throw new Error(drawn ? `${n.id} is drawn before its parent ${n.parentId}` : `${n.id} is inside ${n.parentId}, which is not drawn`);
+		}
+		seen.add(n.id);
+	}
+}
+
 export function layoutJobGraph(nodes: Node[], edges: Edge[]): Node[] {
 	if (!nodes.length) return [];
+	assertLayoutInput(nodes);
 	const size = (n: Node) => ({ width: n.measured?.width ?? NODE_WIDTH, height: n.measured?.height ?? NODE_HEIGHT });
 	const children = Map.groupBy(nodes.filter((n) => n.parentId), (n) => n.parentId!);
 	const pairsAmong = (ids: Set<string>, lift: (id: string) => string) => {

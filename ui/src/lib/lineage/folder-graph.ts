@@ -4,7 +4,7 @@
 import type { Edge, Node } from '@xyflow/svelte';
 import type { CatalogNode } from '$lib/api';
 import { GROUPED_ABOVE, catalogGraph, cardData, folderOf, groupCard, type GroupCard } from './catalog-graph';
-import { layoutLayer, type LayoutItem } from './job-graph';
+import { assertLayoutInput, layoutLayer, type LayoutItem } from './job-graph';
 import { visibleEdges } from './visible-edges';
 import { shortName } from '$lib/build-area/labels';
 
@@ -250,6 +250,7 @@ export function scopeGraph(nodes: CatalogNode[], { open, scope = [], tree = fold
  */
 export function layoutFolderGraph(nodes: Node[], edges: Edge[]): Node[] {
 	if (!nodes.length) return [];
+	assertLayoutInput(nodes);
 	const parentOf = new Map(nodes.map((n) => [n.id, n.parentId ?? null]));
 	const children = Map.groupBy(nodes, (n) => n.parentId ?? '');
 	const sizes = new Map<string, { width: number; height: number }>();
@@ -283,7 +284,8 @@ export function layoutFolderGraph(nodes: Node[], edges: Edge[]): Node[] {
 	};
 	place('');
 	return nodes.map((n) => {
-		const r = rects.get(n.id)!;
+		const r = rects.get(n.id);
+		if (!r) throw new Error(`${n.id} was not laid out`);
 		const position = n.parentId ? { x: PAD + r.x, y: PAD + HEADER + r.y } : { x: MARGIN + r.x, y: MARGIN + r.y };
 		const size = sizes.get(n.id);
 		return size ? { ...n, position, width: size.width, height: size.height } : { ...n, position };

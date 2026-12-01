@@ -131,3 +131,13 @@ describe('opening a folder', () => {
 		}
 	});
 });
+
+describe('a layout given nodes it cannot place', () => {
+	const card = (id: string, parentId?: string): Node => ({ id, type: 'asset', position: { x: 0, y: 0 }, data: {}, ...(parentId ? { parentId } : {}) });
+	it('names a node whose parent is not drawn, rather than leaving it at the origin', () => {
+		expect(() => layoutFolderGraph([card('a'), card('b', 'folderbox:gone')], [])).toThrow('b is inside folderbox:gone, which is not drawn');
+	});
+	it('names a node drawn before its parent', () => {
+		expect(() => layoutFolderGraph([card('b', 'box'), { ...card('box'), type: 'folderBox' }], [])).toThrow('b is drawn before its parent box');
+	});
+});
