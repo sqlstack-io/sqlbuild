@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.285.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.284.0...v0.285.0) (2026-12-01)
+
+
+### Features
+
+* **ui:** a selection draws each managed loader with the source it fills ([#1787](https://github.com/sqlstack-io/sqlbuild/issues/1787)) ([91bd164](https://github.com/sqlstack-io/sqlbuild/commit/91bd164944e00b342806a259ca6cf45775283a50))
+
+
+### Bug Fixes
+
+* kind:loader and loader folders select the managed sources their loaders fill ([#1784](https://github.com/sqlstack-io/sqlbuild/issues/1784)) ([64bbe46](https://github.com/sqlstack-io/sqlbuild/commit/64bbe4649ef5050c9ec248d708c24a3637d8e826))
+
 ## [0.284.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.283.0...v0.284.0) (2026-12-01)
 
 
