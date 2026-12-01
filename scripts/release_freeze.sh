@@ -6,7 +6,8 @@
 # pull request (one Release Please lists in the changelog, or a breaking change) leaves the queue,
 # and returns to it once the attempt ends: Release Please returns it when the release merges or
 # its checks fail, and the scheduled Release Freeze workflow after a timeout. Commits Release
-# Please leaves out of the changelog keep merging.
+# Please leaves out of the changelog keep merging. A draft release pull request starts no attempt,
+# so main keeps merging while a release is held back on purpose.
 #
 #   release_freeze.sh relevant BASE HEAD  print the commits in BASE..HEAD that change the release
 #   release_freeze.sh attempt             succeed while a release attempt is under way; exit 1
@@ -51,8 +52,10 @@ workflow_api() {
 # Prints "<pull request> <minutes since its checks started>" while an attempt is under way.
 attempt() {
   local release number head statuses state started working elapsed
+  # A draft release pull request is on hold and won't merge, so it starts no attempt.
   release="$(gh pr list --repo "${GITHUB_REPOSITORY}" --state open --label "${RELEASE_LABEL}" \
-    --json number,headRefOid --jq '.[0] // empty | "\(.number) \(.headRefOid)"')" || return 2
+    --json number,headRefOid,isDraft \
+    --jq 'map(select(.isDraft | not)) | .[0] // empty | "\(.number) \(.headRefOid)"')" || return 2
   [[ -n "${release}" ]] || return 1
   read -r number head <<< "${release}"
   # Newest first: the latest Verify is the attempt's state, the latest pending Verify its start.
