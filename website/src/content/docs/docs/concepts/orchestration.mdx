@@ -205,7 +205,9 @@ on_failure = "skip"
 - A member that runs and skips nodes only because another member's nodes failed ends `blocked`.
   Nothing of its own failed, so it isn't retried and raises no failure alert; the member that
   failed does both. It fires `run_event` sensors with `kinds=["blocked"]`, not `"failed"`, and the
-  jobs that depend on it react to it as they would to a failure.
+  jobs that depend on it react to it as they would to a failure. A member whose run also fails on
+  its own, such as on an env file it can't read or a provider that fails to close, ends `failed`,
+  as does one whose worker stops before reporting how the run ended.
 - A member job's own `[retry]` runs it again inside the group run, and the jobs that depend on it
   wait for its final attempt before `on_failure` applies. A group's `[retry]` reruns the whole
   group's failures once the group run ends; see

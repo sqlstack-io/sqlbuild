@@ -184,7 +184,9 @@ pub(crate) async fn project_run_state(
             .await?;
         }
         RunChange::Finished {
-            outcome, reason, ..
+            outcome,
+            reason,
+            exit_code,
         } => {
             let cancelled = *outcome == RunOutcome::Cancelled;
             (transaction, _) = query(transaction,
@@ -197,6 +199,7 @@ pub(crate) async fn project_run_state(
             let mut status = *outcome;
             if status == RunOutcome::Failed
                 && state.cancel_requested_at.is_none()
+                && *exit_code == Some(0)
                 && counts.contains_key("skipped")
             {
                 let blocked;
@@ -245,7 +248,7 @@ async fn count_nodes(
     Ok((transaction, counts))
 }
 
-/// Whether a failed group member left nothing unfinished of its own: none of its checks failed or was left running by a lost worker, and every node it did not build was skipped because another member's node did not succeed.
+/// Whether a failed group member, whose command exited 0, left nothing unfinished of its own: none of its checks failed or was left running by a lost worker, and every node it did not build was skipped because another member's node did not succeed.
 async fn blocked_member(
     transaction: ControlTransaction,
     run_id: Uuid,
