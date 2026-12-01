@@ -2053,8 +2053,8 @@ _DELIVERY_WINDOW_ROWS: tuple[str, ...] = (
 )
 
 
-def prepare_delivery_window_project(*, tmp_path: Path) -> Path:
-    """A cursor delete_insert model read by order day and replaced by delivery day."""
+def prepare_delivery_window_project(*, tmp_path: Path, strategy: str, cursor: str) -> Path:
+    """A cursor model read by order day whose `strategy` writes it by its `cursor` column."""
 
     return prepare_inline_project(
         tmp_path=tmp_path,
@@ -2070,10 +2070,10 @@ def prepare_delivery_window_project(*, tmp_path: Path) -> Path:
             "sql/models/delivery_events.sql": dedent(
                 """
                 MODEL (
-                  description "Deliveries by delivery day, read by order day",
+                  description "Deliveries read by order day",
                   materialized incremental,
-                  incremental_strategy delete_insert,
-                  cursor delivered_on,
+                  incremental_strategy {strategy},
+                  cursor {cursor},
                   cursor_type timestamp,
                   cursor_grain day,
                   cursor_inputs (
@@ -2085,7 +2085,9 @@ def prepare_delivery_window_project(*, tmp_path: Path) -> Path:
                 FROM __seed("deliveries")
                 WHERE ordered_on >= __cursor_start() AND ordered_on < __cursor_end()
                 """
-            ).lstrip(),
+            )
+            .lstrip()
+            .format(strategy=strategy, cursor=cursor),
         },
     )
 

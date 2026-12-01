@@ -28,7 +28,13 @@ from tests.integration.src.sqlbuild.cli.commands.main.statement_counts.helpers i
 
 _FINGERPRINT_SETUP: str = "CREATE TABLE IF NOT EXISTS _sqlbuild_fingerprints"
 _FINGERPRINT_INSERT: str = "INSERT _sqlbuild_fingerprints"
-_ALL_MODELS: tuple[str, ...] = ("orders_daily", "orders_merge", "orders_table", "orders_view")
+_ALL_MODELS: tuple[str, ...] = (
+    "orders_append",
+    "orders_daily",
+    "orders_merge",
+    "orders_table",
+    "orders_view",
+)
 _RETAINED: tuple[tuple[str, str], ...] = (
     ("orders_table", "BASE TABLE"),
     ("orders_view", "VIEW"),
@@ -84,7 +90,7 @@ def test_given_second_build_when_identities_are_unchanged_then_only_changed_mode
             description="a view's post hook drops the table after every model it reads recorded",
             edited_models=("orders_table",),
             hooked_model="orders_view",
-            hooked_model_reads=("orders_daily", "orders_merge"),
+            hooked_model_reads=("orders_append", "orders_daily", "orders_merge"),
             expected_setups=2,
             expected_rows_after_loss={"orders_view": 1},
             expected_models_after_rebuild=_ALL_MODELS,

@@ -45,6 +45,14 @@ FROM __source("raw_events")
 
 When `append_cursor_inclusive` is `true` (the default), the lower bound uses `>=`, which may duplicate the boundary row but avoids missing late-arriving data with the same cursor value. Set to `false` for an exclusive (`>`) lower bound if your cursor values are guaranteed unique.
 
+Each run's window starts at the highest cursor value already in the table, so the cursor must not
+pass the window's end. A load whose cursor values pass the end of its window fails with `R012` and
+writes no rows: the next window would start after input rows it never read. This happens when
+the input is filtered on one column and the cursor is another, such as orders read by
+`ordered_at` with `shipped_at` as the cursor. Fix it as for
+[rows outside a delete_insert window](#rows-outside-the-window): write the input's cursor
+unchanged as the model's cursor, or filter the output on `shipped_at < __cursor_end()`.
+
 Append without a cursor is also valid. The model simply inserts all rows from the source query on every run.
 
 Append keeps every row. A `unique_key` on an append model only matches rows in

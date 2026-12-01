@@ -109,13 +109,36 @@ def test_given_rows_outside_their_batch_window_when_building_then_the_batch_is_r
                 BatchWindowStep("build over 5 deliveries", 5, _BUILD, 1, (1, 2)),
             ),
         ),
+        ReplayWindowTestCase(
+            description="an append delivered after its window is refused, so later orders are read",
+            strategy="append",
+            steps=(
+                BatchWindowStep("build over 2 deliveries", 2, _BUILD, 0, (1, 2)),
+                BatchWindowStep("build over 4 deliveries", 4, _BUILD, 1, (1, 2)),
+                BatchWindowStep("build over 5 deliveries", 5, _BUILD, 1, (1, 2)),
+            ),
+        ),
+        ReplayWindowTestCase(
+            description="an append whose cursor is the input's builds every order",
+            strategy="append",
+            cursor="ordered_on",
+            steps=(
+                BatchWindowStep("build over 2 deliveries", 2, _BUILD, 0, (1, 2)),
+                BatchWindowStep("build over 4 deliveries", 4, _BUILD, 0, (1, 2, 2, 3, 4)),
+                BatchWindowStep(
+                    "build over 5 deliveries", 5, _BUILD, 0, (1, 2, 2, 3, 3, 4, 4, 5)
+                ),
+            ),
+        ),
     ],
     ids=lambda case: case.description,
 )
 def test_given_cursor_rows_outside_the_replay_window_when_building_then_the_replay_is_refused(
     test_case: ReplayWindowTestCase, tmp_path: Path
 ) -> None:
-    project_dir: Path = prepare_delivery_window_project(tmp_path=tmp_path)
+    project_dir: Path = prepare_delivery_window_project(
+        tmp_path=tmp_path, strategy=test_case.strategy, cursor=test_case.cursor
+    )
 
     step: BatchWindowStep
     for step in test_case.steps:

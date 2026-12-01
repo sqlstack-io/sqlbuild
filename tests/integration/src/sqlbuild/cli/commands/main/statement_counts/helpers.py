@@ -61,6 +61,10 @@ _KINDS: tuple[tuple[re.Pattern[str], str], ...] = (
         re.compile(r"^SELECT\s+COUNT\(\*\)(?:,[^;]*?)?\s+FROM\s+" + _NAME + r"\s*$", re.I),
         "SELECT COUNT {role}",
     ),
+    (
+        re.compile(r"^SELECT\s+MAX\([^;]*?\s+FROM\s+" + _NAME + r"\s*$", re.I),
+        "SELECT MAX {role}",
+    ),
     (re.compile(r"^(?P<kind>BEGIN|COMMIT|ROLLBACK)\b", re.I), "{kind}"),
     (re.compile(r"^(?:SELECT|WITH)\b", re.I), "SELECT"),
     (re.compile(r"^(?P<kind>\w+)", re.I), "{kind}"),
@@ -189,6 +193,18 @@ ORDERS_FILES: dict[str, str] = {
             "  materialized incremental,\n"
             "  incremental_strategy merge,\n"
             "  unique_key [order_id],\n"
+            "  cursor ordered_at,\n"
+            "  cursor_type timestamp,\n"
+            "  cursor_grain day,\n"
+            "  cursor_inputs (\n    raw_orders ordered_at,\n  ),\n"
+        ),
+    )
+    + _ORDERS_SELECT,
+    "sql/models/orders_append.sql": _MODEL_HEADER.format(
+        name="orders_append",
+        config=(
+            "  materialized incremental,\n"
+            "  incremental_strategy append,\n"
             "  cursor ordered_at,\n"
             "  cursor_type timestamp,\n"
             "  cursor_grain day,\n"

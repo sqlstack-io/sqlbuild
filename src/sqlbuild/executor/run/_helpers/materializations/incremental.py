@@ -17,8 +17,10 @@ from sqlbuild._native import (
     future_cursor_cap_warning,
     maximum_start_cap_warning,
 )
+from sqlbuild._native import cursor_compare as compare
 from sqlbuild._native import cursor_parse as parse
 from sqlbuild._native import cursor_render as render
+from sqlbuild._native import cursor_sentinel_from_token as sentinel_from_token
 from sqlbuild._native import cursor_sentinel_to_token as sentinel_to_token
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
@@ -341,6 +343,9 @@ def execute_incremental_entry(
                 cursor_window=(cursor_start, cursor_end),
                 unit="replay",
                 window=f"{cursor_start}..{cursor_end}",
+            )
+            refuse_append_past_window_end(
+                context=context, delta_qualified=delta_qualified, cursor_window=(cursor_start, cursor_end)
             )
             _execute_dml(
                 adapter=adapter,
@@ -968,6 +973,57 @@ def refuse_rows_outside_window(
             "set cursor to an output column that carries the input's cursor unchanged, or drop "
             f"these rows on purpose by filtering the model's output on {cursor_column} >= "
             f"__cursor_start() AND {cursor_column} < __cursor_end()"
+        ),
+    )
+
+
+def refuse_append_past_window_end(
+    *,
+    context: ModelMaterializationContext,
+    delta_qualified: str,
+    cursor_window: tuple[str | None, str | None],
+) -> None:
+    """Refuse a cursor append whose staged cursor passes its window's end."""
+
+    entry: ModelPlanEntry = context.entry
+    cursor_column: str | None = entry.cursor_column
+    cursor_start, cursor_end = cursor_window
+    if (
+        entry.incremental_strategy != IncrementalStrategy.APPEND
+        or cursor_column is None
+        or cursor_end is None
+        or sentinel_from_token(token=cursor_end) is not None
+    ):
+        return
+    adapter: Any = context.adapter
+    operand: str = adapter.render_cursor_operand(
+        expression=adapter.render_identifier(cursor_column), cursor_type=entry.cursor_type
+    )
+    staged_max: Any = adapter.execute(
+        connection=context.connection,
+        sql=(
+            f"SELECT {adapter.render_cursor_bound(function='MAX', operand=operand)} "
+            f"FROM {delta_qualified}"
+        ),
+    ).fetchone()[0]
+    if staged_max is None:
+        return
+    cursor_type: str = entry.cursor_type or CursorType.TIMESTAMP
+    latest: Any = parse(raw=staged_max, cursor_type=cursor_type)
+    end: Any = parse(raw=cursor_end, cursor_type=cursor_type)
+    if compare(left=latest, right=end) <= 0:
+        return
+    raise ExecutorInputError(
+        f"model '{entry.name}' produced rows with {cursor_column} up to {render(value=latest)}, "
+        f"past the end of its window {cursor_start}..{cursor_end}. The next run starts its "
+        f"window at the latest {cursor_column} it appended, so input rows between "
+        f"{render(value=end)} and {render(value=latest)} would never be read. No rows from this "
+        "run were written",
+        code=RUN_ROWS_OUTSIDE_WINDOW_CODE,
+        help=(
+            "set cursor to an output column that carries the input's cursor unchanged, or drop "
+            f"these rows on purpose by filtering the model's output on {cursor_column} < "
+            "__cursor_end()"
         ),
     )
 

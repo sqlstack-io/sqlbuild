@@ -2,7 +2,7 @@
 
 Model work is not budgeted; the kinds below are the per-model and per-batch housekeeping that a
 remote warehouse pays a round trip for: drops of build intermediates, fingerprint writes, delta
-row counts, and catalog reads.
+row counts and cursor checks, and catalog reads.
 """
 
 from __future__ import annotations
@@ -26,6 +26,7 @@ from tests.integration.src.sqlbuild.cli.commands.main.statement_counts.helpers i
 _BUDGETED_PREFIXES: tuple[str, ...] = (
     "DROP ",
     "SELECT COUNT ",
+    "SELECT MAX ",
     "INFORMATION_SCHEMA ",
     "CATALOG ",
     "CREATE TABLE IF NOT EXISTS _sqlbuild_fingerprints",
@@ -38,17 +39,18 @@ _FIRST_BUILD: dict[str, int] = {
     "DROP TABLE relation": 2,
     "INFORMATION_SCHEMA COLUMNS": 1,
     "INFORMATION_SCHEMA TABLES": 5,
-    "INSERT _sqlbuild_fingerprints": 4,
+    "INSERT _sqlbuild_fingerprints": 5,
     "SELECT COUNT delta": 3,
 }
 _UNCHANGED_BUILD: dict[str, int] = {
     "CATALOG DUCKDB_VIEWS": 1,
-    "CATALOG PRAGMA_TABLE_INFO": 4,
-    "DROP TABLE delta": 2,
+    "CATALOG PRAGMA_TABLE_INFO": 6,
+    "DROP TABLE delta": 3,
     "DROP TABLE relation": 2,
     "DROP TABLE staging": 1,
     "INFORMATION_SCHEMA COLUMNS": 2,
     "INFORMATION_SCHEMA TABLES": 3,
+    "SELECT MAX delta": 1,
 }
 
 
@@ -56,7 +58,7 @@ _UNCHANGED_BUILD: dict[str, int] = {
     "test_case",
     [
         StatementBudgetTestCase(
-            description="table, view, merge and microbatch models, then an audit, tests and a scenario",
+            description="table, view, merge, append and microbatch models, then an audit, tests and a scenario",
             steps=(
                 StatementStep("first build", ("build",), 0, _FIRST_BUILD),
                 StatementStep(

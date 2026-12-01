@@ -1896,10 +1896,12 @@ class PartialRebuildTestCase:
 
 @dataclass(frozen=True)
 class ReplayWindowTestCase:
-    """A cursor delete_insert model read by order day and replaced by delivery day, step by step."""
+    """A cursor model read by order day and written by `strategy` on `cursor`, step by step."""
 
     description: str
     steps: tuple[BatchWindowStep, ...]
+    strategy: str = "delete_insert"
+    cursor: str = "delivered_on"
     expected_refusal: str = "[R012]"
 
 
