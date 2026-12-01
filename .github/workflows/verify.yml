@@ -17,8 +17,9 @@ permissions:
 # Each merge group runs in a group of its own, keyed by its commit: a group requeued on the same
 # base reuses its gh-readonly-queue ref, and must not wait for the run of the group it replaces,
 # which Version Guard cancels when it holds a group. Queued groups never cancel each other. A push
-# to a pull request cancels its older run. Adding or removing any label other than `full-verify` starts a run in a group of its
-# own that verifies nothing, so it never cancels the pull request's real run. The nightly run has
+# to a pull request cancels its older run. Adding or removing any label other than `full-verify`
+# starts a run in a group of its own that verifies nothing, so it never cancels the pull request's
+# real run. The nightly run has
 # its own group, so a manual run on main and the nightly never cancel each other.
 concurrency:
   group: >-

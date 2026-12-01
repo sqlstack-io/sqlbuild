@@ -98,7 +98,7 @@ hold() {
     echo "Its pull requests go back in the queue by themselves once the release merges or its"
     echo "checks fail. The hold lifts ${FREEZE_MINUTES} minutes after the release checks started."
   } >> "${GITHUB_STEP_SUMMARY:-/dev/stderr}"
-  git log --format=%s "${base}..${head}" | grep -Eo '\(#[0-9]+\)$' | tr -d '(#)' | sort -u \
+  git log --format=%s "${base}..${head}" | { grep -Eo '\(#[0-9]+\)$' || true; } | tr -d '(#)' | sort -u \
     | while read -r pr; do
       gh api --method POST "repos/${GITHUB_REPOSITORY}/issues/${pr}/labels" \
         -f "labels[]=${LABEL}" > /dev/null \

@@ -29,6 +29,7 @@ class RequeueTestCase:
     """Held pull requests, the release attempt's state, and which of them requeue sends back."""
 
     description: str
+    verify: str
     release_please_runs: tuple[tuple[int, str], ...]
     queued: tuple[tuple[int, int], ...]
     drafts: tuple[int, ...]

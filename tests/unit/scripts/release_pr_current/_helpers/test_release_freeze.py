@@ -189,6 +189,19 @@ def test_given_two_verify_runs_when_grouping_then_only_a_pull_requests_newer_pus
     "test_case",
     [
         RequeueTestCase(
+            verify="success",
+            description="passed release checks keep the attempt live with no run working",
+            release_please_runs=(
+                (_RELEASE_PLEASE_RUN, "completed"),
+                (_REQUEUEING_RUN, "in_progress"),
+            ),
+            queued=(),
+            drafts=(),
+            expected_requeued=(),
+            expected_unlabelled=(),
+        ),
+        RequeueTestCase(
+            verify="pending",
             description="a Release Please run still working keeps the attempt live",
             release_please_runs=(
                 (_RELEASE_PLEASE_RUN, "in_progress"),
@@ -200,6 +213,7 @@ def test_given_two_verify_runs_when_grouping_then_only_a_pull_requests_newer_pus
             expected_unlabelled=(),
         ),
         RequeueTestCase(
+            verify="pending",
             description="a pull request that never leaves the queue stays held",
             release_please_runs=(
                 (_RELEASE_PLEASE_RUN, "completed"),
@@ -211,6 +225,7 @@ def test_given_two_verify_runs_when_grouping_then_only_a_pull_requests_newer_pus
             expected_unlabelled=(),
         ),
         RequeueTestCase(
+            verify="pending",
             description="a draft loses its label without going back in the queue",
             release_please_runs=(
                 (_RELEASE_PLEASE_RUN, "completed"),
@@ -231,7 +246,7 @@ def test_given_a_held_pull_request_when_requeueing_then_only_one_out_of_the_queu
     result: subprocess.CompletedProcess[str] = run_freeze(
         harness,
         state=freeze_state(
-            verify="pending",
+            verify=test_case.verify,
             release_please_runs=test_case.release_please_runs,
             held=(1769,),
             queued=test_case.queued,

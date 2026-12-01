@@ -361,6 +361,8 @@ jobs:
           owner: ${{ github.repository_owner }}
           repositories: ${{ github.event.repository.name }}
           permission-contents: write
+          # Lists the pull requests held for the release through the issues API.
+          permission-issues: read
           permission-pull-requests: write
 
       # Failed checks end the release attempt, so the merge queue takes back what it held.

@@ -36,6 +36,8 @@ jobs:
           owner: ${{ github.repository_owner }}
           repositories: ${{ github.event.repository.name }}
           permission-contents: write
+          # Lists the pull requests held for the release through the issues API.
+          permission-issues: read
           permission-pull-requests: write
 
       - name: Return pull requests held for a release attempt that ended

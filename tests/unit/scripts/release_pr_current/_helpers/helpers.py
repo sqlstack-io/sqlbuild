@@ -130,8 +130,10 @@ elif arguments[:2] == ["api", "graphql"]:
 elif arguments[0] == "api" and "--method" not in arguments and path:
     route = path.group(0)
     if "/statuses" in route:
+        # Newest first: the latest Verify, then the pending one that started the attempt.
         reply = [
-            {"context": "Verify", "state": state["verify"], "created_at": state["started"]}
+            {"context": "Verify", "state": state["verify"], "created_at": state["started"]},
+            {"context": "Verify", "state": "pending", "created_at": state["started"]},
         ]
     elif "/actions/workflows/release-please.yml/runs" in route:
         reply = {"workflow_runs": state["release_please_runs"]}
