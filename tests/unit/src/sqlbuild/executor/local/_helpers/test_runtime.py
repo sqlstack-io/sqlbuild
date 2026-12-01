@@ -26,6 +26,17 @@ from tests.unit.src.sqlbuild.executor.local._helpers._test_types import (
             expected_title="SQLBabel guard: array_agg_order",
         ),
         LocalRunRefusalTestCase(
+            description="a Python function's value SQLBabel's runtime cannot cross names the check",
+            error_type="InvalidInputException",
+            message=(
+                "Invalid Input Error: Python exception occurred while executing the UDF: "
+                "CrossingError: 'python_value_crossing: a Python datetime with a time zone in a "
+                "VARIANT'"
+            ),
+            fatal=False,
+            expected_title="SQLBabel guard: python_value_crossing",
+        ),
+        LocalRunRefusalTestCase(
             description="a DuckDB internal error names its first line",
             error_type="InternalException",
             message="INTERNAL Error: an expression should not be used here yet!\n\nStack Trace:",

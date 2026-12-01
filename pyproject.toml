@@ -7,19 +7,20 @@ build-backend = "maturin"
 
 [project]
 name = "sqlbuild"
-version = "0.279.0"
+version = "0.280.0"
 description = "Typed, test-first SQL pipelines with local E2E testing"
 readme = "README.md"
 requires-python = ">=3.12,<3.15"
 dependencies = [
-  "duckdb>=2.0.0",
+  "duckdb==2.0.0",
   "filelock>=3.20.3",
   "orjson>=3.11.7",
+  "packaging>=24",
   "pydantic-settings>=2,<3",
   "PyYAML>=6.0.2",
-  "sqlbuild-cli==0.279.0",  # x-release-please-version
+  "sqlbuild-cli==0.280.0",  # x-release-please-version
   "sqlload-api==0.89.1",
-  "sqlbabel==0.39.0",
+  "sqlbabel==0.41.0",
 ]
 
 [project.optional-dependencies]

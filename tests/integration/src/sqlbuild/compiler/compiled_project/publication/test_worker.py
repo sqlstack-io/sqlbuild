@@ -31,6 +31,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.helpers import (
     duckshop_orchestration,
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_types import (
+    BlockedMemberTestCase,
     CheckExecutionTestCase,
     CheckResultsTestCase,
     ClaimedLoadTestCase,
@@ -48,29 +49,39 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_
     WorkerReportTestCase,
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helpers import (
+    BLOCKED_GROUP_WAREHOUSE,
     INGRESS_LOADER_FILES,
     INTERMEDIATE_LOADER_FILES,
     LOADED_ORDER_FILES,
     REGION_PROVIDER_FILES,
     awaits_grant,
+    blocked_member_group,
+    blocked_sensor_files,
     cancel_running_statement,
     claimed_worker,
+    control_query,
     current_snapshot,
     duckdb_rows,
     launch_adhoc,
+    member_attempts,
+    open_gate,
     processes_naming,
     provider_secrets_health,
     report_worker_change,
     request_adhoc,
+    retry_group_member,
     run_and_node_status,
     run_event_order,
+    run_failure_alerts,
     run_write_set,
     running_statement,
     scheduled_worker,
+    sensor_requests,
     snapshot_api,
     uncooperative_worker_pid,
     wait_for_log,
     wait_for_run,
+    wait_for_sensor_past,
     without_loads,
     worker_printed,
     worker_result,
@@ -92,7 +103,7 @@ ENV_FILE_REGION_FILES: dict[str, str] = {
             "SELECT amount FROM orders",
             "failed",
             [(11,)],
-            expected_child_statuses={"staging_job": ("failed",), "marts_job": ("failed",)},
+            expected_child_statuses={"staging_job": ("failed",), "marts_job": ("blocked",)},
         ),
         GroupExecutionTestCase(
             "successful jobs honor compiled boundaries",
@@ -239,6 +250,101 @@ def test_given_a_scheduled_group_when_workers_execute_then_dependencies_and_fail
             ).fetchone() == (0,)
         with duckdb.connect(str(project_dir / "warehouse.duckdb"), read_only=True) as warehouse:
             assert warehouse.sql(test_case.warehouse_query).fetchall() == test_case.expected_rows
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        BlockedMemberTestCase(
+            f"{name}, the retry succeeds",
+            backend,
+            expected_group="success",
+            expected_marts_attempts=[("blocked", False), ("success", True)],
+            expected_alerts=["staging_job"],
+            expected_warehouse=[(11, 1)],
+        )
+        for name, backend in (("SQLite", "sqlite"), ("PostgreSQL", "postgres"))
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_member_held_back_by_another_s_failure_when_a_person_retries_the_failure_then_it_resumes_without_a_retry_or_alert_of_its_own(
+    test_case: BlockedMemberTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with blocked_member_group(tmp_path, monkeypatch, test_case.backend, files={}) as group:
+        assert (group.marts["status"], group.marts["node_counts_json"]) == (
+            "blocked",
+            {"success": 1, "skipped": 1},
+        ), group.worker.log.read_text()
+        assert control_query(
+            group.database,
+            "SELECT status, skipped_because_of FROM sqb_run_nodes "
+            "WHERE run_id=? AND node_key='model:totals'",
+            group.marts["run_id"],
+        ) == [("skipped", "model:broken_orders")]
+        _ = group.feed.write_text("value\n17\n")
+        assert retry_group_member(group, tmp_path / "control", "staging_job") == {"applied": True}
+        open_gate(group.gate)
+        ended: dict[str, Any] = wait_for_run(
+            group.worker.api, group.worker.process, group.worker.log, run_id=group.group_id
+        )
+        assert ended["status"] == test_case.expected_group, group.worker.log.read_text()
+        assert member_attempts(group.database, "marts_job") == test_case.expected_marts_attempts, (
+            "the blocked member resumes after the retry, with no automatic attempt of its own"
+        )
+        assert run_failure_alerts(group.database) == test_case.expected_alerts
+    with duckdb.connect(
+        str(group.worker.project / "warehouse.duckdb"), read_only=True
+    ) as warehouse:
+        assert warehouse.sql(BLOCKED_GROUP_WAREHOUSE).fetchall() == test_case.expected_warehouse
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        BlockedMemberTestCase(
+            f"{name}, nobody retries the failure",
+            backend,
+            expected_group="failed",
+            expected_marts_attempts=[("blocked", False)],
+            expected_alerts=["annual_orders_job_group", "staging_job"],
+            expected_warehouse=[(11, 0)],
+            expected_sensors=["on_marts_blocked_sensor"],
+        )
+        for name, backend in (("SQLite", "sqlite"), ("PostgreSQL", "postgres"))
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_member_held_back_by_another_s_failure_when_nobody_retries_it_then_it_stays_blocked_and_only_blocked_sensors_fire(
+    test_case: BlockedMemberTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with blocked_member_group(
+        tmp_path, monkeypatch, test_case.backend, files=blocked_sensor_files()
+    ) as group:
+        assert (group.marts["status"], group.marts["node_counts_json"]) == (
+            "blocked",
+            {"success": 1, "skipped": 1},
+        ), group.worker.log.read_text()
+        open_gate(group.gate)
+        ended: dict[str, Any] = wait_for_run(
+            group.worker.api, group.worker.process, group.worker.log, run_id=group.group_id
+        )
+        assert ended["status"] == test_case.expected_group, group.worker.log.read_text()
+        assert member_attempts(group.database, "marts_job") == test_case.expected_marts_attempts
+        assert run_failure_alerts(group.database) == test_case.expected_alerts
+        followed: dict[str, Any] = wait_for_run(
+            group.worker.api, group.worker.process, group.worker.log, job_key="after_blocked_job"
+        )
+        assert followed["status"] == "success", group.worker.log.read_text()
+        wait_for_sensor_past(group, "on_marts_failed_sensor", group.marts["run_id"])
+        requests: list[tuple[str, str]] = sensor_requests(group.database)
+        assert [name for name, _ in requests] == test_case.expected_sensors
+        assert [run_key for _, run_key in requests] == [
+            f"run:{group.marts['run_id']}:after_blocked_job"
+        ]
+    with duckdb.connect(
+        str(group.worker.project / "warehouse.duckdb"), read_only=True
+    ) as warehouse:
+        assert warehouse.sql(BLOCKED_GROUP_WAREHOUSE).fetchall() == test_case.expected_warehouse
 
 
 @pytest.mark.parametrize(

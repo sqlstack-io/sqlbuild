@@ -25,9 +25,16 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_
 )
 
 
-def provision_person(control: Path, command: str, name: str) -> dict[str, Any]:
+def provision_person(
+    control: Path, command: str, name: str, *, database_url: str | None = None
+) -> dict[str, Any]:
+    """`database_url` names a PostgreSQL store; without it, the SQLite store in `control`."""
     environment: dict[str, str] = os.environ.copy()
     environment.pop("SQLBUILD_CONTROL_DATABASE_URL", None)
+    environment |= {
+        True: {},
+        False: {"SQLBUILD_CONTROL_DATABASE_URL": str(database_url)},
+    }[database_url is None]
     executable: str = str(Path(sys.executable).with_name("sqb"))
     created: subprocess.CompletedProcess[str] = subprocess.run(
         [executable, "admin", command, name, "--json"],

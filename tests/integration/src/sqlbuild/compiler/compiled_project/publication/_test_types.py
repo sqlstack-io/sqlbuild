@@ -248,6 +248,37 @@ class GroupExecutionTestCase(WorkerExecutionTestCase):
 
 
 @dataclass(frozen=True)
+class BlockedMemberTestCase:
+    description: str
+    backend: Literal["sqlite", "postgres"]
+    expected_group: str
+    # The marts member's attempts in order, as (status, whether a person requested it).
+    expected_marts_attempts: list[tuple[str, bool]]
+    # The jobs whose runs raised a run failure alert, sorted.
+    expected_alerts: list[str]
+    # Orders, and whether totals was built.
+    expected_warehouse: list[tuple[int, int]]
+    # The sensors that requested a run, sorted.
+    expected_sensors: list[str] = field(default_factory=list)
+
+
+class BlockedGroup(NamedTuple):
+    """A scheduled group run whose marts member ended blocked, and the files that drive it."""
+
+    worker: ScheduledWorker
+    # The control store's URL, `sqlite://` for the server's own store.
+    database: str
+    # PostgreSQL's URL, else None.
+    url: str | None
+    # The CSV `broken_orders` reads, which holds no number until the test fixes it.
+    feed: Path
+    # The pipe `gate_orders` reads, which holds gate_job until the test opens it.
+    gate: Path
+    marts: dict[str, Any]
+    group_id: str
+
+
+@dataclass(frozen=True)
 class WorkerRestartTestCase(WorkerExecutionTestCase):
     description: str
     shutdown_signal: int = 15

@@ -202,6 +202,10 @@ on_failure = "skip"
 - A skipped member raises no failure alert and fires `run_event` sensors with `kinds=["skipped"]`,
   not `"failed"`. The jobs that depend on it react to it as they would to a failure, since what
   they read was not built.
+- A member that runs and skips nodes only because another member's nodes failed ends `blocked`.
+  Nothing of its own failed, so it isn't retried and raises no failure alert; the member that
+  failed does both. It fires `run_event` sensors with `kinds=["blocked"]`, not `"failed"`, and the
+  jobs that depend on it react to it as they would to a failure.
 - A member job's own `[retry]` runs it again inside the group run, and the jobs that depend on it
   wait for its final attempt before `on_failure` applies. A group's `[retry]` reruns the whole
   group's failures once the group run ends; see
@@ -319,7 +323,8 @@ Pass `name="..."` to choose another name, which must also end in `_sensor`.
 
 `kinds` take the enums `RunEventKind`, `NodeEventKind`, `CheckEventKind` and `PlatformEventKind`
 from `sqlbuild.orchestration`. `RunEventKind` has `SUCCESS`, `WARN`, `FAILED` (a node failed, was skipped or never ran),
-`CANCELLED`, `SKIPPED` (a member its group did not run) and `COMPLETED` for any of them.
+`CANCELLED`, `SKIPPED` (a member its group did not run), `BLOCKED` (a member that skipped nodes
+only because another member failed) and `COMPLETED` for any of them.
 `CheckEventKind` has `FAILED` and `WARN`. `check_event` covers checks inside job runs and manual
 builds, such as one started from the Plan page, where the event's `job` is `None`. It doesn't
 cover standalone `sqb test` or `sqb audit` runs, or `sqb scenario test`.
