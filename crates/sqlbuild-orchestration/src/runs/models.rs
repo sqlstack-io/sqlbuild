@@ -806,7 +806,8 @@ pub struct NodeRunRecord {
 pub struct RunClaim {
     pub claim_id: Uuid,
     pub request: RunRequest,
-    /// The job key of the group run this run is a member of; unset outside a group.
+    /// The job key of the group run this run is a member of; unset outside a group, and in the
+    /// claims recovery lists, which only reattach to running workers.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub group_key: Option<String>,
 }

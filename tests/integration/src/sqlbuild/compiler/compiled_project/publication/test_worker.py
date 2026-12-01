@@ -305,6 +305,18 @@ def test_given_a_scheduled_group_when_workers_execute_then_dependencies_and_fail
             assert control.execute(
                 "SELECT count(*) FROM sqb_runs WHERE worker_instance IS NOT NULL"
             ).fetchone() == (0,)
+            launched: set[tuple[str, str | None]] = {
+                (integration["job_name"], integration.get("group_name"))
+                for (context,) in control.execute(
+                    "SELECT external_context FROM recall_invocations WHERE command = 'location'"
+                ).fetchall()
+                for integration in [json.loads(context)["integration"]]
+            }
+            assert ("staging_job", "annual_orders_job_group") in launched, worker.log.read_text()
+            assert launched <= {
+                ("staging_job", "annual_orders_job_group"),
+                ("marts_job", "annual_orders_job_group"),
+            }
         with duckdb.connect(str(project_dir / "warehouse.duckdb"), read_only=True) as warehouse:
             assert warehouse.sql(test_case.warehouse_query).fetchall() == test_case.expected_rows
 
