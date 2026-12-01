@@ -184,6 +184,21 @@ fn given_run_selectors_when_resolving_then_selection_matches_python() {
             )),
         },
         RunSelectionTestCase {
+            description: "a managed source loader selected by kind selects the source it fills",
+            select: &["kind:loader"],
+            exclude: &[],
+            expected_selection: Ok((
+                &[("source", "load_events"), ("source", "raw_orders")],
+                &["load_events", "raw_orders"],
+            )),
+        },
+        RunSelectionTestCase {
+            description: "excluding a managed source excludes its loader",
+            select: &["kind:loader"],
+            exclude: &["source:raw_orders"],
+            expected_selection: Ok((&[("source", "load_events")], &["load_events"])),
+        },
+        RunSelectionTestCase {
             description: "kind selects every SQL resource of one kind",
             select: &["kind:model"],
             exclude: &[],

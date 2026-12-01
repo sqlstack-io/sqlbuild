@@ -1084,6 +1084,28 @@ def test_given_source_only_selection_when_skipping_complex_intermediates_then_va
             ),
         ),
         ChainedLoaderSelectionE2ETestCase(
+            description="kind:loader builds the managed source its loader fills",
+            command=("--no-color", "build", "--select", "kind:loader"),
+            expected_raw_events_exists=True,
+            expected_intermediate_rows=((1, 1), (2, 1)),
+            expected_stdout_fragments=(
+                "loader    fetch_events",
+                "source    raw_events",
+                "PASS=2",
+            ),
+        ),
+        ChainedLoaderSelectionE2ETestCase(
+            description="a loader folder builds the managed source its loader fills",
+            command=("--no-color", "build", "--select", "python/nodes/loaders/source_rows"),
+            expected_raw_events_exists=True,
+            expected_intermediate_rows=((1, 1), (2, 1)),
+            expected_stdout_fragments=(
+                "loader    fetch_events",
+                "source    raw_events",
+                "PASS=2",
+            ),
+        ),
+        ChainedLoaderSelectionE2ETestCase(
             description="a plain build loads the chain and builds readers",
             command=("--no-color", "build"),
             expected_raw_events_exists=True,
