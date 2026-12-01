@@ -15,10 +15,11 @@ use crate::cli_text::constants::{
     SOURCE_FRESHNESS_UNKNOWN_WARNING_TITLE, STALE_INPUT_WARNING_TITLE, UNBOUNDED_RANGE,
 };
 use crate::cli_text::models::{
-    CliStyle, CursorPlanText, DisplayLimit, FunctionPlanText, ModelPlanText, PlanTextReport,
-    PlanWarningText, ProviderUsageText, PythonPlanText, SchemaFindingText, SourceFreshnessText,
-    SourceLoadPlanText,
+    CliStyle, CursorPlanText, DiagnosticTone, DisplayLimit, FunctionPlanText, ModelPlanText,
+    PlanTextReport, PlanWarningText, ProviderUsageText, PythonPlanText, SchemaFindingText,
+    SourceFreshnessText, SourceLoadPlanText,
 };
+use crate::constants::TABLE_LAYOUT_NOTE_CODE;
 use crate::plan_display::main::plan_summary_parts::plan_summary_parts;
 use crate::plan_display::models::PlanSummaryCounts;
 
@@ -795,26 +796,24 @@ pub(crate) fn full_refresh_count_lines(active: &[&ModelPlanText]) -> Vec<String>
 }
 
 fn diagnostic_section_lines(
-    (entries, title, error): (&[&PlanWarningText], &str, bool),
+    (entries, title, tone): (&[&PlanWarningText], &str, DiagnosticTone),
     display: &DisplayLimit,
 ) -> Vec<String> {
     if entries.is_empty() {
         return Vec::new();
     }
-    let line_style = |text: &str| {
-        if error {
-            STYLE.error(text)
-        } else {
-            STYLE.warning(text)
-        }
+    let line_style = |text: &str| match tone {
+        DiagnosticTone::Error => STYLE.error(text),
+        DiagnosticTone::Warning => STYLE.warning(text),
+        DiagnosticTone::Note => text.to_owned(),
     };
     let heading: String = format!("{title} ({})", entries.len());
     let mut lines: Vec<String> = vec![
         String::new(),
-        if error {
-            STYLE.error_strong(&heading)
-        } else {
-            STYLE.warning_strong(&heading)
+        match tone {
+            DiagnosticTone::Error => STYLE.error_strong(&heading),
+            DiagnosticTone::Warning => STYLE.warning_strong(&heading),
+            DiagnosticTone::Note => STYLE.label(&heading),
         },
     ];
     let visible: usize = visible_count(entries.len(), display);
@@ -859,9 +858,18 @@ pub(crate) fn warning_lines(report: &PlanTextReport) -> Vec<String> {
         .into_iter()
         .partition(|warning| warning.severity == ERROR_SEVERITY_VALUE);
     let mut lines: Vec<String> =
-        diagnostic_section_lines((&errors, "Errors", true), &report.display);
+        diagnostic_section_lines((&errors, "Errors", DiagnosticTone::Error), &report.display);
     lines.extend(diagnostic_section_lines(
-        (&warnings, "Warnings", false),
+        (&warnings, "Warnings", DiagnosticTone::Warning),
+        &report.display,
+    ));
+    let layouts: Vec<&PlanWarningText> = report
+        .warnings
+        .iter()
+        .filter(|warning| warning.code.as_deref() == Some(TABLE_LAYOUT_NOTE_CODE))
+        .collect();
+    lines.extend(diagnostic_section_lines(
+        (&layouts, "Table layout", DiagnosticTone::Note),
         &report.display,
     ));
     lines

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from pathlib import Path
-from types import MappingProxyType
+from types import MappingProxyType, SimpleNamespace
 from typing import Any, cast
 
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
@@ -216,6 +216,12 @@ class FakeBigQueryBadRequest(Exception):
 
 class FakeBigQueryJobClient(FakeBigQueryClient):
     """Client double accepting copy and load jobs."""
+
+    def get_table(self, name: str) -> SimpleNamespace:
+        del name
+        return SimpleNamespace(
+            time_partitioning=None, range_partitioning=None, clustering_fields=None
+        )
 
     def copy_table(self, origin: str, destination: str, **kwargs: Any) -> FakeBigQueryJob:
         del origin, destination, kwargs

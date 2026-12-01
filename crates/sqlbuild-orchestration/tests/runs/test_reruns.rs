@@ -20,6 +20,7 @@ use uuid::Uuid;
 
 use crate::credentials::tests::location_helpers::create_location;
 use crate::runs::tests::claim_helpers::{slot_counts, succeed};
+use crate::runs::tests::helpers::selected_nodes;
 use crate::runs::tests::helpers::snapshot;
 use crate::runs::tests::test_types::{
     CancelledRerunTestCase, RerunExecutionTestCase, RunLifecycleTestCase, TransactionFault,
@@ -315,10 +316,7 @@ fn given_a_failed_group_when_rerun_after_redeploy_then_only_unfinished_nodes_ret
                     execution.description
                 );
                 assert_eq!(
-                    runs.iter()
-                        .find(|run| run.run_id == request.run_id)
-                        .expect("rerun exists")
-                        .selection_json,
+                    selected_nodes(store, request.run_id).await,
                     execution.expected_selection
                 );
                 advance_groups(store, &lease, (&limits, scope))
@@ -591,17 +589,8 @@ fn given_cancelled_nodes_when_rerunning_from_failure_then_every_unfinished_node_
                 request_rerun(store, (&context, None), &rerun)
                     .await
                     .expect("rerun from failure");
-                let requested = list_runs(store, scope, 20)
-                    .await
-                    .expect("list")
-                    .into_iter()
-                    .find(|run| run.run_id == rerun.run_id)
-                    .expect("the rerun");
-                let selection: BTreeSet<&str> = requested
-                    .selection_json
-                    .iter()
-                    .map(String::as_str)
-                    .collect();
+                let requested = selected_nodes(store, rerun.run_id).await;
+                let selection: BTreeSet<&str> = requested.iter().map(String::as_str).collect();
                 let expected: BTreeSet<&str> = test_case.expected_rerun.iter().copied().collect();
                 assert_eq!(selection, expected, "{}", test_case.description);
                 close_test_store(fixture).await;

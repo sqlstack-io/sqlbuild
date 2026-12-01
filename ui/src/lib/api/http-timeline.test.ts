@@ -23,7 +23,6 @@ function run(id: string, overrides: Partial<W['RunRecord']>): W['RunRecord'] {
 		queued_at: '2026-11-09T09:00:00Z',
 		requested_by: 'system:scheduler',
 		rewrite_history: false,
-		selection_json: ['model.orders'],
 		snapshot_id: '0191f0dd-0000-7000-8000-000000000000',
 		target: 'development',
 		...overrides

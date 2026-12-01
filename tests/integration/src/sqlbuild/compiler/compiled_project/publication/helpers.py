@@ -1509,6 +1509,17 @@ def cancel_running_statement(
     assert cancelled.returncode == 0, cancelled.stderr
 
 
+def selected_nodes(api: SnapshotApi, run: dict[str, Any], target: str = "development") -> list[str]:
+    """The node keys a run selects, read from its own nodes as its page does."""
+    request: Request = Request(
+        f"{api.url}/api/locations/{api.location_id}/targets/{quote(target, safe='')}"
+        f"/runs/{run['run_id']}/nodes",
+        headers={"Authorization": f"Bearer {api.bearer}"},
+    )
+    with urlopen(request, timeout=5) as response:
+        return [node["node_key"] for node in json.load(response)]
+
+
 def wait_for_run(
     api: SnapshotApi,
     process: subprocess.Popen[bytes],

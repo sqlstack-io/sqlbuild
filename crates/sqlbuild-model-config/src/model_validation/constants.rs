@@ -307,24 +307,98 @@ pub(crate) const CHAINED_HELP: &str = "a chain or swap cannot be renamed in plac
                             a name no other renamed column uses, or rebuild the model with \
                             --full-refresh";
 
-/// The table engine key.
+/// The MODEL header block of a ClickHouse table's layout.
+pub const CLICKHOUSE_LAYOUT_BLOCK: &str = "clickhouse";
+/// The MODEL header block of a BigQuery table's layout.
+pub const BIGQUERY_LAYOUT_BLOCK: &str = "bigquery";
+/// The MODEL header block of a Snowflake table's layout.
+pub const SNOWFLAKE_LAYOUT_BLOCK: &str = "snowflake";
+/// The MODEL header block of a Databricks table's layout.
+pub const DATABRICKS_LAYOUT_BLOCK: &str = "databricks";
+/// Table layout blocks, each named after the SQL dialect whose targets apply it.
+pub const LAYOUT_BLOCK_KEYS: [&str; 4] = [
+    BIGQUERY_LAYOUT_BLOCK,
+    CLICKHOUSE_LAYOUT_BLOCK,
+    DATABRICKS_LAYOUT_BLOCK,
+    SNOWFLAKE_LAYOUT_BLOCK,
+];
+/// The table engine field.
 pub const ENGINE_KEY: &str = "engine";
-/// The sorting key.
+/// The sorting key field.
 pub const ORDER_BY_KEY: &str = "order_by";
-/// The partitioning key.
+/// The partitioning field.
 pub const PARTITION_BY_KEY: &str = "partition_by";
-/// The primary key, a prefix of the sorting key.
+/// The primary key field, a prefix of the sorting key.
 pub const PRIMARY_KEY_KEY: &str = "primary_key";
-/// The table settings key.
+/// The ClickHouse table settings field.
 pub const TABLE_SETTINGS_KEY: &str = "table_settings";
-/// Physical table layout keys, in the order their errors are checked.
-pub const PHYSICAL_STORAGE_KEYS: [&str; 5] = [
+/// The clustering field.
+pub const CLUSTER_BY_KEY: &str = "cluster_by";
+/// The table options field.
+pub const OPTIONS_KEY: &str = "options";
+/// The Databricks table properties field.
+pub const TABLE_PROPERTIES_KEY: &str = "table_properties";
+/// The fields of a `clickhouse (...)` block.
+pub const CLICKHOUSE_LAYOUT_FIELDS: [&str; 5] = [
     ENGINE_KEY,
     ORDER_BY_KEY,
     PARTITION_BY_KEY,
     PRIMARY_KEY_KEY,
     TABLE_SETTINGS_KEY,
 ];
+/// The fields of a `bigquery (...)` block.
+pub const BIGQUERY_LAYOUT_FIELDS: [&str; 3] = [CLUSTER_BY_KEY, OPTIONS_KEY, PARTITION_BY_KEY];
+/// The options a `bigquery (...)` block may set, each of which needs `partition_by`.
+pub const BIGQUERY_OPTIONS: [&str; 2] = ["partition_expiration_days", "require_partition_filter"];
+/// The BigQuery option holding a boolean; the others hold positive whole days.
+pub const BIGQUERY_BOOLEAN_OPTION: &str = "require_partition_filter";
+/// BigQuery's limit on clustering columns.
+pub const BIGQUERY_MAX_CLUSTER_COLUMNS: usize = 4;
+/// Functions a BigQuery partition expression may call, upper case.
+pub const BIGQUERY_PARTITION_FUNCTIONS: [&str; 5] = [
+    "DATE",
+    "DATETIME_TRUNC",
+    "DATE_TRUNC",
+    "RANGE_BUCKET",
+    "TIMESTAMP_TRUNC",
+];
+/// The fields of a `snowflake (...)` block.
+pub const SNOWFLAKE_LAYOUT_FIELDS: [&str; 2] = [CLUSTER_BY_KEY, OPTIONS_KEY];
+/// The options a `snowflake (...)` block may set, each in whole days.
+pub const SNOWFLAKE_OPTIONS: [&str; 1] = ["max_data_extension_time_in_days"];
+/// Table settings other model keys own, with the key that sets each.
+pub const OWNED_LAYOUT_SETTINGS: [(&str, &str); 3] = [
+    ("data_retention_time_in_days", "time_travel_retention"),
+    (
+        "delta.deletedFileRetentionDuration",
+        "time_travel_retention",
+    ),
+    ("delta.logRetentionDuration", "time_travel_retention"),
+];
+/// The fields of a `databricks (...)` block.
+pub const DATABRICKS_LAYOUT_FIELDS: [&str; 3] =
+    [CLUSTER_BY_KEY, PARTITION_BY_KEY, TABLE_PROPERTIES_KEY];
+/// The prefix of Delta Lake's own table properties.
+pub const DELTA_PROPERTY_PREFIX: &str = "delta.";
+/// Delta Lake table properties a `databricks (...)` block may set.
+pub const DELTA_TABLE_PROPERTIES: [&str; 14] = [
+    "delta.appendOnly",
+    "delta.autoOptimize.autoCompact",
+    "delta.autoOptimize.optimizeWrite",
+    "delta.checkpointInterval",
+    "delta.dataSkippingNumIndexedCols",
+    "delta.dataSkippingStatsColumns",
+    "delta.enableChangeDataFeed",
+    "delta.enableDeletionVectors",
+    "delta.enableRowTracking",
+    "delta.isolationLevel",
+    "delta.randomizeFilePrefixes",
+    "delta.setTransactionRetentionDuration",
+    "delta.targetFileSize",
+    "delta.tuneFileSizesForRewrites",
+];
+/// The Delta property SQLBuild sets itself when it renames columns.
+pub const DELTA_COLUMN_MAPPING_PROPERTY: &str = "delta.columnMapping.mode";
 /// Materializations whose tables SQLBuild creates with the model's physical layout.
 pub const PHYSICAL_STORAGE_MATERIALIZATIONS: [&str; 2] = ["table", "incremental"];
 /// The name suffix every supported table engine shares.

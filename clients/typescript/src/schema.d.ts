@@ -5056,7 +5056,6 @@ export interface components {
             root_run_id: string;
             /** Format: uuid */
             run_id: string;
-            selection_json: string[];
             /** @description A group run's: each published version a member passed over as it started, by generation; empty for every other run. */
             skipped_versions?: components["schemas"]["SkippedVersion"][];
             /**
@@ -8857,6 +8856,8 @@ export interface operations {
                 queued?: boolean;
                 /** @description List only this run and the runs its page shows beside it: its group run, its member runs, the run it reruns and its reruns */
                 run?: string;
+                /** @description List only the runs that select this node key, newest first; pages with the before_* pair */
+                node?: string;
             };
             header?: never;
             path: {
@@ -8876,7 +8877,7 @@ export interface operations {
                     "application/json": components["schemas"]["RunRecord"][];
                 };
             };
-            /** @description Only one of the before_* pair was given, a cursor with queued, or run with any other option */
+            /** @description Only one of the before_* pair was given, a cursor or node with queued, or run with any other option */
             400: {
                 headers: {
                     [name: string]: unknown;

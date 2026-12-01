@@ -79,3 +79,13 @@ class RecordedFunctionHashTestCase:
     body_sql: str
     recorded_body_sql: str
     expected_recorded_local_hash: bool
+
+
+@dataclass(frozen=True)
+class LayoutBlockIdentityTestCase:
+    """A model's layout blocks, the target dialect, and the layout entries its identity records."""
+
+    description: str
+    config_values: dict[str, object]
+    dialect: str
+    expected_layout_entries: dict[str, object]

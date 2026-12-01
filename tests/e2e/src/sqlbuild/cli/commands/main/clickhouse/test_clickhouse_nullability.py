@@ -77,7 +77,7 @@ _FIRST_SELECT: str = (
                 "  materialized incremental,\n"
                 "  incremental_strategy merge,\n"
                 "  unique_key [order_id],\n"
-                "  order_by [note],\n"
+                "  clickhouse (order_by [note]),\n"
                 ");\n\n"
             ),
             edited_select=(

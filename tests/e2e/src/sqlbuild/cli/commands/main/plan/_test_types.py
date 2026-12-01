@@ -119,3 +119,14 @@ class PlanFromE2ETestCase:
     plan_args: tuple[str, ...]
     expected_stderr: str
     unexpected_stderr: str
+
+
+@dataclass(frozen=True)
+class LayoutBlocksPlanE2ETestCase:
+    """A DuckDB model's MODEL header lines, and what plan and build say about its layout."""
+
+    description: str
+    header_lines: str
+    expected_plan_exit_code: int
+    expected_plan_fragment: str
+    expected_build_exit_code: int

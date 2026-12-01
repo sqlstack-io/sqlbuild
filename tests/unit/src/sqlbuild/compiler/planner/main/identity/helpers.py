@@ -114,6 +114,28 @@ def _build_model(
     )
 
 
+def build_dialect_version_identity_config(
+    *, config_values: dict[str, object], dialect: str
+) -> dict[str, object]:
+    """Return the config entries one model records in its version identity for `dialect`."""
+
+    model: CompiledModelView = replace(
+        compiled_model_record(
+            _build_model(
+                key=CompiledObjectKey(resource_type=CompiledResourceType.MODEL, name="orders"),
+                query_sql="SELECT 1 AS order_id",
+                deps=(),
+            )
+        ),
+        config=CompileModelConfig(values=config_values),
+    )
+    metadata: dict[str, object] = json.loads(
+        build_model_version_identity_metadata_json(model=model, dialect=dialect)
+    )
+    config: dict[str, object] = metadata["config"]
+    return config
+
+
 def build_hooked_model_identity_json(*, hook_config: dict[str, object]) -> str:
     model: CompiledModelView = replace(
         compiled_model_record(

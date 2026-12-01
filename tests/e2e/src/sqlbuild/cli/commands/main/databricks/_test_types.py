@@ -111,3 +111,17 @@ class DatabricksSnapshotApplyE2ETestCase:
     expected_current_delete_rows: tuple[tuple[object, ...], ...]
     expected_historical_timestamp_rows: tuple[tuple[object, ...], ...]
     expected_historical_check_rows: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
+class DatabricksLayoutChangeE2ETestCase:
+    """A model's clustering columns, the ones it changes to, and what plan, table and rows show."""
+
+    description: str
+    first_cluster_by: str
+    changed_cluster_by: str
+    expected_first_layout: tuple[tuple[str, ...], str]
+    expected_warning_codes: tuple[str, ...]
+    expected_rebuilt_layout: tuple[tuple[str, ...], str]
+    expected_kept_order_ids: tuple[int, ...]
+    expected_rebuilt_order_ids: tuple[int, ...]
