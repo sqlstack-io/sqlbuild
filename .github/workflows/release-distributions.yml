@@ -14,6 +14,16 @@ on:
         description: "Release Please attempt that dispatched this run; leave empty for manual runs"
         required: false
         type: string
+      # For manual runs only; Release Please leaves both at their defaults.
+      platforms:
+        description: "Space-separated wheel platforms to build, such as linux-x86_64; empty builds every platform"
+        required: false
+        type: string
+      maturin-fallback:
+        description: "Make maturin-action fail to download maturin, to prove the PyPI fallback"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -28,3 +38,5 @@ jobs:
       upload: true
       # Comfortably longer than a release pull request stays open before it is merged and published.
       retention-days: 30
+      platforms: ${{ inputs.platforms }}
+      maturin-fallback: ${{ inputs.maturin-fallback }}
