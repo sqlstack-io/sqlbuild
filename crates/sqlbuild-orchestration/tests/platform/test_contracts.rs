@@ -20,6 +20,8 @@ mod test_platform_event_reads;
 mod test_problems;
 #[path = "test_provider_secrets.rs"]
 mod test_provider_secrets;
+#[path = "test_recall_backlogs.rs"]
+mod test_recall_backlogs;
 #[path = "test_skipped_event_dismissal.rs"]
 mod test_skipped_event_dismissal;
 #[path = "test_sync_health.rs"]

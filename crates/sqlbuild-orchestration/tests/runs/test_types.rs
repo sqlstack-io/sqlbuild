@@ -514,6 +514,8 @@ pub(crate) struct RetryChainTestCase {
 pub(crate) struct RunLogRetentionTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
+    /// Whether the target's location reported copying Recall to its own store, which lifts the run count.
+    pub(crate) delivering: bool,
     pub(crate) expected_artifacts: i64,
     pub(crate) expected_runs: i64,
 }

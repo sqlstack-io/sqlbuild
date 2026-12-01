@@ -10,6 +10,7 @@ use pyo3::prelude::Python;
 use sqlbuild_config::models::ConfigValue;
 use sqlbuild_recall::clickhouse::constants::{BATCH_ROWS, BATCH_WINDOW_MS};
 use sqlbuild_recall::clickhouse::main::deduplication_token::deduplication_token;
+use sqlbuild_recall::clickhouse::main::delivered_invocations_sql::delivered_invocations_sql;
 use sqlbuild_recall::clickhouse::main::encode_rows::encode_rows;
 use sqlbuild_recall::clickhouse::main::parse_column_encoding::parse_column_encoding;
 use sqlbuild_recall::clickhouse::main::plan_insert::plan_insert;
@@ -131,6 +132,21 @@ impl ClickHouseStore {
             action,
         )
         .map(|(result, _)| result)
+    }
+
+    /// Which of `invocation_ids`, each started at or after `started_since`, the store holds the invocations row of, through the writer connection, which may read.
+    pub(crate) fn delivered(
+        &self,
+        py: Python<'_>,
+        (invocation_ids, started_since): (&[String], &str),
+    ) -> Result<std::collections::BTreeSet<String>, StoreError> {
+        let Some(sql) =
+            delivered_invocations_sql(invocation_ids, started_since, &self.location.options)
+        else {
+            return Ok(std::collections::BTreeSet::new());
+        };
+        let found = self.query(py, &sql, "find delivered invocations")?;
+        Ok(found.rows.iter().map(|row| text(row.first())).collect())
     }
 
     pub(crate) fn command(
@@ -605,12 +621,12 @@ impl RecallStore for ClickHouseStore {
     }
 }
 
-impl RecallStoreOpener for ClickHouseStoreOpener {
-    fn open(
+impl ClickHouseStoreOpener {
+    /// Connect as the writer and create or upgrade the tables, keeping the notices for the caller.
+    pub(crate) fn open_writer(
         &self,
         envelope: &RowEnvelope,
-        _give_up: Instant,
-    ) -> Result<Box<dyn RecallStore>, StoreError> {
+    ) -> Result<ClickHouseStore, StoreError> {
         Python::attach(|py| {
             let mut store = ClickHouseStore {
                 location: self.location.clone(),
@@ -642,7 +658,7 @@ impl RecallStoreOpener for ClickHouseStoreOpener {
                     {
                         store.notices.push(notice);
                     }
-                    Ok(Box::new(store) as Box<dyn RecallStore>)
+                    Ok(store)
                 }
                 Err(error) => {
                     store.close();
@@ -650,6 +666,17 @@ impl RecallStoreOpener for ClickHouseStoreOpener {
                 }
             }
         })
+    }
+}
+
+impl RecallStoreOpener for ClickHouseStoreOpener {
+    fn open(
+        &self,
+        envelope: &RowEnvelope,
+        _give_up: Instant,
+    ) -> Result<Box<dyn RecallStore>, StoreError> {
+        self.open_writer(envelope)
+            .map(|store| Box::new(store) as Box<dyn RecallStore>)
     }
 
     fn take_information(&self) -> Vec<String> {

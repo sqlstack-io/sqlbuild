@@ -260,7 +260,7 @@ fn invocation_facts(
 }
 
 /// Whether a notice for `store` is due, recording it best effort; a missing marker is due.
-fn notice_due(project_dir: &Path, store: &str) -> bool {
+pub(crate) fn notice_due(project_dir: &Path, store: &str) -> bool {
     let directory: PathBuf = project_dir.join("target");
     let marker: PathBuf = directory.join(format!(
         "{DDL_NOTICE_PREFIX}{}",

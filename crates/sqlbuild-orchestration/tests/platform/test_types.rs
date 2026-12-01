@@ -187,6 +187,15 @@ pub(crate) struct FailingSinkTestCase {
     pub(crate) expected_sinks: Vec<crate::platform::models::FailingSink>,
 }
 
+/// A target's Recall delivery reports, oldest first, each as missing runs, minutes since the oldest ended and the error.
+pub(crate) struct RecallBacklogTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) reports: Vec<(u64, i64, Option<&'static str>)>,
+    /// The backlog listed, as missing runs and error; `None` when the target has no problem.
+    pub(crate) expected_backlog: Option<(u64, Option<&'static str>)>,
+}
+
 pub(crate) struct StoredSinkTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: crate::store::tests::store_test_types::Backend,

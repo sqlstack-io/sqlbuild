@@ -32,7 +32,9 @@ use sqlbuild_orchestration::discovered_sets::constants::{CHECK_DISCOVERED_KEY, G
 use sqlbuild_orchestration::discovered_sets::models::{
     DiscoveredSetCheck, DiscoveryPublishRequest,
 };
-use sqlbuild_orchestration::platform::constants::SINK_DELIVERIES_REQUEST;
+use sqlbuild_orchestration::platform::constants::{
+    RECALL_DELIVERY_REQUEST, SINK_DELIVERIES_REQUEST,
+};
 use sqlbuild_python_base::boundary::main::error_text_fields::error_text_fields;
 use sqlbuild_python_base::boundary::main::failure_reason::failure_reason;
 use sqlbuild_python_base::boundary::main::within::within;
@@ -42,6 +44,9 @@ use sqlbuild_python_front::discovered_sets::main::discover_for_publication::disc
 use sqlbuild_python_front::discovered_sets::main::published_sets::published_sets;
 use sqlbuild_python_front::discovered_sets::main::with_set_retries::with_set_retries;
 use sqlbuild_python_output::event_exporting::main::sink_delivery_totals::sink_delivery_totals;
+use sqlbuild_python_output::recall::main::deliver_server_recall::{
+    DeliveryServer, deliver_server_recall,
+};
 use sqlbuild_python_output::recall::main::write_stderr::write_stderr;
 
 pub(super) fn run_runtime(py: Python<'_>, options: Bound<'_, PyDict>) -> PyResult<i32> {
@@ -63,7 +68,7 @@ pub(super) fn run_runtime(py: Python<'_>, options: Bound<'_, PyDict>) -> PyResul
                 };
                 let request: serde_json::Value = serde_json::from_str(&line).map_err(|_| {
                     PyValueError::new_err(
-                        "runtime expects a JSON publish request, plan, metadata read, sensor evaluation or sensor trial per line",
+                        "runtime expects a JSON publish request, plan, metadata read, Recall delivery, sensor evaluation or sensor trial per line",
                     )
                 })?;
                 let publication: Option<DiscoveryPublishRequest> = request
@@ -113,6 +118,30 @@ pub(super) fn run_runtime(py: Python<'_>, options: Bound<'_, PyDict>) -> PyResul
                     }))
                 } else if request.get(SINK_DELIVERIES_REQUEST).is_some() {
                     serde_json::to_string(&sink_delivery_totals(py)?)
+                } else if request.get(RECALL_DELIVERY_REQUEST).is_some() {
+                    let arguments = location_arguments(py, Some(options.clone()))?;
+                    let directory = arguments
+                        .value("project_dir")?
+                        .extract::<std::path::PathBuf>()?;
+                    let target: String = arguments.value("selected_target")?.extract()?;
+                    let url: String = arguments.value("server_url")?.extract()?;
+                    let location_id = arguments
+                        .value("location_id")?
+                        .extract::<String>()?
+                        .parse()
+                        .map_err(|_| PyValueError::new_err("invalid location ID"))?;
+                    let bearer = std::env::var("SQLBUILD_LOCATION_TOKEN").unwrap_or_default();
+                    let health = deliver_server_recall(
+                        py,
+                        (&directory, &target),
+                        &DeliveryServer {
+                            url: &url,
+                            location_id,
+                            bearer: &bearer,
+                        },
+                        env!("CARGO_PKG_VERSION"),
+                    );
+                    serde_json::to_string(&serde_json::json!({ "health": health }))
                 } else if request.get(CHECK_DISCOVERED_KEY).is_some() {
                     let check: DiscoveredSetCheck = serde_json::from_value(request.clone())
                         .map_err(|_| {

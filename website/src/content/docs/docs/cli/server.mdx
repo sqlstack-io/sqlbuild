@@ -747,9 +747,13 @@ interrupting this cleanup is safe.
 
 A finished run loses its log, the events, statements, SQL and output its worker recorded, when it
 is older than `run_log_days` or when more than `run_log_count` newer runs
-have finished in its location and target, whichever comes first. The run itself, its node results,
-and the run history the scheduler recorded stay, so run lists, node status and history are
-unchanged; only the run's log, statements and SQL are no longer shown. A running run keeps its log.
+have finished in its location and target, whichever comes first. On a target with
+[Recall](/docs/concepts/observability/recall#server-runs) enabled, `run_log_count` doesn't apply:
+its location copies each finished run's log into the target's Recall store, so the server keeps
+the logs for `run_log_days` and a store that is down for a while still receives them. The run
+itself, its node results, and the run history the scheduler recorded stay, so run lists, node
+status and history are unchanged; only the run's log, statements and SQL are no longer shown. A
+running run keeps its log.
 
 A location whose workers run without an image keeps each snapshot's project files under
 `.sqlbuild/snapshots/` in its project, so a run that starts after a later publish
