@@ -16,6 +16,16 @@ if [[ "${RUNNER_OS}" == Linux && "${command}" == build ]]; then
 		x86_64 | aarch64) triple="${TARGET}-unknown-linux-gnu" ;;
 		*) echo "no manylinux fallback for ${TARGET}" >&2; exit 1 ;;
 	esac
+	# The action's container downloads this asset without -f, so its log never shows why a
+	# download failed. Fetch it once more and log the status, and a short body if that is all it got.
+	asset="https://github.com/PyO3/maturin/releases/download/v${MATURIN_VERSION}/maturin-${TARGET}-unknown-linux-musl.tar.gz"
+	probe="$(mktemp)"
+	# Only the host is logged: the final URL is a signed download link.
+	curl -sSL -o "${probe}" -w 'maturin asset: HTTP %{http_code}, %{size_download} bytes from %{url_effective}\n' "${asset}" \
+		| sed -E 's#(from https://[^/]+)/.*#\1#' || true
+	(( $(wc -c < "${probe}") >= 4096 )) || head -c 600 "${probe}"
+	echo
+	rm -f "${probe}"
 	# The build's own variables, such as the dist build's cargo limits and SQLBUILD_UI_REQUIRED.
 	passed=()
 	while IFS= read -r name; do
