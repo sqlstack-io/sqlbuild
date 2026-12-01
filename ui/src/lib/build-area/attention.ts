@@ -71,9 +71,9 @@ export function attentionView(item: AttentionItem, now: number, changedBuild: Ch
 				key: `run:${item.run.id}`,
 				tone: 'error',
 				title: `${item.run.jobKey ?? 'Ad-hoc run'} ${runStatusLabel[item.run.status].toLowerCase()}`,
-				// Where it failed before building, when no node says; else the node counts say what went wrong, and
-				// the worker's reason only how it stopped.
-				detail: (item.run.failure && failureLine(item.run.failure)) || outcomeCounts(item.run.nodeCounts) || item.run.statusReason || item.run.id,
+				// Where it failed before building, when no node says; else the node counts say what went wrong. A
+				// failed run with neither failed on its checks: the server explains every other failure.
+				detail: (item.run.failure && failureLine(item.run.failure)) || outcomeCounts(item.run.nodeCounts) || 'a check failed',
 				since: formatAgo(item.run.endedAt, now),
 				href: `/runs/${item.run.id}`,
 				action: 'View run',

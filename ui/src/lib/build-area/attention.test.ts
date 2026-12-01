@@ -157,4 +157,12 @@ describe('a failed run in the alerts', () => {
 		};
 		expect(attentionViews([failed], now).map(({ view }) => view.detail)).toEqual(["couldn't plan: ConnectionError"]);
 	});
+	it("says a run that failed on its checks alone failed a check, not the worker's end line", () => {
+		const checks: AttentionItem = {
+			kind: 'run_problem',
+			run: { ...run('r2', 'shop_daily'), status: 'failed', statusReason: 'worker executor completed and closed its connections', nodeCounts: { success: 4, warn: 0, failed: 0, skipped: 0, notRun: 0, running: 0, pending: 0 }, endedAt: ago(2) },
+			acknowledged: null
+		};
+		expect(attentionViews([checks], now).map(({ view }) => view.detail)).toEqual(['a check failed']);
+	});
 });

@@ -32,7 +32,7 @@ export type RootCause = { run: Run; failedNodes: RunNode[]; heldBack: number; st
 
 /**
  * A group run's root causes: each job whose latest attempt failed. A failed job failed on its own account (a
- * node failed, or its run stopped before its nodes ran): the server marks one held back upstream as blocked.
+ * node failed, its run stopped before its nodes ran, or its checks failed): the server marks one held back upstream as blocked.
  * Each counts the other jobs holding a node skipped because of one of its nodes, and says whether its run
  * stopped short: a node it never reached, as when its worker stopped mid-build.
  */
