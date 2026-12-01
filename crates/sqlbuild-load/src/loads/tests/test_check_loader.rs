@@ -146,6 +146,19 @@ fn given_a_source_table_name_when_checking_its_loader_then_one_that_snake_case_l
             expected_result: Ok(()),
         },
         RenamedTableTestCase {
+            description: "an intermediate loader set to snake_case would lose its relation's leading __",
+            warehouse: Warehouse::DuckDb,
+            table: "__loader__raw_metrics",
+            settings: "write_strategy = \"replace\"\nnaming = \"snake_case\"\n",
+            fills_source: false,
+            expected_result: Err(
+                "its destination names the table __loader__raw_metrics, which the @loader's \
+                 snake_case naming loads as loader__raw_metrics, another table in DuckDB; name \
+                 the table loader__raw_metrics in destination=, or set naming=\"source\" on the \
+                 @loader",
+            ),
+        },
+        RenamedTableTestCase {
             description: "an intermediate loader keeps its names unless it sets naming",
             warehouse: Warehouse::DuckDb,
             table: "RawMetrics",
