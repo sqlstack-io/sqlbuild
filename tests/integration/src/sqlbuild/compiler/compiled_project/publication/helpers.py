@@ -3750,7 +3750,7 @@ def target_recall_copies(project: Path, invocations: set[str]) -> dict[str, int]
         "SELECT invocation_id, count(*) AS copies FROM invocations "
         f"WHERE invocation_id IN ({listed}) GROUP BY invocation_id",
     )
-    return {row["invocation_id"]: row["copies"] for row in copies}
+    return {row["invocation_id"]: int(row["copies"]) for row in copies}
 
 
 def target_recall_events(project: Path, invocations: set[str]) -> int:
@@ -3759,4 +3759,4 @@ def target_recall_events(project: Path, invocations: set[str]) -> int:
     events: list[dict[str, Any]] = target_recall_rows(
         project, f"SELECT count(*) AS events FROM events WHERE invocation_id IN ({listed})"
     )
-    return events[0]["events"]
+    return int(events[0]["events"])

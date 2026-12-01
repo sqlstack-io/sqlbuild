@@ -1737,6 +1737,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/locations/{location_id}/targets/{target}/recall-deliveries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_recall_deliveries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/locations/{location_id}/targets/{target}/recall-deliveries/page": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["read_recall_delivery_page"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/locations/{location_id}/targets/{target}/runs": {
         parameters: {
             query?: never;
@@ -3076,7 +3108,7 @@ export interface components {
          * @description A location target's open fact, worst first: its health names the worst wherever it is shown.
          * @enum {string}
          */
-        LocationFact: "not_checking_in" | "cant_connect" | "deploy_failed" | "deploy_failed_on_previous" | "sync_failing" | "sync_stalled" | "missing_secrets" | "change_plan_failed" | "discovery_failed" | "schedule_overdue" | "trigger_skipped" | "sink_failing" | "calendar_low" | "calendar_times_dropped" | "sensor_rechecked" | "event_skipped" | "starting" | "not_tested" | "healthy";
+        LocationFact: "not_checking_in" | "cant_connect" | "deploy_failed" | "deploy_failed_on_previous" | "sync_failing" | "sync_stalled" | "missing_secrets" | "change_plan_failed" | "discovery_failed" | "schedule_overdue" | "trigger_skipped" | "sink_failing" | "recall_backlog" | "calendar_low" | "calendar_times_dropped" | "sensor_rechecked" | "event_skipped" | "starting" | "not_tested" | "healthy";
         /** @description Locations report bounded facts, never connection strings; a failed warehouse read carries only its redacted error text. */
         LocationHealth: {
             /** @enum {string} */
@@ -3135,6 +3167,26 @@ export interface components {
             jobs: components["schemas"]["PoolCapWarning"][];
             /** @enum {string} */
             kind: "pool_capped";
+        } | {
+            /**
+             * Format: int64
+             * @description Invocations the pass copied.
+             */
+            delivered: number;
+            /** @description Why the pass stopped early, redacted and bounded; absent when it finished. */
+            error?: string | null;
+            /** @enum {string} */
+            kind: "recall_delivery";
+            /**
+             * Format: int64
+             * @description Invocations the server still holds that the store lacked when the pass ended.
+             */
+            missing: number;
+            /**
+             * Format: date-time
+             * @description When the run of the oldest of those ended; the server prunes it by that time plus its run log retention.
+             */
+            oldest_missing_at?: string | null;
         } | {
             /** Format: int64 */
             elapsed_millis: number;
@@ -4198,6 +4250,8 @@ export interface components {
             /** @description Running calendar schedules whose dates run out within a day. */
             low_calendars?: components["schemas"]["LowCalendar"][];
             overdue_ticks: components["schemas"]["OverdueTick"][];
+            /** @description Targets whose finished server runs have waited over an hour to reach their Recall store, until a pass copies them. */
+            recall_backlogs?: components["schemas"]["RecallBacklog"][];
             /** @description Sensors checked again from scratch because their last check can't be read, until a check completes. */
             rechecked_sensors?: components["schemas"]["RecheckedSensor"][];
             scheduler_leader: boolean;
@@ -4413,9 +4467,57 @@ export interface components {
             /** @enum {string} */
             kind: "retry_delay";
         };
+        /** @description A target whose finished server runs wait to reach its Recall store, as its location's newest delivery pass found. */
+        RecallBacklog: {
+            /** @description Why the newest pass stopped, redacted; absent when it finished but runs still wait. */
+            error?: string | null;
+            /** Format: uuid */
+            location_id: string;
+            location_name: string;
+            /**
+             * Format: int64
+             * @description Run invocations the store lacks.
+             */
+            missing: number;
+            /**
+             * Format: date-time
+             * @description When the oldest of their runs ended; the server deletes its log `run_log_days` after.
+             */
+            oldest_missing_at: string;
+            /**
+             * Format: date-time
+             * @description When the location reported the pass.
+             */
+            reported_at: string;
+            target: string;
+            /** @description Always `needs_attention`, by `LocationFact::problem_tier`. */
+            tier: components["schemas"]["ProblemTier"];
+        };
         /** @description One invocation's records; the server owns its claim namespace, start time and version. */
         RecallBatch: {
             invocation_id: string;
+            records: components["schemas"]["RecallRecord"][];
+        };
+        /** @description Where the next page of an invocation's rows starts: a Recall table and how many of its rows came before. */
+        RecallDeliveryCursor: {
+            /** Format: int64 */
+            offset: number;
+            table: components["schemas"]["Table"];
+        };
+        /** @description A finished run's worker invocation the server still holds, for its location to copy into the target's own Recall store. */
+        RecallDeliveryInvocation: {
+            invocation_id: string;
+            /** @description RFC 3339, as the invocation's rows carry it. */
+            invocation_started_at: string;
+            /** Format: date-time */
+            run_ended_at: string;
+            /** Format: uuid */
+            run_id: string;
+        };
+        /** @description One page of an invocation's rows, child tables first and its invocations row last. */
+        RecallDeliveryPage: {
+            next?: null | components["schemas"]["RecallDeliveryCursor"];
+            producer_version: string;
             records: components["schemas"]["RecallRecord"][];
         };
         RecallRecord: {
@@ -11295,6 +11397,102 @@ export interface operations {
             };
             /** @description Reader generation fenced */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_recall_deliveries: {
+        parameters: {
+            query: {
+                /** @description Runs that ended at or after this time */
+                since: string;
+            };
+            header?: never;
+            path: {
+                location_id: string;
+                target: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecallDeliveryInvocation"][];
+                };
+            };
+            /** @description Invalid credential */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Location not authorized */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    read_recall_delivery_page: {
+        parameters: {
+            query: {
+                /** @description A worker invocation the delivery listing named */
+                invocation: string;
+                /** @description The table the previous page's `next` named */
+                table?: string;
+                /** @description The offset the previous page's `next` named */
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                location_id: string;
+                target: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecallDeliveryPage"];
+                };
+            };
+            /** @description Invalid page position */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid credential */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Location not authorized */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invocation not found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
