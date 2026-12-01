@@ -68,8 +68,9 @@ export type SelectionState = ReturnType<typeof createSelection>;
  * the older parameters in `replaces`, read into `initial` by the page, are dropped from the URL.
  * With `follow`, links and Back that change the URL's selection change it here too. With `within`, such
  * as a job's nodes, the selection is read inside those nodes only: its keys and count leave the rest out.
+ * With `loaders`, each selected source's managed loaders are in the selection too, as its own nodes are.
  */
-export function createSelection(options: { url?: boolean; follow?: boolean; initial?: Selection; replaces?: string[]; within?: () => ReadonlySet<string> | null } = {}) {
+export function createSelection(options: { url?: boolean; follow?: boolean; initial?: Selection; replaces?: string[]; within?: () => ReadonlySet<string> | null; loaders?: () => ReadonlyMap<string, readonly string[]> } = {}) {
 	const start = options.initial ?? (options.url ? readSelectionParams(page.url.searchParams) : { select: '', exclude: '' });
 	let select = $state(start.select);
 	let exclude = $state(start.exclude);
@@ -86,10 +87,18 @@ export function createSelection(options: { url?: boolean; follow?: boolean; init
 	let followed = 0;
 
 	const active = $derived(!!(select.trim() || exclude.trim()));
+	/** The keys with each selected source's managed loaders: the server answers a loader's selection with its sources. */
+	const held = $derived.by(() => {
+		const loaders = options.loaders?.();
+		if (!keys || !loaders?.size) return keys;
+		const out = new Set(keys);
+		for (const key of keys) for (const loader of loaders.get(key) ?? []) out.add(loader);
+		return out;
+	});
 	/** The keys inside `within`, when given; the project-wide keys otherwise. */
 	const scoped = $derived.by(() => {
 		const inside = options.within?.();
-		return keys && inside ? new Set([...keys].filter((k) => inside.has(k))) : keys;
+		return held && inside ? new Set([...held].filter((k) => inside.has(k))) : held;
 	});
 	/** The selected nodes' names, without their `kind:`, for lists that name nodes only by name. */
 	const names = $derived(scoped && new Set([...scoped].map((k) => k.slice(k.indexOf(':') + 1))));
