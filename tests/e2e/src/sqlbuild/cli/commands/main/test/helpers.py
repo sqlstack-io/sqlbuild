@@ -6,6 +6,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from subprocess import CompletedProcess
@@ -2650,6 +2651,67 @@ UNMOCKED_SOURCE_FILES: dict[str, str] = {
         "SELECT 1\n"
     ),
 }
+
+
+LOCAL_PYTHON: str = f"{sys.version_info.major}.{sys.version_info.minor}"
+
+
+def python_udf_files(
+    *, packages: str, imports: str = "", runtime_version: str = LOCAL_PYTHON
+) -> dict[str, str]:
+    """A Snowflake project whose model calls the Python UDF `shout`, with `packages` declared.
+
+    `imports` heads its Python file, such as a module only the warehouse runtime has, and
+    `runtime_version` is the Python it declares, by default the one running the tests.
+
+    `test_loud_customers` expects the shouted names, a NULL name staying NULL; and
+    `test_quiet_customers` expects an unshouted one, so it fails wherever the UDF really runs.
+    """
+
+    return {
+        "sqlbuild_project.toml": SNOWFLAKE_FILES["sqlbuild_project.toml"],
+        "sql/sources/raw_customers.yml": (
+            "sources:\n"
+            "  - name: raw_customers\n    description: Raw customers.\n"
+            "    database: RAW\n    schema: shop\n    table: customers\n"
+            "    columns:\n"
+            "      - name: customer_id\n        type: NUMBER(38,0)\n"
+            "      - name: name\n        type: VARCHAR\n"
+        ),
+        "sql/functions/python/shout.py": (
+            f"{imports}from sqlbuild.functions import udf\n\n\n"
+            '@udf(arguments={"text": "STRING"}, returns="STRING", '
+            f'runtime_version="{runtime_version}", '
+            f"packages={packages})\n"
+            "def shout(text):\n"
+            '    """Shout a name."""\n'
+            '    return None if text is None else text.upper() + "!"\n'
+        ),
+        "sql/models/marts/loud_customers.sql": (
+            "MODEL (description 'Customer names, shouted.');\n\n"
+            'SELECT customer_id, __udf("shout")(name) AS loud\n'
+            'FROM __source("raw_customers")\n'
+        ),
+        "tests/unit/test_loud_customers.sql": _loud_customers_test(shouted_bob="'BOB!'"),
+        "tests/unit/test_quiet_customers.sql": _loud_customers_test(shouted_bob="'bob!'"),
+    }
+
+
+def _loud_customers_test(*, shouted_bob: str) -> str:
+    return (
+        "TEST();\n\nWITH\n"
+        "__source__raw_customers AS (\n"
+        "  SELECT 1 AS customer_id, 'ada' AS name\n"
+        "  UNION ALL SELECT 2 AS customer_id, NULL AS name\n"
+        "  UNION ALL SELECT 3 AS customer_id, 'Bob' AS name\n"
+        "),\n"
+        "__expected__loud_customers AS (\n"
+        "  SELECT 1 AS customer_id, 'ADA!' AS loud\n"
+        "  UNION ALL SELECT 2 AS customer_id, NULL AS loud\n"
+        f"  UNION ALL SELECT 3 AS customer_id, {shouted_bob} AS loud\n"
+        ")\n"
+        "SELECT 1\n"
+    )
 
 
 GUARDED_FILES: dict[str, str] = {

@@ -56,3 +56,17 @@ jobs:
 
           print(f"Project version {version} is below 1.0.0.")
           PY
+
+      # A release pull request can enter the merge queue before Release Please refreshes it for
+      # commits that landed after it was generated; they would ship without a changelog entry.
+      # Only merge groups run it; pull requests and pushes skip the step.
+      - name: Release PR is current
+        if: github.event_name == 'merge_group'
+        env:
+          BASE_SHA: ${{ github.event.merge_group.base_sha }}
+          HEAD_SHA: ${{ github.event.merge_group.head_sha }}
+        run: |
+          if [ "$(git rev-parse --is-shallow-repository)" = true ]; then
+            git fetch --quiet --filter=blob:none --unshallow origin
+          fi
+          python -m scripts.check_release_pr_current --base "${BASE_SHA}" --head "${HEAD_SHA}"

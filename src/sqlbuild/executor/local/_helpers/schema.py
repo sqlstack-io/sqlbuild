@@ -1,13 +1,18 @@
-"""The project's declared relations and column types, as SQLBabel's schema option takes them."""
+"""The project's declared relations, column types and Python functions, for SQLBabel's schema."""
 
 from __future__ import annotations
 
 from collections.abc import Iterable
+from pathlib import Path
 from typing import Any
+
+from sqlbuild.compiler.compile.types import FunctionLanguage
+
+_PYTHON_LANGUAGE: str = "python"
 
 
 def project_schema(project: Any) -> dict[str, Any]:
-    """Sources, seeds and models with typed columns, keyed by their Snowflake-resolved names."""
+    """Sources, seeds, models with typed columns, and scalar Python functions, by resolved name."""
 
     relations: dict[str, list[list[str]]] = {}
     for source in getattr(project, "sources", ()):
@@ -37,7 +42,55 @@ def project_schema(project: Any) -> dict[str, Any]:
                 columns=((column.name, column.type) for column in schema_entry.columns),
             )
         )
-    return {"relations": relations}
+    functions: dict[str, dict[str, Any]] = {
+        _function_name(function): _function_entry(function)
+        for function in python_functions(project)
+    }
+    return {"relations": relations, "functions": functions}
+
+
+def python_functions(project: Any) -> tuple[Any, ...]:
+    """The project's scalar Python functions: the ones SQLBabel converts calls to."""
+
+    return tuple(
+        function
+        for function in getattr(project, "functions", ())
+        if function.language == FunctionLanguage.PYTHON
+        and not function.return_columns
+        and function.source_file_path is not None
+        and function.entry_point is not None
+    )
+
+
+def python_function_sources(project: Any) -> dict[str, tuple[Path, str]]:
+    """Each scalar Python function's file and entry point, by the name converted SQL calls it."""
+
+    return {
+        _function_name(function): (function.source_file_path, function.entry_point)
+        for function in python_functions(project)
+    }
+
+
+def function_key(*, database: str | None, schema: str | None, name: str) -> str:
+    """A function's name as SQLBabel's schema and report give it: its resolved parts, dotted."""
+
+    return ".".join(_resolved(part) for part in (database, schema, name) if part)
+
+
+def _function_entry(function: Any) -> dict[str, Any]:
+    """A Python function as SQLBabel's schema declares it: its argument and return types."""
+
+    arguments: list[list[str]] = [
+        [_resolved(argument.name), argument.type] for argument in function.arguments
+    ]
+    return {"language": _PYTHON_LANGUAGE, "arguments": arguments, "returns": function.returns}
+
+
+def _function_name(function: Any) -> str:
+    destination: Any = function.destination
+    return function_key(
+        database=destination.database, schema=destination.schema, name=destination.name
+    )
 
 
 def _typed_relation(

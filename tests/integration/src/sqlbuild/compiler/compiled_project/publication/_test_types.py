@@ -248,6 +248,64 @@ class GroupExecutionTestCase(WorkerExecutionTestCase):
 
 
 @dataclass(frozen=True)
+class BlockedMemberTestCase:
+    description: str
+    backend: Literal["sqlite", "postgres"]
+    expected_group: str
+    # The marts member's attempts in order, as (status, whether a person requested it).
+    expected_marts_attempts: list[tuple[str, bool]]
+    # The jobs whose runs raised a run failure alert, sorted.
+    expected_alerts: list[str]
+    # Orders, and whether totals was built.
+    expected_warehouse: list[tuple[int, int]]
+    # The sensors that requested a run, sorted.
+    expected_sensors: list[str] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class BlockedProducerLoadTestCase:
+    description: str
+    backend: Literal["sqlite", "postgres"]
+    # The member that runs the loader: marts_job, with the asset, or a member of its own.
+    loader_job: str
+    # What each job that `blocked_group_files` doesn't define, or redefines, selects.
+    selections: dict[str, str]
+    # The members the loader's member waits for in the published group.
+    expected_waits: list[str]
+    # The checked attempt's nodes, as (key, status, the node it was skipped because of).
+    expected_nodes: list[tuple[str, str, str | None]]
+
+
+@dataclass(frozen=True)
+class HeldBackMemberTestCase:
+    description: str
+    backend: Literal["sqlite", "postgres"]
+    # Files the group adds, and files written once the location published.
+    files: dict[str, str]
+    files_after_publication: dict[str, str]
+    # The marts member's status and node counts.
+    expected_marts: tuple[str, dict[str, int]]
+    # The jobs whose runs raised a run failure alert, sorted.
+    expected_alerts: list[str]
+
+
+class BlockedGroup(NamedTuple):
+    """A scheduled group run once its marts member ended, and the files that drive it."""
+
+    worker: ScheduledWorker
+    # The control store's URL, `sqlite://` for the server's own store.
+    database: str
+    # PostgreSQL's URL, else None.
+    url: str | None
+    # The CSV `broken_orders` reads, which holds no number until the test fixes it.
+    feed: Path
+    # The pipe `gate_orders` reads, which holds gate_job until the test opens it.
+    gate: Path
+    marts: dict[str, Any]
+    group_id: str
+
+
+@dataclass(frozen=True)
 class WorkerRestartTestCase(WorkerExecutionTestCase):
     description: str
     shutdown_signal: int = 15

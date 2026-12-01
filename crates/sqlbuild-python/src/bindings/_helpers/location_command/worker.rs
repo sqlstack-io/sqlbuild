@@ -192,7 +192,7 @@ fn run_command<'py>(
         RunCommand::Audit => run_audit(py, request, verified),
         RunCommand::Freshness => run_freshness_command(py, request, verified),
     }?;
-    worker.command_returned();
+    worker.command_returned(code)?;
     Ok(code)
 }
 
@@ -334,6 +334,7 @@ pub(super) fn execute_worker<'py>(
                 py,
                 "Run inputs verified. All selected nodes are blocked by upstream failures.\n",
             )?;
+            worker.command_returned(0)?;
             return Ok(0);
         }
         let frozen = owner.get().execution(py)?.claim.request;

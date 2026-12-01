@@ -314,6 +314,10 @@ export class FakeControl {
 		const run = all.find((r) => r.id === scoped[1]);
 		if (!run) return null;
 		const [, , part] = scoped;
+		// As the server: the run's nodes and each of its job runs', by run.
+		// No lineage between the fake's nodes.
+		if (part === 'edges') return [];
+		if (part === 'member-nodes') return all.filter((r) => r === run || (run === live && r !== live)).map((r) => ({ run_id: r.id, nodes: this.#groupRunRead(`runs/${r.id}/nodes`, query) }));
 		if (part === 'nodes') return 'nodes' in run ? Object.entries(run.nodes).map(([node_key, status]) => ({ node_key, status, started_at: status === 'pending' ? null : new Date(Date.now() - (run.nodesStartedAgoMs ?? 60_000)).toISOString(), ended_at: status === 'success' ? new Date().toISOString() : null, rows_so_far: status === 'running' ? (run.rowsSoFar?.[node_key] ?? null) : null })) : [];
 		const output = this.#outputRead(this.outputs[`${run.id}/${query.get('node')}`], part, query);
 		if (output !== undefined) return output;

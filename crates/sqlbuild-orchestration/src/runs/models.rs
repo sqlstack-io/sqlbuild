@@ -148,6 +148,8 @@ pub enum RunStatus {
     Cancelled,
     /// A group member the group did not run because a job it depends on failed.
     Skipped,
+    /// A group member that ran, failed nothing of its own, and skipped nodes because another member's nodes did not succeed.
+    Blocked,
 }
 
 impl RunStatus {
@@ -554,6 +556,13 @@ pub struct RunNodeRecord {
     pub skipped_because_of: Option<String>,
 }
 
+/// One run's nodes, as a group run's read lists them for the group run and each of its member runs.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct RunNodesRecord {
+    pub run_id: Uuid,
+    pub nodes: Vec<RunNodeRecord>,
+}
+
 /// Recall event metadata of a run. Payloads are left out: they can carry SQL, request settings and error text.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct RunEventRecord {
@@ -813,6 +822,8 @@ pub enum RunOutcome {
     Cancelled,
     /// Only a group sets it, on a member it did not run because a job the member depends on failed.
     Skipped,
+    /// Only the server sets it, on a member that ran, failed nothing of its own, and skipped nodes because another member's nodes did not succeed.
+    Blocked,
 }
 
 impl RunOutcome {
@@ -824,6 +835,7 @@ impl RunOutcome {
             Self::Failed => "failed",
             Self::Cancelled => "cancelled",
             Self::Skipped => "skipped",
+            Self::Blocked => "blocked",
         }
     }
 }

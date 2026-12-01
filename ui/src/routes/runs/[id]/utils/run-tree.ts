@@ -14,7 +14,7 @@ import { latestAttempts } from './members';
  * comes before failed, because what is running is what a reader looks for; a row's failures still show
  * in its counts, and the row turns failed once nothing inside it runs.
  */
-export const ROW_STATES = ['running', 'failed', 'skipped', 'waiting', 'built'] as const;
+export const ROW_STATES = ['running', 'failed', 'not_run', 'skipped', 'waiting', 'built'] as const;
 export type RowState = (typeof ROW_STATES)[number];
 
 export function stateOfNode(n: RunNode): RowState {
@@ -28,8 +28,11 @@ export function stateOfNode(n: RunNode): RowState {
 		case 'success':
 		case 'warn':
 			return 'built';
-		default:
+		case 'skipped':
 			return 'skipped';
+		case 'not_run':
+		case 'cancelled':
+			return 'not_run';
 	}
 }
 
@@ -60,9 +63,9 @@ export type TreeRow = {
 };
 
 /** Jobs smaller than this list their nodes with no folder level. */
-/** A row's counts in a line, problems first: "1 failed · 2 skipped · 93 built"; waiting only while the run is live. */
+/** A row's counts in a line, problems first: "1 failed · 4 not run · 2 skipped · 93 built"; waiting only while the run is live. */
 export function countsText(c: RowCounts, live: boolean): string {
-	return [c.failed && `${c.failed} failed`, c.running && `${c.running} running`, c.skipped && `${c.skipped} skipped`, live && c.waiting && `${c.waiting.toLocaleString('en')} waiting`, c.built && `${c.built.toLocaleString('en')} built`]
+	return [c.failed && `${c.failed} failed`, c.running && `${c.running} running`, c.not_run && `${c.not_run} not run`, c.skipped && `${c.skipped} skipped`, live && c.waiting && `${c.waiting.toLocaleString('en')} waiting`, c.built && `${c.built.toLocaleString('en')} built`]
 		.filter(Boolean)
 		.join(' · ');
 }
@@ -78,7 +81,7 @@ function nodesUnder(row: TreeRow): RunNode[] {
 
 export const FOLDERLESS_BELOW = 50;
 
-const emptyCounts = (): RowCounts => ({ failed: 0, running: 0, skipped: 0, waiting: 0, built: 0, total: 0 });
+const emptyCounts = (): RowCounts => ({ failed: 0, running: 0, not_run: 0, skipped: 0, waiting: 0, built: 0, total: 0 });
 
 /** A node row, rolled up from its one node. */
 function leaf(runId: string, n: RunNode): TreeRow {

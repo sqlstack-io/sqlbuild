@@ -7,11 +7,12 @@ import { FakeControl, type FakeGroupRun } from './support/fake-control';
 
 const GROUP = 'nightly';
 /**
- * Calls in the run page's own code on the 3,000-node run, just above what it measured: 1,660 in five idle ticks,
- * 431,000 at most for 20 progress notices and three ticks. A pass over every node on each tick adds 3,000 a tick.
+ * Calls in the run page's own code on the 3,000-node run, just above what it measured: 1,634 in five idle ticks,
+ * 390,550 at most for 20 progress notices and three ticks with a log line per built node. A pass over every node on
+ * each tick adds 3,000 a tick; rebuilding every log line on each reload, as deep state's new node proxies do, 443,000.
  */
 const IDLE_CALLS_PER_TICK = 1_500;
-const UPDATE_CALLS = 450_000;
+const UPDATE_CALLS = 405_000;
 
 function server(jobs: string[], models?: number): { fake: FakeControl; run: FakeGroupRun } {
 	const fake = new FakeControl({
@@ -405,6 +406,13 @@ test('a 3,000-node group run draws only the rows in view, collapsed or with ever
 		const keys = Object.keys(member.nodes);
 		keys.forEach((k, j) => (member.nodes[k] = j < 120 ? 'success' : j < 123 ? 'running' : 'pending'));
 		if (i === 3) member.nodes[keys[10]] = 'failed';
+		// Each built node logged its finish, so the Log tab has a line per node to keep or rebuild.
+		const at = new Date(Date.now() - 60_000).toISOString();
+		fake.runEvents[member.id] = keys.slice(0, 120).map((k, j) => ({
+			storage_id: j + 1, event_id: `${member.id}-${j}`, invocation_id: `worker/${member.id}/execution`, occurred_at: at, event_type: 'resource_attempt_completed',
+			severity: 'info', producer: 'sqlbuild', resource_kind: 'table', resource_name: k.slice('model:'.length), resource_id: null, resource_attempt_id: null,
+			statement_id: null, error_type: null, error_code: null, duration_ms: 1200, row_count: 10, affected_rows: 10
+		}));
 	}
 	// The page's timers run on a clock the test moves, so its ticks and throttled reads happen as often on any machine.
 	await page.clock.install();
@@ -593,6 +601,20 @@ test("an opened job's folder cards count its waiting nodes beside those done, an
 	await expect(folders).toHaveCount(1);
 });
 
+test("a stopped job's folder card counts the nodes it never ran beside those it built", async ({ page }) => {
+	const { fake, run } = server(['load_orders', 'stage_orders', 'orders_mart'], 160);
+	const job = run.members.find((m) => m.jobKey === 'load_orders')!;
+	for (const key of Object.keys(job.nodes)) job.nodes[key] = 'not_run';
+	job.nodes['model:load_orders_0'] = 'success';
+	job.nodes['model:load_orders_1'] = 'failed';
+	await fake.install(page);
+	await page.setViewportSize({ width: 1600, height: 1000 });
+	await page.goto(`/runs/${run.id}`);
+	await page.getByRole('tablist', { name: 'View' }).getByRole('tab', { name: 'Graph' }).click({ timeout: 20_000 });
+	await page.locator('.svelte-flow__node-member').filter({ hasText: 'load_orders' }).click({ timeout: 20_000 });
+	await expect(page.locator('.svelte-flow__node-folder .status span')).toHaveText(['1 ok', '1 failed', '158 not run']);
+});
+
 test('a folder that shares its directory with another job ticks its own nodes, and ticks fully again after a node came back', async ({ page }) => {
 	// Two jobs of 60 models each, both in sql/models/shared/part_0 and part_1: 30 of each job per folder.
 	const { fake, run } = server(['load_orders', 'stage_orders'], 60);
@@ -745,7 +767,8 @@ test("a job group's History opens a member to its nodes, and says when its runs 
 	member.nodes['model:payments'] = 'failed';
 	await fake.install(page);
 	let refuse = true;
-	await page.route(new RegExp(`/runs/${member.id}/nodes`), (route) => (refuse ? route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'the control store is unavailable' }) }) : route.fallback()));
+	// Its nodes come with the group run's when the page reads that, or on their own: both are refused.
+	await page.route(new RegExp(`/runs/(${member.id}/nodes|${run.id}/member-nodes)$`), (route) => (refuse ? route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'the control store is unavailable' }) }) : route.fallback()));
 	await page.goto(`/jobs/${GROUP}?tab=history`);
 	const grid = page.getByTestId('group-grid');
 	await grid.getByRole('button', { name: 'stage_orders' }).click({ timeout: 20_000 });
@@ -758,6 +781,27 @@ test("a job group's History opens a member to its nodes, and says when its runs 
 	const payments = grid.locator('tr.nodes').filter({ hasText: 'payments' });
 	await expect(payments).toHaveCount(1);
 	await expect(payments.locator('.sq.small[title*="failed"]')).toHaveCount(1);
+});
+
+test("a group run's page shows its jobs while its lineage can't be read, says so, and reads it again on the next change", async ({ page }) => {
+	const { fake, run } = server(['load_orders', 'stage_orders']);
+	run.members[0].nodes['model:orders'] = 'success';
+	await fake.install(page);
+	let refuse = true;
+	await page.route(new RegExp(`/runs/${run.id}/edges$`), (route) =>
+		refuse ? route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'the control store is unavailable' }) }) : route.fallback()
+	);
+	await page.goto(`/runs/${run.id}`);
+	await expect(page.getByTestId('run-tree').getByRole('treeitem', { name: /stage_orders/ }).first()).toBeVisible({ timeout: 20_000 });
+	await expect(page.getByRole('alert').filter({ hasText: 'lineage' })).toHaveText("Couldn't load this run's lineage: the control store is unavailable");
+	// Without lineage no waiting node is known to have its inputs built, so none is called ready.
+	await page.getByLabel('Find a job, folder or node').fill('customers');
+	await expect(page.getByTestId('run-tree').locator('[role=treeitem].node').first()).toBeVisible();
+	await expect(page.getByTestId('run-tree').getByText(/\bready\b/)).toHaveCount(0);
+	// The next change to the run reads the lineage again.
+	refuse = false;
+	fake.advance(run.members[1]);
+	await expect(page.getByRole('alert').filter({ hasText: 'lineage' })).toHaveCount(0, { timeout: 20_000 });
 });
 
 test('a group run whose jobs started on different versions names them, and tags only the jobs that differ', async ({ page }) => {
@@ -810,7 +854,7 @@ test('a group run taking the newest version says when a newer one is out, and a 
 	// for the versions the run spans, v1 to v2.
 	let release!: () => void;
 	const held = new Promise<void>((resolve) => (release = resolve));
-	await page.route('**/api/**/runs/*/nodes', async (route) => (await held, route.fallback()));
+	await page.route('**/api/**/runs/*/{nodes,member-nodes}', async (route) => (await held, route.fallback()));
 	const versionReads = () => fake.requested.filter((r) => r.startsWith('snapshots') && r !== 'snapshots?limit=1');
 	await page.goto(`/runs/${run.id}`);
 	await expect.poll(versionReads, { timeout: 20_000 }).toEqual(['snapshots?limit=2']);

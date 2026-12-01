@@ -205,6 +205,10 @@ pub(crate) fn person_routes() -> Router<ControlStore> {
             get(crate::api::_helpers::resources::person_reads::run_nodes),
         )
         .route(
+            "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/member-nodes",
+            get(crate::api::_helpers::resources::person_reads::run_member_nodes),
+        )
+        .route(
             "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/edges",
             get(crate::api::_helpers::resources::person_reads::run_edges),
         )

@@ -87,6 +87,9 @@ pub(crate) const SELECTION_PAGE_MAX: u32 = 10_000;
 /// The key prefix of an audit a selection picks, singular or attached.
 pub(crate) const AUDIT_KEY_PREFIX: &str = "audit:";
 
+/// The key prefix of a published loader, which runs as the source it fills rather than as a run node.
+pub(crate) const LOADER_KEY_PREFIX: &str = "loader:";
+
 /// A followed run's repeated output reads are audited at most once per person, run and kind in this window, on each server.
 pub(crate) const REPEATED_READ_AUDIT: std::time::Duration = std::time::Duration::from_secs(600);
 

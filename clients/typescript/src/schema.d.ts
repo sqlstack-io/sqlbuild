@@ -1033,6 +1033,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/member-nodes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPersonRunMemberNodes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/nodes": {
         parameters: {
             query?: never;
@@ -4705,7 +4721,7 @@ export interface components {
             occurred_at?: string | null;
         };
         /** @enum {string} */
-        RunEventKind: "completed" | "success" | "warn" | "failed" | "cancelled" | "skipped";
+        RunEventKind: "completed" | "success" | "warn" | "failed" | "cancelled" | "skipped" | "blocked";
         /** @description Recall event metadata of a run. Payloads are left out: they can carry SQL, request settings and error text. */
         RunEventRecord: {
             /** Format: int64 */
@@ -4889,13 +4905,19 @@ export interface components {
              */
             table_rows?: number | null;
         };
+        /** @description One run's nodes, as a group run's read lists them for the group run and each of its member runs. */
+        RunNodesRecord: {
+            nodes: components["schemas"]["RunNodeRecord"][];
+            /** Format: uuid */
+            run_id: string;
+        };
         /** @enum {string} */
         RunOrigin: "manual" | "schedule" | "sensor" | "rerun" | "backfill";
         /**
          * @description Terminal outcomes cannot be confused with a request to change an active status.
          * @enum {string}
          */
-        RunOutcome: "success" | "warn" | "failed" | "cancelled" | "skipped";
+        RunOutcome: "success" | "warn" | "failed" | "cancelled" | "skipped" | "blocked";
         /** @description Captured output and error text of a run's invocations; both can quote warehouse data. */
         RunOutput: {
             /** @description Invocation failures and error diagnostics, oldest first. */
@@ -5144,7 +5166,7 @@ export interface components {
             statement_id: string;
         };
         /** @enum {string} */
-        RunStatus: "queued" | "launched" | "running" | "unresponsive" | "success" | "warn" | "failed" | "cancelled" | "skipped";
+        RunStatus: "queued" | "launched" | "running" | "unresponsive" | "success" | "warn" | "failed" | "cancelled" | "skipped" | "blocked";
         /** @description What started a run: a schedule or sensor by name, or a person or service account (`api`). */
         RunTrigger: {
             kind: components["schemas"]["RunTriggerKind"];
@@ -9061,6 +9083,52 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RunIgnoredAuditFailure"][];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Run not found for a person who may view the whole target */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listPersonRunMemberNodes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                location_id: string;
+                target: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The run's nodes and each of its member runs' nodes, by run, oldest run first; a group run's page reads them in one request */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunNodesRecord"][];
                 };
             };
             /** @description Session rejected */

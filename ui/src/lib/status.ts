@@ -16,7 +16,8 @@ export const runStatusTone: Record<RunStatus, string> = {
 	warn: 'var(--sb-warning)',
 	failed: 'var(--sb-error)',
 	cancelled: 'var(--sb-text-faint)',
-	skipped: 'var(--sb-text-faint)'
+	skipped: 'var(--sb-text-faint)',
+	blocked: 'var(--sb-text-faint)'
 };
 
 /** A finished run that let error-severity audit failures through instead of failing: it reads as a success with a warning. */
@@ -36,7 +37,8 @@ export const runStatusLabel: Record<RunStatus, string> = {
 	warn: 'Warnings',
 	failed: 'Failed',
 	cancelled: 'Cancelled',
-	skipped: 'Skipped'
+	skipped: 'Skipped',
+	blocked: 'Blocked'
 };
 
 /** Tooltip for each status: what it means, with the server's status name for debugging. */
@@ -49,7 +51,8 @@ export const runStatusHelp: Record<RunStatus, string> = {
 	warn: 'Finished; some checks warned (warn)',
 	failed: 'Failed (failed)',
 	cancelled: 'Cancelled (cancelled)',
-	skipped: 'Its group did not run it because a job it depends on failed (skipped)'
+	skipped: 'Its group did not run it because a job it depends on failed (skipped)',
+	blocked: 'Nothing of its own failed; it skipped nodes because a node in another job of its group did not succeed (blocked)'
 };
 
 const ACTIVE: ReadonlySet<RunStatus> = new Set(['queued', 'launched', 'running', 'unresponsive']);
@@ -138,6 +141,7 @@ export function formatNodeCounts(counts: NodeCounts): string {
 	if (counts.success) parts.push(`${counts.success} ok`);
 	if (counts.warn) parts.push(`${counts.warn} warn`);
 	if (counts.failed) parts.push(`${counts.failed} failed`);
+	if (counts.notRun) parts.push(`${counts.notRun} not run`);
 	if (counts.skipped) parts.push(`${counts.skipped} skipped`);
 	if (counts.pending) parts.push(`${counts.pending} pending`);
 	return parts.join(' · ') || '—';

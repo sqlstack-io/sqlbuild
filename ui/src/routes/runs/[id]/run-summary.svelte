@@ -26,7 +26,7 @@
 	type Fig = { key: string; n: number; word: string; tone?: 'err' | 'warn' | 'run' | 'muted'; colour: string; note?: string; on: boolean; toggle: () => void; title: string };
 	const COLOUR = { err: 'var(--sb-error)', run: 'var(--sb-running)', ok: 'var(--sb-success)', muted: 'var(--sb-text-faint)', warn: 'var(--sb-warning)', none: 'transparent' };
 
-	const outcomes = $derived(memberOutcomes(members, view.nodes));
+	const outcomes = $derived(memberOutcomes(members));
 	const allJobFigs = $derived.by((): Fig[] => {
 		const counts = new Map<string, number>();
 		for (const o of outcomes.values()) counts.set(o, (counts.get(o) ?? 0) + 1);
@@ -40,14 +40,14 @@
 				colour: o.text === 'failed' ? COLOUR.err : o.text === 'running' ? COLOUR.run : o.text === 'succeeded' ? COLOUR.ok : o.text === 'queued' ? COLOUR.none : COLOUR.muted,
 				on,
 				toggle: () => (view.jobFilter = on ? null : o.text),
-				title: on ? 'Show every job in the tree' : o.text === 'blocked' ? 'Show only the jobs that failed for an upstream failure in another job, with none of their own' : `Show only the ${o.text} jobs in the tree`
+				title: on ? 'Show every job in the tree' : o.text === 'blocked' ? 'Show only the jobs held back by a node in another job, with no failure of their own' : `Show only the ${o.text} jobs in the tree`
 			};
 		});
 	});
 	const jobFigs = $derived(pick(allJobFigs, ['failed', 'blocked', 'running', 'skipped', 'cancelled'], 'succeeded'));
 
 	/** On a group run, the tree state each node figure narrows to as well. */
-	const TREE: Record<string, RowState> = { failed: 'failed', running: 'running', skipped: 'skipped', not_run: 'skipped', waiting: 'waiting', built: 'built' };
+	const TREE: Record<string, RowState> = { failed: 'failed', running: 'running', skipped: 'skipped', not_run: 'not_run', waiting: 'waiting', built: 'built' };
 	const group = $derived(view.run?.kind === 'group');
 	const nodeFig = (key: string, count: number, word: string, filter: QuickFilter, tone: Fig['tone'], colour: string, note?: string): Fig => {
 		const on = view.logHolds(filter.text);
@@ -77,7 +77,7 @@
 			nodeFig('waiting', s.waiting, 'waiting', QUICK.waiting, 'muted', COLOUR.none),
 			nodeFig('built', s.built, 'built', QUICK.built, undefined, COLOUR.ok, s.incremental ? `${s.incremental} incremental, +${n(s.incrementalRows)} rows` : undefined)
 	]);
-	const nodeFigs = $derived(pick(allNodeFigs, ['failed', 'checks_failed', 'warned', 'running'], 'built'));
+	const nodeFigs = $derived(pick(allNodeFigs, ['failed', 'checks_failed', 'warned', 'not_run', 'running'], 'built'));
 
 	function pick(figs: Fig[], loud: string[], done: string): Fig[] {
 		// A pressed figure always stays, even at 0, so the filter it set can be taken off again.

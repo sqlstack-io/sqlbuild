@@ -17,7 +17,9 @@ export const RUN_STATUSES = [
 	'warn',
 	'failed',
 	'cancelled',
-	'skipped'
+	'skipped',
+	/** A group member that ran, failed nothing of its own, and skipped nodes because another member's node didn't succeed. */
+	'blocked'
 ] as const;
 export type RunStatus = (typeof RUN_STATUSES)[number];
 
@@ -33,11 +35,12 @@ export type NodeCounts = {
 	success: number;
 	warn: number;
 	failed: number;
+	/** Nodes left out because a node they depend on did not succeed. */
 	skipped: number;
+	/** Nodes that never ran because the run stopped first, such as its worker stopping. */
+	notRun: number;
 	running: number;
 	pending: number;
-	/** Of `skipped`, the nodes that never ran because the run stopped first: "not run", not "skipped". */
-	notRun?: number;
 };
 
 /** Compute estimate for a finished run; null where the adapter reports no cost. */
@@ -660,7 +663,6 @@ export type RunDetail = {
 	parent: Run | null;
 	children: Run[];
 	nodes: RunNode[];
-	edges: RunEdge[];
 	invocations: RunInvocation[];
 	cancel: CancelProgress | null;
 	/** Null where the server does not report how the run was built. */

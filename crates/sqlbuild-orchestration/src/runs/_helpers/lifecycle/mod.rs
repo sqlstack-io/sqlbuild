@@ -8,6 +8,7 @@ pub(in crate::runs) mod missing_secrets;
 pub(crate) mod narrowing;
 pub(in crate::runs) mod nodes;
 pub(crate) mod output;
+pub(in crate::runs) mod person_run_read;
 pub(crate) mod pinned_jobs;
 pub(in crate::runs) mod projection;
 pub(crate) mod publications;

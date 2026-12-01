@@ -323,10 +323,8 @@ export function countNodes(nodes: RunNode[]): NodeCounts {
 		if (n.status === 'success') c.success++;
 		else if (n.status === 'warn') c.warn++;
 		else if (n.status === 'failed') c.failed++;
-		else if (n.status === 'skipped' || n.status === 'cancelled' || n.status === 'not_run') {
-			c.skipped++;
-			if (n.status !== 'skipped') c.notRun!++;
-		}
+		else if (n.status === 'skipped') c.skipped++;
+		else if (n.status === 'cancelled' || n.status === 'not_run') c.notRun++;
 		else if (n.status === 'running') c.running++;
 		else c.pending++;
 	}
@@ -338,14 +336,16 @@ export function deriveTerminalStatus(end: RunEnd, nodes: RunNode[]): RunStatus {
 	if (end === 'never_started' || end === 'crashed' || end === 'check_failed' || end === 'worker_lost') return 'failed';
 	if (end === 'cancelled') return 'cancelled';
 	const c = countNodes(nodes);
-	const blocked = c.failed + nodes.filter((n) => n.skippedBecauseOf).length;
-	if (blocked) return 'failed';
+	// As on the server: a failure of its own fails the run; skips only for another member's node block it.
+	const upstream = (n: RunNode) => n.status === 'skipped' && !!n.skippedBecauseOf && n.skippedBecauseOf.runId !== n.runId;
+	if (c.failed || c.notRun || nodes.some((n) => n.status === 'skipped' && !upstream(n))) return 'failed';
+	if (nodes.some(upstream)) return 'blocked';
 	return c.warn ? 'warn' : 'success';
 }
 
 export function statusReason(status: RunStatus, nodes: RunNode[]): string | null {
 	const c = countNodes(nodes);
-	if (status === 'failed' && c.success + c.warn > 0 && (c.failed || nodes.some((n) => n.skippedBecauseOf)))
+	if ((status === 'failed' || status === 'blocked') && c.success + c.warn > 0 && (c.failed || nodes.some((n) => n.skippedBecauseOf)))
 		return c.failed
 			? `${c.failed} node${c.failed === 1 ? '' : 's'} failed and ${c.skipped} that depend on ${c.failed === 1 ? 'it' : 'them'} were skipped; the other ${c.success + c.warn} finished`
 			: `${c.skipped} node${c.skipped === 1 ? '' : 's'} skipped because something they depend on failed; the other ${c.success + c.warn} finished`;
@@ -353,7 +353,7 @@ export function statusReason(status: RunStatus, nodes: RunNode[]): string | null
 		const first = nodes.find((n) => n.status === 'failed');
 		return first ? `${first.nodeKey} failed: ${first.errorMessage}` : null;
 	}
-	if (status === 'failed' && c.skipped) {
+	if ((status === 'failed' || status === 'blocked') && c.skipped) {
 		const why = nodes.find((n) => n.skippedBecauseOf)?.skippedBecauseOf;
 		return why ? `Every node was skipped: ${why.nodeKey} failed in run ${why.runId.replace(/^run-/, '')}` : null;
 	}

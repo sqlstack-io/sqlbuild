@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { components } from '$control/schema.d.ts';
-import { groupRunNodes, mergePlanPage, nodeKindOf, parseRunCursor, queueEntriesOf, planResultOf, runDetailOf, runRowPage, runRowPageOver, runTabCountsOf, toRunNode, toRuns, toRunEvent, toRunStatements, toRunOutput } from './http-runs';
+import type { Run } from '$lib/api';
+import { groupRunNodes, keepUnchanged, mergePlanPage, nodeKindOf, parseRunCursor, queueEntriesOf, planResultOf, runDetailOf, runRowPage, runRowPageOver, runTabCountsOf, toRunNode, toRuns, toRunEvent, toRunStatements, toRunOutput } from './http-runs';
 
 type RunRecord = components['schemas']['RunRecord'];
 type W = components['schemas'];
@@ -51,7 +52,7 @@ describe('run mapping', () => {
 		expect([part.narrowing, whole.narrowing]).toEqual([{ select: [], exclude: ['customers'] }, null]);
 	});
 
-	it('counts cancelled nodes as failed, not-run nodes among the skipped as well as on their own, and each run’s direct children', () => {
+	it('counts cancelled nodes as failed, not-run nodes apart from the skipped, and each run’s direct children', () => {
 		const runs = toRuns(
 			[
 				wire('group', { kind: 'group', node_counts_json: { success: 3, cancelled: 2, failed: 1, pending: 4, skipped: 1, not_run: 2 } }),
@@ -61,7 +62,7 @@ describe('run mapping', () => {
 			],
 			LOCATION
 		);
-		expect(runs[0].nodeCounts).toEqual({ success: 3, warn: 0, failed: 3, skipped: 3, notRun: 2, running: 0, pending: 4 });
+		expect(runs[0].nodeCounts).toEqual({ success: 3, warn: 0, failed: 3, skipped: 1, notRun: 2, running: 0, pending: 4 });
 		expect(runs.map((r) => r.childRunCount)).toEqual([2, 1, 0, 0]);
 	});
 });
@@ -414,6 +415,59 @@ describe('group run nodes', () => {
 		expect(nodes.map((n) => [n.nodeKey, n.runId, n.status])).toEqual([
 			['model:report', 'g', 'pending'],
 			['model:raw', 's', 'failed']
+		]);
+	});
+
+	it("names the job run whose node a skip waited on, and keeps a skip's cause in its own run", () => {
+		const member = (id: string, job: string) => toRuns([wire(id, { parent_run_id: 'g', job_key: job })], LOCATION)[0];
+		const [load1, load2, stage] = [member('l1', 'load'), member('l2', 'load'), member('s', 'stage')];
+		const node = (key: string, status: string, owner: Run, cause: string | null = null, ended: string | null = null) =>
+			toRunNode({ node_key: key, status, skipped_because_of: cause, ended_at: ended } as W['RunNodeRecord'], owner);
+		const nodes = groupRunNodes(
+			[],
+			// Newest attempt first, as the server lists them. Both attempts of load left raw unbuilt; stage skipped
+			// its own mart after stg_orders failed, and stg_payments for raw in load.
+			[
+				node('loader:raw', 'not_run', load2, null, '2026-11-30T02:00:00Z'),
+				node('loader:raw', 'failed', load1, null, '2026-11-30T01:00:00Z'),
+				node('model:stg_orders', 'failed', stage),
+				node('model:stg_payments', 'skipped', stage, 'loader:raw'),
+				node('model:mart', 'skipped', stage, 'model:stg_orders')
+			]
+		);
+		const causes = new Map(nodes.filter((n) => n.skippedBecauseOf).map((n) => [n.nodeKey, [n.skippedBecauseOf!.runId, n.skippedBecauseOf!.jobKey]]));
+		expect(causes.get('model:stg_payments')).toEqual(['l2', 'load']);
+		expect(causes.get('model:mart')).toEqual(['s', 'stage']);
+	});
+});
+
+describe('a run read again', () => {
+	it('keeps the object of every node whose state is unchanged, and takes the new one for each node that moved', () => {
+		const staging = toRuns([wire('s', { parent_run_id: 'g', job_key: 'staging' })], LOCATION)[0];
+		const read = (rows: Partial<W['RunNodeRecord']>[]) => rows.map((r) => toRunNode({ status: 'pending', ...r } as W['RunNodeRecord'], staging));
+		const before = read([
+			{ node_key: 'model:a', status: 'success', ended_at: '2026-11-30T10:00:01Z' },
+			{ node_key: 'model:b', status: 'running', rows_so_far: 10 },
+			{ node_key: 'model:c', status: 'skipped', skipped_because_of: 'model:x' },
+			{ node_key: 'model:d' }
+		]);
+		const after = keepUnchanged(
+			before,
+			read([
+				{ node_key: 'model:a', status: 'success', ended_at: '2026-11-30T10:00:01Z' },
+				{ node_key: 'model:b', status: 'running', rows_so_far: 20 },
+				{ node_key: 'model:c', status: 'skipped', skipped_because_of: 'model:x' },
+				{ node_key: 'model:d', status: 'running' },
+				{ node_key: 'model:e' }
+			])
+		);
+		expect(after.map((n, i) => n === before[i])).toEqual([true, false, true, false, false]);
+		expect(after.map((n) => [n.nodeKey, n.status, n.rowsSoFar])).toEqual([
+			['model:a', 'success', null],
+			['model:b', 'running', 20],
+			['model:c', 'skipped', null],
+			['model:d', 'running', null],
+			['model:e', 'pending', null]
 		]);
 	});
 });

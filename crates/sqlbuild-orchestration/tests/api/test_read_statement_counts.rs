@@ -1,4 +1,4 @@
-//! A production-sized target's run, acknowledgement, timeline and cost reads issue store statements that do not grow per run, job, schedule or row.
+//! A production-sized target's run, acknowledgement, timeline, cost and group run node reads issue store statements that do not grow per run, job, schedule or row.
 
 use uuid::Uuid;
 
@@ -11,7 +11,7 @@ use crate::store::tests::store_helpers::{close_test_store, open_test_store, run}
 use crate::store::tests::store_test_types::Backend;
 
 /// Each read's store statements over this target; one query per run, acknowledgement, tick or cost row would add hundreds.
-const BUDGETS: [(&str, usize); 8] = [
+const BUDGETS: [(&str, usize); 9] = [
     ("run acknowledgement write", 10),
     ("condition acknowledgement write", 8),
     ("run acknowledgement list", 5),
@@ -20,6 +20,7 @@ const BUDGETS: [(&str, usize); 8] = [
     ("queue listing", 32),
     ("timeline", 30),
     ("cost summary", 5),
+    ("group run nodes", 8),
 ];
 
 #[test]

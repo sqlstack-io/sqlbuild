@@ -973,7 +973,7 @@ export function createOperateFixtures(now: number): OperateFixtures {
 			startedAt: started != null ? new Date(started).toISOString() : null,
 			endedAt: ended ? new Date(ended).toISOString() : null,
 			lastHeartbeatAt: null,
-			nodeCounts: { success: 0, warn: 0, failed: 0, skipped: 0, running: 0, pending: 0 },
+			nodeCounts: { success: 0, warn: 0, failed: 0, skipped: 0, notRun: 0, running: 0, pending: 0 },
 			cost: null,
 			ignoredAuditFailures: seed.ignored ?? 0,
 			versionPolicy: null,

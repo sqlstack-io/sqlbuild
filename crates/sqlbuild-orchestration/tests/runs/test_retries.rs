@@ -28,6 +28,7 @@ use crate::runs::tests::test_types::{
 use crate::runs::types::RunsListing;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
+use crate::snapshots::models::SnapshotNode;
 use crate::store::main::{begin::begin, commit::commit, migrate_store::migrate_store};
 use crate::store::models::{Parameter, TransactionMode};
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
@@ -682,6 +683,140 @@ fn given_a_claimed_retry_a_failed_input_or_a_group_retry_when_more_fails_or_a_pe
                         .collect::<Vec<_>>()
                 )],
                 "{}: the run's end retries the failed inputs with what reads them",
+                test_case.description
+            );
+
+            // A source whose loader reads a node still running waits for the run's end too.
+            let loader_location = create_location(store, "loads", "test-admin")
+                .await
+                .expect("location");
+            let mut input = snapshot(loader_location);
+            input.nodes.insert(
+                "loader:inventory_feed".into(),
+                SnapshotNode {
+                    kind: "loader".into(),
+                    definition: json!({"name": "inventory_feed", "deps": ["customers", "products"]}),
+                    raw_sql: None,
+                    compiled_sql: None,
+                    python_source: Some("def inventory_feed(ctx): ...".into()),
+                },
+            );
+            input.nodes.insert(
+                "inventory".into(),
+                SnapshotNode {
+                    kind: "source".into(),
+                    definition: json!({"name": "inventory", "entry": {"loader": "inventory_feed"},
+                        "deps": ["loader:inventory_feed"]}),
+                    raw_sql: None,
+                    compiled_sql: None,
+                    python_source: None,
+                },
+            );
+            input.documents.insert(
+                "jobs".into(),
+                json!({"inventory": {"description": "Load inventory",
+                    "selection": ["customers", "products", "inventory"],
+                    "on_failure": {"retries": 1, "retry_delay_seconds": 0}}}),
+            );
+            publish_snapshot(store, &input).await.expect("publish");
+            let scope = (loader_location, "development");
+            let source = requested(loader_location, "inventory");
+            request_job_run(store, (&context, None), &source)
+                .await
+                .expect("request inventory");
+            let claim = claim_next_run(store, &lease, &limits, Some(scope))
+                .await
+                .expect("claim")
+                .expect("inventory run");
+            report(store, &claim, RunChange::Started).await;
+            report(
+                store,
+                &claim,
+                node_finished("customers", NodeOutcome::Failed),
+            )
+            .await;
+            assert_eq!(
+                retries_of(store, source.run_id).await,
+                Vec::<(String, Vec<String>)>::new(),
+                "{}: inventory's loader reads products, still to run, so no retry starts mid-run",
+                test_case.description
+            );
+
+            // A source whose loader reads an intermediate loader waits for that loader's run too.
+            let chain_location = create_location(store, "chained_loads", "test-admin")
+                .await
+                .expect("location");
+            let mut input = snapshot(chain_location);
+            for (key, kind, definition) in [
+                (
+                    "loader:stage_feed",
+                    "loader",
+                    json!({"name": "stage_feed", "deps": ["products"]}),
+                ),
+                (
+                    "source:stage_feed",
+                    "source",
+                    json!({"name": "stage_feed",
+                    "entry": {"loader": "stage_feed"}, "intermediate_loader": true,
+                    "deps": ["loader:stage_feed"]}),
+                ),
+                (
+                    "loader:inventory_feed",
+                    "loader",
+                    json!({"name": "inventory_feed",
+                    "deps": ["customers", "loader:stage_feed"]}),
+                ),
+                (
+                    "inventory",
+                    "source",
+                    json!({"name": "inventory",
+                    "entry": {"loader": "inventory_feed"}, "deps": ["loader:inventory_feed"]}),
+                ),
+            ] {
+                input.nodes.insert(
+                    key.into(),
+                    SnapshotNode {
+                        kind: kind.into(),
+                        definition,
+                        raw_sql: None,
+                        compiled_sql: None,
+                        python_source: None,
+                    },
+                );
+            }
+            input.documents.insert(
+                "jobs".into(),
+                json!({"inventory": {"description": "Load inventory through a staged feed",
+                    "selection": ["customers", "products", "source:stage_feed", "inventory"],
+                    "on_failure": {"retries": 1, "retry_delay_seconds": 0}}}),
+            );
+            publish_snapshot(store, &input).await.expect("publish");
+            let scope = (chain_location, "development");
+            let source = requested(chain_location, "inventory");
+            request_job_run(store, (&context, None), &source)
+                .await
+                .expect("request inventory");
+            let claim = claim_next_run(store, &lease, &limits, Some(scope))
+                .await
+                .expect("claim")
+                .expect("inventory run");
+            report(store, &claim, RunChange::Started).await;
+            report(
+                store,
+                &claim,
+                node_finished("products", NodeOutcome::Success),
+            )
+            .await;
+            report(
+                store,
+                &claim,
+                node_finished("customers", NodeOutcome::Failed),
+            )
+            .await;
+            assert_eq!(
+                retries_of(store, source.run_id).await,
+                Vec::<(String, Vec<String>)>::new(),
+                "{}: inventory's loader reads the staged feed, still to run, so no retry starts mid-run",
                 test_case.description
             );
 

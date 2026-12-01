@@ -39,6 +39,7 @@ import type {
 	QueueWait,
 	Run,
 	RunDetail,
+	RunEdge,
 	RunEventPage,
 	RunEventQuery,
 	RunListQuery,
@@ -336,6 +337,12 @@ export class MockOperate {
 		return rec ? [rec, ...this.#children(rec)].map((r) => ({ id: r.run.id, jobKey: r.run.jobKey })) : [];
 	}
 
+	getRunEdges(runId: string): Promise<RunEdge[]> {
+		const rec = this.#byId(runId);
+		if (!rec) throw new ApiError('The run is not in this location and target', 404);
+		return this.#ctx.reply(edgesWithin(this.#nodesOf(rec, Date.now()).map((n) => n.nodeKey)));
+	}
+
 	getRunDetail(scope: Scope, runId: string): Promise<RunDetail | null> {
 		const rec = this.#byId(runId);
 		if (!rec) return this.#ctx.reply(null);
@@ -344,14 +351,12 @@ export class MockOperate {
 		const children = this.#children(rec).map((c) => this.#view(c, scope));
 		const parentRec = rec.run.parentRunId ? this.#byId(rec.run.parentRunId) : undefined;
 		const nodes = this.#nodesOf(rec, now);
-		const nodeKeys = nodes.map((n) => n.nodeKey);
 		const ownRecords = [rec, ...this.#children(rec)];
 		const detail: RunDetail = {
 			run,
 			parent: parentRec ? this.#view(parentRec, scope) : null,
 			children,
 			nodes,
-			edges: edgesWithin(nodeKeys),
 			invocations: ownRecords.flatMap((r) => invocations(r)),
 			cancel: rec.script.cancel ? structuredClone(rec.script.cancel) : null,
 			provenance: {
@@ -1264,7 +1269,7 @@ export class MockOperate {
 				startedAt: null,
 				endedAt: null,
 				lastHeartbeatAt: null,
-				nodeCounts: { success: 0, warn: 0, failed: 0, skipped: 0, running: 0, pending: 0 },
+				nodeCounts: { success: 0, warn: 0, failed: 0, skipped: 0, notRun: 0, running: 0, pending: 0 },
 				cost: null,
 				ignoredAuditFailures: 0,
 				versionPolicy: null,

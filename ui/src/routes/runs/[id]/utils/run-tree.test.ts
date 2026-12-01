@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CatalogNode, Run, RunEdge, RunNode } from '$lib/api';
-import { attentionKeys, QUEUED_FOLD, runTree, visibleRows, type TreeView, type VisibleRow } from './run-tree';
+import { attentionKeys, countsText, QUEUED_FOLD, runTree, visibleRows, type TreeView, type VisibleRow } from './run-tree';
 
 const run = (id: string, jobKey: string, status: Run['status']) => ({ id, jobKey, status }) as unknown as Run;
 const at = (minute: number) => new Date(Date.UTC(2026, 10, 28, 1, minute)).toISOString();
@@ -52,6 +52,17 @@ describe('runTree', () => {
 		expect(prepJob.counts).toMatchObject({ running: 0, waiting: 1, skipped: 1 });
 		// A job still under way reads as running past a failure inside it; the failure stays in its counts.
 		expect([failedJob.worst, failedJob.start, failedJob.counts.failed]).toEqual(['running', Date.parse(at(0)), 1]);
+	});
+
+	it("counts nodes its stopped worker never reached as not run, apart from skipped, and shows them before the skipped", () => {
+		const nodes = [node('crash', 'built', 'success', 1, 2), node('crash', 'lost', 'not_run'), node('crash', 'cut', 'cancelled'), node('crash', 'after', 'skipped')];
+		const [crashed] = runTree([{ ...run('crash', 'crash_job', 'failed'), startedAt: at(0), endedAt: at(3) } as Run], nodes, new Map());
+		expect(crashed.counts).toMatchObject({ built: 1, not_run: 2, skipped: 1, failed: 0, total: 4 });
+		expect(crashed.worst).toBe('not_run');
+		expect(crashed.children.find((r) => r.label === 'lost')!.worst).toBe('not_run');
+		// Its span ends with its last node, not at the time the page is read.
+		expect(crashed.end).toBe(Date.parse(at(2)));
+		expect(countsText(crashed.counts, false)).toBe('2 not run · 1 skipped · 1 built');
 	});
 
 	it('ticks node names where a path would select other nodes or is refused, and keeps folder IDs apart', () => {

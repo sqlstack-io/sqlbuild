@@ -5,6 +5,7 @@ import os
 import re
 import signal
 import sqlite3
+import subprocess
 import time
 from dataclasses import replace
 from datetime import datetime
@@ -31,12 +32,15 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.helpers import (
     duckshop_orchestration,
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_types import (
+    BlockedMemberTestCase,
+    BlockedProducerLoadTestCase,
     CheckExecutionTestCase,
     CheckResultsTestCase,
     ClaimedLoadTestCase,
     ClaimedWorker,
     ForcedWorkerStopTestCase,
     GroupExecutionTestCase,
+    HeldBackMemberTestCase,
     HeldNodeRunTestCase,
     NodeResultsTestCase,
     ProviderSecretsHealthTestCase,
@@ -48,29 +52,42 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_
     WorkerReportTestCase,
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helpers import (
+    BLOCKED_GROUP_WAREHOUSE,
     INGRESS_LOADER_FILES,
     INTERMEDIATE_LOADER_FILES,
     LOADED_ORDER_FILES,
     REGION_PROVIDER_FILES,
     awaits_grant,
+    blocked_member_group,
+    blocked_sensor_files,
     cancel_running_statement,
     claimed_worker,
+    control_query,
     current_snapshot,
     duckdb_rows,
     launch_adhoc,
+    loader_member_outcome,
+    member_attempts,
+    open_gate,
     processes_naming,
     provider_secrets_health,
+    publish_generation,
     report_worker_change,
     request_adhoc,
+    retry_group_member,
+    round_trip_loader_files,
     run_and_node_status,
     run_event_order,
+    run_failure_alerts,
     run_write_set,
     running_statement,
     scheduled_worker,
+    sensor_requests,
     snapshot_api,
     uncooperative_worker_pid,
     wait_for_log,
     wait_for_run,
+    wait_for_sensor_past,
     without_loads,
     worker_printed,
     worker_result,
@@ -82,6 +99,37 @@ ENV_FILE_REGION_FILES: dict[str, str] = {
     ".env": "WORKER_ENV_REGION_CODE=42\nWORKER_ENV_TOKEN=worker-token\n"
 } | REGION_PROVIDER_FILES
 
+# marts_job builds only what staging_job's failure skips, and gate_job reads none of it.
+NOTHING_OF_ITS_OWN_FILES: dict[str, str] = {
+    "orchestration/jobs/marts_job.toml": (
+        'name = "marts_job"\ndescription = "Build marts."\nselect = "totals"\n'
+    ),
+    "sql/models/gate_orders.sql": (
+        "MODEL (description 'Gated orders.', materialized table);\nSELECT 1 AS amount\n"
+    ),
+}
+
+# marts_job also posts to a ledger whose provider fails to close once the job's nodes ran.
+FAILING_TEARDOWN_FILES: dict[str, str] = {
+    "python/providers/ledger.py": (
+        "from sqlbuild.providers import Provider\n\n\n"
+        "class Ledger(Provider):\n"
+        '    """The order ledger connection."""\n\n'
+        "    def teardown(self):\n"
+        "        raise RuntimeError('the ledger connection did not close')\n"
+    ),
+    "python/nodes/assets/ledger_orders/asset.py": (
+        "from python.providers.ledger import Ledger\n"
+        "from sqlbuild.assets import asset\n\n\n"
+        "@asset(description='Posts orders to the ledger.')\n"
+        "def ledger_orders(ctx, ledger: Ledger):\n"
+        "    return None\n"
+    ),
+    "orchestration/jobs/marts_job.toml": (
+        'name = "marts_job"\ndescription = "Build marts."\nselect = "orders totals ledger_orders"\n'
+    ),
+}
+
 
 @pytest.mark.parametrize(
     "test_case",
@@ -92,7 +140,7 @@ ENV_FILE_REGION_FILES: dict[str, str] = {
             "SELECT amount FROM orders",
             "failed",
             [(11,)],
-            expected_child_statuses={"staging_job": ("failed",), "marts_job": ("failed",)},
+            expected_child_statuses={"staging_job": ("failed",), "marts_job": ("blocked",)},
         ),
         GroupExecutionTestCase(
             "successful jobs honor compiled boundaries",
@@ -239,6 +287,312 @@ def test_given_a_scheduled_group_when_workers_execute_then_dependencies_and_fail
             ).fetchone() == (0,)
         with duckdb.connect(str(project_dir / "warehouse.duckdb"), read_only=True) as warehouse:
             assert warehouse.sql(test_case.warehouse_query).fetchall() == test_case.expected_rows
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        BlockedMemberTestCase(
+            f"{name}, the retry succeeds",
+            backend,
+            expected_group="success",
+            expected_marts_attempts=[("blocked", False), ("success", True)],
+            expected_alerts=["staging_job"],
+            expected_warehouse=[(11, 1)],
+        )
+        for name, backend in (("SQLite", "sqlite"), ("PostgreSQL", "postgres"))
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_member_held_back_by_another_s_failure_when_a_person_retries_the_failure_then_it_resumes_without_a_retry_or_alert_of_its_own(
+    test_case: BlockedMemberTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with blocked_member_group(tmp_path, monkeypatch, test_case.backend, files={}) as group:
+        assert (group.marts["status"], group.marts["node_counts_json"]) == (
+            "blocked",
+            {"success": 1, "skipped": 1},
+        ), group.worker.log.read_text()
+        assert control_query(
+            group.database,
+            "SELECT status, skipped_because_of FROM sqb_run_nodes "
+            "WHERE run_id=? AND node_key='model:totals'",
+            group.marts["run_id"],
+        ) == [("skipped", "model:broken_orders")]
+        _ = group.feed.write_text("value\n17\n")
+        assert retry_group_member(group, tmp_path / "control", "staging_job") == {"applied": True}
+        open_gate(group.gate)
+        ended: dict[str, Any] = wait_for_run(
+            group.worker.api, group.worker.process, group.worker.log, run_id=group.group_id
+        )
+        assert ended["status"] == test_case.expected_group, group.worker.log.read_text()
+        assert member_attempts(group.database, "marts_job") == test_case.expected_marts_attempts, (
+            "the blocked member resumes after the retry, with no automatic attempt of its own"
+        )
+        assert run_failure_alerts(group.database) == test_case.expected_alerts
+    with duckdb.connect(
+        str(group.worker.project / "warehouse.duckdb"), read_only=True
+    ) as warehouse:
+        assert warehouse.sql(BLOCKED_GROUP_WAREHOUSE).fetchall() == test_case.expected_warehouse
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        BlockedMemberTestCase(
+            f"{name}, nobody retries the failure",
+            backend,
+            expected_group="failed",
+            expected_marts_attempts=[("blocked", False)],
+            expected_alerts=["annual_orders_job_group", "staging_job"],
+            expected_warehouse=[(11, 0)],
+            expected_sensors=["on_marts_blocked_sensor"],
+        )
+        for name, backend in (("SQLite", "sqlite"), ("PostgreSQL", "postgres"))
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_member_held_back_by_another_s_failure_when_nobody_retries_it_then_it_stays_blocked_and_only_blocked_sensors_fire(
+    test_case: BlockedMemberTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with blocked_member_group(
+        tmp_path, monkeypatch, test_case.backend, files=blocked_sensor_files()
+    ) as group:
+        assert (group.marts["status"], group.marts["node_counts_json"]) == (
+            "blocked",
+            {"success": 1, "skipped": 1},
+        ), group.worker.log.read_text()
+        open_gate(group.gate)
+        ended: dict[str, Any] = wait_for_run(
+            group.worker.api, group.worker.process, group.worker.log, run_id=group.group_id
+        )
+        assert ended["status"] == test_case.expected_group, group.worker.log.read_text()
+        assert member_attempts(group.database, "marts_job") == test_case.expected_marts_attempts
+        assert run_failure_alerts(group.database) == test_case.expected_alerts
+        followed: dict[str, Any] = wait_for_run(
+            group.worker.api, group.worker.process, group.worker.log, job_key="after_blocked_job"
+        )
+        assert followed["status"] == "success", group.worker.log.read_text()
+        wait_for_sensor_past(group, "on_marts_failed_sensor", group.marts["run_id"])
+        requests: list[tuple[str, str]] = sensor_requests(group.database)
+        assert [name for name, _ in requests] == test_case.expected_sensors
+        assert [run_key for _, run_key in requests] == [
+            f"run:{group.marts['run_id']}:after_blocked_job"
+        ]
+    with duckdb.connect(
+        str(group.worker.project / "warehouse.duckdb"), read_only=True
+    ) as warehouse:
+        assert warehouse.sql(BLOCKED_GROUP_WAREHOUSE).fetchall() == test_case.expected_warehouse
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        BlockedProducerLoadTestCase(
+            "SQLite, the member with the asset runs the loader",
+            "sqlite",
+            loader_job="marts_job",
+            selections={"marts_job": "orders totals export_orders raw_exports"},
+            expected_waits=["staging_job"],
+            expected_nodes=[
+                ("asset:export_orders", "skipped", "model:broken_orders"),
+                ("model:orders", "success", None),
+                ("model:totals", "skipped", "model:broken_orders"),
+                ("source:raw_exports", "skipped", "model:broken_orders"),
+            ],
+        ),
+        BlockedProducerLoadTestCase(
+            "PostgreSQL, the member with the asset runs the loader",
+            "postgres",
+            loader_job="marts_job",
+            selections={"marts_job": "orders totals export_orders raw_exports"},
+            expected_waits=["staging_job"],
+            expected_nodes=[
+                ("asset:export_orders", "skipped", "model:broken_orders"),
+                ("model:orders", "success", None),
+                ("model:totals", "skipped", "model:broken_orders"),
+                ("source:raw_exports", "skipped", "model:broken_orders"),
+            ],
+        ),
+        BlockedProducerLoadTestCase(
+            "SQLite, a member of its own runs the loader after the member with the asset",
+            "sqlite",
+            loader_job="exports_job",
+            selections={"marts_job": "orders totals export_orders", "exports_job": "raw_exports"},
+            expected_waits=["marts_job"],
+            expected_nodes=[("source:raw_exports", "skipped", "model:broken_orders")],
+        ),
+        BlockedProducerLoadTestCase(
+            "PostgreSQL, a member of its own runs the loader after the member with the asset",
+            "postgres",
+            loader_job="exports_job",
+            selections={"marts_job": "orders totals export_orders", "exports_job": "raw_exports"},
+            expected_waits=["marts_job"],
+            expected_nodes=[("source:raw_exports", "skipped", "model:broken_orders")],
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_load_whose_producer_another_member_s_failure_blocks_when_the_group_runs_it_then_the_load_is_skipped_unrun(
+    test_case: BlockedProducerLoadTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    files: dict[str, str] = round_trip_loader_files(test_case, "Build exports.")
+    with blocked_member_group(tmp_path, monkeypatch, test_case.backend, files=files) as group:
+        open_gate(group.gate)
+        ran: dict[str, Any] = wait_for_run(
+            group.worker.api, group.worker.process, group.worker.log, job_key=test_case.loader_job
+        )
+        assert ran["snapshot_generation"] == 1, group.worker.log.read_text()
+        assert loader_member_outcome(group, test_case.loader_job, ran) == (
+            test_case.expected_waits,
+            test_case.expected_nodes,
+            False,
+        ), group.worker.log.read_text()
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        BlockedProducerLoadTestCase(
+            "SQLite, a person retries the member with the asset and the loader",
+            "sqlite",
+            loader_job="marts_job",
+            selections={"marts_job": "orders totals export_orders raw_exports"},
+            expected_waits=["staging_job"],
+            expected_nodes=[
+                ("asset:export_orders", "skipped", "model:broken_orders"),
+                ("model:orders", "success", None),
+                ("model:totals", "skipped", "model:broken_orders"),
+                ("source:raw_exports", "skipped", "model:broken_orders"),
+            ],
+        ),
+        BlockedProducerLoadTestCase(
+            "PostgreSQL, a person retries the member with the asset and the loader",
+            "postgres",
+            loader_job="marts_job",
+            selections={"marts_job": "orders totals export_orders raw_exports"},
+            expected_waits=["staging_job"],
+            expected_nodes=[
+                ("asset:export_orders", "skipped", "model:broken_orders"),
+                ("model:orders", "success", None),
+                ("model:totals", "skipped", "model:broken_orders"),
+                ("source:raw_exports", "skipped", "model:broken_orders"),
+            ],
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_load_whose_producer_another_member_s_failure_blocks_when_a_person_retries_its_member_on_a_newer_version_then_the_load_is_skipped_unrun(
+    test_case: BlockedProducerLoadTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    files: dict[str, str] = round_trip_loader_files(test_case, "Build exports.")
+    with blocked_member_group(tmp_path, monkeypatch, test_case.backend, files=files) as group:
+        open_gate(group.gate)
+        _ = wait_for_run(
+            group.worker.api, group.worker.process, group.worker.log, job_key=test_case.loader_job
+        )
+        write_files(
+            project_dir=group.worker.project,
+            files=round_trip_loader_files(test_case, "Build exports again."),
+        )
+        published: subprocess.CompletedProcess[str] = publish_generation(
+            group.worker.project, group.worker.api, 2
+        )
+        assert published.returncode == 0, published.stderr
+        assert retry_group_member(
+            group, tmp_path / "control", test_case.loader_job, scope="whole_job"
+        ) == {"applied": True}
+        retry_id: str = str(
+            control_query(
+                group.database,
+                "SELECT run_id FROM sqb_runs WHERE job_key=? ORDER BY queued_at DESC",
+                test_case.loader_job,
+            )[0][0]
+        )
+        retried: dict[str, Any] = wait_for_run(
+            group.worker.api, group.worker.process, group.worker.log, run_id=retry_id
+        )
+        assert retried["snapshot_generation"] == 2, group.worker.log.read_text()
+        assert loader_member_outcome(group, test_case.loader_job, retried) == (
+            test_case.expected_waits,
+            test_case.expected_nodes,
+            False,
+        ), group.worker.log.read_text()
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        HeldBackMemberTestCase(
+            "SQLite, it has nothing of its own to run",
+            "sqlite",
+            files=NOTHING_OF_ITS_OWN_FILES,
+            files_after_publication={},
+            expected_marts=("blocked", {"skipped": 1}),
+            expected_alerts=["annual_orders_job_group", "staging_job"],
+        ),
+        HeldBackMemberTestCase(
+            "PostgreSQL, it has nothing of its own to run",
+            "postgres",
+            files=NOTHING_OF_ITS_OWN_FILES,
+            files_after_publication={},
+            expected_marts=("blocked", {"skipped": 1}),
+            expected_alerts=["annual_orders_job_group", "staging_job"],
+        ),
+        HeldBackMemberTestCase(
+            "SQLite, its env file breaks after publication, so nothing runs",
+            "sqlite",
+            files={},
+            files_after_publication={".env": "not a pair\n"},
+            expected_marts=("failed", {"skipped": 2}),
+            expected_alerts=["annual_orders_job_group", "gate_job", "marts_job", "staging_job"],
+        ),
+        HeldBackMemberTestCase(
+            "PostgreSQL, its env file breaks after publication, so nothing runs",
+            "postgres",
+            files={},
+            files_after_publication={".env": "not a pair\n"},
+            expected_marts=("failed", {"skipped": 2}),
+            expected_alerts=["annual_orders_job_group", "gate_job", "marts_job", "staging_job"],
+        ),
+        HeldBackMemberTestCase(
+            "SQLite, a provider fails to close after its own nodes succeeded",
+            "sqlite",
+            files=FAILING_TEARDOWN_FILES,
+            files_after_publication={},
+            expected_marts=("failed", {"skipped": 1, "success": 2}),
+            expected_alerts=["annual_orders_job_group", "marts_job", "staging_job"],
+        ),
+        HeldBackMemberTestCase(
+            "PostgreSQL, a provider fails to close after its own nodes succeeded",
+            "postgres",
+            files=FAILING_TEARDOWN_FILES,
+            files_after_publication={},
+            expected_marts=("failed", {"skipped": 1, "success": 2}),
+            expected_alerts=["annual_orders_job_group", "marts_job", "staging_job"],
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_member_held_back_by_another_s_failure_when_it_ends_then_it_is_blocked_only_if_its_own_command_succeeded(
+    test_case: HeldBackMemberTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with blocked_member_group(
+        tmp_path,
+        monkeypatch,
+        test_case.backend,
+        files=test_case.files,
+        files_after_publication=test_case.files_after_publication,
+    ) as group:
+        assert (
+            group.marts["status"],
+            group.marts["node_counts_json"],
+        ) == test_case.expected_marts, group.worker.log.read_text()
+        open_gate(group.gate)
+        ended: dict[str, Any] = wait_for_run(
+            group.worker.api, group.worker.process, group.worker.log, run_id=group.group_id
+        )
+        assert ended["status"] == "failed", group.worker.log.read_text()
+        assert run_failure_alerts(group.database) == test_case.expected_alerts
 
 
 @pytest.mark.parametrize(

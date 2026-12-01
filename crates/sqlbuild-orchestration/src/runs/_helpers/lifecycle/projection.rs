@@ -3,13 +3,15 @@
 use std::collections::BTreeMap;
 
 use serde_json::json;
+use uuid::Uuid;
 
 use crate::run_output::constants::NODE_LOG_MESSAGE_BYTES;
 use crate::runs::_helpers::lifecycle::checks::check_execution_history;
 use crate::runs::_helpers::lifecycle::claims::release_nodes;
 use crate::runs::_helpers::lifecycle::nodes::project_node;
+use crate::runs::_helpers::lifecycle::retries::member_unfinished;
 use crate::runs::constants::WORKER_LOST_ERROR_CODE;
-use crate::runs::models::{ChangingRun, RunChange, RunChangeRequest, RunOutcome};
+use crate::runs::models::{ChangingRun, RunChange, RunChangeRequest, RunOutcome, RunRequest};
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
 use crate::store::models::{ControlTransaction, Parameter};
@@ -182,7 +184,9 @@ pub(crate) async fn project_run_state(
             .await?;
         }
         RunChange::Finished {
-            outcome, reason, ..
+            outcome,
+            reason,
+            exit_code,
         } => {
             let cancelled = *outcome == RunOutcome::Cancelled;
             (transaction, _) = query(transaction,
@@ -192,11 +196,23 @@ pub(crate) async fn project_run_state(
                     Parameter::Text(if cancelled { "cancelled" } else { "not_run" }.into()), Parameter::Time(now), Parameter::Id(request.run_id)]).await?;
             let counts;
             (transaction, counts) = count_nodes(transaction, request.run_id).await?;
+            let mut status = *outcome;
+            if status == RunOutcome::Failed
+                && state.cancel_requested_at.is_none()
+                && *exit_code == Some(0)
+                && counts.contains_key("skipped")
+            {
+                let blocked;
+                (transaction, blocked) = blocked_member(transaction, request.run_id).await?;
+                if blocked {
+                    status = RunOutcome::Blocked;
+                }
+            }
             (transaction, _) = query(
                 transaction,
                 "UPDATE sqb_runs SET status=$1, status_reason=$2, ended_at=$3, node_counts_json=$5 WHERE run_id=$4",
                 vec![
-                    Parameter::Text(outcome.as_str().into()),
+                    Parameter::Text(status.as_str().into()),
                     Parameter::Text(reason.clone()),
                     Parameter::Time(now),
                     Parameter::Id(request.run_id),
@@ -230,4 +246,25 @@ async fn count_nodes(
         })
         .collect();
     Ok((transaction, counts))
+}
+
+/// Whether a failed group member, whose command exited 0, left nothing unfinished of its own: none of its checks failed or was left running by a lost worker, and every node it did not build was skipped because another member's node did not succeed.
+async fn blocked_member(
+    transaction: ControlTransaction,
+    run_id: Uuid,
+) -> Result<(ControlTransaction, bool), ControlError> {
+    let (transaction, rows) = query(
+        transaction,
+        "SELECT r.request_json FROM sqb_runs r WHERE r.run_id=$1 AND r.parent_run_id IS NOT NULL \
+         AND NOT EXISTS (SELECT 1 FROM sqb_run_nodes c WHERE c.run_id=r.run_id AND c.kind<>'node' AND c.status IN ('failed','running'))",
+        vec![Parameter::Id(run_id)],
+    )
+    .await?;
+    let Some(row) = rows.into_iter().next() else {
+        return Ok((transaction, false));
+    };
+    let source: RunRequest = serde_json::from_value(row["request_json"].clone())
+        .map_err(|error| ControlError::Invalid(error.to_string()))?;
+    let (transaction, own) = member_unfinished(transaction, &source).await?;
+    Ok((transaction, own.is_empty()))
 }

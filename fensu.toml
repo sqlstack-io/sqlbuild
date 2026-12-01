@@ -1408,6 +1408,10 @@ paths = ["crates/sqlbuild-orchestration/src/warehouse_history/main/checks/read_p
 reason = "Each person run read hands its own read (events of some types, statements up to a limit, ignored audit failures) to run_read, which finds the run and authorizes it in one read transaction; only the delegating call shape is alike."
 
 [[dupes.allowlist]]
+paths = ["crates/sqlbuild-orchestration/src/runs/main/listings/list_person_member_nodes.rs", "crates/sqlbuild-orchestration/src/runs/main/listings/list_person_run_edges.rs", "crates/sqlbuild-orchestration/src/runs/main/listings/list_person_run_nodes.rs"]
+reason = "Each person run listing hands its own read (the run's nodes, its member runs' nodes, its lineage) to person_run_read, which authorizes the run and reads in that transaction; only the delegating call shape is alike."
+
+[[dupes.allowlist]]
 paths = ["crates/sqlbuild-orchestration/src/warehouse_history/main/runs/read_person_run_check_evidence.rs", "crates/sqlbuild-orchestration/src/warehouse_history/main/runs/read_person_run_statement_sql.rs"]
 reason = "Each person run read hands its own lookup (a check result's kept rows, a statement's SQL) to sensitive_run_read with the permission and audit action it needs (view.evidence and evidence.read, view.sql and sql.read); only the delegating call shape is alike."
 
