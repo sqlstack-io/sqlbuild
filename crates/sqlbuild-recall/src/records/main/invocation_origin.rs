@@ -17,7 +17,6 @@ pub fn invocation_origin(
                 .pointer("/integration/name")
                 .and_then(serde_json::Value::as_str)
                 .map(str::to_owned),
-            // A context that isn't JSON still came from an integration; it names none.
             Err(_) => None,
         };
         return if integration.as_deref() == Some(SQLBUILD_INTEGRATION_NAME) {
