@@ -2,9 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::declarations::constants::{
-    LOADER_KIND, SEED_KEY_PREFIX, SOURCE_KIND, SOURCE_LOADER_POINTER,
-};
+use crate::declarations::constants::SEED_KEY_PREFIX;
 use crate::declarations::models::GroupCycle;
 use crate::snapshots::models::SnapshotInput;
 
@@ -123,32 +121,17 @@ pub(crate) fn named_cycle(
     }
 }
 
-/// A node's published `deps`, and for a source its loader, whose upstream Python it waits for too.
+/// A node's published `deps`, which for a source name the load or loader that fills it.
 pub(crate) fn upstream_keys<'a>(input: &'a SnapshotInput, key: &str) -> Vec<&'a str> {
-    let Some(node) = input.nodes.get(key) else {
-        return Vec::new();
-    };
-    let mut upstream: Vec<&'a str> = node
-        .definition
-        .get("deps")
+    input
+        .nodes
+        .get(key)
+        .and_then(|node| node.definition.get("deps"))
         .and_then(serde_json::Value::as_array)
         .into_iter()
         .flatten()
         .filter_map(serde_json::Value::as_str)
-        .collect();
-    if node.kind == SOURCE_KIND
-        && let Some(loader) = node
-            .definition
-            .pointer(SOURCE_LOADER_POINTER)
-            .and_then(serde_json::Value::as_str)
-        && let Some((loader_key, _)) = input
-            .nodes
-            .get_key_value(&format!("{LOADER_KIND}:{loader}"))
-        && !upstream.contains(&loader_key.as_str())
-    {
-        upstream.push(loader_key);
-    }
-    upstream
+        .collect()
 }
 
 /// The selected nodes upstream of `start`, a node no member selects, through other such nodes.

@@ -676,7 +676,6 @@ export type RunDetail = {
 	parent: Run | null;
 	children: Run[];
 	nodes: RunNode[];
-	edges: RunEdge[];
 	invocations: RunInvocation[];
 	liveness: RunLiveness | null;
 	cancel: CancelProgress | null;

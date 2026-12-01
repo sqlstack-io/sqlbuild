@@ -1033,6 +1033,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/member-nodes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPersonRunMemberNodes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/nodes": {
         parameters: {
             query?: never;
@@ -4888,6 +4904,12 @@ export interface components {
              * @description The rows a fully rebuilt table holds, read from the warehouse's metadata where that count is exact.
              */
             table_rows?: number | null;
+        };
+        /** @description One run's nodes, as a group run's read lists them for the group run and each of its member runs. */
+        RunNodesRecord: {
+            nodes: components["schemas"]["RunNodeRecord"][];
+            /** Format: uuid */
+            run_id: string;
         };
         /** @enum {string} */
         RunOrigin: "manual" | "schedule" | "sensor" | "rerun" | "backfill";
@@ -9062,6 +9084,52 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RunIgnoredAuditFailure"][];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Run not found for a person who may view the whole target */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listPersonRunMemberNodes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                location_id: string;
+                target: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The run's nodes and each of its member runs' nodes, by run, oldest run first; a group run's page reads them in one request */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunNodesRecord"][];
                 };
             };
             /** @description Session rejected */

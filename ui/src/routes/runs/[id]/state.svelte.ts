@@ -1,5 +1,5 @@
 import { to } from '$lib/paths';
-import { type MemberRetryScope, type RunEvent, type RunNode, type RunNodeError } from '$lib/api';
+import { type MemberRetryScope, type RunEdge, type RunEvent, type RunNode, type RunNodeError } from '$lib/api';
 import { untrack } from 'svelte';
 import { followEvents, followOutput, followStatements, newFollow, type RunFollow } from './api/follow';
 import { errorMessage } from '$lib/platform/labels';
@@ -22,6 +22,8 @@ function message(error: unknown): string {
 	return error instanceof Error ? error.message : String(error);
 }
 
+const NO_EDGES: RunEdge[] = [];
+
 /** Run detail state: data, the node selection that filters the bottom pane, and actions. */
 export function createRunDetailState(runId: string) {
 	// Back to this page restores it as it was.
@@ -32,7 +34,20 @@ export function createRunDetailState(runId: string) {
 	// instead of falling ever further behind.
 	const BULKY = { every: 3000 };
 	// `runs` too: a job run or rerun of this run is queued as a run of its own.
-	const detailRes = createResource((client, scope) => client.getRunDetail(scope, runId), (): string[] => ['runs', ...runTopics()], { every: 1000 });
+	// Raw: each reload replaces the detail whole, and a node unchanged since the last read keeps its object, so
+	// the work cached per node object is reused instead of every node coming back as a new proxy.
+	const detailRes = createResource((client, scope) => client.getRunDetail(scope, runId), (): string[] => ['runs', ...runTopics()], { every: 1000, raw: true });
+	// The page shows without the lineage, read once the nodes are and again when their count moves; skip causes and
+	// ready nodes wait for it. A signal asks again, which costs nothing while the count holds and retries a failed read.
+	const nodeCount = $derived(detailRes.data?.nodes.length ?? null);
+	const edgesRes = createResource(
+		async (client, scope) => (nodeCount === null ? null : { nodeCount, edges: await client.getRunEdges(scope, runId, nodeCount) }),
+		(): string[] => ['runs', ...runTopics()],
+		{ raw: true }
+	);
+	// Derived, so a reload that brings the same lineage back leaves what reads it alone.
+	const edges = $derived(edgesRes.data?.edges ?? NO_EDGES);
+	const edgesKnown = $derived(!edgesRes.error && edgesRes.data?.nodeCount === nodeCount);
 	// A group run's own reads are nearly empty, so its log and statements gather its job runs' too.
 	// A string of the sorted IDs, so the reads below reload only when the set of runs changes: not on every detail
 	// reload, nor when a reload lists the job runs in another order, which would read every one again at once.
@@ -103,7 +118,7 @@ export function createRunDetailState(runId: string) {
 	const eventsRes = createResource(
 		(client) => (client.supports('listRunEvents') ? eventsOf.read().then((events) => events.sort((a, b) => a.occurredAt.localeCompare(b.occurredAt))) : Promise.resolve([])),
 		runTopics,
-		BULKY
+		{ ...BULKY, raw: true }
 	);
 	const outputOf = perRun((id) => followOutput(app.client, app.scope!, followOf(id), { id, ended: endedRuns().has(id) }));
 	const outputRes = createResource(
@@ -409,6 +424,7 @@ export function createRunDetailState(runId: string) {
 			actionError = null;
 		},
 		detailRes,
+		edgesRes,
 		eventsRes,
 		get events() {
 			return events;
@@ -436,6 +452,14 @@ export function createRunDetailState(runId: string) {
 		},
 		get detail() {
 			return detail;
+		},
+		/** Lineage between the run's nodes; empty until it is read. */
+		get edges() {
+			return edges;
+		},
+		/** Whether the lineage of the nodes shown now has been read: until then no waiting node can be called ready. */
+		get edgesKnown() {
+			return edgesKnown;
 		},
 		get currentNodes() {
 			return current;
