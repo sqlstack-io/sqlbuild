@@ -1172,7 +1172,13 @@ Details:
   member that also failed on its own isn't resumed; retry it as well. The person needs `run.rerun`
   on every member it resumes, including running ones, or the whole retry is denied with the missing
   permission.
-- A group's own `[retry]` is a final sweep: after the group run ends `failed`, it
+- While a group run is still going, someone with `run.cancel` on a member job can cancel it while
+  it's queued or running, with `POST /api/control/runs/cancel-member` and a new `event_id`, the
+  `group_run_id`, the `job_key` and a `reason`. `sqb admin cancel-run` on the member's run ID does
+  the same. A member that has already ended is refused, such as `orders_job already ended success;
+  only a queued or running member can be cancelled`. Retry a cancelled member as you would a failed
+  one; the retry resumes what the cancel blocked.
+- A group's own `[retry]` is a final sweep: after the group run ends `failed`, not `cancelled`, it
   queues one new linked rerun of the group's failed, cancelled and skipped nodes, and those it never reached.
 - So a retry of a whole run, a job's or a group's, is a new linked run, and a retry of a member
   stays inside its group run.

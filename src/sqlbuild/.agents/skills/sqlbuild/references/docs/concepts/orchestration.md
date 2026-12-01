@@ -222,6 +222,15 @@ on_failure = "skip"
   jobs that depend on it react to it as they would to a failure. A member whose run also fails on
   its own, such as on an env file it can't read or a provider that fails to close, ends `failed`,
   as does one whose worker stops before reporting how the run ended.
+- A member someone cancels while it's queued or running ends `cancelled`, naming who cancelled it
+  and why, and fires `run_event` sensors with `kinds=["cancelled"]`. The jobs that depend on it
+  react to it as they would to a failure, in every `on_failure` mode including `run`: a `skip`
+  member ends `skipped`, such as `skipped because orders_job was cancelled by <name>: <reason>`,
+  and the others skip the nodes downstream of it and end `blocked`. Members that don't depend on it
+  carry on, and none of them raises a failure alert. The group run then ends `cancelled`, naming
+  each cancel, unless a member also failed, which ends it `failed`. See
+  [Retry failures](../cli/server.md#skip-overlapping-runs-and-retry-failures) to cancel or retry a
+  member.
 - A member job's own `[retry]` runs it again inside the group run, and the jobs that depend on it
   wait for its final attempt before `on_failure` applies. A group's `[retry]` reruns the whole
   group's failures once the group run ends; see

@@ -35,7 +35,7 @@ from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from functools import partial
 from io import StringIO
-from itertools import pairwise
+from itertools import groupby, pairwise
 from pathlib import Path
 from typing import Any, Literal, LiteralString, cast
 from urllib.error import HTTPError
@@ -88,7 +88,10 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.helpers import (
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_types import (
     BlockedGroup,
     BlockedProducerLoadTestCase,
+    CancelGroup,
+    CancelRetryTestCase,
     ClaimedWorker,
+    MemberCancelTestCase,
     ScheduledWorker,
     SnapshotApi,
     WorkerDeployment,
@@ -101,6 +104,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.docker
     docker_deployment,
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication.person.helpers import (
+    person_headers,
     person_login,
     person_request,
     provision_person,
@@ -3276,6 +3280,305 @@ def retry_group_member(
         },
         session=person_login(group.worker.api, admin["name"]),
     )
+
+
+# The member a case cancels: staging_job mid-statement, or marts_job while it waits for staging.
+CANCELLED_MEMBER: dict[str, str] = {"running": "staging_job", "queued": "marts_job"}
+# The reason the person gives for cancelling.
+MEMBER_CANCEL_REASON: str = "The orders feed is wrong"
+
+
+# How each kind of member ends once the case's member is cancelled, by (on_failure, stage), and
+# each skipped member's status reason, all from a person named orders-admin cancelling it.
+STAGING_CANCEL: str = f"staging_job was cancelled by orders-admin: {MEMBER_CANCEL_REASON}"
+MARTS_CANCEL: str = f"marts_job was cancelled by orders-admin: {MEMBER_CANCEL_REASON}"
+CANCELLED_STAGING: tuple[str, str, list[tuple[str, str, str | None]]] = (
+    "staging_job",
+    "cancelled",
+    [("model:stg_orders", "cancelled", None)],
+)
+CANCELLED_MARTS: tuple[str, str, list[tuple[str, str, str | None]]] = (
+    "marts_job",
+    "cancelled",
+    [("model:orders", "cancelled", None)],
+)
+SUCCEEDED_REFUNDS: tuple[str, str, list[tuple[str, str, str | None]]] = (
+    "refunds_job",
+    "success",
+    [("model:refunds", "success", None)],
+)
+MEMBER_CANCEL_OUTCOMES: dict[
+    tuple[str, str],
+    tuple[list[tuple[str, str, list[tuple[str, str, str | None]]]], list[tuple[str, str]]],
+] = {
+    (mode, "running"): (
+        [
+            ("marts_job", status, [("model:orders", "skipped", "model:stg_orders")]),
+            SUCCEEDED_REFUNDS,
+            ("report_job", status, [("model:order_report", "skipped", "model:stg_orders")]),
+            CANCELLED_STAGING,
+        ],
+        reasons,
+    )
+    for mode, status, reasons in (
+        ("partial", "blocked", []),
+        ("run", "blocked", []),
+        (
+            "skip",
+            "skipped",
+            [
+                ("marts_job", f"skipped because {STAGING_CANCEL}"),
+                ("report_job", f"skipped because {STAGING_CANCEL}"),
+            ],
+        ),
+    )
+} | {
+    (mode, "queued"): (
+        [
+            CANCELLED_MARTS,
+            SUCCEEDED_REFUNDS,
+            ("report_job", status, [("model:order_report", "skipped", "model:orders")]),
+            ("staging_job", "success", [("model:stg_orders", "success", None)]),
+        ],
+        reasons,
+    )
+    for mode, status, reasons in (
+        ("partial", "blocked", []),
+        ("run", "blocked", []),
+        ("skip", "skipped", [("report_job", f"skipped because {MARTS_CANCEL}")]),
+    )
+}
+
+# How each member ends when an admin cancels staging_job mid-statement, every member set to `run`,
+# and refunds_job fails on its own.
+CANCEL_WITH_FAILED_REFUNDS: list[tuple[str, str, list[tuple[str, str, str | None]]]] = [
+    ("marts_job", "blocked", [("model:orders", "skipped", "model:stg_orders")]),
+    ("refunds_job", "failed", [("model:refunds", "failed", None)]),
+    ("report_job", "blocked", [("model:order_report", "skipped", "model:stg_orders")]),
+    CANCELLED_STAGING,
+]
+
+
+def member_cancel_files(
+    gate: Path, test_case: MemberCancelTestCase | CancelRetryTestCase
+) -> dict[str, str]:
+    """A group whose marts member reads staging's stg_orders, whose report member reads marts'
+    orders, with an independent refunds member, every member set to the case's `on_failure`.
+    staging runs a statement only a cancel ends, or, when the case cancels marts as it waits,
+    reads `gate` until the test writes to it."""
+    csv: str = "columns={'opened': 'INTEGER'}, header=true, auto_detect=false"
+    staging: str = {
+        "running": "SELECT sum(sin(value)) AS amount FROM range(10000000000) t(value)",
+        "queued": f"SELECT opened AS amount FROM read_csv('{gate}', {csv})",
+    }[test_case.stage]
+    models: dict[str, str] = {
+        "stg_orders": staging,
+        "orders": 'SELECT amount FROM __ref("stg_orders")',
+        "order_report": 'SELECT amount FROM __ref("orders")',
+        "refunds": test_case.refunds_sql,
+    }
+    jobs: dict[str, str] = {
+        "staging_job": "stg_orders",
+        "marts_job": "orders",
+        "report_job": "order_report",
+        "refunds_job": "refunds",
+    }
+    return (
+        {
+            f"sql/models/{name}.sql": (
+                f"MODEL (description 'Model {name}.', materialized table);\n{sql}\n"
+            )
+            for name, sql in models.items()
+        }
+        | {
+            f"orchestration/jobs/{job}.toml": (
+                f'name = "{job}"\ndescription = "Build {select}."\nselect = "{select}"\n'
+            )
+            for job, select in jobs.items()
+        }
+        | {
+            "orchestration/job_groups/annual_orders_job_group.toml": (
+                'name = "annual_orders_job_group"\n'
+                'description = "Stage, build marts and the report, and refunds."\n'
+                f"jobs = {json.dumps(list(jobs))}\n"
+                f'dependencies = {{ on_failure = "{test_case.mode}" }}\n'
+                'schedule = { cron = "0 0 * * *", timezone = "UTC", '
+                'starts_at = "2000-01-01T00:00:00Z" }\n'
+            )
+        }
+    )
+
+
+@contextmanager
+def member_cancel_group(
+    directory: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    test_case: MemberCancelTestCase | CancelRetryTestCase,
+) -> Iterator[CancelGroup]:
+    """`member_cancel_files` on a real server and worker, with an admin signed in, once
+    staging's statement runs."""
+    gate: Path = directory / "gate.fifo"
+    os.mkfifo(gate)
+    case: WorkerExecutionTestCase = WorkerExecutionTestCase(
+        description=test_case.description,
+        model_sql='SELECT amount FROM __ref("stg_orders")',
+        warehouse_query="SELECT 1",
+        expected_status="",
+        expected_rows=[],
+        default_job_files={},
+        files=member_cancel_files(gate, test_case),
+    )
+    with (
+        control_database(test_case.backend) as url,
+        scheduled_worker(
+            directory,
+            monkeypatch,
+            case,
+            server_arguments=("--password-origin", "https://control.example.com"),
+            database_url=url,
+        ) as worker,
+    ):
+        database: str = url or f"sqlite://{worker.control_store}"
+        admin: dict[str, Any] = provision_person(
+            directory / "control", "create-user", "orders-admin", database_url=url
+        )
+        session: tuple[str, str] = person_login(worker.api, admin["name"])
+        deadline: float = time.monotonic() + 30
+        while not control_query(
+            database,
+            "SELECT 1 FROM sqb_run_nodes WHERE node_key='model:stg_orders' AND status='running'",
+        ):
+            assert worker.process.poll() is None, worker.log.read_text()
+            assert time.monotonic() < deadline, worker.log.read_text()
+            time.sleep(0.05)
+        group_id: str = str(
+            control_query(database, "SELECT run_id FROM sqb_runs WHERE kind='group'")[0][0]
+        )
+        yield CancelGroup(worker, database, url, gate, group_id, session)
+
+
+def member_cancel_response(group: CancelGroup, job_key: str) -> tuple[int, Any]:
+    """A person's cancel of `job_key` inside the group run, as (HTTP status, response body)."""
+    request: Request = Request(
+        group.worker.api.url + "/api/control/runs/cancel-member",
+        data=json.dumps(
+            {
+                "event_id": str(uuid4()),
+                "group_run_id": group.group_id,
+                "job_key": job_key,
+                "reason": MEMBER_CANCEL_REASON,
+            }
+        ).encode(),
+        headers=person_headers(group.session),
+    )
+    try:
+        with urlopen(request, timeout=5) as response:
+            return response.status, json.load(response)
+    except HTTPError as error:
+        return error.code, json.loads(error.read() or b"{}").get("error")
+
+
+def cancel_member(group: CancelGroup, test_case: MemberCancelTestCase) -> None:
+    """Cancel the case's member: through the person API, or with `sqb admin cancel-run` on the
+    member's run."""
+    job_key: str = CANCELLED_MEMBER[test_case.stage]
+
+    def by_api() -> None:
+        assert member_cancel_response(group, job_key) == (200, {"applied": True})
+
+    def by_cli() -> None:
+        run_id: str = str(
+            control_query(
+                group.database,
+                "SELECT run_id FROM sqb_runs WHERE parent_run_id=? AND job_key=?",
+                group.group_id,
+                job_key,
+            )[0][0]
+        )
+        cancelled: subprocess.CompletedProcess[str] = subprocess.run(
+            [
+                str(Path(sys.executable).with_name("sqb")),
+                "admin",
+                "--database-env",
+                "SQLBUILD_SCHEDULER_TEST_STORE",
+                "cancel-run",
+                run_id,
+                "--event-id",
+                str(uuid4()),
+                "--reason",
+                MEMBER_CANCEL_REASON,
+            ],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+        assert cancelled.returncode == 0, cancelled.stderr
+
+    {"api": by_api, "cli": by_cli}[test_case.via]()
+
+
+def retry_cancelled_member(group: CancelGroup, job_key: str) -> Any:
+    """The signed-in admin's retry of `job_key`'s unfinished nodes inside the group run: the
+    response."""
+    return person_request(
+        group.worker.api,
+        "/api/control/runs/retry-member",
+        body={
+            "run_id": str(uuid4()),
+            "group_run_id": group.group_id,
+            "job_key": job_key,
+            "scope": "unfinished_nodes",
+            "reason": "The orders feed is fixed",
+        },
+        session=group.session,
+    )
+
+
+def member_outcomes(group: CancelGroup) -> list[tuple[str, str, list[tuple[str, str, str | None]]]]:
+    """Each member as (job, status, its nodes as (key, status, the node it was skipped because
+    of)), by job."""
+    rows: list[tuple[Any, ...]] = control_query(
+        group.database,
+        "SELECT r.job_key, r.status, n.node_key, n.status, n.skipped_because_of FROM sqb_runs r "
+        "JOIN sqb_run_nodes n ON n.run_id=r.run_id AND n.kind='node' "
+        "WHERE r.parent_run_id=? ORDER BY r.job_key, n.node_key",
+        group.group_id,
+    )
+    members: list[tuple[str, str, list[tuple[str, str, str | None]]]] = []
+    for (job, status), nodes in groupby(rows, key=lambda row: (row[0], row[1])):
+        members.append((job, status, [(key, node, cause) for _, _, key, node, cause in nodes]))
+    return members
+
+
+def member_cancel_record(group: CancelGroup, job_key: str) -> tuple[str | None, str | None]:
+    """Who cancelled `job_key`'s run, by name when a person did, and the reason they gave, as its
+    run record reports them."""
+    run_id: str = str(
+        control_query(
+            group.database,
+            "SELECT run_id FROM sqb_runs WHERE parent_run_id=? AND job_key=?",
+            group.group_id,
+            job_key,
+        )[0][0]
+    )
+    run: dict[str, Any] = wait_for_run(
+        group.worker.api, group.worker.process, group.worker.log, run_id=run_id
+    )
+    return run.get("canceller_name") or run.get("cancelled_by"), run.get("cancel_reason")
+
+
+def skipped_member_reasons(group: CancelGroup) -> list[tuple[str, str]]:
+    """Each skipped member's status reason, as (job, reason), by job."""
+    return [
+        (job, reason)
+        for job, reason in control_query(
+            group.database,
+            "SELECT job_key, status_reason FROM sqb_runs "
+            "WHERE parent_run_id=? AND status='skipped' ORDER BY job_key",
+            group.group_id,
+        )
+    ]
 
 
 def member_attempts(database: str, job_key: str) -> list[tuple[str, bool]]:

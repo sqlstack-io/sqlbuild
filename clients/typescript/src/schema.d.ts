@@ -1513,6 +1513,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/control/runs/cancel-member": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["cancelGroupMember"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/control/runs/rerun": {
         parameters: {
             query?: never;
@@ -2198,6 +2214,15 @@ export interface components {
         };
         /** @enum {string} */
         BuiltinRole: "viewer" | "operator" | "developer" | "admin";
+        /** @description A person's cancel of a member job inside its group run, while the member is still queued or running. */
+        CancelMemberRequest: {
+            /** Format: uuid */
+            event_id: string;
+            /** Format: uuid */
+            group_run_id: string;
+            job_key: string;
+            reason: string;
+        };
         /** @description Browser cancellation cannot supply an actor, claim or lifecycle transition. */
         CancelRunRequest: {
             /** Format: uuid */
@@ -4969,8 +4994,14 @@ export interface components {
             waits: components["schemas"]["QueueWait"][];
         };
         RunRecord: {
+            /** @description The reason given with the cancel; null until a cancel is requested. */
+            cancel_reason?: string | null;
             /** Format: date-time */
             cancel_requested_at?: string | null;
+            /** @description Who asked to cancel the run: `principal:<id>` for a person, otherwise the actor, such as `local-control-store-owner`; null until a cancel is requested. */
+            cancelled_by?: string | null;
+            /** @description The display name of the person who cancelled the run; never set for other actors. */
+            canceller_name?: string | null;
             /** @description An ad-hoc run's command as the person typed it, as argument tokens after `sqb`; absent for every other run. */
             command?: string[] | null;
             /** Format: date-time */
@@ -10546,6 +10577,56 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MutationResponse"];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    cancelGroupMember: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-sqb-csrf": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CancelMemberRequest"];
+            };
+        };
+        responses: {
+            /** @description Whether the cancel was new; replaying the same request returns false */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MutationResponse"];
+                };
+            };
+            /** @description The group run wasn't found, the job isn't a member, the member already ended, or the reason is empty */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
                 };
             };
             /** @description Session rejected */
