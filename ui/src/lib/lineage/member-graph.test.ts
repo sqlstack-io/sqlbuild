@@ -257,6 +257,34 @@ describe('transitive reduction', () => {
 	});
 });
 
+describe('a folder of members that holds folders of its own', () => {
+	// orders holds one job of its own and two subfolders of twelve each, 25 jobs in all, beside a seeds folder.
+	const keys = ['orders_job', ...['online', 'retail'].flatMap((f) => Array.from({ length: 12 }, (_, i) => `${f}_${i}`)), 'seeds_a', 'seeds_b'];
+	const folderOf = (k: string) => (k === 'orders_job' ? 'jobs/orders' : k.startsWith('seeds') ? 'jobs/seeds' : `jobs/orders/${k.split('_')[0]}`);
+	const members = keys.map((k) => member(k, 0, []));
+	const tree = memberFolderTree(keys, folderOf);
+
+	it('opened, draws its subfolders inside its box, so every job it counts is drawn', () => {
+		const { nodes } = memberGraph(members, new Map(), { folders: { tree, open: new Set(['jobs/orders']) } });
+		const ids = new Set(nodes.map((n) => n.id));
+		// Every node's parent is drawn: Svelte Flow loses a node whose parent it can't find.
+		expect(nodes.filter((n) => n.parentId && !ids.has(n.parentId)).map((n) => n.id)).toEqual([]);
+		const box = memberFolderBoxId('jobs/orders');
+		expect(nodes.filter((n) => n.parentId === box).map((n) => n.id).sort()).toEqual([memberFolderCardId('jobs/orders/retail'), memberFolderCardId('jobs/orders/online'), memberNodeId('orders_job')].sort());
+		const counted = nodes.filter((n) => n.parentId === box).reduce((sum, n) => sum + (n.type === 'folder' ? (n.data as { count: number }).count : 1), 0);
+		expect(counted).toBe(25);
+	});
+
+	it('opened all the way down, draws every job, each inside its own folder', () => {
+		const { nodes } = memberGraph(members, new Map(), { folders: { tree, open: new Set(tree.folders.keys()) } });
+		const ids = new Set(nodes.map((n) => n.id));
+		expect(nodes.filter((n) => n.parentId && !ids.has(n.parentId)).map((n) => n.id)).toEqual([]);
+		expect(nodes.filter((n) => n.type === 'member')).toHaveLength(27);
+		expect(nodes.find((n) => n.id === memberNodeId('online_3'))!.parentId).toBe(memberFolderBoxId('jobs/orders/online'));
+		expect(nodes.find((n) => n.id === memberFolderBoxId('jobs/orders/online'))!.parentId).toBe(memberFolderBoxId('jobs/orders'));
+	});
+});
+
 describe('a large group drawn by the folders its members are declared in', () => {
 	const shape = bigGroupShape();
 	const big = shape.members.map((m) => member(m, 0, shape.waits.get(m)));
