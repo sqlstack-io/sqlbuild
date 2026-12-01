@@ -3,8 +3,8 @@ import { RealServer, type RunRecord } from './server';
 
 // A group run whose job loses its worker mid-build, as an out-of-memory kill would: the node building then
 // fails, the nodes it never reached read as not run, not skipped; the job that reads them names the job that
-// stopped; and the line under the title names that job and why it stopped. Every wait watches
-// the server's state.
+// stopped; the line under the title names that job and why it stopped; and the job's own page and log say
+// the worker was lost, in the server's words. Every wait watches the server's state.
 test.describe.configure({ mode: 'serial' });
 test.use({ viewport: { width: 1440, height: 900 } });
 
@@ -73,4 +73,45 @@ test("a stopped worker's unreached nodes read as not run, and the jobs that read
 	await page.getByRole('button', { name: 'crash_job', exact: true }).first().click();
 	await expect(page.getByTestId('job-stopped')).toContainText('Stopped: worker stopped');
 	await expect(page.getByRole('alert')).toHaveCount(0);
+
+	// The job's own page leads its failure with the node the worker was building, in the server's R013
+	// words, and its log has the server's fact of the lost worker as a row.
+	const lost = (await server.events(crashRunId)).find((e) => e.event_type === 'run_worker_lost');
+	expect(lost, 'the server records the lost worker').toBeDefined();
+	await page.goto(`${server.uiUrl}/runs/${crashRunId}`);
+	await expect(page.getByText(/Worker lost while building this node: worker \S+ (exited with code \d+|stopped or vanished)/).first()).toBeVisible({ timeout: 30_000 });
+	const lostRow = page.locator('tr').filter({ has: page.locator('.tag', { hasText: 'failed' }) }).filter({ hasText: lost!.message || 'Worker lost' });
+	await expect(lostRow.first()).toBeVisible();
+});
+
+// A worker that goes quiet without dying: the server marks its run unresponsive once the heartbeats stop,
+// and running again once they come back. The page says how long it has been quiet and that it carries on,
+// and the log keeps both facts.
+test('a paused worker reads as quiet, then carries on when it comes back', async ({ page }) => {
+	test.setTimeout(300_000);
+	const groupRunId = server.startGroupRun('nightly_job_group');
+	let hold = '';
+	await server.until('hold_job to build its held node', async () => {
+		const run = member(await server.members(groupRunId), 'hold_job');
+		if (run?.status !== 'running') return false;
+		hold = run.run_id;
+		return (await server.nodes(hold)).some((n) => n.status === 'running');
+	});
+	server.pauseWorker(hold);
+	try {
+		await server.until('the server to mark hold_job unresponsive', async () => (await server.status(hold)) === 'unresponsive');
+		await page.goto(`${server.uiUrl}/runs/${hold}`);
+		await expect(page.getByText(/^No heartbeat for \S+\.$/).first()).toBeVisible({ timeout: 30_000 });
+		await expect(page.getByText('It carries on if the worker comes back, and fails if the worker is gone.').first()).toBeVisible();
+	} finally {
+		server.resumeWorker(hold);
+	}
+	await server.until('the server to see hold_job again', async () => (await server.status(hold)) === 'running');
+	server.release();
+	await server.until('hold_job to finish', async () => (await server.status(hold)) === 'success');
+
+	await page.goto(`${server.uiUrl}/runs/${hold}`);
+	await expect(page.locator('tr', { hasText: 'Stopped sending heartbeats' }).first()).toBeVisible({ timeout: 30_000 });
+	await expect(page.locator('tr', { hasText: 'Heartbeats resumed' }).first()).toBeVisible();
+	await expect(page.getByText(/^No heartbeat for /)).toHaveCount(0);
 });

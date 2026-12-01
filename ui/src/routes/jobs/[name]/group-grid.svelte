@@ -31,7 +31,7 @@
 	/** A column's label: its day, or its time when the runs shown share one day, so each column reads apart. */
 	const oneDay = $derived(new Set(cols.map((c) => new Date(c.run.queuedAt).toDateString())).size <= 1);
 	const day = (iso: string) => (oneDay ? new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }));
-	const failed = (r: Run | undefined) => !!r && (r.status === 'failed' || r.status === 'presumed_failed');
+	const failed = (r: Run | undefined) => !!r && r.status === 'failed';
 
 	/** How much longer each run takes than the one before, as a share of the average: least squares over the finished runs. */
 	function trend(values: (number | null)[]): number {
