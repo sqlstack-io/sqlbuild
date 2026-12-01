@@ -30,7 +30,9 @@ jobs:
     permissions:
       contents: read
       # Labels the pull requests of a merge group held for a release attempt, which it finds from
-      # the release pull request's commit statuses.
+      # the release pull request's commit statuses and the Release Please runs still working, and
+      # cancels the held group's other runs.
+      actions: write
       pull-requests: write
       statuses: read
     steps:

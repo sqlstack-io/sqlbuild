@@ -14,14 +14,15 @@ on:
 permissions:
   contents: read
 
-# Each merge group has its own gh-readonly-queue ref, so queued groups never cancel each other; the
-# queue itself discards a group's run when it rebuilds the group. A push to a pull request cancels
-# its older run. Adding or removing any label other than `full-verify` starts a run in a group of its
+# Each merge group runs in a group of its own, keyed by its commit: a group requeued on the same
+# base reuses its gh-readonly-queue ref, and must not wait for the run of the group it replaces,
+# which Version Guard cancels when it holds a group. Queued groups never cancel each other. A push
+# to a pull request cancels its older run. Adding or removing any label other than `full-verify` starts a run in a group of its
 # own that verifies nothing, so it never cancels the pull request's real run. The nightly run has
 # its own group, so a manual run on main and the nightly never cancel each other.
 concurrency:
   group: >-
-    verify-${{ github.workflow }}-${{ github.event.merge_group.head_ref || github.ref }}${{
+    verify-${{ github.workflow }}-${{ github.event.merge_group.head_sha || github.ref }}${{
     (github.event.action == 'labeled' || github.event.action == 'unlabeled')
     && github.event.label.name != 'full-verify' && format('-label-{0}', github.run_id) || '' }}${{
     github.event_name == 'schedule' && '-nightly' || '' }}
@@ -1579,7 +1580,9 @@ jobs:
     permissions:
       contents: read
       # Labels the pull requests of a merge group held for a release attempt, which it finds from
-      # the release pull request's commit statuses.
+      # the release pull request's commit statuses and the Release Please runs still working, and
+      # cancels the held group's other runs.
+      actions: write
       pull-requests: write
       statuses: read
     needs:
