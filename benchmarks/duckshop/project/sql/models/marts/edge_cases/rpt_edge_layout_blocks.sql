@@ -22,7 +22,7 @@ WITH final AS (
   SELECT
     11::INTEGER AS order_id,
     4::INTEGER AS customer_id,
-    TIMESTAMP '2026-03-02 09:30:00' AS updated_at
+    '2026-03-02 09:30:00'::TIMESTAMP AS updated_at
   FROM __seed("currencies")
   WHERE currency_code = 'USD'
 )
