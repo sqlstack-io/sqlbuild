@@ -87,18 +87,24 @@ export function createSelection(options: { url?: boolean; follow?: boolean; init
 	let followed = 0;
 
 	const active = $derived(!!(select.trim() || exclude.trim()));
-	/** The keys with each selected source's managed loaders: the server answers a loader's selection with its sources. */
-	const held = $derived.by(() => {
+	/**
+	 * The keys with each selected source's managed loaders: the server answers a loader's selection with its
+	 * sources. The same keys keep the same set, so a catalog update that leaves them alone redraws nothing.
+	 */
+	let lastWithLoaders: Set<string> | null = null;
+	const withLoaders = $derived.by(() => {
 		const loaders = options.loaders?.();
 		if (!keys || !loaders?.size) return keys;
 		const out = new Set(keys);
 		for (const key of keys) for (const loader of loaders.get(key) ?? []) out.add(loader);
-		return out;
+		const last = lastWithLoaders;
+		if (last && last.size === out.size && [...out].every((k) => last.has(k))) return last;
+		return (lastWithLoaders = out);
 	});
 	/** The keys inside `within`, when given; the project-wide keys otherwise. */
 	const scoped = $derived.by(() => {
 		const inside = options.within?.();
-		return held && inside ? new Set([...held].filter((k) => inside.has(k))) : held;
+		return withLoaders && inside ? new Set([...withLoaders].filter((k) => inside.has(k))) : withLoaders;
 	});
 	/** The selected nodes' names, without their `kind:`, for lists that name nodes only by name. */
 	const names = $derived(scoped && new Set([...scoped].map((k) => k.slice(k.indexOf(':') + 1))));
@@ -239,6 +245,10 @@ export function createSelection(options: { url?: boolean; follow?: boolean; init
 		/** The selected keys; null when nothing narrows (every node is in) or not known yet. */
 		get keys() {
 			return scoped;
+		},
+		/** How many managed loaders the selection holds beyond the keys the server answered, through their sources. */
+		get loadersHeld() {
+			return withLoaders && keys ? withLoaders.size - keys.size : 0;
 		},
 		/** With `within`, how many of its nodes the selection holds; null without it or while unknown. */
 		get countWithin() {
