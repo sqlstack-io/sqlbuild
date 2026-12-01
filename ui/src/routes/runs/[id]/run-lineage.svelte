@@ -57,7 +57,7 @@
 	}
 	function draw(data: CatalogNode[]) {
 		const opened = open ?? allFolders(data);
-		const graph = lineageGraph(data, { grouped: true, open: opened, selected: [], tree: folderTree(data), onclose: (f) => setOpen(withFolderClosed(opened, f)), onadd: () => {} });
+		const graph = lineageGraph(data, { grouped: true, open: opened, tree: folderTree(data), onclose: (f) => setOpen(withFolderClosed(opened, f)), onadd: () => {} });
 		const selected = new Set(view.selected);
 		const excluded = new Set(view.excluded);
 		// A folder box holding open folder boxes is marked, so zoomed out only the innermost ones show counts.

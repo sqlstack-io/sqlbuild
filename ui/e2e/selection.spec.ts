@@ -75,6 +75,59 @@ test('a selection is typed, picked, widened, copied, narrowed and built', async 
 	expect(new URL(page.url()).searchParams.get('cmd')).toBe('sqb build -s +tag:finance --exclude tag:revenue');
 });
 
+// What the graph draws, card by card: no folder cards or boxes, as the mock project draws node by node.
+const drawn = async (page: Page) =>
+	(await page.locator('.svelte-flow__node').evaluateAll((els) => els.map((e) => e.getAttribute('data-id') ?? ''))).filter((id) => !id.startsWith('folder:')).sort();
+/** The bar's count, or NaN while it has none, such as while the selection is read. */
+const counted = async (page: Page) => {
+	const text = (await page.locator('.sb-count').innerText()).match(/^([\d,]+) nodes?$/)?.[1];
+	return text ? Number(text.replace(/,/g, '')) : NaN;
+};
+/** Whether the graph draws exactly as many nodes as the bar counts, and some. */
+const matchesCount = async (page: Page) => {
+	const n = (await drawn(page)).length;
+	return n > 0 && n === (await counted(page));
+};
+
+test('a selection draws exactly its nodes; the tree and path: are one state; Show all restores the rest', async ({ page }) => {
+	await openLineage(page);
+	await expect(page.locator('.svelte-flow__node').first()).toBeVisible();
+	const all = await drawn(page);
+
+	await field(page).click();
+	await field(page).pressSequentially('tag:finance');
+	await page.keyboard.press('Enter');
+	await expect(page.getByRole('button', { name: 'Show all' })).toBeVisible();
+	await expect.poll(() => matchesCount(page)).toBe(true);
+	const finance = await drawn(page);
+	expect(finance.length).toBeLessThan(all.length);
+
+	// Context comes from the selection's own +, never from the graph.
+	await page.goto('/lineage?mock&select=%2Btag%3Afinance');
+	await expect.poll(() => matchesCount(page)).toBe(true);
+	expect((await drawn(page)).length).toBeGreaterThan(finance.length);
+
+	// A folder ticked in the tree writes the bar; typing the same text draws the same graph.
+	await page.getByRole('button', { name: 'Show all' }).click();
+	await expect.poll(() => drawn(page)).toEqual(all);
+	await page.getByRole('button', { name: 'Toggle model list' }).click();
+	await page.locator('.tree-label').first().click();
+	await expect.poll(() => new URL(page.url()).searchParams.get('select') ?? '').toMatch(/\S/);
+	const select = new URL(page.url()).searchParams.get('select')!;
+	await expect(chips(page)).not.toHaveCount(0);
+	await expect(page.locator('.browser-group.picked').first()).toBeVisible();
+	await expect.poll(() => matchesCount(page)).toBe(true);
+	const fromTree = await drawn(page);
+	expect(fromTree.length).toBeLessThan(all.length);
+	await shot(page, 'tree-pick');
+
+	await openLineage(page, `&select=${encodeURIComponent(select)}`);
+	await expect.poll(() => drawn(page)).toEqual(fromTree);
+	await page.getByRole('button', { name: 'Show all' }).click();
+	await expect.poll(() => drawn(page)).toEqual(all);
+	await expect(page.getByRole('button', { name: 'Show all' })).toHaveCount(0);
+});
+
 test('+ and ~ typed after a picked chip apply to it, and operators alone never become a chip', async ({ page }) => {
 	await openLineage(page);
 	const suggestions = page.getByRole('listbox', { name: 'Selection suggestions' });

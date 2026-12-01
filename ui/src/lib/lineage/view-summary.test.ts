@@ -34,9 +34,8 @@ describe('view summary', () => {
 		});
 	});
 
-	it('summarises only the nodes drawn for the selected folders or the out-of-date filter', () => {
-		expect(viewSummary(shownNodes(nodes, { selected: ['stock'] })).total).toBe(1);
-		expect(shownNodes(nodes, { selected: [], staleOnly: true }).map((n) => n.key)).toEqual(['model:orders', 'model:customers', 'model:order_view']);
-		expect(shownNodes(nodes, { selected: ['stock'], picked: new Set(['model:orders']) }).map((n) => n.key)).toEqual(['model:orders']);
+	it('summarises only the nodes drawn for picked nodes or the out-of-date filter', () => {
+		expect(shownNodes(nodes, { staleOnly: true }).map((n) => n.key)).toEqual(['model:orders', 'model:customers', 'model:order_view']);
+		expect(viewSummary(shownNodes(nodes, { picked: new Set(['model:orders']) })).total).toBe(1);
 	});
 });

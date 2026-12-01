@@ -5,7 +5,7 @@
 	import type { ViewSummary } from '$lib/lineage/view-summary';
 
 	// A graph's sidebar with nothing selected: what is in view, the filters narrowing it, and what the colours mean.
-	let { summary, filters = [] }: { summary: ViewSummary; filters?: string[] } = $props();
+	let { summary, title = 'In view', filters = [] }: { summary: ViewSummary; title?: string; filters?: string[] } = $props();
 	const key = [
 		{ tone: 'var(--sb-success)', label: 'Succeeded', title: 'Last build succeeded' },
 		{ tone: 'var(--sb-error)', label: 'Failed', title: 'Last build failed' },
@@ -16,7 +16,7 @@
 	];
 </script>
 
-<InspectorSection title="In view">
+<InspectorSection {title}>
 	{#snippet meta()}{plural(summary.total, 'node')}{/snippet}
 	<dl class="facts">
 		{#each summary.byKind as k (k.kind)}<div><dt>{nodeKindPlural[k.kind]}</dt><dd>{k.count.toLocaleString('en')}</dd></div>{/each}
