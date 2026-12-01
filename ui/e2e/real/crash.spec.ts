@@ -111,7 +111,7 @@ test('a paused worker reads as quiet, then carries on when it comes back', async
 	await server.until('hold_job to finish', async () => (await server.status(hold)) === 'success');
 
 	await page.goto(`${server.uiUrl}/runs/${hold}`);
-	await expect(page.locator('tr', { hasText: 'No heartbeat from the worker' }).first()).toBeVisible({ timeout: 30_000 });
-	await expect(page.locator('tr', { hasText: 'Heartbeat back' }).first()).toBeVisible();
+	await expect(page.locator('tr', { hasText: 'Stopped sending heartbeats' }).first()).toBeVisible({ timeout: 30_000 });
+	await expect(page.locator('tr', { hasText: 'Heartbeats resumed' }).first()).toBeVisible();
 	await expect(page.getByText(/^No heartbeat for /)).toHaveCount(0);
 });

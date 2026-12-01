@@ -14,7 +14,7 @@
 	import { formatStamp } from '$lib/format/time';
 	import { nodeLabel, shortRunId } from '$lib/operate/labels';
 	import type { LogEntry } from './utils';
-	import { describeQuery, holdsText, kindOf, outcomeOf, OUTCOMES, QUICK, QUICK_LIST, toggleText, type QuickFilter } from './utils/log-query';
+	import { describeQuery, holdsText, isError, kindOf, outcomeOf, OUTCOMES, QUICK, QUICK_LIST, toggleText, type QuickFilter } from './utils/log-query';
 	import { CHECK_FAILED_CODE, fullStamp, soFarText, tracebackOf } from './utils';
 	import { app } from '$lib/state/app.svelte';
 	import SegmentedFilter from '$lib/components/list/segmented-filter.svelte';
@@ -113,8 +113,7 @@
 		if (t.key === 'kind') return t.value.split(',').includes(kindOf(e));
 		// `outcome:failed,cancelled` is any of them.
 		if (t.key === 'outcome') return t.value.split(',').includes(outcomeOf(e) ?? '');
-		// Errors are failures: a failed node, check or query, not the run's own summary line.
-		if (t.key === 'level') return e.level === (t.value === 'warning' ? 'warn' : t.value) && (t.value !== 'error' || e.category !== 'run');
+		if (t.key === 'level') return t.value === 'error' ? isError(e) : e.level === (t.value === 'warning' ? 'warn' : t.value);
 		if (t.key === 'job') return jobOf(e)?.toLowerCase() === t.value;
 		if (t.key === 'stream') return e.stream === t.value;
 		return [e.nodeKey ?? '', e.text, e.title, ...queriesOf(e).map(queryText)].join(' ').toLowerCase().includes(t.value);
@@ -144,7 +143,7 @@
 	const kindCounts = $derived(countBy(modeEntries.filter((e) => matchesExcept(e, 'kind')), (e): string => kindOf(e)));
 	// A count shows only when it matters: errors and warnings in what the switch shows, none when zero.
 	// Counted over the whole stream, not what the filter leaves: the chips and their counts never come and go as it changes.
-	const streamLevels = $derived(countBy(modeEntries.filter((e) => !(e.level === 'error' && e.category === 'run')), (e) => e.level));
+	const streamLevels = $derived(countBy(modeEntries.filter((e) => e.level !== 'error' || isError(e)), (e) => e.level));
 	const levelButtons = $derived(LEVELS.filter((l) => l.value !== 'debug' || streamLevels.get('debug')).map((l) => ({ ...l, count: streamLevels.get(l.value) ?? 0, on: holdsText(query, l.quick.text) })));
 	const kindOptions = $derived([{ value: 'all', label: 'All kinds', count: [...kindCounts.values()].reduce((a, b) => a + b, 0) }, ...kindValues.map((k) => ({ value: k, label: k, count: kindCounts.get(k) ?? 0 }))]);
 	// Rows whose structured details are open in place; long text stays folded until "show more".

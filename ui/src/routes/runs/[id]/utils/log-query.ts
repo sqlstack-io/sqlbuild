@@ -16,6 +16,11 @@ export function kindOf(e: LogEntry): LogKind {
 	return 'run';
 }
 
+/** Whether a row counts as an error: a failed node, check or query, or the run losing its worker; not the run's own summary line. */
+export function isError(e: LogEntry): boolean {
+	return e.level === 'error' && (e.category !== 'run' || !!e.loss);
+}
+
 const NODE_OUTCOME: Record<string, string> = { success: 'built', warn: 'built', failed: 'failed', skipped: 'skipped', cancelled: 'cancelled', not_run: 'not-run', running: 'building', pending: 'waiting' };
 
 /** How a row ended, for `outcome:`: a node built, failed, skipped…; an audit passed, warned or failed; a query failed. */
