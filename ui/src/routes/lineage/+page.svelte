@@ -1,5 +1,6 @@
 <script lang="ts">
 	import GraphCanvas from '$lib/components/graph/graph-canvas.svelte';
+	import LineageBrowser from './lineage-browser.svelte';
 	import GraphToolbar from '$lib/components/graph/graph-toolbar.svelte';
 	import { countBy } from '$lib/list/count-by';
 	import SelectionBar from '$lib/components/selection/selection-bar.svelte';
@@ -25,7 +26,6 @@
 	import Button from '$lib/components/ui/button/button.svelte';
 	import LoaderIcon from '@lucide/svelte/icons/loader-circle';
 	import PanelLeftIcon from '@lucide/svelte/icons/panel-left';
-	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import { layoutGraph } from '$lib/lineage/layout';
 	import { nodeFields } from '$lib/lineage/node-fields.svelte';
 	import { tracePath } from '$lib/lineage/trace';
@@ -60,7 +60,7 @@
 	import { checkOutcomeTone, nodeOutcomeLabel, nodeOutcomeTone, staleReasonDetail, staleReasonLabel } from '$lib/status';
 	import { statusLabel } from '$lib/build-area/node-status';
 	import { formatCredits, formatMs, formatNumber, kindLine, relationName, runScopePhaseHelp, runScopePhaseLabel, shortName, shortRunId, sqlVersions } from '$lib/build-area/labels';
-	import { GROUPED_ABOVE, cardData, cardStatus, folderOf } from '$lib/lineage/catalog-graph';
+	import { GROUPED_ABOVE, cardStatus, folderOf } from '$lib/lineage/catalog-graph';
 	import { MAX_DRAWN, expandAll, folderBoxId, folderCardId, opensByFolder, tooManyToDraw, folderTree, layoutFolderGraph, withFolderClosed, withFoldersOpen, type FolderTree } from '$lib/lineage/folder-graph';
 	import { NODES_PARAM, coveredFolders, folderTerms, holdsTerms, inSelection, lineageGraph, parseNodes, shownNodes, withTerms } from '$lib/lineage/folder-selection';
 	import JobBoxNode from '$lib/lineage/job-box-node.svelte';
@@ -231,10 +231,6 @@
 		anchorOn(folderBoxId(folder), folderCardId(folder));
 		keptClosed = new Set([...keptClosed, folder]);
 		setOpen(withFolderClosed(expanded, folder));
-	}
-	/** Opens or closes a folder in the side list only. */
-	function toggleTreeFolder(folder: string) {
-		treeOpen = treeOpen.has(folder) ? withFolderClosed(treeOpen, folder) : new Set([...treeOpen, folder]);
 	}
 
 	/** Whether the scope draws by folder, as the default view decides for the whole project. */
@@ -510,8 +506,6 @@
 	const outOfDateCount = $derived(catalogNodes.filter((c) => (c.stale?.length ?? 0) > 0).length);
 	/** The toolbar chip's text for what narrows the graph besides the selection, e.g. "12 out of date". */
 	const selectionLabel = $derived(pickedNodes.length ? plural(pickedNodes.length, 'picked node') : staleOnly ? `${outOfDateCount.toLocaleString('en')} out of date` : '');
-	/** Whether a tree folder is drawn whole because the selection holds a folder around it. */
-	const inScopeFolder = (folder: string) => scopeFolders.some((s) => folder.startsWith(`${s}/`));
 	const statusOptions: { value: StatusFilter; label: string }[] = [
 		{ value: 'stale', label: 'Stale' },
 		{ value: 'changed', label: 'Stale · changed' },
@@ -537,54 +531,6 @@
 			statusFilter.length ? `Status: ${statusFilter.map((f) => statusOptions.find((o) => o.value === f)?.label ?? f).join(', ')} (others dimmed)` : ''
 		].filter(Boolean)
 	);
-
-	// The list names every node, including those inside closed folders.
-	const listNodes = $derived<Pick<Node, 'id' | 'data'>[]>(catalogNodes.map((n) => ({ id: n.key, data: cardData(n) })));
-	const browserNodes = $derived(
-		[...listNodes]
-			.filter((node) => selection.has(node.id))
-			.sort((left, right) => String(left.data.name).localeCompare(String(right.data.name)))
-	);
-
-	// The side list is the folder tree, opened and closed together with the graph's folders. With a
-	// selection, each folder counts the nodes it holds there and what lies outside it is muted.
-	const LIST_LIMIT = 500;
-	type BrowserRow =
-		| { type: 'folder'; id: string; label: string; depth: number; count: number; open: boolean }
-		| { type: 'node'; id: string; depth: number; node: Pick<Node, 'id' | 'data'> };
-	const folderCounts = $derived.by(() => {
-		const counts = new Map<string, number>();
-		const count = (id: string): number => {
-			const f = tree.folders.get(id)!;
-			const total = f.nodes.length + f.folders.reduce((sum, sub) => sum + count(sub), 0);
-			counts.set(id, total);
-			return total;
-		};
-		tree.roots.forEach(count);
-		return counts;
-	});
-	/** With a selection, how many of each folder's nodes it holds; null without one or while it is read. */
-	const selectedCounts = $derived.by(() => {
-		const keys = selection.active ? selection.keys : null;
-		if (!keys) return null;
-		const counts = new Map<string, number>();
-		for (const key of keys) for (const f of tree.chains.get(key) ?? []) counts.set(f, (counts.get(f) ?? 0) + 1);
-		return counts;
-	});
-	const browserRows = $derived.by<BrowserRow[]>(() => {
-		const rows: BrowserRow[] = [];
-		const visit = (id: string, depth: number) => {
-			const f = tree.folders.get(id)!;
-			const open = treeOpen.has(id);
-			rows.push({ type: 'folder', id, label: f.label, depth, count: (selectedCounts ? selectedCounts.get(id) : folderCounts.get(id)) ?? 0, open });
-			if (!open) return;
-			for (const sub of f.folders) visit(sub, depth + 1);
-			const listed = f.nodes.flatMap((key) => catalogByKey.get(key) ?? []).sort((a, b) => a.key.localeCompare(b.key));
-			for (const n of listed) rows.push({ type: 'node', id: n.key, depth: depth + 1, node: { id: n.key, data: cardData(n) } });
-		};
-		tree.roots.forEach((root) => visit(root, 0));
-		return rows;
-	});
 
 	// immediate upstream/downstream of the selected model (for the Lineage tab); with folders drawn,
 	// from the catalog, as an edge to a closed folder doesn't name the node it reaches
@@ -853,44 +799,7 @@
 
 <div class="lineage-stage relative flex min-h-0 flex-1">
 	{#if browserOpen}
-		<aside class="model-browser" class:pick={pickHighlight}>
-			<div class="browser-heading">
-				<span>Nodes</span>
-				<b>{browserNodes.length}</b>
-			</div>
-			<div class="browser-list sb-scroll">
-				{#each browserRows as row (`${row.type}:${row.id}`)}
-					{#if row.type === 'folder'}
-						{@const picked = folderTicked(row.id)}
-						<div class="browser-group" class:picked class:shown={!picked && (scopeFolders.includes(row.id) || inScopeFolder(row.id))} class:outside={!!selectedCounts && !row.count} style:padding-left="{2 + row.depth * 14}px">
-							<!-- raw-button: the tree's expand control; it only opens or closes the folder -->
-							<button class="tree-chevron" onclick={() => toggleTreeFolder(row.id)} aria-expanded={row.open} aria-label="{row.open ? 'Collapse' : 'Expand'} {row.id}"><ChevronRightIcon size={13} class={row.open ? 'rotate-90' : ''} /></button>
-							<!-- raw-button: a folder's row in the tree, clickable as a whole to show that folder -->
-							<button class="tree-label" onclick={(event) => pickFolder(row.id, event)} title="Select only {row.id}; Ctrl/⌘-click to add it"><span>{row.label}</span><b>{row.count}</b></button>
-							<input type="checkbox" class="sb-check tree-check" checked={picked} onchange={() => pickFolder(row.id)} aria-label="Add {row.id} to the selection" />
-						</div>
-					{:else}
-						<!-- raw-button: a node's row in the tree, clickable as a whole to select it -->
-						<button
-							class="browser-row"
-							class:outside={selection.active && !selection.has(row.id)}
-							style:padding-left="{24 + row.depth * 14}px"
-							class:selected={selectedIds.has(row.id)}
-							onclick={() => revealNode(row.id)}
-							title={String(row.node.data.name)}
-						>
-							<i class="browser-status {String(row.node.data.status)}"></i>
-							<span><strong>{row.node.data.label ?? row.node.data.name}</strong></span>
-						</button>
-					{/if}
-				{/each}
-				{#if browserNodes.length === 0}
-					<div class="browser-empty">{selection.active ? 'No nodes in the selection.' : 'No nodes.'}</div>
-				{:else if selection.active && browserNodes.length > LIST_LIMIT}
-					<div class="browser-empty">First {LIST_LIMIT} of {browserNodes.length} matches</div>
-				{/if}
-			</div>
-		</aside>
+		<LineageBrowser {tree} bind:open={treeOpen} {catalogNodes} {catalogByKey} {selection} {scopeFolders} {selectedIds} highlight={pickHighlight} ticked={folderTicked} onpick={pickFolder} onreveal={revealNode} />
 	{/if}
 	<!-- graph canvas -->
 	<div class="graph-panel sb-flow relative min-w-0 flex-1 overflow-hidden" style="background: var(--sb-inset)" bind:this={graphPanel}>
@@ -1236,77 +1145,6 @@
 		height: 6px;
 		border-radius: 50%;
 	}
-	.model-browser {
-		display: flex;
-		width: 244px;
-		flex: 0 0 244px;
-		flex-direction: column;
-		border-right: 1px solid var(--border);
-		background: var(--card);
-	}
-	.browser-heading {
-		display: flex;
-		height: 37px;
-		align-items: center;
-		padding: 0 12px;
-		border-bottom: 1px solid var(--border);
-		color: var(--sb-text-faint);
-		font: 500 11px var(--font-sans);
-	}
-	.browser-heading b {
-		margin-left: auto;
-		color: var(--muted-foreground);
-		font-weight: 500;
-	}
-	.browser-list {
-		min-height: 0;
-		flex: 1;
-		overflow-y: auto;
-		padding: 6px;
-	}
-	.browser-row {
-		display: flex;
-		width: 100%;
-		min-height: 43px;
-		align-items: center;
-		gap: 8px;
-		padding: 6px 8px;
-		border: 0;
-		border-radius: 2px;
-		background: transparent;
-		text-align: left;
-	}
-	.browser-row:hover {
-		background: var(--sb-hover);
-	}
-	.browser-row.selected {
-		background: var(--sidebar-accent);
-	}
-	.browser-row > span {
-		min-width: 0;
-	}
-	.browser-row strong,
-	.browser-row strong {
-		color: var(--foreground);
-		font: 500 12.5px var(--font-sans);
-	}
-	.browser-status {
-		width: 7px;
-		height: 7px;
-		flex: 0 0 7px;
-		border-radius: 50%;
-		background: var(--sb-text-faint);
-	}
-	.browser-status.ok { background: var(--sb-success); }
-	.browser-status.warn { background: var(--sb-warning); }
-	.browser-status.stale { background: var(--sb-stale); }
-	.browser-status.fail { background: var(--sb-error); }
-	.browser-empty {
-		padding: 20px 10px;
-		color: var(--sb-text-faint);
-		font: 11.5px var(--font-sans);
-		text-align: center;
-	}
 	.graph-loading {
 		position: absolute;
 		inset: 0;
@@ -1404,21 +1242,6 @@
 	.status-summary i {
 		width: 7px;
 		height: 7px;
-	}
-	.model-browser {
-		width: 232px;
-		flex-basis: 232px;
-	}
-	.browser-heading {
-		font: 600 12px var(--font-sans);
-		color: var(--muted-foreground);
-	}
-	.browser-row {
-		min-height: 32px;
-		border-radius: 2px;
-	}
-	.browser-row strong {
-		font: 500 12.5px var(--font-sans);
 	}
 	.check-row {
 		display: flex;
@@ -1662,72 +1485,7 @@
 		color: var(--muted-foreground);
 		font-size: 12px;
 	}
-	.browser-group {
-		display: flex;
-		width: 100%;
-		align-items: center;
-		gap: 2px;
-		margin-top: 6px;
-		padding: 1px 6px 1px 2px;
-		border-radius: 2px;
-		color: var(--muted-foreground);
-		font-size: 12px;
-		font-weight: 600;
-		text-transform: capitalize;
-	}
-	.browser-group.picked {
-		background: var(--sidebar-accent);
-		color: var(--primary);
-	}
-	.browser-group.shown {
-		color: var(--foreground);
-	}
 	/* Outside the selection: listed, but not drawn. */
-	.browser-group.outside,
-	.browser-row.outside {
-		opacity: 0.5;
-	}
-	.tree-chevron {
-		display: grid;
-		width: 20px;
-		height: 22px;
-		flex: 0 0 20px;
-		place-items: center;
-		border-radius: 2px;
-	}
-	.tree-chevron:hover {
-		background: var(--sb-hover);
-	}
-	.tree-label {
-		display: flex;
-		min-width: 0;
-		flex: 1;
-		align-items: center;
-		gap: 6px;
-		padding: 4px 0;
-		text-align: left;
-		text-transform: inherit;
-	}
-	/* The checkbox adds a folder to the selection; it shows on hover, and stays while checked. */
-	.tree-check {
-		flex: 0 0 auto;
-		margin-left: 6px;
-		opacity: 0;
-	}
-	.browser-group:hover .tree-check,
-	.tree-check:checked,
-	.tree-check:focus-visible {
-		opacity: 1;
-	}
-	.model-browser.pick {
-		box-shadow: inset 0 0 0 2px var(--primary);
-		animation: pick-pulse 1.2s ease-in-out 2;
-	}
-	@keyframes pick-pulse {
-		50% {
-			box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--primary) 30%, transparent);
-		}
-	}
 	.selection-chip {
 		display: inline-flex;
 		max-width: 280px;
@@ -1771,26 +1529,6 @@
 		flex-wrap: wrap;
 		justify-content: center;
 		gap: 8px;
-	}
-	.browser-group:first-child {
-		margin-top: 0;
-	}
-	.browser-group:not(.picked):hover {
-		background: var(--sb-hover);
-		color: var(--foreground);
-	}
-	.browser-group b {
-		margin-left: auto;
-		font-weight: 400;
-	}
-	.browser-group :global(svg) {
-		transition: transform 0.15s;
-	}
-	.browser-group span {
-		min-width: 0;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
 	}
 	.drift-hint {
 		display: flex;
