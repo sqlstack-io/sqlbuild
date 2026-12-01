@@ -364,13 +364,15 @@ describe('folders that would wait in a loop drawn closed', () => {
 		expect([memberFolderBoxId('jobs/orders'), memberFolderBoxId('jobs/orders/daily'), memberFolderCardId('jobs/orders/weekly')].map((id) => ids.has(id))).toEqual([true, true, true]);
 	});
 
-	it('keeps a folder a person closed closed, and draws both of its waits rather than dropping one', () => {
+	it('keeps a folder a person closed closed, and draws its waits both ways as one two-way edge', () => {
 		const { nodes, edges } = memberGraph(members, new Map(), { folders: { tree, open: new Set(), kept: new Set(['jobs/orders']) } });
 		expect(nodes.some((n) => n.id === memberFolderCardId('jobs/orders'))).toBe(true);
 		const card = memberFolderCardId('jobs/orders');
-		const pairs = edges.map((e) => `${e.source}>${e.target}`);
-		expect(pairs).toContain(`${card}>${memberNodeId('billing_post')}`);
-		expect(pairs).toContain(`${memberNodeId('billing_post')}>${card}`);
-		expect(pairs).toContain(`${card}>${memberNodeId('billing_close')}`);
+		const post = memberNodeId('billing_post');
+		const between = edges.filter((e) => [e.source, e.target].includes(card) && [e.source, e.target].includes(post));
+		expect(between).toHaveLength(1);
+		expect(between[0].data).toMatchObject({ back: expect.any(Number) });
+		expect(between[0].data?.title).toMatch(/orders.*billing_post.*;.*billing_post.*orders|billing_post.*orders.*;.*orders.*billing_post/);
+		expect(edges.map((e) => `${e.source}>${e.target}`)).toContain(`${card}>${memberNodeId('billing_close')}`);
 	});
 });

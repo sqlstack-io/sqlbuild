@@ -70,11 +70,19 @@
 	function setFolders(jobKey: string, next: ReadonlySet<string>) {
 		openFolders = new Map([...openFolders, [jobKey, next]]);
 	}
+	/** For each member, the folders inside it a person closed. */
+	let keptFolders = $state<ReadonlyMap<string, ReadonlySet<string>>>(new Map());
+	const keep = (jobKey: string, folder: string, on: boolean) => {
+		const had = [...(keptFolders.get(jobKey) ?? [])].filter((f) => f !== folder);
+		keptFolders = new Map([...keptFolders, [jobKey, new Set(on ? [...had, folder] : had)]]);
+	};
 	function closeFolder(jobKey: string, folder: string) {
+		keep(jobKey, folder, true);
 		anchorOn(innerId(jobKey, folderBoxId(folder)), innerId(jobKey, folderCardId(folder)));
 		setFolders(jobKey, withFolderClosed(openFolders.get(jobKey) ?? new Set(), folder));
 	}
 	function openFolder(jobKey: string, folder: string) {
+		keep(jobKey, folder, false);
 		anchorOn(innerId(jobKey, folderCardId(folder)), innerId(jobKey, folderBoxId(folder)));
 		setFolders(jobKey, new Set([...(openFolders.get(jobKey) ?? []), folder]));
 	}
@@ -136,7 +144,7 @@
 		let opened = 0;
 		for (const m of openable) {
 			const trial = new Set([...next, m.jobKey]);
-			if (memberGraph(shownMembers, info, { catalog, links, expanded: trial, openFolders, folders: folderOption && { ...folderOption, open: openMemberFolders } }).nodes.length > MAX_DRAWN) break;
+			if (memberGraph(shownMembers, info, { catalog, links, expanded: trial, openFolders, keptFolders, folders: folderOption && { ...folderOption, open: openMemberFolders } }).nodes.length > MAX_DRAWN) break;
 			next = trial;
 			opened++;
 		}
@@ -146,6 +154,7 @@
 	function collapseEverything() {
 		expanded = new Set();
 		openFolders = new Map();
+		keptFolders = new Map();
 		openMemberFolders = new Set();
 		keptClosed = new Set();
 		expandNote = '';
@@ -167,7 +176,7 @@
 		requestAnimationFrame(() => fit?.());
 	}
 
-	const graph = $derived(memberGraph(shownMembers, info, { catalog, links, expanded, openFolders, ontoggle: toggle, oncloseFolder: closeFolder, folders: folderOption }));
+	const graph = $derived(memberGraph(shownMembers, info, { catalog, links, expanded, openFolders, keptFolders, ontoggle: toggle, oncloseFolder: closeFolder, folders: folderOption }));
 	const tooMany = $derived(tooManyToDraw(graph));
 	let nodes = $state.raw<Node[]>([]);
 	let edges = $state.raw<Edge[]>([]);

@@ -12,7 +12,6 @@
 	import type { MemberInfo, MemberSelection } from '$lib/lineage/member-graph';
 	import { folderTree, layoutFolderGraph, withFolderClosed } from '$lib/lineage/folder-graph';
 	import { lineageGraph } from '$lib/lineage/folder-selection';
-	import { folderOf } from '$lib/lineage/catalog-graph';
 	import { LABEL_MIN_ZOOM, NAME_ZOOM } from '$lib/lineage/fit';
 	import type { CatalogNode, RunNode } from '$lib/api';
 	import { useCatalogNodes } from '$lib/state/catalog.svelte';
@@ -47,14 +46,7 @@
 	let laidOut = '';
 	const shape = $derived(runCatalog.map((n) => n.key).join(','));
 	/** Every folder starts open, so the run's cards show inside their folders; a folder's header closes it. */
-	function allFolders(data: CatalogNode[]): Set<string> {
-		const out = new Set<string>();
-		for (const n of data) {
-			const parts = folderOf(n).split('/');
-			parts.forEach((_, i) => out.add(parts.slice(0, i + 1).join('/')));
-		}
-		return out;
-	}
+	const allFolders = (data: CatalogNode[]) => new Set(folderTree(data).folders.keys());
 	function draw(data: CatalogNode[]) {
 		const opened = open ?? allFolders(data);
 		const graph = lineageGraph(data, { grouped: true, open: opened, tree: folderTree(data), onclose: (f) => setOpen(withFolderClosed(opened, f)), onadd: () => {} });

@@ -127,7 +127,7 @@
 	const scopeFolders = $derived(selection.active && selection.keys ? coveredFolders(tree, selection.keys) : []);
 	const graphOf = (all: CatalogNode[]) => {
 		const data = selectionNodes(all);
-		return lineageGraph(data, { grouped, open: expanded, scope: scopeFolders, picked: new Set(pickedNodes), staleOnly, tree: folderTree(data), onclose: closeFolder, onadd: addFolder });
+		return lineageGraph(data, { grouped, open: expanded, scope: scopeFolders, picked: new Set(pickedNodes), staleOnly, tree: folderTree(data), kept: keptClosed, onclose: closeFolder, onadd: addFolder });
 	};
 	/** Shows the graph, or the cap's message instead of a graph too large to lay out. */
 	function draw(graph: { nodes: Node[]; edges: Edge[] }, selected: ReadonlySet<string>) {
@@ -222,12 +222,16 @@
 		const before = positionOn(nodes, from);
 		anchor = before ? { id: to, before, view: viewport } : null;
 	}
+	/** Folders a person closed: they stay closed even where the graph would open them to show the order. */
+	let keptClosed = $state<ReadonlySet<string>>(new Set());
 	function openFolder(folder: string) {
 		anchorOn(folderCardId(folder), folderBoxId(folder));
+		keptClosed = new Set([...keptClosed].filter((f) => f !== folder));
 		setOpen(new Set([...expanded, folder]));
 	}
 	function closeFolder(folder: string) {
 		anchorOn(folderBoxId(folder), folderCardId(folder));
+		keptClosed = new Set([...keptClosed, folder]);
 		setOpen(withFolderClosed(expanded, folder));
 	}
 	/** Opens or closes a folder in the side list only. */
@@ -933,7 +937,9 @@
 			fitScaleGraph();
 			return;
 		}
-		if (grouped && expanded.size) regroup({ expanded: new Set() });
+		const hadKept = keptClosed.size > 0;
+		keptClosed = new Set();
+		if (grouped && (expanded.size || hadKept)) regroup({ expanded: new Set() });
 		nodes = nodes.map((node) => ({ ...node, hidden: false }));
 		edges = edges.map((edge) => ({ ...edge, hidden: false }));
 		nodes = layout(nodes, edges);

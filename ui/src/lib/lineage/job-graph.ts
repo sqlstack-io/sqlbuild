@@ -253,7 +253,7 @@ export function layoutJobGraph(nodes: Node[], edges: Edge[]): Node[] {
 	const topPairs = pairsAmong(new Set(nodes.filter((n) => !n.parentId).map((n) => n.id)), (id) => parentOf.get(id) ?? id);
 	// Lineage that leaves a box and comes back, as when a narrow job builds a node in the middle of a
 	// broad job's chain, can't be drawn box by box without an edge running backwards.
-	if (loops(topPairs)) return layoutCompound(nodes, edges, size, children);
+	if (loopsOf(topPairs).size) return layoutCompound(nodes, edges, size, children);
 
 	const inside = new Map<string, Map<string, Rect>>();
 	const outer: Item[] = [];
@@ -283,19 +283,41 @@ export function layoutJobGraph(nodes: Node[], edges: Edge[]): Node[] {
 	});
 }
 
-/** Whether the edges form a loop. */
-export function loops(pairs: ReadonlyArray<readonly [string, string]>): boolean {
-	const next = Map.groupBy(pairs, ([s]) => s);
-	const state = new Map<string, 'open' | 'done'>();
-	const visit = (id: string): boolean => {
-		if (state.get(id) === 'done') return false;
-		if (state.get(id) === 'open') return true;
-		state.set(id, 'open');
-		const found = (next.get(id) ?? []).some(([, t]) => visit(t));
-		state.set(id, 'done');
-		return found;
+/**
+ * The loops in a graph: each set of two or more ends that reach one another, as a map from an end to
+ * its set (Tarjan's strongly connected components). Ends in no loop are left out.
+ */
+export function loopsOf(pairs: Iterable<readonly [string, string]>): Map<string, string[]> {
+	const out = new Map<string, string[]>();
+	for (const [s, t] of pairs) if (s !== t) (out.get(s) ?? out.set(s, []).get(s)!).push(t);
+	const index = new Map<string, number>();
+	const low = new Map<string, number>();
+	const stack: string[] = [];
+	const on = new Set<string>();
+	const loops = new Map<string, string[]>();
+	const visit = (v: string) => {
+		index.set(v, index.size);
+		low.set(v, index.get(v)!);
+		stack.push(v);
+		on.add(v);
+		for (const w of out.get(v) ?? []) {
+			if (!index.has(w)) {
+				visit(w);
+				low.set(v, Math.min(low.get(v)!, low.get(w)!));
+			} else if (on.has(w)) low.set(v, Math.min(low.get(v)!, index.get(w)!));
+		}
+		if (low.get(v) !== index.get(v)) return;
+		const set: string[] = [];
+		let w: string;
+		do {
+			w = stack.pop()!;
+			on.delete(w);
+			set.push(w);
+		} while (w !== v);
+		if (set.length > 1) for (const x of set) loops.set(x, set);
 	};
-	return [...next.keys()].some(visit);
+	for (const v of out.keys()) if (!index.has(v)) visit(v);
+	return loops;
 }
 
 /**

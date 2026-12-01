@@ -4,11 +4,11 @@
 
 import type { Edge, Node } from '@xyflow/svelte';
 import type { CatalogNode, JobGroupMember, RunRef } from '$lib/api';
-import { folderTree, layoutFolderGraph, scopeGraph, type FolderTree } from './folder-graph';
+import { closedAround, folderTree, itemsIn, layoutFolderGraph, openLoops, scopeGraph, type FolderTree } from './folder-graph';
+import { loopsOf } from './job-graph';
 import { needsBuilding, type NeedsBuilding } from './view-summary';
-import { edgeStyle, edgesTouching, edgeWidth, visibleEdges, type NodeLink } from './visible-edges';
+import { edgeStyle, edgesTouching, edgeWidth, twoWayEdges, visibleEdges, type NodeLink } from './visible-edges';
 import { plural } from '$lib/format/plural';
-import { loopsOf, membersIn, memberStandIn, openLoops, type MemberFolderTree } from './member-folders';
 import type { FolderBoxData } from './folder-graph';
 import type { GroupCard } from './catalog-graph';
 
@@ -240,11 +240,13 @@ export type MemberGraphOptions = {
 	expanded?: ReadonlySet<string>;
 	/** Open folders inside each expanded member drawn by folder. */
 	openFolders?: ReadonlyMap<string, ReadonlySet<string>>;
+	/** For each expanded member, the folders inside it a person closed. */
+	keptFolders?: ReadonlyMap<string, ReadonlySet<string>>;
 	ontoggle?: (jobKey: string) => void;
 	oncloseFolder?: (jobKey: string, folder: string) => void;
 	/** Members drawn by the folder of their declaration: closed folders as cards, open ones as boxes. */
 	/** `kept`: folders a person closed, which stay closed even when they wait in a loop. */
-	folders?: { tree: MemberFolderTree; open: ReadonlySet<string>; kept?: ReadonlySet<string>; onclose?: (folder: string) => void };
+	folders?: { tree: FolderTree; open: ReadonlySet<string>; kept?: ReadonlySet<string>; onclose?: (folder: string) => void };
 };
 
 /** A closed folder of members, and an open one's box. */
@@ -260,7 +262,7 @@ export const memberFolderBoxId = (folder: string) => `jobfolderbox:${folder}`;
  * Positions are left for `layoutFolderGraph`.
  */
 export function memberGraph(members: readonly JobGroupMember[], info: ReadonlyMap<string, MemberInfo>, opts: MemberGraphOptions = {}): { nodes: Node[]; edges: Edge[] } {
-	const { catalog = [], links = new Map(), expanded = new Set(), openFolders = new Map(), ontoggle, oncloseFolder, folders } = opts;
+	const { catalog = [], links = new Map(), expanded = new Set(), openFolders = new Map(), keptFolders = new Map(), ontoggle, oncloseFolder, folders } = opts;
 	const byKey = new Map(catalog.map((n) => [n.key, n]));
 	const waits = directWaits(members).direct;
 	const drawn: Node[] = [];
@@ -293,7 +295,7 @@ export function memberGraph(members: readonly JobGroupMember[], info: ReadonlyMa
 		const inside = (inner: string) => innerId(jobKey, inner);
 		// The member is a scope of its own, drawn by the same rule as Lineage: by folder when large.
 		const tree: FolderTree = folderTree(nodes);
-		const sub = scopeGraph(nodes, { open: openFolders.get(jobKey) ?? new Set<string>(), tree, onclose: oncloseFolder && ((folder) => oncloseFolder(jobKey, folder)) });
+		const sub = scopeGraph(nodes, { open: openFolders.get(jobKey) ?? new Set<string>(), tree, kept: keptFolders.get(jobKey), onclose: oncloseFolder && ((folder) => oncloseFolder(jobKey, folder)) });
 		for (const n of sub.nodes) drawn.push({ ...n, id: inside(n.id), parentId: n.parentId ? inside(n.parentId) : id, extent: 'parent', data: { ...n.data, member: jobKey } });
 		for (const e of sub.edges) internal.push({ ...e, id: inside(e.id), source: inside(e.source), target: inside(e.target), style: e.style ?? edgeStyle(1) });
 		standIns.set(jobKey, (key) => inside(sub.standIn(key)));
@@ -303,12 +305,12 @@ export function memberGraph(members: readonly JobGroupMember[], info: ReadonlyMa
 	const byMember = new Map(members.map((m) => [m.jobKey, m]));
 	// Folders that would wait in a loop drawn closed are drawn open, one level at a time until none does.
 	const loops = folders && openLoops(folders.tree, folders.open, waits, folders.kept);
-	const folderStandIn = loops ? memberStandIn(folders!.tree, loops.open) : () => null;
+	const folderStandIn = loops ? (member: string) => closedAround(folders!.tree, loops.open, member) : () => null;
 	if (folders && loops) {
 		const { tree, onclose } = folders;
 		const { open, opened } = loops;
 		const facts = (folder: string) => {
-			const inside = membersIn(tree, folder).filter((k) => byMember.has(k));
+			const inside = itemsIn(tree, folder).filter((k) => byMember.has(k));
 			const status = (k: string) => info.get(k)?.lastRun?.status;
 			const needs = (k: string) => needsBuilding(info.get(k)?.nodes ?? [], byKey);
 			return {
@@ -333,7 +335,7 @@ export function memberGraph(members: readonly JobGroupMember[], info: ReadonlyMa
 			const id = memberFolderBoxId(folder);
 			drawn.push({ id, type: 'folderBox', position: { x: 0, y: 0 }, width: MEMBER_WIDTH, height: MEMBER_HEIGHT, selectable: false, ...placed, data });
 			for (const sub of f.folders) place(sub, id);
-			for (const k of f.members) if (byMember.has(k)) drawMember(byMember.get(k)!, id);
+			for (const k of f.nodes) if (byMember.has(k)) drawMember(byMember.get(k)!, id);
 		};
 		for (const folder of tree.roots) place(folder, null);
 		const inTree = new Set(tree.chains.keys());
@@ -393,7 +395,8 @@ export function memberGraph(members: readonly JobGroupMember[], info: ReadonlyMa
 	const looped = loopsOf(visible.map((e) => [e.source, e.target] as const));
 	const inLoop = (e: Edge) => looped.get(e.source)?.includes(e.target) ?? false;
 	const reduced = new Set(transitiveReduction([...visible, ...internal], (e) => between.has(e) && !inLoop(e) && (collapsed(e.source) || collapsed(e.target))));
-	return { nodes: drawn, edges: [...visible.filter((e) => reduced.has(e)), ...internal] };
+	const label = (id: string) => (id.startsWith(memberFolderCardId('')) ? (folders?.tree.folders.get(id.slice(memberFolderCardId('').length))?.label ?? id) : id.replace(/^member:/, ''));
+	return { nodes: drawn, edges: [...twoWayEdges(visible.filter((e) => reduced.has(e)), label), ...internal] };
 }
 
 /** Space between the cards of the block of members that wait for nothing and that nothing waits for. */

@@ -133,6 +133,8 @@ export type LineageGraphOptions = {
 	/** Only nodes that are out of date. */
 	staleOnly?: boolean;
 	tree?: FolderTree;
+	/** Folders a person closed: they stay closed even when the graph would open them to show the order. */
+	kept?: ReadonlySet<string>;
 	onclose?: (folder: string) => void;
 	onadd?: (folder: string) => void;
 };
@@ -150,12 +152,12 @@ export function shownNodes(data: CatalogNode[], { picked, staleOnly = false }: P
  * lineage outside them; by folder or node by node. `staleOnly` narrows to nodes that are out of
  * date, without stubs.
  */
-export function lineageGraph(data: CatalogNode[], { grouped, open, scope = [], picked, staleOnly = false, tree = folderTree(data), onclose, onadd }: LineageGraphOptions): { nodes: Node[]; edges: Edge[] } {
+export function lineageGraph(data: CatalogNode[], { grouped, open, scope = [], picked, staleOnly = false, tree = folderTree(data), kept, onclose, onadd }: LineageGraphOptions): { nodes: Node[]; edges: Edge[] } {
 	const shown = shownNodes(data, { picked, staleOnly });
 	const picking = !!picked?.size;
 	const narrowed = shown.length !== data.length;
 	// The same rule as the default view, scoped to the given folders: their subfolders closed, their nodes as cards.
-	const scoped = scopeGraph(shown, { open, scope: picking ? [] : scope, tree: narrowed ? folderTree(shown) : tree, grouped, onclose });
+	const scoped = scopeGraph(shown, { open, scope: picking ? [] : scope, tree: narrowed ? folderTree(shown) : tree, grouped, kept, onclose });
 	const graph = { nodes: scoped.nodes, edges: scoped.edges };
 	const standIn = scoped.standIn;
 	if (!picking || staleOnly) return graph;

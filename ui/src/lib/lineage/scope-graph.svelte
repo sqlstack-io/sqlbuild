@@ -80,6 +80,7 @@
 	async function reset() {
 		focusKeys = null;
 		open = new Set();
+		kept = new Set();
 		collapsed = new Set();
 		grouped = keys.length > GROUPED_ABOVE;
 		expandNote = '';
@@ -91,11 +92,13 @@
 		requestAnimationFrame(() => fit?.());
 	}
 	const tree = $derived(folderTree(inScope));
-	const closeFolder = (folder: string) => (open = withFolderClosed(open, folder));
-	const openFolder = (folder: string) => (open = new Set([...open, folder]));
+	/** Folders a person closed: they stay closed even where the graph would open them to show the order. */
+	let kept = $state<ReadonlySet<string>>(new Set());
+	const closeFolder = (folder: string) => ((kept = new Set([...kept, folder])), (open = withFolderClosed(open, folder)));
+	const openFolder = (folder: string) => ((kept = new Set([...kept].filter((f) => f !== folder))), (open = new Set([...open, folder])));
 
 	const graph = $derived.by(() => {
-		if (canGroup && grouped) return folderGraph(inScope, open, { tree, onclose: closeFolder });
+		if (canGroup && grouped) return folderGraph(inScope, open, { tree, kept, onclose: closeFolder });
 		const next = jobGraph(shownKeys, catalog, boxes, members, collapsed);
 		for (const n of next.nodes) if (n.type === 'job') n.data = { ...n.data, ontoggle: toggle };
 		return next;
