@@ -3274,6 +3274,20 @@ def blocked_member_group(
         yield BlockedGroup(worker, database, url, feed, gate, marts, group_id)
 
 
+def wait_until_gate_read(group: BlockedGroup) -> None:
+    """Wait until gate_job reads the gate: it has verified its inputs on the version it was pinned
+    to, so the test can change the location's files without racing its launch."""
+    deadline: float = time.monotonic() + 30
+    while not control_query(
+        group.database,
+        "SELECT 1 FROM sqb_run_nodes n JOIN sqb_runs r ON r.run_id=n.run_id "
+        "WHERE r.job_key='gate_job' AND n.node_key='model:gate_orders' AND n.status='running'",
+    ):
+        assert group.worker.process.poll() is None, group.worker.log.read_text()
+        assert time.monotonic() < deadline, group.worker.log.read_text()
+        time.sleep(0.05)
+
+
 def open_gate(gate: Path) -> None:
     """Let the reader of the `gate` pipe go on, without waiting for it to open the pipe."""
 

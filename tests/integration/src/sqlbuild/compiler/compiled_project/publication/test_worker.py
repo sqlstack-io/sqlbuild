@@ -92,6 +92,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helper
     wait_for_log,
     wait_for_run,
     wait_for_sensor_past,
+    wait_until_gate_read,
     without_loads,
     worker_printed,
     worker_result,
@@ -565,6 +566,7 @@ def test_given_a_failed_member_model_that_calls_a_function_when_a_person_retries
         tmp_path / "feed.csv", '__udf("order_double")(CAST(value AS INTEGER))'
     )
     with blocked_member_group(tmp_path, monkeypatch, test_case.backend, files=files) as group:
+        wait_until_gate_read(group)
         write_files(
             project_dir=group.worker.project,
             files=member_retry_function_files(group.feed, test_case.republished_amount)
@@ -587,10 +589,10 @@ def test_given_a_failed_member_model_that_calls_a_function_when_a_person_retries
                 "SELECT run_id FROM sqb_runs WHERE job_key='staging_job' ORDER BY queued_at DESC",
             )[0][0]
         )
+        open_gate(group.gate)
         retried: dict[str, Any] = wait_for_run(
             group.worker.api, group.worker.process, group.worker.log, run_id=retry_id
         )
-        open_gate(group.gate)
         assert (retried["status"], retried["snapshot_generation"]) == (
             "success",
             test_case.expected_generation,
