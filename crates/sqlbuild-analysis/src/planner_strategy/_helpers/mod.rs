@@ -1,4 +1,5 @@
 pub(crate) mod decimal_scale;
+pub(crate) mod layout_fields;
 pub(crate) mod lineage_walk;
 pub(crate) mod python_int;
 pub(crate) mod reasons;

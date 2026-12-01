@@ -404,3 +404,46 @@ def write_local_environment_override(*, project_dir: Path, environment: str) -> 
         build_bigquery_local_config(environment=environment, location=location),
         encoding="utf-8",
     )
+
+
+def layout_orders_model(partition_by: str, order_id: int = 1) -> str:
+    """The orders model, partitioned by `partition_by`, whose source holds only `order_id`."""
+
+    return (
+        "MODEL (description 'One row per order.',\n"
+        "  materialized incremental,\n"
+        "  incremental_strategy merge,\n"
+        "  unique_key [order_id],\n"
+        f"  bigquery (partition_by '{partition_by}', cluster_by [customer_id],\n"
+        "    options (require_partition_filter false)),\n"
+        "  snowflake (cluster_by [order_id]),\n"
+        ");\n\n"
+        f"SELECT {order_id} AS order_id, 7 AS customer_id,\n"
+        "  TIMESTAMP '2026-01-05 08:00:00' AS ordered_at,\n"
+        "  TIMESTAMP '2026-01-07 08:00:00' AS shipped_at\n"
+    )
+
+
+def bigquery_table_layout(dataset_name: str) -> tuple[tuple[str, str, object], ...]:
+    """The orders table's partitioning and clustering columns from INFORMATION_SCHEMA."""
+
+    rows: tuple[tuple[object, ...], ...] = fetch_bigquery_rows(
+        dataset_name=dataset_name,
+        sql=(
+            "SELECT column_name, is_partitioning_column, clustering_ordinal_position "
+            f"FROM {dataset_name}.INFORMATION_SCHEMA.COLUMNS WHERE table_name = 'orders' "
+            "AND (is_partitioning_column = 'YES' OR clustering_ordinal_position IS NOT NULL) "
+            "ORDER BY column_name"
+        ),
+    )
+    return tuple((str(name), str(partitioning), position) for name, partitioning, position in rows)
+
+
+def bigquery_order_ids(dataset_name: str) -> tuple[int, ...]:
+    """The order ids in the orders table, ascending."""
+
+    rows: tuple[tuple[object, ...], ...] = fetch_bigquery_rows(
+        dataset_name=dataset_name,
+        sql=f"SELECT order_id FROM {dataset_name}.orders ORDER BY 1",
+    )
+    return tuple(int(str(row[0])) for row in rows)

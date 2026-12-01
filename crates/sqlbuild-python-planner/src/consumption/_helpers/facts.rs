@@ -358,6 +358,7 @@ pub(crate) fn build_facts(
                         model,
                         Some(function_hashes.as_any()),
                         Some(hook_hashes.as_any()),
+                        dialect.as_deref(),
                     )?,
                 ),
             ),

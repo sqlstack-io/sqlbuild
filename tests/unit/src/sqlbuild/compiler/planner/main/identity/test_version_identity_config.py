@@ -4,9 +4,11 @@ import pytest
 
 from tests.unit.src.sqlbuild.compiler.planner.main.identity._test_types import (
     CursorRoleIdentityTestCase,
+    LayoutBlockIdentityTestCase,
     VersionIdentityConfigTestCase,
 )
 from tests.unit.src.sqlbuild.compiler.planner.main.identity.helpers import (
+    build_dialect_version_identity_config,
     build_version_identity_config,
 )
 
@@ -107,6 +109,43 @@ def test_given_cursor_role_migration_when_building_identity_then_compares_semant
     changed: dict[str, object] = build_version_identity_config(test_case.changed_config)
 
     assert (original == changed) is test_case.expected_equal
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        LayoutBlockIdentityTestCase(
+            description="the applied clickhouse block records its fields at the top level",
+            config_values={
+                "clickhouse": {"engine": "ReplacingMergeTree(version)", "order_by": ["order_id"]},
+                "snowflake": {"cluster_by": ["order_id"]},
+            },
+            dialect="clickhouse",
+            expected_layout_entries={
+                "engine": "ReplacingMergeTree(version)",
+                "order_by": ["order_id"],
+            },
+        ),
+        LayoutBlockIdentityTestCase(
+            description="another applied block stays nested under its name",
+            config_values={
+                "clickhouse": {"engine": "ReplacingMergeTree(version)", "order_by": ["order_id"]},
+                "snowflake": {"cluster_by": ["order_id"]},
+            },
+            dialect="snowflake",
+            expected_layout_entries={"snowflake": {"cluster_by": ["order_id"]}},
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_layout_blocks_when_building_identity_then_records_only_the_applied_block(
+    test_case: LayoutBlockIdentityTestCase,
+) -> None:
+    identity: dict[str, object] = build_dialect_version_identity_config(
+        config_values=test_case.config_values, dialect=test_case.dialect
+    )
+
+    assert identity == test_case.expected_layout_entries
 
 
 if __name__ == "__main__":

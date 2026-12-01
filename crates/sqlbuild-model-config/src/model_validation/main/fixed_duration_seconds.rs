@@ -1,6 +1,6 @@
 //! The whole seconds of a fixed duration such as `90s` or `1h30m`.
 
-use crate::model_validation::_helpers::durations::parse_duration;
+use crate::model_validation::_helpers::config::parse_duration;
 
 /// The duration's seconds, or `None` when it does not parse or includes months or years.
 #[must_use]

@@ -303,3 +303,10 @@ class BigQueryLoaderDecimalRowTestCase:
     inferred_types: tuple[tuple[str, LoaderLogicalType], ...] = (
         ("amount", LoaderLogicalType.DECIMAL),
     )
+
+
+@dataclass(frozen=True)
+class TableLayoutTestCase:
+    description: str
+    layout: dict[str, object]
+    expected_clauses: str

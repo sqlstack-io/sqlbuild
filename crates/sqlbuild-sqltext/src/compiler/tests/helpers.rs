@@ -48,6 +48,35 @@ pub(crate) fn nested_authored_headers_preserve_values_and_offsets() -> bool {
     true
 }
 
+pub(crate) fn dotted_property_names_are_bare_keys() -> bool {
+    let headers = vec![
+        "databricks (table_properties (delta.enableChangeDataFeed true, delta.targetFileSize '64mb'))"
+            .to_owned(),
+    ];
+    let results = parse_batch(&headers).expect("worker pool builds");
+    assert_eq!(results[0].2, None);
+    assert_eq!(
+        results[0].0,
+        Some(AuthoredValue::Map(vec![(
+            "databricks".to_owned(),
+            AuthoredValue::Map(vec![(
+                "table_properties".to_owned(),
+                AuthoredValue::Map(vec![
+                    (
+                        "delta.enableChangeDataFeed".to_owned(),
+                        AuthoredValue::Boolean(true),
+                    ),
+                    (
+                        "delta.targetFileSize".to_owned(),
+                        AuthoredValue::String("64mb".to_owned()),
+                    ),
+                ]),
+            )]),
+        )]))
+    );
+    true
+}
+
 pub(crate) fn invalid_headers_return_each_exact_error_in_order() -> bool {
     let headers = vec![
         "schema \"analytics".to_owned(),
