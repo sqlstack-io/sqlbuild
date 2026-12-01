@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { RunEvent, RunNode } from '$lib/api';
+import { toRunEvent } from '$lib/api/http-runs';
 import { logEntries } from './events';
 
 const event = (id: string, at: string, extra: Partial<RunEvent> = {}): RunEvent => ({
@@ -19,6 +20,20 @@ const event = (id: string, at: string, extra: Partial<RunEvent> = {}): RunEvent 
 });
 
 describe('run log', () => {
+	it('shows a lost worker as an error and a run that stopped sending heartbeats as a warning', () => {
+		const fact = (type: string, severity: string) =>
+			toRunEvent({ storage_id: 1, event_id: type, invocation_id: 'scheduler/r1', occurred_at: '2026-11-23T10:00:00Z', event_type: `run_${type}`, severity }, 'r1');
+		const entries = logEntries(
+			[fact('unresponsive', 'warning'), fact('recovered', 'debug'), fact('worker_lost', 'error')].flatMap((e) => e ?? []),
+			[]
+		);
+		expect(entries.map((e) => [e.level, e.text])).toEqual([
+			['warn', 'Stopped sending heartbeats'],
+			['debug', 'Heartbeats resumed'],
+			['error', 'Worker lost · failed']
+		]);
+	});
+
 	it("reads a worker's preparation as steps with durations that open to their sub-steps", () => {
 		const phase = (id: string, at: string, p: Partial<NonNullable<RunEvent['phase']>> & { phase: string }) =>
 			event(id, at, { type: 'invocation_phase', nodeKey: null, phase: { durationMs: null, count: null, name: null, detail: null, ...p } });

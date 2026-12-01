@@ -81,6 +81,12 @@ export function eventSummary(e: RunEvent, loadMs?: number): string {
 			return e.message;
 		case 'presumed_failed':
 			return 'Lost contact · failed';
+		case 'worker_lost':
+			return 'Worker lost · failed';
+		case 'unresponsive':
+			return 'Stopped sending heartbeats';
+		case 'recovered':
+			return 'Heartbeats resumed';
 		case 'terminated':
 			// A run that never started says so, in the same words everywhere.
 			if (/^Terminated: skipped/.test(e.message)) return 'Not started';
