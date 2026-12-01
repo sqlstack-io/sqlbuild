@@ -9,14 +9,14 @@ set -euo pipefail
 : "${MATURIN_VERSION:?MATURIN_VERSION names the maturin version to install}"
 command=$1
 shift
-echo "::warning::maturin-action could not install maturin; building with maturin ${MATURIN_VERSION} from PyPI"
+echo "::warning::maturin-action failed twice; building with maturin ${MATURIN_VERSION} from PyPI"
 
 if [[ "${RUNNER_OS}" == Linux && "${command}" == build ]]; then
 	case "${TARGET}" in
 		x86_64 | aarch64) triple="${TARGET}-unknown-linux-gnu" ;;
 		*) echo "no manylinux fallback for ${TARGET}" >&2; exit 1 ;;
 	esac
-	# The variables maturin-action passes into its container, such as the dist build's cargo limits.
+	# The build's own variables, such as the dist build's cargo limits and SQLBUILD_UI_REQUIRED.
 	passed=()
 	while IFS= read -r name; do
 		passed+=(-e "${name}")

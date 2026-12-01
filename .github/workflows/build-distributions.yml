@@ -257,6 +257,7 @@ jobs:
           SQLBUILD_UI_REQUIRED: "1"
           MATURIN_ARGS: >-
             --profile ${{ inputs.cargo-profile }} --out dist --features extension-module,sqlbuild-cli/ui
+            ${{ matrix.platform.name == 'linux-x86_64' && '--timings' || '' }}
           TARGET: ${{ matrix.platform.target }}
         run: scripts/maturin_from_pypi.sh build ${MATURIN_ARGS}
       - id: cli
@@ -310,6 +311,7 @@ jobs:
           SQLBUILD_UI_REQUIRED: "1"
           MATURIN_ARGS: >-
             --profile ${{ inputs.cargo-profile }} --out dist --manifest-path crates/sqlbuild-cli/Cargo.toml --features ui
+            ${{ matrix.platform.name == 'linux-x86_64' && '--timings' || '' }}
           TARGET: ${{ matrix.platform.target }}
         run: scripts/maturin_from_pypi.sh build ${MATURIN_ARGS}
       - name: Report memory use of the Linux dist build
@@ -524,11 +526,14 @@ jobs:
           if-no-files-found: error
           retention-days: ${{ inputs.retention-days }}
 
+  # Publish reuses only a run with a manifest, so a run limited to some platforms, or one forced
+  # onto the maturin fallback to prove it, never records one.
   manifest:
     name: Record distribution source
     needs: [source, wheels, sdist]
     if: >-
-      ${{ !cancelled() && inputs.upload && needs.wheels.result == 'success'
+      ${{ !cancelled() && inputs.upload && inputs.platforms == '' && !inputs.maturin-fallback
+      && needs.wheels.result == 'success'
       && (needs.sdist.result == 'success' || needs.sdist.result == 'skipped') }}
     runs-on: ubuntu-24.04
     steps:
