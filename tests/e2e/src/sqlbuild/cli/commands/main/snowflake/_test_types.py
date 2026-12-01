@@ -142,3 +142,19 @@ class SnowflakeSourceDeferralE2ETestCase:
     expected_loader_rows: tuple[tuple[object, ...], ...]
     command: tuple[str, ...] = ("--no-color", "build", "--select", "stg_orders")
     expected_return_code: int = 0
+
+
+@dataclass(frozen=True)
+class SnowflakeLoaderNamingE2ETestCase:
+    """A loader with `options` yielding `x_P` into `raw_metrics`, whose sources file declares
+    `columns` and names its table in `table_line`, after `setup` runs in its schema (`{relation}`
+    is the table's name): the table's columns and the rows `select` reads."""
+
+    description: str
+    options: str
+    columns: tuple[tuple[str, str], ...]
+    setup: str
+    select: str
+    expected_columns: tuple[tuple[object, ...], ...]
+    expected_rows: tuple[tuple[object, ...], ...]
+    table_line: str = ""

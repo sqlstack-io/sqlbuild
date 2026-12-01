@@ -12,6 +12,7 @@ Online: https://sqlbuild.com/docs/concepts/python-nodes/loaders/
 - Defining a loader
 - Binding to a source
 - Column types
+- Names
 - Schema changes
 - Write strategies
 - Loading from an HTTP API
@@ -152,6 +153,25 @@ Details:
   load, naming the column.
 - An intermediate loader's `columns` are checked the same way. A self-managed loader writes its own
   table, so its source's types aren't.
+
+## Names
+
+A loader that fills a source loads the columns it yields in snake_case, as SQLLoad's
+`naming = "snake_case"` names them: `x_P` loads as `x_p` and `OrderID` as `order_id`. Declare the source's columns by those
+names. A declared column also matches the name the loader yields, so `x_p` in the sources file
+types a yielded `x_P`. On Snowflake, `x_p` is the unquoted column `X_P`, so the rows fill an
+existing `X_P` column.
+
+Set `naming="source"` on `@loader` to load the names exactly as the loader yields them, as an
+[intermediate loader](#intermediate-loaders) does unless it sets `naming`. On
+Snowflake, a name with an upper-case letter, such as `x_P`, is then a quoted, case-sensitive
+column.
+
+The table takes the same naming. A source whose `table:` loads under another name, such as
+`table: RawMetrics` loading as `raw_metrics`, stops compile naming both; set `table:` to the
+snake_case name, or `naming="source"` on the `@loader`. A name that differs only in case passes
+where the warehouse folds it to the same table, such as `RAW_METRICS` on Snowflake, DuckDB and
+PostgreSQL.
 
 ## Schema changes
 
