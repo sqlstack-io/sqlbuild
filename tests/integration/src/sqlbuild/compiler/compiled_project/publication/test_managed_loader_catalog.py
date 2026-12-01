@@ -6,6 +6,11 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlencode
 
+import pytest
+
+from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_types import (
+    ManagedLoaderCatalogTestCase,
+)
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helpers import (
     location_process,
     snapshot_api,
@@ -19,8 +24,28 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.person
 from tests.integration.src.sqlbuild.compiler.graph.helpers import write_files
 
 
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        ManagedLoaderCatalogTestCase(
+            description="a managed source depends on its loader and loader selectors select it",
+            expected_nodes={
+                "loader:raw_regions": ("loader", []),
+                "source:raw_regions": ("source", ["loader:raw_regions"]),
+                "model:orders": ("model", ["source:raw_regions"]),
+            },
+            expected_selections={
+                "kind:loader": (["source:raw_regions"], None),
+                "path:python/nodes/loaders/regions": (["source:raw_regions"], None),
+                "python/nodes/loaders": (["source:raw_regions"], None),
+                "loader:raw_regions": ([], "S007"),
+            },
+        )
+    ],
+    ids=lambda case: case.description,
+)
 def test_given_a_managed_loader_when_a_person_reads_the_catalog_then_its_source_depends_on_it(
-    tmp_path: Path,
+    test_case: ManagedLoaderCatalogTestCase, tmp_path: Path
 ) -> None:
     project: Path = tmp_path / "project"
     write_files(
@@ -82,25 +107,13 @@ def test_given_a_managed_loader_when_a_person_reads_the_catalog_then_its_source_
             selector: person_read(
                 api, f"{target}/selection?{urlencode({'select': selector})}", session=session
             )
-            for selector in (
-                "kind:loader",
-                "path:python/nodes/loaders/regions",
-                "python/nodes/loaders",
-                "loader:raw_regions",
-            )
+            for selector in test_case.expected_selections
         }
 
-    assert {node["node_key"]: (node["kind"], node["dependencies"]) for node in nodes} == {
-        "loader:raw_regions": ("loader", []),
-        "source:raw_regions": ("source", ["loader:raw_regions"]),
-        "model:orders": ("model", ["source:raw_regions"]),
-    }, log.read_text()
+    assert {
+        node["node_key"]: (node["kind"], node["dependencies"]) for node in nodes
+    } == test_case.expected_nodes, log.read_text()
     assert {
         selector: (evaluation["keys"], (evaluation["error"] or {}).get("code"))
         for selector, evaluation in selections.items()
-    } == {
-        "kind:loader": (["source:raw_regions"], None),
-        "path:python/nodes/loaders/regions": (["source:raw_regions"], None),
-        "python/nodes/loaders": (["source:raw_regions"], None),
-        "loader:raw_regions": ([], "S007"),
-    }
+    } == test_case.expected_selections
