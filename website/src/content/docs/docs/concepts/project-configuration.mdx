@@ -302,9 +302,25 @@ tables SQLBuild writes for itself: Snowflake resource costs (`_sqlbuild_resource
 | `schema = "preserve"` with `loader_schema` | `loader_schema` |
 | Otherwise, adapter with a default schema | The adapter's default schema, such as `main` on DuckDB or `public` on PostgreSQL |
 | Otherwise, adapter without one, such as Snowflake, BigQuery or Databricks, with `loader_schema` | `loader_schema` |
-| Otherwise, or no target selected | None: a query diff, a review, or on Snowflake any build with work to run stops with `S105` before running anything. Add `loader_schema = "..."` to the target |
+| Otherwise, or no target selected | None: a query diff, a review, or on Snowflake a build with work to run or with `--defer-clone-from` stops with `S105` before running or cloning anything. Add `loader_schema = "..."` to the target |
 
-A target `database` of `preserve` keeps them in the connection's database.
+When the target names no single database, because `database` is unset, `preserve` or resolved per
+model, SQLBuild's own tables carry no database part. The warehouse puts them in the session's
+current database, where a model with no database of its own also goes:
+
+| Adapter | Session's current database |
+|---------|----------------------------|
+| BigQuery | The connection's `project` |
+| ClickHouse | None; ClickHouse has no database level |
+| Databricks | The connection's `catalog` |
+| DuckDB | The connection's database file |
+| MotherDuck | The connection's `database`, else the account's default database |
+| PostgreSQL | The connection's database |
+| Snowflake | The connection's `database`, else the user's `DEFAULT_NAMESPACE` |
+| SQL Server | The connection's `database`, else `master` |
+
+To keep them in a database you choose on Snowflake, SQL Server or MotherDuck, set `database` in
+`[connection]`.
 
 A compile checks the selected target and every other target with the same project variables
 and `env_file`, unless a model's config reads `CTX:run.target`. Other targets are checked when

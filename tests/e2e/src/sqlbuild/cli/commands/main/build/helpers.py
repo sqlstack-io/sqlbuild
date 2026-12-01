@@ -2166,3 +2166,12 @@ def write_raw_customer(*, db_path: Path, plan: str, updated_at: str) -> None:
         f"SELECT 1 AS customer_id, '{plan}' AS plan, TIMESTAMP '{updated_at}' AS updated_at"
     )
     connection.close()
+
+
+def duckdb_relations(db_path: Path) -> set[tuple[str, str]]:
+    """Every `(schema, name)` table and view in a DuckDB file."""
+
+    rows: list[tuple[Any, ...]] = query_duckdb(
+        db_path=db_path, sql="SELECT table_schema, table_name FROM information_schema.tables"
+    )
+    return {(str(row[0]), str(row[1])) for row in rows}

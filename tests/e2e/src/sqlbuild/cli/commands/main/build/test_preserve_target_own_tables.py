@@ -10,12 +10,14 @@ from typing import Any
 import pytest
 
 from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
+    DeferClonePlacementRefusalE2ETestCase,
     OwnTablesJanitorE2ETestCase,
     PreservedTargetOwnTablesE2ETestCase,
     PreservedTargetOwnTablesRefusalE2ETestCase,
     SnowflakePreservedTargetRefusalE2ETestCase,
 )
 from tests.e2e.src.sqlbuild.cli.commands.main.build.helpers import (
+    duckdb_relations,
     duckdb_schema_names,
     duckdb_table_schemas,
     prepare_preserve_own_tables_project,
@@ -174,6 +176,73 @@ def test_given_preserve_target_without_own_table_schema_when_building_then_s105_
     assert diff.returncode != 0, diff_output
     assert test_case.expected_error in diff_output, diff_output
     assert no_work.returncode == 0, no_work.stdout + no_work.stderr
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        DeferClonePlacementRefusalE2ETestCase(
+            description="a preserve target without a schema for own tables",
+            live_target_lines='schema = "preserve"\n',
+            expected_error=(
+                "error[S105]: Target 'live' sets schema = 'preserve', so each model keeps its own "
+                "schema, and the duckdb_costs adapter has no default schema"
+            ),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_no_place_for_own_tables_when_building_with_defer_clone_then_s105_refuses_before_cloning(
+    tmp_path: Path,
+    test_case: DeferClonePlacementRefusalE2ETestCase,
+) -> None:
+    project_dir: Path = prepare_inline_project(
+        tmp_path=tmp_path,
+        project_name="defer_clone_placement",
+        repo_files={
+            "sqlbuild_project.toml": (
+                'name = "defer_clone_placement"\nadapter = "duckdb_costs"\n'
+                'default_target = "live"\n\n'
+                '[connection]\ndatabase = "warehouse.duckdb"\n\n'
+                '[targets.prod]\nschema = "prod"\n\n'
+                f"[targets.live]\n{test_case.live_target_lines}\n"
+                '[defaults]\nmaterialized = "table"\nschema = "marts"\n\n'
+                "[rules]\nselect = []\n"
+            ),
+            "sql/models/orders.sql": (
+                'MODEL (description "Orders.");\n\nSELECT 1 AS order_id, 100 AS amount_cents\n'
+            ),
+            "sql/models/order_totals.sql": (
+                'MODEL (description "Order totals.");\n\n'
+                'SELECT SUM(amount_cents) AS amount_cents FROM __ref("orders")\n'
+            ),
+            "python/adapters/duckdb_costs.py": _NO_DEFAULT_SCHEMA_COST_ADAPTER,
+        },
+    )
+    db_path: Path = project_dir / "warehouse.duckdb"
+    prod: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "build", "--target", "prod"), project_dir=project_dir
+    )
+    assert prod.returncode == 0, prod.stdout + prod.stderr
+    relations_before: set[tuple[str, str]] = duckdb_relations(db_path)
+
+    live: subprocess.CompletedProcess[str] = run_sqb(
+        command=(
+            "--no-color",
+            "build",
+            "--select",
+            "order_totals",
+            "--defer-clone-from",
+            "prod",
+        ),
+        project_dir=project_dir,
+    )
+
+    output: str = live.stdout + live.stderr
+    assert live.returncode != 0, output
+    assert test_case.expected_error in output, output
+    assert "Prephase  defer clone" not in output, output
+    assert duckdb_relations(db_path) == relations_before
 
 
 @pytest.mark.parametrize(

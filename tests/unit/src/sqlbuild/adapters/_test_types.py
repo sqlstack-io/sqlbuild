@@ -231,3 +231,12 @@ class DatabricksRebuiltRowCountTestCase:
     description: str
     history: tuple[tuple[object, ...], ...]
     expected_row_count: int | None
+
+
+@dataclass(frozen=True)
+class OwnTableLocationTestCase:
+    """An adapter, and how it names SQLBuild's own table when the target gives no database."""
+
+    description: str
+    adapter: BaseAdapter
+    expected_relation: str
