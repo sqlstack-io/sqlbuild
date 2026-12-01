@@ -9,6 +9,7 @@ import subprocess
 import time
 from dataclasses import replace
 from datetime import datetime
+from itertools import product
 from pathlib import Path
 from typing import Any
 from urllib.request import Request, urlopen
@@ -41,6 +42,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_
     ForcedWorkerStopTestCase,
     GroupExecutionTestCase,
     HeldNodeRunTestCase,
+    MemberRetryFunctionTestCase,
     NodeResultsTestCase,
     ProviderSecretsHealthTestCase,
     RetainedBaselineTestCase,
@@ -67,6 +69,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helper
     launch_adhoc,
     loader_member_outcome,
     member_attempts,
+    member_retry_function_files,
     open_gate,
     processes_naming,
     provider_secrets_health,
@@ -485,6 +488,104 @@ def test_given_a_load_whose_producer_another_member_s_failure_blocks_when_a_pers
             test_case.expected_nodes,
             False,
         ), group.worker.log.read_text()
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        MemberRetryFunctionTestCase(
+            f"{name}, {variant}",
+            backend,
+            republished_amount=amount,
+            expected_generation=generation,
+            expected_skipped=skipped,
+            expected_nodes=[("model:broken_orders", "success"), ("udf:order_double", "success")],
+            expected_amounts=[(34,)],
+        )
+        for (name, backend), (variant, amount, generation, skipped) in product(
+            (("SQLite", "sqlite"), ("PostgreSQL", "postgres")),
+            (
+                (
+                    "a newer version that changes another member",
+                    '__udf("order_double")(CAST(value AS INTEGER))',
+                    2,
+                    [],
+                ),
+                (
+                    "a newer version on which the failed model also calls another function",
+                    '__udf("order_bonus")(__udf("order_double")(CAST(value AS INTEGER)))',
+                    1,
+                    [
+                        (2, "writes_more", "makes marts_job also write udf:order_bonus"),
+                        (2, "writes_more", "makes staging_job also write udf:order_bonus"),
+                    ],
+                ),
+            ),
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_failed_member_model_that_calls_a_function_when_a_person_retries_its_unfinished_nodes_then_the_retry_builds_the_function_on_the_newest_version_that_writes_no_more(
+    test_case: MemberRetryFunctionTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    files: dict[str, str] = member_retry_function_files(
+        tmp_path / "feed.csv", '__udf("order_double")(CAST(value AS INTEGER))'
+    )
+    with blocked_member_group(tmp_path, monkeypatch, test_case.backend, files=files) as group:
+        write_files(
+            project_dir=group.worker.project,
+            files=member_retry_function_files(group.feed, test_case.republished_amount)
+            | {
+                "orchestration/jobs/gate_job.toml": (
+                    'name = "gate_job"\ndescription = "Build after marts, again."\n'
+                    'select = "gate_orders"\n'
+                )
+            },
+        )
+        published: subprocess.CompletedProcess[str] = publish_generation(
+            group.worker.project, group.worker.api, 2
+        )
+        assert published.returncode == 0, published.stderr
+        _ = group.feed.write_text("value\n17\n")
+        assert retry_group_member(group, tmp_path / "control", "staging_job") == {"applied": True}
+        retry_id: str = str(
+            control_query(
+                group.database,
+                "SELECT run_id FROM sqb_runs WHERE job_key='staging_job' ORDER BY queued_at DESC",
+            )[0][0]
+        )
+        retried: dict[str, Any] = wait_for_run(
+            group.worker.api, group.worker.process, group.worker.log, run_id=retry_id
+        )
+        open_gate(group.gate)
+        assert (retried["status"], retried["snapshot_generation"]) == (
+            "success",
+            test_case.expected_generation,
+        ), group.worker.log.read_text()
+        assert (
+            control_query(
+                group.database,
+                "SELECT node_key, status FROM sqb_run_nodes "
+                "WHERE run_id=? AND kind='node' ORDER BY node_key",
+                retry_id,
+            )
+            == test_case.expected_nodes
+        )
+        ended: dict[str, Any] = wait_for_run(
+            group.worker.api, group.worker.process, group.worker.log, run_id=group.group_id
+        )
+        assert ended["status"] == "success", group.worker.log.read_text()
+        assert [
+            (skip["generation"], skip["reason_code"], skip["message"])
+            for skip in ended["skipped_versions"]
+        ] == test_case.expected_skipped
+    with duckdb.connect(
+        str(group.worker.project / "warehouse.duckdb"), read_only=True
+    ) as warehouse:
+        assert (
+            warehouse.sql("SELECT amount FROM broken_orders").fetchall()
+            == test_case.expected_amounts
+        )
 
 
 @pytest.mark.parametrize(
@@ -1559,9 +1660,10 @@ def test_given_a_load_the_job_does_not_claim_when_a_worker_plans_then_the_run_is
         run: dict[str, Any] = wait_for_run(worker.api, worker.process, worker.log)
         log: str = worker.log.read_text()
         assert (run["status"], run["node_counts_json"]) == ("failed", {"not_run": 1}), log
-        assert (
-            f"planned writer {test_case.refused_writer} is outside the frozen run write set" in log
-        )
+        assert run["status_reason"] == (
+            f"Couldn't run: planned writer {test_case.refused_writer} is outside the frozen run "
+            "write set (E001); nothing ran"
+        ), log
         assert run_write_set(worker.control_store, run["run_id"]) == test_case.expected_write_set
     with duckdb.connect(str(worker.project / "warehouse.duckdb")) as warehouse:
         assert warehouse.execute(

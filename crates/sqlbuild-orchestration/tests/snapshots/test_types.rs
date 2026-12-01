@@ -79,3 +79,11 @@ pub(super) struct SnapshotFilesKeptTestCase {
     pub(super) run_ended_days_ago: Option<i64>,
     pub(super) expected_generations: &'static [i64],
 }
+
+#[derive(Debug)]
+pub(super) struct NeededFunctionsTestCase {
+    pub(super) description: &'static str,
+    pub(super) selection: &'static [&'static str],
+    /// The selection with the functions a build of it plans.
+    pub(super) expected_needed: &'static [&'static str],
+}

@@ -3147,6 +3147,23 @@ def round_trip_loader_files(
     }
 
 
+def member_retry_function_files(feed: Path, amount: str) -> dict[str, str]:
+    """DuckShop's staging member whose fed orders call functions it never names: broken_orders
+    selects `amount`, an expression of the feed's `value`."""
+    edge_cases: Path = Path("benchmarks/duckshop/edge_cases/orchestration/member_retry_functions")
+    return {
+        "orchestration/jobs/staging_job.toml": (edge_cases / "jobs/staging_job.toml").read_text(),
+        "sql/functions/sql/order_double.sql": (edge_cases / "order_double.sql").read_text(),
+        "sql/functions/sql/order_bonus.sql": (edge_cases / "order_bonus.sql").read_text(),
+        "sql/models/broken_orders.sql": (
+            "MODEL (description 'Fed orders.', materialized table);\n"
+            f"SELECT {amount} AS amount "
+            f"FROM read_csv('{feed}', columns={{'value': 'VARCHAR'}}, "
+            "header=true, auto_detect=false)\n"
+        ),
+    }
+
+
 def loader_member_outcome(
     group: BlockedGroup, loader_job: str, run: dict[str, Any]
 ) -> tuple[list[str], list[tuple[str, str, str | None]], bool]:

@@ -14,7 +14,7 @@ use crate::runs::_helpers::lifecycle::events::append_run_event;
 use crate::runs::_helpers::lifecycle::pinned_jobs::narrow_pinned_jobs;
 use crate::runs::_helpers::lifecycle::queued::{extend_queued_run, narrow_queued_run};
 use crate::runs::_helpers::requests::past_runs::blocked_nodes;
-use crate::runs::_helpers::requests::rerun::{frozen_rerun, frozen_retry, rerun_write_set};
+use crate::runs::_helpers::requests::rerun::{frozen_rerun, frozen_retry, rerun_scope};
 use crate::runs::constants::{LOADER_KEY_PREFIX, NODES_PER_STATEMENT};
 use crate::runs::constants::{
     MEMBER_RECOVERED_EVENT, MEMBER_RETRYING_EVENT, RETRY_NARROWED_EVENT, RETRYING_EVENT,
@@ -365,10 +365,11 @@ async fn retry_nodes(
             attempt,
             not_before,
         });
-        let writes;
-        (transaction, writes) = rerun_write_set(transaction, source, &added).await?;
+        let (built, writes);
+        (transaction, (built, writes)) = rerun_scope(transaction, source, &added).await?;
+        let built: BTreeSet<String> = built.difference(&queued.selection).cloned().collect();
         let mut request = queued;
-        request.selection.extend(added.iter().cloned());
+        request.selection.extend(built.iter().cloned());
         request.write_set.extend(writes);
         request.jobs.clone_from(&source.jobs);
         narrow_pinned_jobs(&mut request);
@@ -377,7 +378,7 @@ async fn retry_nodes(
             not_before: not_before.max(earlier.not_before),
         });
         let unclaimed;
-        (transaction, unclaimed) = extend_queued_run(transaction, &request, &added).await?;
+        (transaction, unclaimed) = extend_queued_run(transaction, &request, &built).await?;
         extended = unclaimed.then_some((request.run_id, added));
     }
     let (mut transaction, added) = if let Some(extended) = extended {
@@ -492,16 +493,16 @@ pub(crate) async fn replace_queued_retries(
         if retry.chain_run_id.is_none() || retry.chain_run_id != rerun.chain_run_id {
             continue;
         }
-        let removed: BTreeSet<String> = retry
+        let kept: BTreeSet<String> = retry
             .selection
-            .intersection(&rerun.selection)
+            .difference(&rerun.selection)
             .cloned()
             .collect();
-        if removed.is_empty() {
+        if kept.len() == retry.selection.len() {
             continue;
         }
         let reason = format!("replaced by rerun {}", rerun.run_id);
-        if removed.len() == retry.selection.len() {
+        if kept.is_empty() {
             transaction = group_change(
                 transaction,
                 (
@@ -516,9 +517,14 @@ pub(crate) async fn replace_queued_retries(
             .await?;
             continue;
         }
-        retry.selection.retain(|key| !removed.contains(key));
-        (transaction, retry.write_set) =
-            rerun_write_set(transaction, &retry, &retry.selection).await?;
+        let selection;
+        (transaction, (selection, retry.write_set)) =
+            rerun_scope(transaction, &retry, &kept).await?;
+        let removed: BTreeSet<String> = retry.selection.difference(&selection).cloned().collect();
+        retry.selection = selection;
+        if removed.is_empty() {
+            continue;
+        }
         narrow_pinned_jobs(&mut retry);
         let unclaimed;
         (transaction, unclaimed) = narrow_queued_run(transaction, &retry, &removed).await?;
@@ -671,7 +677,8 @@ async fn queue_member_retry(
     if selection.is_empty() {
         return Ok((transaction, QueuedRetry::None));
     }
-    let (transaction, write_set) = rerun_write_set(transaction, source, &selection).await?;
+    let (transaction, (selection, write_set)) =
+        rerun_scope(transaction, source, &selection).await?;
     let not_before = transaction.now + TimeDelta::seconds(i64::from(policy.retry_delay_seconds));
     let request = RunRequest {
         run_id: retry_id,
