@@ -38,7 +38,7 @@ pub(crate) fn loader_declaration(
             let destination: Option<String> = native_field(loader, "destination")?.extract()?;
             let table: String = destination
                 .and_then(|destination| destination.rsplit('.').next().map(str::to_owned))
-                .unwrap_or_else(|| name.clone());
+                .unwrap_or_else(|| format!("__loader__{name}"));
             (table, typed_columns(loader)?)
         }
     };

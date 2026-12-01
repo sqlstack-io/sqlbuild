@@ -17,6 +17,7 @@ from sqlbuild.executor.load.classes.engine_loader_run import EngineLoaderRun
 from sqlbuild.executor.load.classes.loader_context import LoaderContext
 from sqlbuild.executor.load.constants import (
     HTTP_CONTEXT_CLIENTS,
+    INTERMEDIATE_LOADER_NAMING,
     INTERMEDIATE_WRITE_STRATEGY,
     LOADER_NAMING,
     NATIVE_CURSOR_TYPE_PREFIX,
@@ -32,6 +33,7 @@ from sqlbuild.executor.load.models import (
 )
 from sqlbuild.executor.scheduling.types import ExecutionStatus
 from sqlbuild.provider.main.runtime import invoke_with_providers
+from sqlbuild.runtime.contracts.types import ExecutionResourceKind
 
 
 def engine_run(
@@ -88,6 +90,11 @@ def engine_run(
                     declared=json.loads(declared),
                     function=(loader_function.name, loader_function.function),
                     destination=(schema, sqlbuild.destination_name),
+                    naming=(
+                        INTERMEDIATE_LOADER_NAMING
+                        if load_resource_kind(source_entry) is ExecutionResourceKind.LOADER
+                        else LOADER_NAMING
+                    ),
                 )
             ),
             reload=runtime.is_reload,
@@ -152,14 +159,15 @@ def _run_source(
     declared: dict[str, Any],
     function: tuple[str, Callable[..., object]],
     destination: tuple[str | None, str],
+    naming: str,
 ) -> dict[str, Any]:
-    """The loader's compiled Python source with this run's destination and http paths."""
+    """The loader's compiled source with this run's destination, default naming and http paths."""
 
     name, callable_ = function
     schema, table_name = destination
     settings: dict[str, Any] = declared["settings"]
     settings["table_name"] = table_name
-    settings.setdefault("naming", LOADER_NAMING)
+    settings.setdefault("naming", naming)
     if schema is not None:
         settings["destination_schema"] = schema
     settings["tables"][name].setdefault("write_strategy", INTERMEDIATE_WRITE_STRATEGY)
