@@ -8,50 +8,67 @@ use crate::runs::_helpers::lifecycle::error_text::finished_failure;
 use crate::runs::constants::{
     MISSING_SECRET_ERROR_CODE, MISSING_SECRET_PHRASE, MISSING_SECRET_PREFIX,
 };
-use crate::runs::models::RunNodeRecord;
+use crate::runs::models::{RunNodeRecord, RunNodesRecord};
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
 use crate::store::models::{ControlTransaction, Parameter};
 
-/// `nodes` with the worker's message on each that failed unstarted for a missing secret; any other error text stays behind view.evidence, and an unreadable fact leaves its node without one. The run's invocation bounds the event join, as PostgreSQL has no index on an event's `storage_id`.
+/// Each run's nodes with the worker's message on each that failed unstarted for a missing secret, in one statement for all the runs; any other error text stays behind view.evidence, and an unreadable fact leaves its node without one. The runs' invocations bound the event join, as PostgreSQL has no index on an event's `storage_id`.
 pub(in crate::runs) async fn with_missing_secrets(
     transaction: ControlTransaction,
-    run_id: Uuid,
-    mut nodes: Vec<RunNodeRecord>,
-) -> Result<(ControlTransaction, Vec<RunNodeRecord>), ControlError> {
-    let possible: bool = nodes.iter().any(|node| {
-        node.started_at.is_none() && node.error_code.as_deref() == Some(MISSING_SECRET_ERROR_CODE)
-    });
-    if !possible {
-        return Ok((transaction, nodes));
+    mut runs: Vec<RunNodesRecord>,
+) -> Result<(ControlTransaction, Vec<RunNodesRecord>), ControlError> {
+    let possible: Vec<Uuid> = runs
+        .iter()
+        .filter(|run| run.nodes.iter().any(failed_unstarted_for_a_secret))
+        .map(|run| run.run_id)
+        .collect();
+    if possible.is_empty() {
+        return Ok((transaction, runs));
     }
+    let count = possible.len();
     let (transaction, rows) = query(
         transaction,
-        "SELECT n.node_key, e.payload FROM sqb_run_nodes n \
-         JOIN recall_events e ON e.storage_id=n.finished_storage_id \
-         WHERE n.run_id=$1 AND e.invocation_id=$2 AND n.kind='node' AND n.status='failed' \
-         AND n.error_code=$3 AND n.started_at IS NULL",
-        vec![
-            Parameter::Id(run_id),
-            Parameter::Text(format!("scheduler/{run_id}")),
-            Parameter::Text(MISSING_SECRET_ERROR_CODE.into()),
-        ],
+        &format!(
+            "SELECT n.run_id, n.node_key, e.invocation_id, e.payload FROM sqb_run_nodes n \
+             JOIN recall_events e ON e.storage_id=n.finished_storage_id \
+             WHERE n.run_id IN ({}) AND e.invocation_id IN ({}) AND n.kind='node' AND n.status='failed' \
+             AND n.error_code=$1 AND n.started_at IS NULL",
+            Parameter::placeholders(2..=count + 1),
+            Parameter::placeholders(count + 2..=2 * count + 1)
+        ),
+        std::iter::once(Parameter::Text(MISSING_SECRET_ERROR_CODE.into()))
+            .chain(possible.iter().copied().map(Parameter::Id))
+            .chain(possible.iter().map(|run| Parameter::Text(format!("scheduler/{run}"))))
+            .collect(),
     )
     .await?;
-    let mut messages: BTreeMap<String, String> = BTreeMap::new();
+    let mut messages: BTreeMap<(Uuid, String), String> = BTreeMap::new();
     for row in rows {
-        let (Some(key), Ok(Some(message))) = (
+        let (Ok(run), Some(key), Some(invocation), Ok(Some(message))) = (
+            serde_json::from_value::<Uuid>(row["run_id"].clone()),
             row["node_key"].as_str(),
+            row["invocation_id"].as_str(),
             finished_failure(&row["payload"]).map(|(message, _)| message),
         ) else {
             continue;
         };
-        if message.starts_with(MISSING_SECRET_PREFIX) && message.contains(MISSING_SECRET_PHRASE) {
-            messages.insert(key.to_owned(), message);
+        if invocation == format!("scheduler/{run}")
+            && message.starts_with(MISSING_SECRET_PREFIX)
+            && message.contains(MISSING_SECRET_PHRASE)
+        {
+            messages.insert((run, key.to_owned()), message);
         }
     }
-    for node in &mut nodes {
-        node.missing_secret = messages.remove(&node.node_key);
+    for run in &mut runs {
+        for node in &mut run.nodes {
+            node.missing_secret = messages.remove(&(run.run_id, node.node_key.clone()));
+        }
     }
-    Ok((transaction, nodes))
+    Ok((transaction, runs))
+}
+
+/// A node that failed before it started, with the missing-secret code.
+fn failed_unstarted_for_a_secret(node: &RunNodeRecord) -> bool {
+    node.started_at.is_none() && node.error_code.as_deref() == Some(MISSING_SECRET_ERROR_CODE)
 }
