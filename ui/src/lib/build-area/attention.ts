@@ -7,6 +7,7 @@ import { formatAgo } from '$lib/format/time';
 import { runStatusLabel } from '$lib/status';
 import { shortName } from '$lib/build-area/labels';
 import { CHANGED_PLAN_HREF, changedBuildCounts, changedBuildLabel, planHref } from '$lib/run/command';
+import { failureLine } from '$lib/run/failure';
 import { plural } from '$lib/format/plural';
 
 export type AttentionTone = 'error' | 'warning' | 'stale' | 'info';
@@ -70,8 +71,9 @@ export function attentionView(item: AttentionItem, now: number, changedBuild: Ch
 				key: `run:${item.run.id}`,
 				tone: 'error',
 				title: `${item.run.jobKey ?? 'Ad-hoc run'} ${runStatusLabel[item.run.status].toLowerCase()}`,
-				// The node counts say what went wrong; the worker's reason only says how it stopped.
-				detail: outcomeCounts(item.run.nodeCounts) || item.run.statusReason || item.run.id,
+				// Where it failed before building, when no node says; else the node counts say what went wrong, and
+				// the worker's reason only how it stopped.
+				detail: (item.run.failure && failureLine(item.run.failure)) || outcomeCounts(item.run.nodeCounts) || item.run.statusReason || item.run.id,
 				since: formatAgo(item.run.endedAt, now),
 				href: `/runs/${item.run.id}`,
 				action: 'View run',

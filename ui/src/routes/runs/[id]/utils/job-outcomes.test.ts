@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Run, RunNode } from '$lib/api';
-import { memberOutcomes, rootCauses } from './job-outcomes';
+import { causeLine, memberOutcomes, rootCauses } from './job-outcomes';
 
 const member = (id: string, jobKey: string, status: Run['status'], endedAt: string | null = null, statusReason: string | null = null) =>
 	({ id, jobKey, status, endedAt, statusReason, memberAttempt: null, rerunOfRunId: null, parentRunId: 'g' }) as unknown as Run;
@@ -55,5 +55,19 @@ describe('root causes of a group run', () => {
 			['crash_job', [], 1, true],
 			['report_job', ['model:rep'], 0, false]
 		]);
+	});
+});
+
+describe('the line a root cause says', () => {
+	const housekeeping = 'worker executor completed and closed its connections';
+	it("says a job failed on its checks, not its worker's end line, when no node or failure explains it", () => {
+		const checks = rootCauses([member('chk', 'check_job', 'failed', null, housekeeping)], [node('chk', 'model:a', 'success')]);
+		expect(checks.map(causeLine)).toEqual(['a check failed']);
+	});
+	it('says what failed, why a run stopped short, and where an attempt stopped before any node', () => {
+		const said = rootCauses(members, nodes).map(causeLine);
+		expect(said).toEqual(['raw failed', 'worker stopped; physical exit or absence confirmed', 'rep failed']);
+		const retry = { ...member('load2', 'load_job', 'failed', null, housekeeping), memberAttempt: 2, failure: { phase: 'worker_start', code: 'PythonNodeDiscoveryError', message: null } } as unknown as Run;
+		expect(causeLine({ run: retry, failedNodes: [], heldBack: 0, stopped: true })).toBe("attempt 2 couldn't start: PythonNodeDiscoveryError");
 	});
 });

@@ -266,7 +266,7 @@ export class MockBuild {
 		const staleSources = nodes.filter((n) => n.sourceFreshness && n.sourceFreshness.status !== 'pass');
 
 		const attention: AttentionItem[] = [];
-		const pick = (r: Run) => ({ id: r.id, jobKey: r.jobKey, kind: r.kind, status: r.status, statusReason: r.statusReason, nodeCounts: r.nodeCounts, startedAt: r.startedAt, endedAt: r.endedAt });
+		const pick = (r: Run) => ({ id: r.id, jobKey: r.jobKey, kind: r.kind, status: r.status, statusReason: r.statusReason, failure: r.failure, nodeCounts: r.nodeCounts, startedAt: r.startedAt, endedAt: r.endedAt });
 		const acknowledged = (r: Run) => this.#ctx.operate.acknowledgement(r.id);
 		for (const r of problemRunsOf(runs, now)) {
 			attention.push({ kind: 'run_problem', run: pick(r), acknowledged: acknowledged(r) });
