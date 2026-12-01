@@ -1,7 +1,6 @@
 pub mod checkpoint_sqlite_store;
 pub mod chosen_invocation;
 pub mod conflict_evidence;
-pub mod delivered_invocations;
 pub mod describe_store;
 pub mod ensure_sqlite_schema;
 pub mod insert_rows;
@@ -18,5 +17,4 @@ pub mod relational_lookup;
 pub mod relational_row;
 pub mod resolve_invocation;
 pub mod resolve_run;
-pub mod restore_relational_values;
 pub mod store_location_problem;

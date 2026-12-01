@@ -11,17 +11,20 @@ use crate::schema::constants::PAYLOAD_COLUMN;
 use crate::schema::models::Table;
 
 /// Promoted columns come only from payload fields, so a column with a value its payload lacks held that field. Restored fields follow the stored ones, so the payload's digest differs from the producer's but is the same on every read.
-pub fn restore_relational_values(table: Table, values: &mut BTreeMap<String, RecallValue>) {
+pub fn restore_relational_values(
+    table: Table,
+    mut values: BTreeMap<String, RecallValue>,
+) -> BTreeMap<String, RecallValue> {
     if table != Table::Events
         || values.get("producer") != Some(&RecallValue::Text(DEFAULT_PRODUCER.to_owned()))
     {
-        return;
+        return values;
     }
     let Some(RecallValue::Text(payload)) = values.get(PAYLOAD_COLUMN) else {
-        return;
+        return values;
     };
     let Ok(Value::Object(mut fields)) = serde_json::from_str::<Value>(payload) else {
-        return;
+        return values;
     };
     let mut restored: bool = false;
     for name in PROMOTED_TEXT_FIELDS.iter().chain(&PROMOTED_INTEGER_FIELDS) {
@@ -42,4 +45,5 @@ pub fn restore_relational_values(table: Table, values: &mut BTreeMap<String, Rec
             RecallValue::Text(Value::Object(fields).to_string()),
         );
     }
+    values
 }

@@ -514,8 +514,10 @@ pub(crate) struct RetryChainTestCase {
 pub(crate) struct RunLogRetentionTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
-    /// Whether the target's location reported copying Recall to its own store, which lifts the run count.
-    pub(crate) delivering: bool,
+    /// Missing counts of the Recall delivery reports the target sends before pruning; any report keeps runs by age alone.
+    pub(crate) delivery_reports: &'static [u64],
+    /// Where in the fixture this case's expectations are, as a JSON pointer.
+    pub(crate) expectations: &'static str,
     pub(crate) expected_artifacts: i64,
     pub(crate) expected_runs: i64,
 }

@@ -58,6 +58,10 @@ pub(crate) struct WorkerDeadlineTestCase {
 pub(crate) struct RecallDeliveryTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
+    /// A lifecycle event's `row_count` and `error_code`, which the server keeps only in columns.
+    pub(crate) expected_payload_fields: (i64, &'static str),
+    /// The execution event's `duration_ms` and `row_count` as the target reads them.
+    pub(crate) expected_promoted: (f64, i64),
 }
 
 pub(crate) struct ApiReadTestCase {

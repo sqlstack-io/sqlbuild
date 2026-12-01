@@ -44,10 +44,9 @@ use sqlbuild_python_front::discovered_sets::main::discover_for_publication::disc
 use sqlbuild_python_front::discovered_sets::main::published_sets::published_sets;
 use sqlbuild_python_front::discovered_sets::main::with_set_retries::with_set_retries;
 use sqlbuild_python_output::event_exporting::main::sink_delivery_totals::sink_delivery_totals;
-use sqlbuild_python_output::recall::main::deliver_server_recall::{
-    DeliveryServer, deliver_server_recall,
-};
+use sqlbuild_python_output::recall::main::deliver_server_recall::deliver_server_recall;
 use sqlbuild_python_output::recall::main::write_stderr::write_stderr;
+use sqlbuild_python_output::recall::models::DeliveryServer;
 
 pub(super) fn run_runtime(py: Python<'_>, options: Bound<'_, PyDict>) -> PyResult<i32> {
     options.set_item("action", "publish")?;

@@ -3682,3 +3682,81 @@ def sensor_requests(database: str) -> list[tuple[str, str]]:
             "JOIN sqb_triggers t ON t.trigger_id=q.trigger_id",
         )
     )
+
+
+def recall_delivery_reports(worker: ScheduledWorker) -> list[dict[str, Any]]:
+    """The location's Recall delivery reports, oldest first."""
+    by_kind: dict[str, list[dict[str, Any]]] = {}
+    for report in reversed(location_health_reports(worker.api)):
+        health: dict[str, Any] = report["report"]["health"]
+        by_kind.setdefault(health["kind"], []).append(health)
+    return by_kind.get("recall_delivery", [])
+
+
+def wait_for_recall_delivery(
+    worker: ScheduledWorker, after: int, wanted: Callable[[dict[str, Any]], bool]
+) -> list[dict[str, Any]]:
+    """The location's Recall delivery reports, once one past the first `after` is `wanted`."""
+    deadline: float = time.monotonic() + 60
+    reports: list[dict[str, Any]] = recall_delivery_reports(worker)
+    while not any(wanted(report) for report in reports[after:]):
+        assert worker.process.poll() is None, worker.log.read_text()
+        assert time.monotonic() < deadline, (reports, worker.log.read_text())
+        time.sleep(0.5)
+        reports = recall_delivery_reports(worker)
+    return reports
+
+
+def recall_delivery_invocations(worker: ScheduledWorker) -> set[str]:
+    """The worker invocations of finished runs the server lists for the location to copy."""
+    request: Request = Request(
+        f"{worker.api.url}/api/locations/{worker.api.location_id}/targets/development"
+        "/recall-deliveries?since=2000-01-01T00:00:00Z",
+        headers={"Authorization": f"Bearer {worker.api.bearer}"},
+    )
+    with urlopen(request, timeout=5) as response:
+        return {row["invocation_id"] for row in json.load(response)}
+
+
+def target_recall_rows(project: Path, sql: str) -> list[dict[str, Any]]:
+    """Rows from the target's own Recall store, through `sqb recall query`."""
+    result: subprocess.CompletedProcess[str] = subprocess.run(
+        [
+            str(Path(sys.executable).with_name("sqb")),
+            "--project-dir",
+            str(project),
+            "recall",
+            "query",
+            "--json",
+            "--target",
+            "development",
+            sql,
+        ],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    document: dict[str, Any] = json.loads(result.stdout)
+    return [dict(zip(document["columns"], row, strict=True)) for row in document["rows"]]
+
+
+def target_recall_copies(project: Path, invocations: set[str]) -> dict[str, int]:
+    """How many times each invocation is in the target's store."""
+    listed: str = ", ".join(repr(invocation) for invocation in sorted(invocations))
+    copies: list[dict[str, Any]] = target_recall_rows(
+        project,
+        "SELECT invocation_id, count(*) AS copies FROM invocations "
+        f"WHERE invocation_id IN ({listed}) GROUP BY invocation_id",
+    )
+    return {row["invocation_id"]: row["copies"] for row in copies}
+
+
+def target_recall_events(project: Path, invocations: set[str]) -> int:
+    """How many events the invocations have in the target's store."""
+    listed: str = ", ".join(repr(invocation) for invocation in sorted(invocations))
+    events: list[dict[str, Any]] = target_recall_rows(
+        project, f"SELECT count(*) AS events FROM events WHERE invocation_id IN ({listed})"
+    )
+    return events[0]["events"]

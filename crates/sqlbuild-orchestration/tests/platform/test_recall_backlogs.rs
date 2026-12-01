@@ -18,29 +18,44 @@ use crate::store::tests::store_test_types::Backend;
 #[test]
 fn given_recall_delivery_reports_when_problems_are_read_then_only_a_backlog_older_than_an_hour_is_one()
  {
-    let mut test_cases: Vec<RecallBacklogTestCase> = Vec::new();
-    for backend in [Backend::Sqlite, Backend::Postgres] {
-        test_cases.extend([
-            RecallBacklogTestCase {
-                description: "runs that waited two hours while the store refused writes",
-                backend,
-                reports: vec![(2, 120, Some("the Recall store is read-only"))],
-                expected_backlog: Some((2, Some("the Recall store is read-only"))),
-            },
-            RecallBacklogTestCase {
-                description: "a run that finished ten minutes ago waits its turn",
-                backend,
-                reports: vec![(3, 10, None)],
-                expected_backlog: None,
-            },
-            RecallBacklogTestCase {
-                description: "a newer pass that copied everything clears an older backlog",
-                backend,
-                reports: vec![(4, 180, Some("connection refused")), (0, 0, None)],
-                expected_backlog: None,
-            },
-        ]);
-    }
+    let test_cases = [
+        RecallBacklogTestCase {
+            description: "SQLite: runs that waited two hours while the store refused writes",
+            backend: Backend::Sqlite,
+            reports: vec![(2, 120, Some("the Recall store is read-only"))],
+            expected_backlog: Some((2, Some("the Recall store is read-only"))),
+        },
+        RecallBacklogTestCase {
+            description: "SQLite: a run that finished ten minutes ago waits its turn",
+            backend: Backend::Sqlite,
+            reports: vec![(3, 10, None)],
+            expected_backlog: None,
+        },
+        RecallBacklogTestCase {
+            description: "SQLite: a newer pass that copied everything clears an older backlog",
+            backend: Backend::Sqlite,
+            reports: vec![(4, 180, Some("connection refused")), (0, 0, None)],
+            expected_backlog: None,
+        },
+        RecallBacklogTestCase {
+            description: "PostgreSQL: runs that waited two hours while the store refused writes",
+            backend: Backend::Postgres,
+            reports: vec![(2, 120, Some("the Recall store is read-only"))],
+            expected_backlog: Some((2, Some("the Recall store is read-only"))),
+        },
+        RecallBacklogTestCase {
+            description: "PostgreSQL: a run that finished ten minutes ago waits its turn",
+            backend: Backend::Postgres,
+            reports: vec![(3, 10, None)],
+            expected_backlog: None,
+        },
+        RecallBacklogTestCase {
+            description: "PostgreSQL: a newer pass that copied everything clears an older backlog",
+            backend: Backend::Postgres,
+            reports: vec![(4, 180, Some("connection refused")), (0, 0, None)],
+            expected_backlog: None,
+        },
+    ];
     for test_case in test_cases {
         run(async {
             let Some(fixture) = open_test_store(test_case.backend).await else {

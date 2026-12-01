@@ -3,46 +3,36 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::Utc;
-use sqlbuild_core::lifecycle_events::constants::DEFAULT_PRODUCER;
-use sqlbuild_recall::records::main::event_object_row::event_object_row;
-use sqlbuild_recall::records::models::{RecallRow, RecallValue, RowEnvelope};
-use sqlbuild_recall::schema::main::table_spec::table_spec;
-use sqlbuild_recall::store::main::delivered_invocations::delivered_invocations;
+use sqlbuild_recall::records::models::RecallValue;
 use sqlbuild_recall::store::main::ensure_sqlite_schema::ensure_sqlite_schema;
-use sqlbuild_recall::store::main::insert_rows::insert_rows;
 use sqlbuild_recall::store::main::open_sqlite_store::open_sqlite_store;
-use sqlbuild_recall::store::main::query_store::query_store;
-use sqlbuild_recall::store::models::{OpenMode, SqliteStore};
+use sqlbuild_recall::store::models::OpenMode;
+use sqlbuild_recall::writer::main::delivered_invocations::delivered_invocations;
 use uuid::Uuid;
 
 use crate::credentials::main::tokens::issue_token::issue_token;
 use crate::credentials::models::{AuditContext, CredentialScope};
 use crate::platform::main::work::connect_location_work::connect_location_work;
-use crate::platform::models::LocationWorkClient;
 use crate::runs::main::execution::change_run::change_run;
 use crate::runs::main::execution::claim_next_run::claim_next_run;
-use crate::runs::models::{
-    NodeOutcome, RecallBatch, RecallDeliveryInvocation, RecallRecord, RunAuthority, RunChange,
-    RunChangeRequest, RunOutcome,
-};
+use crate::runs::models::{RunAuthority, RunChange, RunChangeRequest};
 use crate::scheduler::tests::contracts::helpers::{acquire_lease, hold_lease};
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store::main::migrate_store::migrate_store;
-use crate::store::main::query::query;
-use crate::store::main::{begin::begin, commit::commit};
-use crate::store::models::{ControlStore, Parameter, TransactionMode};
 use crate::worker::main::connect_worker::connect_worker;
 use crate::worker::main::start_worker::start_worker;
 
 use crate::api::tests::helpers::{start_api, stop_api};
+use crate::api::tests::recall_delivery_helpers::{
+    STARTED_AT, cells, copy, count, envelope, finish, lifecycle_batch, lifecycle_payload_fields,
+    server_count, server_invocations_rows, stored_worker_invocations,
+};
 use crate::api::tests::recall_helpers::recall_contract;
 use crate::api::tests::test_types::RecallDeliveryTestCase;
 use crate::credentials::tests::location_helpers::create_location;
 use crate::runs::tests::helpers::{queue, request, snapshot};
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
-
-const STARTED_AT: &str = "2026-01-02T03:04:05Z";
 
 #[test]
 fn given_a_finished_server_run_when_its_location_copies_its_recall_then_the_target_store_holds_it_once()
@@ -51,10 +41,14 @@ fn given_a_finished_server_run_when_its_location_copies_its_recall_then_the_targ
         RecallDeliveryTestCase {
             description: "SQLite control store",
             backend: Backend::Sqlite,
+            expected_payload_fields: (4, "E001"),
+            expected_promoted: (12.75, 9),
         },
         RecallDeliveryTestCase {
             description: "PostgreSQL control store",
             backend: Backend::Postgres,
+            expected_payload_fields: (4, "E001"),
+            expected_promoted: (12.75, 9),
         },
     ];
     for test_case in test_cases {
@@ -210,20 +204,12 @@ fn given_a_finished_server_run_when_its_location_copies_its_recall_then_the_targ
                 .await
                 .expect("lifecycle page")
                 .expect("held invocation");
-            let payloads: Vec<serde_json::Value> = page
-                .records
-                .iter()
-                .filter_map(|record| match record.values.get("payload") {
-                    Some(RecallValue::Text(payload)) => serde_json::from_str(payload).ok(),
-                    _ => None,
-                })
-                .collect();
             assert_eq!(
-                payloads
-                    .iter()
-                    .map(|payload| (payload["row_count"].clone(), payload["error_code"].clone()))
-                    .collect::<Vec<_>>(),
-                vec![(serde_json::json!(4), serde_json::json!("E001"))],
+                lifecycle_payload_fields(&page),
+                vec![(
+                    serde_json::json!(test_case.expected_payload_fields.0),
+                    serde_json::json!(test_case.expected_payload_fields.1)
+                )],
                 "{}: a lifecycle event's payload travels whole, with the fields the server keeps only in columns",
                 test_case.description
             );
@@ -235,7 +221,7 @@ fn given_a_finished_server_run_when_its_location_copies_its_recall_then_the_targ
                 .expect("target schema");
             let mut pages: usize = 0;
             for invocation in &listed {
-                pages += copy(&client, &target, invocation, true).await;
+                pages += copy(&client, &target, invocation, "one").await;
             }
             assert!(
                 pages > listed.len(),
@@ -255,7 +241,10 @@ fn given_a_finished_server_run_when_its_location_copies_its_recall_then_the_targ
                         "SELECT duration_ms, row_count FROM events WHERE invocation_id='{execution}'"
                     )
                 ),
-                vec![vec![RecallValue::Real(12.75), RecallValue::Integer(9)]],
+                vec![vec![
+                    RecallValue::Real(test_case.expected_promoted.0),
+                    RecallValue::Integer(test_case.expected_promoted.1)
+                ]],
                 "{}: promoted event fields read as the worker wrote them",
                 test_case.description
             );
@@ -268,7 +257,7 @@ fn given_a_finished_server_run_when_its_location_copies_its_recall_then_the_targ
                 );
             }
             for invocation in &listed {
-                copy(&client, &target, invocation, false).await;
+                copy(&client, &target, invocation, "two").await;
             }
             assert_eq!(
                 count(&target, "events", &ids),
@@ -281,229 +270,4 @@ fn given_a_finished_server_run_when_its_location_copies_its_recall_then_the_targ
             close_test_store(fixture).await;
         });
     }
-}
-
-async fn finish(worker: &crate::worker::models::WorkerClient) {
-    let started = Uuid::now_v7();
-    worker
-        .report(
-            started,
-            RunChange::NodeStarted {
-                node_key: "orders".into(),
-            },
-        )
-        .await
-        .expect("node start");
-    worker
-        .report(
-            Uuid::now_v7(),
-            RunChange::NodeFinished {
-                node_key: "orders".into(),
-                outcome: NodeOutcome::Success,
-                rows_affected: Some(7),
-                table_rows: None,
-                no_change_reason: None,
-                error_code: None,
-                skipped_because_of: None,
-                error_message: None,
-                phase: None,
-            },
-        )
-        .await
-        .expect("node outcome");
-    worker
-        .report(
-            Uuid::now_v7(),
-            RunChange::Finished {
-                outcome: RunOutcome::Success,
-                reason: "worker complete".into(),
-                exit_code: Some(0),
-            },
-        )
-        .await
-        .expect("run outcome");
-}
-
-/// A lifecycle event, whose promoted fields relational stores keep only in their columns.
-fn lifecycle_batch() -> RecallBatch {
-    let event = serde_json::json!({
-        "event_id": "lifecycle-event", "occurred_at": STARTED_AT,
-        "event_type": "statement_completed", "schema_version": 1, "producer": DEFAULT_PRODUCER,
-        "payload": {"row_count": 4, "error_code": "E001", "outcome": "success"}
-    });
-    let row = event_object_row(
-        &envelope("lifecycle", "test"),
-        event.as_object().expect("event object"),
-    )
-    .expect("encode event");
-    RecallBatch {
-        invocation_id: "lifecycle".into(),
-        records: vec![RecallRecord {
-            table: row.table,
-            values: table_spec(row.table)
-                .columns
-                .iter()
-                .filter_map(|column| {
-                    row.value(column.name)
-                        .map(|value| (column.name.to_owned(), value.clone()))
-                })
-                .collect(),
-        }],
-    }
-}
-
-fn envelope(invocation_id: &str, producer_version: &str) -> RowEnvelope {
-    RowEnvelope {
-        invocation_id: invocation_id.into(),
-        invocation_started_at: STARTED_AT.into(),
-        producer_version: producer_version.into(),
-    }
-}
-
-/// Copy every page of one invocation; `first` says whether its rows are new to the target. Returns the pages read.
-async fn copy(
-    client: &LocationWorkClient,
-    target: &SqliteStore,
-    invocation: &RecallDeliveryInvocation,
-    first: bool,
-) -> usize {
-    let mut after = None;
-    let mut pages: usize = 0;
-    loop {
-        let page = client
-            .recall_delivery_page("development", (&invocation.invocation_id, after))
-            .await
-            .expect("read page")
-            .expect("held invocation");
-        pages += 1;
-        let envelope = RowEnvelope {
-            invocation_id: invocation.invocation_id.clone(),
-            invocation_started_at: invocation.invocation_started_at.clone(),
-            producer_version: page.producer_version.clone(),
-        };
-        let rows: Vec<RecallRow> = page
-            .records
-            .iter()
-            .map(|record| {
-                RecallRow::from_values(&envelope, record.table, &record.values).expect("row")
-            })
-            .collect();
-        let outcome = insert_rows(target, &rows, STARTED_AT).expect("insert page");
-        assert!(
-            outcome.conflicts.is_empty() && outcome.failed.is_empty(),
-            "copy {} of {}: {outcome:?}",
-            if first { "one" } else { "two" },
-            invocation.invocation_id
-        );
-        match page.next {
-            Some(next) => after = Some(next),
-            None => return pages,
-        }
-    }
-}
-
-fn cells(target: &SqliteStore, sql: &str) -> Vec<Vec<RecallValue>> {
-    query_store(target, sql, None).expect("target query").rows
-}
-
-fn count(target: &SqliteStore, table: &str, ids: &[String]) -> i64 {
-    let listed: Vec<String> = ids.iter().map(|id| format!("'{id}'")).collect();
-    let filter = if table == "artifacts" {
-        format!(
-            "digest IN (SELECT digest FROM recall_artifact_refs WHERE invocation_id IN ({}))",
-            listed.join(", ")
-        )
-    } else {
-        format!("invocation_id IN ({})", listed.join(", "))
-    };
-    match cells(
-        target,
-        &format!("SELECT COUNT(*) FROM recall_{table} WHERE {filter}"),
-    )
-    .remove(0)
-    .remove(0)
-    {
-        RecallValue::Integer(count) => count,
-        other => panic!("count is {other:?}"),
-    }
-}
-
-async fn server_count(store: &ControlStore, table: &str, ids: &[String]) -> i64 {
-    let placeholders: Vec<String> = (1..=ids.len()).map(|index| format!("${index}")).collect();
-    let filter = if table == "artifacts" {
-        format!(
-            "digest IN (SELECT digest FROM recall_artifact_refs WHERE invocation_id IN ({}))",
-            placeholders.join(", ")
-        )
-    } else {
-        format!("invocation_id IN ({})", placeholders.join(", "))
-    };
-    let rows = server_rows(
-        store,
-        &format!("SELECT COUNT(*) AS stored FROM recall_{table} WHERE {filter}"),
-        ids.iter().cloned().map(Parameter::Text).collect(),
-    )
-    .await;
-    rows[0]["stored"].as_i64().expect("count")
-}
-
-async fn server_invocations_rows(store: &ControlStore, ids: &[String]) -> BTreeSet<String> {
-    let placeholders: Vec<String> = (1..=ids.len()).map(|index| format!("${index}")).collect();
-    server_rows(
-        store,
-        &format!(
-            "SELECT invocation_id FROM recall_invocations WHERE invocation_id IN ({})",
-            placeholders.join(", ")
-        ),
-        ids.iter().cloned().map(Parameter::Text).collect(),
-    )
-    .await
-    .iter()
-    .map(|row| row["invocation_id"].as_str().expect("ID").to_owned())
-    .collect()
-}
-
-/// Every invocation the server holds a row of under the claim's worker namespace.
-async fn stored_worker_invocations(store: &ControlStore, claim_id: Uuid) -> BTreeSet<String> {
-    let namespace = format!("worker/{claim_id}");
-    let mut found: BTreeSet<String> = BTreeSet::new();
-    for table in [
-        "invocations",
-        "output",
-        "events",
-        "diagnostics",
-        "artifact_refs",
-        "heartbeats",
-        "delivery",
-        "conflicts",
-    ] {
-        for row in server_rows(
-            store,
-            &format!("SELECT DISTINCT invocation_id FROM recall_{table}"),
-            Vec::new(),
-        )
-        .await
-        {
-            let id = row["invocation_id"].as_str().expect("ID");
-            if id == namespace || id.starts_with(&format!("{namespace}/")) {
-                found.insert(id.to_owned());
-            }
-        }
-    }
-    found
-}
-
-async fn server_rows(
-    store: &ControlStore,
-    sql: &str,
-    parameters: Vec<Parameter>,
-) -> Vec<crate::store::types::Row> {
-    let transaction = begin(store, TransactionMode::Read)
-        .await
-        .expect("read transaction");
-    let (transaction, rows) = query(transaction, sql, parameters)
-        .await
-        .expect("server query");
-    commit(transaction).await.expect("commit read");
-    rows
 }

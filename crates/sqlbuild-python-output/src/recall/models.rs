@@ -779,3 +779,25 @@ impl RecallWriter {
         Ok(())
     }
 }
+
+/// Where the location reaches its server, and as which location.
+#[derive(Debug)]
+pub struct DeliveryServer<'a> {
+    pub url: &'a str,
+    pub location_id: uuid::Uuid,
+    pub bearer: &'a str,
+}
+
+/// A delivery pass's way to its server: its own runtime and client, for one target.
+#[derive(Debug)]
+pub(crate) struct DeliveryConnection {
+    pub(crate) runtime: tokio::runtime::Runtime,
+    pub(crate) client: sqlbuild_orchestration::platform::models::LocationWorkClient,
+    pub(crate) target: String,
+}
+
+/// The target's store, opened for one delivery pass.
+pub(crate) enum DeliveryStore {
+    Sqlite(sqlbuild_recall::store::models::SqliteStore),
+    ClickHouse(ClickHouseStore),
+}

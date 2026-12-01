@@ -204,8 +204,8 @@ class RunOutputTestCase(WorkerExecutionTestCase):
 @dataclass(frozen=True)
 class RecallDeliveryTestCase(WorkerExecutionTestCase):
     description: str
-    # The store is read-only until a pass reports the backlog, so that pass cannot write it.
-    blocked_first: bool = False
+    # Copies of each of the run's worker invocations in the target's store once delivery settles.
+    expected_copies: int = 1
 
 
 @dataclass(frozen=True)

@@ -22,28 +22,32 @@ fn given_finished_runs_past_age_or_count_when_logs_are_pruned_then_whole_logs_go
         RunLogRetentionTestCase {
             description: "SQLite: the shared SQL and the kept runs' own SQL stay",
             backend: Backend::Sqlite,
-            delivering: false,
+            delivery_reports: &[],
+            expectations: "",
             expected_artifacts: 3,
             expected_runs: 4,
         },
         RunLogRetentionTestCase {
             description: "PostgreSQL: the shared SQL and the kept runs' own SQL stay",
             backend: Backend::Postgres,
-            delivering: false,
+            delivery_reports: &[],
+            expectations: "",
             expected_artifacts: 3,
             expected_runs: 4,
         },
         RunLogRetentionTestCase {
             description: "SQLite: a target copying Recall to its own store keeps its runs by age alone",
             backend: Backend::Sqlite,
-            delivering: true,
+            delivery_reports: &[1],
+            expectations: "/delivering",
             expected_artifacts: 4,
             expected_runs: 4,
         },
         RunLogRetentionTestCase {
             description: "PostgreSQL: a target copying Recall to its own store keeps its runs by age alone",
             backend: Backend::Postgres,
-            delivering: true,
+            delivery_reports: &[1],
+            expectations: "/delivering",
             expected_artifacts: 4,
             expected_runs: 4,
         },
@@ -72,7 +76,7 @@ fn given_finished_runs_past_age_or_count_when_logs_are_pruned_then_whole_logs_go
                 case["ended_hours_ago"].as_array().expect("runs"),
             )
             .await;
-            let expectations: &Value = if test_case.delivering {
+            for missing in test_case.delivery_reports {
                 report_location_health(
                     store,
                     location,
@@ -81,7 +85,7 @@ fn given_finished_runs_past_age_or_count_when_logs_are_pruned_then_whole_logs_go
                         session_id: Uuid::now_v7(),
                         target: "development".into(),
                         health: LocationHealth::RecallDelivery {
-                            missing: 1,
+                            missing: *missing,
                             oldest_missing_at: None,
                             delivered: 0,
                             error: None,
@@ -90,10 +94,10 @@ fn given_finished_runs_past_age_or_count_when_logs_are_pruned_then_whole_logs_go
                 )
                 .await
                 .expect("report Recall delivery");
-                &case["delivering"]
-            } else {
-                &case
-            };
+            }
+            let expectations: &Value = case
+                .pointer(test_case.expectations)
+                .expect("case expectations");
             let nodes = "SELECT COUNT(*) AS count FROM sqb_run_nodes";
             let nodes_before = rows(store, nodes, Vec::new()).await;
             let scheduler = "SELECT COUNT(*) AS count FROM recall_events WHERE invocation_id LIKE 'scheduler/%'";
