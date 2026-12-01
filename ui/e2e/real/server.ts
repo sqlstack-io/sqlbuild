@@ -205,7 +205,20 @@ export class RealServer {
 
 	/** Kills a job run's worker outright, as a crash or an out-of-memory kill would: no chance to report. */
 	stopWorker(runId: string): void {
-		const result = spawnSync('pkill', ['-KILL', '-f', `run-id ${runId}`]);
-		if (result.status !== 0) throw new Error(`no worker process for run ${runId} to stop (pkill exit ${result.status})`);
+		this.signalWorker(runId, 'KILL');
+	}
+
+	/** Pauses a job run's worker, as a host that stops scheduling it would: alive, but no heartbeat. */
+	pauseWorker(runId: string): void {
+		this.signalWorker(runId, 'STOP');
+	}
+
+	resumeWorker(runId: string): void {
+		this.signalWorker(runId, 'CONT');
+	}
+
+	private signalWorker(runId: string, signal: string): void {
+		const result = spawnSync('pkill', [`-${signal}`, '-f', `run-id ${runId}`]);
+		if (result.status !== 0) throw new Error(`no worker process for run ${runId} to signal ${signal} (pkill exit ${result.status})`);
 	}
 }
