@@ -556,6 +556,13 @@ pub struct RunNodeRecord {
     pub skipped_because_of: Option<String>,
 }
 
+/// One run's nodes, as a group run's read lists them for the group run and each of its member runs.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct RunNodesRecord {
+    pub run_id: Uuid,
+    pub nodes: Vec<RunNodeRecord>,
+}
+
 /// Recall event metadata of a run. Payloads are left out: they can carry SQL, request settings and error text.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct RunEventRecord {

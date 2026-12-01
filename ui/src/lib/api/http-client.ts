@@ -21,7 +21,7 @@ import { toHealthDetails, toServerHealth } from './http-health';
 import { roleDetailOf, toRoleDefinition } from './http-roles';
 import { jobDetailOf, runWindowOf, toJob, toTick, toTrigger, toTriggerStateEvent, triggerDetailOf } from './http-jobs';
 import { timelineOf } from './http-timeline';
-import { RUN_WINDOW, groupRunNodes, parseRunCursor, planResultOf, queueEntriesOf, toAdhocCheck, runDetailOf, runRowPageOver, runsMatching, runTabCountsOf, toRunNode, toRuns, toRunEvent, wireEventType, toRunOutput, toRunStatements, toIgnoredAuditFailures, toRunCostRows, toCostSummary, toNodeBuildCosts } from './http-runs';
+import { RUN_WINDOW, groupRunNodes, keepUnchanged, parseRunCursor, planResultOf, queueEntriesOf, toAdhocCheck, runDetailOf, runRowPageOver, runsMatching, runTabCountsOf, toRunNode, toRuns, toRunEvent, wireEventType, toRunOutput, toRunStatements, toIgnoredAuditFailures, toRunCostRows, toCostSummary, toNodeBuildCosts } from './http-runs';
 import { toSelectionEvaluation, toSelectionVocabulary } from './http-selection';
 import { costSeriesGroups, toCostSelection } from './http-cost';
 import type { ChangeSubscription, ChangedChannel, ChangedSignal, ConnectionState } from './signals';
@@ -45,6 +45,7 @@ const SUPPORTED: ReadonlySet<string> = new Set<keyof ApiClient>([
 	'getRun',
 	'getRunFamily',
 	'getRunDetail',
+	'getRunEdges',
 	'listQueue',
 	'navCounts',
 	'timeline',
@@ -413,22 +414,31 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, fetch: answer, 
 			const found = await findRun(scope, runId);
 			return found && { run: found.run, children: found.listed.filter((r) => r.parentRunId === found.run.id) };
 		},
-		async getRunDetail(scope: Scope, runId: string, { lineage = true } = {}): Promise<RunDetail | null> {
+		async getRunDetail(scope: Scope, runId: string): Promise<RunDetail | null> {
 			const found = await findRun(scope, runId);
 			if (!found) return null;
 			const { run, wire, listed, wires } = found;
 			const owners = [wire, ...wires.filter((w) => w.parent_run_id === run.id)];
-			const [own, ...children] = await Promise.all(
-				owners.map(async (owner) => {
-					const as = listed.find((r) => r.id === owner.run_id)!;
-					return (await nodesAt(scope, owner)).map((n) => toRunNode(n, as));
-				})
-			);
+			const runOf = (owner: Wire['RunRecord']) => listed.find((r) => r.id === owner.run_id)!;
+			// A group run's first read: its job runs' nodes in one request, not one request per job run.
+			const unread = owners.filter((owner) => !nodeReads.has(`${scope.locationId} ${owner.run_id}`));
+			if (unread.length > 1) {
+				const all = memberNodes(scope, run.id);
+				for (const owner of unread) {
+					const read = all.then((records) => {
+						const nodes = records.find((r) => r.run_id === owner.run_id)?.nodes;
+						if (!nodes) throw new ApiError(`The group run's nodes left out its job run ${owner.run_id}`, 500);
+						return nodes.map((n) => toRunNode(n, runOf(owner)));
+					});
+					holdNodes(scope, owner, read);
+				}
+			}
+			const [own, ...children] = await Promise.all(owners.map((owner) => nodesAt(scope, owner, runOf(owner))));
 			const detail = runDetailOf(run, wire, listed, groupRunNodes(own, children.flat()));
-			if (lineage) detail.edges = await runEdges(scope, run.id, detail.nodes.length);
 			if (run.status === 'queued') detail.waits = (await queueEntries(scope)).find((q) => q.run.id === run.id)?.waits ?? [];
 			return detail;
 		},
+		getRunEdges: (scope: Scope, runId: string, nodeCount: number): Promise<RunEdge[]> => runEdges(scope, runId, nodeCount),
 		listQueue: (scope: Scope): Promise<QueueEntry[]> => queueEntries(scope),
 		async navCounts(scope: Scope): Promise<NavCounts> {
 			// The nodes listing goes first: a person who can't list the whole target gets one audited refusal, not five.
@@ -1592,13 +1602,23 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, fetch: answer, 
 	 * Each run's node rows with the event cursor they were read at. A run's rows change only with an event of its own,
 	 * which moves the cursor, so a group run's page reads again only the job runs that moved.
 	 */
-	const nodeReads = new Map<string, { cursor: number; read: Promise<Wire['RunNodeRecord'][]> }>();
+	const nodeReads = new Map<string, { cursor: number; read: Promise<RunNode[]> }>();
 	const NODE_READS_KEPT = 200;
-	function nodesAt(scope: Scope, wire: Wire['RunRecord']) {
+	/**
+	 * A run's nodes, read again only once its events have moved on. A new read keeps the object of each node whose
+	 * state hasn't changed, so the page redoes its work for the nodes that moved, not for every node on each change.
+	 */
+	function nodesAt(scope: Scope, wire: Wire['RunRecord'], run: Run): Promise<RunNode[]> {
 		const key = `${scope.locationId} ${wire.run_id}`;
 		const held = nodeReads.get(key);
 		if (held && held.cursor === wire.last_event_storage_id) return held.read;
-		const read = runNodes(scope, wire.run_id);
+		const before = held?.read.catch((): RunNode[] => []) ?? Promise.resolve([]);
+		return holdNodes(scope, wire, runNodes(scope, wire.run_id).then(async (records) => keepUnchanged(await before, records.map((n) => toRunNode(n, run)))));
+	}
+
+	/** Keeps `read` as the run's nodes at its current cursor, until a newer read replaces it or it fails. */
+	function holdNodes(scope: Scope, wire: Wire['RunRecord'], read: Promise<RunNode[]>): Promise<RunNode[]> {
+		const key = `${scope.locationId} ${wire.run_id}`;
 		nodeReads.delete(key);
 		nodeReads.set(key, { cursor: wire.last_event_storage_id, read });
 		if (nodeReads.size > NODE_READS_KEPT) nodeReads.delete(nodeReads.keys().next().value!);
@@ -1660,6 +1680,14 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, fetch: answer, 
 		if (edgeReads.size > NODE_READS_KEPT) edgeReads.delete(edgeReads.keys().next().value!);
 		read.catch(() => edgeReads.get(key)?.read === read && edgeReads.delete(key));
 		return read;
+	}
+
+	/** The run's node rows and each of its job runs', by run, in one request. */
+	async function memberNodes(scope: Scope, runId: string) {
+		const { data, error, response } = await http.GET('/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/member-nodes', { params: { path: runPath(scope, runId) } });
+		if (response.status === 401) onUnauthorized();
+		if (!data) throw new ApiError(errorText(error, response), response.status);
+		return data;
 	}
 
 	async function runNodes(scope: Scope, runId: string) {

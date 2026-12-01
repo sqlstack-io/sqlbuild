@@ -9,10 +9,11 @@ use crate::runs::_helpers::groups::versions::{skipped_versions, version_policies
 use crate::runs::_helpers::lifecycle::missing_secrets::with_missing_secrets;
 use crate::runs::_helpers::lifecycle::waits::{node_waits, queue_states};
 
-use crate::runs::models::{RunEdgeRecord, RunNodeRecord, RunRecord};
+use crate::runs::models::{RunEdgeRecord, RunNodeRecord, RunNodesRecord, RunRecord};
 use crate::runs::types::RunsListing;
 use crate::snapshots::main::reads::read_snapshot_nodes::read_snapshot_nodes;
 use crate::store::errors::ControlError;
+use crate::store::main::decode_row::decode_row;
 use crate::store::main::query::query;
 use crate::store::main::query_records::query_records;
 use crate::store::models::{ControlTransaction, Parameter};
@@ -83,7 +84,48 @@ pub(crate) async fn run_nodes_in(
         "SELECT node_key, status, started_at, ended_at, rows_affected, table_rows, rows_so_far, no_change_reason, \
          materialization, error_code, skipped_because_of FROM sqb_run_nodes WHERE run_id=$1 AND kind='node' ORDER BY node_key",
         vec![Parameter::Id(run_id)]).await?;
-    with_missing_secrets(transaction, run_id, nodes).await
+    let (transaction, mut runs) =
+        with_missing_secrets(transaction, vec![RunNodesRecord { run_id, nodes }]).await?;
+    Ok((
+        transaction,
+        runs.pop().map(|run| run.nodes).unwrap_or_default(),
+    ))
+}
+
+/// The nodes of the run and of each of its member runs, by run, oldest run first, in at most three statements however many members it has.
+pub(crate) async fn member_nodes_in(
+    transaction: ControlTransaction,
+    run_id: Uuid,
+) -> Result<(ControlTransaction, Vec<RunNodesRecord>), ControlError> {
+    let (transaction, runs) = query(
+        transaction,
+        "SELECT run_id FROM sqb_runs WHERE run_id=$1 OR parent_run_id=$1 ORDER BY queued_at, run_id",
+        vec![Parameter::Id(run_id)],
+    )
+    .await?;
+    let (transaction, rows) = query(transaction,
+        "SELECT n.run_id, n.node_key, n.status, n.started_at, n.ended_at, n.rows_affected, n.table_rows, n.rows_so_far, \
+         n.no_change_reason, n.materialization, n.error_code, n.skipped_because_of FROM sqb_runs r \
+         JOIN sqb_run_nodes n ON n.run_id=r.run_id AND n.kind='node' WHERE r.run_id=$1 OR r.parent_run_id=$1 \
+         ORDER BY n.run_id, n.node_key",
+        vec![Parameter::Id(run_id)]).await?;
+    let mut by_run: BTreeMap<Uuid, Vec<RunNodeRecord>> = BTreeMap::new();
+    for row in rows {
+        let member: Uuid = serde_json::from_value(row["run_id"].clone())
+            .map_err(|error| ControlError::Invalid(error.to_string()))?;
+        by_run.entry(member).or_default().push(decode_row(row)?);
+    }
+    let mut records = Vec::with_capacity(runs.len());
+    for row in runs {
+        let member: Uuid = serde_json::from_value(row["run_id"].clone())
+            .map_err(|error| ControlError::Invalid(error.to_string()))?;
+        let nodes = by_run.remove(&member).unwrap_or_default();
+        records.push(RunNodesRecord {
+            run_id: member,
+            nodes,
+        });
+    }
+    with_missing_secrets(transaction, records).await
 }
 
 /// Edges between the nodes of the run and its member runs, from the snapshot each was pinned to.

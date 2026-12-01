@@ -60,7 +60,7 @@
 	/** The graph is always offered: the run's nodes on their lineage, by folder. */
 	const hasGraph = $derived(nodes.length > 0);
 	const names = $derived([...new Map(nodes.map((n) => [nodeLabel(n.nodeKey), { value: nodeLabel(n.nodeKey), hint: n.jobKey ?? '' }])).values()]);
-	const skipCause = $derived(skipCauses(nodes, detail?.edges ?? [], [...(view.run ? [view.run] : []), ...(detail?.children ?? [])]));
+	const skipCause = $derived(skipCauses(nodes, view.edges, [...(view.run ? [view.run] : []), ...(detail?.children ?? [])]));
 	const nodeByKey = $derived(new Map(nodes.map((n) => [n.nodeKey, n])));
 	const causeOf = (key: string) => {
 		const n = nodeByKey.get(key);
@@ -91,7 +91,7 @@
 	const jobOf = $derived(new Map((detail?.children ?? []).map((c) => [c.id, c.jobKey])));
 	/** On a group run, the job runs under way: only their waiting nodes can be ready, not a queued job's. */
 	const startedJobs = $derived(detail?.children.length ? new Set(detail.children.filter((c) => ['launched', 'running', 'unresponsive'].includes(c.status)).map((c) => c.id)) : null);
-	const attention = $derived(attentionKeys(nodes, detail?.edges ?? [], view.active, startedJobs));
+	const attention = $derived(attentionKeys(nodes, view.edges, view.active && view.edgesKnown, startedJobs));
 	let treeState = $state<TreeUi>((mem.tree as TreeUi) ?? treeUi());
 	/** A header figure's state: the tree, timeline and graph show only nodes in it. */
 	const stateFilter = $derived(view.treeFilter);
@@ -239,6 +239,7 @@
 			</div>
 		{/if}
 		<IgnoredAuditsPanel {view} />
+		{#if view.edgesRes.error}<p class="lineage-error" role="alert">Couldn't load this run's lineage: {view.edgesRes.error}</p>{/if}
 
 		<div class="flex min-h-0 flex-1">
 		{#if columnMode}
@@ -336,6 +337,12 @@
 
 <style>
 	/* One secret can stop a thousand nodes, all named: the block scrolls rather than pushing the page away. */
+	.lineage-error {
+		flex: none;
+		padding: 6px 16px;
+		color: var(--destructive);
+		font-size: 12.5px;
+	}
 	.cant-run {
 		display: flex;
 		max-height: 260px;
