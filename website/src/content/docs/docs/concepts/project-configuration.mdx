@@ -302,7 +302,7 @@ tables SQLBuild writes for itself: Snowflake resource costs (`_sqlbuild_resource
 | `schema = "preserve"` with `loader_schema` | `loader_schema` |
 | Otherwise, adapter with a default schema | The adapter's default schema, such as `main` on DuckDB or `public` on PostgreSQL |
 | Otherwise, adapter without one, such as Snowflake, BigQuery or Databricks, with `loader_schema` | `loader_schema` |
-| Otherwise, or no target selected | None: a query diff, a review, or on Snowflake any build with work to run stops with `S105` before running anything. Add `loader_schema = "..."` to the target |
+| Otherwise, or no target selected | None: a query diff, a review, or on Snowflake a build with work to run or with `--defer-clone-from` stops with `S105` before running or cloning anything. Add `loader_schema = "..."` to the target |
 
 When the target names no single database, because `database` is unset, `preserve` or resolved per
 model, SQLBuild's own tables carry no database part. The warehouse puts them in the session's
