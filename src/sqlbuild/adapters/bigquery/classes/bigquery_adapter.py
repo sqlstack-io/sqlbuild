@@ -2181,8 +2181,15 @@ class BigQueryAdapter(
         job_config: Any = bigquery.CopyJobConfig(
             write_disposition=bigquery.WriteDisposition.WRITE_TRUNCATE,
         )
-        statement_recorder.record(f"COPY WRITE_TRUNCATE {origin} TO {destination}")
         try:
+            if self._layout_differs(
+                connection=connection, origin=origin_table, destination=destination_table
+            ):
+                # BigQuery copies onto a table only with the same partitioning and clustering, so
+                # a full refresh that changes the layout drops the old table first.
+                statement_recorder.record(f"DROP TABLE IF EXISTS {destination}")
+                connection.client.delete_table(destination_table, not_found_ok=True)
+            statement_recorder.record(f"COPY WRITE_TRUNCATE {origin} TO {destination}")
             connection.client.copy_table(
                 origin_table,
                 destination_table,
@@ -2191,6 +2198,21 @@ class BigQueryAdapter(
             ).result()
         finally:
             invalidate_cached_relations(adapter=self, qualified_names=(destination, origin))
+
+    def _layout_differs(
+        self, *, connection: _BigQueryConnection, origin: str, destination: str
+    ) -> bool:
+        from google.api_core.exceptions import NotFound
+
+        try:
+            existing: Any = connection.client.get_table(destination)
+        except NotFound:
+            return False
+        staged: Any = connection.client.get_table(origin)
+        return any(
+            _spec(getattr(existing, name)) != _spec(getattr(staged, name))
+            for name in ("time_partitioning", "range_partitioning", "clustering_fields")
+        )
 
     def move_or_copy_relation(
         self,
@@ -3207,3 +3229,10 @@ class BigQueryAdapter(
         except ValueError:
             return f"TIMESTAMP '{value.translate(STRING_LITERAL_ESCAPES)}'"
         return value
+
+
+def _spec(value: object) -> object:
+    """A partitioning or clustering spec in a form two tables' specs compare by."""
+
+    to_api_repr = getattr(value, "to_api_repr", None)
+    return to_api_repr() if callable(to_api_repr) else value

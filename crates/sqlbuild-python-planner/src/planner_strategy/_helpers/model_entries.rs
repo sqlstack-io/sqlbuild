@@ -445,6 +445,7 @@ fn layout_warning<'py>(
             materialization_type(Some(&text(&request.materialization_type)?)),
             TABLE_RECREATING_ACTIONS.contains(&action.as_str()),
         ),
+        applied_layout_block(request)?.as_deref(),
         (previous.as_deref(), current.as_deref()),
     )
     .map(|row| plan_warning(name, row))
@@ -464,13 +465,17 @@ fn layout_note<'py>(
             present.push(block);
         }
     }
-    let dialect: Option<String> = request
-        .dialect
-        .syntax("sql_analysis_dialect_name")?
-        .extract()?;
-    layout_block_note(dialect.as_deref(), &present)
+    layout_block_note(applied_layout_block(request)?.as_deref(), &present)
         .map(|row| plan_warning(name, row))
         .transpose()
+}
+
+/// The layout block the target's adapter applies: the one named after its SQL dialect.
+fn applied_layout_block(request: &ModelEntryDecisions<'_>) -> PyResult<Option<String>> {
+    request
+        .dialect
+        .syntax("sql_analysis_dialect_name")?
+        .extract()
 }
 
 /// The cursor bounds the logical DDL renders: placeholders for runtime-owned windows, else the batch range or cursor bounds.

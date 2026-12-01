@@ -2114,7 +2114,9 @@ class DatabricksAdapter(
     def render_replace_table_from_relation(
         self, *, destination: str, origin: str
     ) -> tuple[str, ...]:
-        return (f"CREATE OR REPLACE TABLE {destination} AS SELECT * FROM {origin}",)
+        # A clone carries the staged table's partitioning, clustering and properties, which a
+        # CREATE OR REPLACE ... AS SELECT would drop.
+        return (f"CREATE OR REPLACE TABLE {destination} DEEP CLONE {origin}",)
 
     def render_add_columns(
         self,
@@ -2657,7 +2659,7 @@ class DatabricksAdapter(
     def rebuilt_table_row_count(
         self, *, connection: Any, database: str | None, schema: str | None, name: str
     ) -> int | None:
-        """The rows the rebuild's ``CREATE OR REPLACE TABLE ... AS`` wrote, from the Delta log."""
+        """The rows the rebuild wrote, from the Delta log; a promoting clone counts the table."""
 
         target: str = ".".join(
             self.render_identifier(part) for part in (database, schema, name) if part is not None
@@ -2669,7 +2671,22 @@ class DatabricksAdapter(
             rows: list[tuple[Any, ...]] = cursor.fetchall()
         finally:
             cursor.close()
-        return rebuilt_rows(columns=columns, rows=rows)
+        return rebuilt_rows(
+            columns=columns,
+            rows=rows,
+            count_rows=lambda: self._table_row_count(connection=connection, target=target),
+        )
+
+    def _table_row_count(self, *, connection: Any, target: str) -> int | None:
+        """Rows in a Delta table; Delta answers a bare count from its file statistics."""
+
+        cursor: Any = connection.cursor()
+        try:
+            cursor.execute(f"SELECT COUNT(*) FROM {target}")
+            row: tuple[Any, ...] | None = cursor.fetchone()
+        finally:
+            cursor.close()
+        return int(row[0]) if row is not None and row[0] is not None else None
 
     def estimate_relation_row_count(
         self,

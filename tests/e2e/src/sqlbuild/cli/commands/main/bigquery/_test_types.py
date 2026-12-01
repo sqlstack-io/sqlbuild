@@ -137,3 +137,15 @@ class BigQuerySourceDeferralE2ETestCase:
     expected_loader_rows: tuple[tuple[object, ...], ...]
     command: tuple[str, ...] = ("--no-color", "build", "--select", "stg_orders")
     expected_return_code: int = 0
+
+
+@dataclass(frozen=True)
+class BigQueryLayoutChangeE2ETestCase:
+    """A model's partitioning, the one it changes to, and the columns the catalog marks."""
+
+    description: str
+    first_partition_by: str
+    changed_partition_by: str
+    expected_first_layout: tuple[tuple[str, str, object], ...]
+    expected_warning_codes: tuple[str, ...]
+    expected_rebuilt_layout: tuple[tuple[str, str, object], ...]

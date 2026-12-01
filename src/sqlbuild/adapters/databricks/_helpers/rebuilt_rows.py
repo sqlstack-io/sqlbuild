@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import Any, cast
 
 from sqlbuild.adapters.databricks.constants import (
+    CLONE_HISTORY_OPERATION,
     FULL_WRITE_HISTORY_OPERATIONS,
     HISTORY_METRICS_COLUMN,
     HISTORY_OPERATION_COLUMN,
@@ -15,8 +16,17 @@ from sqlbuild.adapters.databricks.constants import (
 )
 
 
-def rebuilt_rows(*, columns: Sequence[str], rows: Sequence[Sequence[Any]]) -> int | None:
-    """The newest full write's output rows, past only row-preserving commits; None otherwise."""
+def rebuilt_rows(
+    *,
+    columns: Sequence[str],
+    rows: Sequence[Sequence[Any]],
+    count_rows: Callable[[], int | None],
+) -> int | None:
+    """The newest full write's output rows, past only row-preserving commits; None otherwise.
+
+    A clone's history records the files it copied, not rows, so a table promoted by a clone is
+    counted with ``count_rows``.
+    """
 
     if HISTORY_OPERATION_COLUMN not in columns or HISTORY_METRICS_COLUMN not in columns:
         return None
@@ -26,6 +36,8 @@ def rebuilt_rows(*, columns: Sequence[str], rows: Sequence[Sequence[Any]]) -> in
         operation: str = str(row[operation_at]).upper()
         if operation in ROW_PRESERVING_HISTORY_OPERATIONS:
             continue
+        if operation == CLONE_HISTORY_OPERATION:
+            return count_rows()
         if operation not in FULL_WRITE_HISTORY_OPERATIONS:
             return None
         value: object | None = _metric(metrics=row[metrics_at], key=OUTPUT_ROWS_METRIC)

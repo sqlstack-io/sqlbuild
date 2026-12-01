@@ -142,3 +142,15 @@ class SnowflakeSourceDeferralE2ETestCase:
     expected_loader_rows: tuple[tuple[object, ...], ...]
     command: tuple[str, ...] = ("--no-color", "build", "--select", "stg_orders")
     expected_return_code: int = 0
+
+
+@dataclass(frozen=True)
+class SnowflakeLayoutChangeE2ETestCase:
+    """A model's clustering key, the key it changes to, and what plan and catalog show."""
+
+    description: str
+    first_cluster_by: str
+    changed_cluster_by: str
+    expected_first_key: str
+    expected_warning_codes: tuple[str, ...]
+    expected_rebuilt_key: str
