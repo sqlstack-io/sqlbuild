@@ -1,13 +1,33 @@
 #!/usr/bin/env bash
 # Builds with maturin installed from PyPI, for when PyO3/maturin-action cannot download maturin
-# from GitHub releases. The version is the one the action resolves for this repository. This runs
-# on the host, so it never replaces a manylinux container build.
+# from GitHub releases. MATURIN_VERSION is the version the action is pinned to. Linux builds run in
+# the manylinux image the action builds in, so the wheel carries the same platform tag; macOS and
+# Windows build on the host.
 # Usage: scripts/maturin_from_pypi.sh build|sdist [maturin arguments...]; builds read TARGET.
 set -euo pipefail
 
-MATURIN_VERSION=1.16.0
+: "${MATURIN_VERSION:?MATURIN_VERSION names the maturin version to install}"
 command=$1
 shift
+echo "::warning::maturin-action could not install maturin; building with maturin ${MATURIN_VERSION} from PyPI"
+
+if [[ "${RUNNER_OS}" == Linux && "${command}" == build ]]; then
+	case "${TARGET}" in
+		x86_64 | aarch64) triple="${TARGET}-unknown-linux-gnu" ;;
+		*) echo "no manylinux fallback for ${TARGET}" >&2; exit 1 ;;
+	esac
+	# The variables maturin-action passes into its container, such as the dist build's cargo limits.
+	passed=()
+	while IFS= read -r name; do
+		passed+=(-e "${name}")
+	done < <(compgen -e | grep -E '^(CARGO_|RUST|SQLBUILD_|MATURIN_|PYO3_)' | grep -vx CARGO_HOME)
+	exec docker run --rm -v "${GITHUB_WORKSPACE}:${GITHUB_WORKSPACE}" -w "${PWD}" "${passed[@]}" \
+		"quay.io/pypa/manylinux2014_${TARGET}:latest" bash -euo pipefail -c '
+			curl --proto "=https" --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+			export PATH="${HOME}/.cargo/bin:/opt/python/cp312-cp312/bin:${PATH}"
+			python3.12 -m pip install --disable-pip-version-check "maturin==${MATURIN_VERSION}"
+			exec maturin "$@"' maturin build --target "${triple}" "$@"
+fi
 
 python=python
 command -v python > /dev/null || python=python3
