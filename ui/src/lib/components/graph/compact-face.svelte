@@ -40,27 +40,28 @@
 		pointer-events: none;
 	}
 	/* Shown by the canvas once the view settles below the full cards' zoom; the card's own frame and
-	   lines give way to the pill. Node cards show their name alone first, so not at that stage. The cards
-	   are known by their node types, as the canvas knows them: a `:has()` rule here made the browser
-	   restyle the whole page on every change to it, such as each scroll step of a run's tree. */
+	   lines give way to the pill. Node cards show their name alone first, so not at that stage. Each `:has()`
+	   names the card roots (`.node`, `.group`) it may match: a bare `:has()` made the browser restyle the
+	   whole page on every DOM change, such as each scroll step of a run's tree, and matching every child of
+	   a card restyled more of the graph on each zoom step. */
 	:global(.graph-canvas.compact:not([data-stage='name'])) .cface,
 	:global(.graph-canvas[data-stage='name'] .svelte-flow__node:not(.svelte-flow__node-asset)) .cface {
 		display: flex;
 	}
-	:global(.graph-canvas.compact:not([data-stage='name']) :is(.svelte-flow__node-asset, .svelte-flow__node-folder, .svelte-flow__node-member) > *),
-	:global(.graph-canvas[data-stage='name'] :is(.svelte-flow__node-folder, .svelte-flow__node-member) > *) {
+	:global(.graph-canvas.compact:not([data-stage='name']) .svelte-flow__node > :is(.node, .group):has(> .cface)),
+	:global(.graph-canvas[data-stage='name'] .svelte-flow__node:not(.svelte-flow__node-asset) > :is(.node, .group):has(> .cface)) {
 		border-color: transparent;
 		background: transparent;
 		box-shadow: none;
 		overflow: visible;
 	}
 	/* A full card's own marks, such as a running card's breathing border, go with it: the pill shows the state. */
-	:global(.graph-canvas.compact:not([data-stage='name']) :is(.svelte-flow__node-asset, .svelte-flow__node-folder, .svelte-flow__node-member) > *::after),
-	:global(.graph-canvas[data-stage='name'] :is(.svelte-flow__node-folder, .svelte-flow__node-member) > *::after) {
+	:global(.graph-canvas.compact:not([data-stage='name']) .svelte-flow__node > :is(.node, .group):has(> .cface)::after),
+	:global(.graph-canvas[data-stage='name'] .svelte-flow__node:not(.svelte-flow__node-asset) > :is(.node, .group):has(> .cface)::after) {
 		display: none;
 	}
-	:global(.graph-canvas.compact:not([data-stage='name']) :is(.svelte-flow__node-asset, .svelte-flow__node-folder, .svelte-flow__node-member) > * > :not(.cface)),
-	:global(.graph-canvas[data-stage='name'] :is(.svelte-flow__node-folder, .svelte-flow__node-member) > * > :not(.cface)) {
+	:global(.graph-canvas.compact:not([data-stage='name']) .svelte-flow__node > :is(.node, .group):has(> .cface) > :not(.cface)),
+	:global(.graph-canvas[data-stage='name'] .svelte-flow__node:not(.svelte-flow__node-asset) > :is(.node, .group):has(> .cface) > :not(.cface)) {
 		visibility: hidden;
 	}
 	.pill {
