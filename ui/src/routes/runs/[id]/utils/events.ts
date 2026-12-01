@@ -81,6 +81,12 @@ export function eventSummary(e: RunEvent, loadMs?: number): string {
 			return e.message;
 		case 'presumed_failed':
 			return 'Lost contact · failed';
+		case 'worker_lost':
+			return 'Worker lost · failed';
+		case 'unresponsive':
+			return 'Stopped sending heartbeats';
+		case 'recovered':
+			return 'Heartbeats resumed';
 		case 'terminated':
 			// A run that never started says so, in the same words everywhere.
 			if (/^Terminated: skipped/.test(e.message)) return 'Not started';
@@ -169,6 +175,8 @@ export type LogEntry = {
 	statementId: string | null;
 	/** Shown even with printed output hidden: a failing run's last printed block, which ends with its failures. */
 	pinned: boolean;
+	/** A run-level fact that the run lost its worker: unlike the run's summary lines, an error the Errors filter shows. */
+	loss?: true;
 	/** A short tag in plain words (built, failed, skipped, check, queued, ready, finished) and its colour; `repeats` when the text already says it. */
 	tag?: { text: string; tone: string; repeats?: boolean };
 	/** A node line's node: its failure, file and statements, for what its details open to. */
@@ -186,6 +194,9 @@ export type LogEntry = {
 	long?: string;
 };
 
+/** The run-level facts that say the run lost its worker, the cause behind its failed nodes. */
+const RUN_LOSSES: ReadonlySet<RunEvent['type']> = new Set(['worker_lost', 'presumed_failed']);
+
 const TAG_TONE = { ok: 'var(--sb-success)', err: 'var(--sb-error)', warn: 'var(--sb-warning)', run: 'var(--sb-running)', quiet: 'var(--sb-text-faint)' };
 /** What a run-level event marks in the run's life, in one word. */
 const RUN_KINDS: Partial<Record<RunEvent['type'], string>> = {
@@ -199,6 +210,9 @@ const RUN_KINDS: Partial<Record<RunEvent['type'], string>> = {
 	invocation_failed: 'failed',
 	terminated: 'finished',
 	presumed_failed: 'failed',
+	worker_lost: 'failed',
+	unresponsive: 'silent',
+	recovered: 'recovered',
 	cancel_requested: 'cancelling',
 	member_retrying: 'retrying',
 	retrying: 'retrying',
@@ -258,6 +272,7 @@ function entryOf(e: RunEvent, loads?: ReadonlyMap<string, number>): LogEntry {
 		stream: null,
 		statementId: e.statementId,
 		pinned: false,
+		...(RUN_LOSSES.has(e.type) ? { loss: true as const } : {}),
 		tag: tag && { ...tag, repeats: repeats(tag, text, e.nodeKey) },
 		outcome: e.type === 'audit_completed' ? (e.check?.outcome ?? (e.level === 'error' ? 'failed' : e.level === 'warn' ? 'warned' : 'passed')) : EVENT_OUTCOME[e.type],
 		details: e.phase ? phaseDetails(e.phase) : e.message && e.message !== text ? [[e.type === 'invocation_started' ? 'Command' : 'Message', e.message]] : undefined

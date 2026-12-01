@@ -307,7 +307,10 @@ export const SCHEDULER_FACTS = [
 	'node_waits',
 	'node_waits_cleared',
 	'version_skipped',
-	'member_newer_version'
+	'member_newer_version',
+	'unresponsive',
+	'recovered',
+	'worker_lost'
 ] as const;
 export type SchedulerFact = (typeof SCHEDULER_FACTS)[number];
 
