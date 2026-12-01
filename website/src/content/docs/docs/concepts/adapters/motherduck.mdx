@@ -33,6 +33,9 @@ schema = "dev"
 | `database` | MotherDuck database name. Automatically prefixed with `md:` if not already present. Defaults to `md:` (your default MotherDuck database). |
 | `token` | MotherDuck access token. Can also be set via environment variable. |
 
+MotherDuck sessions run in UTC, as DuckDB sessions do. See
+[Time zone](/docs/concepts/adapters/duckdb#time-zone).
+
 ## Authentication
 
 MotherDuck requires an access token. Generate one from the MotherDuck UI and pass it via the connection config or an environment variable:
