@@ -24,8 +24,9 @@ fn given_changed_layout_when_planning_then_only_kept_incremental_tables_warn() {
             current_metadata_json: WEEKLY_SORTED,
             expected_message: Some(
                 "orders: clickhouse.order_by, clickhouse.partition_by changed, but the existing table keeps its old \
-                 physical layout; a full refresh (`sqb build orders --full-refresh`) rebuilds it \
-                 with the new layout",
+                 physical layout; a full refresh (`sqb build orders --full-refresh`) applies the new \
+                 layout by rebuilding it from the model's query, which drops rows its sources no \
+                 longer hold",
             ),
         },
         PhysicalLayoutWarningTestCase {
@@ -64,8 +65,9 @@ fn given_changed_layout_when_planning_then_only_kept_incremental_tables_warn() {
             current_metadata_json: MONTHLY_UNLAID,
             expected_message: Some(
                 "orders: clickhouse.partition_by changed, but the existing table keeps its old \
-                 physical layout; a full refresh (`sqb build orders --full-refresh`) rebuilds it \
-                 with the new layout",
+                 physical layout; a full refresh (`sqb build orders --full-refresh`) applies the new \
+                 layout by rebuilding it from the model's query, which drops rows its sources no \
+                 longer hold",
             ),
         },
         PhysicalLayoutWarningTestCase {
@@ -86,8 +88,9 @@ fn given_changed_layout_when_planning_then_only_kept_incremental_tables_warn() {
             current_metadata_json: BIGQUERY_DAILY,
             expected_message: Some(
                 "orders: bigquery.partition_by changed, but the existing table keeps its old \
-                 physical layout; a full refresh (`sqb build orders --full-refresh`) rebuilds it \
-                 with the new layout",
+                 physical layout; a full refresh (`sqb build orders --full-refresh`) applies the new \
+                 layout by rebuilding it from the model's query, which drops rows its sources no \
+                 longer hold",
             ),
         },
         PhysicalLayoutWarningTestCase {

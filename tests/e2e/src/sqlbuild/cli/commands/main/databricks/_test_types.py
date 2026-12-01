@@ -115,7 +115,7 @@ class DatabricksSnapshotApplyE2ETestCase:
 
 @dataclass(frozen=True)
 class DatabricksLayoutChangeE2ETestCase:
-    """A model's clustering columns, the ones it changes to, and what DESCRIBE DETAIL shows."""
+    """A model's clustering columns, the ones it changes to, and what plan, table and rows show."""
 
     description: str
     first_cluster_by: str
@@ -123,3 +123,5 @@ class DatabricksLayoutChangeE2ETestCase:
     expected_first_layout: tuple[tuple[str, ...], str]
     expected_warning_codes: tuple[str, ...]
     expected_rebuilt_layout: tuple[tuple[str, ...], str]
+    expected_kept_order_ids: tuple[int, ...]
+    expected_rebuilt_order_ids: tuple[int, ...]

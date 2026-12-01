@@ -416,8 +416,8 @@ def assert_databricks_snapshot_apply_rows(
     assert stringify_warehouse_rows(historical_check_rows) == expected_historical_check_rows
 
 
-def layout_orders_model(cluster_by: str) -> str:
-    """The orders model with a databricks (...) block clustered by `cluster_by`."""
+def layout_orders_model(cluster_by: str, order_id: int = 1) -> str:
+    """The orders model, clustered by `cluster_by`, whose source holds only `order_id`."""
 
     return (
         "MODEL (description 'One row per order.',\n"
@@ -428,7 +428,7 @@ def layout_orders_model(cluster_by: str) -> str:
         "    table_properties (delta.enableChangeDataFeed true)),\n"
         "  clickhouse (order_by [order_id]),\n"
         ");\n\n"
-        "SELECT 1 AS order_id, 7 AS customer_id, 10 AS amount\n"
+        f"SELECT {order_id} AS order_id, 7 AS customer_id, 10 AS amount\n"
     )
 
 
@@ -448,3 +448,12 @@ def databricks_table_layout(schema_name: str) -> tuple[tuple[str, ...], str]:
     )
     columns: tuple[str, ...] = tuple(map(str, clustering))
     return columns, str(properties[0][1])
+
+
+def databricks_order_ids(schema_name: str) -> tuple[int, ...]:
+    """The order ids in the orders table, ascending."""
+
+    rows: tuple[tuple[object, ...], ...] = fetch_databricks_rows(
+        schema_name=schema_name, sql=f"SELECT order_id FROM {schema_name}.orders ORDER BY 1"
+    )
+    return tuple(int(str(row[0])) for row in rows)

@@ -1,4 +1,4 @@
-"""Real-warehouse e2e: a databricks (...) layout block reaches the table, and a change waits for a full refresh."""
+"""Real-warehouse e2e: a databricks (...) layout block reaches the table; a change keeps rows until a full refresh."""
 
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.databricks._test_types import (
 from tests.e2e.src.sqlbuild.cli.commands.main.databricks.helpers import (
     build_databricks_project_toml,
     cleanup_databricks_schema,
+    databricks_order_ids,
     databricks_table_layout,
     layout_orders_model,
 )
@@ -28,17 +29,19 @@ from tests.integration.src.sqlbuild.adapters.databricks.helpers import build_uni
     "test_case",
     [
         DatabricksLayoutChangeE2ETestCase(
-            description="changed clustering columns warn until a full refresh applies them",
+            description="changed clustering columns keep the rows until a full refresh applies them",
             first_cluster_by="order_id",
             changed_cluster_by="customer_id",
             expected_first_layout=(("order_id",), "true"),
             expected_warning_codes=("PHYSICAL_LAYOUT_PENDING", "TABLE_LAYOUT_BLOCKS"),
             expected_rebuilt_layout=(("customer_id",), "true"),
+            expected_kept_order_ids=(1, 2),
+            expected_rebuilt_order_ids=(2,),
         )
     ],
     ids=lambda case: case.description,
 )
-def test_given_databricks_layout_block_when_building_then_table_shows_it_until_changed(
+def test_given_databricks_layout_change_when_building_then_rows_kept_until_full_refresh(
     tmp_path: Path, test_case: DatabricksLayoutChangeE2ETestCase
 ) -> None:
     schema_name: str = build_unique_schema_name(prefix="sqlbuild_layout")
@@ -59,21 +62,28 @@ def test_given_databricks_layout_block_when_building_then_table_shows_it_until_c
         assert first.returncode == 0, first.stdout + first.stderr
         first_layout: object = databricks_table_layout(schema_name)
         (project_dir / "sql" / "models" / "orders.sql").write_text(
-            layout_orders_model(test_case.changed_cluster_by), encoding="utf-8"
+            layout_orders_model(test_case.changed_cluster_by, order_id=2), encoding="utf-8"
         )
 
         plan: subprocess.CompletedProcess[str] = run_sqb(
             command=("--no-color", "plan", "--json"), project_dir=project_dir
         )
+        kept: subprocess.CompletedProcess[str] = run_sqb(
+            command=("--no-color", "build"), project_dir=project_dir
+        )
+        kept_layout: object = databricks_table_layout(schema_name)
+        kept_order_ids: tuple[int, ...] = databricks_order_ids(schema_name)
         rebuild: subprocess.CompletedProcess[str] = run_sqb(
             command=("--no-color", "build", "--full-refresh"), project_dir=project_dir
         )
 
-        assert (plan.returncode, rebuild.returncode) == (0, 0), (
-            plan.stderr + rebuild.stdout + rebuild.stderr
+        assert (plan.returncode, kept.returncode, rebuild.returncode) == (0, 0, 0), (
+            plan.stderr + kept.stdout + kept.stderr + rebuild.stdout + rebuild.stderr
         )
-        assert first_layout == test_case.expected_first_layout
         assert plan_warning_codes(plan.stdout) == test_case.expected_warning_codes
+        assert (first_layout, kept_layout) == (test_case.expected_first_layout,) * 2
+        assert kept_order_ids == test_case.expected_kept_order_ids
         assert databricks_table_layout(schema_name) == test_case.expected_rebuilt_layout
+        assert databricks_order_ids(schema_name) == test_case.expected_rebuilt_order_ids
     finally:
         cleanup_databricks_schema(schema_name=schema_name)

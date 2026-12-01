@@ -104,8 +104,8 @@ pub(crate) fn physical_layout_warning(
         severity: WarningSeverity::Warning,
         message: format!(
             "{model_name}: {} changed, but the existing table keeps its old physical layout; \
-             a full refresh (`sqb build {model_name} --full-refresh`) rebuilds it with the new \
-             layout",
+             a full refresh (`sqb build {model_name} --full-refresh`) applies the new layout by \
+             rebuilding it from the model's query, which drops rows its sources no longer hold",
             changed.join(", ")
         ),
         code: Some(PHYSICAL_LAYOUT_PENDING_WARNING_CODE),
