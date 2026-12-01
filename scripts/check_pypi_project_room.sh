@@ -3,10 +3,10 @@
 # its total size limit. PyPI rejects the first file over the limit after the files before it are
 # already public, which leaves a release with only some of its distributions. Files PyPI already
 # has, from an earlier attempt at the same release, take no more room. Warns while fewer than five
-# more releases of this size fit. The limit is PYPI_PROJECT_SIZE_LIMIT_GB, in 10^9 bytes.
+# more releases of this size fit. Each project's limit is PYPI_SIZE_LIMIT_GIB_<PROJECT>, such as
+# PYPI_SIZE_LIMIT_GIB_SQLBUILD_CLI, in GiB as PyPI counts it; PyPI's default is 10.
 set -euo pipefail
 
-limit=$(( ${PYPI_PROJECT_SIZE_LIMIT_GB:?} * 1000 * 1000 * 1000 ))
 pypi="${PYPI_URL:-https://pypi.org}"
 
 if (( $# == 0 )); then
@@ -23,6 +23,9 @@ done
 
 status=0
 for project in "${!files_of[@]}"; do
+  limit_variable="PYPI_SIZE_LIMIT_GIB_${project^^}"
+  limit_variable="${limit_variable//-/_}"
+  limit=$(( ${!limit_variable:-10} * 1024 * 1024 * 1024 ))
   metadata="$(mktemp)"
   code="$(curl -sS --retry 3 -o "${metadata}" -w '%{http_code}' "${pypi}/pypi/${project}/json")"
   case "${code}" in

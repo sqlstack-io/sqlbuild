@@ -269,9 +269,10 @@ jobs:
         run: |
           for label in performance-regression release-performance-unfinished; do
             for issue in $(gh issue list --label "${label}" --state open --json number --jq '.[].number'); do
-              reported="$(gh issue view "${issue}" --json body,comments \
-                --jq '[.body, .comments[].body] | join("\n")' \
-                | grep -oE 'at [0-9a-f]{40} on main' | grep -oE '[0-9a-f]{40}' | sort -u)" || reported=""
+              text="$(gh issue view "${issue}" --json body,comments \
+                --jq '[.body, .comments[].body] | join("\n")')" || continue
+              reported="$(grep -oE 'at [0-9a-f]{40} on main' <<< "${text}" \
+                | grep -oE '[0-9a-f]{40}' | sort -u)" || reported=""
               covered=true
               while IFS= read -r sha; do
                 [[ -n "${sha}" ]] || continue
@@ -282,12 +283,15 @@ jobs:
                   break
                 fi
               done <<< "${reported}"
-              if [[ "${covered}" == "true" ]]; then
+              # A report that landed while this step checked waits for the next passing run.
+              now="$(gh issue view "${issue}" --json body,comments \
+                --jq '[.body, .comments[].body] | join("\n")')" || continue
+              if [[ "${covered}" == "true" && "${now}" == "${text}" ]]; then
                 gh issue close "${issue}" --comment \
                   "The comparison passed at ${GITHUB_SHA} on main, which includes every commit this issue reported: ${RUN_URL}"
                 echo "Closed issue #${issue}" >> "${GITHUB_STEP_SUMMARY}"
               else
-                echo "Issue #${issue} reports a commit ${GITHUB_SHA} does not include; left open" \
+                echo "Issue #${issue} reports a commit ${GITHUB_SHA} does not include, or changed; left open" \
                   >> "${GITHUB_STEP_SUMMARY}"
               fi
             done

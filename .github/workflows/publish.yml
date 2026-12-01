@@ -154,10 +154,10 @@ jobs:
           # Each project publishes its sdist and one wheel per platform, or nothing.
           wheels="$(jq length <<< "${PLATFORMS:-[]}")"
           for project in sqlbuild sqlbuild_cli; do
-            sdists=(dist/"${project}-${version}".tar.gz)
             built=(dist/"${project}-${version}"-*.whl)
-            if (( ${#sdists[@]} != 1 || wheels == 0 || ${#built[@]} != wheels )); then
-              echo "${project} has ${#sdists[@]} sdist and ${#built[@]} wheels; a release needs 1 and ${wheels}" >&2
+            if [[ ! -f "dist/${project}-${version}.tar.gz" ]] \
+              || (( wheels == 0 || ${#built[@]} != wheels )); then
+              echo "${project} needs its sdist and ${wheels} wheels; found ${#built[@]} wheels" >&2
               exit 1
             fi
           done
@@ -168,11 +168,13 @@ jobs:
         run: source/scripts/check_distribution_sizes.sh dist/*
       - name: Check the release fits each project's PyPI size limit
         env:
-          PYPI_PROJECT_SIZE_LIMIT_GB: ${{ vars.PYPI_PROJECT_SIZE_LIMIT_GB || '25' }}
+          PYPI_SIZE_LIMIT_GIB_SQLBUILD: ${{ vars.PYPI_SIZE_LIMIT_GIB_SQLBUILD || '25' }}
+          PYPI_SIZE_LIMIT_GIB_SQLBUILD_CLI: ${{ vars.PYPI_SIZE_LIMIT_GIB_SQLBUILD_CLI || '10' }}
         run: source/scripts/check_pypi_project_room.sh dist/*
       # A failed upload is retried twice. Each attempt, like a re-run after a partial upload, skips
       # the files PyPI already has; PyPI never accepts a file name twice, so a skipped file is the
-      # one this tag already published.
+      # one this tag already published. The action refuses to start beside the attestations an
+      # earlier attempt left in dist, so a retry removes them first.
       - name: Publish distributions
         id: publish
         continue-on-error: true
@@ -182,7 +184,9 @@ jobs:
           skip-existing: true
       - name: Wait before retrying the upload
         if: steps.publish.outcome == 'failure'
-        run: sleep 30
+        run: |
+          rm -f dist/*.publish.attestation
+          sleep 30
       - name: Publish the remaining distributions (second attempt)
         id: publish-retry
         if: steps.publish.outcome == 'failure'
@@ -193,7 +197,9 @@ jobs:
           skip-existing: true
       - name: Wait before the last upload attempt
         if: steps.publish-retry.outcome == 'failure'
-        run: sleep 90
+        run: |
+          rm -f dist/*.publish.attestation
+          sleep 90
       - name: Publish the remaining distributions (last attempt)
         if: steps.publish-retry.outcome == 'failure'
         uses: pypa/gh-action-pypi-publish@release/v1
@@ -204,7 +210,7 @@ jobs:
         if: ${{ !cancelled() && steps.publish.outcome != 'skipped' }}
         env:
           TAG: ${{ needs.release-tag.outputs.tag }}
-        run: source/scripts/check_pypi_has_distributions.sh "${TAG#v}" dist/*
+        run: source/scripts/check_pypi_has_distributions.sh "${TAG#v}" dist/*.whl dist/*.tar.gz
 
   # Any failure opens or updates one issue, so a release left unpublished or part uploaded is
   # seen before anything depends on it.
