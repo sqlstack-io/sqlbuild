@@ -162,6 +162,10 @@ jobs:
     runs-on: ${{ matrix.platform.runner }}
     # Release-profile wheel jobs take about 20-40 minutes; the limit leaves room for a slow runner.
     timeout-minutes: 90
+    env:
+      # Released (dist) wheels are deflated at the highest level; quicker check builds keep
+      # maturin's default.
+      WHEEL_COMPRESSION: ${{ inputs.cargo-profile == 'dist' && '--compression-level 9' || '' }}
     strategy:
       fail-fast: false
       matrix:
@@ -231,7 +235,7 @@ jobs:
           command: build
           # One platform records a cargo build timing report for build time work.
           args: >-
-            --profile ${{ inputs.cargo-profile }} --out dist --features extension-module,sqlbuild-cli/ui
+            --profile ${{ inputs.cargo-profile }} --out dist --features extension-module,sqlbuild-cli/ui ${{ env.WHEEL_COMPRESSION }}
             ${{ matrix.platform.name == 'linux-x86_64' && '--timings' || '' }}
           target: ${{ matrix.platform.target }}
           manylinux: auto
@@ -247,7 +251,7 @@ jobs:
           command: build
           # One platform records a cargo build timing report for build time work.
           args: >-
-            --profile ${{ inputs.cargo-profile }} --out dist --features extension-module,sqlbuild-cli/ui
+            --profile ${{ inputs.cargo-profile }} --out dist --features extension-module,sqlbuild-cli/ui ${{ env.WHEEL_COMPRESSION }}
             ${{ matrix.platform.name == 'linux-x86_64' && '--timings' || '' }}
           target: ${{ matrix.platform.target }}
           manylinux: auto
@@ -259,7 +263,7 @@ jobs:
         env:
           SQLBUILD_UI_REQUIRED: "1"
           MATURIN_ARGS: >-
-            --profile ${{ inputs.cargo-profile }} --out dist --features extension-module,sqlbuild-cli/ui
+            --profile ${{ inputs.cargo-profile }} --out dist --features extension-module,sqlbuild-cli/ui ${{ env.WHEEL_COMPRESSION }}
             ${{ matrix.platform.name == 'linux-x86_64' && '--timings' || '' }}
           TARGET: ${{ matrix.platform.target }}
         run: scripts/maturin_from_pypi.sh build ${MATURIN_ARGS}
@@ -280,7 +284,7 @@ jobs:
           maturin-version: ${{ inputs.maturin-fallback && '0.0.0-forced-download-failure' || env.MATURIN_VERSION }}
           command: build
           args: >-
-            --profile ${{ inputs.cargo-profile }} --out dist --manifest-path crates/sqlbuild-cli/Cargo.toml --features ui
+            --profile ${{ inputs.cargo-profile }} --out dist --manifest-path crates/sqlbuild-cli/Cargo.toml --features ui ${{ env.WHEEL_COMPRESSION }}
             ${{ matrix.platform.name == 'linux-x86_64' && '--timings' || '' }}
           target: ${{ matrix.platform.target }}
           manylinux: auto
@@ -298,7 +302,7 @@ jobs:
           maturin-version: ${{ inputs.maturin-fallback && '0.0.0-forced-download-failure' || env.MATURIN_VERSION }}
           command: build
           args: >-
-            --profile ${{ inputs.cargo-profile }} --out dist --manifest-path crates/sqlbuild-cli/Cargo.toml --features ui
+            --profile ${{ inputs.cargo-profile }} --out dist --manifest-path crates/sqlbuild-cli/Cargo.toml --features ui ${{ env.WHEEL_COMPRESSION }}
             ${{ matrix.platform.name == 'linux-x86_64' && '--timings' || '' }}
           target: ${{ matrix.platform.target }}
           manylinux: auto
@@ -313,7 +317,7 @@ jobs:
           # A wheel must never ship a sqb server without its UI.
           SQLBUILD_UI_REQUIRED: "1"
           MATURIN_ARGS: >-
-            --profile ${{ inputs.cargo-profile }} --out dist --manifest-path crates/sqlbuild-cli/Cargo.toml --features ui
+            --profile ${{ inputs.cargo-profile }} --out dist --manifest-path crates/sqlbuild-cli/Cargo.toml --features ui ${{ env.WHEEL_COMPRESSION }}
             ${{ matrix.platform.name == 'linux-x86_64' && '--timings' || '' }}
           TARGET: ${{ matrix.platform.target }}
         run: scripts/maturin_from_pypi.sh build ${MATURIN_ARGS}
