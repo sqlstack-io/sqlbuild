@@ -11,6 +11,7 @@ use crate::declarations::models::TriggerChange;
 use crate::runs::main::listings::list_runs::list_runs;
 use crate::runs::main::requests::request_job_run::request_job_run;
 use crate::runs::models::JobRunRequest;
+use crate::runs::tests::helpers::selected_nodes;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::sensors::main::begin_sensor_evaluation::begin_sensor_evaluation;
 use crate::sensors::models::SensorEvaluationOutcome;
@@ -164,10 +165,12 @@ fn given_paged_platform_events_when_sensor_publication_fails_then_retry_is_atomi
                     "{}: reset never requeues an existing run key",
                     test_case.description
                 );
-                assert!(
-                    runs.iter()
-                        .all(|run| run.selection_json == BTreeSet::from(["orders".into()]))
-                );
+                for run in &runs {
+                    assert_eq!(
+                        selected_nodes(store, run.run_id).await,
+                        BTreeSet::from(["orders".into()])
+                    );
+                }
                 let facts = evaluations(store).await;
                 assert_eq!(
                     facts.len(),

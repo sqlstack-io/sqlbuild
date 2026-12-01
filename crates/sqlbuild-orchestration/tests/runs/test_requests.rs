@@ -15,6 +15,7 @@ use serde_json::json;
 use uuid::Uuid;
 
 use crate::credentials::tests::location_helpers::create_location;
+use crate::runs::tests::helpers::selected_nodes;
 use crate::runs::tests::helpers::snapshot;
 use crate::runs::tests::test_types::{RunLifecycleTestCase, TransactionFault};
 use crate::store::tests::fault_helpers::{install_fault, remove_fault};
@@ -261,10 +262,7 @@ fn given_a_published_job_when_requested_and_retried_after_redeploy_then_audit_an
                 test_case.description
             );
             assert_eq!(
-                runs.iter()
-                    .find(|run| run.run_id == fresh.run_id)
-                    .expect("new run")
-                    .selection_json,
+                selected_nodes(store, fresh.run_id).await,
                 ["inventory".into()].into()
             );
             close_test_store(fixture).await;

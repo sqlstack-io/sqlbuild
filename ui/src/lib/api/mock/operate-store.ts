@@ -250,7 +250,6 @@ export class MockOperate {
 				progress: { done, total: nodes.length },
 				waits: view.status === 'queued' ? (waits.get(view.id) ?? []) : [],
 				cancelRequestedAt: cancel && !cancel.terminatedAt ? cancel.requestedAt : null,
-				selection: view.kind === 'adhoc' ? rec.script.select : [],
 				rerunFromFailureCount: nodes.filter(unfinished).length
 			};
 		});

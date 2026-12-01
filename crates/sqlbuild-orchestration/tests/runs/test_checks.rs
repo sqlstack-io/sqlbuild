@@ -13,6 +13,7 @@ use crate::runs::main::{
 use crate::runs::models::{
     NodeOutcome, RunAuthority, RunChange, RunChangeRequest, RunOutcome, RunStatus,
 };
+use crate::runs::tests::helpers::selected_nodes;
 use crate::runs::tests::helpers::{queue, request, snapshot};
 use crate::runs::tests::test_types::RunLifecycleTestCase;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
@@ -288,7 +289,10 @@ fn given_attached_checks_when_a_claim_reports_observations_then_frozen_membershi
                 runs[0].node_counts_json,
                 BTreeMap::from([("success".into(), 1)])
             );
-            assert_eq!(runs[0].selection_json, claim.request.selection);
+            assert_eq!(
+                selected_nodes(store, runs[0].run_id).await,
+                claim.request.selection
+            );
             close_test_store(fixture).await;
         });
     }

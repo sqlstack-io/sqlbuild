@@ -69,8 +69,9 @@ export class RealServer {
 		this.control = url.toString();
 	}
 
-	private psql(sql: string): void {
-		const result = spawnSync('psql', [POSTGRES!, '-v', 'ON_ERROR_STOP=1', '-c', sql], { encoding: 'utf8' });
+	/** Runs `sql` on the PostgreSQL server, or on the database `url` names. */
+	private psql(sql: string, url = POSTGRES!): void {
+		const result = spawnSync('psql', [url, '-v', 'ON_ERROR_STOP=1', '-c', sql], { encoding: 'utf8' });
 		if (result.status !== 0) throw new Error(`psql failed: ${result.stderr || result.error}`);
 	}
 
@@ -201,6 +202,20 @@ export class RealServer {
 
 	release(): void {
 		writeFileSync(this.gate, '');
+	}
+
+	/**
+	 * Records `count` finished ad-hoc runs of the current version, queued after every run so far and selecting
+	 * no node, straight into the control database: a location's history, without running each one.
+	 */
+	seedFinishedRuns(count: number): void {
+		this.psql(
+			`INSERT INTO sqb_runs (run_id, location_id, target, snapshot_id, kind, origin, root_run_id, requested_by, selection_json, request_json, write_set_digest, status, queued_at, ended_at, node_counts_json, last_event_storage_id) ` +
+				`SELECT id, c.location_id, c.target, c.snapshot_id, 'adhoc', 'manual', id, 'test-seed', '[]', '{}', '', 'success', at, at, '{}', 0 ` +
+				`FROM (SELECT gen_random_uuid() AS id, now() + interval '1 minute' + g * interval '1 second' AS at FROM generate_series(1, ${count}) g) seeded ` +
+				`CROSS JOIN sqb_current_snapshots c WHERE c.target = '${TARGET}'`,
+			this.control
+		);
 	}
 
 	/** Kills a job run's worker outright, as a crash or an out-of-memory kill would: no chance to report. */

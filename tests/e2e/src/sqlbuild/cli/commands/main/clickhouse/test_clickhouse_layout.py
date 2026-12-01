@@ -132,8 +132,8 @@ def test_given_partitioned_layout_when_building_incrementally_then_only_touched_
                 "--end-cursor-ts",
                 "2026-02-01T00:00:00",
             ),
-            expected_warning_codes=("PHYSICAL_LAYOUT_PENDING",),
-            expected_full_refresh_warning_codes=(),
+            expected_warning_codes=("PHYSICAL_LAYOUT_PENDING", "TABLE_LAYOUT_BLOCKS"),
+            expected_full_refresh_warning_codes=("TABLE_LAYOUT_BLOCKS",),
             expected_rebuilt_fragment="PARTITION BY toMonday(event_time)",
         )
     ],

@@ -41,6 +41,7 @@ from sqlbuild.adapter.contract.constants import DIFF_LEFT_SIDE, DIFF_RIGHT_SIDE
 from sqlbuild.adapter.contract.exceptions import AdapterUserError
 from sqlbuild.adapter.contract.main.estimates_by_name import estimates_by_name
 from sqlbuild.adapter.contract.main.normalize_seed_csv_value import normalize_seed_csv_value
+from sqlbuild.adapter.contract.main.physical_layout import physical_layout
 from sqlbuild.adapter.contract.main.run_relation_read_probe import run_relation_read_probe
 from sqlbuild.adapter.contract.main.same_view_definition import same_view_definition
 from sqlbuild.adapter.contract.models import (
@@ -135,7 +136,6 @@ from sqlbuild.adapters.clickhouse.constants import (
     NULLABLE_KEY_CODE,
     NULLABLE_KEY_SETTING,
     OUTPUT_COLUMN_NAME_CODE,
-    PHYSICAL_STORAGE_CONFIG_KEY,
     RELATION_NOT_FOUND_CODES,
     RELATION_SEPARATOR,
     SNAPSHOT_REBUILD_INFIX,
@@ -2298,7 +2298,7 @@ class ClickHouseAdapter(
         statements: tuple[str, ...] = self._render_create_table_with_layout(
             destination=destination,
             sql=sql,
-            layout=dict((config or {}).get(PHYSICAL_STORAGE_CONFIG_KEY) or {}),
+            layout=physical_layout(config),
         )
         statement_recorder.record_many(statements)
         stmt: str

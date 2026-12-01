@@ -115,7 +115,15 @@ pub(super) struct PhysicalLayoutWarningTestCase {
     pub(super) description: &'static str,
     pub(super) materialization: MaterializationType,
     pub(super) table_recreated: bool,
+    pub(super) applied_block: Option<&'static str>,
     pub(super) previous_metadata_json: Option<&'static str>,
     pub(super) current_metadata_json: &'static str,
+    pub(super) expected_message: Option<&'static str>,
+}
+
+pub(super) struct LayoutBlockNoteTestCase {
+    pub(super) description: &'static str,
+    pub(super) applied_block: Option<&'static str>,
+    pub(super) present_blocks: &'static [&'static str],
     pub(super) expected_message: Option<&'static str>,
 }

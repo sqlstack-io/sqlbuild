@@ -86,7 +86,6 @@ pub(super) fn run(
         "started_at": started,
         "ended_at": started + chrono::Duration::seconds(seconds),
         "cancel_requested_at": null,
-        "selection_json": [],
         "node_counts_json": {"success": nodes - 1, "skipped": 1},
         "last_event_storage_id": 0,
     }))

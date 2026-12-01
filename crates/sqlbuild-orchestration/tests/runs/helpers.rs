@@ -10,6 +10,7 @@ use crate::credentials::models::{AuditContext, BuiltinRole, RoleAssignmentReques
 use crate::credentials::tests::location_helpers::create_location;
 use crate::declarations::models::PoolSlots;
 use crate::runs::_helpers::requests::publication::publish_request;
+use crate::runs::main::listings::list_run_nodes::list_run_nodes;
 use crate::runs::models::{
     AdhocCheck, AdhocCheckRequest, AdhocRunRequest, RunCommand, RunKind, RunOrigin, RunRequest,
 };
@@ -60,6 +61,16 @@ pub(crate) async fn request_runs(store: &ControlStore, requests: &[RunRequest]) 
             .expect("queue request");
     }
     commit(transaction).await.expect("commit requests");
+}
+
+/// The nodes a run selects, as its page reads them: the run's own node rows.
+pub(crate) async fn selected_nodes(store: &ControlStore, run_id: Uuid) -> BTreeSet<String> {
+    list_run_nodes(store, run_id)
+        .await
+        .expect("run nodes")
+        .into_iter()
+        .map(|node| node.node_key)
+        .collect()
 }
 
 pub(crate) fn snapshot(location_id: Uuid) -> SnapshotInput {

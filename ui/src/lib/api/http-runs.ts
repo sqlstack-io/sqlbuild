@@ -245,7 +245,6 @@ function rowOf(run: Run, wire: Wire['RunRecord']): RunRow {
 		progress: { done: total - c.running - c.pending, total },
 		waits: [],
 		cancelRequestedAt: isActiveRun(run.status) ? (wire.cancel_requested_at ?? null) : null,
-		selection: run.kind === 'adhoc' ? wire.selection_json : [],
 		rerunFromFailureCount: UNFINISHED_NODE_STATUSES.reduce((sum, status) => sum + (wire.node_counts_json[status] ?? 0), 0)
 	};
 }
@@ -258,8 +257,8 @@ function inTab(run: Run, tab: RunRowQuery['tab']): boolean {
 	return true;
 }
 
-/** Whether a run passes a runs-list query, apart from its tab. Node-key filters need nodes and match nothing here. */
-function matches(run: Run, wire: Wire['RunRecord'], query: RunRowQuery): boolean {
+/** Whether a run passes a runs-list query, apart from its tab. A node filter is the server's: only matching runs were listed. */
+function matches(run: Run, query: RunRowQuery): boolean {
 	const f = query.filter ?? {};
 	const lower = (xs?: string[]) => (xs?.length ? xs.map((x) => x.toLowerCase()) : null);
 	if (query.parentRunId) {
@@ -281,7 +280,6 @@ function matches(run: Run, wire: Wire['RunRecord'], query: RunRowQuery): boolean
 	if (sensors && !(run.origin === 'sensor' && sensors.includes(trigger))) return false;
 	const by = lower(f.requestedBy);
 	if (by && !by.includes(run.requestedBy.name.toLowerCase()) && !by.includes(run.requestedBy.displayName.toLowerCase())) return false;
-	if (f.nodeKeys?.length && !f.nodeKeys.some((k) => wire.selection_json.includes(k))) return false;
 	const text = f.text?.trim().toLowerCase() ?? '';
 	if (text && !`${run.id} ${run.jobKey ?? ''} ${run.triggerName ?? ''} ${run.requestedBy.name} ${run.requestedBy.displayName}`.toLowerCase().includes(text)) return false;
 	return true;
@@ -290,7 +288,7 @@ function matches(run: Run, wire: Wire['RunRecord'], query: RunRowQuery): boolean
 /** One page of the listing under a runs-list query; the cursor is an offset into the newest runs. */
 export function runRowPage(wires: Wire['RunRecord'][], locationId: string, query: RunRowQuery): RunRowPage {
 	const runs = toRuns(wires, locationId);
-	const matching = runs.flatMap((run, i) => (matches(run, wires[i], query) && inTab(run, query.tab) ? [rowOf(run, wires[i])] : []));
+	const matching = runs.flatMap((run, i) => (matches(run, query) && inTab(run, query.tab) ? [rowOf(run, wires[i])] : []));
 	const offset = Number(query.cursor ?? 0) || 0;
 	const limit = query.limit ?? 50;
 	return {
@@ -316,7 +314,7 @@ export function runRowPageOver(windows: Wire['RunRecord'][][], locationId: strin
 }
 
 export function runTabCountsOf(wires: Wire['RunRecord'][], locationId: string, query: RunRowQuery): RunTabCounts {
-	const runs = toRuns(wires, locationId).filter((run, i) => matches(run, wires[i], query));
+	const runs = toRuns(wires, locationId).filter((run, i) => matches(run, query));
 	return {
 		active: runs.filter((r) => isActiveRun(r.status)).length,
 		queued: runs.filter((r) => r.status === 'queued').length
@@ -388,6 +386,8 @@ function sameNode(a: RunNode, b: RunNode): boolean {
  */
 export function runDetailOf(run: Run, wire: Wire['RunRecord'], listed: Run[], nodes: RunNode[]): RunDetail {
 	const byId = new Map(listed.map((r) => [r.id, r]));
+	// A run selects exactly the nodes it has: queueing writes one per selected node, for a group run as for its members.
+	const selection = [...new Set(nodes.map((n) => n.nodeKey))];
 	return {
 		run,
 		parent: run.parentRunId ? (byId.get(run.parentRunId) ?? null) : null,
@@ -405,12 +405,12 @@ export function runDetailOf(run: Run, wire: Wire['RunRecord'], listed: Run[], no
 						gitDirty: wire.git_dirty ?? false,
 						imageId: wire.image_id ?? null,
 						sqbVersion: wire.sqb_version ?? '',
-						selection: wire.selection_json,
+						selection,
 						exclude: [],
 						command: null
 					}
 				: null,
-		selection: wire.selection_json,
+		selection,
 		waits: [],
 		rerunFromFailureNodes: nodes.filter((n) => isUnfinishedNode(n.status)).map((n) => n.nodeKey),
 		rerunOf: run.rerunOfRunId ? (byId.get(run.rerunOfRunId) ?? null) : null,

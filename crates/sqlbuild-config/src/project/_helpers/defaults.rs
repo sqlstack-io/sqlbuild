@@ -9,7 +9,9 @@ use crate::project::_helpers::fields::{
     optional_templated_bool, optional_text_field, string_sequence, value_or_none,
 };
 use crate::project::_helpers::help::{change_policy_problem, change_policy_toml_help};
-use crate::project::_helpers::keys::{Place, reject_removed_virtual_keys, validate_allowed_keys};
+use crate::project::_helpers::keys::{
+    Place, has_key, reject_removed_virtual_keys, validate_allowed_keys,
+};
 use crate::project::_helpers::sections::item_timeout;
 use crate::project::constants::{
     BATCH_CONCURRENCY_KEY, CHANGE_POLICY_KEYS, CONTRACT_POLICIES, DEFAULTS_KEYS, DISABLED_VALUE,
@@ -23,6 +25,7 @@ use crate::project::types::{Entries, Fields, Loaded};
 use sqlbuild_core::constants::PROJECT_CONFIG_FILENAME;
 use sqlbuild_core::constants::SQL_DIRECTORY;
 use sqlbuild_core::constants::ZERO_DAY_DURATION;
+use sqlbuild_core::constants::{CLICKHOUSE_BLOCK_MOVED_HELP, CLICKHOUSE_BLOCK_MOVED_KEYS};
 
 /// A retention or table-type field: where it lives and whether `'inherit'` is accepted.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -300,6 +303,19 @@ fn path_default_entry<'a>(
         place(file, "path_defaults"),
     )?;
     let label = format!("path_defaults['{path_key}']");
+    let moved: Vec<&str> = CLICKHOUSE_BLOCK_MOVED_KEYS
+        .into_iter()
+        .filter(|key| has_key(entry, key))
+        .collect();
+    if !moved.is_empty() {
+        return Err(ConfigFailure::at(
+            file,
+            format!(
+                "[{label}] option(s) {}: {CLICKHOUSE_BLOCK_MOVED_HELP}",
+                moved.join(", ")
+            ),
+        ));
+    }
     validate_allowed_keys(entry, &MODEL_HEADER_KEYS, place(file, &label))?;
     validate_change_policies(entry, &format!("path_defaults.\"{path_key}\""), file)?;
     validate_path_default_tags(entry, path_key, file)?;

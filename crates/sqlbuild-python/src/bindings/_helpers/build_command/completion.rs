@@ -55,6 +55,7 @@ const SUCCESS_STATUS: &str = "success";
 const CHECK_KIND: &str = "check";
 const CHECK_WARNED: &str = "check warned";
 const PENDING_MESSAGE: &str = "Build cost collection has not completed.";
+const COST_HISTORY_TABLES: &str = "resource cost history";
 const INTERRUPTED_MESSAGE: &str = "Build was interrupted before cost collection completed.";
 const DEFERRED_MESSAGE: &str = "Warehouse costs are collected after the run finishes.";
 const COLLECTING_LINE: &str = "Collecting warehouse costs...\n";
@@ -78,6 +79,24 @@ pub(crate) fn finalize_build_cost<'py>(
     finalize_cost(&cost_finalization(context, pipeline, cost)?)
 }
 
+/// Refuse with S105, before any warehouse write, when the target has no place for the cost history a build records.
+pub(crate) fn require_cost_history_place(
+    context: &BuildContext<'_>,
+    project: &Bound<'_, PyAny>,
+) -> PyResult<()> {
+    let adapter: Bound<'_, PyAny> = context.get("adapter")?;
+    if !cost_aware(&adapter)? || !reports_cost_capability(&adapter)? {
+        return Ok(());
+    }
+    project_target_settings(
+        &context.get("discovered_inputs")?,
+        project,
+        (&context.get("connection_config")?, &adapter),
+    )?
+    .own_table_locations(&adapter, COST_HISTORY_TABLES)
+    .map(|_| ())
+}
+
 /// The `BuildCostFinalization` of one cost request.
 fn cost_finalization<'py>(
     context: &BuildContext<'py>,
@@ -94,7 +113,7 @@ fn cost_finalization<'py>(
     )?;
     let (target_database, target_schema) =
         if cost.records_costs && cost_aware(&adapter)? && reports_cost_capability(&adapter)? {
-            target.own_table_locations(&adapter, "resource cost history")?
+            target.own_table_locations(&adapter, COST_HISTORY_TABLES)?
         } else {
             target.node_locations(&adapter)?
         };
