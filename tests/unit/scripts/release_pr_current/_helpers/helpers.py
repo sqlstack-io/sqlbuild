@@ -117,7 +117,8 @@ with open(os.environ["FAKE_GH_STATE"], encoding="utf-8") as handle:
 path = re.search(r"repos/\S+", command)
 reply = None
 if arguments[:2] == ["pr", "list"] and "autorelease: pending" in arguments:
-    reply = [{"number": state["release"], "headRefOid": "release-head"}]
+    release = {"number": state["release"], "headRefOid": "release-head"}
+    reply = [release | {"isDraft": state["release_draft"]}]
 elif arguments[:2] == ["pr", "list"]:
     reply = []
 elif arguments[:2] == ["api", "graphql"]:
@@ -214,11 +215,13 @@ def freeze_state(
     queued: tuple[tuple[int, int], ...] = (),
     drafts: tuple[int, ...] = (),
     runs: tuple[Mapping[str, object], ...] = (),
+    release_draft: bool = False,
 ) -> dict[str, object]:
     """GitHub as gh sees it: release #1775's Verify, which started 5 minutes ago, and the rest."""
     started: datetime = datetime.now(tz=UTC) - timedelta(minutes=5)
     return {
         "release": 1775,
+        "release_draft": release_draft,
         "verify": verify,
         "started": started.strftime("%Y-%m-%dT%H:%M:%SZ"),
         "release_please_runs": [

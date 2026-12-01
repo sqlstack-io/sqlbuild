@@ -38,6 +38,17 @@ class RequeueTestCase:
 
 
 @dataclass(frozen=True)
+class DraftReleaseHoldTestCase:
+    """A releasable merge group under a ready or draft release pull request, and whether hold
+    keeps it out of the queue."""
+
+    description: str
+    release_draft: bool
+    expected_exit_code: int
+    expected_labelled: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class FreezeSequenceTestCase:
     """A group held under a release attempt, its runs, and what hold and requeue do to them."""
 

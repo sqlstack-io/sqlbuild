@@ -4,6 +4,7 @@ from pathlib import Path
 import pytest
 
 from tests.unit.scripts.release_pr_current._helpers._test_types import (
+    DraftReleaseHoldTestCase,
     FreezeSequenceTestCase,
     RequeueTestCase,
     VerifyConcurrencyTestCase,
@@ -112,6 +113,44 @@ def test_given_a_cancelled_release_attempt_when_requeueing_then_the_held_group_r
     )
     assert held_run[0] != requeued_run[0]
     assert (held_run[1], requeued_run[1]) == (False, False)
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        DraftReleaseHoldTestCase(
+            description="a ready release pull request holds a releasable group",
+            release_draft=False,
+            expected_exit_code=1,
+            expected_labelled=("1769",),
+        ),
+        DraftReleaseHoldTestCase(
+            description="a draft release pull request lets a releasable group merge",
+            release_draft=True,
+            expected_exit_code=0,
+            expected_labelled=(),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_releasable_group_when_the_release_is_a_draft_then_main_keeps_merging(
+    tmp_path: Path, test_case: DraftReleaseHoldTestCase
+) -> None:
+    harness: FreezeHarness = freeze_harness(tmp_path)
+    result: subprocess.CompletedProcess[str] = run_freeze(
+        harness,
+        state=freeze_state(
+            verify="pending",
+            release_please_runs=((_RELEASE_PLEASE_RUN, "in_progress"),),
+            release_draft=test_case.release_draft,
+        ),
+        run_id=_REQUEUEING_RUN,
+        arguments=("hold", history_sha(harness, "HEAD^"), history_sha(harness, "HEAD")),
+    )
+    assert result.returncode == test_case.expected_exit_code, result.stdout + result.stderr
+    # Letting the group through because GitHub could not tell is not the draft rule.
+    assert "Could not tell" not in result.stdout + result.stderr
+    assert tuple(logged(harness, _LABELLED)) == test_case.expected_labelled
 
 
 @pytest.mark.parametrize(
