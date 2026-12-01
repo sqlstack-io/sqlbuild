@@ -38,6 +38,35 @@ jobs:
           permission-issues: write
           permission-pull-requests: write
 
+      # GitHub refuses to update the head of a pull request in the merge queue, so Release Please
+      # can't add this push's commits to a queued release pull request and the release never
+      # catches up. Take it out of the queue first; the merge job below hands it back once its
+      # refreshed head passes the trusted checks, or at once when this run leaves it unchanged.
+      - name: Dequeue the release pull request
+        env:
+          GH_TOKEN: ${{ steps.delivery-token.outputs.token }}
+        run: |
+          set -euo pipefail
+          release="$(gh api graphql -f owner="${GITHUB_REPOSITORY_OWNER}" \
+            -f name="${GITHUB_REPOSITORY#*/}" -f query='
+              query($owner: String!, $name: String!) {
+                repository(owner: $owner, name: $name) {
+                  pullRequests(states: OPEN, labels: ["autorelease: pending"], first: 1) {
+                    nodes { id number isInMergeQueue }
+                  }
+                }
+              }' --jq '.data.repository.pullRequests.nodes[0] // empty
+                | "\(.id) \(.number) \(.isInMergeQueue)"')"
+          read -r id number queued <<< "${release:-- - false}"
+          if [[ "${queued}" != "true" ]]; then
+            exit 0
+          fi
+          gh api graphql -f id="${id}" -f query='
+            mutation($id: ID!) { dequeuePullRequest(input: {id: $id}) { clientMutationId } }' \
+            > /dev/null
+          echo "Took release pull request #${number} out of the merge queue before refreshing it" \
+            >> "${GITHUB_STEP_SUMMARY}"
+
       - uses: googleapis/release-please-action@v4
         id: release
         with:
