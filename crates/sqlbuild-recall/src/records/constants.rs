@@ -67,6 +67,10 @@ pub(crate) const CONTENT_HASH_BUFFER_BYTES: usize = 1_024;
 pub(crate) const CONTENT_HASH_HEX: usize = 32;
 /// The origin of an invocation an integration such as Dagster started.
 pub const INTEGRATION_ORIGIN: &str = "integration";
+/// The origin of an invocation a SQLBuild server launched on a location.
+pub const ORCHESTRATED_ORIGIN: &str = "orchestrated";
+/// The integration name a location's workers put in the external context of the runs they execute.
+pub const SQLBUILD_INTEGRATION_NAME: &str = "sqlbuild";
 /// The origin of an invocation a CI system ran.
 pub const CI_ORIGIN: &str = "ci";
 /// The origin of every other invocation.

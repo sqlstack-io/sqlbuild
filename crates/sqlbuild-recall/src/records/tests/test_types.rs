@@ -47,7 +47,7 @@ pub(crate) struct DiagnosticTestCase {
 
 pub(crate) struct OriginTestCase {
     pub(crate) description: &'static str,
-    pub(crate) has_external_context: bool,
+    pub(crate) external_context: Option<&'static str>,
     pub(crate) environment: Vec<(&'static str, &'static str)>,
     pub(crate) expected_origin: &'static str,
 }

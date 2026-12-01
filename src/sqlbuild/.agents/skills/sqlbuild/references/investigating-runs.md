@@ -63,7 +63,7 @@ what they printed. `sqb recall query` runs one read-only `SELECT` over a set of 
 | `invocations.status` | `completed`, `failed`, `cancelled`, `running`, `abandoned`, `unknown` |
 | `invocations.selection`, `selection_count`, `selector_files` | The selectors the command ran with, including those read from `--select-file` (paths in `selector_files`); `selection_truncated = 1` when the list exceeded 64 KiB |
 | `invocations.cost_status` | `complete`, `partial`, `pending`, `unavailable`, `collection_failed`; `NULL` when the adapter attributes no cost |
-| `invocations.origin` | `integration` (an orchestrator such as Dagster started it), `ci` (CI environment variables were set), `local`; `NULL` on runs older SQLBuild versions recorded |
+| `invocations.origin` | `orchestrated` (a SQLBuild server launched it on a location), `integration` (another orchestrator such as Dagster started it), `ci` (CI environment variables were set), `local`; `NULL` on runs older SQLBuild versions recorded |
 | `invocations.command_mode` | What a diagnostic checked: `sqb debug` records `config_only` (`--no-connection`) or `config_and_connection`; `NULL` for other commands |
 | `invocations.integration`, `integration_job`, `integration_run_id`, `integration_retry` | The orchestrator, job, run and retry from `external_context`, for example `dagster` and its job name; `NULL` when there is none or an older version stored it as non-JSON |
 | `invocations.error_type`, `error_code`, `error_message` | The cause of a failed invocation, also when it failed only through its exit code (`sqb debug`: `C980` connection, `C981` query, `C982` other check) |
@@ -93,8 +93,8 @@ what they printed. `sqb recall query` runs one read-only `SELECT` over a set of 
 - The default `--limit` is 100 rows; `truncated: true` means there were more.
 - Every command is recorded, including someone's local `sqb debug --target prod`. When looking for
   scheduled runs, filter by purpose: `command IN ('build', 'run', 'test', 'audit', 'seed')`, or
-  `origin = 'integration'` for orchestrated runs, so local diagnostics do not look like failed
-  production runs.
+  `origin IN ('orchestrated', 'integration')` for orchestrated runs, so local diagnostics do not
+  look like failed production runs.
 - Output shows invocation IDs by their first 8 characters. `sqb recall output` accepts any unique
   prefix and lists the matches when one is ambiguous; in SQL use `invocation_id LIKE '<prefix>%'`
   (SQLite) or `startsWith(invocation_id, '<prefix>')` (ClickHouse).
@@ -125,7 +125,7 @@ sqb recall output <invocation_id> --stream stderr --tail 40
 ```
 
 For the last scheduled run, filter on where it came from or the target, for example
-`WHERE origin = 'integration' AND target = 'prod'`.
+`WHERE origin IN ('orchestrated', 'integration') AND target = 'prod'`.
 
 The latest runs of an orchestrated job (the same SQL on SQLite and ClickHouse):
 
@@ -316,7 +316,7 @@ events (view): every lifecycle fact
   ingested_at TEXT
   content_hash TEXT
 
-invocations (view): one row per invocation; status is completed, failed, cancelled, running, abandoned or unknown; origin is integration, ci or local; integration, integration_job, integration_run_id and integration_retry come from external_context
+invocations (view): one row per invocation; status is completed, failed, cancelled, running, abandoned or unknown; origin is orchestrated, integration, ci or local; integration, integration_job, integration_run_id and integration_retry come from external_context
   invocation_id TEXT  join key
   invocation_started_at ANY
   started_at ANY

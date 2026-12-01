@@ -5,6 +5,7 @@ use sqlbuild_core::process_environment::constants::RUN_TOKEN_VARIABLE;
 use sqlbuild_orchestration::platform::constants::PLATFORM_WEBHOOK_VARIABLE;
 use sqlbuild_orchestration::runs::models::RunClaim;
 use sqlbuild_orchestration::webhooks::constants::SECURITY_AUDIT_WEBHOOK_VARIABLE;
+use sqlbuild_recall::records::constants::SQLBUILD_INTEGRATION_NAME;
 
 use crate::workers::models::LauncherScope;
 
@@ -46,7 +47,7 @@ pub(in crate::workers) fn environment(
         (RUN_TOKEN_VARIABLE, bearer.into()),
         (INVOCATION_CONTEXT_ENV, serde_json::json!({
             "run_id": claim.request.run_id,
-            "integration": {"name": "sqlbuild", "run_id": claim.request.run_id, "job_name": claim.request.job_key},
+            "integration": {"name": SQLBUILD_INTEGRATION_NAME, "run_id": claim.request.run_id, "job_name": claim.request.job_key},
         }).to_string()),
     ]
 }

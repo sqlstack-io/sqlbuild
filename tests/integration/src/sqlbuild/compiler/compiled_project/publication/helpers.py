@@ -1430,11 +1430,12 @@ def worker_result(worker: ScheduledWorker, test_case: WorkerExecutionTestCase) -
             "WHERE invocation_id=? AND event_type='run_launched'",
             (f"scheduler/{run['run_id']}",),
         ).fetchone() == (1,)
-        contexts: list[tuple[str | None]] = control.execute(
-            "SELECT external_context FROM recall_invocations WHERE command = 'location'"
+        contexts: list[tuple[str | None, str | None]] = control.execute(
+            "SELECT external_context, origin FROM recall_invocations WHERE command = 'location'"
         ).fetchall()
         assert contexts, log.read_text()
-        assert all(context is not None for (context,) in contexts)
+        assert all(context is not None for context, _ in contexts)
+        assert {origin for _, origin in contexts} == {"orchestrated"}
         printed: str = "".join(
             str(data)
             for (data,) in control.execute(

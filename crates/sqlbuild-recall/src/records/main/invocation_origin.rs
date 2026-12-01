@@ -1,17 +1,30 @@
-//! `invocation_origin`: whether an integration, a CI system or a person ran an invocation.
+//! `invocation_origin`: whether a SQLBuild server, an integration, a CI system or a person ran an invocation.
 
 use crate::records::constants::{
     CI_DISABLED_VALUES, CI_ENVIRONMENT_VARIABLES, CI_ORIGIN, INTEGRATION_ORIGIN, LOCAL_ORIGIN,
+    ORCHESTRATED_ORIGIN, SQLBUILD_INTEGRATION_NAME,
 };
 
-/// `integration` when an integration supplied external context, `ci` when `environment` names a CI system, else `local`.
+/// `orchestrated` when the external context names the SQLBuild integration, `integration` for any other external context, `ci` when `environment` names a CI system, else `local`.
 #[must_use]
 pub fn invocation_origin(
-    has_external_context: bool,
+    external_context: Option<&str>,
     environment: impl Fn(&str) -> Option<String>,
 ) -> &'static str {
-    if has_external_context {
-        return INTEGRATION_ORIGIN;
+    if let Some(context) = external_context {
+        let integration: Option<String> = serde_json::from_str::<serde_json::Value>(context)
+            .ok()
+            .and_then(|value| {
+                value
+                    .pointer("/integration/name")?
+                    .as_str()
+                    .map(str::to_owned)
+            });
+        return if integration.as_deref() == Some(SQLBUILD_INTEGRATION_NAME) {
+            ORCHESTRATED_ORIGIN
+        } else {
+            INTEGRATION_ORIGIN
+        };
     }
     let set = |name: &str| {
         environment(name).is_some_and(|value| {
