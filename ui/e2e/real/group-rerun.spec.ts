@@ -124,10 +124,13 @@ test('the timeline shows the group run and reads every schedule\'s ticks in one 
 	expect(perSchedule).toEqual([]);
 });
 
-// API reads the run page starts before its tree's first row shows, opened cold. Counted, never timed;
-// only ever lowered. Left out: the edges read, which starts once the nodes are read, as the tree shows,
-// and the platform problems the app shell polls on a wall-clock timer, as the work budgets leave them out.
-const FIRST_LOAD_READS = 24;
+// Reads of the group run and its members' runs the page makes on a cold open of the finished run, until
+// the network is idle. Counted, never timed; only ever lowered. The whole load, not the reads before the
+// tree shows: the page starts its events and error reads alongside the tree, so how many come first
+// depends on the machine. The app shell's reads are left out: its counts and catalog reload as change
+// notices arrive and its problems and health on a wall-clock timer, so the work budgets count them
+// against a fake server instead.
+const FIRST_LOAD_READS = 38;
 
 test("a group run's page shows its tree after one read of all its runs' nodes, however many jobs it has", async ({ page }) => {
 	await page.addInitScript(() => {
@@ -140,15 +143,17 @@ test("a group run's page shows its tree after one read of all its runs' nodes, h
 	});
 	await page.goto(`${server.uiUrl}/runs/${groupRunId}`);
 	await page.waitForFunction(() => 'treeAt' in window, null, { timeout: 30_000 });
-	const reads = await page.evaluate(() => {
-		const treeAt = (window as unknown as { treeAt: number }).treeAt;
-		return performance
-			.getEntriesByType('resource')
-			.filter((r) => r.name.includes('/api/') && r.startTime <= treeAt)
-			.map((r) => new URL(r.name).pathname.replace(/^.*\/targets\/[^/]+/, '').replace(/[0-9a-f-]{36}/g, ':id'));
-	});
-	expect(reads.filter((path) => /^\/runs\/:id\/(nodes|member-nodes)$/.test(path))).toEqual(['/runs/:id/member-nodes']);
-	const counted = reads.filter((path) => !path.endsWith('/edges') && !path.endsWith('/platform/problems'));
+	const reads = (beforeTree: boolean) =>
+		page.evaluate((beforeTree) => {
+			const treeAt = (window as unknown as { treeAt: number }).treeAt;
+			return performance
+				.getEntriesByType('resource')
+				.filter((r) => r.name.includes('/api/') && (!beforeTree || r.startTime <= treeAt))
+				.map((r) => new URL(r.name).pathname.replace(/^.*\/targets\/[^/]+/, '').replace(/[0-9a-f-]{36}/g, ':id'));
+		}, beforeTree);
+	expect((await reads(true)).filter((path) => /^\/runs\/:id\/(nodes|member-nodes)$/.test(path))).toEqual(['/runs/:id/member-nodes']);
+	await page.waitForLoadState('networkidle');
+	const counted = (await reads(false)).filter((path) => path.startsWith('/runs/:id/'));
 	expect(counted.length, counted.join('\n')).toBeLessThanOrEqual(FIRST_LOAD_READS);
 });
 
