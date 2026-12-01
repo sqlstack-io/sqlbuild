@@ -14,6 +14,7 @@
 	import { formatStamp } from '$lib/format/time';
 	import { nodeLabel, shortRunId } from '$lib/operate/labels';
 	import type { LogEntry } from './utils';
+	import { countsOf, inTimeOrder, perPart } from './utils/events';
 	import { describeQuery, holdsText, isError, kindOf, outcomeOf, OUTCOMES, QUICK, QUICK_LIST, toggleText, type QuickFilter } from './utils/log-query';
 	import { CHECK_FAILED_CODE, fullStamp, soFarText, tracebackOf } from './utils';
 	import { app } from '$lib/state/app.svelte';
@@ -26,7 +27,7 @@
 	import { buttonVariants } from '$lib/components/ui/button/button.svelte';
 
 	let {
-		entries,
+		parts,
 		grouped,
 		runId,
 		printed = $bindable(false),
@@ -45,7 +46,8 @@
 		 * and this tab's Errors chip, Levels and Kinds only write words into it.
 		 */
 		query?: string;
-		entries: LogEntry[];
+		/** The log in one part per run, each in time order; a part's array is kept while its run is unchanged. */
+		parts: LogEntry[][];
 		grouped: boolean;
 		runId: string;
 		/** Whether what the run printed is shown; a failing run's last printed block always is. */
@@ -89,10 +91,43 @@
 	let expanded = $state<Set<string>>(new Set(mem<string[]>('logQueries', [])));
 
 	// Events | Output: the run's events, or what sqb and the nodes printed (`printed`).
-	const hasOutput = $derived(entries.some((e) => e.category === 'output'));
+	// What the tab reads from each part (its rows in the stream shown, the values the filter suggests, the
+	// level counts) is kept with the part, so a live update reads again only the runs it moved.
+	const hasOutput = $derived(parts.some((p) => countsOf(p).output > 0));
+	const entryCount = $derived(parts.reduce((sum, p) => sum + p.length, 0));
 	const jobOf = (e: LogEntry) => e.jobKey ?? memberOf(e.runId);
 	const inMode = (e: LogEntry) => (printed ? e.category === 'output' : e.category !== 'output');
-	const modeEntries = $derived(entries.filter(inMode));
+	type Facets = { rows: LogEntry[]; kinds: Set<string>; outcomes: Set<string>; levels: Set<string>; levelCounts: Map<string, number>; nodes: Set<string>; jobs: Set<string>; streams: Set<string> };
+	const facetsOf = perPart((part): Facets => {
+		const rows = part.filter(inMode);
+		const f: Facets = { rows, kinds: new Set(), outcomes: new Set(), levels: new Set(), levelCounts: new Map(), nodes: new Set(), jobs: new Set(), streams: new Set() };
+		for (const e of part) {
+			if (e.nodeKey) f.nodes.add(nodeLabel(e.nodeKey));
+			const job = jobOf(e);
+			if (job) f.jobs.add(job);
+			if (e.stream) f.streams.add(e.stream);
+		}
+		for (const e of rows) {
+			f.kinds.add(kindOf(e));
+			const outcome = outcomeOf(e);
+			if (outcome) f.outcomes.add(outcome);
+			f.levels.add(e.level);
+			// Errors and warnings in what the switch shows, as the Errors filter counts them.
+			if (e.level !== 'error' || isError(e)) f.levelCounts.set(e.level, (f.levelCounts.get(e.level) ?? 0) + 1);
+		}
+		return f;
+	});
+	const facets = $derived.by(() => {
+		const key = printed;
+		return parts.map((p) => facetsOf(p, key));
+	});
+	const modeCount = $derived(facets.reduce((sum, f) => sum + f.rows.length, 0));
+	const valuesOf = (pick: (f: Facets) => Set<string>) => [...new Set(facets.flatMap((f) => [...pick(f)]))].sort();
+	const sumCounts = (maps: Map<string, number>[]) => {
+		const sum = new Map<string, number>();
+		for (const m of maps) for (const [k, n] of m) sum.set(k, (sum.get(k) ?? 0) + n);
+		return sum;
+	};
 	// svelte-ignore state_referenced_locally
 	let stream = $state<'all' | 'stdout' | 'stderr'>(mem('logStream', 'all'));
 	// `kind:` is what a row is (node, audit, query, run, log…); `outcome:` how it ended (built, failed…).
@@ -119,7 +154,6 @@
 		return [e.nodeKey ?? '', e.text, e.title, ...queriesOf(e).map(queryText)].join(' ').toLowerCase().includes(t.value);
 	};
 	const matchesExcept = (e: LogEntry, skip: string | null) => terms.every((t) => t.key === skip || holds(e, t)) && (!printed || stream === 'all' || e.stream === stream);
-	const shown = $derived(modeEntries.filter((e) => matchesExcept(e, null)));
 	const termValue = (key: string) => terms.find((t) => t.key === key && t.value)?.value ?? null;
 	const kind = $derived(termValue('kind') ?? 'all');
 	/** The one "Showing …" line, read from the text alone: typed or clicked, the same words read the same. */
@@ -129,23 +163,22 @@
 		const kept = query.split(/\s+/).filter((t) => t && !t.toLowerCase().startsWith(`${key}:`));
 		query = [...kept, ...(value ? [`${key}:${value}`] : [])].join(' ') + (kept.length || value ? ' ' : '');
 	}
-	const uniq = (xs: (string | null | undefined)[]) => [...new Set(xs.filter((x): x is string => !!x))].sort();
-	const kindValues = $derived(printed ? [] : uniq(modeEntries.map(kindOf)));
-	const filterOptions = $derived<FilterOption[]>([
-		{ prefix: 'node', hint: 'a node', values: uniq(entries.map((e) => (e.nodeKey ? nodeLabel(e.nodeKey) : null))) },
-		{ prefix: 'kind', hint: 'node, audit, query, run, log', values: kindValues },
-		{ prefix: 'outcome', hint: 'built, failed, skipped, not-run, passed…; a,b for either', values: OUTCOMES.filter((o) => modeEntries.some((e) => outcomeOf(e) === o)) },
-		{ prefix: 'level', hint: 'error, warn, info', values: uniq(modeEntries.map((e) => e.level)) },
-		{ prefix: 'job', hint: 'a member job', values: grouped ? uniq(entries.map(jobOf)) : [] },
-		{ prefix: 'stream', hint: 'stdout or stderr', values: printed ? uniq(entries.map((e) => e.stream)) : [] }
-	]);
-	// Counts for each Kinds choice: what the rest of the filter leaves.
-	const kindCounts = $derived(countBy(modeEntries.filter((e) => matchesExcept(e, 'kind')), (e): string => kindOf(e)));
+	const kindValues = $derived(printed ? [] : valuesOf((f) => f.kinds));
+	const filterOptions = $derived.by((): FilterOption[] => {
+		const outcomes = new Set(valuesOf((f) => f.outcomes));
+		return [
+			{ prefix: 'node', hint: 'a node', values: valuesOf((f) => f.nodes) },
+			{ prefix: 'kind', hint: 'node, audit, query, run, log', values: kindValues },
+			{ prefix: 'outcome', hint: 'built, failed, skipped, not-run, passed…; a,b for either', values: OUTCOMES.filter((o) => outcomes.has(o)) },
+			{ prefix: 'level', hint: 'error, warn, info', values: valuesOf((f) => f.levels) },
+			{ prefix: 'job', hint: 'a member job', values: grouped ? valuesOf((f) => f.jobs) : [] },
+			{ prefix: 'stream', hint: 'stdout or stderr', values: printed ? valuesOf((f) => f.streams) : [] }
+		];
+	});
 	// A count shows only when it matters: errors and warnings in what the switch shows, none when zero.
 	// Counted over the whole stream, not what the filter leaves: the chips and their counts never come and go as it changes.
-	const streamLevels = $derived(countBy(modeEntries.filter((e) => e.level !== 'error' || isError(e)), (e) => e.level));
+	const streamLevels = $derived(sumCounts(facets.map((f) => f.levelCounts)));
 	const levelButtons = $derived(LEVELS.filter((l) => l.value !== 'debug' || streamLevels.get('debug')).map((l) => ({ ...l, count: streamLevels.get(l.value) ?? 0, on: holdsText(query, l.quick.text) })));
-	const kindOptions = $derived([{ value: 'all', label: 'All kinds', count: [...kindCounts.values()].reduce((a, b) => a + b, 0) }, ...kindValues.map((k) => ({ value: k, label: k, count: kindCounts.get(k) ?? 0 }))]);
 	// Rows whose structured details are open in place; long text stays folded until "show more".
 	// svelte-ignore state_referenced_locally
 	let detailOpen = $state<Set<string>>(new Set(mem<string[]>('logDetails', [])));
@@ -167,6 +200,21 @@
 		}
 		return { byId, byNode };
 	});
+	/** Each part's rows the filter leaves, and its counts for each Kinds choice (what the rest of the filter leaves). */
+	const filteredOf = perPart((part) => {
+		const rows = facetsOf(part, printed).rows;
+		return { shown: rows.filter((e) => matchesExcept(e, null)), kinds: countBy(rows.filter((e) => matchesExcept(e, 'kind')), (e): string => kindOf(e)) };
+	});
+	/** What the filtered rows depend on besides the part: a new one whenever any of it changes. */
+	// The statements matter only to a typed word, which searches a node's queries too.
+	const filterKey = $derived({ terms, printed, stream, statements: terms.some((t) => t.key === 'text') ? statementIndex : null });
+	const filtered = $derived.by(() => {
+		const key = filterKey;
+		return parts.map((p) => filteredOf(p, key));
+	});
+	const shown = $derived(inTimeOrder(filtered.map((f) => f.shown)));
+	const kindCounts = $derived(sumCounts(filtered.map((f) => f.kinds)));
+	const kindOptions = $derived([{ value: 'all', label: 'All kinds', count: [...kindCounts.values()].reduce((a, b) => a + b, 0) }, ...kindValues.map((k) => ({ value: k, label: k, count: kindCounts.get(k) ?? 0 }))]);
 	/** A node line's queries (its build statements, not its checks'), or a query row's own statement. */
 	function queriesOf(e: LogEntry): RunStatement[] {
 		if (e.statementId && e.category === 'queries') {
@@ -260,12 +308,12 @@
 <!-- The Showing line's own slot, there whether or not a filter is on, so nothing above or below it moves. -->
 <div class="filter-slot">
 	{#if showing}
-		<ActiveFilter what={showing.label} typed={showing.typed} shown={shown.length} total={modeEntries.length} noun="event" onclear={() => (query = '')} testid="log-filter-active" />
+		<ActiveFilter what={showing.label} typed={showing.typed} shown={shown.length} total={modeCount} noun="event" onclear={() => (query = '')} testid="log-filter-active" />
 	{/if}
 </div>
 </div>
 
-<DataTable class="static compact log" embedded columns={logColumns} rows={shown} key={(e) => e.id} empty={entries.length ? 'Nothing in the log matches these filters.' : 'Nothing logged yet.'}>
+<DataTable class="static compact log" embedded columns={logColumns} rows={shown} key={(e) => e.id} empty={entryCount ? 'Nothing in the log matches these filters.' : 'Nothing logged yet.'}>
 	{#snippet row(e)}
 			<tr class:error={e.level === 'error'} class:warn={e.level === 'warn'} class:stderr={e.stream === 'stderr'}>
 				<td class="faint nowrap mono stamp" title={formatStamp(e.at)}>{fullStamp(e.at)}</td>
