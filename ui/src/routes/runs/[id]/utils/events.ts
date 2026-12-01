@@ -285,7 +285,7 @@ function entryOf(e: RunEvent, loads?: ReadonlyMap<string, number>): LogEntry {
  * queries come from the statements read, under their node's row and in the Statements tab.
  */
 export function logEntries(events: readonly RunEvent[], output: readonly (RunOutputLine & { runId: string })[], outcomes?: NodeOutcomes): LogEntry[] {
-	if (outcomes) return withOutcomes(events, output, outcomes);
+	if (outcomes) return inTimeOrder(logParts(events, output, outcomes, new Map()));
 	const nodeOf = (e: RunEvent) => `${e.runId}|${e.nodeKey}`;
 	const loads = loadTimes(events);
 	const ended = new Set(events.filter((e) => e.nodeKey && NODE_ENDS.has(e.type)).map(nodeOf));
@@ -504,4 +504,111 @@ function nodeLine(n: RunNode, evs: readonly RunEvent[], skip: string | null): Lo
 export function withoutAuditQueries(entries: readonly LogEntry[]): LogEntry[] {
 	const audited = new Set(entries.filter((e) => e.category === 'checks' && e.statementId).map((e) => e.statementId));
 	return entries.filter((e) => e.category !== 'queries' || !e.statementId || !audited.has(e.statementId));
+}
+
+type OutputLine = RunOutputLine & { runId: string };
+
+/** A run's part of the log, kept with what it was built from. */
+export type LogPart = { nodes: RunNode[]; skips: (string | null)[]; events: number; lastEvent: RunEvent | undefined; output: number; lastLine: OutputLine | undefined; lines: LogEntry[] };
+
+const sameItems = <T>(a: readonly T[], b: readonly T[]) => {
+	if (a.length !== b.length) return false;
+	for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+	return true;
+};
+
+/**
+ * The log in parts, one per run in the order the runs first appear, each with one line per node, in time
+ * order and without its checks' queries. A run whose node objects, events, printed lines and skip reasons
+ * are as `held` last saw them keeps its part, the same array: a live update rebuilds only the runs it moved,
+ * and what reads the parts can keep its own work per part. `held` is the caller's, from one call to the next.
+ */
+export function logParts(events: readonly RunEvent[], output: readonly OutputLine[], { nodes, skipCause }: NodeOutcomes, held: Map<string, LogPart>): LogEntry[][] {
+	const runs = new Set<string>();
+	const byRun = <T extends { runId: string }>(xs: readonly T[]) => {
+		const by = new Map<string, T[]>();
+		for (const x of xs) {
+			const list = by.get(x.runId);
+			if (list) list.push(x);
+			else {
+				by.set(x.runId, [x]);
+				runs.add(x.runId);
+			}
+		}
+		return by;
+	};
+	const evs = byRun(events);
+	const own = byRun(nodes);
+	const outs = byRun(output);
+	const parts: LogEntry[][] = [];
+	for (const runId of runs) {
+		const e = evs.get(runId) ?? [];
+		const o = outs.get(runId) ?? [];
+		const n = own.get(runId) ?? [];
+		// Only a node that didn't build has a reason why.
+		const skips: (string | null)[] = [];
+		for (const x of n) skips.push(x.status === 'skipped' || x.status === 'not_run' || x.status === 'cancelled' ? skipCause(x) : null);
+		const was = held.get(runId);
+		if (was && was.events === e.length && was.lastEvent === e.at(-1) && was.output === o.length && was.lastLine === o.at(-1) && sameItems(was.nodes, n) && sameItems(was.skips, skips)) {
+			parts.push(was.lines);
+			continue;
+		}
+		const lines = withoutAuditQueries(withOutcomes(e, o, { nodes: n, skipCause }));
+		held.set(runId, { nodes: n, skips, events: e.length, lastEvent: e.at(-1), output: o.length, lastLine: o.at(-1), lines });
+		parts.push(lines);
+	}
+	for (const runId of held.keys()) if (!runs.has(runId)) held.delete(runId);
+	return parts;
+}
+
+/** The parts' lines as one list in time order, each part already in order; equal times keep the parts' order. */
+export function inTimeOrder(parts: readonly LogEntry[][]): LogEntry[] {
+	let lists = parts.filter((p) => p.length);
+	while (lists.length > 1) {
+		const next: LogEntry[][] = [];
+		for (let i = 0; i < lists.length; i += 2) {
+			const a = lists[i];
+			const b = lists[i + 1];
+			if (!b) {
+				next.push(a);
+				continue;
+			}
+			const out: LogEntry[] = new Array(a.length + b.length);
+			let x = 0;
+			let y = 0;
+			let k = 0;
+			while (x < a.length && y < b.length) out[k++] = b[y].at < a[x].at ? b[y++] : a[x++];
+			while (x < a.length) out[k++] = a[x++];
+			while (y < b.length) out[k++] = b[y++];
+			next.push(out);
+		}
+		lists = next;
+	}
+	return lists[0] ?? [];
+}
+
+const countOf = new WeakMap<readonly LogEntry[], { events: number; output: number }>();
+/** A part's rows of each stream, its events and what was printed, counted once per part. */
+export function countsOf(part: readonly LogEntry[]): { events: number; output: number } {
+	let c = countOf.get(part);
+	if (c) return c;
+	let output = 0;
+	for (const e of part) if (e.category === 'output') output++;
+	countOf.set(part, (c = { events: part.length - output, output }));
+	return c;
+}
+
+/**
+ * Work on one part of the log, kept with the part while `key` is the same (by `===`): the part's array
+ * is kept while its run is unchanged, so a live update redoes the work only for the runs it moved.
+ */
+export function perPart<T>(work: (part: LogEntry[]) => T): (part: LogEntry[], key: unknown) => T {
+	const held = new WeakMap<LogEntry[], { key: unknown; value: T }>();
+	return (part, key) => {
+		const was = held.get(part);
+		if (was && was.key === key) return was.value;
+		const value = work(part);
+		held.set(part, { key, value });
+		return value;
+	};
 }
