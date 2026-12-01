@@ -11,11 +11,10 @@ import { edgeStyle, edgesTouching, edgeWidth, twoWayEdges, visibleEdges, type No
 import { plural } from '$lib/format/plural';
 import type { FolderBoxData } from './folder-graph';
 import type { GroupCard } from './catalog-graph';
+import { CARD_WIDTH, MEMBER_HEIGHT } from './geometry';
 
 export { needsBuilding };
 
-export const MEMBER_WIDTH = 236;
-export const MEMBER_HEIGHT = 82;
 
 /** What the jobs list reports for a member; null where it isn't known. */
 export type MemberInfo = {
@@ -274,6 +273,8 @@ export function memberGraph(members: readonly JobGroupMember[], info: ReadonlyMa
 	const internal: Edge[] = [];
 	/** For each expanded member, what stands for one of its nodes. */
 	const standIns = new Map<string, (key: string) => string>();
+	/** Each drawn member, card or box, and each closed folder of members, by id, with the name an edge's tooltip gives it. */
+	const standsFor = new Map<string, string>();
 
 	const drawMember = (m: JobGroupMember, box: string | null) => {
 		const jobKey = m.jobKey;
@@ -291,11 +292,12 @@ export function memberGraph(members: readonly JobGroupMember[], info: ReadonlyMa
 			ontoggle
 		};
 		const id = memberNodeId(jobKey);
+		standsFor.set(id, jobKey);
 		if (!open) {
-			drawn.push({ id, type: 'member', position: { x: 0, y: 0 }, width: MEMBER_WIDTH, height: MEMBER_HEIGHT, ...placed, data });
+			drawn.push({ id, type: 'member', position: { x: 0, y: 0 }, width: CARD_WIDTH, height: MEMBER_HEIGHT, ...placed, data });
 			return;
 		}
-		drawn.push({ id, type: 'memberBox', position: { x: 0, y: 0 }, width: MEMBER_WIDTH, height: MEMBER_HEIGHT, ...placed, data });
+		drawn.push({ id, type: 'memberBox', position: { x: 0, y: 0 }, width: CARD_WIDTH, height: MEMBER_HEIGHT, ...placed, data });
 		const nodes = keys.map((k) => byKey.get(k)!);
 		const inside = (inner: string) => innerId(jobKey, inner);
 		// The member is a scope of its own, drawn by the same rule as Lineage: by folder when large.
@@ -331,14 +333,15 @@ export function memberGraph(members: readonly JobGroupMember[], info: ReadonlyMa
 			const fact = facts(folder);
 			if (!fact.count) return;
 			if (!open.has(folder)) {
-				const data: GroupCard & { memberFolder: string } = { group: folder, label: f.label, ...fact, noun: 'job', empty: 'No runs', memberFolder: folder };
-				drawn.push({ id: memberFolderCardId(folder), type: 'folder', position: { x: 0, y: 0 }, selectable: false, ...placed, data });
+				const data: GroupCard = { group: folder, label: f.label, ...fact, noun: 'job', empty: 'No runs' };
+				standsFor.set(memberFolderCardId(folder), f.label);
+				drawn.push({ id: memberFolderCardId(folder), type: 'jobFolder', position: { x: 0, y: 0 }, selectable: false, ...placed, data });
 				return;
 			}
 			const loopedWith = opened.get(folder);
 			const data: FolderBoxData = { folder, label: f.label, nodeCount: fact.count, stale: fact.stale, failed: fact.failed, noun: 'job', ontoggle: onclose, ...(loopedWith ? { openedFor: loopedWith } : {}) };
 			const id = memberFolderBoxId(folder);
-			drawn.push({ id, type: 'folderBox', position: { x: 0, y: 0 }, width: MEMBER_WIDTH, height: MEMBER_HEIGHT, selectable: false, ...placed, data });
+			drawn.push({ id, type: 'folderBox', position: { x: 0, y: 0 }, width: CARD_WIDTH, height: MEMBER_HEIGHT, selectable: false, ...placed, data });
 			for (const sub of f.folders) place(sub, id);
 			for (const k of f.nodes) if (byMember.has(k)) drawMember(byMember.get(k)!, id);
 		};
@@ -366,11 +369,9 @@ export function memberGraph(members: readonly JobGroupMember[], info: ReadonlyMa
 				continue;
 			}
 			// The same edges as Lineage's folders: one per visible pair, ends standing in for hidden nodes.
-			// Each end is keyed with its member, as members may share nodes.
-			const pairLinks = found.map((l: NodeLink) => ({ from: `${upstream}\u0000${l.from}`, to: `${m.jobKey}\u0000${l.to}` }));
-			const split = (k: string) => k.split('\u0000') as [string, string];
+			// Each end stands in within its own member, as members may share nodes.
 			const title = (count: number) => edgeTitle({ count, from: upstream, to: m.jobKey, title: '' });
-			for (const e of visibleEdges(pairLinks, (k) => at(...split(k)), { title })) crossing.push({ ...e, data: { ...e.data, from: upstream, to: m.jobKey } satisfies MemberEdgeData });
+			for (const e of visibleEdges(found, (k, end) => at(end === 'from' ? upstream : m.jobKey, k), { title })) crossing.push({ ...e, data: { ...e.data, from: upstream, to: m.jobKey } satisfies MemberEdgeData });
 		}
 	}
 	// Waits whose ends a closed folder stands in for are one edge per pair of what is drawn, as Lineage's
@@ -394,33 +395,14 @@ export function memberGraph(members: readonly JobGroupMember[], info: ReadonlyMa
 	const visible = [...merged.values()];
 	// A wait implied by a path of other drawn edges isn't drawn either, now that hidden nodes stand
 	// in for their member or folder; lineage between two open members' nodes always is.
-	const collapsed = (id: string) => id.startsWith(memberNodeId('')) || id.startsWith(memberFolderCardId(''));
+	const collapsed = (id: string) => standsFor.has(id);
 	// An edge in a loop (a folder a person kept closed) is never implied away: every real wait is drawn.
 	const between = new Set(visible);
 	const looped = loopsOf(visible.map((e) => [e.source, e.target] as const));
 	const inLoop = (e: Edge) => looped.get(e.source)?.includes(e.target) ?? false;
 	const reduced = new Set(transitiveReduction([...visible, ...internal], (e) => between.has(e) && !inLoop(e) && (collapsed(e.source) || collapsed(e.target))));
-	const label = (id: string) => (id.startsWith(memberFolderCardId('')) ? (folders?.tree.folders.get(id.slice(memberFolderCardId('').length))?.label ?? id) : id.replace(/^member:/, ''));
+	const label = (id: string) => standsFor.get(id) ?? id;
 	return { nodes: drawn, edges: [...twoWayEdges(visible.filter((e) => reduced.has(e)), label), ...internal] };
-}
-
-/**
- * Whether two cards' data say the same: each field the same value, or, for a plain object or array such as a
- * member's last run, the same fields. `memberGraph` builds every card's data afresh on each draw.
- */
-export function sameCardData(a: Record<string, unknown>, b: Record<string, unknown>): boolean {
-	const shallow = (x: Record<string, unknown>, y: Record<string, unknown>, deeper: boolean): boolean => {
-		const keys = Object.keys(y);
-		if (Object.keys(x).length !== keys.length) return false;
-		for (const k of keys) {
-			const [u, v] = [x[k], y[k]];
-			if (u === v) continue;
-			const plain = (o: unknown): o is Record<string, unknown> => !!o && typeof o === 'object' && (Array.isArray(o) || Object.getPrototypeOf(o) === Object.prototype);
-			if (!deeper || !plain(u) || !plain(v) || Array.isArray(u) !== Array.isArray(v) || !shallow(u, v, false)) return false;
-		}
-		return true;
-	};
-	return shallow(a, b, true);
 }
 
 /** Space between the cards of the block of members that wait for nothing and that nothing waits for. */
@@ -439,9 +421,9 @@ export function layoutMemberGraph(nodes: Node[], edges: Edge[]): Node[] {
 	const placed = rest.length ? layoutFolderGraph(rest, edges) : [];
 	const top = placed.filter((n) => !n.parentId);
 	const left = top.length ? Math.min(...top.map((n) => n.position.x)) : BLOCK_GAP;
-	const right = top.length ? Math.max(...top.map((n) => n.position.x + (n.width ?? MEMBER_WIDTH))) : left;
+	const right = top.length ? Math.max(...top.map((n) => n.position.x + (n.width ?? CARD_WIDTH))) : left;
 	const below = top.length ? Math.max(...top.map((n) => n.position.y + (n.height ?? MEMBER_HEIGHT))) + 2 * BLOCK_GAP : BLOCK_GAP;
-	const size = (n: Node) => ({ width: n.measured?.width ?? n.width ?? MEMBER_WIDTH, height: n.measured?.height ?? n.height ?? MEMBER_HEIGHT });
+	const size = (n: Node) => ({ width: n.measured?.width ?? n.width ?? CARD_WIDTH, height: n.measured?.height ?? n.height ?? MEMBER_HEIGHT });
 	const cards = nodes.filter((n) => alone.has(n.id)).map(size);
 	const cardWidth = Math.max(...cards.map((c) => c.width));
 	const cardHeight = Math.max(...cards.map((c) => c.height));

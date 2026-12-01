@@ -3,6 +3,7 @@
 	import type { Edge, Node } from '@xyflow/svelte';
 	import { untrack } from 'svelte';
 	import GraphCanvas from '$lib/components/graph/graph-canvas.svelte';
+	import { GraphFlow } from '$lib/components/graph/graph-flow.svelte';
 	import Button from '$lib/components/ui/button/button.svelte';
 	import AssetNode from '$lib/components/lineage/asset-node.svelte';
 	import FolderNode from '$lib/components/lineage/folder-node.svelte';
@@ -55,10 +56,8 @@
 	// ---- a job run: its nodes by folder ----
 	const nodeTypes = { asset: AssetNode, folder: FolderNode, folderBox: JobBoxNode, stub: StubNode };
 	let open = $state<ReadonlySet<string> | null>(null);
-	let nodes = $state.raw<Node[]>([]);
-	let edges = $state.raw<Edge[]>([]);
-	let laidOut = '';
-	const shape = $derived(runCatalog.map((n) => n.key).join(','));
+	// Laid out and fitted whenever what is drawn changes; a live update to the same cards keeps their places.
+	const flow = new GraphFlow({ layout: layoutFolderGraph, fitEachLayout: true });
 	/** Every folder starts open, so the run's cards show inside their folders; a folder's header closes it. */
 	const allFolders = (data: CatalogNode[]) => new Set(folderTree(data).folders.keys());
 	function draw(data: CatalogNode[]) {
@@ -73,49 +72,18 @@
 	}
 	function setOpen(next: ReadonlySet<string>) {
 		open = next;
-		laidOut = '';
-		const g = draw(runCatalog);
-		nodes = g.nodes;
-		edges = g.edges;
+		flow.show(draw(runCatalog));
 	}
+	/** Same cards: refresh their colours and the selection. */
+	const refresh = (n: Node, f: Node) => (n.data === f.data && n.selected === f.selected && n.class === f.class ? n : { ...n, data: f.data, selected: f.selected, class: f.class });
 	$effect(() => {
 		if (isGroup) return;
-		if (!runCatalog.length) {
-			// Nothing to draw, such as a narrowing that matches no node: no cards left from before.
-			untrack(() => {
-				nodes = [];
-				edges = [];
-				laidOut = '';
-			});
-			return;
-		}
 		void view.selected;
 		void view.excluded;
 		const data = runCatalog;
-		untrack(() => {
-			const g = draw(data);
-			if (laidOut && shape === laidOut) {
-				// Same cards: keep their places, refresh their colours and the selection.
-				const fresh = new Map(g.nodes.map((n) => [n.id, n]));
-				nodes = nodes.map((n) => {
-					const f = fresh.get(n.id);
-					return f ? { ...n, data: f.data, selected: f.selected, class: f.class } : n;
-				});
-				return;
-			}
-			nodes = g.nodes;
-			edges = g.edges;
-		});
+		// Nothing to draw, such as a narrowing that matches no node: no cards left from before.
+		untrack(() => (data.length ? flow.show(draw(data), { refresh }) : flow.clear()));
 	});
-	$effect(() => {
-		if (isGroup || laidOut === shape || !nodes.length) return;
-		if (!nodes.every((n) => n.type === 'folderBox' || (n.measured?.width && n.measured?.height))) return;
-		nodes = layoutFolderGraph(nodes, edges);
-		laidOut = shape;
-		// Fit once the laid-out cards are in place.
-		requestAnimationFrame(() => requestAnimationFrame(() => fit?.({ duration: 0 })));
-	});
-	let fit = $state<((opts?: { duration?: number }) => void) | undefined>();
 	function onnodeclick({ node, event }: { node: Node; event: MouseEvent | TouchEvent }) {
 		if (node.type === 'folder') return setOpen(new Set([...(open ?? allFolders(runCatalog)), String(node.data.group)]));
 		if (node.type !== 'asset') return;
@@ -200,7 +168,7 @@
 		<!-- Opens at a zoom where the cards' names read (the shared readable fit); Reset view returns there.
 		     Pan and zoom only: cards and folders stay where the layout put them. Zoomed out past the
 		     point where cards are dots, an open folder shows its count instead of blank cards. -->
-		<GraphCanvas bind:nodes bind:edges bind:fit fitOnInit minFitZoom={NAME_ZOOM} fitLabel="Reset view" controls="fit" {nodeTypes} elementsSelectable nodesDraggable={false} {onnodeclick} fitViewOptions={{ padding: 0.06, maxZoom: 1, minZoom: LABEL_MIN_ZOOM }} minZoom={0.05} />
+		<GraphCanvas bind:nodes={flow.nodes} bind:edges={flow.edges} bind:fit={flow.fit} bind:fitted={flow.fitted} fitOnInit minFitZoom={NAME_ZOOM} fitLabel="Reset view" controls="fit" {nodeTypes} elementsSelectable nodesDraggable={false} {onnodeclick} fitViewOptions={{ padding: 0.06, maxZoom: 1, minZoom: LABEL_MIN_ZOOM }} minZoom={0.05} />
 	</div>
 {/if}
 

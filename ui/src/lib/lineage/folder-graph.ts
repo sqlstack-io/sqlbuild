@@ -8,6 +8,7 @@ import { GROUPED_ABOVE, catalogGraph, cardData, folderOf, groupCard, type GroupC
 import { assertLayoutInput, layoutLayer, loopsOf, type LayoutItem } from './job-graph';
 import { twoWayEdges, visibleEdges } from './visible-edges';
 import { shortName } from '$lib/build-area/labels';
+import { BOX_HEADER, BOX_PAD, CARD_GAP, CARD_HEIGHT, CARD_WIDTH, MARGIN } from './geometry';
 
 /**
  * The most cards and boxes the browser lays out at once. Beyond it the page asks the person to open
@@ -18,15 +19,8 @@ export const MAX_DRAWN = 600;
 /** Whether a graph has more cards and boxes than the browser lays out. */
 export const tooManyToDraw = (graph: { nodes: unknown[] }) => graph.nodes.length > MAX_DRAWN;
 
-const NODE_WIDTH = 236;
-const NODE_HEIGHT = 61;
-const PAD = 14;
-/** An open box's header row, above its contents. */
-export const HEADER = 30;
 /** Wide enough for a header's chevron, name and counts. */
 const MIN_BOX_WIDTH = 300;
-const CARD_GAP = 24;
-const MARGIN = 24;
 
 /** A folder after merging: a folder whose only content is one subfolder is drawn as one with it. */
 export type Folder = {
@@ -225,7 +219,7 @@ export function folderGraph(
 		const loopedWith = opened.get(folder);
 		const data: FolderBoxData = { folder, label: f.label, nodeCount: card.count, stale: card.stale, failed: card.failed, ontoggle: onclose, ...(loopedWith ? { openedFor: loopedWith.map((x) => tree.folders.get(x)?.label ?? shortName(x)) } : {}) };
 		// Sized before layout, which sizes it around its contents, so cards kept inside it have room.
-		drawn.push({ id: folderBoxId(folder), type: 'folderBox', position: { x: 0, y: 0 }, width: MIN_BOX_WIDTH, height: NODE_HEIGHT + 2 * PAD + HEADER, selectable: false, ...inside, data });
+		drawn.push({ id: folderBoxId(folder), type: 'folderBox', position: { x: 0, y: 0 }, width: MIN_BOX_WIDTH, height: CARD_HEIGHT + 2 * BOX_PAD + BOX_HEADER, selectable: false, ...inside, data });
 		for (const sub of f.folders) place(sub, folder);
 		for (const key of f.nodes) {
 			drawn.push({ id: key, type: 'asset', position: { x: 0, y: 0 }, parentId: folderBoxId(folder), extent: 'parent', data: cardData(byKey.get(key)!) });
@@ -357,7 +351,7 @@ export function layoutFolderGraph(nodes: Node[], edges: Edge[]): Node[] {
 		const items: LayoutItem[] = (children.get(container) ?? []).map((n) => {
 			// A box is whatever holds other nodes: an open folder, or an expanded member job on a group's page.
 			if (n.type === 'folderBox' || children.has(n.id)) return { id: n.id, ...place(n.id) };
-			return { id: n.id, width: n.measured?.width ?? n.width ?? NODE_WIDTH, height: n.measured?.height ?? n.height ?? NODE_HEIGHT };
+			return { id: n.id, width: n.measured?.width ?? n.width ?? CARD_WIDTH, height: n.measured?.height ?? n.height ?? CARD_HEIGHT };
 		});
 		const seen = new Set<string>();
 		const pairs = edges.flatMap((e) => {
@@ -371,7 +365,7 @@ export function layoutFolderGraph(nodes: Node[], edges: Edge[]): Node[] {
 		for (const [id, r] of placed) rects.set(id, { x: r.x, y: r.y });
 		const width = Math.max(...[...placed.values()].map((r) => r.x + r.width));
 		const height = Math.max(...[...placed.values()].map((r) => r.y + r.height));
-		const size = container ? { width: Math.max(MIN_BOX_WIDTH, width + 2 * PAD), height: height + 2 * PAD + HEADER } : { width, height };
+		const size = container ? { width: Math.max(MIN_BOX_WIDTH, width + 2 * BOX_PAD), height: height + 2 * BOX_PAD + BOX_HEADER } : { width, height };
 		if (container) sizes.set(container, size);
 		return size;
 	};
@@ -383,7 +377,7 @@ export function layoutFolderGraph(nodes: Node[], edges: Edge[]): Node[] {
 	return nodes.map((n) => {
 		const r = rects.get(n.id);
 		if (!r) throw new Error(`${n.id} was not laid out`);
-		const position = n.parentId ? { x: PAD + r.x, y: PAD + HEADER + r.y } : { x: MARGIN + r.x, y: MARGIN + r.y };
+		const position = n.parentId ? { x: BOX_PAD + r.x, y: BOX_PAD + BOX_HEADER + r.y } : { x: MARGIN + r.x, y: MARGIN + r.y };
 		const size = sizes.get(n.id);
 		return size ? { ...n, position, width: size.width, height: size.height } : { ...n, position };
 	});
@@ -395,9 +389,9 @@ export function layoutFolderGraph(nodes: Node[], edges: Edge[]): Node[] {
  */
 function layoutCompoundFolders(nodes: Node[], edges: Edge[], children: Map<string, Node[]>): Node[] {
 	const isBox = (n: Node) => n.type === 'folderBox' || children.has(n.id);
-	const size = (n: Node) => ({ width: n.measured?.width ?? n.width ?? NODE_WIDTH, height: n.measured?.height ?? n.height ?? NODE_HEIGHT });
+	const size = (n: Node) => ({ width: n.measured?.width ?? n.width ?? CARD_WIDTH, height: n.measured?.height ?? n.height ?? CARD_HEIGHT });
 	const g = new dagre.graphlib.Graph({ compound: true });
-	g.setGraph({ rankdir: 'LR', ranksep: 64, nodesep: CARD_GAP + HEADER, marginx: 0, marginy: 0 });
+	g.setGraph({ rankdir: 'LR', ranksep: 64, nodesep: CARD_GAP + BOX_HEADER, marginx: 0, marginy: 0 });
 	g.setDefaultEdgeLabel(() => ({}));
 	for (const n of nodes) g.setNode(n.id, isBox(n) && children.has(n.id) ? {} : size(n));
 	for (const n of nodes) if (n.parentId) g.setParent(n.id, n.parentId);
@@ -417,10 +411,10 @@ function layoutCompoundFolders(nodes: Node[], edges: Edge[], children: Map<strin
 		let r;
 		if (kids?.length) {
 			const inner = kids.map(rectOf);
-			const left = Math.min(...inner.map((k) => k.x)) - PAD;
-			const top = Math.min(...inner.map((k) => k.y)) - PAD - HEADER;
-			const right = Math.max(...inner.map((k) => k.x + k.width)) + PAD;
-			const bottom = Math.max(...inner.map((k) => k.y + k.height)) + PAD;
+			const left = Math.min(...inner.map((k) => k.x)) - BOX_PAD;
+			const top = Math.min(...inner.map((k) => k.y)) - BOX_PAD - BOX_HEADER;
+			const right = Math.max(...inner.map((k) => k.x + k.width)) + BOX_PAD;
+			const bottom = Math.max(...inner.map((k) => k.y + k.height)) + BOX_PAD;
 			r = { x: left, y: top, width: Math.max(MIN_BOX_WIDTH, right - left), height: bottom - top };
 		} else {
 			const p = g.node(n.id);

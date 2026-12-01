@@ -41,7 +41,8 @@
 	import { createDetailsPanel } from '$lib/state/details-panel.svelte';
 	import { viewSummary } from '$lib/lineage/view-summary';
 	import { tick, untrack } from 'svelte';
-	import { READABLE_ZOOM, anchoredViewport, absolutePosition as positionOn } from '$lib/lineage/fit';
+	import { READABLE_ZOOM, anchoredViewport, absolutePosition as positionOn, viewKeeping } from '$lib/lineage/fit';
+	import { CARD_HEIGHT, CARD_WIDTH } from '$lib/lineage/geometry';
 	import { CHANGED_PLAN_HREF, changedBuildCounts, changedBuildLabel, planHref } from '$lib/run/command';
 	import { page } from '$app/state';
 	import { scaleGraph } from '$lib/mock/scale-graph';
@@ -320,7 +321,7 @@
 		(w.__sbLayouts ??= []).push(performance.now() - t);
 		nodes = synthetic.nodes.map((n) => {
 			const g = layout.byId.get(n.id)!;
-			return { ...n, position: { x: g.x, y: g.y }, hidden: true, initialWidth: 236, initialHeight: 61 };
+			return { ...n, position: { x: g.x, y: g.y }, hidden: true, initialWidth: CARD_WIDTH, initialHeight: CARD_HEIGHT };
 		});
 		scaleStartId =
 			(nodes.find((n) => n.data.stale === 'changed' && /^(fct|dim|mart)/.test(String(n.data.name))) ??
@@ -358,7 +359,7 @@
 			if (!isFar) {
 				for (const g of scaleLayout.nodes) {
 					if (keep && !keep.has(g.id)) continue;
-					if (g.x + 236 >= left && g.x <= right && g.y + 61 >= top && g.y <= bottom) shown.add(g.id);
+					if (g.x + CARD_WIDTH >= left && g.x <= right && g.y + CARD_HEIGHT >= top && g.y <= bottom) shown.add(g.id);
 				}
 			}
 			if (nodes.some((n) => !!n.hidden === shown.has(n.id))) {
@@ -762,30 +763,16 @@
 		await selectModel(id, true);
 	}
 
-	/** Where a card sits on the canvas; a card inside a folder box is placed relative to the box. */
-	function absolutePosition(id: string): { x: number; y: number } | null {
-		let node = nodes.find((n) => n.id === id);
-		if (!node) return null;
-		let { x, y } = node.position;
-		while (node?.parentId) {
-			node = nodes.find((n) => n.id === node!.parentId);
-			if (node) {
-				x += node.position.x;
-				y += node.position.y;
-			}
-		}
-		return { x, y };
-	}
 	/** A node to centre on once the layout under way has placed it. */
 	let pendingCentre: string | null = null;
 	function centreOn(id: string): boolean {
 		const node = nodes.find((n) => n.id === id);
-		const at = absolutePosition(id);
+		const at = positionOn(nodes, id);
 		if (!node || !at || !graphPanel || !setFlowViewport || !node.measured?.width) return false;
 		const { width, height } = graphPanel.getBoundingClientRect();
 		const zoom = Math.max(viewport.zoom, 0.75);
 		const w = node.measured.width;
-		const h = node.measured.height ?? 61;
+		const h = node.measured.height ?? CARD_HEIGHT;
 		setFlowViewport({ zoom, x: width / 2 - (at.x + w / 2) * zoom, y: height / 2 - (at.y + h / 2) * zoom });
 		return true;
 	}
@@ -920,14 +907,8 @@
 		const panel = graphPanel.getBoundingClientRect();
 		const drawer = graphPanel.parentElement?.querySelector('.sql-drawer')?.getBoundingClientRect();
 		const width = Math.min(panel.right, drawer?.left ?? Infinity) - panel.left;
-		const height = panel.height;
-		const { x, y, zoom } = viewport;
-		const w = (node.measured?.width ?? 236) * zoom;
-		const h = (node.measured?.height ?? 61) * zoom;
-		const left = node.position.x * zoom + x;
-		const top = node.position.y * zoom + y;
-		if (left >= 0 && left + w <= width && top >= 0 && top + h <= height) return;
-		setFlowViewport({ zoom, x: (width - w) / 2 - node.position.x * zoom, y: (height - h) / 2 - node.position.y * zoom });
+		const next = viewKeeping(nodes, node.id, viewport, { width, height: panel.height });
+		if (next) setFlowViewport(next);
 	}
 	async function resetLayout() {
 		neighbourhoodOnly = false;

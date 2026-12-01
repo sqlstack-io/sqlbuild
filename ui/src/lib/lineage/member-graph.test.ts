@@ -271,7 +271,7 @@ describe('a folder of members that holds folders of its own', () => {
 		expect(nodes.filter((n) => n.parentId && !ids.has(n.parentId)).map((n) => n.id)).toEqual([]);
 		const box = memberFolderBoxId('jobs/orders');
 		expect(nodes.filter((n) => n.parentId === box).map((n) => n.id).sort()).toEqual([memberFolderCardId('jobs/orders/retail'), memberFolderCardId('jobs/orders/online'), memberNodeId('orders_job')].sort());
-		const counted = nodes.filter((n) => n.parentId === box).reduce((sum, n) => sum + (n.type === 'folder' ? (n.data as { count: number }).count : 1), 0);
+		const counted = nodes.filter((n) => n.parentId === box).reduce((sum, n) => sum + (n.type === 'jobFolder' ? (n.data as { count: number }).count : 1), 0);
 		expect(counted).toBe(25);
 	});
 
@@ -293,7 +293,7 @@ describe('a large group drawn by the folders its members are declared in', () =>
 
 	it('draws each closed folder as one card, a lone member as its own card, and one line per pair of cards', () => {
 		const { nodes, edges } = memberGraph(big, new Map(), { folders: { tree, open: new Set() } });
-		expect(nodes.filter((n) => n.type === 'folder').map((n) => n.id).sort()).toEqual(stages.map(memberFolderCardId).sort());
+		expect(nodes.filter((n) => n.type === 'jobFolder').map((n) => n.id).sort()).toEqual(stages.map(memberFolderCardId).sort());
 		// load_a and publish_e are each alone in their folder, so they are drawn as themselves.
 		expect(nodes.filter((n) => n.type === 'member').map((n) => n.id).sort()).toEqual([memberNodeId('load_a'), memberNodeId('publish_e')].sort());
 		const pairs = edges.map((e) => `${e.source} > ${e.target}`).sort();

@@ -9,7 +9,7 @@
 
 import type { Node } from '@xyflow/svelte';
 import { getContext, setContext } from 'svelte';
-import { HEADER } from './folder-graph';
+import { BOX_HEADER } from './geometry';
 import { TRUNK } from './trunk-path';
 
 const KEY = Symbol('edge obstacles');
@@ -95,7 +95,7 @@ export function routedPath(o: Obstacles, source: string, target: string, sx: num
 	let y = sy;
 	for (const column of columns) {
 		const [x1, x2] = [Math.max(column.left, sx), Math.min(column.right, jx)];
-		const headers = walls.filter((w) => x1 < w.right && x2 > w.left).map((w) => [-Infinity, w.top + HEADER + CLEARANCE] as const);
+		const headers = walls.filter((w) => x1 < w.right && x2 > w.left).map((w) => [-Infinity, w.top + BOX_HEADER + CLEARANCE] as const);
 		const cards = merge(column.boxes.map((b) => [b.top - CLEARANCE, b.bottom + CLEARANCE] as const));
 		const blocked = merge([...cards, ...headers]);
 		const free = (v: number) => !blocked.some(([a, b]) => v > a && v < b);

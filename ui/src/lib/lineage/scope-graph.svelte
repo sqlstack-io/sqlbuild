@@ -1,6 +1,6 @@
 <script lang="ts">
-	import type { Edge, Node } from '@xyflow/svelte';
-	import { tick, untrack } from 'svelte';
+	import type { Node } from '@xyflow/svelte';
+	import { untrack } from 'svelte';
 	import FolderIcon from '@lucide/svelte/icons/folder';
 	import type { CatalogNode, JobGroupMember } from '$lib/api';
 	import Button from '$lib/components/ui/button/button.svelte';
@@ -8,6 +8,7 @@
 	import FolderNode from '$lib/components/lineage/folder-node.svelte';
 	import TooManyCard from '$lib/components/lineage/too-many-card.svelte';
 	import GraphCanvas from '$lib/components/graph/graph-canvas.svelte';
+	import { GraphFlow, shapeOf } from '$lib/components/graph/graph-flow.svelte';
 	import GraphToolbar from '$lib/components/graph/graph-toolbar.svelte';
 	import { GROUPED_ABOVE } from '$lib/lineage/catalog-graph';
 	import { MAX_DRAWN, expandAll, folderGraph, folderTree, layoutFolderGraph, tooManyToDraw, withFolderClosed } from '$lib/lineage/folder-graph';
@@ -29,12 +30,8 @@
 
 	const nodeTypes = { asset: AssetNode, job: JobBoxNode, folder: FolderNode, folderBox: JobBoxNode };
 	const edgeTypes = { count: CountEdge };
-	let nodes = $state.raw<Node[]>([]);
-	let edges = $state.raw<Edge[]>([]);
-	let fit = $state<((opts?: { duration?: number }) => void) | undefined>();
-	let fitted = $state(false);
-	let shape = '';
-	let laidOut = '';
+	// Each new shape is laid out and fitted once its cards are measured.
+	const flow = new GraphFlow({ layout: (n, e) => (folderMode ? layoutFolderGraph(n, e) : layoutJobGraph(n, e)), fitEachLayout: true });
 	/** Boxes showing only their header. */
 	let collapsed = $state<ReadonlySet<string>>(new Set());
 	function toggle(jobKey: string) {
@@ -50,7 +47,7 @@
 	let open = $state<ReadonlySet<string>>(new Set());
 	// Focus: only the selected nodes and the nodes they read or feed, as on Lineage.
 	// Read from the drawn nodes: writing state from the library's selection callback stops its updates.
-	const selectedKeys = $derived(nodes.filter((n) => n.selected && n.type === 'asset').map((n) => n.id));
+	const selectedKeys = $derived(flow.nodes.filter((n) => n.selected && n.type === 'asset').map((n) => n.id));
 	let focusKeys = $state<ReadonlySet<string> | null>(null);
 	const shownKeys = $derived(focusKeys ? keys.filter((k) => focusKeys!.has(k)) : keys);
 	const inScope = $derived.by(() => {
@@ -84,12 +81,7 @@
 		collapsed = new Set();
 		grouped = keys.length > GROUPED_ABOVE;
 		expandNote = '';
-		await tick();
-		// A reset that changed what is drawn is laid out, and fitted, once the new cards are measured.
-		if (laidOut !== shape) return;
-		if (nodes.length) nodes = folderMode ? layoutFolderGraph(nodes, edges) : layoutJobGraph(nodes, edges);
-		await tick();
-		requestAnimationFrame(() => fit?.());
+		await flow.relayout();
 	}
 	const tree = $derived(folderTree(inScope));
 	/** Folders a person closed: they stay closed even where the graph would open them to show the order. */
@@ -108,40 +100,21 @@
 
 	/** Clears the selection, as clicking the empty canvas does. */
 	export function clear() {
-		nodes = nodes.map((n) => (n.selected ? { ...n, selected: false } : n));
+		flow.nodes = flow.nodes.map((n) => (n.selected ? { ...n, selected: false } : n));
 		onselect([]);
 	}
 
 	$effect(() => {
 		const next = graph;
 		if (tooMany) {
-			shape = '';
-			nodes = [];
-			edges = [];
+			flow.clear();
 			untrack(() => onselect([]));
 			return;
 		}
-		const sig = `${folderMode}|` + next.nodes.map((n) => `${n.id}@${n.parentId ?? ''}`).join(',') + `|${[...collapsed].join(',')}`;
-		if (sig === shape) {
-			// Same shape: keep positions and sizes, refresh build states.
-			const data = new Map(next.nodes.map((n) => [n.id, n.data]));
-			nodes = untrack(() => nodes).map((n) => ({ ...n, data: data.get(n.id) ?? n.data }));
-		} else {
-			const selected = new Set(untrack(() => nodes).filter((n) => n.selected).map((n) => n.id));
-			shape = sig;
-			laidOut = '';
-			nodes = next.nodes.map((n) => (selected.has(n.id) ? { ...n, selected: true } : n));
-		}
-		edges = next.edges;
-	});
-
-	$effect(() => {
-		const cards = nodes.filter((n) => n.type !== 'job' && n.type !== 'folderBox');
-		if (laidOut === shape || !nodes.length || !cards.every((n) => n.measured?.width && n.measured?.height)) return;
-		laidOut = shape;
-		nodes = folderMode ? layoutFolderGraph(nodes, edges) : layoutJobGraph(nodes, edges);
-		// Fit once Svelte Flow has taken the new box sizes.
-		tick().then(() => requestAnimationFrame(() => fit?.({ duration: 0 })));
+		// Collapsing a box changes its size, so it is a new shape; a new shape keeps the selection.
+		const shape = `${folderMode}|${shapeOf(next.nodes)}|${[...collapsed].join(',')}`;
+		const selected = new Set(untrack(() => flow.nodes).filter((n) => n.selected).map((n) => n.id));
+		flow.show({ nodes: next.nodes.map((n) => (selected.has(n.id) ? { ...n, selected: true } : n)), edges: next.edges }, { shape });
 	});
 </script>
 
@@ -153,10 +126,10 @@
 		onreset={reset}
 	/>
 	<GraphCanvas
-		bind:nodes
-		bind:edges
-		bind:fit
-		bind:fitted
+		bind:nodes={flow.nodes}
+		bind:edges={flow.edges}
+		bind:fit={flow.fit}
+		bind:fitted={flow.fitted}
 		{nodeTypes}
 		{edgeTypes}
 		nodesDraggable={false}

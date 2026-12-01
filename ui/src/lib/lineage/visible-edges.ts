@@ -27,18 +27,18 @@ export function edgeStyle(count: number, state: EdgeState = 'neutral', dashed = 
 export const linksTitle = (count: number, from: string, to: string) => `${plural(count, 'lineage link')} from ${from} to ${to}`;
 
 /**
- * One edge per pair of visible ends: each link joins `standIn(from)` and `standIn(to)`, and links
- * whose ends stand in the same place (inside one closed box) are not drawn. `label` names an end in
- * the tooltip.
+ * One edge per pair of visible ends: each link joins `standIn(from, 'from')` and `standIn(to, 'to')`,
+ * and links whose ends stand in the same place (inside one closed box) are not drawn. `label` names an
+ * end in the tooltip.
  */
 export function visibleEdges(
 	links: Iterable<NodeLink>,
-	standIn: (key: string) => string,
+	standIn: (key: string, end: 'from' | 'to') => string,
 	{ label = (id: string) => id, title = (count: number, source: string, target: string) => linksTitle(count, label(source), label(target)) }: { label?: (id: string) => string; title?: (count: number, source: string, target: string) => string } = {}
 ): (Edge & { data: VisibleEdgeData })[] {
 	const pairs = new Map<string, Edge & { data: VisibleEdgeData }>();
 	for (const link of links) {
-		const [source, target] = [standIn(link.from), standIn(link.to)];
+		const [source, target] = [standIn(link.from, 'from'), standIn(link.to, 'to')];
 		if (source === target) continue;
 		const id = `${source}-${target}`;
 		const edge = pairs.get(id);

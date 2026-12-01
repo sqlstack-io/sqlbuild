@@ -7,6 +7,7 @@
 	import CompactFace from '$lib/components/graph/compact-face.svelte';
 	import { measureSans } from '$lib/components/graph/compact-title';
 	import { fonts } from '$lib/components/graph/fonts.svelte';
+	import { FOLDER_STATUS_ROOM } from '$lib/lineage/geometry';
 
 	let { id, data }: NodeProps = $props();
 	const d = $derived(data as GroupCard);
@@ -25,8 +26,8 @@
 		].filter((c): c is typeof c & { n: number } => !!c.n)
 	);
 	const said = $derived(counts.map((c) => `${c.n} ${c.word}`).join(', '));
-	/** The card's 236 px less its border and the status line's padding; each count is a 6 px dot and a 5 px gap, 10 px apart. Measured again once the font has loaded. */
-	const words = $derived((void fonts.ready, void fonts.version, counts.reduce((w, c) => w + 11 + measureSans(`${c.n} ${c.word}`, 11, 400), 10 * (counts.length - 1)) <= 236 - 2 - 32 - 10));
+	/** The room on a folder card's status line; each count is a 6 px dot and a 5 px gap, 10 px apart. Measured again once the font has loaded. */
+	const words = $derived((void fonts.ready, void fonts.version, counts.reduce((w, c) => w + 11 + measureSans(`${c.n} ${c.word}`, 11, 400), 10 * (counts.length - 1)) <= FOLDER_STATUS_ROOM));
 	const tone = $derived(d.running ? 'var(--sb-running)' : d.failed ? 'var(--sb-error)' : d.stale ? 'var(--sb-stale)' : d.ok ? 'var(--sb-success)' : 'var(--sb-text-faint)');
 </script>
 

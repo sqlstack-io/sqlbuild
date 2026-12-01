@@ -1,6 +1,6 @@
 <script lang="ts">
-	import type { Edge, Node, Viewport } from '@xyflow/svelte';
-	import { tick, untrack } from 'svelte';
+	import type { Node } from '@xyflow/svelte';
+	import { untrack } from 'svelte';
 	import { browser } from '$app/environment';
 	import type { CatalogNode, JobGroupMember } from '$lib/api';
 	import Button from '$lib/components/ui/button/button.svelte';
@@ -8,10 +8,10 @@
 	import FolderNode from '$lib/components/lineage/folder-node.svelte';
 	import TooManyCard from '$lib/components/lineage/too-many-card.svelte';
 	import GraphCanvas from '$lib/components/graph/graph-canvas.svelte';
+	import { GraphFlow } from '$lib/components/graph/graph-flow.svelte';
 	import GraphToolbar from '$lib/components/graph/graph-toolbar.svelte';
 	import { MAX_DRAWN, folderBoxId, folderCardId, tooManyToDraw, withFolderClosed } from '$lib/lineage/folder-graph';
-	import { absolutePosition as positionOn, anchoredViewport } from '$lib/lineage/fit';
-	import { innerId, layoutMemberGraph, litEdges, memberFolderBoxId, memberFolderCardId, memberGraph, memberNodeId, memberReach, sameCardData, type MemberInfo, type MemberSelection, type NodeLink } from '$lib/lineage/member-graph';
+	import { innerId, layoutMemberGraph, litEdges, memberFolderBoxId, memberFolderCardId, memberGraph, memberNodeId, memberReach, type MemberInfo, type MemberSelection, type NodeLink } from '$lib/lineage/member-graph';
 	import { toggled } from '$lib/lineage/member-expand';
 	import { MEMBER_FOLDERS_CLOSED_ABOVE, declarationFolder, memberFolderTree } from '$lib/lineage/member-folders';
 	import JobBoxNode from './job-box-node.svelte';
@@ -49,7 +49,7 @@
 		toolbar?: boolean;
 	} = $props();
 
-	const nodeTypes = { member: MemberNode, memberBox: MemberBoxNode, asset: AssetNode, folder: FolderNode, folderBox: JobBoxNode };
+	const nodeTypes = { member: MemberNode, memberBox: MemberBoxNode, asset: AssetNode, folder: FolderNode, jobFolder: FolderNode, folderBox: JobBoxNode };
 	const edgeTypes = { count: CountEdge };
 	// svelte-ignore state_referenced_locally
 	let expanded = $state<ReadonlySet<string>>(new Set(initialExpanded));
@@ -62,11 +62,8 @@
 	}
 	// Opening or closing a member or a folder keeps the clicked card or box where it is on screen;
 	// the view fits only when the graph first shows and on the Fit button.
-	let anchor: { id: string; before: { x: number; y: number }; view: Viewport } | null = null;
-	function anchorOn(from: string, to: string) {
-		const before = positionOn(nodes, from);
-		anchor = before ? { id: to, before, view: viewport } : null;
-	}
+	const flow = new GraphFlow({ layout: layoutMemberGraph });
+	const anchorOn = (from: string, to: string) => flow.anchorOn(from, to);
 	function setFolders(jobKey: string, next: ReadonlySet<string>) {
 		openFolders = new Map([...openFolders, [jobKey, next]]);
 	}
@@ -106,11 +103,10 @@
 	const FOLDERS = 'sqlbuild.jobGraph.folders';
 	let foldersOn = $state(browser && localStorage.getItem(FOLDERS) === '1');
 	/** Drawing by folder or not changes the whole graph, so the view fits it again, as Lineage's Folders does. */
-	let refitNext = false;
 	function toggleFolders() {
 		foldersOn = !foldersOn;
 		localStorage.setItem(FOLDERS, foldersOn ? '1' : '0');
-		refitNext = true;
+		flow.refit();
 	}
 	let openMemberFolders = $state<ReadonlySet<string>>(new Set());
 	let foldersReady = false;
@@ -164,26 +160,11 @@
 		focusOn = null;
 		collapseEverything();
 		openMemberFolders = initialFolders();
-		await tick();
-		// When the reset changed what is drawn, the new cards are measured and laid out first, and the
-		// layout fits them; fitting now would fit the cards being replaced.
-		if (laidOut !== shape) {
-			refitNext = true;
-			return;
-		}
-		if (nodes.length) nodes = layoutMemberGraph(nodes, edges);
-		await tick();
-		requestAnimationFrame(() => fit?.());
+		await flow.relayout();
 	}
 
 	const graph = $derived(memberGraph(shownMembers, info, { catalog, links, expanded, openFolders, keptFolders, ontoggle: toggle, oncloseFolder: closeFolder, folders: folderOption }));
 	const tooMany = $derived(tooManyToDraw(graph));
-	let nodes = $state.raw<Node[]>([]);
-	let edges = $state.raw<Edge[]>([]);
-	let fit = $state<((opts?: { duration?: number }) => void) | undefined>();
-	let fitted = $state(false);
-	let viewport = $state<Viewport>({ x: 0, y: 0, zoom: 1 });
-	let setViewport = $state<(v: Viewport) => void>();
 	let panel = $state<HTMLDivElement>();
 	// The sidebar opening narrows the graph; the zoom stays, and the view pans only when the selection would end up out of view.
 	$effect(() => {
@@ -193,27 +174,9 @@
 		return () => ro.disconnect();
 	});
 	function keepSelectionInView() {
-		const node = nodes.find((n) => n.selected);
-		if (!node || !panel || !setViewport || !fitted) return;
-		let { x: px, y: py } = node.position;
-		for (let parent = node.parentId; parent; ) {
-			const p = nodes.find((n) => n.id === parent);
-			if (!p) break;
-			px += p.position.x;
-			py += p.position.y;
-			parent = p.parentId;
-		}
-		const { width, height } = panel.getBoundingClientRect();
-		const { x, y, zoom } = viewport;
-		const w = (node.measured?.width ?? node.width ?? 236) * zoom;
-		const h = (node.measured?.height ?? node.height ?? 61) * zoom;
-		const left = px * zoom + x;
-		const top = py * zoom + y;
-		if (left >= 0 && left + w <= width && top >= 0 && top + h <= height) return;
-		setViewport({ zoom, x: (width - w) / 2 - px * zoom, y: (height - h) / 2 - py * zoom });
+		const node = flow.nodes.find((n) => n.selected);
+		if (node && panel) flow.keepInView(node.id, panel.getBoundingClientRect());
 	}
-	let shape = '';
-	let laidOut = '';
 	const selectedId = $derived(selection ? (selection.node ? innerId(selection.member, selection.node) : memberNodeId(selection.member)) : null);
 	// Hovering or selecting a card or box lights its edges and dims the rest, as on Lineage; a member
 	// lights its whole upstream and downstream, including the waits the drawing leaves implied.
@@ -223,73 +186,34 @@
 	$effect(() => {
 		const id = focusId;
 		// Tracks the edges too, so a redrawn graph is lit again; it writes only when a style changes.
-		const current = edges;
-		const lit = id ? litEdges(id, current, untrack(() => nodes), reach) : null;
+		const current = flow.edges;
+		const lit = id ? litEdges(id, current, untrack(() => flow.nodes), reach) : null;
 		const styled = current.map((e) => {
 			const count = (e.data as { count?: number } | undefined)?.count ?? 1;
 			const style = edgeStyle(Math.max(1, count), !lit ? 'neutral' : lit.has(e.id) ? 'on' : 'dim', count === 0);
 			return e.style === style ? e : { ...e, style };
 		});
-		if (styled.some((e, i) => e !== current[i])) edges = styled;
+		if (styled.some((e, i) => e !== current[i])) flow.edges = styled;
 	});
 	const marked = (list: Node[], id: string | null) => list.map((n) => (!!n.selected === (n.id === id) ? n : { ...n, selected: n.id === id }));
 	$effect(() => {
 		const id = selectedId;
-		const current = untrack(() => nodes);
-		if (current.some((n) => !!n.selected !== (n.id === id))) nodes = marked(current, id);
+		const current = untrack(() => flow.nodes);
+		if (current.some((n) => !!n.selected !== (n.id === id))) flow.nodes = marked(current, id);
 	});
 
 	// A different set of members, such as a selection narrowing the group, is a new graph: the view fits it again.
 	let membersShown = '';
 	$effect(() => {
 		const sig = members.map((m) => m.jobKey).join(',');
-		if (membersShown && sig !== membersShown) refitNext = true;
+		if (membersShown && sig !== membersShown) flow.refit();
 		membersShown = sig;
 	});
 	$effect(() => {
 		const next = graph;
-		if (tooMany) {
-			shape = '';
-			nodes = [];
-			edges = [];
-			return;
-		}
-		const sig = next.nodes.map((n) => `${n.id}@${n.parentId ?? ''}`).join(',');
-		if (sig === shape) {
-			// Same shape: keep positions and sizes, and refresh only the cards whose data changed, so a live update redraws the jobs it moved.
-			const data = new Map(next.nodes.map((n) => [n.id, n.data]));
-			const current = untrack(() => nodes);
-			const refreshed = current.map((n) => {
-				const fresh = data.get(n.id);
-				return !fresh || sameCardData(n.data, fresh) ? n : { ...n, data: fresh };
-			});
-			if (refreshed.some((n, i) => n !== current[i])) nodes = refreshed;
-		} else {
-			shape = sig;
-			laidOut = '';
-			nodes = marked(next.nodes, untrack(() => selectedId));
-		}
-		edges = next.edges;
-	});
-
-	// Cards inside a box are measured before the layout sizes the boxes around them.
-	$effect(() => {
-		const cards = nodes.filter((n) => n.type === 'asset' || n.type === 'folder');
-		if (laidOut === shape || !nodes.length || !cards.every((n) => n.measured?.width && n.measured?.height)) return;
-		laidOut = shape;
-		nodes = layoutMemberGraph(nodes, edges);
-		const held = anchor;
-		anchor = null;
-		tick().then(() =>
-			requestAnimationFrame(() => {
-				const after = held && positionOn(nodes, held.id);
-				if (held && after && setViewport && fitted) setViewport(anchoredViewport(held.view, held.before, after));
-				else if (!fitted || refitNext) {
-					refitNext = false;
-					fit?.();
-				}
-			})
-		);
+		if (tooMany) return flow.clear();
+		// A new shape is laid out once its cards are measured; the same shape refreshes only the cards whose data changed.
+		flow.show({ nodes: marked(next.nodes, untrack(() => selectedId)), edges: next.edges });
 	});
 
 	function onnodeclick({ node, event }: { node: Node; event: MouseEvent | TouchEvent }) {
@@ -298,7 +222,7 @@
 			if (node.data.expandable) toggle(String(node.data.jobKey));
 			else selection = { member: String(node.data.jobKey) };
 		} else if (node.type === 'memberBox') selection = { member: String(node.data.jobKey) };
-		else if (node.type === 'folder' && node.data.memberFolder) openMemberFolder(String(node.data.memberFolder));
+		else if (node.type === 'jobFolder') openMemberFolder(String(node.data.group));
 		else if (node.type === 'folder') openFolder(String(node.data.member), String(node.data.group));
 		else if (node.type === 'asset') selection = { member: String(node.data.member), node: String(node.data.name) };
 	}
@@ -313,12 +237,12 @@
 		{details}
 	/>{/if}
 	<GraphCanvas
-		bind:nodes
-		bind:edges
-		bind:fit
-		bind:fitted
-		bind:viewport
-		bind:setViewport
+		bind:nodes={flow.nodes}
+		bind:edges={flow.edges}
+		bind:fit={flow.fit}
+		bind:fitted={flow.fitted}
+		bind:viewport={flow.viewport}
+		bind:setViewport={flow.setViewport}
 		bind:element={panel}
 		readable={!fitWhole}
 		{...fitWhole ? { fitFloor: 0.1 } : {}}
@@ -354,6 +278,7 @@
 		background: var(--sb-inset);
 	}
 	.member-graph :global(.svelte-flow__node-folder),
+	.member-graph :global(.svelte-flow__node-jobFolder),
 	.member-graph :global(.svelte-flow__node-asset) {
 		cursor: pointer;
 	}

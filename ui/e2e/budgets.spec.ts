@@ -1,6 +1,6 @@
 import { originalPositionFor, TraceMap } from '@jridgewell/trace-mapping';
 import { expect, test, type CDPSession, type Page } from '@playwright/test';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 // Work budgets: what each interaction costs, counted rather than timed, so a slow or busy machine gives
@@ -183,6 +183,9 @@ async function open(page: Page, path: string, ready: string): Promise<CDPSession
 
 const MOCK_SOURCE = '/src/lib/api/mock/';
 const inMock = new Map<string, (offset: number) => boolean>();
+/** Whether the build has source maps: its route modules each have one. */
+let mapped: boolean | undefined;
+const buildHasMaps = () => (mapped ??= readdirSync(fileURLToPath(new URL('../build/_app/immutable/nodes', import.meta.url))).some((f) => f.endsWith('.js.map')));
 
 /**
  * Whether the function starting at `offset` of the built script at `pathname` is the mock client's, from
@@ -193,10 +196,16 @@ function mockAt(pathname: string): (offset: number) => boolean {
 	const known = inMock.get(pathname);
 	if (known) return known;
 	const file = fileURLToPath(new URL(`../build${pathname}`, import.meta.url));
-	let source: string;
+	const source = readFileSync(file, 'utf8');
+	// A script the bundler wrote with no source of its own, such as its module preload helper, has no map
+	// and holds none of the mock's code; in a build with maps, every other script names its map.
+	if (!source.includes('//# sourceMappingURL=') && buildHasMaps()) {
+		const none = () => false;
+		inMock.set(pathname, none);
+		return none;
+	}
 	let map: TraceMap;
 	try {
-		source = readFileSync(file, 'utf8');
 		map = new TraceMap(readFileSync(`${file}.map`, 'utf8'));
 	} catch (error) {
 		throw new Error(`The work budgets need the build's source maps to leave the mock client's calls out; build with \`npm run build -- --sourcemap\`. ${error}`);

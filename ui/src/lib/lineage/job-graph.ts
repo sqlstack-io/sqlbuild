@@ -5,25 +5,19 @@ import type { Edge, Node } from '@xyflow/svelte';
 import type { CatalogNode, JobGroupMember, RunRef } from '$lib/api';
 import { shortName } from '$lib/build-area/labels';
 import { cardData } from './catalog-graph';
+import { BOX_HEADER, BOX_PAD, CARD_GAP, CARD_HEIGHT, CARD_WIDTH, MARGIN } from './geometry';
 
-const NODE_WIDTH = 236;
-const NODE_HEIGHT = 61;
-/** Room inside a member box: padding around its nodes plus its header. */
-const PAD = 14;
-const HEADER = 30;
 const EMPTY_HEIGHT = 44;
 /** A collapsed box shows only its header. */
-const COLLAPSED_HEIGHT = HEADER + 2;
+const COLLAPSED_HEIGHT = BOX_HEADER + 2;
 /** Wide enough for a header's name, node count and last run on one line. */
 const COLLAPSED_WIDTH = 380;
 /** A collapsed discovered set's header also names its release and status. */
 const DISCOVERED_COLLAPSED_WIDTH = 560;
 /** Space between cards stacked in one column. */
 const STACK_GAP = 20;
-/** Space dagre leaves between cards, and between boxes and cards outside them. */
-const CARD_GAP = 24;
-const BOX_GAP = 24 + HEADER;
-const MARGIN = 24;
+/** Space dagre leaves between boxes and cards outside them. */
+const BOX_GAP = CARD_GAP + BOX_HEADER;
 
 /** A box framing a discovered set's steps, under their asset's name. */
 export type DiscoveredBox = { set: string; status: 'ok' | 'failed' | 'never'; release: string | null; releaseFull: string | null; error: string | null };
@@ -67,7 +61,7 @@ export function jobGraph(
 		id: boxId(b.jobKey),
 		type: 'job',
 		position: { x: 0, y: 0 },
-		width: collapsed.has(b.jobKey) ? (b.discovered ? DISCOVERED_COLLAPSED_WIDTH : COLLAPSED_WIDTH) : NODE_WIDTH + 2 * PAD,
+		width: collapsed.has(b.jobKey) ? (b.discovered ? DISCOVERED_COLLAPSED_WIDTH : COLLAPSED_WIDTH) : CARD_WIDTH + 2 * BOX_PAD,
 		height: collapsed.has(b.jobKey) ? COLLAPSED_HEIGHT : EMPTY_HEIGHT,
 		selectable: false,
 		data: {
@@ -238,7 +232,7 @@ export function assertLayoutInput(nodes: readonly Node[]): void {
 export function layoutJobGraph(nodes: Node[], edges: Edge[]): Node[] {
 	if (!nodes.length) return [];
 	assertLayoutInput(nodes);
-	const size = (n: Node) => ({ width: n.measured?.width ?? NODE_WIDTH, height: n.measured?.height ?? NODE_HEIGHT });
+	const size = (n: Node) => ({ width: n.measured?.width ?? CARD_WIDTH, height: n.measured?.height ?? CARD_HEIGHT });
 	const children = Map.groupBy(nodes.filter((n) => n.parentId), (n) => n.parentId!);
 	const pairsAmong = (ids: Set<string>, lift: (id: string) => string) => {
 		const seen = new Set<string>();
@@ -261,21 +255,21 @@ export function layoutJobGraph(nodes: Node[], edges: Edge[]): Node[] {
 		if (n.parentId) continue;
 		const kids = children.get(n.id);
 		if (!kids) {
-			outer.push(n.type === 'job' ? { id: n.id, width: n.width ?? NODE_WIDTH + 2 * PAD, height: n.height ?? EMPTY_HEIGHT } : { id: n.id, ...size(n) });
+			outer.push(n.type === 'job' ? { id: n.id, width: n.width ?? CARD_WIDTH + 2 * BOX_PAD, height: n.height ?? EMPTY_HEIGHT } : { id: n.id, ...size(n) });
 			continue;
 		}
 		const rects = layoutLayer(kids.map((k) => ({ id: k.id, ...size(k) })), pairsAmong(new Set(kids.map((k) => k.id)), (id) => id), CARD_GAP);
 		inside.set(n.id, rects);
 		const right = Math.max(...[...rects.values()].map((r) => r.x + r.width));
 		const bottom = Math.max(...[...rects.values()].map((r) => r.y + r.height));
-		outer.push({ id: n.id, width: right + 2 * PAD, height: bottom + 2 * PAD + HEADER });
+		outer.push({ id: n.id, width: right + 2 * BOX_PAD, height: bottom + 2 * BOX_PAD + BOX_HEADER });
 	}
 	const placed = layoutLayer(outer, topPairs, BOX_GAP);
 
 	return nodes.map((n) => {
 		if (n.parentId) {
 			const r = inside.get(n.parentId)!.get(n.id)!;
-			return { ...n, position: { x: PAD + r.x, y: PAD + HEADER + r.y } };
+			return { ...n, position: { x: BOX_PAD + r.x, y: BOX_PAD + BOX_HEADER + r.y } };
 		}
 		const r = placed.get(n.id)!;
 		const position = { x: MARGIN + r.x, y: MARGIN + r.y };
@@ -330,7 +324,7 @@ function layoutCompound(nodes: Node[], edges: Edge[], size: (n: Node) => { width
 	g.setDefaultEdgeLabel(() => ({}));
 	for (const n of nodes) {
 		if (n.type === 'job' && children.has(n.id)) g.setNode(n.id, {});
-		else if (n.type === 'job') g.setNode(n.id, { width: n.width ?? NODE_WIDTH + 2 * PAD, height: n.height ?? EMPTY_HEIGHT });
+		else if (n.type === 'job') g.setNode(n.id, { width: n.width ?? CARD_WIDTH + 2 * BOX_PAD, height: n.height ?? EMPTY_HEIGHT });
 		else g.setNode(n.id, size(n));
 	}
 	for (const n of nodes) if (n.parentId) g.setParent(n.id, n.parentId);
@@ -350,15 +344,15 @@ function layoutCompound(nodes: Node[], edges: Edge[], size: (n: Node) => { width
 		const kids = (children.get(n.id) ?? []).map(topLeft);
 		if (!kids.length) {
 			const p = g.node(n.id);
-			const width = n.width ?? NODE_WIDTH + 2 * PAD;
+			const width = n.width ?? CARD_WIDTH + 2 * BOX_PAD;
 			const height = n.height ?? EMPTY_HEIGHT;
 			boxes.set(n.id, { x: p.x - width / 2, y: p.y - height / 2, width, height });
 			continue;
 		}
-		const left = Math.min(...kids.map((k) => k.x)) - PAD;
-		const top = Math.min(...kids.map((k) => k.y)) - PAD - HEADER;
-		const right = Math.max(...kids.map((k) => k.x + k.width)) + PAD;
-		const bottom = Math.max(...kids.map((k) => k.y + k.height)) + PAD;
+		const left = Math.min(...kids.map((k) => k.x)) - BOX_PAD;
+		const top = Math.min(...kids.map((k) => k.y)) - BOX_PAD - BOX_HEADER;
+		const right = Math.max(...kids.map((k) => k.x + k.width)) + BOX_PAD;
+		const bottom = Math.max(...kids.map((k) => k.y + k.height)) + BOX_PAD;
 		boxes.set(n.id, { x: left, y: top, width: right - left, height: bottom - top });
 	}
 	return nodes.map((n) => {
