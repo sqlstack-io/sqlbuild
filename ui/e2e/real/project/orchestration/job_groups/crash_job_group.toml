@@ -1,0 +1,3 @@
+name = "crash_job_group"
+description = "A job whose worker stops mid-build, then a job that reads from it"
+jobs = ["crash_job", "after_crash_job"]

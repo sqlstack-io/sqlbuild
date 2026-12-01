@@ -213,10 +213,10 @@ jobs:
             esac
             case "${path}" in
               # The UI's flows on a real server (ui/e2e/real/): the UI, and the server code a group
-              # run's Rerun goes through: group runs and retries, the run, retry, snapshot and change
-              # handlers, publication, and the control store. Every crate path here also selects the
-              # wheels the job installs.
-              ui/*|.github/workflows/verify.yml|crates/sqlbuild-orchestration/src/runs/*|crates/sqlbuild-orchestration/src/snapshots/*|crates/sqlbuild-orchestration/src/store/*|crates/sqlbuild-orchestration/src/store_migrations/*|crates/sqlbuild-orchestration/src/api/_helpers/resources/runs.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/run_reads.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/person_operations.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/snapshots.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/changes.rs)
+              # run's Rerun and a stopped worker go through: group runs and retries, the run, retry,
+              # snapshot and change handlers, publication, the control store and the worker
+              # supervisor. Every crate path here also selects the wheels the job installs.
+              ui/*|.github/workflows/verify.yml|crates/sqlbuild-cli/src/workers/*|crates/sqlbuild-orchestration/src/runs/*|crates/sqlbuild-orchestration/src/snapshots/*|crates/sqlbuild-orchestration/src/store/*|crates/sqlbuild-orchestration/src/store_migrations/*|crates/sqlbuild-orchestration/src/api/_helpers/resources/runs.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/run_reads.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/person_operations.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/snapshots.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/changes.rs)
                 ui_real=true
                 ;;
             esac
@@ -1437,8 +1437,14 @@ jobs:
           npm ci
           npm run build
           npx playwright install --with-deps chromium
-      - name: Group run, failure, new version and Rerun failed on a real server
+      - name: Start a PostgreSQL server for the control databases
+        run: |
+          sudo systemctl start postgresql.service
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -c "ALTER USER postgres PASSWORD 'postgres'"
+      - name: Group runs with a failure, a new version, Rerun failed and a stopped worker on a real server
         working-directory: ui
+        env:
+          SQB_TEST_CONTROL_POSTGRES_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
         run: SQB="${GITHUB_WORKSPACE}/.venv/bin/sqb" npx playwright test --project=real --reporter=line
 
   podman:

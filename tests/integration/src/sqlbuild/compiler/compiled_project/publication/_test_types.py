@@ -293,8 +293,21 @@ class MemberRetryFunctionTestCase:
     expected_amounts: list[tuple[int]]
 
 
+@dataclass(frozen=True)
+class HeldBackMemberTestCase:
+    description: str
+    backend: Literal["sqlite", "postgres"]
+    # Files the group adds, and files written once the location published.
+    files: dict[str, str]
+    files_after_publication: dict[str, str]
+    # The marts member's status and node counts.
+    expected_marts: tuple[str, dict[str, int]]
+    # The jobs whose runs raised a run failure alert, sorted.
+    expected_alerts: list[str]
+
+
 class BlockedGroup(NamedTuple):
-    """A scheduled group run whose marts member ended blocked, and the files that drive it."""
+    """A scheduled group run once its marts member ended, and the files that drive it."""
 
     worker: ScheduledWorker
     # The control store's URL, `sqlite://` for the server's own store.

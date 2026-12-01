@@ -1,0 +1,3 @@
+name = "after_crash_job"
+description = "Reads what crash_job builds, and one node that reads nothing"
+select = "crash_report crash_side"

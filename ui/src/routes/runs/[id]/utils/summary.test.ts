@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { RunEdge, RunEvent, RunNode } from '$lib/api';
+import type { Run, RunEdge, RunEvent, RunNode } from '$lib/api';
 import { rowsText } from './events';
 import { quickPickText, withNameToggled } from './picks';
 import { skipCauses } from './skips';
@@ -59,6 +59,17 @@ describe('why a node was skipped', () => {
 			'skipped: orders was skipped (after raw_orders failed)',
 			null
 		]);
+	});
+
+	it("says a cause in another job did not run by that job's attempt the skip names, whichever attempt comes first", () => {
+		// load's first attempt failed raw; its retry stopped before raw ran; stage's skip names the retry.
+		const first = node('loader:raw', 'failed', { runId: 'load1' });
+		const retry = node('loader:raw', 'not_run', { runId: 'load2' });
+		const skip = node('model:stg', 'skipped', { runId: 'stage', skippedBecauseOf: { nodeKey: 'loader:raw', runId: 'load2', jobKey: 'load_job' } });
+		const runs = [{ id: 'load2', statusReason: 'worker stopped' }] as Run[];
+		const said = (all: RunNode[]) => skipCauses(all, [{ from: 'loader:raw', to: 'model:stg' }], runs)(skip);
+		expect([said([retry, first, skip]), said([first, retry, skip])]).toEqual(['skipped: raw did not run in load_job', 'skipped: raw did not run in load_job']);
+		expect(skipCauses([retry], [], runs)(retry)).toBe('not run: worker stopped');
 	});
 });
 

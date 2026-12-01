@@ -3221,9 +3221,14 @@ def blocked_sensor_files() -> dict[str, str]:
 
 @contextmanager
 def blocked_member_group(
-    directory: Path, monkeypatch: pytest.MonkeyPatch, backend: str, files: dict[str, str]
+    directory: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    backend: str,
+    files: dict[str, str],
+    files_after_publication: dict[str, str] | None = None,
 ) -> Iterator[BlockedGroup]:
-    """`blocked_group_files` with `files` on a real server and worker, once marts_job ended."""
+    """`blocked_group_files` with `files`, and `files_after_publication` written once the location
+    published, on a real server and worker, once marts_job ended."""
     feed: Path = directory / "feed.csv"
     _ = feed.write_text("value\ninvalid\n")
     gate: Path = directory / "gate.fifo"
@@ -3236,6 +3241,7 @@ def blocked_member_group(
         expected_rows=[],
         default_job_files={},
         files=blocked_group_files(feed, gate) | files,
+        files_after_publication=files_after_publication or {},
     )
     with (
         control_database(backend) as url,

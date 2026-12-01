@@ -593,6 +593,20 @@ test("an opened job's folder cards count its waiting nodes beside those done, an
 	await expect(folders).toHaveCount(1);
 });
 
+test("a stopped job's folder card counts the nodes it never ran beside those it built", async ({ page }) => {
+	const { fake, run } = server(['load_orders', 'stage_orders', 'orders_mart'], 160);
+	const job = run.members.find((m) => m.jobKey === 'load_orders')!;
+	for (const key of Object.keys(job.nodes)) job.nodes[key] = 'not_run';
+	job.nodes['model:load_orders_0'] = 'success';
+	job.nodes['model:load_orders_1'] = 'failed';
+	await fake.install(page);
+	await page.setViewportSize({ width: 1600, height: 1000 });
+	await page.goto(`/runs/${run.id}`);
+	await page.getByRole('tablist', { name: 'View' }).getByRole('tab', { name: 'Graph' }).click({ timeout: 20_000 });
+	await page.locator('.svelte-flow__node-member').filter({ hasText: 'load_orders' }).click({ timeout: 20_000 });
+	await expect(page.locator('.svelte-flow__node-folder .status span')).toHaveText(['1 ok', '1 failed', '158 not run']);
+});
+
 test('a folder that shares its directory with another job ticks its own nodes, and ticks fully again after a node came back', async ({ page }) => {
 	// Two jobs of 60 models each, both in sql/models/shared/part_0 and part_1: 30 of each job per folder.
 	const { fake, run } = server(['load_orders', 'stage_orders'], 60);

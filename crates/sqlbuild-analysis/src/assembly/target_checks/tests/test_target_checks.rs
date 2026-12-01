@@ -83,12 +83,43 @@ fn given_target_error_when_formatting_then_matches_python_message() {
         },
         MessageTestCase {
             description: "a Snowflake preserve target without a loader schema for its cost history",
-            error: TargetError::PreservedOwnTables {
-                target: "prod".to_owned(),
+            error: TargetError::UnplacedOwnTables {
+                target: Some("prod".to_owned()),
                 adapter: "snowflake".to_owned(),
                 tables: "resource cost history",
+                schema: Some("preserve".to_owned()),
             },
             expected_message: "Target 'prod' sets schema = 'preserve', so each model keeps its own schema, and the snowflake adapter has no default schema, so SQLBuild has no schema for its resource cost history. Add loader_schema = \"...\" to [targets.prod] in sqlbuild_project.toml; SQLBuild keeps its own tables there.",
+        },
+        MessageTestCase {
+            description: "a Snowflake target whose schema each model resolves",
+            error: TargetError::UnplacedOwnTables {
+                target: Some("prod".to_owned()),
+                adapter: "snowflake".to_owned(),
+                tables: "resource cost history",
+                schema: Some("${CTX:model.domain}".to_owned()),
+            },
+            expected_message: "Target 'prod' sets schema = '${CTX:model.domain}', which each model resolves for itself, and the snowflake adapter has no default schema, so SQLBuild has no schema for its resource cost history. Add loader_schema = \"...\" to [targets.prod] in sqlbuild_project.toml; SQLBuild keeps its own tables there.",
+        },
+        MessageTestCase {
+            description: "a BigQuery target without a schema",
+            error: TargetError::UnplacedOwnTables {
+                target: Some("dev".to_owned()),
+                adapter: "bigquery".to_owned(),
+                tables: "query diff results",
+                schema: None,
+            },
+            expected_message: "Target 'dev' sets no schema, and the bigquery adapter has no default schema, so SQLBuild has no schema for its query diff results. Add loader_schema = \"...\" to [targets.dev] in sqlbuild_project.toml; SQLBuild keeps its own tables there.",
+        },
+        MessageTestCase {
+            description: "a Snowflake project without a selected target",
+            error: TargetError::UnplacedOwnTables {
+                target: None,
+                adapter: "snowflake".to_owned(),
+                tables: "resource cost history",
+                schema: None,
+            },
+            expected_message: "No target is selected, and the snowflake adapter has no default schema, so SQLBuild has no schema for its resource cost history. Select a target with a schema or loader_schema in sqlbuild_project.toml; SQLBuild keeps its own tables there.",
         },
     ];
 

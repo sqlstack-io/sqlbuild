@@ -77,7 +77,6 @@ use std::collections::VecDeque;
 use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::PoisonError;
-use std::sync::atomic::AtomicBool;
 use std::sync::atomic::AtomicU32;
 use std::sync::atomic::Ordering;
 use std::time::Instant;
@@ -217,8 +216,8 @@ pub struct WorkerBuild {
     causes: Mutex<BTreeMap<String, String>>,
     /// The worst attached outcome of each node, for commands that only run tests or audits.
     checked: Mutex<BTreeMap<String, NodeOutcome>>,
-    /// Whether the command returned, having run every check it planned, rather than being refused or raising.
-    returned: AtomicBool,
+    /// The command's own exit code once it returned, having run every check it planned, rather than being refused or raising; the run's end reports it, though the worker exits nonzero for any failed run.
+    returned: Mutex<Option<i32>>,
     /// Why the worker refused the run before executing anything, reported as the run's status reason.
     refusal: Mutex<Option<String>>,
     /// Error-severity audit failures the build let through, reported before the run finishes.
@@ -253,7 +252,7 @@ impl WorkerBuild {
             planned_upstream: Mutex::default(),
             causes: Mutex::default(),
             checked: Mutex::default(),
-            returned: AtomicBool::new(false),
+            returned: Mutex::default(),
             ignored_audit_failures: AtomicU32::new(0),
             refusal: Mutex::default(),
             deferred_cost: DeferredCost::default(),
@@ -332,9 +331,10 @@ impl WorkerBuild {
         matches!(self.command(), RunCommand::Test | RunCommand::Audit)
     }
 
-    /// Record that the command returned instead of being refused or raising.
-    pub fn command_returned(&self) {
-        self.returned.store(true, Ordering::SeqCst);
+    /// Record that the command returned `exit_code` instead of being refused or raising.
+    pub fn command_returned(&self, exit_code: i32) -> PyResult<()> {
+        *self.returned.lock().map_err(|_| poisoned())? = Some(exit_code);
+        Ok(())
     }
 
     pub fn has_work(&self) -> bool {
@@ -1065,7 +1065,7 @@ impl WorkerBuild {
         let checks_only = self.checks_only();
         if checks_only && !cancelled {
             let checked = self.checked.lock().map_err(|_| poisoned())?.clone();
-            let returned = self.returned.load(Ordering::SeqCst);
+            let returned = self.returned.lock().map_err(|_| poisoned())?.is_some();
             for key in &self.execution.claim.request.selection {
                 let seen = checked.get(key).copied();
                 let outcome = if returned {
@@ -1087,7 +1087,7 @@ impl WorkerBuild {
         for (key, completion) in held {
             self.complete(py, &key, completion)?;
         }
-        let returned = self.returned.load(Ordering::SeqCst);
+        let returned = self.returned.lock().map_err(|_| poisoned())?.is_some();
         let build = self.command().is_build();
         let source_needs_no_run = |key: &str| build && key.starts_with("source:");
         for key in &self.execution.claim.request.selection {
@@ -1199,6 +1199,7 @@ impl WorkerBuild {
                     .change(py, "worker-sink-deliveries", change),
             );
         }
+        let returned: Option<i32> = *self.returned.lock().map_err(|_| poisoned())?;
         let ignored: u32 = self.ignored_audit_failures.load(Ordering::SeqCst);
         if ignored > 0 {
             self.worker.bind(py).get().change(
@@ -1213,7 +1214,7 @@ impl WorkerBuild {
             RunChange::Finished {
                 outcome,
                 reason,
-                exit_code: Some(i64::from(exit_code)),
+                exit_code: Some(i64::from(returned.unwrap_or(exit_code))),
             },
         )?;
         Ok(outcome)

@@ -41,6 +41,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_
     ClaimedWorker,
     ForcedWorkerStopTestCase,
     GroupExecutionTestCase,
+    HeldBackMemberTestCase,
     HeldNodeRunTestCase,
     MemberRetryFunctionTestCase,
     NodeResultsTestCase,
@@ -100,6 +101,37 @@ from tests.unit.src.sqlbuild.python_nodes.helpers import node_module_files
 ENV_FILE_REGION_FILES: dict[str, str] = {
     ".env": "WORKER_ENV_REGION_CODE=42\nWORKER_ENV_TOKEN=worker-token\n"
 } | REGION_PROVIDER_FILES
+
+# marts_job builds only what staging_job's failure skips, and gate_job reads none of it.
+NOTHING_OF_ITS_OWN_FILES: dict[str, str] = {
+    "orchestration/jobs/marts_job.toml": (
+        'name = "marts_job"\ndescription = "Build marts."\nselect = "totals"\n'
+    ),
+    "sql/models/gate_orders.sql": (
+        "MODEL (description 'Gated orders.', materialized table);\nSELECT 1 AS amount\n"
+    ),
+}
+
+# marts_job also posts to a ledger whose provider fails to close once the job's nodes ran.
+FAILING_TEARDOWN_FILES: dict[str, str] = {
+    "python/providers/ledger.py": (
+        "from sqlbuild.providers import Provider\n\n\n"
+        "class Ledger(Provider):\n"
+        '    """The order ledger connection."""\n\n'
+        "    def teardown(self):\n"
+        "        raise RuntimeError('the ledger connection did not close')\n"
+    ),
+    "python/nodes/assets/ledger_orders/asset.py": (
+        "from python.providers.ledger import Ledger\n"
+        "from sqlbuild.assets import asset\n\n\n"
+        "@asset(description='Posts orders to the ledger.')\n"
+        "def ledger_orders(ctx, ledger: Ledger):\n"
+        "    return None\n"
+    ),
+    "orchestration/jobs/marts_job.toml": (
+        'name = "marts_job"\ndescription = "Build marts."\nselect = "orders totals ledger_orders"\n'
+    ),
+}
 
 
 @pytest.mark.parametrize(
@@ -586,6 +618,82 @@ def test_given_a_failed_member_model_that_calls_a_function_when_a_person_retries
             warehouse.sql("SELECT amount FROM broken_orders").fetchall()
             == test_case.expected_amounts
         )
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        HeldBackMemberTestCase(
+            "SQLite, it has nothing of its own to run",
+            "sqlite",
+            files=NOTHING_OF_ITS_OWN_FILES,
+            files_after_publication={},
+            expected_marts=("blocked", {"skipped": 1}),
+            expected_alerts=["annual_orders_job_group", "staging_job"],
+        ),
+        HeldBackMemberTestCase(
+            "PostgreSQL, it has nothing of its own to run",
+            "postgres",
+            files=NOTHING_OF_ITS_OWN_FILES,
+            files_after_publication={},
+            expected_marts=("blocked", {"skipped": 1}),
+            expected_alerts=["annual_orders_job_group", "staging_job"],
+        ),
+        HeldBackMemberTestCase(
+            "SQLite, its env file breaks after publication, so nothing runs",
+            "sqlite",
+            files={},
+            files_after_publication={".env": "not a pair\n"},
+            expected_marts=("failed", {"skipped": 2}),
+            expected_alerts=["annual_orders_job_group", "gate_job", "marts_job", "staging_job"],
+        ),
+        HeldBackMemberTestCase(
+            "PostgreSQL, its env file breaks after publication, so nothing runs",
+            "postgres",
+            files={},
+            files_after_publication={".env": "not a pair\n"},
+            expected_marts=("failed", {"skipped": 2}),
+            expected_alerts=["annual_orders_job_group", "gate_job", "marts_job", "staging_job"],
+        ),
+        HeldBackMemberTestCase(
+            "SQLite, a provider fails to close after its own nodes succeeded",
+            "sqlite",
+            files=FAILING_TEARDOWN_FILES,
+            files_after_publication={},
+            expected_marts=("failed", {"skipped": 1, "success": 2}),
+            expected_alerts=["annual_orders_job_group", "marts_job", "staging_job"],
+        ),
+        HeldBackMemberTestCase(
+            "PostgreSQL, a provider fails to close after its own nodes succeeded",
+            "postgres",
+            files=FAILING_TEARDOWN_FILES,
+            files_after_publication={},
+            expected_marts=("failed", {"skipped": 1, "success": 2}),
+            expected_alerts=["annual_orders_job_group", "marts_job", "staging_job"],
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_member_held_back_by_another_s_failure_when_it_ends_then_it_is_blocked_only_if_its_own_command_succeeded(
+    test_case: HeldBackMemberTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with blocked_member_group(
+        tmp_path,
+        monkeypatch,
+        test_case.backend,
+        files=test_case.files,
+        files_after_publication=test_case.files_after_publication,
+    ) as group:
+        assert (
+            group.marts["status"],
+            group.marts["node_counts_json"],
+        ) == test_case.expected_marts, group.worker.log.read_text()
+        open_gate(group.gate)
+        ended: dict[str, Any] = wait_for_run(
+            group.worker.api, group.worker.process, group.worker.log, run_id=group.group_id
+        )
+        assert ended["status"] == "failed", group.worker.log.read_text()
+        assert run_failure_alerts(group.database) == test_case.expected_alerts
 
 
 @pytest.mark.parametrize(
