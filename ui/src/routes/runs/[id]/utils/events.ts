@@ -282,7 +282,8 @@ function entryOf(e: RunEvent, loads?: ReadonlyMap<string, number>): LogEntry {
 /**
  * The run's story in time order: run and node milestones, checks, failures, and printed output.
  * A node's start row goes once it has an outcome row; a failed query keeps its own row. Other
- * queries come from the statements read, under their node's row and in the Statements tab.
+ * queries come from the statements read, under their node's row and in the Statements tab. With
+ * `outcomes`, one line per node, and a failed audit's own query left to the audit's line.
  */
 export function logEntries(events: readonly RunEvent[], output: readonly (RunOutputLine & { runId: string })[], outcomes?: NodeOutcomes): LogEntry[] {
 	if (outcomes) return inTimeOrder(logParts(events, output, outcomes, new Map()));
@@ -577,7 +578,7 @@ export function inTimeOrder(parts: readonly LogEntry[][]): LogEntry[] {
 			let x = 0;
 			let y = 0;
 			let k = 0;
-			while (x < a.length && y < b.length) out[k++] = b[y].at < a[x].at ? b[y++] : a[x++];
+			while (x < a.length && y < b.length) out[k++] = b[y].at.localeCompare(a[x].at) < 0 ? b[y++] : a[x++];
 			while (x < a.length) out[k++] = a[x++];
 			while (y < b.length) out[k++] = b[y++];
 			next.push(out);

@@ -59,21 +59,19 @@
 		return node;
 	}
 	function errorRead(n: RunNode, read: RunNodeError | null, failure: string | null): RunNode {
-		{
-			if (read?.message) {
-				const head = errorHeadline(read.message) ?? read.message;
-				// A Python error's place goes under Location, so its line in the row is what went wrong.
-				const place = pythonPlace(head);
-				return {
-					...n,
-					errorCode: n.errorCode ?? read.errorCode,
-					errorMessage: place?.message ?? head,
-					errorLocation: n.errorLocation ?? (place ? { file: place.file, line: place.line } : null),
-					errorDetail: head === read.message ? null : read.message
-				};
-			}
-			return failure ? { ...n, errorMessage: `couldn't read its error: ${failure}` } : n;
+		if (read?.message) {
+			const head = errorHeadline(read.message) ?? read.message;
+			// A Python error's place goes under Location, so its line in the row is what went wrong.
+			const place = pythonPlace(head);
+			return {
+				...n,
+				errorCode: n.errorCode ?? read.errorCode,
+				errorMessage: place?.message ?? head,
+				errorLocation: n.errorLocation ?? (place ? { file: place.file, line: place.line } : null),
+				errorDetail: head === read.message ? null : read.message
+			};
 		}
+		return failure ? { ...n, errorMessage: `couldn't read its error: ${failure}` } : n;
 	}
 	/** Like the failure summary of a job run, the log reads the first failures' errors when it shows; any other when its row opens. */
 	const FIRST_READ = 10;
