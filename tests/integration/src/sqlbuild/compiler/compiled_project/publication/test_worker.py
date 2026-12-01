@@ -6,6 +6,7 @@ import re
 import signal
 import sqlite3
 import subprocess
+import sys
 import time
 from dataclasses import replace
 from datetime import datetime
@@ -76,6 +77,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helper
     control_query,
     current_snapshot,
     duckdb_rows,
+    hold_write_lock,
     launch_adhoc,
     loader_member_outcome,
     member_attempts,
@@ -1803,6 +1805,66 @@ def test_given_a_load_the_job_does_not_claim_when_a_worker_plans_then_the_run_is
         assert warehouse.execute(
             "SELECT count(*) FROM duckdb_tables() WHERE table_name = 'orders'"
         ).fetchone() == (0,)
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        WorkerExecutionTestCase(
+            "a worker that can't open its warehouse fails without a housekeeping reason",
+            "SELECT 3 AS amount",
+            "SELECT amount FROM orders",
+            "failed",
+            [(3,)],
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_warehouse_a_worker_cannot_open_when_a_run_fails_then_its_failure_has_no_housekeeping_message(
+    test_case: WorkerExecutionTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with scheduled_worker(tmp_path, monkeypatch, test_case) as worker:
+        scheduled: dict[str, Any] = wait_for_run(
+            worker.api, worker.process, worker.log, job_key="annual_orders_job"
+        )
+        assert scheduled["status"] == "success", worker.log.read_text()
+        lock: duckdb.DuckDBPyConnection = hold_write_lock(worker.project / "warehouse.duckdb")
+        try:
+            run_id: str = str(uuid4())
+            requested: subprocess.CompletedProcess[str] = subprocess.run(
+                [
+                    str(Path(sys.executable).with_name("sqb")),
+                    "admin",
+                    "--database-env",
+                    "SQLBUILD_SCHEDULER_TEST_STORE",
+                    "request-run",
+                    worker.api.location_id,
+                    "annual_orders_job",
+                    "--target",
+                    "development",
+                    "--reason",
+                    "Rebuild orders while the warehouse is locked",
+                    "--run-id",
+                    run_id,
+                    "--json",
+                ],
+                capture_output=True,
+                text=True,
+                timeout=10,
+                check=False,
+            )
+            assert requested.returncode == 0, requested.stderr
+            run: dict[str, Any] = wait_for_run(
+                worker.api, worker.process, worker.log, run_id=run_id
+            )
+        finally:
+            lock.close()
+    assert run["status"] == test_case.expected_status, worker.log.read_text()
+    assert run["status_reason"] is None, worker.log.read_text()
+    failure: dict[str, Any] = run["failure"]
+    assert failure["phase"] in {"load", "planning"}, failure
+    assert failure["code"], failure
+    assert failure["message"] is None, failure
 
 
 @pytest.mark.parametrize(
