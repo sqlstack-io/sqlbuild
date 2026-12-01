@@ -5,6 +5,7 @@ use uuid::Uuid;
 use crate::credentials::tests::location_helpers::create_location;
 use crate::platform::models::PlatformEvent;
 use crate::runs::main::execution::claim_next_run::claim_next_run;
+use crate::runs::main::listings::list_runs::list_runs;
 use crate::runs::models::{NodeOutcome, RunChange, RunFailurePhase};
 use crate::runs::tests::failure_event_helpers::{MISSING, end_run, report, summarize};
 use crate::runs::tests::helpers::{queue, request, snapshot};
@@ -196,6 +197,15 @@ fn given_a_failed_run_when_it_finishes_then_its_run_failed_event_says_why_where_
                 summarize(failure),
                 test_case.expected_summary,
                 "{}",
+                test_case.description
+            );
+            let runs = list_runs(store, (location, "development"), 10)
+                .await
+                .expect("list");
+            assert_eq!(
+                runs.iter().map(|run| run.failure.clone()).collect::<Vec<_>>(),
+                vec![failure.error.clone()],
+                "{}: the run's read says why as its run_failed event does",
                 test_case.description
             );
             close_test_store(fixture).await;
