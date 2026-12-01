@@ -46,6 +46,7 @@ from sqlbuild.adapter.contract.constants import (
     DUCKDB_MISSING_OBJECT_MARKER,
     DUCKDB_NOT_FOUND_ERROR_CLASS_NAMES,
     DUCKDB_STORAGE_VERSION_KEY,
+    DUCKDB_UTC_TIME_ZONE_SQL,
     LATEST_DUCKDB_STORAGE_VERSION,
     QUALIFIED_NAME_SEPARATOR,
 )
@@ -1130,8 +1131,9 @@ class DuckDbBackedAdapter(UnkeyedDiffMixin, BaseAdapter):
         return self._configured_connection(raw_connection=raw_connection, config={})
 
     def _configured_connection(self, *, raw_connection: Any, config: dict[str, Any]) -> Any:
-        """Wrap a DuckDB connection and apply the config's extensions, settings and attachments."""
+        """Wrap a DuckDB connection in UTC and apply its extensions, settings and attachments."""
 
+        self._set_utc_time_zone(raw_connection)
         connection: ObservedConnection = ObservedConnection(
             raw_connection=raw_connection, adapter=self.adapter_name
         )
@@ -1154,6 +1156,11 @@ class DuckDbBackedAdapter(UnkeyedDiffMixin, BaseAdapter):
             self.execute(connection=connection, sql=self.duckdb_build_attach_sql(attach_entry))
 
         return connection
+
+    def _set_utc_time_zone(self, raw_connection: Any) -> None:
+        """Read and write timestamps in UTC, as cursor bounds are. Setup, not a statement."""
+
+        _ = raw_connection.execute(DUCKDB_UTC_TIME_ZONE_SQL)
 
     def _execute(self, *, connection: Any, sql: str) -> Any:
         """Execute a SQL statement against a DuckDB connection."""

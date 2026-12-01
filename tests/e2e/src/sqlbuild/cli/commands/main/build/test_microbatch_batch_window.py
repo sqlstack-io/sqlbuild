@@ -18,6 +18,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.build.helpers import (
     delivery_window_ids,
     prepare_batch_window_project,
     prepare_delivery_window_project,
+    write_batch_window_edge_events,
     write_batch_window_events,
     write_batch_window_model,
     write_delivery_window_rows,
@@ -96,6 +97,25 @@ def test_given_rows_outside_their_batch_window_when_building_then_the_batch_is_r
         )
         assert "[B006]" not in output, output
         assert batch_window_values(project_dir=project_dir) == step.expected_values, output
+
+
+@pytest.mark.parametrize("time_zone", ["UTC", "America/New_York"])
+def test_given_timestamptz_rows_on_batch_edges_when_building_in_any_time_zone_then_each_row_is_kept_once(
+    time_zone: str, tmp_path: Path
+) -> None:
+    today: date = datetime.now(UTC).date()
+    project_dir: Path = prepare_batch_window_project(
+        tmp_path=tmp_path, today=today, output_ts="ts", ts_type="TIMESTAMPTZ"
+    )
+    write_batch_window_edge_events(project_dir=project_dir, today=today)
+
+    result: subprocess.CompletedProcess[str] = run_sqb(
+        command=_BUILD, project_dir=project_dir, env={"TZ": time_zone}
+    )
+    output: str = result.stdout + result.stderr
+
+    assert result.returncode == 0, output
+    assert batch_window_values(project_dir=project_dir) == (1, 2), output
 
 
 @pytest.mark.parametrize(
