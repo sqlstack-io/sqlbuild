@@ -11,7 +11,7 @@
 	import GraphToolbar from '$lib/components/graph/graph-toolbar.svelte';
 	import { MAX_DRAWN, folderBoxId, folderCardId, tooManyToDraw, withFolderClosed } from '$lib/lineage/folder-graph';
 	import { absolutePosition as positionOn, anchoredViewport } from '$lib/lineage/fit';
-	import { innerId, layoutMemberGraph, litEdges, memberFolderBoxId, memberFolderCardId, memberGraph, memberNodeId, memberReach, type MemberInfo, type MemberSelection, type NodeLink } from '$lib/lineage/member-graph';
+	import { innerId, layoutMemberGraph, litEdges, memberFolderBoxId, memberFolderCardId, memberGraph, memberNodeId, memberReach, sameCardData, type MemberInfo, type MemberSelection, type NodeLink } from '$lib/lineage/member-graph';
 	import { toggled } from '$lib/lineage/member-expand';
 	import { MEMBER_FOLDERS_CLOSED_ABOVE, declarationFolder, memberFolderTree } from '$lib/lineage/member-folders';
 	import JobBoxNode from './job-box-node.svelte';
@@ -256,9 +256,14 @@
 		}
 		const sig = next.nodes.map((n) => `${n.id}@${n.parentId ?? ''}`).join(',');
 		if (sig === shape) {
-			// Same shape: keep positions and sizes, refresh what the cards say.
+			// Same shape: keep positions and sizes, and refresh only the cards whose data changed, so a live update redraws the jobs it moved.
 			const data = new Map(next.nodes.map((n) => [n.id, n.data]));
-			nodes = untrack(() => nodes).map((n) => ({ ...n, data: data.get(n.id) ?? n.data }));
+			const current = untrack(() => nodes);
+			const refreshed = current.map((n) => {
+				const fresh = data.get(n.id);
+				return !fresh || sameCardData(n.data, fresh) ? n : { ...n, data: fresh };
+			});
+			if (refreshed.some((n, i) => n !== current[i])) nodes = refreshed;
 		} else {
 			shape = sig;
 			laidOut = '';

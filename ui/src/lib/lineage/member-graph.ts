@@ -107,6 +107,8 @@ export function transitiveReduction<E extends { source: string; target: string }
  * server lists every wait, implied ones too; drawing those turns a large group into a tangle.
  */
 export function directWaits(members: readonly JobGroupMember[]): { direct: Map<string, string[]>; implied: Map<string, string[]> } {
+	const known = directOf.get(members);
+	if (known) return known;
 	const waits = waitsWithin(members);
 	const all = [...waits].flatMap(([member, ups]) => ups.map((up) => ({ source: up, target: member })));
 	const kept = new Set(transitiveReduction(all).map((e) => pairKey(e.source, e.target)));
@@ -116,8 +118,11 @@ export function directWaits(members: readonly JobGroupMember[]): { direct: Map<s
 		direct.set(member, ups.filter((up) => kept.has(pairKey(up, member))));
 		implied.set(member, ups.filter((up) => !kept.has(pairKey(up, member))));
 	}
+	directOf.set(members, { direct, implied });
 	return { direct, implied };
 }
+/** `directWaits` by members list: a live run draws its graph again on every update, its members unchanged. */
+const directOf = new WeakMap<readonly JobGroupMember[], ReturnType<typeof directWaits>>();
 
 /** Every member each member waits for, directly or through others, and every member waiting for it. */
 export function memberReach(members: readonly JobGroupMember[]): { up: Map<string, Set<string>>; down: Map<string, Set<string>> } {
@@ -397,6 +402,25 @@ export function memberGraph(members: readonly JobGroupMember[], info: ReadonlyMa
 	const reduced = new Set(transitiveReduction([...visible, ...internal], (e) => between.has(e) && !inLoop(e) && (collapsed(e.source) || collapsed(e.target))));
 	const label = (id: string) => (id.startsWith(memberFolderCardId('')) ? (folders?.tree.folders.get(id.slice(memberFolderCardId('').length))?.label ?? id) : id.replace(/^member:/, ''));
 	return { nodes: drawn, edges: [...twoWayEdges(visible.filter((e) => reduced.has(e)), label), ...internal] };
+}
+
+/**
+ * Whether two cards' data say the same: each field the same value, or, for a plain object or array such as a
+ * member's last run, the same fields. `memberGraph` builds every card's data afresh on each draw.
+ */
+export function sameCardData(a: Record<string, unknown>, b: Record<string, unknown>): boolean {
+	const shallow = (x: Record<string, unknown>, y: Record<string, unknown>, deeper: boolean): boolean => {
+		const keys = Object.keys(y);
+		if (Object.keys(x).length !== keys.length) return false;
+		for (const k of keys) {
+			const [u, v] = [x[k], y[k]];
+			if (u === v) continue;
+			const plain = (o: unknown): o is Record<string, unknown> => !!o && typeof o === 'object' && (Array.isArray(o) || Object.getPrototypeOf(o) === Object.prototype);
+			if (!deeper || !plain(u) || !plain(v) || Array.isArray(u) !== Array.isArray(v) || !shallow(u, v, false)) return false;
+		}
+		return true;
+	};
+	return shallow(a, b, true);
 }
 
 /** Space between the cards of the block of members that wait for nothing and that nothing waits for. */

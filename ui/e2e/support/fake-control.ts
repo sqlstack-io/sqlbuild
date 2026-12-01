@@ -99,6 +99,14 @@ export class FakeControl {
 	/** Overview reads per target, counted by their acknowledgement listing: begun, and answered. */
 	readonly reads: Record<TargetName, { started: number; answered: number }> = { shop: { started: 0, answered: 0 }, returns: { started: 0, answered: 0 } };
 	#notices: string[] = [];
+	/** Feed reads held open until there is a notice to send (`holdFeed`). */
+	#feedWaiting: (() => void)[] = [];
+	/**
+	 * Hold each feed read open until there is a notice to send, as the server holds its stream, rather than
+	 * answering at once: otherwise the browser opens the feed again every 200 ms and the page, passing the
+	 * connection state each time, never goes idle.
+	 */
+	holdFeed = false;
 	#states: Record<TargetName, { seen: string; version: number }> = { shop: { seen: '', version: 0 }, returns: { seen: '', version: 0 } };
 	#lease = new Date(Date.now() - 60_000).toISOString();
 	/** The control database's outage, while there is one. */
@@ -139,6 +147,7 @@ export class FakeControl {
 	/** Tells the page something changed, as the server's change feed does, so it reads again; e.g. `warehouse_sync:<location id>`. */
 	notify(topic: string = 'runs') {
 		this.#notices.push(topic);
+		for (const send of this.#feedWaiting.splice(0)) send();
 	}
 
 	/**
@@ -236,6 +245,7 @@ export class FakeControl {
 		const target = this.targets[name];
 		const rest = scoped[2];
 		if (rest === 'changes') {
+			if (this.holdFeed && !this.#notices.length) await new Promise<void>((send) => this.#feedWaiting.push(send));
 			const events = this.#notices.splice(0).map((topic) => `event: changed\ndata: ${JSON.stringify({ topic })}\n\n`);
 			return route.fulfill({ status: 200, contentType: 'text/event-stream', body: `retry: 200\n\n${events.join('')}` });
 		}

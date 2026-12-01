@@ -27,14 +27,28 @@
 
 	const catalog = useCatalogNodes();
 	const LIVE: Record<RunNode['status'], string> = { success: 'ok', warn: 'warn', failed: 'fail', running: 'run', skipped: 'skip', pending: 'wait', not_run: 'notrun', cancelled: 'notrun' };
+	const catalogByKey = $derived(new Map((catalog.data ?? []).map((n) => [n.key, n])));
+	/** Each run node's catalog node, kept while the run node (kept as one object while it doesn't change) and its catalog node are the same. */
+	const made = new WeakMap<RunNode, { from: CatalogNode; node: CatalogNode }>();
 	/** The run's nodes as catalog nodes, with this run's outcome as their status: whether they are stale now is Lineage's question, not the run's. */
 	const runCatalog = $derived.by((): CatalogNode[] => {
-		const byKey = new Map((catalog.data ?? []).map((n) => [n.key, n]));
-		return view.currentNodes.flatMap((r) => {
-			if (narrowed && !narrowed.has(r.nodeKey)) return [];
+		const byKey = catalogByKey;
+		const keep = narrowed;
+		const out: CatalogNode[] = [];
+		for (const r of view.currentNodes) {
+			if (keep && !keep.has(r.nodeKey)) continue;
 			const c = byKey.get(r.nodeKey);
-			return c ? [{ ...c, liveStatus: LIVE[r.status] as CatalogNode['liveStatus'], status: null, stale: [], lastBuild: r.endedAt ? { ...(c.lastBuild ?? { fingerprintRunId: r.runId, runId: r.runId, jobKey: r.jobKey, fingerprint: '' }), builtAt: r.endedAt } : c.lastBuild }] : [];
-		});
+			if (!c) continue;
+			const had = made.get(r);
+			if (had?.from === c) {
+				out.push(had.node);
+				continue;
+			}
+			const node: CatalogNode = { ...c, liveStatus: LIVE[r.status] as CatalogNode['liveStatus'], status: null, stale: [], lastBuild: r.endedAt ? { ...(c.lastBuild ?? { fingerprintRunId: r.runId, runId: r.runId, jobKey: r.jobKey, fingerprint: '' }), builtAt: r.endedAt } : c.lastBuild };
+			made.set(r, { from: c, node });
+			out.push(node);
+		}
+		return out;
 	});
 	const isGroup = $derived(view.run?.kind === 'group');
 
@@ -94,7 +108,7 @@
 		});
 	});
 	$effect(() => {
-		if (laidOut === shape || !nodes.length) return;
+		if (isGroup || laidOut === shape || !nodes.length) return;
 		if (!nodes.every((n) => n.type === 'folderBox' || (n.measured?.width && n.measured?.height))) return;
 		nodes = layoutFolderGraph(nodes, edges);
 		laidOut = shape;
@@ -114,26 +128,41 @@
 	const groupKey = $derived(view.run?.kind === 'group' ? (view.run.jobKey ?? '') : null);
 	const groupJob = createResource((client, scope) => (groupKey ? client.getJob(scope, groupKey) : Promise.resolve(null)), ['jobs', 'snapshot']);
 	const memberNodes = createResource(async (client, scope) => (groupKey !== null ? new Map((await client.listJobs(scope)).map((j) => [j.key, j.nodes ?? null])) : null), ['jobs', 'snapshot']);
-	const jobOf = $derived(new Map((view.detail?.children ?? []).map((c) => [c.id, c.jobKey])));
+	/** Each job's nodes as they stand, across its attempts, kept to the narrowing: one pass over the run's nodes, not one per job. */
+	const nodesByJob = $derived.by(() => {
+		const jobOf = new Map((view.detail?.children ?? []).map((c) => [c.id, c.jobKey]));
+		const keep = narrowed;
+		const byJob = new Map<string, RunNode[]>();
+		for (const n of view.currentNodes) {
+			const job = jobOf.get(n.runId);
+			if (!job || (keep && !keep.has(n.nodeKey))) continue;
+			const own = byJob.get(job);
+			if (own) own.push(n);
+			else byJob.set(job, [n]);
+		}
+		return byJob;
+	});
 	const info = $derived(
 		new Map<string, MemberInfo>(
 			latestAttempts(view.detail?.children ?? []).flatMap((c) => {
 				if (!c.jobKey) return [];
-				// Its nodes as they stand, across its attempts; its last run is its latest attempt.
-				const own = view.currentNodes.filter((n) => jobOf.get(n.runId) === c.jobKey && (!narrowed || narrowed.has(n.nodeKey)));
+				// Its last run is its latest attempt.
+				const own = nodesByJob.get(c.jobKey) ?? [];
 				// Narrowed, a job holds only its nodes the narrowing keeps.
 				const keys = narrowed ? own.map((n) => n.nodeKey) : (memberNodes.data?.get(c.jobKey) ?? null);
 				return [[c.jobKey, { nodeCount: own.length || null, lastRun: { id: c.id, status: c.status, startedAt: c.startedAt, endedAt: c.endedAt }, nodes: keys }]];
 			})
 		)
 	);
-	/** The jobs drawn: all of them, or, narrowed, those holding a node the narrowing keeps. */
+	/** Narrowed, the jobs holding a node the narrowing keeps, as text: a live update that leaves the same jobs leaves `members` as it was. */
+	const drawn = $derived(narrowed ? (groupJob.data?.groupMembers ?? []).filter((m) => info.get(m.jobKey)?.nodeCount).map((m) => m.jobKey).join(',') : '');
+	/** The jobs drawn: all of them, or, narrowed, those in `drawn`. A new narrowing draws a new graph, fitted to it; a narrowing to one job opens it, its folders closed. */
 	const members = $derived.by(() => {
 		const all = groupJob.data?.groupMembers ?? [];
-		return narrowed ? all.filter((m) => info.get(m.jobKey)?.nodeCount) : all;
+		if (!narrowed) return all;
+		const keep = new Set(drawn.split(','));
+		return all.filter((m) => keep.has(m.jobKey));
 	});
-	/** A new narrowing draws a new graph, fitted to it; a narrowing to one job opens it, its folders closed. */
-	const drawn = $derived(narrowed ? members.map((m) => m.jobKey).join(',') : '');
 	let memberGraph = $state<MemberGraph>();
 	/** Reset view: every job closed and the whole graph in view, as it opened. */
 	export function reset() {
