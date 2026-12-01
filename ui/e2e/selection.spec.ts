@@ -208,6 +208,46 @@ test('a job selecting folders opens in Lineage without an error', async ({ page 
 	await expect(page.getByRole('alert')).toHaveCount(0);
 });
 
+test('the selection bar narrows a job and a group to what it selects inside them, and runs that', async ({ page }) => {
+	const cards = (selector: string) => page.locator(`.canvas .svelte-flow__node-${selector}`);
+	const bar = page.locator('.selection-bar');
+
+	await page.goto('/jobs/core_build?mock');
+	await expect(cards('asset').first()).toBeVisible();
+	const all = await cards('asset').count();
+	await expect(bar.locator('.sb-count')).toHaveText(`All ${all} nodes`);
+	await field(page).click();
+	await field(page).pressSequentially('path:sql/models/marts');
+	await page.keyboard.press('Enter');
+	// The bar counts inside the job, and the graph draws exactly those nodes.
+	await expect.poll(async () => (await cards('asset').count()) === (await counted(page))).toBe(true);
+	expect(await cards('asset').count()).toBeLessThan(all);
+	await page.locator('.head .font-display').click();
+	await shot(page, 'job-narrowed');
+	await page.getByRole('button', { name: /^Run \d+ selected$/ }).click();
+	await page.waitForURL(/\/plan\?/);
+	expect(new URL(page.url()).searchParams.get('cmd')).toBe('sqb build --select job:core_build,path:sql/models/marts');
+	await page.goBack();
+	await page.getByRole('button', { name: 'Show all' }).click();
+	await expect(cards('asset')).toHaveCount(all);
+
+	await page.goto('/jobs/warehouse_nightly?mock');
+	await expect(cards('member').first()).toBeVisible();
+	const members = await cards('member').count();
+	await field(page).click();
+	await field(page).pressSequentially('path:sql/models/marts');
+	await page.keyboard.press('Enter');
+	await expect.poll(() => counted(page)).toBeGreaterThan(0);
+	await expect.poll(() => cards('member').count()).toBeLessThan(members);
+	// The narrowed group is fitted again, so its members are on screen.
+	await expect(cards('member').first()).toBeInViewport();
+	await page.locator('.head .font-display').click();
+	await shot(page, 'group-narrowed');
+	await page.getByRole('button', { name: /^Run \d+ selected$/ }).click();
+	await page.waitForURL(/\/plan\?/);
+	expect(new URL(page.url()).searchParams.get('cmd')).toBe('sqb build --select job:warehouse_nightly,path:sql/models/marts');
+});
+
 test('a folder on the Overview opens in the catalog as a path selection', async ({ page }) => {
 	await page.goto('/?mock');
 	const marts = page.locator('a.group-row', { hasText: 'marts' }).first();

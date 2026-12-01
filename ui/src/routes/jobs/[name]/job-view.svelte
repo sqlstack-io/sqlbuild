@@ -1,6 +1,9 @@
 <script lang="ts">
 	import GraphBoundary from '$lib/components/graph/graph-boundary.svelte';
 	import SelectionChips from '$lib/components/selection/selection-chips.svelte';
+	import SelectionBar from '$lib/components/selection/selection-bar.svelte';
+	import { createSelection } from '$lib/state/selection.svelte';
+	import { folderOf } from '$lib/lineage/catalog-graph';
 	import { plural } from '$lib/format/plural';
 	import PageBody from '$lib/components/page-body.svelte';
 	import DataTable from '$lib/components/list/data-table.svelte';
@@ -25,7 +28,7 @@
 	import { formatAgo, formatDuration, formatIn, formatStamp } from '$lib/format/time';
 	import { formatNodeCounts, isActiveRun, nodeOutcomeLabel, nodeOutcomeTone, runOriginLabel, runStatusLabel, runStatusTone } from '$lib/status';
 	import { kindLine, shortName } from '$lib/build-area/labels';
-	import { planHref } from '$lib/run/command';
+	import { jobSelectionHref, planHref } from '$lib/run/command';
 	import { CONCURRENCY_DOCS, formatCost, narrowingText, onFailureText, overlapHelp, overlapPlain, poolText, runConcurrencyHelp, shortRunId } from '$lib/operate/labels';
 	import ScopeGraph from '$lib/lineage/scope-graph.svelte';
 	import MemberGraph from '$lib/lineage/member-graph.svelte';
@@ -71,6 +74,22 @@
 	const published = $derived(def?.groupMembers ? publishedLinks(def.groupMembers) : null);
 	const links = $derived(published ?? (def?.groupMembers && memberJobs.data && catalog.data ? memberLinks(def.groupMembers, memberJobs.data, catalog.data) : new Map()));
 	const runs = $derived(jobRuns.data ?? []);
+	// The selection bar narrows the graph to what it selects inside the job, as on Lineage: clicks on the
+	// graph pick nodes for the details panel and never narrow.
+	const jobKeys = $derived(new Set(def?.resolvedNodes ?? []));
+	const selection = createSelection({ url: true, within: () => (def ? jobKeys : null) });
+	const selectionNames = $derived((catalog.data ?? []).filter((n) => jobKeys.has(n.key)).map((n) => ({ value: shortName(n.key), hint: folderOf(n) })));
+	/** The job's nodes the graph draws: those the selection holds, or all of them. */
+	const shownKeys = $derived(selection.active && selection.keys ? (def?.resolvedNodes ?? []).filter((k) => selection.keys!.has(k)) : (def?.resolvedNodes ?? []));
+	/** A group's members holding a selected node, each with only those nodes. */
+	const shownMembers = $derived.by(() => {
+		const all = def?.groupMembers ?? [];
+		const keys = selection.active ? selection.keys : null;
+		if (!keys || !memberJobs.data) return { members: all, info: memberJobs.data ?? new Map<string, MemberInfo>() };
+		const info = new Map<string, MemberInfo>();
+		for (const [k, m] of memberJobs.data) info.set(k, { ...m, nodes: m.nodes?.filter((n) => keys.has(n)) ?? null, nodeCount: m.nodes ? m.nodes.filter((n) => keys.has(n)).length : m.nodeCount });
+		return { members: all.filter((m) => (info.get(m.jobKey)?.nodes?.length ?? 0) > 0), info };
+	});
 	const jobTriggers = $derived((triggers.data ?? []).filter((t) => def?.triggerIds.includes(t.id)));
 	const showCost = $derived(runs.some((r) => r.cost !== null));
 	const canToggle = $derived(app.can('trigger.toggle'));
@@ -163,6 +182,8 @@
 	{:else if picked.length && canRunPicked}
 		<Button variant="ghost" onclick={clearSelection}>Clear selection</Button>
 		<GatedButton size="bar" requires="run.adhoc" variant="default" onclick={() => goto(to(planHref(pickedNodes.map((n) => n.key))))}><PlayIcon class="size-3.5 fill-current stroke-none" />Run {picked.length} selected</GatedButton>
+	{:else if selection.active && selection.countWithin && !selection.problem}
+		<GatedButton size="bar" requires="job.run" variant="default" disabled={targetBlocked} reason={targetBlocked ? `This job only runs on ${def?.targets?.join(', ')}` : undefined} onclick={() => goto(to(jobSelectionHref(name, selection)))}><PlayIcon class="size-3.5 fill-current stroke-none" />Run {selection.countWithin.toLocaleString('en')} selected</GatedButton>
 	{:else}
 		<GatedButton
 			size="bar"
@@ -213,6 +234,13 @@
 		<PageTabs bind:value={tab} tabs={[{ value: 'overview', label: 'Overview' }, ...(def.kind === 'group' ? [{ value: 'history' as const, label: 'History' }] : []), { value: 'runs', label: 'Runs', count: runs.length || undefined }, ...(def.declaration ? [{ value: 'code' as const, label: 'Code' }] : [])]} />
 
 		{#if tab === 'overview'}
+			{#if def.kind === 'job' || def.groupMembers?.length}
+				<SelectionBar {selection} names={selectionNames} total={def.resolvedNodes.length} build={false} copy={false}>
+						{#snippet trailing()}
+							{#if selection.active}<Button variant="outline" size="bar" onclick={() => ((selection.select = ''), (selection.exclude = ''))} title="Clear the selection and draw every node">Show all</Button>{/if}
+						{/snippet}
+				</SelectionBar>
+			{/if}
 			<div class="flex min-h-0 flex-1">
 				<div class="canvas">
 					{#if def.kind === 'group' && !def.groupMembers?.length}
@@ -222,10 +250,10 @@
 						<div class="graph-wait">{#if memberJobs.error}<p class="msg err">Couldn't load the member jobs: {memberJobs.error}</p>{:else}<Loading />{/if}</div>
 					{:else if def.kind === 'group'}
 						<!-- A group draws its member jobs; each member's page draws that job's nodes. -->
-						<GraphBoundary><MemberGraph members={def.groupMembers ?? []} info={memberJobs.data ?? new Map()} catalog={catalog.data ?? []} {links} bind:selection={memberSelection} details={{ open: details.open, toggle: details.toggle }} /></GraphBoundary>
+						<GraphBoundary><MemberGraph members={shownMembers.members} info={shownMembers.info} catalog={catalog.data ?? []} {links} bind:selection={memberSelection} details={{ open: details.open, toggle: details.toggle }} /></GraphBoundary>
 					{:else if catalog.data}
 						{#key boxes.length}
-							<GraphBoundary><ScopeGraph bind:this={graph} keys={def.resolvedNodes} catalog={liveCatalog ?? catalog.data} {boxes} onselect={(keys) => (picked = keys)} /></GraphBoundary>
+							<GraphBoundary><ScopeGraph bind:this={graph} keys={shownKeys} catalog={liveCatalog ?? catalog.data} {boxes} onselect={(keys) => (picked = keys)} /></GraphBoundary>
 						{/key}
 					{:else}
 						{#if catalog.error}<p class="faint graph-wait">{catalog.error}</p>{:else}<div class="graph-wait"><Loading /></div>{/if}

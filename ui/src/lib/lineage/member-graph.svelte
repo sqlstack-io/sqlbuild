@@ -230,6 +230,13 @@
 		if (current.some((n) => !!n.selected !== (n.id === id))) nodes = marked(current, id);
 	});
 
+	// A different set of members, such as a selection narrowing the group, is a new graph: the view fits it again.
+	let membersShown = '';
+	$effect(() => {
+		const sig = members.map((m) => m.jobKey).join(',');
+		if (membersShown && sig !== membersShown) refitNext = true;
+		membersShown = sig;
+	});
 	$effect(() => {
 		const next = graph;
 		if (tooMany) {
