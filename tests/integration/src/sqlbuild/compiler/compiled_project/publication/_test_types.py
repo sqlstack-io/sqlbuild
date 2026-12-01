@@ -202,6 +202,13 @@ class RunOutputTestCase(WorkerExecutionTestCase):
 
 
 @dataclass(frozen=True)
+class RecallDeliveryTestCase(WorkerExecutionTestCase):
+    description: str
+    # The store is read-only until a pass reports the backlog, so that pass cannot write it.
+    blocked_first: bool = False
+
+
+@dataclass(frozen=True)
 class NulLogTestCase(WorkerExecutionTestCase):
     description: str
     backend: Literal["sqlite", "postgres"] = "sqlite"

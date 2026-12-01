@@ -29,10 +29,11 @@ pub(crate) async fn location_recall_deliveries(
     script: &Path,
     (bearer, session_id): (&str, Uuid),
 ) -> Result<(), ControlError> {
-    let mut clock = tokio::time::interval_at(
-        tokio::time::Instant::now() + RECALL_DELIVERY_FIRST_PASS,
-        RECALL_DELIVERY_INTERVAL,
+    let (first, every) = options.recall_delivery_seconds.map_or(
+        (RECALL_DELIVERY_FIRST_PASS, RECALL_DELIVERY_INTERVAL),
+        |seconds| (Duration::from_secs(seconds), Duration::from_secs(seconds)),
     );
+    let mut clock = tokio::time::interval_at(tokio::time::Instant::now() + first, every);
     clock.set_missed_tick_behavior(MissedTickBehavior::Delay);
     loop {
         clock.tick().await;

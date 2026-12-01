@@ -1251,13 +1251,14 @@ def scheduled_worker(
     *,
     server_arguments: tuple[str, ...] = (),
     serve_sensors: bool = True,
+    serve_location: bool = False,
     scheduler_settings: dict[str, Any] | None = None,
     database_url: str | None = None,
     embedded_server: bool = False,
 ) -> Iterator[ScheduledWorker]:
     """Declare, publish and schedule isolated DuckDB work without provisioning claims; with
     `embedded_server`, a `sqb server` runs the scheduler and serves its health, as deployments
-    do."""
+    do. A project with sensors, or `serve_location`, also gets a serving location."""
     project: Path = directory / "project"
     write_files(
         project_dir=project,
@@ -1356,8 +1357,9 @@ def scheduled_worker(
             "http://127.0.0.1:1/audit?token=synthetic-audit-credential",
         )
         log: Path = directory / "scheduler.log"
-        serves: bool = serve_sensors and any(
-            path.startswith("orchestration/sensors/") for path in test_case.files
+        serves: bool = serve_location or (
+            serve_sensors
+            and any(path.startswith("orchestration/sensors/") for path in test_case.files)
         )
         locations: dict[bool, Callable[[], AbstractContextManager[object]]] = {
             True: partial(
