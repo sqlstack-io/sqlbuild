@@ -113,6 +113,8 @@ export class FakeControl {
 	readonly requested: string[] = [];
 	/** A group run under way on `shop`, from `startGroupRun`. */
 	groupRun: FakeGroupRun | null = null;
+	/** Where a large group run's own model `i` is declared and what it reads; by default two shared directories and no reads. */
+	ownModels: { path: (i: number) => string; reads: (i: number) => number[] } | null = null;
 	/** The next member retry is refused with this message, as the server refuses one it can't take. */
 	retryRefusal: string | null = null;
 	/** Extra events of a run, as the server lists them, by run ID; each read answers those after its cursor. */
@@ -466,9 +468,14 @@ export class FakeControl {
 
 	/** The catalog: the base models, and a large group run's own models in two directories its jobs share, as a nightly split by tag has. */
 	#catalog(target: TargetState) {
-		const listed = (m: string, path: string) => ({ ...this.#node(target, m), node_key: `model:${m}`, kind: 'model', name: m, path, materialization: 'table', description: null, tags: [], dependencies: [], relation: { database: null, schema: 'dev', name: m }, column_count: 3, snapshot_id: SNAPSHOT });
+		const listed = (m: string, path: string, dependencies: string[] = []) => ({ ...this.#node(target, m), node_key: `model:${m}`, kind: 'model', name: m, path, materialization: 'table', description: null, tags: [], dependencies, relation: { database: null, schema: 'dev', name: m }, column_count: 3, snapshot_id: SNAPSHOT });
 		const own = (this.groupRun?.members ?? []).flatMap((r) => Object.keys(r.nodes).map((k) => k.slice('model:'.length)).filter((m) => !MODELS.includes(m)));
-		return [...MODELS.map((m) => listed(m, `models/shop/${m}.sql`)), ...own.map((m) => listed(m, `sql/models/shared/part_${Number(m.slice(m.lastIndexOf('_') + 1)) % 2}/${m}.sql`))];
+		const shape = this.ownModels ?? { path: (i: number) => `sql/models/shared/part_${i % 2}`, reads: () => [] };
+		const ownModel = (m: string) => {
+			const [job, i] = [m.slice(0, m.lastIndexOf('_')), Number(m.slice(m.lastIndexOf('_') + 1))];
+			return listed(m, `${shape.path(i)}/${m}.sql`, shape.reads(i).map((r) => `model:${job}_${r}`));
+		};
+		return [...MODELS.map((m) => listed(m, `models/shop/${m}.sql`)), ...own.map(ownModel)];
 	}
 
 	#node(target: TargetState, model: string) {
