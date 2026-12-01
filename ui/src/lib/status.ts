@@ -17,6 +17,7 @@ export const runStatusTone: Record<RunStatus, string> = {
 	failed: 'var(--sb-error)',
 	cancelled: 'var(--sb-text-faint)',
 	skipped: 'var(--sb-text-faint)',
+	blocked: 'var(--sb-text-faint)',
 	presumed_failed: 'var(--sb-error)'
 };
 
@@ -38,6 +39,7 @@ export const runStatusLabel: Record<RunStatus, string> = {
 	failed: 'Failed',
 	cancelled: 'Cancelled',
 	skipped: 'Skipped',
+	blocked: 'Blocked',
 	presumed_failed: 'Lost contact'
 };
 
@@ -52,6 +54,7 @@ export const runStatusHelp: Record<RunStatus, string> = {
 	failed: 'Failed (failed)',
 	cancelled: 'Cancelled (cancelled)',
 	skipped: 'Its group did not run it because a job it depends on failed (skipped)',
+	blocked: 'Nothing of its own failed; it skipped nodes because a node in another job of its group did not succeed (blocked)',
 	presumed_failed: 'The run went silent and was marked failed; rerunning is safe (presumed_failed)'
 };
 
@@ -141,6 +144,7 @@ export function formatNodeCounts(counts: NodeCounts): string {
 	if (counts.success) parts.push(`${counts.success} ok`);
 	if (counts.warn) parts.push(`${counts.warn} warn`);
 	if (counts.failed) parts.push(`${counts.failed} failed`);
+	if (counts.notRun) parts.push(`${counts.notRun} not run`);
 	if (counts.skipped) parts.push(`${counts.skipped} skipped`);
 	if (counts.pending) parts.push(`${counts.pending} pending`);
 	return parts.join(' · ') || '—';

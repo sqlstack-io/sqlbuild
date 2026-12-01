@@ -260,7 +260,7 @@ A target is a named build context - the database and schema you build into, plus
 | Field | Description |
 |-------|-------------|
 | `schema` | Schema for all models in this target; required for named targets |
-| `loader_schema` | Default write schema for managed source loaders; falls back to `schema`. With `schema = "preserve"`, also where SQLBuild keeps [its own tables](#sqlbuilds-own-tables-on-a-preserve-target); required then if the project has loaders, assets or checks, because their [results](python-nodes/overview.md#result-persistence) go there |
+| `loader_schema` | Default write schema for managed source loaders; falls back to `schema`. Also where SQLBuild keeps [its own tables](#sqlbuilds-own-tables-without-a-target-schema) when `schema` is `preserve`, or names no single schema on an adapter without a default schema. With `schema = "preserve"`, required if the project has loaders, assets or checks, because their [results](python-nodes/overview.md#result-persistence) go there |
 | `database` | Database for all models in this target |
 | `connection` | Name from `[connections.<name>]` used for endpoint, authentication, and compute; optional when exactly one named connection without `kind` is defined; it must be a warehouse connection (see [Warehouse and source connections](#warehouse-and-source-connections)) |
 | `vars` | Target-specific project variables |
@@ -317,9 +317,10 @@ target `schema` puts every model in that schema, so two models with the same `al
 schemas land on one relation. Commands that compile the project stop with `S106`, naming the
 target, both resources and the relation; set a different `alias` on one of them.
 
-### SQLBuild's own tables on a preserve target
+### SQLBuild's own tables without a target schema
 
-A target with `schema = "preserve"` keeps each model's own schema, so it names no schema for the
+A target with `schema = "preserve"` keeps each model's own schema, and a schema each model
+resolves, such as `"${CTX:model.schema}"`, differs by model, so neither names a schema for the
 tables SQLBuild writes for itself: Snowflake resource costs (`_sqlbuild_resource_costs`),
 [`sqb diff`](diff.md#stable-query-results-and-cleanup) query scratch tables, and
 [`sqb review`](../cli/review.md) ownership markers. SQLBuild never creates a schema named
@@ -327,9 +328,10 @@ tables SQLBuild writes for itself: Snowflake resource costs (`_sqlbuild_resource
 
 | Target | Schema of SQLBuild's own tables |
 |--------|---------------------------------|
-| `loader_schema` set | `loader_schema` |
-| No `loader_schema`, adapter with a default schema | The adapter's default schema, such as `main` on DuckDB or `public` on PostgreSQL |
-| No `loader_schema`, adapter without one, such as Snowflake, BigQuery or Databricks | None: a query diff, a review, or on Snowflake any build with work to run stops with `S105` before running anything. Add `loader_schema = "..."` to the target |
+| `schema = "preserve"` with `loader_schema` | `loader_schema` |
+| Otherwise, adapter with a default schema | The adapter's default schema, such as `main` on DuckDB or `public` on PostgreSQL |
+| Otherwise, adapter without one, such as Snowflake, BigQuery or Databricks, with `loader_schema` | `loader_schema` |
+| Otherwise, or no target selected | None: a query diff, a review, or on Snowflake any build with work to run stops with `S105` before running anything. Add `loader_schema = "..."` to the target |
 
 A target `database` of `preserve` keeps them in the connection's database.
 

@@ -2,11 +2,11 @@
 	import InspectorSection from '$lib/components/lineage/inspector-section.svelte';
 	import type { RunNode } from '$lib/api';
 	import { formatAgo, formatDuration, formatStamp } from '$lib/format/time';
-	import { nodeLabel, shortRunId } from '$lib/operate/labels';
+	import { nodeLabel, outcomeCounts, shortRunId } from '$lib/operate/labels';
 	import { to } from '$lib/paths';
 	import { app } from '$lib/state/app.svelte';
 	import { createResource } from '$lib/state/resource.svelte';
-	import { runStatusLabel, runStatusTone } from '$lib/status';
+	import { isActiveRun, runStatusLabel, runStatusTone } from '$lib/status';
 	import OutcomeStrip from '$lib/components/build-area/outcome-strip.svelte';
 	import { errorHeadline, formatSpan, pythonPlace } from './utils';
 	import RunDrawer from './run-drawer.svelte';
@@ -46,8 +46,9 @@
 	const jobKey = $derived(run?.jobKey ?? job.label);
 	let width = $state(420);
 
-	const BAR: ['failed' | 'running' | 'skipped' | 'built', string][] = [
+	const BAR: ['failed' | 'running' | 'not_run' | 'skipped' | 'built', string][] = [
 		['failed', 'var(--sb-error)'],
+		['not_run', 'color-mix(in srgb, var(--sb-error) 35%, transparent)'],
 		['running', 'var(--sb-running)'],
 		['skipped', 'var(--sb-text-faint)'],
 		['built', 'var(--sb-success)']
@@ -102,6 +103,8 @@
 				<!-- raw-button: opens the failed node in the panel -->
 				<button class="failed-node" onclick={() => view.clickNode(first.nodeKey)} title="Open {nodeLabel(first.nodeKey)}">{nodeLabel(first.nodeKey)} failed</button>{#if failures.length > 1}<span class="faint"> · and {failures.length - 1} more of its nodes</span>{/if}
 				{#if said}<p class="said">{said}</p>{:else if view.nodeErrorFailure(first)}<p class="faint">Couldn't read its error: {view.nodeErrorFailure(first)}</p>{/if}
+				<!-- Its run stopped short, as when its worker stopped: why, in the run's own words. -->
+				{#if run?.statusReason && nodes.some((n) => n.status === 'not_run')}<p class="said" data-testid="job-stopped">Stopped: {run.statusReason}</p>{/if}
 			</div>
 		{:else if outcome === 'blocked'}
 			<!-- Nothing of its own failed, so what stopped it is upstream, in another job. -->
@@ -138,6 +141,8 @@
 						<span class="o-{a.status}">{runStatusLabel[a.status].toLowerCase()}</span>
 						{#if a.snapshotGeneration !== null}<span class="version" title={versionTitle(a.snapshotGeneration)}>v{a.snapshotGeneration}</span>{/if}
 						{#if a.startedAt}<span class="faint" title="Started {formatStamp(a.startedAt)}">{formatAgo(a.startedAt, app.now)}</span>{/if}
+						<!-- Each attempt's own outcome: what it failed or didn't run, or why it stopped before any node. -->
+						{#if !isActiveRun(a.status)}{@const said = outcomeCounts(a.nodeCounts) || (a.status === 'failed' ? a.statusReason : null)}{#if said}<span class="attempt-said" data-testid="attempt-outcome">{said}</span>{/if}{/if}
 					</li>
 				{/each}
 			</ul>
@@ -226,8 +231,15 @@
 	}
 	.attempts li {
 		display: flex;
-		gap: 10px;
+		flex-wrap: wrap;
+		gap: 2px 10px;
 		align-items: baseline;
+	}
+	.attempt-said {
+		flex-basis: 100%;
+		color: var(--muted-foreground);
+		font-size: 12px;
+		overflow-wrap: anywhere;
 	}
 	.attempts li.current a {
 		font-weight: 600;

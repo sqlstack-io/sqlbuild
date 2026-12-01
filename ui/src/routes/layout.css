@@ -582,7 +582,8 @@
 }
 
 /* A run state's mark, alike in the run tree and on graph cards. Colour is never the only cue: running
-   pulses (the one thing that moves), waiting is a hollow ring, skipped a struck-through ring. */
+   pulses (the one thing that moves), waiting is a hollow ring, skipped a struck-through ring, and not
+   run (its run stopped first) a dashed ring. */
 .sb-mark {
 	width: 8px;
 	height: 8px;
@@ -597,6 +598,10 @@
 .sb-mark[data-state='waiting'] {
 	background: transparent;
 	box-shadow: inset 0 0 0 1.5px var(--sb-text-faint);
+}
+.sb-mark[data-state='not_run'] {
+	background: transparent;
+	border: 1.5px dashed var(--sb-error);
 }
 .sb-mark[data-state='skipped'] {
 	background: linear-gradient(135deg, transparent 42%, var(--muted-foreground) 42% 58%, transparent 58%);

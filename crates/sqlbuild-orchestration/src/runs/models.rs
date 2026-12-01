@@ -148,6 +148,8 @@ pub enum RunStatus {
     Cancelled,
     /// A group member the group did not run because a job it depends on failed.
     Skipped,
+    /// A group member that ran, failed nothing of its own, and skipped nodes because another member's nodes did not succeed.
+    Blocked,
 }
 
 impl RunStatus {
@@ -820,6 +822,8 @@ pub enum RunOutcome {
     Cancelled,
     /// Only a group sets it, on a member it did not run because a job the member depends on failed.
     Skipped,
+    /// Only the server sets it, on a member that ran, failed nothing of its own, and skipped nodes because another member's nodes did not succeed.
+    Blocked,
 }
 
 impl RunOutcome {
@@ -831,6 +835,7 @@ impl RunOutcome {
             Self::Failed => "failed",
             Self::Cancelled => "cancelled",
             Self::Skipped => "skipped",
+            Self::Blocked => "blocked",
         }
     }
 }

@@ -1938,3 +1938,12 @@ class SnowflakePreservedTargetRefusalE2ETestCase:
     description: str
     target_lines: str
     expected_error: str
+
+
+@dataclass(frozen=True)
+class OwnTablesJanitorE2ETestCase:
+    """A target whose schema names none, and how many schemas the janitor scans with it."""
+
+    description: str
+    target_lines: str
+    expected_schemas_scanned: int

@@ -1,6 +1,8 @@
 //! Public records of compile driver.
 
-use crate::compile_driver::_helpers::setup::model_free_locations::model_free_locations;
+use crate::compile_driver::_helpers::setup::model_free_locations::{
+    kept_loader_schema, model_free_locations,
+};
 use crate::compile_driver::_helpers::setup::targets::planner_error;
 use crate::compile_driver::types::OwnTableLocation;
 use pyo3::IntoPyObjectExt;
@@ -10,7 +12,7 @@ use pyo3::prelude::PyAny;
 use pyo3::prelude::PyAnyMethods;
 use pyo3::prelude::PyResult;
 use pyo3::prelude::Python;
-use pyo3::types::PyBool;
+use pyo3::types::{PyBool, PyString};
 use sqlbuild_analysis::assembly::project::types::ObjectKey;
 use sqlbuild_analysis::assembly::target_checks::constants::{
     PRESERVE_TARGET_VALUE, PRESERVED_NODE_RESULTS_CODE,
@@ -137,7 +139,7 @@ impl TargetSettingsValues {
         )
     }
 
-    /// Where SQLBuild keeps its own `tables` for the target, as `node_locations` picks; raises S105 when a `preserve` schema resolves none.
+    /// Where SQLBuild keeps its own `tables` for the target: as `node_locations` picks, else its loader schema; raises S105 when neither names one.
     pub fn own_table_locations<'py>(
         &self,
         adapter: &Bound<'py, PyAny>,
@@ -161,21 +163,32 @@ impl TargetSettingsValues {
         tables: &'static str,
     ) -> PyResult<Result<OwnTableLocation<'py>, OwnTablesRefusal>> {
         let (database, schema) = self.node_locations(adapter)?;
-        if !schema.is_none() || self.schema.as_deref() != Some(PRESERVE_TARGET_VALUE) {
+        if !schema.is_none() {
             return Ok(Ok((database, schema)));
         }
-        let target: String = self.name.clone().unwrap_or_default();
+        if let Some(loader_schema) = kept_loader_schema(self.loader_schema()) {
+            return Ok(Ok((
+                database,
+                PyString::new(adapter.py(), loader_schema).into_any(),
+            )));
+        }
         Ok(Err(OwnTablesRefusal {
-            message: target_error_message(&TargetError::PreservedOwnTables {
-                target: target.clone(),
+            message: target_error_message(&TargetError::UnplacedOwnTables {
+                target: self.name.clone(),
                 adapter: native_field(adapter, "adapter_name")?.extract()?,
                 tables,
+                schema: self.schema.clone(),
             }),
             code: PRESERVED_NODE_RESULTS_CODE,
-            help: format!(
-                "to keep SQLBuild's own tables in a schema, set this in sqlbuild_project.toml:\n            \
-                 [targets.{target}]\n            \
-                 loader_schema = \"my_schema\""
+            help: self.name.as_deref().map_or_else(
+                || "select a target in sqlbuild_project.toml that sets schema or loader_schema".to_owned(),
+                |target| {
+                    format!(
+                        "to keep SQLBuild's own tables in a schema, set this in sqlbuild_project.toml:\n            \
+                         [targets.{target}]\n            \
+                         loader_schema = \"my_schema\""
+                    )
+                },
             ),
         }))
     }

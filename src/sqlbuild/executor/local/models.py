@@ -106,6 +106,7 @@ class DecisionContext:
     rendered: Mapping[str, tuple[str, list[tuple[int, int, str]]]]
     project_dir: Path
     compiled_paths: Mapping[str, str]
+    python_functions: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -118,6 +119,7 @@ class ConvertedSql:
     refusals: tuple[Mapping[str, Any], ...]
     rendered: str
     relied_on: tuple[str, ...] = ()
+    python_functions: tuple[Mapping[str, Any], ...] = ()
 
 
 @dataclass(frozen=True)

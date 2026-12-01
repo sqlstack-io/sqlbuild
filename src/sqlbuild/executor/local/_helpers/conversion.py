@@ -41,7 +41,7 @@ _MAX_WORKERS: int = 4
 _CHUNKS_PER_WORKER: int = 4
 _IDENTIFIER: re.Pattern[str] = re.compile(r"[A-Za-z_][A-Za-z0-9_$]*")
 
-_CACHE_FORMAT: str = "sqlbuild-local-conversion/2"
+_CACHE_FORMAT: str = "sqlbuild-local-conversion/3"
 
 type _CheckKey = tuple[str, str, str, bool, str]
 type _CheckJob = tuple[str, dict[str, Any] | None, dict[str, str], bool, LocalInputs]
@@ -347,6 +347,7 @@ def _check(*, job: _CheckJob, empty: EmptyDuckDb, path: str) -> LocalSqlCheck:
             refusals=tuple(conversion.report["refusals"]),
             rendered=conversion.rendered,
             relied_on=relied_on(conversion.report),
+            python_functions=tuple(conversion.report["python_functions"]),
         ),
         missing=None,
         bound=False,
@@ -388,6 +389,7 @@ def _stored(job: _CheckJob) -> LocalSqlCheck | None:
             refusals=tuple(kept["refusals"]),
             rendered=str(kept["rendered"]),
             relied_on=tuple(kept["relied_on"]),
+            python_functions=tuple(kept["python_functions"]),
         ),
         missing=None,
         bound=False,
@@ -413,6 +415,7 @@ def _keep(*, job: _CheckJob, check: LocalSqlCheck) -> None:
                     "refusals": list(conversion.refusals),
                     "rendered": conversion.rendered,
                     "relied_on": list(conversion.relied_on),
+                    "python_functions": list(conversion.python_functions),
                 }
             ),
             encoding="utf-8",

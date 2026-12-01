@@ -102,11 +102,12 @@ export const topFolder = (node: CatalogNode): string => folderOf(node).split('/'
 
 /** A closed folder's card; `label` is its path below the open folder around it, when there is one. */
 /** `noun` names what the folder counts: nodes, or jobs on a group's graph. */
-export type GroupCard = { group: string; label?: string; count: number; ok: number; stale: number; failed: number; running?: number; skipped?: number; waiting?: number; dimmed?: boolean; noun?: string; empty?: string };
+export type GroupCard = { group: string; label?: string; count: number; ok: number; stale: number; failed: number; running?: number; skipped?: number; waiting?: number; notRun?: number; dimmed?: boolean; noun?: string; empty?: string };
 
 /**
  * A folder's card: how many nodes it holds, and how many last built fine, are stale or failed. A node
- * a run is following counts by its state in that run instead, sources too, since the run loads them.
+ * a run is following counts by its state in that run instead, sources too, since the run loads them,
+ * so every node the run holds is counted, the ones it ended without running too.
  */
 export function groupCard(group: string, members: CatalogNode[]): GroupCard {
 	const live = members.filter((n) => n.liveStatus);
@@ -121,7 +122,6 @@ export function groupCard(group: string, members: CatalogNode[]): GroupCard {
 		running: inRun('run'),
 		skipped: inRun('skip'),
 		waiting: inRun('wait'),
-		// A folder of a run's nodes the run ended without running.
-		...(live.length === members.length ? { empty: 'Not run' } : {})
+		notRun: inRun('notrun')
 	};
 }

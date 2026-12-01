@@ -238,16 +238,19 @@ pub(crate) fn build_janitor_execution_plan<'py>(
     let janitor: Bound<'py, PyAny> = native_field(invocation, "discovered_inputs")?
         .getattr("project_config")?
         .getattr("janitor")?;
-    let (own_database, own_schema) = project_target_settings(
+    let own_tables: OwnTablesLocation = match project_target_settings(
         &native_field(invocation, "discovered_inputs")?,
         &compiled.project,
         (&compiled.connection_config, &compiled.adapter),
     )?
-    .node_locations(&compiled.adapter)?;
-    let own_tables: OwnTablesLocation = own_schema
-        .extract::<Option<String>>()?
-        .map(|schema| Ok::<_, PyErr>((own_database.extract()?, schema)))
-        .transpose()?;
+    .own_table_locations_or_refusal(&compiled.adapter, "own tables")?
+    {
+        Ok((own_database, own_schema)) => own_schema
+            .extract::<Option<String>>()?
+            .map(|schema| Ok::<_, PyErr>((own_database.extract()?, schema)))
+            .transpose()?,
+        Err(_) => None,
+    };
     let plan: Bound<'py, PyAny> = within(
         &lifecycle(py, ("janitor", "janitor_candidate_planning"))?,
         |lifecycle| {
