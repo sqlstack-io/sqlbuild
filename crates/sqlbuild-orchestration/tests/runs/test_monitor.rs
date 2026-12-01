@@ -3,6 +3,8 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
+use serde_json::json;
+
 use crate::runs::main::execution::change_run::change_run;
 use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::main::execution::heartbeat_run::heartbeat_run;
@@ -174,8 +176,12 @@ fn given_silent_and_live_workers_when_the_scheduler_monitors_then_fenced_atomic_
                 .expect("observation");
             assert_eq!(recorded.len(), before.len() + 1);
             assert_eq!(
-                recorded.last().expect("fact")["event_type"],
-                "run_unresponsive"
+                (
+                    &recorded.last().expect("fact")["event_type"],
+                    &recorded.last().expect("fact")["severity"]
+                ),
+                (&json!("run_unresponsive"), &json!("warning")),
+                "a run that stopped sending heartbeats is a warning in its log"
             );
             let (state, repeated) = scheduler_cycle(store, state)
                 .await
