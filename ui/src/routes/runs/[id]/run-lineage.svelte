@@ -56,13 +56,25 @@
 	// ---- a job run: its nodes by folder ----
 	const nodeTypes = { asset: AssetNode, folder: FolderNode, folderBox: JobBoxNode, stub: StubNode };
 	let open = $state<ReadonlySet<string> | null>(null);
+	/** Folders a person closed: they stay closed even where the graph would open them to show the order. */
+	let kept = $state<ReadonlySet<string>>(new Set());
 	// Laid out and fitted whenever what is drawn changes; a live update to the same cards keeps their places.
 	const flow = new GraphFlow({ layout: layoutFolderGraph, fitEachLayout: true });
 	/** Every folder starts open, so the run's cards show inside their folders; a folder's header closes it. */
 	const allFolders = (data: CatalogNode[]) => new Set(folderTree(data).folders.keys());
 	function draw(data: CatalogNode[]) {
 		const opened = open ?? allFolders(data);
-		const graph = lineageGraph(data, { grouped: true, open: opened, tree: folderTree(data), onclose: (f) => setOpen(withFolderClosed(opened, f)), onadd: () => {} });
+		const graph = lineageGraph(data, {
+			grouped: true,
+			open: opened,
+			tree: folderTree(data),
+			kept,
+			onclose: (f) => {
+				kept = new Set([...kept, f]);
+				setOpen(withFolderClosed(opened, f));
+			},
+			onadd: () => {}
+		});
 		const selected = new Set(view.selected);
 		const excluded = new Set(view.excluded);
 		// A folder box holding open folder boxes is marked, so zoomed out only the innermost ones show counts.
@@ -85,7 +97,11 @@
 		untrack(() => (data.length ? flow.show(draw(data), { refresh }) : flow.clear()));
 	});
 	function onnodeclick({ node, event }: { node: Node; event: MouseEvent | TouchEvent }) {
-		if (node.type === 'folder') return setOpen(new Set([...(open ?? allFolders(runCatalog)), String(node.data.group)]));
+		if (node.type === 'folder') {
+			const folder = String(node.data.group);
+			kept = new Set([...kept].filter((f) => f !== folder));
+			return setOpen(new Set([...(open ?? allFolders(runCatalog)), folder]));
+		}
 		if (node.type !== 'asset') return;
 		void event;
 		view.clickNode(node.id);

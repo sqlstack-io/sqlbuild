@@ -56,7 +56,6 @@
 
 	// The side list is the folder tree, opened and closed together with the graph's folders. With a
 	// selection, each folder counts the nodes it holds there and what lies outside it is muted.
-	const LIST_LIMIT = 500;
 	type BrowserRow =
 		| { type: 'folder'; id: string; label: string; depth: number; count: number; open: boolean }
 		| { type: 'node'; id: string; depth: number; node: Pick<Node, 'id' | 'data'> };
@@ -128,8 +127,6 @@
 		{/each}
 		{#if browserNodes.length === 0}
 			<div class="browser-empty">{selection.active ? 'No nodes in the selection.' : 'No nodes.'}</div>
-		{:else if selection.active && browserNodes.length > LIST_LIMIT}
-			<div class="browser-empty">First {LIST_LIMIT} of {browserNodes.length} matches</div>
 		{/if}
 	</div>
 </aside>

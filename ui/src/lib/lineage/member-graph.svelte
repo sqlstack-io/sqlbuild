@@ -116,7 +116,7 @@
 		foldersReady = true;
 		openMemberFolders = untrack(initialFolders);
 	});
-	/** Folders the graph opened to show the order and a person then closed: they stay closed. */
+	/** Folders a person closed: they stay closed even where the graph would open them to show the order. */
 	let keptClosed = $state<ReadonlySet<string>>(new Set());
 	function openMemberFolder(folder: string) {
 		anchorOn(memberFolderCardId(folder), memberFolderBoxId(folder));
@@ -125,8 +125,7 @@
 	}
 	function closeMemberFolder(folder: string) {
 		anchorOn(memberFolderBoxId(folder), memberFolderCardId(folder));
-		// A folder open only because the graph opened it stays closed once closed.
-		if (!openMemberFolders.has(folder)) keptClosed = new Set([...keptClosed, folder]);
+		keptClosed = new Set([...keptClosed, folder]);
 		openMemberFolders = new Set([...openMemberFolders].filter((f) => f !== folder && !f.startsWith(`${folder}/`)));
 	}
 	const folderOption = $derived(foldersOn && hasFolders ? { tree, open: openMemberFolders, kept: keptClosed, onclose: closeMemberFolder } : undefined);

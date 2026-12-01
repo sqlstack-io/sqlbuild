@@ -64,9 +64,10 @@ export class GraphFlow {
 	 * moved; anything else is laid out again once its cards are measured.
 	 */
 	show(graph: { nodes: Node[]; edges: Edge[] }, { shape = shapeOf(graph.nodes), refresh = refreshData }: { shape?: string; refresh?: (drawn: Node, fresh: Node) => Node } = {}) {
-		if (shape === this.#shape && this.nodes.length) {
+		// Read untracked: an effect that draws must not run again because it drew.
+		const current = untrack(() => this.nodes);
+		if (shape === this.#shape && current.length) {
 			const fresh = new Map(graph.nodes.map((n) => [n.id, n]));
-			const current = untrack(() => this.nodes);
 			const next = current.map((n) => {
 				const f = fresh.get(n.id);
 				return f ? refresh(n, f) : n;
