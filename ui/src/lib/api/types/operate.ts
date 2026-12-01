@@ -148,7 +148,7 @@ export type RunFilter = {
 	schedules?: string[];
 	/** Sensor names (trigger type `sensor`). */
 	sensors?: string[];
-	/** Runs that execute any of these nodes. */
+	/** Runs that select this node; the server filters by one node at a time. */
 	nodeKeys?: string[];
 	/** Run ID prefixes, with or without the `run-` prefix. */
 	ids?: string[];
@@ -186,8 +186,6 @@ export type RunRow = {
 	lostContactLimitSeconds: number;
 	/** Cancel requested and not yet finished. */
 	cancelRequestedAt: Iso | null;
-	/** Ad-hoc runs: the selection as typed. */
-	selection: string[];
 	/** How many nodes a rerun from failure would run; zero when every node finished. */
 	rerunFromFailureCount: number;
 };

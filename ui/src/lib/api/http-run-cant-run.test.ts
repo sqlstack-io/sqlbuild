@@ -45,7 +45,6 @@ function runRecord(reason: string | null, change: Partial<Wire['RunRecord']> = {
 		started_at: AT,
 		ended_at: AT,
 		cancel_requested_at: null,
-		selection_json: [],
 		node_counts_json: { failed: 1 },
 		ignored_audit_failures: 0,
 		last_event_storage_id: 9,
