@@ -95,8 +95,6 @@ pub(crate) const LOCATION_SINK_KIND: &str = "sink_deliveries";
 pub(crate) const RECALL_DELIVERY_KIND: &str = "recall_delivery";
 /// Hours of Recall delivery reports a problem scan reads; a location reports about every five minutes.
 pub(crate) const RECALL_REPORT_WINDOW_HOURS: i64 = 24;
-/// The most Recall delivery reports a problem scan reads.
-pub(crate) const RECALL_REPORT_LIMIT: i64 = 1000;
 /// How long the oldest waiting run may wait for the Recall store before it is a problem.
 pub(crate) const RECALL_BACKLOG_GRACE_MINUTES: i64 = 60;
 

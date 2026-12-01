@@ -4467,23 +4467,28 @@ export interface components {
             /** @enum {string} */
             kind: "retry_delay";
         };
-        /** @description A target whose finished server runs wait to reach its Recall store, as its location's newest delivery pass found. */
+        /** @description A target whose Recall delivery needs attention: its finished server runs have waited too long for its store, or its location's passes keep failing. */
         RecallBacklog: {
             /** @description Why the newest pass stopped, redacted; absent when it finished but runs still wait. */
             error?: string | null;
+            /**
+             * Format: date-time
+             * @description No pass has succeeded since then: the newest successful pass, or the first report of the last day when none succeeded. Absent when the newest pass succeeded.
+             */
+            failing_since?: string | null;
             /** Format: uuid */
             location_id: string;
             location_name: string;
             /**
              * Format: int64
-             * @description Run invocations the store lacks.
+             * @description Run invocations the store lacked when a pass last counted them; absent when no pass in the last day counted.
              */
-            missing: number;
+            missing?: number | null;
             /**
              * Format: date-time
-             * @description When the oldest of their runs ended; the server deletes its log `run_log_days` after.
+             * @description When the oldest of those runs ended; the server deletes its log `run_log_days` after. Absent when none waited.
              */
-            oldest_missing_at: string;
+            oldest_missing_at?: string | null;
             /**
              * Format: date-time
              * @description When the location reported the pass.

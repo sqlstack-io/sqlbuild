@@ -192,8 +192,12 @@ pub(crate) struct RecallBacklogTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
     pub(crate) reports: Vec<(u64, i64, Option<&'static str>)>,
-    /// The backlog listed, as missing runs and error; `None` when the target has no problem.
-    pub(crate) expected_backlog: Option<(u64, Option<&'static str>)>,
+    /// How long ago the target's reports were made.
+    pub(crate) reported_minutes_ago: i64,
+    /// Successful reports another target makes afterwards, more than a problem scan once read.
+    pub(crate) later_reports_elsewhere: usize,
+    /// The backlog listed, as missing runs, whether passes are failing, and error; `None` when the target has no problem.
+    pub(crate) expected_backlog: Option<(Option<u64>, bool, Option<&'static str>)>,
 }
 
 pub(crate) struct StoredSinkTestCase {

@@ -313,8 +313,9 @@ sqb recall query --target prod \
   ClickHouse writer needs `SELECT` as well as `INSERT`.
 - Only runs the store still needs within `retention` are copied, and each lands once, however
   often a copy is retried.
-- While the store can't be written, the location keeps trying. Once the oldest waiting run has
-  waited for an hour, **Problems** shows how many wait and since when.
+- While the store can't be written, the location keeps trying. **Problems** shows the target once
+  its oldest waiting run has waited for an hour, or once no copy pass has succeeded for an hour,
+  with how many runs wait and the newest error, until a pass succeeds.
 - The server keeps a finished run's log for its `run_log_days`, 14 days by default
   ([server retention](../../cli/server.md#set-retention)). A run not copied by then isn't copied.
 - A target with Recall disabled copies nothing.
