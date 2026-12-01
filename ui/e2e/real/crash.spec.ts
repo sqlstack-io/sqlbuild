@@ -57,7 +57,7 @@ test("a stopped worker's unreached nodes read as not run, and the jobs that read
 	// The line under the title names the job that stopped and why, and that it held one job back, first.
 	const cause = page.getByTestId('root-cause').first();
 	await expect(cause).toContainText('crash_job');
-	await expect(cause).toContainText('crash_wait failed: worker stopped');
+	await expect(cause).toContainText(/crash_wait failed: the worker (exited with code \d+|stopped) without reporting a result/);
 	await expect(cause).toContainText('held back 1 job');
 	await expect(page.getByTestId('run-summary')).toContainText('1 not run');
 
@@ -67,11 +67,11 @@ test("a stopped worker's unreached nodes read as not run, and the jobs that read
 	await expect(page.getByTestId('node-cause')).toContainText('crash_after did not run in crash_job');
 	await page.getByTestId('node-cause').getByRole('button', { name: 'open crash_after' }).click();
 	await expect(page.getByTestId('node-drawer')).toContainText('Not run');
-	await expect(page.getByTestId('node-cause')).toContainText('worker stopped');
+	await expect(page.getByTestId('node-cause')).toContainText(/the worker (exited with code \d+|stopped) without reporting a result/);
 
 	// The job's panel gives its attempt's own outcome.
 	await page.getByRole('button', { name: 'crash_job', exact: true }).first().click();
-	await expect(page.getByTestId('job-stopped')).toContainText('Stopped: worker stopped');
+	await expect(page.getByTestId('job-stopped')).toContainText(/Stopped: the worker (exited with code \d+|stopped) without reporting a result/);
 	await expect(page.getByRole('alert')).toHaveCount(0);
 
 	// The job's own page leads its failure with the node the worker was building, in the server's R013

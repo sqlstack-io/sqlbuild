@@ -1177,9 +1177,10 @@ impl WorkerBuild {
             .then(|| self.worker.bind(py).get().lost_control(py))
             .transpose()?
             .flatten();
-        let reason: String = refusal
-            .or(lost)
-            .unwrap_or_else(|| "worker executor completed and closed its connections".into());
+        let reason: String = refusal.or(lost).unwrap_or_else(|| match outcome {
+            RunOutcome::Failed => String::new(),
+            _ => "worker executor completed and closed its connections".into(),
+        });
         py.detach(|| self.logs.close());
         let summary = py.detach(|| finish_output_upload(UPLOAD_CLOSE_BUDGET));
         if let Some((message, change)) = summary.as_ref().and_then(upload_loss) {
