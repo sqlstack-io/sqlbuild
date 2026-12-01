@@ -1276,3 +1276,12 @@ class LostWorkerTestCase:
     # The DuckShop edge case that holds the expected node statuses, codes and message.
     fixture: str
     expected_status: str
+
+
+@dataclass(frozen=True)
+class ManagedLoaderCatalogTestCase:
+    description: str
+    # Each catalog node's kind and dependencies, by node key.
+    expected_nodes: dict[str, tuple[str, list[str]]]
+    # Each selector's selected keys and refusal code, as the server's selection API answers.
+    expected_selections: dict[str, tuple[list[str], str | None]]

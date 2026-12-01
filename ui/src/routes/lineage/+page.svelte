@@ -45,7 +45,7 @@
 	import { app } from '$lib/state/app.svelte';
 	import { catalogNodes as sharedCatalog, useCatalogNodes } from '$lib/state/catalog.svelte';
 	import { shortName } from '$lib/build-area/labels';
-	import { cardStatus, folderOf } from '$lib/lineage/catalog-graph';
+	import { cardStatus, folderOf, managedLoaders } from '$lib/lineage/catalog-graph';
 	import { MAX_DRAWN, expandAll, folderBoxId, folderCardId, opensByFolder, tooManyToDraw, folderTree, layoutFolderGraph, withFolderClosed, withFoldersOpen, type FolderTree } from '$lib/lineage/folder-graph';
 	import { NODES_PARAM, coveredFolders, folderTerms, holdsTerms, inSelection, lineageGraph, parseNodes, shownNodes, withTerms } from '$lib/lineage/folder-selection';
 	import JobBoxNode from '$lib/lineage/job-box-node.svelte';
@@ -74,7 +74,8 @@
 	const initialFocus = page.url.searchParams.get('focus') ?? legacyFocus ?? (/^[^\s,~+*:/]+$/.test(linked.select) ? linked.select : null);
 	// The selection bar: what `sqb build -s … --exclude …` selects. The graph draws exactly those nodes, and
 	// nothing else until Show all: context comes from the selection's own `+`, never from the graph.
-	const selection = createSelection({ url: true, initial: legacyFocus ? { ...linked, select: '' } : linked });
+	const loaders = $derived(managedLoaders(catalog.data ?? []));
+	const selection = createSelection({ url: true, initial: legacyFocus ? { ...linked, select: '' } : linked, loaders: () => loaders });
 	/** Node names for the selection bar, as a bare name selects them, with their folder. */
 	const selectionNames = $derived((catalog.data ?? []).map((n) => ({ value: shortName(n.key), hint: folderOf(n) })));
 	let nodes = $state.raw<Node[]>([]);

@@ -11,7 +11,7 @@ use sqlbuild_orchestration::scheduler::models::SchedulerLease;
 use sqlbuild_orchestration::store::errors::ControlError;
 use sqlbuild_orchestration::store::models::ControlStore;
 
-use crate::workers::_helpers::supervisor::{publish_end, terminal};
+use crate::workers::_helpers::supervisor::{publish_end, terminal, unreported_exit};
 use crate::workers::models::{ClaimedWorker, WorkerChild, WorkerExit, Workers};
 
 impl ClaimedWorker {
@@ -65,10 +65,10 @@ impl ClaimedWorker {
         let state = observe_run(store, self.claim.request.run_id).await?;
         if !terminal(state.status) {
             let lease = lease.ok_or(ControlError::Fenced)?;
-            let reason = if self.child.is_none() {
-                "worker launch preparation failed before a child started"
+            let reason: String = if self.child.is_none() {
+                "worker launch preparation failed before a child started".into()
             } else {
-                "scheduler confirmed its worker stopped or absent"
+                unreported_exit(self.exit)
             };
             let lost = (self.child.is_some() && state.cancel_requested_at.is_none())
                 .then_some((&state, self.exit));
@@ -83,7 +83,7 @@ impl ClaimedWorker {
                         } else {
                             RunOutcome::Failed
                         },
-                        reason: reason.into(),
+                        reason,
                         exit_code: self.exit.and_then(WorkerExit::code),
                     },
                 ),

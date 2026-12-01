@@ -97,6 +97,22 @@ export function folderOf(node: CatalogNode): string {
 	return node.kind === 'seed' ? 'seeds' : PYTHON_KINDS.includes(node.kind) ? PYTHON_FOLDER : FUNCTION_KINDS.includes(node.kind) ? 'functions' : 'models';
 }
 
+/**
+ * Each source's managed loaders: the `loader` nodes the catalog lists among its upstream. A selection holds a
+ * managed loader through the source it fills, as `sqb build` selects it, never by its own key.
+ */
+export function managedLoaders(nodes: readonly CatalogNode[]): Map<string, string[]> {
+	const loaders = new Set(nodes.filter((n) => n.kind === 'loader').map((n) => n.key));
+	const out = new Map<string, string[]>();
+	if (!loaders.size) return out;
+	for (const n of nodes) {
+		if (n.kind !== 'source') continue;
+		const fills = n.upstream.filter((k) => loaders.has(k));
+		if (fills.length) out.set(n.key, fills);
+	}
+	return out;
+}
+
 /** The outermost folder around a node, such as `marts`, which the catalog filters and Overview counts by. */
 export const topFolder = (node: CatalogNode): string => folderOf(node).split('/')[0];
 

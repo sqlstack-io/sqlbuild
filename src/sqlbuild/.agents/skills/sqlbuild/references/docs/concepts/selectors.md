@@ -72,7 +72,7 @@ sqb build --select sql/models/marts
 sqb build --select path:sql/models/intermediate
 ```
 
-Any name containing `/` is treated as a path selector, so `path:sql/models/marts` and a bare `sql/models/marts` work the same way. Path selectors require an explicit root directory: `sql/models/` for SQL models or `python/nodes/` for Python nodes. Nested paths work too: `sql/models/staging/orders` or `python/nodes/exports`.
+Any name containing `/` is treated as a path selector, so `path:sql/models/marts` and a bare `sql/models/marts` work the same way. Path selectors require an explicit root directory: `sql/models/` for SQL models or `python/nodes/` for Python nodes. Nested paths work too: `sql/models/staging/orders` or `python/nodes/exports`. A path that holds managed loaders selects the sources they fill; see [Seed, source and load](#seed-source-and-load).
 
 ### Seed, source and load
 
@@ -80,6 +80,16 @@ Any name containing `/` is treated as a path selector, so `path:sql/models/marts
 sqb build --select seed:waffle_types
 sqb build --select source:raw__orders
 sqb build --select load:shop+
+```
+
+A [managed source](python-nodes/loaders.md) is selected as its source, and building
+it runs its loader. A selector that matches the loader selects that source instead: the loader's
+folder, such as `python/nodes/loaders`, and `kind:loader` select every source their loaders fill.
+`loader:<name>` on a managed source's loader is refused with `S007`, which names the source to
+select:
+
+```text
+loader selector 'raw__orders' matches managed source loader 'raw__orders'; select it as source:raw__orders
 ```
 
 ### Kind

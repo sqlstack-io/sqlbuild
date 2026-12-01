@@ -70,7 +70,7 @@ pub(crate) fn run_selection(
     } else {
         groups(context, select)?
     };
-    let excluded: Atoms = groups(context, exclude)?;
+    let excluded: Atoms = excluded(context, exclude)?;
     selected = selected.difference(&excluded).cloned().collect();
     let required: Atoms = sql_atoms(build_resources(
         context.sql.graph,
@@ -164,22 +164,18 @@ fn unrunnable_check(
     })
 }
 
-/// The SQL keys, with the source each selected intermediate loader writes, and the selected Python node names.
+/// The SQL keys, with the source each selected loader writes, and the selected Python node names.
 fn selection(context: &SelectionContext<'_>, sql: Vec<ObjectKey>, atoms: &Atoms) -> RunSelection {
-    let terminal: HashSet<&str> = context
-        .sql
-        .sources
-        .iter()
-        .filter_map(|(_, loader)| loader.as_deref())
-        .collect();
+    let terminal: HashMap<&str, &str> = terminal_loaders(context.sql);
     let mut keys: BTreeSet<ObjectKey> = sql.into_iter().collect();
     let mut names: Vec<String> = Vec::new();
     for atom in atoms {
         let Atom::Python(name) = atom else {
             continue;
         };
-        if context.nodes.is_kind(name, LOADER_KIND) && !terminal.contains(name.as_str()) {
-            keys.insert((SOURCE_RESOURCE.to_owned(), name.clone()));
+        if context.nodes.is_kind(name, LOADER_KIND) {
+            let source: &str = terminal.get(name.as_str()).copied().unwrap_or(name);
+            keys.insert((SOURCE_RESOURCE.to_owned(), source.to_owned()));
         }
         names.push(name.clone());
     }
@@ -197,7 +193,7 @@ pub(crate) fn node_selection(
 ) -> Result<RunSelection, SelectorError> {
     validate_boundaries(context)?;
     let selected: Atoms = groups(context, select)?
-        .difference(&groups(context, exclude)?)
+        .difference(&excluded(context, exclude)?)
         .cloned()
         .collect();
     let sql: Vec<ObjectKey> = build_resources(
@@ -206,6 +202,23 @@ pub(crate) fn node_selection(
         BuildResources::SELECTION,
     );
     Ok(selection(context, sql, &selected))
+}
+
+/// The excluded atoms with the managed loader of each excluded source, which runs only as that source.
+fn excluded(context: &SelectionContext<'_>, exclude: &[String]) -> Resolved {
+    let mut atoms: Atoms = groups(context, exclude)?;
+    let loaders: Vec<Atom> = source_loaders(context.sql)
+        .into_iter()
+        .filter(|(source, _)| {
+            atoms.contains(&Atom::Sql((
+                SOURCE_RESOURCE.to_owned(),
+                (*source).to_owned(),
+            )))
+        })
+        .map(|(_, loader)| Atom::Python(loader.to_owned()))
+        .collect();
+    atoms.extend(loaders);
+    Ok(atoms)
 }
 
 fn groups(context: &SelectionContext<'_>, raw_groups: &[String]) -> Resolved {
