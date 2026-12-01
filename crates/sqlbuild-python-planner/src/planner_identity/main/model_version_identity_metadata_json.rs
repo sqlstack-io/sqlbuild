@@ -11,11 +11,12 @@ use sqlbuild_python_project::compiled_views::main::compiled_models::config::conf
 use sqlbuild_python_project::compiled_views::main::compiled_models::deps::deps;
 use sqlbuild_python_project::compiled_views::main::compiled_models::name_object::name_object;
 
-/// Deterministic non-query model fingerprint metadata JSON.
+/// Deterministic non-query model fingerprint metadata JSON, holding the layout block `dialect` applies.
 pub fn model_version_identity_metadata_json<'py>(
     model: &Bound<'py, PyAny>,
     function_local_hashes: Option<&Bound<'py, PyAny>>,
     hook_version_hashes: Option<&Bound<'py, PyAny>>,
+    dialect: Option<&str>,
 ) -> PyResult<String> {
     let py: Python<'py> = model.py();
     let local_function_hashes: Bound<'py, PyDict> = PyDict::new(py);
@@ -40,7 +41,7 @@ pub fn model_version_identity_metadata_json<'py>(
         execution_signature(model, &config_values, hook_version_hashes)?;
     version_identity_metadata_json(
         &name_object(model)?,
-        &config_values,
+        (&config_values, dialect),
         (
             Some(local_function_hashes.into_any()),
             Some(signature.into_any()),

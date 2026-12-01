@@ -242,6 +242,7 @@ fn planning_error_text(warning: &Bound<'_, PyAny>) -> PyResult<PlanWarningText> 
         severity: ERROR_SEVERITY.to_owned(),
         message: lines,
         model_name: optional_text(&native_field(warning, "model_name")?)?,
+        code: None,
     })
 }
 
@@ -568,6 +569,7 @@ pub(crate) fn report(arguments: &KeywordArguments<'_>) -> PyResult<PlanTextRepor
             )?)?,
             message: text(&native_field(&warning, "message")?)?,
             model_name: optional_text(&native_field(&warning, "model_name")?)?,
+            code: optional_text(&native_field(&warning, "code")?)?,
         });
     }
     let mut seeds: Vec<SeedPlanText> = Vec::new();

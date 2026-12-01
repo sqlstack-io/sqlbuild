@@ -175,6 +175,12 @@ pub(super) fn owner_column_edits(contents: &'static str) -> Result<Vec<TextEdit>
     Ok(edits)
 }
 
+pub(super) fn date_column_edits(contents: &'static str) -> Result<Vec<TextEdit>, RefactorError> {
+    let text: Vec<char> = chars(contents);
+    let tokens = header_tokens(contents, &text)?.unwrap_or_default();
+    Ok(column_config_edits(&text, &tokens, "date", "order_date"))
+}
+
 pub(super) fn schema_model_edits(contents: &'static str) -> Result<Vec<TextEdit>, RefactorError> {
     schema_model_name_edits(
         contents,

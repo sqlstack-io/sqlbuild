@@ -151,3 +151,19 @@ test("a group run's page shows its tree after one read of all its runs' nodes, h
 	const counted = reads.filter((path) => !path.endsWith('/edges') && !path.endsWith('/platform/problems'));
 	expect(counted.length, counted.join('\n')).toBeLessThanOrEqual(FIRST_LOAD_READS);
 });
+
+test('a node filter on the runs list finds a run older than the newest thousand', async ({ page }) => {
+	const hold = latest(await server.members(groupRunId), 'hold_job')!;
+	const node = (await server.nodes(hold.run_id))[0].node_key;
+	const other = (await server.nodes(groupRunId)).map((n) => n.node_key).find((key) => key !== node)!;
+	server.seedFinishedRuns(1000);
+	await page.goto(`${server.uiUrl}/runs?children=1&q=${encodeURIComponent(`node:${node}`)}`);
+	// The server lists the runs that select the node, so the job run shows on the first page however many runs came after it.
+	const runLinks = page.locator('table.sb-table tbody a[href*="/runs/"]');
+	await expect(page.locator(`table.sb-table tbody a[href*="/runs/${hold.run_id}"]`).first()).toBeVisible({ timeout: 30_000 });
+	await expect(page.getByRole('alert')).toHaveCount(0);
+	// Two nodes are refused, and the rows of the filter before go with the refusal rather than standing in for its answer.
+	await page.getByRole('textbox', { name: 'Search and filter runs' }).fill(`node:${node} node:${other}`);
+	await expect(page.getByText("Couldn't load runs: Filter runs by one node at a time")).toBeVisible();
+	await expect(runLinks).toHaveCount(0);
+});

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import fcntl
+import json
 import os
 import pty
 import re
@@ -831,3 +832,11 @@ def stringify_warehouse_rows(
             normalized_row.append(stringifiers.get(type(value), str)(value))
         normalized_rows.append(tuple(normalized_row))
     return tuple(normalized_rows)
+
+
+def plan_warning_codes(plan_stdout: str) -> tuple[str, ...]:
+    """The sorted warning and note codes of a `sqb plan --json` output."""
+
+    warnings: list[dict[str, object]] = json.loads(plan_stdout)["warnings"]
+    codes: list[object] = [row.get("code") for row in warnings]
+    return tuple(sorted(map(str, filter(None, codes))))

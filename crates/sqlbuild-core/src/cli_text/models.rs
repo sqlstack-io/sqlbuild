@@ -404,6 +404,15 @@ pub struct PlanWarningText {
     pub severity: String,
     pub message: String,
     pub model_name: Option<String>,
+    pub code: Option<String>,
+}
+
+/// How a plan section of diagnostics is styled.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum DiagnosticTone {
+    Error,
+    Warning,
+    Note,
 }
 
 /// The source freshness observed by a direct plan, by outcome.

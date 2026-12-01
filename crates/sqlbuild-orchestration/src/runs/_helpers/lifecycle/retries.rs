@@ -1,6 +1,6 @@
 //! Queue the `[retry]` attempts of a run's failures in the same transaction: a top-level job run's as each node fails, a group member's inside its group run when it ends.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::TimeDelta;
 use serde_json::json;
@@ -15,7 +15,7 @@ use crate::runs::_helpers::lifecycle::pinned_jobs::narrow_pinned_jobs;
 use crate::runs::_helpers::lifecycle::queued::{extend_queued_run, narrow_queued_run};
 use crate::runs::_helpers::requests::past_runs::blocked_nodes;
 use crate::runs::_helpers::requests::rerun::{frozen_rerun, frozen_retry, rerun_write_set};
-use crate::runs::constants::NODES_PER_STATEMENT;
+use crate::runs::constants::{LOADER_KEY_PREFIX, NODES_PER_STATEMENT};
 use crate::runs::constants::{
     MEMBER_RECOVERED_EVENT, MEMBER_RETRYING_EVENT, RETRY_NARROWED_EVENT, RETRYING_EVENT,
 };
@@ -222,7 +222,7 @@ pub(crate) async fn queue_node_retry(
     Ok(transaction)
 }
 
-/// The failed node and the nodes downstream of it in the run, when a retry can build them all now: each reads, within the run's selection, only nodes the retry builds or the run has settled. Otherwise none, and the run's retry when it ends builds them once what they read is built.
+/// The failed node and the nodes downstream of it in the run, when a retry can build them all now: each reads, within the run's selection, only nodes the retry builds or the run has settled. A loader runs as the selected sources that list it and never as a node of its own, so a node that reads a loader reads those sources and what the loader reads. Otherwise none, and the run's retry when it ends builds them once what they read is built.
 async fn retry_now(
     transaction: ControlTransaction,
     (source, failed): (&RunRequest, &str),
@@ -230,7 +230,7 @@ async fn retry_now(
     let snapshot = snapshot_nodes(&transaction.store, source.snapshot_id).await?;
     let mut nodes = BTreeSet::from([failed.to_owned()]);
     let downstream = blocked_nodes(&snapshot, None, (&nodes, &source.selection));
-    let reads = |key: &str| -> Vec<String> {
+    let deps = |key: &str| -> Vec<&str> {
         snapshot
             .get(key)
             .and_then(|node| node.definition.get("deps"))
@@ -238,9 +238,34 @@ async fn retry_now(
             .into_iter()
             .flatten()
             .filter_map(serde_json::Value::as_str)
-            .filter(|dependency| source.selection.contains(*dependency))
-            .map(str::to_owned)
             .collect()
+    };
+    let mut runs_as: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+    for selected in &source.selection {
+        for dependency in deps(selected) {
+            if dependency.starts_with(LOADER_KEY_PREFIX) {
+                runs_as.entry(dependency).or_default().push(selected);
+            }
+        }
+    }
+    let reads = |key: &str| -> Vec<String> {
+        let mut found: Vec<String> = Vec::new();
+        let mut pending: Vec<&str> = deps(key);
+        while let Some(dependency) = pending.pop() {
+            if source.selection.contains(dependency) {
+                found.push(dependency.to_owned());
+            } else if dependency.starts_with(LOADER_KEY_PREFIX) {
+                found.extend(
+                    runs_as
+                        .get(dependency)
+                        .into_iter()
+                        .flatten()
+                        .map(|selected| (*selected).to_owned()),
+                );
+                pending.extend(deps(dependency));
+            }
+        }
+        found
     };
     let others: BTreeSet<String> = downstream
         .iter()

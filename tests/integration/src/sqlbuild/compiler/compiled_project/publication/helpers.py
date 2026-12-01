@@ -87,6 +87,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.helpers import (
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_types import (
     BlockedGroup,
+    BlockedProducerLoadTestCase,
     ClaimedWorker,
     ScheduledWorker,
     SnapshotApi,
@@ -1502,6 +1503,17 @@ def cancel_running_statement(
         check=False,
     )
     assert cancelled.returncode == 0, cancelled.stderr
+
+
+def selected_nodes(api: SnapshotApi, run: dict[str, Any], target: str = "development") -> list[str]:
+    """The node keys a run selects, read from its own nodes as its page does."""
+    request: Request = Request(
+        f"{api.url}/api/locations/{api.location_id}/targets/{quote(target, safe='')}"
+        f"/runs/{run['run_id']}/nodes",
+        headers={"Authorization": f"Bearer {api.bearer}"},
+    )
+    with urlopen(request, timeout=5) as response:
+        return [node["node_key"] for node in json.load(response)]
 
 
 def wait_for_run(
@@ -3107,6 +3119,80 @@ def blocked_group_files(feed: Path, gate: Path) -> dict[str, str]:
     }
 
 
+def round_trip_loader_files(
+    test_case: BlockedProducerLoadTestCase, description: str
+) -> dict[str, str]:
+    """DuckShop's blocked-producer loader: marts_job also exports broken_orders through an asset,
+    and the case's loader job loads the export back through a loader that depends on the asset;
+    each job the case selects for is described `description`."""
+    edge_cases: Path = Path("benchmarks/duckshop/edge_cases/orchestration")
+    members: list[str] = list(
+        dict.fromkeys([test_case.loader_job, "marts_job", "staging_job", "gate_job"])
+    )
+    return {
+        "sqlbuild_project.toml": (
+            'name = "orders"\nadapter = "duckdb"\n'
+            '[connections.local]\ndatabase = "warehouse.duckdb"\n'
+            '[targets.development]\nschema = "main"\n'
+            "[settings]\nallow_warehouse_round_trips = true\n"
+        ),
+        "python/nodes/assets/export_orders/asset.py": (
+            edge_cases / "blocked_producer_export.py"
+        ).read_text(),
+        "python/nodes/loads/raw_exports/loader.py": (
+            edge_cases / "blocked_producer_loader.py"
+        ).read_text(),
+        "sql/sources/raw_exports.yml": (edge_cases / "blocked_producer_loader.yml").read_text(),
+        "orchestration/job_groups/annual_orders_job_group.toml": (
+            'name = "annual_orders_job_group"\n'
+            'description = "Stage, build marts, then the gated orders."\n'
+            f"jobs = {json.dumps(members)}\n"
+            'schedule = { cron = "0 0 * * *", timezone = "UTC", '
+            'starts_at = "2000-01-01T00:00:00Z" }\n'
+        ),
+    } | {
+        f"orchestration/jobs/{job}.toml": (
+            f'name = "{job}"\ndescription = "{description}"\nselect = "{select}"\n'
+        )
+        for job, select in test_case.selections.items()
+    }
+
+
+def loader_member_outcome(
+    group: BlockedGroup, loader_job: str, run: dict[str, Any]
+) -> tuple[list[str], list[tuple[str, str, str | None]], bool]:
+    """What `run`, an attempt of `loader_job`, saw: the members `loader_job` waits for in the
+    published group, its nodes as (key, status, the node it was skipped because of), and whether
+    the loader's function ran."""
+    waits: dict[str, list[str]] = published_member_waits(
+        group.database, run["run_id"], "annual_orders_job_group"
+    )
+    nodes: list[tuple[str, str, str | None]] = [
+        (key, status, cause)
+        for key, status, cause in control_query(
+            group.database,
+            "SELECT node_key, status, skipped_because_of FROM sqb_run_nodes "
+            "WHERE run_id=? AND kind='node' ORDER BY node_key",
+            run["run_id"],
+        )
+    ]
+    return waits[loader_job], nodes, bool(list(group.worker.project.rglob("raw_exports.called")))
+
+
+def published_member_waits(database: str, run_id: str, group: str) -> dict[str, list[str]]:
+    """The members each member of `group` waits for, as the snapshot run `run_id` ran on
+    published them."""
+    (body,) = control_query(
+        database,
+        "SELECT d.body FROM sqb_runs r "
+        "JOIN sqb_snapshot_documents s ON s.snapshot_id=r.snapshot_id "
+        "JOIN sqb_documents d ON d.document_hash=s.document_hash "
+        "WHERE r.run_id=? AND s.kind='groups'",
+        run_id,
+    )[0]
+    return json.loads(gzip.decompress(bytes(body)))[group]["jobs"]
+
+
 def blocked_sensor_files() -> dict[str, str]:
     """Sensors on marts_job's `failed` and `blocked` runs, each requesting its own job."""
     return {
@@ -3181,8 +3267,11 @@ def open_gate(gate: Path) -> None:
     threading.Thread(target=write, daemon=True).start()
 
 
-def retry_group_member(group: BlockedGroup, control: Path, job_key: str) -> Any:
-    """An admin's retry of `job_key`'s unfinished nodes inside the group run: the response."""
+def retry_group_member(
+    group: BlockedGroup, control: Path, job_key: str, scope: str = "unfinished_nodes"
+) -> Any:
+    """An admin's retry of `job_key`'s `scope`, such as its unfinished nodes, inside the group run:
+    the response."""
     admin: dict[str, Any] = provision_person(
         control, "create-user", "orders-admin", database_url=group.url
     )
@@ -3193,7 +3282,7 @@ def retry_group_member(group: BlockedGroup, control: Path, job_key: str) -> Any:
             "run_id": str(uuid4()),
             "group_run_id": group.group_id,
             "job_key": job_key,
-            "scope": "unfinished_nodes",
+            "scope": scope,
             "reason": "The feed is fixed",
         },
         session=person_login(group.worker.api, admin["name"]),

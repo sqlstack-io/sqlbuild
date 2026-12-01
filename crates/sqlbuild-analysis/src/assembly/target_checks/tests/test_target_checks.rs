@@ -119,7 +119,7 @@ fn given_target_error_when_formatting_then_matches_python_message() {
                 tables: "resource cost history",
                 schema: None,
             },
-            expected_message: "No target is selected, and the snowflake adapter has no default schema, so SQLBuild has no schema for its resource cost history. Select a target with a schema or loader_schema in sqlbuild_project.toml; SQLBuild keeps its own tables there.",
+            expected_message: "No target is selected, and the snowflake adapter has no default schema, so SQLBuild has no schema for its resource cost history. Run with --target, or set default_target in sqlbuild_project.toml, naming a target with a schema or loader_schema; SQLBuild keeps its own tables there.",
         },
     ];
 

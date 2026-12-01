@@ -7,6 +7,7 @@ use crate::declaration_files::main::bare_number_failure::bare_number_failure;
 use crate::model_files::_helpers::output_columns::output_column_locations;
 use crate::model_files::models::{DiscoveredModelFile, ModelFileOptions};
 use crate::models::{DiscoveryFailure, FailureKind};
+use sqlbuild_core::constants::{CLICKHOUSE_BLOCK_MOVED_HELP, CLICKHOUSE_BLOCK_MOVED_KEYS};
 use sqlbuild_sqltext::compiler::main::model_header_byte_matching::match_one_bytes;
 use sqlbuild_sqltext::compiler::main::model_header_single_parsing::parse_one;
 use sqlbuild_sqltext::compiler::models::AuthoredValue;
@@ -57,6 +58,15 @@ pub(crate) fn parse_model_file(
             "MODEL() option(s) {} in '{file_path}' were removed with virtual environments; \
              projects run in direct mode",
             removed.join(", ")
+        )));
+    }
+    let moved: Vec<&str> = header_keys(&header_values)
+        .filter(|key| CLICKHOUSE_BLOCK_MOVED_KEYS.contains(key))
+        .collect();
+    if !moved.is_empty() {
+        return Err(failure(format!(
+            "MODEL() option(s) {} in '{file_path}': {CLICKHOUSE_BLOCK_MOVED_HELP}",
+            moved.join(", ")
         )));
     }
     let unsupported: Vec<&str> = header_keys(&header_values)

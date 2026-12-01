@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable
-from typing import Any, cast
+from typing import Any
 
+from sqlbuild.adapter.contract.main.layout_items import layout_items
 from sqlbuild.adapters.clickhouse._helpers.type_text import quote_string
 from sqlbuild.adapters.clickhouse.constants import DEFAULT_TABLE_ENGINE, EMPTY_SORTING_KEY
 
@@ -32,9 +32,7 @@ def render_table_layout(layout: dict[str, Any]) -> str:
 
 
 def _key_tuple(value: object) -> str | None:
-    items: Iterable[object] = (value,) if isinstance(value, str) else cast(Any, value) or ()
-    expressions: list[str] = [str(item) for item in items]
-    expressions = [expression.strip() for expression in expressions if expression.strip()]
+    expressions: list[str] = layout_items(value)
     return f"({', '.join(expressions)})" if expressions else None
 
 

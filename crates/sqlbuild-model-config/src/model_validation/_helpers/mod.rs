@@ -1,9 +1,9 @@
 pub(crate) mod config;
 pub(crate) mod cursor_bounds;
 pub(crate) mod decimals;
-pub(crate) mod durations;
 pub(crate) mod incremental;
 pub(crate) mod isoformat;
+pub(crate) mod layout_blocks;
 pub(crate) mod materialization;
 pub(crate) mod microbatch;
 pub(crate) mod references;

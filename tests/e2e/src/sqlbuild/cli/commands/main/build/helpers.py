@@ -2155,3 +2155,12 @@ def duckdb_table_schemas(db_path: Path, name: str) -> set[str]:
         sql=f"SELECT table_schema FROM information_schema.tables WHERE table_name = '{name}'",
     )
     return {str(row[0]) for row in rows}
+
+
+def duckdb_relations(db_path: Path) -> set[tuple[str, str]]:
+    """Every `(schema, name)` table and view in a DuckDB file."""
+
+    rows: list[tuple[Any, ...]] = query_duckdb(
+        db_path=db_path, sql="SELECT table_schema, table_name FROM information_schema.tables"
+    )
+    return {(str(row[0]), str(row[1])) for row in rows}
