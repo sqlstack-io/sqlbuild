@@ -6,7 +6,7 @@ import { latestAttempts } from './members';
  * failed nothing of its own: it skipped nodes because a node in another job didn't succeed.
  */
 export const JOB_OUTCOMES: { text: string; of: readonly RunStatus[]; tone?: 'err' | 'run' | 'muted'; live?: boolean }[] = [
-	{ text: 'failed', of: ['failed', 'presumed_failed'], tone: 'err' },
+	{ text: 'failed', of: ['failed'], tone: 'err' },
 	{ text: 'blocked', of: ['blocked'], tone: 'muted' },
 	{ text: 'running', of: ['launched', 'running', 'unresponsive'], tone: 'run', live: true },
 	{ text: 'queued', of: ['queued'], tone: 'muted', live: true },

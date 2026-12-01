@@ -77,16 +77,16 @@ export function eventSummary(e: RunEvent, loadMs?: number): string {
 			return releasedText(e.nodeWaits ?? []);
 		case 'launched':
 			return e.message || 'Worker started';
-		case 'cancel_requested':
-			return e.message;
-		case 'presumed_failed':
-			return 'Lost contact · failed';
+		case 'launch_failed':
+			return e.message || 'Couldn’t start the worker';
 		case 'worker_lost':
 			return 'Worker lost · failed';
 		case 'unresponsive':
 			return 'Stopped sending heartbeats';
 		case 'recovered':
 			return 'Heartbeats resumed';
+		case 'cancel_requested':
+			return e.message;
 		case 'terminated':
 			// A run that never started says so, in the same words everywhere.
 			if (/^Terminated: skipped/.test(e.message)) return 'Not started';
@@ -195,7 +195,7 @@ export type LogEntry = {
 };
 
 /** The run-level facts that say the run lost its worker, the cause behind its failed nodes. */
-const RUN_LOSSES: ReadonlySet<RunEvent['type']> = new Set(['worker_lost', 'presumed_failed']);
+const RUN_LOSSES: ReadonlySet<RunEvent['type']> = new Set(['worker_lost']);
 
 const TAG_TONE = { ok: 'var(--sb-success)', err: 'var(--sb-error)', warn: 'var(--sb-warning)', run: 'var(--sb-running)', quiet: 'var(--sb-text-faint)' };
 /** What a run-level event marks in the run's life, in one word. */
@@ -204,12 +204,12 @@ const RUN_KINDS: Partial<Record<RunEvent['type'], string>> = {
 	queued: 'queued',
 	claimed: 'starting',
 	launched: 'started',
+	launch_failed: 'failed',
 	invocation_started: 'ready',
 	invocation_phase: 'preparing',
 	invocation_completed: 'finished',
 	invocation_failed: 'failed',
 	terminated: 'finished',
-	presumed_failed: 'failed',
 	worker_lost: 'failed',
 	unresponsive: 'silent',
 	recovered: 'recovered',

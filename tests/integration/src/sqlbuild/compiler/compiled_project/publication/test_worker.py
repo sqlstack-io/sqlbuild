@@ -35,6 +35,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.helpers import (
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_types import (
     BlockedMemberTestCase,
     BlockedProducerLoadTestCase,
+    CancelRetryTestCase,
     CheckExecutionTestCase,
     CheckResultsTestCase,
     ClaimedLoadTestCase,
@@ -43,6 +44,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_
     GroupExecutionTestCase,
     HeldBackMemberTestCase,
     HeldNodeRunTestCase,
+    MemberCancelTestCase,
     MemberRetryFunctionTestCase,
     NodeResultsTestCase,
     ProviderSecretsHealthTestCase,
@@ -55,13 +57,20 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helpers import (
     BLOCKED_GROUP_WAREHOUSE,
+    CANCEL_WITH_FAILED_REFUNDS,
+    CANCELLED_MEMBER,
     INGRESS_LOADER_FILES,
     INTERMEDIATE_LOADER_FILES,
     LOADED_ORDER_FILES,
+    MARTS_CANCEL,
+    MEMBER_CANCEL_OUTCOMES,
+    MEMBER_CANCEL_REASON,
     REGION_PROVIDER_FILES,
+    STAGING_CANCEL,
     awaits_grant,
     blocked_member_group,
     blocked_sensor_files,
+    cancel_member,
     cancel_running_statement,
     claimed_worker,
     control_query,
@@ -70,6 +79,10 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helper
     launch_adhoc,
     loader_member_outcome,
     member_attempts,
+    member_cancel_group,
+    member_cancel_record,
+    member_cancel_response,
+    member_outcomes,
     member_retry_function_files,
     open_gate,
     processes_naming,
@@ -77,6 +90,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helper
     publish_generation,
     report_worker_change,
     request_adhoc,
+    retry_cancelled_member,
     retry_group_member,
     round_trip_loader_files,
     run_and_node_status,
@@ -87,6 +101,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helper
     scheduled_worker,
     selected_nodes,
     sensor_requests,
+    skipped_member_reasons,
     snapshot_api,
     uncooperative_worker_pid,
     wait_for_log,
@@ -2219,6 +2234,116 @@ def test_given_a_real_group_child_rebuild_when_a_node_sensor_matches_then_only_t
             assert control.execute("SELECT count(*) FROM sqb_write_claims").fetchone() == (0,)
         with duckdb.connect(str(worker.project / "warehouse.duckdb"), read_only=True) as warehouse:
             assert warehouse.sql(test_case.warehouse_query).fetchall() == test_case.expected_rows
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        MemberCancelTestCase(
+            f"{name}, {mode} members, a {stage} member cancelled "
+            + ("by a person" if via == "api" else "by an admin and refunds fails"),
+            backend,
+            mode,
+            stage,
+            via,
+            refunds_sql=(
+                "SELECT 5 AS amount" if via == "api" else "SELECT CAST('x' AS INTEGER) AS amount"
+            ),
+            expected_members=(
+                MEMBER_CANCEL_OUTCOMES[mode, stage][0]
+                if via == "api"
+                else CANCEL_WITH_FAILED_REFUNDS
+            ),
+            expected_cancel=(
+                "orders-admin" if via == "api" else "local-control-store-owner",
+                MEMBER_CANCEL_REASON,
+            ),
+            expected_skip_reasons=MEMBER_CANCEL_OUTCOMES[mode, stage][1] if via == "api" else [],
+            expected_group=(
+                (
+                    "cancelled",
+                    {"running": STAGING_CANCEL, "queued": MARTS_CANCEL}[stage].replace(
+                        " was cancelled", " cancelled"
+                    ),
+                )
+                if via == "api"
+                else ("failed", "all group children have durable terminal outcomes")
+            ),
+            expected_alerts=[] if via == "api" else ["annual_orders_job_group", "refunds_job"],
+            expected_refusal=(
+                400,
+                f"refunds_job already ended {'success' if via == 'api' else 'failed'}; only a "
+                "queued or running member can be cancelled",
+            ),
+        )
+        for (name, backend), (mode, stage, via) in product(
+            (("SQLite", "sqlite"), ("PostgreSQL", "postgres")),
+            (
+                ("partial", "running", "api"),
+                ("partial", "queued", "api"),
+                ("skip", "running", "api"),
+                ("skip", "queued", "api"),
+                ("run", "running", "api"),
+                ("run", "queued", "api"),
+                ("run", "running", "cli"),
+            ),
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_running_group_when_one_member_is_cancelled_then_what_reads_it_skips_and_only_a_failure_fails_the_group(
+    test_case: MemberCancelTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with member_cancel_group(tmp_path, monkeypatch, test_case) as group:
+        cancel_member(group, test_case)
+        open_gate(group.gate)
+        ended: dict[str, Any] = wait_for_run(
+            group.worker.api, group.worker.process, group.worker.log, run_id=group.group_id
+        )
+        assert (ended["status"], ended["status_reason"]) == test_case.expected_group, (
+            member_outcomes(group),
+            group.worker.log.read_text(),
+        )
+        assert member_outcomes(group) == test_case.expected_members
+        assert (
+            member_cancel_record(group, CANCELLED_MEMBER[test_case.stage])
+            == test_case.expected_cancel
+        )
+        assert skipped_member_reasons(group) == test_case.expected_skip_reasons
+        assert run_failure_alerts(group.database) == test_case.expected_alerts
+        assert member_cancel_response(group, "refunds_job") == test_case.expected_refusal
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        CancelRetryTestCase(
+            f"{name}, {mode} members, a cancelled member retried while its group runs",
+            backend,
+            mode,
+            expected_marts=[("cancelled", False), ("success", True)],
+            expected_report=[("success", False)],
+        )
+        for (name, backend), mode in product(
+            (("SQLite", "sqlite"), ("PostgreSQL", "postgres")), ("partial", "skip", "run")
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_cancelled_member_when_retried_inside_its_group_then_what_reads_it_waits_and_builds(
+    test_case: CancelRetryTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with member_cancel_group(tmp_path, monkeypatch, test_case) as group:
+        assert member_cancel_response(group, "marts_job") == (200, {"applied": True})
+        assert retry_cancelled_member(group, "marts_job") == {"applied": True}
+        open_gate(group.gate)
+        ended: dict[str, Any] = wait_for_run(
+            group.worker.api, group.worker.process, group.worker.log, run_id=group.group_id
+        )
+        assert ended["status"] == "success", (member_outcomes(group), group.worker.log.read_text())
+        assert member_attempts(group.database, "marts_job") == test_case.expected_marts
+        assert member_attempts(group.database, "report_job") == test_case.expected_report
+        assert run_failure_alerts(group.database) == []
 
 
 @pytest.mark.parametrize(

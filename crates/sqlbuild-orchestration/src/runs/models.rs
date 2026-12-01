@@ -9,7 +9,7 @@ use uuid::Uuid;
 
 use crate::credentials::models::Action;
 use crate::declarations::models::PoolSlots;
-use crate::runs::constants::{RUN_LAUNCHED_EVENT, SINK_DELIVERIES_EVENT};
+use crate::runs::constants::{CANCEL_REQUESTED_EVENT, RUN_LAUNCHED_EVENT, SINK_DELIVERIES_EVENT};
 use crate::runs::types::{CommandPlanner, PreparedPublication};
 use crate::snapshots::models::WriterNode;
 
@@ -313,6 +313,16 @@ pub struct CancelRunRequest {
     pub reason: String,
 }
 
+/// A person's cancel of a member job inside its group run, while the member is still queued or running.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CancelMemberRequest {
+    pub event_id: Uuid,
+    pub group_run_id: Uuid,
+    pub job_key: String,
+    pub reason: String,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct RunRecord {
     pub run_id: Uuid,
@@ -354,6 +364,15 @@ pub struct RunRecord {
     pub started_at: Option<DateTime<Utc>>,
     pub ended_at: Option<DateTime<Utc>>,
     pub cancel_requested_at: Option<DateTime<Utc>>,
+    /// Who asked to cancel the run: `principal:<id>` for a person, otherwise the actor, such as `local-control-store-owner`; null until a cancel is requested.
+    #[serde(default)]
+    pub cancelled_by: Option<String>,
+    /// The display name of the person who cancelled the run; never set for other actors.
+    #[serde(default)]
+    pub canceller_name: Option<String>,
+    /// The reason given with the cancel; null until a cancel is requested.
+    #[serde(default)]
+    pub cancel_reason: Option<String>,
     /// The latest heartbeat the server has from the run's worker, while a worker holds the run; null before one claims it and once the run ends.
     #[serde(default)]
     pub last_heartbeat_at: Option<DateTime<Utc>>,
@@ -998,7 +1017,7 @@ impl RunChange {
             Self::Compiled { .. } => "run_compiled",
             Self::Unresponsive => "run_unresponsive",
             Self::Recovered => "run_recovered",
-            Self::CancelRequested { .. } => "run_cancel_requested",
+            Self::CancelRequested { .. } => CANCEL_REQUESTED_EVENT,
             Self::WorkerLost { .. } => "run_worker_lost",
             Self::Finished { .. } => "run_terminated",
             Self::ClaimsReleased { .. } => "run_claims_released",

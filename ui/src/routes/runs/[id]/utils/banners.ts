@@ -36,25 +36,16 @@ function cancelTechnical(cancel: CancelProgress): string {
 /** `cause` is the first error the run recorded, when the person may read its output. */
 export function bannersFor(detail: RunDetail, now: number, cause: string | null = null): Banner[] {
 	const out: Banner[] = [];
-	const { run, liveness: live, cancel } = detail;
-	if (live?.state === 'unresponsive' && live.lastHeartbeatAt) {
-		const silent = (now - Date.parse(live.lastHeartbeatAt)) / 1000;
-		const left = Math.max(0, live.presumedFailedAfterSeconds - silent);
+	const { run, cancel } = detail;
+	// Silence alone never fails a run: the server marks it unresponsive and fails it only once its worker is gone.
+	if (run.status === 'unresponsive') {
+		const silent = run.lastHeartbeatAt ? (now - Date.parse(run.lastHeartbeatAt)) / 1000 : null;
 		out.push({
-			key: 'lost',
+			key: 'unresponsive',
 			tone: 'warn',
-			title: `No signal for ${short(silent)}.`,
-			body: [{ text: `Rerunning is safe once it's marked failed${left > 0 ? `, in about ${short(left)} if the silence continues` : ''}. Nothing to do if it comes back.` }],
-			detail: `Last heartbeat ${formatStamp(live.lastHeartbeatAt)} · unresponsive after ${live.unresponsiveAfterSeconds}s, presumed failed after ${live.presumedFailedAfterSeconds}s · ${live.workerInstance ?? ''} ${live.containerId ?? ''}`
-		});
-	}
-	if (run.status === 'presumed_failed') {
-		out.push({
-			key: 'lost-final',
-			tone: 'error',
-			title: `Lost contact — marked failed after ${short(live?.presumedFailedAfterSeconds ?? 600)} of silence.`,
-			body: [{ text: 'Rerunning is safe: the run has been stopped. To finish the nodes it didn’t complete, pick Didn’t succeed and Skipped, or use Rerun failed.' }],
-			detail: run.statusReason ?? undefined
+			title: silent === null ? 'No heartbeat from the worker.' : `No heartbeat for ${short(silent)}.`,
+			body: [{ text: 'It carries on if the worker comes back, and fails if the worker is gone.' }],
+			detail: run.lastHeartbeatAt ? `Last heartbeat ${formatStamp(run.lastHeartbeatAt)}` : undefined
 		});
 	}
 	// With no failed node to explain it, the first recorded error leads. It may be an earlier error the run
@@ -62,15 +53,6 @@ export function bannersFor(detail: RunDetail, now: number, cause: string | null 
 	if (run.status === 'failed' && (cause || run.statusReason) && run.nodeCounts.failed === 0) {
 		const reason = cause && run.statusReason ? [{ text: ` · Ended: ${run.statusReason}` }] : [];
 		out.push({ key: 'failed', tone: 'error', title: 'The run failed.', body: [{ text: cause ?? run.statusReason ?? '' }, ...reason] });
-	}
-	if (live?.state === 'never_started') {
-		out.push({
-			key: 'never',
-			tone: 'error',
-			title: "Couldn't start.",
-			body: [{ text: `The run never reported in within ${short(live.startDeadlineSeconds)} of launch, so nothing ran. Check the location's latest deploy, then rerun.` }],
-			detail: run.statusReason ?? undefined
-		});
 	}
 	if (run.waitingFor.length) {
 		out.push({
@@ -91,12 +73,12 @@ export function bannersFor(detail: RunDetail, now: number, cause: string | null 
 		});
 	}
 	if (cancel && !cancel.terminatedAt) {
-		const stuck = live?.state === 'unresponsive';
+		const stuck = run.status === 'unresponsive';
 		out.push({
 			key: 'cancel',
 			tone: stuck ? 'error' : 'warn',
 			title: stuck ? "Cancel can't reach the run." : 'Cancelling.',
-			body: [{ text: stuck ? 'There is no signal from the run, so it can’t be told to stop. It will be marked failed if the silence continues.' : cancelWords(cancel, now) }],
+			body: [{ text: stuck ? 'The worker has gone quiet, so it can’t be told to stop. The cancel lands if it comes back.' : cancelWords(cancel, now) }],
 			detail: cancelTechnical(cancel)
 		});
 	}

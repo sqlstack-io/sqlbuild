@@ -327,7 +327,7 @@ export function memberGraph(members: readonly JobGroupMember[], info: ReadonlyMa
 			const data: FolderBoxData = { folder, label: f.label, nodeCount: fact.count, stale: fact.stale, failed: fact.failed, noun: 'job', ontoggle: onclose };
 			const id = memberFolderBoxId(folder);
 			drawn.push({ id, type: 'folderBox', position: { x: 0, y: 0 }, width: MEMBER_WIDTH, height: MEMBER_HEIGHT, selectable: false, ...placed, data });
-			for (const sub of f.folders) place(sub, folder);
+			for (const sub of f.folders) place(sub, id);
 			for (const k of f.members) if (byMember.has(k)) drawMember(byMember.get(k)!, id);
 		};
 		for (const folder of tree.roots) place(folder, null);

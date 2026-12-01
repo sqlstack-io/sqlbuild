@@ -33,7 +33,7 @@ describe('overview from live reads', () => {
 		run('orders-part-ok', 'success', 2.4, 0.8, 'orders', null, { select: ['stg_orders'], exclude: [] }),
 		// Queued before the fulfilment failure but ended after it, so fulfilment has recovered.
 		run('fulfilment-ok', 'success', 7, 0.5, 'fulfilment'),
-		run('presumed', 'presumed_failed', 8, 1.5, 'inventory'),
+		run('worker-lost', 'failed', 8, 1.5, 'inventory'),
 		run('stuck', 'unresponsive', 8, null, 'returns'),
 		run('adhoc-old', 'failed', 9, 8, null),
 		run('warn', 'warn', 23.5, 23, 'support'),
@@ -74,7 +74,7 @@ describe('overview from live reads', () => {
 	it('lists each job’s latest failure once, and each ad-hoc failure, newest first, then unresponsive runs and active platform events', () => {
 		// Acknowledging the orders failure keeps its place and never brings the older orders failure back.
 		expect(overview.attention.map((i) => (i.kind === 'platform_event' ? `event:${i.event.id}` : 'acknowledged' in i ? `${i.kind}:${i.run.id}:${i.acknowledged?.by ?? '-'}` : i.kind))).toEqual([
-			'run_problem:presumed:-',
+			'run_problem:worker-lost:-',
 			'run_problem:adhoc-new:-',
 			'run_problem:orders-new:ada',
 			'run_problem:catalogue-failed:-',

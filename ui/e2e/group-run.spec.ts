@@ -590,9 +590,10 @@ test("an opened job's folder cards count its waiting nodes beside those done, an
 	await expect(boxes).toHaveCount(2);
 	// A person clicks the header by its chevron: there, not under the selected job's box, the inner box closes.
 	const heads = boxes.locator('.folder-head');
+	// The outer box resizes as an inner one closes; a locator click waits for the header to settle and land on it.
 	const press = async (head: Locator) => {
 		const at = (await head.boundingBox())!;
-		await page.mouse.click(at.x + 20, at.y + at.height / 2);
+		await head.click({ position: { x: 20, y: at.height / 2 } });
 	};
 	await press(heads.last());
 	await expect(boxes).toHaveCount(1);
@@ -613,6 +614,50 @@ test("a stopped job's folder card counts the nodes it never ran beside those it 
 	await page.getByRole('tablist', { name: 'View' }).getByRole('tab', { name: 'Graph' }).click({ timeout: 20_000 });
 	await page.locator('.svelte-flow__node-member').filter({ hasText: 'load_orders' }).click({ timeout: 20_000 });
 	await expect(page.locator('.svelte-flow__node-folder .status span')).toHaveText(['1 ok', '1 failed', '158 not run']);
+});
+
+test("an open folder's header takes a click anywhere along it, with the lines inside the job routed below it", async ({ page }) => {
+	// As a large project lays out a job drawn by folder: twelve folders of twelve models in two columns, and
+	// twelve models beside them that each read one model from every folder, so a line from an opened folder's
+	// first column has to get past its second.
+	const { fake, run } = server(['load_orders'], 168);
+	fake.ownModels = {
+		path: (i) => (i < 144 ? `sql/models/stores/shop_${String(Math.floor(i / 12)).padStart(2, '0')}` : i < 156 ? 'sql/models/stores' : 'sql/models/marts'),
+		reads: (i) => (i >= 156 ? [i - 12] : i >= 144 ? Array.from({ length: 12 }, (_, f) => 12 * f + i - 144) : Math.floor(i / 12) === 5 && i % 12 >= 6 ? [i - 6] : [])
+	};
+	await fake.install(page);
+	await page.setViewportSize({ width: 1600, height: 1000 });
+	await page.goto(`/runs/${run.id}`);
+	await page.getByRole('tablist', { name: 'View' }).getByRole('tab', { name: 'Graph' }).click({ timeout: 20_000 });
+	await page.locator('.svelte-flow__node-member').filter({ hasText: 'load_orders' }).click({ timeout: 20_000 });
+	const boxes = page.locator('.svelte-flow__node-folderBox');
+	await page.locator('.svelte-flow__node-folder').filter({ hasText: 'stores' }).click();
+	await expect(boxes).toHaveCount(1);
+	await page.locator('.svelte-flow__node-folder').filter({ hasText: 'shop_05' }).click();
+	await expect(boxes).toHaveCount(2);
+	const inner = boxes.filter({ hasText: 'shop_05' }).locator('.folder-head');
+	await expect(inner).toBeVisible();
+	await expect(page.locator('.svelte-flow__edge').first()).toBeAttached();
+	// No line inside the job runs across an open folder's header, on screen or off it: each line's path,
+	// sampled along its length, stays out of every header's box.
+	const crossing = await page.evaluate(() => {
+		const heads = [...document.querySelectorAll('.svelte-flow__node-folderBox .folder-head')].map((h) => h.getBoundingClientRect());
+		return [...document.querySelectorAll<SVGPathElement>('.svelte-flow__edge path.svelte-flow__edge-path')].flatMap((path) => {
+			const m = path.getScreenCTM()!;
+			const length = path.getTotalLength();
+			const over = Array.from({ length: 199 }, (_, i) => path.getPointAtLength((length * (i + 1)) / 200)).some((p) => {
+				const [x, y] = [p.x * m.a + m.e, p.y * m.d + m.f];
+				return heads.some((r) => x > r.left && x < r.right && y > r.top && y < r.bottom);
+			});
+			return over ? [path.closest('.svelte-flow__edge')!.getAttribute('data-id')] : [];
+		});
+	});
+	expect(crossing).toEqual([]);
+	// A person's click on the inner header closes that folder, and only that one.
+	const at = (await inner.boundingBox())!;
+	await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
+	await expect(boxes).toHaveCount(1);
+	await expect(boxes.filter({ hasText: 'shop_05' })).toHaveCount(0);
 });
 
 test('a folder that shares its directory with another job ticks its own nodes, and ticks fully again after a node came back', async ({ page }) => {

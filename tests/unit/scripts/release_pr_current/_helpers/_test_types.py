@@ -12,3 +12,13 @@ class ReleasePrCurrentTestCase:
     base: str
     expected_unlisted: tuple[str, ...]
     expected_exit_code: int
+
+
+@dataclass(frozen=True)
+class LandingCommitsTestCase:
+    """Main's history, the commit a release was built on, and the commits that would change it."""
+
+    description: str
+    commits: tuple[HistoryCommit, ...]
+    base: str
+    expected_landing: tuple[str, ...]

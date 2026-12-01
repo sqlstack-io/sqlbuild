@@ -58,13 +58,32 @@ def unlisted_commits(*, repo: Path, release: str) -> list[UnlistedCommit]:
     return unlisted
 
 
+def landing_commits(*, repo: Path, base: str, head: str) -> list[UnlistedCommit]:
+    """Releasable commits in `base..head` the open release omits; none past a release commit."""
+    if release_commits(repo=repo, base=base, head=head):
+        return []
+    config: dict[str, Any] = json.loads((repo / CONFIG_FILE).read_text(encoding="utf-8"))
+    visible: frozenset[str] = visible_types(config)
+    excluded: tuple[str, ...] = excluded_paths(config)
+    return [
+        UnlistedCommit(sha=sha, subject=message.splitlines()[0])
+        for sha, message in reversed(commit_messages(repo=repo, span=f"{base}..{head}"))
+        if releasable(message=message, visible=visible)
+        and not only_excluded(files=changed_files(repo=repo, sha=sha), excluded=excluded)
+    ]
+
+
 def commits_since_previous_release(*, repo: Path, release: str) -> list[tuple[str, str]]:
     """Each commit between the previous release commit and `release`, with its message."""
     manifest_edits: str = git(repo=repo, arguments=("rev-list", f"{release}^", "--", MANIFEST_FILE))
     previous: str = next(
         (sha for sha in manifest_edits.split() if is_release(repo=repo, sha=sha)), ""
     )
-    span: str = f"{previous}..{release}^" if previous else f"{release}^"
+    return commit_messages(repo=repo, span=f"{previous}..{release}^" if previous else f"{release}^")
+
+
+def commit_messages(*, repo: Path, span: str) -> list[tuple[str, str]]:
+    """Each commit in `span`, newest first, with its message."""
     records: str = git(repo=repo, arguments=("log", "--format=%H%x00%B%x1e", span))
     commits: list[tuple[str, str]] = []
     for record in records.split(_RECORD_END):

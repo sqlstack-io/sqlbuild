@@ -1,0 +1,46 @@
+name: Release Freeze
+
+# The merge queue holds releasable merges during a release attempt (scripts/release_freeze.sh).
+# Release Please returns them when the release merges or its checks fail; this returns them once an
+# attempt outlasts RELEASE_FREEZE_MINUTES, which no push to main may follow.
+on:
+  schedule:
+    - cron: "7,37 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  statuses: read
+
+concurrency:
+  group: release-freeze
+  cancel-in-progress: false
+
+jobs:
+  requeue:
+    name: Return held pull requests to the merge queue
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/release_freeze.sh
+          sparse-checkout-cone-mode: false
+
+      - name: Create delivery token
+        id: delivery-token
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ vars.CHIO_DELIVERY_APP_ID }}
+          private-key: ${{ secrets.CHIO_DELIVERY_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Return pull requests held for a release attempt that ended
+        env:
+          GH_TOKEN: ${{ steps.delivery-token.outputs.token }}
+          RELEASE_FREEZE_MINUTES: ${{ vars.RELEASE_FREEZE_MINUTES }}
+          # The delivery app is not granted commit statuses; the workflow's token reads them.
+          STATUSES_GH_TOKEN: ${{ github.token }}
+        run: scripts/release_freeze.sh requeue
