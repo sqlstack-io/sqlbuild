@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import type { ApiClient, RunEvent, RunOutputFollow, RunOutputLine, Scope } from '$lib/api';
-import { followEvents, followOutput, newFollow, type RunFollow } from './follow';
+import type { ApiClient, RunEvent, RunOutputFollow, RunOutputLine, RunStatement, RunStatementPage, Scope } from '$lib/api';
+import { followEvents, followOutput, followStatements, newFollow, type RunFollow } from './follow';
 
 const scope = { locationId: 'loc', target: 'dev' } as unknown as Scope;
 const event = (storageId: number) => ({ id: `e${storageId}`, storageId, occurredAt: `2026-11-21T09:00:0${storageId}Z` }) as RunEvent;
 const line = (text: string) => ({ invocationId: '', stream: 'stdout', at: '2026-11-21T09:00:00Z', text, error: false }) as RunOutputLine;
+const statement = (n: number, status: RunStatement['status'] = 'completed') => ({ id: `s${n}`, startedAt: `2026-11-21T09:00:${String(n).padStart(2, '0')}Z`, status, sequence: 0 }) as RunStatement;
 
 /** A client that answers each read from a queue and records what it was asked. */
-function client(answers: { events?: { events: RunEvent[]; nextCursor: number | null }[]; output?: (RunOutputFollow | null)[] }) {
+function client(answers: { events?: { events: RunEvent[]; nextCursor: number | null }[]; output?: (RunOutputFollow | null)[]; statements?: RunStatementPage[] }) {
 	const asked: string[] = [];
 	const fake = {
 		listRunEvents: async (_: Scope, id: string, query: { after?: number }) => {
@@ -21,6 +22,10 @@ function client(answers: { events?: { events: RunEvent[]; nextCursor: number | n
 		listRunOutput: async (_: Scope, id: string) => {
 			asked.push(`recall output ${id}`);
 			return [line('from recall')];
+		},
+		listRunStatements: async (_: Scope, id: string, after: number | null) => {
+			asked.push(`statements ${id} after ${after ?? '-'}`);
+			return answers.statements!.shift()!;
 		}
 	};
 	return { fake: fake as unknown as ApiClient, asked };
@@ -59,6 +64,29 @@ describe('following a run', () => {
 		const lines = await followOutput(fake, scope, newFollow(), { id: 'r1', ended: false });
 		expect([lines.map((l) => [l.text, l.runId]), asked]).toEqual([[['from recall', 'r1']], ['output r1 after -', 'recall output r1']]);
 	});
+
+	it('reads statements on while pages are full, keeps the latest record of each, and numbers them by start', async () => {
+		const { fake, asked } = client({
+			statements: [
+				// Listed by first new event, not by start: the second page starts before part of the first.
+				{ statements: [statement(5, 'running'), statement(3)], cursor: 10, more: true },
+				{ statements: [statement(1)], cursor: 12, more: false },
+				// Later the running one finishes: listed again, it replaces its earlier record.
+				{ statements: [statement(5)], cursor: 15, more: false }
+			]
+		});
+		const follow = newFollow();
+		const shown = (rows: RunStatement[]) => rows.map((s) => [s.sequence, s.id, s.status]);
+		const first = shown(await followStatements(fake, scope, follow, { id: 'r1', ended: false }));
+		const second = shown(await followStatements(fake, scope, follow, { id: 'r1', ended: true }));
+		const third = shown(await followStatements(fake, scope, follow, { id: 'r1', ended: true }));
+		expect([first, second, third, asked]).toEqual([
+			[[1, 's1', 'completed'], [2, 's3', 'completed'], [3, 's5', 'running']],
+			[[1, 's1', 'completed'], [2, 's3', 'completed'], [3, 's5', 'completed']],
+			[[1, 's1', 'completed'], [2, 's3', 'completed'], [3, 's5', 'completed']],
+			['statements r1 after -', 'statements r1 after 10', 'statements r1 after 12']
+		]);
+	});
 });
 
 /** A client whose reads wait until the test answers or fails them. */
@@ -67,7 +95,8 @@ function waitingClient() {
 	const held = (after: number | null) => new Promise((answer, fail) => reads.push({ after, answer, fail }));
 	const fake = {
 		listRunEvents: (_: Scope, __: string, query: { after?: number }) => held(query.after ?? null),
-		followRunOutput: (_: Scope, __: string, after: number | null) => held(after)
+		followRunOutput: (_: Scope, __: string, after: number | null) => held(after),
+		listRunStatements: (_: Scope, __: string, after: number | null) => held(after)
 	};
 	return { fake: fake as unknown as ApiClient, reads };
 }
@@ -84,6 +113,12 @@ const followers = [
 		read: async (fake: ApiClient, follow: RunFollow, ended: boolean) =>
 			(await followOutput(fake, scope, follow, { id: 'r1', ended })).map((l) => Number(l.text)),
 		answer: (numbers: number[]) => ({ lines: numbers.map((n) => line(String(n))), logs: [], last: Math.max(...numbers), replaced: false })
+	},
+	{
+		name: 'followStatements',
+		read: async (fake: ApiClient, follow: RunFollow, ended: boolean) =>
+			(await followStatements(fake, scope, follow, { id: 'r1', ended })).map((s) => Number(s.id.slice(1))),
+		answer: (numbers: number[]): RunStatementPage => ({ statements: numbers.map((n) => statement(n)), cursor: Math.max(...numbers), more: false })
 	}
 ];
 /** Lets settled promises run their continuations. */

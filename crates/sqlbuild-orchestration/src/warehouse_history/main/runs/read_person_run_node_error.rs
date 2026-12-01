@@ -6,7 +6,7 @@ use uuid::Uuid;
 use crate::authorization::main::decisions::begin_authorized::begin_authorized;
 use crate::credentials::main::audit::append_audit::append_audit;
 use crate::credentials::models::{Action, AuditContext, DefaultRole, PermissionScope};
-use crate::runs::models::{RunChange, RunChangeRequest, RunNodeFailure};
+use crate::runs::models::{RunChangeRequest, RunNodeFailure};
 use crate::snapshots::main::reads::read_snapshot_nodes::read_snapshot_nodes;
 use crate::store::errors::ControlError;
 use crate::store::main::{commit::commit, query::query};
@@ -51,17 +51,10 @@ pub async fn read_person_run_node_error(
     if let Some(row) = rows.into_iter().next() {
         let (message, phase) = match &row["payload"] {
             Value::Null => (None, None),
-            payload => match serde_json::from_value::<RunChangeRequest>(payload["change"].clone())
+            payload => serde_json::from_value::<RunChangeRequest>(payload["change"].clone())
                 .map_err(|error| ControlError::Invalid(error.to_string()))?
                 .change
-            {
-                RunChange::NodeFinished {
-                    error_message,
-                    phase,
-                    ..
-                } => (error_message, phase),
-                _ => (None, None),
-            },
+                .node_failure(),
         };
         let snapshot_id: Uuid = serde_json::from_value(row["snapshot_id"].clone())
             .map_err(|error| ControlError::Invalid(error.to_string()))?;

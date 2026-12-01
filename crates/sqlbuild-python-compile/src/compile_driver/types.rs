@@ -11,3 +11,5 @@ pub type PhasesOutcome<'py> = (CommandOutcome<'py>, Bound<'py, PyAny>, Bound<'py
 pub type PipelineFields<'py> = Vec<(&'static str, pyo3::Bound<'py, pyo3::PyAny>)>;
 /// The jobs whose models a build rebuilds, and each job with the warehouse its nodes run on.
 pub type JobRunContext = (Vec<String>, Vec<(String, String)>);
+/// The `(database, schema)` SQLBuild keeps its own tables in.
+pub type OwnTableLocation<'py> = (Bound<'py, PyAny>, Bound<'py, PyAny>);

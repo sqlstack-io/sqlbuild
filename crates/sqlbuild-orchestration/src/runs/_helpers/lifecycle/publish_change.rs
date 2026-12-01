@@ -10,6 +10,7 @@ use crate::runs::_helpers::lifecycle::retries::{
 };
 use crate::runs::_helpers::lifecycle::run_failure::publish_run_failure;
 use crate::runs::_helpers::requests::member_retry::resume_held;
+use crate::runs::constants::WORKER_LOST_ERROR_CODE;
 use crate::runs::models::{ChangingRun, NodeOutcome, RunChange, RunChangeRequest, RunOutcome};
 use crate::store::errors::ControlError;
 use crate::store::main::append_control_event::append_control_event;
@@ -30,7 +31,7 @@ fn change_payload(request: &RunChangeRequest) -> Value {
     payload
 }
 
-/// `origin` is the address people reach the UI at, which a run failure links under.
+/// `origin` is the address people reach the UI at, which a run failure links under. A member ended `blocked` is neither retried nor alerted on: the member whose failure held it back is.
 pub(crate) async fn publish_change(
     transaction: ControlTransaction,
     (request, state): (&RunChangeRequest, &ChangingRun),
@@ -81,10 +82,22 @@ pub(crate) async fn publish_change(
             outcome: outcome @ RunOutcome::Failed,
             ..
         } => {
-            let retried;
-            (transaction, retried) = queue_retry(transaction, request.run_id).await?;
-            if retried != QueuedRetry::Member {
-                transaction = publish_run_failure(transaction, (request, outcome), origin).await?;
+            let rows;
+            (transaction, rows) = query(
+                transaction,
+                "SELECT status FROM sqb_runs WHERE run_id=$1",
+                vec![Parameter::Id(request.run_id)],
+            )
+            .await?;
+            let held_back_by_another_member = rows.first().and_then(|row| row["status"].as_str())
+                == Some(RunOutcome::Blocked.as_str());
+            if !held_back_by_another_member {
+                let retried;
+                (transaction, retried) = queue_retry(transaction, request.run_id).await?;
+                if retried != QueuedRetry::Member {
+                    transaction =
+                        publish_run_failure(transaction, (request, outcome), origin).await?;
+                }
             }
         }
         RunChange::Finished {
@@ -105,6 +118,19 @@ pub(crate) async fn publish_change(
                 queue_node_retry(transaction, (request.run_id, request.event_id), node_key).await?;
         }
         _ => {}
+    }
+    if matches!(request.change, RunChange::WorkerLost { .. }) {
+        (transaction, _) = query(
+            transaction,
+            "UPDATE sqb_run_nodes SET finished_storage_id=$1 WHERE run_id=$2 AND kind='node' \
+             AND status='failed' AND error_code=$3 AND finished_storage_id IS NULL",
+            vec![
+                Parameter::Integer(cursor),
+                Parameter::Id(request.run_id),
+                Parameter::Text(WORKER_LOST_ERROR_CODE.into()),
+            ],
+        )
+        .await?;
     }
     if let Some((node_key, _)) = request.change.finished_node() {
         (transaction, _) = query(

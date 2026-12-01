@@ -3,8 +3,8 @@
 use chrono::{DateTime, TimeDelta, Utc};
 
 use crate::health::constants::{
-    CONNECTING, CONTROL_DATABASE_NAME, HEALTH_PROBE_INTERVAL, SCHEDULER_NAME, SCHEDULER_STARTING,
-    SERVER_NAME,
+    CONNECTING, CONTROL_DATABASE_NAME, HEALTH_PROBE_INTERVAL, LAUNCHER_NAME, SCHEDULER_NAME,
+    SCHEDULER_STARTING, SERVER_NAME,
 };
 use crate::health::models::{
     ComponentHealth, ComponentState, HealthComponent, HealthReport, HealthStatus, SeenLocation,
@@ -38,6 +38,17 @@ pub fn health_report(health: &ServerHealth, now: DateTime<Utc>) -> HealthReport 
         component(
             (HealthComponent::Scheduler, SCHEDULER_NAME),
             scheduler,
+            (
+                HealthStatus::Degraded,
+                SCHEDULER_STARTING,
+                health.started_at,
+            ),
+        )
+    }));
+    components.extend(state.launcher.as_ref().map(|launcher| {
+        component(
+            (HealthComponent::Launcher, LAUNCHER_NAME),
+            launcher,
             (
                 HealthStatus::Degraded,
                 SCHEDULER_STARTING,

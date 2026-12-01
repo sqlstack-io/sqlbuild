@@ -13,13 +13,16 @@ use uuid::Uuid;
 use crate::api::errors::ApiError;
 use crate::api::models::MutationResponse;
 use crate::credentials::models::{CredentialScope, TokenIdentity};
+use crate::runs::constants::MAX_RUN_CHANGE_BATCH;
+use crate::runs::main::execution::change_run_batch::change_run_batch;
 use crate::runs::main::execution::change_run_linked::change_run_linked;
 use crate::runs::main::execution::heartbeat_run::heartbeat_run;
 use crate::runs::main::execution::publish_run_output::publish_run_output;
 use crate::runs::main::execution::publish_run_recall::publish_run_recall;
 use crate::runs::main::execution::run_execution::run_execution;
 use crate::runs::models::{
-    HeartbeatResponse, OutputPublication, RecallBatch, RunAuthority, RunChangeRequest, RunExecution,
+    HeartbeatResponse, OutputPublication, RecallBatch, RunAuthority, RunChangeBatch,
+    RunChangeBatchReceipt, RunChangeRequest, RunExecution,
 };
 use crate::store::models::ControlStore;
 
@@ -70,6 +73,50 @@ pub(crate) async fn report(
     )
     .await?;
     Ok(Json(MutationResponse { applied }))
+}
+
+#[utoipa::path(post, path = "/api/runs/{run_id}/events/batches", operation_id = "report_run_event_batch", params(("run_id" = Uuid, Path)),
+    request_body = RunChangeBatch,
+    responses((status = 200, body = RunChangeBatchReceipt), (status = 400, body = crate::api::models::ApiErrorBody),
+        (status = 401, description = "Invalid credential"), (status = 403, description = "Run not authorized")),
+    security(("bearer" = [])))]
+pub(crate) async fn report_batch(
+    State(store): State<ControlStore>,
+    (Extension(identity), Extension(facts)): (Extension<TokenIdentity>, Extension<ServerFacts>),
+    Path(run_id): Path<Uuid>,
+    Json(batch): Json<RunChangeBatch>,
+) -> Result<Json<RunChangeBatchReceipt>, ApiError> {
+    let claim_id = require_worker(&identity, run_id)?;
+    if batch.changes.len() > MAX_RUN_CHANGE_BATCH {
+        return Err(ApiError {
+            status: StatusCode::BAD_REQUEST,
+            message: format!(
+                "a batch holds at most {MAX_RUN_CHANGE_BATCH} changes, not {}",
+                batch.changes.len()
+            ),
+            decision_id: None,
+            cause: None,
+        });
+    }
+    if batch
+        .changes
+        .iter()
+        .any(|request| request.run_id != run_id || request.claim_id != Some(claim_id))
+    {
+        return Err(ApiError {
+            status: StatusCode::FORBIDDEN,
+            message: "report does not match the authenticated run and claim".into(),
+            decision_id: None,
+            cause: None,
+        });
+    }
+    let applied = change_run_batch(
+        &store,
+        (RunAuthority::Worker { run_id, claim_id }, &batch.changes),
+        facts.origin.as_deref(),
+    )
+    .await?;
+    Ok(Json(RunChangeBatchReceipt { applied }))
 }
 
 #[utoipa::path(post, path = "/api/runs/{run_id}/heartbeat", params(("run_id" = Uuid, Path)),

@@ -18,20 +18,21 @@ from duckshop10k.world import REGIONS, Instance, instances, storefront_instances
 from duckshop_scale import GENERATOR_VERSION, PROJECT_NAME
 
 #: How many instances of each source system the project integrates, and how many of each system's
-#: tables. Together they size the project like a large production project: about 3,300 nodes.
+#: tables. Together they size the project like a large production project: about 3,900 nodes, about
+#: 3,600 of them built by a group run.
 INSTANCE_LIMITS: dict[str, int] = {
-    "storefront": 26,
+    "storefront": 36,
     "marketplace": 10,
     "carrier": 12,
-    "warehouse": 14,
-    "store": 24,
+    "warehouse": 22,
+    "store": 32,
     "supplier": 16,
     "gateway": 6,
     "ad_network": 10,
     "messaging": 4,
     "affiliate": 6,
     "support": 3,
-    "ledger": 10,
+    "ledger": 14,
     "wholesale": 6,
     "returns": 6,
     "catalogue": 1,
@@ -697,95 +698,17 @@ def _unit_test(project: Project, table: Table, columns: list[Col]) -> None:
     )
 
 
-_JOBS: tuple[tuple[str, str, str, int], ...] = (
+#: The jobs shared by every system: reference data, the partner loads, history and the reports
+#: across systems. Each is (name, description, selector, concurrency).
+_SHARED_JOBS: tuple[tuple[str, str, str, int], ...] = (
     ("reference_data_job", "Currencies and the instance register", "kind:seed", 2),
     ("partner_loads_job", "Pull each instance's main table from its partner API", "kind:loader", 4),
-    ("storefront_staging_job", "Type every storefront table", "sql/models/staging/storefronts", 6),
-    (
-        "storefront_conformed_job",
-        "Bring storefront tables to the shared shape",
-        "sql/models/intermediate/storefronts",
-        6,
-    ),
-    (
-        "marketplace_job",
-        "Marketplace partners, staged and conformed",
-        "sql/models/staging/marketplaces sql/models/intermediate/marketplaces",
-        4,
-    ),
-    (
-        "fulfilment_job",
-        "Carriers and warehouses, staged and conformed",
-        "sql/models/staging/carriers sql/models/intermediate/carriers "
-        "sql/models/staging/warehouses "
-        "sql/models/intermediate/warehouses",
-        6,
-    ),
-    (
-        "retail_job",
-        "Retail stores, staged and conformed",
-        "sql/models/staging/stores sql/models/intermediate/stores",
-        4,
-    ),
-    (
-        "procurement_job",
-        "Suppliers, staged and conformed",
-        "sql/models/staging/suppliers sql/models/intermediate/suppliers",
-        4,
-    ),
-    (
-        "payments_job",
-        "Payment gateways, staged and conformed",
-        "sql/models/staging/payments sql/models/intermediate/payments",
-        3,
-    ),
-    (
-        "marketing_job",
-        "Ad networks, messaging and affiliates, staged and conformed",
-        "sql/models/staging/advertising sql/models/intermediate/advertising "
-        "sql/models/staging/messaging "
-        "sql/models/intermediate/messaging sql/models/staging/affiliates "
-        "sql/models/intermediate/affiliates",
-        4,
-    ),
-    (
-        "support_job",
-        "Support desks, staged and conformed",
-        "sql/models/staging/support sql/models/intermediate/support",
-        2,
-    ),
-    (
-        "finance_job",
-        "Ledgers, staged and conformed",
-        "sql/models/staging/ledgers sql/models/intermediate/ledgers",
-        4,
-    ),
-    (
-        "wholesale_job",
-        "Wholesale desks, staged and conformed",
-        "sql/models/staging/wholesale sql/models/intermediate/wholesale",
-        2,
-    ),
-    (
-        "returns_job",
-        "Returns portals, staged and conformed",
-        "sql/models/staging/returns sql/models/intermediate/returns",
-        2,
-    ),
-    (
-        "catalogue_job",
-        "The product catalogue, staged and conformed",
-        "sql/models/staging/catalogue sql/models/intermediate/catalogue",
-        2,
-    ),
     (
         "history_job",
         "Keep every version of the tables with history",
         "sql/models/intermediate/history",
         4,
     ),
-    ("facts_job", "Publish every fact table, with its audits", "sql/models/marts/facts", 6),
-    ("instance_reports_job", "One overview per source instance", "sql/models/marts/instances", 4),
     (
         "system_reports_job",
         "Monthly reports and a summary per source system",
@@ -796,21 +719,61 @@ _JOBS: tuple[tuple[str, str, str, int], ...] = (
     ("executive_job", "KPIs, the board pack and its commentary", "sql/models/marts/executive", 1),
 )
 
+#: Each system's own work, one job per layer, as a large team splits its nightly build: the job's
+#: name suffix, description, the layer folder it builds, and its concurrency for a big and a small
+#: system.
+_LAYERS: tuple[tuple[str, str, str, int, int], ...] = (
+    ("staging", "Type every {system} table", "staging", 4, 2),
+    ("conformed", "Bring {system} tables to the shared shape", "intermediate", 4, 2),
+    ("facts", "Publish the {system} facts, with their audits", "marts/facts", 2, 1),
+    ("reports", "One overview per {system} instance", "marts/instances", 2, 1),
+)
+
+#: The systems with the most instances, whose jobs get more nodes at once.
+_BIG_SYSTEMS = frozenset({"storefront", "store", "warehouse", "ledger", "marketplace"})
+
+#: Systems small enough to build in one job, every layer together.
+_ONE_JOB_SYSTEMS = frozenset({"catalogue"})
+
+
+def _jobs() -> tuple[tuple[str, str, str, int], ...]:
+    """Every job of the nightly group: the shared ones, then each system's, in a fixed order."""
+    own: list[tuple[str, str, str, int]] = []
+    for system in INSTANCE_LIMITS:
+        folder = _STAGING_FOLDER[system]
+        big = system in _BIG_SYSTEMS
+        if system in _ONE_JOB_SYSTEMS:
+            select = " ".join(f"sql/models/{layer}/{folder}" for _, _, layer, _, _ in _LAYERS)
+            description = f"The {folder}, staged, conformed and published"
+            own.append((f"{folder}_job", description, select, 2))
+            continue
+        for suffix, description, layer, big_concurrency, concurrency in _LAYERS:
+            own.append(
+                (
+                    f"{folder}_{suffix}_job",
+                    description.format(system=system.replace("_", " ")),
+                    f"sql/models/{layer}/{folder}",
+                    big_concurrency if big else concurrency,
+                )
+            )
+    return _SHARED_JOBS + tuple(own)
+
 
 def _orchestration(project: Project) -> None:
-    for name, description, select, concurrency in _JOBS:
+    jobs = _jobs()
+    for name, description, select, concurrency in jobs:
         project.write(
             f"orchestration/jobs/{name}.toml",
             f'name = "{name}"\ndescription = "{description}"\nselect = "{select}"\n'
             'owner = "Data platform"\n\n'
             f"[settings]\nconcurrency = {concurrency}\n",
         )
-    jobs = ",\n".join(f'  "{name}"' for name, *_ in _JOBS)
+    members = ",\n".join(f'  "{name}"' for name, *_ in jobs)
     project.write(
         "orchestration/job_groups/nightly_job_group.toml",
         'name = "nightly_job_group"\n'
         'description = "The nightly build: load, stage, conform, publish and report"\n'
-        f'jobs = [\n{jobs},\n]\nowner = "Data platform"\n'
+        f'jobs = [\n{members},\n]\nowner = "Data platform"\n'
         'schedule = { cron = "0 2 * * *", timezone = "Europe/London", '
         'default_status = "paused" }\n',
     )

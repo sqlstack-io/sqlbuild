@@ -78,6 +78,53 @@ process group, so Ctrl+C in the server's terminal reaches only the server. A sec
 SIGTERM while the workers stop kills their process groups at once; the server still records the
 runs and releases their claims before it exits.
 
+## Keep runs going while the server is unreachable
+
+A worker keeps building while it can't reach its server, for example while the server restarts.
+It keeps the run's results and output in order and sends them when the server answers. Docker
+workers keep running through a server restart, and the restarted server adopts them.
+
+| Variable | Default | What it sets |
+| --- | --- | --- |
+| `SQLBUILD_WORKER_CONTROL_GRACE` | `5m` | How long a worker keeps going without its server: a duration from `1s` to `8m`, such as `15s` or `8m` |
+
+Local workers read it from the server's environment, and Docker workers from the location
+container's. A worker with a value outside that range refuses its run before it writes anything,
+and the run fails naming the variable.
+
+When the grace period runs out, the worker:
+
+1. Starts no more nodes and cancels the statements it is running.
+2. Fails its run with a last line that names the outage.
+3. Keeps its output on its host: in its stderr and the project's `logs` folder.
+
+```text
+Run stopped: the worker stopped reporting its run: the control server was unreachable for 5m, the worker's grace period (SQLBUILD_WORKER_CONTROL_GRACE); the last attempt failed with: …
+This worker's output is kept on its host: in its stderr and the project's logs folder.
+```
+
+The server stops a worker it hasn't heard from for 10 minutes, and releases the run's tables only
+once the worker has exited, so another run never writes them while this one still could. A worker
+that reconnects after its run has ended applies none of its held results; it stops with
+`the control server has already ended this run or given it to another worker`.
+
+## Read a run whose worker stopped
+
+When a worker exits or disappears before it finishes its run, for example because it was killed or
+its host stopped, the server fails the run and records what the worker left:
+
+| Node | Ends as |
+| --- | --- |
+| A node the worker was building | `failed` with error code `R013` and a message naming the worker and when its last heartbeat reached the server |
+| A node the worker hadn't reached | `not_run` |
+| A node the worker finished | What the worker reported |
+
+```text
+Worker lost while building this node: worker 3bfa9044-66d0-5030-8df4-c901f5e2bda3 exited with code 137 before finishing it; its last heartbeat reached the server at 2026-11-30 18:16:05 UTC
+```
+
+While the run is going, its `last_heartbeat_at` says when the server last heard from its worker.
+
 ## Check the server's health
 
 Each server keeps its own health in memory, so it can answer while its control database can't be
@@ -90,9 +137,12 @@ reached:
 | `/api/health/details` | People who may manage people | Where the control database is, each cause's own message and the IDs of requests that failed |
 
 The parts are the server (version and uptime), the control database (checked every 10 seconds),
-the scheduler on servers that run one, each location, which is degraded once it hasn't
-reported for 90 seconds, and each event webhook the server forwards to (see
-[Receive platform events](#receive-platform-events)). The report's `status` is `unavailable` while the control database is,
+the scheduler on servers that run one, the worker launcher on servers with Docker launchers, each
+location, which is degraded once it hasn't reported for 90 seconds, and each event webhook the
+server forwards to (see [Receive platform events](#receive-platform-events)). The worker launcher
+is degraded while the Docker or Podman API fails or doesn't answer, for example while the host
+rebuilds an image: the server keeps serving, starts no run, and tries again with a wait that
+doubles up to 5 seconds. The report's `status` is `unavailable` while the control database is,
 `degraded` while any other part isn't healthy, and `healthy` otherwise. Point a load balancer's
 liveness check at `/livez`, and monitoring at `/api/health`.
 
@@ -800,7 +850,7 @@ once.
 A worker sends what it prints in batches of about 4 MB, or every 2 seconds. Each line keeps the
 time the worker read it, to the millisecond. When a node prints faster than the worker can send,
 the node waits for the worker. If the server stops accepting
-output for 30 seconds, the worker drops what it cannot send. It prints
+output for longer than the worker's grace period (`SQLBUILD_WORKER_CONTROL_GRACE`), the worker drops what it cannot send. It prints
 `Run output: N bytes of run output were not stored` to its log, with the reason, and adds the same
 warning to the run.
 
@@ -1114,8 +1164,8 @@ Details:
   automatic retry still waiting out its delay. It doesn't use up the job's `[retry]` attempts, and
   the group run's timeline shows `orders_job retry requested by <name> (attempt 2)`. Once the
   group run has ended, start a new run instead.
-- The same retry resumes what the failure blocked in other members: each one builds the nodes it
-  skipped because of the retried nodes, as its next attempt, once the retry succeeds. This includes
+- The same retry resumes what the failure blocked in other members, such as a member that ended
+  `blocked`: each one builds the nodes it skipped because of the retried nodes, as its next attempt, once the retry succeeds. This includes
   skips from a member's earlier attempts, and a member still running when you retry resumes as soon
   as it ends. If the retry fails again, those nodes are skipped again and name the failed node. The
   timeline shows `marts_job resumes after orders_job's retry, requested by <name> (attempt 2)`. A

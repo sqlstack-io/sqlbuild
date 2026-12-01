@@ -1897,6 +1897,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/runs/{run_id}/events/batches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["report_run_event_batch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/runs/{run_id}/execution": {
         parameters: {
             query?: never;
@@ -2841,7 +2857,7 @@ export interface components {
          * @description A part of the server whose health is reported.
          * @enum {string}
          */
-        HealthComponent: "server" | "control_database" | "scheduler" | "location" | "event_forwarding";
+        HealthComponent: "server" | "control_database" | "scheduler" | "location" | "event_forwarding" | "launcher";
         /** @description `GET /api/health/details`: what administrators see beside the public report. */
         HealthDetails: {
             components: components["schemas"]["ComponentDetails"][];
@@ -4615,6 +4631,21 @@ export interface components {
             /** Format: int64 */
             exit_code?: number | null;
             /** @enum {string} */
+            kind: "worker_lost";
+            /**
+             * Format: date-time
+             * @description The last heartbeat the server had from it; `None` when none arrived.
+             */
+            last_heartbeat_at?: string | null;
+            /**
+             * Format: uuid
+             * @description The claim the worker held, its identity on the server.
+             */
+            worker_id: string;
+        } | {
+            /** Format: int64 */
+            exit_code?: number | null;
+            /** @enum {string} */
             kind: "finished";
             outcome: components["schemas"]["RunOutcome"];
             reason: string;
@@ -4633,6 +4664,14 @@ export interface components {
             sinks: components["schemas"]["SinkDelivery"][];
             /** @description Each sink provider whose teardown raised, such as `'kafka' (KafkaProducer) raised KafkaException`. */
             teardown_failures?: string[];
+        };
+        /** @description A worker's queued changes in the order it made them, sent together. */
+        RunChangeBatch: {
+            changes: components["schemas"]["RunChangeRequest"][];
+        };
+        /** @description For each change of a batch, in order, whether it was new rather than a retry already stored. */
+        RunChangeBatchReceipt: {
+            applied: boolean[];
         };
         RunChangeRequest: {
             change: components["schemas"]["RunChange"];
@@ -4666,7 +4705,7 @@ export interface components {
             occurred_at?: string | null;
         };
         /** @enum {string} */
-        RunEventKind: "completed" | "success" | "warn" | "failed" | "cancelled" | "skipped";
+        RunEventKind: "completed" | "success" | "warn" | "failed" | "cancelled" | "skipped" | "blocked";
         /** @description Recall event metadata of a run. Payloads are left out: they can carry SQL, request settings and error text. */
         RunEventRecord: {
             /** Format: int64 */
@@ -4856,7 +4895,7 @@ export interface components {
          * @description Terminal outcomes cannot be confused with a request to change an active status.
          * @enum {string}
          */
-        RunOutcome: "success" | "warn" | "failed" | "cancelled" | "skipped";
+        RunOutcome: "success" | "warn" | "failed" | "cancelled" | "skipped" | "blocked";
         /** @description Captured output and error text of a run's invocations; both can quote warehouse data. */
         RunOutput: {
             /** @description Invocation failures and error diagnostics, oldest first. */
@@ -4927,6 +4966,11 @@ export interface components {
             kind: components["schemas"]["RunKind"];
             /** Format: int64 */
             last_event_storage_id: number;
+            /**
+             * Format: date-time
+             * @description The latest heartbeat the server has from the run's worker, while a worker holds the run; null before one claims it and once the run ends.
+             */
+            last_heartbeat_at?: string | null;
             /** Format: date-time */
             launched_at?: string | null;
             /** Format: uuid */
@@ -5068,6 +5112,11 @@ export interface components {
         RunStatementRecord: {
             /** Format: int64 */
             affected_rows?: number | null;
+            /**
+             * Format: int64
+             * @description Where the read that listed it stopped: pass it as `after` to read only the statements that changed since.
+             */
+            cursor: number;
             /** Format: double */
             duration_ms?: number | null;
             ended_at?: string | null;
@@ -5095,7 +5144,7 @@ export interface components {
             statement_id: string;
         };
         /** @enum {string} */
-        RunStatus: "queued" | "launched" | "running" | "unresponsive" | "success" | "warn" | "failed" | "cancelled" | "skipped";
+        RunStatus: "queued" | "launched" | "running" | "unresponsive" | "success" | "warn" | "failed" | "cancelled" | "skipped" | "blocked";
         /** @description What started a run: a schedule or sensor by name, or a person or service account (`api`). */
         RunTrigger: {
             kind: components["schemas"]["RunTriggerKind"];
@@ -9499,7 +9548,9 @@ export interface operations {
     listPersonRunStatements: {
         parameters: {
             query?: {
-                /** @description Maximum statements; defaults to 1000, capped at 5000 */
+                /** @description A `cursor` from an earlier read: only statements with events stored since are listed, each in full; defaults to 0, every statement */
+                after?: number;
+                /** @description Maximum statements; defaults to 1000, capped at 5000. A full page's `cursor` reads on from where it stopped */
                 limit?: number;
             };
             header?: never;
@@ -9512,7 +9563,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Statement metadata in start order, without SQL */
+            /** @description Statement metadata in start order, without SQL; each carries the cursor to read on from */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -11731,6 +11782,53 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MutationResponse"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Invalid credential */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Run not authorized */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    report_run_event_batch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunChangeBatch"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunChangeBatchReceipt"];
                 };
             };
             400: {

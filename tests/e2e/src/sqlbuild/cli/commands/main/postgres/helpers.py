@@ -945,3 +945,13 @@ def postgres_relation_names(
             config=config,
         )
     )
+
+
+def postgres_table_schemas(*, name: str, config: dict[str, object]) -> set[str]:
+    """The schemas holding a table called `name`."""
+
+    rows: tuple[tuple[object, ...], ...] = fetch_postgres_rows(
+        sql=f"SELECT table_schema FROM information_schema.tables WHERE table_name = '{name}'",
+        config=config,
+    )
+    return {str(row[0]) for row in rows}

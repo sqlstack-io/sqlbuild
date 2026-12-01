@@ -2,8 +2,8 @@
 
 use std::collections::HashSet;
 
+use sqlbabel_syntax::Parsed;
 use sqlbuild_core::text::main::python_casefold::python_casefold;
-use sqlquack_syntax::Parsed;
 
 use crate::analysis_route::main::analysis_route::analysis_route;
 use crate::analysis_route::models::AnalysisRoute;

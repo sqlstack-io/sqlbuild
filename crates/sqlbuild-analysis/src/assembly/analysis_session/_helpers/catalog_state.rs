@@ -2,7 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use sqlquack_semantics::lineage::models::SchemaColumn;
+use sqlbabel_semantics::lineage::models::SchemaColumn;
 
 use crate::assembly::analysis_session::_helpers::compact_batch::{MemoKey, SharedResult};
 use crate::assembly::analysis_session::_helpers::mappings::{

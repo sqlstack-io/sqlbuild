@@ -2,7 +2,7 @@
 
 use crate::sql_scan::models::LexicalSyntax;
 
-/// The comment and quoted-text syntax that SQLQuack tokenizes for `dialect`.
+/// The comment and quoted-text syntax that SQLBabel tokenizes for `dialect`.
 pub fn dialect_lexical_syntax(dialect: &str) -> LexicalSyntax {
     let strings = |quotes: &[&str]| quotes.iter().map(|quote| (*quote).to_owned()).collect();
     let lines = |prefixes: &[&str]| prefixes.iter().map(|prefix| (*prefix).to_owned()).collect();

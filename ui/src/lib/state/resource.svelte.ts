@@ -33,7 +33,8 @@ export type Resource<T> = {
  *
  * Change signals arrive in bursts while a run progresses, so they are coalesced:
  * one reload starts after a short pause, and signals during a reload queue at
- * most one more.
+ * most one more. A reload waits at least as long as the last read took, so a
+ * busy server is asked at most half the time, not again the moment it answers.
  *
  * Must be called during component initialisation. Reactive values read
  * synchronously inside `load` (such as route params) are also dependencies.
@@ -65,6 +66,9 @@ export function createResource<T>(
 	let reloadAgain = false;
 	let pause: ReturnType<typeof setTimeout> | null = null;
 	let started = -Infinity;
+	/** When the last read answered, and how long it took. */
+	let answered = -Infinity;
+	let took = 0;
 
 	function run(scope: Scope) {
 		const request = ++latest;
@@ -76,9 +80,11 @@ export function createResource<T>(
 		loading = true;
 		const done = () => {
 			settled = request;
+			answered = Date.now();
+			took = answered - started;
 			if (reloadAgain && request === latest) {
 				reloadAgain = false;
-				refresh();
+				later(0);
 			}
 		};
 		load(app.client, scope).then(
@@ -104,14 +110,20 @@ export function createResource<T>(
 		);
 	}
 
-	function signalled() {
-		if (pause) return;
-		const wait = Math.max(SIGNAL_PAUSE_MS, started + (options.every ?? 0) - Date.now());
+	/** Reloads once `least` has passed, the throttle has, and as long again as the last read took. */
+	function later(least: number) {
+		if (pause) clearTimeout(pause);
+		const now = Date.now();
+		const wait = Math.max(least, started + (options.every ?? 0) - now, answered + took - now);
 		pause = setTimeout(() => {
 			pause = null;
 			if (settled === latest) refresh();
 			else reloadAgain = true;
 		}, wait);
+	}
+
+	function signalled() {
+		if (!pause) later(SIGNAL_PAUSE_MS);
 	}
 
 	function refresh() {

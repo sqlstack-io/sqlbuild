@@ -63,6 +63,9 @@ pub(crate) struct JanitorSettings {
     pub(crate) early_old_name_view_drops: Vec<String>,
 }
 
+/// The `(database, schema)` SQLBuild keeps its own tables in for the target, when it has one.
+pub(crate) type OwnTablesLocation = Option<(Option<String>, String)>;
+
 /// Relations scanned or protected beyond the project's target schemas.
 pub(crate) struct RelationScope {
     pub(crate) scan_keys: Vec<Key>,
@@ -139,14 +142,14 @@ fn candidate_records<'py>(candidates: &[Candidate<'py>]) -> PyResult<Vec<Bound<'
     candidates.iter().map(Candidate::to_python).collect()
 }
 
-/// Review schemas whose markers the active target schema holds and that outlived any review run.
+/// Review schemas whose markers the schema of SQLBuild's own tables holds and that outlived any review run.
 fn review_schema_candidates<'py>(
-    project: &Bound<'py, PyAny>,
+    (project, own_schema): (&Bound<'py, PyAny>, Option<String>),
     warehouse: &Warehouse<'py>,
     now: &Bound<'py, PyAny>,
 ) -> PyResult<Vec<Bound<'py, PyAny>>> {
     let py: Python<'py> = warehouse.py();
-    let Some(schema) = target_location(project, "effective_target_schema")? else {
+    let Some(schema) = own_schema else {
         return Ok(Vec::new());
     };
     let max_age: Bound<'py, PyAny> = days(py, LEFTOVER_REVIEW_SCHEMA_AGE_DAYS)?;
@@ -203,9 +206,9 @@ fn artifact_only_plan<'py>(
     )
 }
 
-/// Build the desired-versus-warehouse cleanup plan for the project's target schemas.
+/// Build the desired-versus-warehouse cleanup plan for the project's target schemas and the location of SQLBuild's own tables.
 pub(crate) fn build_plan<'py>(
-    (project, warehouse): (&Bound<'py, PyAny>, &Warehouse<'py>),
+    (project, warehouse, own_tables): (&Bound<'py, PyAny>, &Warehouse<'py>, OwnTablesLocation),
     settings: &JanitorSettings,
     scope: &RelationScope,
 ) -> PyResult<Bound<'py, PyAny>> {
@@ -223,17 +226,15 @@ pub(crate) fn build_plan<'py>(
             push_artifact_schema(database.clone(), schema.clone());
         }
     }
-    if let Some(schema) = target_location(project, "effective_target_schema")? {
-        push_artifact_schema(
-            target_location(project, "effective_target_database")?,
-            schema,
-        );
+    let own_schema: Option<String> = own_tables.as_ref().map(|(_, schema)| schema.clone());
+    if let Some((database, schema)) = own_tables {
+        push_artifact_schema(database, schema);
     }
     let now: Bound<'py, PyAny> = now_utc(py)?;
     let (artifacts, artifact_skips) =
         query_diff_artifact_candidates(warehouse, &artifact_schemas, &now)?;
     let review_schemas: Vec<Bound<'py, PyAny>> =
-        review_schema_candidates(project, warehouse, &now)?;
+        review_schema_candidates((project, own_schema), warehouse, &now)?;
     if target_schemas.is_empty() {
         let scanned: usize = artifact_schemas.len();
         return artifact_only_plan(
@@ -430,11 +431,16 @@ pub(crate) fn build_janitor_plan_binding<'py>(
         adapter: arguments.value("adapter")?,
         connection: arguments.value("connection")?,
     };
-    build_plan(
-        (&arguments.value("project")?, &warehouse),
-        &settings,
-        &scope,
-    )
+    let project: Bound<'py, PyAny> = arguments.value("project")?;
+    let own_tables: OwnTablesLocation = target_location(&project, "effective_target_schema")?
+        .map(|schema| {
+            Ok::<_, pyo3::PyErr>((
+                target_location(&project, "effective_target_database")?,
+                schema,
+            ))
+        })
+        .transpose()?;
+    build_plan((&project, &warehouse, own_tables), &settings, &scope)
 }
 
 /// A strict archive name the janitor expires by its embedded UTC timestamp.

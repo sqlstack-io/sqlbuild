@@ -2096,6 +2096,12 @@ symbols = ["audit_due", "record_audit"]
 reason = "A page following a run repeats its output reads every few seconds; this process-wide record of when each person last had each kind of read of each run audited lets the server audit those reads once per window rather than writing an audit row per poll. Authorization still runs on every read."
 
 [[targets.rust.rule_exceptions]]
+rule = "FPRSS130"
+path = "crates/sqlbuild-orchestration/src/warehouse_history/_helpers/run_recall.rs"
+symbols = ["shared_run_statements", "InFlightEntry::drop"]
+reason = "Everyone following a large run polls the same page of its statements; this process-wide map of the page reads under way lets requests share one read instead of each running it against the control store; a request waits out a read already under way, whose snapshot may predate it, and shares the next. An entry lives only while its read runs, in a task of its own that removes it however the read ends, so an abandoned request never holds a connection. Authorization still runs on every request."
+
+[[targets.rust.rule_exceptions]]
 rule = "FPRSH011"
 path = "crates/sqlbuild-orchestration/src/run_output/_helpers/store/prune.rs"
 symbols = ["report_retention_failure"]
@@ -3277,7 +3283,7 @@ pending_budgets = [
     "crates/sqlbuild-python/src/bindings/_helpers/dbt_interop/reference_resolver.rs=1",
     "crates/sqlbuild-python/src/bindings/_helpers/dbt_interop/runner.rs=2",
     "crates/sqlbuild-python/src/bindings/_helpers/debug_command/run_debug.rs=4",
-    "crates/sqlbuild-python/src/bindings/_helpers/diff_report/query.rs=4",
+    "crates/sqlbuild-python/src/bindings/_helpers/diff_report/query.rs=0",
     "crates/sqlbuild-python/src/bindings/_helpers/format_command/command.rs=2",
     "crates/sqlbuild-python/src/bindings/_helpers/format_command/files.rs=1",
     "crates/sqlbuild-python/src/bindings/_helpers/format_command/run.rs=6",

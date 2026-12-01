@@ -12,7 +12,7 @@ use crate::assembly::analysis_session::types::Shapes;
 use crate::lineage::models::{
     LineageColumn, LineageOutcomeParts, LineageResourceType, LineageSchemaResource,
 };
-use sqlquack_semantics::lineage::models::{Nullability, NullabilityRule};
+use sqlbabel_semantics::lineage::models::{Nullability, NullabilityRule};
 
 #[test]
 fn given_session_shapes_when_a_native_route_analyses_a_model_then_its_facts_follow_them() {

@@ -102,19 +102,7 @@ impl AttentionSnooze {
                 "attention_snooze can't use years or months, which vary in length: {text:?}"
             )));
         }
-        let seconds = [
-            (digits.days, 86_400),
-            (digits.hours, 3_600),
-            (digits.minutes, 60),
-            (digits.seconds, 1),
-        ]
-        .into_iter()
-        .try_fold(0_i64, |total, (digits, unit)| {
-            amount(&digits)?
-                .checked_mul(unit)
-                .and_then(|part| total.checked_add(part))
-                .ok_or_else(invalid)
-        })?;
+        let seconds = digits.fixed_seconds().ok_or_else(invalid)?;
         if seconds > MAX_ATTENTION_SNOOZE_DAYS * 86_400 {
             return Err(ControlError::Invalid(format!(
                 "attention_snooze can be at most {MAX_ATTENTION_SNOOZE_DAYS} days, or \"0\" for no time limit: {text:?}"

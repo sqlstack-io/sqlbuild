@@ -1,8 +1,8 @@
-//! PostgreSQL's native module: SQLQuack's PostgreSQL 18 parser reads its SQL.
+//! PostgreSQL's native module: SQLBabel's PostgreSQL 18 parser reads its SQL.
 
-use sqlquack_semantics::dialects::constants::POSTGRES;
-use sqlquack_semantics::dialects::types::DialectProfile;
-use sqlquack_syntax_postgres::{Parsed, StrictFailure, format_type, parse_strict, parse_type};
+use sqlbabel_semantics::dialects::constants::POSTGRES;
+use sqlbabel_semantics::dialects::types::DialectProfile;
+use sqlbabel_syntax_postgres::{Parsed, StrictFailure, format_type, parse_strict, parse_type};
 
 use crate::analysis_route::constants::{
     POSTGRES_DIALECT, POSTGRES_TEMPORAL_PRECISION, POSTGRES_TEMPORAL_SPELLINGS,

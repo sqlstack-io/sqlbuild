@@ -172,6 +172,8 @@ export class RealServer {
 
 	runs = () => this.api<RunRecord[]>('/runs?limit=100');
 	nodes = (runId: string) => this.api<NodeRecord[]>(`/runs/${runId}/nodes`);
+	/** A page of a run's statements with events after the cursor `after`. */
+	statements = (runId: string, after = 0, limit = 5000) => this.api<{ statement_id: string; outcome: string | null; cursor: number }[]>(`/runs/${runId}/statements?after=${after}&limit=${limit}`);
 
 	/** A group run's job runs, every attempt, oldest first. */
 	async members(groupRunId: string): Promise<RunRecord[]> {

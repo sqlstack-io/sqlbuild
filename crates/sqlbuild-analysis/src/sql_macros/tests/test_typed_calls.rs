@@ -1,4 +1,4 @@
-use sqlquack_semantics::lineage::types::LineageSchema;
+use sqlbabel_semantics::lineage::types::LineageSchema;
 
 use crate::sql_macros::_helpers::typing::probes::ProbeSchema;
 use crate::sql_macros::main::typed_analysis_sql::typed_analysis_sql;
@@ -223,7 +223,7 @@ fn given_the_reserved_analysis_function_when_comparing_then_authored_sql_rejects
         authored_name:
             sqlbuild_attachments::cursor_intrinsics::constants::RESERVED_ANALYSIS_FUNCTION,
         expected_parsed_name:
-            sqlquack_syntax::expressions::tree::constants::TYPED_EXPRESSION_FUNCTION,
+            sqlbabel_syntax::expressions::tree::constants::TYPED_EXPRESSION_FUNCTION,
     }];
 
     for test_case in test_cases {

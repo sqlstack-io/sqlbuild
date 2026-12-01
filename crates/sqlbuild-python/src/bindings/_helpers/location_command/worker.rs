@@ -60,6 +60,7 @@ use sqlbuild_python_project::job_settings::main::with_frozen_job::with_frozen_jo
 use sqlbuild_python_project::job_settings::main::within_pinned_build::within_pinned_build;
 use sqlbuild_python_project::job_settings::models::{FrozenRunFlags, PinnedBuild};
 use sqlbuild_python_project::project_snapshot::main::attached_nodes::attached_nodes;
+use sqlbuild_python_project::project_snapshot::main::control_server_lost::control_server_lost;
 use sqlbuild_python_project::project_snapshot::models::NativeOrchestrationSnapshot;
 use sqlbuild_python_project::project_snapshot::models::NativeOrchestrationWorker;
 use sqlbuild_python_project::project_snapshot::models::WorkerBuild;
@@ -378,7 +379,12 @@ pub(super) fn execute_worker<'py>(
     let outcome = if recall.is_some() {
         worker.outcome(py, code)?
     } else {
-        let outcome = worker.finish(py, code)?;
+        let Some(outcome) = worker.finish(py, code)? else {
+            return match result {
+                Err(error) if !control_server_lost(py, &error) => Err(error),
+                _ => Ok(code.max(1)),
+            };
+        };
         collect_deferred_cost_after_finish(py, &worker);
         outcome
     };

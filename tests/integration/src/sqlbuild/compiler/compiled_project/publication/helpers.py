@@ -21,6 +21,7 @@ import sys
 import termios
 import threading
 import time
+from collections import Counter
 from collections.abc import Callable, Iterator
 from contextlib import (
     AbstractContextManager,
@@ -85,6 +86,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.helpers import (
     duckshop_orchestration,
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_types import (
+    BlockedGroup,
     ClaimedWorker,
     ScheduledWorker,
     SnapshotApi,
@@ -624,6 +626,35 @@ def wait_for_log_count(
     return logged
 
 
+def launcher_health(health_url: str) -> dict[str, Any]:
+    """The worker launcher's component in a server's health report."""
+    try:
+        with urlopen(health_url, timeout=5) as response:
+            report: dict[str, Any] = json.load(response)
+    except HTTPError as degraded:
+        # A report with a component that isn't healthy is served as 503.
+        assert degraded.code == 503
+        report = json.load(degraded)
+    names: list[str] = [component["component"] for component in report["components"]]
+    assert names.count("launcher") == 1, report
+    return {component["component"]: component for component in report["components"]}["launcher"]
+
+
+def wait_for_launcher_health(
+    process: subprocess.Popen[bytes], log: Path, status: str, *, timeout: float = 45
+) -> dict[str, Any]:
+    """Wait until the running `sqb server` reports its worker launcher as `status`, while the
+    server keeps running; returns that component."""
+    health_url: str = api_address(process, log) + "/api/health"
+    deadline: float = time.monotonic() + timeout
+    while (launcher := launcher_health(health_url))["status"] != status:
+        assert process.poll() is None, log.read_text()
+        assert time.monotonic() < deadline, (launcher, log.read_text())
+        time.sleep(0.1)
+    assert process.poll() is None, log.read_text()
+    return launcher
+
+
 def wait_for_development_ready(
     process: subprocess.Popen[bytes], log: Path, *, timeout: float = 60
 ) -> tuple[str, str]:
@@ -885,6 +916,193 @@ def control_database(backend: str) -> AbstractContextManager[str | None]:
     return databases[backend]()
 
 
+# A worker's request line: the part of its run's API path after the run ID.
+_RUN_REQUEST: re.Pattern[bytes] = re.compile(
+    rb"(?:GET|POST) /api/runs/[0-9a-f-]+/([a-z/]+) HTTP/1\.1\r\n"
+)
+
+
+class ControlRelay:
+    """A TCP relay in front of a control server that counts each worker request by its path after
+    the run ID, and goes down as a stopped server does: refusing connections and dropping open
+    ones."""
+
+    def __init__(self, upstream: str) -> None:
+        address: list[str] = upstream.removeprefix("http://").split(":")
+        self.upstream: tuple[str, int] = (address[0], int(address[1]))
+        self.requests: Counter[str] = Counter()
+        # When the test last took the relay down.
+        self.down_since: datetime = datetime.now(UTC)
+        self._lock: threading.Lock = threading.Lock()
+        self._connections: set[socket.socket] = set()
+        self._listener: socket.socket = socket.create_server(("127.0.0.1", 0))
+        self.port: int = self._listener.getsockname()[1]
+        self._serve(self._listener)
+
+    @property
+    def url(self) -> str:
+        return f"http://127.0.0.1:{self.port}"
+
+    @property
+    def server_url(self) -> str:
+        """The control server itself, which a test reads while the relay is down."""
+        return f"http://{self.upstream[0]}:{self.upstream[1]}"
+
+    def down(self) -> None:
+        with self._lock:
+            connections, self._connections = self._connections, set()
+        # Closing alone leaves a thread blocked in accept() serving new connections.
+        for stopped in [self._listener, *connections]:
+            with suppress(OSError):
+                stopped.shutdown(socket.SHUT_RDWR)
+            stopped.close()
+
+    def up(self) -> None:
+        self._listener = socket.create_server(("127.0.0.1", self.port))
+        self._serve(self._listener)
+
+    def _serve(self, listener: socket.socket) -> None:
+        threading.Thread(target=self._accept, args=(listener,), daemon=True).start()
+
+    def _accept(self, listener: socket.socket) -> None:
+        while True:
+            try:
+                client, _ = listener.accept()
+                server: socket.socket = socket.create_connection(self.upstream)
+            except OSError:
+                return
+            with self._lock:
+                self._connections |= {client, server}
+            for pump, source, target in (
+                (self._count, client, server),
+                (self._pump, server, client),
+            ):
+                threading.Thread(target=pump, args=(source, target), daemon=True).start()
+
+    def _count(self, source: socket.socket, target: socket.socket) -> None:
+        """Relay a worker's requests, counting each one's path."""
+        pending: bytes = b""
+        try:
+            while data := source.recv(65536):
+                pending += data
+                end: int = 0
+                for request in _RUN_REQUEST.finditer(pending):
+                    with self._lock:
+                        self.requests[request.group(1).decode()] += 1
+                    end = request.end()
+                pending = pending[end:][-512:]
+                target.sendall(data)
+        except OSError:
+            pass
+        finally:
+            source.close()
+            target.close()
+
+    def _pump(self, source: socket.socket, target: socket.socket) -> None:
+        """Relay the server's answers."""
+        try:
+            while data := source.recv(65536):
+                target.sendall(data)
+        except OSError:
+            pass
+        finally:
+            source.close()
+            target.close()
+
+
+@contextmanager
+def relayed_control(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[ControlRelay]]:
+    """Reach the control server, from the location and its workers, through a `ControlRelay`."""
+    relays: list[ControlRelay] = []
+    original: Callable[..., AbstractContextManager[SnapshotApi]] = snapshot_api
+
+    @contextmanager
+    def relayed(directory: Path, **options: Any) -> Iterator[SnapshotApi]:
+        with original(directory, **options) as api:
+            relay: ControlRelay = ControlRelay(api.url)
+            relays.append(relay)
+            try:
+                yield api._replace(url=relay.url)
+            finally:
+                relay.down()
+
+    monkeypatch.setattr(sys.modules[__name__], "snapshot_api", relayed)
+    yield relays
+
+
+# Held items wait for `release` in their directory, then each prints one line.
+_HELD_ITEMS: str = '''\
+import time
+from pathlib import Path
+
+from sqlbuild.assets import AssetContext, asset
+from sqlbuild.discovery import Discovered, Item, discover
+from sqlbuild.refs import model
+
+DIRECTORY = Path({directory!r})
+
+
+@discover
+def fulfilment_plan() -> Discovered:
+    """The orders to fulfil."""
+    return Discovered(items=[Item(id=f"{{n:03d}}") for n in range({items})], max_parallel=16)
+
+
+@asset(for_each=fulfilment_plan, depends_on=model("orders"))
+def fulfil(ctx: AssetContext) -> None:
+    """Wait for the release, then print one line."""
+    (DIRECTORY / f"{{ctx.discovered.item}}.started").touch()
+    while not (DIRECTORY / "release").exists():
+        time.sleep(0.02)
+    print(f"fulfilled {{ctx.discovered.item}}")
+    (DIRECTORY / f"{{ctx.discovered.item}}.done").touch()
+'''
+
+
+def held_items_execution(description: str, directory: Path, items: int) -> WorkerExecutionTestCase:
+    """A job that builds `orders`, then `items` asset items held until `release` exists."""
+    return WorkerExecutionTestCase(
+        description=description,
+        model_sql="SELECT 1 AS amount",
+        warehouse_query="",
+        expected_status="success",
+        expected_rows=[],
+        files=node_module_files(
+            "python/nodes/fulfil.py", _HELD_ITEMS.format(directory=str(directory), items=items)
+        ),
+        default_job_files={
+            "orchestration/jobs/annual_orders_job.toml": (
+                'name = "annual_orders_job"\n'
+                'description = "Fulfil the orders."\n'
+                'select = "orders fulfil"\n'
+                'schedule = { cron = "0 0 * * *", timezone = "UTC", '
+                'starts_at = "2000-01-01T00:00:00Z" }\n'
+            )
+        },
+    )
+
+
+def outage_during_the_build(
+    place: tuple[Path, int], relay: ControlRelay, worker: ScheduledWorker
+) -> int:
+    """Take the server down once the first items have started, then let every item finish while
+    it is down: how many items had started before it went down."""
+    directory, items = place
+    deadline: float = time.monotonic() + 60
+    while len(list(directory.glob("*.started"))) < min(items, 16):
+        assert worker.process.poll() is None, worker.log.read_text()
+        assert time.monotonic() < deadline, worker.log.read_text()
+        time.sleep(0.05)
+    started: int = len(list(directory.glob("*.started")))
+    relay.down()
+    relay.down_since = datetime.now(UTC)
+    (directory / "release").touch()
+    while len(list(directory.glob("*.done"))) < items:
+        assert time.monotonic() < deadline, worker.log.read_text()
+        time.sleep(0.05)
+    return started
+
+
 @contextmanager
 def snapshot_api(
     directory: Path, *, server_arguments: tuple[str, ...] = (), database_url: str | None = None
@@ -1030,8 +1248,11 @@ def scheduled_worker(
     serve_sensors: bool = True,
     scheduler_settings: dict[str, Any] | None = None,
     database_url: str | None = None,
+    embedded_server: bool = False,
 ) -> Iterator[ScheduledWorker]:
-    """Declare, publish and schedule isolated DuckDB work without provisioning claims."""
+    """Declare, publish and schedule isolated DuckDB work without provisioning claims; with
+    `embedded_server`, a `sqb server` runs the scheduler and serves its health, as deployments
+    do."""
     project: Path = directory / "project"
     write_files(
         project_dir=project,
@@ -1158,11 +1379,14 @@ def scheduled_worker(
         with ExitStack() as serving:
             # A project with sensors gets a serving location, which runs their functions.
             _ = serving.enter_context(locations[serves]())
+            role: list[str] = {False: ["scheduler"], True: ["server", "--port", "0"]}[
+                embedded_server
+            ]
             process: subprocess.Popen[bytes] = serving.enter_context(
                 location_process(
                     [
                         executable,
-                        "scheduler",
+                        *role,
                         "--database-env",
                         "SQLBUILD_SCHEDULER_TEST_STORE",
                         "--config",
@@ -2828,3 +3052,202 @@ def marked_output(control_store: Path, run_id: str, node_key: str) -> list[str]:
                 (run_id, node_key),
             ).fetchall()
         ]
+
+
+# Orders, and whether totals was built, in a warehouse `blocked_group_files` built.
+BLOCKED_GROUP_WAREHOUSE: str = (
+    "SELECT (SELECT amount FROM orders), "
+    "(SELECT count(*) FROM duckdb_tables() WHERE table_name='totals')"
+)
+
+
+def blocked_group_files(feed: Path, gate: Path) -> dict[str, str]:
+    """A group whose marts member reads one node of the staging member, which fails while `feed`
+    holds no number, and whose gate member, after marts, waits until the test writes to `gate`."""
+    csv: str = "header=true, auto_detect=false"
+    return {
+        "sql/models/orders.sql": (
+            "MODEL (description 'Orders.', materialized table);\n"
+            'SELECT amount FROM __ref("stg_orders")\n'
+        ),
+        "sql/models/stg_orders.sql": (
+            "MODEL (description 'Staged orders.', materialized table);\nSELECT 11 AS amount\n"
+        ),
+        "sql/models/broken_orders.sql": (
+            "MODEL (description 'Fed orders.', materialized table);\n"
+            "SELECT CAST(value AS INTEGER) AS amount "
+            f"FROM read_csv('{feed}', columns={{'value': 'VARCHAR'}}, {csv})\n"
+        ),
+        "sql/models/totals.sql": (
+            "MODEL (description 'Fed totals.', materialized table);\n"
+            'SELECT amount FROM __ref("broken_orders")\n'
+        ),
+        "sql/models/gate_orders.sql": (
+            "MODEL (description 'Orders once the test opens the gate.', materialized table);\n"
+            'SELECT o.amount FROM __ref("orders") AS o '
+            f"CROSS JOIN read_csv('{gate}', columns={{'opened': 'INTEGER'}}, {csv}) AS g\n"
+        ),
+        "orchestration/jobs/staging_job.toml": (
+            'name = "staging_job"\ndescription = "Stage orders."\n'
+            'select = "stg_orders broken_orders"\n'
+        ),
+        "orchestration/jobs/marts_job.toml": (
+            'name = "marts_job"\ndescription = "Build marts."\nselect = "orders totals"\n'
+        ),
+        "orchestration/jobs/gate_job.toml": (
+            'name = "gate_job"\ndescription = "Build after marts."\nselect = "gate_orders"\n'
+        ),
+        "orchestration/job_groups/annual_orders_job_group.toml": (
+            'name = "annual_orders_job_group"\n'
+            'description = "Stage, build marts, then the gated orders."\n'
+            'jobs = ["marts_job", "staging_job", "gate_job"]\n'
+            'schedule = { cron = "0 0 * * *", timezone = "UTC", '
+            'starts_at = "2000-01-01T00:00:00Z" }\n'
+        ),
+    }
+
+
+def blocked_sensor_files() -> dict[str, str]:
+    """Sensors on marts_job's `failed` and `blocked` runs, each requesting its own job."""
+    return {
+        f"orchestration/jobs/after_{kind}_job.toml": (
+            f'name = "after_{kind}_job"\ndescription = "Follow a {kind} marts run."\n'
+            'select = "stg_orders"\n'
+        )
+        for kind in ("failed", "blocked")
+    } | {
+        f"orchestration/sensors/on_marts_{kind}_sensor.py": (
+            "from sqlbuild.orchestration import RunEventKind, RunRequest, run_event, sensor\n"
+            f"@sensor(description='Follow a {kind} marts run.', "
+            f"when=run_event(job='marts_job', kinds=[RunEventKind.{kind.upper()}]), "
+            "minimum_interval_seconds=1)\n"
+            f"def on_marts_{kind}_sensor(ctx):\n    return RunRequest(job='after_{kind}_job')\n"
+        )
+        for kind in ("failed", "blocked")
+    }
+
+
+@contextmanager
+def blocked_member_group(
+    directory: Path, monkeypatch: pytest.MonkeyPatch, backend: str, files: dict[str, str]
+) -> Iterator[BlockedGroup]:
+    """`blocked_group_files` with `files` on a real server and worker, once marts_job ended."""
+    feed: Path = directory / "feed.csv"
+    _ = feed.write_text("value\ninvalid\n")
+    gate: Path = directory / "gate.fifo"
+    os.mkfifo(gate)
+    case: WorkerExecutionTestCase = WorkerExecutionTestCase(
+        description="a member held back by another's failure",
+        model_sql='SELECT amount FROM __ref("stg_orders")',
+        warehouse_query="SELECT 1",
+        expected_status="",
+        expected_rows=[],
+        default_job_files={},
+        files=blocked_group_files(feed, gate) | files,
+    )
+    with (
+        control_database(backend) as url,
+        scheduled_worker(
+            directory,
+            monkeypatch,
+            case,
+            server_arguments=("--password-origin", "https://control.example.com"),
+            database_url=url,
+        ) as worker,
+    ):
+        database: str = url or f"sqlite://{worker.control_store}"
+        marts: dict[str, Any] = wait_for_run(
+            worker.api, worker.process, worker.log, job_key="marts_job"
+        )
+        group_id: str = str(
+            control_query(database, "SELECT run_id FROM sqb_runs WHERE kind='group'")[0][0]
+        )
+        yield BlockedGroup(worker, database, url, feed, gate, marts, group_id)
+
+
+def open_gate(gate: Path) -> None:
+    """Let the reader of the `gate` pipe go on, without waiting for it to open the pipe."""
+
+    def write() -> None:
+        with gate.open("w") as opened:
+            _ = opened.write("opened\n1\n")
+
+    threading.Thread(target=write, daemon=True).start()
+
+
+def retry_group_member(group: BlockedGroup, control: Path, job_key: str) -> Any:
+    """An admin's retry of `job_key`'s unfinished nodes inside the group run: the response."""
+    admin: dict[str, Any] = provision_person(
+        control, "create-user", "orders-admin", database_url=group.url
+    )
+    return person_request(
+        group.worker.api,
+        "/api/control/runs/retry-member",
+        body={
+            "run_id": str(uuid4()),
+            "group_run_id": group.group_id,
+            "job_key": job_key,
+            "scope": "unfinished_nodes",
+            "reason": "The feed is fixed",
+        },
+        session=person_login(group.worker.api, admin["name"]),
+    )
+
+
+def member_attempts(database: str, job_key: str) -> list[tuple[str, bool]]:
+    """Each run of `job_key` in order, as (status, whether a person requested it)."""
+    return [
+        (status, str(requested_by).startswith("principal:"))
+        for status, requested_by in control_query(
+            database,
+            "SELECT status, requested_by FROM sqb_runs WHERE job_key=? ORDER BY queued_at",
+            job_key,
+        )
+    ]
+
+
+def run_failure_alerts(database: str) -> list[str]:
+    """The job of each run that raised a run failure alert, sorted."""
+    jobs: dict[str, str] = {
+        str(run_id): job_key
+        for run_id, job_key in control_query(database, "SELECT run_id, job_key FROM sqb_runs")
+    }
+    return sorted(
+        jobs[str(invocation).removeprefix("platform/")]
+        for (invocation,) in control_query(
+            database,
+            "SELECT invocation_id FROM recall_events WHERE event_type='platform_run_failed'",
+        )
+    )
+
+
+def wait_for_sensor_past(group: BlockedGroup, sensor: str, run_id: str) -> None:
+    """Wait until `sensor`'s cursor has passed `run_id`'s terminal event."""
+    stored: int = control_query(
+        group.database, "SELECT last_event_storage_id FROM sqb_runs WHERE run_id=?", run_id
+    )[0][0]
+    deadline: float = time.monotonic() + 15
+    while not any(
+        json.loads(cursor)["event_storage_id"] >= stored
+        for (cursor,) in control_query(
+            group.database,
+            "SELECT CAST(s.cursor_json AS TEXT) FROM sqb_trigger_state s "
+            "JOIN sqb_triggers t ON t.trigger_id=s.trigger_id "
+            "WHERE t.name=? AND s.cursor_json IS NOT NULL",
+            sensor,
+        )
+    ):
+        assert time.monotonic() < deadline, group.worker.log.read_text()
+        time.sleep(0.05)
+
+
+def sensor_requests(database: str) -> list[tuple[str, str]]:
+    """Each run a sensor requested, as (sensor, run key), sorted."""
+    return sorted(
+        (str(name), str(run_key))
+        for name, run_key in control_query(
+            database,
+            "SELECT t.name, q.run_key FROM sqb_run_requests q "
+            "JOIN sqb_triggers t ON t.trigger_id=q.trigger_id",
+        )
+    )

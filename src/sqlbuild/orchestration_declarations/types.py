@@ -34,6 +34,7 @@ class RunEventKind(StrEnum):
     FAILED = "failed"
     CANCELLED = "cancelled"
     SKIPPED = "skipped"
+    BLOCKED = "blocked"
 
 
 class NodeEventKind(StrEnum):

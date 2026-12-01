@@ -1,4 +1,4 @@
-//! One call depth for Polyglot, SQLQuack's shared and Snowflake parsers and SQLClean's lint.
+//! One call depth for Polyglot, SQLBabel's shared and Snowflake parsers and SQLClean's lint.
 
 pub mod constants;
 pub mod main;
