@@ -223,9 +223,6 @@ fn given_a_failed_run_when_it_finishes_then_its_run_failed_event_says_why_where_
     }
 }
 
-/// The store statements listing a full page of runs that all failed outside any node may issue.
-const FAILED_PAGE_STATEMENTS: usize = 20;
-
 #[test]
 fn given_a_page_of_runs_that_failed_outside_any_node_when_listed_then_each_says_why_in_a_bounded_number_of_statements()
  {
@@ -233,10 +230,12 @@ fn given_a_page_of_runs_that_failed_outside_any_node_when_listed_then_each_says_
         RunFailureListingTestCase {
             description: "SQLite",
             backend: Backend::Sqlite,
+            expected_statement_budget: 20,
         },
         RunFailureListingTestCase {
             description: "PostgreSQL",
             backend: Backend::Postgres,
+            expected_statement_budget: 20,
         },
     ];
     for test_case in test_cases {
@@ -282,7 +281,7 @@ fn given_a_page_of_runs_that_failed_outside_any_node_when_listed_then_each_says_
                 test_case.description
             );
             assert!(
-                issued <= FAILED_PAGE_STATEMENTS,
+                issued <= test_case.expected_statement_budget,
                 "{}: reading why a page of runs failed takes {issued} statements; one read per run would take thousands",
                 test_case.description
             );

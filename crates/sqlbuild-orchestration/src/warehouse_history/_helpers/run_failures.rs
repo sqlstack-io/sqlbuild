@@ -1,49 +1,72 @@
 //! Runs' Recall facts for their `run_failed` events: error-severity audit failures, the failing invocation's error and reported phases.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use sqlbuild_core::redaction::main::redact_error_text::redact_error_text;
 use uuid::Uuid;
 
+use crate::runs::constants::{RUNS_PER_STATEMENT, SUPERSEDED_CHILD};
 use crate::runs::main::listings::runs_invocations::runs_invocations;
 use crate::runs::models::RunAuditFailure;
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
-use crate::store::models::ControlTransaction;
+use crate::store::models::{ControlTransaction, Parameter};
+use crate::store::types::Row;
 use crate::warehouse_history::_helpers::run_recall::{RunRecallScope, invocation_filter, sqlstate};
-use crate::warehouse_history::constants::INVOCATION_PHASE_EVENT;
+use crate::warehouse_history::constants::{FAILURE_RUNS_PER_STATEMENT, INVOCATION_PHASE_EVENT};
 use crate::warehouse_history::models::RunFailureRecall;
 
-/// Runs read per statement; each adds up to three terms to the invocation filter, under SQLite's expression depth of 1,000.
-const RUNS_PER_STATEMENT: usize = 250;
+/// Each run with itself and its current group members, ordered by run ID as one run's read lists them.
+pub(crate) async fn read_group_members(
+    mut transaction: ControlTransaction,
+    run_ids: &[Uuid],
+) -> Result<(ControlTransaction, BTreeMap<Uuid, BTreeSet<Uuid>>), ControlError> {
+    let parse = |value: &serde_json::Value| {
+        Uuid::parse_str(value.as_str().unwrap_or_default())
+            .map_err(|error| ControlError::Schema(format!("stored run ID: {error}")))
+    };
+    let mut members: BTreeMap<Uuid, BTreeSet<Uuid>> = run_ids
+        .iter()
+        .map(|run_id| (*run_id, BTreeSet::from([*run_id])))
+        .collect();
+    for chunk in run_ids.chunks(RUNS_PER_STATEMENT) {
+        let placeholders: Vec<String> =
+            (1..=chunk.len()).map(|index| format!("${index}")).collect();
+        let children;
+        (transaction, children) = query(
+            transaction,
+            &format!(
+                "SELECT r.run_id, r.parent_run_id FROM sqb_runs r \
+                 WHERE r.parent_run_id IN ({}) AND NOT {SUPERSEDED_CHILD}",
+                placeholders.join(", ")
+            ),
+            chunk.iter().copied().map(Parameter::Id).collect(),
+        )
+        .await?;
+        for child in children {
+            members
+                .entry(parse(&child["parent_run_id"])?)
+                .or_default()
+                .insert(parse(&child["run_id"])?);
+        }
+    }
+    Ok((transaction, members))
+}
 
-/// Each run's error-severity audit failures, latest invocation error and reported phases, in three statements per chunk.
+/// Each run's error-severity audit failures, latest invocation error (errors are read newest first) and reported phases, in three statements per chunk.
 pub(crate) async fn read_members_failure_recall(
     transaction: ControlTransaction,
     members: &[Uuid],
 ) -> Result<(ControlTransaction, BTreeMap<Uuid, RunFailureRecall>), ControlError> {
     let (mut transaction, invocations) = runs_invocations(transaction, members).await?;
     let mut recalls: BTreeMap<Uuid, RunFailureRecall> = BTreeMap::new();
-    for chunk in members.chunks(RUNS_PER_STATEMENT) {
-        let owners: BTreeMap<&str, Uuid> = chunk
-            .iter()
-            .flat_map(|member| {
-                invocations
-                    .get(member)
-                    .into_iter()
-                    .flatten()
-                    .map(move |namespace| (namespace.as_str(), *member))
-            })
-            .collect();
-        // A worker's own invocations sit under `worker/<claim>/`, as the filter reads them.
-        let owner = |row: &crate::store::types::Row| -> Option<Uuid> {
-            let invocation = row["invocation_id"].as_str()?;
-            owners.get(invocation).copied().or_else(|| {
-                let mut parts = invocation.splitn(3, '/');
-                let namespace = format!("{}/{}", parts.next()?, parts.next()?);
-                owners.get(namespace.as_str()).copied()
-            })
-        };
+    for chunk in members.chunks(FAILURE_RUNS_PER_STATEMENT) {
+        let mut owners: BTreeMap<&str, Uuid> = BTreeMap::new();
+        for member in chunk {
+            for namespace in invocations.get(member).into_iter().flatten() {
+                owners.insert(namespace.as_str(), *member);
+            }
+        }
         let scope =
             RunRecallScope::of_invocations(owners.keys().map(|&name| name.to_owned()).collect());
         let (filter, parameters) = invocation_filter(&scope, 1);
@@ -58,7 +81,9 @@ pub(crate) async fn read_members_failure_recall(
         )
         .await?;
         for row in &audits {
-            let Some(member) = owner(row) else { continue };
+            let Some(member) = owner(&owners, row) else {
+                continue;
+            };
             let recall = recalls.entry(member).or_default();
             recall.audit_count += 1;
             let text = |column: &str| row[column].as_str().map(str::to_owned);
@@ -83,9 +108,10 @@ pub(crate) async fn read_members_failure_recall(
             parameters.clone(),
         )
         .await?;
-        // Newest first, so each run keeps its latest error.
         for row in &errors {
-            let Some(member) = owner(row) else { continue };
+            let Some(member) = owner(&owners, row) else {
+                continue;
+            };
             recalls
                 .entry(member)
                 .or_default()
@@ -108,7 +134,7 @@ pub(crate) async fn read_members_failure_recall(
         )
         .await?;
         for row in &phases {
-            let (Some(member), Some(phase)) = (owner(row), row["phase"].as_str()) else {
+            let (Some(member), Some(phase)) = (owner(&owners, row), row["phase"].as_str()) else {
                 continue;
             };
             recalls
@@ -119,4 +145,15 @@ pub(crate) async fn read_members_failure_recall(
         }
     }
     Ok((transaction, recalls))
+}
+
+/// The run a Recall row belongs to: by its exact namespace, or by `worker/<claim>` for a worker's own invocations beneath it.
+fn owner(owners: &BTreeMap<&str, Uuid>, row: &Row) -> Option<Uuid> {
+    let invocation = row["invocation_id"].as_str()?;
+    if let Some(member) = owners.get(invocation) {
+        return Some(*member);
+    }
+    let mut parts = invocation.splitn(3, '/');
+    let namespace = format!("{}/{}", parts.next()?, parts.next()?);
+    owners.get(namespace.as_str()).copied()
 }

@@ -1777,10 +1777,11 @@ def test_given_a_load_the_job_does_not_claim_when_a_worker_plans_then_the_run_is
             f"Couldn't run: planned writer {test_case.refused_writer} is outside the frozen run "
             "write set (E001); nothing ran"
         ), log
+        # The listing names the run's reason, never the invocation's own error text.
         assert run["failure"] == {
             "phase": "planning",
             "code": "ValueError",
-            "message": f"planned writer {test_case.refused_writer} is outside the frozen run write set",
+            "message": run["status_reason"],
         }, log
         assert run_write_set(worker.control_store, run["run_id"]) == test_case.expected_write_set
     with duckdb.connect(str(worker.project / "warehouse.duckdb")) as warehouse:

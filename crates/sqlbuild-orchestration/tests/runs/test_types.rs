@@ -751,6 +751,8 @@ pub(crate) struct RunFailureEventTestCase {
 pub(crate) struct RunFailureListingTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
+    /// The most store statements listing a full page of runs that all failed outside any node may issue.
+    pub(crate) expected_statement_budget: usize,
 }
 
 /// The parts of a `run_failed` event a test compares; node links are relative to the run's page.

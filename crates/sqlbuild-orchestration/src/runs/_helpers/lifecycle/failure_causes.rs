@@ -1,4 +1,4 @@
-//! Why each failed run failed outside any node, read from its events as its `run_failed` event says.
+//! Why each failed run failed outside any node, as its `run_failed` event says, with the run's status reason as the message: an invocation's own error text can quote warehouse data, so only reads gated by view.evidence show it.
 
 use std::collections::BTreeSet;
 
@@ -44,15 +44,19 @@ pub(crate) async fn failure_causes(
         unexplained.remove(&run_id);
     }
     let unexplained: Vec<Uuid> = unexplained.into_iter().collect();
-    let (transaction, recalls) = read_run_failure_recalls(transaction, (&unexplained, 0)).await?;
+    let (transaction, mut recalls) =
+        read_run_failure_recalls(transaction, (&unexplained, 0)).await?;
     for run in runs.iter_mut() {
-        let Some(recall) = recalls.get(&run.run_id) else {
+        let Some(mut recall) = recalls.remove(&run.run_id) else {
             continue;
         };
+        if let Some((_, message)) = recall.invocation_error.as_mut() {
+            *message = None;
+        }
         run.failure = failure_cause(
             (run.launched_at.is_none(), run.started_at.is_none()),
             (0, run.status_reason.as_deref()),
-            recall,
+            &recall,
         );
     }
     Ok(transaction)

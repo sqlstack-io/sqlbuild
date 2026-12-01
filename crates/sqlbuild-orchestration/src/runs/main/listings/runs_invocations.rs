@@ -4,12 +4,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use uuid::Uuid;
 
+use crate::runs::constants::RUNS_PER_STATEMENT;
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
 use crate::store::models::{ControlTransaction, Parameter};
-
-/// Runs looked up per statement: a full page of runs, well inside every store's bound-parameter limit.
-const RUNS_PER_STATEMENT: usize = 1_000;
 
 /// Each run's `scheduler/<run>`, then `worker/<claim>` when its scheduler's latest claim names one.
 pub(crate) async fn runs_invocations(
@@ -39,13 +37,11 @@ pub(crate) async fn runs_invocations(
         )
         .await?;
         for claim in claims {
-            let Some(run_id) = claim["invocation_id"]
-                .as_str()
-                .and_then(|invocation| invocation.strip_prefix("scheduler/"))
-                .and_then(|run_id| Uuid::parse_str(run_id).ok())
-            else {
-                continue;
-            };
+            let invocation = claim["invocation_id"].as_str().unwrap_or_default();
+            let run_id =
+                Uuid::parse_str(invocation.trim_start_matches("scheduler/")).map_err(|error| {
+                    ControlError::Schema(format!("stored scheduler invocation: {error}"))
+                })?;
             if !latest.insert(run_id) {
                 continue;
             }
