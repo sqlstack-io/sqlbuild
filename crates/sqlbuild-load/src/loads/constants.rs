@@ -18,6 +18,10 @@ pub(crate) const TABLE_NAME: &str = "table_name";
 pub(crate) const NAME: &str = "name";
 /// How a source's tables are named.
 pub(crate) const NAMING: &str = "naming";
+/// The naming that loads names as the source spells them.
+pub(crate) const SOURCE_NAMING: &str = "source";
+/// The naming that loads names in dlt's snake_case.
+pub(crate) const SNAKE_CASE_NAMING: &str = "snake_case";
 /// The connection a load reads.
 pub(crate) const CONNECTION: &str = "connection";
 /// The target a compile check loads into: a session on the project's warehouse that never connects.

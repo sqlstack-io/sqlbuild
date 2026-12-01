@@ -5,7 +5,8 @@ use sqlload::project::main::parse_python_project::parse_python_project;
 use sqlload::python_sources::models::PythonSource;
 
 use crate::loads::_helpers::loaders::{
-    loader_problem, python_source, refused_connection, refused_option, table_settings,
+    loader_problem, python_source, refused_connection, refused_option, renamed_table,
+    table_settings,
 };
 use crate::loads::_helpers::project::check_project;
 use crate::loads::models::{LoadCheck, LoadProblem, LoaderDeclaration};
@@ -17,6 +18,7 @@ pub fn check_loader(
 ) -> Result<toml::Table, LoadProblem> {
     refused_option(loader)?;
     refused_connection(check, loader)?;
+    renamed_table(check, loader)?;
     let table: toml::Table = table_settings(loader, check.warehouse);
     let source: PythonSource = python_source(loader, &table)?;
     let (text, sessions) = check_project(check, None).map_err(|message| LoadProblem {

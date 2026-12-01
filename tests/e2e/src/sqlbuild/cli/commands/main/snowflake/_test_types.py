@@ -145,6 +145,22 @@ class SnowflakeSourceDeferralE2ETestCase:
 
 
 @dataclass(frozen=True)
+class SnowflakeLoaderNamingE2ETestCase:
+    """A loader with `options` yielding `x_P` into `raw_metrics`, whose sources file declares
+    `columns` and names its table in `table_line`, after `setup` runs in its schema (`{relation}`
+    is the table's name): the table's columns and the rows `select` reads."""
+
+    description: str
+    options: str
+    columns: tuple[tuple[str, str], ...]
+    setup: str
+    select: str
+    expected_columns: tuple[tuple[object, ...], ...]
+    expected_rows: tuple[tuple[object, ...], ...]
+    table_line: str = ""
+
+
+@dataclass(frozen=True)
 class SnowflakeLayoutChangeE2ETestCase:
     """A model's clustering key, the key it changes to, and what plan, catalog and rows show."""
 
