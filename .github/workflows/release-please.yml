@@ -37,7 +37,6 @@ jobs:
           permission-contents: write
           permission-issues: write
           permission-pull-requests: write
-          permission-statuses: read
 
       # History for scripts/release_freeze.sh, which decides which commits change the release.
       - uses: actions/checkout@v4
@@ -128,6 +127,8 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.delivery-token.outputs.token }}
           RELEASE_FREEZE_MINUTES: ${{ vars.RELEASE_FREEZE_MINUTES }}
+          # The delivery app is not granted commit statuses; the workflow's token reads them.
+          STATUSES_GH_TOKEN: ${{ github.token }}
         run: freeze/scripts/release_freeze.sh requeue
 
       # A push that changes nothing in the release pull request, such as a docs commit, leaves it
@@ -360,7 +361,6 @@ jobs:
           repositories: ${{ github.event.repository.name }}
           permission-contents: write
           permission-pull-requests: write
-          permission-statuses: read
 
       # Failed checks end the release attempt, so the merge queue takes back what it held.
       - name: Return pull requests held for the release to the merge queue
@@ -369,6 +369,8 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.delivery-token.outputs.token }}
           RELEASE_FREEZE_MINUTES: ${{ vars.RELEASE_FREEZE_MINUTES }}
+          # The delivery app is not granted commit statuses; the workflow's token reads them.
+          STATUSES_GH_TOKEN: ${{ github.token }}
         run: scripts/release_freeze.sh requeue
 
   # Merging waits for this run's trusted checks, or reuses the ones an unchanged pull request
