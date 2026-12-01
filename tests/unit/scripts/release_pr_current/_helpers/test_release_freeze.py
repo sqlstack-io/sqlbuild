@@ -1,0 +1,264 @@
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from tests.unit.scripts.release_pr_current._helpers._test_types import (
+    FreezeSequenceTestCase,
+    RequeueTestCase,
+    VerifyConcurrencyTestCase,
+)
+from tests.unit.scripts.release_pr_current._helpers.helpers import (
+    FreezeHarness,
+    freeze_harness,
+    freeze_state,
+    history_sha,
+    logged,
+    run_freeze,
+    verify_concurrency,
+)
+
+_LABELLED: str = r"^api --method POST repos/\S+/issues/(\d+)/labels"
+_CANCELLED: str = r"^api --method POST repos/\S+/actions/runs/(\d+)/cancel"
+_REQUEUED: str = r"^pr merge (\d+) .*--auto --squash --match-head-commit (\S+)"
+_UNLABELLED: str = r"^pr edit (\d+) .*--remove-label release-freeze"
+_RELEASE_PLEASE_RUN: int = 7
+_REQUEUEING_RUN: int = 8
+# Stand-ins for the held group's commit and its base, which the test reads from the history.
+_GROUP: str = "<group>"
+_BASE: str = "<base>"
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        FreezeSequenceTestCase(
+            description="Version Guard holds a group, the build is cancelled, Release Please requeues",
+            group_runs=(
+                (500, "merge_group", _GROUP, "in_progress"),
+                (501, "merge_group", _GROUP, "in_progress"),
+                (502, "merge_group", _GROUP, "completed"),
+                (503, "push", _GROUP, "in_progress"),
+                (504, "merge_group", _BASE, "queued"),
+            ),
+            caller_run=500,
+            expected_cancelled=("501",),
+            expected_requeued=(("1769", "head-1769"),),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_cancelled_release_attempt_when_requeueing_then_the_held_group_restarts_at_once(
+    tmp_path: Path, test_case: FreezeSequenceTestCase
+) -> None:
+    harness: FreezeHarness = freeze_harness(tmp_path)
+    shas: dict[str, str] = {
+        _BASE: history_sha(harness, "HEAD^"),
+        _GROUP: history_sha(harness, "HEAD"),
+    }
+    held: subprocess.CompletedProcess[str] = run_freeze(
+        harness,
+        state=freeze_state(
+            verify="pending",
+            release_please_runs=((_RELEASE_PLEASE_RUN, "in_progress"),),
+            runs=tuple(
+                {"id": run_id, "event": event, "head_sha": shas[sha], "status": status}
+                for run_id, event, sha, status in test_case.group_runs
+            ),
+        ),
+        run_id=test_case.caller_run,
+        arguments=("hold", shas[_BASE], shas[_GROUP]),
+    )
+    assert held.returncode == 1, held.stdout + held.stderr
+    assert logged(harness, _LABELLED) == ["1769"]
+    assert tuple(logged(harness, _CANCELLED)) == test_case.expected_cancelled
+
+    # The build is cancelled: its Verify stays pending, no Release Please run but the requeueing
+    # one is working, and the held group is still on its way out of the queue.
+    requeued: subprocess.CompletedProcess[str] = run_freeze(
+        harness,
+        state=freeze_state(
+            verify="pending",
+            release_please_runs=(
+                (_RELEASE_PLEASE_RUN, "completed"),
+                (_REQUEUEING_RUN, "in_progress"),
+            ),
+            held=(1769,),
+            queued=((1769, 2),),
+        ),
+        run_id=_REQUEUEING_RUN,
+        arguments=("requeue",),
+    )
+    assert requeued.returncode == 0, requeued.stdout + requeued.stderr
+    assert tuple(logged(harness, _REQUEUED)) == test_case.expected_requeued
+    assert logged(harness, _UNLABELLED) == ["1769"]
+
+    # The requeued group reuses the held group's gh-readonly-queue ref on the same base, yet its
+    # Verify starts without waiting for the held group's.
+    ref: str = f"refs/heads/gh-readonly-queue/main/pr-1769-{shas[_BASE]}"
+    held_run: tuple[str, bool] = verify_concurrency(
+        {
+            "event_name": "merge_group",
+            "ref": ref,
+            "event": {"merge_group": {"head_ref": ref, "head_sha": shas[_GROUP]}},
+        }
+    )
+    requeued_run: tuple[str, bool] = verify_concurrency(
+        {
+            "event_name": "merge_group",
+            "ref": ref,
+            "event": {"merge_group": {"head_ref": ref, "head_sha": "f" * 40}},
+        }
+    )
+    assert held_run[0] != requeued_run[0]
+    assert (held_run[1], requeued_run[1]) == (False, False)
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        VerifyConcurrencyTestCase(
+            description="a push to a pull request cancels its older run",
+            first={
+                "event_name": "pull_request",
+                "ref": "refs/pull/1774/merge",
+                "event": {"action": "synchronize"},
+            },
+            second={
+                "event_name": "pull_request",
+                "ref": "refs/pull/1774/merge",
+                "event": {"action": "synchronize"},
+            },
+            expected_same_group=True,
+            expected_cancel_in_progress=True,
+        ),
+        VerifyConcurrencyTestCase(
+            description="a label change other than full-verify runs on its own",
+            first={
+                "event_name": "pull_request",
+                "ref": "refs/pull/1774/merge",
+                "event": {"action": "synchronize"},
+            },
+            second={
+                "event_name": "pull_request",
+                "ref": "refs/pull/1774/merge",
+                "run_id": 702,
+                "event": {"action": "labeled", "label": {"name": "release-freeze"}},
+            },
+            expected_same_group=False,
+            expected_cancel_in_progress=True,
+        ),
+        VerifyConcurrencyTestCase(
+            description="two queued merge groups never cancel each other",
+            first={
+                "event_name": "merge_group",
+                "ref": "refs/heads/gh-readonly-queue/main/pr-1-a",
+                "event": {
+                    "merge_group": {
+                        "head_ref": "refs/heads/gh-readonly-queue/main/pr-1-a",
+                        "head_sha": "a" * 40,
+                    }
+                },
+            },
+            second={
+                "event_name": "merge_group",
+                "ref": "refs/heads/gh-readonly-queue/main/pr-2-b",
+                "event": {
+                    "merge_group": {
+                        "head_ref": "refs/heads/gh-readonly-queue/main/pr-2-b",
+                        "head_sha": "b" * 40,
+                    }
+                },
+            },
+            expected_same_group=False,
+            expected_cancel_in_progress=False,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_two_verify_runs_when_grouping_then_only_a_pull_requests_newer_push_cancels(
+    test_case: VerifyConcurrencyTestCase,
+) -> None:
+    first: tuple[str, bool] = verify_concurrency(test_case.first)
+    second: tuple[str, bool] = verify_concurrency(test_case.second)
+    assert (first[0] == second[0]) == test_case.expected_same_group
+    assert second[1] is test_case.expected_cancel_in_progress
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        RequeueTestCase(
+            verify="success",
+            description="passed release checks keep the attempt live with no run working",
+            release_please_runs=(
+                (_RELEASE_PLEASE_RUN, "completed"),
+                (_REQUEUEING_RUN, "in_progress"),
+            ),
+            queued=(),
+            drafts=(),
+            expected_requeued=(),
+            expected_unlabelled=(),
+        ),
+        RequeueTestCase(
+            verify="pending",
+            description="a Release Please run still working keeps the attempt live",
+            release_please_runs=(
+                (_RELEASE_PLEASE_RUN, "in_progress"),
+                (_REQUEUEING_RUN, "in_progress"),
+            ),
+            queued=(),
+            drafts=(),
+            expected_requeued=(),
+            expected_unlabelled=(),
+        ),
+        RequeueTestCase(
+            verify="pending",
+            description="a pull request that never leaves the queue stays held",
+            release_please_runs=(
+                (_RELEASE_PLEASE_RUN, "completed"),
+                (_REQUEUEING_RUN, "in_progress"),
+            ),
+            queued=((1769, 99),),
+            drafts=(),
+            expected_requeued=(),
+            expected_unlabelled=(),
+        ),
+        RequeueTestCase(
+            verify="pending",
+            description="a draft loses its label without going back in the queue",
+            release_please_runs=(
+                (_RELEASE_PLEASE_RUN, "completed"),
+                (_REQUEUEING_RUN, "in_progress"),
+            ),
+            queued=(),
+            drafts=(1769,),
+            expected_requeued=(),
+            expected_unlabelled=("1769",),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_held_pull_request_when_requeueing_then_only_one_out_of_the_queue_returns(
+    tmp_path: Path, test_case: RequeueTestCase
+) -> None:
+    harness: FreezeHarness = freeze_harness(tmp_path)
+    result: subprocess.CompletedProcess[str] = run_freeze(
+        harness,
+        state=freeze_state(
+            verify=test_case.verify,
+            release_please_runs=test_case.release_please_runs,
+            held=(1769,),
+            queued=test_case.queued,
+            drafts=test_case.drafts,
+        ),
+        run_id=_REQUEUEING_RUN,
+        arguments=("requeue",),
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert tuple(number for number, _ in logged(harness, _REQUEUED)) == test_case.expected_requeued
+    assert tuple(logged(harness, _UNLABELLED)) == test_case.expected_unlabelled
+
+
+if __name__ == "__main__":
+    pytest.main([__file__, "-vv"])
