@@ -3,11 +3,7 @@ from pathlib import Path
 import pytest
 
 from scripts.release_pr_current.main.check import run_release_pr_current_check
-from scripts.release_pr_current.main.landing import run_landing_commits
-from tests.unit.scripts.release_pr_current._helpers._test_types import (
-    LandingCommitsTestCase,
-    ReleasePrCurrentTestCase,
-)
+from tests.unit.scripts.release_pr_current._helpers._test_types import ReleasePrCurrentTestCase
 from tests.unit.scripts.release_pr_current._helpers.helpers import (
     HistoryCommit,
     build_history,
@@ -71,17 +67,6 @@ _MENTIONS_BREAKING: HistoryCommit = HistoryCommit(
     label="mentions_breaking",
     message="docs: explain when a BREAKING CHANGE: footer applies (#1749)",
     files=(("docs/footers.md", "footers\n"),),
-)
-
-_CI: HistoryCommit = HistoryCommit(
-    label="ci",
-    message="ci: cache the dependency build (#1751)",
-    files=((".github/workflows/verify.yml", "cache\n"),),
-)
-_BREAKING_DOCS: HistoryCommit = HistoryCommit(
-    label="breaking_docs",
-    message="docs!: rename the guide's anchors (#1752)",
-    files=(("docs/anchors.md", "anchors\n"),),
 )
 
 
@@ -173,49 +158,3 @@ def test_given_a_merge_group_when_checking_the_release_then_unlisted_releasable_
 
     assert unlisted == sorted(shas[label] for label in test_case.expected_unlisted)
     assert exit_code == test_case.expected_exit_code
-
-
-@pytest.mark.parametrize(
-    "test_case",
-    [
-        LandingCommitsTestCase(
-            description="ci and docs commits after the build leave the release unchanged",
-            commits=(_PREVIOUS_RELEASE, _OUTAGES, _CI, _DOCS, _WEBSITE),
-            base="outages",
-            expected_landing=(),
-        ),
-        LandingCommitsTestCase(
-            description="a feat! and a perf after the build change the release",
-            commits=(_PREVIOUS_RELEASE, _OUTAGES, _CI, _PRESERVE, _PAGED),
-            base="outages",
-            expected_landing=("preserve", "paged"),
-        ),
-        LandingCommitsTestCase(
-            description="a breaking hidden type and a Release-As footer change the release",
-            commits=(_PREVIOUS_RELEASE, _OUTAGES, _BREAKING_DOCS, _MENTIONS_BREAKING, _RELEASE_AS),
-            base="outages",
-            expected_landing=("breaking_docs", "release_as"),
-        ),
-        LandingCommitsTestCase(
-            description="a group holding the release, with a perf queued after it",
-            commits=(_PREVIOUS_RELEASE, _OUTAGES, release_commit("outages"), _PAGED),
-            base="outages",
-            expected_landing=(),
-        ),
-    ],
-    ids=lambda case: case.description,
-)
-def test_given_commits_after_a_release_build_when_listing_them_then_only_releasable_ones_land(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str], test_case: LandingCommitsTestCase
-) -> None:
-    shas: dict[str, str] = build_history(repo=tmp_path, commits=test_case.commits)
-    head: str = shas[test_case.commits[-1].label]
-
-    exit_code: int = run_landing_commits(
-        ["--repo", str(tmp_path), "--base", shas[test_case.base], "--head", head]
-    )
-
-    assert exit_code == 0
-    assert [line.split()[0] for line in capsys.readouterr().out.splitlines()] == [
-        shas[label][:10] for label in test_case.expected_landing
-    ]

@@ -37,32 +37,16 @@ jobs:
           permission-contents: write
           permission-issues: write
           permission-pull-requests: write
-          permission-statuses: read
-
-      # History for scripts/release_freeze.sh, which decides which commits change the release.
-      - uses: actions/checkout@v4
-        if: github.ref == 'refs/heads/main'
-        with:
-          path: freeze
-          fetch-depth: 0
-          filter: blob:none
-          sparse-checkout: |
-            scripts/
-            release-please-config.json
-          sparse-checkout-cone-mode: false
 
       # GitHub refuses to update the head of a pull request in the merge queue, so Release Please
       # can't add this push's commits to a queued release pull request and the release never
       # catches up. Take it out of the queue first; the org Request Auto-Merge workflow and the
       # merge job below hand it back once its refreshed head passes the trusted checks, or at once
       # when this run leaves it unchanged. Only main runs re-queue it, so only they dequeue it.
-      # A push with no releasable commit, such as a ci or docs merge, leaves it unchanged, so it
-      # keeps its place in the queue.
       - name: Dequeue the release pull request
         if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ steps.delivery-token.outputs.token }}
-          BEFORE_SHA: ${{ github.event.before }}
         run: |
           set -euo pipefail
           release="$(gh api graphql -f owner="${GITHUB_REPOSITORY_OWNER}" \
@@ -77,14 +61,6 @@ jobs:
                 | "\(.id) \(.number) \(.isInMergeQueue)"')"
           read -r id number queued <<< "${release:-- - false}"
           if [[ "${queued}" != "true" ]]; then
-            exit 0
-          fi
-          if [[ "${GITHUB_EVENT_NAME}" == "push" && ! "${BEFORE_SHA}" =~ ^0+$ ]] \
-            && landing="$(cd freeze \
-              && scripts/release_freeze.sh relevant "${BEFORE_SHA}" "${GITHUB_SHA}")" \
-            && [[ -z "${landing}" ]]; then
-            echo "Left release pull request #${number} in the merge queue: this push leaves it as is" \
-              >> "${GITHUB_STEP_SUMMARY}"
             exit 0
           fi
           # The queue may drop or merge it between the query and the mutation; that is fine.
@@ -118,17 +94,6 @@ jobs:
         run: |
           gh workflow run publish.yml --repo "${GITHUB_REPOSITORY}" --ref main \
             -f "tag=${RELEASE_TAG}"
-
-      # Pull requests the merge queue held for a release attempt go back once none is under way:
-      # here after the release merges, and in the checks job below when its checks fail.
-      # A pull request it cannot return stays held for the next run; the release goes on.
-      - name: Return pull requests held for the release to the merge queue
-        if: github.ref == 'refs/heads/main'
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ steps.delivery-token.outputs.token }}
-          RELEASE_FREEZE_MINUTES: ${{ vars.RELEASE_FREEZE_MINUTES }}
-        run: freeze/scripts/release_freeze.sh requeue
 
       # A push that changes nothing in the release pull request, such as a docs commit, leaves it
       # as checked; the merge job re-enables auto-merge that an earlier run handed to this one.
@@ -349,28 +314,6 @@ jobs:
           post_status success Verify \
             "Product changes passed verification before release metadata update"
 
-      - name: Create delivery token
-        id: delivery-token
-        if: failure() && github.ref == 'refs/heads/main'
-        uses: actions/create-github-app-token@v2
-        with:
-          app-id: ${{ vars.CHIO_DELIVERY_APP_ID }}
-          private-key: ${{ secrets.CHIO_DELIVERY_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
-          repositories: ${{ github.event.repository.name }}
-          permission-contents: write
-          permission-pull-requests: write
-          permission-statuses: read
-
-      # Failed checks end the release attempt, so the merge queue takes back what it held.
-      - name: Return pull requests held for the release to the merge queue
-        if: failure() && github.ref == 'refs/heads/main'
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ steps.delivery-token.outputs.token }}
-          RELEASE_FREEZE_MINUTES: ${{ vars.RELEASE_FREEZE_MINUTES }}
-        run: scripts/release_freeze.sh requeue
-
   # Merging waits for this run's trusted checks, or reuses the ones an unchanged pull request
   # already passed, so a run that leaves the pull request untouched still hands it to the queue.
   release-merge:
@@ -396,12 +339,6 @@ jobs:
           permission-issues: write
           permission-pull-requests: write
 
-      - uses: actions/checkout@v4
-        with:
-          ref: main
-          fetch-depth: 0
-          filter: blob:none
-
       - name: Enable release pull request auto-merge
         env:
           # The delivery app merges, so the resulting push to main starts the tag and publish runs.
@@ -409,22 +346,15 @@ jobs:
           RELEASE_PR: ${{ needs.release-please.outputs.release_pr }}
           PROCESSED_SHA: ${{ github.sha }}
         run: |
-          # A releasable commit merged to main while these checks ran is not in this release pull
-          # request yet. Its own Release Please run is queued behind this one and refreshes and
-          # re-checks the pull request. Commits Release Please leaves out of the changelog, such as
-          # ci or docs, change nothing in it, so the checked pull request merges with them. The
-          # merge queue holds releasable merges during the checks (scripts/release_freeze.sh).
-          main_sha="$(git rev-parse HEAD)"
-          landing="$(scripts/release_freeze.sh relevant "${PROCESSED_SHA}" "${main_sha}")"
-          if [[ -n "${landing}" ]]; then
+          # A commit merged to main while these checks ran is not in this release pull request yet.
+          # Its own Release Please run is queued behind this one: it refreshes and re-checks the
+          # pull request, or merges it from these checks when the commit changes nothing in it.
+          main_sha="$(gh api "repos/${GITHUB_REPOSITORY}/commits/main" --jq .sha)"
+          if [[ "${main_sha}" != "${PROCESSED_SHA}" ]]; then
             gh pr merge "${RELEASE_PR}" --repo "${GITHUB_REPOSITORY}" --disable-auto 2>/dev/null || true
             {
-              echo "main moved from ${PROCESSED_SHA} to ${main_sha} with releasable commits:"
-              echo
-              echo "${landing}"
-              echo
-              echo "Leaving the merge to the queued run. If that run already finished, re-run the"
-              echo "latest Release Please run on main."
+              echo "main moved from ${PROCESSED_SHA} to ${main_sha}; leaving the merge to the queued run."
+              echo "If that run already finished, re-run the latest Release Please run on main."
             } >> "${GITHUB_STEP_SUMMARY}"
             exit 0
           fi

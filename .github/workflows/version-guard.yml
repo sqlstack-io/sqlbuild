@@ -27,12 +27,6 @@ jobs:
   block-1-0:
     name: Block automatic 1.0 releases
     runs-on: ubuntu-24.04
-    permissions:
-      contents: read
-      # Labels the pull requests of a merge group held for a release attempt, which it finds from
-      # the release pull request's commit statuses.
-      pull-requests: write
-      statuses: read
     steps:
       - uses: actions/checkout@v4
 
@@ -76,15 +70,3 @@ jobs:
             git fetch --quiet --filter=blob:none --unshallow origin
           fi
           python -m scripts.check_release_pr_current --base "${BASE_SHA}" --head "${HEAD_SHA}"
-
-      # During a release attempt, a merge group with releasable commits would make the checked
-      # release pull request rebuild, so it leaves the queue until the release merges. Verify
-      # repeats this check when the group's suites finish, in case an attempt started meanwhile.
-      - name: Hold releasable merges during a release attempt
-        if: github.event_name == 'merge_group'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          BASE_SHA: ${{ github.event.merge_group.base_sha }}
-          HEAD_SHA: ${{ github.event.merge_group.head_sha }}
-          RELEASE_FREEZE_MINUTES: ${{ vars.RELEASE_FREEZE_MINUTES }}
-        run: scripts/release_freeze.sh hold "${BASE_SHA}" "${HEAD_SHA}"
