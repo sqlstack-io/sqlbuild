@@ -46,6 +46,7 @@ use crate::api::_helpers::resources::{
     person_operations::dismiss_skipped_event,
     person_operations::attention_acknowledgements,
     person_reads::run_nodes,
+    person_reads::run_member_nodes,
     person_reads::run_edges,
     person_reads::nodes,
     person_reads::node_states,

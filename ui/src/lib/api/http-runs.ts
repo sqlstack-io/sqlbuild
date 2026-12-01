@@ -362,6 +362,27 @@ export function toRunNode(wire: Wire['RunNodeRecord'], run: Run): RunNode {
 	};
 }
 
+/** `next`, with each node equal to the one `previous` has under its key kept as that object. */
+export function keepUnchanged(previous: readonly RunNode[], next: RunNode[]): RunNode[] {
+	if (!previous.length) return next;
+	const before = new Map(previous.map((n) => [n.nodeKey, n]));
+	return next.map((n) => {
+		const old = before.get(n.nodeKey);
+		return old && sameNode(old, n) ? old : n;
+	});
+}
+
+function sameNode(a: RunNode, b: RunNode): boolean {
+	for (const field of Object.keys(b) as (keyof RunNode)[]) {
+		const x = a[field];
+		const y = b[field];
+		if (x === y) continue;
+		if (field === 'skippedBecauseOf' && x && y && typeof x === 'object' && typeof y === 'object' && JSON.stringify(x) === JSON.stringify(y)) continue;
+		return false;
+	}
+	return Object.keys(a).length === Object.keys(b).length;
+}
+
 /**
  * A run's detail from the listing and the nodes of the run and its child runs; parts with no server source stay empty.
  * Rerun from failure covers failed, cancelled, skipped and not-run nodes, as the server does.
@@ -373,7 +394,6 @@ export function runDetailOf(run: Run, wire: Wire['RunRecord'], listed: Run[], no
 		parent: run.parentRunId ? (byId.get(run.parentRunId) ?? null) : null,
 		children: listed.filter((r) => r.parentRunId === run.id).sort((a, b) => a.queuedAt.localeCompare(b.queuedAt)),
 		nodes,
-		edges: [],
 		invocations: [],
 		liveness: null,
 		// The server reports when a cancel was requested, not by whom or how far it got; a run that has ended says so itself.
