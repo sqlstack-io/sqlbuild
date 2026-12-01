@@ -17,7 +17,6 @@ from sqlbuild._native import (
     future_cursor_cap_warning,
     maximum_start_cap_warning,
 )
-from sqlbuild._native import cursor_compare as compare
 from sqlbuild._native import cursor_parse as parse
 from sqlbuild._native import cursor_render as render
 from sqlbuild._native import cursor_sentinel_from_token as sentinel_from_token
@@ -345,7 +344,9 @@ def execute_incremental_entry(
                 window=f"{cursor_start}..{cursor_end}",
             )
             refuse_append_past_window_end(
-                context=context, delta_qualified=delta_qualified, cursor_window=(cursor_start, cursor_end)
+                context=context,
+                delta_qualified=delta_qualified,
+                cursor_window=(cursor_start, cursor_end),
             )
             _execute_dml(
                 adapter=adapter,
@@ -999,25 +1000,30 @@ def refuse_append_past_window_end(
     operand: str = adapter.render_cursor_operand(
         expression=adapter.render_identifier(cursor_column), cursor_type=entry.cursor_type
     )
-    staged_max: Any = adapter.execute(
+    # The warehouse decides, with the literal the input filter compared against, so both read the
+    # end alike. A row at the end itself is refused too: under an exclusive lower bound the next
+    # window would start past input rows with that cursor value.
+    end_sql: str = adapter.render_cursor_bound_literal(
+        value=cursor_end, cursor_type=entry.cursor_type
+    )
+    row: Any = adapter.execute(
         connection=context.connection,
         sql=(
-            f"SELECT {adapter.render_cursor_bound(function='MAX', operand=operand)} "
+            f"SELECT COUNT(CASE WHEN {operand} >= {end_sql} THEN 1 END), "
+            f"{adapter.render_cursor_bound(function='MAX', operand=operand)} "
             f"FROM {delta_qualified}"
         ),
-    ).fetchone()[0]
-    if staged_max is None:
+    ).fetchone()
+    if not int(row[0]):
         return
     cursor_type: str = entry.cursor_type or CursorType.TIMESTAMP
-    latest: Any = parse(raw=staged_max, cursor_type=cursor_type)
+    latest: Any = parse(raw=row[1], cursor_type=cursor_type)
     end: Any = parse(raw=cursor_end, cursor_type=cursor_type)
-    if compare(left=latest, right=end) <= 0:
-        return
     raise ExecutorInputError(
-        f"model '{entry.name}' produced rows with {cursor_column} up to {render(value=latest)}, "
-        f"past the end of its window {cursor_start}..{cursor_end}. The next run starts its "
-        f"window at the latest {cursor_column} it appended, so input rows between "
-        f"{render(value=end)} and {render(value=latest)} would never be read. No rows from this "
+        f"model '{entry.name}' produced {row[0]} rows with {cursor_column} at or past the end of "
+        f"its window {cursor_start}..{cursor_end}, up to {render(value=latest)}. The next run "
+        f"starts its window at the latest {cursor_column} it appended, so input rows from "
+        f"{render(value=end)} to {render(value=latest)} would never be read. No rows from this "
         "run were written",
         code=RUN_ROWS_OUTSIDE_WINDOW_CODE,
         help=(

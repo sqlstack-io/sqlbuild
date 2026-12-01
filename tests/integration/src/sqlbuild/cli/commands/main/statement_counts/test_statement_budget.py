@@ -26,7 +26,7 @@ from tests.integration.src.sqlbuild.cli.commands.main.statement_counts.helpers i
 _BUDGETED_PREFIXES: tuple[str, ...] = (
     "DROP ",
     "SELECT COUNT ",
-    "SELECT MAX ",
+    "SELECT CURSOR CHECK ",
     "INFORMATION_SCHEMA ",
     "CATALOG ",
     "CREATE TABLE IF NOT EXISTS _sqlbuild_fingerprints",
@@ -50,7 +50,7 @@ _UNCHANGED_BUILD: dict[str, int] = {
     "DROP TABLE staging": 1,
     "INFORMATION_SCHEMA COLUMNS": 2,
     "INFORMATION_SCHEMA TABLES": 3,
-    "SELECT MAX delta": 1,
+    "SELECT CURSOR CHECK delta": 1,
 }
 
 

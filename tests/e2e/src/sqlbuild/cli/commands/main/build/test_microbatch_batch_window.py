@@ -119,15 +119,22 @@ def test_given_rows_outside_their_batch_window_when_building_then_the_batch_is_r
             ),
         ),
         ReplayWindowTestCase(
+            description="an append delivered at its window's end is refused",
+            strategy="append",
+            late_delivery="2026-02-28",
+            steps=(
+                BatchWindowStep("build over 2 deliveries", 2, _BUILD, 0, (1, 2)),
+                BatchWindowStep("build over 4 deliveries", 4, _BUILD, 1, (1, 2)),
+            ),
+        ),
+        ReplayWindowTestCase(
             description="an append whose cursor is the input's builds every order",
             strategy="append",
             cursor="ordered_on",
             steps=(
                 BatchWindowStep("build over 2 deliveries", 2, _BUILD, 0, (1, 2)),
                 BatchWindowStep("build over 4 deliveries", 4, _BUILD, 0, (1, 2, 2, 3, 4)),
-                BatchWindowStep(
-                    "build over 5 deliveries", 5, _BUILD, 0, (1, 2, 2, 3, 3, 4, 4, 5)
-                ),
+                BatchWindowStep("build over 5 deliveries", 5, _BUILD, 0, (1, 2, 2, 3, 3, 4, 4, 5)),
             ),
         ),
     ],
@@ -142,7 +149,9 @@ def test_given_cursor_rows_outside_the_replay_window_when_building_then_the_repl
 
     step: BatchWindowStep
     for step in test_case.steps:
-        write_delivery_window_rows(project_dir=project_dir, deliveries=step.events)
+        write_delivery_window_rows(
+            project_dir=project_dir, deliveries=step.events, late_delivery=test_case.late_delivery
+        )
         result: subprocess.CompletedProcess[str] = run_sqb(
             command=step.command, project_dir=project_dir
         )

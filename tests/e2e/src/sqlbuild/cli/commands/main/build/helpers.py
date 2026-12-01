@@ -2047,7 +2047,7 @@ _BATCH_WINDOW_READERS: dict[bool, Callable[[Path], tuple[int, ...] | None]] = {
 _DELIVERY_WINDOW_ROWS: tuple[str, ...] = (
     "1,2026-02-25,2026-02-25",
     "2,2026-02-26,2026-02-26",
-    "3,2026-02-27,2026-03-04",
+    "3,2026-02-27,{late_delivery}",
     "4,2026-02-27,2026-02-27",
     "5,2026-02-28,2026-02-28",
 )
@@ -2092,12 +2092,15 @@ def prepare_delivery_window_project(*, tmp_path: Path, strategy: str, cursor: st
     )
 
 
-def write_delivery_window_rows(*, project_dir: Path, deliveries: int) -> None:
-    """Seed the first `deliveries` deliveries; the third is delivered days after its order day."""
+def write_delivery_window_rows(*, project_dir: Path, deliveries: int, late_delivery: str) -> None:
+    """Seed the first `deliveries` deliveries; the third is delivered on `late_delivery`."""
 
     (project_dir / "sql/seeds/deliveries.csv").write_text(
         "delivery_id,ordered_on,delivered_on\n"
-        + "".join(f"{row}\n" for row in _DELIVERY_WINDOW_ROWS[:deliveries])
+        + "".join(
+            f"{row.format(late_delivery=late_delivery)}\n"
+            for row in _DELIVERY_WINDOW_ROWS[:deliveries]
+        )
     )
 
 

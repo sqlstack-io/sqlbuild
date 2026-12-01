@@ -62,8 +62,8 @@ _KINDS: tuple[tuple[re.Pattern[str], str], ...] = (
         "SELECT COUNT {role}",
     ),
     (
-        re.compile(r"^SELECT\s+MAX\([^;]*?\s+FROM\s+" + _NAME + r"\s*$", re.I),
-        "SELECT MAX {role}",
+        re.compile(r"^SELECT\s+COUNT\(CASE\s+WHEN\b[^;]*?\s+FROM\s+" + _NAME + r"\s*$", re.I),
+        "SELECT CURSOR CHECK {role}",
     ),
     (re.compile(r"^(?P<kind>BEGIN|COMMIT|ROLLBACK)\b", re.I), "{kind}"),
     (re.compile(r"^(?:SELECT|WITH)\b", re.I), "SELECT"),

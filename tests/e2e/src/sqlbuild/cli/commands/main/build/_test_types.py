@@ -1902,6 +1902,7 @@ class ReplayWindowTestCase:
     steps: tuple[BatchWindowStep, ...]
     strategy: str = "delete_insert"
     cursor: str = "delivered_on"
+    late_delivery: str = "2026-03-04"
     expected_refusal: str = "[R012]"
 
 
