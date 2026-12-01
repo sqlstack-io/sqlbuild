@@ -4727,10 +4727,7 @@ export interface components {
         RunClaim: {
             /** Format: uuid */
             claim_id: string;
-            /**
-             * @description The job key of the group run this run is a member of; unset outside a group, and in the
-             *     claims recovery lists, which only reattach to running workers.
-             */
+            /** @description The job key of the group this run is a member of; recovery listings leave it unset. */
             group_key?: string | null;
             request: components["schemas"]["RunRequest"];
         };

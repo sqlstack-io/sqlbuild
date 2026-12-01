@@ -1454,7 +1454,7 @@ def worker_result(worker: ScheduledWorker, test_case: WorkerExecutionTestCase) -
             ).fetchall()
         }
         assert {
-            json.loads(cast(str, context))["run_id"] for (context,) in contexts
+            json.loads(cast(str, context))["run_id"] for context, _ in contexts
         } == expected_run_ids
         assert control.execute("SELECT count(*) FROM sqb_write_claims").fetchone() == (0,)
     with duckdb.connect(str(project / "warehouse.duckdb"), read_only=True) as warehouse:
