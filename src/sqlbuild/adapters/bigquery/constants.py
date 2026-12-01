@@ -15,6 +15,8 @@ SELECT_STATEMENT_TYPE: str = "SELECT"
 TABLE_NAME_WILDCARD: str = "*"
 TIMESTAMP_TYPE_TOKEN: str = "TIMESTAMP"
 
+LAYOUT_REPLACE_REFUSAL: str = "cannot replace a table with a different partitioning spec"
+
 CLONE_REFUSAL_ERROR_CODE: int = 400
 CLONE_REFUSAL_REASONS: frozenset[str] = frozenset({"invalid", "invalidQuery"})
 CLONE_REFUSAL_PHRASES: tuple[str, ...] = (
