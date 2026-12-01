@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Edge, Node, Viewport } from '@xyflow/svelte';
 	import { tick, untrack } from 'svelte';
+	import { browser } from '$app/environment';
 	import type { CatalogNode, JobGroupMember } from '$lib/api';
 	import Button from '$lib/components/ui/button/button.svelte';
 	import AssetNode from '$lib/components/lineage/asset-node.svelte';
@@ -88,15 +89,19 @@
 	function toggleFocus() {
 		focusOn = focusOn ? null : (selection?.member ?? null);
 	}
-	// Members by the folder they are declared in, as Lineage draws folders: a large group opens with its
-	// folders closed, a small one with them open.
+	// Members by the folder they are declared in, with Folders on: a large group opens with its folders
+	// closed, a small one with them open. Off by default: folders group jobs by what they are about, not by
+	// what waits for what, and a graph of jobs, which never loops, reads left to right without them.
 	const tree = $derived(memberFolderTree(shownMembers.map((m) => m.jobKey), (k) => declarationFolder(info.get(k)?.sourceFile)));
 	const hasFolders = $derived(tree.folders.size > 0);
-	let foldersOn = $state(true);
+	/** Whether a job graph draws folders, remembered per browser; Reset leaves it as chosen. */
+	const FOLDERS = 'sqlbuild.jobGraph.folders';
+	let foldersOn = $state(browser && localStorage.getItem(FOLDERS) === '1');
 	/** Drawing by folder or not changes the whole graph, so the view fits it again, as Lineage's Folders does. */
 	let refitNext = false;
 	function toggleFolders() {
 		foldersOn = !foldersOn;
+		localStorage.setItem(FOLDERS, foldersOn ? '1' : '0');
 		refitNext = true;
 	}
 	let openMemberFolders = $state<ReadonlySet<string>>(new Set());
@@ -139,11 +144,10 @@
 		openMemberFolders = new Set();
 		expandNote = '';
 	}
-	/** Back to how the graph opened: every member closed, folders as they opened, no focus, fitted again. */
+	/** Back to how the graph opened: every member closed, folders as they opened, no focus, fitted again. Folders stays as chosen. */
 	export async function reset() {
 		focusOn = null;
 		collapseEverything();
-		foldersOn = true;
 		openMemberFolders = initialFolders();
 		await tick();
 		// When the reset changed what is drawn, the new cards are measured and laid out first, and the

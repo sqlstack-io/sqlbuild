@@ -7,6 +7,8 @@ test.use({ viewport: { width: 1600, height: 900 } });
 
 test('an open folder of jobs draws its subfolders beside its own jobs, so every job it counts shows', async ({ page }) => {
 	await page.goto('/jobs/warehouse_nightly?mock');
+	// Job graphs open flat; folders are a choice.
+	await page.getByRole('button', { name: 'Folders' }).click();
 	const card = page.locator('.svelte-flow__node[data-id="jobfolder:jobs/warehouse/aggregate"]');
 	await expect(card).toContainText('5', { timeout: 20_000 });
 	await card.click();
