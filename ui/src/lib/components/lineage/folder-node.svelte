@@ -20,7 +20,8 @@
 			{ n: d.stale, word: 'stale', color: 'var(--sb-stale)' },
 			{ n: d.failed, word: 'failed', color: 'var(--sb-error)' },
 			{ n: d.skipped, word: 'skipped', mark: 'skipped' },
-			{ n: d.waiting, word: 'waiting', mark: 'waiting' }
+			{ n: d.waiting, word: 'waiting', mark: 'waiting' },
+			{ n: d.notRun, word: 'not run', mark: 'skipped' }
 		].filter((c): c is typeof c & { n: number } => !!c.n)
 	);
 	const said = $derived(counts.map((c) => `${c.n} ${c.word}`).join(', '));

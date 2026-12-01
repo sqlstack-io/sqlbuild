@@ -614,6 +614,10 @@
 	.s-running {
 		--tone: var(--sb-running);
 	}
+	.s-not_run {
+		--tone: var(--sb-error);
+		color: var(--muted-foreground);
+	}
 	.s-skipped {
 		--tone: var(--muted-foreground);
 		color: var(--muted-foreground);
