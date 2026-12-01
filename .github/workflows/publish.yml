@@ -111,18 +111,22 @@ jobs:
         with:
           ref: ${{ needs.release-tag.outputs.tag }}
           path: source
-          sparse-checkout: scripts/check_distribution_sizes.sh
+          sparse-checkout: |
+            scripts/check_distribution_sizes.sh
+            scripts/check_pypi_project_room.sh
+            scripts/check_pypi_has_distributions.sh
           sparse-checkout-cone-mode: false
       - uses: actions/download-artifact@v4
         with:
           pattern: dist-*
           path: dist
           merge-multiple: true
-      - name: Check distributions match the release tag
+      - name: Check distributions match the release tag and none is missing
         env:
           TAG: ${{ needs.release-tag.outputs.tag }}
           TREE: ${{ needs.release-tag.outputs.tree }}
           BUILT_TREE: ${{ needs.distributions.outputs.tree }}
+          PLATFORMS: ${{ needs.distributions.outputs.platforms }}
         run: |
           if [[ -z "${TREE}" || "${BUILT_TREE}" != "${TREE}" ]]; then
             echo "Distributions were built from tree ${BUILT_TREE:-<none>}, not ${TREE:-<none>}" >&2
@@ -147,14 +151,117 @@ jobs:
             esac
           done
           printf '%s\n' "${files[@]}"
+          # Each project publishes its sdist and one wheel per platform, or nothing.
+          wheels="$(jq length <<< "${PLATFORMS:-[]}")"
+          for project in sqlbuild sqlbuild_cli; do
+            built=(dist/"${project}-${version}"-*.whl)
+            if [[ ! -f "dist/${project}-${version}.tar.gz" ]] \
+              || (( wheels == 0 || ${#built[@]} != wheels )); then
+              echo "${project} needs its sdist and ${wheels} wheels; found ${#built[@]} wheels" >&2
+              exit 1
+            fi
+          done
       # PyPI stops at the first file it rejects, after the files before it are already public, so
-      # every distribution is checked before any is uploaded.
+      # every distribution is checked against the file and project size limits before any is
+      # uploaded.
       - name: Check every distribution fits PyPI's file size limit
         run: source/scripts/check_distribution_sizes.sh dist/*
-      # A re-run after a partial upload skips the files PyPI already has. PyPI never accepts a
-      # file name twice, so a skipped file is the one this tag already published.
+      - name: Check the release fits each project's PyPI size limit
+        env:
+          PYPI_SIZE_LIMIT_GIB_SQLBUILD: ${{ vars.PYPI_SIZE_LIMIT_GIB_SQLBUILD || '25' }}
+          PYPI_SIZE_LIMIT_GIB_SQLBUILD_CLI: ${{ vars.PYPI_SIZE_LIMIT_GIB_SQLBUILD_CLI || '10' }}
+        run: source/scripts/check_pypi_project_room.sh dist/*
+      # A failed upload is retried twice. Each attempt, like a re-run after a partial upload, skips
+      # the files PyPI already has; PyPI never accepts a file name twice, so a skipped file is the
+      # one this tag already published. The action refuses to start beside the attestations an
+      # earlier attempt left in dist, so a retry removes them first.
       - name: Publish distributions
+        id: publish
+        continue-on-error: true
         uses: pypa/gh-action-pypi-publish@release/v1
         with:
           packages-dir: dist
           skip-existing: true
+      - name: Wait before retrying the upload
+        if: steps.publish.outcome == 'failure'
+        run: |
+          rm -f dist/*.publish.attestation
+          sleep 30
+      - name: Publish the remaining distributions (second attempt)
+        id: publish-retry
+        if: steps.publish.outcome == 'failure'
+        continue-on-error: true
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist
+          skip-existing: true
+      - name: Wait before the last upload attempt
+        if: steps.publish-retry.outcome == 'failure'
+        run: |
+          rm -f dist/*.publish.attestation
+          sleep 90
+      - name: Publish the remaining distributions (last attempt)
+        if: steps.publish-retry.outcome == 'failure'
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist
+          skip-existing: true
+      - name: Check PyPI lists every distribution
+        if: ${{ !cancelled() && steps.publish.outcome != 'skipped' }}
+        env:
+          TAG: ${{ needs.release-tag.outputs.tag }}
+        run: source/scripts/check_pypi_has_distributions.sh "${TAG#v}" dist/*.whl dist/*.tar.gz
+
+  # Any failure opens or updates one issue, so a release left unpublished or part uploaded is
+  # seen before anything depends on it.
+  report:
+    name: Report a failed publish
+    needs:
+      - release-tag
+      - distributions
+      - pypi
+    if: ${{ failure() }}
+    runs-on: ubuntu-24.04
+    permissions:
+      issues: write
+    steps:
+      - name: Open or update the failed publish issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          LABEL: publish-failed
+          TAG: ${{ inputs.tag }}
+          PLATFORMS: ${{ needs.distributions.outputs.platforms }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          version="${TAG#v}"
+          {
+            echo "Publish failed for ${TAG}."
+            echo
+            echo "Run: ${RUN_URL}"
+            echo
+            echo "A complete release has, for each project, one sdist and one wheel per platform" \
+              "(${PLATFORMS:-the platform list was not resolved}). PyPI lists:"
+            echo
+            for project in sqlbuild sqlbuild-cli; do
+              listed="$(curl -sS "https://pypi.org/pypi/${project}/${version}/json" \
+                | jq -r '.urls[]?.filename' 2>/dev/null)" || listed=""
+              echo "- ${project}: $(grep -c . <<< "${listed}" || true) files"
+              while IFS= read -r name; do
+                [[ -n "${name}" ]] && echo "  - ${name}"
+              done <<< "${listed}"
+            done
+            echo
+            echo "Fix the cause, then re-run Publish for ${TAG}; it uploads only the missing files."
+          } > report.md
+          gh label create "${LABEL}" --color B60205 \
+            --description "Publish did not put a whole release on PyPI" 2>/dev/null || true
+          issue="$(gh issue list --label "${LABEL}" --state open --limit 1 \
+            --json number --jq '.[0].number // empty')"
+          if [[ -n "${issue}" ]]; then
+            gh issue comment "${issue}" --body-file report.md
+            echo "Updated issue #${issue}" >> "${GITHUB_STEP_SUMMARY}"
+          else
+            gh issue create --title "Publish did not finish a release on PyPI" \
+              --label "${LABEL}" --body-file report.md
+          fi

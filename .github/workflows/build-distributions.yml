@@ -60,6 +60,9 @@ on:
       tree:
         description: "Tree of the commit the distributions were built from"
         value: ${{ jobs.source.outputs.tree }}
+      platforms:
+        description: "JSON list of the wheel platforms built, one wheel per project each"
+        value: ${{ jobs.source.outputs.platforms }}
 
 jobs:
   source:
