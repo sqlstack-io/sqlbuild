@@ -1578,8 +1578,10 @@ jobs:
     if: always()
     permissions:
       contents: read
-      # Labels the pull requests of a merge group held for a release attempt.
+      # Labels the pull requests of a merge group held for a release attempt, which it finds from
+      # the release pull request's commit statuses.
       pull-requests: write
+      statuses: read
     needs:
       [
         changes,

@@ -33,7 +33,9 @@ jobs:
           private-key: ${{ secrets.CHIO_DELIVERY_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
           repositories: ${{ github.event.repository.name }}
+          permission-contents: write
           permission-pull-requests: write
+          permission-statuses: read
 
       - name: Return pull requests held for a release attempt that ended
         env:
