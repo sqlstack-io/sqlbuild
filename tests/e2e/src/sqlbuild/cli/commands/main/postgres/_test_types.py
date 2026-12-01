@@ -72,6 +72,15 @@ class PostgresSnapshotE2ETestCase:
 
 
 @dataclass(frozen=True)
+class PostgresSnapshotLeftoverRebuildE2ETestCase:
+    """A first snapshot full refresh whose final audit fails, refreshed again, then fixed."""
+
+    description: str
+    expected_failure_fragment: str
+    expected_rows_after_recovery: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
 class PostgresSnapshotApplyE2ETestCase:
     description: str
     expected_current_check_rows: tuple[tuple[object, ...], ...]
