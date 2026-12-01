@@ -60,8 +60,9 @@ pub fn target_error_message(error: &TargetError) -> String {
             ..
         } => format!(
             "No target is selected, and the {adapter} adapter has no default schema, so SQLBuild \
-             has no schema for its {tables}. Select a target with a schema or loader_schema in \
-             sqlbuild_project.toml; SQLBuild keeps its own tables there."
+             has no schema for its {tables}. Run with --target, or set default_target in \
+             sqlbuild_project.toml, naming a target with a schema or loader_schema; SQLBuild \
+             keeps its own tables there."
         ),
         TargetError::UnplacedOwnTables {
             target: Some(target),
