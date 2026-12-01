@@ -161,8 +161,7 @@ def _run_source(
     destination: tuple[str | None, str],
     naming: str,
 ) -> dict[str, Any]:
-    """The loader's compiled Python source with this run's destination, default naming and http
-    paths."""
+    """The loader's compiled source with this run's destination, default naming and http paths."""
 
     name, callable_ = function
     schema, table_name = destination
