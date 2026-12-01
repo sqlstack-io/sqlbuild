@@ -408,6 +408,9 @@ pub struct RunRecord {
     /// A group run's: each published version a member passed over as it started, by generation; empty for every other run.
     #[serde(default)]
     pub skipped_versions: Vec<SkippedVersion>,
+    /// Why a failed run failed outside any node, as its `run_failed` event says; null for every other status and when its failed nodes or audits say why.
+    #[serde(default)]
+    pub failure: Option<RunFailureCause>,
 }
 
 /// A node a claimed run waits for and the run holding it, unnamed when that run is in another location or target.
