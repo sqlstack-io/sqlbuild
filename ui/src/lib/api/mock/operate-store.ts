@@ -251,7 +251,6 @@ export class MockOperate {
 				lastContactAt: view.status === 'unresponsive' || view.status === 'presumed_failed' ? (liveness(rec, now)?.lastHeartbeatAt ?? null) : null,
 				lostContactLimitSeconds: PRESUMED_FAILED_MS / 1000,
 				cancelRequestedAt: cancel && !cancel.terminatedAt ? cancel.requestedAt : null,
-				selection: view.kind === 'adhoc' ? rec.script.select : [],
 				rerunFromFailureCount: nodes.filter(unfinished).length
 			};
 		});
