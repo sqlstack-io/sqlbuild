@@ -1,0 +1,3 @@
+name = "crash_job"
+description = "Builds until the test stops its worker"
+select = "crash_first crash_wait crash_after"
