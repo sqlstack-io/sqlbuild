@@ -263,6 +263,20 @@ class BlockedMemberTestCase:
 
 
 @dataclass(frozen=True)
+class BlockedProducerLoadTestCase:
+    description: str
+    backend: Literal["sqlite", "postgres"]
+    # The member that runs the loader: marts_job, with the asset, or a member of its own.
+    loader_job: str
+    # What each job that `blocked_group_files` doesn't define, or redefines, selects.
+    selections: dict[str, str]
+    # The members the loader's member waits for in the published group.
+    expected_waits: list[str]
+    # The checked attempt's nodes, as (key, status, the node it was skipped because of).
+    expected_nodes: list[tuple[str, str, str | None]]
+
+
+@dataclass(frozen=True)
 class HeldBackMemberTestCase:
     description: str
     backend: Literal["sqlite", "postgres"]

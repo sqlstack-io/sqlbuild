@@ -1,0 +1,7 @@
+sources:
+  - name: raw_exports
+    description: Exported orders, loaded back.
+    managed: true
+    columns:
+      - name: amount
+        type: BIGINT

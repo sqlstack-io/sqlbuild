@@ -30,7 +30,9 @@ pub(crate) fn resource_nodes(
     nodes = load_nodes(py, project, nodes)?;
     for source in owner.sources() {
         let attached = &source.attached;
-        let load: Option<String> = native_field(attached.host.entry.bind(py), "load")?.extract()?;
+        let entry = attached.host.entry.bind(py);
+        let load: Option<String> = native_field(entry, "load")?.extract()?;
+        let loader: Option<String> = native_field(entry, "loader")?.extract()?;
         let mut definition: Value = json!({
             "name": attached.name,
             "path": relative_path(attached.host.source_file.bind(py))?,
@@ -48,8 +50,11 @@ pub(crate) fn resource_nodes(
                 "final", "load_batch_size", "freshness",
             ])?,
         });
-        if let (Some(load), Some(fields)) = (load, definition.as_object_mut()) {
-            fields.insert("deps".to_owned(), json!([format!("load:{load}")]));
+        let filled_by: Option<String> = load
+            .map(|load| format!("load:{load}"))
+            .or_else(|| loader.map(|loader| format!("loader:{loader}")));
+        if let (Some(filled_by), Some(fields)) = (filled_by, definition.as_object_mut()) {
+            fields.insert("deps".to_owned(), json!([filled_by]));
         }
         nodes = insert_node(
             nodes,
