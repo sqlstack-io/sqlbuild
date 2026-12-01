@@ -38,6 +38,15 @@ fn given_recall_delivery_reports_when_problems_are_read_then_only_a_backlog_olde
             expected_backlog: None,
         },
         RecallBacklogTestCase {
+            description: "SQLite: a newer pass that failed before counting keeps the counted backlog",
+            backend: Backend::Sqlite,
+            reports: vec![
+                (2, 120, Some("the Recall store is read-only")),
+                (0, 0, Some("the delivery pass timed out")),
+            ],
+            expected_backlog: Some((2, Some("the Recall store is read-only"))),
+        },
+        RecallBacklogTestCase {
             description: "PostgreSQL: runs that waited two hours while the store refused writes",
             backend: Backend::Postgres,
             reports: vec![(2, 120, Some("the Recall store is read-only"))],
@@ -54,6 +63,15 @@ fn given_recall_delivery_reports_when_problems_are_read_then_only_a_backlog_olde
             backend: Backend::Postgres,
             reports: vec![(4, 180, Some("connection refused")), (0, 0, None)],
             expected_backlog: None,
+        },
+        RecallBacklogTestCase {
+            description: "PostgreSQL: a newer pass that failed before counting keeps the counted backlog",
+            backend: Backend::Postgres,
+            reports: vec![
+                (2, 120, Some("the Recall store is read-only")),
+                (0, 0, Some("the delivery pass timed out")),
+            ],
+            expected_backlog: Some((2, Some("the Recall store is read-only"))),
         },
     ];
     for test_case in test_cases {

@@ -3685,12 +3685,15 @@ def sensor_requests(database: str) -> list[tuple[str, str]]:
 
 
 def recall_delivery_reports(worker: ScheduledWorker) -> list[dict[str, Any]]:
-    """The location's Recall delivery reports, oldest first."""
-    by_kind: dict[str, list[dict[str, Any]]] = {}
-    for report in reversed(location_health_reports(worker.api)):
-        health: dict[str, Any] = report["report"]["health"]
-        by_kind.setdefault(health["kind"], []).append(health)
-    return by_kind.get("recall_delivery", [])
+    """The location's Recall delivery reports, oldest first, from the control store: location
+    health leaves them out."""
+    rows: list[tuple[Any, ...]] = control_query(
+        f"sqlite://{worker.control_store}",
+        "SELECT payload FROM recall_events WHERE event_type = 'location_health' "
+        "AND json_extract(payload, '$.report.health.kind') = 'recall_delivery' "
+        "ORDER BY storage_id",
+    )
+    return [json.loads(row[0])["report"]["health"] for row in rows]
 
 
 def wait_for_recall_delivery(

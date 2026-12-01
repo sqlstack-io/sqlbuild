@@ -15,6 +15,7 @@ use sqlbuild_orchestration::runs::models::{
 };
 use sqlbuild_recall::records::main::format_timestamp::format_timestamp;
 use sqlbuild_recall::records::models::{RecallRow, RowEnvelope};
+use sqlbuild_recall::schema::models::Table;
 use sqlbuild_recall::settings::models::{RecallSettings, StoreLocation};
 use sqlbuild_recall::store::main::ensure_sqlite_schema::ensure_sqlite_schema;
 use sqlbuild_recall::store::main::insert_rows::insert_rows;
@@ -45,9 +46,12 @@ pub(crate) fn connect_delivery(
         .map_err(|error| Box::new(stopped((0, None, 0), &error.to_string())))?;
     let client = connect_location_work((server.url, server.bearer), server.location_id)
         .map_err(|error| Box::new(stopped((0, None, 0), &error.to_string())))?;
-    let listed = py
+    let listed: Vec<RecallDeliveryInvocation> = py
         .detach(|| runtime.block_on(client.recall_deliveries(target, since)))
-        .map_err(|error| Box::new(stopped((0, None, 0), &error.to_string())))?;
+        .map_err(|error| Box::new(stopped((0, None, 0), &error.to_string())))?
+        .into_iter()
+        .filter(|invocation| started_since(invocation, since))
+        .collect();
     Ok((
         DeliveryConnection {
             runtime,
@@ -56,6 +60,12 @@ pub(crate) fn connect_delivery(
         },
         listed,
     ))
+}
+
+/// Whether the invocation started inside the store's retention, which is what a ClickHouse store keeps and what is asked of it; a start that does not parse counts as inside.
+fn started_since(invocation: &RecallDeliveryInvocation, since: DateTime<Utc>) -> bool {
+    DateTime::parse_from_rfc3339(&invocation.invocation_started_at)
+        .map_or(true, |started| started >= since)
 }
 
 /// The target's store, ready to write; a store that cannot open reports everything listed as missing.
@@ -188,7 +198,7 @@ fn copy_invocation(
         let Some(page) = page else {
             return Ok(());
         };
-        insert_page(store, &page_rows(invocation, &page)?)?;
+        insert_page(store, page_rows(invocation, &page)?)?;
         match page.next {
             Some(next) => after = Some(next),
             None => return Ok(()),
@@ -213,8 +223,20 @@ fn page_rows(
         .map_err(|error| error.to_string())
 }
 
+/// A page's other rows, then its invocations row once they are all in: a store that holds the invocations row has the whole invocation, even where tables are written apart.
+fn insert_page(store: &DeliveryStore, rows: Vec<RecallRow>) -> Result<(), String> {
+    let (invocations, others): (Vec<RecallRow>, Vec<RecallRow>) = rows
+        .into_iter()
+        .partition(|row| row.table == Table::Invocations);
+    insert_batch(store, &others)?;
+    insert_batch(store, &invocations)
+}
+
 /// One batch into the store; a batch the store refuses is the failure.
-fn insert_page(store: &DeliveryStore, rows: &[RecallRow]) -> Result<(), String> {
+fn insert_batch(store: &DeliveryStore, rows: &[RecallRow]) -> Result<(), String> {
+    if rows.is_empty() {
+        return Ok(());
+    }
     let outcome: InsertOutcome = match store {
         DeliveryStore::Sqlite(store) => {
             insert_rows(store, rows, &format_timestamp(SystemTime::now()))

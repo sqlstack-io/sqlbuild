@@ -112,7 +112,7 @@ fn take_rows(
             });
             return Ok((page, bytes, taken));
         }
-        if page.producer_version.is_none() {
+        if page.producer_version.is_none() && table != Table::Artifacts {
             page.producer_version = row["producer_version"].as_str().map(str::to_owned);
         }
         let (record, size) = record((table, postgres), row)?;

@@ -43,6 +43,7 @@ use sqlbuild_recall::schema::models::{
     ColumnSpec, Dialect, ObservedSchema, SchemaAge, StoreVersion, Table, VersionPlan,
 };
 use sqlbuild_recall::settings::constants::CLICKHOUSE_DATABASE_KEY;
+use sqlbuild_recall::store::constants::DELIVERED_IDS_PER_STATEMENT;
 use sqlbuild_recall::store::errors::{StoreError, StoreErrorKind};
 use sqlbuild_recall::store::models::{InsertOutcome, QueryResult};
 use sqlbuild_recall::store::types::{RecallStore, RecallStoreOpener};
@@ -134,19 +135,22 @@ impl ClickHouseStore {
         .map(|(result, _)| result)
     }
 
-    /// Which of `invocation_ids`, each started at or after `started_since`, the store holds the invocations row of, through the writer connection, which may read.
+    /// Which of `invocation_ids`, each started at or after `started_since`, the store holds the invocations row of, through the writer connection, which may read; asked a bounded number of IDs at a time, so no statement outgrows the server's query size.
     pub(crate) fn delivered(
         &self,
         py: Python<'_>,
         (invocation_ids, started_since): (&[String], &str),
     ) -> Result<std::collections::BTreeSet<String>, StoreError> {
-        let Some(sql) =
-            delivered_invocations_sql(invocation_ids, started_since, &self.location.options)
-        else {
-            return Ok(std::collections::BTreeSet::new());
-        };
-        let found = self.query(py, &sql, "find delivered invocations")?;
-        Ok(found.rows.iter().map(|row| text(row.first())).collect())
+        let mut held: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+        for chunk in invocation_ids.chunks(DELIVERED_IDS_PER_STATEMENT) {
+            let Some(sql) = delivered_invocations_sql(chunk, started_since, &self.location.options)
+            else {
+                continue;
+            };
+            let found = self.query(py, &sql, "find delivered invocations")?;
+            held.extend(found.rows.iter().map(|row| text(row.first())));
+        }
+        Ok(held)
     }
 
     pub(crate) fn command(

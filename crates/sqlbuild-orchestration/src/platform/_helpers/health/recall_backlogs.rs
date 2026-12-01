@@ -52,7 +52,7 @@ pub(crate) async fn recall_backlogs(
         let row: LocationSinkRow = decode_row(row)?;
         let location_id = row.payload.location_id;
         let target = row.payload.report.target;
-        if !seen.insert((location_id, target.clone())) {
+        if uncounted(&row.payload.report.health) || !seen.insert((location_id, target.clone())) {
             continue;
         }
         let LocationHealth::RecallDelivery {
@@ -85,4 +85,16 @@ pub(crate) async fn recall_backlogs(
         (&left.location_name, &left.target).cmp(&(&right.location_name, &right.target))
     });
     Ok((transaction, backlogs))
+}
+
+/// A pass that failed before it counted anything says nothing of the backlog, so the last counted report stands.
+fn uncounted(health: &LocationHealth) -> bool {
+    matches!(
+        health,
+        LocationHealth::RecallDelivery {
+            oldest_missing_at: None,
+            error: Some(_),
+            ..
+        }
+    )
 }
