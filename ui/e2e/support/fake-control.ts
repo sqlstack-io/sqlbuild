@@ -390,7 +390,7 @@ export class FakeControl {
 			run_id: run.id, location_id: LOCATIONS.shop, target: 'dev', snapshot_id: SNAPSHOT, snapshot_generation: (member && run.generation) || 1, git_revision: null, git_dirty: false, sqb_version: '0.0.0', image_id: null,
 			job_key: run.jobKey, kind: member ? 'job' : 'group', origin: 'manual', parent_run_id: member ? live.id : null, root_run_id: live.id, trigger_id: null, trigger_name: null, tick_id: null, rerun_of_run_id: (member && run.retry?.of) || null,
 			requested_by: member && run.retry?.automatic ? 'system:retry' : 'principal:tester', requester_name: member && run.retry?.automatic ? null : 'tester', priority: 0, rewrite_history: false, status: member && run.replaced ? 'cancelled' : queued ? 'queued' : member && run.failed ? 'failed' : 'running', status_reason: null,
-			queued_at: at, launched_at: queued ? null : at, started_at: queued ? null : at, ended_at: member && run.failed ? at : null, cancel_requested_at: member ? null : (live.cancelRequestedAt ?? null), selection_json: member ? Object.keys(run.nodes) : MODELS.map((m) => `model:${m}`), node_counts_json: counts,
+			queued_at: at, launched_at: queued ? null : at, started_at: queued ? null : at, ended_at: member && run.failed ? at : null, cancel_requested_at: member ? null : (live.cancelRequestedAt ?? null), node_counts_json: counts,
 			ignored_audit_failures: 0, last_event_storage_id: member ? run.cursor : 1, narrowing: null, member_attempt: (member && run.retry?.attempt) || null,
 			version_policy: member ? null : (live.versionPolicy ?? 'newest'), skipped_versions: member ? [] : (live.skippedVersions ?? []), stale_reads: (member && run.staleReads) || []
 		};
@@ -524,8 +524,8 @@ export class FakeControl {
 			run_id: id, location_id: LOCATIONS[name], target: 'dev', snapshot_id: SNAPSHOT, snapshot_generation: 1, git_revision: null, git_dirty: false, sqb_version: '0.0.0', image_id: null,
 			job_key: null, kind: 'adhoc', origin: 'manual', parent_run_id: null, root_run_id: id, trigger_id: null, trigger_name: null, tick_id: null, rerun_of_run_id: null,
 			requested_by: 'principal:tester', requester_name: 'tester', priority: 0, rewrite_history: false, status: 'failed', status_reason: 'a node failed',
-			queued_at: at, launched_at: at, started_at: at, ended_at: at, cancel_requested_at: null, selection_json: ['model:orders'], node_counts_json: { failed: 1 },
-			ignored_audit_failures: 0, last_event_storage_id: 1, narrowing: null
+			queued_at: at, launched_at: at, started_at: at, ended_at: at, cancel_requested_at: null, node_counts_json: { failed: 1 },
+			ignored_audit_failures: 0, last_event_storage_id: 1, narrowing: null, command: ['build', '--changed', '--full-refresh']
 		};
 	}
 }

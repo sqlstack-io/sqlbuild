@@ -85,6 +85,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helper
     run_write_set,
     running_statement,
     scheduled_worker,
+    selected_nodes,
     sensor_requests,
     snapshot_api,
     uncooperative_worker_pid,
@@ -1917,7 +1918,7 @@ def test_given_an_attached_check_when_a_worker_executes_then_its_own_outcome_is_
     with scheduled_worker(tmp_path, monkeypatch, test_case) as worker:
         run: dict[str, Any] = wait_for_run(worker.api, worker.process, worker.log)
         assert run["status"] == test_case.expected_status, worker.log.read_text()
-        assert run["selection_json"] == ["model:orders"]
+        assert selected_nodes(worker.api, run) == ["model:orders"]
         assert run["node_counts_json"] == {"success": 1}
         with sqlite3.connect(worker.control_store) as control:
             events: list[tuple[str, str]] = control.execute(
@@ -1993,14 +1994,14 @@ def test_given_an_attached_check_failure_when_a_sensor_observes_it_then_its_dest
             worker.api, worker.process, worker.log, job_key="refresh_inventory_job"
         )
         assert destination["status"] == test_case.expected_status, worker.log.read_text()
-        assert destination["selection_json"] == ["model:inventory"]
+        assert selected_nodes(worker.api, destination) == ["model:inventory"]
         with sqlite3.connect(worker.control_store) as control:
             generations: dict[str, int] = dict(
                 control.execute("SELECT snapshot_id, generation FROM sqb_snapshots").fetchall()
             )
         # The serving location that runs the sensor's function republishes the same code.
         assert generations[destination["snapshot_id"]] >= generations[source["snapshot_id"]]
-        assert source["selection_json"] == ["model:orders"]
+        assert selected_nodes(worker.api, source) == ["model:orders"]
         with duckdb.connect(str(worker.project / "warehouse.duckdb"), read_only=True) as warehouse:
             assert warehouse.sql(test_case.warehouse_query).fetchall() == test_case.expected_rows
 

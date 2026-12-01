@@ -102,6 +102,7 @@ pub(crate) fn metadata<'py>(
                     item,
                     functions.extract::<Option<Bound<PyAny>>>()?,
                     hooks.clone().into_any().extract::<Option<Bound<PyAny>>>()?,
+                    native_field(&project, "sql_analysis_dialect")?.extract()?,
                 )?,
             )?,
         )?;

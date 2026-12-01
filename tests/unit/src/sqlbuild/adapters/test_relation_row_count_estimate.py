@@ -620,6 +620,11 @@ def test_given_a_rebuilt_clickhouse_table_when_counting_rows_then_only_exact_eng
             "a rebuild without the metric is unknown", ((3, _CTAS, {"numFiles": "2"}),), None
         ),
         DatabricksRebuiltRowCountTestCase("an empty history is unknown", (), None),
+        DatabricksRebuiltRowCountTestCase(
+            "a clone promotion counts the table, whose count the fake reads from the first column",
+            ((12, "CLONE", {"numCopiedFiles": "1"}), (11, _CTAS, {"numOutputRows": "5"})),
+            12,
+        ),
     ],
     ids=lambda case: case.description,
 )

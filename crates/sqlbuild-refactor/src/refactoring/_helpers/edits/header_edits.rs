@@ -2,6 +2,7 @@
 
 use sqlbuild_core::text::main::is_word_char::is_word_char;
 use sqlbuild_model_config::header_metadata::constants::AUDIT_OPTION_KEYS;
+use sqlbuild_model_config::model_validation::constants::LAYOUT_BLOCK_KEYS;
 use sqlbuild_sqltext::compiler::main::model_header_matching::match_batch;
 use sqlbuild_sqltext::compiler::main::model_header_tokenizing::tokenize_one;
 use sqlbuild_sqltext::compiler::main::statement_header_matching::match_statement_header;
@@ -13,9 +14,9 @@ use crate::refactoring::_helpers::scanning::sql_sites::embedded_ref_spans;
 use crate::refactoring::constants::{
     AUDITS_KEY, COLUMN_VALUED_CONFIG_KEYS, COLUMNS_KEY, CURSOR_INPUTS_KEY, HEADER_CLOSERS,
     HEADER_DESCRIPTION_KEY, HEADER_INDENT, HEADER_KEY_AND_VALUE_TOKENS, HEADER_OPEN_PAREN,
-    HEADER_OPENERS, HEADER_SEPARATOR, LIST_OPENER, MIGRATE_FROM_KEY, PARENTHESIZED_EMPTY_TOKENS,
-    REF_FUNCTION, RELATIONSHIPS_AUDIT, RELATIONSHIPS_FIELD_KEY, RELATIONSHIPS_TO_KEY,
-    SCHEMA_KEYWORD, TEST_KEYWORD, TEST_NAME_KEY, TEST_NAME_SEPARATOR,
+    HEADER_OPENERS, HEADER_SEPARATOR, LAYOUT_COLUMN_FIELDS, LIST_OPENER, MIGRATE_FROM_KEY,
+    PARENTHESIZED_EMPTY_TOKENS, REF_FUNCTION, RELATIONSHIPS_AUDIT, RELATIONSHIPS_FIELD_KEY,
+    RELATIONSHIPS_TO_KEY, SCHEMA_KEYWORD, TEST_KEYWORD, TEST_NAME_KEY, TEST_NAME_SEPARATOR,
 };
 use crate::refactoring::errors::RefactorError;
 use crate::refactoring::models::{EditKind, TextEdit};
@@ -291,7 +292,7 @@ fn relationship(
     }
 }
 
-/// Rename a column in column-valued config such as `cursor` or `unique_key`.
+/// Rename a column in column-valued config, including the column fields of layout blocks.
 pub(crate) fn column_config_edits(
     text: &[char],
     tokens: &[HeaderToken],
@@ -300,6 +301,10 @@ pub(crate) fn column_config_edits(
 ) -> Vec<TextEdit> {
     let mut edits: Vec<TextEdit> = Vec::new();
     for (key, entry) in header_entries(tokens) {
+        if LAYOUT_BLOCK_KEYS.contains(&key.as_str()) {
+            edits.extend(layout_column_edits(text, &entry, old, new));
+            continue;
+        }
         if !COLUMN_VALUED_CONFIG_KEYS.contains(&key.as_str()) {
             continue;
         }
@@ -310,6 +315,87 @@ pub(crate) fn column_config_edits(
         }
     }
     edits
+}
+
+/// Rename a column in one layout block's column fields, keeping called names such as `DATE(`.
+fn layout_column_edits(
+    text: &[char],
+    entry: &[&HeaderToken],
+    old: &str,
+    new: &str,
+) -> Vec<TextEdit> {
+    let inner: Vec<&HeaderToken> = entry[1..]
+        .iter()
+        .copied()
+        .filter(|token| token.depth >= 1)
+        .collect();
+    let mut edits: Vec<TextEdit> = Vec::new();
+    let mut index: usize = 0;
+    while index < inner.len() {
+        let key: &HeaderToken = inner[index];
+        if key.depth != 1 || key.kind != HeaderTokenKind::Word {
+            index += 1;
+            continue;
+        }
+        let value_end: usize = layout_value_end(&inner, index + 1);
+        if LAYOUT_COLUMN_FIELDS.contains(&key.value.as_str()) {
+            for token in &inner[index + 1..value_end] {
+                edits.extend(layout_value_edits(text, token, old, new));
+            }
+        }
+        index = value_end;
+    }
+    edits
+}
+
+/// The end of the field value starting at `start`: one token, or a bracketed value through its closer.
+fn layout_value_end(inner: &[&HeaderToken], start: usize) -> usize {
+    let Some(first) = inner.get(start) else {
+        return inner.len();
+    };
+    if !(first.kind == HeaderTokenKind::Symbol && HEADER_OPENERS.contains(&first.value.as_str())) {
+        return start + 1;
+    }
+    let mut end: usize = start + 1;
+    while end < inner.len() && inner[end].depth > first.depth {
+        end += 1;
+    }
+    (end + 1).min(inner.len())
+}
+
+/// The renames of one layout value token: the whole word, or column names inside a quoted expression.
+fn layout_value_edits(text: &[char], token: &HeaderToken, old: &str, new: &str) -> Vec<TextEdit> {
+    match token.kind {
+        HeaderTokenKind::Word if is_value(token, old) => {
+            vec![rename_value_token(text, token, new, EditKind::Header)]
+        }
+        HeaderTokenKind::String => {
+            let body_start: usize = token.start + 1;
+            let body: &[char] = &text[body_start..token.end.saturating_sub(1).max(body_start)];
+            whole_word_offsets(body, old)
+                .into_iter()
+                .filter(|offset| !called_at(body, offset + old.chars().count()))
+                .map(|offset| {
+                    let start: usize = body_start + offset;
+                    text_edit(
+                        text,
+                        (start, start + old.chars().count()),
+                        new.to_owned(),
+                        EditKind::Header,
+                    )
+                })
+                .collect()
+        }
+        _ => Vec::new(),
+    }
+}
+
+/// Whether the name ending at `end` is called, as in `toDate(`.
+fn called_at(body: &[char], end: usize) -> bool {
+    body[end..]
+        .iter()
+        .find(|character| !character.is_whitespace())
+        .is_some_and(|character| *character == '(')
 }
 
 /// Rename a `columns` entry and add `migrate_from` if needed; `None` without an entry.

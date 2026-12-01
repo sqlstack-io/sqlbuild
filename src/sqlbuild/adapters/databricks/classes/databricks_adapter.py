@@ -55,6 +55,7 @@ from sqlbuild.adapter.contract.main.complete_table_freshness_results import (
 )
 from sqlbuild.adapter.contract.main.estimates_one_at_a_time import estimates_one_at_a_time
 from sqlbuild.adapter.contract.main.normalize_seed_csv_value import normalize_seed_csv_value
+from sqlbuild.adapter.contract.main.physical_layout import physical_layout
 from sqlbuild.adapter.contract.main.run_relation_read_probe import run_relation_read_probe
 from sqlbuild.adapter.contract.main.same_view_definition import same_view_definition
 from sqlbuild.adapter.contract.main.temporary_function_copy import temporary_function_copy
@@ -128,6 +129,7 @@ from sqlbuild.adapters.databricks._helpers.grants import (
 )
 from sqlbuild.adapters.databricks._helpers.rebuilt_rows import rebuilt_rows
 from sqlbuild.adapters.databricks._helpers.relation_usage import read_relation_usage
+from sqlbuild.adapters.databricks._helpers.table_layout import render_table_layout
 from sqlbuild.adapters.databricks.classes.databricks_connection import _DatabricksConnection
 from sqlbuild.adapters.databricks.constants import (
     CURRENT_CATALOG_INFORMATION_SCHEMA,
@@ -1658,7 +1660,12 @@ class DatabricksAdapter(
             self.execute(connection=connection, sql=statement)
 
     def render_create_table_as(self, *, destination: str, sql: str) -> tuple[str, ...]:
-        return (f"CREATE OR REPLACE TABLE {destination} AS {sql}",)
+        return self._render_create_table_with_layout(destination=destination, sql=sql, layout={})
+
+    def _render_create_table_with_layout(
+        self, *, destination: str, sql: str, layout: dict[str, Any]
+    ) -> tuple[str, ...]:
+        return (f"CREATE OR REPLACE TABLE {destination}{render_table_layout(layout)} AS {sql}",)
 
     def render_create_view_as(self, *, destination: str, sql: str) -> tuple[str, ...]:
         return (f"CREATE OR REPLACE VIEW {destination} AS {sql}",)
@@ -2107,7 +2114,9 @@ class DatabricksAdapter(
     def render_replace_table_from_relation(
         self, *, destination: str, origin: str
     ) -> tuple[str, ...]:
-        return (f"CREATE OR REPLACE TABLE {destination} AS SELECT * FROM {origin}",)
+        """A deep clone, which keeps the origin's partitioning, clustering and table properties."""
+
+        return (f"CREATE OR REPLACE TABLE {destination} DEEP CLONE {origin}",)
 
     def render_add_columns(
         self,
@@ -2201,8 +2210,9 @@ class DatabricksAdapter(
         config: dict[str, Any] | None = None,
         statement_recorder: StatementRecorder,
     ) -> None:
-        del config
-        statements: tuple[str, ...] = self.render_create_table_as(destination=destination, sql=sql)
+        statements: tuple[str, ...] = self._render_create_table_with_layout(
+            destination=destination, sql=sql, layout=physical_layout(config)
+        )
         statement_recorder.record_many(statements)
         statement: str
         for statement in statements:
@@ -2649,7 +2659,7 @@ class DatabricksAdapter(
     def rebuilt_table_row_count(
         self, *, connection: Any, database: str | None, schema: str | None, name: str
     ) -> int | None:
-        """The rows the rebuild's ``CREATE OR REPLACE TABLE ... AS`` wrote, from the Delta log."""
+        """The rows the rebuild wrote, from the Delta log; a promoting clone counts the table."""
 
         target: str = ".".join(
             self.render_identifier(part) for part in (database, schema, name) if part is not None
@@ -2661,7 +2671,22 @@ class DatabricksAdapter(
             rows: list[tuple[Any, ...]] = cursor.fetchall()
         finally:
             cursor.close()
-        return rebuilt_rows(columns=columns, rows=rows)
+        return rebuilt_rows(
+            columns=columns,
+            rows=rows,
+            count_rows=lambda: self._table_row_count(connection=connection, target=target),
+        )
+
+    def _table_row_count(self, *, connection: Any, target: str) -> int | None:
+        """Rows in a Delta table; Delta answers a bare count from its file statistics."""
+
+        cursor: Any = connection.cursor()
+        try:
+            cursor.execute(f"SELECT COUNT(*) FROM {target}")
+            row: tuple[Any, ...] | None = cursor.fetchone()
+        finally:
+            cursor.close()
+        return int(row[0]) if row is not None and row[0] is not None else None
 
     def estimate_relation_row_count(
         self,
