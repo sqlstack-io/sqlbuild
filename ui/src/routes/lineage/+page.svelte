@@ -42,12 +42,9 @@
 	import { viewSummary } from '$lib/lineage/view-summary';
 	import { tick, untrack } from 'svelte';
 	import { READABLE_ZOOM, anchoredViewport, absolutePosition as positionOn, viewKeeping } from '$lib/lineage/fit';
-	import { CARD_HEIGHT, CARD_WIDTH } from '$lib/lineage/geometry';
+	import { CARD_HEIGHT } from '$lib/lineage/geometry';
 	import { CHANGED_PLAN_HREF, changedBuildCounts, changedBuildLabel, planHref } from '$lib/run/command';
 	import { page } from '$app/state';
-	import { scaleGraph } from '$lib/mock/scale-graph';
-	import { layoutDag } from '$lib/lineage/graph-layout';
-	import { drawFar, hitTest } from '$lib/lineage/graph-draw';
 	import type { Viewport } from '@xyflow/svelte';
 	import type { CatalogNode } from '$lib/api';
 	import ChoiceFilter from '$lib/components/list/choice-filter.svelte';
@@ -149,7 +146,7 @@
 	const selectionPending = $derived(selection.active && selection.supported && (selection.evaluating || (!selection.evaluation && !selection.failed)));
 	$effect(() => {
 		const data = catalog.data;
-		if (!data || scaleMode) return;
+		if (!data) return;
 		const pending = selectionPending;
 		untrack(() => {
 			if (!initialised) {
@@ -305,118 +302,9 @@
 		pickHighlight = true;
 	}
 
-	// Scale testing: /lineage?models=2000 swaps in a synthetic warehouse-shaped graph.
-	// Positions are precomputed (stand-in for `sqb compile` output) instead of
-	// running dagre in the browser, only on-screen cards are rendered, and when
-	// zoomed out past the point where cards are legible a canvas draws the graph.
-	const scaleModels = Number(page.url.searchParams.get('models') ?? 0);
-	const scaleMode = scaleModels > 0;
-	const FAR_ZOOM = 0.5;
-	let scaleStartId = '';
-	const scaleLayout = scaleMode ? (() => {
-		const synthetic = scaleGraph(scaleModels);
-		const t = performance.now();
-		const layout = layoutDag(synthetic.nodes, synthetic.edges);
-		const w = window as unknown as { __sbLayouts?: number[] };
-		(w.__sbLayouts ??= []).push(performance.now() - t);
-		nodes = synthetic.nodes.map((n) => {
-			const g = layout.byId.get(n.id)!;
-			return { ...n, position: { x: g.x, y: g.y }, hidden: true, initialWidth: CARD_WIDTH, initialHeight: CARD_HEIGHT };
-		});
-		scaleStartId =
-			(nodes.find((n) => n.data.stale === 'changed' && /^(fct|dim|mart)/.test(String(n.data.name))) ??
-				nodes.find((n) => n.data.stale === 'changed') ??
-				nodes[nodes.length - 1]).id;
-		nodes = nodes.map((n) => (n.id === scaleStartId ? { ...n, selected: true } : n));
-		edges = synthetic.edges.map((e) => ({ ...e, hidden: true }));
-		return layout;
-	})() : null;
-
 	let viewport = $state<Viewport>({ x: 0, y: 0, zoom: 1 });
-	let farCanvas = $state<HTMLCanvasElement>();
 	let graphPanel = $state<HTMLDivElement>();
-	let panelSize = $state({ w: 0, h: 0 });
-	const far = $derived(scaleMode && viewport.zoom < FAR_ZOOM);
-
-	// Which cards exist in the page. Zoomed out: none (the canvas draws the graph).
-	// Zoomed in: only cards within a quarter screen of the viewport, so cards far away
-	// are never mounted (Svelte Flow force-renders any card it has not measured).
-	let focusKeep = $state<Set<string> | null>(null);
-	$effect(() => {
-		if (!scaleLayout) return;
-		const isFar = far;
-		const { x, y, zoom } = viewport;
-		const { w, h } = panelSize;
-		const keep = focusKeep;
-		untrack(() => {
-			const mx = (w * 0.25) / zoom;
-			const my = (h * 0.25) / zoom;
-			const left = -x / zoom - mx;
-			const right = (w - x) / zoom + mx;
-			const top = -y / zoom - my;
-			const bottom = (h - y) / zoom + my;
-			const shown = new Set<string>();
-			if (!isFar) {
-				for (const g of scaleLayout.nodes) {
-					if (keep && !keep.has(g.id)) continue;
-					if (g.x + CARD_WIDTH >= left && g.x <= right && g.y + CARD_HEIGHT >= top && g.y <= bottom) shown.add(g.id);
-				}
-			}
-			if (nodes.some((n) => !!n.hidden === shown.has(n.id))) {
-				nodes = nodes.map((n) => (!!n.hidden === shown.has(n.id) ? { ...n, hidden: !shown.has(n.id) } : n));
-			}
-			const edgeHidden = (e: Edge) => !(shown.has(e.source) && shown.has(e.target));
-			if (edges.some((e) => !!e.hidden !== edgeHidden(e))) {
-				edges = edges.map((e) => (!!e.hidden !== edgeHidden(e) ? { ...e, hidden: edgeHidden(e) } : e));
-			}
-		});
-	});
-
-	$effect(() => {
-		if (!scaleLayout || !graphPanel) return;
-		const ro = new ResizeObserver(([entry]) => {
-			panelSize = { w: entry.contentRect.width, h: entry.contentRect.height };
-		});
-		ro.observe(graphPanel);
-		return () => ro.disconnect();
-	});
-
-	$effect(() => {
-		if (!scaleLayout || !farCanvas) return;
-		const dpr = window.devicePixelRatio || 1;
-		const { w, h } = panelSize;
-		if (farCanvas.width !== Math.round(w * dpr)) farCanvas.width = Math.round(w * dpr);
-		if (farCanvas.height !== Math.round(h * dpr)) farCanvas.height = Math.round(h * dpr);
-		const ctx = farCanvas.getContext('2d');
-		if (!ctx) return;
-		if (!far) {
-			ctx.clearRect(0, 0, farCanvas.width, farCanvas.height);
-			return;
-		}
-		drawFar(ctx, { layout: scaleLayout, view: viewport, width: w, height: h, dpr, lit: lit?.nodes ?? null, selected: selectedIds });
-	});
-
-	// open on the whole graph: Svelte Flow's own initial fit waits for measured cards
 	let setFlowViewport = $state<(v: Viewport) => void>();
-	let didScaleFit = false;
-	function fitScaleGraph() {
-		if (!scaleLayout || !setFlowViewport || !panelSize.w) return;
-		const pad = 24;
-		const zoom = Math.min((panelSize.w - pad * 2) / scaleLayout.width, (panelSize.h - pad * 2) / scaleLayout.height);
-		setFlowViewport({ zoom, x: (panelSize.w - scaleLayout.width * zoom) / 2, y: pad });
-	}
-	$effect(() => {
-		if (!scaleMode || didScaleFit || !setFlowViewport || !panelSize.w) return;
-		didScaleFit = true;
-		fitScaleGraph();
-	});
-
-	function onFarClick({ event }: { event: MouseEvent }) {
-		if (!far || !scaleLayout || !graphPanel) return;
-		const rect = graphPanel.getBoundingClientRect();
-		const hit = hitTest(event.clientX - rect.left, event.clientY - rect.top, scaleLayout, viewport);
-		nodes = nodes.map((n) => (n.selected === (n.id === hit?.id) ? n : { ...n, selected: n.id === hit?.id }));
-	}
 
 	// --- selection + hover driven highlighting ---
 	// A card or a closed folder lights its edges once the pointer rests on it, so sweeping across the
@@ -557,16 +445,16 @@
 	// model names selected in the graph (falls back to the inspector's primary)
 	// realistically nobody hand-picks >50; cap the manual selection (use a query beyond that)
 	const runSelection = $derived(selectedNodes.slice(0, 50).map((n) => n.data.name as string));
-	const primary = $derived(selectedNodes[0] ?? nodes.find((n) => n.id === scaleStartId));
+	const primary = $derived(selectedNodes[0]);
 	const primarySlug = $derived(primary?.data.name ?? '');
-	// Inspector detail for the primary selection; the scale-test graph is synthetic, so it has none.
+	// Inspector detail for the primary selection.
 	// Without a detail read the inspector shows what the catalog listing reports.
 	const detailSupported = app.client.supports('getCatalogNode');
 	// The page already holds the listing, so a click reads only the node's own facts. Reloading with
 	// each new listing keeps both from one moment, so a change signal reloads each once.
 	const detail = createResource((client, scope) => {
 		const listing = catalog.data;
-		return scaleMode || !primarySlug || !detailSupported || !listing ? Promise.resolve(null) : client.getCatalogNode(scope, String(primarySlug), listing);
+		return !primarySlug || !detailSupported || !listing ? Promise.resolve(null) : client.getCatalogNode(scope, String(primarySlug), listing);
 	});
 	const fresh = $derived(detail.data && detail.data.key === primarySlug ? detail.data : null);
 	// A reload of the node already shown keeps its facts until the new answer arrives; another node
@@ -651,7 +539,7 @@
 	);
 
 	// The list names every node, including those inside closed folders.
-	const listNodes = $derived<Pick<Node, 'id' | 'data'>[]>(scaleMode ? nodes : catalogNodes.map((n) => ({ id: n.key, data: cardData(n) })));
+	const listNodes = $derived<Pick<Node, 'id' | 'data'>[]>(catalogNodes.map((n) => ({ id: n.key, data: cardData(n) })));
 	const browserNodes = $derived(
 		[...listNodes]
 			.filter((node) => selection.has(node.id))
@@ -684,7 +572,6 @@
 		return counts;
 	});
 	const browserRows = $derived.by<BrowserRow[]>(() => {
-		if (scaleMode) return browserNodes.slice(0, LIST_LIMIT).map((node) => ({ type: 'node' as const, id: node.id, depth: 0, node }));
 		const rows: BrowserRow[] = [];
 		const visit = (id: string, depth: number) => {
 			const f = tree.folders.get(id)!;
@@ -750,7 +637,7 @@
 	 */
 	async function revealNode(id: string) {
 		const listedNode = catalogByKey.get(id);
-		if (!scaleMode && listedNode) {
+		if (listedNode) {
 			treeOpen = withFoldersOpen(tree, id, treeOpen);
 			const outsideSelection = selection.active && !selection.has(id);
 			const outsideStale = staleOnly && !listedNode.stale?.length;
@@ -779,13 +666,6 @@
 
 	async function selectModel(id: string, centre = false) {
 		neighbourhoodOnly = false;
-		if (scaleLayout) {
-			focusKeep = null;
-			nodes = nodes.map((node) => (node.selected === (node.id === id) ? node : { ...node, selected: node.id === id }));
-			const g = scaleLayout.byId.get(id);
-			if (g && setFlowViewport) setFlowViewport({ zoom: 1, x: panelSize.w / 2 - (g.x + 118), y: panelSize.h / 2 - (g.y + 30) });
-			return;
-		}
 		const listed = catalogByKey.get(id);
 		if (grouped && listed && !nodes.some((n) => n.id === id)) regroup({ expanded: withFoldersOpen(tree, id, expanded) });
 		nodes = nodes.map((node) => ({ ...node, hidden: false, selected: node.id === id }));
@@ -811,12 +691,6 @@
 					keep.add(edge.target);
 				}
 			}
-		}
-		if (scaleMode) {
-			focusKeep = neighbourhoodOnly ? keep : null;
-			await tick();
-			if (neighbourhoodOnly) fitFlow?.({ duration: 220 });
-			return;
 		}
 		nodes = nodes.map((node) => ({ ...node, hidden: neighbourhoodOnly && !keep.has(node.id) }));
 		edges = edges.map((edge) => ({
@@ -865,7 +739,7 @@
 
 	$effect(() => {
 		const key = layoutKey; // track only field state + measured heights
-		if (scaleMode || !nodes.length || key === lastLayoutKey) return;
+		if (!nodes.length || key === lastLayoutKey) return;
 		const measured = nodes.every((n) => n.type === 'folderBox' || (n.measured?.width && n.measured?.height));
 		if (!measured) return;
 		lastLayoutKey = key;
@@ -912,12 +786,6 @@
 	}
 	async function resetLayout() {
 		neighbourhoodOnly = false;
-		if (scaleLayout) {
-			focusKeep = null;
-			inspectorW = inspectorDefault();
-			fitScaleGraph();
-			return;
-		}
 		const hadKept = keptClosed.size > 0;
 		keptClosed = new Set();
 		if (grouped && (expanded.size || hadKept)) regroup({ expanded: new Set() });
@@ -952,12 +820,12 @@
 		{#if selection.active}<Button variant="outline" size="bar" onclick={showAll} title="Clear the selection and draw every node">Show all</Button>{/if}
 	{/snippet}
 	{#snippet view()}
-		{#if !scaleMode}<ChoiceFilter multiple label="Status" bind:values={statusFilter} options={statusOptions.map((o) => ({ ...o, count: byStatus.get(o.value) ?? 0 }))} />{/if}
+		<ChoiceFilter multiple label="Status" bind:values={statusFilter} options={statusOptions.map((o) => ({ ...o, count: byStatus.get(o.value) ?? 0 }))} />
 	{/snippet}
 </SelectionBar>
 <GraphToolbar
-	folders={scaleMode ? undefined : { on: grouped, toggle: () => regroup({ grouped: !grouped, expanded: new Set(), fit: true }) }}
-	expand={!scaleMode && grouped && !tooMany
+	folders={{ on: grouped, toggle: () => regroup({ grouped: !grouped, expanded: new Set(), fit: true }) }}
+	expand={grouped && !tooMany
 		? { all: expandEverything, collapse: collapseEverything, canCollapse: expanded.size > 0, allTitle: `Open every folder in view, up to ${MAX_DRAWN.toLocaleString('en')} cards`, collapseTitle: 'Close every folder in view', note: expandNote }
 		: undefined}
 	focus={{ on: neighbourhoodOnly, can: selectedNodes.length > 0, toggle: toggleNeighbourhood, title: 'Show only the selected model and its immediate dependencies' }}
@@ -965,20 +833,18 @@
 	details={{ open: inspectorOpen, toggle: details.toggle }}
 >
 	{#snippet middle()}
-		{#if !scaleMode}
-			{#if selectionLabel}
-				<span class="selection-chip" title="Showing {selectionLabel}">
-					<span>Showing: {selectionLabel}</span>
-					<Button variant="ghost" size="icon-xs" class="rounded-full" onclick={showAll} aria-label="Show all" title="Show all"><XIcon /></Button>
-				</span>
-			{/if}
+		{#if selectionLabel}
+			<span class="selection-chip" title="Showing {selectionLabel}">
+				<span>Showing: {selectionLabel}</span>
+				<Button variant="ghost" size="icon-xs" class="rounded-full" onclick={showAll} aria-label="Show all" title="Show all"><XIcon /></Button>
+			</span>
 		{/if}
 		<NodeFieldsPopover />
 	{/snippet}
 	{#snippet end()}
 		<div class="status-summary">
 			{#each [['ok', 'var(--sb-success)', 'last build succeeded'], ['warn', 'var(--sb-warning)', 'last build warned'], ['stale', 'var(--sb-stale)', 'stale'], ['fail', 'var(--sb-error)', 'last build failed']] as [st, c, label] (st)}
-				{@const n = scaleMode ? nodes.filter((x) => (st === 'stale' ? !!x.data.stale : x.data.status === st)).length : catalogNodes.filter((c) => (st === 'stale' ? !!c.stale?.length : cardStatus(c) === st)).length}
+				{@const n = catalogNodes.filter((c) => (st === 'stale' ? !!c.stale?.length : cardStatus(c) === st)).length}
 				{#if n}<span title="{n} {label}"><i style:background={c}></i>{n}</span>{/if}
 			{/each}
 		</div>
@@ -1036,19 +902,14 @@
 			bind:viewport
 			bind:setViewport={setFlowViewport}
 			bind:fitted
-			fitFloor={scaleMode ? undefined : FIT_FLOOR}
-			readable={!scaleMode}
-			controls={scaleMode ? 'full' : 'fit'}
+			fitFloor={FIT_FLOOR}
+			controls="fit"
 			showLock
 			{nodeTypes}
 			{edgeTypes}
-			fitViewOptions={{ padding: 0.08, maxZoom: 1, minZoom: scaleMode ? undefined : FIT_FLOOR, includeHiddenNodes: scaleMode }}
-			minZoom={scaleMode ? 0.02 : 0.05}
-			onlyRenderVisibleElements={scaleMode}
-			onpaneclick={(event) => {
-				pickedBox = null;
-				onFarClick(event);
-			}}
+			fitViewOptions={{ padding: 0.08, maxZoom: 1, minZoom: FIT_FLOOR }}
+			minZoom={0.05}
+			onpaneclick={() => (pickedBox = null)}
 			elementsSelectable
 			nodesDraggable
 			multiSelectionKey={['Shift', 'Meta', 'Control']}
@@ -1069,19 +930,15 @@
 					</div>
 				</div>
 			</div>
-		{:else if !scaleMode && selection.active && selection.keys?.size === 0}
+		{:else if selection.active && selection.keys?.size === 0}
 			<div class="graph-too-many">
 				<div class="too-many-card" role="status">
 					<strong>Nothing matches the selection</strong>
 					<Button variant="outline" size="bar" onclick={showAll}>Show all</Button>
 				</div>
 			</div>
-		{:else if !scaleMode && !fitted && !catalog.error && catalog.data?.length !== 0}
+		{:else if !fitted && !catalog.error && catalog.data?.length !== 0}
 			<div class="graph-loading"><div><Loading lines={4} /></div></div>
-		{/if}
-		{#if scaleMode}
-			<canvas class="far-canvas" bind:this={farCanvas} style:width="{panelSize.w}px" style:height="{panelSize.h}px" style:display={far ? 'block' : 'none'}></canvas>
-			<div class="scale-hint">{scaleModels.toLocaleString()} models · {far ? 'zoomed out: status overview' : 'cards'} · zoom {Math.round(viewport.zoom * 100)}%</div>
 		{/if}
 	</div>
 
@@ -1127,14 +984,10 @@
 			</InspectorHead>
 		{/if}
 		<div class="insp-body">
-			{#if !scaleMode && !primary}
+			{#if !primary}
 				<ViewSummaryPanel summary={pickedFolder?.summary ?? inView} title={pickedFolder ? 'In this folder' : undefined} filters={pickedFolder ? [] : activeFilters} />
 			{:else}
-			{#if scaleMode}
-				<InspectorSection title="Scale test">
-					<p class="insp-description">A synthetic graph for layout and rendering at scale; nodes have no catalog detail.</p>
-				</InspectorSection>
-			{:else if listed}
+			{#if listed}
 				<InspectorSection title="Details">
 					<dl class="kv">
 						<div><dt>Kind</dt><dd>{kindLine(listed)}</dd></div>
@@ -1260,7 +1113,7 @@
 			{/if}
 
 			<!-- Waits while the node's facts load, so the whole panel fills at once instead of sections arriving above it. -->
-			{#if d || listed || scaleMode || !detail.loading || detail.error || catalog.error}
+			{#if d || listed || !detail.loading || detail.error || catalog.error}
 			<InspectorSection title="Dependencies">
 				{#snippet meta()}<span>{upstream.length} up · {downstream.length} down</span>{/snippet}
 				<div class="deps">
@@ -1309,21 +1162,6 @@
 	:global(.svelte-flow__node.box-picked > .box) {
 		border-color: var(--primary);
 		box-shadow: 0 0 0 1px var(--primary);
-	}
-	.far-canvas {
-		position: absolute;
-		inset: 0;
-		z-index: 4;
-		pointer-events: none;
-	}
-	.scale-hint {
-		position: absolute;
-		right: 12px;
-		bottom: 10px;
-		z-index: 5;
-		font-size: 11px;
-		color: var(--sb-text-faint);
-		pointer-events: none;
 	}
 	.lineage-page {
 		display: flex;
