@@ -1,6 +1,6 @@
 //! A narrowed job run keeps only the job's own nodes, stays a run of that job, writes only what it selects and needs view on every node.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::json;
 use uuid::Uuid;
@@ -20,7 +20,7 @@ use crate::runs::models::{
     JobRunRequest, PersonRunRequest, RerunRequest, RunAuthority, RunChange, RunChangeRequest,
     RunKind, RunNarrowing, RunRequest,
 };
-use crate::runs::tests::helpers::{json_column, rows, snapshot};
+use crate::runs::tests::helpers::{json_column, rows, selected_nodes, snapshot};
 use crate::runs::tests::test_types::{
     ExactKeyPlanner, JobSubsetTestCase, NamedRerunTestCase, NarrowingDenialTestCase,
 };
@@ -542,6 +542,40 @@ fn given_a_finished_run_when_rerunning_named_nodes_then_only_those_rerun_for_peo
                 ),
                 "{backend:?}: pages of one continue after the last run of the previous page, newest first"
             );
+            let mut selecting: BTreeMap<String, Vec<Uuid>> = BTreeMap::new();
+            for run in &everything {
+                for node in selected_nodes(store, run.run_id).await {
+                    selecting.entry(node).or_default().push(run.run_id);
+                }
+            }
+            assert!(
+                selecting.values().any(|runs| runs.len() < everything.len()),
+                "{backend:?}: some node is selected by only some runs"
+            );
+            for (node, expected) in selecting {
+                let mut paged: Vec<Uuid> = Vec::new();
+                let mut before = None;
+                for _ in 0..=expected.len() {
+                    let page = list_person_runs(
+                        store,
+                        people[0],
+                        (
+                            roles.location_id,
+                            "development",
+                            RunsListing::Selecting(node.clone(), 1, before),
+                        ),
+                        DefaultRole::None,
+                    )
+                    .await
+                    .expect("page selecting a node");
+                    paged.extend(page.iter().map(|run| run.run_id));
+                    before = page.last().map(|run| (run.queued_at, run.run_id));
+                }
+                assert_eq!(
+                    paged, expected,
+                    "{backend:?}: pages of one selecting {node} list exactly the runs that select it, newest first, then nothing"
+                );
+            }
             close_test_store(fixture).await;
         });
     }

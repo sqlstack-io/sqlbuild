@@ -393,10 +393,12 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, fetch: answer, 
 			evidenceLocations = new Set(bootstrap.locations.filter((l) => l.capabilities?.includes('view.evidence')).map((l) => l.id));
 			return bootstrap;
 		},
-		listRunRows: async (scope: Scope, query: RunRowQuery = {}): Promise<RunRowPage> =>
-			runRowPageOver(await runWindows(scope, (w) => w.length > parseRunCursor(query.cursor).older), scope.locationId, query),
+		async listRunRows(scope: Scope, query: RunRowQuery = {}): Promise<RunRowPage> {
+			const enough = (w: Wire['RunRecord'][][]) => w.length > parseRunCursor(query.cursor).older;
+			return runRowPageOver(await runWindows(scope, enough, filteredNode(query)), scope.locationId, query);
+		},
 		async cancelMatchingRuns(scope: Scope, query: RunRowQuery): Promise<BulkRunResult> {
-			const { rows } = runRowPageOver([await listedRuns(scope)], scope.locationId, { ...query, cursor: null, limit: RUN_WINDOW });
+			const { rows } = runRowPageOver([await newestRuns(scope, filteredNode(query))], scope.locationId, { ...query, cursor: null, limit: RUN_WINDOW });
 			const result: BulkRunResult = { done: [], failed: [] };
 			for (const { run } of rows.filter((row) => isActiveRun(row.run.status) && !row.cancelRequestedAt)) {
 				const body = { run_id: run.id, event_id: newRequestId(), reason: 'Cancelled from the web UI' };
@@ -408,7 +410,7 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, fetch: answer, 
 			forgetPending();
 			return result;
 		},
-		runTabCounts: async (scope: Scope, query: RunRowQuery = {}): Promise<RunTabCounts> => runTabCountsOf(await listedRuns(scope), scope.locationId, query),
+		runTabCounts: async (scope: Scope, query: RunRowQuery = {}): Promise<RunTabCounts> => runTabCountsOf(await newestRuns(scope, filteredNode(query)), scope.locationId, query),
 		getRun: async (scope: Scope, runId: string): Promise<Run | null> => (await findRun(scope, runId))?.run ?? null,
 		async getRunFamily(scope: Scope, runId: string): Promise<{ run: Run; children: Run[] } | null> {
 			const found = await findRun(scope, runId);
@@ -1528,23 +1530,33 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, fetch: answer, 
 
 	const listedRuns = (scope: Scope) => shared(`runs ${scope.locationId}`, () => fetchRuns(scope));
 
-	/** The newest window of runs, then older full windows until `enough` says so. */
-	async function runWindows(scope: Scope, enough: (windows: Wire['RunRecord'][][]) => boolean) {
-		const windows = [await listedRuns(scope)];
+	/** The newest window of runs, only those that select `node` when given. */
+	const newestRuns = (scope: Scope, node?: string) => (node === undefined ? listedRuns(scope) : shared(`runs ${scope.locationId} node ${node}`, () => fetchRuns(scope, node)));
+
+	/** The one node a runs-list query filters by; the server filters by a single node. */
+	function filteredNode(query: RunRowQuery): string | undefined {
+		const [node, ...others] = query.filter?.nodeKeys ?? [];
+		if (others.length) throw new ApiError('Filter runs by one node at a time', 400);
+		return node;
+	}
+
+	/** The newest window of runs, only those that select `node` when given, then older full windows until `enough` says so. */
+	async function runWindows(scope: Scope, enough: (windows: Wire['RunRecord'][][]) => boolean, node?: string) {
+		const windows = [await newestRuns(scope, node)];
 		for (let last = windows[0]; !enough(windows) && last.length === RUN_WINDOW; windows.push(last)) {
-			last = await olderRuns(scope, last[last.length - 1]);
+			last = await olderRuns(scope, last[last.length - 1], node);
 		}
 		return windows;
 	}
 
-	function olderRuns(scope: Scope, after: Wire['RunRecord']) {
-		const key = `${scope.locationId}|${after.queued_at}|${after.run_id}`;
+	function olderRuns(scope: Scope, after: Wire['RunRecord'], node?: string) {
+		const key = `${scope.locationId}|${after.queued_at}|${after.run_id}|${node ?? ''}`;
 		const cached = olderWindows.get(key);
 		if (cached) return cached;
 		const { locationId, target } = parseLocationKey(scope.locationId);
 		const load = http
 			.GET('/api/control/locations/{location_id}/targets/{target}/runs', {
-				params: { path: { location_id: locationId, target }, query: { limit: RUN_WINDOW, before_queued_at: after.queued_at, before_run_id: after.run_id } }
+				params: { path: { location_id: locationId, target }, query: { limit: RUN_WINDOW, before_queued_at: after.queued_at, before_run_id: after.run_id, node } }
 			})
 			.then(({ data, error, response }) => {
 				if (response.status === 401) onUnauthorized();
@@ -1568,11 +1580,11 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, fetch: answer, 
 			return queueEntriesOf(data, scope.locationId);
 		});
 
-	/** The newest runs of the location, up to the server's cap. */
-	async function fetchRuns(scope: Scope) {
+	/** The newest runs of the location, only those that select `node` when given, up to the server's cap. */
+	async function fetchRuns(scope: Scope, node?: string) {
 		const { locationId, target } = parseLocationKey(scope.locationId);
 		const { data, error, response } = await http.GET('/api/control/locations/{location_id}/targets/{target}/runs', {
-			params: { path: { location_id: locationId, target }, query: { limit: RUN_WINDOW } }
+			params: { path: { location_id: locationId, target }, query: { limit: RUN_WINDOW, node } }
 		});
 		if (response.status === 401) onUnauthorized();
 		if (!data) throw new ApiError(errorText(error, response), response.status);

@@ -20,6 +20,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helper
     duckdb_rows,
     scheduled_worker,
     security_audit_rows,
+    selected_nodes,
     sqlite_rows,
     wait_for_run,
     worker_statements,
@@ -176,7 +177,7 @@ def test_given_an_ad_hoc_command_when_checked_and_launched_then_the_worker_runs_
             worker.api, worker.process, worker.log, run_id=run_id
         )
         assert completed["status"] == test_case.expected_status, worker.log.read_text()
-        assert completed["selection_json"] == ["model:customers"]
+        assert selected_nodes(worker.api, completed) == ["model:customers"]
         listed: list[dict[str, Any]] = person_read(
             worker.api,
             f"/api/control/locations/{worker.api.location_id}/targets/development/runs",

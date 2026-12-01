@@ -181,7 +181,14 @@ impl TargetSettingsValues {
             }),
             code: PRESERVED_NODE_RESULTS_CODE,
             help: self.name.as_deref().map_or_else(
-                || "select a target in sqlbuild_project.toml that sets schema or loader_schema".to_owned(),
+                || {
+                    "to keep SQLBuild's own tables in a schema, add a default target to \
+                     sqlbuild_project.toml:\n            \
+                     default_target = \"dev\"\n\n            \
+                     [targets.dev]\n            \
+                     loader_schema = \"my_schema\""
+                        .to_owned()
+                },
                 |target| {
                     format!(
                         "to keep SQLBuild's own tables in a schema, set this in sqlbuild_project.toml:\n            \

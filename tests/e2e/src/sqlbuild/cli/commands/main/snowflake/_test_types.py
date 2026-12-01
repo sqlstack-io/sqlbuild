@@ -158,3 +158,17 @@ class SnowflakeLoaderNamingE2ETestCase:
     expected_columns: tuple[tuple[object, ...], ...]
     expected_rows: tuple[tuple[object, ...], ...]
     table_line: str = ""
+
+
+@dataclass(frozen=True)
+class SnowflakeLayoutChangeE2ETestCase:
+    """A model's clustering key, the key it changes to, and what plan, catalog and rows show."""
+
+    description: str
+    first_cluster_by: str
+    changed_cluster_by: str
+    expected_first_key: str
+    expected_warning_codes: tuple[str, ...]
+    expected_rebuilt_key: str
+    expected_kept_order_ids: tuple[int, ...]
+    expected_rebuilt_order_ids: tuple[int, ...]

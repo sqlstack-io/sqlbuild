@@ -14,6 +14,7 @@
 	import RunStatusPill from '$lib/components/operate/run-status-pill.svelte';
 	import { formatAgo, formatDuration, formatStamp } from '$lib/format/time';
 	import { narrowingText, shortRunId } from '$lib/operate/labels';
+	import { parseCommand } from '$lib/run/command';
 	import { app } from '$lib/state/app.svelte';
 	import { ignoresAuditFailures, runKindLabel, runStatusTone } from '$lib/status';
 	import type { RunsState } from './state.svelte';
@@ -43,6 +44,8 @@
 
 	const toneColor = { muted: 'var(--muted-foreground)', warn: 'var(--sb-warning)', error: 'var(--sb-error)', live: 'var(--sb-running)' };
 	const kindToken = (r: RunRow) => (r.run.kind === 'adhoc' ? 'adhoc' : r.run.kind);
+	// What an ad-hoc command ran: its selectors, else whatever followed the verb (`--changed`, `--exclude …`).
+	const adhocWhat = (command: string[]) => parseCommand(command.join(' ')).select.join(' ') || command.slice(1).join(' ') || 'whole project';
 </script>
 
 {#snippet chip(key: TokenKey, value: string, label: string, title: string)}
@@ -82,7 +85,7 @@
 								{@render chip('job', r.jobKey, r.jobKey, `Show only runs of ${r.jobKey}`)}
 								{#if r.narrowing}<span class="part" title="Ran part of {r.jobKey}: sqb build {narrowingText(r.narrowing)}">part</span>{/if}{#if r.window}<span class="part" title="Processed the cursor range {r.window.start} → {r.window.end}">window</span>{/if}
 							{:else}
-								<span class="adhoc" title={d.row.selection.join(' ')}>ad hoc: <code>{d.row.selection.join(' ') || 'whole project'}</code></span>
+								<span class="adhoc" title={r.command ? `sqb ${r.command.join(' ')}` : undefined}>ad hoc{#if r.command}: <code>{adhocWhat(r.command)}</code>{/if}</span>
 							{/if}
 							{@render chip('kind', kindToken(d.row), runKindLabel[r.kind].toLowerCase(), `Show only ${runKindLabel[r.kind].toLowerCase()} runs`)}
 						</div>

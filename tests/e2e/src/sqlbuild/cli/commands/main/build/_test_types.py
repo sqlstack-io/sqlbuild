@@ -1932,6 +1932,15 @@ class PreservedTargetOwnTablesRefusalE2ETestCase:
 
 
 @dataclass(frozen=True)
+class DeferClonePlacementRefusalE2ETestCase:
+    """A defer-clone build into a target with no place for SQLBuild's own tables."""
+
+    description: str
+    live_target_lines: str
+    expected_error: str
+
+
+@dataclass(frozen=True)
 class SnowflakePreservedTargetRefusalE2ETestCase:
     """A Snowflake `preserve` target without a loader schema, and the S105 a query diff raises."""
 

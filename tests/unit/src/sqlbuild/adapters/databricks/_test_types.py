@@ -226,3 +226,10 @@ class DescribeColumnsTestCase:
     description: str
     rows: list[tuple[object, ...]]
     expected_columns: tuple[ColumnInfo, ...]
+
+
+@dataclass(frozen=True)
+class TableLayoutTestCase:
+    description: str
+    layout: dict[str, object]
+    expected_clauses: str
