@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.284.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.283.0...v0.284.0) (2026-12-01)
+
+
+### Features
+
+* **ui:** one folder engine and exact selections across Lineage, job and group graphs ([#1781](https://github.com/sqlstack-io/sqlbuild/issues/1781)) ([61199b2](https://github.com/sqlstack-io/sqlbuild/commit/61199b271944034b63e58bc52e837704bf65227f))
+
 ## [0.283.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.282.0...v0.283.0) (2026-12-01)
 
 
