@@ -130,6 +130,8 @@ mod test_read_statement_counts;
 mod test_read_transactions;
 #[path = "test_reads.rs"]
 mod test_reads;
+#[path = "test_recall_delivery.rs"]
+mod test_recall_delivery;
 #[path = "test_republish.rs"]
 mod test_republish;
 #[path = "test_republish_load.rs"]

@@ -55,6 +55,11 @@ pub(crate) struct WorkerDeadlineTestCase {
     pub(crate) expected_arrival: bool,
 }
 
+pub(crate) struct RecallDeliveryTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+}
+
 pub(crate) struct ApiReadTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,

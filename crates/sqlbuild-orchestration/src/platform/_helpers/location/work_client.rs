@@ -10,6 +10,7 @@ use crate::platform::models::{
     LocationHealthObservation, LocationHealthReport, LocationWorkClaim, LocationWorkClient,
     LocationWorkPoll, LocationWorkResult,
 };
+use crate::runs::models::{RecallDeliveryCursor, RecallDeliveryInvocation, RecallDeliveryPage};
 use crate::warehouse_metadata::models::{
     MetadataBatch, PreviewCopy, PreviewCopyRead, StatisticsDueRead, StatisticsRead,
     WarehouseSyncDue, WarehouseSyncDueRead, WarehouseSyncResponse, WarehouseWatermarkRead,
@@ -80,6 +81,51 @@ impl LocationWorkClient {
     ) -> Result<bool, ClientError> {
         self.post_mutation(&["targets", target, "changed-build"], report)
             .await
+    }
+
+    /// The worker invocations of the target's runs that ended at or after `since`, oldest run first.
+    pub async fn recall_deliveries(
+        &self,
+        target: &str,
+        since: chrono::DateTime<chrono::Utc>,
+    ) -> Result<Vec<RecallDeliveryInvocation>, ClientError> {
+        let mut endpoint = self.target_endpoint(target, &["recall-deliveries"])?;
+        endpoint.query_pairs_mut().append_pair(
+            "since",
+            &since.to_rfc3339_opts(chrono::SecondsFormat::Micros, true),
+        );
+        client_response(self.connection.client.get(endpoint)).await
+    }
+
+    /// One page of an invocation's rows, from `after` when continuing; `None` once the server no longer holds it.
+    pub async fn recall_delivery_page(
+        &self,
+        target: &str,
+        (invocation_id, after): (&str, Option<RecallDeliveryCursor>),
+    ) -> Result<Option<RecallDeliveryPage>, ClientError> {
+        let mut endpoint = self.target_endpoint(target, &["recall-deliveries", "page"])?;
+        {
+            let mut pairs = endpoint.query_pairs_mut();
+            pairs.append_pair("invocation", invocation_id);
+            if let Some(after) = after {
+                let table = serde_json::to_value(after.table)
+                    .map_err(|_| ClientError::Configuration("unnamed Recall table"))?;
+                pairs.append_pair("table", table.as_str().unwrap_or_default());
+                pairs.append_pair("offset", &after.offset.to_string());
+            }
+        }
+        match client_response(self.connection.client.get(endpoint)).await {
+            Ok(page) => Ok(Some(page)),
+            Err(ClientError::Rejected(reqwest::StatusCode::NOT_FOUND)) => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
+    fn target_endpoint(&self, target: &str, path: &[&str]) -> Result<reqwest::Url, ClientError> {
+        let location_id = self.location_id.to_string();
+        let mut segments = vec!["api", "locations", &location_id, "targets", target];
+        segments.extend(path);
+        self.connection.endpoint(&segments)
     }
 
     /// Metadata shares the location's scoped pool, not the scheduler's execution authority.

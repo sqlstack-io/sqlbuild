@@ -38,3 +38,5 @@ pub(crate) const SQLITE_VIEW_TYPE: &str = "view";
 pub const MIN_RUN_ID_PREFIX: usize = 8;
 /// How many runs an ambiguous run ID prefix lists.
 pub const LISTED_RUN_CANDIDATES: usize = 5;
+/// Invocation IDs one delivered-invocations statement checks, below SQLite's parameter limit.
+pub const DELIVERED_IDS_PER_STATEMENT: usize = 500;
