@@ -108,6 +108,7 @@ jobs:
         if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ steps.delivery-token.outputs.token }}
+          RELEASE_FREEZE_MINUTES: ${{ vars.RELEASE_FREEZE_MINUTES }}
         run: freeze/scripts/release_freeze.sh requeue
 
       # A push that changes nothing in the release pull request, such as a docs commit, leaves it
@@ -345,6 +346,7 @@ jobs:
         if: failure() && github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ steps.delivery-token.outputs.token }}
+          RELEASE_FREEZE_MINUTES: ${{ vars.RELEASE_FREEZE_MINUTES }}
         run: scripts/release_freeze.sh requeue
 
   # Merging waits for this run's trusted checks, or reuses the ones an unchanged pull request

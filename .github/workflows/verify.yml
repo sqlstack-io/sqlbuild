@@ -1757,6 +1757,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           BASE_SHA: ${{ github.event.merge_group.base_sha }}
           HEAD_SHA: ${{ github.event.merge_group.head_sha }}
+          RELEASE_FREEZE_MINUTES: ${{ vars.RELEASE_FREEZE_MINUTES }}
         run: scripts/release_freeze.sh hold "${BASE_SHA}" "${HEAD_SHA}"
 
   report_nightly:

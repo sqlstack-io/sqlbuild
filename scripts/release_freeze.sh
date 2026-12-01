@@ -2,9 +2,11 @@
 # Keep main still under a release attempt, so the release pull request that was checked and built
 # is the one that merges. A release attempt runs from its trusted checks starting on the release
 # pull request's head until that pull request merges, its checks fail, or RELEASE_FREEZE_MINUTES
-# pass. During one, a merge group holding a commit that would change the release pull request
-# (one Release Please lists in the changelog, or a breaking change) leaves the queue, and returns
-# to it once the attempt ends. Commits Release Please leaves out of the changelog keep merging.
+# (default 180) pass. During one, a merge group holding a commit that would change the release
+# pull request (one Release Please lists in the changelog, or a breaking change) leaves the queue,
+# and returns to it once the attempt ends: Release Please returns it when the release merges or
+# its checks fail, and the scheduled Release Freeze workflow after a timeout. Commits Release
+# Please leaves out of the changelog keep merging.
 #
 #   release_freeze.sh relevant BASE HEAD  print the commits in BASE..HEAD that change the release
 #   release_freeze.sh attempt             succeed while a release attempt is under way
@@ -13,7 +15,8 @@
 #   release_freeze.sh requeue             once no attempt is under way, put held pull requests
 #                                         back in the merge queue
 #
-# Run from a checkout holding BASE and HEAD, with GH_TOKEN and GITHUB_REPOSITORY set. Which
+# Run from a checkout holding BASE and HEAD, with GH_TOKEN and GITHUB_REPOSITORY set; the
+# repository variable RELEASE_FREEZE_MINUTES, when set, overrides the window. Which
 # commits change the release is scripts/release_pr_current's rule, shared with the freshness check.
 set -euo pipefail
 
@@ -66,7 +69,8 @@ hold() {
       gh api --method POST "repos/${GITHUB_REPOSITORY}/issues/${pr}/labels" \
         -f "labels[]=${LABEL}" > /dev/null
     done
-  echo "::error::Held for release pull request #${number}; requeued once the release merges"
+  echo "::error::Held for release pull request #${number}; requeued once the release merges," \
+    "its checks fail, or the hold times out"
   return 1
 }
 
