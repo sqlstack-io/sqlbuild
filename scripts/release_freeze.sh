@@ -19,9 +19,11 @@
 # A gate that cannot tell must not stop merges or releases: hold lets a merge group through and
 # requeue keeps what it holds for its next run, each with a warning.
 #
-# Run from a checkout holding BASE and HEAD, with GH_TOKEN and GITHUB_REPOSITORY set; the
-# repository variable RELEASE_FREEZE_MINUTES, when set, overrides the window. Which
-# commits change the release is scripts/release_pr_current's rule, shared with the freshness check.
+# Run from a checkout holding BASE and HEAD, with GH_TOKEN and GITHUB_REPOSITORY set. The
+# delivery app is not granted commit statuses, so a caller running it with the app's token passes
+# the workflow's own token as STATUSES_GH_TOKEN for that read. The repository variable
+# RELEASE_FREEZE_MINUTES, when set, overrides the window. Which commits change the release is
+# scripts/release_pr_current's rule, shared with the freshness check.
 set -euo pipefail
 
 readonly LABEL="release-freeze"
@@ -32,6 +34,15 @@ relevant() {
   python3 -m scripts.list_release_pr_changes --base "$1" --head "$2"
 }
 
+# Reads commit statuses with STATUSES_GH_TOKEN when it is set, else with gh's own credentials.
+statuses_api() {
+  if [[ -n "${STATUSES_GH_TOKEN:-}" ]]; then
+    GH_TOKEN="${STATUSES_GH_TOKEN}" gh api "$@"
+  else
+    gh api "$@"
+  fi
+}
+
 # Prints "<pull request> <minutes since its checks started>" while an attempt is under way.
 attempt() {
   local release number head statuses state started elapsed
@@ -40,7 +51,7 @@ attempt() {
   [[ -n "${release}" ]] || return 1
   read -r number head <<< "${release}"
   # Newest first: the latest Verify is the attempt's state, the latest pending Verify its start.
-  statuses="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${head}/statuses?per_page=100")" \
+  statuses="$(statuses_api "repos/${GITHUB_REPOSITORY}/commits/${head}/statuses?per_page=100")" \
     || return 2
   state="$(jq -r '[.[] | select(.context == "Verify")][0].state // ""' <<< "${statuses}")"
   started="$(jq -r '[.[] | select(.context == "Verify" and .state == "pending")][0].created_at // ""' \
