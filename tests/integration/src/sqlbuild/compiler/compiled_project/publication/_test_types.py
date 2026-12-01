@@ -306,6 +306,58 @@ class HeldBackMemberTestCase:
     expected_alerts: list[str]
 
 
+@dataclass(frozen=True)
+class MemberCancelTestCase:
+    description: str
+    backend: Literal["sqlite", "postgres"]
+    # What every member does when a job it depends on doesn't succeed.
+    mode: Literal["partial", "skip", "run"]
+    # Which member is cancelled: staging_job mid-statement, or marts_job while it waits for it.
+    stage: Literal["running", "queued"]
+    # How the cancel arrives: a person's member cancel, or an admin's cancel of the member's run.
+    via: Literal["api", "cli"]
+    # What the independent refunds member selects.
+    refunds_sql: str
+    # Each member as (job, status, its nodes as (key, status, the node it was skipped because of)).
+    expected_members: list[tuple[str, str, list[tuple[str, str, str | None]]]]
+    # The cancelled member's record: who cancelled it, by name when a person did, and their reason.
+    expected_cancel: tuple[str | None, str | None]
+    # Each skipped member's status reason, as (job, reason).
+    expected_skip_reasons: list[tuple[str, str]]
+    # The group run's status and status reason.
+    expected_group: tuple[str, str]
+    # The jobs whose runs raised a run failure alert, sorted.
+    expected_alerts: list[str]
+    # A person's cancel of refunds_job once the group run ended, as (HTTP status, error).
+    expected_refusal: tuple[int, str | None]
+
+
+@dataclass(frozen=True)
+class CancelRetryTestCase:
+    description: str
+    backend: Literal["sqlite", "postgres"]
+    # What every member does when a job it depends on doesn't succeed.
+    mode: Literal["partial", "skip", "run"]
+    # Each attempt of marts_job, then of report_job, as (status, whether a person requested it).
+    expected_marts: list[tuple[str, bool]]
+    expected_report: list[tuple[str, bool]]
+    # marts_job is cancelled while it waits for staging_job, whose refunds peer succeeds.
+    stage: Literal["queued"] = "queued"
+    refunds_sql: str = "SELECT 5 AS amount"
+
+
+class CancelGroup(NamedTuple):
+    """A scheduled group run whose staging member is running its statement."""
+
+    worker: ScheduledWorker
+    database: str
+    url: str | None
+    gate: Path
+    group_id: str
+    # The admin's password session, to cancel members as a person.
+    session: tuple[str, str]
+
+
 class BlockedGroup(NamedTuple):
     """A scheduled group run once its marts member ended, and the files that drive it."""
 

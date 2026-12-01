@@ -135,6 +135,10 @@ pub(crate) fn person_routes() -> Router<ControlStore> {
             post(crate::api::_helpers::resources::person_operations::retry_member),
         )
         .route(
+            "/api/control/runs/cancel-member",
+            post(crate::api::_helpers::resources::person_operations::cancel_member),
+        )
+        .route(
             "/api/control/triggers",
             post(crate::api::_helpers::resources::person_operations::change_trigger),
         )

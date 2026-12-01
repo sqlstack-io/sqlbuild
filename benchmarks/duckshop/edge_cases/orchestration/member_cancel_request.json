@@ -1,0 +1,36 @@
+{
+  "description": "A nightly group stages customers, inventory and products, then builds orders from customers. While staging runs, a person cancels the queued orders member: it ends cancelled before it launches, naming who cancelled it and why, staging carries on, and the group run ends cancelled rather than failed. A person who may only view is denied, a member that already ended is refused, and replaying the cancel changes nothing.",
+  "jobs": {
+    "staging_job": {
+      "description": "Stage customers, inventory and products",
+      "selection": [
+        "customers",
+        "inventory",
+        "products"
+      ]
+    },
+    "marts_job": {
+      "description": "Build orders",
+      "selection": [
+        "orders"
+      ]
+    }
+  },
+  "groups": {
+    "nightly_job_group": {
+      "description": "Stage then build orders",
+      "selection": [
+        "customers",
+        "inventory",
+        "orders",
+        "products"
+      ],
+      "jobs": {
+        "staging_job": [],
+        "marts_job": [
+          "staging_job"
+        ]
+      }
+    }
+  }
+}
