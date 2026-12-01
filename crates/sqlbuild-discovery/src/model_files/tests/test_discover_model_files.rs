@@ -75,6 +75,14 @@ fn given_model_files_when_parsing_then_values_locations_and_failures_match_pytho
             ),
         },
         ModelFileTestCase {
+            description: "flat ClickHouse layout keys moved into the clickhouse block",
+            contents: "MODEL (materialized table, order_by [id], engine 'MergeTree');\nSELECT 1",
+            expected_summary: failed(
+                "MODEL() option(s) order_by, engine in '/project/models/orders.sql': table layout moved into a per-warehouse block; write clickhouse (engine '...', order_by [...]) in the MODEL header",
+                None,
+            ),
+        },
+        ModelFileTestCase {
             description: "unsupported key on a later line with a suggestion",
             contents: "MODEL (\n  materialized table,\n  /* note */ tagz [a],\n);\nSELECT 1",
             expected_summary: failed(

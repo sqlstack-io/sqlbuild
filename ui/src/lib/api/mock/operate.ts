@@ -958,7 +958,15 @@ export function createOperateFixtures(now: number): OperateFixtures {
 			rerunOfRunId: seed.rerunOf ?? null,
 			memberAttempt: null,
 			narrowing: null,
-			command: null,
+			// As the server keeps it: an ad-hoc run's command as typed, after `sqb`; none for a job's run.
+			command: seed.job
+				? null
+				: [
+						seed.verb ?? 'build',
+						...(select.length ? ['--select', ...select] : []),
+						...(exclude.length ? ['--exclude', ...exclude] : []),
+						...Object.entries(flags).flatMap(([flag, value]) => (value === true ? [flag] : [flag, value]))
+					],
 			window: null,
 			requestedBy: seed.by,
 			priority: seed.priority ?? job?.priority ?? 0,

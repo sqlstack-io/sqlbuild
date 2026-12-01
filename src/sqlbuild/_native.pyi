@@ -6301,6 +6301,7 @@ def build_model_version_identity_metadata_json(
     model: CompiledModelView,
     function_local_hashes: Mapping[str, str] | None = None,
     hook_version_hashes: Mapping[str, str] | None = None,
+    dialect: str | None = None,
 ) -> str: ...
 def declared_columns_hash(*, model: CompiledModelView) -> str: ...
 def build_function_local_hashes(

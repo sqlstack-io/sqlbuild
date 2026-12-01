@@ -53,10 +53,16 @@ pub trait PreparedPublication: std::fmt::Debug + Send + Sync {
 }
 
 /// Which runs of one location and target to list.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub enum RunsListing {
     /// Newest first: at most this many, after the queue time and ID of a previous page's last run.
     Newest(u32, Option<(chrono::DateTime<chrono::Utc>, uuid::Uuid)>),
+    /// Newest first like `Newest`, only the runs that select this node.
+    Selecting(
+        String,
+        u32,
+        Option<(chrono::DateTime<chrono::Utc>, uuid::Uuid)>,
+    ),
     /// Queued runs in claim order, at most this many, each with its queue state.
     Queue(u32),
     /// One run with its group run, member runs, reruns and the run it reran, newest first.

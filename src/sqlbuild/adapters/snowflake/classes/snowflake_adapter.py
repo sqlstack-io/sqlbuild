@@ -61,7 +61,9 @@ from sqlbuild.adapter.contract.main.complete_table_freshness_results import (
     complete_table_freshness_results,
 )
 from sqlbuild.adapter.contract.main.is_quoted_identifier import is_quoted_identifier
+from sqlbuild.adapter.contract.main.layout_items import layout_items
 from sqlbuild.adapter.contract.main.normalize_seed_csv_value import normalize_seed_csv_value
+from sqlbuild.adapter.contract.main.physical_layout import physical_layout
 from sqlbuild.adapter.contract.main.run_relation_read_probe import run_relation_read_probe
 from sqlbuild.adapter.contract.main.same_view_definition import same_view_definition
 from sqlbuild.adapter.contract.main.temporary_function_copy import temporary_function_copy
@@ -1180,11 +1182,29 @@ class SnowflakeAdapter(
         )
 
     def _render_create_table_as_type(
-        self, *, destination: str, sql: str, table_type: str, change_tracking: bool = False
+        self,
+        *,
+        destination: str,
+        sql: str,
+        table_type: str,
+        change_tracking: bool = False,
+        layout: dict[str, Any] | None = None,
     ) -> tuple[str, ...]:
         table_kind: str = "TABLE" if table_type == TableType.PERMANENT else "TRANSIENT TABLE"
         tracking: str = " CHANGE_TRACKING = TRUE" if change_tracking else ""
-        return (f"CREATE OR REPLACE {table_kind} {destination}{tracking} AS {sql}",)
+        clauses: str = self._render_table_layout(layout or {})
+        return (f"CREATE OR REPLACE {table_kind} {destination}{clauses}{tracking} AS {sql}",)
+
+    def _render_table_layout(self, layout: dict[str, Any]) -> str:
+        """The snowflake (...) block's CLUSTER BY clause and table options, each after a space."""
+
+        clauses: list[str] = []
+        cluster_by: list[str] = layout_items(layout.get("cluster_by"))
+        if cluster_by:
+            clauses.append(f"CLUSTER BY ({', '.join(cluster_by)})")
+        options: dict[str, object] = dict(layout.get("options") or {})
+        clauses.extend(f"{name.upper()} = {int(str(value))}" for name, value in options.items())
+        return "".join(f" {clause}" for clause in clauses)
 
     def render_create_view_as(self, *, destination: str, sql: str) -> tuple[str, ...]:
         return (f"CREATE OR REPLACE VIEW {destination} AS {sql}",)
@@ -1385,6 +1405,7 @@ class SnowflakeAdapter(
             sql=sql,
             table_type=table_type,
             change_tracking=bool((config or {}).get("change_tracking", False)),
+            layout=physical_layout(config),
         )
         statement_recorder.record_many(statements)
         stmt: str

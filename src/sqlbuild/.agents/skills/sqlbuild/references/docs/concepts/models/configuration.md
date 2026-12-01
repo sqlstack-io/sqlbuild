@@ -13,6 +13,7 @@ Online: https://sqlbuild.com/docs/concepts/models/configuration/
 - Header strings
 - SQL analysis
 - Table fields
+- Table layout
 - Incremental fields
 - Snapshot fields
 - Custom materialization fields
@@ -227,10 +228,71 @@ When the parser cannot read a model, the `P001` syntax error shows the exact MOD
 |-------|-------------|
 | `table_type` | Snowflake table type: `permanent`, `transient`, or `inherit` |
 | `time_travel_retention` | Managed time travel retention such as `7d`, `inherit`, or `disabled` |
-| `engine`, `order_by`, `partition_by`, `primary_key`, `table_settings` | ClickHouse physical layout of table and incremental models; see [ClickHouse](../adapters/clickhouse.md#physical-layout) |
+| `bigquery`, `clickhouse`, `databricks`, `snowflake` | Table layout for one warehouse; see [Table layout](#table-layout) |
 | `run_despite_unchanged` | Removed with virtual environments. It is rejected in MODEL headers, project defaults, and path defaults. |
 
 Table promotion mode is a project setting rather than a `MODEL()` field. Staged promotion is the default. Immediate promotion is incompatible with model type enforcement and exact contracts; see [Materializations](materializations.md#table).
+
+## Table layout
+
+Table and incremental models set partitioning, clustering and table options in a block named after
+the warehouse. A target applies the block for its own warehouse and ignores the others, so one model
+can carry a block for each warehouse it runs on:
+
+```sql
+MODEL (
+  description 'One row per order.',
+  materialized incremental,
+  incremental_strategy merge,
+  unique_key [order_id],
+  bigquery (partition_by 'DATE(ordered_at)', cluster_by [customer_id],
+    options (partition_expiration_days 90)),
+  snowflake (cluster_by ['to_date(ordered_at)', customer_id]),
+  databricks (cluster_by [customer_id], table_properties (delta.enableChangeDataFeed true)),
+  clickhouse (engine 'ReplacingMergeTree(version)', order_by [order_id]),
+);
+```
+
+| Block | Fields |
+|-------|--------|
+| `bigquery` | `partition_by`: a column, or a call to `DATE`, `DATE_TRUNC`, `DATETIME_TRUNC`, `TIMESTAMP_TRUNC` or `RANGE_BUCKET`<br/>`cluster_by`: up to 4 columns<br/>`options`, with `partition_by`: `partition_expiration_days` (positive days) and `require_partition_filter`, which must be `false` because SQLBuild's merges and checks read the table without a partition filter |
+| `clickhouse` | `engine`, `order_by`, `partition_by`, `primary_key`, `table_settings`; see [ClickHouse](../adapters/clickhouse.md#physical-layout) |
+| `databricks` | `cluster_by` or `partition_by`: columns, not both<br/>`table_properties`: custom properties and Delta properties such as `delta.enableChangeDataFeed` |
+| `snowflake` | `cluster_by`: columns or expressions<br/>`options`: `max_data_extension_time_in_days` (whole days) |
+
+Compile rejects a block on a view, snapshot or other materialization, a field the warehouse doesn't
+have, and a malformed value. The error names the block and field, such as
+`bigquery.cluster_by takes at most 4 columns`.
+
+`sqb plan` lists the block each model applies under "Table layout", with the `TABLE_LAYOUT_BLOCKS`
+note, for example `applies its snowflake (...) table layout; bigquery (...) is for another adapter
+and not applied`.
+
+The applied block is part of the model's version, so changing it is a config change:
+
+- A table model is rebuilt with the new layout.
+- An incremental model keeps its existing table and every row in it. Builds keep writing into it
+  with the old layout, and `sqb plan` warns with `PHYSICAL_LAYOUT_PENDING`, naming each changed
+  field such as `snowflake.cluster_by`. SQLBuild applies the new layout only when you run a full
+  refresh (`sqb build <model> --full-refresh`), which rebuilds the table from the model's query:
+  rows its sources no longer hold are not kept.
+- Changing a block the target doesn't apply changes nothing for that target.
+
+Details:
+
+- Time travel retention belongs to `time_travel_retention`. A block that sets
+  `data_retention_time_in_days`, `delta.logRetentionDuration` or `delta.deletedFileRetentionDuration`
+  is rejected, and the error points to that field.
+- On Databricks, `delta.columnMapping.mode` is rejected because SQLBuild sets it when a migration
+  renames columns.
+- On Databricks, a full refresh of an existing table writes it with `DEEP CLONE` from the rebuilt
+  table, which keeps its layout. The table's history shows a `CLONE` operation, and the write copies
+  every data file of the table.
+- On BigQuery, a rebuild or full refresh that changes partitioning, partition expiration or
+  clustering drops the table once the rebuilt table is complete, then copies the rebuilt table in
+  its place, because BigQuery can't change them in place. Queries in that moment find no table.
+  Access granted on the table itself, labels and the table description set outside SQLBuild are not
+  kept; grant access on the dataset instead, or grant it again after the rebuild.
 
 ## Incremental fields
 

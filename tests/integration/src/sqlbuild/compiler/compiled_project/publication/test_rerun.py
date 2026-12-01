@@ -18,6 +18,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helpers import (
     scheduled_worker,
+    selected_nodes,
     wait_for_run,
 )
 
@@ -115,7 +116,7 @@ def test_given_a_failed_group_when_retrying_from_failure_then_successful_nodes_a
         )
         assert completed["status"] == test_case.expected_status, worker.log.read_text()
         assert completed["snapshot_id"] == source["snapshot_id"]
-        assert completed["selection_json"] == ["model:broken_orders", "model:totals"]
+        assert selected_nodes(worker.api, completed) == ["model:broken_orders", "model:totals"]
         assert completed["node_counts_json"] == {"success": 2}
         with sqlite3.connect(worker.control_store) as control:
             children: list[tuple[str, str]] = control.execute(

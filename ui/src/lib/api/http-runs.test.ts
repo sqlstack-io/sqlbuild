@@ -25,7 +25,6 @@ function wire(id: string, overrides: Partial<RunRecord> = {}): RunRecord {
 		requested_by: `principal:${PERSON_ID}`,
 		requester_name: 'Ada Admin',
 		rewrite_history: false,
-		selection_json: ['model.orders'],
 		snapshot_id: '0191f0dd-0000-7000-8000-000000000000',
 		target: 'development',
 		...overrides
@@ -233,6 +232,10 @@ describe('run detail', () => {
 		);
 		const detail = runDetailOf(run, wires[1], runs, nodes);
 		expect(detail.parent?.id).toBe('parent');
+		// The run's selection is its nodes, whichever of its rows or its job runs' rows hold them.
+		const child = runs.find((r) => r.id === 'child-early')!;
+		const merged = groupRunNodes(nodes.slice(0, 2), [toRunNode({ node_key: 'model.n1', status: 'success' } as components['schemas']['RunNodeRecord'], child), toRunNode({ node_key: 'model.n9', status: 'success' } as components['schemas']['RunNodeRecord'], child)]);
+		expect(runDetailOf(run, wires[1], runs, merged).selection.sort()).toEqual(['model.n0', 'model.n1', 'model.n9']);
 		expect(detail.children.map((r) => r.id)).toEqual(['child-early', 'child-late']);
 		expect(detail.reruns.map((r) => r.id)).toEqual(['retry']);
 		expect(detail.rerunFromFailureNodes).toEqual(['model.n1', 'model.n2', 'model.n3', 'model.n4', 'model.n5']);
@@ -241,9 +244,10 @@ describe('run detail', () => {
 	});
 
 	it("shows the version a run executes from its snapshot, and none when the server doesn't report it", () => {
-		const built = wire('built', { snapshot_generation: 7, git_revision: 'c31f0b9', git_dirty: true, sqb_version: '0.216.0', image_id: null, selection_json: ['model.orders'] });
+		const built = wire('built', { snapshot_generation: 7, git_revision: 'c31f0b9', git_dirty: true, sqb_version: '0.216.0', image_id: null });
 		const [run, bare] = toRuns([built, wire('bare')], LOCATION);
-		expect(runDetailOf(run, built, [run], []).provenance).toMatchObject({ snapshotGeneration: 7, gitRevision: 'c31f0b9', gitDirty: true, sqbVersion: '0.216.0', imageId: null, command: null, selection: ['model.orders'] });
+		const orders = toRunNode({ node_key: 'model.orders', status: 'success' } as components['schemas']['RunNodeRecord'], run);
+		expect(runDetailOf(run, built, [run], [orders]).provenance).toMatchObject({ snapshotGeneration: 7, gitRevision: 'c31f0b9', gitDirty: true, sqbVersion: '0.216.0', imageId: null, command: null, selection: ['model.orders'] });
 		expect(run.gitRevision).toBe('c31f0b9');
 		expect(runDetailOf(bare, wire('bare'), [bare], []).provenance).toBeNull();
 	});
