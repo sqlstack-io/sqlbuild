@@ -5,8 +5,9 @@ run-name: >-
 # Every push to main compares main with the latest release on the same runner. A regression fails
 # the run and opens or updates one issue labelled performance-regression; it does not gate the
 # release pull request. A main run that does not finish, such as one that errors, loses its runner
-# or times out, opens or updates one issue labelled release-performance-unfinished. Pull requests
-# that change the comparison itself run it too.
+# or times out, opens or updates one issue labelled release-performance-unfinished. A main run that
+# passes closes those issues once it includes every commit they reported. Pull requests that change
+# the comparison itself run it too.
 on:
   push:
     branches:
@@ -248,3 +249,46 @@ jobs:
             gh issue create --title "Release performance comparison did not finish on main" \
               --label "${LABEL}" --body-file report.md
           fi
+
+  resolve:
+    name: Close issues a passing comparison resolves
+    needs: compare
+    if: ${{ github.event_name == 'push' && needs.compare.result == 'success' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      # Main commits compare concurrently, so a pass closes an issue only when its commit includes
+      # every commit the issue reported; an older commit's pass leaves a newer failure open.
+      - name: Close the regression and unfinished comparison issues
+        run: |
+          for label in performance-regression release-performance-unfinished; do
+            for issue in $(gh issue list --label "${label}" --state open --json number --jq '.[].number'); do
+              reported="$(gh issue view "${issue}" --json body,comments \
+                --jq '[.body, .comments[].body] | join("\n")' \
+                | grep -oE 'at [0-9a-f]{40} on main' | grep -oE '[0-9a-f]{40}' | sort -u)" || reported=""
+              covered=true
+              while IFS= read -r sha; do
+                [[ -n "${sha}" ]] || continue
+                status="$(gh api "repos/${GH_REPO}/compare/${sha}...${GITHUB_SHA}" --jq .status)" \
+                  || status=unknown
+                if [[ "${status}" != "ahead" && "${status}" != "identical" ]]; then
+                  covered=false
+                  break
+                fi
+              done <<< "${reported}"
+              if [[ "${covered}" == "true" ]]; then
+                gh issue close "${issue}" --comment \
+                  "The comparison passed at ${GITHUB_SHA} on main, which includes every commit this issue reported: ${RUN_URL}"
+                echo "Closed issue #${issue}" >> "${GITHUB_STEP_SUMMARY}"
+              else
+                echo "Issue #${issue} reports a commit ${GITHUB_SHA} does not include; left open" \
+                  >> "${GITHUB_STEP_SUMMARY}"
+              fi
+            done
+          done
