@@ -43,7 +43,7 @@ pub fn deliver_server_recall(
     )
 }
 
-/// Connect and list, open the store, copy, then close the store; a step that fails ends the pass with its report.
+/// Connect and list, open the store, copy, then close the store; a step that fails ends the pass with its report, and a listing with nothing in it is a clean pass.
 fn delivery_pass(
     py: Python<'_>,
     (project_dir, target): (&Path, &str),
@@ -51,6 +51,14 @@ fn delivery_pass(
     (settings, since, sqlbuild_version): (&RecallSettings, DateTime<Utc>, &str),
 ) -> Result<LocationHealth, Box<LocationHealth>> {
     let (connection, listed) = connect_delivery(py, server, target, since)?;
+    if listed.is_empty() {
+        return Ok(LocationHealth::RecallDelivery {
+            missing: 0,
+            oldest_missing_at: None,
+            delivered: 0,
+            error: None,
+        });
+    }
     let store = open_delivery_store(project_dir, settings, &listed, sqlbuild_version)?;
     let outcome = copy_missing(
         py,

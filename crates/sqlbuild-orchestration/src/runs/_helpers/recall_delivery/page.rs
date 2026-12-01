@@ -18,7 +18,7 @@ use crate::store::main::query::query;
 use crate::store::models::{ControlTransaction, Parameter};
 use crate::store::types::Row;
 
-/// What one page read: its records, the producer version of its first row, and where the next page starts.
+/// What one page read: its records, the producer version of the invocation's own rows, and where the next page starts.
 pub(in crate::runs) struct ReadPage {
     pub(in crate::runs) records: Vec<RecallRecord>,
     pub(in crate::runs) producer_version: Option<String>,
@@ -93,7 +93,32 @@ pub(in crate::runs) async fn read_page(
             break;
         }
     }
+    if page.producer_version.is_none() && !page.records.is_empty() {
+        (transaction, page.producer_version) = own_version(transaction, invocation_id).await?;
+    }
     Ok((transaction, page))
+}
+
+/// The producer version of the invocation's artifact references, for a page that holds only artifacts, which other invocations may have stored first.
+async fn own_version(
+    transaction: ControlTransaction,
+    invocation_id: &str,
+) -> Result<(ControlTransaction, Option<String>), ControlError> {
+    let (transaction, rows) = query(
+        transaction,
+        &format!(
+            "SELECT producer_version FROM {} WHERE invocation_id=$1 LIMIT 1",
+            table_spec(Table::ArtifactRefs).name
+        ),
+        vec![Parameter::Text(invocation_id.to_owned())],
+    )
+    .await?;
+    Ok((
+        transaction,
+        rows.first()
+            .and_then(|row| row["producer_version"].as_str())
+            .map(str::to_owned),
+    ))
 }
 
 /// Add rows read from `offset` to the page until it holds its bytes; the page, its bytes, and how many rows it took. A page that stops short gets its cursor at the first row it left.

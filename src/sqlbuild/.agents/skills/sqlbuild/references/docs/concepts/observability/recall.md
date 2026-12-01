@@ -17,6 +17,7 @@ Online: https://sqlbuild.com/docs/concepts/observability/recall/
 - Where a run came from
 - Settings
 - Output limit
+- Server runs
 - Retention
 - When the store cannot be written
 - Sharing history in ClickHouse
@@ -294,6 +295,29 @@ note in its place:
 
 The end of a stream is held in memory until the command exits, so a process that is killed keeps
 only the first half.
+
+## Server runs
+
+Runs the server starts on a location land in that target's Recall store too, so
+`sqb recall query --target prod` shows a scheduled build beside local and CI runs. The location
+copies each run into the store once the run finishes.
+
+```bash
+sqb recall query --target prod \
+  "SELECT invocation_started_at, command, origin, status FROM invocations
+   ORDER BY invocation_started_at DESC LIMIT 5"
+```
+
+- The location running `sqb location serve` copies finished runs about every five minutes, through
+  the target's `write_connection`. That connection reads the store to find what it lacks, so a
+  ClickHouse writer needs `SELECT` as well as `INSERT`.
+- Only runs the store still needs within `retention` are copied, and each lands once, however
+  often a copy is retried.
+- While the store can't be written, the location keeps trying. Once the oldest waiting run has
+  waited for an hour, **Problems** shows how many wait and since when.
+- The server keeps a finished run's log for its `run_log_days`, 14 days by default
+  ([server retention](../../cli/server.md#set-retention)). A run not copied by then isn't copied.
+- A target with Recall disabled copies nothing.
 
 ## Retention
 
