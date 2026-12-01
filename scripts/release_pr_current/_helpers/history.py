@@ -59,8 +59,7 @@ def unlisted_commits(*, repo: Path, release: str) -> list[UnlistedCommit]:
 
 
 def landing_commits(*, repo: Path, base: str, head: str) -> list[UnlistedCommit]:
-    """The releasable commits in `base..head` that the open release pull request omits."""
-    # A range holding a release lists what lands with it; the freshness check enforces that.
+    """Releasable commits in `base..head` the open release omits; none past a release commit."""
     if release_commits(repo=repo, base=base, head=head):
         return []
     config: dict[str, Any] = json.loads((repo / CONFIG_FILE).read_text(encoding="utf-8"))
