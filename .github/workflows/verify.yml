@@ -1576,6 +1576,10 @@ jobs:
       && 'Fast core (label full-verify for Verify)'
       || 'Verify' }}
     if: always()
+    permissions:
+      contents: read
+      # Labels the pull requests of a merge group held for a release attempt.
+      pull-requests: write
     needs:
       [
         changes,
@@ -1736,6 +1740,24 @@ jobs:
             exit 0
           fi
           echo "All path-relevant verification jobs passed"
+
+      - uses: actions/checkout@v4
+        if: github.event_name == 'merge_group'
+        with:
+          ref: ${{ github.event.merge_group.head_sha }}
+          fetch-depth: 0
+          filter: blob:none
+
+      # Version Guard holds a merge group with releasable commits when it starts during a release
+      # attempt. This repeats the hold once the group's suites have run, so an attempt that
+      # started meanwhile does not see main move under its checked release pull request.
+      - name: Hold releasable merges during a release attempt
+        if: github.event_name == 'merge_group'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_SHA: ${{ github.event.merge_group.base_sha }}
+          HEAD_SHA: ${{ github.event.merge_group.head_sha }}
+        run: scripts/release_freeze.sh hold "${BASE_SHA}" "${HEAD_SHA}"
 
   report_nightly:
     name: Report nightly failure
