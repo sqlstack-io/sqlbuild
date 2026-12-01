@@ -12,7 +12,7 @@
 	import RunDrawer from './run-drawer.svelte';
 	import type { RunDetailState } from './state.svelte';
 	import { countsText, type TreeRow } from './utils/run-tree';
-	import { attemptFailure } from '$lib/run/failure';
+	import { attemptFailure, failureLine } from '$lib/run/failure';
 
 	// A group run's job in the right-hand panel: how it went in this run (its nodes as a bar, what builds
 	// now, its slowest nodes), why it failed or was blocked, how its last runs went and how long it usually
@@ -147,7 +147,7 @@
 						{#if a.snapshotGeneration !== null}<span class="version" title={versionTitle(a.snapshotGeneration)}>v{a.snapshotGeneration}</span>{/if}
 						{#if a.startedAt}<span class="faint" title="Started {formatStamp(a.startedAt)}">{formatAgo(a.startedAt, app.now)}</span>{/if}
 						<!-- Each attempt's own outcome: what it failed or didn't run, or why it stopped before any node. -->
-						{#if !isActiveRun(a.status)}{@const said = outcomeCounts(a.nodeCounts) || (a.status === 'failed' ? a.statusReason : null)}{#if said}<span class="attempt-said" data-testid="attempt-outcome">{said}</span>{/if}{/if}
+						{#if !isActiveRun(a.status)}{@const said = a.failure ? failureLine(a.failure) : outcomeCounts(a.nodeCounts) || (a.status === 'failed' ? a.statusReason : null)}{#if said}<span class="attempt-said" data-testid="attempt-outcome">{said}</span>{/if}{/if}
 					</li>
 				{/each}
 			</ul>

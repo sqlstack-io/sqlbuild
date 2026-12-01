@@ -58,6 +58,9 @@ test("a retry that couldn't start says so on its job, under the title and in its
 	await page.screenshot({ path: test.info().outputPath('group-run.png') });
 	await cause.getByRole('button', { name: 'load_job' }).click();
 	await expect(page.getByTestId('job-error')).toContainText(said);
+	// Each attempt says its own outcome: the retry where it stopped, not its unbuilt nodes or the worker's line.
+	await expect(page.getByTestId('attempt-outcome').filter({ hasText: "couldn't start: PythonNodeDiscoveryError" })).toHaveCount(1);
+	await expect(page.getByTestId('attempt-outcome').filter({ hasText: 'worker stopped' })).toHaveCount(0);
 	await page.screenshot({ path: test.info().outputPath('job-panel.png') });
 
 	// The retry's own page leads with where it stopped and the error the server names.
