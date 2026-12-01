@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.283.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.282.0...v0.283.0) (2026-12-01)
+
+
+### Features
+
+* a run that fails outside any node says why in run listings ([#1774](https://github.com/sqlstack-io/sqlbuild/issues/1774)) ([be55d97](https://github.com/sqlstack-io/sqlbuild/commit/be55d9754e6fe2a8125f1837f16c46bf7c3d6e4c))
+
+
+### Performance Improvements
+
+* **ui:** a live group run's update reworks only the jobs it moved ([#1778](https://github.com/sqlstack-io/sqlbuild/issues/1778)) ([178404c](https://github.com/sqlstack-io/sqlbuild/commit/178404c575fba393ccc7d18cb4537f5f253c5c47))
+
 ## [0.282.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.281.0...v0.282.0) (2026-12-01)
 
 
