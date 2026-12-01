@@ -12,6 +12,7 @@
 	import RunDrawer from './run-drawer.svelte';
 	import type { RunDetailState } from './state.svelte';
 	import { countsText, type TreeRow } from './utils/run-tree';
+	import { attemptFailure } from '$lib/run/failure';
 
 	// A group run's job in the right-hand panel: how it went in this run (its nodes as a bar, what builds
 	// now, its slowest nodes), why it failed or was blocked, how its last runs went and how long it usually
@@ -95,7 +96,13 @@
 		<a class="link" href={to(`/runs/${job.runId}`)} title="Open this group's run of {jobKey}, run {shortRunId(job.runId)}">Its run ↗</a>
 	{/snippet}
 	<InspectorSection title="In this run">
-		{#if failures.length}
+		{#if run?.failure}
+			<!-- Its latest attempt failed before any node could; the server says where and why. -->
+			<div class="error" data-testid="job-error">
+				<p class="said">{attemptFailure(run)}</p>
+				{#if run.failure.message}<p class="faint">{run.failure.message}</p>{/if}
+			</div>
+		{:else if failures.length}
 			{@const first = failures[0]}
 			{@const head = first.errorMessage ?? errorHeadline(view.nodeError(first)?.message)}
 			{@const said = head && (pythonPlace(head)?.message ?? head)}
@@ -109,8 +116,6 @@
 		{:else if outcome === 'blocked'}
 			<!-- Nothing of its own failed, so what stopped it is upstream, in another job. -->
 			<p class="blocked" data-testid="job-error">Blocked: {blocker ?? 'an upstream node failed'}</p>
-		{:else if run?.statusReason && run.status === 'failed'}
-			<p class="error" data-testid="job-error">{run.statusReason}</p>
 		{/if}
 		{#if run?.staleReads.length}
 			<div class="stale" data-testid="job-stale-reads">

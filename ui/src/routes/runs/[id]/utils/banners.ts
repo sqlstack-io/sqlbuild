@@ -3,6 +3,7 @@
 import type { CancelProgress, RunDetail } from '$lib/api';
 import { formatAgo, formatStamp } from '$lib/format/time';
 import { describeNodeWaits, describeWait, formatSeconds, nodeWaitTechnical, waitTechnical } from '$lib/operate/labels';
+import { failureDetail, failureWords } from '$lib/run/failure';
 import type { Banner } from '../types';
 
 const short = (seconds: number) => formatSeconds(seconds).replace(/^(\d+)m 00s$/, '$1m');
@@ -48,11 +49,11 @@ export function bannersFor(detail: RunDetail, now: number, cause: string | null 
 			detail: run.lastHeartbeatAt ? `Last heartbeat ${formatStamp(run.lastHeartbeatAt)}` : undefined
 		});
 	}
-	// With no failed node to explain it, the first recorded error leads. It may be an earlier error the run
-	// survived, so the status reason, the scheduler's own account of the end, stays beside it.
-	if (run.status === 'failed' && (cause || run.statusReason) && run.nodeCounts.failed === 0) {
-		const reason = cause && run.statusReason ? [{ text: ` · Ended: ${run.statusReason}` }] : [];
-		out.push({ key: 'failed', tone: 'error', title: 'The run failed.', body: [{ text: cause ?? run.statusReason ?? '' }, ...reason] });
+	// The server says why a run failed when none of its own nodes or checks does. The first error the run
+	// printed, readable with its output, leads; the server's account of where it stopped stays beside it.
+	if (run.failure) {
+		const detail = failureDetail(run.failure);
+		out.push({ key: 'failed', tone: 'error', title: `The run ${failureWords(run.failure)}.`, body: [{ text: cause ?? detail }], detail: cause && detail ? detail : undefined });
 	}
 	if (run.waitingFor.length) {
 		out.push({
