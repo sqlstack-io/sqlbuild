@@ -4,25 +4,20 @@ use std::collections::BTreeMap;
 
 use uuid::Uuid;
 
-use crate::runs::_helpers::lifecycle::reads::list_runs_in;
 use crate::runs::main::execution::advance_groups::advance_groups;
 use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::main::requests::request_member_cancel::request_member_cancel;
 use crate::runs::main::requests::request_member_retry::request_member_retry;
-use crate::runs::models::{
-    CancelMemberRequest, NodeOutcome, RetryMemberScope, RunOutcome, RunRecord, RunStatus,
-};
+use crate::runs::models::{NodeOutcome, RetryMemberScope, RunOutcome, RunStatus};
 use crate::runs::tests::claim_helpers::{finish, wait_out_retry_delay};
 use crate::runs::tests::retry_helpers::{
-    claim_ready, member_retry, refusal, start_group_case, start_member_retry_group, view_only,
+    claim_ready, member, member_cancel, member_retry, refusal, run_record, start_group_case,
+    start_member_retry_group, view_only,
 };
 use crate::runs::tests::test_types::{
-    FailedMemberCancelTestCase, MemberCancelRequestTestCase, MemberRetryGroup,
-    RecoveredMemberCancelTestCase,
+    FailedMemberCancelTestCase, MemberCancelRequestTestCase, RecoveredMemberCancelTestCase,
 };
-use crate::runs::types::RunsListing;
-use crate::store::main::{begin::begin, commit::commit, migrate_store::migrate_store};
-use crate::store::models::{ControlStore, TransactionMode};
+use crate::store::main::migrate_store::migrate_store;
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
 
@@ -354,35 +349,4 @@ fn given_a_member_whose_retry_recovered_when_a_person_cancels_its_next_attempt_t
         });
     }
     assert_eq!(completed, 2, "both backends run");
-}
-
-/// A person's cancel of `job_key` inside the group run, giving `reason`.
-fn member_cancel(group: &MemberRetryGroup, (job_key, reason): (&str, &str)) -> CancelMemberRequest {
-    CancelMemberRequest {
-        event_id: Uuid::now_v7(),
-        group_run_id: group.group,
-        job_key: job_key.into(),
-        reason: reason.into(),
-    }
-}
-
-/// The run record of member `job_key`'s first attempt in the group run.
-async fn member(store: &ControlStore, group: &MemberRetryGroup, job_key: &str) -> RunRecord {
-    run_record(store, group, Uuid::new_v5(&group.group, job_key.as_bytes())).await
-}
-
-/// Run `run_id`'s record, as the run listings read it.
-async fn run_record(store: &ControlStore, group: &MemberRetryGroup, run_id: Uuid) -> RunRecord {
-    let transaction = begin(store, TransactionMode::Read).await.expect("begin");
-    let (transaction, runs) = list_runs_in(
-        transaction,
-        (group.location_id, "development"),
-        RunsListing::Around(run_id),
-    )
-    .await
-    .expect("runs");
-    commit(transaction).await.expect("commit");
-    runs.into_iter()
-        .find(|record| record.run_id == run_id)
-        .expect("run listed")
 }

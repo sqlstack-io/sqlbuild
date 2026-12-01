@@ -387,18 +387,19 @@ async fn failed_before_cancel(
         vec![Parameter::Id(parent_id)],
     )
     .await?;
-    let mut attempts: BTreeMap<Uuid, (Option<Uuid>, String)> = BTreeMap::new();
+    let mut attempts: BTreeMap<Uuid, (Option<Uuid>, RunStatus)> = BTreeMap::new();
     for row in &rows {
         let earlier: Option<Uuid> = serde_json::from_value(row["rerun_of_run_id"].clone())
             .map_err(|error| ControlError::Invalid(error.to_string()))?;
-        let status = row["status"].as_str().unwrap_or_default().to_owned();
+        let status: RunStatus = serde_json::from_value(row["status"].clone())
+            .map_err(|error| ControlError::Invalid(error.to_string()))?;
         attempts.insert(stored_id(&row["run_id"])?, (earlier, status));
     }
     let failed = cancelled.iter().any(|child| {
         let mut earlier = child.request_json.rerun_of_run_id;
         while let Some((before, status)) = earlier.and_then(|run_id| attempts.remove(&run_id)) {
-            if status != "cancelled" {
-                return status == "failed";
+            if status != RunStatus::Cancelled {
+                return status == RunStatus::Failed;
             }
             earlier = before;
         }
