@@ -1240,6 +1240,7 @@ export class MockOperate {
 				origin: spec.origin,
 				status: 'queued',
 				statusReason: null,
+				failure: null,
 				jobKey: spec.jobKey,
 				parentRunId: spec.parent ?? null,
 				rootRunId: spec.parent ?? spec.id,

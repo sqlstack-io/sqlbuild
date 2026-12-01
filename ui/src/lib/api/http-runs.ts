@@ -154,6 +154,7 @@ export function toRun(wire: Wire['RunRecord'], locationId: string, childRunCount
 		origin: wire.origin,
 		status: wire.status,
 		statusReason: wire.status_reason ?? null,
+		failure: wire.failure ? { phase: wire.failure.phase, code: wire.failure.code ?? null, message: wire.failure.message ?? null } : null,
 		jobKey: wire.job_key ?? null,
 		parentRunId: wire.parent_run_id ?? null,
 		rootRunId: wire.root_run_id,

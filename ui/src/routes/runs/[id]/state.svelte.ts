@@ -190,8 +190,6 @@ export function createRunDetailState(runId: string) {
 	/** Session option: a header job count narrows a group run's tree to the jobs with that outcome. */
 	let jobFilter = $state<string | null>(remembered('jobFilter', null));
 	const cause = $derived(outputRes.data?.find((l) => l.error)?.text ?? null);
-	// The failure summary leads when it knows what failed; the worker's own end line is never a reason.
-	const housekeeping = (text: string | null) => !!text && /worker executor completed|closed its connections/.test(text);
 	/** What made the run fail, with the error text read so far (behind view.evidence); the summary, the menu and the banners share it. */
 	const failures = $derived(
 		runFailures(current, events, statementsRes.data ?? [], run?.target ?? '', {
@@ -202,10 +200,9 @@ export function createRunDetailState(runId: string) {
 			audit: (eventId) => auditErrors[eventId] ?? null
 		})
 	);
-	const failureCount = $derived(failures.length);
 	const banners = $derived(
 		detail
-			? bannersFor(housekeeping(detail.run.statusReason) ? { ...detail, run: { ...detail.run, statusReason: null } } : detail, app.now, housekeeping(cause) ? null : cause).filter((b) => b.key !== 'failed' || !failureCount)
+			? bannersFor(detail, app.now, cause)
 			: []
 	);
 	const statements = $derived(statementsRes.data ?? []);
