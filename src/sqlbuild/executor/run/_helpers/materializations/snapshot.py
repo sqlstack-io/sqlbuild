@@ -54,7 +54,6 @@ from sqlbuild.executor.run._helpers.execution.schema import inspect_runtime_rela
 from sqlbuild.executor.run._helpers.execution.table_config import model_output_config
 from sqlbuild.executor.run._helpers.materializations.full_refresh import (
     promote_full_refresh_rebuild,
-    relation_exists,
     resolve_full_refresh_relations,
 )
 from sqlbuild.executor.run._helpers.materializations.incremental import untyped_side
@@ -155,25 +154,6 @@ def execute_snapshot_entry(  # noqa: PLR0915
     )
     if pre_hook_exit is not None:
         return pre_hook_exit
-
-    if full_refresh_relations is not None:
-        reconciliation: ModelExecutionResult | bool = _reconcile_snapshot_full_refresh_result(
-            context=context,
-            relations=full_refresh_relations,
-            warnings=warnings,
-            audit_results=audit_results,
-            statement_recorder=statement_recorder,
-        )
-        reconciliation_exit: ModelExecutionResult | None = _snapshot_reconciliation_exit(
-            result=reconciliation,
-            entry=entry,
-            target_qualified=target_qualified,
-            warnings=warnings,
-            hook_results=hook_results,
-            statement_recorder=statement_recorder,
-        )
-        if reconciliation_exit is not None:
-            return reconciliation_exit
 
     try:
         with diagnostics_context(sqlbuild_phase="materialize", sqlbuild_action_name="create_delta"):
@@ -388,43 +368,6 @@ def execute_snapshot_entry(  # noqa: PLR0915
     )
 
 
-def _reconcile_snapshot_full_refresh(
-    *,
-    adapter: BaseAdapter,
-    connection: Any,
-    database: str | None,
-    schema: str | None,
-    relations: FullRefreshRelations,
-    statement_recorder: StatementRecorder,
-) -> bool:
-    """Finish a target-absent rename before beginning a new replacement build."""
-
-    target_exists: bool = relation_exists(
-        adapter=adapter,
-        connection=connection,
-        database=database,
-        schema=schema,
-        name=relations.target_name,
-    )
-    rebuild_exists: bool = relation_exists(
-        adapter=adapter,
-        connection=connection,
-        database=database,
-        schema=schema,
-        name=relations.rebuild_name,
-    )
-    if not target_exists and rebuild_exists:
-        promote_full_refresh_rebuild(
-            adapter=adapter,
-            connection=connection,
-            relations=relations,
-            target_exists=False,
-            statement_recorder=statement_recorder,
-        )
-        return True
-    return False
-
-
 def _apply_snapshot_phase(
     *,
     context: ModelMaterializationContext,
@@ -508,37 +451,6 @@ def _apply_snapshot_phase(
     return target_exists
 
 
-def _reconcile_snapshot_full_refresh_result(
-    *,
-    context: ModelMaterializationContext,
-    relations: FullRefreshRelations,
-    warnings: list[str],
-    audit_results: list[AuditExecutionResult],
-    statement_recorder: StatementRecorder,
-) -> ModelExecutionResult | bool:
-    """Reconcile a snapshot rename window or return its execution failure."""
-
-    try:
-        return _reconcile_snapshot_full_refresh(
-            adapter=context.adapter,
-            connection=context.connection,
-            database=context.entry.destination.database,
-            schema=context.entry.destination.schema,
-            relations=relations,
-            statement_recorder=statement_recorder,
-        )
-    except Exception as exc:
-        return build_failed_result(
-            entry=context.entry,
-            phase=ExecutionPhase.DML,
-            error=exc,
-            error_prefix="failed to reconcile snapshot full-refresh rebuild",
-            warnings=warnings,
-            audit_results=audit_results,
-            statement_recorder=statement_recorder,
-        )
-
-
 def _resolve_snapshot_full_refresh_relations(
     *, context: ModelMaterializationContext
 ) -> FullRefreshRelations | None:
@@ -587,31 +499,6 @@ def _snapshot_promotion_failure(
             statement_recorder=statement_recorder,
         )
     return None
-
-
-def _snapshot_reconciliation_exit(
-    *,
-    result: ModelExecutionResult | bool,
-    entry: ModelPlanEntry,
-    target_qualified: str,
-    warnings: list[str],
-    hook_results: list[HookExecutionResult],
-    statement_recorder: StatementRecorder,
-) -> ModelExecutionResult | None:
-    """Return the terminal result for snapshot rename recovery when applicable."""
-
-    if isinstance(result, ModelExecutionResult):
-        return result
-    if not result:
-        return None
-    return ModelExecutionResult(
-        model_name=entry.name,
-        status=ExecutionStatus.SUCCESS,
-        promoted_relation=target_qualified,
-        warning_messages=tuple(warnings),
-        lifecycle_events=statement_recorder.snapshot(),
-        hook_results=tuple(hook_results),
-    )
 
 
 def _validate_supported_snapshot(entry: ModelPlanEntry) -> None:
