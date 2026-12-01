@@ -20,7 +20,8 @@ export const tooManyToDraw = (graph: { nodes: unknown[] }) => graph.nodes.length
 const NODE_WIDTH = 236;
 const NODE_HEIGHT = 61;
 const PAD = 14;
-const HEADER = 30;
+/** An open box's header row, above its contents. */
+export const HEADER = 30;
 /** Wide enough for a header's chevron, name and counts. */
 const MIN_BOX_WIDTH = 300;
 const CARD_GAP = 24;
