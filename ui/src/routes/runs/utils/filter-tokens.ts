@@ -81,7 +81,7 @@ export function removeToken(q: string, key: TokenKey, value: string): string {
 export const TOKEN_HELP: Record<TokenKey, string> = {
 	kind: 'kind:job, kind:group or kind:adhoc',
 	origin: 'origin:manual, origin:schedule, origin:sensor or origin:rerun',
-	status: 'status:running, status:failed, status:lost …',
+	status: 'status:running, status:failed, status:blocked …',
 	job: 'job:<job or group name>',
 	schedule: 'schedule:<schedule name>',
 	sensor: 'sensor:<sensor name>',

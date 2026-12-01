@@ -292,15 +292,15 @@ describe('run Recall reads', () => {
 		const fact = { invocation_id: 'scheduler/r1' };
 		const mapped = [
 			event('run_launch_failed', { ...fact, severity: 'error', message: 'docker run exited with code 125' }),
-			event('run_unresponsive', fact),
-			event('run_recovered', fact),
-			event('run_worker_lost', { ...fact, severity: 'error' })
+			event('run_unresponsive', { ...fact, severity: 'debug' }),
+			event('run_recovered', { ...fact, severity: 'debug' }),
+			event('run_worker_lost', { ...fact, severity: 'debug' })
 		].flatMap((e) => toRunEvent(e, 'r1') ?? []);
 		expect(mapped.map((e) => [e.type, e.level])).toEqual([
 			['launch_failed', 'error'],
-			['unresponsive', 'info'],
-			['recovered', 'info'],
-			['worker_lost', 'error']
+			['unresponsive', 'debug'],
+			['recovered', 'debug'],
+			['worker_lost', 'debug']
 		]);
 	});
 

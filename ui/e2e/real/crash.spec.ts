@@ -17,7 +17,6 @@ test.beforeAll(async () => {
 });
 
 test.afterAll(async () => {
-	server?.release();
 	await server?.down();
 });
 
