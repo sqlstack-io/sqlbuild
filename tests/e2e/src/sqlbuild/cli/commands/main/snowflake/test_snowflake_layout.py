@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import subprocess
 from pathlib import Path
 
@@ -14,40 +13,15 @@ from tests.e2e.src.sqlbuild.cli.commands.main.snowflake._test_types import (
 from tests.e2e.src.sqlbuild.cli.commands.main.snowflake.helpers import (
     build_snowflake_project_toml,
     cleanup_snowflake_schema,
-    fetch_snowflake_rows,
+    layout_orders_model,
+    snowflake_clustering_key,
 )
-from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import prepare_inline_project, run_sqb
+from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
+    plan_warning_codes,
+    prepare_inline_project,
+    run_sqb,
+)
 from tests.integration.src.sqlbuild.adapters.snowflake.helpers import build_unique_schema_name
-
-
-def _orders_model(cluster_by: str) -> str:
-    return (
-        "MODEL (description 'One row per order.',\n"
-        "  materialized incremental,\n"
-        "  incremental_strategy merge,\n"
-        "  unique_key [order_id],\n"
-        f"  snowflake (cluster_by [{cluster_by}]),\n"
-        "  bigquery (cluster_by [customer_id]),\n"
-        ");\n\n"
-        "SELECT 1 AS order_id, 7 AS customer_id, 10 AS amount\n"
-    )
-
-
-def _clustering_key(schema_name: str) -> str:
-    rows = fetch_snowflake_rows(
-        schema_name=schema_name,
-        sql=(
-            "SELECT clustering_key FROM information_schema.tables "
-            f"WHERE UPPER(table_schema) = UPPER('{schema_name}') AND UPPER(table_name) = 'ORDERS'"
-        ),
-    )
-    return str(rows[0][0]).upper().replace(" ", "")
-
-
-def _codes(plan: subprocess.CompletedProcess[str]) -> tuple[str, ...]:
-    return tuple(
-        sorted(filter(None, (row.get("code") for row in json.loads(plan.stdout)["warnings"])))
-    )
 
 
 @pytest.mark.parametrize(
@@ -75,7 +49,7 @@ def test_given_snowflake_layout_block_when_building_then_catalog_shows_it_until_
             "sqlbuild_project.toml": build_snowflake_project_toml(
                 project_name="snowflake_layout", schema_name=schema_name
             ),
-            "sql/models/orders.sql": _orders_model(test_case.first_cluster_by),
+            "sql/models/orders.sql": layout_orders_model(test_case.first_cluster_by),
         },
     )
     try:
@@ -83,9 +57,9 @@ def test_given_snowflake_layout_block_when_building_then_catalog_shows_it_until_
             command=("--no-color", "build"), project_dir=project_dir
         )
         assert first.returncode == 0, first.stdout + first.stderr
-        first_key: str = _clustering_key(schema_name)
+        first_key: str = snowflake_clustering_key(schema_name)
         (project_dir / "sql" / "models" / "orders.sql").write_text(
-            _orders_model(test_case.changed_cluster_by), encoding="utf-8"
+            layout_orders_model(test_case.changed_cluster_by), encoding="utf-8"
         )
 
         plan: subprocess.CompletedProcess[str] = run_sqb(
@@ -99,7 +73,7 @@ def test_given_snowflake_layout_block_when_building_then_catalog_shows_it_until_
             plan.stderr + rebuild.stdout + rebuild.stderr
         )
         assert first_key == test_case.expected_first_key
-        assert _codes(plan) == test_case.expected_warning_codes
-        assert _clustering_key(schema_name) == test_case.expected_rebuilt_key
+        assert plan_warning_codes(plan.stdout) == test_case.expected_warning_codes
+        assert snowflake_clustering_key(schema_name) == test_case.expected_rebuilt_key
     finally:
         cleanup_snowflake_schema(schema_name=schema_name)

@@ -11,10 +11,9 @@ use sqlbuild_python_base::native_host::models::Dialect;
 use sqlbuild_python_base::native_host::types::Syntax;
 
 use sqlbuild_analysis::planner_strategy::main::group_replacement_refusal::group_replacement_refusal;
-use sqlbuild_analysis::planner_strategy::main::layout_block_note::layout_block_note;
 use sqlbuild_analysis::planner_strategy::main::materialization_type::materialization_type;
 use sqlbuild_analysis::planner_strategy::main::microbatch_lookback::microbatch_lookback;
-use sqlbuild_analysis::planner_strategy::main::physical_layout_warning::physical_layout_warning;
+use sqlbuild_analysis::planner_strategy::main::table_layout::table_layout_rows;
 use sqlbuild_analysis::planner_strategy::main::table_type_ddl::table_type_ddl;
 use sqlbuild_analysis::planner_strategy::models::{CursorTypeCheck, LookbackConfig};
 use sqlbuild_host::entries::models::{AdapterHost, ExecutorHost};
@@ -417,20 +416,16 @@ fn model_warnings<'py>(
     if let Some(cursor_warning) = cursor_type_warning_record(&name, &check)? {
         warnings.push(cursor_warning);
     }
-    if let Some(layout_warning) = layout_warning(request, &name)? {
-        warnings.push(layout_warning);
-    }
-    if let Some(note) = layout_note(request, &name)? {
-        warnings.push(note);
-    }
+    warnings.extend(layout_rows(request, &name)?);
     PyTuple::new(py, warnings)
 }
 
-/// The warning of an incremental model whose table keeps a physical layout it no longer declares.
-fn layout_warning<'py>(
+/// The model's table layout rows: a pending layout change's warning and the applied block's note.
+fn layout_rows<'py>(
     request: &ModelEntryDecisions<'py>,
     name: &Bound<'py, PyAny>,
-) -> PyResult<Option<Bound<'py, PyAny>>> {
+) -> PyResult<Vec<Bound<'py, PyAny>>> {
+    let py: Python<'py> = name.py();
     let action: String = text(&native_field(&request.action, "value")?)?;
     let metadata = |field: &str| -> PyResult<Option<String>> {
         optional_string(&native_field(&request.change_result, field)?)
@@ -439,25 +434,6 @@ fn layout_warning<'py>(
         metadata("previous_metadata_json")?,
         metadata("fingerprint_metadata_json")?,
     );
-    physical_layout_warning(
-        &text(name)?,
-        (
-            materialization_type(Some(&text(&request.materialization_type)?)),
-            TABLE_RECREATING_ACTIONS.contains(&action.as_str()),
-        ),
-        applied_layout_block(request)?.as_deref(),
-        (previous.as_deref(), current.as_deref()),
-    )
-    .map(|row| plan_warning(name, row))
-    .transpose()
-}
-
-/// The note naming which of the model's layout blocks the target's adapter applies.
-fn layout_note<'py>(
-    request: &ModelEntryDecisions<'py>,
-    name: &Bound<'py, PyAny>,
-) -> PyResult<Option<Bound<'py, PyAny>>> {
-    let py: Python<'py> = name.py();
     let values: ConfigValues<'py> = model_values(&request.model)?;
     let mut present: Vec<&str> = Vec::new();
     for block in LAYOUT_BLOCK_KEYS {
@@ -465,17 +441,22 @@ fn layout_note<'py>(
             present.push(block);
         }
     }
-    layout_block_note(applied_layout_block(request)?.as_deref(), &present)
-        .map(|row| plan_warning(name, row))
-        .transpose()
-}
-
-/// The layout block the target's adapter applies: the one named after its SQL dialect.
-fn applied_layout_block(request: &ModelEntryDecisions<'_>) -> PyResult<Option<String>> {
-    request
+    let applied_block: Option<String> = request
         .dialect
         .syntax("sql_analysis_dialect_name")?
-        .extract()
+        .extract()?;
+    table_layout_rows(
+        &text(name)?,
+        (
+            materialization_type(Some(&text(&request.materialization_type)?)),
+            TABLE_RECREATING_ACTIONS.contains(&action.as_str()),
+        ),
+        (applied_block.as_deref(), &present),
+        (previous.as_deref(), current.as_deref()),
+    )
+    .into_iter()
+    .map(|row| plan_warning(name, row))
+    .collect()
 }
 
 /// The cursor bounds the logical DDL renders: placeholders for runtime-owned windows, else the batch range or cursor bounds.

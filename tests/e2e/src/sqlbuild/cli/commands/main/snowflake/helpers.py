@@ -449,3 +449,31 @@ def write_snowflake_dbt_scenario_date_trunc_model(*, sqlbuild_project_dir: Path)
         "SELECT 1\n",
         encoding="utf-8",
     )
+
+
+def layout_orders_model(cluster_by: str) -> str:
+    """The orders model with a snowflake (...) block clustered by `cluster_by`."""
+
+    return (
+        "MODEL (description 'One row per order.',\n"
+        "  materialized incremental,\n"
+        "  incremental_strategy merge,\n"
+        "  unique_key [order_id],\n"
+        f"  snowflake (cluster_by [{cluster_by}]),\n"
+        "  bigquery (cluster_by [customer_id]),\n"
+        ");\n\n"
+        "SELECT 1 AS order_id, 7 AS customer_id, 10 AS amount\n"
+    )
+
+
+def snowflake_clustering_key(schema_name: str) -> str:
+    """The orders table's clustering key, upper case without spaces."""
+
+    rows: tuple[tuple[object, ...], ...] = fetch_snowflake_rows(
+        schema_name=schema_name,
+        sql=(
+            "SELECT clustering_key FROM information_schema.tables "
+            f"WHERE UPPER(table_schema) = UPPER('{schema_name}') AND UPPER(table_name) = 'ORDERS'"
+        ),
+    )
+    return str(rows[0][0]).upper().replace(" ", "")

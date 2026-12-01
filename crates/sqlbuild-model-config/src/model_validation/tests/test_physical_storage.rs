@@ -1,12 +1,8 @@
 use crate::model_validation::tests::helpers::{
-    incremental, map, snapshot, strings, table, validation_outcome,
+    block, incremental, map, snapshot, strings, table, validation_outcome,
 };
 use crate::model_validation::tests::test_types::ValidateTestCase;
 use crate::tests::test_types::Value;
-
-fn block(name: &'static str, fields: Vec<(&'static str, Value)>) -> (&'static str, Value) {
-    (name, map(fields))
-}
 
 #[test]
 fn given_a_clickhouse_block_when_validating_then_shapes_and_materializations_are_checked() {

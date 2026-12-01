@@ -1,7 +1,7 @@
 use crate::refactoring::errors::RefactorError;
 use crate::refactoring::tests::helpers::{
-    applied, consumer_model_edits, described, inserted_entry, owner_column_edits,
-    owner_header_parts, schema_field_edits, schema_model_edits,
+    applied, consumer_model_edits, date_column_edits, described, inserted_entry,
+    owner_column_edits, owner_header_parts, schema_field_edits, schema_model_edits,
 };
 use crate::refactoring::tests::test_types::{
     HeaderEditsTestCase, HeaderPartsTestCase, InsertEntryTestCase,
@@ -45,6 +45,23 @@ fn given_headers_when_renaming_then_token_exact_edits_are_planned() -> Result<()
                 "5:15 migration \"\" -> \"migrate_from order_id\"",
             ],
             expected_contents: "MODEL (\n  materialized incremental,\n  columns (\n    amount (type INT)\n    order_key (migrate_from order_id, type VARCHAR)\n  ),\n);\n\nSELECT 1\n",
+        },
+        HeaderEditsTestCase {
+            description: "a renamed column follows into the column fields of layout blocks",
+            contents: "MODEL (\n  materialized incremental,\n  clickhouse (order_by (order_id, ordered_at), partition_by toYYYYMM(ordered_at)),\n  bigquery (partition_by DATE(ordered_at), cluster_by (order_id)),\n);\n\nSELECT 1\n",
+            plan: owner_column_edits,
+            expected_edits: &[
+                "3:25 header \"order_id\" -> \"order_key\"",
+                "4:56 header \"order_id\" -> \"order_key\"",
+            ],
+            expected_contents: "MODEL (\n  materialized incremental,\n  clickhouse (order_by (order_key, ordered_at), partition_by toYYYYMM(ordered_at)),\n  bigquery (partition_by DATE(ordered_at), cluster_by (order_key)),\n);\n\nSELECT 1\n",
+        },
+        HeaderEditsTestCase {
+            description: "a layout expression keeps a function named like the renamed column",
+            contents: "MODEL (\n  materialized incremental,\n  bigquery (partition_by DATE(date)),\n);\n\nSELECT 1\n",
+            plan: date_column_edits,
+            expected_edits: &["3:31 header \"date\" -> \"order_date\""],
+            expected_contents: "MODEL (\n  materialized incremental,\n  bigquery (partition_by DATE(order_date)),\n);\n\nSELECT 1\n",
         },
         HeaderEditsTestCase {
             description: "a SCHEMA header target is renamed; a longer keyword is not a SCHEMA header",

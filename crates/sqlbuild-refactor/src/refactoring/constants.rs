@@ -1,5 +1,9 @@
 //! Constants of project refactorings, mirroring `sqlbuild.compiler.refactoring.constants`.
 
+use sqlbuild_model_config::model_validation::constants::{
+    CLUSTER_BY_KEY, ORDER_BY_KEY, PARTITION_BY_KEY, PRIMARY_KEY_KEY,
+};
+
 pub const MODEL_KIND_PREFIX: &str = "model:";
 pub const SQL_SUFFIX: &str = ".sql";
 pub const PYTHON_SUFFIX: &str = ".py";
@@ -29,17 +33,22 @@ pub const GENERIC_AUDIT_DIRECTORY: &str = "generic";
 pub const RELATIONSHIPS_AUDIT: &str = "relationships";
 pub const RELATIONSHIPS_TO_KEY: &str = "to";
 pub const RELATIONSHIPS_FIELD_KEY: &str = "field";
-pub const COLUMN_VALUED_CONFIG_KEYS: [&str; 10] = [
+pub const COLUMN_VALUED_CONFIG_KEYS: [&str; 8] = [
     "cursor",
     "unique_key",
     "replace_key",
     "updated_at",
     "check_columns",
     "merge_exclude_columns",
-    "partition_by",
-    "cluster_by",
     "observed_at",
     "row_diff_exclude_columns",
+];
+/// Fields of a table layout block such as `clickhouse (...)` that name columns.
+pub const LAYOUT_COLUMN_FIELDS: [&str; 4] = [
+    CLUSTER_BY_KEY,
+    ORDER_BY_KEY,
+    PARTITION_BY_KEY,
+    PRIMARY_KEY_KEY,
 ];
 pub const HISTORY_MATERIALIZATIONS: [&str; 2] = ["incremental", "snapshot"];
 pub const MIGRATABLE_MATERIALIZATIONS: [&str; 4] = ["table", "view", "incremental", "snapshot"];

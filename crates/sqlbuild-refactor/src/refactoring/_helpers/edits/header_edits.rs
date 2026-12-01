@@ -2,6 +2,7 @@
 
 use sqlbuild_core::text::main::is_word_char::is_word_char;
 use sqlbuild_model_config::header_metadata::constants::AUDIT_OPTION_KEYS;
+use sqlbuild_model_config::model_validation::constants::LAYOUT_BLOCK_KEYS;
 use sqlbuild_sqltext::compiler::main::model_header_matching::match_batch;
 use sqlbuild_sqltext::compiler::main::model_header_tokenizing::tokenize_one;
 use sqlbuild_sqltext::compiler::main::statement_header_matching::match_statement_header;
@@ -13,9 +14,9 @@ use crate::refactoring::_helpers::scanning::sql_sites::embedded_ref_spans;
 use crate::refactoring::constants::{
     AUDITS_KEY, COLUMN_VALUED_CONFIG_KEYS, COLUMNS_KEY, CURSOR_INPUTS_KEY, HEADER_CLOSERS,
     HEADER_DESCRIPTION_KEY, HEADER_INDENT, HEADER_KEY_AND_VALUE_TOKENS, HEADER_OPEN_PAREN,
-    HEADER_OPENERS, HEADER_SEPARATOR, LIST_OPENER, MIGRATE_FROM_KEY, PARENTHESIZED_EMPTY_TOKENS,
-    REF_FUNCTION, RELATIONSHIPS_AUDIT, RELATIONSHIPS_FIELD_KEY, RELATIONSHIPS_TO_KEY,
-    SCHEMA_KEYWORD, TEST_KEYWORD, TEST_NAME_KEY, TEST_NAME_SEPARATOR,
+    HEADER_OPENERS, HEADER_SEPARATOR, LAYOUT_COLUMN_FIELDS, LIST_OPENER, MIGRATE_FROM_KEY,
+    PARENTHESIZED_EMPTY_TOKENS, REF_FUNCTION, RELATIONSHIPS_AUDIT, RELATIONSHIPS_FIELD_KEY,
+    RELATIONSHIPS_TO_KEY, SCHEMA_KEYWORD, TEST_KEYWORD, TEST_NAME_KEY, TEST_NAME_SEPARATOR,
 };
 use crate::refactoring::errors::RefactorError;
 use crate::refactoring::models::{EditKind, TextEdit};
@@ -291,7 +292,7 @@ fn relationship(
     }
 }
 
-/// Rename a column in column-valued config such as `cursor` or `unique_key`.
+/// Rename a column in column-valued config, including the column fields of layout blocks.
 pub(crate) fn column_config_edits(
     text: &[char],
     tokens: &[HeaderToken],
@@ -300,11 +301,39 @@ pub(crate) fn column_config_edits(
 ) -> Vec<TextEdit> {
     let mut edits: Vec<TextEdit> = Vec::new();
     for (key, entry) in header_entries(tokens) {
+        if LAYOUT_BLOCK_KEYS.contains(&key.as_str()) {
+            edits.extend(layout_column_edits(text, &entry, old, new));
+            continue;
+        }
         if !COLUMN_VALUED_CONFIG_KEYS.contains(&key.as_str()) {
             continue;
         }
         for token in &entry[1..] {
             if is_value(token, old) {
+                edits.push(rename_value_token(text, token, new, EditKind::Header));
+            }
+        }
+    }
+    edits
+}
+
+/// Rename a column in one layout block's column fields, skipping called names such as `DATE(`.
+fn layout_column_edits(
+    text: &[char],
+    entry: &[&HeaderToken],
+    old: &str,
+    new: &str,
+) -> Vec<TextEdit> {
+    let mut edits: Vec<TextEdit> = Vec::new();
+    for (field, values) in nested_entries(&entry[1..], 1) {
+        if !LAYOUT_COLUMN_FIELDS.contains(&field.value.as_str()) {
+            continue;
+        }
+        for (index, token) in values.iter().enumerate() {
+            let called = values
+                .get(index + 1)
+                .is_some_and(|next| next.value == HEADER_OPEN_PAREN);
+            if is_value(token, old) && !called {
                 edits.push(rename_value_token(text, token, new, EditKind::Header));
             }
         }

@@ -563,4 +563,4 @@ class AddedCostColumnsTestCase:
 class TableLayoutTestCase:
     description: str
     layout: dict[str, object]
-    expected_clauses: str
+    expected_sql: str

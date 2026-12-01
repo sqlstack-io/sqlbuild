@@ -2185,8 +2185,6 @@ class BigQueryAdapter(
             if self._layout_differs(
                 connection=connection, origin=origin_table, destination=destination_table
             ):
-                # BigQuery copies onto a table only with the same partitioning and clustering, so
-                # a full refresh that changes the layout drops the old table first.
                 statement_recorder.record(f"DROP TABLE IF EXISTS {destination}")
                 connection.client.delete_table(destination_table, not_found_ok=True)
             statement_recorder.record(f"COPY WRITE_TRUNCATE {origin} TO {destination}")
@@ -2202,6 +2200,8 @@ class BigQueryAdapter(
     def _layout_differs(
         self, *, connection: _BigQueryConnection, origin: str, destination: str
     ) -> bool:
+        """Whether the destination exists with partitioning or clustering a copy cannot change."""
+
         from google.api_core.exceptions import NotFound
 
         try:
@@ -3234,5 +3234,5 @@ class BigQueryAdapter(
 def _spec(value: object) -> object:
     """A partitioning or clustering spec in a form two tables' specs compare by."""
 
-    to_api_repr = getattr(value, "to_api_repr", None)
+    to_api_repr: object = getattr(value, "to_api_repr", None)
     return to_api_repr() if callable(to_api_repr) else value

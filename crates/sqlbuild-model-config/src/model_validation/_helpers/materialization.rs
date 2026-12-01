@@ -7,11 +7,11 @@ use std::collections::{BTreeSet, HashMap};
 use sqlbuild_core::text::main::is_word_char::is_word_char;
 
 use crate::errors::ConfigError;
+use crate::model_validation::_helpers::config::parse_duration;
 use crate::model_validation::_helpers::config::python_lower;
 use crate::model_validation::_helpers::config::{
     ConfigView, non_blank_string_check, one_of, sorted_values, text_if_string,
 };
-use crate::model_validation::_helpers::durations::parse_duration;
 use crate::model_validation::constants::{
     BUILTIN_MATERIALIZATIONS, CONTRACT_POLICIES, CUSTOM_MATERIALIZATION_DISALLOWED_KEYS,
     HISTORY_MATERIALIZATIONS, INCREMENTAL_MATERIALIZATION, INCREMENTAL_ONLY_KEYS,

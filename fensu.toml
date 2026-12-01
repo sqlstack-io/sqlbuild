@@ -1392,6 +1392,10 @@ path = "src/sqlbuild/adapters/sqlserver/classes/sqlserver_adapter.py"
 reason = "The SQL Server adapter intentionally keeps overrideable backend behavior on one class."
 
 [[dupes.allowlist]]
+paths = ["src/sqlbuild/adapters/bigquery/_helpers/table_layout.py", "src/sqlbuild/adapters/databricks/_helpers/table_layout.py"]
+reason = "Each renders its own warehouse's table layout grammar: BigQuery's PARTITION BY expression, bare CLUSTER BY list and OPTIONS(...) against Databricks' PARTITIONED BY (...), CLUSTER BY (...) and quoted TBLPROPERTIES (...). Only the collect-clauses shape is alike."
+
+[[dupes.allowlist]]
 paths = ["crates/sqlbuild-python-compile/src/rules/main/checking/register_dsl_headers.rs", "crates/sqlbuild-python-front/src/contracts/main/register_spec_resolution.rs", "crates/sqlbuild-python-front/src/scopes/main/reports/register_scope_reports.rs", "crates/sqlbuild-python-project/src/graph/main/project/register_views.rs"]
 reason = "Each registers its own module's Python functions; only the add-function calls are alike."
 

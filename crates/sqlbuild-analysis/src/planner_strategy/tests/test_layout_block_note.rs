@@ -1,4 +1,4 @@
-use crate::planner_strategy::main::layout_block_note::layout_block_note;
+use crate::planner_strategy::_helpers::layout_fields::layout_block_note;
 use crate::planner_strategy::models::WarningSeverity;
 use crate::planner_strategy::tests::test_types::LayoutBlockNoteTestCase;
 

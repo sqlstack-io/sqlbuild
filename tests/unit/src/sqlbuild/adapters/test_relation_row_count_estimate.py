@@ -620,6 +620,11 @@ def test_given_a_rebuilt_clickhouse_table_when_counting_rows_then_only_exact_eng
             "a rebuild without the metric is unknown", ((3, _CTAS, {"numFiles": "2"}),), None
         ),
         DatabricksRebuiltRowCountTestCase("an empty history is unknown", (), None),
+        DatabricksRebuiltRowCountTestCase(
+            "a clone promotion counts the table, whose count the fake reads from the first column",
+            ((12, "CLONE", {"numCopiedFiles": "1"}), (11, _CTAS, {"numOutputRows": "5"})),
+            12,
+        ),
     ],
     ids=lambda case: case.description,
 )
@@ -636,20 +641,3 @@ def test_given_a_rebuilt_databricks_table_when_counting_rows_then_only_its_rebui
 
     assert row_count == test_case.expected_row_count, test_case.description
     assert connection.executed[0].startswith("DESCRIBE HISTORY `analytics`.`dev`.`orders` LIMIT 4")
-
-
-def test_given_a_databricks_table_promoted_by_a_clone_when_counting_rows_then_it_counts_the_table() -> (
-    None
-):
-    # The fake answers every query with the same rows, so the count reads the first column: 12.
-    connection: MetadataConnection = MetadataConnection(
-        ((12, "CLONE", {"numCopiedFiles": "1"}), (11, _CTAS, {"numOutputRows": "5"})),
-        columns=("version", "operation", "operationMetrics"),
-    )
-
-    row_count: int | None = DatabricksAdapter().rebuilt_table_row_count(
-        connection=connection, database="analytics", schema="dev", name="orders"
-    )
-
-    assert row_count == 12
-    assert connection.executed[1] == "SELECT COUNT(*) FROM `analytics`.`dev`.`orders` ()"

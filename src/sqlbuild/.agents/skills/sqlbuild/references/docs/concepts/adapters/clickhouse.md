@@ -93,7 +93,7 @@ The cost of a rewrite is proportional to the partitions it touches. Without a `p
 
 ## Physical layout
 
-Table and incremental models set their table engine, sorting key, partitioning, primary key and table settings in the MODEL header:
+Table and incremental models set their table engine, sorting key, partitioning, primary key and table settings in the MODEL header's `clickhouse (...)` block. Targets on other warehouses ignore the block; see [Table layout](../models/configuration.md#table-layout).
 
 ```sql
 MODEL (
@@ -104,11 +104,13 @@ MODEL (
   cursor event_time,
   cursor_type timestamp,
   cursor_inputs (raw_events event_time),
-  engine 'ReplacingMergeTree(version)',
-  order_by [event_id, event_time],
-  partition_by 'toYYYYMM(event_time)',
-  primary_key [event_id],
-  table_settings (index_granularity 4096),
+  clickhouse (
+    engine 'ReplacingMergeTree(version)',
+    order_by [event_id, event_time],
+    partition_by 'toYYYYMM(event_time)',
+    primary_key [event_id],
+    table_settings (index_granularity 4096),
+  ),
 );
 ```
 
@@ -120,13 +122,13 @@ MODEL (
 | `primary_key` | A prefix of `order_by` | The sorting key |
 | `table_settings` | Setting names mapped to strings, integers or booleans | None |
 
-Quote expressions that are not plain column names. Compile rejects malformed values, `Replicated*` engines, and these fields on views and snapshots; other adapters reject them with `A011` when planning.
+Quote expressions that are not plain column names. Compile rejects malformed values, `Replicated*` engines, the block on views and snapshots, and these fields outside the block, with an error that shows the `clickhouse (...)` form.
 
 ClickHouse Cloud's `Shared*` engines (`SharedMergeTree`, `SharedReplacingMergeTree` and the other `SharedMergeTree` variants) are accepted and handled like their `MergeTree` counterparts. Support is best effort: SQLBuild is not tested on ClickHouse Cloud. ClickHouse Cloud already creates a `MergeTree` table as `SharedMergeTree`, so naming the plain engine works there too.
 
-The fields are part of the model's version, so `sqb plan` reports a changed layout as a config change. A table model is rebuilt with the new layout. An incremental model keeps writing into its existing table with the old layout, and `sqb plan` warns with `PHYSICAL_LAYOUT_PENDING` until a full refresh (`sqb build <model> --full-refresh`, with `--start-cursor-ts` and `--end-cursor-ts` for a cursor model) rebuilds the table with the new layout.
+The block is part of the model's version, so `sqb plan` reports a changed layout as a config change. A table model is rebuilt with the new layout. An incremental model keeps writing into its existing table with the old layout, and `sqb plan` warns with `PHYSICAL_LAYOUT_PENDING` until a full refresh (`sqb build <model> --full-refresh`, with `--start-cursor-ts` and `--end-cursor-ts` for a cursor model) rebuilds the table with the new layout.
 
-ClickHouse rejects nullable sorting and partitioning keys by default. Wrap the column in `assumeNotNull()` or `coalesce()` in the expression, or set `table_settings (allow_nullable_key true)`.
+ClickHouse rejects nullable sorting and partitioning keys by default. Wrap the column in `assumeNotNull()` or `coalesce()` in the expression, or set `table_settings (allow_nullable_key true)` in the block.
 
 ## Reading ReplacingMergeTree sources
 

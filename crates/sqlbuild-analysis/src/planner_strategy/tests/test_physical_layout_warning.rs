@@ -1,4 +1,4 @@
-use crate::planner_strategy::main::physical_layout_warning::physical_layout_warning;
+use crate::planner_strategy::_helpers::layout_fields::physical_layout_warning;
 use crate::planner_strategy::models::MaterializationType;
 use crate::planner_strategy::tests::test_types::PhysicalLayoutWarningTestCase;
 

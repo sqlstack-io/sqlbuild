@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import os
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from contextlib import AbstractContextManager, contextmanager
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from sqlbuild.adapters.databricks.classes.databricks_adapter import DatabricksAdapter
 from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
@@ -21,6 +21,8 @@ from tests.integration.src.sqlbuild.adapters.databricks.helpers import (
     fetch_rows,
     qualified_name,
 )
+
+DESCRIBE_DETAIL_CLUSTERING_COLUMNS_INDEX: int = 8
 
 
 def build_databricks_local_config(*, environment: str = "dev", schema_name: str) -> str:
@@ -412,3 +414,37 @@ def assert_databricks_snapshot_apply_rows(
     assert stringify_warehouse_rows(current_delete_rows) == expected_current_delete_rows
     assert stringify_warehouse_rows(historical_timestamp_rows) == expected_historical_timestamp_rows
     assert stringify_warehouse_rows(historical_check_rows) == expected_historical_check_rows
+
+
+def layout_orders_model(cluster_by: str) -> str:
+    """The orders model with a databricks (...) block clustered by `cluster_by`."""
+
+    return (
+        "MODEL (description 'One row per order.',\n"
+        "  materialized incremental,\n"
+        "  incremental_strategy merge,\n"
+        "  unique_key [order_id],\n"
+        f"  databricks (cluster_by [{cluster_by}],\n"
+        "    table_properties (delta.enableChangeDataFeed true)),\n"
+        "  clickhouse (order_by [order_id]),\n"
+        ");\n\n"
+        "SELECT 1 AS order_id, 7 AS customer_id, 10 AS amount\n"
+    )
+
+
+def databricks_table_layout(schema_name: str) -> tuple[tuple[str, ...], str]:
+    """The orders table's clustering columns and change data feed property."""
+
+    target: str = relation_name(schema_name=schema_name, name="orders")
+    detail: tuple[tuple[object, ...], ...] = fetch_databricks_rows(
+        schema_name=schema_name, sql=f"DESCRIBE DETAIL {target}"
+    )
+    properties: tuple[tuple[object, ...], ...] = fetch_databricks_rows(
+        schema_name=schema_name,
+        sql=f"SHOW TBLPROPERTIES {target} ('delta.enableChangeDataFeed')",
+    )
+    clustering: Iterable[object] = cast(
+        "Iterable[object]", detail[0][DESCRIBE_DETAIL_CLUSTERING_COLUMNS_INDEX]
+    )
+    columns: tuple[str, ...] = tuple(map(str, clustering))
+    return columns, str(properties[0][1])

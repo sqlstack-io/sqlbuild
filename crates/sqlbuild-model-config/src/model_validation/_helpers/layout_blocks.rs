@@ -334,16 +334,19 @@ fn check_settings<N: AuthoredNode>(
 
 /// A name of word characters starting with a letter or `_`, with `.` between parts when dotted.
 fn identifier_like(name: &str, dotted: bool) -> bool {
-    !name.is_empty()
-        && (dotted || !name.contains('.'))
-        && name.split('.').all(|part| {
-            part.chars()
-                .next()
-                .is_some_and(|first| first.is_ascii_alphabetic() || first == '_')
-                && part
-                    .chars()
-                    .all(|character| character.is_ascii_alphanumeric() || character == '_')
-        })
+    !name.is_empty() && (dotted || !name.contains('.')) && name.split('.').all(identifier_part)
+}
+
+/// One part of a name: word characters starting with a letter or `_`.
+fn identifier_part(part: &str) -> bool {
+    part.chars()
+        .next()
+        .is_some_and(|first| first.is_ascii_alphabetic() || first == '_')
+        && part.chars().all(is_name_char)
+}
+
+fn is_name_char(character: char) -> bool {
+    character.is_ascii_alphanumeric() || character == '_'
 }
 
 fn check_bigquery<N: AuthoredNode>(block: &LayoutBlock<'_, '_, N>) -> Check {

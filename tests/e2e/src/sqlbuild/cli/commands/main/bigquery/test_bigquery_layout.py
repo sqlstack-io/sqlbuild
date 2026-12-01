@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import subprocess
 from pathlib import Path
 
@@ -12,46 +11,17 @@ from tests.e2e.src.sqlbuild.cli.commands.main.bigquery._test_types import (
     BigQueryLayoutChangeE2ETestCase,
 )
 from tests.e2e.src.sqlbuild.cli.commands.main.bigquery.helpers import (
+    bigquery_table_layout,
     build_bigquery_project_toml,
     cleanup_bigquery_dataset,
-    fetch_bigquery_rows,
+    layout_orders_model,
 )
-from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import prepare_inline_project, run_sqb
+from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
+    plan_warning_codes,
+    prepare_inline_project,
+    run_sqb,
+)
 from tests.integration.src.sqlbuild.adapters.bigquery.helpers import build_unique_dataset_name
-
-
-def _orders_model(partition_by: str) -> str:
-    return (
-        "MODEL (description 'One row per order.',\n"
-        "  materialized incremental,\n"
-        "  incremental_strategy merge,\n"
-        "  unique_key [order_id],\n"
-        f"  bigquery (partition_by '{partition_by}', cluster_by [customer_id],\n"
-        "    options (require_partition_filter false)),\n"
-        "  snowflake (cluster_by [order_id]),\n"
-        ");\n\n"
-        "SELECT 1 AS order_id, 7 AS customer_id, TIMESTAMP '2026-01-05 08:00:00' AS ordered_at,\n"
-        "  TIMESTAMP '2026-01-07 08:00:00' AS shipped_at\n"
-    )
-
-
-def _layout(dataset_name: str) -> tuple[tuple[str, str, object], ...]:
-    rows = fetch_bigquery_rows(
-        dataset_name=dataset_name,
-        sql=(
-            "SELECT column_name, is_partitioning_column, clustering_ordinal_position "
-            f"FROM {dataset_name}.INFORMATION_SCHEMA.COLUMNS WHERE table_name = 'orders' "
-            "AND (is_partitioning_column = 'YES' OR clustering_ordinal_position IS NOT NULL) "
-            "ORDER BY column_name"
-        ),
-    )
-    return tuple((str(name), str(partitioning), position) for name, partitioning, position in rows)
-
-
-def _codes(plan: subprocess.CompletedProcess[str]) -> tuple[str, ...]:
-    return tuple(
-        sorted(filter(None, (row.get("code") for row in json.loads(plan.stdout)["warnings"])))
-    )
 
 
 @pytest.mark.parametrize(
@@ -79,7 +49,7 @@ def test_given_bigquery_layout_block_when_building_then_catalog_shows_it_until_c
             "sqlbuild_project.toml": build_bigquery_project_toml(
                 project_name="bigquery_layout", dataset_name=dataset_name
             ),
-            "sql/models/orders.sql": _orders_model(test_case.first_partition_by),
+            "sql/models/orders.sql": layout_orders_model(test_case.first_partition_by),
         },
     )
     try:
@@ -87,9 +57,9 @@ def test_given_bigquery_layout_block_when_building_then_catalog_shows_it_until_c
             command=("--no-color", "build"), project_dir=project_dir
         )
         assert first.returncode == 0, first.stdout + first.stderr
-        first_layout = _layout(dataset_name)
+        first_layout: object = bigquery_table_layout(dataset_name)
         (project_dir / "sql" / "models" / "orders.sql").write_text(
-            _orders_model(test_case.changed_partition_by), encoding="utf-8"
+            layout_orders_model(test_case.changed_partition_by), encoding="utf-8"
         )
 
         plan: subprocess.CompletedProcess[str] = run_sqb(
@@ -103,7 +73,7 @@ def test_given_bigquery_layout_block_when_building_then_catalog_shows_it_until_c
             plan.stderr + rebuild.stdout + rebuild.stderr
         )
         assert first_layout == test_case.expected_first_layout
-        assert _codes(plan) == test_case.expected_warning_codes
-        assert _layout(dataset_name) == test_case.expected_rebuilt_layout
+        assert plan_warning_codes(plan.stdout) == test_case.expected_warning_codes
+        assert bigquery_table_layout(dataset_name) == test_case.expected_rebuilt_layout
     finally:
         cleanup_bigquery_dataset(dataset_name=dataset_name)

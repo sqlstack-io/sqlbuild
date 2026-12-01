@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import subprocess
 from pathlib import Path
 
@@ -14,46 +13,15 @@ from tests.e2e.src.sqlbuild.cli.commands.main.databricks._test_types import (
 from tests.e2e.src.sqlbuild.cli.commands.main.databricks.helpers import (
     build_databricks_project_toml,
     cleanup_databricks_schema,
-    fetch_databricks_rows,
-    relation_name,
+    databricks_table_layout,
+    layout_orders_model,
 )
-from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import prepare_inline_project, run_sqb
+from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
+    plan_warning_codes,
+    prepare_inline_project,
+    run_sqb,
+)
 from tests.integration.src.sqlbuild.adapters.databricks.helpers import build_unique_schema_name
-
-# DESCRIBE DETAIL's clusteringColumns, after format, id, name, description, location, createdAt,
-# lastModified and partitionColumns.
-_CLUSTERING_COLUMNS: int = 8
-
-
-def _orders_model(cluster_by: str) -> str:
-    return (
-        "MODEL (description 'One row per order.',\n"
-        "  materialized incremental,\n"
-        "  incremental_strategy merge,\n"
-        "  unique_key [order_id],\n"
-        f"  databricks (cluster_by [{cluster_by}],\n"
-        "    table_properties (delta.enableChangeDataFeed true)),\n"
-        "  clickhouse (order_by [order_id]),\n"
-        ");\n\n"
-        "SELECT 1 AS order_id, 7 AS customer_id, 10 AS amount\n"
-    )
-
-
-def _layout(schema_name: str) -> tuple[tuple[str, ...], str]:
-    target: str = relation_name(schema_name=schema_name, name="orders")
-    detail = fetch_databricks_rows(schema_name=schema_name, sql=f"DESCRIBE DETAIL {target}")
-    properties = fetch_databricks_rows(
-        schema_name=schema_name,
-        sql=f"SHOW TBLPROPERTIES {target} ('delta.enableChangeDataFeed')",
-    )
-    columns: tuple[str, ...] = tuple(str(name) for name in detail[0][_CLUSTERING_COLUMNS])
-    return columns, str(properties[0][1])
-
-
-def _codes(plan: subprocess.CompletedProcess[str]) -> tuple[str, ...]:
-    return tuple(
-        sorted(filter(None, (row.get("code") for row in json.loads(plan.stdout)["warnings"])))
-    )
 
 
 @pytest.mark.parametrize(
@@ -81,7 +49,7 @@ def test_given_databricks_layout_block_when_building_then_table_shows_it_until_c
             "sqlbuild_project.toml": build_databricks_project_toml(
                 project_name="databricks_layout", schema_name=schema_name
             ),
-            "sql/models/orders.sql": _orders_model(test_case.first_cluster_by),
+            "sql/models/orders.sql": layout_orders_model(test_case.first_cluster_by),
         },
     )
     try:
@@ -89,9 +57,9 @@ def test_given_databricks_layout_block_when_building_then_table_shows_it_until_c
             command=("--no-color", "build"), project_dir=project_dir
         )
         assert first.returncode == 0, first.stdout + first.stderr
-        first_layout = _layout(schema_name)
+        first_layout: object = databricks_table_layout(schema_name)
         (project_dir / "sql" / "models" / "orders.sql").write_text(
-            _orders_model(test_case.changed_cluster_by), encoding="utf-8"
+            layout_orders_model(test_case.changed_cluster_by), encoding="utf-8"
         )
 
         plan: subprocess.CompletedProcess[str] = run_sqb(
@@ -105,7 +73,7 @@ def test_given_databricks_layout_block_when_building_then_table_shows_it_until_c
             plan.stderr + rebuild.stdout + rebuild.stderr
         )
         assert first_layout == test_case.expected_first_layout
-        assert _codes(plan) == test_case.expected_warning_codes
-        assert _layout(schema_name) == test_case.expected_rebuilt_layout
+        assert plan_warning_codes(plan.stdout) == test_case.expected_warning_codes
+        assert databricks_table_layout(schema_name) == test_case.expected_rebuilt_layout
     finally:
         cleanup_databricks_schema(schema_name=schema_name)

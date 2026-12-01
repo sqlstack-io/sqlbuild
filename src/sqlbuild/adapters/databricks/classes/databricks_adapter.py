@@ -2114,8 +2114,8 @@ class DatabricksAdapter(
     def render_replace_table_from_relation(
         self, *, destination: str, origin: str
     ) -> tuple[str, ...]:
-        # A clone carries the staged table's partitioning, clustering and properties, which a
-        # CREATE OR REPLACE ... AS SELECT would drop.
+        """A deep clone, which keeps the origin's partitioning, clustering and table properties."""
+
         return (f"CREATE OR REPLACE TABLE {destination} DEEP CLONE {origin}",)
 
     def render_add_columns(

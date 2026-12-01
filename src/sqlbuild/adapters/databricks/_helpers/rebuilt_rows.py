@@ -22,11 +22,7 @@ def rebuilt_rows(
     rows: Sequence[Sequence[Any]],
     count_rows: Callable[[], int | None],
 ) -> int | None:
-    """The newest full write's output rows, past only row-preserving commits; None otherwise.
-
-    A clone's history records the files it copied, not rows, so a table promoted by a clone is
-    counted with ``count_rows``.
-    """
+    """The newest full write's rows past row-preserving commits, or a cloned table's count."""
 
     if HISTORY_OPERATION_COLUMN not in columns or HISTORY_METRICS_COLUMN not in columns:
         return None

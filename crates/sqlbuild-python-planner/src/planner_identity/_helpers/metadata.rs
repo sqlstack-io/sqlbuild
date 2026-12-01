@@ -466,17 +466,16 @@ fn seed_rows<'py>(
 
 /// Deterministic metadata JSON for model version identity.
 #[pyfunction]
-#[pyo3(signature = (*, model_name, config_values, local_function_hashes = None, execution_signature = None, dialect = None))]
+#[pyo3(signature = (*, model_name, config_values, local_function_hashes = None, execution_signature = None))]
 pub(crate) fn build_version_identity_metadata_json<'py>(
     model_name: &Bound<'py, PyAny>,
     config_values: &Bound<'py, PyAny>,
     local_function_hashes: Option<Bound<'py, PyAny>>,
     execution_signature: Option<Bound<'py, PyAny>>,
-    dialect: Option<String>,
 ) -> PyResult<String> {
     version_identity_metadata_json(
         model_name,
-        (config_values, dialect.as_deref()),
+        (config_values, None),
         (local_function_hashes, execution_signature),
     )
 }
