@@ -1,0 +1,49 @@
+//! A selection with the functions its nodes call, which every build of them plans.
+
+use std::collections::BTreeSet;
+
+use serde_json::Value;
+use uuid::Uuid;
+
+use crate::snapshots::constants::{FUNCTION_NODE_KINDS, GRAPH_KINDS};
+use crate::snapshots::main::reads::snapshot_nodes::snapshot_nodes;
+use crate::store::errors::ControlError;
+use crate::store::models::ControlStore;
+
+/// `selection` and every function upstream of its nodes in the snapshot's SQL graph, which the planner adds back to any selection it resolves: a narrowed or refitted selection selects them, so a build of it writes only what its run froze. Python nodes, and the loaders and Python inputs published `deps` also name, are not in that graph, so the walk neither starts nor passes through them.
+pub(crate) async fn needed_functions(
+    store: &ControlStore,
+    snapshot_id: Uuid,
+    selection: &BTreeSet<String>,
+) -> Result<BTreeSet<String>, ControlError> {
+    let nodes = snapshot_nodes(store, snapshot_id).await?;
+    let in_graph = |key: &&str| GRAPH_KINDS.contains(&kind(key));
+    let mut needed: BTreeSet<String> = selection.clone();
+    let mut seen: BTreeSet<&str> = BTreeSet::new();
+    let mut pending: Vec<&str> = selection
+        .iter()
+        .map(String::as_str)
+        .filter(in_graph)
+        .collect();
+    while let Some(key) = pending.pop() {
+        if !seen.insert(key) {
+            continue;
+        }
+        if FUNCTION_NODE_KINDS.contains(&kind(key)) {
+            needed.insert(key.to_owned());
+        }
+        if let Some(deps) = nodes
+            .get(key)
+            .and_then(|node| node.definition.get("deps"))
+            .and_then(Value::as_array)
+        {
+            pending.extend(deps.iter().filter_map(Value::as_str).filter(in_graph));
+        }
+    }
+    Ok(needed)
+}
+
+/// The kind a node key names, before its colon.
+fn kind(key: &str) -> &str {
+    key.split_once(':').map_or("", |(kind, _)| kind)
+}

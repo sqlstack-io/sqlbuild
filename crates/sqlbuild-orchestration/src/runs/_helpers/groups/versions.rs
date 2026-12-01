@@ -15,10 +15,11 @@ use crate::runs::_helpers::lifecycle::queued::{record_stale_reads, refreeze_queu
 use crate::runs::_helpers::requests::permissions::rewrites_history;
 use crate::runs::constants::{BUILT_NODE_STATUSES, FULL_REFRESH_SETTING, NODES_PER_STATEMENT};
 use crate::runs::models::{
-    RunKind, RunRecord, RunRequest, SkippedVersion, StaleRead, VersionPolicy,
+    RunCommand, RunKind, RunRecord, RunRequest, SkippedVersion, StaleRead, VersionPolicy,
 };
 use crate::snapshots::main::reads::read_snapshot_nodes::read_snapshot_nodes;
 use crate::snapshots::main::write_sets::job_write_set::job_write_set;
+use crate::snapshots::main::write_sets::needed_functions::needed_functions;
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
 use crate::store::models::{ControlTransaction, Parameter};
@@ -121,7 +122,7 @@ enum Fit {
     Skipped(&'static str, String),
 }
 
-/// Whether the version in `row` can serve member `request` of group run `parent`: it must still have the member's job in the group, and that job must still select every node the member was queued with, so the group still accounts for each.
+/// Whether the version in `row` can serve member `request` of group run `parent`: it must still have the member's job in the group, and that job must still select every node the member was queued with, so the group still accounts for each. A build finds the functions those nodes call again on the version, which may call others.
 async fn version_fit(
     transaction: ControlTransaction,
     (parent, request): (&RunRequest, &RunRequest),
@@ -173,7 +174,11 @@ async fn version_fit(
             ),
         ));
     }
-    let selection: BTreeSet<String> = request.selection.clone();
+    let selection: BTreeSet<String> = if request.command == RunCommand::Build {
+        needed_functions(&transaction.store, snapshot_id, &request.selection).await?
+    } else {
+        request.selection.clone()
+    };
     let mut settings: BTreeMap<String, serde_json::Value> = job.settings.clone();
     if let Some(full_refresh) = request.settings.get(FULL_REFRESH_SETTING) {
         settings.insert(FULL_REFRESH_SETTING.into(), full_refresh.clone());

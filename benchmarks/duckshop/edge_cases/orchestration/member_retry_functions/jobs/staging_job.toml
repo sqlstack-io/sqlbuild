@@ -1,0 +1,4 @@
+# The fed orders call a function the job never names, so a retry of them alone builds it too.
+name = "staging_job"
+description = "Stage orders."
+select = "stg_orders broken_orders"

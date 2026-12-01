@@ -3158,6 +3158,23 @@ def round_trip_loader_files(
     }
 
 
+def member_retry_function_files(feed: Path, amount: str) -> dict[str, str]:
+    """DuckShop's staging member whose fed orders call functions it never names: broken_orders
+    selects `amount`, an expression of the feed's `value`."""
+    edge_cases: Path = Path("benchmarks/duckshop/edge_cases/orchestration/member_retry_functions")
+    return {
+        "orchestration/jobs/staging_job.toml": (edge_cases / "jobs/staging_job.toml").read_text(),
+        "sql/functions/sql/order_double.sql": (edge_cases / "order_double.sql").read_text(),
+        "sql/functions/sql/order_bonus.sql": (edge_cases / "order_bonus.sql").read_text(),
+        "sql/models/broken_orders.sql": (
+            "MODEL (description 'Fed orders.', materialized table);\n"
+            f"SELECT {amount} AS amount "
+            f"FROM read_csv('{feed}', columns={{'value': 'VARCHAR'}}, "
+            "header=true, auto_detect=false)\n"
+        ),
+    }
+
+
 def loader_member_outcome(
     group: BlockedGroup, loader_job: str, run: dict[str, Any]
 ) -> tuple[list[str], list[tuple[str, str, str | None]], bool]:
@@ -3255,6 +3272,20 @@ def blocked_member_group(
             control_query(database, "SELECT run_id FROM sqb_runs WHERE kind='group'")[0][0]
         )
         yield BlockedGroup(worker, database, url, feed, gate, marts, group_id)
+
+
+def wait_until_gate_read(group: BlockedGroup) -> None:
+    """Wait until gate_job reads the gate: it has verified its inputs on the version it was pinned
+    to, so the test can change the location's files once its launch is over."""
+    deadline: float = time.monotonic() + 30
+    while not control_query(
+        group.database,
+        "SELECT 1 FROM sqb_run_nodes n JOIN sqb_runs r ON r.run_id=n.run_id "
+        "WHERE r.job_key='gate_job' AND n.node_key='model:gate_orders' AND n.status='running'",
+    ):
+        assert group.worker.process.poll() is None, group.worker.log.read_text()
+        assert time.monotonic() < deadline, group.worker.log.read_text()
+        time.sleep(0.05)
 
 
 def open_gate(gate: Path) -> None:
