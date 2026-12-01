@@ -1,6 +1,8 @@
 //! Public records of compile driver.
 
-use crate::compile_driver::_helpers::setup::model_free_locations::model_free_locations;
+use crate::compile_driver::_helpers::setup::model_free_locations::{
+    kept_loader_schema, model_free_locations,
+};
 use pyo3::IntoPyObjectExt;
 use pyo3::prelude::Bound;
 use pyo3::prelude::Py;
@@ -85,6 +87,12 @@ impl TargetSettingsValues {
     #[must_use]
     pub fn loader_schema(&self) -> Option<&str> {
         self.loader_schema.as_deref()
+    }
+
+    /// The schema a `preserve` target keeps writes outside any model in: its `loader_schema`, when that names one.
+    #[must_use]
+    pub fn kept_loader_schema(&self) -> Option<&str> {
+        kept_loader_schema(self.loader_schema())
     }
 
     /// Python nodes' `(database, schema)` under these settings, as `model_free_locations` picks.

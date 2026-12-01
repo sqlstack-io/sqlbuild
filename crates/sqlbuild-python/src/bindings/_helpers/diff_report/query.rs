@@ -34,7 +34,10 @@ use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::ErrorId;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_base::types::CompilerDetach;
+use sqlbuild_analysis::assembly::target_checks::constants::PRESERVE_TARGET_VALUE;
 use sqlbuild_python_compile::compile_attachment::main::effective_target_namespace::effective_target_namespace;
+use sqlbuild_python_compile::compile_driver::main::setup::selected_target_settings::selected_target_settings;
+use sqlbuild_python_compile::compile_driver::models::TargetSettingsValues;
 use sqlbuild_python_front::compile_attachment::main::build_effective_runtime_config::build_effective_runtime_config;
 use sqlbuild_python_front::contracts::main::resolve_effective_adapter_name::resolve_effective_adapter_name;
 
@@ -208,6 +211,18 @@ pub(crate) fn prepare_query_diff<'py>(
         schema,
         ..
     }: ResolvedNamespace<'py> = namespace.extract()?;
+    let runtime: Bound<'py, PyTuple> = build_effective_runtime_config(
+        discovered,
+        Some(selected_target.clone()).filter(|value| !value.is_none()),
+        Some(cli_vars.clone()).filter(|value| !value.is_none()),
+    )
+    .and_then(|value| pyo3::IntoPyObjectExt::into_bound_py_any(value, py))?
+    .cast_into()?;
+    let (database, schema): (Bound<'py, PyAny>, Bound<'py, PyAny>) = scratch_namespace(
+        (discovered, &selected_target, &target_name),
+        (&adapter_name, &config, &adapter),
+        (database, schema, &runtime.get_item(1)?),
+    )?;
     if schema.is_none() {
         return Err(failure(
             py,
@@ -230,13 +245,6 @@ pub(crate) fn prepare_query_diff<'py>(
     )?;
     let left_sql: String = read_only_query(py, &left_sql, "left", &adapter)?;
     let right_sql: String = read_only_query(py, &right_sql, "right", &adapter)?;
-    let runtime: Bound<'py, PyTuple> = build_effective_runtime_config(
-        discovered,
-        Some(selected_target.clone()).filter(|value| !value.is_none()),
-        Some(cli_vars.clone()).filter(|value| !value.is_none()),
-    )
-    .and_then(|value| pyo3::IntoPyObjectExt::into_bound_py_any(value, py))?
-    .cast_into()?;
     let label = |name: &str, default: &str| -> PyResult<String> {
         let value: Bound<'py, PyAny> = native_field(request, name)?;
         let text: String = if value.is_truthy()? {
@@ -288,6 +296,49 @@ pub(crate) fn prepare_query_diff<'py>(
             ),
         ],
     )
+}
+
+/// Where the diff's scratch tables go: the target's namespace, except that a `preserve` target, which keeps
+/// each model's own schema, has none and keeps them in its `loader_schema`, as the build keeps node results.
+fn scratch_namespace<'py>(
+    (discovered, selected_target, target_name): (
+        &Bound<'py, PyAny>,
+        &Bound<'py, PyAny>,
+        &Bound<'py, PyAny>,
+    ),
+    (adapter_name, config, adapter): (&str, &Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    (database, schema, effective_vars): (Bound<'py, PyAny>, Bound<'py, PyAny>, &Bound<'py, PyAny>),
+) -> PyResult<(Bound<'py, PyAny>, Bound<'py, PyAny>)> {
+    let preserved = |value: &Bound<'py, PyAny>| -> PyResult<bool> {
+        Ok(value.extract::<Option<String>>()?.as_deref() == Some(PRESERVE_TARGET_VALUE))
+    };
+    if !preserved(&database)? && !preserved(&schema)? {
+        return Ok((database, schema));
+    }
+    let py: Python<'py> = adapter.py();
+    let settings: TargetSettingsValues = selected_target_settings(
+        (discovered, selected_target),
+        adapter_name,
+        (config, effective_vars, adapter),
+    )?;
+    if preserved(&schema)? && settings.kept_loader_schema().is_none() {
+        let target: String = target_name.str()?.extract()?;
+        return Err(failure(
+            py,
+            format!(
+                "Target '{target}' keeps each model's own schema, so a raw-query diff has no \
+                 schema for its scratch tables. Set targets.{target}.loader_schema; the diff keeps \
+                 them there, as the build keeps node results."
+            ),
+            "C227",
+            Some(&format!(
+                "to give the diff a schema, set this in sqlbuild_project.toml:\n            \
+                 [targets.{target}]\n            \
+                 loader_schema = \"my_schema\""
+            )),
+        ));
+    }
+    settings.node_locations_from((&database, &schema), adapter)
 }
 
 fn seconds(started: Instant) -> f64 {

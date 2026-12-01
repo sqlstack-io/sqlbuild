@@ -16,6 +16,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.diff._test_types import (
     DiffKeyFailureE2ETestCase,
     DiffSamplingPrecedenceE2ETestCase,
     DiffSamplingSeedE2ETestCase,
+    PreservedScratchE2ETestCase,
     QueryDiffOutcomeE2ETestCase,
     SingleDiffE2ETestCase,
 )
@@ -27,7 +28,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.diff.helpers import (
     reject_nonfinite_json_constant,
     run_sampled_diff,
 )
-from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import run_sqb
+from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import prepare_inline_project, run_sqb
 
 
 @pytest.mark.parametrize(
@@ -1635,3 +1636,73 @@ def test_given_invalid_dev_keys_when_running_diff_then_it_fails_clearly(
 
     assert result.returncode == 1, result.stdout + result.stderr
     assert test_case.expected_stderr_fragment in result.stderr, result.stdout + result.stderr
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        PreservedScratchE2ETestCase(
+            description="scratch tables go to the target's loader_schema",
+            target_settings='loader_schema = "diff_scratch"\n',
+            expected_exit_code=1,
+            expected_fragment="order_id=1 | 100 -> 999",
+            expected_artifact_schemas=("diff_scratch",),
+        ),
+        PreservedScratchE2ETestCase(
+            description="without a loader_schema the diff refuses and names the setting",
+            target_settings="",
+            expected_exit_code=2,
+            expected_fragment="targets.kept.loader_schema",
+            expected_artifact_schemas=(),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_preserve_target_when_running_query_diff_then_scratch_tables_use_a_real_schema(
+    test_case: PreservedScratchE2ETestCase,
+    tmp_path: Path,
+) -> None:
+    project_dir: Path = prepare_inline_project(
+        tmp_path=tmp_path,
+        project_name="preserve_diff",
+        repo_files={
+            "sqlbuild_project.toml": (
+                'name = "preserve_diff"\nadapter = "duckdb"\ndefault_target = "kept"\n\n'
+                '[connection]\ndatabase = "preserve_diff.duckdb"\n\n'
+                '[targets.kept]\nschema = "preserve"\n' + test_case.target_settings
+            ),
+        },
+    )
+
+    result: subprocess.CompletedProcess[str] = run_sqb(
+        command=(
+            "--no-color",
+            "diff",
+            "--left-query",
+            "SELECT 1 AS order_id, 100 AS amount_cents",
+            "--right-query",
+            "SELECT 1 AS order_id, 999 AS amount_cents",
+            "--key",
+            "order_id",
+        ),
+        project_dir=project_dir,
+    )
+
+    output: str = result.stdout + result.stderr
+    assert result.returncode == test_case.expected_exit_code, output
+    assert test_case.expected_fragment in output, output
+    connection: duckdb.DuckDBPyConnection = duckdb.connect(
+        str(project_dir / "preserve_diff.duckdb")
+    )
+    try:
+        artifact_schemas: list[tuple[str]] = connection.execute(
+            "SELECT DISTINCT table_schema FROM information_schema.tables "
+            "WHERE table_name = '_sqlbuild_fingerprints' ORDER BY 1"
+        ).fetchall()
+        schemas: list[tuple[str]] = connection.execute(
+            "SELECT schema_name FROM information_schema.schemata WHERE schema_name = 'preserve'"
+        ).fetchall()
+    finally:
+        connection.close()
+    assert tuple(row[0] for row in artifact_schemas) == test_case.expected_artifact_schemas
+    assert schemas == []

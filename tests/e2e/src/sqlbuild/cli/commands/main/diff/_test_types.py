@@ -108,3 +108,14 @@ class UnkeyedExamplesE2ETestCase:
     expected_from_order_ids: tuple[int, ...]
     expected_to_order_ids: tuple[int, ...]
     expected_truncated: bool
+
+
+@dataclass(frozen=True)
+class PreservedScratchE2ETestCase:
+    """A raw-query diff on a target whose schema is `preserve`."""
+
+    description: str
+    target_settings: str
+    expected_exit_code: int
+    expected_fragment: str
+    expected_artifact_schemas: tuple[str, ...]
