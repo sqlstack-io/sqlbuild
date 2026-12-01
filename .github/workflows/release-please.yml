@@ -40,9 +40,11 @@ jobs:
 
       # GitHub refuses to update the head of a pull request in the merge queue, so Release Please
       # can't add this push's commits to a queued release pull request and the release never
-      # catches up. Take it out of the queue first; the merge job below hands it back once its
-      # refreshed head passes the trusted checks, or at once when this run leaves it unchanged.
+      # catches up. Take it out of the queue first; the org Request Auto-Merge workflow and the
+      # merge job below hand it back once its refreshed head passes the trusted checks, or at once
+      # when this run leaves it unchanged. Only main runs re-queue it, so only they dequeue it.
       - name: Dequeue the release pull request
+        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ steps.delivery-token.outputs.token }}
         run: |
@@ -61,9 +63,19 @@ jobs:
           if [[ "${queued}" != "true" ]]; then
             exit 0
           fi
-          gh api graphql -f id="${id}" -f query='
+          # The queue may drop or merge it between the query and the mutation; that is fine.
+          if ! gh api graphql -f id="${id}" -f query='
             mutation($id: ID!) { dequeuePullRequest(input: {id: $id}) { clientMutationId } }' \
-            > /dev/null
+            > /dev/null; then
+            still_queued="$(gh api graphql -f id="${id}" -f query='
+              query($id: ID!) { node(id: $id) { ... on PullRequest { isInMergeQueue } } }' \
+              --jq '.data.node.isInMergeQueue')"
+            if [[ "${still_queued}" != "false" ]]; then
+              echo "::error::Could not take release pull request #${number} out of the merge queue"
+              exit 1
+            fi
+            exit 0
+          fi
           echo "Took release pull request #${number} out of the merge queue before refreshing it" \
             >> "${GITHUB_STEP_SUMMARY}"
 
