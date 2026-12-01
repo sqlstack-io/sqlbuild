@@ -10,8 +10,8 @@ import { zoomTo } from './zoom';
 const shots = process.env.SHOTS;
 
 const GRAPHS: { name: string; path: string; click?: string }[] = [
-	{ name: 'group', path: '/jobs/warehouse_nightly?mock&awkward' },
-	{ name: 'group-members', path: '/jobs/warehouse_nightly?mock&awkward', click: 'Folders' },
+	{ name: 'group', path: '/jobs/warehouse_nightly?mock&awkward', click: 'Folders' },
+	{ name: 'group-members', path: '/jobs/warehouse_nightly?mock&awkward' },
 	{ name: 'lineage-overview', path: '/lineage?mock&large' },
 	// Opened, its models' names share endings across layers and folders.
 	{ name: 'lineage-overview-open', path: '/lineage?mock&large', click: 'Expand all' },

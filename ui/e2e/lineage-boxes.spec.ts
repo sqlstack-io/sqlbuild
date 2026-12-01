@@ -1,8 +1,8 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
 // Lineage's folder boxes: hovering an open box only outlines it; a card lights its edges once the
-// pointer rests on it; clicking a box's body selects it and lights its edges; its header drags the
-// box, and a click on the header closes it without leaving anything dimmed.
+// pointer rests on it; clicking a box's body selects it for the details panel and fades nothing; its
+// header drags the box, and a click on the header closes it without leaving anything dimmed.
 test.use({ viewport: { width: 1600, height: 1000 } });
 
 const dimmed = (page: Page) =>
@@ -78,15 +78,22 @@ test("a card lights its edges only once the pointer rests, and leaving clears at
   await expect(dimmed(page)).toHaveCount(0, { timeout: 150 });
 });
 
-test("clicking a box body selects it and lights its edges; the canvas clears it", async ({
+test("clicking a box body selects it for the details panel and fades nothing; the canvas clears it", async ({
   page,
 }) => {
   const open = await openFirstFolder(page);
+  const shown = await page.locator(".svelte-flow__node").count();
   const { x, y } = await bodyPoint(open);
   await page.mouse.click(x, y);
   await expect(open).toHaveClass(/box-picked/);
+  // The panel names the folder and counts what the graph holds in it.
+  const label = (await open.locator(".folder-head").innerText()).split(/\s/)[0];
+  await expect(page.locator(".inspector-panel .inspector-head")).toContainText(label);
+  await expect(page.locator(".inspector-panel")).toContainText(/In this folder\s*[1-9][\d,]* nodes?/);
   await page.mouse.move(2, 500);
-  await expect.poll(() => dimmed(page).count()).toBeGreaterThan(0);
+  await page.waitForTimeout(400);
+  await expect(dimmed(page)).toHaveCount(0);
+  await expect(page.locator(".svelte-flow__node")).toHaveCount(shown);
   const bare = await emptyCanvasPoint(page);
   await page.mouse.click(bare.x, bare.y);
   await expect(open).not.toHaveClass(/box-picked/);

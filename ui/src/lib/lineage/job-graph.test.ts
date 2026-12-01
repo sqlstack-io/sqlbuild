@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Node } from '@xyflow/svelte';
 import type { CatalogNode } from '$lib/api';
-import { boxId, jobGraph, layoutJobGraph } from './job-graph';
+import { boxId, jobGraph, layoutJobGraph, layoutLayer } from './job-graph';
 
 const node = (key: string, upstream: string[] = []) => ({ key, kind: 'table', upstream, tags: [], stale: null, checks: null }) as unknown as CatalogNode;
 const measured = (nodes: Node[]) => nodes.map((n) => (n.type === 'job' ? n : { ...n, measured: { width: 236, height: 61 } }));
@@ -90,12 +90,12 @@ describe('job graph', () => {
 		for (let i = 0; i < 30; i++) expect(x(`model:stg_${i}`)).toBeGreaterThan(x('model:src'));
 	});
 
-	it('leaves a graph that needs no wrapping as dagre lays it out', () => {
-		// `extra` only feeds the end of a long chain, so it sits just before it, not back at the start.
+	it('starts a source in the first column even when it only feeds the end of a long chain', () => {
+		// `extra` only feeds the end of a long chain; it still sits with the chain's start, as sources do on every graph.
 		const chain = [node('model:a'), node('model:b', ['model:a']), node('model:c', ['model:b']), node('model:d', ['model:c']), node('model:extra'), node('model:end', ['model:d', 'model:extra'])];
 		const { nodes, edges } = jobGraph(chain.map((n) => n.key), chain);
 		const x = new Map(layoutJobGraph(measured(nodes), edges).map((n) => [n.id, n.position.x]));
-		expect(x.get('model:extra')).toBe(x.get('model:d'));
+		expect(x.get('model:extra')).toBe(x.get('model:a'));
 	});
 
 	it('keeps every box right of the boxes it runs after when their columns wrap', () => {
@@ -135,5 +135,24 @@ describe('job graph', () => {
 			['model:raw', 'asset', undefined],
 			['model:stg', 'asset', undefined]
 		]);
+	});
+});
+
+describe('columns by the longest path', () => {
+	// A chain a → b → c → d, a source s read only by d, and a separate chain x → y.
+	const items = ['a', 'b', 'c', 'd', 's', 'x', 'y'].map((id) => ({ id, width: 200, height: 60 }));
+	const pairs = [['a', 'b'], ['b', 'c'], ['c', 'd'], ['s', 'd'], ['x', 'y']] as const;
+	const rects = layoutLayer(items, pairs, 24);
+	const x = (id: string) => rects.get(id)!.x;
+
+	it('puts every source in the first column, however late what it feeds', () => {
+		expect([x('s'), x('x')]).toEqual([x('a'), x('a')]);
+		expect(x('a')).toBe(0);
+	});
+
+	it('draws every wait left to right, each card one column past the longest path to it', () => {
+		for (const [s, t] of pairs) expect(x(s), `${s} before ${t}`).toBeLessThan(x(t));
+		expect([x('b'), x('y')]).toEqual([x('b'), x('b')]);
+		expect(new Set(['a', 'b', 'c', 'd'].map(x)).size).toBe(4);
 	});
 });

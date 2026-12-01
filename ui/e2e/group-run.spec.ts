@@ -36,20 +36,21 @@ async function watchLongTasks(page: Page) {
 const longTasks = (page: Page) => page.evaluate(() => (window as unknown as { __long: number[] }).__long);
 
 /**
- * Counts the JavaScript calls the page's own code makes, in SvelteKit's route modules (Chrome's precise
- * coverage): a count of work, not of time, so a busy runner gives the same. Shared modules are left out
- * because the fake change feed reconnects on the browser's own timer and costs calls there. With the page's
+ * Counts the JavaScript calls the page's own code makes (Chrome's precise coverage): a count of work, not of
+ * time, so a busy runner gives the same. By default only SvelteKit's route modules count; with `shared`, so do
+ * the shared modules, for code such as the graph's that the route modules import. Those need the fake's feed
+ * held open (`holdFeed`), or its reconnects cost calls there. With the page's
  * clock paused its code is idle, so `settle` waits until the page has done all a step set off, reads answered
  * and drawn, however long that takes here; it returns the calls since the last settle, so work that finishes
  * late still counts against its step.
  */
-async function countCalls(page: Page, fake: FakeControl) {
+async function countCalls(page: Page, fake: FakeControl, { shared = false } = {}) {
 	const cdp = await page.context().newCDPSession(page);
 	await cdp.send('Profiler.enable');
 	await cdp.send('Profiler.startPreciseCoverage', { callCount: true, detailed: false });
 	const take = async () => {
 		const { result } = await cdp.send('Profiler.takePreciseCoverage');
-		return result.filter((s) => s.url.includes('/_app/immutable/nodes/')).reduce((sum, s) => sum + s.functions.reduce((n, f) => n + f.ranges[0].count, 0), 0);
+		return result.filter((s) => s.url.includes(shared ? '/_app/immutable/' : '/_app/immutable/nodes/')).reduce((sum, s) => sum + s.functions.reduce((n, f) => n + f.ranges[0].count, 0), 0);
 	};
 	return async function settle(): Promise<number> {
 		let total = 0;
@@ -407,7 +408,7 @@ test('a browser that chose the tree column opens group runs with it', async ({ p
  * most nodes built, one job failing, a few running, the rest waiting. Each built node logged its finish and
  * each job printed lines, so the Log tab has lines to keep or rebuild. Returns the run and a `settle` counting calls from here.
  */
-async function liveNightly(page: Page, jobs: number, models: number) {
+async function liveNightly(page: Page, jobs: number, models: number, { graph = false } = {}) {
 	const { fake, run } = server(Array.from({ length: jobs }, (_, i) => `job_${String(i).padStart(2, '0')}`), models);
 	const built = Math.floor(models * 0.8);
 	for (const [i, member] of run.members.entries()) {
@@ -429,7 +430,13 @@ async function liveNightly(page: Page, jobs: number, models: number) {
 	await page.goto(`/runs/${run.id}`);
 	await watchLongTasks(page);
 	await expect(page.getByTestId('run-tree').getByRole('treeitem').first()).toBeVisible({ timeout: 30_000 });
-	const settle = await countCalls(page, fake);
+	if (graph) {
+		await page.getByRole('tab', { name: 'Graph' }).click();
+		await expect(page.locator('.svelte-flow__node-member').first()).toBeVisible({ timeout: 30_000 });
+	}
+	// The graph's code is shared with the job pages, so with it drawn the shared modules count too.
+	fake.holdFeed = graph;
+	const settle = await countCalls(page, fake, { shared: graph });
 	await page.clock.pauseAt(Date.now() + 1000);
 	await page.clock.runFor(4000);
 	await settle();
@@ -495,6 +502,42 @@ test('a live update costs what the jobs it moved hold, not what the whole group 
 	const small = await cost(20);
 	const large = await cost(40);
 	expect(large / small, `calls for 5 updates: ${small} at 20 jobs, ${large} at 40`).toBeLessThan(UPDATE_SCALING);
+});
+
+test("a group run's graph redraws a job's card as the job moves", async ({ page }) => {
+	const { fake, run } = server(['load_orders', 'stage_orders']);
+	run.members[1].queued = true;
+	await fake.install(page);
+	await page.goto(`/runs/${run.id}`);
+	await page.getByRole('tab', { name: 'Graph' }).click();
+	const card = (job: string) => page.locator('.svelte-flow__node-member').filter({ hasText: job }).locator('.status .label');
+	await expect(card('stage_orders')).toHaveText(/queued/i, { timeout: 20_000 });
+	run.members[1].queued = false;
+	fake.advance(run.members[1]);
+	await expect(card('stage_orders')).toHaveText(/running/i);
+});
+
+test("a live update to a group run's graph costs what the jobs it moved hold, not what the whole group holds", async ({ browser, baseURL }) => {
+	// As above, with the Graph tab open: the same five jobs move in a run of 20 jobs and in one of 40.
+	const cost = async (jobs: number) => {
+		const context = await browser.newContext({ baseURL });
+		const page = await context.newPage();
+		const { fake, run, settle } = await liveNightly(page, jobs, 75, { graph: true });
+		await watchLongTasks(page);
+		for (let i = 0; i < 5; i++) fake.advance(run.members[i]);
+		let calls = await settle();
+		await page.clock.runFor(3000);
+		calls += await settle();
+		const long = Math.max(0, ...(await longTasks(page)));
+		await context.close();
+		return { calls, long };
+	};
+	const small = await cost(20);
+	const large = await cost(40);
+	console.log(`graph: calls for 5 updates ${small.calls} at 20 jobs, ${large.calls} at 40; longest task ${small.long} and ${large.long}`);
+	expect(large.calls / small.calls, `calls for 5 updates: ${small.calls} at 20 jobs, ${large.calls} at 40`).toBeLessThan(UPDATE_SCALING);
+	// And no single task comes near a second, however fast the machine.
+	expect(large.long).toBeLessThan(500);
 });
 
 test("a statement list read the control database stopped at its limit fails in the Statements tab alone, and the Runs page still loads", async ({ page }) => {

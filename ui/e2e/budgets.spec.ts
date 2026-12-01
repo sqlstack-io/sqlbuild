@@ -1,6 +1,6 @@
 import { originalPositionFor, TraceMap } from '@jridgewell/trace-mapping';
 import { expect, test, type CDPSession, type Page } from '@playwright/test';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 // Work budgets: what each interaction costs, counted rather than timed, so a slow or busy machine gives
@@ -183,6 +183,9 @@ async function open(page: Page, path: string, ready: string): Promise<CDPSession
 
 const MOCK_SOURCE = '/src/lib/api/mock/';
 const inMock = new Map<string, (offset: number) => boolean>();
+/** Whether the build has source maps: its route modules each have one. */
+let mapped: boolean | undefined;
+const buildHasMaps = () => (mapped ??= readdirSync(fileURLToPath(new URL('../build/_app/immutable/nodes', import.meta.url))).some((f) => f.endsWith('.js.map')));
 
 /**
  * Whether the function starting at `offset` of the built script at `pathname` is the mock client's, from
@@ -193,10 +196,16 @@ function mockAt(pathname: string): (offset: number) => boolean {
 	const known = inMock.get(pathname);
 	if (known) return known;
 	const file = fileURLToPath(new URL(`../build${pathname}`, import.meta.url));
-	let source: string;
+	const source = readFileSync(file, 'utf8');
+	// A script the bundler wrote with no source of its own, such as its module preload helper, has no map
+	// and holds none of the mock's code; in a build with maps, every other script names its map.
+	if (!source.includes('//# sourceMappingURL=') && buildHasMaps()) {
+		const none = () => false;
+		inMock.set(pathname, none);
+		return none;
+	}
 	let map: TraceMap;
 	try {
-		source = readFileSync(file, 'utf8');
 		map = new TraceMap(readFileSync(`${file}.map`, 'utf8'));
 	} catch (error) {
 		throw new Error(`The work budgets need the build's source maps to leave the mock client's calls out; build with \`npm run build -- --sourcemap\`. ${error}`);
@@ -348,13 +357,16 @@ async function emptyPoint(page: Page): Promise<{ x: number; y: number }> {
 
 const CARD = '.svelte-flow__node';
 const GRAPHS = [
+	// Jobs open flat; by folder is the same group with Folders on, as a person leaves it.
 	{ name: 'large group', path: '/jobs/warehouse_nightly?mock&still' },
+	{ name: 'large group by folder', path: '/jobs/warehouse_nightly?mock&still', folders: true },
 	{ name: 'Lineage overview', path: '/lineage?mock&large&still' }
 ];
 
-for (const { name, path } of GRAPHS) {
+for (const { name, path, folders } of GRAPHS) {
 	test(`${name}: wheel zoom and drag-pan`, async ({ page }) => {
 		test.setTimeout(240_000);
+		if (folders) await page.addInitScript(() => localStorage.setItem('sqlbuild.jobGraph.folders', '1'));
 		const cdp = await open(page, path, `.graph-canvas:not(.unfitted) ${CARD}`);
 		const box = (await page.locator('.svelte-flow').first().boundingBox())!;
 		const centre = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
@@ -535,14 +547,21 @@ test('Overview and folder view on a 10,000-node project', async ({ page }) => {
 // recalculation; an animation left running raises `animated`; windowing switched off draws 5,000 rows
 // instead of 20.
 const BUDGETS: Record<string, Budget> = {
+	// The group as it opens, every job flat: the same gesture as by folder below, with 42 cards in view
+	// instead of 9, so the settle starts 168 fades on 42 cards (the widest recalculation, 1,304 elements).
+	// Measured restyles 118, relayouts 275, forced 0, mutations 108, 5,818 nodes, 42 cards.
+	'large group wheel zoom': { restyles: 120, relayouts: 277, forced: 2, widest: 1306, animations: 170, animated: 44, mutations: 110, nodes: 6100, drawn: 45, reads: 0 },
+	// 40 pointer moves across denser cards: one transform write each, plus the cards panned into view.
+	// Measured restyles 110, relayouts 22, forced 1, widest 419, animations 4, animated 1, mutations 105.
+	'large group drag-pan': { restyles: 112, relayouts: 24, forced: 3, widest: 421, animations: 6, animated: 3, mutations: 107, nodes: 6100, drawn: 45, reads: 0 },
 	// 60 wheel steps: the viewport transform is written once per step that moves (35; the rest stop at
 	// the zoom limit), the zoom buttons toggle 3 times, and the settle restyles 7 edge paths, redraws the
 	// grid, sets the canvas classes and starts the cards' 36 fades (the widest recalculation, 223
 	// elements, 9 animated). Measured restyles 68, relayouts 64, forced 0, mutations 56, 2,359 nodes, 9 cards.
-	'large group wheel zoom': { restyles: 70, relayouts: 66, forced: 2, widest: 225, animations: 38, animated: 11, mutations: 56, nodes: 2600, drawn: 12, reads: 0 },
+	'large group by folder wheel zoom': { restyles: 70, relayouts: 66, forced: 2, widest: 225, animations: 38, animated: 11, mutations: 56, nodes: 2600, drawn: 12, reads: 0 },
 	// 40 pointer moves: one transform write each, plus the settle.
 	// Measured restyles 58, relayouts 2, forced 0–1, widest 62, animations 4, animated 1, mutations 51.
-	'large group drag-pan': { restyles: 60, relayouts: 4, forced: 3, widest: 64, animations: 6, animated: 3, mutations: 53, nodes: 2600, drawn: 12, reads: 0 },
+	'large group by folder drag-pan': { restyles: 60, relayouts: 4, forced: 3, widest: 64, animations: 6, animated: 3, mutations: 53, nodes: 2600, drawn: 12, reads: 0 },
 	// 45 moving steps, then the settle: canvas classes, the grid redraw and the compact level.
 	// Measured restyles 67, relayouts 92, forced 0, widest 319, animations 52, animated 13, mutations 59,
 	// 3,011 nodes, 13 cards.

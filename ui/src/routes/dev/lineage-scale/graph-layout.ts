@@ -1,12 +1,13 @@
 import type { Edge, Node } from '@xyflow/svelte';
+import { CARD_HEIGHT, CARD_WIDTH } from '$lib/lineage/geometry';
 
 // Whole-graph layered layout for large projects. Stand-in for what `sqb compile`
 // would emit: columns are dependency depth, and each column is ordered by a few
 // barycentre sweeps so connected models sit near each other. Sizes and gaps
 // match the lineage page's default cards and dagre spacing.
 
-export const NODE_W = 236;
-export const NODE_H = 61;
+export const NODE_W = CARD_WIDTH;
+export const NODE_H = CARD_HEIGHT;
 export const GAP_X = 76;
 export const GAP_Y = 18;
 export const COL_STEP = NODE_W + GAP_X;

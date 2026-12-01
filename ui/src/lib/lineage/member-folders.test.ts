@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { declarationFolder, memberFolderTree, membersIn, memberStandIn } from './member-folders';
+import { closedAround, itemsIn } from './folder-graph';
+import { declarationFolder, memberFolderTree } from './member-folders';
 
 const files: Record<string, string> = {
 	load_orders: 'jobs/load/orders.py:3',
@@ -25,17 +26,17 @@ describe('member folders', () => {
 		expect(tree.folders.get('jobs/load')!.label).toBe('load');
 		expect(tree.folders.get('jobs/build')!.folders).toEqual(['jobs/build/orders']);
 		expect(tree.folders.get('jobs/build/orders')!.label).toBe('orders');
-		expect(membersIn(tree, 'jobs/build')).toEqual(['build_regions', 'build_orders', 'build_returns']);
+		expect(itemsIn(tree, 'jobs/build')).toEqual(['build_regions', 'build_orders', 'build_returns']);
 	});
 
 	it('draws a folder holding one member as that member’s card', () => {
 		expect(tree.folders.has('jobs/exports')).toBe(false);
 		expect(tree.loose).toEqual(['export_inventory', 'cleanup']);
-		expect(tree.folders.get('jobs/build')!.members).toEqual(['build_regions']);
+		expect(tree.folders.get('jobs/build')!.nodes).toEqual(['build_regions']);
 	});
 
 	it('stands a member in for its outermost closed folder', () => {
-		const standIn = memberStandIn(tree, new Set(['jobs/build']));
+		const standIn = (m: string) => closedAround(tree, new Set(['jobs/build']), m);
 		expect(standIn('build_orders')).toBe('jobs/build/orders');
 		expect(standIn('build_regions')).toBe(null);
 		expect(standIn('load_orders')).toBe('jobs/load');

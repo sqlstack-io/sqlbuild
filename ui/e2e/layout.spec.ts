@@ -332,27 +332,32 @@ for (const width of WIDTHS) {
 					return { members: rect('.svelte-flow__node[data-id^="member:"]').length, folders: rect('.svelte-flow__node[data-id^="jobfolder:"]').length, cards: cards.length, edges: document.querySelectorAll('.svelte-flow__edge').length, inside: inside.length };
 				});
 			const opened = await viewOf(page);
-			// A group this large opens by folder, closed, with a line per pair of folders.
+			// It opens flat: every member, no folder, and only the waits no other wait implies, at most two lines per member.
 			let found = await drawn();
-			expect(found.folders, 'closed folders drawn').toBeGreaterThan(1);
-			expect(found.edges, 'lines between folders').toBeLessThanOrEqual(2 * found.cards);
+			expect(found.members, 'members drawn').toBeGreaterThanOrEqual(40);
+			expect(found.folders, 'folders drawn').toBe(0);
+			expect(found.edges, 'lines drawn').toBeLessThanOrEqual(2 * found.members);
 			expect(found.inside, 'cards wholly in view after load').toBeGreaterThan(0);
-			// Without folders: every member, and only the waits no other wait implies, at most two lines per member.
+			expect(await page.evaluate(`(${anchorOutside.toString()})()`), 'start card after load').toEqual([]);
+			expect(await page.locator('.svelte-flow[data-fit-anchor]').getAttribute('data-fit-anchor')).toMatch(/^member:/);
+			// With Folders on, a group this large draws its folders closed, with a line per pair of folders.
+			await page.getByRole('button', { name: 'Folders' }).click();
+			await expect.poll(async () => (await drawn()).folders).toBeGreaterThan(1);
+			found = await drawn();
+			expect(found.edges, 'lines between folders').toBeLessThanOrEqual(2 * found.cards);
+			// The choice is remembered: the page opens by folder again, until Folders is turned off.
+			await page.reload();
+			await settle(page);
+			await expect.poll(async () => (await drawn()).folders).toBeGreaterThan(1);
 			await page.getByRole('button', { name: 'Folders' }).click();
 			await expect.poll(async () => (await drawn()).members).toBeGreaterThanOrEqual(40);
-			found = await drawn();
-			expect(found.edges, 'lines drawn').toBeLessThanOrEqual(2 * found.members);
-			// Larger than the view now: the refit starts on a card wholly in view.
-			await page.waitForTimeout(500);
-			expect(await page.evaluate(`(${anchorOutside.toString()})()`), 'start card after Folders off').toEqual([]);
-			expect(await page.locator('.svelte-flow[data-fit-anchor]').getAttribute('data-fit-anchor')).toMatch(/^member:/);
-			// The shared toolbar: Expand all opens members in place, Reset closes them and brings folders back.
+			// The shared toolbar: Expand all opens members in place, Reset closes them and keeps Folders as chosen.
 			const boxes = () => page.locator('.svelte-flow__node-memberBox').count();
 			await page.getByRole('button', { name: 'Expand all' }).click();
 			await expect.poll(boxes).toBeGreaterThan(0);
 			await page.getByRole('button', { name: 'Reset' }).click();
 			await expect.poll(boxes).toBe(0);
-			await expect.poll(async () => (await drawn()).folders).toBeGreaterThan(1);
+			await expect.poll(async () => (await drawn()).folders).toBe(0);
 			// Back to the view it opened on, after all that, and again after zooming in.
 			await expect.poll(() => viewOf(page), { message: 'the view after Reset' }).toBe(opened);
 			await expectResetToInitialView(page, opened);

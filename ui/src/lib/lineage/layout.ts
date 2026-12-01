@@ -1,9 +1,8 @@
 import dagre from '@dagrejs/dagre';
 import type { Node, Edge } from '@xyflow/svelte';
+// Before Svelte Flow measures a card, it is the default card's size.
+import { CARD_HEIGHT, CARD_WIDTH } from './geometry';
 
-// Fallback dimensions used before a node has been measured by Svelte Flow.
-const DEFAULT_WIDTH = 236;
-const DEFAULT_HEIGHT = 61;
 
 export type LayoutOptions = {
 	/** gap between layers (columns) in LR mode */
@@ -23,8 +22,8 @@ const RECENT_MAX = 8;
  */
 export function layoutGraph(nodes: Node[], edges: Edge[], opts: LayoutOptions = {}): Node[] {
 	const size = (node: Node) => ({
-		width: node.measured?.width ?? (node.width as number) ?? DEFAULT_WIDTH,
-		height: node.measured?.height ?? (node.height as number) ?? DEFAULT_HEIGHT
+		width: node.measured?.width ?? (node.width as number) ?? CARD_WIDTH,
+		height: node.measured?.height ?? (node.height as number) ?? CARD_HEIGHT
 	});
 	const shape = JSON.stringify([
 		opts,

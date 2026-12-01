@@ -1,6 +1,6 @@
 import type { Edge, Node } from '@xyflow/svelte';
 
-// Synthetic warehouse-shaped lineage for scale testing (?models=N on /lineage).
+// Synthetic warehouse-shaped lineage for scale testing (/dev/lineage-scale?models=N, dev server only).
 // Deterministic: the same N always produces the same graph. Models carry the
 // same fields as the catalog-backed lineage cards (kind, icon, checks, stale,
 // tags, ...) so the real cards render in full.
