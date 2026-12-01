@@ -1,3 +1,4 @@
+use std::cell::Cell;
 use std::collections::BTreeMap;
 
 use uuid::Uuid;
@@ -8,11 +9,18 @@ use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::main::listings::list_runs::list_runs;
 use crate::runs::models::{NodeOutcome, RunChange, RunFailurePhase};
 use crate::runs::tests::failure_event_helpers::{MISSING, end_run, report, summarize};
-use crate::runs::tests::helpers::{queue, request, snapshot};
-use crate::runs::tests::test_types::{RunFailureEventTestCase, RunFailureSummary};
+use crate::runs::tests::helpers::{queue, request, request_runs, snapshot};
+use crate::runs::tests::test_types::{
+    RunFailureEventTestCase, RunFailureListingTestCase, RunFailureSummary,
+};
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
+use crate::store::_helpers::statement_count::STATEMENTS;
+use crate::store::main::begin::begin;
+use crate::store::main::commit::commit;
 use crate::store::main::migrate_store::migrate_store;
+use crate::store::main::query::query;
+use crate::store::models::TransactionMode;
 use crate::store::tests::helpers::read_recall_events;
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
@@ -203,9 +211,79 @@ fn given_a_failed_run_when_it_finishes_then_its_run_failed_event_says_why_where_
                 .await
                 .expect("list");
             assert_eq!(
-                runs.iter().map(|run| run.failure.clone()).collect::<Vec<_>>(),
+                runs.iter()
+                    .map(|run| run.failure.clone())
+                    .collect::<Vec<_>>(),
                 vec![failure.error.clone()],
                 "{}: the run's read says why as its run_failed event does",
+                test_case.description
+            );
+            close_test_store(fixture).await;
+        });
+    }
+}
+
+/// The store statements listing a full page of runs that all failed outside any node may issue.
+const FAILED_PAGE_STATEMENTS: usize = 20;
+
+#[test]
+fn given_a_page_of_runs_that_failed_outside_any_node_when_listed_then_each_says_why_in_a_bounded_number_of_statements()
+ {
+    let test_cases = [
+        RunFailureListingTestCase {
+            description: "SQLite",
+            backend: Backend::Sqlite,
+        },
+        RunFailureListingTestCase {
+            description: "PostgreSQL",
+            backend: Backend::Postgres,
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let Some(fixture) = open_test_store(test_case.backend).await else {
+                return;
+            };
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let location = create_location(store, "orders", "test-admin")
+                .await
+                .expect("location");
+            let published = publish_snapshot(store, &snapshot(location))
+                .await
+                .expect("snapshot");
+            let requests: Vec<_> = (1..=1000)
+                .map(|id| request((location, published.snapshot_id), id, 1, &["orders"]))
+                .collect();
+            request_runs(store, &requests).await;
+            let transaction = begin(store, TransactionMode::Write).await.expect("begin");
+            let (transaction, _) = query(
+                transaction,
+                "UPDATE sqb_runs SET status='failed', status_reason='Couldn''t run: the project did not load; nothing ran'",
+                vec![],
+            )
+            .await
+            .expect("fail every run before it launched");
+            commit(transaction).await.expect("commit");
+            let (runs, issued) = STATEMENTS
+                .scope(Cell::new(0), async {
+                    let runs = list_runs(store, (location, "development"), 1000).await;
+                    (runs, STATEMENTS.with(Cell::get))
+                })
+                .await;
+            let runs = runs.expect("list");
+            assert_eq!(
+                (
+                    runs.len(),
+                    runs.iter().filter(|run| run.failure.is_some()).count()
+                ),
+                (1000, 1000),
+                "{}: every run says why it failed",
+                test_case.description
+            );
+            assert!(
+                issued <= FAILED_PAGE_STATEMENTS,
+                "{}: reading why a page of runs failed takes {issued} statements; one read per run would take thousands",
                 test_case.description
             );
             close_test_store(fixture).await;

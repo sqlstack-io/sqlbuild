@@ -748,6 +748,11 @@ pub(crate) struct RunFailureEventTestCase {
     pub(crate) expected_summary: RunFailureSummary,
 }
 
+pub(crate) struct RunFailureListingTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+}
+
 /// The parts of a `run_failed` event a test compares; node links are relative to the run's page.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct RunFailureSummary {

@@ -11,8 +11,8 @@ use crate::store::models::{ControlTransaction, Parameter};
 use crate::warehouse_history::_helpers::run_failures::read_members_failure_recall;
 use crate::warehouse_history::models::RunFailureRecall;
 
-/// Runs whose group members are read per statement, well inside every store's bound-parameter limit.
-const RUNS_PER_STATEMENT: usize = 500;
+/// Runs whose group members are read per statement: a full page of runs, well inside every store's bound-parameter limit.
+const RUNS_PER_STATEMENT: usize = 1_000;
 
 /// Each run's audit failures (the first `limit` by name), failing invocation and reported phases, over the run and its current group members.
 pub(crate) async fn read_run_failure_recalls(
@@ -29,7 +29,8 @@ pub(crate) async fn read_run_failure_recalls(
         .map(|run_id| (*run_id, BTreeSet::from([*run_id])))
         .collect();
     for chunk in run_ids.chunks(RUNS_PER_STATEMENT) {
-        let placeholders: Vec<String> = (1..=chunk.len()).map(|index| format!("${index}")).collect();
+        let placeholders: Vec<String> =
+            (1..=chunk.len()).map(|index| format!("${index}")).collect();
         let children;
         (transaction, children) = query(
             transaction,

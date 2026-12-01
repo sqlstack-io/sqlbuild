@@ -8,8 +8,8 @@ use crate::store::errors::ControlError;
 use crate::store::main::query::query;
 use crate::store::models::{ControlTransaction, Parameter};
 
-/// Runs looked up per statement, well inside every store's bound-parameter limit.
-const RUNS_PER_STATEMENT: usize = 500;
+/// Runs looked up per statement: a full page of runs, well inside every store's bound-parameter limit.
+const RUNS_PER_STATEMENT: usize = 1_000;
 
 /// Each run's `scheduler/<run>`, then `worker/<claim>` when its scheduler's latest claim names one.
 pub(crate) async fn runs_invocations(
@@ -22,7 +22,8 @@ pub(crate) async fn runs_invocations(
         .collect();
     let mut latest: BTreeSet<Uuid> = BTreeSet::new();
     for chunk in run_ids.chunks(RUNS_PER_STATEMENT) {
-        let placeholders: Vec<String> = (1..=chunk.len()).map(|index| format!("${index}")).collect();
+        let placeholders: Vec<String> =
+            (1..=chunk.len()).map(|index| format!("${index}")).collect();
         let claims;
         (transaction, claims) = query(
             transaction,

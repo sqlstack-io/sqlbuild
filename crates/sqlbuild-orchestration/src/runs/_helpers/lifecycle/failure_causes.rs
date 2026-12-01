@@ -24,7 +24,9 @@ pub(crate) async fn failure_causes(
     if failed.is_empty() {
         return Ok(transaction);
     }
-    let placeholders: Vec<String> = (1..=failed.len()).map(|index| format!("${index}")).collect();
+    let placeholders: Vec<String> = (1..=failed.len())
+        .map(|index| format!("${index}"))
+        .collect();
     let (transaction, rows) = query(
         transaction,
         &format!(

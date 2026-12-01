@@ -14,8 +14,8 @@ use crate::warehouse_history::_helpers::run_recall::{RunRecallScope, invocation_
 use crate::warehouse_history::constants::INVOCATION_PHASE_EVENT;
 use crate::warehouse_history::models::RunFailureRecall;
 
-/// Runs read per statement; each binds up to three parameters for its invocations.
-const RUNS_PER_STATEMENT: usize = 200;
+/// Runs read per statement; each adds up to three terms to the invocation filter, under SQLite's expression depth of 1,000.
+const RUNS_PER_STATEMENT: usize = 250;
 
 /// Each run's error-severity audit failures, latest invocation error and reported phases, in three statements per chunk.
 pub(crate) async fn read_members_failure_recall(
@@ -44,7 +44,8 @@ pub(crate) async fn read_members_failure_recall(
                 owners.get(namespace.as_str()).copied()
             })
         };
-        let scope = RunRecallScope::of_invocations(owners.keys().map(|&name| name.to_owned()).collect());
+        let scope =
+            RunRecallScope::of_invocations(owners.keys().map(|&name| name.to_owned()).collect());
         let (filter, parameters) = invocation_filter(&scope, 1);
         let audits;
         (transaction, audits) = query(
@@ -110,7 +111,11 @@ pub(crate) async fn read_members_failure_recall(
             let (Some(member), Some(phase)) = (owner(row), row["phase"].as_str()) else {
                 continue;
             };
-            recalls.entry(member).or_default().phases.insert(phase.to_owned());
+            recalls
+                .entry(member)
+                .or_default()
+                .phases
+                .insert(phase.to_owned());
         }
     }
     Ok((transaction, recalls))
