@@ -4,7 +4,7 @@
 	import ClearInputButton from '$lib/components/clear-input-button.svelte';
 	import type { SelectionVocabulary } from '$lib/api';
 	import type { ChoiceOption } from '$lib/list/choice';
-	import { backspace, choose, comma, commit, draftToken, fieldOf, finished, type FieldState } from '$lib/selection/field';
+	import { backspace, choose, comma, commit, draftToken, fieldOf, finished, isOperatorOnly, operator, separate, type FieldState } from '$lib/selection/field';
 	import { parsePart, parseToken } from '$lib/selection/syntax';
 	import { suggest, VALUES_OF, type NameEntry, type SuggestionGroup, type SuggestionItem } from '$lib/selection/suggest';
 	import type { RecentSelection } from '$lib/state/selection.svelte';
@@ -66,7 +66,7 @@
 		input?.focus();
 	}
 	/** A change made by a chip: the finished tokens, keeping what is being typed. */
-	const setTokens = (tokens: string[]) => update({ ...field, tokens });
+	const setTokens = (tokens: string[]) => update({ ...field, tokens, joined: undefined });
 
 	const tokens = $derived(field.tokens.map((t) => parseToken(t)));
 	const draftParts = $derived(field.parts.map(parsePart));
@@ -110,10 +110,18 @@
 				e.stopPropagation();
 				input?.blur();
 			}
+		} else if ((e.key === '+' || e.key === '~') && !text) {
+			const next = operator(field, e.key);
+			if (next) {
+				e.preventDefault();
+				update(next);
+			}
 		} else if (e.key === 'Tab') {
 			if (!text && problem?.fix && !e.shiftKey) {
 				e.preventDefault();
 				fix();
+			} else if (isOperatorOnly(text)) {
+				// Operators alone wait for what they apply to; the key moves focus as usual.
 			} else if (text.trim()) {
 				e.preventDefault();
 				const item = items[active];
@@ -123,12 +131,14 @@
 		} else if (e.key === 'Enter') {
 			e.preventDefault();
 			const item = items[active];
+			if (isOperatorOnly(text)) return;
 			if (item && text.trim() && text !== item.insert) pick(item);
 			else if (item && !text.trim() && !field.parts.length && groups[0]?.name === 'Recent') pick(item);
 			else update(commit(field));
 		} else if (e.key === ' ') {
 			e.preventDefault();
 			if (text.trim() || field.parts.length) update(commit(field));
+			else update(separate(field));
 		} else if (e.key === ',') {
 			e.preventDefault();
 			update(comma(field));
@@ -162,7 +172,8 @@
 
 	function leave() {
 		focused = false;
-		if (draftToken(field)) update(commit(field));
+		// Back in the field later, what is typed starts a token of its own.
+		update(draftToken(field) ? separate(commit(field)) : separate(field));
 		onleave?.();
 	}
 

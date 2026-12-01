@@ -75,6 +75,47 @@ test('a selection is typed, picked, widened, copied, narrowed and built', async 
 	expect(new URL(page.url()).searchParams.get('cmd')).toBe('sqb build -s +tag:finance --exclude tag:revenue');
 });
 
+test('+ and ~ typed after a picked chip apply to it, and operators alone never become a chip', async ({ page }) => {
+	await openLineage(page);
+	const suggestions = page.getByRole('listbox', { name: 'Selection suggestions' });
+	const pickFinance = async () => {
+		await field(page).pressSequentially('tag:fin');
+		await suggestions.getByRole('option').filter({ hasText: /tag:finance/ }).click();
+	};
+	await field(page).click();
+	await pickFinance();
+	// `+` straight after the pick makes that chip downstream: no stray `+` chip or text.
+	await page.keyboard.press('+');
+	await expect(chips(page)).toHaveText([/^tag:finance\+\s*$/]);
+	await expect(field(page)).toHaveValue('');
+	await expect.poll(() => new URL(page.url()).searchParams.get('select')).toBe('tag:finance+');
+	await shot(page, 'operator-down');
+
+	// After a space, `+` starts the next token: Enter, Space and Tab leave it as text, never a chip.
+	await page.keyboard.press(' ');
+	await page.keyboard.press('+');
+	await expect(field(page)).toHaveValue('+');
+	for (const key of ['Enter', ' ']) {
+		await page.keyboard.press(key);
+		await expect(field(page)).toHaveValue(/^\+ ?$/);
+		await expect(chips(page)).toHaveCount(1);
+	}
+	// Picking then gives the new chip upstream.
+	await field(page).fill('+');
+	await field(page).pressSequentially('tag:rev');
+	await suggestions.getByRole('option').filter({ hasText: /tag:revenue/ }).click();
+	await expect(chips(page)).toHaveText([/^tag:finance\+\s*$/, /^\+tag:revenue\s*$/]);
+
+	// `~` after a pick reopens the chip as a path's start; leaving the field with `+` alone adds nothing.
+	await page.keyboard.press('~');
+	await expect(field(page)).toHaveValue('+tag:revenue~');
+	await shot(page, 'operator-path');
+	await field(page).fill('+');
+	await page.locator('.graph-panel').click({ position: { x: 5, y: 5 } });
+	await expect(chips(page)).toHaveText([/^tag:finance\+\s*$/]);
+	await expect.poll(() => new URL(page.url()).searchParams.get('select')).toBe('tag:finance+');
+});
+
 test('an unknown value is a red chip with a fix, and Build these waits for it', async ({ page }) => {
 	await openLineage(page, '&select=%2Btag%3Afinanse');
 	const bad = chips(page).first();
