@@ -284,7 +284,7 @@ export function layoutJobGraph(nodes: Node[], edges: Edge[]): Node[] {
 }
 
 /** Whether the edges form a loop. */
-function loops(pairs: ReadonlyArray<readonly [string, string]>): boolean {
+export function loops(pairs: ReadonlyArray<readonly [string, string]>): boolean {
 	const next = Map.groupBy(pairs, ([s]) => s);
 	const state = new Map<string, 'open' | 'done'>();
 	const visit = (id: string): boolean => {

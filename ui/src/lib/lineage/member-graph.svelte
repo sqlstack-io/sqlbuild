@@ -112,15 +112,20 @@
 		foldersReady = true;
 		openMemberFolders = untrack(initialFolders);
 	});
+	/** Folders the graph opened to show the order and a person then closed: they stay closed. */
+	let keptClosed = $state<ReadonlySet<string>>(new Set());
 	function openMemberFolder(folder: string) {
 		anchorOn(memberFolderCardId(folder), memberFolderBoxId(folder));
+		keptClosed = new Set([...keptClosed].filter((f) => f !== folder));
 		openMemberFolders = new Set([...openMemberFolders, folder]);
 	}
 	function closeMemberFolder(folder: string) {
 		anchorOn(memberFolderBoxId(folder), memberFolderCardId(folder));
+		// A folder open only because the graph opened it stays closed once closed.
+		if (!openMemberFolders.has(folder)) keptClosed = new Set([...keptClosed, folder]);
 		openMemberFolders = new Set([...openMemberFolders].filter((f) => f !== folder && !f.startsWith(`${folder}/`)));
 	}
-	const folderOption = $derived(foldersOn && hasFolders ? { tree, open: openMemberFolders, onclose: closeMemberFolder } : undefined);
+	const folderOption = $derived(foldersOn && hasFolders ? { tree, open: openMemberFolders, kept: keptClosed, onclose: closeMemberFolder } : undefined);
 
 	let expandNote = $state('');
 	/** Opens every folder, then every member whose nodes are known, in order, stopping before the graph draws too many cards. */
@@ -142,6 +147,7 @@
 		expanded = new Set();
 		openFolders = new Map();
 		openMemberFolders = new Set();
+		keptClosed = new Set();
 		expandNote = '';
 	}
 	/** Back to how the graph opened: every member closed, folders as they opened, no focus, fitted again. Folders stays as chosen. */

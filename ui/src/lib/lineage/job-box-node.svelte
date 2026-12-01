@@ -36,7 +36,7 @@
 		<button class="head folder-head" title="Close {folder.folder}; drag to move it" aria-expanded="true" onpointerdown={guard.down} onclick={close}>
 			<ChevronDownIcon size={14} class="chevron" />
 			<span class="name" title={folder.folder}>{folder.label}</span>
-			<span class="faint">· {plural(folder.nodeCount, folder.noun ?? 'node')}{#if folder.stale} · <span class="stale">{folder.stale} stale</span>{/if}{#if folder.failed} · <span class="failed">{folder.failed} failed</span>{/if}</span>
+			<span class="faint">· {plural(folder.nodeCount, folder.noun ?? 'node')}{#if folder.stale} · <span class="stale">{folder.stale} stale</span>{/if}{#if folder.failed} · <span class="failed">{folder.failed} failed</span>{/if}{#if folder.openedFor} · <span title="Opened to show the order: closed, {folder.label} would both wait for and be waited on by {folder.openedFor.join(', ')}">opened to show order</span>{/if}</span>
 		</button>
 		<!-- Shown in place of the cards by a page that collapses folders when zoomed out (the run graph). -->
 		<div class="zoomed-out" aria-hidden="true">

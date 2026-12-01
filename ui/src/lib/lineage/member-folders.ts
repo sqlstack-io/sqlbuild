@@ -111,3 +111,70 @@ export function membersIn(tree: MemberFolderTree, folder: string): string[] {
 	const f = tree.folders.get(folder);
 	return f ? [...f.members, ...f.folders.flatMap((sub) => membersIn(tree, sub))] : [];
 }
+
+/**
+ * The loops in a graph: each set of two or more ends that reach one another, as a map from an end to
+ * its set (Tarjan's strongly connected components). Ends in no loop are left out.
+ */
+export function loopsOf(pairs: Iterable<readonly [string, string]>): Map<string, string[]> {
+	const out = new Map<string, string[]>();
+	for (const [s, t] of pairs) if (s !== t) (out.get(s) ?? out.set(s, []).get(s)!).push(t);
+	const index = new Map<string, number>();
+	const low = new Map<string, number>();
+	const stack: string[] = [];
+	const on = new Set<string>();
+	const loops = new Map<string, string[]>();
+	const visit = (v: string) => {
+		index.set(v, index.size);
+		low.set(v, index.get(v)!);
+		stack.push(v);
+		on.add(v);
+		for (const w of out.get(v) ?? []) {
+			if (!index.has(w)) {
+				visit(w);
+				low.set(v, Math.min(low.get(v)!, low.get(w)!));
+			} else if (on.has(w)) low.set(v, Math.min(low.get(v)!, index.get(w)!));
+		}
+		if (low.get(v) !== index.get(v)) return;
+		const set: string[] = [];
+		let w: string;
+		do {
+			w = stack.pop()!;
+			on.delete(w);
+			set.push(w);
+		} while (w !== v);
+		if (set.length > 1) for (const x of set) loops.set(x, set);
+	};
+	for (const v of out.keys()) if (!index.has(v)) visit(v);
+	return loops;
+}
+
+/**
+ * The folders to draw open: `open`, and every closed folder that, with its jobs folded into it, waits in a
+ * loop with what else is drawn. Such a folder holds jobs that run both before and after another, so drawn
+ * closed it would sit on the wrong side of something. Each opens one level, then the graph is checked
+ * again; jobs never wait in a loop, so this ends. `kept` stays closed, loop or not: a person closed it.
+ * `opened` names, for each folder opened here, what it looped with.
+ */
+export function openLoops(
+	tree: MemberFolderTree,
+	open: ReadonlySet<string>,
+	waits: ReadonlyMap<string, readonly string[]>,
+	kept: ReadonlySet<string> = new Set()
+): { open: Set<string>; opened: Map<string, string[]> } {
+	const now = new Set(open);
+	const opened = new Map<string, string[]>();
+	for (;;) {
+		const standIn = memberStandIn(tree, now);
+		const at = (member: string) => standIn(member) ?? `job:${member}`;
+		const pairs: [string, string][] = [];
+		for (const [member, ups] of waits) for (const up of ups) pairs.push([at(up), at(member)]);
+		const loops = loopsOf(pairs);
+		const next = [...loops.keys()].filter((id) => !id.startsWith('job:') && !kept.has(id) && !now.has(id));
+		if (!next.length) return { open: now, opened };
+		for (const folder of next) {
+			now.add(folder);
+			opened.set(folder, loops.get(folder)!.filter((x) => x !== folder).map((x) => x.replace(/^job:/, '')));
+		}
+	}
+}

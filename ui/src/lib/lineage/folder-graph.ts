@@ -1,10 +1,11 @@
 // The lineage drawn by folder: a closed folder is one card, an open folder a box around what it
 // holds, and boxes nest. Pure; no side effects.
 
+import dagre from '@dagrejs/dagre';
 import type { Edge, Node } from '@xyflow/svelte';
 import type { CatalogNode } from '$lib/api';
 import { GROUPED_ABOVE, catalogGraph, cardData, folderOf, groupCard, type GroupCard } from './catalog-graph';
-import { assertLayoutInput, layoutLayer, type LayoutItem } from './job-graph';
+import { assertLayoutInput, layoutLayer, loops, type LayoutItem } from './job-graph';
 import { visibleEdges } from './visible-edges';
 import { shortName } from '$lib/build-area/labels';
 
@@ -106,7 +107,17 @@ function members(tree: FolderTree, folder: string, byKey: Map<string, CatalogNod
 	return [...f.nodes.map((k) => byKey.get(k)!), ...f.folders.flatMap((sub) => members(tree, sub, byKey))];
 }
 
-export type FolderBoxData = { folder: string; label: string; nodeCount: number; stale: number; failed: number; noun?: string; ontoggle?: (folder: string) => void };
+export type FolderBoxData = {
+	folder: string;
+	label: string;
+	nodeCount: number;
+	stale: number;
+	failed: number;
+	noun?: string;
+	ontoggle?: (folder: string) => void;
+	/** Opened by the graph, not by a person: drawn closed it would wait in a loop with these. */
+	openedFor?: string[];
+};
 
 /**
  * The lineage with each closed folder as one card and each open folder as a box around its
@@ -274,6 +285,7 @@ export function layoutFolderGraph(nodes: Node[], edges: Edge[]): Node[] {
 			seen.add(`${s}>${t}`);
 			return [[s, t] as const];
 		});
+		if (loops(pairs)) tangled = true;
 		const placed = layoutLayer(items, pairs, CARD_GAP);
 		for (const [id, r] of placed) rects.set(id, { x: r.x, y: r.y });
 		const width = Math.max(...[...placed.values()].map((r) => r.x + r.width));
@@ -282,12 +294,68 @@ export function layoutFolderGraph(nodes: Node[], edges: Edge[]): Node[] {
 		if (container) sizes.set(container, size);
 		return size;
 	};
+	let tangled = false;
 	place('');
+	// Boxes whose contents wait on each other both ways (a folder a person kept closed in a loop, or one
+	// opened to show the order beside another) can't be placed box by box with every edge left to right.
+	if (tangled) return layoutCompoundFolders(nodes, edges, children);
 	return nodes.map((n) => {
 		const r = rects.get(n.id);
 		if (!r) throw new Error(`${n.id} was not laid out`);
 		const position = n.parentId ? { x: PAD + r.x, y: PAD + HEADER + r.y } : { x: MARGIN + r.x, y: MARGIN + r.y };
 		const size = sizes.get(n.id);
 		return size ? { ...n, position, width: size.width, height: size.height } : { ...n, position };
+	});
+}
+
+/**
+ * Lays boxes and cards out at once, so each box spans the columns its contents need and every edge runs
+ * left to right, even between boxes whose contents interleave. A box is drawn around what it holds.
+ */
+function layoutCompoundFolders(nodes: Node[], edges: Edge[], children: Map<string, Node[]>): Node[] {
+	const isBox = (n: Node) => n.type === 'folderBox' || children.has(n.id);
+	const size = (n: Node) => ({ width: n.measured?.width ?? n.width ?? NODE_WIDTH, height: n.measured?.height ?? n.height ?? NODE_HEIGHT });
+	const g = new dagre.graphlib.Graph({ compound: true });
+	g.setGraph({ rankdir: 'LR', ranksep: 64, nodesep: CARD_GAP + HEADER, marginx: 0, marginy: 0 });
+	g.setDefaultEdgeLabel(() => ({}));
+	for (const n of nodes) g.setNode(n.id, isBox(n) && children.has(n.id) ? {} : size(n));
+	for (const n of nodes) if (n.parentId) g.setParent(n.id, n.parentId);
+	// Dagre can't route an edge to a box with children, so an edge to a box goes to a card inside it.
+	const leaf = (id: string): string => {
+		const first = children.get(id)?.[0];
+		return first ? leaf(first.id) : id;
+	};
+	for (const e of edges) if (leaf(e.source) !== leaf(e.target)) g.setEdge(leaf(e.source), leaf(e.target));
+	dagre.layout(g);
+
+	const abs = new Map<string, { x: number; y: number; width: number; height: number }>();
+	const rectOf = (n: Node): { x: number; y: number; width: number; height: number } => {
+		const had = abs.get(n.id);
+		if (had) return had;
+		const kids = children.get(n.id);
+		let r;
+		if (kids?.length) {
+			const inner = kids.map(rectOf);
+			const left = Math.min(...inner.map((k) => k.x)) - PAD;
+			const top = Math.min(...inner.map((k) => k.y)) - PAD - HEADER;
+			const right = Math.max(...inner.map((k) => k.x + k.width)) + PAD;
+			const bottom = Math.max(...inner.map((k) => k.y + k.height)) + PAD;
+			r = { x: left, y: top, width: Math.max(MIN_BOX_WIDTH, right - left), height: bottom - top };
+		} else {
+			const p = g.node(n.id);
+			const { width, height } = size(n);
+			r = { x: p.x - width / 2, y: p.y - height / 2, width, height };
+		}
+		abs.set(n.id, r);
+		return r;
+	};
+	for (const n of nodes) rectOf(n);
+	const left = Math.min(...[...abs.values()].map((r) => r.x));
+	const top = Math.min(...[...abs.values()].map((r) => r.y));
+	return nodes.map((n) => {
+		const r = abs.get(n.id)!;
+		const parent = n.parentId ? abs.get(n.parentId)! : null;
+		const position = parent ? { x: r.x - parent.x, y: r.y - parent.y } : { x: MARGIN + r.x - left, y: MARGIN + r.y - top };
+		return isBox(n) && children.has(n.id) ? { ...n, position, width: r.width, height: r.height } : { ...n, position };
 	});
 }

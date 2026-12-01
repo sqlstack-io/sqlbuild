@@ -8,7 +8,7 @@ import { folderTree, layoutFolderGraph, scopeGraph, type FolderTree } from './fo
 import { needsBuilding, type NeedsBuilding } from './view-summary';
 import { edgeStyle, edgesTouching, edgeWidth, visibleEdges, type NodeLink } from './visible-edges';
 import { plural } from '$lib/format/plural';
-import { membersIn, memberStandIn, type MemberFolderTree } from './member-folders';
+import { loopsOf, membersIn, memberStandIn, openLoops, type MemberFolderTree } from './member-folders';
 import type { FolderBoxData } from './folder-graph';
 import type { GroupCard } from './catalog-graph';
 
@@ -243,7 +243,8 @@ export type MemberGraphOptions = {
 	ontoggle?: (jobKey: string) => void;
 	oncloseFolder?: (jobKey: string, folder: string) => void;
 	/** Members drawn by the folder of their declaration: closed folders as cards, open ones as boxes. */
-	folders?: { tree: MemberFolderTree; open: ReadonlySet<string>; onclose?: (folder: string) => void };
+	/** `kept`: folders a person closed, which stay closed even when they wait in a loop. */
+	folders?: { tree: MemberFolderTree; open: ReadonlySet<string>; kept?: ReadonlySet<string>; onclose?: (folder: string) => void };
 };
 
 /** A closed folder of members, and an open one's box. */
@@ -300,9 +301,12 @@ export function memberGraph(members: readonly JobGroupMember[], info: ReadonlyMa
 
 	// By folder: each closed folder a card, each open one a box around its subfolders and members.
 	const byMember = new Map(members.map((m) => [m.jobKey, m]));
-	const folderStandIn = folders ? memberStandIn(folders.tree, folders.open) : () => null;
-	if (folders) {
-		const { tree, open, onclose } = folders;
+	// Folders that would wait in a loop drawn closed are drawn open, one level at a time until none does.
+	const loops = folders && openLoops(folders.tree, folders.open, waits, folders.kept);
+	const folderStandIn = loops ? memberStandIn(folders!.tree, loops.open) : () => null;
+	if (folders && loops) {
+		const { tree, onclose } = folders;
+		const { open, opened } = loops;
 		const facts = (folder: string) => {
 			const inside = membersIn(tree, folder).filter((k) => byMember.has(k));
 			const status = (k: string) => info.get(k)?.lastRun?.status;
@@ -324,7 +328,8 @@ export function memberGraph(members: readonly JobGroupMember[], info: ReadonlyMa
 				drawn.push({ id: memberFolderCardId(folder), type: 'folder', position: { x: 0, y: 0 }, selectable: false, ...placed, data });
 				return;
 			}
-			const data: FolderBoxData = { folder, label: f.label, nodeCount: fact.count, stale: fact.stale, failed: fact.failed, noun: 'job', ontoggle: onclose };
+			const loopedWith = opened.get(folder);
+			const data: FolderBoxData = { folder, label: f.label, nodeCount: fact.count, stale: fact.stale, failed: fact.failed, noun: 'job', ontoggle: onclose, ...(loopedWith ? { openedFor: loopedWith } : {}) };
 			const id = memberFolderBoxId(folder);
 			drawn.push({ id, type: 'folderBox', position: { x: 0, y: 0 }, width: MEMBER_WIDTH, height: MEMBER_HEIGHT, selectable: false, ...placed, data });
 			for (const sub of f.folders) place(sub, id);
@@ -383,8 +388,11 @@ export function memberGraph(members: readonly JobGroupMember[], info: ReadonlyMa
 	// A wait implied by a path of other drawn edges isn't drawn either, now that hidden nodes stand
 	// in for their member or folder; lineage between two open members' nodes always is.
 	const collapsed = (id: string) => id.startsWith(memberNodeId('')) || id.startsWith(memberFolderCardId(''));
+	// An edge in a loop (a folder a person kept closed) is never implied away: every real wait is drawn.
 	const between = new Set(visible);
-	const reduced = new Set(transitiveReduction([...visible, ...internal], (e) => between.has(e) && (collapsed(e.source) || collapsed(e.target))));
+	const looped = loopsOf(visible.map((e) => [e.source, e.target] as const));
+	const inLoop = (e: Edge) => looped.get(e.source)?.includes(e.target) ?? false;
+	const reduced = new Set(transitiveReduction([...visible, ...internal], (e) => between.has(e) && !inLoop(e) && (collapsed(e.source) || collapsed(e.target))));
 	return { nodes: drawn, edges: [...visible.filter((e) => reduced.has(e)), ...internal] };
 }
 
