@@ -4975,6 +4975,7 @@ export interface components {
             command?: string[] | null;
             /** Format: date-time */
             ended_at?: string | null;
+            failure?: null | components["schemas"]["RunFailureCause"];
             git_dirty?: boolean | null;
             git_revision?: string | null;
             /**

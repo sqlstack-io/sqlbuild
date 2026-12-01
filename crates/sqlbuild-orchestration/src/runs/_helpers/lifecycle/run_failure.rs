@@ -19,7 +19,7 @@ use crate::store::main::append_control_event::append_control_event;
 use crate::store::main::query::query;
 use crate::store::models::{ControlEvent, ControlTransaction, Parameter};
 use crate::store::types::Row;
-use crate::warehouse_history::main::runs::read_run_failure_recall::read_run_failure_recall;
+use crate::warehouse_history::main::runs::read_run_failure_recalls::read_run_failure_recalls;
 use crate::warehouse_history::models::RunFailureRecall;
 
 /// The worker phase that ends loading the project, and the one that starts building.
@@ -81,14 +81,15 @@ pub(crate) async fn publish_run_failure(
         ],
     )
     .await?;
-    let (transaction, recall) = read_run_failure_recall(
+    let (transaction, mut recalls) = read_run_failure_recalls(
         transaction,
         (
-            request.run_id,
+            &[request.run_id],
             usize::try_from(RUN_FAILURE_NODE_LIMIT).unwrap_or_default(),
         ),
     )
     .await?;
+    let recall = recalls.remove(&request.run_id).unwrap_or_default();
     let keys: BTreeSet<String> = rows
         .iter()
         .filter_map(|row| row["node_key"].as_str().map(str::to_owned))

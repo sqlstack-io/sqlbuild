@@ -1657,6 +1657,8 @@ def test_given_a_provider_missing_secrets_when_a_scheduled_run_starts_then_it_fa
             "Couldn't run: provider region needs WORKER_ENV_REGION_CODE, WORKER_ENV_TOKEN "
             "(missing from the location's environment and from .env); nothing ran"
         ), worker.log.read_text()
+        # Its failed source says why, so the run carries no failure of its own.
+        assert run["failure"] is None, worker.log.read_text()
         with sqlite3.connect(worker.control_store) as control:
             nodes: list[tuple[str, str, str | None, str | None, bool]] = [
                 (key, status, code, cause, started is not None)
@@ -1775,6 +1777,11 @@ def test_given_a_load_the_job_does_not_claim_when_a_worker_plans_then_the_run_is
             f"Couldn't run: planned writer {test_case.refused_writer} is outside the frozen run "
             "write set (E001); nothing ran"
         ), log
+        assert run["failure"] == {
+            "phase": "planning",
+            "code": "ValueError",
+            "message": f"planned writer {test_case.refused_writer} is outside the frozen run write set",
+        }, log
         assert run_write_set(worker.control_store, run["run_id"]) == test_case.expected_write_set
     with duckdb.connect(str(worker.project / "warehouse.duckdb")) as warehouse:
         assert warehouse.execute(
