@@ -143,6 +143,7 @@ from sqlbuild.adapters.bigquery.constants import (
     INTEGER_METADATA_TYPE_NAME,
     INTEGER_TYPE_TOKEN,
     INTEGER_WIRE_TYPE_NAME,
+    LAYOUT_REPLACE_REFUSAL,
     NATIVE_TABLE_TYPE,
     NOT_FOUND_ERROR_CLASS_NAME,
     NUMERIC_FRACTION_DIGITS,
@@ -708,8 +709,20 @@ class BigQueryAdapter(
         )
         statement_recorder.record_many(statements)
         stmt: str
-        for stmt in statements:
-            self.execute(connection=connection, sql=stmt)
+        try:
+            for stmt in statements:
+                self.execute(connection=connection, sql=stmt)
+        except AdapterUserError as error:
+            if LAYOUT_REPLACE_REFUSAL not in error.message.lower():
+                raise
+            self.drop(
+                connection=connection,
+                destination=destination,
+                statement_recorder=statement_recorder,
+            )
+            statement_recorder.record_many(statements)
+            for stmt in statements:
+                self.execute(connection=connection, sql=stmt)
 
     def create_view_as(
         self,
