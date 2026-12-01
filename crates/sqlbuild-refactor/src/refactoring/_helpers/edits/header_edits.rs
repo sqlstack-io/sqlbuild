@@ -317,28 +317,85 @@ pub(crate) fn column_config_edits(
     edits
 }
 
-/// Rename a column in one layout block's column fields, skipping called names such as `DATE(`.
+/// Rename a column in one layout block's column fields, keeping called names such as `DATE(`.
 fn layout_column_edits(
     text: &[char],
     entry: &[&HeaderToken],
     old: &str,
     new: &str,
 ) -> Vec<TextEdit> {
+    let inner: Vec<&HeaderToken> = entry[1..]
+        .iter()
+        .copied()
+        .filter(|token| token.depth >= 1)
+        .collect();
     let mut edits: Vec<TextEdit> = Vec::new();
-    for (field, values) in nested_entries(&entry[1..], 1) {
-        if !LAYOUT_COLUMN_FIELDS.contains(&field.value.as_str()) {
+    let mut index: usize = 0;
+    while index < inner.len() {
+        let key: &HeaderToken = inner[index];
+        if key.depth != 1 || key.kind != HeaderTokenKind::Word {
+            index += 1;
             continue;
         }
-        for (index, token) in values.iter().enumerate() {
-            let called = values
-                .get(index + 1)
-                .is_some_and(|next| next.value == HEADER_OPEN_PAREN);
-            if is_value(token, old) && !called {
-                edits.push(rename_value_token(text, token, new, EditKind::Header));
+        let value_end: usize = layout_value_end(&inner, index + 1);
+        if LAYOUT_COLUMN_FIELDS.contains(&key.value.as_str()) {
+            for token in &inner[index + 1..value_end] {
+                edits.extend(layout_value_edits(text, token, old, new));
             }
         }
+        index = value_end;
     }
     edits
+}
+
+/// The end of the field value starting at `start`: one token, or a bracketed value through its closer.
+fn layout_value_end(inner: &[&HeaderToken], start: usize) -> usize {
+    let Some(first) = inner.get(start) else {
+        return inner.len();
+    };
+    if !(first.kind == HeaderTokenKind::Symbol && HEADER_OPENERS.contains(&first.value.as_str())) {
+        return start + 1;
+    }
+    let mut end: usize = start + 1;
+    while end < inner.len() && inner[end].depth > first.depth {
+        end += 1;
+    }
+    (end + 1).min(inner.len())
+}
+
+/// The renames of one layout value token: the whole word, or column names inside a quoted expression.
+fn layout_value_edits(text: &[char], token: &HeaderToken, old: &str, new: &str) -> Vec<TextEdit> {
+    match token.kind {
+        HeaderTokenKind::Word if is_value(token, old) => {
+            vec![rename_value_token(text, token, new, EditKind::Header)]
+        }
+        HeaderTokenKind::String => {
+            let body_start: usize = token.start + 1;
+            let body: &[char] = &text[body_start..token.end.saturating_sub(1).max(body_start)];
+            whole_word_offsets(body, old)
+                .into_iter()
+                .filter(|offset| !called_at(body, offset + old.chars().count()))
+                .map(|offset| {
+                    let start: usize = body_start + offset;
+                    text_edit(
+                        text,
+                        (start, start + old.chars().count()),
+                        new.to_owned(),
+                        EditKind::Header,
+                    )
+                })
+                .collect()
+        }
+        _ => Vec::new(),
+    }
+}
+
+/// Whether the name ending at `end` is called, as in `toDate(`.
+fn called_at(body: &[char], end: usize) -> bool {
+    body[end..]
+        .iter()
+        .find(|character| !character.is_whitespace())
+        .is_some_and(|character| *character == '(')
 }
 
 /// Rename a `columns` entry and add `migrate_from` if needed; `None` without an entry.

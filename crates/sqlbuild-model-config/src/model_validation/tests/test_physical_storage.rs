@@ -377,6 +377,22 @@ fn given_warehouse_layout_blocks_when_validating_then_each_follows_its_warehouse
             expected_outcome: "model 'orders_daily': bigquery.options.partition_expiration_days must be a positive whole number of days",
         },
         ValidateTestCase {
+            description: "a BigQuery required partition filter",
+            config: table(vec![block(
+                "bigquery",
+                vec![
+                    ("partition_by", Value::Str("event_date")),
+                    (
+                        "options",
+                        map(vec![("require_partition_filter", Value::Bool(true))]),
+                    ),
+                ],
+            )]),
+            references: &[],
+            query_sql: "select 1",
+            expected_outcome: "model 'orders_daily': bigquery.options.require_partition_filter must be false: SQLBuild's merges and checks read the table without a partition filter",
+        },
+        ValidateTestCase {
             description: "Snowflake retention, which time_travel_retention owns",
             config: table(vec![block(
                 "snowflake",

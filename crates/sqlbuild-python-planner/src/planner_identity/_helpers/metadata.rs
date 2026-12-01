@@ -7,7 +7,7 @@ use std::collections::HashMap;
 
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::pyfunction;
-use pyo3::types::{PyDict, PyDictMethods, PyList, PyListMethods, PyString, PyTuple};
+use pyo3::types::{PyDict, PyDictMethods, PyList, PyListMethods, PyMapping, PyString, PyTuple};
 
 use sqlbuild_analysis::planner_identity::constants::{
     CONTRACT_CONFIG_KEY, CURSOR_INPUTS_CONFIG_KEY, ENFORCED_CONTRACT_POLICY,
@@ -15,7 +15,9 @@ use sqlbuild_analysis::planner_identity::constants::{
     MODEL_PRE_HOOKS_CONFIG_KEY, SQL_HOOK_IDENTITY_FIELDS, VERSION_IDENTITY_CONFIG_KEYS,
 };
 use sqlbuild_core::fingerprint_identity::main::stable_identity_hash::stable_identity_hash;
-use sqlbuild_model_config::model_validation::constants::LAYOUT_BLOCK_KEYS;
+use sqlbuild_model_config::model_validation::constants::{
+    CLICKHOUSE_LAYOUT_BLOCK, LAYOUT_BLOCK_KEYS,
+};
 
 use crate::microbatches::main::timestamp::timestamp;
 use sqlbuild_python_base::boundary::main::imported::imported;
@@ -55,19 +57,26 @@ const SEED_DIALECT_OPTIONS: [&str; 5] = [
     "skipinitialspace",
 ];
 
-/// The config entries that affect a model's produced version identity, with only the layout block `dialect` applies.
+/// The config entries that affect a model's version identity: an applied `clickhouse` block's fields sit at the top level, where tables built from top-level layout keys recorded them, and another applied block stays nested.
 fn version_identity_config<'py>(
     config_values: &Bound<'py, PyAny>,
     dialect: Option<&str>,
 ) -> PyResult<Bound<'py, PyDict>> {
     let identity: Bound<'py, PyDict> = PyDict::new(config_values.py());
-    let applied_block = dialect.filter(|dialect| LAYOUT_BLOCK_KEYS.contains(dialect));
-    for key in std::iter::once(CURSOR_INPUTS_CONFIG_KEY)
-        .chain(VERSION_IDENTITY_CONFIG_KEYS)
-        .chain(applied_block)
-    {
+    for key in std::iter::once(CURSOR_INPUTS_CONFIG_KEY).chain(VERSION_IDENTITY_CONFIG_KEYS) {
         if config_values.contains(key)? {
             identity.set_item(key, config_values.get_item(key)?)?;
+        }
+    }
+    let applied_block = dialect.filter(|dialect| LAYOUT_BLOCK_KEYS.contains(dialect));
+    if let Some(block) = applied_block
+        && config_values.contains(block)?
+    {
+        let fields: Bound<'py, PyAny> = config_values.get_item(block)?;
+        if block == CLICKHOUSE_LAYOUT_BLOCK {
+            identity.update(fields.cast::<PyMapping>()?)?;
+        } else {
+            identity.set_item(block, fields)?;
         }
     }
     Ok(identity)

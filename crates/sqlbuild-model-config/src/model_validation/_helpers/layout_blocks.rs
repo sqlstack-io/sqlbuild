@@ -377,13 +377,13 @@ fn check_bigquery<N: AuthoredNode>(block: &LayoutBlock<'_, '_, N>) -> Check {
             ));
         }
         let valid: bool = if option == BIGQUERY_BOOLEAN_OPTION {
-            matches!(value.kind(), NodeKind::Bool(_))
+            matches!(value.kind(), NodeKind::Bool(false))
         } else {
             value.integer().is_some_and(|days| days > 0)
         };
         if !valid {
             let shape: &str = if option == BIGQUERY_BOOLEAN_OPTION {
-                "must be true or false"
+                "must be false: SQLBuild's merges and checks read the table without a partition filter"
             } else {
                 "must be a positive whole number of days"
             };

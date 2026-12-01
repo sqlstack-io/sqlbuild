@@ -141,7 +141,7 @@ class BigQuerySourceDeferralE2ETestCase:
 
 @dataclass(frozen=True)
 class BigQueryLayoutChangeE2ETestCase:
-    """A model's partitioning, the one it changes to, and the columns the catalog marks."""
+    """A model's partitioning, the one it changes to, and what plan, catalog and rows show."""
 
     description: str
     first_partition_by: str
@@ -149,3 +149,5 @@ class BigQueryLayoutChangeE2ETestCase:
     expected_first_layout: tuple[tuple[str, str, object], ...]
     expected_warning_codes: tuple[str, ...]
     expected_rebuilt_layout: tuple[tuple[str, str, object], ...]
+    expected_kept_order_ids: tuple[int, ...]
+    expected_rebuilt_order_ids: tuple[int, ...]

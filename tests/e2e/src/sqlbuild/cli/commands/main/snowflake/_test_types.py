@@ -146,7 +146,7 @@ class SnowflakeSourceDeferralE2ETestCase:
 
 @dataclass(frozen=True)
 class SnowflakeLayoutChangeE2ETestCase:
-    """A model's clustering key, the key it changes to, and what plan and catalog show."""
+    """A model's clustering key, the key it changes to, and what plan, catalog and rows show."""
 
     description: str
     first_cluster_by: str
@@ -154,3 +154,5 @@ class SnowflakeLayoutChangeE2ETestCase:
     expected_first_key: str
     expected_warning_codes: tuple[str, ...]
     expected_rebuilt_key: str
+    expected_kept_order_ids: tuple[int, ...]
+    expected_rebuilt_order_ids: tuple[int, ...]

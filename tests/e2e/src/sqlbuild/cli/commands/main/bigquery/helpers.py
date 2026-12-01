@@ -406,8 +406,8 @@ def write_local_environment_override(*, project_dir: Path, environment: str) -> 
     )
 
 
-def layout_orders_model(partition_by: str) -> str:
-    """The orders model with a bigquery (...) block partitioned by `partition_by`."""
+def layout_orders_model(partition_by: str, order_id: int = 1) -> str:
+    """The orders model, partitioned by `partition_by`, whose source holds only `order_id`."""
 
     return (
         "MODEL (description 'One row per order.',\n"
@@ -418,7 +418,8 @@ def layout_orders_model(partition_by: str) -> str:
         "    options (require_partition_filter false)),\n"
         "  snowflake (cluster_by [order_id]),\n"
         ");\n\n"
-        "SELECT 1 AS order_id, 7 AS customer_id, TIMESTAMP '2026-01-05 08:00:00' AS ordered_at,\n"
+        f"SELECT {order_id} AS order_id, 7 AS customer_id,\n"
+        "  TIMESTAMP '2026-01-05 08:00:00' AS ordered_at,\n"
         "  TIMESTAMP '2026-01-07 08:00:00' AS shipped_at\n"
     )
 
@@ -436,3 +437,13 @@ def bigquery_table_layout(dataset_name: str) -> tuple[tuple[str, str, object], .
         ),
     )
     return tuple((str(name), str(partitioning), position) for name, partitioning, position in rows)
+
+
+def bigquery_order_ids(dataset_name: str) -> tuple[int, ...]:
+    """The order ids in the orders table, ascending."""
+
+    rows: tuple[tuple[object, ...], ...] = fetch_bigquery_rows(
+        dataset_name=dataset_name,
+        sql=f"SELECT order_id FROM {dataset_name}.orders ORDER BY 1",
+    )
+    return tuple(int(str(row[0])) for row in rows)

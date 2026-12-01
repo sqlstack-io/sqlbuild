@@ -35,13 +35,14 @@ fn changed_fields(block: &str, (previous, current): (&Value, &Value)) -> Vec<Str
         .collect()
 }
 
-/// A recorded config's fields of one layout block, reading pre-block flat ClickHouse keys as its block.
+/// A recorded config's fields of one layout block; version identity records ClickHouse's at the top level.
 fn block_fields(block: &str, config: &Value) -> Map<String, Value> {
-    if let Some(fields) = config.get(block).and_then(Value::as_object) {
-        return fields.clone();
-    }
     if block != CLICKHOUSE_LAYOUT_BLOCK {
-        return Map::new();
+        return config
+            .get(block)
+            .and_then(Value::as_object)
+            .cloned()
+            .unwrap_or_default();
     }
     CLICKHOUSE_LAYOUT_FIELDS
         .into_iter()

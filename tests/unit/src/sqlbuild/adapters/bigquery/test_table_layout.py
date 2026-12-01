@@ -19,11 +19,11 @@ from tests.unit.src.sqlbuild.adapters.bigquery._test_types import TableLayoutTes
             layout={
                 "partition_by": "DATE(ordered_at)",
                 "cluster_by": ["customer_id", "`region`"],
-                "options": {"partition_expiration_days": 90, "require_partition_filter": True},
+                "options": {"partition_expiration_days": 90, "require_partition_filter": False},
             },
             expected_clauses=(
                 " PARTITION BY DATE(ordered_at) CLUSTER BY customer_id, `region` "
-                "OPTIONS(partition_expiration_days = 90, require_partition_filter = TRUE)"
+                "OPTIONS(partition_expiration_days = 90, require_partition_filter = FALSE)"
             ),
         ),
         TableLayoutTestCase(
