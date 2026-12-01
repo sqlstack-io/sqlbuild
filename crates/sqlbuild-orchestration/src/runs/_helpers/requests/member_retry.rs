@@ -15,7 +15,7 @@ use crate::runs::_helpers::lifecycle::events::append_run_event;
 use crate::runs::_helpers::lifecycle::retries::member_unfinished;
 use crate::runs::_helpers::requests::permissions::authorize_execution;
 use crate::runs::_helpers::requests::publication::{record_authored, request_retry};
-use crate::runs::_helpers::requests::rerun::rerun_write_set;
+use crate::runs::_helpers::requests::rerun::rerun_scope;
 use crate::runs::_helpers::requests::run_id::refuse_derived_run_id;
 use crate::runs::constants::{
     MEMBER_RESUME_HELD_EVENT, MEMBER_RETRY_AUDIT_TAG, MEMBER_RETRYING_EVENT, RETRY_ACTOR,
@@ -245,7 +245,7 @@ async fn resumed_attempts(
     Ok((transaction, resumed))
 }
 
-/// The member's next attempt after `latest`, building `selection` once `retry` has run, with what its first attempt in the group run writes of it.
+/// The member's next attempt after `latest`, building `selection` once `retry` has run, with what its first attempt in the group run writes of it, found on the version `latest` runs.
 async fn resume_request(
     transaction: ControlTransaction,
     (latest, retry): (&RunRequest, &RunRequest),
@@ -254,7 +254,12 @@ async fn resume_request(
     let job = latest.job_key.clone().unwrap_or_default();
     let group_id = latest.parent_run_id.unwrap_or_default();
     let (transaction, first) = first_attempt(transaction, (group_id, &job)).await?;
-    let (transaction, write_set) = rerun_write_set(transaction, &first, &selection).await?;
+    let on_latest = RunRequest {
+        snapshot_id: latest.snapshot_id,
+        ..first
+    };
+    let (transaction, (selection, write_set)) =
+        rerun_scope(transaction, &on_latest, &selection).await?;
     let attempt = latest.member_attempt.unwrap_or(1).saturating_add(1);
     Ok((
         transaction,
@@ -445,7 +450,12 @@ pub(crate) async fn resume_held(
         (group_id, next.job_key.as_deref().unwrap_or_default()),
     )
     .await?;
-    (transaction, next.write_set) = rerun_write_set(transaction, &first, &next.selection).await?;
+    let on_next = RunRequest {
+        snapshot_id: next.snapshot_id,
+        ..first
+    };
+    (transaction, (next.selection, next.write_set)) =
+        rerun_scope(transaction, &on_next, &next.selection).await?;
     transaction = queue_run(transaction, &next).await?;
     for (part, actor, resumes_after) in &parts {
         transaction = resume_event(
@@ -488,8 +498,7 @@ async fn retried_nodes(
             request.job_key
         )));
     }
-    let (transaction, write_set) = rerun_write_set(transaction, &source, &selection).await?;
-    Ok((transaction, (selection, write_set)))
+    rerun_scope(transaction, &source, &selection).await
 }
 
 /// The member's first attempt in the group run, whose request names every node of the job and what it writes.

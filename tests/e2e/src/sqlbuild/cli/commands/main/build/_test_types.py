@@ -535,6 +535,17 @@ class SnapshotFullRefreshFailureBuildE2ETestCase:
 
 
 @dataclass(frozen=True)
+class SnapshotLeftoverRebuildTestCase:
+    """A first snapshot full refresh whose final audit fails, then a retry over its rebuild."""
+
+    description: str
+    retry_command: tuple[str, ...]
+    retry_plan: str
+    expected_retry_exit_code: int
+    expected_live_after_retry: bool
+
+
+@dataclass(frozen=True)
 class SnapshotFullRefreshSuccessBuildE2ETestCase:
     """Test case for confirmed snapshot full-refresh behavior through the CLI."""
 

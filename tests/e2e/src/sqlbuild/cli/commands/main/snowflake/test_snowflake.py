@@ -28,6 +28,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.snowflake._test_types import (
     SnowflakeDbtScenarioLocalReplayE2ETestCase,
     SnowflakeDiffE2ETestCase,
     SnowflakeIntermediateDagStrategyE2ETestCase,
+    SnowflakeLoaderNamingE2ETestCase,
     SnowflakeNodeResultE2ETestCase,
     SnowflakeScenarioLocalReplayE2ETestCase,
     SnowflakeScenarioRemoteE2ETestCase,
@@ -1741,3 +1742,103 @@ def test_given_snowflake_project_when_cloning_then_default_uses_zero_copy_and_ha
     finally:
         cleanup_snowflake_schema(schema_name=prod_schema)
         cleanup_snowflake_schema(schema_name=dev_schema)
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        SnowflakeLoaderNamingE2ETestCase(
+            description="a column yielded as x_P lands in the existing X_P with its declared type",
+            options="write_strategy='append'",
+            columns=(("reading_id", "INTEGER"), ("x_p", "FLOAT")),
+            setup="CREATE TABLE {relation} (READING_ID INTEGER, X_P FLOAT)",
+            select="reading_id, x_p",
+            expected_columns=(("READING_ID", "NUMBER"), ("X_P", "FLOAT")),
+            expected_rows=(("1", "2.0"),),
+        ),
+        SnowflakeLoaderNamingE2ETestCase(
+            description="a source table named RAW_METRICS folds to the table snake_case loads",
+            options="write_strategy='replace'",
+            columns=(("reading_id", "INTEGER"), ("x_p", "FLOAT")),
+            setup="SELECT 1",
+            select="reading_id, x_p",
+            expected_columns=(("READING_ID", "NUMBER"), ("X_P", "FLOAT")),
+            expected_rows=(("1", "2.0"),),
+            table_line="    table: RAW_METRICS\n",
+        ),
+        SnowflakeLoaderNamingE2ETestCase(
+            description="naming='source' keeps the yielded x_P as a quoted, case-sensitive column",
+            options="write_strategy='replace', naming='source'",
+            columns=(("reading_id", "INTEGER"),),
+            setup="SELECT 1",
+            select='reading_id, "x_P"',
+            expected_columns=(("READING_ID", "NUMBER"), ("x_P", "NUMBER")),
+            expected_rows=(("1", "2"),),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_loader_yielding_a_mixed_case_column_when_loading_on_snowflake_then_its_naming_decides_the_column(
+    tmp_path: Path,
+    test_case: SnowflakeLoaderNamingE2ETestCase,
+) -> None:
+    schema_name: str = build_unique_schema_name(prefix="sqlbuild_e2e_loader_naming")
+    declared: str = "".join(
+        f"      - name: {name}\n        type: {column_type}\n"
+        for name, column_type in test_case.columns
+    )
+    project_dir: Path = prepare_inline_project(
+        tmp_path=tmp_path,
+        project_name="source_loader_schema_behavior",
+        repo_files=build_schema_behavior_project_files(
+            source_yaml=(
+                "sources:\n"
+                "  - name: raw_metrics\n    description: Metric readings.\n"
+                "    managed: true\n" + test_case.table_line + "    columns:\n" + declared
+            ),
+            node_files=node_module_files(
+                "python/nodes/loaders/raw_metrics.py",
+                "from sqlbuild.loaders import loader\n\n"
+                f"@loader({test_case.options})\n"
+                "def raw_metrics(ctx):\n"
+                "    '''Test loader raw_metrics.'''\n"
+                "    return [{'reading_id': 1, 'x_P': 2}]\n",
+            ),
+        ),
+    )
+    (project_dir / "sqlbuild_project.toml").write_text(
+        build_snowflake_project_toml(
+            project_name="source_loader_schema_behavior", schema_name=schema_name
+        ),
+        encoding="utf-8",
+    )
+    relation: str = relation_name(schema_name=schema_name, name="raw_metrics")
+    database_name: str = str(build_snowflake_connection_config(schema=schema_name)["database"])
+
+    try:
+        ensure_query_schema_ready(schema_name=schema_name)
+        execute_snowflake_sql(
+            schema_name=schema_name, sql=test_case.setup.format(relation=relation)
+        )
+        result: subprocess.CompletedProcess[str] = run_sqb(
+            command=("--no-color", "load", "--select", "raw_metrics"),
+            project_dir=project_dir,
+        )
+
+        assert result.returncode == 0, result.stdout + result.stderr
+        columns: tuple[tuple[object, ...], ...] = fetch_snowflake_rows(
+            schema_name=schema_name,
+            sql=(
+                f"SELECT column_name, data_type FROM {database_name}.information_schema.columns "
+                f"WHERE table_schema = '{schema_name}' AND table_name = 'RAW_METRICS' "
+                "AND NOT STARTSWITH(UPPER(column_name), '_SQLLOAD_') ORDER BY ordinal_position"
+            ),
+        )
+        rows: tuple[tuple[object, ...], ...] = fetch_snowflake_rows(
+            schema_name=schema_name,
+            sql=f"SELECT {test_case.select} FROM {relation} ORDER BY reading_id",
+        )
+        assert stringify_warehouse_rows(columns) == test_case.expected_columns
+        assert stringify_warehouse_rows(rows) == test_case.expected_rows
+    finally:
+        cleanup_snowflake_schema(schema_name=schema_name)

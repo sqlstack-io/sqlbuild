@@ -203,3 +203,30 @@ class IntermediateLoaderCursorBoundsE2ETestCase:
     expected_fragment: str
     expected_calls: tuple[str, ...]
     expected_rows: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
+class LoaderNamingE2ETestCase:
+    """A loader with `options` yielding `rows` into `raw_metrics`, whose sources file declares
+    `columns`, after `setup` runs in its database: the table's columns and rows."""
+
+    description: str
+    options: str
+    columns: tuple[tuple[str, str], ...]
+    rows: str
+    setup: str
+    expected_columns: tuple[tuple[object, ...], ...]
+    expected_rows: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
+class LoaderTableNamingE2ETestCase:
+    """A loader with `options` filling a source whose `table:` is `table`: the load's exit code,
+    a fragment of its output, and the tables it leaves."""
+
+    description: str
+    options: str
+    table: str
+    expected_return_code: int
+    expected_fragment: str
+    expected_tables: tuple[str, ...]

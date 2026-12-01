@@ -63,3 +63,15 @@ pub(super) struct AdviceRoundTripTestCase {
     /// Whether declaring the advice for each logical type creates the type SQLLoad created.
     pub(super) expected_advice_creates_exactly: bool,
 }
+
+pub(super) struct RenamedTableTestCase {
+    pub(super) description: &'static str,
+    pub(super) warehouse: sqlload::column_types::models::Warehouse,
+    /// The table the source names.
+    pub(super) table: &'static str,
+    pub(super) settings: &'static str,
+    /// Whether the loader fills a source, or is an intermediate loader.
+    pub(super) fills_source: bool,
+    /// `Ok(())`, or the message.
+    pub(super) expected_result: Result<(), &'static str>,
+}

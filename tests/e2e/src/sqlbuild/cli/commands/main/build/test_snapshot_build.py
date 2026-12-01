@@ -18,12 +18,14 @@ from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
     SnapshotHistoricalCheckBuildE2ETestCase,
     SnapshotHistoricalTimestampBuildE2ETestCase,
     SnapshotHookBuildE2ETestCase,
+    SnapshotLeftoverRebuildTestCase,
     SnapshotReappearingKeyBuildE2ETestCase,
     SnapshotSelectorBuildE2ETestCase,
     SnapshotTimestampBuildE2ETestCase,
     SnapshotTimestampFailureBuildE2ETestCase,
     SnapshotWaffleShopRerunBuildE2ETestCase,
 )
+from tests.e2e.src.sqlbuild.cli.commands.main.build.helpers import write_raw_customer
 from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
     assert_snapshot_scd2_invariants,
     prepare_inline_project,
@@ -81,6 +83,64 @@ _REAPPEARING_KEY_OBSERVATIONS_SQL: str = (
     "UNION ALL SELECT 2, 'active', TIMESTAMP '2024-02-05' "
     "UNION ALL SELECT 3, 'active', TIMESTAMP '2024-02-05'"
 )
+
+
+_LEFTOVER_REBUILD_FILES: dict[str, str] = {
+    "sqlbuild_project.toml": dedent(
+        """
+        name = "snapshot_leftover_rebuild_project"
+        adapter = "duckdb"
+
+        [connection]
+        database = "snapshot_leftover_rebuild.duckdb"
+
+        [snapshots]
+        current_state_full_refresh = "allow"
+        """
+    ).strip()
+    + "\n",
+    "sql/sources/raw.yml": dedent(
+        """
+        sources:
+          - name: raw_customers
+            description: Test source raw_customers.
+            schema: main
+            table: raw_customers
+        """
+    ).strip()
+    + "\n",
+    "sql/models/customer_snapshot.sql": dedent(
+        """
+        MODEL (description "Test model customer_snapshot.",
+          materialized snapshot,
+          unique_key [customer_id],
+          snapshot_strategy timestamp,
+          updated_at updated_at,
+          audits [
+            expression_is_true (
+              name "plan_is_not_blocked",
+              expression "plan <> 'blocked'",
+              severity error,
+              run_scope final,
+            ),
+          ],
+        );
+
+        SELECT customer_id, plan, updated_at
+        FROM __source("raw_customers")
+        """
+    ).strip()
+    + "\n",
+    "sql/audits/generic/expression_is_true.sql": dedent(
+        """
+        AUDIT ();
+
+        SELECT * FROM __ref("@model") WHERE NOT (@expression)
+        """
+    ).strip()
+    + "\n",
+}
+_FULL_REFRESH_NOT_PROMOTED: str = "full refresh not promoted"
 
 
 @pytest.mark.parametrize(
@@ -5059,3 +5119,69 @@ def test_given_snapshot_full_refresh_allowed_when_building_then_rebuilds_history
 
     assert rows_after_initial == test_case.expected_initial_rows
     assert rows_after_refresh == test_case.expected_refreshed_rows
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        SnapshotLeftoverRebuildTestCase(
+            description="a second full refresh fails again and publishes nothing",
+            retry_command=("--no-color", "build", "--full-refresh"),
+            retry_plan="blocked",
+            expected_retry_exit_code=1,
+            expected_live_after_retry=False,
+        ),
+        SnapshotLeftoverRebuildTestCase(
+            description="a normal build of fixed rows creates the snapshot from its own SQL",
+            retry_command=("--no-color", "build"),
+            retry_plan="pro",
+            expected_retry_exit_code=0,
+            expected_live_after_retry=True,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_rebuild_left_by_a_failed_snapshot_full_refresh_when_building_again_then_it_is_never_published(
+    test_case: SnapshotLeftoverRebuildTestCase,
+    tmp_path: Path,
+) -> None:
+    project_dir: Path = prepare_inline_project(
+        tmp_path=tmp_path,
+        project_name="snapshot_leftover_rebuild_project",
+        repo_files=_LEFTOVER_REBUILD_FILES,
+    )
+    db_path: Path = project_dir / "snapshot_leftover_rebuild.duckdb"
+    write_raw_customer(db_path=db_path, plan="blocked", updated_at="2024-01-01")
+
+    failed: object = run_sqb(
+        command=("--no-color", "build", "--full-refresh"), project_dir=project_dir
+    )
+    failed_output: str = failed.stdout + failed.stderr
+    assert (failed.returncode, _FULL_REFRESH_NOT_PROMOTED in failed_output) == (1, True), (
+        failed_output
+    )
+    assert (
+        table_exists(db_path=db_path, table_name="customer_snapshot"),
+        table_exists(db_path=db_path, table_name="__sqb_rebuild__customer_snapshot"),
+    ) == (False, True)
+
+    write_raw_customer(db_path=db_path, plan=test_case.retry_plan, updated_at="2024-01-02")
+    retried: object = run_sqb(command=test_case.retry_command, project_dir=project_dir)
+    assert retried.returncode == test_case.expected_retry_exit_code, retried.stdout + retried.stderr
+    assert (
+        table_exists(db_path=db_path, table_name="customer_snapshot")
+        == test_case.expected_live_after_retry
+    )
+
+    write_raw_customer(db_path=db_path, plan="pro", updated_at="2024-01-03")
+    recovered: object = run_sqb(
+        command=("--no-color", "build", "--full-refresh"), project_dir=project_dir
+    )
+    assert recovered.returncode == 0, recovered.stdout + recovered.stderr
+    assert (
+        query_duckdb(
+            db_path=db_path,
+            sql="SELECT customer_id, plan, CAST(valid_to AS VARCHAR) FROM main.customer_snapshot",
+        ),
+        table_exists(db_path=db_path, table_name="__sqb_rebuild__customer_snapshot"),
+    ) == ([(1, "pro", None)], False)

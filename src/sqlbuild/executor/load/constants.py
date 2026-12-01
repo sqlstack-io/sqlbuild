@@ -8,7 +8,8 @@ from sqlbuild.adapter.contract.types import TypeFamily
 LOADER_RELATION_QUALIFIER_SEPARATOR: str = "."
 LOADER_SESSION: str = "sqlbuild_warehouse"
 INTERMEDIATE_WRITE_STRATEGY: str = "replace"
-LOADER_NAMING: str = "source"
+LOADER_NAMING: str = "snake_case"
+INTERMEDIATE_LOADER_NAMING: str = "source"
 NOT_CALLED: object = object()
 HTTP_CONTEXT_CLIENTS: frozenset[str] = frozenset({"http"})
 TIMESTAMP_TZ_TYPE: str = "timestamp_tz"

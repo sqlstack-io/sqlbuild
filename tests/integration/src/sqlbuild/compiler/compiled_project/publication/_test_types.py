@@ -277,6 +277,23 @@ class BlockedProducerLoadTestCase:
 
 
 @dataclass(frozen=True)
+class MemberRetryFunctionTestCase:
+    description: str
+    backend: Literal["sqlite", "postgres"]
+    # What broken_orders selects as its amount on the version published while the group runs.
+    republished_amount: str
+    # The version the person's retry of staging_job runs on.
+    expected_generation: int
+    # The versions the group run records its members passed over, as (generation, reason code,
+    # message): marts' resumed attempt reads broken_orders, so it plans its functions too.
+    expected_skipped: list[tuple[int, str, str]]
+    # The retry's nodes, as (key, status).
+    expected_nodes: list[tuple[str, str]]
+    # broken_orders' amounts once the group run ended.
+    expected_amounts: list[tuple[int]]
+
+
+@dataclass(frozen=True)
 class HeldBackMemberTestCase:
     description: str
     backend: Literal["sqlite", "postgres"]

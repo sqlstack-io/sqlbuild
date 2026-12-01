@@ -2157,6 +2157,17 @@ def duckdb_table_schemas(db_path: Path, name: str) -> set[str]:
     return {str(row[0]) for row in rows}
 
 
+def write_raw_customer(*, db_path: Path, plan: str, updated_at: str) -> None:
+    """Replace `main.raw_customers` with customer 1 on `plan`, updated at `updated_at`."""
+
+    connection: duckdb.DuckDBPyConnection = duckdb.connect(str(db_path))
+    connection.execute(
+        "CREATE OR REPLACE TABLE main.raw_customers AS "
+        f"SELECT 1 AS customer_id, '{plan}' AS plan, TIMESTAMP '{updated_at}' AS updated_at"
+    )
+    connection.close()
+
+
 def duckdb_relations(db_path: Path) -> set[tuple[str, str]]:
     """Every `(schema, name)` table and view in a DuckDB file."""
 
