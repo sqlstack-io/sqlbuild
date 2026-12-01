@@ -39,15 +39,30 @@ jobs:
           permission-pull-requests: write
           permission-statuses: read
 
+      # History for scripts/release_freeze.sh, which decides which commits change the release.
+      - uses: actions/checkout@v4
+        if: github.ref == 'refs/heads/main'
+        with:
+          path: freeze
+          fetch-depth: 0
+          filter: blob:none
+          sparse-checkout: |
+            scripts/
+            release-please-config.json
+          sparse-checkout-cone-mode: false
+
       # GitHub refuses to update the head of a pull request in the merge queue, so Release Please
       # can't add this push's commits to a queued release pull request and the release never
       # catches up. Take it out of the queue first; the org Request Auto-Merge workflow and the
       # merge job below hand it back once its refreshed head passes the trusted checks, or at once
       # when this run leaves it unchanged. Only main runs re-queue it, so only they dequeue it.
+      # A push with no releasable commit, such as a ci or docs merge, leaves it unchanged, so it
+      # keeps its place in the queue.
       - name: Dequeue the release pull request
         if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ steps.delivery-token.outputs.token }}
+          BEFORE_SHA: ${{ github.event.before }}
         run: |
           set -euo pipefail
           release="$(gh api graphql -f owner="${GITHUB_REPOSITORY_OWNER}" \
@@ -62,6 +77,14 @@ jobs:
                 | "\(.id) \(.number) \(.isInMergeQueue)"')"
           read -r id number queued <<< "${release:-- - false}"
           if [[ "${queued}" != "true" ]]; then
+            exit 0
+          fi
+          if [[ "${GITHUB_EVENT_NAME}" == "push" && ! "${BEFORE_SHA}" =~ ^0+$ ]] \
+            && landing="$(cd freeze \
+              && scripts/release_freeze.sh relevant "${BEFORE_SHA}" "${GITHUB_SHA}")" \
+            && [[ -z "${landing}" ]]; then
+            echo "Left release pull request #${number} in the merge queue: this push leaves it as is" \
+              >> "${GITHUB_STEP_SUMMARY}"
             exit 0
           fi
           # The queue may drop or merge it between the query and the mutation; that is fine.
@@ -98,13 +121,6 @@ jobs:
 
       # Pull requests the merge queue held for a release attempt go back once none is under way:
       # here after the release merges, and in the checks job below when its checks fail.
-      - uses: actions/checkout@v4
-        if: github.ref == 'refs/heads/main'
-        with:
-          path: freeze
-          sparse-checkout: scripts/release_freeze.sh
-          sparse-checkout-cone-mode: false
-
       # A pull request it cannot return stays held for the next run; the release goes on.
       - name: Return pull requests held for the release to the merge queue
         if: github.ref == 'refs/heads/main'
