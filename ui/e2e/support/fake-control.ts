@@ -170,12 +170,15 @@ export class FakeControl {
 		this.notify(`run:${member.id}`);
 	}
 
-	/** Reads since `from` (an index into `requested`), counted by endpoint, run IDs named by their job. */
+	/**
+	 * Reads since `from` (an index into `requested`), counted by endpoint, run IDs named by their job. A run's follow
+	 * read is counted without its query, as its cursors move with every read.
+	 */
 	readsSince(from: number): Record<string, number> {
 		const names = new Map([this.groupRun, ...(this.groupRun?.members ?? [])].flatMap((r) => (r ? [[r.id, r.jobKey] as const] : [])));
 		const counts: Record<string, number> = {};
 		for (const read of this.requested.slice(from)) {
-			const key = [...names].reduce((text, [id, job]) => text.replaceAll(id, `<${job}>`), read);
+			const key = [...names].reduce((text, [id, job]) => text.replaceAll(id, `<${job}>`), read.replace(/(\/follow)\?.*$/, '$1'));
 			counts[key] = (counts[key] ?? 0) + 1;
 		}
 		return counts;
@@ -335,10 +338,14 @@ export class FakeControl {
 		if (output !== undefined) return output;
 		if (part === 'output/index') return { dropped_bytes: 0, line_count: 0, logs: [], marks: [], nodes: [], omitted_bytes: 0, omitted_lines: 0 };
 		if (part === 'output/lines') return { from: 0, to: 0, line_count: 0, rows: [] };
-		if (part === 'events') {
-			const after = Number(query.get('after') ?? 0);
-			const types = query.get('types')?.split(',');
-			return (this.runEvents[run.id] ?? []).filter((e) => (e.storage_id as number) > after && (!types || types.includes(e.event_type as string)));
+		// As the server: the run's events and statements since the cursors, and its whole output when asked, which no fake run printed.
+		if (part === 'follow') {
+			const after = Number(query.get('events_after') ?? 0);
+			const types = query.get('event_types')?.split(',');
+			const events = (this.runEvents[run.id] ?? []).filter((e) => (e.storage_id as number) > after && (!types || types.includes(e.event_type as string)));
+			const index = { dropped_bytes: 0, line_count: 0, logs: [], marks: [], nodes: [], omitted_bytes: 0, omitted_lines: 0 };
+			const output = query.get('output') === 'true' ? { state: 'read', index, page: { from: 0, to: 0, line_count: 0, rows: [] } } : { state: 'not_asked' };
+			return { events, statements: [], output };
 		}
 		const nodeError = /^nodes\/(.+)\/error$/.exec(part);
 		if (nodeError) {

@@ -1,7 +1,7 @@
 import { to } from '$lib/paths';
 import { type MemberRetryScope, type RunEdge, type RunEvent, type RunNode, type RunNodeError } from '$lib/api';
 import { untrack } from 'svelte';
-import { followEvents, followOutput, followStatements, newFollow, type RunFollow } from './api/follow';
+import { followRun, followedStatements, newFollow, type RunFollow } from './api/follow';
 import { errorMessage } from '$lib/platform/labels';
 import { app } from '$lib/state/app.svelte';
 import { createResource } from '$lib/state/resource.svelte';
@@ -104,39 +104,34 @@ export function createRunDetailState(runId: string) {
 			}
 		};
 	}
-	// Each run's events, output and statements carry on from where the last read stopped, and a run read once
-	// after it ended is not read again: its record cannot change.
+	// Each run's events, output and statements carry on from where the last read stopped, in one request at a
+	// time, and a run read once after it ended is not read again: its record cannot change.
+	/** Whether the page reads the runs' printed output: it can quote warehouse data, so it needs view.evidence. */
+	const printing = () => app.client.supports('listRunOutput') && app.can('view.evidence');
 	const follows = new Map<string, RunFollow>();
-	const followOf = (id: string) => follows.get(id) ?? follows.set(id, newFollow()).get(id)!;
+	/** A run's follow in the page's location: another location may let the person see its output, or not. */
+	const followOf = (id: string) => {
+		const key = `${app.scope?.locationId}|${id}`;
+		return follows.get(key) ?? follows.set(key, newFollow(printing())).get(key)!;
+	};
 	/** The runs whose events and output were complete when a read started: ended, by the detail last read. */
 	const endedRuns = () => {
 		const d = untrack(() => detailRes.data);
 		return new Set([d?.run, ...(d?.children ?? [])].filter((r) => r && !isActiveRun(r.status)).map((r) => r!.id));
 	};
-	// Replaced whole on each read, never changed in place: kept raw, so a line keeps its object and its run's log part is kept.
-	let nodeLogs = $state.raw<RunEvent[]>([]);
-	const eventsOf = perRun((id) => followEvents(app.client, app.scope!, followOf(id), { id, ended: endedRuns().has(id) }));
-	const eventsRes = createResource(
-		(client) => (client.supports('listRunEvents') ? eventsOf.read().then((events) => events.sort((a, b) => a.occurredAt.localeCompare(b.occurredAt))) : Promise.resolve([])),
-		runTopics,
-		{ ...BULKY, raw: true }
-	);
-	const outputOf = perRun((id) => followOutput(app.client, app.scope!, followOf(id), { id, ended: endedRuns().has(id) }));
-	const outputRes = createResource(
-		(client) => {
-			if (!client.supports('listRunOutput') || !app.can('view.evidence')) return Promise.resolve([]);
-			return outputOf.read().then((lines) => {
-				nodeLogs = inOrder(runKey).flatMap((id) => followOf(id).logs);
-				return lines.sort((a, b) => a.at.localeCompare(b.at));
-			});
-		},
-		runTopics,
-		{ ...BULKY, raw: true }
-	);
+	/** What each run's last read found; a run's lists change only with its own next read, so an unread run keeps its part. */
+	const followed = perRun(async (id) => {
+		const follow = followOf(id);
+		await followRun(app.client, app.scope!, follow, { id, ended: endedRuns().has(id) });
+		return [{ events: follow.events, lines: follow.lines, logs: follow.logs, statements: followedStatements(follow) }];
+	});
+	const followRes = createResource((client) => (client.supports('followRun') ? followed.read() : Promise.resolve([])), runTopics, { ...BULKY, raw: true });
 	/** The runs' events with the lines their nodes logged with `ctx.log`, in time order. */
-	const events = $derived(nodeLogs.length ? [...(eventsRes.data ?? []), ...nodeLogs].sort((a, b) => a.occurredAt.localeCompare(b.occurredAt)) : (eventsRes.data ?? []));
-	const statementsOf = perRun((id) => followStatements(app.client, app.scope!, followOf(id), { id, ended: endedRuns().has(id) }));
-	const statementsRes = createResource((client) => (client.supports('listRunStatements') ? statementsOf.read() : Promise.resolve([])), runTopics, BULKY);
+	const events = $derived((followRes.data ?? []).flatMap((r) => [...r.events, ...r.logs]).sort((a, b) => a.occurredAt.localeCompare(b.occurredAt)));
+	/** The runs' printed lines in time order; none where the person may not view evidence. */
+	const output = $derived((followRes.data ?? []).flatMap((r) => r.lines).sort((a, b) => a.at.localeCompare(b.at)));
+	/** Each run's statements in start order, numbered from 1, run by run as the page shows them. */
+	const statements = $derived((followRes.data ?? []).flatMap((r) => r.statements));
 	// A run's cost arrives only with a warehouse sync, not as the run moves; a group run's lists its job runs' too.
 	const costRes = createResource((client, scope) => (client.supports('listRunCost') ? client.listRunCost(scope, runId) : Promise.resolve([])), ['warehouse_sync'], BULKY);
 
@@ -188,10 +183,10 @@ export function createRunDetailState(runId: string) {
 	const openMember = $derived(memberRun ? (latestByJob.get(jobOfRun(memberRun)) ?? memberRun) : null);
 	/** Session option: a header job count narrows a group run's tree to the jobs with that outcome. */
 	let jobFilter = $state<string | null>(remembered('jobFilter', null));
-	const cause = $derived(outputRes.data?.find((l) => l.error)?.text ?? null);
+	const cause = $derived(output.find((l) => l.error)?.text ?? null);
 	/** What made the run fail, with the error text read so far (behind view.evidence); the summary, the menu and the banners share it. */
 	const failures = $derived(
-		runFailures(current, events, statementsRes.data ?? [], run?.target ?? '', {
+		runFailures(current, events, statements, run?.target ?? '', {
 			node: (n) => {
 				const read = nodeErrors[`${n.runId}/${n.nodeKey}`];
 				return read && 'nodeKey' in read ? read.message : null;
@@ -204,7 +199,6 @@ export function createRunDetailState(runId: string) {
 			? bannersFor(detail, app.now, cause)
 			: []
 	);
-	const statements = $derived(statementsRes.data ?? []);
 	const cost = $derived(costRes.data ? runCostOf(costRes.data) : null);
 	let showDetails = $state(false);
 
@@ -422,24 +416,17 @@ export function createRunDetailState(runId: string) {
 		},
 		detailRes,
 		edgesRes,
-		eventsRes,
+		followRes,
 		get events() {
 			return events;
 		},
-		outputRes,
-		statementsRes,
+		get output() {
+			return output;
+		},
 		costRes,
-		/** Which bulky reads have answered for every run the page follows; a count of one that hasn't would be a part. */
-		whole: {
-			get events() {
-				return eventsOf.whole;
-			},
-			get output() {
-				return outputOf.whole;
-			},
-			get statements() {
-				return statementsOf.whole;
-			}
+		/** Whether the runs' events, output and statements have been read for every run the page follows; a count before would be a part. */
+		get whole() {
+			return followed.whole;
 		},
 		get cost() {
 			return cost;

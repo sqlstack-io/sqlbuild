@@ -130,7 +130,7 @@ test('the timeline shows the group run and reads every schedule\'s ticks in one 
 // depends on the machine. The app shell's reads are left out: its counts and catalog reload as change
 // notices arrive and its problems and health on a wall-clock timer, so the work budgets count them
 // against a fake server instead.
-const FIRST_LOAD_READS = 38;
+const FIRST_LOAD_READS = 13;
 
 test("a group run's page shows its tree after one read of all its runs' nodes, however many jobs it has", async ({ page }) => {
 	await page.addInitScript(() => {
