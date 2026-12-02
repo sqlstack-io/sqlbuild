@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.286.2](https://github.com/sqlstack-io/sqlbuild/compare/v0.286.1...v0.286.2) (2026-12-02)
+
+
+### Performance Improvements
+
+* **ui:** Overview, folder view and Checks gestures pass over each node once ([#1801](https://github.com/sqlstack-io/sqlbuild/issues/1801)) ([97dee96](https://github.com/sqlstack-io/sqlbuild/commit/97dee96b83cd66d16a563aee29cf166cfb17a1b9))
+
 ## [0.286.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.286.0...v0.286.1) (2026-12-02)
 
 
