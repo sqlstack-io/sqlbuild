@@ -503,3 +503,35 @@ def bigquery_order_ids(dataset_name: str) -> tuple[int, ...]:
         sql=f"SELECT order_id FROM {dataset_name}.orders ORDER BY 1",
     )
     return tuple(int(str(row[0])) for row in rows)
+
+
+def build_bigquery_date_snapshot_project_files(
+    *, project_toml: str, dataset_name: str
+) -> dict[str, str]:
+    """A timestamp snapshot whose `updated_at` is a DATE, read through a view over `raw_plans`."""
+
+    return {
+        "sqlbuild_project.toml": project_toml,
+        "sql/sources/raw.yml": (
+            "sources:\n"
+            "  - name: raw_plans\n"
+            "    description: Synthetic customer plans.\n"
+            f"    schema: {dataset_name}\n"
+            "    table: raw_plans\n"
+        ),
+        "sql/models/plans_typed.sql": (
+            'MODEL (\n  description "Plans by day.",\n  materialized view,\n);\n\n'
+            "SELECT customer_id, plan, CAST(updated_at AS DATE) AS updated_on\n"
+            'FROM __source("raw_plans")\n'
+        ),
+        "sql/models/plan_days.sql": (
+            "MODEL (\n"
+            '  description "Plan history by day.",\n'
+            "  materialized snapshot,\n"
+            "  unique_key [customer_id],\n"
+            "  snapshot_strategy timestamp,\n"
+            "  updated_at updated_on,\n"
+            ");\n\n"
+            'SELECT customer_id, plan, updated_on FROM __ref("plans_typed")\n'
+        ),
+    }

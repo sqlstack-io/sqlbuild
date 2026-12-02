@@ -197,3 +197,9 @@ class BigQueryCursorReadE2ETestCase:
     description: str
     expected_rows: tuple[tuple[object, ...], ...]
     expected_absent_fragments: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class BigQueryDateSnapshotE2ETestCase:
+    description: str
+    expected_rows: tuple[tuple[object, ...], ...]
