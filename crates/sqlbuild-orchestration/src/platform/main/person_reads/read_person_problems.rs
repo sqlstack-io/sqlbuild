@@ -43,6 +43,11 @@ pub async fn read_person_problems(
                 .iter()
                 .map(|sink| (sink.location_id, sink.target.clone())),
         )
+        .chain(
+            scan.recall_backlogs
+                .iter()
+                .map(|backlog| (backlog.location_id, backlog.target.clone())),
+        )
         .chain(scan.late_targets.iter().cloned())
         .chain(
             scan.low_calendars
@@ -113,6 +118,11 @@ pub async fn read_person_problems(
             .failing_sinks
             .into_iter()
             .filter(|sink| listed.contains(&(sink.location_id, sink.target.clone())))
+            .collect(),
+        recall_backlogs: scan
+            .recall_backlogs
+            .into_iter()
+            .filter(|backlog| listed.contains(&(backlog.location_id, backlog.target.clone())))
             .collect(),
         failing_forwarding: Vec::new(),
         low_calendars: scan

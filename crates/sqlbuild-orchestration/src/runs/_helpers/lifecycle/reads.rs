@@ -6,6 +6,8 @@ use serde_json::Value;
 use uuid::Uuid;
 
 use crate::runs::_helpers::groups::versions::{skipped_versions, version_policies};
+use crate::runs::_helpers::lifecycle::cancellations::with_cancellations;
+use crate::runs::_helpers::lifecycle::failure_causes::failure_causes;
 use crate::runs::_helpers::lifecycle::missing_secrets::with_missing_secrets;
 use crate::runs::_helpers::lifecycle::waits::{node_waits, queue_states};
 
@@ -75,6 +77,8 @@ pub(crate) async fn list_runs_in(
         parameters).await?;
     let transaction = version_policies(transaction, &mut runs).await?;
     let transaction = skipped_versions(transaction, &mut runs).await?;
+    let transaction = failure_causes(transaction, &mut runs).await?;
+    let transaction = with_cancellations(transaction, &mut runs).await?;
     if !matches!(listing, RunsListing::Queue(_)) {
         let transaction = node_waits(transaction, (location_id, target), &mut runs).await?;
         return Ok((transaction, runs));

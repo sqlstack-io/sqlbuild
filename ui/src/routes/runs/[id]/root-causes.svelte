@@ -1,9 +1,8 @@
 <script lang="ts">
 	import CircleXIcon from '@lucide/svelte/icons/circle-x';
 	import { formatClock, formatStamp } from '$lib/format/time';
-	import { nodeLabel } from '$lib/operate/labels';
 	import { app } from '$lib/state/app.svelte';
-	import type { RootCause } from './utils/job-outcomes';
+	import { causeLine, type RootCause } from './utils/job-outcomes';
 
 	// A group run's root causes under its title, one line: the job that failed on its own account, what
 	// failed or why its run stopped, and how many jobs it held back. A job's name opens it in the panel;
@@ -11,13 +10,6 @@
 	let { causes, onopen, onmore }: { causes: RootCause[]; onopen: (runId: string) => void; onmore: () => void } = $props();
 
 	const SHOWN = 2;
-	const what = (c: RootCause) => {
-		const [first, ...rest] = c.failedNodes;
-		// A run that stopped short says why: the node building then failed with no error of its own.
-		const why = c.stopped || !first ? c.run.statusReason : null;
-		const failed = first ? `${nodeLabel(first.nodeKey)} failed${rest.length ? ` (+${rest.length})` : ''}` : null;
-		return [failed, why].filter(Boolean).join(': ') || 'failed';
-	};
 </script>
 
 {#if causes.length}
@@ -29,7 +21,7 @@
 				<span class="cause" data-testid="root-cause">
 					<!-- raw-button: opens the job in the panel beside the page -->
 					<button class="job" onclick={() => onopen(c.run.id)} title="Open {c.run.jobKey} in the panel">{c.run.jobKey ?? c.run.id}</button>
-					<span class="what">{what(c)}</span>
+					<span class="what">{causeLine(c)}</span>
 					{#if c.run.endedAt}<span class="faint" title={formatStamp(c.run.endedAt)}>at {formatClock(c.run.endedAt, app.now)}</span>{/if}
 					{#if c.heldBack}<span class="faint">· held back {c.heldBack === 1 ? '1 job' : `${c.heldBack} jobs`}</span>{/if}
 				</span>

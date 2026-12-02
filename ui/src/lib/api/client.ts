@@ -26,11 +26,10 @@ import type {
 	Run,
 	RunDetail,
 	RunEdge,
-	RunEventPage,
-	RunEventQuery,
+	RunFollowFrom,
+	RunFollowRead,
 	RunListQuery,
 	RunNodeError,
-	RunOutputFollow,
 	RunOutputLine,
 	NodeOutputIndex,
 	NodeOutputPage,
@@ -38,7 +37,6 @@ import type {
 	NodeOutputSearch,
 	RunRowPage,
 	RunRowQuery,
-	RunStatementPage,
 	IgnoredAuditFailure,
 	RunCostRow,
 	CostSummary,
@@ -129,17 +127,15 @@ export interface ApiClient extends PlatformApi {
 	getRun(scope: Scope, runId: string): Promise<Run | null>;
 	/** The run and its job runs, every attempt, without their nodes: read with the detail's own run read. */
 	getRunFamily(scope: Scope, runId: string): Promise<{ run: Run; children: Run[] } | null>;
-	/** Nodes, children, liveness, cancel progress and provenance for one run; its lineage is `getRunEdges`. */
+	/** Nodes, children, cancel progress and provenance for one run; its lineage is `getRunEdges`. */
 	getRunDetail(scope: Scope, runId: string): Promise<RunDetail | null>;
 	/** Lineage between the run's nodes, and its job runs' for a group, from the snapshots they were pinned to; read again once `nodeCount`, the run's node count, moves. */
 	getRunEdges(scope: Scope, runId: string, nodeCount: number): Promise<RunEdge[]>;
-	/** Recall events and scheduler facts in storage order, paged by `after`. */
-	listRunEvents(scope: Scope, runId: string, query?: RunEventQuery): Promise<RunEventPage>;
-	/** The run's statements with events after `after`, a page at a time; from the start without it. */
-	listRunStatements(scope: Scope, runId: string, after?: number | null): Promise<RunStatementPage>;
+	/** What a run's page follows of one run, in one read: its events and statements since, and its output when asked. */
+	followRun(scope: Scope, runId: string, from: RunFollowFrom): Promise<RunFollowRead>;
 	/** The audit failures a run and its group's current member runs let through, run by run. */
 	listRunIgnoredAudits(scope: Scope, runId: string): Promise<IgnoredAuditFailure[]>;
-	/** The latest estimated query cost observations of one run; empty until a collection synced. */
+	/** The latest estimated query cost observations of one run, and of its job runs for a group run; empty until a collection synced. */
 	listRunCost(scope: Scope, runId: string): Promise<RunCostRow[]>;
 	/** Estimated query cost of the runs that started in the last `days` days, by job, warehouse size and node. */
 	getCostSummary(scope: Scope, days: number): Promise<CostSummary>;
@@ -152,8 +148,6 @@ export interface ApiClient extends PlatformApi {
 	/** One statement's SQL, fetched when its row is expanded. `view.sql` */
 	getStatementSql(scope: Scope, runId: string, statementId: string): Promise<StatementSql>;
 	listRunOutput(scope: Scope, runId: string): Promise<RunOutputLine[]>;
-	/** The run's output from the output store since line `after` (the newest when null), with its `ctx.log` lines; null when the server keeps no output store. `view.evidence` */
-	followRunOutput?(scope: Scope, runId: string, after: number | null): Promise<RunOutputFollow | null>;
 	/** A node's output in the output store: how much there is and its error and warning lines, read by range. `view.evidence` */
 	getNodeOutputIndex?(scope: Scope, runId: string, nodeKey: string): Promise<NodeOutputIndex | null>;
 	getNodeOutputPage?(scope: Scope, runId: string, nodeKey: string, at: { from: number; rows: number; direction: 'forward' | 'backward'; collapse: boolean; stream?: 'all' | 'stdout' | 'stderr'; around?: number }): Promise<NodeOutputPage>;

@@ -514,6 +514,10 @@ pub(crate) struct RetryChainTestCase {
 pub(crate) struct RunLogRetentionTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
+    /// Missing counts of the Recall delivery reports the target sends before pruning; any report keeps runs by age alone.
+    pub(crate) delivery_reports: &'static [u64],
+    /// Where in the fixture this case's expectations are, as a JSON pointer.
+    pub(crate) expectations: &'static str,
     pub(crate) expected_artifacts: i64,
     pub(crate) expected_runs: i64,
 }
@@ -748,6 +752,13 @@ pub(crate) struct RunFailureEventTestCase {
     pub(crate) expected_summary: RunFailureSummary,
 }
 
+pub(crate) struct RunFailureListingTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// The most store statements listing a full page of runs that all failed outside any node may issue.
+    pub(crate) expected_statement_budget: usize,
+}
+
 /// The parts of a `run_failed` event a test compares; node links are relative to the run's page.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct RunFailureSummary {
@@ -889,6 +900,38 @@ pub(crate) struct MemberRetryRefusalTestCase {
     pub(crate) backend: Backend,
     /// For a running member, a queued one, a job outside the group, a person without `run.rerun`, a member with nothing unfinished, and once the group run has ended.
     pub(crate) expected_refusals: [&'static str; 6],
+}
+
+/// A person's cancel of one member of a running group run.
+pub(crate) struct MemberCancelRequestTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// For a person who may only view, a request without a reason, and a job outside the group.
+    pub(crate) expected_refusals: [&'static str; 3],
+    /// The cancelled member's status and reason, who cancelled it by name, and why.
+    pub(crate) expected_cancelled: (RunStatus, &'static str, &'static str, &'static str),
+    /// A second cancel of the member once it ended.
+    pub(crate) expected_ended_refusal: &'static str,
+    /// The group run's status and reason once staging succeeds.
+    pub(crate) expected_group: (RunStatus, &'static str),
+}
+
+/// A person's cancel of a member's automatic retry after the member failed.
+pub(crate) struct FailedMemberCancelTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// The group run's status once its other member ends.
+    pub(crate) expected_group: RunStatus,
+    /// Replaying the cancel once a person retried the member: whether it applied again.
+    pub(crate) expected_replay: Result<bool, &'static str>,
+}
+
+/// A person's cancel of a member's later attempt after the member failed and its retry recovered.
+pub(crate) struct RecoveredMemberCancelTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// The group run's status once its other member ends.
+    pub(crate) expected_group: RunStatus,
 }
 
 /// An automatic member retry that ends before it starts, such as one its worker refuses.

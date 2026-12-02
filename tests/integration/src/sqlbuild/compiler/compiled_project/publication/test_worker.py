@@ -6,9 +6,11 @@ import re
 import signal
 import sqlite3
 import subprocess
+import sys
 import time
 from dataclasses import replace
 from datetime import datetime
+from itertools import product
 from pathlib import Path
 from typing import Any
 from urllib.request import Request, urlopen
@@ -34,6 +36,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.helpers import (
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_types import (
     BlockedMemberTestCase,
     BlockedProducerLoadTestCase,
+    CancelRetryTestCase,
     CheckExecutionTestCase,
     CheckResultsTestCase,
     ClaimedLoadTestCase,
@@ -42,6 +45,8 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_
     GroupExecutionTestCase,
     HeldBackMemberTestCase,
     HeldNodeRunTestCase,
+    MemberCancelTestCase,
+    MemberRetryFunctionTestCase,
     NodeResultsTestCase,
     ProviderSecretsHealthTestCase,
     RetainedBaselineTestCase,
@@ -53,27 +58,41 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helpers import (
     BLOCKED_GROUP_WAREHOUSE,
+    CANCEL_WITH_FAILED_REFUNDS,
+    CANCELLED_MEMBER,
     INGRESS_LOADER_FILES,
     INTERMEDIATE_LOADER_FILES,
     LOADED_ORDER_FILES,
+    MARTS_CANCEL,
+    MEMBER_CANCEL_OUTCOMES,
+    MEMBER_CANCEL_REASON,
     REGION_PROVIDER_FILES,
+    STAGING_CANCEL,
     awaits_grant,
     blocked_member_group,
     blocked_sensor_files,
+    cancel_member,
     cancel_running_statement,
     claimed_worker,
     control_query,
     current_snapshot,
     duckdb_rows,
+    hold_write_lock,
     launch_adhoc,
     loader_member_outcome,
     member_attempts,
+    member_cancel_group,
+    member_cancel_record,
+    member_cancel_response,
+    member_outcomes,
+    member_retry_function_files,
     open_gate,
     processes_naming,
     provider_secrets_health,
     publish_generation,
     report_worker_change,
     request_adhoc,
+    retry_cancelled_member,
     retry_group_member,
     round_trip_loader_files,
     run_and_node_status,
@@ -84,11 +103,13 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helper
     scheduled_worker,
     selected_nodes,
     sensor_requests,
+    skipped_member_reasons,
     snapshot_api,
     uncooperative_worker_pid,
     wait_for_log,
     wait_for_run,
     wait_for_sensor_past,
+    wait_until_gate_read,
     without_loads,
     worker_printed,
     worker_result,
@@ -286,6 +307,17 @@ def test_given_a_scheduled_group_when_workers_execute_then_dependencies_and_fail
             assert control.execute(
                 "SELECT count(*) FROM sqb_runs WHERE worker_instance IS NOT NULL"
             ).fetchone() == (0,)
+            launched: set[tuple[str, str | None]] = set()
+            for (context,) in control.execute(
+                "SELECT external_context FROM recall_invocations WHERE command = 'location'"
+            ).fetchall():
+                integration: dict[str, Any] = json.loads(context)["integration"]
+                launched.add((integration["job_name"], integration.get("group_name")))
+            assert ("staging_job", "annual_orders_job_group") in launched, worker.log.read_text()
+            assert launched <= {
+                ("staging_job", "annual_orders_job_group"),
+                ("marts_job", "annual_orders_job_group"),
+            }
         with duckdb.connect(str(project_dir / "warehouse.duckdb"), read_only=True) as warehouse:
             assert warehouse.sql(test_case.warehouse_query).fetchall() == test_case.expected_rows
 
@@ -518,6 +550,105 @@ def test_given_a_load_whose_producer_another_member_s_failure_blocks_when_a_pers
             test_case.expected_nodes,
             False,
         ), group.worker.log.read_text()
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        MemberRetryFunctionTestCase(
+            f"{name}, {variant}",
+            backend,
+            republished_amount=amount,
+            expected_generation=generation,
+            expected_skipped=skipped,
+            expected_nodes=[("model:broken_orders", "success"), ("udf:order_double", "success")],
+            expected_amounts=[(34,)],
+        )
+        for (name, backend), (variant, amount, generation, skipped) in product(
+            (("SQLite", "sqlite"), ("PostgreSQL", "postgres")),
+            (
+                (
+                    "a newer version that changes another member",
+                    '__udf("order_double")(CAST(value AS INTEGER))',
+                    2,
+                    [],
+                ),
+                (
+                    "a newer version on which the failed model also calls another function",
+                    '__udf("order_bonus")(__udf("order_double")(CAST(value AS INTEGER)))',
+                    1,
+                    [
+                        (2, "writes_more", "makes marts_job also write udf:order_bonus"),
+                        (2, "writes_more", "makes staging_job also write udf:order_bonus"),
+                    ],
+                ),
+            ),
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_failed_member_model_that_calls_a_function_when_a_person_retries_its_unfinished_nodes_then_the_retry_builds_the_function_on_the_newest_version_that_writes_no_more(
+    test_case: MemberRetryFunctionTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    files: dict[str, str] = member_retry_function_files(
+        tmp_path / "feed.csv", '__udf("order_double")(CAST(value AS INTEGER))'
+    )
+    with blocked_member_group(tmp_path, monkeypatch, test_case.backend, files=files) as group:
+        wait_until_gate_read(group)
+        write_files(
+            project_dir=group.worker.project,
+            files=member_retry_function_files(group.feed, test_case.republished_amount)
+            | {
+                "orchestration/jobs/gate_job.toml": (
+                    'name = "gate_job"\ndescription = "Build after marts, again."\n'
+                    'select = "gate_orders"\n'
+                )
+            },
+        )
+        published: subprocess.CompletedProcess[str] = publish_generation(
+            group.worker.project, group.worker.api, 2
+        )
+        assert published.returncode == 0, published.stderr
+        _ = group.feed.write_text("value\n17\n")
+        assert retry_group_member(group, tmp_path / "control", "staging_job") == {"applied": True}
+        retry_id: str = str(
+            control_query(
+                group.database,
+                "SELECT run_id FROM sqb_runs WHERE job_key='staging_job' ORDER BY queued_at DESC",
+            )[0][0]
+        )
+        open_gate(group.gate)
+        retried: dict[str, Any] = wait_for_run(
+            group.worker.api, group.worker.process, group.worker.log, run_id=retry_id
+        )
+        assert (retried["status"], retried["snapshot_generation"]) == (
+            "success",
+            test_case.expected_generation,
+        ), group.worker.log.read_text()
+        assert (
+            control_query(
+                group.database,
+                "SELECT node_key, status FROM sqb_run_nodes "
+                "WHERE run_id=? AND kind='node' ORDER BY node_key",
+                retry_id,
+            )
+            == test_case.expected_nodes
+        )
+        ended: dict[str, Any] = wait_for_run(
+            group.worker.api, group.worker.process, group.worker.log, run_id=group.group_id
+        )
+        assert ended["status"] == "success", group.worker.log.read_text()
+        assert [
+            (skip["generation"], skip["reason_code"], skip["message"])
+            for skip in ended["skipped_versions"]
+        ] == test_case.expected_skipped
+    with duckdb.connect(
+        str(group.worker.project / "warehouse.duckdb"), read_only=True
+    ) as warehouse:
+        assert (
+            warehouse.sql("SELECT amount FROM broken_orders").fetchall()
+            == test_case.expected_amounts
+        )
 
 
 @pytest.mark.parametrize(
@@ -1554,6 +1685,8 @@ def test_given_a_provider_missing_secrets_when_a_scheduled_run_starts_then_it_fa
             "Couldn't run: provider region needs WORKER_ENV_REGION_CODE, WORKER_ENV_TOKEN "
             "(missing from the location's environment and from .env); nothing ran"
         ), worker.log.read_text()
+        # Its failed source says why, so the run carries no failure of its own.
+        assert run["failure"] is None, worker.log.read_text()
         with sqlite3.connect(worker.control_store) as control:
             nodes: list[tuple[str, str, str | None, str | None, bool]] = [
                 (key, status, code, cause, started is not None)
@@ -1668,14 +1801,81 @@ def test_given_a_load_the_job_does_not_claim_when_a_worker_plans_then_the_run_is
         run: dict[str, Any] = wait_for_run(worker.api, worker.process, worker.log)
         log: str = worker.log.read_text()
         assert (run["status"], run["node_counts_json"]) == ("failed", {"not_run": 1}), log
-        assert (
-            f"planned writer {test_case.refused_writer} is outside the frozen run write set" in log
-        )
+        assert run["status_reason"] == (
+            f"Couldn't run: planned writer {test_case.refused_writer} is outside the frozen run "
+            "write set (E001); nothing ran"
+        ), log
+        # The listing names the run's reason, never the invocation's own error text.
+        assert run["failure"] == {
+            "phase": "planning",
+            "code": "ValueError",
+            "message": run["status_reason"],
+        }, log
         assert run_write_set(worker.control_store, run["run_id"]) == test_case.expected_write_set
     with duckdb.connect(str(worker.project / "warehouse.duckdb")) as warehouse:
         assert warehouse.execute(
             "SELECT count(*) FROM duckdb_tables() WHERE table_name = 'orders'"
         ).fetchone() == (0,)
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        WorkerExecutionTestCase(
+            "a worker that can't open its warehouse fails without a housekeeping reason",
+            "SELECT 3 AS amount",
+            "SELECT amount FROM orders",
+            "failed",
+            [(3,)],
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_warehouse_a_worker_cannot_open_when_a_run_fails_then_its_failure_has_no_housekeeping_message(
+    test_case: WorkerExecutionTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with scheduled_worker(tmp_path, monkeypatch, test_case) as worker:
+        scheduled: dict[str, Any] = wait_for_run(
+            worker.api, worker.process, worker.log, job_key="annual_orders_job"
+        )
+        assert scheduled["status"] == "success", worker.log.read_text()
+        lock: duckdb.DuckDBPyConnection = hold_write_lock(worker.project / "warehouse.duckdb")
+        try:
+            run_id: str = str(uuid4())
+            requested: subprocess.CompletedProcess[str] = subprocess.run(
+                [
+                    str(Path(sys.executable).with_name("sqb")),
+                    "admin",
+                    "--database-env",
+                    "SQLBUILD_SCHEDULER_TEST_STORE",
+                    "request-run",
+                    worker.api.location_id,
+                    "annual_orders_job",
+                    "--target",
+                    "development",
+                    "--reason",
+                    "Rebuild orders while the warehouse is locked",
+                    "--run-id",
+                    run_id,
+                    "--json",
+                ],
+                capture_output=True,
+                text=True,
+                timeout=10,
+                check=False,
+            )
+            assert requested.returncode == 0, requested.stderr
+            run: dict[str, Any] = wait_for_run(
+                worker.api, worker.process, worker.log, run_id=run_id
+            )
+        finally:
+            lock.close()
+    assert run["status"] == test_case.expected_status, worker.log.read_text()
+    assert run["status_reason"] is None, worker.log.read_text()
+    failure: dict[str, Any] = run["failure"]
+    assert failure["phase"] in {"load", "planning"}, failure
+    assert failure["code"], failure
+    assert failure["message"] is None, failure
 
 
 @pytest.mark.parametrize(
@@ -2107,6 +2307,116 @@ def test_given_a_real_group_child_rebuild_when_a_node_sensor_matches_then_only_t
             assert control.execute("SELECT count(*) FROM sqb_write_claims").fetchone() == (0,)
         with duckdb.connect(str(worker.project / "warehouse.duckdb"), read_only=True) as warehouse:
             assert warehouse.sql(test_case.warehouse_query).fetchall() == test_case.expected_rows
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        MemberCancelTestCase(
+            f"{name}, {mode} members, a {stage} member cancelled "
+            + ("by a person" if via == "api" else "by an admin and refunds fails"),
+            backend,
+            mode,
+            stage,
+            via,
+            refunds_sql=(
+                "SELECT 5 AS amount" if via == "api" else "SELECT CAST('x' AS INTEGER) AS amount"
+            ),
+            expected_members=(
+                MEMBER_CANCEL_OUTCOMES[mode, stage][0]
+                if via == "api"
+                else CANCEL_WITH_FAILED_REFUNDS
+            ),
+            expected_cancel=(
+                "orders-admin" if via == "api" else "local-control-store-owner",
+                MEMBER_CANCEL_REASON,
+            ),
+            expected_skip_reasons=MEMBER_CANCEL_OUTCOMES[mode, stage][1] if via == "api" else [],
+            expected_group=(
+                (
+                    "cancelled",
+                    {"running": STAGING_CANCEL, "queued": MARTS_CANCEL}[stage].replace(
+                        " was cancelled", " cancelled"
+                    ),
+                )
+                if via == "api"
+                else ("failed", "all group children have durable terminal outcomes")
+            ),
+            expected_alerts=[] if via == "api" else ["annual_orders_job_group", "refunds_job"],
+            expected_refusal=(
+                400,
+                f"refunds_job already ended {'success' if via == 'api' else 'failed'}; only a "
+                "queued or running member can be cancelled",
+            ),
+        )
+        for (name, backend), (mode, stage, via) in product(
+            (("SQLite", "sqlite"), ("PostgreSQL", "postgres")),
+            (
+                ("partial", "running", "api"),
+                ("partial", "queued", "api"),
+                ("skip", "running", "api"),
+                ("skip", "queued", "api"),
+                ("run", "running", "api"),
+                ("run", "queued", "api"),
+                ("run", "running", "cli"),
+            ),
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_running_group_when_one_member_is_cancelled_then_what_reads_it_skips_and_only_a_failure_fails_the_group(
+    test_case: MemberCancelTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with member_cancel_group(tmp_path, monkeypatch, test_case) as group:
+        cancel_member(group, test_case)
+        open_gate(group.gate)
+        ended: dict[str, Any] = wait_for_run(
+            group.worker.api, group.worker.process, group.worker.log, run_id=group.group_id
+        )
+        assert (ended["status"], ended["status_reason"]) == test_case.expected_group, (
+            member_outcomes(group),
+            group.worker.log.read_text(),
+        )
+        assert member_outcomes(group) == test_case.expected_members
+        assert (
+            member_cancel_record(group, CANCELLED_MEMBER[test_case.stage])
+            == test_case.expected_cancel
+        )
+        assert skipped_member_reasons(group) == test_case.expected_skip_reasons
+        assert run_failure_alerts(group.database) == test_case.expected_alerts
+        assert member_cancel_response(group, "refunds_job") == test_case.expected_refusal
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        CancelRetryTestCase(
+            f"{name}, {mode} members, a cancelled member retried while its group runs",
+            backend,
+            mode,
+            expected_marts=[("cancelled", False), ("success", True)],
+            expected_report=[("success", False)],
+        )
+        for (name, backend), mode in product(
+            (("SQLite", "sqlite"), ("PostgreSQL", "postgres")), ("partial", "skip", "run")
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_cancelled_member_when_retried_inside_its_group_then_what_reads_it_waits_and_builds(
+    test_case: CancelRetryTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with member_cancel_group(tmp_path, monkeypatch, test_case) as group:
+        assert member_cancel_response(group, "marts_job") == (200, {"applied": True})
+        assert retry_cancelled_member(group, "marts_job") == {"applied": True}
+        open_gate(group.gate)
+        ended: dict[str, Any] = wait_for_run(
+            group.worker.api, group.worker.process, group.worker.log, run_id=group.group_id
+        )
+        assert ended["status"] == "success", (member_outcomes(group), group.worker.log.read_text())
+        assert member_attempts(group.database, "marts_job") == test_case.expected_marts
+        assert member_attempts(group.database, "report_job") == test_case.expected_report
+        assert run_failure_alerts(group.database) == []
 
 
 @pytest.mark.parametrize(

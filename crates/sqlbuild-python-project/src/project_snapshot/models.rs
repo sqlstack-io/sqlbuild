@@ -422,11 +422,16 @@ impl WorkerBuild {
             .iter()
             .find(|key| !self.execution.claim.request.write_set.contains(*key))
         {
-            Some(key) => Err(PyValueError::new_err(format!(
-                "planned writer {key} is outside the frozen run write set"
-            ))),
+            Some(key) => self.refuse_writer(key),
             None => Ok(()),
         }
+    }
+
+    /// Refuse the run because it plans to write `key`, outside its frozen write set, naming it in the run's status reason.
+    fn refuse_writer(&self, key: &str) -> PyResult<()> {
+        let message: String = format!("planned writer {key} is outside the frozen run write set");
+        self.refuse(&format!("Couldn't run: {message} (E001); nothing ran"))?;
+        Err(PyValueError::new_err(message))
     }
 
     /// Reject an implicitly expanded write set before any executor connection or schema change.
@@ -450,9 +455,7 @@ impl WorkerBuild {
                     .to_owned();
                 let key = format!("{kind}:{}", field(&identity, "name")?.str()?);
                 if !self.execution.claim.request.write_set.contains(&key) {
-                    return Err(PyValueError::new_err(format!(
-                        "planned writer {key} is outside the frozen run write set"
-                    )));
+                    return self.refuse_writer(&key);
                 }
                 if kind == ResourceKind::Model.as_str()
                     && field(&entry, "action")?.str()?.to_str()? == SKIP_ACTION
@@ -1174,9 +1177,10 @@ impl WorkerBuild {
             .then(|| self.worker.bind(py).get().lost_control(py))
             .transpose()?
             .flatten();
-        let reason: String = refusal
-            .or(lost)
-            .unwrap_or_else(|| "worker executor completed and closed its connections".into());
+        let reason: String = refusal.or(lost).unwrap_or_else(|| match outcome {
+            RunOutcome::Failed => String::new(),
+            _ => "worker executor completed and closed its connections".into(),
+        });
         py.detach(|| self.logs.close());
         let summary = py.detach(|| finish_output_upload(UPLOAD_CLOSE_BUDGET));
         if let Some((message, change)) = summary.as_ref().and_then(upload_loss) {

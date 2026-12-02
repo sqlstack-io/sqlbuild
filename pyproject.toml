@@ -7,7 +7,7 @@ build-backend = "maturin"
 
 [project]
 name = "sqlbuild"
-version = "0.280.0"
+version = "0.286.4"
 description = "Typed, test-first SQL pipelines with local E2E testing"
 readme = "README.md"
 requires-python = ">=3.12,<3.15"
@@ -18,8 +18,8 @@ dependencies = [
   "packaging>=24",
   "pydantic-settings>=2,<3",
   "PyYAML>=6.0.2",
-  "sqlbuild-cli==0.280.0",  # x-release-please-version
-  "sqlload-api==0.89.1",
+  "sqlbuild-cli==0.286.4",  # x-release-please-version
+  "sqlload-api==0.90.0",
   "sqlbabel==0.41.0",
 ]
 

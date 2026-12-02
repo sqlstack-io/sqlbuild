@@ -19,6 +19,23 @@ pub(crate) const OUTPUT_BATCH_CHUNKS: usize = 256;
 pub(crate) const OUTPUT_BATCH_BYTES: usize = 1_048_576;
 pub(crate) const RECALL_BATCH_ROWS: usize = 500;
 pub(crate) const RECALL_INVOCATION_ID_BYTES: usize = 256;
+/// The order a location copies an invocation's rows in: its invocations row last, because a target that holds it holds the rest. Conflicts and metadata are each store's own.
+pub(crate) const RECALL_DELIVERY_TABLES: [sqlbuild_recall::schema::models::Table; 8] = [
+    sqlbuild_recall::schema::models::Table::Output,
+    sqlbuild_recall::schema::models::Table::Events,
+    sqlbuild_recall::schema::models::Table::Diagnostics,
+    sqlbuild_recall::schema::models::Table::Artifacts,
+    sqlbuild_recall::schema::models::Table::ArtifactRefs,
+    sqlbuild_recall::schema::models::Table::Heartbeats,
+    sqlbuild_recall::schema::models::Table::Delivery,
+    sqlbuild_recall::schema::models::Table::Invocations,
+];
+/// The most rows one delivery page holds.
+pub(crate) const RECALL_DELIVERY_PAGE_ROWS: usize = 500;
+/// A delivery page stops adding rows once their text and bytes pass this size; it always holds at least one row.
+pub(crate) const RECALL_DELIVERY_PAGE_BYTES: usize = 2 * 1024 * 1024;
+/// Worker namespaces one delivery listing statement reads.
+pub(crate) const RECALL_DELIVERY_CLAIMS_PER_STATEMENT: usize = 50;
 
 /// Manual requests derive their audit event ID from the run ID so retries find the original.
 pub(crate) const MANUAL_JOB_AUDIT_TAG: &[u8] = b"manual-job-request";
@@ -67,6 +84,8 @@ pub(crate) const MEMBER_RESUME_HELD_EVENT: &str = "run_member_resume_held";
 pub(crate) const RETRYING_EVENT: &str = "run_retrying";
 /// On a queued automatic retry whose nodes a person's rerun took over.
 pub(crate) const RETRY_NARROWED_EVENT: &str = "run_retry_narrowed";
+/// On a run someone asked to cancel, naming who and why.
+pub(crate) const CANCEL_REQUESTED_EVENT: &str = "run_cancel_requested";
 /// The scheduler's launch fact, which names the container a worker started in, if any.
 pub(crate) const RUN_LAUNCHED_EVENT: &str = "run_launched";
 /// A run's report of what its lifecycle event sinks delivered.
@@ -117,3 +136,5 @@ pub(crate) const NOT_RUN_STATUS: &str = "not_run";
 pub(crate) const CHECK_KIND: &str = "check";
 /// The most changes a worker sends in one batch; the server refuses a larger one.
 pub(crate) const MAX_RUN_CHANGE_BATCH: usize = 500;
+/// Runs one statement looks up by ID: a full page of runs, well inside every store's bound-parameter limit.
+pub(crate) const RUNS_PER_STATEMENT: usize = 1_000;

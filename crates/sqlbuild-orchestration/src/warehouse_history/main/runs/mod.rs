@@ -7,4 +7,4 @@ pub mod read_person_run_output;
 pub mod read_person_run_statement_sql;
 pub mod read_person_run_statements;
 pub mod read_run_evidence;
-pub mod read_run_failure_recall;
+pub mod read_run_failure_recalls;

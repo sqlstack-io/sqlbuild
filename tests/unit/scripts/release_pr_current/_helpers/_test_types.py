@@ -12,3 +12,59 @@ class ReleasePrCurrentTestCase:
     base: str
     expected_unlisted: tuple[str, ...]
     expected_exit_code: int
+
+
+@dataclass(frozen=True)
+class LandingCommitsTestCase:
+    """Main's history, the commit a release was built on, and the commits that would change it."""
+
+    description: str
+    commits: tuple[HistoryCommit, ...]
+    base: str
+    expected_landing: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class RequeueTestCase:
+    """Held pull requests, the release attempt's state, and which of them requeue sends back."""
+
+    description: str
+    verify: str
+    release_please_runs: tuple[tuple[int, str], ...]
+    queued: tuple[tuple[int, int], ...]
+    drafts: tuple[int, ...]
+    expected_requeued: tuple[str, ...]
+    expected_unlabelled: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class DraftReleaseHoldTestCase:
+    """A releasable merge group under a ready or draft release pull request, and whether hold
+    keeps it out of the queue."""
+
+    description: str
+    release_draft: bool
+    expected_exit_code: int
+    expected_labelled: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class FreezeSequenceTestCase:
+    """A group held under a release attempt, its runs, and what hold and requeue do to them."""
+
+    description: str
+    group_runs: tuple[tuple[int, str, str, str], ...]
+    caller_run: int
+    expected_cancelled: tuple[str, ...]
+    expected_requeued: tuple[tuple[str, str], ...]
+
+
+@dataclass(frozen=True)
+class VerifyConcurrencyTestCase:
+    """Two Verify runs' events, and whether the second waits for or cancels the first."""
+
+    description: str
+    first: dict[str, object]
+    second: dict[str, object]
+    expected_same_group: bool
+    expected_cancel_in_progress: bool

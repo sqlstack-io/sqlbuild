@@ -44,7 +44,7 @@
 		codeEl.querySelector('.hit')?.scrollIntoView({ block: 'center' });
 	});
 	const cost = $derived(key ? (view.cost?.resources.find((r) => r.nodeKey === key) ?? null) : null);
-	const output = $derived(key ? (view.outputRes.data ?? []).filter((l) => l.nodeKey === key && l.runId === n?.runId) : []);
+	const output = $derived(key ? view.output.filter((l) => l.nodeKey === key && l.runId === n?.runId) : []);
 	const STATUS: Record<string, string> = { success: 'Built', warn: 'Built, with warnings', failed: 'Failed', skipped: 'Skipped', running: 'Building', pending: 'Waiting', not_run: 'Not run', cancelled: 'Not run (cancelled)' };
 	// Rows only where they are real: added rows, a rebuilt table's count, or what a running node has written so far.
 	const rows = $derived(n ? rowsText(n) : null);

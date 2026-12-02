@@ -747,9 +747,13 @@ interrupting this cleanup is safe.
 
 A finished run loses its log, the events, statements, SQL and output its worker recorded, when it
 is older than `run_log_days` or when more than `run_log_count` newer runs
-have finished in its location and target, whichever comes first. The run itself, its node results,
-and the run history the scheduler recorded stay, so run lists, node status and history are
-unchanged; only the run's log, statements and SQL are no longer shown. A running run keeps its log.
+have finished in its location and target, whichever comes first. On a target with
+[Recall](/docs/concepts/observability/recall#server-runs) enabled, `run_log_count` doesn't apply:
+its location copies each finished run's log into the target's Recall store, so the server keeps
+the logs for `run_log_days` and a store that is down for a while still receives them. The run
+itself, its node results, and the run history the scheduler recorded stay, so run lists, node
+status and history are unchanged; only the run's log, statements and SQL are no longer shown. A
+running run keeps its log.
 
 A location whose workers run without an image keeps each snapshot's project files under
 `.sqlbuild/snapshots/` in its project, so a run that starts after a later publish
@@ -1172,7 +1176,13 @@ Details:
   member that also failed on its own isn't resumed; retry it as well. The person needs `run.rerun`
   on every member it resumes, including running ones, or the whole retry is denied with the missing
   permission.
-- A group's own `[retry]` is a final sweep: after the group run ends `failed`, it
+- While a group run is still going, someone with `run.cancel` on a member job can cancel it while
+  it's queued or running, with `POST /api/control/runs/cancel-member` and a new `event_id`, the
+  `group_run_id`, the `job_key` and a `reason`. `sqb admin cancel-run` on the member's run ID does
+  the same. A member that has already ended is refused, such as `orders_job already ended success;
+  only a queued or running member can be cancelled`. Retry a cancelled member as you would a failed
+  one; the retry resumes what the cancel blocked.
+- A group's own `[retry]` is a final sweep: after the group run ends `failed`, not `cancelled`, it
   queues one new linked rerun of the group's failed, cancelled and skipped nodes, and those it never reached.
 - So a retry of a whole run, a job's or a group's, is a new linked run, and a retry of a member
   stays inside its group run.

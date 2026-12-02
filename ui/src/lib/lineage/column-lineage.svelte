@@ -11,11 +11,12 @@
 	// model's column count — so it scales to 100+ columns.
 	import type { Node, Edge } from '@xyflow/svelte';
 	import GraphCanvas from '$lib/components/graph/graph-canvas.svelte';
+	import { GraphFlow } from '$lib/components/graph/graph-flow.svelte';
 	import { LABEL_MIN_ZOOM } from '$lib/lineage/fit';
 	import ColCellNode from '$lib/components/lineage/col-cell-node.svelte';
 	import { layoutGraph } from '$lib/lineage/layout';
 	import { highlightSqlbuild } from '$lib/sql/highlight';
-	import { tick } from 'svelte';
+	import { untrack } from 'svelte';
 
 	type ColModel = { id: string; name: string; kind: string; status: 'ok' | 'fail' | 'warn' | 'stale' | 'src' | 'none'; columns: { name: string; type: string }[] };
 	type Lens = 'raw' | 'passthrough' | 'rename' | 'transform';
@@ -210,9 +211,8 @@
 	const uses = $derived(steps.filter((st) => st.depth > 0));
 	const activeStep = $derived(activeNode);
 
-	let nodes = $state.raw<Node[]>([]);
-	let edges = $state.raw<Edge[]>([]);
-	let fitFn = $state<((opts?: { duration?: number }) => void) | undefined>();
+	// Laid out and fitted whenever the chain drawn changes or a card's height settles.
+	const flow = new GraphFlow({ layout: (n, e) => layoutGraph(n, e, { rankSep: 70, nodeSep: 24 }), fitEachLayout: true, followHeights: true });
 
 	// build the chain graph when selection changes (one node per column-in-a-model)
 	let builtKey = '';
@@ -221,7 +221,7 @@
 		const key = [...cols].sort().join(',');
 		if (key === builtKey) return;
 		builtKey = key;
-		nodes = [...cols].map((cid) => ({
+		const nodes: Node[] = [...cols].map((cid) => ({
 			id: cid,
 			type: 'colcell',
 			position: { x: 0, y: 0 },
@@ -236,37 +236,18 @@
 				active: cid === activeStep
 			}
 		}));
-		edges = chainEdges.map(([s, t, lens]) => ({
-			id: `${s}->${t}`,
-			source: s,
-			target: t,
-			type: 'bezier',
-			style: lensStroke[lens]
-		}));
-		layoutDone = '';
+		const edges: Edge[] = chainEdges.map(([s, t, lens]) => ({ id: `${s}->${t}`, source: s, target: t, type: 'bezier', style: lensStroke[lens] }));
+		untrack(() => flow.show({ nodes, edges }, { shape: key }));
 	});
 
 	$effect(() => {
 		const a = activeStep;
+		const nodes = flow.nodes;
 		if (!nodes.some((n) => n.data.active !== (n.id === a))) return;
-		nodes = nodes.map((n) => (n.data.active === (n.id === a) ? n : { ...n, data: { ...n.data, active: n.id === a } }));
+		flow.nodes = nodes.map((n) => (n.data.active === (n.id === a) ? n : { ...n, data: { ...n.data, active: n.id === a } }));
 	});
 
-	let layoutDone = $state('');
-	const layoutKey = $derived(builtKey + '|' + nodes.map((n) => `${n.id}:${Math.round(n.measured?.height ?? 0)}`).join(','));
-	$effect(() => {
-		const key = layoutKey;
-		if (key === layoutDone) return;
-		if (nodes.length === 0 || !nodes.every((n) => n.measured?.width && n.measured?.height)) return;
-		layoutDone = key;
-		nodes = layoutGraph(nodes, edges, { rankSep: 70, nodeSep: 24 });
-		tick().then(() => fitFn?.({ duration: 0 }));
-	});
-
-	function resetLayout() {
-		nodes = layoutGraph(nodes, edges, { rankSep: 70, nodeSep: 24 });
-		tick().then(() => fitFn?.({ duration: 200 }));
-	}
+	const resetLayout = () => flow.relayout();
 </script>
 
 <div bind:this={rootEl} class="flex h-full min-h-0" class:select-none={listDragging}>
@@ -356,7 +337,7 @@
 			}}
 		>
 			{#if selectedCol}
-				<GraphCanvas bind:nodes bind:edges bind:fit={fitFn} readable={false} fitOnInit {nodeTypes} fitViewOptions={{ padding: 0.12, maxZoom: 1, minZoom: LABEL_MIN_ZOOM }} nodesDraggable />
+				<GraphCanvas bind:nodes={flow.nodes} bind:edges={flow.edges} bind:fit={flow.fit} bind:fitted={flow.fitted} readable={false} fitOnInit {nodeTypes} fitViewOptions={{ padding: 0.12, maxZoom: 1, minZoom: LABEL_MIN_ZOOM }} nodesDraggable />
 
 			{:else}
 				<div class="text-[var(--sb-text-faint)] grid h-full place-items-center text-[12px]">Select a column to trace its lineage.</div>

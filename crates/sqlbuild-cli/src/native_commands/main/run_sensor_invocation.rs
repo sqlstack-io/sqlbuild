@@ -109,6 +109,7 @@ async fn try_sensor(
         target: trial.target.clone(),
         image_id: None,
         metadata_reconcile_seconds: 0,
+        recall_delivery_seconds: None,
         safety_sync_seconds: 0,
         dev_events: false,
     };

@@ -9,7 +9,7 @@ use uuid::Uuid;
 
 use crate::credentials::models::Action;
 use crate::declarations::models::PoolSlots;
-use crate::runs::constants::{RUN_LAUNCHED_EVENT, SINK_DELIVERIES_EVENT};
+use crate::runs::constants::{CANCEL_REQUESTED_EVENT, RUN_LAUNCHED_EVENT, SINK_DELIVERIES_EVENT};
 use crate::runs::types::{CommandPlanner, PreparedPublication};
 use crate::snapshots::models::WriterNode;
 
@@ -313,6 +313,16 @@ pub struct CancelRunRequest {
     pub reason: String,
 }
 
+/// A person's cancel of a member job inside its group run, while the member is still queued or running.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CancelMemberRequest {
+    pub event_id: Uuid,
+    pub group_run_id: Uuid,
+    pub job_key: String,
+    pub reason: String,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct RunRecord {
     pub run_id: Uuid,
@@ -354,6 +364,15 @@ pub struct RunRecord {
     pub started_at: Option<DateTime<Utc>>,
     pub ended_at: Option<DateTime<Utc>>,
     pub cancel_requested_at: Option<DateTime<Utc>>,
+    /// Who asked to cancel the run: `principal:<id>` for a person, otherwise the actor, such as `local-control-store-owner`; null until a cancel is requested.
+    #[serde(default)]
+    pub cancelled_by: Option<String>,
+    /// The display name of the person who cancelled the run; never set for other actors.
+    #[serde(default)]
+    pub canceller_name: Option<String>,
+    /// The reason given with the cancel; null until a cancel is requested.
+    #[serde(default)]
+    pub cancel_reason: Option<String>,
     /// The latest heartbeat the server has from the run's worker, while a worker holds the run; null before one claims it and once the run ends.
     #[serde(default)]
     pub last_heartbeat_at: Option<DateTime<Utc>>,
@@ -408,6 +427,9 @@ pub struct RunRecord {
     /// A group run's: each published version a member passed over as it started, by generation; empty for every other run.
     #[serde(default)]
     pub skipped_versions: Vec<SkippedVersion>,
+    /// Where a failed run failed outside any node and its error code, as its `run_failed` event says, with the run's status reason as the message; null for every other status and when its failed nodes or audits say why.
+    #[serde(default)]
+    pub failure: Option<RunFailureCause>,
 }
 
 /// A node a claimed run waits for and the run holding it, unnamed when that run is in another location or target.
@@ -784,6 +806,9 @@ pub struct NodeRunRecord {
 pub struct RunClaim {
     pub claim_id: Uuid,
     pub request: RunRequest,
+    /// The job key of the group this run is a member of; recovery listings leave it unset.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group_key: Option<String>,
 }
 
 /// Workers compile locally and compare against this immutable snapshot, not the current deploy.
@@ -995,7 +1020,7 @@ impl RunChange {
             Self::Compiled { .. } => "run_compiled",
             Self::Unresponsive => "run_unresponsive",
             Self::Recovered => "run_recovered",
-            Self::CancelRequested { .. } => "run_cancel_requested",
+            Self::CancelRequested { .. } => CANCEL_REQUESTED_EVENT,
             Self::WorkerLost { .. } => "run_worker_lost",
             Self::Finished { .. } => "run_terminated",
             Self::ClaimsReleased { .. } => "run_claims_released",
@@ -1188,6 +1213,35 @@ pub struct RecallBatch {
 pub struct RecallRecord {
     pub table: sqlbuild_recall::schema::models::Table,
     pub values: BTreeMap<String, sqlbuild_recall::records::models::RecallValue>,
+}
+
+/// A finished run's worker invocation the server still holds, for its location to copy into the target's own Recall store.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RecallDeliveryInvocation {
+    pub invocation_id: String,
+    /// RFC 3339, as the invocation's rows carry it.
+    pub invocation_started_at: String,
+    pub run_id: Uuid,
+    pub run_ended_at: DateTime<Utc>,
+}
+
+/// Where the next page of an invocation's rows starts: a Recall table and how many of its rows came before.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RecallDeliveryCursor {
+    pub table: sqlbuild_recall::schema::models::Table,
+    pub offset: u64,
+}
+
+/// One page of an invocation's rows, child tables first and its invocations row last.
+#[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RecallDeliveryPage {
+    pub producer_version: String,
+    pub records: Vec<RecallRecord>,
+    /// Absent once the page holds the invocation's last row.
+    pub next: Option<RecallDeliveryCursor>,
 }
 
 #[derive(Debug, Deserialize)]

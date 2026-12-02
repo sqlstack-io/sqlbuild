@@ -185,8 +185,8 @@
 	/* Compact cards: the card's lines keep their room, hidden, under its compact face. At the name-only
 	   stage a node card shows its own enlarged name instead, so only folders and member jobs go compact;
 	   hiding a node card's lines there left it blank (the run graph opened on blank cards). */
-	.compact:not([data-stage='name']) :global(:is(.svelte-flow__node-asset, .svelte-flow__node-folder, .svelte-flow__node-member) > * > :not(.cface)),
-	.compact[data-stage='name'] :global(:is(.svelte-flow__node-folder, .svelte-flow__node-member) > * > :not(.cface)) {
+	.compact:not([data-stage='name']) :global(:is(.svelte-flow__node-asset, .svelte-flow__node-folder, .svelte-flow__node-jobFolder, .svelte-flow__node-member) > * > :not(.cface)),
+	.compact[data-stage='name'] :global(:is(.svelte-flow__node-folder, .svelte-flow__node-jobFolder, .svelte-flow__node-member) > * > :not(.cface)) {
 		visibility: hidden;
 	}
 	/* Edges, plain, highlighted or selected, are drawn beneath every card, so they never take a card's

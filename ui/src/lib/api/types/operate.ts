@@ -19,8 +19,7 @@ export const RUN_STATUSES = [
 	'cancelled',
 	'skipped',
 	/** A group member that ran, failed nothing of its own, and skipped nodes because another member's node didn't succeed. */
-	'blocked',
-	'presumed_failed'
+	'blocked'
 ] as const;
 export type RunStatus = (typeof RUN_STATUSES)[number];
 
@@ -52,12 +51,19 @@ export type RunCost = {
 	source: string;
 };
 
+/** Where a run that failed outside any node stopped: launching it, starting its worker, loading the project, planning, or building. */
+export type RunFailurePhase = 'launch' | 'worker_start' | 'load' | 'planning' | 'build';
+/** Why a run failed when no failed node or check of its own says why: where, the error's type or code, and the server's words. */
+export type RunFailure = { phase: RunFailurePhase; code: string | null; message: string | null };
+
 export type Run = {
 	id: string;
 	kind: RunKind;
 	origin: RunOrigin;
 	status: RunStatus;
 	statusReason: string | null;
+	/** Set by the server only for a failed run its own failed nodes and checks don't explain, such as one whose worker never started. */
+	failure: RunFailure | null;
 	/** Job or group key; null for ad-hoc runs. */
 	jobKey: string | null;
 	/** Set on the child runs of a group run. */
@@ -97,6 +103,8 @@ export type Run = {
 	launchedAt: Iso | null;
 	startedAt: Iso | null;
 	endedAt: Iso | null;
+	/** When the server last heard from the run's worker, while one holds the run; null before a worker claims it and once it ends. */
+	lastHeartbeatAt: Iso | null;
 	nodeCounts: NodeCounts;
 	cost: RunCost | null;
 	/** Error-severity audit failures the run let through instead of stopping (`ignore_audit_failures`); a group sums its members'. */
@@ -180,10 +188,6 @@ export type RunRow = {
 	progress: { done: number; total: number };
 	/** Why a queued run waits, as on the Queue view. */
 	waits: QueueWait[];
-	/** Last heartbeat, set while the run is unresponsive or once it was marked failed for silence. */
-	lastContactAt: Iso | null;
-	/** Heartbeat silence after which the scheduler marks a run failed. */
-	lostContactLimitSeconds: number;
 	/** Cancel requested and not yet finished. */
 	cancelRequestedAt: Iso | null;
 	/** How many nodes a rerun from failure would run; zero when every node finished. */
@@ -297,8 +301,11 @@ export const SCHEDULER_FACTS = [
 	'queued',
 	'claimed',
 	'launched',
+	'launch_failed',
+	'unresponsive',
+	'recovered',
+	'worker_lost',
 	'cancel_requested',
-	'presumed_failed',
 	'terminated',
 	'member_retrying',
 	'retrying',
@@ -372,6 +379,28 @@ export type RunOutputFollow = {
 	last: number;
 	/** Whether `lines` are the newest lines, replacing earlier reads, rather than those after `after`. */
 	replaced: boolean;
+};
+
+/** Where a run's page left off following one run: each part reads on from its own cursor. */
+export type RunFollowFrom = {
+	eventsAfter: number | null;
+	eventLimit: number;
+	eventTypes: readonly (RecallEventType | SchedulerFact)[];
+	statementsAfter: number | null;
+	/** Read the run's output too: the newest lines when `outputAfter` is null, else those after it. */
+	output: boolean;
+	outputAfter: number | null;
+};
+
+/** One read of what a run's page follows of a run. */
+export type RunFollowRead = {
+	events: RunEventPage;
+	statements: RunStatementPage;
+	/**
+	 * The output when asked: `behind` when more lines came since `outputAfter` than one read holds; `not_kept` where
+	 * the server keeps no output store, so Recall's output stands in; `refused` where the person may not see it.
+	 */
+	output: (RunOutputFollow & { behind: boolean }) | 'not_kept' | 'refused' | null;
 };
 
 export type RunEventPage = {
@@ -628,21 +657,6 @@ export type RunInvocation = {
 	exitCode: number | null;
 };
 
-export type LivenessState = 'healthy' | 'unresponsive' | 'presumed_failed' | 'never_started' | 'exited';
-
-export type RunLiveness = {
-	state: LivenessState;
-	workerInstance: string | null;
-	containerId: string | null;
-	lastHeartbeatAt: Iso | null;
-	/** Heartbeat silence after which a run is unresponsive, and then presumed failed. */
-	unresponsiveAfterSeconds: number;
-	presumedFailedAfterSeconds: number;
-	/** No start report within this long after launch means the run never started. */
-	startDeadlineSeconds: number;
-	exitCode: number | null;
-};
-
 /** cancel_requested → SIGTERM (statements cancelled, exit 143) → SIGKILL after the grace period. */
 export type CancelProgress = {
 	requestedAt: Iso;
@@ -677,7 +691,6 @@ export type RunDetail = {
 	children: Run[];
 	nodes: RunNode[];
 	invocations: RunInvocation[];
-	liveness: RunLiveness | null;
 	cancel: CancelProgress | null;
 	/** Null where the server does not report how the run was built. */
 	provenance: RunProvenance | null;

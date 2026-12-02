@@ -99,6 +99,14 @@ export class FakeControl {
 	/** Overview reads per target, counted by their acknowledgement listing: begun, and answered. */
 	readonly reads: Record<TargetName, { started: number; answered: number }> = { shop: { started: 0, answered: 0 }, returns: { started: 0, answered: 0 } };
 	#notices: string[] = [];
+	/** Feed reads held open until there is a notice to send (`holdFeed`). */
+	#feedWaiting: (() => void)[] = [];
+	/**
+	 * Hold each feed read open until there is a notice to send, as the server holds its stream, rather than
+	 * answering at once: otherwise the browser opens the feed again every 200 ms and the page, passing the
+	 * connection state each time, never goes idle.
+	 */
+	holdFeed = false;
 	#states: Record<TargetName, { seen: string; version: number }> = { shop: { seen: '', version: 0 }, returns: { seen: '', version: 0 } };
 	#lease = new Date(Date.now() - 60_000).toISOString();
 	/** The control database's outage, while there is one. */
@@ -113,6 +121,8 @@ export class FakeControl {
 	readonly requested: string[] = [];
 	/** A group run under way on `shop`, from `startGroupRun`. */
 	groupRun: FakeGroupRun | null = null;
+	/** Where a large group run's own model `i` is declared and what it reads; by default two shared directories and no reads. */
+	ownModels: { path: (i: number) => string; reads: (i: number) => number[] } | null = null;
 	/** The next member retry is refused with this message, as the server refuses one it can't take. */
 	retryRefusal: string | null = null;
 	/** Extra events of a run, as the server lists them, by run ID; each read answers those after its cursor. */
@@ -137,6 +147,7 @@ export class FakeControl {
 	/** Tells the page something changed, as the server's change feed does, so it reads again; e.g. `warehouse_sync:<location id>`. */
 	notify(topic: string = 'runs') {
 		this.#notices.push(topic);
+		for (const send of this.#feedWaiting.splice(0)) send();
 	}
 
 	/**
@@ -159,12 +170,15 @@ export class FakeControl {
 		this.notify(`run:${member.id}`);
 	}
 
-	/** Reads since `from` (an index into `requested`), counted by endpoint, run IDs named by their job. */
+	/**
+	 * Reads since `from` (an index into `requested`), counted by endpoint, run IDs named by their job. A run's follow
+	 * read is counted without its query, as its cursors move with every read.
+	 */
 	readsSince(from: number): Record<string, number> {
 		const names = new Map([this.groupRun, ...(this.groupRun?.members ?? [])].flatMap((r) => (r ? [[r.id, r.jobKey] as const] : [])));
 		const counts: Record<string, number> = {};
 		for (const read of this.requested.slice(from)) {
-			const key = [...names].reduce((text, [id, job]) => text.replaceAll(id, `<${job}>`), read);
+			const key = [...names].reduce((text, [id, job]) => text.replaceAll(id, `<${job}>`), read.replace(/(\/follow)\?.*$/, '$1'));
 			counts[key] = (counts[key] ?? 0) + 1;
 		}
 		return counts;
@@ -234,6 +248,7 @@ export class FakeControl {
 		const target = this.targets[name];
 		const rest = scoped[2];
 		if (rest === 'changes') {
+			if (this.holdFeed && !this.#notices.length) await new Promise<void>((send) => this.#feedWaiting.push(send));
 			const events = this.#notices.splice(0).map((topic) => `event: changed\ndata: ${JSON.stringify({ topic })}\n\n`);
 			return route.fulfill({ status: 200, contentType: 'text/event-stream', body: `retry: 200\n\n${events.join('')}` });
 		}
@@ -323,10 +338,14 @@ export class FakeControl {
 		if (output !== undefined) return output;
 		if (part === 'output/index') return { dropped_bytes: 0, line_count: 0, logs: [], marks: [], nodes: [], omitted_bytes: 0, omitted_lines: 0 };
 		if (part === 'output/lines') return { from: 0, to: 0, line_count: 0, rows: [] };
-		if (part === 'events') {
-			const after = Number(query.get('after') ?? 0);
-			const types = query.get('types')?.split(',');
-			return (this.runEvents[run.id] ?? []).filter((e) => (e.storage_id as number) > after && (!types || types.includes(e.event_type as string)));
+		// As the server: the run's events and statements since the cursors, and its whole output when asked, which no fake run printed.
+		if (part === 'follow') {
+			const after = Number(query.get('events_after') ?? 0);
+			const types = query.get('event_types')?.split(',');
+			const events = (this.runEvents[run.id] ?? []).filter((e) => (e.storage_id as number) > after && (!types || types.includes(e.event_type as string)));
+			const index = { dropped_bytes: 0, line_count: 0, logs: [], marks: [], nodes: [], omitted_bytes: 0, omitted_lines: 0 };
+			const output = query.get('output') === 'true' ? { state: 'read', index, page: { from: 0, to: 0, line_count: 0, rows: [] } } : { state: 'not_asked' };
+			return { events, statements: [], output };
 		}
 		const nodeError = /^nodes\/(.+)\/error$/.exec(part);
 		if (nodeError) {
@@ -466,9 +485,14 @@ export class FakeControl {
 
 	/** The catalog: the base models, and a large group run's own models in two directories its jobs share, as a nightly split by tag has. */
 	#catalog(target: TargetState) {
-		const listed = (m: string, path: string) => ({ ...this.#node(target, m), node_key: `model:${m}`, kind: 'model', name: m, path, materialization: 'table', description: null, tags: [], dependencies: [], relation: { database: null, schema: 'dev', name: m }, column_count: 3, snapshot_id: SNAPSHOT });
+		const listed = (m: string, path: string, dependencies: string[] = []) => ({ ...this.#node(target, m), node_key: `model:${m}`, kind: 'model', name: m, path, materialization: 'table', description: null, tags: [], dependencies, relation: { database: null, schema: 'dev', name: m }, column_count: 3, snapshot_id: SNAPSHOT });
 		const own = (this.groupRun?.members ?? []).flatMap((r) => Object.keys(r.nodes).map((k) => k.slice('model:'.length)).filter((m) => !MODELS.includes(m)));
-		return [...MODELS.map((m) => listed(m, `models/shop/${m}.sql`)), ...own.map((m) => listed(m, `sql/models/shared/part_${Number(m.slice(m.lastIndexOf('_') + 1)) % 2}/${m}.sql`))];
+		const shape = this.ownModels ?? { path: (i: number) => `sql/models/shared/part_${i % 2}`, reads: () => [] };
+		const ownModel = (m: string) => {
+			const [job, i] = [m.slice(0, m.lastIndexOf('_')), Number(m.slice(m.lastIndexOf('_') + 1))];
+			return listed(m, `${shape.path(i)}/${m}.sql`, shape.reads(i).map((r) => `model:${job}_${r}`));
+		};
+		return [...MODELS.map((m) => listed(m, `models/shop/${m}.sql`)), ...own.map(ownModel)];
 	}
 
 	#node(target: TargetState, model: string) {

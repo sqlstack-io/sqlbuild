@@ -2,9 +2,12 @@
 
 use serde_json::json;
 
-use crate::snapshots::tests::helpers::{budgeted_read, whole_snapshot_reads};
+use crate::snapshots::tests::helpers::{
+    budgeted_read, needed_functions_on_snapshot, whole_snapshot_reads,
+};
 use crate::snapshots::tests::test_types::{
-    DecodeBudgetTestCase, StoredBodyTestCase, WholeSnapshotReadTestCase, WholeSnapshotReads,
+    DecodeBudgetTestCase, NeededFunctionsTestCase, StoredBodyTestCase, WholeSnapshotReadTestCase,
+    WholeSnapshotReads,
 };
 use crate::store::main::compress::compress;
 use crate::store::main::decompress::decompress;
@@ -103,5 +106,50 @@ fn given_a_spent_decode_budget_when_a_whole_snapshot_read_starts_then_it_waits_u
             "{}",
             test_case.description
         );
+    }
+}
+
+#[test]
+fn given_a_narrowed_selection_when_its_functions_are_found_then_only_the_sql_graph_upstream_of_it_is_walked()
+ {
+    let test_cases = [
+        NeededFunctionsTestCase {
+            description: "a model gains the function a model it reads calls, not one its source's loader reads",
+            selection: &["model:orders"],
+            expected_needed: &["model:orders", "udf:order_double"],
+        },
+        NeededFunctionsTestCase {
+            description: "models gain each function they call",
+            selection: &["model:customers", "model:stg_orders"],
+            expected_needed: &[
+                "model:customers",
+                "model:stg_orders",
+                "table_fn:customer_lookup",
+                "udf:order_double",
+            ],
+        },
+        NeededFunctionsTestCase {
+            description: "a Python asset gains nothing from the models it reads",
+            selection: &["asset:export_orders"],
+            expected_needed: &["asset:export_orders"],
+        },
+        NeededFunctionsTestCase {
+            description: "a load gains nothing through the Python node it depends on",
+            selection: &["load:raw_exports"],
+            expected_needed: &["load:raw_exports"],
+        },
+    ];
+    for backend in [Backend::Sqlite, Backend::Postgres] {
+        for test_case in &test_cases {
+            let Some(observed) = run(needed_functions_on_snapshot(backend, test_case.selection))
+            else {
+                continue;
+            };
+            assert_eq!(
+                observed, test_case.expected_needed,
+                "{backend:?}: {}",
+                test_case.description
+            );
+        }
     }
 }

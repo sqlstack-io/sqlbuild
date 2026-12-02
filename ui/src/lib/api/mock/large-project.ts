@@ -92,7 +92,7 @@ export function largeProject(client: ApiClient, { summary = false }: { summary?:
 					const real = await target.listCatalogNodes(scope);
 					const template = real.find((n) => n.kind === 'table') ?? real[0];
 					const keys = largeProjectNodes(template).filter((n) => paths.some((p) => n.path.startsWith(`${p}/`))).map((n) => n.key).sort();
-					return { snapshotId: null, count: keys.length, keys, nextOffset: null, error: null };
+					return { snapshotId: null, count: keys.length, audits: 0, keys, nextOffset: null, error: null };
 				};
 			}
 			if (prop !== 'listCatalogNodes') return typeof value === 'function' ? value.bind(target) : value;

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { managedLoaders } from '$lib/lineage/catalog-graph';
 	import { countBy } from '$lib/list/count-by';
 	import { readValues } from '$lib/list/choice';
 	import { folderSelections } from '$lib/selection/folders';
@@ -61,7 +62,8 @@
 		selection.select = select;
 	}
 	// What `sqb build -s … --exclude …` selects, kept in the URL; Status only changes the view.
-	const selection = createSelection({ url: true, replaces: ['group'] });
+	const loaders = $derived(managedLoaders(all));
+	const selection = createSelection({ url: true, replaces: ['group'], loaders: () => loaders });
 	// Older links name top-level folders with `?group=`: once the nodes are known, each becomes its selection.
 	let linkedGroups = readValues(params, 'group');
 	$effect(() => {
@@ -87,7 +89,7 @@
 		(f === 'failed' && n.status === 'failed') ||
 		(f === 'warn' && n.lastOutcome === 'warn');
 
-	const kinds = $derived(KIND_TABS.filter((k) => all.some((n) => kindTabOf(n.kind) === k)));
+	const kinds = $derived(KIND_TABS.filter((k) => byKindTab.has(k)));
 	/** Outcome and staleness come together; a server that reports neither leaves them unknown. */
 	const showBuildState = $derived(all.some((n) => n.stale !== null));
 	const showChecks = $derived(all.some((n) => n.checks !== null));
@@ -106,12 +108,6 @@
 		})
 	);
 
-	const counts = $derived({
-		failed: all.filter((n) => n.status === 'failed').length,
-		warn: all.filter((n) => n.lastOutcome === 'warn').length,
-		changed: all.filter((n) => matchesStatus(n, 'changed')).length,
-		behind: all.filter((n) => matchesStatus(n, 'behind')).length
-	});
 	const statusOptions: { value: StatusFilter; label: string }[] = [
 		{ value: 'stale', label: 'Stale' },
 		{ value: 'changed', label: 'Stale · changed' },
@@ -119,7 +115,17 @@
 		{ value: 'failed', label: 'Last build failed' },
 		{ value: 'warn', label: 'Last build warned' }
 	];
-	const byStatus = $derived(countBy(all, (n) => statusOptions.filter((o) => matchesStatus(n, o.value)).map((o) => o.value)));
+	/** The status filters a node matches, as `matchesStatus` gives them, in one call. */
+	const statusesOf = (n: CatalogNode): StatusFilter[] => {
+		const out: StatusFilter[] = [];
+		if (n.status === 'changed') out.push('stale', 'changed');
+		else if (n.status === 'behind') out.push('stale', 'behind');
+		else if (n.status === 'failed') out.push('failed');
+		if (n.lastOutcome === 'warn') out.push('warn');
+		return out;
+	};
+	const byStatus = $derived(countBy(all, statusesOf));
+	const counts = $derived({ failed: byStatus.get('failed') ?? 0, warn: byStatus.get('warn') ?? 0, changed: byStatus.get('changed') ?? 0, behind: byStatus.get('behind') ?? 0 });
 
 	const ROW_H = 52;
 	const tableColumns = $derived<TableColumn[]>([

@@ -35,7 +35,7 @@ from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from functools import partial
 from io import StringIO
-from itertools import pairwise
+from itertools import groupby, pairwise
 from pathlib import Path
 from typing import Any, Literal, LiteralString, cast
 from urllib.error import HTTPError
@@ -88,7 +88,10 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.helpers import (
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_types import (
     BlockedGroup,
     BlockedProducerLoadTestCase,
+    CancelGroup,
+    CancelRetryTestCase,
     ClaimedWorker,
+    MemberCancelTestCase,
     ScheduledWorker,
     SnapshotApi,
     WorkerDeployment,
@@ -101,6 +104,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.docker
     docker_deployment,
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication.person.helpers import (
+    person_headers,
     person_login,
     person_request,
     provision_person,
@@ -1247,13 +1251,14 @@ def scheduled_worker(
     *,
     server_arguments: tuple[str, ...] = (),
     serve_sensors: bool = True,
+    serve_location: bool = False,
     scheduler_settings: dict[str, Any] | None = None,
     database_url: str | None = None,
     embedded_server: bool = False,
 ) -> Iterator[ScheduledWorker]:
     """Declare, publish and schedule isolated DuckDB work without provisioning claims; with
     `embedded_server`, a `sqb server` runs the scheduler and serves its health, as deployments
-    do."""
+    do. A project with sensors, or `serve_location`, also gets a serving location."""
     project: Path = directory / "project"
     write_files(
         project_dir=project,
@@ -1352,8 +1357,9 @@ def scheduled_worker(
             "http://127.0.0.1:1/audit?token=synthetic-audit-credential",
         )
         log: Path = directory / "scheduler.log"
-        serves: bool = serve_sensors and any(
-            path.startswith("orchestration/sensors/") for path in test_case.files
+        serves: bool = serve_location or (
+            serve_sensors
+            and any(path.startswith("orchestration/sensors/") for path in test_case.files)
         )
         locations: dict[bool, Callable[[], AbstractContextManager[object]]] = {
             True: partial(
@@ -1426,11 +1432,12 @@ def worker_result(worker: ScheduledWorker, test_case: WorkerExecutionTestCase) -
             "WHERE invocation_id=? AND event_type='run_launched'",
             (f"scheduler/{run['run_id']}",),
         ).fetchone() == (1,)
-        contexts: list[tuple[str | None]] = control.execute(
-            "SELECT external_context FROM recall_invocations WHERE command = 'location'"
+        contexts: list[tuple[str | None, str | None]] = control.execute(
+            "SELECT external_context, origin FROM recall_invocations WHERE command = 'location'"
         ).fetchall()
         assert contexts, log.read_text()
-        assert all(context is not None for (context,) in contexts)
+        assert all(context is not None for context, _ in contexts)
+        assert {origin for _, origin in contexts} == {"orchestrated"}
         printed: str = "".join(
             str(data)
             for (data,) in control.execute(
@@ -1449,7 +1456,7 @@ def worker_result(worker: ScheduledWorker, test_case: WorkerExecutionTestCase) -
             ).fetchall()
         }
         assert {
-            json.loads(cast(str, context))["run_id"] for (context,) in contexts
+            json.loads(cast(str, context))["run_id"] for context, _ in contexts
         } == expected_run_ids
         assert control.execute("SELECT count(*) FROM sqb_write_claims").fetchone() == (0,)
     with duckdb.connect(str(project / "warehouse.duckdb"), read_only=True) as warehouse:
@@ -3158,6 +3165,23 @@ def round_trip_loader_files(
     }
 
 
+def member_retry_function_files(feed: Path, amount: str) -> dict[str, str]:
+    """DuckShop's staging member whose fed orders call functions it never names: broken_orders
+    selects `amount`, an expression of the feed's `value`."""
+    edge_cases: Path = Path("benchmarks/duckshop/edge_cases/orchestration/member_retry_functions")
+    return {
+        "orchestration/jobs/staging_job.toml": (edge_cases / "jobs/staging_job.toml").read_text(),
+        "sql/functions/sql/order_double.sql": (edge_cases / "order_double.sql").read_text(),
+        "sql/functions/sql/order_bonus.sql": (edge_cases / "order_bonus.sql").read_text(),
+        "sql/models/broken_orders.sql": (
+            "MODEL (description 'Fed orders.', materialized table);\n"
+            f"SELECT {amount} AS amount "
+            f"FROM read_csv('{feed}', columns={{'value': 'VARCHAR'}}, "
+            "header=true, auto_detect=false)\n"
+        ),
+    }
+
+
 def loader_member_outcome(
     group: BlockedGroup, loader_job: str, run: dict[str, Any]
 ) -> tuple[list[str], list[tuple[str, str, str | None]], bool]:
@@ -3257,6 +3281,20 @@ def blocked_member_group(
         yield BlockedGroup(worker, database, url, feed, gate, marts, group_id)
 
 
+def wait_until_gate_read(group: BlockedGroup) -> None:
+    """Wait until gate_job reads the gate: it has verified its inputs on the version it was pinned
+    to, so the test can change the location's files once its launch is over."""
+    deadline: float = time.monotonic() + 30
+    while not control_query(
+        group.database,
+        "SELECT 1 FROM sqb_run_nodes n JOIN sqb_runs r ON r.run_id=n.run_id "
+        "WHERE r.job_key='gate_job' AND n.node_key='model:gate_orders' AND n.status='running'",
+    ):
+        assert group.worker.process.poll() is None, group.worker.log.read_text()
+        assert time.monotonic() < deadline, group.worker.log.read_text()
+        time.sleep(0.05)
+
+
 def open_gate(gate: Path) -> None:
     """Let the reader of the `gate` pipe go on, without waiting for it to open the pipe."""
 
@@ -3287,6 +3325,305 @@ def retry_group_member(
         },
         session=person_login(group.worker.api, admin["name"]),
     )
+
+
+# The member a case cancels: staging_job mid-statement, or marts_job while it waits for staging.
+CANCELLED_MEMBER: dict[str, str] = {"running": "staging_job", "queued": "marts_job"}
+# The reason the person gives for cancelling.
+MEMBER_CANCEL_REASON: str = "The orders feed is wrong"
+
+
+# How each kind of member ends once the case's member is cancelled, by (on_failure, stage), and
+# each skipped member's status reason, all from a person named orders-admin cancelling it.
+STAGING_CANCEL: str = f"staging_job was cancelled by orders-admin: {MEMBER_CANCEL_REASON}"
+MARTS_CANCEL: str = f"marts_job was cancelled by orders-admin: {MEMBER_CANCEL_REASON}"
+CANCELLED_STAGING: tuple[str, str, list[tuple[str, str, str | None]]] = (
+    "staging_job",
+    "cancelled",
+    [("model:stg_orders", "cancelled", None)],
+)
+CANCELLED_MARTS: tuple[str, str, list[tuple[str, str, str | None]]] = (
+    "marts_job",
+    "cancelled",
+    [("model:orders", "cancelled", None)],
+)
+SUCCEEDED_REFUNDS: tuple[str, str, list[tuple[str, str, str | None]]] = (
+    "refunds_job",
+    "success",
+    [("model:refunds", "success", None)],
+)
+MEMBER_CANCEL_OUTCOMES: dict[
+    tuple[str, str],
+    tuple[list[tuple[str, str, list[tuple[str, str, str | None]]]], list[tuple[str, str]]],
+] = {
+    (mode, "running"): (
+        [
+            ("marts_job", status, [("model:orders", "skipped", "model:stg_orders")]),
+            SUCCEEDED_REFUNDS,
+            ("report_job", status, [("model:order_report", "skipped", "model:stg_orders")]),
+            CANCELLED_STAGING,
+        ],
+        reasons,
+    )
+    for mode, status, reasons in (
+        ("partial", "blocked", []),
+        ("run", "blocked", []),
+        (
+            "skip",
+            "skipped",
+            [
+                ("marts_job", f"skipped because {STAGING_CANCEL}"),
+                ("report_job", f"skipped because {STAGING_CANCEL}"),
+            ],
+        ),
+    )
+} | {
+    (mode, "queued"): (
+        [
+            CANCELLED_MARTS,
+            SUCCEEDED_REFUNDS,
+            ("report_job", status, [("model:order_report", "skipped", "model:orders")]),
+            ("staging_job", "success", [("model:stg_orders", "success", None)]),
+        ],
+        reasons,
+    )
+    for mode, status, reasons in (
+        ("partial", "blocked", []),
+        ("run", "blocked", []),
+        ("skip", "skipped", [("report_job", f"skipped because {MARTS_CANCEL}")]),
+    )
+}
+
+# How each member ends when an admin cancels staging_job mid-statement, every member set to `run`,
+# and refunds_job fails on its own.
+CANCEL_WITH_FAILED_REFUNDS: list[tuple[str, str, list[tuple[str, str, str | None]]]] = [
+    ("marts_job", "blocked", [("model:orders", "skipped", "model:stg_orders")]),
+    ("refunds_job", "failed", [("model:refunds", "failed", None)]),
+    ("report_job", "blocked", [("model:order_report", "skipped", "model:stg_orders")]),
+    CANCELLED_STAGING,
+]
+
+
+def member_cancel_files(
+    gate: Path, test_case: MemberCancelTestCase | CancelRetryTestCase
+) -> dict[str, str]:
+    """A group whose marts member reads staging's stg_orders, whose report member reads marts'
+    orders, with an independent refunds member, every member set to the case's `on_failure`.
+    staging runs a statement only a cancel ends, or, when the case cancels marts as it waits,
+    reads `gate` until the test writes to it."""
+    csv: str = "columns={'opened': 'INTEGER'}, header=true, auto_detect=false"
+    staging: str = {
+        "running": "SELECT sum(sin(value)) AS amount FROM range(10000000000) t(value)",
+        "queued": f"SELECT opened AS amount FROM read_csv('{gate}', {csv})",
+    }[test_case.stage]
+    models: dict[str, str] = {
+        "stg_orders": staging,
+        "orders": 'SELECT amount FROM __ref("stg_orders")',
+        "order_report": 'SELECT amount FROM __ref("orders")',
+        "refunds": test_case.refunds_sql,
+    }
+    jobs: dict[str, str] = {
+        "staging_job": "stg_orders",
+        "marts_job": "orders",
+        "report_job": "order_report",
+        "refunds_job": "refunds",
+    }
+    return (
+        {
+            f"sql/models/{name}.sql": (
+                f"MODEL (description 'Model {name}.', materialized table);\n{sql}\n"
+            )
+            for name, sql in models.items()
+        }
+        | {
+            f"orchestration/jobs/{job}.toml": (
+                f'name = "{job}"\ndescription = "Build {select}."\nselect = "{select}"\n'
+            )
+            for job, select in jobs.items()
+        }
+        | {
+            "orchestration/job_groups/annual_orders_job_group.toml": (
+                'name = "annual_orders_job_group"\n'
+                'description = "Stage, build marts and the report, and refunds."\n'
+                f"jobs = {json.dumps(list(jobs))}\n"
+                f'dependencies = {{ on_failure = "{test_case.mode}" }}\n'
+                'schedule = { cron = "0 0 * * *", timezone = "UTC", '
+                'starts_at = "2000-01-01T00:00:00Z" }\n'
+            )
+        }
+    )
+
+
+@contextmanager
+def member_cancel_group(
+    directory: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    test_case: MemberCancelTestCase | CancelRetryTestCase,
+) -> Iterator[CancelGroup]:
+    """`member_cancel_files` on a real server and worker, with an admin signed in, once
+    staging's statement runs."""
+    gate: Path = directory / "gate.fifo"
+    os.mkfifo(gate)
+    case: WorkerExecutionTestCase = WorkerExecutionTestCase(
+        description=test_case.description,
+        model_sql='SELECT amount FROM __ref("stg_orders")',
+        warehouse_query="SELECT 1",
+        expected_status="",
+        expected_rows=[],
+        default_job_files={},
+        files=member_cancel_files(gate, test_case),
+    )
+    with (
+        control_database(test_case.backend) as url,
+        scheduled_worker(
+            directory,
+            monkeypatch,
+            case,
+            server_arguments=("--password-origin", "https://control.example.com"),
+            database_url=url,
+        ) as worker,
+    ):
+        database: str = url or f"sqlite://{worker.control_store}"
+        admin: dict[str, Any] = provision_person(
+            directory / "control", "create-user", "orders-admin", database_url=url
+        )
+        session: tuple[str, str] = person_login(worker.api, admin["name"])
+        deadline: float = time.monotonic() + 30
+        while not control_query(
+            database,
+            "SELECT 1 FROM sqb_run_nodes WHERE node_key='model:stg_orders' AND status='running'",
+        ):
+            assert worker.process.poll() is None, worker.log.read_text()
+            assert time.monotonic() < deadline, worker.log.read_text()
+            time.sleep(0.05)
+        group_id: str = str(
+            control_query(database, "SELECT run_id FROM sqb_runs WHERE kind='group'")[0][0]
+        )
+        yield CancelGroup(worker, database, url, gate, group_id, session)
+
+
+def member_cancel_response(group: CancelGroup, job_key: str) -> tuple[int, Any]:
+    """A person's cancel of `job_key` inside the group run, as (HTTP status, response body)."""
+    request: Request = Request(
+        group.worker.api.url + "/api/control/runs/cancel-member",
+        data=json.dumps(
+            {
+                "event_id": str(uuid4()),
+                "group_run_id": group.group_id,
+                "job_key": job_key,
+                "reason": MEMBER_CANCEL_REASON,
+            }
+        ).encode(),
+        headers=person_headers(group.session),
+    )
+    try:
+        with urlopen(request, timeout=5) as response:
+            return response.status, json.load(response)
+    except HTTPError as error:
+        return error.code, json.loads(error.read() or b"{}").get("error")
+
+
+def cancel_member(group: CancelGroup, test_case: MemberCancelTestCase) -> None:
+    """Cancel the case's member: through the person API, or with `sqb admin cancel-run` on the
+    member's run."""
+    job_key: str = CANCELLED_MEMBER[test_case.stage]
+
+    def by_api() -> None:
+        assert member_cancel_response(group, job_key) == (200, {"applied": True})
+
+    def by_cli() -> None:
+        run_id: str = str(
+            control_query(
+                group.database,
+                "SELECT run_id FROM sqb_runs WHERE parent_run_id=? AND job_key=?",
+                group.group_id,
+                job_key,
+            )[0][0]
+        )
+        cancelled: subprocess.CompletedProcess[str] = subprocess.run(
+            [
+                str(Path(sys.executable).with_name("sqb")),
+                "admin",
+                "--database-env",
+                "SQLBUILD_SCHEDULER_TEST_STORE",
+                "cancel-run",
+                run_id,
+                "--event-id",
+                str(uuid4()),
+                "--reason",
+                MEMBER_CANCEL_REASON,
+            ],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+        assert cancelled.returncode == 0, cancelled.stderr
+
+    {"api": by_api, "cli": by_cli}[test_case.via]()
+
+
+def retry_cancelled_member(group: CancelGroup, job_key: str) -> Any:
+    """The signed-in admin's retry of `job_key`'s unfinished nodes inside the group run: the
+    response."""
+    return person_request(
+        group.worker.api,
+        "/api/control/runs/retry-member",
+        body={
+            "run_id": str(uuid4()),
+            "group_run_id": group.group_id,
+            "job_key": job_key,
+            "scope": "unfinished_nodes",
+            "reason": "The orders feed is fixed",
+        },
+        session=group.session,
+    )
+
+
+def member_outcomes(group: CancelGroup) -> list[tuple[str, str, list[tuple[str, str, str | None]]]]:
+    """Each member as (job, status, its nodes as (key, status, the node it was skipped because
+    of)), by job."""
+    rows: list[tuple[Any, ...]] = control_query(
+        group.database,
+        "SELECT r.job_key, r.status, n.node_key, n.status, n.skipped_because_of FROM sqb_runs r "
+        "JOIN sqb_run_nodes n ON n.run_id=r.run_id AND n.kind='node' "
+        "WHERE r.parent_run_id=? ORDER BY r.job_key, n.node_key",
+        group.group_id,
+    )
+    members: list[tuple[str, str, list[tuple[str, str, str | None]]]] = []
+    for (job, status), nodes in groupby(rows, key=lambda row: (row[0], row[1])):
+        members.append((job, status, [(key, node, cause) for _, _, key, node, cause in nodes]))
+    return members
+
+
+def member_cancel_record(group: CancelGroup, job_key: str) -> tuple[str | None, str | None]:
+    """Who cancelled `job_key`'s run, by name when a person did, and the reason they gave, as its
+    run record reports them."""
+    run_id: str = str(
+        control_query(
+            group.database,
+            "SELECT run_id FROM sqb_runs WHERE parent_run_id=? AND job_key=?",
+            group.group_id,
+            job_key,
+        )[0][0]
+    )
+    run: dict[str, Any] = wait_for_run(
+        group.worker.api, group.worker.process, group.worker.log, run_id=run_id
+    )
+    return run.get("canceller_name") or run.get("cancelled_by"), run.get("cancel_reason")
+
+
+def skipped_member_reasons(group: CancelGroup) -> list[tuple[str, str]]:
+    """Each skipped member's status reason, as (job, reason), by job."""
+    return [
+        (job, reason)
+        for job, reason in control_query(
+            group.database,
+            "SELECT job_key, status_reason FROM sqb_runs "
+            "WHERE parent_run_id=? AND status='skipped' ORDER BY job_key",
+            group.group_id,
+        )
+    ]
 
 
 def member_attempts(database: str, job_key: str) -> list[tuple[str, bool]]:
@@ -3346,3 +3683,84 @@ def sensor_requests(database: str) -> list[tuple[str, str]]:
             "JOIN sqb_triggers t ON t.trigger_id=q.trigger_id",
         )
     )
+
+
+def recall_delivery_reports(worker: ScheduledWorker) -> list[dict[str, Any]]:
+    """The location's Recall delivery reports, oldest first, from the control store: location
+    health leaves them out."""
+    rows: list[tuple[Any, ...]] = control_query(
+        f"sqlite://{worker.control_store}",
+        "SELECT payload FROM recall_events WHERE event_type = 'location_health' "
+        "AND json_extract(payload, '$.report.health.kind') = 'recall_delivery' "
+        "ORDER BY storage_id",
+    )
+    return [json.loads(row[0])["report"]["health"] for row in rows]
+
+
+def wait_for_recall_delivery(
+    worker: ScheduledWorker, after: int, wanted: Callable[[dict[str, Any]], bool]
+) -> list[dict[str, Any]]:
+    """The location's Recall delivery reports, once one past the first `after` is `wanted`."""
+    deadline: float = time.monotonic() + 60
+    reports: list[dict[str, Any]] = recall_delivery_reports(worker)
+    while not any(wanted(report) for report in reports[after:]):
+        assert worker.process.poll() is None, worker.log.read_text()
+        assert time.monotonic() < deadline, (reports, worker.log.read_text())
+        time.sleep(0.5)
+        reports = recall_delivery_reports(worker)
+    return reports
+
+
+def recall_delivery_invocations(worker: ScheduledWorker) -> set[str]:
+    """The worker invocations of finished runs the server lists for the location to copy."""
+    request: Request = Request(
+        f"{worker.api.url}/api/locations/{worker.api.location_id}/targets/development"
+        "/recall-deliveries?since=2000-01-01T00:00:00Z",
+        headers={"Authorization": f"Bearer {worker.api.bearer}"},
+    )
+    with urlopen(request, timeout=5) as response:
+        return {row["invocation_id"] for row in json.load(response)}
+
+
+def target_recall_rows(project: Path, sql: str) -> list[dict[str, Any]]:
+    """Rows from the target's own Recall store, through `sqb recall query`."""
+    result: subprocess.CompletedProcess[str] = subprocess.run(
+        [
+            str(Path(sys.executable).with_name("sqb")),
+            "--project-dir",
+            str(project),
+            "recall",
+            "query",
+            "--json",
+            "--target",
+            "development",
+            sql,
+        ],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    document: dict[str, Any] = json.loads(result.stdout)
+    return [dict(zip(document["columns"], row, strict=True)) for row in document["rows"]]
+
+
+def target_recall_copies(project: Path, invocations: set[str]) -> dict[str, int]:
+    """How many times each invocation is in the target's store."""
+    listed: str = ", ".join(repr(invocation) for invocation in sorted(invocations))
+    copies: list[dict[str, Any]] = target_recall_rows(
+        project,
+        "SELECT invocation_id, count(*) AS copies FROM invocations "
+        f"WHERE invocation_id IN ({listed}) GROUP BY invocation_id",
+    )
+    return {row["invocation_id"]: int(row["copies"]) for row in copies}
+
+
+def target_recall_events(project: Path, invocations: set[str]) -> int:
+    """How many events the invocations have in the target's store."""
+    listed: str = ", ".join(repr(invocation) for invocation in sorted(invocations))
+    events: list[dict[str, Any]] = target_recall_rows(
+        project, f"SELECT count(*) AS events FROM events WHERE invocation_id IN ({listed})"
+    )
+    return int(events[0]["events"])

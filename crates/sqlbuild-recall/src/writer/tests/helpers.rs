@@ -4,7 +4,7 @@ use std::time::{Duration, SystemTime};
 
 use crate::records::main::invocation_row::invocation_row;
 use crate::records::models::{
-    DeliveryCounts, InvocationContext, OutputStream, RecallValue, RowEnvelope,
+    DeliveryCounts, InvocationContext, OutputStream, RecallRow, RecallValue, RowEnvelope,
 };
 use crate::schema::models::Table;
 use crate::settings::models::AuditEvidence;
@@ -812,4 +812,42 @@ pub(crate) fn close_with_slow_final_rows(shutdown: Duration, delay: Duration) ->
         summary.flush_complete,
         give_up.saturating_duration_since(started).as_secs_f64(),
     )
+}
+
+/// A SQLite store holding the invocations rows of `stored` invocations, and how long asking which of `asked` IDs it holds took, with the answer's size.
+pub(crate) fn delivered_lookup(stored: usize, asked: usize) -> (std::time::Duration, usize) {
+    let directory = tempfile::tempdir().expect("a temporary directory can be created");
+    let store = open_sqlite_store(&directory.path().join("recall.db"), OpenMode::ReadWrite)
+        .expect("the store opens");
+    let setup = RowEnvelope {
+        invocation_id: "setup".into(),
+        invocation_started_at: "2026-01-02T03:04:05Z".into(),
+        producer_version: "test".into(),
+    };
+    crate::store::main::ensure_sqlite_schema::ensure_sqlite_schema(
+        &store,
+        &setup,
+        "2026-01-02T03:04:05Z",
+    )
+    .expect("the schema is created");
+    let rows: Vec<RecallRow> = (0..stored)
+        .map(|index| {
+            invocation_row(
+                &RowEnvelope {
+                    invocation_id: format!("worker/claim-{index:06}/session"),
+                    ..setup.clone()
+                },
+                &InvocationContext::default(),
+            )
+        })
+        .collect();
+    crate::store::main::insert_rows::insert_rows(&store, &rows, "2026-01-02T03:04:05Z")
+        .expect("the invocations are stored");
+    let ids: Vec<String> = (0..asked)
+        .map(|index| format!("worker/claim-{:06}/session", index * 2))
+        .collect();
+    let started = std::time::Instant::now();
+    let held = crate::writer::main::delivered_invocations::delivered_invocations(&store, &ids)
+        .expect("the lookup runs");
+    (started.elapsed(), held.len())
 }

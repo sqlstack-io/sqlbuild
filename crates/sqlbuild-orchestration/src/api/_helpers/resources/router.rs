@@ -80,6 +80,14 @@ pub(crate) fn router(store: &ControlStore, feed: ChangeFeed) -> Router<ControlSt
             get(run_reads::recall),
         )
         .route(
+            "/api/locations/{location_id}/targets/{target}/recall-deliveries",
+            get(run_reads::recall_deliveries),
+        )
+        .route(
+            "/api/locations/{location_id}/targets/{target}/recall-deliveries/page",
+            get(run_reads::recall_delivery_page),
+        )
+        .route(
             "/api/locations/{location_id}/targets/{target}/triggers",
             get(trigger_reads::current),
         )

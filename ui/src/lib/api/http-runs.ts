@@ -154,6 +154,7 @@ export function toRun(wire: Wire['RunRecord'], locationId: string, childRunCount
 		origin: wire.origin,
 		status: wire.status,
 		statusReason: wire.status_reason ?? null,
+		failure: wire.failure ? { phase: wire.failure.phase, code: wire.failure.code ?? null, message: wire.failure.message ?? null } : null,
 		jobKey: wire.job_key ?? null,
 		parentRunId: wire.parent_run_id ?? null,
 		rootRunId: wire.root_run_id,
@@ -181,6 +182,7 @@ export function toRun(wire: Wire['RunRecord'], locationId: string, childRunCount
 		launchedAt: wire.launched_at ?? null,
 		startedAt: wire.started_at ?? null,
 		endedAt: wire.ended_at ?? null,
+		lastHeartbeatAt: wire.last_heartbeat_at ?? null,
 		nodeCounts: countsOf(wire),
 		cost: null,
 		ignoredAuditFailures: wire.ignored_audit_failures ?? 0,
@@ -243,8 +245,6 @@ function rowOf(run: Run, wire: Wire['RunRecord']): RunRow {
 		run,
 		progress: { done: total - c.running - c.pending, total },
 		waits: [],
-		lastContactAt: null,
-		lostContactLimitSeconds: 0,
 		cancelRequestedAt: isActiveRun(run.status) ? (wire.cancel_requested_at ?? null) : null,
 		rerunFromFailureCount: UNFINISHED_NODE_STATUSES.reduce((sum, status) => sum + (wire.node_counts_json[status] ?? 0), 0)
 	};
@@ -253,7 +253,7 @@ function rowOf(run: Run, wire: Wire['RunRecord']): RunRow {
 function inTab(run: Run, tab: RunRowQuery['tab']): boolean {
 	if (tab === 'active') return isActiveRun(run.status);
 	if (tab === 'queued') return run.status === 'queued';
-	if (tab === 'failed') return run.status === 'failed' || run.status === 'presumed_failed';
+	if (tab === 'failed') return run.status === 'failed';
 	if (tab === 'cancelled') return run.status === 'cancelled';
 	return true;
 }
@@ -395,7 +395,6 @@ export function runDetailOf(run: Run, wire: Wire['RunRecord'], listed: Run[], no
 		children: listed.filter((r) => r.parentRunId === run.id).sort((a, b) => a.queuedAt.localeCompare(b.queuedAt)),
 		nodes,
 		invocations: [],
-		liveness: null,
 		// The server reports when a cancel was requested, not by whom or how far it got; a run that has ended says so itself.
 		cancel: isActiveRun(run.status) && wire.cancel_requested_at ? { requestedAt: wire.cancel_requested_at, requestedBy: null, sigtermAt: null, graceSeconds: 0, sigkillAt: null, exitCode: null, terminatedAt: null } : null,
 		provenance:

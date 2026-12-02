@@ -71,6 +71,12 @@ describe('why a node was skipped', () => {
 		expect([said([retry, first, skip]), said([first, retry, skip])]).toEqual(['skipped: raw did not run in load_job', 'skipped: raw did not run in load_job']);
 		expect(skipCauses([retry], [], runs)(retry)).toBe('not run: worker stopped');
 	});
+
+	it("says a node of an attempt that failed before building didn't run because of that failure, not the worker's end line", () => {
+		const retry = node('model:stg', 'not_run', { runId: 'load2' });
+		const runs = [{ id: 'load2', memberAttempt: 2, statusReason: 'worker stopped; physical exit or absence confirmed', failure: { phase: 'worker_start', code: 'PythonNodeDiscoveryError', message: null } }] as Run[];
+		expect(skipCauses([retry], [], runs)(retry)).toBe("not run: attempt 2 couldn't start: PythonNodeDiscoveryError");
+	});
 });
 
 describe('quick picks', () => {

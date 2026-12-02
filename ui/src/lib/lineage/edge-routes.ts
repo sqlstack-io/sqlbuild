@@ -9,6 +9,7 @@
 
 import type { Node } from '@xyflow/svelte';
 import { getContext, setContext } from 'svelte';
+import { BOX_HEADER } from './geometry';
 import { TRUNK } from './trunk-path';
 
 const KEY = Symbol('edge obstacles');
@@ -73,7 +74,10 @@ type Run = { x1: number; x2: number; y: number };
 export function routedPath(o: Obstacles, source: string, target: string, sx: number, sy: number, tx: number, ty: number): string | null {
 	const jx = tx - TRUNK;
 	if (o.moving || jx - sx < TRUNK) return null;
-	const own = new Set([source, target, ...(o.ancestors.get(source) ?? []), ...(o.ancestors.get(target) ?? [])]);
+	const enclosing = new Set([...(o.ancestors.get(source) ?? []), ...(o.ancestors.get(target) ?? [])]);
+	const own = new Set([source, target, ...enclosing]);
+	// Inside a box an end is in, the edge stays below the box's header, which closes the box on a click.
+	const walls = o.boxes.filter((b) => enclosing.has(b.id));
 	const columns: { left: number; right: number; boxes: Box[] }[] = [];
 	for (const b of o.boxes) {
 		if (b.left >= jx - 1) break;
@@ -90,13 +94,24 @@ export function routedPath(o: Obstacles, source: string, target: string, sx: num
 	const runs: Run[] = [];
 	let y = sy;
 	for (const column of columns) {
-		const blocked = merge(column.boxes.map((b) => [b.top - CLEARANCE, b.bottom + CLEARANCE] as const));
+		const [x1, x2] = [Math.max(column.left, sx), Math.min(column.right, jx)];
+		const headers = walls.filter((w) => x1 < w.right && x2 > w.left).map((w) => [-Infinity, w.top + BOX_HEADER + CLEARANCE] as const);
+		const cards = merge(column.boxes.map((b) => [b.top - CLEARANCE, b.bottom + CLEARANCE] as const));
+		const blocked = merge([...cards, ...headers]);
 		const free = (v: number) => !blocked.some(([a, b]) => v > a && v < b);
+		// Where an edge starts or ends inside a column, it climbs or drops straight between its run and
+		// its card, so a height is taken only when no card or box is in the way of that climb or drop.
+		const clear = (x: number, a: number, b: number) => !column.boxes.some((c) => c.left <= x && c.right >= x && Math.min(a, b) < c.bottom + CLEARANCE && Math.max(a, b) > c.top - CLEARANCE);
+		const reachable = (v: number) => (x1 > sx || clear(sx, y, v)) && (x2 < jx || clear(jx, v, ty));
 		const key = Math.round(column.left);
 		const shared = bundle.get(key);
-		const next = shared !== undefined && free(shared) ? shared : free(y) ? y : nearestFree(blocked, y, ty);
+		const fits = (v: number | undefined): v is number => v !== undefined && free(v) && reachable(v);
+		let next = fits(shared) ? shared : fits(y) ? y : nearestFree(blocked, y, ty);
+		if (!fits(next) && fits(ty)) next = ty;
+		// With no height both clear of the headers and reachable, crossing a header beats crossing a card.
+		else if (!reachable(next) && reachable(y) && !cards.some(([a, b]) => y > a && y < b)) next = y;
 		if (shared === undefined) bundle.set(key, next);
-		runs.push({ x1: Math.max(column.left, sx), x2: Math.min(column.right, jx), y: next });
+		runs.push({ x1, x2, y: next });
 		y = next;
 	}
 	return pathThrough(sx, sy, runs, jx, tx, ty);
@@ -132,6 +147,7 @@ function nearestFree(blocked: [number, number][], y: number, ty: number): number
 	let cost = Infinity;
 	for (const [a, b] of gaps) {
 		const room = b - a;
+		if (!(room > 0)) continue;
 		const v = Number.isFinite(room) ? (a + b) / 2 : Math.min(Math.max(y, a), b);
 		const c = Math.abs(v - y) + 0.5 * Math.abs(v - ty) + Math.max(0, ROOMY - room) * 8;
 		if (c < cost) [best, cost] = [v, c];

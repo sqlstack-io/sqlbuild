@@ -14,6 +14,7 @@ use crate::runs::constants::{RETRY_ACTOR, UNFINISHED_NODE_STATUSES};
 use crate::runs::models::{RerunRequest, RunCommand, RunKind, RunOrigin, RunRequest, RunStatus};
 use crate::snapshots::constants::SOURCE_KEY_PREFIX;
 use crate::snapshots::main::write_sets::job_write_set::job_write_set;
+use crate::snapshots::main::write_sets::needed_functions::needed_functions;
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
 use crate::store::models::{ControlTransaction, Parameter};
@@ -121,8 +122,9 @@ async fn freeze(
             .collect();
         frozen.selection.retain(|key| failed.contains(key.as_str()));
     }
-    (transaction, frozen.write_set) =
-        rerun_write_set(transaction, &frozen, &frozen.selection).await?;
+    let narrowed: usize = frozen.selection.len();
+    (transaction, (frozen.selection, frozen.write_set)) =
+        rerun_scope(transaction, &frozen, &frozen.selection).await?;
     narrow_pinned_jobs(&mut frozen);
     frozen.chain_run_id = Some(frozen.chain_run_id.unwrap_or(request.source_run_id));
     frozen.run_id = request.run_id;
@@ -155,7 +157,7 @@ async fn freeze(
             "source run has no failed, cancelled, skipped or unreached nodes".into(),
         ));
     }
-    if frozen.selection.len() != named.len() && !named.is_empty() {
+    if narrowed != named.len() && !named.is_empty() {
         return Err(ControlError::Invalid(
             "rerun nodes must be in the source run's selection".into(),
         ));
@@ -163,15 +165,20 @@ async fn freeze(
     Ok((transaction, (context, frozen)))
 }
 
-/// What a rerun of `selection` writes: the source run's writers among them and, for a build, every source they load.
-pub(crate) async fn rerun_write_set(
+/// What a rerun of `selection` builds and writes: `selection`, for a build with the functions its nodes call, which every build of them plans, and the source run's writers among them and, for a build, every source they load.
+pub(crate) async fn rerun_scope(
     transaction: ControlTransaction,
     source: &RunRequest,
     selection: &BTreeSet<String>,
-) -> Result<(ControlTransaction, BTreeSet<String>), ControlError> {
+) -> Result<(ControlTransaction, (BTreeSet<String>, BTreeSet<String>)), ControlError> {
+    let selection: BTreeSet<String> = if source.command == RunCommand::Build {
+        needed_functions(&transaction.store, source.snapshot_id, selection).await?
+    } else {
+        selection.clone()
+    };
     let settings = build_settings((&source.settings, &source.job_settings));
     let (transaction, writers) =
-        job_write_set(transaction, source.snapshot_id, (selection, &settings)).await?;
+        job_write_set(transaction, source.snapshot_id, (&selection, &settings)).await?;
     let mut write_set: BTreeSet<String> = source
         .write_set
         .iter()
@@ -185,5 +192,5 @@ pub(crate) async fn rerun_write_set(
                 .filter(|key| key.starts_with(SOURCE_KEY_PREFIX)),
         );
     }
-    Ok((transaction, write_set))
+    Ok((transaction, (selection, write_set)))
 }

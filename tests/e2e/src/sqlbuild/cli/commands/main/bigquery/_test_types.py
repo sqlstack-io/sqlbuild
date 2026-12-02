@@ -151,3 +151,55 @@ class BigQueryLayoutChangeE2ETestCase:
     expected_rebuilt_layout: tuple[tuple[str, str, object], ...]
     expected_kept_order_ids: tuple[int, ...]
     expected_rebuilt_order_ids: tuple[int, ...]
+    promotion_mode: str = "staged"
+
+
+@dataclass(frozen=True)
+class BigQueryTableLayoutRebuildE2ETestCase:
+    """A table model's partitioning and clustering, what they change to, and the rebuilt table."""
+
+    description: str
+    promotion_mode: str
+    first_layout: tuple[str, str]
+    changed_layout: tuple[str, str]
+    expected_first_layout: tuple[tuple[str, str, object], ...]
+    expected_rebuilt_layout: tuple[tuple[str, str, object], ...]
+    expected_order_ids: tuple[int, ...]
+
+
+@dataclass(frozen=True)
+class BigQueryContractTypesE2ETestCase:
+    """An enforced BigQuery contract whose declared types the catalog lists under other names."""
+
+    description: str
+    materialization: str
+    declared_columns: str
+    expected_return_code: int
+    expected_output: str
+    expected_downstream_tables: int
+
+
+@dataclass(frozen=True)
+class BigQueryViewContractE2ETestCase:
+    """An enforced contract on a BigQuery view, and what the build reports and creates after it."""
+
+    description: str
+    declared_columns: str
+    expected_return_code: int
+    expected_output: str
+    expected_downstream_tables: int
+
+
+@dataclass(frozen=True)
+class BigQueryCursorReadE2ETestCase:
+    """Cursor incrementals over a source and over a view, built twice, and the rows they hold."""
+
+    description: str
+    expected_rows: tuple[tuple[object, ...], ...]
+    expected_absent_fragments: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class BigQueryDateSnapshotE2ETestCase:
+    description: str
+    expected_rows: tuple[tuple[object, ...], ...]

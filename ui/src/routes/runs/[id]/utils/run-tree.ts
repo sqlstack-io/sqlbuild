@@ -182,8 +182,27 @@ function jobRow(run: Run, row: TreeRow): TreeRow {
 /** Running first, as what a reader looks for, then failed, then those that ended, then those still queued. */
 function runRank(status: Run['status']): number {
 	if (status === 'running' || status === 'launched' || status === 'unresponsive') return 0;
-	if (status === 'failed' || status === 'presumed_failed') return 1;
+	if (status === 'failed') return 1;
 	return status === 'queued' ? 3 : 2;
+}
+
+/**
+ * Per catalog: how many of the project's nodes each directory holds, and each job's rows as last built
+ * from it, by member run. A new catalog starts afresh, since folders and selectors come from it.
+ */
+const byCatalog = new WeakMap<ReadonlyMap<string, CatalogNode>, { inProject: Map<string, number>; rows: Map<string, { nodes: RunNode[]; rows: TreeRow[] }> }>();
+function catalogMemo(catalog: ReadonlyMap<string, CatalogNode>) {
+	let memo = byCatalog.get(catalog);
+	if (memo) return memo;
+	const inProject = new Map<string, number>();
+	for (const c of catalog.values()) {
+		for (let at = c.path.lastIndexOf('/'); at > 0; at = c.path.lastIndexOf('/', at - 1)) {
+			const dir = c.path.slice(0, at);
+			inProject.set(dir, (inProject.get(dir) ?? 0) + 1);
+		}
+	}
+	byCatalog.set(catalog, (memo = { inProject, rows: new Map() }));
+	return memo;
 }
 
 /** The group run's tree: one row per member job, by its latest attempt with its current nodes, running first, then failed, ended and queued. */
@@ -197,16 +216,22 @@ export function runTree(members: readonly Run[], nodes: readonly RunNode[], cata
 		if (own) own.push(n);
 		else byJob.set(job, [n]);
 	}
-	const inProject = new Map<string, number>();
-	for (const c of catalog.values()) {
-		for (let at = c.path.lastIndexOf('/'); at > 0; at = c.path.lastIndexOf('/', at - 1)) {
-			const dir = c.path.slice(0, at);
-			inProject.set(dir, (inProject.get(dir) ?? 0) + 1);
+	const { inProject, rows: built } = catalogMemo(catalog);
+	/** A job's rows, kept while it holds the same node objects in the same order: a live update rebuilds only the jobs it changed. */
+	const rowsOf = (runId: string, own: RunNode[]) => {
+		const held = built.get(runId);
+		if (held && held.nodes.length === own.length) {
+			let same = true;
+			for (let i = 0; i < own.length && same; i++) same = held.nodes[i] === own[i];
+			if (same) return held.rows;
 		}
-	}
+		const rows = memberRows(runId, own, catalog, inProject);
+		built.set(runId, { nodes: own, rows });
+		return rows;
+	};
 	// One row per job: its latest attempt. Earlier attempts are in the job's panel.
 	return latestAttempts(members)
-		.map((run) => jobRow(run, branch({ id: `j:${run.id}`, kind: 'job', label: run.jobKey ?? run.id, selector: [`job:${run.jobKey ?? run.id}`], runId: run.id, run }, memberRows(run.id, byJob.get(run.jobKey ?? run.id) ?? [], catalog, inProject))))
+		.map((run) => jobRow(run, branch({ id: `j:${run.id}`, kind: 'job', label: run.jobKey ?? run.id, selector: [`job:${run.jobKey ?? run.id}`], runId: run.id, run }, rowsOf(run.id, byJob.get(run.jobKey ?? run.id) ?? []))))
 		.sort((a, b) => runRank(a.run!.status) - runRank(b.run!.status) || (b.end ?? 0) - (a.end ?? 0) || (a.start ?? Infinity) - (b.start ?? Infinity) || a.label.localeCompare(b.label));
 }
 

@@ -8,11 +8,21 @@ import { FakeControl, type FakeGroupRun } from './support/fake-control';
 const GROUP = 'nightly';
 /**
  * Calls in the run page's own code on the 3,000-node run, just above what it measured: 1,634 in five idle ticks,
- * 390,550 at most for 20 progress notices and three ticks with a log line per built node. A pass over every node on
- * each tick adds 3,000 a tick; rebuilding every log line on each reload, as deep state's new node proxies do, 443,000.
+ * 221,145 for 20 progress notices and three ticks with a log line per built node and printed lines per job. A pass
+ * over every node on each tick adds 3,000 a tick; printed lines made new objects on each read, so every job's log
+ * is rebuilt, 295,000; filtering and counting the whole log again on each update, rather than the jobs that moved,
+ * 391,000; rebuilding every log line on each reload, as deep state's new node proxies do, 443,000.
  */
-const IDLE_CALLS_PER_TICK = 1_500;
-const UPDATE_CALLS = 405_000;
+const IDLE_CALLS_PER_TICK = 400;
+const UPDATE_CALLS = 250_000;
+/**
+ * Calls the same five updates add for each node a group run twice the size adds (20 more jobs of 75 nodes), just
+ * above what they measured: work per update follows the jobs it moved. In the run page's own code, 9.9: the few passes
+ * over every node left, such as the summary, skip causes and the timeline's start; one more on each update adds about
+ * 1.6. With the graph drawn, shared code included, 44: every drawn card's wrapper checks itself on each update.
+ */
+const UPDATE_CALLS_PER_ADDED_NODE = { tree: 11, graph: 48 };
+const ADDED_NODES = 20 * 75;
 
 function server(jobs: string[], models?: number): { fake: FakeControl; run: FakeGroupRun } {
 	const fake = new FakeControl({
@@ -32,20 +42,21 @@ async function watchLongTasks(page: Page) {
 const longTasks = (page: Page) => page.evaluate(() => (window as unknown as { __long: number[] }).__long);
 
 /**
- * Counts the JavaScript calls the page's own code makes, in SvelteKit's route modules (Chrome's precise
- * coverage): a count of work, not of time, so a busy runner gives the same. Shared modules are left out
- * because the fake change feed reconnects on the browser's own timer and costs calls there. With the page's
+ * Counts the JavaScript calls the page's own code makes (Chrome's precise coverage): a count of work, not of
+ * time, so a busy runner gives the same. By default only SvelteKit's route modules count; with `shared`, so do
+ * the shared modules, for code such as the graph's that the route modules import. Those need the fake's feed
+ * held open (`holdFeed`), or its reconnects cost calls there. With the page's
  * clock paused its code is idle, so `settle` waits until the page has done all a step set off, reads answered
  * and drawn, however long that takes here; it returns the calls since the last settle, so work that finishes
  * late still counts against its step.
  */
-async function countCalls(page: Page, fake: FakeControl) {
+async function countCalls(page: Page, fake: FakeControl, { shared = false } = {}) {
 	const cdp = await page.context().newCDPSession(page);
 	await cdp.send('Profiler.enable');
 	await cdp.send('Profiler.startPreciseCoverage', { callCount: true, detailed: false });
 	const take = async () => {
 		const { result } = await cdp.send('Profiler.takePreciseCoverage');
-		return result.filter((s) => s.url.includes('/_app/immutable/nodes/')).reduce((sum, s) => sum + s.functions.reduce((n, f) => n + f.ranges[0].count, 0), 0);
+		return result.filter((s) => s.url.includes(shared ? '/_app/immutable/' : '/_app/immutable/nodes/')).reduce((sum, s) => sum + s.functions.reduce((n, f) => n + f.ranges[0].count, 0), 0);
 	};
 	return async function settle(): Promise<number> {
 		let total = 0;
@@ -398,17 +409,22 @@ test('a browser that chose the tree column opens group runs with it', async ({ p
 	await expect(page.getByTestId('tree-column')).toBeVisible({ timeout: 20_000 });
 });
 
-test('a 3,000-node group run draws only the rows in view, collapsed or with every branch open, and its work follows what changes', async ({ page }) => {
-	const jobs = Array.from({ length: 20 }, (_, i) => `job_${String(i).padStart(2, '0')}`);
-	const { fake, run } = server(jobs, 150);
-	// Most nodes built, one job failing, a few running, the rest waiting: the shape of a live nightly.
+/**
+ * A live nightly of `jobs` jobs of `models` nodes each, open on its run page with the page's clock paused:
+ * most nodes built, one job failing, a few running, the rest waiting. Each built node logged its finish and
+ * each job printed lines, so the Log tab has lines to keep or rebuild. Returns the run and a `settle` counting calls from here.
+ */
+async function liveNightly(page: Page, jobs: number, models: number, { graph = false } = {}) {
+	const { fake, run } = server(Array.from({ length: jobs }, (_, i) => `job_${String(i).padStart(2, '0')}`), models);
+	const built = Math.floor(models * 0.8);
 	for (const [i, member] of run.members.entries()) {
 		const keys = Object.keys(member.nodes);
-		keys.forEach((k, j) => (member.nodes[k] = j < 120 ? 'success' : j < 123 ? 'running' : 'pending'));
+		keys.forEach((k, j) => (member.nodes[k] = j < built ? 'success' : j < built + 3 ? 'running' : 'pending'));
 		if (i === 3) member.nodes[keys[10]] = 'failed';
-		// Each built node logged its finish, so the Log tab has a line per node to keep or rebuild.
 		const at = new Date(Date.now() - 60_000).toISOString();
-		fake.runEvents[member.id] = keys.slice(0, 120).map((k, j) => ({
+		// What the job printed, read as a live run's output is.
+		fake.outputs[`${member.id}/null`] = Array.from({ length: 20 }, (_, j) => `${member.id} line ${j}`);
+		fake.runEvents[member.id] = keys.slice(0, built).map((k, j) => ({
 			storage_id: j + 1, event_id: `${member.id}-${j}`, invocation_id: `worker/${member.id}/execution`, occurred_at: at, event_type: 'resource_attempt_completed',
 			severity: 'info', producer: 'sqlbuild', resource_kind: 'table', resource_name: k.slice('model:'.length), resource_id: null, resource_attempt_id: null,
 			statement_id: null, error_type: null, error_code: null, duration_ms: 1200, row_count: 10, affected_rows: 10
@@ -420,10 +436,21 @@ test('a 3,000-node group run draws only the rows in view, collapsed or with ever
 	await page.goto(`/runs/${run.id}`);
 	await watchLongTasks(page);
 	await expect(page.getByTestId('run-tree').getByRole('treeitem').first()).toBeVisible({ timeout: 30_000 });
-	const settle = await countCalls(page, fake);
+	if (graph) {
+		await page.getByRole('tab', { name: 'Graph' }).click();
+		await expect(page.locator('.svelte-flow__node-member').first()).toBeVisible({ timeout: 30_000 });
+	}
+	// The graph's code is shared with the job pages, so with it drawn the shared modules count too.
+	fake.holdFeed = graph;
+	const settle = await countCalls(page, fake, { shared: graph });
 	await page.clock.pauseAt(Date.now() + 1000);
 	await page.clock.runFor(4000);
 	await settle();
+	return { fake, run, settle };
+}
+
+test('a 3,000-node group run draws only the rows in view, collapsed or with every branch open, and its work follows what changes', async ({ page }) => {
+	const { fake, run, settle } = await liveNightly(page, 20, 150);
 
 	// The tree draws what is in view, not what the run holds.
 	expect(await domNodes(page)).toBeLessThan(3000);
@@ -465,15 +492,70 @@ test('a 3,000-node group run draws only the rows in view, collapsed or with ever
 	expect(Math.max(0, ...(await longTasks(page)))).toBeLessThan(500);
 });
 
-test("a statement list read the control database stopped at its limit fails in the Statements tab alone, and the Runs page still loads", async ({ page }) => {
+test('a live update costs what the jobs it moved hold, not what the whole group run holds', async ({ browser, baseURL }) => {
+	// The same five jobs move in a run of 20 jobs and in one of 40, each job the same size.
+	const cost = async (jobs: number) => {
+		const context = await browser.newContext({ baseURL });
+		const page = await context.newPage();
+		const { fake, run, settle } = await liveNightly(page, jobs, 75);
+		for (let i = 0; i < 5; i++) fake.advance(run.members[i]);
+		let calls = await settle();
+		await page.clock.runFor(3000);
+		calls += await settle();
+		await context.close();
+		return calls;
+	};
+	const small = await cost(20);
+	const large = await cost(40);
+	expect((large - small) / ADDED_NODES, `calls for 5 updates: ${small} at 20 jobs, ${large} at 40`).toBeLessThan(UPDATE_CALLS_PER_ADDED_NODE.tree);
+});
+
+test("a group run's graph redraws a job's card as the job moves", async ({ page }) => {
+	const { fake, run } = server(['load_orders', 'stage_orders']);
+	run.members[1].queued = true;
+	await fake.install(page);
+	await page.goto(`/runs/${run.id}`);
+	await page.getByRole('tab', { name: 'Graph' }).click();
+	const card = (job: string) => page.locator('.svelte-flow__node-member').filter({ hasText: job }).locator('.status .label');
+	await expect(card('stage_orders')).toHaveText(/queued/i, { timeout: 20_000 });
+	run.members[1].queued = false;
+	fake.advance(run.members[1]);
+	await expect(card('stage_orders')).toHaveText(/running/i);
+});
+
+test("a live update to a group run's graph costs what the jobs it moved hold, not what the whole group holds", async ({ browser, baseURL }) => {
+	// As above, with the Graph tab open: the same five jobs move in a run of 20 jobs and in one of 40.
+	const cost = async (jobs: number) => {
+		const context = await browser.newContext({ baseURL });
+		const page = await context.newPage();
+		const { fake, run, settle } = await liveNightly(page, jobs, 75, { graph: true });
+		await watchLongTasks(page);
+		for (let i = 0; i < 5; i++) fake.advance(run.members[i]);
+		let calls = await settle();
+		await page.clock.runFor(3000);
+		calls += await settle();
+		const long = Math.max(0, ...(await longTasks(page)));
+		await context.close();
+		return { calls, long };
+	};
+	const small = await cost(20);
+	const large = await cost(40);
+	console.log(`graph: calls for 5 updates ${small.calls} at 20 jobs, ${large.calls} at 40; longest task ${small.long} and ${large.long}`);
+	expect((large.calls - small.calls) / ADDED_NODES, `calls for 5 updates: ${small.calls} at 20 jobs, ${large.calls} at 40`).toBeLessThan(UPDATE_CALLS_PER_ADDED_NODE.graph);
+	// And no single task comes near a second, however fast the machine.
+	expect(large.long).toBeLessThan(500);
+});
+
+test("a run read the control database stopped at its limit fails on its Log and Statements tabs alone, and the Runs page still loads", async ({ page }) => {
 	const { fake, run } = server(['load_orders', 'orders_mart']);
 	await fake.install(page);
 	// As the server answers a read PostgreSQL cancelled at its statement limit: that read's failure, not an outage.
 	const stopped = "This read ran past the control database's 5-minute limit and was stopped";
-	await page.route('**/statements**', (route) => route.fulfill({ status: 504, contentType: 'application/json', body: JSON.stringify({ error: stopped }) }));
+	await page.route('**/follow**', (route) => route.fulfill({ status: 504, contentType: 'application/json', body: JSON.stringify({ error: stopped }) }));
 	await page.goto(`/runs/${run.id}`);
-	await page.getByRole('tab', { name: /^Statements/ }).click({ timeout: 20_000 });
-	await expect(page.getByTestId('statements-error')).toContainText(stopped);
+	await expect(page.getByTestId('follow-error')).toContainText(stopped, { timeout: 20_000 });
+	await page.getByRole('tab', { name: /^Statements/ }).click();
+	await expect(page.getByTestId('follow-error')).toContainText(stopped);
 	await expect(page.getByTestId('outage')).toHaveCount(0);
 	await expect(page.getByTestId('run-tree')).toBeVisible();
 
@@ -489,10 +571,10 @@ test("a group run's page reads only the event types it shows, for the group and 
 	await fake.install(page);
 	await page.goto(`/runs/${run.id}`);
 	await expect(page.getByTestId('run-tree').getByRole('treeitem', { name: /load_orders/ }).first()).toBeVisible({ timeout: 20_000 });
-	const reads = fake.requested.filter((r) => /^runs\/[^/]+\/events\?/.test(r));
+	const reads = fake.requested.filter((r) => /^runs\/[^/]+\/follow\?/.test(r));
 	const runsRead = new Set(reads.map((r) => r.split('/')[1]));
 	expect([...runsRead].sort()).toEqual([run.id, ...run.members.map((m) => m.id)].sort());
-	const types = new Set(reads.map((r) => new URLSearchParams(r.split('?')[1]).get('types')));
+	const types = new Set(reads.map((r) => new URLSearchParams(r.split('?')[1]).get('event_types')));
 	expect(types.size, `every read asks for the same types: ${[...types].join(' | ')}`).toBe(1);
 	const asked = [...types][0]!.split(',');
 	// What the log, the summary and the checks show, scheduler facts by their stored names.
@@ -590,9 +672,10 @@ test("an opened job's folder cards count its waiting nodes beside those done, an
 	await expect(boxes).toHaveCount(2);
 	// A person clicks the header by its chevron: there, not under the selected job's box, the inner box closes.
 	const heads = boxes.locator('.folder-head');
+	// The outer box resizes as an inner one closes; a locator click waits for the header to settle and land on it.
 	const press = async (head: Locator) => {
 		const at = (await head.boundingBox())!;
-		await page.mouse.click(at.x + 20, at.y + at.height / 2);
+		await head.click({ position: { x: 20, y: at.height / 2 } });
 	};
 	await press(heads.last());
 	await expect(boxes).toHaveCount(1);
@@ -613,6 +696,50 @@ test("a stopped job's folder card counts the nodes it never ran beside those it 
 	await page.getByRole('tablist', { name: 'View' }).getByRole('tab', { name: 'Graph' }).click({ timeout: 20_000 });
 	await page.locator('.svelte-flow__node-member').filter({ hasText: 'load_orders' }).click({ timeout: 20_000 });
 	await expect(page.locator('.svelte-flow__node-folder .status span')).toHaveText(['1 ok', '1 failed', '158 not run']);
+});
+
+test("an open folder's header takes a click anywhere along it, with the lines inside the job routed below it", async ({ page }) => {
+	// As a large project lays out a job drawn by folder: twelve folders of twelve models in two columns, and
+	// twelve models beside them that each read one model from every folder, so a line from an opened folder's
+	// first column has to get past its second.
+	const { fake, run } = server(['load_orders'], 168);
+	fake.ownModels = {
+		path: (i) => (i < 144 ? `sql/models/stores/shop_${String(Math.floor(i / 12)).padStart(2, '0')}` : i < 156 ? 'sql/models/stores' : 'sql/models/marts'),
+		reads: (i) => (i >= 156 ? [i - 12] : i >= 144 ? Array.from({ length: 12 }, (_, f) => 12 * f + i - 144) : Math.floor(i / 12) === 5 && i % 12 >= 6 ? [i - 6] : [])
+	};
+	await fake.install(page);
+	await page.setViewportSize({ width: 1600, height: 1000 });
+	await page.goto(`/runs/${run.id}`);
+	await page.getByRole('tablist', { name: 'View' }).getByRole('tab', { name: 'Graph' }).click({ timeout: 20_000 });
+	await page.locator('.svelte-flow__node-member').filter({ hasText: 'load_orders' }).click({ timeout: 20_000 });
+	const boxes = page.locator('.svelte-flow__node-folderBox');
+	await page.locator('.svelte-flow__node-folder').filter({ hasText: 'stores' }).click();
+	await expect(boxes).toHaveCount(1);
+	await page.locator('.svelte-flow__node-folder').filter({ hasText: 'shop_05' }).click();
+	await expect(boxes).toHaveCount(2);
+	const inner = boxes.filter({ hasText: 'shop_05' }).locator('.folder-head');
+	await expect(inner).toBeVisible();
+	await expect(page.locator('.svelte-flow__edge').first()).toBeAttached();
+	// No line inside the job runs across an open folder's header, on screen or off it: each line's path,
+	// sampled along its length, stays out of every header's box.
+	const crossing = await page.evaluate(() => {
+		const heads = [...document.querySelectorAll('.svelte-flow__node-folderBox .folder-head')].map((h) => h.getBoundingClientRect());
+		return [...document.querySelectorAll<SVGPathElement>('.svelte-flow__edge path.svelte-flow__edge-path')].flatMap((path) => {
+			const m = path.getScreenCTM()!;
+			const length = path.getTotalLength();
+			const over = Array.from({ length: 199 }, (_, i) => path.getPointAtLength((length * (i + 1)) / 200)).some((p) => {
+				const [x, y] = [p.x * m.a + m.e, p.y * m.d + m.f];
+				return heads.some((r) => x > r.left && x < r.right && y > r.top && y < r.bottom);
+			});
+			return over ? [path.closest('.svelte-flow__edge')!.getAttribute('data-id')] : [];
+		});
+	});
+	expect(crossing).toEqual([]);
+	// A person's click on the inner header closes that folder, and only that one.
+	const at = (await inner.boundingBox())!;
+	await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
+	await expect(boxes).toHaveCount(1);
+	await expect(boxes.filter({ hasText: 'shop_05' })).toHaveCount(0);
 });
 
 test('a folder that shares its directory with another job ticks its own nodes, and ticks fully again after a node came back', async ({ page }) => {
@@ -725,10 +852,10 @@ test('a tab shows no count until its read has answered for every job run, never 
 	await fake.install(page);
 	let release = () => {};
 	const held = new Promise<void>((r) => (release = r));
-	// Registered after the fake, so it answers first: the group run's own statements answer at once (none),
+	// Registered after the fake, so it answers first: the group run's own read answers at once (no statements),
 	// its job runs' wait until released, as a large group's do while the page reads them.
 	const members = run.members.map((m) => m.id).join('|');
-	await page.route(new RegExp(`/runs/(${members})/statements`), async (route) => {
+	await page.route(new RegExp(`/runs/(${members})/follow`), async (route) => {
 		await held;
 		await route.fallback();
 	});
@@ -749,10 +876,13 @@ test('a member with more statements than one read returns lists them all, readin
 	const record = (i: number, cursor: number) => ({ statement_id: `s${i}`, invocation_id: `worker/${big.id}/execution`, started_at: new Date(Date.now() - 60_000 + i).toISOString(), ended_at: new Date(Date.now() - 59_000 + i).toISOString(), outcome: 'completed', statement_kind: 'INSERT', resource_kind: 'table', resource_name: 'payments', sql_available: false, cursor });
 	const pages: Record<string, unknown[]> = { '': Array.from({ length: 5000 }, (_, i) => record(i, 5000)), '5000': Array.from({ length: 1200 }, (_, i) => record(5000 + i, 6200)) };
 	const asked: string[] = [];
-	await page.route(new RegExp(`/runs/${big.id}/statements`), (route) => {
-		const after = new URL(route.request().url()).searchParams.get('after') ?? '';
+	const index = { dropped_bytes: 0, line_count: 0, logs: [], marks: [], nodes: [], omitted_bytes: 0, omitted_lines: 0 };
+	await page.route(new RegExp(`/runs/${big.id}/follow`), (route) => {
+		const query = new URL(route.request().url()).searchParams;
+		const after = query.get('statements_after') ?? '';
 		asked.push(after);
-		return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(pages[after] ?? []) });
+		const output = query.get('output') === 'true' ? { state: 'read', index, page: { from: 0, to: 0, line_count: 0, rows: [] } } : { state: 'not_asked' };
+		return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ events: [], statements: pages[after] ?? [], output }) });
 	});
 	await page.goto(`/runs/${run.id}`);
 	const tab = page.getByRole('tab', { name: /^Statements/ });

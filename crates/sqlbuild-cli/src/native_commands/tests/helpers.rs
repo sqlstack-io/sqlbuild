@@ -96,6 +96,7 @@ pub(super) fn location_options(directory: &Path) -> LocationServe {
         target: "development".into(),
         image_id: None,
         metadata_reconcile_seconds: 3600,
+        recall_delivery_seconds: None,
         safety_sync_seconds: 1800,
         dev_events: false,
     }

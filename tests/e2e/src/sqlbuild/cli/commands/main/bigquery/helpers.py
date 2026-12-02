@@ -53,6 +53,42 @@ def build_bigquery_project_toml(*, project_name: str, dataset_name: str) -> str:
     )
 
 
+def build_bigquery_cursor_project_files(*, project_toml: str, dataset_name: str) -> dict[str, str]:
+    """Cursor merges keyed on `event_id`, reading `raw_events` directly and through a view."""
+
+    cursor_header: str = (
+        "MODEL (\n"
+        '  description "Events merged by update time.",\n'
+        "  materialized incremental,\n"
+        "  incremental_strategy merge,\n"
+        "  unique_key [event_id],\n"
+        "  cursor updated_at,\n"
+        "  cursor_type timestamp,\n"
+        "  cursor_grain second,\n"
+        ");\n\n"
+    )
+    return {
+        "sqlbuild_project.toml": project_toml,
+        "sql/sources/raw.yml": (
+            "sources:\n"
+            "  - name: raw_events\n"
+            "    description: Synthetic events.\n"
+            f"    schema: {dataset_name}\n"
+            "    table: raw_events\n"
+        ),
+        "sql/models/staged_events.sql": (
+            'MODEL (\n  description "Events as loaded.",\n  materialized view,\n);\n\n'
+            'SELECT event_id, updated_at FROM __source("raw_events")\n'
+        ),
+        "sql/models/events_from_source.sql": (
+            cursor_header + 'SELECT event_id, updated_at FROM __source("raw_events")\n'
+        ),
+        "sql/models/events_from_view.sql": (
+            cursor_header + 'SELECT event_id, updated_at FROM __ref("staged_events")\n'
+        ),
+    }
+
+
 def build_bigquery_source_deferral_project_toml(
     *, project_name: str, dev_dataset_name: str, prod_dataset_name: str
 ) -> str:
@@ -424,6 +460,26 @@ def layout_orders_model(partition_by: str, order_id: int = 1) -> str:
     )
 
 
+def layout_table_model(layout: tuple[str, str], order_id: int = 1) -> str:
+    """The orders table model, partitioned and clustered by `layout`, holding only `order_id`."""
+
+    partition_by, cluster_by = layout
+    return (
+        "MODEL (description 'One row per order.',\n"
+        f"  bigquery (partition_by '{partition_by}', cluster_by [{cluster_by}]),\n"
+        ");\n\n"
+        f"SELECT {order_id} AS order_id, 7 AS customer_id, 3 AS product_id,\n"
+        "  TIMESTAMP '2026-01-05 08:00:00' AS ordered_at,\n"
+        "  TIMESTAMP '2026-01-07 08:00:00' AS shipped_at\n"
+    )
+
+
+def promotion_settings(promotion_mode: str) -> str:
+    """The project's table promotion mode, as a `[settings]` table to append."""
+
+    return f'\n[settings]\ntable_promotion_mode = "{promotion_mode}"\n'
+
+
 def bigquery_table_layout(dataset_name: str) -> tuple[tuple[str, str, object], ...]:
     """The orders table's partitioning and clustering columns from INFORMATION_SCHEMA."""
 
@@ -447,3 +503,35 @@ def bigquery_order_ids(dataset_name: str) -> tuple[int, ...]:
         sql=f"SELECT order_id FROM {dataset_name}.orders ORDER BY 1",
     )
     return tuple(int(str(row[0])) for row in rows)
+
+
+def build_bigquery_date_snapshot_project_files(
+    *, project_toml: str, dataset_name: str
+) -> dict[str, str]:
+    """A timestamp snapshot whose `updated_at` is a DATE, read through a view over `raw_plans`."""
+
+    return {
+        "sqlbuild_project.toml": project_toml,
+        "sql/sources/raw.yml": (
+            "sources:\n"
+            "  - name: raw_plans\n"
+            "    description: Synthetic customer plans.\n"
+            f"    schema: {dataset_name}\n"
+            "    table: raw_plans\n"
+        ),
+        "sql/models/plans_typed.sql": (
+            'MODEL (\n  description "Plans by day.",\n  materialized view,\n);\n\n'
+            "SELECT customer_id, plan, CAST(updated_at AS DATE) AS updated_on\n"
+            'FROM __source("raw_plans")\n'
+        ),
+        "sql/models/plan_days.sql": (
+            "MODEL (\n"
+            '  description "Plan history by day.",\n'
+            "  materialized snapshot,\n"
+            "  unique_key [customer_id],\n"
+            "  snapshot_strategy timestamp,\n"
+            "  updated_at updated_on,\n"
+            ");\n\n"
+            'SELECT customer_id, plan, updated_on FROM __ref("plans_typed")\n'
+        ),
+    }

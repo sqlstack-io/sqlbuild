@@ -32,8 +32,8 @@ function crossings(): string[] {
 }
 
 const GRAPHS: { name: string; path: string; click?: string }[] = [
-	{ name: 'the big group by folder', path: '/jobs/warehouse_nightly?mock' },
-	{ name: 'the big group by job', path: '/jobs/warehouse_nightly?mock', click: 'Folders' },
+	{ name: 'the big group by job', path: '/jobs/warehouse_nightly?mock' },
+	{ name: 'the big group by folder', path: '/jobs/warehouse_nightly?mock', click: 'Folders' },
 	{ name: 'the Lineage overview', path: '/lineage?mock&large' },
 	{ name: 'Lineage', path: '/lineage?mock' }
 ];

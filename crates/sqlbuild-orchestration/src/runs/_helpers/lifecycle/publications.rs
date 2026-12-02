@@ -15,6 +15,7 @@ use crate::runs::constants::PUBLICATIONS_PER_TARGET;
 use crate::runs::models::{CachedPublication, PlannerResource, PublishedJobs};
 use crate::runs::types::CommandPlanner;
 use crate::runs::types::SnapshotSlots;
+use crate::snapshots::constants::GRAPH_KINDS;
 use crate::snapshots::main::reads::read_current_record::read_current_record;
 use crate::snapshots::main::reads::read_snapshot_keys::read_snapshot_keys;
 use crate::snapshots::main::reads::snapshot_cell::snapshot_cell;
@@ -25,8 +26,6 @@ use crate::store::errors::ControlError;
 use crate::store::main::{begin::begin, commit::commit};
 use crate::store::models::{ControlStore, ControlTransaction, TransactionMode};
 
-/// Graph kinds in the order the CLI builds its project graph: models, sources, seeds, functions, then loads.
-const GRAPH_KINDS: [&str; 6] = ["model", "source", "seed", "udf", "table_fn", "load"];
 /// Python node kinds, in the order the CLI discovers them.
 const PYTHON_NODE_KINDS: [&str; 3] = ["asset", "loader", "check"];
 /// SQL unit tests, which `test:` selects; each lists the models it tests.

@@ -8,6 +8,7 @@ publish.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+chrono.workspace = true
 pyo3.workspace = true
 serde_json.workspace = true
 sqlbuild-analysis.workspace = true
@@ -22,6 +23,8 @@ sqlbuild-python-front.workspace = true
 sqlbuild-python-project.workspace = true
 sqlbuild-python-planner.workspace = true
 sqlbuild-recall.workspace = true
+tokio.workspace = true
+uuid.workspace = true
 
 [lints]
 workspace = true

@@ -2,7 +2,12 @@
 
 from __future__ import annotations
 
-from sqlbuild._native import ModelPlanEntry, SchemaDynamicColumnFamily, matching_dynamic_families
+from sqlbuild._native import (
+    ModelPlanEntry,
+    SchemaDynamicColumnFamily,
+    matching_dynamic_families,
+    same_listed_column_type,
+)
 from sqlbuild.adapter.contract.main.column_name_key import column_name_key
 from sqlbuild.adapter.contract.models import ColumnInfo
 from sqlbuild.adapter.contract.types import TypeDialect
@@ -21,8 +26,9 @@ def validate_runtime_contract(
     entry: ModelPlanEntry,
     actual_columns: tuple[ColumnInfo, ...],
     dialect: TypeDialect | str | None = None,
+    check_types: bool = True,
 ) -> None:
-    """Validate a staged relation's actual columns against an enforced contract."""
+    """Validate actual columns against an enforced contract; names only without check_types."""
 
     if not entry.contract_enforced:
         return
@@ -69,6 +75,8 @@ def validate_runtime_contract(
             f"model '{entry.name}' runtime contract has extra columns: {', '.join(extra_names)}",
             code=RUNTIME_CONTRACT_EXTRA_COLUMN_CODE,
         )
+    if not check_types:
+        return
 
     for column in extra_columns:
         matching: tuple[SchemaDynamicColumnFamily, ...] = matching_dynamic_families(
@@ -78,7 +86,7 @@ def validate_runtime_contract(
         if len(matching) != 1:
             continue
         family: SchemaDynamicColumnFamily = matching[0]
-        if not types_equal(left=family.type, right=column.type, dialect=dialect):
+        if not _same_type(declared=family.type, listed=column.type, dialect=dialect):
             raise ExecutorInputError(
                 f"model '{entry.name}' runtime dynamic column '{column.name}' has type "
                 f"{column.type} but family '{family.name}' declares {family.type}",
@@ -94,10 +102,18 @@ def validate_runtime_contract(
             continue
         if not declared_column.type or not actual_column.type:
             continue
-        if types_equal(left=actual_column.type, right=declared_column.type, dialect=dialect):
+        if _same_type(declared=declared_column.type, listed=actual_column.type, dialect=dialect):
             continue
         raise ExecutorInputError(
             f"model '{entry.name}' runtime contract column '{declared_column.name}' "
             f"has type {actual_column.type} but contract declares {declared_column.type}",
             code=RUNTIME_CONTRACT_TYPE_MISMATCH_CODE,
         )
+
+
+def _same_type(*, declared: str, listed: str, dialect: TypeDialect | str | None) -> bool:
+    """Whether the listed type is the declared one, as compile-time type checks see them."""
+
+    return types_equal(left=listed, right=declared, dialect=dialect) or same_listed_column_type(
+        None if dialect is None else str(dialect), declared, listed
+    )

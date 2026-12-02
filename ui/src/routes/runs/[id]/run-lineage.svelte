@@ -3,6 +3,7 @@
 	import type { Edge, Node } from '@xyflow/svelte';
 	import { untrack } from 'svelte';
 	import GraphCanvas from '$lib/components/graph/graph-canvas.svelte';
+	import { GraphFlow } from '$lib/components/graph/graph-flow.svelte';
 	import Button from '$lib/components/ui/button/button.svelte';
 	import AssetNode from '$lib/components/lineage/asset-node.svelte';
 	import FolderNode from '$lib/components/lineage/folder-node.svelte';
@@ -12,7 +13,6 @@
 	import type { MemberInfo, MemberSelection } from '$lib/lineage/member-graph';
 	import { folderTree, layoutFolderGraph, withFolderClosed } from '$lib/lineage/folder-graph';
 	import { lineageGraph } from '$lib/lineage/folder-selection';
-	import { folderOf } from '$lib/lineage/catalog-graph';
 	import { LABEL_MIN_ZOOM, NAME_ZOOM } from '$lib/lineage/fit';
 	import type { CatalogNode, RunNode } from '$lib/api';
 	import { useCatalogNodes } from '$lib/state/catalog.svelte';
@@ -28,36 +28,53 @@
 
 	const catalog = useCatalogNodes();
 	const LIVE: Record<RunNode['status'], string> = { success: 'ok', warn: 'warn', failed: 'fail', running: 'run', skipped: 'skip', pending: 'wait', not_run: 'notrun', cancelled: 'notrun' };
+	const catalogByKey = $derived(new Map((catalog.data ?? []).map((n) => [n.key, n])));
+	/** Each run node's catalog node, kept while the run node (kept as one object while it doesn't change) and its catalog node are the same. */
+	const made = new WeakMap<RunNode, { from: CatalogNode; node: CatalogNode }>();
 	/** The run's nodes as catalog nodes, with this run's outcome as their status: whether they are stale now is Lineage's question, not the run's. */
 	const runCatalog = $derived.by((): CatalogNode[] => {
-		const byKey = new Map((catalog.data ?? []).map((n) => [n.key, n]));
-		return view.currentNodes.flatMap((r) => {
-			if (narrowed && !narrowed.has(r.nodeKey)) return [];
+		const byKey = catalogByKey;
+		const keep = narrowed;
+		const out: CatalogNode[] = [];
+		for (const r of view.currentNodes) {
+			if (keep && !keep.has(r.nodeKey)) continue;
 			const c = byKey.get(r.nodeKey);
-			return c ? [{ ...c, liveStatus: LIVE[r.status] as CatalogNode['liveStatus'], status: null, stale: [], lastBuild: r.endedAt ? { ...(c.lastBuild ?? { fingerprintRunId: r.runId, runId: r.runId, jobKey: r.jobKey, fingerprint: '' }), builtAt: r.endedAt } : c.lastBuild }] : [];
-		});
+			if (!c) continue;
+			const had = made.get(r);
+			if (had?.from === c) {
+				out.push(had.node);
+				continue;
+			}
+			const node: CatalogNode = { ...c, liveStatus: LIVE[r.status] as CatalogNode['liveStatus'], status: null, stale: [], lastBuild: r.endedAt ? { ...(c.lastBuild ?? { fingerprintRunId: r.runId, runId: r.runId, jobKey: r.jobKey, fingerprint: '' }), builtAt: r.endedAt } : c.lastBuild };
+			made.set(r, { from: c, node });
+			out.push(node);
+		}
+		return out;
 	});
 	const isGroup = $derived(view.run?.kind === 'group');
 
 	// ---- a job run: its nodes by folder ----
 	const nodeTypes = { asset: AssetNode, folder: FolderNode, folderBox: JobBoxNode, stub: StubNode };
 	let open = $state<ReadonlySet<string> | null>(null);
-	let nodes = $state.raw<Node[]>([]);
-	let edges = $state.raw<Edge[]>([]);
-	let laidOut = '';
-	const shape = $derived(runCatalog.map((n) => n.key).join(','));
+	/** Folders a person closed: they stay closed even where the graph would open them to show the order. */
+	let kept = $state<ReadonlySet<string>>(new Set());
+	// Laid out and fitted whenever what is drawn changes; a live update to the same cards keeps their places.
+	const flow = new GraphFlow({ layout: layoutFolderGraph, fitEachLayout: true });
 	/** Every folder starts open, so the run's cards show inside their folders; a folder's header closes it. */
-	function allFolders(data: CatalogNode[]): Set<string> {
-		const out = new Set<string>();
-		for (const n of data) {
-			const parts = folderOf(n).split('/');
-			parts.forEach((_, i) => out.add(parts.slice(0, i + 1).join('/')));
-		}
-		return out;
-	}
+	const allFolders = (data: CatalogNode[]) => new Set(folderTree(data).folders.keys());
 	function draw(data: CatalogNode[]) {
 		const opened = open ?? allFolders(data);
-		const graph = lineageGraph(data, { grouped: true, open: opened, selected: [], tree: folderTree(data), onclose: (f) => setOpen(withFolderClosed(opened, f)), onadd: () => {} });
+		const graph = lineageGraph(data, {
+			grouped: true,
+			open: opened,
+			tree: folderTree(data),
+			kept,
+			onclose: (f) => {
+				kept = new Set([...kept, f]);
+				setOpen(withFolderClosed(opened, f));
+			},
+			onadd: () => {}
+		});
 		const selected = new Set(view.selected);
 		const excluded = new Set(view.excluded);
 		// A folder box holding open folder boxes is marked, so zoomed out only the innermost ones show counts.
@@ -67,51 +84,24 @@
 	}
 	function setOpen(next: ReadonlySet<string>) {
 		open = next;
-		laidOut = '';
-		const g = draw(runCatalog);
-		nodes = g.nodes;
-		edges = g.edges;
+		flow.show(draw(runCatalog));
 	}
+	/** Same cards: refresh their colours and the selection. */
+	const refresh = (n: Node, f: Node) => (n.data === f.data && n.selected === f.selected && n.class === f.class ? n : { ...n, data: f.data, selected: f.selected, class: f.class });
 	$effect(() => {
 		if (isGroup) return;
-		if (!runCatalog.length) {
-			// Nothing to draw, such as a narrowing that matches no node: no cards left from before.
-			untrack(() => {
-				nodes = [];
-				edges = [];
-				laidOut = '';
-			});
-			return;
-		}
 		void view.selected;
 		void view.excluded;
 		const data = runCatalog;
-		untrack(() => {
-			const g = draw(data);
-			if (laidOut && shape === laidOut) {
-				// Same cards: keep their places, refresh their colours and the selection.
-				const fresh = new Map(g.nodes.map((n) => [n.id, n]));
-				nodes = nodes.map((n) => {
-					const f = fresh.get(n.id);
-					return f ? { ...n, data: f.data, selected: f.selected, class: f.class } : n;
-				});
-				return;
-			}
-			nodes = g.nodes;
-			edges = g.edges;
-		});
+		// Nothing to draw, such as a narrowing that matches no node: no cards left from before.
+		untrack(() => (data.length ? flow.show(draw(data), { refresh }) : flow.clear()));
 	});
-	$effect(() => {
-		if (laidOut === shape || !nodes.length) return;
-		if (!nodes.every((n) => n.type === 'folderBox' || (n.measured?.width && n.measured?.height))) return;
-		nodes = layoutFolderGraph(nodes, edges);
-		laidOut = shape;
-		// Fit once the laid-out cards are in place.
-		requestAnimationFrame(() => requestAnimationFrame(() => fit?.({ duration: 0 })));
-	});
-	let fit = $state<((opts?: { duration?: number }) => void) | undefined>();
 	function onnodeclick({ node, event }: { node: Node; event: MouseEvent | TouchEvent }) {
-		if (node.type === 'folder') return setOpen(new Set([...(open ?? allFolders(runCatalog)), String(node.data.group)]));
+		if (node.type === 'folder') {
+			const folder = String(node.data.group);
+			kept = new Set([...kept].filter((f) => f !== folder));
+			return setOpen(new Set([...(open ?? allFolders(runCatalog)), folder]));
+		}
 		if (node.type !== 'asset') return;
 		void event;
 		view.clickNode(node.id);
@@ -122,26 +112,41 @@
 	const groupKey = $derived(view.run?.kind === 'group' ? (view.run.jobKey ?? '') : null);
 	const groupJob = createResource((client, scope) => (groupKey ? client.getJob(scope, groupKey) : Promise.resolve(null)), ['jobs', 'snapshot']);
 	const memberNodes = createResource(async (client, scope) => (groupKey !== null ? new Map((await client.listJobs(scope)).map((j) => [j.key, j.nodes ?? null])) : null), ['jobs', 'snapshot']);
-	const jobOf = $derived(new Map((view.detail?.children ?? []).map((c) => [c.id, c.jobKey])));
+	/** Each job's nodes as they stand, across its attempts, kept to the narrowing: one pass over the run's nodes, not one per job. */
+	const nodesByJob = $derived.by(() => {
+		const jobOf = new Map((view.detail?.children ?? []).map((c) => [c.id, c.jobKey]));
+		const keep = narrowed;
+		const byJob = new Map<string, RunNode[]>();
+		for (const n of view.currentNodes) {
+			const job = jobOf.get(n.runId);
+			if (!job || (keep && !keep.has(n.nodeKey))) continue;
+			const own = byJob.get(job);
+			if (own) own.push(n);
+			else byJob.set(job, [n]);
+		}
+		return byJob;
+	});
 	const info = $derived(
 		new Map<string, MemberInfo>(
 			latestAttempts(view.detail?.children ?? []).flatMap((c) => {
 				if (!c.jobKey) return [];
-				// Its nodes as they stand, across its attempts; its last run is its latest attempt.
-				const own = view.currentNodes.filter((n) => jobOf.get(n.runId) === c.jobKey && (!narrowed || narrowed.has(n.nodeKey)));
+				// Its last run is its latest attempt.
+				const own = nodesByJob.get(c.jobKey) ?? [];
 				// Narrowed, a job holds only its nodes the narrowing keeps.
 				const keys = narrowed ? own.map((n) => n.nodeKey) : (memberNodes.data?.get(c.jobKey) ?? null);
 				return [[c.jobKey, { nodeCount: own.length || null, lastRun: { id: c.id, status: c.status, startedAt: c.startedAt, endedAt: c.endedAt }, nodes: keys }]];
 			})
 		)
 	);
-	/** The jobs drawn: all of them, or, narrowed, those holding a node the narrowing keeps. */
+	/** Narrowed, the jobs holding a node the narrowing keeps, as text: a live update that leaves the same jobs leaves `members` as it was. */
+	const drawn = $derived(narrowed ? (groupJob.data?.groupMembers ?? []).filter((m) => info.get(m.jobKey)?.nodeCount).map((m) => m.jobKey).join(',') : '');
+	/** The jobs drawn: all of them, or, narrowed, those in `drawn`. A new narrowing draws a new graph, fitted to it; a narrowing to one job opens it, its folders closed. */
 	const members = $derived.by(() => {
 		const all = groupJob.data?.groupMembers ?? [];
-		return narrowed ? all.filter((m) => info.get(m.jobKey)?.nodeCount) : all;
+		if (!narrowed) return all;
+		const keep = new Set(drawn.split(','));
+		return all.filter((m) => keep.has(m.jobKey));
 	});
-	/** A new narrowing draws a new graph, fitted to it; a narrowing to one job opens it, its folders closed. */
-	const drawn = $derived(narrowed ? members.map((m) => m.jobKey).join(',') : '');
 	let memberGraph = $state<MemberGraph>();
 	/** Reset view: every job closed and the whole graph in view, as it opened. */
 	export function reset() {
@@ -179,7 +184,7 @@
 		<!-- Opens at a zoom where the cards' names read (the shared readable fit); Reset view returns there.
 		     Pan and zoom only: cards and folders stay where the layout put them. Zoomed out past the
 		     point where cards are dots, an open folder shows its count instead of blank cards. -->
-		<GraphCanvas bind:nodes bind:edges bind:fit fitOnInit minFitZoom={NAME_ZOOM} fitLabel="Reset view" controls="fit" {nodeTypes} elementsSelectable nodesDraggable={false} {onnodeclick} fitViewOptions={{ padding: 0.06, maxZoom: 1, minZoom: LABEL_MIN_ZOOM }} minZoom={0.05} />
+		<GraphCanvas bind:nodes={flow.nodes} bind:edges={flow.edges} bind:fit={flow.fit} bind:fitted={flow.fitted} fitOnInit minFitZoom={NAME_ZOOM} fitLabel="Reset view" controls="fit" {nodeTypes} elementsSelectable nodesDraggable={false} {onnodeclick} fitViewOptions={{ padding: 0.06, maxZoom: 1, minZoom: LABEL_MIN_ZOOM }} minZoom={0.05} />
 	</div>
 {/if}
 

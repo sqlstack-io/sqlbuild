@@ -1,4 +1,5 @@
 <script lang="ts">
+	import GraphBoundary from '$lib/components/graph/graph-boundary.svelte';
 	import DataTable from '$lib/components/list/data-table.svelte';
 	import type { TableColumn } from '$lib/components/list/table-columns';
 	import PageTabs from '$lib/components/platform/page-tabs.svelte';
@@ -176,11 +177,11 @@
 				</DriftTab>
 			{:else if tab === 'lineage'}
 				{#if graph.nodes.length}
-					<ScopedLineage focal={name} graphNodes={graph.nodes} graphEdges={graph.edges} onExecute={canRun ? execute : undefined} />
+					<GraphBoundary><ScopedLineage focal={name} graphNodes={graph.nodes} graphEdges={graph.edges} onExecute={canRun ? execute : undefined} /></GraphBoundary>
 				{/if}
 			{:else if tab === 'collineage'}
 				{#if colLineage.data}
-					<ColumnLineage focal={name} models={colLineage.data.models} colEdges={colLineage.data.edges} modelSql={colLineage.data.sql} modelColExpr={colLineage.data.expressions} />
+					<GraphBoundary><ColumnLineage focal={name} models={colLineage.data.models} colEdges={colLineage.data.edges} modelSql={colLineage.data.sql} modelColExpr={colLineage.data.expressions} /></GraphBoundary>
 				{/if}
 			{:else if tab === 'runs'}
 				<SyncingNote what="Builds and costs" />

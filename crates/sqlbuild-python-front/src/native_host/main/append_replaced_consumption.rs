@@ -3,7 +3,8 @@
 use std::collections::BTreeMap;
 
 use pyo3::prelude::{Bound, PyAny, PyResult};
-use sqlbuild_state::consumption::main::replaced_append::replaced_append;
+use sqlbuild_state::consumption::constants::REPLACED_PHASE;
+use sqlbuild_state::consumption::main::marker_append::marker_append;
 use sqlbuild_state::consumption::models::{ConsumptionAppend, NodeKey, RelationKey};
 use uuid::Uuid;
 
@@ -21,7 +22,11 @@ pub fn append_replaced_consumption(
         let execution_id: String = Uuid::now_v7().to_string();
         rows.entry(Location::of(&relation))
             .or_default()
-            .push(replaced_append((node, relation), (&execution_id, run_id)));
+            .push(marker_append(
+                REPLACED_PHASE,
+                (node, relation),
+                (&execution_id, run_id),
+            ));
     }
     for (location, rows) in rows {
         if table_exists(adapter, connection, &location)? {

@@ -3,6 +3,7 @@
 use crate::native_host::_helpers::consumption_io::append;
 use crate::native_host::_helpers::consumption_io::ensure_table;
 use crate::native_host::_helpers::consumption_io::read_executions;
+use crate::native_host::_helpers::consumption_io::read_finished_runs;
 use crate::native_host::_helpers::consumption_io::read_recent;
 use crate::native_host::_helpers::consumption_state::text;
 use crate::native_host::types::ConsumptionReads;
@@ -17,6 +18,7 @@ use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_state::consumption::models::ConsumptionAppend;
 use sqlbuild_state::consumption::models::ConsumptionRow;
 use sqlbuild_state::consumption::models::RelationKey;
+use std::collections::BTreeSet;
 use std::sync::Mutex;
 
 /// One destination schema of the consumption table.
@@ -101,6 +103,21 @@ impl ConsumptionConnection {
             &self.connected(py)?,
             location,
             execution_ids,
+        )
+    }
+
+    /// The IDs among `run_ids` that recorded their end in `location`'s runs table.
+    pub fn read_finished_runs(
+        &self,
+        py: Python<'_>,
+        location: &Location,
+        run_ids: &[&str],
+    ) -> PyResult<BTreeSet<String>> {
+        read_finished_runs(
+            self.adapter.bind(py),
+            &self.connected(py)?,
+            location,
+            run_ids,
         )
     }
 

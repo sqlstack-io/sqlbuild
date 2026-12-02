@@ -16,3 +16,18 @@ describe('the status line of a group member its group skipped', () => {
 		expect(runStatusLabel.skipped).toBe('Skipped');
 	});
 });
+
+describe('the status line of a run that failed outside any node', () => {
+	const failed = (kind: string) =>
+		({
+			run: { kind, status: 'failed', statusReason: null, nodeCounts: { failed: 2 }, failure: { phase: 'build', code: 'PythonNodeDiscoveryError', message: 'all group children have durable terminal outcomes' } },
+			progress: { done: 0, total: 3 },
+			waits: [],
+			cancelRequestedAt: null
+		}) as unknown as RunRow;
+
+	it("says where a job run stopped, and leaves a group run's to its jobs", () => {
+		expect(statusLine(failed('job'), 0)).toMatchObject({ text: 'Stopped while building', tone: 'error' });
+		expect(statusLine(failed('group'), 0)).toMatchObject({ text: '2 failed', tone: 'error' });
+	});
+});

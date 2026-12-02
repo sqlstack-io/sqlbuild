@@ -5,7 +5,7 @@ mod changes_helpers;
 #[path = "check_lists/helpers.rs"]
 mod check_list_helpers;
 #[path = "denials/helpers.rs"]
-mod denials_helpers;
+pub(crate) mod denials_helpers;
 #[path = "fingerprint_reads/helpers.rs"]
 mod fingerprint_reads_helpers;
 #[path = "helpers.rs"]
@@ -34,6 +34,8 @@ mod person_sessions_test_types;
 mod plans_helpers;
 #[path = "proxy_provisioning/helpers.rs"]
 mod proxy_provisioning_helpers;
+#[path = "recall_delivery/helpers.rs"]
+mod recall_delivery_helpers;
 #[path = "recall/helpers.rs"]
 mod recall_helpers;
 #[path = "republish_load/helpers.rs"]
@@ -130,6 +132,8 @@ mod test_read_statement_counts;
 mod test_read_transactions;
 #[path = "test_reads.rs"]
 mod test_reads;
+#[path = "test_recall_delivery.rs"]
+mod test_recall_delivery;
 #[path = "test_republish.rs"]
 mod test_republish;
 #[path = "test_republish_load.rs"]

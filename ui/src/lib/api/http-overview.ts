@@ -9,7 +9,7 @@ import type { Acknowledgement, AttentionAcknowledgement, AttentionItem, Attentio
 
 const DAY = 24 * 60 * 60 * 1000;
 const MODEL_KINDS = new Set(['view', 'table', 'incremental']);
-const PROBLEM_STATUSES = new Set(['failed', 'presumed_failed']);
+const PROBLEM_STATUSES = new Set(['failed']);
 const ACTIVE_STATUSES = new Set(['queued', 'launched', 'running', 'unresponsive']);
 
 export type OverviewInputs = {
@@ -52,10 +52,22 @@ export function problemRunsOf(topLevel: Run[], now: number): Run[] {
 	return [...latest.values()].filter((r) => PROBLEM_STATUSES.has(r.status)).sort((a, b) => Date.parse(b.endedAt!) - Date.parse(a.endedAt!));
 }
 
-const attentionRun = ({ id, jobKey, kind, status, statusReason, nodeCounts, startedAt, endedAt }: Run): AttentionRun => ({ id, jobKey, kind, status, statusReason, nodeCounts, startedAt, endedAt });
+const attentionRun = ({ id, jobKey, kind, status, statusReason, failure, nodeCounts, startedAt, endedAt }: Run): AttentionRun => ({ id, jobKey, kind, status, statusReason, failure, nodeCounts, startedAt, endedAt });
 
-/** Build state per top-level folder, for the nodes SQLBuild builds, by the server's status of each. */
-export function groupStatusOf(nodes: CatalogNode[]): GroupStatus[] {
+/**
+ * Build state per top-level folder, for the nodes SQLBuild builds, by the server's status of each. Once per
+ * listing: a listing is replaced when its nodes change, never changed, and the Overview reads again on
+ * every change to runs, checks or acknowledgements with the same one.
+ */
+export function groupStatusOf(nodes: readonly CatalogNode[]): GroupStatus[] {
+	let groups = groupStatuses.get(nodes);
+	if (!groups) groupStatuses.set(nodes, (groups = countGroups(nodes)));
+	return groups;
+}
+
+const groupStatuses = new WeakMap<readonly CatalogNode[], GroupStatus[]>();
+
+function countGroups(nodes: readonly CatalogNode[]): GroupStatus[] {
 	const groups = new Map<string, GroupStatus>();
 	for (const n of nodes) {
 		if (n.kind === 'source') continue;
@@ -109,7 +121,7 @@ export function overviewOf({ runs, checks, nodes, changes, events, triggers, ack
 				total: recent.length,
 				success: count(['success']),
 				warn: count(['warn']),
-				failed: count(['failed', 'presumed_failed']),
+				failed: count(['failed']),
 				active: recent.filter((r) => ACTIVE_STATUSES.has(r.status)).length
 			},
 			checks: checkCountsOf(checks),

@@ -144,11 +144,26 @@ class BigQueryExecutionErrorTestCase:
 
 
 @dataclass(frozen=True)
+class BigQueryTimestampSnapshotApplyTestCase:
+    description: str
+    invalidate_hard_deletes: bool
+    expected_insert_fragment: str
+
+
+@dataclass(frozen=True)
 class BigQueryRenderCursorBoundLiteralTestCase:
     description: str
     value: str
     cursor_type: str | None
     expected_literal: str
+
+
+@dataclass(frozen=True)
+class BigQueryRenderCursorTextTestCase:
+    description: str
+    expression: str
+    cursor_type: str
+    expected_sql: str
 
 
 @dataclass(frozen=True)
@@ -310,3 +325,13 @@ class TableLayoutTestCase:
     description: str
     layout: dict[str, object]
     expected_clauses: str
+
+
+@dataclass(frozen=True)
+class TableLayoutReplaceTestCase:
+    """BigQuery's answer to the first CREATE OR REPLACE TABLE, and what the adapter sends."""
+
+    description: str
+    error_message: str
+    expected_statements: tuple[str, ...]
+    expected_error: str | None

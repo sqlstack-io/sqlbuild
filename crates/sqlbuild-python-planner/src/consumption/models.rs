@@ -21,7 +21,9 @@ use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_front::native_host::models::ConsumptionConnection;
 use sqlbuild_python_front::native_host::models::Location;
 use sqlbuild_python_front::native_host::models::NodeCompleteHook;
+use sqlbuild_state::consumption::constants::SUPERSEDED_PHASE;
 use sqlbuild_state::consumption::main::consumed_inputs::consumed_inputs;
+use sqlbuild_state::consumption::main::marker_append::marker_append;
 use sqlbuild_state::consumption::main::succeeded_appends::succeeded_appends;
 use sqlbuild_state::consumption::models::ChangedPolicy;
 use sqlbuild_state::consumption::models::ConsumptionAppend;
@@ -44,6 +46,8 @@ pub struct ConsumptionRecorder {
     pub(crate) nodes: HashMap<NodeKey, NodeFacts>,
     pub(crate) history: ConsumptionHistory,
     pub(crate) executions: HashMap<NodeKey, String>,
+    /// Unfinished executions of ended runs that each node's success marks superseded.
+    pub(crate) superseding: HashMap<NodeKey, Vec<String>>,
     pub(crate) failed_start: HashMap<NodeKey, String>,
     pub(crate) base_on_node_complete: NodeCompleteHook,
     pub(crate) recording: Mutex<Recording>,
@@ -84,10 +88,22 @@ impl ConsumptionRecorder {
             return None;
         };
         let inputs = consumed_inputs(node, (&self.nodes, &self.history), &self.executions);
-        Some((
-            Location::of(&node.relation),
-            succeeded_appends(node, (execution_id, &self.run_id), &inputs),
-        ))
+        let mut rows: Vec<ConsumptionAppend> =
+            succeeded_appends(node, (execution_id, &self.run_id), &inputs);
+        rows.extend(
+            self.superseding
+                .get(key)
+                .into_iter()
+                .flatten()
+                .map(|superseded| {
+                    marker_append(
+                        SUPERSEDED_PHASE,
+                        (node.key.clone(), node.relation.clone()),
+                        (superseded, &self.run_id),
+                    )
+                }),
+        );
+        Some((Location::of(&node.relation), rows))
     }
 
     /// The recording with `key`'s succeeded rows queued.

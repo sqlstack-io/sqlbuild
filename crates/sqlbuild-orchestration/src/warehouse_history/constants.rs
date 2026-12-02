@@ -28,3 +28,5 @@ pub(crate) const BUILTIN_CHECK_ROWS: [(&str, (&str, &str)); 4] = [
 
 /// What any other check's count counts.
 pub(crate) const CHECK_ROWS: (&str, &str) = ("failing row", "failing rows");
+/// Runs whose Recall facts one statement reads; each adds up to three terms to the invocation filter, under SQLite's expression depth of 1,000.
+pub(crate) const FAILURE_RUNS_PER_STATEMENT: usize = 250;

@@ -13,7 +13,7 @@ export function preparingSpan(events: readonly RunEvent[], runId: string, nodes:
 	if (!launched) return null;
 	const start = Date.parse(launched.occurredAt);
 	const firsts = nodes.filter((n) => n.runId === runId && n.startedAt).map((n) => Date.parse(n.startedAt!));
-	const ended = own.some((e) => e.type === 'terminated' || e.type === 'presumed_failed');
+	const ended = own.some((e) => e.type === 'terminated');
 	const last = own.reduce((at, e) => Math.max(at, Date.parse(e.occurredAt)), start);
 	const end = firsts.length ? Math.min(...firsts) : ended ? last : now;
 	const steps = own.filter((e) => e.type === 'invocation_phase' && e.phase).map((e) => phaseSummary(e.phase!));
