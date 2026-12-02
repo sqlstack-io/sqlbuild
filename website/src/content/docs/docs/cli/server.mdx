@@ -527,7 +527,10 @@ even when it is skipped again. `unreadable_event_skipped` is sent once per skipp
 
 ### Fields of `run_failed`
 
-`run_failed` carries what an alert needs to say what failed, where, and to link to it:
+`run_failed` carries what an alert needs to say what failed, where, and to link to it. A group run
+that ends failed sends its own `run_failed` as well as one for each member job that failed; to alert
+once per group run, act on the events whose `run_kind` is `group`, and use `root_failures` to say what
+failed and what it held back:
 
 | Field | Meaning |
 | --- | --- |
@@ -543,6 +546,8 @@ even when it is skipped again. `unreadable_event_skipped` is sent once per skipp
 | `failed_audit_count` | Every such audit failure |
 | `succeeded_node_count`, `skipped_node_count` | How many nodes built and how many were skipped |
 | `skipped_nodes` | The first 20 skipped nodes, ordered by key |
+| `root_failures` | For a group run, the first 20 root failures, ordered by job and node: each failed node of a member job that failed on its own account, with `job_key`, `node_key` (`null` when the job failed before any node, such as a project that can't load), `blocked_jobs` (the other member jobs holding a node skipped because of it), `blocked_nodes` (the first 20 of those nodes, and the nodes its job's run never reached) and `blocked_node_count`. Empty for job and ad-hoc runs |
+| `root_failure_count` | Every root failure |
 
 The links (`url`, and each failed node's `url` and `logs_url`) are `null` when the server has no
 sign-in origin, such as `[server] password_origin`. `job_key` is `null` for ad-hoc runs. Each

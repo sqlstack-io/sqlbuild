@@ -45,11 +45,12 @@ use crate::run_output::models::{
     OutputPageQuery, OutputSearch, OutputSearchQuery, OutputStream, RunOutputIndex,
 };
 use crate::runs::main::listings::list_person_member_nodes::list_person_member_nodes;
+use crate::runs::main::listings::list_person_root_failures::list_person_root_failures;
 use crate::runs::main::listings::list_person_run_edges::list_person_run_edges;
 use crate::runs::main::listings::list_person_run_nodes::list_person_run_nodes;
 use crate::runs::models::{
-    NodeRunRecord, RunEdgeRecord, RunEventRecord, RunIgnoredAuditFailure, RunNodeFailure,
-    RunNodeRecord, RunNodesRecord, RunOutput, RunStatementRecord, RunStatementSql,
+    GroupRootFailure, NodeRunRecord, RunEdgeRecord, RunEventRecord, RunIgnoredAuditFailure,
+    RunNodeFailure, RunNodeRecord, RunNodesRecord, RunOutput, RunStatementRecord, RunStatementSql,
 };
 use crate::scheduler::main::list_person_target_ticks::list_person_target_ticks;
 use crate::scheduler::main::list_person_ticks::list_person_ticks;
@@ -114,6 +115,29 @@ pub(crate) async fn run_member_nodes(
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
 ) -> Result<Json<Vec<RunNodesRecord>>, ApiError> {
     list_person_member_nodes(
+        &store,
+        (&context, principal),
+        (location_id, &target, run_id),
+        default_role,
+    )
+    .await?
+    .map(Json)
+    .ok_or_else(|| not_found("run not found"))
+}
+
+#[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/root-failures", operation_id = "listPersonRunRootFailures",
+    params(("location_id" = Uuid, Path), ("target" = String, Path), ("run_id" = Uuid, Path)),
+    responses((status = 200, body = Vec<GroupRootFailure>, description = "A group run's root failures by job and node, each with the other jobs and the nodes held back because of it, as its run_failed event lists them; empty while no member has failed"),
+        (status = 401, description = "Session rejected"), (status = 403, body = crate::api::models::ApiErrorBody),
+        (status = 404, description = "Run not found for a person who may view the whole target")),
+    security(("session" = []), ("cliSession" = [])))]
+pub(crate) async fn run_root_failures(
+    (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
+    Extension(default_role): Extension<DefaultRole>,
+    Path((location_id, target, run_id)): Path<(Uuid, String, Uuid)>,
+    Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
+) -> Result<Json<Vec<GroupRootFailure>>, ApiError> {
+    list_person_root_failures(
         &store,
         (&context, principal),
         (location_id, &target, run_id),

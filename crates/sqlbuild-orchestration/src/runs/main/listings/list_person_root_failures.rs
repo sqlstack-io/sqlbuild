@@ -1,0 +1,20 @@
+//! A person sees a group run's root failures with view on every current node, as its member nodes; an unknown run is refused alike.
+
+use uuid::Uuid;
+
+use crate::credentials::models::{AuditContext, DefaultRole};
+use crate::runs::_helpers::groups::root_failures::root_failures;
+use crate::runs::_helpers::lifecycle::person_run_read::person_run_read;
+use crate::runs::models::GroupRootFailure;
+use crate::store::errors::ControlError;
+use crate::store::models::ControlStore;
+
+/// `None` when the run is not in this location and target; empty for a run with no failed member. Authorization runs first either way.
+pub async fn list_person_root_failures(
+    store: &ControlStore,
+    person: (&AuditContext, Uuid),
+    run: (Uuid, &str, Uuid),
+    default_role: DefaultRole,
+) -> Result<Option<Vec<GroupRootFailure>>, ControlError> {
+    person_run_read(store, (person, run), default_role, root_failures).await
+}

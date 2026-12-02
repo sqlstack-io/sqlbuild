@@ -4,11 +4,12 @@ use std::collections::BTreeMap;
 
 use uuid::Uuid;
 
+use crate::runs::_helpers::groups::root_failures::root_failures;
 use crate::runs::main::execution::advance_groups::advance_groups;
 use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::main::requests::request_member_cancel::request_member_cancel;
 use crate::runs::main::requests::request_member_retry::request_member_retry;
-use crate::runs::models::{NodeOutcome, RetryMemberScope, RunOutcome, RunStatus};
+use crate::runs::models::{GroupRootFailure, NodeOutcome, RetryMemberScope, RunOutcome, RunStatus};
 use crate::runs::tests::claim_helpers::{finish, wait_out_retry_delay};
 use crate::runs::tests::retry_helpers::{
     claim_ready, member, member_cancel, member_retry, refusal, run_record, start_group_case,
@@ -17,7 +18,8 @@ use crate::runs::tests::retry_helpers::{
 use crate::runs::tests::test_types::{
     FailedMemberCancelTestCase, MemberCancelRequestTestCase, RecoveredMemberCancelTestCase,
 };
-use crate::store::main::migrate_store::migrate_store;
+use crate::store::main::{begin::begin, commit::commit, migrate_store::migrate_store};
+use crate::store::models::TransactionMode;
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
 
@@ -172,12 +174,30 @@ fn given_a_failed_member_whose_retry_a_person_cancels_when_the_group_ends_then_i
             backend: Backend::Sqlite,
             expected_group: RunStatus::Failed,
             expected_replay: Ok(false),
+            expected_root_failures: ["customers", "inventory", "products"]
+                .map(|node| GroupRootFailure {
+                    job_key: "staging_job".into(),
+                    node_key: Some(node.into()),
+                    blocked_jobs: Vec::new(),
+                    blocked_nodes: Vec::new(),
+                    blocked_node_count: 0,
+                })
+                .to_vec(),
         },
         FailedMemberCancelTestCase {
             description: "PostgreSQL",
             backend: Backend::Postgres,
             expected_group: RunStatus::Failed,
             expected_replay: Ok(false),
+            expected_root_failures: ["customers", "inventory", "products"]
+                .map(|node| GroupRootFailure {
+                    job_key: "staging_job".into(),
+                    node_key: Some(node.into()),
+                    blocked_jobs: Vec::new(),
+                    blocked_nodes: Vec::new(),
+                    blocked_node_count: 0,
+                })
+                .to_vec(),
         },
     ];
     let mut completed = 0;
@@ -251,6 +271,16 @@ fn given_a_failed_member_whose_retry_a_person_cancels_when_the_group_ends_then_i
                 run_record(store, &started, started.group).await.status,
                 test_case.expected_group,
                 "{}: staging's failure fails the group though its retries were cancelled",
+                test_case.description
+            );
+            let transaction = begin(store, TransactionMode::Read).await.expect("begin");
+            let (transaction, roots) = root_failures(transaction, started.group)
+                .await
+                .expect("root failures");
+            commit(transaction).await.expect("commit");
+            assert_eq!(
+                roots, test_case.expected_root_failures,
+                "{}: staging's failed attempt is the root, not its cancelled retries",
                 test_case.description
             );
             completed += 1;
