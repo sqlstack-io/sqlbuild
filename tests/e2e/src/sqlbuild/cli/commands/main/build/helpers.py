@@ -548,12 +548,13 @@ def dropped_incremental_project_files(*, incremental_strategy: str) -> dict[str,
 
 
 class FingerprintFailureBuilds(NamedTuple):
-    """A build with refused fingerprint writes, the deltas it left, then two `--changed` builds."""
+    """A refused-fingerprint build, its leftover deltas, then a `--changed` build, with plans."""
 
     failed_build: subprocess.CompletedProcess[str]
     leftover_deltas: list[tuple[Any, ...]]
+    failed_plan: dict[str, bool]
     recovery_build: subprocess.CompletedProcess[str]
-    settled_build: subprocess.CompletedProcess[str]
+    recovered_plan: dict[str, bool]
 
 
 def fingerprint_failure_project_files(*, version: int) -> dict[str, str]:
@@ -616,8 +617,24 @@ def accept_fingerprint_rows(*, db_path: Path) -> None:
     _recreate_fingerprint_table(db_path=db_path, constraint="")
 
 
+def recorded_current_nodes(*, project_dir: Path) -> dict[str, bool]:
+    """Whether each model's and seed's latest fingerprint records its current definition."""
+
+    planned: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "plan", "--json"), project_dir=project_dir
+    )
+    plan: dict[str, Any] = json.loads(planned.stdout)
+    return {
+        **{
+            model["name"]: model["built_version_hash"] == model["expected_version_hash"]
+            for model in plan["models"]
+        },
+        **{seed["name"]: seed["reason"] == "no_change" for seed in plan["seeds"]},
+    }
+
+
 def run_rejected_fingerprint_builds(*, project_dir: Path) -> FingerprintFailureBuilds:
-    """Build with three nodes' fingerprints refused, then build `--changed` twice."""
+    """Build with three nodes' fingerprints refused, then build `--changed`, planning after each."""
 
     db_path: Path = project_dir / "fingerprint_orders.duckdb"
     reject_new_fingerprint_rows(db_path=db_path, node_names=("orders", "order_events", "regions"))
@@ -632,32 +649,37 @@ def run_rejected_fingerprint_builds(*, project_dir: Path) -> FingerprintFailureB
         ),
     )
     accept_fingerprint_rows(db_path=db_path)
+    failed_plan: dict[str, bool] = recorded_current_nodes(project_dir=project_dir)
+    recovery_build: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "build", "--changed"), project_dir=project_dir
+    )
     return FingerprintFailureBuilds(
         failed_build=failed_build,
         leftover_deltas=leftover_deltas,
-        recovery_build=run_sqb(
-            command=("--no-color", "build", "--changed"), project_dir=project_dir
-        ),
-        settled_build=run_sqb(
-            command=("--no-color", "build", "--changed"), project_dir=project_dir
-        ),
+        failed_plan=failed_plan,
+        recovery_build=recovery_build,
+        recovered_plan=recorded_current_nodes(project_dir=project_dir),
     )
 
 
 def assert_fingerprint_failure_then_rerun(
     *, project_dir: Path, builds: FingerprintFailureBuilds, expected_order_ids: list[tuple[int]]
 ) -> None:
-    """Assert R010 failures with a downstream skip, then a full rerun, then nothing to run."""
+    """Assert R010 failures leave stale fingerprints, then a full rerun records them all."""
 
     failed_output: str = builds.failed_build.stdout + builds.failed_build.stderr
     recovery: subprocess.CompletedProcess[str] = builds.recovery_build
-    settled: subprocess.CompletedProcess[str] = builds.settled_build
     assert builds.failed_build.returncode == 1, failed_output
     assert "[R010] fingerprint write failed for model 'orders'" in failed_output
     assert "[R010] fingerprint write failed for model 'order_events'" in failed_output
     assert "[R010] fingerprint write failed for seed 'regions'" in failed_output
     assert "SKIP     upstream orders failed" in failed_output
     assert builds.leftover_deltas == []
+    assert {name: builds.failed_plan[name] for name in ("orders", "order_events", "regions")} == {
+        "orders": False,
+        "order_events": False,
+        "regions": False,
+    }
     assert recovery.returncode == 0, recovery.stdout + recovery.stderr
     assert "4 of 4 selected models and seeds run; 0 unchanged are skipped" in recovery.stdout
     assert (
@@ -667,8 +689,12 @@ def assert_fingerprint_failure_then_rerun(
         )
         == expected_order_ids
     )
-    assert settled.returncode == 0, settled.stdout + settled.stderr
-    assert "0 of 4 selected models and seeds run; 4 unchanged are skipped" in settled.stdout
+    assert builds.recovered_plan == {
+        "orders": True,
+        "order_ids": True,
+        "order_events": True,
+        "regions": True,
+    }
 
 
 def _recreate_fingerprint_table(*, db_path: Path, constraint: str) -> None:

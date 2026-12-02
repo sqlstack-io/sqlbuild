@@ -383,6 +383,9 @@ After a timeout, SQLBuild checks the connection and replaces it if it is no long
 
 After a successful build, SQLBuild writes version identities to `_sqlbuild_fingerprints` in the target schema. These are used on subsequent runs to detect changes and skip unchanged work. A build writes a row only for a resource whose identity differs from its latest row, so a build that changes no definitions writes none. In a project with model migration history, every build writes a row for each resource it builds. See [Planning and Change Detection](/docs/concepts/planning) for details.
 
+A fingerprint write that hits a lock or serialization conflict with a concurrent writer is retried
+up to 10 times with backoff. Any other error, such as a missing permission, is not retried.
+
 When SQLBuild can't write a model's, seed's or function's fingerprint, that resource fails with
 `R010`, even though it was built. Its downstream resources are skipped and the build exits non-zero:
 
