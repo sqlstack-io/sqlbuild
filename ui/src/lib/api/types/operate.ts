@@ -704,6 +704,19 @@ export type RunDetail = {
 	rerunOf: Run | null;
 	/** Later runs that rerun this one, newest first. */
 	reruns: Run[];
+	/** A group run's root failures, as its `run_failed` event lists them; empty while no member has failed, and for other runs. */
+	rootFailures: GroupRootFailure[];
+};
+
+/** A failed member job's failed node (null when it failed before any node), and what was held back because of it. */
+export type GroupRootFailure = {
+	jobKey: string;
+	nodeKey: string | null;
+	/** The other jobs holding a node skipped because of it, by key. */
+	blockedJobs: string[];
+	/** The first 20 nodes held back, by key; `blockedNodeCount` counts them all. */
+	blockedNodes: string[];
+	blockedNodeCount: number;
 };
 
 // ---- queue ----

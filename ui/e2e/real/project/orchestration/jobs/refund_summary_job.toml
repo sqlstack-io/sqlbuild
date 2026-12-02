@@ -1,0 +1,3 @@
+name = "refund_summary_job"
+description = "Summarises refunds from refund_feed"
+select = "refund_summary"

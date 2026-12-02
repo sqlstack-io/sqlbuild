@@ -1,0 +1,3 @@
+name = "feeds_job_group"
+description = "Two failing feeds, each read by a later job"
+jobs = ["feeds_job", "refund_summary_job", "return_summary_job"]

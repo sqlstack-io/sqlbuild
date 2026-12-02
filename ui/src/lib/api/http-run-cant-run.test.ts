@@ -76,6 +76,9 @@ const failed = (key: string, message: string | null) => nodeRecord(key, { error_
 const skipped = (key: string, cause: string) => nodeRecord(key, { status: 'skipped', skipped_because_of: cause });
 const notRun = (key: string) => nodeRecord(key, { status: 'not_run' });
 
+/** What the server lists as a group run's root failures, as its wire shape. */
+const ROOT_FAILURES = [{ job_key: 'staging_job', node_key: 'model:stg_orders', blocked_jobs: [], blocked_nodes: ['model:order_totals', 'model:orders'], blocked_node_count: 2 }];
+
 /** A client over a server with these runs, nodes and lineage, and every path the client asked for. */
 function server(runs: Wire['RunRecord'][], nodes: Record<string, Wire['RunNodeRecord'][]>, edges: () => Response = () => Response.json([])) {
 	const paths: string[] = [];
@@ -87,6 +90,7 @@ function server(runs: Wire['RunRecord'][], nodes: Record<string, Wire['RunNodeRe
 			paths.push(path);
 			if (path.endsWith('/runs')) return Response.json(runs);
 			if (path.endsWith(`/runs/${RUN}/edges`)) return edges();
+			if (path.endsWith(`/runs/${RUN}/root-failures`)) return Response.json(ROOT_FAILURES);
 			if (path.endsWith(`/runs/${RUN}/member-nodes`)) {
 				const members = runs.filter((r) => r.run_id === RUN || r.parent_run_id === RUN);
 				return Response.json(members.map((r) => ({ run_id: r.run_id, nodes: nodes[r.run_id] ?? [] })));
@@ -211,6 +215,8 @@ describe("a run's lineage over HTTP", () => {
 		expect(detail.nodes.map(cause)).toEqual([null, 'skipped: stg_orders failed', 'skipped: orders was skipped (after stg_orders failed)']);
 		await client.getRunEdges(SCOPE, RUN, (await client.getRunDetail(SCOPE, RUN))!.nodes.length);
 		expect(edgeReads(paths)).toBe(1);
+		expect(detail.rootFailures).toEqual([{ jobKey: 'staging_job', nodeKey: 'model:stg_orders', blockedJobs: [], blockedNodes: ['model:order_totals', 'model:orders'], blockedNodeCount: 2 }]);
+		expect(paths.filter((p) => p.endsWith('/root-failures')), 'root failures are read again only once a run moves').toHaveLength(1);
 	});
 
 	it("reads a group's nodes in one request, and the detail doesn't wait for the lineage", async () => {
@@ -219,7 +225,7 @@ describe("a run's lineage over HTTP", () => {
 		const { client, paths } = server(runs, { ...nodes(), [second]: [notRun('model:customers')] }, () => Response.json({ error: 'not asked for' }, { status: 500 }));
 		const detail = (await client.getRunDetail(SCOPE, RUN))!;
 		expect(detail.nodes.map((n) => n.nodeKey).sort()).toEqual(['model:customers', 'model:order_totals', 'model:orders', 'model:stg_orders']);
-		expect(paths.map((path) => path.split('/targets/production')[1])).toEqual(['/runs', `/runs/${RUN}/member-nodes`]);
+		expect(paths.map((path) => path.split('/targets/production')[1])).toEqual(['/runs', `/runs/${RUN}/member-nodes`, `/runs/${RUN}/root-failures`]);
 	});
 
 	it('reads the lineage again when nodes join the run', async () => {

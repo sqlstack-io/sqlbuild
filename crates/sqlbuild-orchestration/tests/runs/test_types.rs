@@ -5,7 +5,9 @@ use std::collections::BTreeSet;
 use uuid::Uuid;
 
 use crate::credentials::models::BuiltinRole;
-use crate::runs::models::{NodeOutcome, RerunRequest, RunOrigin, RunOutcome, RunStatus};
+use crate::runs::models::{
+    GroupRootFailure, NodeOutcome, RerunRequest, RunOrigin, RunOutcome, RunStatus,
+};
 
 pub(crate) use crate::store::tests::fault_types::TransactionFault;
 use crate::store::tests::store_test_types::Backend;
@@ -924,6 +926,8 @@ pub(crate) struct FailedMemberCancelTestCase {
     pub(crate) expected_group: RunStatus,
     /// Replaying the cancel once a person retried the member: whether it applied again.
     pub(crate) expected_replay: Result<bool, &'static str>,
+    /// The group run's root failures: the failed attempt's nodes, though its retries were cancelled.
+    pub(crate) expected_root_failures: Vec<GroupRootFailure>,
 }
 
 /// A person's cancel of a member's later attempt after the member failed and its retry recovered.
@@ -1002,4 +1006,23 @@ pub(crate) struct ResumeDenialTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
     pub(crate) expected_refusal: &'static str,
+}
+
+pub(crate) struct GroupRootFailureTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// Each member job, its node and the jobs it waits for; a downstream member skips when one of those fails.
+    pub(crate) jobs: &'static [(&'static str, &'static str, &'static [&'static str])],
+    pub(crate) failing: &'static [&'static str],
+    /// The member runs that start: the rest are skipped without running.
+    pub(crate) claims: usize,
+    /// Job, node, blocked jobs and blocked nodes of each root failure, in the order the event lists them.
+    pub(crate) expected_root_failures: Vec<(
+        &'static str,
+        &'static str,
+        Vec<&'static str>,
+        Vec<&'static str>,
+    )>,
+    /// The group run's `run_failed` events: one for a group run that ends failed.
+    pub(crate) expected_alerts: usize,
 }

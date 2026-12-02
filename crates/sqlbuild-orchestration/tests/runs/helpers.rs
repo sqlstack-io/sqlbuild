@@ -755,3 +755,41 @@ pub(crate) async fn republish_customers(
     customers.compiled_sql = Some(format!("select {generation} as id"));
     publish_snapshot(store, input).await.expect("republish");
 }
+
+/// The orders snapshot with one job per `(job, node, upstream jobs)`, in a group whose downstream members skip when an upstream one fails.
+pub(crate) fn group_snapshot(location: Uuid, members: &[(&str, &str, &[&str])]) -> SnapshotInput {
+    let mut input = snapshot(location);
+    let node_of: BTreeMap<&str, &str> =
+        members.iter().map(|(job, node, _)| (*job, *node)).collect();
+    for (_, node, upstream) in members {
+        let deps: BTreeSet<&str> = upstream.iter().map(|job| node_of[job]).collect();
+        input.nodes.get_mut(*node).expect("node").definition["deps"] = json!(deps);
+    }
+    let jobs: serde_json::Map<String, serde_json::Value> = members
+        .iter()
+        .map(|(job, node, _)| {
+            (
+                (*job).into(),
+                json!({"description": job, "selection": [node]}),
+            )
+        })
+        .collect();
+    let waits: serde_json::Map<String, serde_json::Value> = members
+        .iter()
+        .map(|(job, _, upstream)| ((*job).into(), json!(upstream)))
+        .collect();
+    let skip: serde_json::Map<String, serde_json::Value> = members
+        .iter()
+        .filter(|(_, _, upstream)| !upstream.is_empty())
+        .map(|(job, _, _)| ((*job).into(), json!("skip")))
+        .collect();
+    let selection: BTreeSet<&str> = members.iter().map(|(_, node, _)| *node).collect();
+    input.documents.insert("jobs".into(), json!(jobs));
+    input.documents.insert(
+        "groups".into(),
+        json!({"nightly_job_group": {
+            "description": "Nightly", "selection": selection, "jobs": waits, "dependency_failure": skip
+        }}),
+    );
+    input
+}
