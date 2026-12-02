@@ -1,7 +1,6 @@
 import sidebarData from './sidebar.json';
 
-// Top-level groups start folded; Starlight opens the one that holds the current page.
-export const sidebar = sidebarData.map((group) => ('items' in group ? { ...group, collapsed: true } : group));
+export const sidebar = sidebarData;
 
 export const redirects = {
 	"/docs/concepts/rules/overview": "/docs/concepts/rules",
