@@ -99,7 +99,7 @@ _MUTATION_SQL: tuple[str, ...] = (
     "INSERT INTO main.raw_orders VALUES (4, '2026-01-01 02:00:00')",
 )
 _EXPECTED_RUNTIME_SQL_FRAGMENT: str = (
-    "WHERE ordered_at > TIMESTAMP '2026-01-01 00:00:00' "
+    "WHERE ordered_at > TIMESTAMP '2026-01-01 01:00:00' "
     "AND ordered_at < TIMESTAMP '2026-01-01T02:00:01'"
 )
 _EXPECTED_QUERY_RESULTS: tuple[tuple[str, tuple[tuple[object, ...], ...]], ...] = (
@@ -111,8 +111,6 @@ _EXPECTED_QUERY_RESULTS: tuple[tuple[str, tuple[tuple[object, ...], ...]], ...] 
         (
             (1, "2026-01-01 00:00:00"),
             (2, "2026-01-01 01:00:00"),
-            (2, "2026-01-01 01:00:00"),
-            (3, "2026-01-01 01:00:00"),
             (4, "2026-01-01 02:00:00"),
         ),
     ),

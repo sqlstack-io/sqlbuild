@@ -167,6 +167,93 @@ _MIXED_CURSOR_PROJECT_FILES: dict[str, str] = {
             ),
         ),
         AppendCursorBuildE2ETestCase(
+            description=("aliased append cursor rerun starts at the aliased table's watermark"),
+            repo_files={
+                "sqlbuild_project.toml": dedent(
+                    """
+
+                name = "append_cursor_project"
+
+                adapter = "duckdb"
+
+
+
+                [connection]
+
+                database = "append_cursor.duckdb"
+
+
+
+                [defaults]
+
+                materialized = "table"
+
+                    """
+                ).strip()
+                + "\n",
+                "sql/sources/raw.yml": dedent(
+                    """
+                    sources:
+                      - name: raw_orders
+                        description: Test source raw_orders.
+                        schema: main
+                        table: raw_orders
+                    """
+                ).strip()
+                + "\n",
+                "sql/models/orders.sql": dedent(
+                    """
+                    MODEL (description "Test model orders.",
+                      materialized incremental,
+                      incremental_strategy append,
+                      cursor ordered_at,
+                      cursor_type timestamp,
+                      cursor_grain second,
+                      alias orders_log,
+                    );
+
+                    SELECT id, ordered_at
+                    FROM __source("raw_orders")
+                    """
+                ).strip()
+                + "\n",
+            },
+            initial_seed_sql=dedent(
+                """
+                CREATE TABLE main.raw_orders (id INTEGER, ordered_at TIMESTAMP);
+
+                INSERT INTO main.raw_orders VALUES
+                  (1, '2026-01-01 00:00:00'),
+                  (2, '2026-01-01 01:00:00');
+                """
+            ).strip(),
+            mutation_sql=(
+                "INSERT INTO main.raw_orders VALUES (3, '2026-01-01 01:00:00')",
+                "INSERT INTO main.raw_orders VALUES (4, '2026-01-01 02:00:00')",
+            ),
+            command=("--no-color", "build"),
+            expected_exit_code=0,
+            expected_runtime_sql_fragment=(
+                "WHERE ordered_at >= TIMESTAMP '2026-01-01 01:00:00' "
+                "AND ordered_at < TIMESTAMP '2026-01-01T02:00:01'"
+            ),
+            expected_query_results=(
+                (
+                    (
+                        "SELECT id, CAST(ordered_at AS VARCHAR) "
+                        "FROM main.orders_log ORDER BY id, ordered_at"
+                    ),
+                    (
+                        (1, "2026-01-01 00:00:00"),
+                        (2, "2026-01-01 01:00:00"),
+                        (2, "2026-01-01 01:00:00"),
+                        (3, "2026-01-01 01:00:00"),
+                        (4, "2026-01-01 02:00:00"),
+                    ),
+                ),
+            ),
+        ),
+        AppendCursorBuildE2ETestCase(
             description=(
                 "exclusive append cursor first build keeps the earliest rows "
                 "and rerun skips the boundary row"

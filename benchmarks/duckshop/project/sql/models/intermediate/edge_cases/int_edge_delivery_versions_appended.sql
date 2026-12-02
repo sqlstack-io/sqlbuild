@@ -1,10 +1,12 @@
 MODEL (
   description """
-    One row per delivered version, appended load by load with an exclusive cursor. The first build
-    has no rows yet, so it must keep the versions at the earliest load time; later builds skip the
-    load they already appended.
+    One row per delivered version, appended load by load with an exclusive cursor into a table named
+    by its alias. The first build has no rows yet, so it must keep the versions at the earliest load
+    time; later builds start at the aliased table's watermark and skip the load they already
+    appended.
   """,
   tags [edge_case],
+  alias edge_delivery_versions_log,
   materialized incremental,
   incremental_strategy append,
   cursor loaded_at,
