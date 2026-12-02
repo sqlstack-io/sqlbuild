@@ -32,6 +32,11 @@ pub(crate) fn count_stage(py: Python<'_>, stage: &'static str, count: u64) -> Py
     Ok(())
 }
 
+/// The runs of each compile stage so far, by stage.
+pub(crate) fn counts(py: Python<'_>) -> PyResult<BTreeMap<&'static str, u64>> {
+    Ok(stage_work(py)?.runs.clone())
+}
+
 /// Report the runs of each compile stage so far, optionally resetting them.
 #[pyfunction]
 #[pyo3(signature = (*, reset = false))]

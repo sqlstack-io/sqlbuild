@@ -4180,6 +4180,10 @@ export interface components {
             steps: components["schemas"]["PlanTimingStep"][];
             /** Format: double */
             total_seconds: number;
+            /** @description How often each compile and planning stage ran for this plan, by stage; empty when none ran. */
+            work?: {
+                [key: string]: number;
+            };
         };
         PlatformEvent: {
             /** @enum {string} */

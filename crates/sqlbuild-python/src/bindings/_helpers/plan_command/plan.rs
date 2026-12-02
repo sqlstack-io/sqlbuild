@@ -7,7 +7,7 @@ use sqlbuild_python_planner::planner_phases::constants::{BUILD_HISTORY, DISCOVER
 use sqlbuild_python_planner::planner_phases::main::timing::timed::timed;
 use sqlbuild_python_planner::planner_phases::models::PlanTimingScope;
 use sqlbuild_python_planner::planner_phases::models::PlanTimings;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use pyo3::prelude::{
@@ -38,6 +38,7 @@ use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::imported::imported;
 use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::build_command::main::keyword_relay::keyword_relay;
+use sqlbuild_python_base::compile_driver::main::stage_work_counts::stage_work_counts;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::presentation_text::main::stdout_supports_color::stdout_supports_color;
 use sqlbuild_python_base::records::main::construct::new_record::new_record;
@@ -581,6 +582,7 @@ fn plan<'py>(
 ) -> PyResult<(i32, Option<String>)> {
     let py: Python<'py> = request.py();
     let timing: PlanTimingScope = PlanTimingScope::enter();
+    let work_before: BTreeMap<&'static str, u64> = stage_work_counts(py)?;
     let invocation: PlanInvocation<'py> = resolve_invocation(request, (project, state))?;
     let verbose: bool = native_field(request, "verbose")?.is_truthy()?;
     let mut pipeline: Bound<'py, PyAny> = with_verbose_inspection(py, verbose, || {
@@ -607,12 +609,10 @@ fn plan<'py>(
         )
     })?;
     let timings: PlanTimings = timing.timings();
-    let output: Option<String> = output.map(|document| {
-        with_timings(
-            document,
-            &timings.json(if state.is_some() { SYNCED_STATE } else { LIVE }),
-        )
-    });
+    let mut timings_json: serde_json::Value =
+        timings.json(if state.is_some() { SYNCED_STATE } else { LIVE });
+    timings_json["work"] = serde_json::json!(work_since(py, &work_before)?);
+    let output: Option<String> = output.map(|document| with_timings(document, &timings_json));
     if native_field(request, "timings")?.is_truthy()? {
         write_progress(&invocation.stream, &format!("\n{}\n", timings.table()))?;
     }
@@ -620,6 +620,23 @@ fn plan<'py>(
         i32::from(plan_has_errors(&native_field(&pipeline, "plan_output")?)?),
         output,
     ))
+}
+
+/// The compile and plan stages this plan ran, and how often: the counts since `before`.
+fn work_since(
+    py: Python<'_>,
+    before: &BTreeMap<&'static str, u64>,
+) -> PyResult<BTreeMap<&'static str, u64>> {
+    Ok(stage_work_counts(py)?
+        .into_iter()
+        .map(|(stage, count)| {
+            (
+                stage,
+                count.saturating_sub(before.get(stage).copied().unwrap_or_default()),
+            )
+        })
+        .filter(|(_, count)| *count > 0)
+        .collect())
 }
 
 /// `document` with its `timings` as the first field; the plan is written before its own timings are known.
