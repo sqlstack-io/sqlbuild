@@ -52,7 +52,7 @@ export function problemRunsOf(topLevel: Run[], now: number): Run[] {
 	return [...latest.values()].filter((r) => PROBLEM_STATUSES.has(r.status)).sort((a, b) => Date.parse(b.endedAt!) - Date.parse(a.endedAt!));
 }
 
-const attentionRun = ({ id, jobKey, kind, status, statusReason, nodeCounts, startedAt, endedAt }: Run): AttentionRun => ({ id, jobKey, kind, status, statusReason, nodeCounts, startedAt, endedAt });
+const attentionRun = ({ id, jobKey, kind, status, statusReason, failure, nodeCounts, startedAt, endedAt }: Run): AttentionRun => ({ id, jobKey, kind, status, statusReason, failure, nodeCounts, startedAt, endedAt });
 
 /** Build state per top-level folder, for the nodes SQLBuild builds, by the server's status of each. */
 export function groupStatusOf(nodes: CatalogNode[]): GroupStatus[] {

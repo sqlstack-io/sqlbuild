@@ -9,7 +9,7 @@ const event = (id: string, kind: PlatformEvent['kind'], locationId: string | nul
 	kind: 'platform_event',
 	event: { id, kind, severity: 'warning', stopsRuns: false, occurredAt: ago(5), active: true, locationId, subject: null, message: `${kind} message`, ...over }
 });
-const run = (id: string, jobKey: string | null): AttentionRun => ({ id, jobKey, kind: 'job', status: 'unresponsive', statusReason: null, nodeCounts: { success: 0, warn: 0, failed: 0, skipped: 0, notRun: 0, running: 1, pending: 0 }, startedAt: ago(30), endedAt: null });
+const run = (id: string, jobKey: string | null): AttentionRun => ({ id, jobKey, kind: 'job', status: 'unresponsive', statusReason: null, failure: null, nodeCounts: { success: 0, warn: 0, failed: 0, skipped: 0, notRun: 0, running: 1, pending: 0 }, startedAt: ago(30), endedAt: null });
 const unresponsive = (id: string, jobKey: string | null, heardMinutesAgo: number): AttentionItem => ({ kind: 'run_unresponsive', run: run(id, jobKey), lastHeartbeatAt: ago(heardMinutesAgo), acknowledged: null });
 const waiting = (id: string, jobKey: string | null, waitingFor: Extract<AttentionItem, { kind: 'run_waiting' }>['waitingFor']): AttentionItem => ({ kind: 'run_waiting', run: { ...run(id, jobKey), status: 'running' }, waitingFor });
 const queued = (runId: string, jobKey: string | null, waits: Extract<AttentionItem, { kind: 'queue_blocked' }>['waits']): AttentionItem => ({ kind: 'queue_blocked', runId, jobKey, queuedAt: ago(20), waits });
@@ -145,5 +145,24 @@ describe('the out-of-date sentence', () => {
 		const failing = { reason: "the location didn't answer within 60s", since: ago(30), failedTicks: 2, eventId: 'run:r-1', eventSummary: null };
 		const [{ view }] = attentionViews([{ kind: 'sensor_failing', triggerId: 't-1', triggerName: 'orders_sensor', failing }], now);
 		expect(view.detail).toBe("the location didn't answer within 60s · Stuck on run:r-1 · 2 failed ticks");
+	});
+});
+
+describe('a failed run in the alerts', () => {
+	it("says where it stopped before building, not the worker's end line", () => {
+		const failed: AttentionItem = {
+			kind: 'run_problem',
+			run: { ...run('r1', 'shop_daily'), status: 'failed', statusReason: 'worker executor completed and closed its connections', failure: { phase: 'planning', code: 'ConnectionError', message: null }, nodeCounts: { success: 0, warn: 0, failed: 0, skipped: 0, notRun: 3, running: 0, pending: 0 }, endedAt: ago(2) },
+			acknowledged: null
+		};
+		expect(attentionViews([failed], now).map(({ view }) => view.detail)).toEqual(["couldn't plan: ConnectionError"]);
+	});
+	it("says a run that failed on its checks alone failed a check, not the worker's end line", () => {
+		const checks: AttentionItem = {
+			kind: 'run_problem',
+			run: { ...run('r2', 'shop_daily'), status: 'failed', statusReason: 'worker executor completed and closed its connections', nodeCounts: { success: 4, warn: 0, failed: 0, skipped: 0, notRun: 0, running: 0, pending: 0 }, endedAt: ago(2) },
+			acknowledged: null
+		};
+		expect(attentionViews([checks], now).map(({ view }) => view.detail)).toEqual(['a check failed']);
 	});
 });
