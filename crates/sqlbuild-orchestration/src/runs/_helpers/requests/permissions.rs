@@ -11,7 +11,7 @@ use crate::runs::_helpers::lifecycle::pinned_jobs::{
 };
 use crate::runs::_helpers::requests::job::frozen_group_children;
 use crate::runs::constants::VARS_SETTING;
-use crate::runs::models::{RunKind, RunRequest};
+use crate::runs::models::{RunCommand, RunKind, RunRequest};
 use crate::runs::types::ExecutionScope;
 use crate::store::errors::ControlError;
 use crate::store::models::ControlTransaction;
@@ -142,6 +142,14 @@ pub(crate) fn execution_scopes(
     let loaded = explicitly_loaded(request);
     if launches && adhoc && !loaded.is_empty() {
         scopes.push((scope(Action::RunLoad, loaded), None));
+    }
+    let command_action = match request.command {
+        RunCommand::Clone => Some(Action::RunClone),
+        RunCommand::Janitor => Some(Action::RunJanitor),
+        _ => None,
+    };
+    if let Some(command_action) = command_action.filter(|_| launches && adhoc) {
+        scopes.push((scope(command_action, nodes), None));
     }
     scopes
 }

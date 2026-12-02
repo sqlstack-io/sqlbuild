@@ -22,6 +22,8 @@ export const CAPABILITIES = [
 	'run.warehouse',
 	'run.vars',
 	'run.load',
+	'run.clone',
+	'run.janitor',
 	'trigger.toggle',
 	'sensor.reset_cursor',
 	'run.adhoc',

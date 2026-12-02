@@ -84,6 +84,17 @@ pub enum RunCommand {
 }
 
 impl RunCommand {
+    /// Every command, in the order `as_str` lists them.
+    pub const ALL: [Self; 7] = [
+        Self::Build,
+        Self::Test,
+        Self::Seed,
+        Self::Audit,
+        Self::Freshness,
+        Self::Clone,
+        Self::Janitor,
+    ];
+
     #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
@@ -100,15 +111,9 @@ impl RunCommand {
     /// The command a planned verb runs, when workers run it.
     #[must_use]
     pub fn of_verb(verb: &str) -> Option<Self> {
-        [
-            Self::Build,
-            Self::Test,
-            Self::Seed,
-            Self::Audit,
-            Self::Freshness,
-        ]
-        .into_iter()
-        .find(|command| command.as_str() == verb)
+        Self::ALL
+            .into_iter()
+            .find(|command| command.as_str() == verb)
     }
 
     /// Build is the default, so job requests serialize as they always have.
@@ -1429,6 +1434,9 @@ pub struct AdhocCheck {
     /// The runs the selection names that are still under way, whose `failed:` and `skipped:` take only what ended before the request.
     #[serde(default)]
     pub still_running: Vec<RunSoFar>,
+    /// What a clone or janitor check could not know offline, in one line.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
 }
 
 /// A run a selection names that is still under way: the launch freezes what it had failed and skipped by then.

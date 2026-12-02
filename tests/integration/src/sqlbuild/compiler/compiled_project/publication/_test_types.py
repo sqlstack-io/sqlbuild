@@ -1301,3 +1301,32 @@ class CloneJanitorJobTestCase:
     worker: WorkerExecutionTestCase
     # Each run node's status and action, by node key.
     expected_nodes: dict[str, tuple[str, str | None]]
+
+
+@dataclass(frozen=True)
+class AdhocCloneTestCase:
+    description: str
+    # The project and scheduled clone job whose run the ad-hoc clone names.
+    worker: WorkerExecutionTestCase
+    expected_selection: list[str]
+    # Each permission the clone check needs, as [action, allowed].
+    expected_permissions: list[list[str | bool]]
+    expected_clone_note: str
+    expected_janitor_note: str
+    # Each node of the ad-hoc clone run: its status and action.
+    expected_nodes: dict[str, tuple[str, str | None]]
+    # The run selector the clone names the scheduled run with: `run`, `failed` or `skipped`.
+    selector: str = "run"
+    expected_run_status: str = "success"
+
+
+@dataclass(frozen=True)
+class AdhocJanitorBoundTestCase:
+    description: str
+    # A target holding a table the project no longer builds, and the project's `[janitor]`.
+    worker: WorkerExecutionTestCase
+    command: list[str]
+    # The check's and the launch's refusal, or None when the janitor runs.
+    expected_error: str | None
+    # How many archived copies of the stale table the target holds afterwards.
+    expected_archived: int

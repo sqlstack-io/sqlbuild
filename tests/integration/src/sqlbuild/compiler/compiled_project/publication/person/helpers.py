@@ -272,6 +272,20 @@ def person_request(
         return json.load(response)
 
 
+def person_attempt(
+    api: SnapshotApi, path: str, *, body: Any, session: tuple[str, str]
+) -> tuple[int, Any]:
+    """A person's request: its status code, and the response or the refusal's JSON."""
+    request: Request = Request(
+        api.url + path, data=json.dumps(body).encode(), headers=person_headers(session)
+    )
+    try:
+        with urlopen(request, timeout=5) as response:
+            return 200, json.load(response)
+    except HTTPError as refused:
+        return refused.code, json.load(refused)
+
+
 def request_person_run(
     api: SnapshotApi, session: tuple[str, str], body: dict[str, Any]
 ) -> tuple[int, Any]:
