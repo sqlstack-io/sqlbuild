@@ -22,6 +22,8 @@ mod session_limits;
 pub(crate) mod store_helpers;
 #[path = "test_types.rs"]
 pub(crate) mod store_test_types;
+#[path = "teardown/test_contracts.rs"]
+mod teardown;
 #[path = "recall/test_contract.rs"]
 mod test_contract;
 #[path = "recall/test_run_statements.rs"]
