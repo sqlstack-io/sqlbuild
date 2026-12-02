@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.287.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.286.4...v0.287.0) (2026-12-02)
+
+
+### ⚠ BREAKING CHANGES
+
+* a fingerprint write that fails after its retries now fails the model, seed or function with R010 instead of logging a warning, even though its relation was built, and the build exits non-zero. Fix the cause, such as a missing grant on the fingerprint table, and run the build again; it rebuilds the node.
+
+### Bug Fixes
+
+* append incrementals keep their earliest rows and read an aliased table's watermark ([#1810](https://github.com/sqlstack-io/sqlbuild/issues/1810)) ([8a4e7fe](https://github.com/sqlstack-io/sqlbuild/commit/8a4e7fe10dfa4c34b9e2b38ac988c86c37e99ce3))
+* fail the node when its fingerprint write fails ([#1799](https://github.com/sqlstack-io/sqlbuild/issues/1799)) ([a95d018](https://github.com/sqlstack-io/sqlbuild/commit/a95d018a1bab3f05b3252d6a898eb6f668645ab0))
+
+
+### Performance Improvements
+
+* speed up the Rust custom rules that fensu runs under its host time limit ([#1814](https://github.com/sqlstack-io/sqlbuild/issues/1814)) ([30373c7](https://github.com/sqlstack-io/sqlbuild/commit/30373c7c48f20585254a49c03003e3044c982431))
+
 ## [0.286.4](https://github.com/sqlstack-io/sqlbuild/compare/v0.286.3...v0.286.4) (2026-12-02)
 
 
