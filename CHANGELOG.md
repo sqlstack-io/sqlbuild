@@ -1,5 +1,43 @@
 # Changelog
 
+## [0.287.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.286.4...v0.287.0) (2026-12-02)
+
+
+### ⚠ BREAKING CHANGES
+
+* a fingerprint write that fails after its retries now fails the model, seed or function with R010 instead of logging a warning, even though its relation was built, and the build exits non-zero. Fix the cause, such as a missing grant on the fingerprint table, and run the build again; it rebuilds the node.
+
+### Bug Fixes
+
+* append incrementals keep their earliest rows and read an aliased table's watermark ([#1810](https://github.com/sqlstack-io/sqlbuild/issues/1810)) ([8a4e7fe](https://github.com/sqlstack-io/sqlbuild/commit/8a4e7fe10dfa4c34b9e2b38ac988c86c37e99ce3))
+* fail the node when its fingerprint write fails ([#1799](https://github.com/sqlstack-io/sqlbuild/issues/1799)) ([a95d018](https://github.com/sqlstack-io/sqlbuild/commit/a95d018a1bab3f05b3252d6a898eb6f668645ab0))
+
+
+### Performance Improvements
+
+* speed up the Rust custom rules that fensu runs under its host time limit ([#1814](https://github.com/sqlstack-io/sqlbuild/issues/1814)) ([30373c7](https://github.com/sqlstack-io/sqlbuild/commit/30373c7c48f20585254a49c03003e3044c982431))
+
+## [0.286.4](https://github.com/sqlstack-io/sqlbuild/compare/v0.286.3...v0.286.4) (2026-12-02)
+
+
+### Bug Fixes
+
+* type a timestamp snapshot's open valid-to like its updated_at ([#1807](https://github.com/sqlstack-io/sqlbuild/issues/1807)) ([e008397](https://github.com/sqlstack-io/sqlbuild/commit/e00839777cc6791028be4f01f3b13c25ebe2186e))
+
+## [0.286.3](https://github.com/sqlstack-io/sqlbuild/compare/v0.286.2...v0.286.3) (2026-12-02)
+
+
+### Bug Fixes
+
+* match runtime contract types the way compile-time checks do ([#1796](https://github.com/sqlstack-io/sqlbuild/issues/1796)) ([6d15153](https://github.com/sqlstack-io/sqlbuild/commit/6d15153926da268f26004d822733853901acbaf7))
+* read BigQuery cursor bounds as STRING instead of VARCHAR ([#1806](https://github.com/sqlstack-io/sqlbuild/issues/1806)) ([659f24a](https://github.com/sqlstack-io/sqlbuild/commit/659f24a7f82b816290dbfff3c77e1ebe821ace03))
+* stop --changed rerunning nodes a failed build left unfinished ([#1804](https://github.com/sqlstack-io/sqlbuild/issues/1804)) ([62ddd3f](https://github.com/sqlstack-io/sqlbuild/commit/62ddd3fec8ab589e45bebf37794a73b2a6ccdb88))
+
+
+### Performance Improvements
+
+* **ui:** a run's page reads each run once, and a group's cost once ([#1803](https://github.com/sqlstack-io/sqlbuild/issues/1803)) ([eb94fdd](https://github.com/sqlstack-io/sqlbuild/commit/eb94fdd92b7a3464f6a42bd4b637e290fa8f2f22))
+
 ## [0.286.2](https://github.com/sqlstack-io/sqlbuild/compare/v0.286.1...v0.286.2) (2026-12-02)
 
 

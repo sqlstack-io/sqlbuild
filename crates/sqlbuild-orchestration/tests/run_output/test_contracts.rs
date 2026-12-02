@@ -6,6 +6,8 @@ pub(crate) mod helpers;
 mod test_audit;
 #[path = "test_cap.rs"]
 mod test_cap;
+#[path = "test_follow.rs"]
+mod test_follow;
 #[path = "test_large.rs"]
 mod test_large;
 #[path = "test_location.rs"]

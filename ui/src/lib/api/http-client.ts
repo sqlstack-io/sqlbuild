@@ -21,14 +21,14 @@ import { toHealthDetails, toServerHealth } from './http-health';
 import { roleDetailOf, toRoleDefinition } from './http-roles';
 import { jobDetailOf, runWindowOf, toJob, toTick, toTrigger, toTriggerStateEvent, triggerDetailOf } from './http-jobs';
 import { timelineOf } from './http-timeline';
-import { RUN_WINDOW, groupRunNodes, keepUnchanged, parseRunCursor, planResultOf, queueEntriesOf, toAdhocCheck, runDetailOf, runRowPageOver, runsMatching, runTabCountsOf, toRunNode, toRuns, toRunEvent, wireEventType, toRunOutput, toRunStatements, toIgnoredAuditFailures, toRunCostRows, toCostSummary, toNodeBuildCosts } from './http-runs';
+import { RUN_WINDOW, groupRunNodes, keepUnchanged, parseRunCursor, planResultOf, queueEntriesOf, toAdhocCheck, runDetailOf, toRootFailure, runRowPageOver, runsMatching, runTabCountsOf, toRunNode, toRuns, toRunEvent, wireEventType, toRunOutput, toRunStatements, toIgnoredAuditFailures, toRunCostRows, toCostSummary, toNodeBuildCosts } from './http-runs';
 import { toSelectionEvaluation, toSelectionVocabulary } from './http-selection';
 import { costSeriesGroups, toCostSelection } from './http-cost';
 import type { ChangeSubscription, ChangedChannel, ChangedSignal, ConnectionState } from './signals';
 import type { AuthMode, Bootstrap, BuiltInRole, Capability, DiscoveredSet, Location, MemberRetryScope, NavCounts, PlatformEvent, RepublishResult, Scope, Snapshot, WarehouseSync } from './types';
 import type { Account, AuditEntry, AuditQuery, ConnectionTest, EffectiveWarehouse, IssuedToken, KeyRotation, LocationDetail, NewPasswordAccount, NewServiceAccount, ServiceAccount, ServerSettings, WarehouseConnection, LocationSummary, PlatformEventQuery, PlatformEventRecord, PlatformHealth, ServerHealth, HealthComponentDetails, MaintenanceHistory, ProviderConnection, RoleAssignment, RoleAssignmentRequest, RoleDefinition, RoleDetail } from './types/platform';
 import type { Acknowledgement, CatalogNode, CatalogNodeDetail, Check, CheckDetail, CheckEvidence, CheckSql, NodeStates, NodeStatusDelta, Overview, Publication, SnapshotChange, ColumnLineage, AttentionAcknowledgement, ConditionShape, AutomaticWithdrawal } from './types/build';
-import type { NodeOutputIndex, NodeOutputMatches, NodeOutputPage, NodeOutputSearch, RunNode, RunEdge, RunOutputFollow, AdhocRunCheck, AdhocRunRequest, BulkRunResult, SelectionEvaluation, SelectionRequest, SelectionVocabulary, PlanDiff, PlanPage, PlanPageSection, PlanResult, QueueEntry, Timeline, Job, JobDetail, JobLaunchOptions, SnapshotNode, Run, RunDetail, RunListQuery, RunRowPage, RunRowQuery, RunTabCounts, Trigger, TriggerDetail, TriggerState, RunEventPage, RunEventQuery, RunNodeError, RunOutputLine, RunStatementPage, IgnoredAuditFailure, RunCostRow, CostSummary, CostSelection, CostSelectionQuery, CostSeriesGroup, NodeBuildCost, StatementSql } from './types/operate';
+import type { GroupRootFailure, NodeOutputIndex, NodeOutputMatches, NodeOutputPage, NodeOutputSearch, RunNode, RunEdge, AdhocRunCheck, AdhocRunRequest, BulkRunResult, SelectionEvaluation, SelectionRequest, SelectionVocabulary, PlanDiff, PlanPage, PlanPageSection, PlanResult, QueueEntry, Timeline, Job, JobDetail, JobLaunchOptions, SnapshotNode, Run, RunDetail, RunListQuery, RunRowPage, RunRowQuery, RunTabCounts, Trigger, TriggerDetail, TriggerState, RunFollowFrom, RunFollowRead, RunNodeError, RunOutputLine, RunStatementPage, IgnoredAuditFailure, RunCostRow, CostSummary, CostSelection, CostSelectionQuery, CostSeriesGroup, NodeBuildCost, StatementSql } from './types/operate';
 import { newRequestId } from '$lib/browser/request-id';
 
 type Wire = components['schemas'];
@@ -49,8 +49,7 @@ const SUPPORTED: ReadonlySet<string> = new Set<keyof ApiClient>([
 	'listQueue',
 	'navCounts',
 	'timeline',
-	'listRunEvents',
-	'listRunStatements',
+	'followRun',
 	'listRunIgnoredAudits',
 	'listRunCost',
 	'listRunWarehouses',
@@ -438,6 +437,7 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, fetch: answer, 
 			}
 			const [own, ...children] = await Promise.all(owners.map((owner) => nodesAt(scope, owner, runOf(owner))));
 			const detail = runDetailOf(run, wire, listed, groupRunNodes(own, children.flat()));
+			if (detail.children.some((c) => c.status === 'failed')) detail.rootFailures = await rootFailures(scope, owners);
 			if (run.status === 'queued') detail.waits = (await queueEntries(scope)).find((q) => q.run.id === run.id)?.waits ?? [];
 			return detail;
 		},
@@ -462,19 +462,35 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, fetch: answer, 
 			const [windows, jobs, triggers, ticks] = await Promise.all([runWindows(scope, reached), listedJobs(scope), listedTriggers(scope), targetTicksOf(scope, window.since)]);
 			return timelineOf({ runs: windows.flat(), jobs, triggers, ticks }, scope.locationId, window, Date.now());
 		},
-		async listRunEvents(scope: Scope, runId: string, query: RunEventQuery = {}): Promise<RunEventPage> {
-			const limit = query.limit ?? 1000;
-			const types = query.types?.map(wireEventType).join(',');
-			const { data, error, response } = await http.GET('/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/events', { params: { path: runPath(scope, runId), query: { after: query.after, limit, types } } });
+		async followRun(scope: Scope, runId: string, from: RunFollowFrom): Promise<RunFollowRead> {
+			const refusal = `${scope.locationId}|${runId}`;
+			const printed = from.output && evidenceLocations.has(scope.locationId) && !outputRefused.has(refusal);
+			const query = {
+				events_after: from.eventsAfter ?? undefined,
+				events_limit: from.eventLimit,
+				event_types: from.eventTypes.map(wireEventType).join(','),
+				statements_after: from.statementsAfter ?? undefined,
+				statements_limit: STATEMENT_LIMIT,
+				output: printed,
+				output_from: from.outputAfter == null ? undefined : from.outputAfter + 1,
+				output_limit: LIVE_OUTPUT_ROWS
+			};
+			const { data, error, response } = await http.GET('/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/follow', { params: { path: runPath(scope, runId), query } });
 			if (response.status === 401) onUnauthorized();
 			if (!data) throw new ApiError(errorText(error, response), response.status);
-			return { events: data.flatMap((e) => toRunEvent(e, runId) ?? []), nextCursor: data.length === limit ? (data.at(-1)?.storage_id ?? null) : null };
-		},
-		async listRunStatements(scope: Scope, runId: string, after?: number | null): Promise<RunStatementPage> {
-			const { data, error, response } = await http.GET('/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/statements', { params: { path: runPath(scope, runId), query: { after: after ?? undefined, limit: STATEMENT_LIMIT } } });
-			if (response.status === 401) onUnauthorized();
-			if (!data) throw new ApiError(errorText(error, response), response.status);
-			return { statements: toRunStatements(data, runId), cursor: data[0]?.cursor ?? null, more: data.length === STATEMENT_LIMIT };
+			const out = data.output;
+			if (out.state === 'refused') outputRefused.add(refusal);
+			return {
+				events: { events: data.events.flatMap((e) => toRunEvent(e, runId) ?? []), nextCursor: data.events.length === from.eventLimit ? (data.events.at(-1)?.storage_id ?? null) : null },
+				statements: { statements: toRunStatements(data.statements, runId), cursor: data.statements[0]?.cursor ?? null, more: data.statements.length === STATEMENT_LIMIT },
+				output: !from.output
+					? null
+					: out.state === 'read'
+						? { ...followedOutput(out.page, out.index, runId, from.outputAfter == null), behind: from.outputAfter != null && out.page.next != null }
+						: out.state === 'not_kept'
+							? 'not_kept'
+							: 'refused'
+			};
 		},
 		async listRunIgnoredAudits(scope: Scope, runId: string): Promise<IgnoredAuditFailure[]> {
 			const { data, error, response } = await http.GET('/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/ignored-audits', { params: { path: runPath(scope, runId) } });
@@ -554,25 +570,6 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, fetch: answer, 
 			if (response.status === 403) return [];
 			if (!data) throw new ApiError(errorText(error, response), response.status);
 			return toRunOutput(data);
-		},
-		async followRunOutput(scope: Scope, runId: string, after: number | null): Promise<RunOutputFollow | null> {
-			const refusal = `${scope.locationId}|${runId}`;
-			if (!evidenceLocations.has(scope.locationId) || outputRefused.has(refusal)) return { lines: [], logs: [], last: 0, replaced: true };
-			const lines = (query: { from?: number; tail?: boolean }) =>
-				http.GET('/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/output/lines', { params: { path: runPath(scope, runId), query: { ...query, limit: LIVE_OUTPUT_ROWS } } });
-			// The index (each node's totals and its `ctx.log` lines) once, beside the lines since the last read.
-			const [index, page] = await Promise.all([
-				http.GET('/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/output/index', { params: { path: runPath(scope, runId) } }),
-				lines(after == null ? { tail: true } : { from: after + 1 })
-			]);
-			if (page.response.status === 401) onUnauthorized();
-			if (page.response.status === 403) outputRefused.add(refusal);
-			if (page.response.status === 403) return { lines: [], logs: [], last: 0, replaced: true };
-			// A server that keeps no output store: the caller reads Recall's output instead.
-			if (!page.data || !index.data) return null;
-			// Too many new lines to read on from the last: start again from the newest.
-			const fresh = after != null && page.data.next != null ? (await lines({ tail: true })).data : null;
-			return followedOutput(fresh ?? page.data, index.data, runId, after == null || fresh != null);
 		},
 		async getNodeOutputIndex(scope: Scope, runId: string, nodeKey: string): Promise<NodeOutputIndex | null> {
 			if (!evidenceLocations.has(scope.locationId)) return null;
@@ -1622,6 +1619,7 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, fetch: answer, 
 	 * which moves the cursor, so a group run's page reads again only the job runs that moved.
 	 */
 	const nodeReads = new Map<string, { cursor: number; read: Promise<RunNode[]> }>();
+	const rootFailureReads = new Map<string, { cursor: string; read: Promise<GroupRootFailure[]> }>();
 	const NODE_READS_KEPT = 200;
 	/**
 	 * A run's nodes, read again only once its events have moved on. A new read keeps the object of each node whose
@@ -1702,6 +1700,25 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, fetch: answer, 
 	}
 
 	/** The run's node rows and each of its job runs', by run, in one request. */
+	/** A group run's root failures, read again only once one of its runs has moved: `owners` is the group run, then its member runs. */
+	function rootFailures(scope: Scope, [group, ...members]: Wire['RunRecord'][]): Promise<GroupRootFailure[]> {
+		const key = `${scope.locationId} ${group.run_id}`;
+		const cursor = [group, ...members].map((w) => w.last_event_storage_id ?? '').join(',');
+		const held = rootFailureReads.get(key);
+		if (held?.cursor === cursor) return held.read;
+		const read = (async () => {
+			const { data, error, response } = await http.GET('/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/root-failures', { params: { path: runPath(scope, group.run_id) } });
+			if (response.status === 401) onUnauthorized();
+			if (!data) throw new ApiError(errorText(error, response), response.status);
+			return data.map(toRootFailure);
+		})();
+		rootFailureReads.delete(key);
+		rootFailureReads.set(key, { cursor, read });
+		if (rootFailureReads.size > NODE_READS_KEPT) rootFailureReads.delete(rootFailureReads.keys().next().value!);
+		read.catch(() => rootFailureReads.get(key)?.read === read && rootFailureReads.delete(key));
+		return read;
+	}
+
 	async function memberNodes(scope: Scope, runId: string) {
 		const { data, error, response } = await http.GET('/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/member-nodes', { params: { path: runPath(scope, runId) } });
 		if (response.status === 401) onUnauthorized();

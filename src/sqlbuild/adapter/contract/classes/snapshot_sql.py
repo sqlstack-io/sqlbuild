@@ -71,13 +71,18 @@ class SnapshotSql:
             if typed_by_updated_at
             else self.run_timestamp(current_timestamp),
         )
-        valid_to_expr: str = f"CAST(NULL AS {self.dialect.timestamp_type})"
-        if typed_by_updated_at and self.dialect.null_keeps_column_type:
-            valid_to_expr = f"CASE WHEN 1 = 0 THEN {updated_at_column} END"
+        valid_to_expr: str = self._open_valid_to(updated_at_column if typed_by_updated_at else None)
         return (
             f"SELECT *, {valid_from_expr} AS {valid_from_column}, "
             f"{valid_to_expr} AS {valid_to_column} FROM {origin}"
         )
+
+    def _open_valid_to(self, updated_at_sql: str | None) -> str:
+        """A NULL valid-to typed like `updated_at_sql` where the dialect can, so DATE stays DATE."""
+
+        if updated_at_sql is not None and self.dialect.null_keeps_column_type:
+            return f"CASE WHEN 1 = 0 THEN {updated_at_sql} END"
+        return f"CAST(NULL AS {self.dialect.timestamp_type})"
 
     def run_timestamp(self, current_timestamp: str) -> str:
         """The run's time as the dialect's plain timestamp type, as a check snapshot stamps it."""
@@ -93,9 +98,12 @@ class SnapshotSql:
         initial_valid_from: str | None,
         invalidate_hard_deletes: bool,
         current_timestamp: str,
+        updated_at_type: str | None = None,
     ) -> tuple[str, ...]:
         """Render changes, inserting before closing when hard deletes need active-row evidence."""
 
+        if updated_at_type is not None and self.dialect.run_time_typed_like_updated_at:
+            current_timestamp = f"CAST({current_timestamp} AS {updated_at_type})"
         initial_valid_from_expr: str = self.initial_valid_from_expr(
             snapshot_strategy="timestamp",
             updated_at_column=updated_at_column,
@@ -155,6 +163,7 @@ class SnapshotSql:
             joins_sql=history_join_sql,
             changed_sql=f"__source.{updated_at_column} > __active.{updated_at_column}",
             insert_guard_sql=insert_guard_sql,
+            valid_to_sql=self._open_valid_to(f"__source.{updated_at_column}"),
         )
         return self._with_hard_delete_close(
             statements=(insert_sql, close_sql)
@@ -206,6 +215,7 @@ class SnapshotSql:
             ),
             joins_sql="",
             changed_sql=f"({active_change_condition})",
+            valid_to_sql=self._open_valid_to(None),
         )
         return self._with_hard_delete_close(
             statements=(close_sql, insert_sql),
@@ -254,6 +264,7 @@ class SnapshotSql:
         valid_from_sql: str,
         joins_sql: str,
         changed_sql: str,
+        valid_to_sql: str,
         insert_guard_sql: str | None = None,
     ) -> str:
         insert_column_sql: str = ", ".join(
@@ -269,7 +280,7 @@ class SnapshotSql:
         return (
             f"INSERT INTO {target.destination} ({insert_column_sql}) "
             f"SELECT {output_select_sql}, {valid_from_sql}, "
-            f"CAST(NULL AS {self.dialect.timestamp_type}) "
+            f"{valid_to_sql} "
             f"FROM {target.origin} AS __source "
             f"LEFT JOIN {target.destination} AS __active "
             f"ON {active_join_condition} AND __active.{target.valid_to_column} IS NULL "

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import itertools
 import threading
+import time
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -75,6 +76,50 @@ def run_concurrent_fingerprint_write_round(
     thread: threading.Thread
     for thread in threads:
         thread.start()
+    for thread in threads:
+        thread.join()
+    check_connection: duckdb.DuckDBPyConnection = duckdb.connect(str(db_path))
+    row: Any = check_connection.execute(
+        "SELECT COUNT(DISTINCT node_name) FROM main._sqlbuild_fingerprints"
+    ).fetchone()
+    check_connection.close()
+    return int(getattr(row, "__getitem__", lambda _index: 0)(0))
+
+
+def run_held_create_fingerprint_round(
+    *,
+    adapter: DuckDbAdapter,
+    db_path: Path,
+    writer_count: int,
+    hold_seconds: float,
+    failures: list[str],
+) -> int:
+    """Race writers while one connection holds the fingerprint table's create uncommitted."""
+    import duckdb
+
+    holder: duckdb.DuckDBPyConnection = duckdb.connect(str(db_path))
+    _ = holder.execute("BEGIN TRANSACTION")
+    _ = holder.execute(adapter.render_create_fingerprint_table_sql(database=None, schema="main"))
+    barrier: threading.Barrier = threading.Barrier(writer_count)
+    threads: list[threading.Thread] = [
+        threading.Thread(
+            target=write_fingerprint_from_own_connection,
+            kwargs={
+                "adapter": adapter,
+                "db_path": db_path,
+                "node_name": f"node_{writer_index}",
+                "barrier": barrier,
+                "failures": failures,
+            },
+        )
+        for writer_index in range(writer_count)
+    ]
+    thread: threading.Thread
+    for thread in threads:
+        thread.start()
+    time.sleep(hold_seconds)
+    _ = holder.execute("COMMIT")
+    holder.close()
     for thread in threads:
         thread.join()
     check_connection: duckdb.DuckDBPyConnection = duckdb.connect(str(db_path))

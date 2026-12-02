@@ -295,7 +295,7 @@ class SnapshotChangeTarget:
 
 @dataclass(frozen=True)
 class SnapshotSqlDialect:
-    """Dialect differences in snapshot SQL, such as typed NULLs and timestamp ordering."""
+    """Dialect differences in snapshot SQL, such as typed NULLs and run-time typing."""
 
     timestamp_type: str
     distinct_condition: Callable[..., str]
@@ -305,6 +305,7 @@ class SnapshotSqlDialect:
     historical_insert: HistoricalSnapshotInsertStyle
     null_keeps_column_type: bool = True
     comparable_timestamp: str = "{}"
+    run_time_typed_like_updated_at: bool = False
 
 
 @dataclass(frozen=True)

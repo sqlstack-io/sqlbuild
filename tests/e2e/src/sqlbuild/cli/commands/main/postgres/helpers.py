@@ -12,6 +12,8 @@ from typing import Any
 import pytest
 
 from sqlbuild.adapters.postgres.classes.postgres_adapter import PostgresAdapter
+from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import ChangedWarehouse
+from tests.e2e.src.sqlbuild.cli.commands.main.build.helpers import prepare_changed_project
 from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
     prepare_inline_project,
     prepare_source_loader_strategies,
@@ -170,6 +172,61 @@ def execute_postgres_sql(*, sql: str, config: dict[str, object]) -> None:
     connection: Any = adapter.connect(config)
     try:
         adapter.execute(connection=connection, sql=sql)
+    finally:
+        adapter.close(connection)
+
+
+def prepare_postgres_changed_project(
+    *, tmp_path: Path, config: dict[str, object]
+) -> tuple[Path, ChangedWarehouse]:
+    """The DuckShop changed-builds edge case in fresh Postgres schemas, with raw tables loaded."""
+
+    schema: str = build_unique_schema_name(prefix="changed")
+    raw: str = build_unique_schema_name(prefix="changed_raw")
+    warehouse: ChangedWarehouse = ChangedWarehouse(
+        name="postgres",
+        project_toml=(
+            'name = "changed_builds"\nadapter = "postgres"\ndefault_target = "dev"\n\n'
+            "[connection]\n"
+            f'host = "{config["host"]}"\nport = {config["port"]}\n'
+            f'dbname = "{config["dbname"]}"\nuser = "{config["user"]}"\n'
+            f'password = "{config["password"]}"\n\n[targets.dev]\nschema = "{schema}"\n'
+        ),
+        warehouse_file="",
+        raw_tables_sql=(
+            f"CREATE SCHEMA {raw}",
+            f"CREATE TABLE {raw}.orders AS SELECT 1 AS order_id, 1 AS customer_id, 1 AS load_id",
+            f"CREATE TABLE {raw}.customers AS SELECT 1 AS customer_id, 1 AS load_id",
+        ),
+        consumption_table=f"{schema}._sqlbuild_consumption",
+        orders_table=f"{raw}.orders",
+        customers_table=f"{raw}.customers",
+        slow_scan_cte="scan AS (SELECT generate_series(1, 2000000000) AS i)",
+        execute=lambda _path, sql: _postgres_changed_rows(config, sql),
+        after_kill_sql=(
+            "SELECT pg_terminate_backend(pid, 30000) FROM pg_stat_activity "
+            f"WHERE pid <> pg_backend_pid() AND query LIKE '%{schema}.%'",
+        ),
+    )
+    project_dir: Path = prepare_changed_project(tmp_path=tmp_path, warehouse=warehouse)
+    sources: Path = project_dir / "sql/sources/raw.yml"
+    sources.write_text(
+        sources.read_text(encoding="utf-8").replace("schema: raw", f"schema: {raw}"),
+        encoding="utf-8",
+    )
+    return project_dir, warehouse
+
+
+def _postgres_changed_rows(config: dict[str, object], sql: str) -> list[tuple[object, ...]]:
+    adapter: PostgresAdapter = PostgresAdapter()
+    connection: Any = adapter.connect(config)
+    try:
+        cursor: Any = adapter.execute(connection=connection, sql=sql)
+        fetch: dict[bool, Callable[[], list[tuple[object, ...]]]] = {
+            True: lambda: [tuple(row) for row in cursor.fetchall()],
+            False: list,
+        }
+        return fetch[cursor.description is not None]()
     finally:
         adapter.close(connection)
 

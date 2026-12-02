@@ -154,8 +154,8 @@
 	const columnMode = $derived(isGroup && treeColumn);
 	/** A header job count shows only the jobs with that outcome. */
 	const outcomes = $derived(memberOutcomes(view.detail?.children ?? []));
-	/** The jobs that failed on their own account, for the line under the title, as soon as one does. */
-	const causes = $derived(isGroup ? rootCauses(view.detail?.children ?? [], view.currentNodes) : []);
+	/** The jobs that failed on their own account, as the server lists them, for the line under the title as soon as one does. */
+	const causes = $derived(isGroup ? rootCauses(view.detail?.children ?? [], view.detail?.rootFailures ?? [], view.currentNodes) : []);
 	const shownTree = $derived(view.jobFilter ? tree.filter((r) => outcomes.get(r.runId) === view.jobFilter) : tree);
 	/**
 	 * Opening a job zooms the timeline to it. The window is taken once, when the job opens, so a

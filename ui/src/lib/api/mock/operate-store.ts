@@ -11,6 +11,7 @@ import { ApiError } from '../client';
 import type { LocalChangeBus } from '../signals';
 import { memberLinks, pairKey } from '$lib/lineage/member-graph';
 import type {
+	GroupRootFailure,
 	MemberRetryScope,
 	Acknowledgement,
 	AttentionAcknowledgement,
@@ -377,7 +378,8 @@ export class MockOperate {
 			reruns: this.#records
 				.filter((r) => r.run.rerunOfRunId === rec.run.id)
 				.map((r) => this.#view(r, scope))
-				.sort((a, b) => b.queuedAt.localeCompare(a.queuedAt))
+				.sort((a, b) => b.queuedAt.localeCompare(a.queuedAt)),
+			rootFailures: rootFailuresOf(children, nodes)
 		};
 		return this.#ctx.reply(detail);
 	}
@@ -405,7 +407,9 @@ export class MockOperate {
 	}
 
 	listRunCost(scope: Scope, runId: string): Promise<RunCostRow[]> {
-		return this.#ctx.reply(this.#costRows(scope, this.#require(runId), Date.now()));
+		// As the server lists it: a group run's cost carries its job runs' too.
+		const rec = this.#require(runId);
+		return this.#ctx.reply([rec, ...this.#children(rec)].flatMap((r) => this.#costRows(scope, r, Date.now())));
 	}
 
 	/** The demo target builds on the warehouse its connection names, read from an environment variable. */
@@ -1708,4 +1712,36 @@ function failingOf(evaluations: SensorEvaluation[]): SensorFailing | null {
 	const failed = end === -1 ? done : done.slice(0, end);
 	const first = failed.at(-1);
 	return first ? { reason: null, since: first.requestedAt, failedTicks: failed.length, eventId: first.eventId, eventSummary: first.eventSummary } : null;
+}
+
+/**
+ * A group run's root failures, as the server lists them: each job whose latest attempt failed, by its failed nodes (or
+ * the job alone when none failed), with the other jobs and the nodes skipped because of each, and the nodes its run never reached.
+ */
+function rootFailuresOf(members: readonly Run[], nodes: readonly RunNode[]): GroupRootFailure[] {
+	const latest = new Map<string, Run>();
+	for (const m of members) if (m.jobKey && (latest.get(m.jobKey)?.queuedAt ?? '') <= m.queuedAt) latest.set(m.jobKey, m);
+	const failedJobs = new Set([...latest.values()].filter((m) => m.status === 'failed').map((m) => m.jobKey!));
+	const current = new Set([...latest.values()].map((m) => m.id));
+	const own = nodes.filter((n) => n.jobKey && current.has(n.runId));
+	const roots = new Map<string, GroupRootFailure>();
+	const add = (jobKey: string, nodeKey: string | null) => roots.set(`${jobKey}\u0000${nodeKey ?? ''}`, { jobKey, nodeKey, blockedJobs: [], blockedNodes: [], blockedNodeCount: 0 });
+	for (const n of own) if (n.status === 'failed' && failedJobs.has(n.jobKey!)) add(n.jobKey!, n.nodeKey);
+	for (const job of failedJobs) if (![...roots.values()].some((r) => r.jobKey === job)) add(job, null);
+	const firstOf = (job: string) => [...roots.values()].filter((r) => r.jobKey === job).sort((a, b) => (a.nodeKey ?? '').localeCompare(b.nodeKey ?? ''))[0];
+	const rootOf = (n: RunNode): GroupRootFailure | undefined => {
+		if (n.status === 'not_run') return failedJobs.has(n.jobKey!) ? firstOf(n.jobKey!) : undefined;
+		if (n.status !== 'skipped' || !n.skippedBecauseOf) return undefined;
+		const cause = own.find((c) => c.nodeKey === n.skippedBecauseOf!.nodeKey && c.status !== 'skipped');
+		return cause && (roots.get(`${cause.jobKey}\u0000${cause.nodeKey}`) ?? firstOf(cause.jobKey!));
+	};
+	for (const n of own) {
+		const root = rootOf(n);
+		if (!root) continue;
+		if (n.jobKey !== root.jobKey && !root.blockedJobs.includes(n.jobKey!)) root.blockedJobs.push(n.jobKey!);
+		root.blockedNodes.push(n.nodeKey);
+	}
+	return [...roots.values()]
+		.map((r) => ({ ...r, blockedJobs: r.blockedJobs.sort(), blockedNodes: r.blockedNodes.sort().slice(0, 20), blockedNodeCount: r.blockedNodes.length }))
+		.sort((a, b) => a.jobKey.localeCompare(b.jobKey) || (a.nodeKey ?? '').localeCompare(b.nodeKey ?? ''));
 }

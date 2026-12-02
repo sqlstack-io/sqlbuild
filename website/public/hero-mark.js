@@ -1,5 +1,6 @@
 // The hero backdrop: the SQLBuild mark's three square layers drawn in fine ink dots behind the
-// headline, turning slowly like the sqlstack.io stacks. The canvas is decoration only.
+// headline, turning slowly like the sqlstack.io stacks. The canvas is decoration only; a click or tap
+// on the empty background around the text sends a ripple through its dots.
 (() => {
 	const root = document.querySelector('[data-hero-mark]');
 	if (!root) return;
@@ -50,6 +51,9 @@
 	let cy = 0;
 	let dpr = 1;
 	let angle = Math.PI / 4 - 0.3;
+	let now = 0;
+	const ripples = [];
+	const RIPPLE_SECONDS = 1.6;
 
 	// Centre the mark on the headline block; the canvas covers the hero.
 	function layout() {
@@ -129,6 +133,12 @@
 		// Points nearer the viewer read a little brighter, which gives the turn its depth.
 		const depth = (z) => 0.78 + (0.22 * (z / (HALF * Math.SQRT2) + 1)) / 2;
 
+		const band = scale * 0.11;
+		const waves = ripples
+			.map((q) => ({ x: q.x, y: q.y, age: (now - q.t) / 1000 }))
+			.filter((q) => q.age < RIPPLE_SECONDS)
+			.map((q) => ({ x: q.x, y: q.y, r: q.age * scale * 1.3, fade: 1 - q.age / RIPPLE_SECONDS }));
+
 		// Bottom layer first, so each layer above hides what it covers.
 		for (let i = LAYERS - 1; i >= 0; i -= 1) {
 			const top = i * (HEIGHT + GAP);
@@ -159,14 +169,44 @@
 				if (!points.length) return;
 				const light = (b + 0.5) / 6;
 				const radius = dot * (0.45 + 1.1 * light);
+				// Dots on a passing ripple swell, darken and are pushed outwards; they are drawn again on top.
+				const swept = [];
 				ctx.beginPath();
 				for (let p = 0; p < points.length; p += 2) {
-					ctx.moveTo(points[p] + radius, points[p + 1]);
-					ctx.arc(points[p], points[p + 1], radius, 0, Math.PI * 2);
+					let x = points[p];
+					let y = points[p + 1];
+					let k = 0;
+					for (const q of waves) {
+						const dx = x - q.x;
+						const dy = y - q.y;
+						const d = Math.hypot(dx, dy) || 1;
+						const push = Math.exp(-(((d - q.r) / band) ** 2)) * q.fade;
+						if (push < 0.01) continue;
+						x += (dx / d) * push * scale * 0.025;
+						y += (dy / d) * push * scale * 0.025;
+						k += push;
+					}
+					if (k > 0.05) {
+						swept.push(x, y, radius * (1 + 0.9 * Math.min(1, k)), Math.min(1, k));
+						continue;
+					}
+					ctx.moveTo(x + radius, y);
+					ctx.arc(x, y, radius, 0, Math.PI * 2);
 				}
 				ctx.globalAlpha = (0.28 + 0.72 * light) * ALPHA;
 				ctx.fillStyle = `rgb(${ink})`;
 				ctx.fill();
+				// Four strengths are enough to read as one smooth wave, and keep it to four paths.
+				for (let level = 1; level <= 4; level += 1) {
+					ctx.beginPath();
+					for (let p = 0; p < swept.length; p += 4) {
+						if (Math.ceil(swept[p + 3] * 4) !== level) continue;
+						ctx.moveTo(swept[p] + swept[p + 2], swept[p + 1]);
+						ctx.arc(swept[p], swept[p + 1], swept[p + 2], 0, Math.PI * 2);
+					}
+					ctx.globalAlpha = Math.min(1, (0.28 + 0.72 * light) * ALPHA * (1 + 0.25 * level));
+					ctx.fill();
+				}
 			});
 			ctx.globalAlpha = 1;
 		}
@@ -177,17 +217,19 @@
 	let last = 0;
 	let frame = 0;
 	const moving = () => !reduced.matches && onScreen && !document.hidden;
-	function tick(now) {
+	function tick(time) {
 		frame = 0;
-		const elapsed = last ? Math.min(now - last, 100) : 0;
+		const elapsed = last ? Math.min(time - last, 100) : 0;
 		if (last && elapsed < 32) {
 			frame = requestAnimationFrame(tick);
 			return;
 		}
-		last = now;
+		last = time;
+		now = time;
+		while (ripples.length && time - ripples[0].t > RIPPLE_SECONDS * 1000) ripples.shift();
 		if (moving()) angle += (elapsed / 1000) * ((Math.PI * 2) / TURN_SECONDS);
 		draw();
-		if (moving()) frame = requestAnimationFrame(tick);
+		if (moving() || ripples.length) frame = requestAnimationFrame(tick);
 		else last = 0;
 	}
 	const wake = () => {
@@ -210,6 +252,20 @@
 		draw();
 	}).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 	document.addEventListener('visibilitychange', wake);
+	// Only clicks on empty background: text, links, buttons and the UI preview keep their own behaviour.
+	// On click rather than pointerdown, so a swipe that starts on the background scrolls without a ripple.
+	main.addEventListener('click', (e) => {
+		if (reduced.matches) return;
+		const target = e.target;
+		if (target !== main && !target.matches('.hero, .hero-text, .actions, .row-break')) return;
+		const box = canvas.getBoundingClientRect();
+		const x = e.clientX - box.left;
+		const y = e.clientY - box.top;
+		if (x < 0 || y < 0 || x > box.width || y > box.height) return;
+		ripples.push({ x, y, t: performance.now() });
+		if (ripples.length > 4) ripples.shift();
+		wake();
+	});
 	reduced.addEventListener('change', wake);
 
 	readColours();

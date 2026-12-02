@@ -9,6 +9,7 @@ use crate::consumption::_helpers::recorder::FLUSH_INTERVAL;
 use crate::consumption::_helpers::recorder::Recording;
 use crate::consumption::_helpers::recorder::SUCCESS;
 use crate::consumption::_helpers::recorder::kind_of;
+use crate::consumption::_helpers::recorder::reportable;
 use pyo3::exceptions::PyRuntimeError;
 use pyo3::prelude::Bound;
 use pyo3::prelude::PyAny;
@@ -21,7 +22,9 @@ use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_front::native_host::models::ConsumptionConnection;
 use sqlbuild_python_front::native_host::models::Location;
 use sqlbuild_python_front::native_host::models::NodeCompleteHook;
+use sqlbuild_state::consumption::constants::SUPERSEDED_PHASE;
 use sqlbuild_state::consumption::main::consumed_inputs::consumed_inputs;
+use sqlbuild_state::consumption::main::marker_append::marker_append;
 use sqlbuild_state::consumption::main::succeeded_appends::succeeded_appends;
 use sqlbuild_state::consumption::models::ChangedPolicy;
 use sqlbuild_state::consumption::models::ConsumptionAppend;
@@ -44,6 +47,8 @@ pub struct ConsumptionRecorder {
     pub(crate) nodes: HashMap<NodeKey, NodeFacts>,
     pub(crate) history: ConsumptionHistory,
     pub(crate) executions: HashMap<NodeKey, String>,
+    /// Unfinished executions of ended runs that each node's success marks superseded.
+    pub(crate) superseding: HashMap<NodeKey, Vec<String>>,
     pub(crate) failed_start: HashMap<NodeKey, String>,
     pub(crate) base_on_node_complete: NodeCompleteHook,
     pub(crate) recording: Mutex<Recording>,
@@ -84,10 +89,22 @@ impl ConsumptionRecorder {
             return None;
         };
         let inputs = consumed_inputs(node, (&self.nodes, &self.history), &self.executions);
-        Some((
-            Location::of(&node.relation),
-            succeeded_appends(node, (execution_id, &self.run_id), &inputs),
-        ))
+        let mut rows: Vec<ConsumptionAppend> =
+            succeeded_appends(node, (execution_id, &self.run_id), &inputs);
+        rows.extend(
+            self.superseding
+                .get(key)
+                .into_iter()
+                .flatten()
+                .map(|superseded| {
+                    marker_append(
+                        SUPERSEDED_PHASE,
+                        (node.key.clone(), node.relation.clone()),
+                        (superseded, &self.run_id),
+                    )
+                }),
+        );
+        Some((Location::of(&node.relation), rows))
     }
 
     /// The recording with `key`'s succeeded rows queued.
@@ -100,7 +117,7 @@ impl ConsumptionRecorder {
     }
 
     /// The recording after appending every pending row; a failure is reported, and its executions run again.
-    pub(crate) fn flushed(&self, py: Python<'_>, mut recording: Recording) -> Recording {
+    pub(crate) fn flushed(&self, py: Python<'_>, mut recording: Recording) -> PyResult<Recording> {
         let pending = std::mem::take(&mut recording.pending);
         let wrote: bool = !pending.is_empty();
         for (location, rows) in pending {
@@ -113,19 +130,21 @@ impl ConsumptionRecorder {
             .and_then(|()| self.connection.append(py, &location, &rows));
             if let Err(error) = written {
                 recording.warnings.push(format!(
-                    "could not record consumed inputs in schema {}: {error}; those models and seeds run again under --changed",
-                    location.schema
+                    "could not record consumed inputs in schema {}: {}; those models and seeds run again under --changed",
+                    location.schema,
+                    reportable(py, error)?
                 ));
             }
         }
         if wrote && let Err(error) = self.connection.close(py) {
             recording.warnings.push(format!(
-                "could not close the consumed-input connection: {error}"
+                "could not close the consumed-input connection: {}",
+                reportable(py, error)?
             ));
         }
         recording.pending_executions = 0;
         recording.last_flush = Instant::now();
-        recording
+        Ok(recording)
     }
 
     /// Queue the seeds whose error audits passed and flush everything.
@@ -146,7 +165,7 @@ impl ConsumptionRecorder {
                 *recording = self.queued(std::mem::take(&mut *recording), &seed);
             }
         }
-        *recording = self.flushed(py, std::mem::take(&mut *recording));
+        *recording = self.flushed(py, std::mem::take(&mut *recording))?;
         Ok(std::mem::take(&mut recording.warnings))
     }
 }
@@ -179,7 +198,7 @@ impl ConsumptionRecorder {
         if recording.pending_executions >= FLUSH_EXECUTIONS
             || recording.last_flush.elapsed() >= FLUSH_INTERVAL
         {
-            *recording = self.flushed(py, std::mem::take(&mut *recording));
+            *recording = self.flushed(py, std::mem::take(&mut *recording))?;
         }
         Ok(())
     }

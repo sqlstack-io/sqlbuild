@@ -730,6 +730,19 @@ pub struct RunNodeFailure {
     pub logs_url: Option<String>,
 }
 
+/// One root failure of a group run: a failed member job's failed node, and what was held back because of it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct GroupRootFailure {
+    pub job_key: String,
+    /// Null when the job failed before any node, such as when its project couldn't load.
+    pub node_key: Option<String>,
+    /// The other member jobs holding a node skipped because of it, by key.
+    pub blocked_jobs: Vec<String>,
+    /// The first 20 nodes skipped because of it, or left unrun in its job, by key.
+    pub blocked_nodes: Vec<String>,
+    pub blocked_node_count: i64,
+}
+
 /// An error-severity audit failure in one run: its name, the warehouse's SQLSTATE and redacted error text, or its failing rows.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct RunAuditFailure {

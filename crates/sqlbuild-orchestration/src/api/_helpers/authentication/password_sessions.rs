@@ -213,6 +213,10 @@ pub(crate) fn person_routes() -> Router<ControlStore> {
             get(crate::api::_helpers::resources::person_reads::run_member_nodes),
         )
         .route(
+            "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/root-failures",
+            get(crate::api::_helpers::resources::person_reads::run_root_failures),
+        )
+        .route(
             "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/edges",
             get(crate::api::_helpers::resources::person_reads::run_edges),
         )
@@ -327,6 +331,10 @@ pub(crate) fn person_routes() -> Router<ControlStore> {
         .route(
             "/api/control/locations/{location_id}/targets/{target}/nodes/{node_key}/cost",
             get(crate::api::_helpers::resources::person_reads::node_costs),
+        )
+        .route(
+            "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/follow",
+            get(crate::api::_helpers::resources::person_run_follow::follow_run),
         )
         .route(
             "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/cost",

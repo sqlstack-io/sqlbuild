@@ -7,7 +7,7 @@ from types import MappingProxyType
 from typing import Any
 
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
-from sqlbuild.adapter.contract.models import ColumnInfo, RowDiffSampleRow
+from sqlbuild.adapter.contract.models import ColumnInfo, RowDiffSampleRow, SnapshotChangeTarget
 from sqlbuild.adapters.sqlite.classes.sqlite_adapter import SqliteAdapter
 from sqlbuild.executor.run._helpers.validation.type_enforcement import enforce_types_staged
 
@@ -306,15 +306,17 @@ def apply_customer_plan_changes(*, adapter: SqliteAdapter, connection: Any) -> N
         adapter=adapter,
         connection=connection,
         statements=adapter.render_apply_timestamp_snapshot_changes(
-            destination="customer_plans",
-            origin="customers",
-            unique_key=("customer_id",),
+            target=SnapshotChangeTarget(
+                destination="customer_plans",
+                origin="customers",
+                unique_key=("customer_id",),
+                valid_from_column="valid_from",
+                valid_to_column="valid_to",
+                output_columns=("customer_id", "plan", "updated_at"),
+            ),
             updated_at_column="updated_at",
             observed_at_column=None,
-            valid_from_column="valid_from",
-            valid_to_column="valid_to",
             initial_valid_from=None,
-            output_columns=("customer_id", "plan", "updated_at"),
             invalidate_hard_deletes=True,
         ),
     )

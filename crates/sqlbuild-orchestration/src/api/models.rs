@@ -12,8 +12,8 @@ use crate::api::_helpers::resources::{
     administrators, audit, changed_builds, changes, location_health, location_work,
     person_bootstrap, person_checks, person_cost, person_location_work, person_maintenance,
     person_node_sql, person_operations, person_plans, person_reads, person_republish,
-    person_selection, run_reads, runs, server_health, service_accounts, snapshots, trigger_reads,
-    warehouse_metadata,
+    person_run_follow, person_selection, run_reads, runs, server_health, service_accounts,
+    snapshots, trigger_reads, warehouse_metadata,
 };
 
 #[derive(Debug, utoipa::OpenApi)]
@@ -48,12 +48,14 @@ use crate::api::_helpers::resources::{
     person_operations::attention_acknowledgements,
     person_reads::run_nodes,
     person_reads::run_member_nodes,
+    person_reads::run_root_failures,
     person_reads::run_edges,
     person_reads::nodes,
     person_reads::node_states,
     person_reads::node_runs,
     person_reads::run_events,
     person_reads::run_statements,
+    person_run_follow::follow_run,
     person_reads::run_ignored_audits,
     person_reads::run_warehouses,
     person_reads::run_cost,
@@ -246,6 +248,58 @@ pub(crate) struct RunEventsQuery {
 pub(crate) struct RunStatementsQuery {
     pub(crate) after: Option<i64>,
     pub(crate) limit: Option<u32>,
+}
+
+/// Where a run's page left off following one run: each part is read on from its own cursor.
+#[derive(Debug, Default, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct RunFollowQuery {
+    /// Events after this storage cursor; defaults to 0, every event.
+    pub(crate) events_after: Option<i64>,
+    /// Maximum events; defaults to 1000, capped at 5000. A full page reads on from its last `storage_id`.
+    pub(crate) events_limit: Option<u32>,
+    /// Comma-separated event types to return; every type when empty.
+    #[serde(default)]
+    pub(crate) event_types: String,
+    /// Statements with events stored after this cursor; defaults to 0, every statement.
+    pub(crate) statements_after: Option<i64>,
+    /// Maximum statements; defaults to 1000, capped at 5000. A full page reads on from its `cursor`.
+    pub(crate) statements_limit: Option<u32>,
+    /// Read the run's output too: its index, and its lines from `output_from` or the last of them.
+    #[serde(default)]
+    pub(crate) output: bool,
+    /// The first output line to read, from 1; the last lines when absent.
+    pub(crate) output_from: Option<i64>,
+    /// Maximum output rows, at most 2,000.
+    pub(crate) output_limit: Option<u32>,
+}
+
+/// What a run's page follows of one run, in one read: its events and statements since the cursors given, and its output when asked.
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub(crate) struct RunFollowRecord {
+    /// Event metadata oldest first, without payloads.
+    pub(crate) events: Vec<crate::runs::models::RunEventRecord>,
+    /// Statement metadata in start order, each with the cursor to read on from.
+    pub(crate) statements: Vec<crate::runs::models::RunStatementRecord>,
+    pub(crate) output: FollowedOutput,
+}
+
+/// The run's output as the follow read found it.
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+#[serde(tag = "state", rename_all = "snake_case")]
+pub(crate) enum FollowedOutput {
+    /// Output was not asked for.
+    NotAsked,
+    /// The server keeps no run output, so the run's Recall output stands in.
+    NotKept,
+    /// The person may not view the evidence of every node the run selected.
+    Refused,
+    /// The run's output index and the page of lines asked for.
+    Read {
+        index: crate::run_output::models::RunOutputIndex,
+        page: crate::run_output::models::OutputPage,
+    },
 }
 
 #[derive(Debug, Deserialize)]

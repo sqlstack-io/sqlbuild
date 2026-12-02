@@ -1392,6 +1392,10 @@ path = "src/sqlbuild/adapters/sqlserver/classes/sqlserver_adapter.py"
 reason = "The SQL Server adapter intentionally keeps overrideable backend behavior on one class."
 
 [[dupes.allowlist]]
+paths = ["src/sqlbuild/executor/run/_helpers/execution/results.py", "src/sqlbuild/executor/run/_helpers/materializations/custom.py"]
+reason = "Both finish a lifecycle through write_fingerprint_or_failure; what remains alike is the success ModelExecutionResult, which a table builds with its row counts and a custom materialization without them."
+
+[[dupes.allowlist]]
 paths = ["src/sqlbuild/adapters/bigquery/_helpers/table_layout.py", "src/sqlbuild/adapters/databricks/_helpers/table_layout.py"]
 reason = "Each renders its own warehouse's table layout grammar: BigQuery's PARTITION BY expression, bare CLUSTER BY list and OPTIONS(...) against Databricks' PARTITIONED BY (...), CLUSTER BY (...) and quoted TBLPROPERTIES (...). Only the collect-clauses shape is alike."
 
@@ -1412,8 +1416,8 @@ paths = ["crates/sqlbuild-orchestration/src/warehouse_history/main/checks/read_p
 reason = "Each person run read hands its own read (events of some types, statements up to a limit, ignored audit failures) to run_read, which finds the run and authorizes it in one read transaction; only the delegating call shape is alike."
 
 [[dupes.allowlist]]
-paths = ["crates/sqlbuild-orchestration/src/runs/main/listings/list_person_member_nodes.rs", "crates/sqlbuild-orchestration/src/runs/main/listings/list_person_run_edges.rs", "crates/sqlbuild-orchestration/src/runs/main/listings/list_person_run_nodes.rs"]
-reason = "Each person run listing hands its own read (the run's nodes, its member runs' nodes, its lineage) to person_run_read, which authorizes the run and reads in that transaction; only the delegating call shape is alike."
+paths = ["crates/sqlbuild-orchestration/src/runs/main/listings/list_person_member_nodes.rs", "crates/sqlbuild-orchestration/src/runs/main/listings/list_person_root_failures.rs", "crates/sqlbuild-orchestration/src/runs/main/listings/list_person_run_edges.rs", "crates/sqlbuild-orchestration/src/runs/main/listings/list_person_run_nodes.rs"]
+reason = "Each person run listing hands its own read (the run's nodes, its member runs' nodes, its root failures, its lineage) to person_run_read, which authorizes the run and reads in that transaction; only the delegating call shape is alike."
 
 [[dupes.allowlist]]
 paths = ["crates/sqlbuild-orchestration/src/warehouse_history/main/runs/read_person_run_check_evidence.rs", "crates/sqlbuild-orchestration/src/warehouse_history/main/runs/read_person_run_statement_sql.rs"]

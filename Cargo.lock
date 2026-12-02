@@ -6565,7 +6565,7 @@ dependencies = [
 
 [[package]]
 name = "sqlbuild-cli"
-version = "0.286.2"
+version = "0.287.0"
 dependencies = [
  "axum",
  "blake3",
@@ -6750,7 +6750,7 @@ dependencies = [
 
 [[package]]
 name = "sqlbuild-python"
-version = "0.286.2"
+version = "0.287.0"
 dependencies = [
  "chrono",
  "fensu-policy",
@@ -6943,6 +6943,7 @@ version = "0.0.0"
 dependencies = [
  "chrono",
  "chrono-tz",
+ "getrandom 0.4.3",
  "pyo3",
  "serde",
  "serde_json",

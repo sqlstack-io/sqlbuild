@@ -13,13 +13,16 @@ from datetime import date, timedelta
 from itertools import takewhile
 from pathlib import Path
 from textwrap import dedent
-from typing import Any
+from typing import Any, NamedTuple
 
 import duckdb
 
+from sqlbuild.adapters.duckdb.classes.duckdb_adapter import DuckDbAdapter
 from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
     BlockedAssetBuild,
     ChangedBuildStep,
+    ChangedFailedBuildOutcome,
+    ChangedInFlightOutcome,
     ChangedWarehouse,
     DeferCloneBuildE2ETestCase,
     WarehouseRoundTripE2ETestCase,
@@ -36,6 +39,9 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.helpers import duc
 from tests.unit.src.sqlbuild.python_nodes.helpers import node_module_files
 
 RAW_DATA_SCRIPT: str = "seed_raw_data.sql"
+_FINGERPRINT_TABLE_DDL: str = DuckDbAdapter().render_create_fingerprint_table_sql(
+    database=None, schema="main"
+)
 
 
 def take_raw_data_sql(project_dir: Path) -> str:
@@ -541,6 +547,167 @@ def dropped_incremental_project_files(*, incremental_strategy: str) -> dict[str,
             'SELECT id, ordered_at FROM __source("raw_orders")\n'
         ),
     }
+
+
+class FingerprintFailureBuilds(NamedTuple):
+    """A refused-fingerprint build, its leftover deltas, then a `--changed` build, with plans."""
+
+    failed_build: subprocess.CompletedProcess[str]
+    leftover_deltas: list[tuple[Any, ...]]
+    failed_plan: dict[str, bool]
+    recovery_build: subprocess.CompletedProcess[str]
+    recovered_plan: dict[str, bool]
+
+
+def fingerprint_failure_project_files(*, version: int) -> dict[str, str]:
+    """Return a DuckDB project with two table models, an incremental and a seed."""
+
+    return {
+        "sqlbuild_project.toml": (
+            'name = "fingerprint_orders"\nadapter = "duckdb"\n\n'
+            '[connection]\ndatabase = "fingerprint_orders.duckdb"\n'
+        ),
+        "sql/models/orders.sql": (
+            "MODEL (description 'Test model orders.', materialized table);\n\n"
+            f"SELECT {version} AS order_id\n"
+        ),
+        "sql/models/order_ids.sql": (
+            "MODEL (description 'Test model order_ids.', materialized table);\n\n"
+            'SELECT order_id FROM __ref("orders")\n'
+        ),
+        "sql/sources/raw.yml": (
+            "sources:\n  - name: raw_orders\n    description: Test source raw_orders.\n"
+            "    schema: main\n    table: raw_orders\n"
+        ),
+        "sql/models/order_events.sql": (
+            "MODEL (description 'Test model order_events.',\n"
+            "  materialized incremental,\n"
+            "  incremental_strategy append,\n"
+            "  cursor ordered_at,\n"
+            "  cursor_type timestamp,\n"
+            "  cursor_grain day,\n"
+            "  cursor_start '2026-01-01',\n"
+            ");\n\n"
+            f'SELECT id + {version} AS event_id, ordered_at FROM __source("raw_orders")\n'
+        ),
+        "sql/seeds/regions.csv": f"region_id\n{version}\n",
+        "sql/seeds/schema.yml": (
+            "seeds:\n  - name: regions\n    description: Test seed regions.\n"
+            "    columns:\n      - name: region_id\n        type: INTEGER\n"
+        ),
+    }
+
+
+def reject_new_fingerprint_rows(*, db_path: Path, node_names: tuple[str, ...]) -> None:
+    """Make the fingerprint table refuse new rows for the named nodes, keeping existing rows."""
+
+    with closing(duckdb.connect(str(db_path))) as connection:
+        connection.execute(_FINGERPRINT_TABLE_DDL)
+        cutoff: object = connection.execute(
+            "SELECT coalesce(max(ts), TIMESTAMP '1970-01-01') FROM main._sqlbuild_fingerprints"
+        ).fetchall()[0][0]
+    names: str = ", ".join(f"'{name}'" for name in node_names)
+    _recreate_fingerprint_table(
+        db_path=db_path,
+        constraint=f", CHECK (node_name NOT IN ({names}) OR ts <= TIMESTAMP '{cutoff}')",
+    )
+
+
+def accept_fingerprint_rows(*, db_path: Path) -> None:
+    """Recreate the fingerprint table without constraints, keeping its rows."""
+
+    _recreate_fingerprint_table(db_path=db_path, constraint="")
+
+
+def recorded_current_nodes(*, project_dir: Path) -> dict[str, bool]:
+    """Whether each model's and seed's latest fingerprint records its current definition."""
+
+    planned: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "plan", "--json"), project_dir=project_dir
+    )
+    plan: dict[str, Any] = json.loads(planned.stdout)
+    return {
+        **{
+            model["name"]: model["built_version_hash"] == model["expected_version_hash"]
+            for model in plan["models"]
+        },
+        **{seed["name"]: seed["reason"] == "no_change" for seed in plan["seeds"]},
+    }
+
+
+def run_rejected_fingerprint_builds(*, project_dir: Path) -> FingerprintFailureBuilds:
+    """Build with three nodes' fingerprints refused, then build `--changed`, planning after each."""
+
+    db_path: Path = project_dir / "fingerprint_orders.duckdb"
+    reject_new_fingerprint_rows(db_path=db_path, node_names=("orders", "order_events", "regions"))
+    failed_build: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "build"), project_dir=project_dir
+    )
+    leftover_deltas: list[tuple[Any, ...]] = query_duckdb(
+        db_path=db_path,
+        sql=(
+            "SELECT table_name FROM information_schema.tables "
+            "WHERE table_name LIKE '%\\_\\_delta' ESCAPE '\\'"
+        ),
+    )
+    accept_fingerprint_rows(db_path=db_path)
+    failed_plan: dict[str, bool] = recorded_current_nodes(project_dir=project_dir)
+    recovery_build: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "build", "--changed"), project_dir=project_dir
+    )
+    return FingerprintFailureBuilds(
+        failed_build=failed_build,
+        leftover_deltas=leftover_deltas,
+        failed_plan=failed_plan,
+        recovery_build=recovery_build,
+        recovered_plan=recorded_current_nodes(project_dir=project_dir),
+    )
+
+
+def assert_fingerprint_failure_then_rerun(
+    *, project_dir: Path, builds: FingerprintFailureBuilds, expected_order_ids: list[tuple[int]]
+) -> None:
+    """Assert R010 failures leave stale fingerprints, then a full rerun records them all."""
+
+    failed_output: str = builds.failed_build.stdout + builds.failed_build.stderr
+    recovery: subprocess.CompletedProcess[str] = builds.recovery_build
+    assert builds.failed_build.returncode == 1, failed_output
+    assert "[R010] fingerprint write failed for model 'orders'" in failed_output
+    assert "[R010] fingerprint write failed for model 'order_events'" in failed_output
+    assert "[R010] fingerprint write failed for seed 'regions'" in failed_output
+    assert "SKIP     upstream orders failed" in failed_output
+    assert builds.leftover_deltas == []
+    assert {name: builds.failed_plan[name] for name in ("orders", "order_events", "regions")} == {
+        "orders": False,
+        "order_events": False,
+        "regions": False,
+    }
+    assert recovery.returncode == 0, recovery.stdout + recovery.stderr
+    assert "4 of 4 selected models and seeds run; 0 unchanged are skipped" in recovery.stdout
+    assert (
+        query_duckdb(
+            db_path=project_dir / "fingerprint_orders.duckdb",
+            sql="SELECT order_id FROM main.order_ids",
+        )
+        == expected_order_ids
+    )
+    assert builds.recovered_plan == {
+        "orders": True,
+        "order_ids": True,
+        "order_events": True,
+        "regions": True,
+    }
+
+
+def _recreate_fingerprint_table(*, db_path: Path, constraint: str) -> None:
+    with closing(duckdb.connect(str(db_path))) as connection:
+        connection.execute(_FINGERPRINT_TABLE_DDL)
+        connection.execute("ALTER TABLE main._sqlbuild_fingerprints RENAME TO _fingerprints_old")
+        connection.execute(_FINGERPRINT_TABLE_DDL[:-1] + constraint + ")")
+        connection.execute(
+            "INSERT INTO main._sqlbuild_fingerprints SELECT * FROM main._fingerprints_old"
+        )
+        connection.execute("DROP TABLE main._fingerprints_old")
 
 
 ATTACHED_AUDIT_GATE_DATABASE: str = "gate_shop.duckdb"
@@ -1322,9 +1489,26 @@ CHANGED_BUILDS_TWO_UP_FIXTURE: Path = (
 )
 # Counts new source data too, so a build follows consumed inputs alone, whatever the defaults.
 CHANGED_ANY: str = "--changed=definition,source_data"
+CHANGED_BUILDS_FAILED_BUILD_FIXTURE: Path = (
+    REPO_ROOT / "benchmarks/duckshop/edge_cases/changed_builds_failed_build"
+)
 CHANGED_ORDER_SKEW_SECONDS: float = 5.2
 _CHANGED_PROGRESS_PATTERN: re.Pattern[str] = re.compile(
-    r"^\s+\d+/\d+\s+\S+\s+(\S+)\s+OK\b", re.MULTILINE
+    r"^\s+\d+/\d+\s+\S+\s+(\S+)(?:\s+\(\S+\))?\s+OK\b", re.MULTILINE
+)
+_CHANGED_FAILING_FILTER: str = "WHERE CAST('not a number' AS INTEGER) > 0\n"
+_CHANGED_SLOW_ORDER_LOG: str = (
+    "MODEL (\n"
+    '  description "The append log over a long synthetic scan.",\n'
+    "  materialized incremental,\n"
+    "  incremental_strategy append,\n"
+    "  cursor load_id,\n"
+    "  cursor_type integer,\n"
+    ");\n\n"
+    "WITH {scan}\n"
+    "SELECT DISTINCT o.order_id, o.customer_id, o.load_id\n"
+    'FROM __source("raw_orders") AS o\n'
+    "CROSS JOIN scan\n"
 )
 _CHANGED_SLOW_MODEL: str = (
     'MODEL (description "Order totals over a long synthetic scan.", materialized table);\n'
@@ -1360,7 +1544,7 @@ DUCKDB_CHANGED: ChangedWarehouse = ChangedWarehouse(
     consumption_table="main._sqlbuild_consumption",
     orders_table="raw.orders",
     customers_table="raw.customers",
-    slow_scan_cte="scan AS (SELECT r.i FROM range(4000000000) AS r(i))",
+    slow_scan_cte="scan AS (SELECT r.range AS i FROM range(4000000000) AS r)",
     execute=_duckdb_rows,
 )
 SQLITE_CHANGED: ChangedWarehouse = ChangedWarehouse(
@@ -1451,6 +1635,19 @@ def kill_changed_build_mid_write(
     slow_model.write_text(
         _CHANGED_SLOW_MODEL.format(scan=warehouse.slow_scan_cte), encoding="utf-8"
     )
+    output: str = _kill_build_once_started(project_dir, "order_weights")
+    slow_model.unlink()
+    rows: list[tuple[object, ...]] = warehouse.execute(
+        project_dir / warehouse.warehouse_file,
+        f"SELECT node_name, phase FROM {warehouse.consumption_table} "
+        "WHERE node_name = 'order_weights'",
+    )
+    return frozenset(_CHANGED_PROGRESS_PATTERN.findall(output)), rows
+
+
+def _kill_build_once_started(project_dir: Path, model: str) -> str:
+    """Wait out the order skew, then kill a build while `model` writes; return its output."""
+
     time.sleep(CHANGED_ORDER_SKEW_SECONDS)
     build: subprocess.Popen[str] = subprocess.Popen(
         (
@@ -1468,18 +1665,94 @@ def kill_changed_build_mid_write(
         text=True,
     )
     assert build.stdout is not None
-    output: str = "".join(takewhile(lambda line: "order_weights START" not in line, build.stdout))
+    output: str = "".join(takewhile(lambda line: f"{model} START" not in line, build.stdout))
     time.sleep(0.5)
     build.send_signal(signal.SIGKILL)
     build.wait(timeout=30)
     build.stdout.close()
-    slow_model.unlink()
+    return output
+
+
+def changed_build_now(project_dir: Path, arguments: tuple[str, ...]) -> tuple[int, frozenset[str]]:
+    """Build at once, within the order skew; return its exit code and what it wrote."""
+
+    result: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "build", *arguments), project_dir=project_dir
+    )
+    return result.returncode, frozenset(_CHANGED_PROGRESS_PATTERN.findall(result.stdout))
+
+
+def _consumption_phases(project_dir: Path, warehouse: ChangedWarehouse, node: str) -> list[str]:
     rows: list[tuple[object, ...]] = warehouse.execute(
         project_dir / warehouse.warehouse_file,
-        f"SELECT node_name, phase FROM {warehouse.consumption_table} "
-        "WHERE node_name = 'order_weights'",
+        f"SELECT phase FROM {warehouse.consumption_table} "
+        f"WHERE node_name = '{node}' ORDER BY phase",
     )
-    return frozenset(_CHANGED_PROGRESS_PATTERN.findall(output)), rows
+    return [str(row[0]) for row in rows]
+
+
+def _appended_rows(project_dir: Path, warehouse: ChangedWarehouse) -> int:
+    table: str = warehouse.consumption_table.replace("_sqlbuild_consumption", "order_log")
+    rows: list[tuple[object, ...]] = warehouse.execute(
+        project_dir / warehouse.warehouse_file, f"SELECT count(*) FROM {table}"
+    )
+    return int(str(rows[0][0]))
+
+
+def changed_failed_build_outcome(
+    project_dir: Path,
+    warehouse: ChangedWarehouse,
+    repair_arguments: tuple[str, ...] = ("--changed",),
+) -> ChangedFailedBuildOutcome:
+    """Fail the append log while revising its downstream, repair it, then build `--changed`."""
+
+    order_log: Path = project_dir / "sql/models/order_log.sql"
+    totals: Path = project_dir / "sql/models/order_log_totals.sql"
+    working: str = order_log.read_text(encoding="utf-8")
+    order_log.write_text(working + _CHANGED_FAILING_FILTER, encoding="utf-8")
+    totals.write_text(
+        totals.read_text(encoding="utf-8").replace("count(*)", "count(order_id)"),
+        encoding="utf-8",
+    )
+    time.sleep(CHANGED_ORDER_SKEW_SECONDS)
+    failed: tuple[int, frozenset[str]] = changed_build_now(project_dir, ("--changed",))
+    order_log.write_text(working, encoding="utf-8")
+    repaired: tuple[int, frozenset[str]] = changed_build_now(project_dir, repair_arguments)
+    repaired_rows: int = _appended_rows(project_dir, warehouse)
+    again: tuple[int, frozenset[str]] = changed_build_now(project_dir, ("--changed",))
+    return ChangedFailedBuildOutcome(
+        failed=failed,
+        repaired=repaired,
+        again=again,
+        appended_rows=(repaired_rows, _appended_rows(project_dir, warehouse)),
+        phases={
+            node: _consumption_phases(project_dir, warehouse, node)
+            for node in ("order_log", "order_log_totals")
+        },
+    )
+
+
+def changed_in_flight_outcome(
+    project_dir: Path, warehouse: ChangedWarehouse
+) -> ChangedInFlightOutcome:
+    """Kill a build while the append log writes, then build it and downstream with `--changed`."""
+
+    order_log: Path = project_dir / "sql/models/order_log.sql"
+    working: str = order_log.read_text(encoding="utf-8")
+    order_log.write_text(
+        _CHANGED_SLOW_ORDER_LOG.format(scan=warehouse.slow_scan_cte), encoding="utf-8"
+    )
+    _kill_build_once_started(project_dir, "order_log")
+    for sql in warehouse.after_kill_sql:
+        warehouse.execute(project_dir / warehouse.warehouse_file, sql)
+    order_log.write_text(working, encoding="utf-8")
+    killed: list[str] = _consumption_phases(project_dir, warehouse, "order_log")
+    ran: frozenset[str] = changed_build_now(project_dir, ("--changed", "--select", "order_log+"))[1]
+    return ChangedInFlightOutcome(
+        killed=killed,
+        ran=ran,
+        phases=_consumption_phases(project_dir, warehouse, "order_log"),
+    )
 
 
 def changed_build_steps(warehouse: ChangedWarehouse) -> tuple[ChangedBuildStep, ...]:

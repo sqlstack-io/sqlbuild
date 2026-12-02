@@ -381,6 +381,28 @@ export type RunOutputFollow = {
 	replaced: boolean;
 };
 
+/** Where a run's page left off following one run: each part reads on from its own cursor. */
+export type RunFollowFrom = {
+	eventsAfter: number | null;
+	eventLimit: number;
+	eventTypes: readonly (RecallEventType | SchedulerFact)[];
+	statementsAfter: number | null;
+	/** Read the run's output too: the newest lines when `outputAfter` is null, else those after it. */
+	output: boolean;
+	outputAfter: number | null;
+};
+
+/** One read of what a run's page follows of a run. */
+export type RunFollowRead = {
+	events: RunEventPage;
+	statements: RunStatementPage;
+	/**
+	 * The output when asked: `behind` when more lines came since `outputAfter` than one read holds; `not_kept` where
+	 * the server keeps no output store, so Recall's output stands in; `refused` where the person may not see it.
+	 */
+	output: (RunOutputFollow & { behind: boolean }) | 'not_kept' | 'refused' | null;
+};
+
 export type RunEventPage = {
 	events: RunEvent[];
 	/** Pass back as `after` for the next page; null when there are no more events yet. */
@@ -682,6 +704,19 @@ export type RunDetail = {
 	rerunOf: Run | null;
 	/** Later runs that rerun this one, newest first. */
 	reruns: Run[];
+	/** A group run's root failures, as its `run_failed` event lists them; empty while no member has failed, and for other runs. */
+	rootFailures: GroupRootFailure[];
+};
+
+/** A failed member job's failed node (null when it failed before any node), and what was held back because of it. */
+export type GroupRootFailure = {
+	jobKey: string;
+	nodeKey: string | null;
+	/** The other jobs holding a node skipped because of it, by key. */
+	blockedJobs: string[];
+	/** The first 20 nodes held back, by key; `blockedNodeCount` counts them all. */
+	blockedNodes: string[];
+	blockedNodeCount: number;
 };
 
 // ---- queue ----

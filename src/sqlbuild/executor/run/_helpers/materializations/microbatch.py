@@ -99,7 +99,7 @@ from sqlbuild.executor.run._helpers.materializations.incremental import (
     _widenable_columns,
     refuse_rows_outside_window,
 )
-from sqlbuild.executor.run._helpers.reuse.fingerprinting import try_write_fingerprint
+from sqlbuild.executor.run._helpers.reuse.fingerprinting import write_model_fingerprint
 from sqlbuild.executor.run._helpers.validation.configured_columns import require_quoted_spelling
 from sqlbuild.executor.run._helpers.validation.cursor_bounds import (
     build_runtime_cursor_spec,
@@ -112,7 +112,7 @@ from sqlbuild.executor.run._helpers.validation.cursor_bounds import (
 )
 from sqlbuild.executor.run._helpers.validation.type_enforcement import enforce_types_staged
 from sqlbuild.executor.run.constants import DELTA_RELATION_SUFFIX
-from sqlbuild.executor.run.exceptions import EmptyCursorInputsError
+from sqlbuild.executor.run.exceptions import EmptyCursorInputsError, FingerprintWriteError
 from sqlbuild.executor.run.models import (
     BatchWindow,
     FinalAuditRun,
@@ -638,18 +638,33 @@ def execute_microbatch_entry(
             ),
             **_microbatch_result_fields(history=history_context, succeeded=True),
         )
-    state.warnings.extend(
-        try_write_fingerprint(
-            entry=context.entry,
-            adapter=context.adapter,
-            connection=context.connection,
-            run_id=context.run_id,
-            query_change_tracking=context.query_change_tracking,
-            fingerprint_writes=context.fingerprint_writes,
-            model_audits=context.model_audits,
-            audit_results=tuple(state.audit_results),
+    try:
+        state.warnings.extend(
+            write_model_fingerprint(
+                entry=context.entry,
+                adapter=context.adapter,
+                connection=context.connection,
+                run_id=context.run_id,
+                query_change_tracking=context.query_change_tracking,
+                fingerprint_writes=context.fingerprint_writes,
+                model_audits=context.model_audits,
+                audit_results=tuple(state.audit_results),
+            )
         )
-    )
+    except FingerprintWriteError as fingerprint_failure:
+        return replace(
+            build_failed_result(
+                entry=context.entry,
+                phase=ExecutionPhase.FINGERPRINT,
+                error=fingerprint_failure,
+                promoted_relation=targets.target_qualified,
+                warnings=state.warnings,
+                audit_results=state.audit_results,
+                statement_recorder=state.statement_recorder,
+                hook_results=state.hook_results,
+            ),
+            **_microbatch_result_fields(history=history_context, succeeded=True),
+        )
     resolved_range: CursorBounds | None = batch_plan.resolved_range
     return ModelExecutionResult(
         model_name=context.entry.name,

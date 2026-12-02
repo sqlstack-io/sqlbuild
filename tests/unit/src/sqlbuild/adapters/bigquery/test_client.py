@@ -17,6 +17,7 @@ from sqlbuild.adapter.contract.models import (
     RowDiffSampleCell,
     RowDiffSampleRow,
     SchemaDiffResult,
+    SnapshotChangeTarget,
     TableFreshnessMetadata,
     TableFreshnessRequest,
 )
@@ -48,6 +49,7 @@ from tests.unit.src.sqlbuild.adapters.bigquery._test_types import (
     BigQueryRelationAgeMetadataTestCase,
     BigQueryRenderCloneTestCase,
     BigQueryRenderCursorBoundLiteralTestCase,
+    BigQueryRenderCursorTextTestCase,
     BigQueryRenderDeleteInsertTestCase,
     BigQueryRenderDropViewTestCase,
     BigQueryRenderPythonFunctionTestCase,
@@ -60,6 +62,7 @@ from tests.unit.src.sqlbuild.adapters.bigquery._test_types import (
     BigQuerySchemaExistsTestCase,
     BigQueryTableFreshnessBatchTestCase,
     BigQueryTableFreshnessWildcardTestCase,
+    BigQueryTimestampSnapshotApplyTestCase,
 )
 from tests.unit.src.sqlbuild.adapters.bigquery.helpers import (
     FakeBigQueryBadRequest,
@@ -760,6 +763,48 @@ def test_given_submitted_bigquery_job_when_query_result_fails_then_terminal_reta
 @pytest.mark.parametrize(
     "test_case",
     [
+        BigQueryTimestampSnapshotApplyTestCase(
+            description="types a new version's open valid-to like updated_at",
+            invalidate_hard_deletes=False,
+            expected_insert_fragment="CASE WHEN 1 = 0 THEN __source.updated_on END FROM plans_typed",
+        ),
+        BigQueryTimestampSnapshotApplyTestCase(
+            description="types the open valid-to like updated_at when hard deletes close versions",
+            invalidate_hard_deletes=True,
+            expected_insert_fragment="CASE WHEN 1 = 0 THEN __source.updated_on END FROM plans_typed",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_timestamp_snapshot_when_rendering_changes_then_bigquery_inserts_typed_valid_to(
+    test_case: BigQueryTimestampSnapshotApplyTestCase,
+) -> None:
+    adapter: BigQueryAdapter = BigQueryAdapter()
+
+    statements: tuple[str, ...] = adapter.render_apply_timestamp_snapshot_changes(
+        target=SnapshotChangeTarget(
+            destination="plan_days",
+            origin="plans_typed",
+            unique_key=("customer_id",),
+            valid_from_column="dbt_valid_from",
+            valid_to_column="dbt_valid_to",
+            output_columns=("customer_id", "plan", "updated_on"),
+        ),
+        updated_at_column="updated_on",
+        observed_at_column=None,
+        initial_valid_from=None,
+        invalidate_hard_deletes=test_case.invalidate_hard_deletes,
+    )
+
+    assert any(
+        statement.startswith("INSERT") and test_case.expected_insert_fragment in statement
+        for statement in statements
+    )
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
         BigQueryRenderCursorBoundLiteralTestCase(
             description="renders timestamp cursor bounds as typed literals",
             value="2024-01-15T00:00:00",
@@ -785,6 +830,36 @@ def test_given_cursor_bounds_when_rendering_then_bigquery_returns_expected_liter
     )
 
     assert result == test_case.expected_literal
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        BigQueryRenderCursorTextTestCase(
+            description="reads a timestamp cursor bound as STRING",
+            expression="MAX(updated_at)",
+            cursor_type=CursorKind.TIMESTAMP,
+            expected_sql="CAST(MAX(updated_at) AS STRING)",
+        ),
+        BigQueryRenderCursorTextTestCase(
+            description="reads an integer cursor bound as STRING",
+            expression="MIN(order_id)",
+            cursor_type=CursorKind.INTEGER,
+            expected_sql="CAST(MIN(order_id) AS STRING)",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_cursor_bound_when_rendering_text_then_bigquery_casts_to_string(
+    test_case: BigQueryRenderCursorTextTestCase,
+) -> None:
+    adapter: BigQueryAdapter = BigQueryAdapter()
+
+    result: str = adapter.render_cursor_text(
+        expression=test_case.expression, cursor_type=test_case.cursor_type
+    )
+
+    assert result == test_case.expected_sql
 
 
 @pytest.mark.parametrize(

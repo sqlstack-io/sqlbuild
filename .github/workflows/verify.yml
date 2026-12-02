@@ -18,8 +18,8 @@ permissions:
 # base reuses its gh-readonly-queue ref, and must not wait for the run of the group it replaces,
 # which Version Guard cancels when it holds a group. Queued groups never cancel each other. A push
 # to a pull request cancels its older run. Adding or removing any label other than `full-verify`
-# starts a run in a group of its own that verifies nothing, so it never cancels the pull request's
-# real run. The nightly run has
+# starts a run in a group of its own that runs no suites and at most carries forward an earlier
+# Verify of the same commit, so it never cancels the pull request's real run. The nightly run has
 # its own group, so a manual run on main and the nightly never cancel each other.
 concurrency:
   group: >-
@@ -1562,6 +1562,59 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
+  carry_verify:
+    name: Carry Verify forward
+    # Branch protection and the merge queue read the required Verify from the head commit's latest
+    # run of this workflow, so a run started by an unrelated label would otherwise hide an earlier
+    # pass, as when the release freeze takes its label off a held pull request. This waits for the
+    # earlier runs on the same head commit, passes over those that verified nothing, and reports
+    # whether the latest one that did ended with a passing Verify. Anything else, including an API
+    # error or the timeout, leaves the label run reporting under its own name, so Verify stays
+    # expected and nothing passes that was not verified on this commit.
+    if: >-
+      ${{ (github.event.action == 'labeled' || github.event.action == 'unlabeled')
+      && github.event.label.name != 'full-verify'
+      && !startsWith(github.event.pull_request.head.ref, 'release-please--branches--') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      actions: read
+    outputs:
+      verified: ${{ steps.previous.outputs.verified }}
+    steps:
+      - name: Wait for the earlier runs on this head
+        id: previous
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          verified=false
+          runs="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/verify.yml/runs?event=pull_request&head_sha=${HEAD_SHA}&per_page=100" \
+            --jq "[.workflow_runs[] | select(.run_number < ${GITHUB_RUN_NUMBER})] | sort_by(.run_number) | reverse | .[].id")"
+          for id in ${runs}; do
+            until [[ "$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${id}" --jq .status || true)" == "completed" ]]; do
+              echo "Waiting for run ${id} to finish"
+              sleep 30
+            done
+            # The name of the final job below says what the run verified.
+            final="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/runs/${id}/jobs?filter=latest&per_page=100" \
+              --jq '.jobs[] | select(.name == "Verify" or .name == "Label change (nothing verified)") | "\(.name):\(.conclusion)"')"
+            echo "Run ${id}: ${final:-no final job}"
+            [[ "${final}" == "Label change (nothing verified):success" ]] && continue
+            [[ "${final}" == "Verify:success" ]] && verified=true
+            break
+          done
+          # A re-run keeps its run number, so a newer run on the head, such as a failed full-verify
+          # run, would be passed over above; whichever run is newer decides instead.
+          newer="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/verify.yml/runs?event=pull_request&head_sha=${HEAD_SHA}&per_page=100" \
+            --jq "[.workflow_runs[] | select(.run_number > ${GITHUB_RUN_NUMBER})] | length")"
+          if (( newer > 0 )); then
+            echo "A newer run on ${HEAD_SHA} decides Verify"
+            verified=false
+          fi
+          echo "Verify passed earlier on ${HEAD_SHA}: ${verified}"
+          echo "verified=${verified}" >> "${GITHUB_OUTPUT}"
+
   verify:
     # The required Verify of a Release Please pull request is the commit status that the trusted
     # release checks in release-please.yml post on the branch's current head, after the lockfile
@@ -1569,14 +1622,16 @@ jobs:
     # metadata-only pass can never satisfy Verify first; a skipped job would count as passing, so
     # the job always runs and only its name changes. Until those checks post Verify on the head,
     # the pull request waits for an expected check, and every new push to the branch waits again.
-    # The same holds for a run started by an unrelated label, and for a fast-core run that leaves
-    # out suites its change needs, unless the merge queue (SQLBUILD_MERGE_QUEUE) runs them.
+    # The same holds for a run started by an unrelated label, unless an earlier run verified the
+    # same head commit (carry_verify), and for a fast-core run that leaves out suites its change
+    # needs, unless the merge queue (SQLBUILD_MERGE_QUEUE) runs them.
     name: >-
       ${{ (github.event_name == 'pull_request'
       && github.event.pull_request.head.repo.full_name == github.repository
       && startsWith(github.event.pull_request.head.ref, 'release-please--branches--'))
       && 'Release pull request suites'
-      || ((github.event.action == 'labeled' || github.event.action == 'unlabeled') && github.event.label.name != 'full-verify') && 'Label change (nothing verified)'
+      || ((github.event.action == 'labeled' || github.event.action == 'unlabeled') && github.event.label.name != 'full-verify')
+      && (needs.carry_verify.outputs.verified == 'true' && 'Verify' || 'Label change (nothing verified)')
       || needs.changes.outputs.partial == 'true' && vars.SQLBUILD_MERGE_QUEUE != 'true'
       && 'Fast core (label full-verify for Verify)'
       || 'Verify' }}
@@ -1592,6 +1647,7 @@ jobs:
     needs:
       [
         changes,
+        carry_verify,
         lockfile,
         native_build,
         checks,
@@ -1651,6 +1707,7 @@ jobs:
           UI_RESULT: ${{ needs.ui.result }}
           UI_REAL_RESULT: ${{ needs.ui_real.result }}
           LABEL_ONLY: ${{ (github.event.action == 'labeled' || github.event.action == 'unlabeled') && github.event.label.name != 'full-verify' }}
+          CARRIED: ${{ needs.carry_verify.outputs.verified }}
           PARTIAL: ${{ needs.changes.outputs.partial }}
           DUCKDB_SELECTED: ${{ needs.changes.outputs.duckdb }}
           COMPILER_DIFFERENTIAL_SELECTED: ${{ needs.changes.outputs.compiler_differential }}
@@ -1664,7 +1721,11 @@ jobs:
           UI_REAL_SELECTED: ${{ needs.changes.outputs.ui_real }}
         run: |
           if [[ "${LABEL_ONLY}" == "true" ]]; then
-            echo "A label other than full-verify changed; this run verifies nothing"
+            if [[ "${CARRIED}" == "true" ]]; then
+              echo "A label other than full-verify changed; an earlier run passed Verify on this commit"
+            else
+              echo "A label other than full-verify changed; this run verifies nothing"
+            fi
             exit 0
           fi
           if [[ "${CHANGES_RESULT}" != "success" || "${LOCKFILE_RESULT}" != "success" ]]; then

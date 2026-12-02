@@ -28,6 +28,8 @@ mod test_group_declarations;
 mod test_group_dependencies;
 #[path = "test_group_retries.rs"]
 mod test_group_retries;
+#[path = "test_group_root_failures.rs"]
+mod test_group_root_failures;
 #[path = "test_group_round_trips.rs"]
 mod test_group_round_trips;
 #[path = "test_group_versions.rs"]

@@ -170,12 +170,15 @@ export class FakeControl {
 		this.notify(`run:${member.id}`);
 	}
 
-	/** Reads since `from` (an index into `requested`), counted by endpoint, run IDs named by their job. */
+	/**
+	 * Reads since `from` (an index into `requested`), counted by endpoint, run IDs named by their job. A run's follow
+	 * read is counted without its query, as its cursors move with every read.
+	 */
 	readsSince(from: number): Record<string, number> {
 		const names = new Map([this.groupRun, ...(this.groupRun?.members ?? [])].flatMap((r) => (r ? [[r.id, r.jobKey] as const] : [])));
 		const counts: Record<string, number> = {};
 		for (const read of this.requested.slice(from)) {
-			const key = [...names].reduce((text, [id, job]) => text.replaceAll(id, `<${job}>`), read);
+			const key = [...names].reduce((text, [id, job]) => text.replaceAll(id, `<${job}>`), read.replace(/(\/follow)\?.*$/, '$1'));
 			counts[key] = (counts[key] ?? 0) + 1;
 		}
 		return counts;
@@ -329,16 +332,29 @@ export class FakeControl {
 		// As the server: the run's nodes and each of its job runs', by run.
 		// No lineage between the fake's nodes.
 		if (part === 'edges') return [];
+		// As the server: each failed job run's failed nodes, or the job alone when none failed; the fake's skips name no cause, so nothing is held back.
+		if (part === 'root-failures')
+			return live.members
+				.filter((m) => m.failed && !m.replaced)
+				.flatMap((m) => {
+					const failed = Object.keys(m.nodes).filter((key) => m.nodes[key] === 'failed').sort();
+					return (failed.length ? failed : [null]).map((node_key) => ({ job_key: m.jobKey, node_key, blocked_jobs: [], blocked_nodes: [], blocked_node_count: 0 }));
+				})
+				.sort((a, b) => a.job_key.localeCompare(b.job_key) || (a.node_key ?? '').localeCompare(b.node_key ?? ''));
 		if (part === 'member-nodes') return all.filter((r) => r === run || (run === live && r !== live)).map((r) => ({ run_id: r.id, nodes: this.#groupRunRead(`runs/${r.id}/nodes`, query) }));
 		if (part === 'nodes') return 'nodes' in run ? Object.entries(run.nodes).map(([node_key, status]) => ({ node_key, status, started_at: status === 'pending' ? null : new Date(Date.now() - (run.nodesStartedAgoMs ?? 60_000)).toISOString(), ended_at: status === 'success' ? new Date().toISOString() : null, rows_so_far: status === 'running' ? (run.rowsSoFar?.[node_key] ?? null) : null })) : [];
 		const output = this.#outputRead(this.outputs[`${run.id}/${query.get('node')}`], part, query);
 		if (output !== undefined) return output;
 		if (part === 'output/index') return { dropped_bytes: 0, line_count: 0, logs: [], marks: [], nodes: [], omitted_bytes: 0, omitted_lines: 0 };
 		if (part === 'output/lines') return { from: 0, to: 0, line_count: 0, rows: [] };
-		if (part === 'events') {
-			const after = Number(query.get('after') ?? 0);
-			const types = query.get('types')?.split(',');
-			return (this.runEvents[run.id] ?? []).filter((e) => (e.storage_id as number) > after && (!types || types.includes(e.event_type as string)));
+		// As the server: the run's events and statements since the cursors, and its whole output when asked, which no fake run printed.
+		if (part === 'follow') {
+			const after = Number(query.get('events_after') ?? 0);
+			const types = query.get('event_types')?.split(',');
+			const events = (this.runEvents[run.id] ?? []).filter((e) => (e.storage_id as number) > after && (!types || types.includes(e.event_type as string)));
+			const index = { dropped_bytes: 0, line_count: 0, logs: [], marks: [], nodes: [], omitted_bytes: 0, omitted_lines: 0 };
+			const output = query.get('output') === 'true' ? { state: 'read', index, page: { from: 0, to: 0, line_count: 0, rows: [] } } : { state: 'not_asked' };
+			return { events, statements: [], output };
 		}
 		const nodeError = /^nodes\/(.+)\/error$/.exec(part);
 		if (nodeError) {

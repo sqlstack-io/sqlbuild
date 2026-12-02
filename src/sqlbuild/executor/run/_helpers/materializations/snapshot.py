@@ -49,6 +49,7 @@ from sqlbuild.executor.run._helpers.execution.hook_phases import (
 from sqlbuild.executor.run._helpers.execution.results import (
     build_failed_result,
     build_skipped_result,
+    write_fingerprint_or_failure,
 )
 from sqlbuild.executor.run._helpers.execution.schema import inspect_runtime_relation_schema
 from sqlbuild.executor.run._helpers.execution.table_config import model_output_config
@@ -57,7 +58,6 @@ from sqlbuild.executor.run._helpers.materializations.full_refresh import (
     resolve_full_refresh_relations,
 )
 from sqlbuild.executor.run._helpers.materializations.incremental import untyped_side
-from sqlbuild.executor.run._helpers.reuse.fingerprinting import try_write_fingerprint
 from sqlbuild.executor.run._helpers.validation.configured_columns import require_quoted_spelling
 from sqlbuild.executor.run._helpers.validation.contracts import validate_runtime_contract
 from sqlbuild.executor.run.constants import (
@@ -336,36 +336,46 @@ def execute_snapshot_entry(  # noqa: PLR0915
             promoted_relation=target_qualified,
         )
 
-    warnings.extend(
-        try_write_fingerprint(
-            entry=entry,
-            adapter=adapter,
-            connection=connection,
-            run_id=context.run_id,
-            query_change_tracking=context.query_change_tracking,
-            fingerprint_writes=context.fingerprint_writes,
-            model_audits=context.model_audits,
-            audit_results=tuple(audit_results),
-        )
+    fingerprint_warnings: tuple[str, ...] | ModelExecutionResult = write_fingerprint_or_failure(
+        context=context,
+        promoted_relation=target_qualified,
+        warnings=warnings,
+        audit_results=audit_results,
+        statement_recorder=statement_recorder,
+        hook_results=hook_results,
+        cleanup=lambda: _drop_snapshot_delta(
+            context=context, delta_qualified=delta_qualified, statement_recorder=statement_recorder
+        ),
     )
-
-    with diagnostics_context(sqlbuild_phase="cleanup", sqlbuild_action_name="drop_delta"):
-        adapter.drop(
-            connection=connection,
-            destination=delta_qualified,
-            if_exists=True,
-            statement_recorder=statement_recorder,
-        )
+    if isinstance(fingerprint_warnings, ModelExecutionResult):
+        return fingerprint_warnings
 
     return ModelExecutionResult(
         model_name=entry.name,
         status=ExecutionStatus.SUCCESS,
         promoted_relation=target_qualified,
         audit_results=tuple(audit_results),
-        warning_messages=tuple(warnings),
+        warning_messages=tuple(warnings) + fingerprint_warnings,
         lifecycle_events=statement_recorder.snapshot(),
         hook_results=tuple(hook_results),
     )
+
+
+def _drop_snapshot_delta(
+    *,
+    context: ModelMaterializationContext,
+    delta_qualified: str,
+    statement_recorder: StatementRecorder,
+) -> None:
+    """Drop the snapshot delta relation once the target no longer needs it."""
+
+    with diagnostics_context(sqlbuild_phase="cleanup", sqlbuild_action_name="drop_delta"):
+        context.adapter.drop(
+            connection=context.connection,
+            destination=delta_qualified,
+            if_exists=True,
+            statement_recorder=statement_recorder,
+        )
 
 
 def _apply_snapshot_phase(
@@ -779,16 +789,26 @@ def _apply_timestamp_snapshot_changes(
                 adapter.execute(connection=connection, sql=statement)
         return
     statements: tuple[str, ...] = adapter.render_apply_timestamp_snapshot_changes(
-        destination=target_qualified,
-        origin=delta_qualified,
-        unique_key=entry.unique_key,
+        target=SnapshotChangeTarget(
+            destination=target_qualified,
+            origin=delta_qualified,
+            unique_key=entry.unique_key,
+            valid_from_column=valid_from_column,
+            valid_to_column=valid_to_column,
+            output_columns=output_columns,
+        ),
         updated_at_column=updated_at_column,
         observed_at_column=entry.observed_at_column,
-        valid_from_column=valid_from_column,
-        valid_to_column=valid_to_column,
         initial_valid_from=entry.initial_valid_from,
-        output_columns=output_columns,
         invalidate_hard_deletes=entry.invalidate_hard_deletes,
+        updated_at_type=next(
+            (
+                column.type
+                for column in delta_columns
+                if column_name_key(column.name) == column_name_key(updated_at_column)
+            ),
+            None,
+        ),
     )
     statement_recorder.record_many(statements)
     with adapter.transaction(connection):

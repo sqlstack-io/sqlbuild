@@ -9,7 +9,10 @@ use crate::api::tests::test_types::WarehouseMetadataTestCase;
 use crate::api::tests::warehouse_history_helpers::{
     batch, cost_groups, cost_observations, fixture, get, login, seed_target, start_password_api,
 };
-use crate::runs::tests::helpers::{request, request_run, rows};
+use crate::runs::models::RunKind;
+use crate::runs::tests::helpers::{request, request_run, rows, snapshot};
+use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
+use crate::store::models::Parameter;
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
 use crate::warehouse_metadata::main::ingest::ingest_resource_costs::ingest_resource_costs;
@@ -33,25 +36,51 @@ fn given_refreshed_and_unpriced_costs_when_people_read_cost_then_latest_observat
             let fixture_store = open_test_store(test_case.backend).await.expect("store");
             let store = &fixture_store.store;
             let (location, session_id) = seed_target(store).await;
-            let snapshot_id: Uuid = serde_json::from_value(
-                rows(store, "SELECT snapshot_id FROM sqb_snapshots", vec![]).await[0]
-                    ["snapshot_id"]
+            let mut grouped = snapshot(location);
+            grouped.generation = 2;
+            grouped.documents.insert(
+                "jobs".into(),
+                json!({"daily": {"description": "Build orders", "selection": ["orders", "customers"]}}),
+            );
+            grouped.documents.insert(
+                "groups".into(),
+                json!({"nightly": {"description": "The nightly build", "selection": ["orders", "customers"], "jobs": {"daily": []}}}),
+            );
+            let grouped = publish_snapshot(store, &grouped).await.expect("group");
+            let mut nightly = request(
+                (location, grouped.snapshot_id),
+                0x1301,
+                0,
+                &["orders", "customers"],
+            );
+            (nightly.kind, nightly.job_key) = (RunKind::Group, Some("nightly".into()));
+            nightly.write_set.clear();
+            assert!(request_run(store, &nightly).await.expect("group run"));
+            let daily: Uuid = serde_json::from_value(
+                rows(
+                    store,
+                    "SELECT run_id FROM sqb_runs WHERE parent_run_id=$1",
+                    vec![Parameter::Id(nightly.run_id)],
+                )
+                .await[0]["run_id"]
                     .clone(),
             )
-            .expect("snapshot");
-            let mut daily = request((location, snapshot_id), 0x1302, 0, &["orders", "customers"]);
-            daily.job_key = Some("daily".into());
-            assert!(request_run(store, &daily).await.expect("daily run"));
+            .expect("the daily job run");
 
-            let records = cost_observations(&fixture("resource_cost_history.json"));
+            let mut records = cost_observations(&fixture("resource_cost_history.json"));
             assert_eq!(records.len(), test_case.expected_observations);
-            ingest_resource_costs(
-                store,
-                (location, "development"),
-                &batch(session_id, "resource_costs", records),
-            )
-            .await
-            .expect("real cost ingestion");
+            // The fixture's server builds are the daily job run's, inside the group run.
+            for record in records
+                .iter_mut()
+                .filter(|record| !record["orchestration_run_id"].is_null())
+            {
+                record["orchestration_run_id"] = json!(daily.to_string());
+            }
+            let mut costs = batch(session_id, "resource_costs", records);
+            costs.generation = grouped.generation;
+            ingest_resource_costs(store, (location, "development"), &costs)
+                .await
+                .expect("real cost ingestion");
 
             let (api, client) = start_password_api(store).await;
             let viewer = login(&client, &api.url, "orders-viewer").await;
@@ -133,7 +162,7 @@ fn given_refreshed_and_unpriced_costs_when_people_read_cost_then_latest_observat
                     (
                         json!("build-1"),
                         json!("complete"),
-                        json!(daily.run_id.to_string())
+                        json!(daily.to_string())
                     ),
                     (json!("build-2"), json!("complete"), Value::Null),
                     (json!("build-3"), json!("complete"), Value::Null)
@@ -157,7 +186,7 @@ fn given_refreshed_and_unpriced_costs_when_people_read_cost_then_latest_observat
             let (_, run_cost) = get(
                 &client,
                 (&api.url, &viewer),
-                &format!("{path}/runs/{}/cost", daily.run_id),
+                &format!("{path}/runs/{daily}/cost"),
             )
             .await;
             let mut ids: Vec<&str> = run_cost
@@ -176,6 +205,16 @@ fn given_refreshed_and_unpriced_costs_when_people_read_cost_then_latest_observat
                     "build-1-setup-2"
                 ],
                 "only the latest attempt of each resource"
+            );
+            let (_, group_cost) = get(
+                &client,
+                (&api.url, &viewer),
+                &format!("{path}/runs/{}/cost", nightly.run_id),
+            )
+            .await;
+            assert_eq!(
+                group_cost, run_cost,
+                "a group run's cost lists its member runs' rows, so its page reads it once"
             );
             assert_eq!(
                 get(
