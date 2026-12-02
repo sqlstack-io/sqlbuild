@@ -254,6 +254,88 @@ _MIXED_CURSOR_PROJECT_FILES: dict[str, str] = {
                 ),
             ),
         ),
+        AppendCursorBuildE2ETestCase(
+            description=(
+                "exclusive append cursor keeps the earliest rows when the table exists without rows"
+            ),
+            repo_files={
+                "sqlbuild_project.toml": dedent(
+                    """
+
+                name = "append_cursor_project"
+
+                adapter = "duckdb"
+
+
+
+                [connection]
+
+                database = "append_cursor.duckdb"
+
+
+
+                [defaults]
+
+                materialized = "table"
+
+                    """
+                ).strip()
+                + "\n",
+                "sql/sources/raw.yml": dedent(
+                    """
+                    sources:
+                      - name: raw_orders
+                        description: Test source raw_orders.
+                        schema: main
+                        table: raw_orders
+                    """
+                ).strip()
+                + "\n",
+                "sql/models/orders.sql": dedent(
+                    """
+                    MODEL (description "Test model orders.",
+                      materialized incremental,
+                      incremental_strategy append,
+                      cursor ordered_at,
+                      cursor_type timestamp,
+                      cursor_grain second,
+                      append_cursor_inclusive false,
+                    );
+
+                    SELECT id, ordered_at
+                    FROM __source("raw_orders")
+                    """
+                ).strip()
+                + "\n",
+            },
+            initial_seed_sql=dedent(
+                """
+                CREATE TABLE main.raw_orders (id INTEGER, ordered_at TIMESTAMP);
+                """
+            ).strip(),
+            mutation_sql=(
+                "INSERT INTO main.raw_orders VALUES (1, '2026-01-01 00:00:00')",
+                "INSERT INTO main.raw_orders VALUES (2, '2026-01-01 01:00:00')",
+            ),
+            command=("--no-color", "build"),
+            expected_exit_code=0,
+            expected_runtime_sql_fragment=(
+                "WHERE ordered_at >= TIMESTAMP '2026-01-01 00:00:00' "
+                "AND ordered_at < TIMESTAMP '2026-01-01T01:00:01'"
+            ),
+            expected_query_results=(
+                (
+                    (
+                        "SELECT id, CAST(ordered_at AS VARCHAR) "
+                        "FROM main.orders ORDER BY id, ordered_at"
+                    ),
+                    (
+                        (1, "2026-01-01 00:00:00"),
+                        (2, "2026-01-01 01:00:00"),
+                    ),
+                ),
+            ),
+        ),
     ],
     ids=lambda case: case.description,
 )

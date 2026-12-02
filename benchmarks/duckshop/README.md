@@ -125,7 +125,7 @@ project and does not change it:
   (`sql/models/intermediate/edge_cases/_sqlbuild/_hooks/sql/`) and SQLBuild does not declare.
 
 It has 177 models (14 staging, 145 intermediate, 18 marts), 5 Python functions, a SQL table
-function, a hook-created JavaScript function, 213 unit tests and 5 scenarios, in nine groups:
+function, a hook-created JavaScript function, 205 unit tests and 5 scenarios, in nine groups:
 
 | Group | Covers |
 |-------|--------|
