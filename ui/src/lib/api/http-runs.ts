@@ -169,6 +169,7 @@ export function toRun(wire: Wire['RunRecord'], locationId: string, childRunCount
 		memberAttempt: wire.member_attempt ?? null,
 		narrowing: wire.narrowing ?? null,
 		command: wire.command ?? null,
+		work: { command: wire.work?.command ?? 'build', cloneFrom: wire.work?.clone_from ?? null },
 		window: wire.window ? { start: String(wire.window.start), end: String(wire.window.end) } : null,
 		requestedBy: requesterOf(wire),
 		priority: wire.priority,
@@ -356,7 +357,8 @@ export function toRunNode(wire: Wire['RunNodeRecord'], run: Run): RunNode {
 		errorLocation: null,
 		errorDetail: null,
 		skippedBecauseOf: wire.skipped_because_of ? { nodeKey: wire.skipped_because_of, runId: run.id, jobKey: run.jobKey } : null,
-		critical: false
+		critical: false,
+		action: wire.action ?? null
 	};
 }
 

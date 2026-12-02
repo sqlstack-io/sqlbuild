@@ -86,6 +86,8 @@ export type Run = {
 	narrowing: { select: string[]; exclude: string[] } | null;
 	/** An ad-hoc run's command as typed, as the argument tokens after `sqb`; null for every other run. */
 	command: string[] | null;
+	/** What the run does: builds, or copies (clone) or cleans up (janitor) each object as a node. */
+	work: RunWork;
 	/** The cursor window a backfill processes, inclusive; null for every other run. */
 	window: { start: string; end: string } | null;
 	requestedBy: Principal;
@@ -214,6 +216,27 @@ export type BulkRunResult = {
 /** What a retry of a group's job builds: its failed nodes and those they kept from running, or every node of the job. */
 export type MemberRetryScope = 'unfinished_nodes' | 'whole_job';
 
+/** The `sqb` command a run executes. */
+export type RunCommand = 'build' | 'test' | 'seed' | 'audit' | 'freshness' | 'clone' | 'janitor';
+
+/** What a run does; a clone names the target it copies from. */
+export type RunWork = { command: RunCommand; cloneFrom: string | null };
+
+/** What a clone or janitor run did to one relation, view or function. */
+export type NodeAction =
+	| 'cloned'
+	| 'copied'
+	| 'recreated_view'
+	| 'recreated_function'
+	| 'missing_in_origin'
+	| 'missing_dependency'
+	| 'failed'
+	| 'archived'
+	| 'deleted'
+	| 'dropped'
+	| 'recorded'
+	| 'pruned';
+
 export type RunNodeStatus =
 	| 'pending'
 	| 'running'
@@ -262,6 +285,8 @@ export type RunNode = {
 	skippedBecauseOf: SkippedBecauseOf | null;
 	/** Node failure stops the whole group (`critical = true`). */
 	critical: boolean;
+	/** What a clone or janitor run did to it; null for a build's nodes. */
+	action: NodeAction | null;
 };
 
 /** A failed node's error, read on request because it can quote warehouse data. `view.evidence` on the node */

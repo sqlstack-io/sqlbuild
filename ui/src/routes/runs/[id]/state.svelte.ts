@@ -1,3 +1,4 @@
+import { goto } from '$app/navigation';
 import { to } from '$lib/paths';
 import { type MemberRetryScope, type RunEdge, type RunEvent, type RunNode, type RunNodeError } from '$lib/api';
 import { untrack } from 'svelte';
@@ -389,6 +390,22 @@ export function createRunDetailState(runId: string) {
 		}
 	}
 
+	/** Runs this ended run's request again and opens the new run; a refusal says why here. */
+	async function rerun(fromFailure: boolean) {
+		const scope = app.scope;
+		if (!scope || !run) return;
+		busy = 'retry';
+		actionError = null;
+		try {
+			const id = await app.client.rerunRun(scope, run.id, fromFailure);
+			void goto(to(`/runs/${id}`));
+		} catch (e) {
+			actionError = { text: message(e), jobs: [] };
+		} finally {
+			busy = null;
+		}
+	}
+
 	/** Retries failed jobs of this group run inside it, one request per job; a job that couldn't be retried says why. */
 	async function retryMembers(jobs: readonly string[], scope: MemberRetryScope) {
 		const location = app.scope;
@@ -409,6 +426,7 @@ export function createRunDetailState(runId: string) {
 	}
 
 	return {
+		rerun,
 		retryMembers,
 		/** A refusal is about the action that drew it: opening the menu again, to try something else, clears it. */
 		clearActionError() {

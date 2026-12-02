@@ -37,7 +37,8 @@ export function secondsSince(iso: string | null | undefined, now: number): numbe
 /** Duration between two instants, e.g. `1.4s`, `3m 12s`, `1h 5m`. */
 export function formatDuration(startIso: string | null, endIso: string | null, now: number): string {
 	if (!startIso) return '—';
-	const ms = (endIso ? Date.parse(endIso) : now) - Date.parse(startIso);
+	// The page's clock ticks once a second, so a run that started since the last tick has run for no time yet.
+	const ms = Math.max(0, (endIso ? Date.parse(endIso) : now) - Date.parse(startIso));
 	if (ms < MINUTE) return `${(ms / SECOND).toFixed(ms < 10 * SECOND ? 1 : 0)}s`;
 	if (ms < HOUR) return `${Math.floor(ms / MINUTE)}m ${Math.floor((ms % MINUTE) / SECOND)}s`;
 	return `${Math.floor(ms / HOUR)}h ${Math.floor((ms % HOUR) / MINUTE)}m`;

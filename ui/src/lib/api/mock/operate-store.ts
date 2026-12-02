@@ -720,6 +720,19 @@ export class MockOperate {
 		return this.#ctx.reply(rec.run.id);
 	}
 
+	/** As the server: the ended run's request again, every node or from the failure only those that didn't succeed. */
+	rerunRun(scope: Scope, sourceRunId: string, fromFailure: boolean): Promise<string> {
+		this.#need('run.rerun');
+		const source = this.#require(sourceRunId);
+		if (!isTerminal(source.run.status)) throw new ApiError('rerun requires a terminal source run', 400);
+		const nodes = fromFailure ? this.#nodesOf(source, Date.now()).filter((n) => n.status !== 'success' && n.status !== 'warn').map((n) => n.nodeKey) : source.script.nodes;
+		if (!nodes.length) throw new ApiError('source run has no failed, cancelled, skipped or unreached nodes', 400);
+		const rec = this.#create(scope, { id: this.#newId(), origin: 'rerun', jobKey: source.run.jobKey, rerunOf: source.run.id, by: this.#ctx.user(), select: source.script.select, exclude: source.script.exclude, flags: source.script.flags, nodes, priority: source.run.priority });
+		rec.run.work = source.run.work;
+		this.#ctx.changes.emit('runs');
+		return this.#ctx.reply(rec.run.id);
+	}
+
 	cancelRun(scope: Scope, runId: string): Promise<Run> {
 		this.#need('run.cancel');
 		const rec = this.#require(runId);
@@ -1266,6 +1279,7 @@ export class MockOperate {
 				memberAttempt: null,
 				narrowing: spec.narrowing ?? null,
 				command: spec.command ?? null,
+				work: { command: 'build', cloneFrom: null },
 				window: null,
 				requestedBy: spec.by,
 				priority: spec.priority,

@@ -17,6 +17,7 @@
 	// column, each row with its bar; beside the Graph it is the filter. It opens collapsed and nothing
 	// opens by itself: an open folder shows all its nodes, and only the lines in view are drawn. Zoom and
 	// pan change two CSS variables, not the rows.
+	import { nodeActionLabel } from '$lib/operate/labels';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import MinusIcon from '@lucide/svelte/icons/minus';
 	import PlusIcon from '@lucide/svelte/icons/plus';
@@ -220,7 +221,8 @@
 		// A building node's rows so far ride on its bar.
 		const rows = r.node?.status === 'running' ? rowsText(r.node) : null;
 		const time = r.end === null ? `${length} so far${rows ? ` · ${rows.replace(/ so far$/, '')}` : ''}` : length;
-		const label = r.kind === 'node' ? time : [r.run && attemptFailure(r.run), preparing(r) && 'preparing', countsOf(r.counts), time].filter(Boolean).join(' · ');
+		const action = r.node?.action ? nodeActionLabel[r.node.action] : null;
+		const label = r.kind === 'node' ? (action ? `${action} · ${time}` : time) : [r.run && attemptFailure(r.run), preparing(r) && 'preparing', countsOf(r.counts), time].filter(Boolean).join(' · ');
 		// The words go after the bar where they fit, else before it, else on the side with more room, cut short there.
 		const after = (1 - (e - ui.v0) / span) * trackWidth - 6;
 		const ahead = ((s - ui.v0) / span) * trackWidth - 6;

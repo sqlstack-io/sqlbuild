@@ -9,7 +9,7 @@
 	import { rerunChoices } from './utils';
 	import { groupRetryRows } from './utils/group-retry-rows';
 	import type { RunDetailState } from './state.svelte';
-	import { presetText, rerunRows } from './utils/rerun-rows';
+	import { cloneRerunRows, presetText, rerunRows } from './utils/rerun-rows';
 	import RotateCcwIcon from '@lucide/svelte/icons/rotate-ccw';
 
 	// What to run again, from the failure outwards, on the app's own menu: the first row is the default,
@@ -40,6 +40,10 @@
 	// A group whose cancel was requested takes no retries: the server says it has ended.
 	const retryRows = $derived(view.active && view.run?.kind === 'group' && !detail?.cancel ? groupRetryRows(detail?.children ?? [], view.nodes) : []);
 	const canRetry = $derived(app.can('run.rerun'));
+	// A clone or janitor run reruns its own request, so its job's settings hold: a clone what didn't copy or every
+	// object, a janitor whole, which needs no menu.
+	const work = $derived(view.run?.work ?? null);
+	const cloneRows = $derived(work?.command === 'clone' ? cloneRerunRows(work.cloneFrom, detail?.rerunFromFailureNodes.length ?? 0, view.currentNodes.length) : []);
 </script>
 
 {#if retryRows.length}
@@ -59,6 +63,25 @@
 			</DropdownMenu.Content>
 		</DropdownMenu.Root>
 	</span>
+{:else if !view.active && cloneRows.length > 1}
+	<span title={blocked ?? undefined}>
+		<DropdownMenu.Root onOpenChange={(open) => open && view.clearActionError()}>
+			<DropdownMenu.Trigger class={buttonVariants({ variant: succeeded ? 'ghost' : 'default', size: 'sm' })} disabled={!!blocked || view.busy !== null} aria-busy={view.busy === 'retry'} data-testid="rerun-menu"><RotateCcwIcon />{label} <ChevronDownIcon /></DropdownMenu.Trigger>
+			<DropdownMenu.Content class="w-80 p-1.5" align="end">
+				{#each cloneRows as r (r.key)}
+					<DropdownMenu.Item class="items-start gap-3 px-2.5 py-2" onSelect={() => view.rerun(r.mode === 'from_failure')}>
+						<span class="flex min-w-0 flex-1 flex-col gap-0.5">
+							<span class="text-[13px] font-medium">{r.label}</span>
+							<small class="text-muted-foreground truncate text-[11.5px]" title={r.description}>{r.description}</small>
+						</span>
+						<span class="text-muted-foreground shrink-0 pt-px text-[12px] tabular-nums">{r.count}</span>
+					</DropdownMenu.Item>
+				{/each}
+			</DropdownMenu.Content>
+		</DropdownMenu.Root>
+	</span>
+{:else if !view.active && (work?.command === 'janitor' || cloneRows.length)}
+	<Button variant={succeeded ? 'ghost' : 'default'} size="sm" onclick={() => view.rerun(false)} disabled={!!blocked || view.busy !== null} aria-busy={view.busy === 'retry'} title={blocked ?? undefined} data-testid="rerun-menu"><RotateCcwIcon />Rerun</Button>
 {:else if !view.active}
 
 {#if failures.length || detail?.rerunFromFailureNodes.length}

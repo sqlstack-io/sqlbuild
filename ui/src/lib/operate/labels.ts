@@ -3,6 +3,7 @@
 import { formatStamp } from '$lib/format/time';
 
 import type {
+	NodeAction,
 	NodeCounts,
 	NodeWait,
 	OnFailure,
@@ -39,6 +40,22 @@ export const nodeStatusLabel: Record<RunNodeStatus, string> = {
 	skipped: 'Skipped',
 	cancelled: 'Cancelled',
 	not_run: 'Not run'
+};
+
+/** What a clone or janitor run did to a node, in a few words; null where its status already says it. */
+export const nodeActionLabel: Record<NodeAction, string | null> = {
+	cloned: 'cloned',
+	copied: 'copied',
+	recreated_view: 'view recreated',
+	recreated_function: 'function recreated',
+	missing_in_origin: 'missing in origin',
+	missing_dependency: 'upstream not copied',
+	failed: null,
+	archived: 'archived',
+	deleted: 'deleted',
+	dropped: 'dropped',
+	recorded: 'recorded',
+	pruned: 'pruned'
 };
 
 /** Rail order: problems and live work first. */

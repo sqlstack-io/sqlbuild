@@ -1,0 +1,113 @@
+import { expect, test } from '@playwright/test';
+import { RealServer } from './server';
+
+// A janitor run, which here refuses to clean a schema the loaders write to, reruns whole: its job's
+// request again, from one Rerun button.
+//
+// A clone job that copies one object and fails on the other, because the destination holds a view where the
+// origin has a table: its page says what the run did to each object and where it copied from, and rerunning
+// what didn't copy starts the job's own request again over the failed object alone. Every wait watches the
+// server's state.
+test.describe.configure({ mode: 'serial' });
+test.use({ viewport: { width: 1440, height: 900 } });
+
+const PROJECT_TOML = `
+[targets.dev.clone]
+allow_as_clone_destination = true
+
+[targets.prod]
+connection = "warehouse"
+schema = "prod"
+
+[targets.prod.clone]
+allow_as_clone_origin = true
+
+[janitor]
+enabled = true
+`;
+const CLONE_JOB = `name = "clone_job"
+description = "Copy orders and payments from production"
+select = "stg_orders order_payments"
+
+[clone]
+from = "prod"
+`;
+
+const JANITOR_JOB = `name = "janitor_job"
+description = "Archive what the project no longer builds"
+
+[janitor]
+retention_days = 0
+`;
+
+let server: RealServer;
+
+test.beforeAll(async () => {
+	test.setTimeout(300_000);
+	server = new RealServer({ projectToml: PROJECT_TOML });
+	server.write('orchestration/jobs/clone_job.toml', CLONE_JOB);
+	server.write('orchestration/jobs/janitor_job.toml', JANITOR_JOB);
+	server.warehouse(
+		'CREATE SCHEMA prod; CREATE SCHEMA shop; ' +
+			'CREATE TABLE shop.raw_orders AS SELECT 1::BIGINT AS order_id, 7::BIGINT AS customer_id, 900::BIGINT AS amount_minor; ' +
+			'CREATE VIEW prod.stg_orders AS SELECT 1::BIGINT AS order_id, 7::BIGINT AS customer_id, 900::BIGINT AS amount_minor; ' +
+			'CREATE TABLE prod.order_payments AS SELECT 1::BIGINT AS order_id, 900::BIGINT AS amount_minor, 3::BIGINT AS payment_id; ' +
+			'CREATE VIEW shop.order_payments AS SELECT 1 AS order_id'
+	);
+	await server.up();
+});
+
+test.afterAll(async () => {
+	await server?.down();
+});
+
+test("a clone run says what it did to each object, and reruns only what didn't copy", async ({ page }) => {
+	test.setTimeout(300_000);
+	const runId = server.startGroupRun('clone_job');
+	await server.until('the clone run to end', async () => !['queued', 'launched', 'running'].includes((await server.status(runId)) ?? 'queued'));
+	const nodes = new Map((await server.nodes(runId)).map((n) => [n.node_key, n]));
+	expect([...nodes.values()].map((n) => [n.node_key, n.status, n.action]).sort(), server.tail()).toEqual([
+		['model:order_payments', 'failed', 'failed'],
+		['model:stg_orders', 'success', 'recreated_view']
+	]);
+
+	await page.goto(`${server.uiUrl}/runs/${runId}`);
+	await expect(page.locator('.head .meta')).toContainText('clone from prod', { timeout: 30_000 });
+	// Each object's row says what the run did to it; the failed one says only that it failed.
+	await expect(page.getByTestId('run-gantt')).toContainText('view recreated');
+	await page.screenshot({ path: test.info().outputPath('clone-run.png') });
+
+	await expect(page.getByTestId('rerun-menu')).toHaveText('Rerun failed');
+	await page.getByTestId('rerun-menu').click();
+	const items = page.getByRole('menuitem');
+	await expect(items).toHaveText(["Rerun what didn't copy Failed and skipped objects, from prod 1 object", 'Rerun the whole clone Every object, from prod 2 objects']);
+	await page.screenshot({ path: test.info().outputPath('clone-rerun-menu.png'), animations: 'disabled' });
+	await items.first().click();
+
+	// The rerun is the job's own request again, over the failed object alone, and the page opens on it.
+	await expect(page).not.toHaveURL(new RegExp(`/runs/${runId}$`), { timeout: 30_000 });
+	const rerun = (await server.runs()).find((r) => r.rerun_of_run_id === runId)!;
+	expect([rerun.job_key, page.url().endsWith(`/runs/${rerun.run_id}`)]).toEqual(['clone_job', true]);
+	await server.until('the rerun to end', async () => !['queued', 'launched', 'running'].includes((await server.status(rerun.run_id)) ?? 'queued'));
+	expect((await server.nodes(rerun.run_id)).map((n) => n.node_key)).toEqual(['model:order_payments']);
+	await expect(page.locator('.head .meta')).toContainText(`clone from prod · rerun of ${runId.slice(0, 8)}`);
+	await expect(page.getByTestId('rerun-menu')).toHaveText('Rerun failed', { timeout: 30_000 });
+	await page.screenshot({ path: test.info().outputPath('clone-rerun.png') });
+});
+
+test('a janitor run reruns whole, as its job asked', async ({ page }) => {
+	test.setTimeout(300_000);
+	const runId = server.startGroupRun('janitor_job');
+	await server.until('the janitor run to end', async () => !['queued', 'launched', 'running'].includes((await server.status(runId)) ?? 'queued'));
+	expect([await server.status(runId), (await server.nodes(runId)).length], server.tail()).toEqual(['failed', 0]);
+
+	await page.goto(`${server.uiUrl}/runs/${runId}`);
+	await expect(page.locator('.head .meta')).toContainText('janitor', { timeout: 30_000 });
+	await expect(page.getByTestId('rerun-menu')).toHaveText('Rerun');
+	await page.screenshot({ path: test.info().outputPath('janitor-run.png') });
+	await page.getByTestId('rerun-menu').click();
+
+	await expect(page).not.toHaveURL(new RegExp(`/runs/${runId}$`), { timeout: 30_000 });
+	const rerun = (await server.runs()).find((r) => r.rerun_of_run_id === runId)!;
+	expect([rerun.job_key, page.url().endsWith(`/runs/${rerun.run_id}`)]).toEqual(['janitor_job', true]);
+});

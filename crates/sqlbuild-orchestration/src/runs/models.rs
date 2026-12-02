@@ -67,6 +67,14 @@ impl RunKind {
     }
 }
 
+/// What a run does, read from its frozen request.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct RunWork {
+    pub command: RunCommand,
+    /// The target a clone run copies from; null for every other run.
+    pub clone_from: Option<String>,
+}
+
 /// The `sqb` command a run executes; a job run executes its job's, and a group run builds.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -423,6 +431,12 @@ pub struct RunRecord {
         deserialize_with = "crate::runs::_helpers::lifecycle::narrowing::authored_command"
     )]
     pub command: Option<Vec<String>>,
+    /// What the run does: a build, or a clone or janitor that copies or cleans up each object as a node.
+    #[serde(
+        default,
+        deserialize_with = "crate::runs::_helpers::lifecycle::narrowing::frozen_work"
+    )]
+    pub work: RunWork,
     /// Each node a claimed run waits to write while another run holds it; empty when it waits for none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub waiting_for: Vec<NodeWait>,

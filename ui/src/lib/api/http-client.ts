@@ -66,6 +66,7 @@ const SUPPORTED: ReadonlySet<string> = new Set<keyof ApiClient>([
 	'dismissSkippedEvents',
 	'cancelRun',
 	'retryGroupMember',
+	'rerunRun',
 	'cancelMatchingRuns',
 	'listJobs',
 	'getJob',
@@ -654,6 +655,15 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, fetch: answer, 
 			const runId = newRequestId();
 			const body = { run_id: runId, group_run_id: groupRunId, job_key: jobKey, scope: retry, reason: 'Retried from the web UI' };
 			const { error, response } = await http.POST('/api/control/runs/retry-member', { body, params: { header: { 'x-sqb-csrf': csrfToken(document.cookie) } } });
+			forgetPending();
+			if (response.status === 401) onUnauthorized();
+			if (!response.ok) throw new ApiError(errorText(error, response), response.status);
+			return runId;
+		},
+		async rerunRun(scope: Scope, sourceRunId: string, fromFailure: boolean): Promise<string> {
+			const runId = newRequestId();
+			const body = { run_id: runId, source_run_id: sourceRunId, from_failure: fromFailure, priority: 0, reason: 'Rerun from the web UI' };
+			const { error, response } = await http.POST('/api/control/runs/rerun', { body, params: { header: { 'x-sqb-csrf': csrfToken(document.cookie) } } });
 			forgetPending();
 			if (response.status === 401) onUnauthorized();
 			if (!response.ok) throw new ApiError(errorText(error, response), response.status);
