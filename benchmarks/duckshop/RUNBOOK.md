@@ -162,8 +162,9 @@ sqb scenario test --target edge --select edge_cases
 
 The build loads the `edge__*` sources from fixed rows that `data_scale` does not change, creates
 the area's Python functions (`sql/functions/python/edge_*.py`, tagged `edge_case`), then builds the edge
-models and runs their tests and audits. `fct_edge_delivery_events` is disabled and reports
-`skip: disabled` (see [Rows outside the window](#rows-outside-the-window)).
+models and runs their tests and audits. `fct_edge_delivery_events` and
+`fct_edge_delivery_events_appended` are disabled and report `skip: disabled` (see
+[Rows outside the window](#rows-outside-the-window)).
 
 `int_edge_basket_running_peaks` calls `edge_running_peaks`, a JavaScript function its pre-hook
 creates in the target schema. SQLBuild does not declare it, so the model's unit test needs a build
@@ -242,9 +243,11 @@ second run must leave the files unchanged.
 
 `fct_edge_delivery_events` filters its input by order date but is rebuilt by delivery date, so a
 window's load holds deliveries outside the window it replaces. SQLBuild refuses that load with
-`R012` rather than insert those deliveries again on every rerun. The model stays disabled
-(`enabled false`) as the acceptance case for the refusal; its unit test records the rows outside
-the window that the model emits.
+`R012`, first build included, rather than insert those deliveries again on every rerun.
+`fct_edge_delivery_events_appended` is its append copy: a delivery past the end of the window would
+become the next run's start and skip the orders before it, so SQLBuild refuses that load with
+`R012` too. Both models stay disabled (`enabled false`) as the acceptance cases for the refusal;
+their unit tests record the rows outside the window that the models emit.
 
 ## 8. Clean up
 

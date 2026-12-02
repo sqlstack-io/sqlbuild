@@ -1,4 +1,4 @@
-"""DuckDB E2E coverage: a cursor delete_insert writes only rows inside the window it replaces."""
+"""DuckDB E2E coverage: cursor incrementals write only rows their window allows."""
 
 import subprocess
 from datetime import UTC, date, datetime
@@ -9,6 +9,7 @@ import pytest
 from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
     BatchWindowStep,
     BatchWindowTestCase,
+    FirstBuildWindowTestCase,
     PartialRebuildStep,
     PartialRebuildTestCase,
     ReplayWindowTestCase,
@@ -130,6 +131,70 @@ def test_given_cursor_rows_outside_the_replay_window_when_building_then_the_repl
             step.description
         )
         assert delivery_window_ids(project_dir=project_dir) == step.expected_values, output
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        FirstBuildWindowTestCase(
+            description="an append first build with a delivery past its window is refused",
+            strategy="append",
+            cursor="delivered_on",
+            steps=(
+                BatchWindowStep("build over 3 deliveries", 3, _BUILD, 1, None),
+                BatchWindowStep("build over 5 deliveries", 5, _BUILD, 1, None),
+            ),
+        ),
+        FirstBuildWindowTestCase(
+            description="a delete_insert first build with a delivery past its window is refused",
+            strategy="delete_insert",
+            cursor="delivered_on",
+            steps=(
+                BatchWindowStep("build over 3 deliveries", 3, _BUILD, 1, None),
+                BatchWindowStep("build over 5 deliveries", 5, _BUILD, 1, None),
+            ),
+        ),
+        FirstBuildWindowTestCase(
+            description="an append cursor passed through unchanged keeps every delivery",
+            strategy="append",
+            cursor="ordered_on",
+            steps=(
+                BatchWindowStep("build over 3 deliveries", 3, _BUILD, 0, (1, 2, 3)),
+                BatchWindowStep("build over 5 deliveries", 5, _BUILD, 0, (1, 2, 3, 3, 4, 5)),
+            ),
+        ),
+        FirstBuildWindowTestCase(
+            description="a delete_insert cursor passed through unchanged keeps every delivery",
+            strategy="delete_insert",
+            cursor="ordered_on",
+            steps=(
+                BatchWindowStep("build over 3 deliveries", 3, _BUILD, 0, (1, 2, 3)),
+                BatchWindowStep("build over 5 deliveries", 5, _BUILD, 0, (1, 2, 3, 4, 5)),
+            ),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_first_build_with_rows_past_its_window_when_building_then_it_is_refused(
+    test_case: FirstBuildWindowTestCase, tmp_path: Path
+) -> None:
+    project_dir: Path = prepare_delivery_window_project(
+        tmp_path=tmp_path, strategy=test_case.strategy, cursor=test_case.cursor
+    )
+
+    step: BatchWindowStep
+    for step in test_case.steps:
+        write_delivery_window_rows(project_dir=project_dir, deliveries=step.events)
+        result: subprocess.CompletedProcess[str] = run_sqb(
+            command=step.command, project_dir=project_dir
+        )
+        output: str = result.stdout + result.stderr
+
+        assert delivery_window_ids(project_dir=project_dir) == step.expected_values, output
+        assert result.returncode == step.expected_exit_code, output
+        assert (test_case.expected_refusal in output) == (step.expected_exit_code == 1), (
+            step.description
+        )
 
 
 @pytest.mark.parametrize(
