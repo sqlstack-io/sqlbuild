@@ -869,4 +869,9 @@ pub(crate) const ENTRIES: &[HostEntry] = &[
         kind: HostKind::Function,
         edge: HostEdge::Executor,
     },
+    HostEntry {
+        name: "held_names",
+        kind: HostKind::Function,
+        edge: HostEdge::Executor,
+    },
 ];

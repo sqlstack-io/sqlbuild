@@ -166,7 +166,10 @@ def _execute_build_plan(
     test_results: tuple[SqlTestExecutionResult, ...]
     source_audit_results: tuple[AuditExecutionResult, ...]
     end_audit_results: tuple[AuditExecutionResult, ...]
-    with audit_result_publication_scope(plan=plan):
+    storage_database, storage_schema = runtime.own_tables_location or (None, None)
+    with audit_result_publication_scope(
+        plan=plan, storage_database=storage_database, storage_schema=storage_schema
+    ):
         (
             model_results,
             seed_results,
@@ -186,6 +189,8 @@ def _execute_build_plan(
             results=all_audit_results,
             adapter=adapter,
             connection=scheduler_connection,
+            storage_database=storage_database,
+            storage_schema=storage_schema,
         )
 
     result: BuildExecutionResult = aggregate_build_result(

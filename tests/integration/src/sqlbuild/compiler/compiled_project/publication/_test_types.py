@@ -1295,6 +1295,15 @@ class ManagedLoaderCatalogTestCase:
 
 
 @dataclass(frozen=True)
+class OwnTablesAuditServerTestCase:
+    """A served target with models outside any target schema, and where its audit history goes."""
+
+    description: str
+    target_schema: str
+    expected_state_schema: str
+
+
+@dataclass(frozen=True)
 class PreservedOwnTablesServerTestCase:
     """A warehouse a `preserve` target builds in, and the adapter its cost-recording one extends."""
 

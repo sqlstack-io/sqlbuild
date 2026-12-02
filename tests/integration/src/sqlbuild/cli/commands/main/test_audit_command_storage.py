@@ -33,9 +33,19 @@ _ORDERS_MODEL: str = (
     "test_case",
     [
         PreservedTargetAuditTestCase(
-            description="a preserved schema stores history beside the models",
+            description="a preserved schema stores history in the adapter's default schema",
             target_toml='schema = "preserve"\n',
-            expected_history_schema="sales",
+            expected_history_schema="main",
+        ),
+        PreservedTargetAuditTestCase(
+            description="a preserved schema stores history in the loader schema when set",
+            target_toml='schema = "preserve"\nloader_schema = "sqlbuild_state"\n',
+            expected_history_schema="sqlbuild_state",
+        ),
+        PreservedTargetAuditTestCase(
+            description="a per-model schema stores history in the adapter's default schema",
+            target_toml='schema = "${CTX:model.schema}"\n',
+            expected_history_schema="main",
         ),
         PreservedTargetAuditTestCase(
             description="a named schema stores history in it",
@@ -45,7 +55,7 @@ _ORDERS_MODEL: str = (
     ],
     ids=lambda case: case.description,
 )
-def test_given_a_target_schema_when_auditing_alone_then_history_is_stored_where_a_build_stores_it(
+def test_given_a_target_schema_when_building_and_auditing_then_history_is_stored_in_the_own_tables_place(
     test_case: PreservedTargetAuditTestCase,
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],

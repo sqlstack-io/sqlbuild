@@ -1,6 +1,10 @@
 //! `sqb seed`: compile the selected seeds, load them, and report.
 
+use crate::bindings::_helpers::build_command::completion::{RUN_HISTORY_TABLES, located};
+use sqlbuild_python_compile::compile_driver::main::setup::project_target_settings::project_target_settings;
+use sqlbuild_python_front::native_host::models::Location;
 use sqlbuild_python_planner::live_reads::models::LiveReads;
+use sqlbuild_python_project::native_host::main::runs_in_own_tables::runs_in_own_tables;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Instant;
@@ -445,6 +449,25 @@ fn load_seeds<'py>(
     Ok(results)
 }
 
+/// Where `sqb seed` keeps SQLBuild's own tables; S105 before loading when it records its run there and the target has none.
+fn own_tables_place(
+    invocation: &Bound<'_, PyAny>,
+    pipeline: &Bound<'_, PyAny>,
+) -> PyResult<Option<Location>> {
+    let adapter: Bound<'_, PyAny> = native_field(invocation, "adapter")?;
+    located(
+        project_target_settings(
+            &native_field(invocation, "discovered_inputs")?,
+            &native_field(pipeline, "project")?,
+            (&native_field(invocation, "connection_config")?, &adapter),
+        )?
+        .own_tables_place(&adapter, || {
+            Ok(runs_in_own_tables(SEED_COMMAND, (&adapter, pipeline))?
+                .then_some(RUN_HISTORY_TABLES))
+        })?,
+    )
+}
+
 /// Run one `sqb seed` request.
 #[pyfunction]
 #[pyo3(signature = (*, request))]
@@ -465,6 +488,7 @@ pub(crate) fn run_seed<'py>(
         discovered,
     )?;
     let pipeline: Bound<'_, PyAny> = compile_seeds(request, &invocation)?;
+    let own_tables: Option<Location> = own_tables_place(&invocation, &pipeline)?;
     if let Some(worker) = &worker {
         let seeds: Vec<String> = seed_names(&pipeline)?
             .into_iter()
@@ -487,7 +511,10 @@ pub(crate) fn run_seed<'py>(
     let recorder: Option<RunRecorder<'_>> = run_recorder(
         (SEED_COMMAND, env!("CARGO_PKG_VERSION")),
         (request, &invocation, &pipeline),
-        worker.as_ref().map(|worker| worker.server_run()),
+        (
+            worker.as_ref().map(|worker| worker.server_run()),
+            own_tables,
+        ),
     )?;
     let started: Instant = Instant::now();
     let loaded: PyResult<Vec<Bound<'_, PyAny>>> =

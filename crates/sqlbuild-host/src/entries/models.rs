@@ -380,6 +380,7 @@ pub enum ExecutorHost {
     LeftoverReviewSchemas,
     ResumeExpiredDynamicHolds,
     PlanLoads,
+    HeldDynamicNames,
 }
 
 impl ExecutorHost {

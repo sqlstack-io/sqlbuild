@@ -4,6 +4,7 @@ use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyModuleMethods, PyRes
 use pyo3::types::PyDict;
 use pyo3::{IntoPyObject, pyfunction, wrap_pyfunction};
 
+use crate::bindings::_helpers::build_command::completion::plan_own_tables;
 use crate::bindings::_helpers::dbt_interop::execution::render_dbt_execution_summary_footer;
 use crate::bindings::_helpers::dbt_interop::pipeline_prologue::progress;
 use crate::bindings::_helpers::dbt_interop::plan::render_dbt_interop_plan;
@@ -21,9 +22,11 @@ use sqlbuild_python_base::build_command::main::text::text;
 use sqlbuild_python_base::build_command::main::tuple::tuple;
 use sqlbuild_python_base::records::main::construct::new_record::new_record;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
+use sqlbuild_python_base::records::main::construct::record_class::record_class;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::replaced::replaced;
 use sqlbuild_python_base::records::types::RecordId;
+use sqlbuild_python_compile::compile_driver::main::setup::project_target_settings::project_target_settings;
 use sqlbuild_python_front::command_runtime::main::resolve_concurrency::resolve_concurrency;
 use sqlbuild_python_front::contracts::main::resolve_target_config::resolve_target_config;
 use sqlbuild_python_output::build_progress::models::ConnectionProgressReporter;
@@ -276,6 +279,27 @@ fn execution_limits<'py>(
     .getattr("execution_limits")
 }
 
+/// The SQLBuild work's own-tables place, or None; S105 first when it writes one with no place.
+fn own_tables_location<'py>(
+    request: &Bound<'py, PyAny>,
+    (discovered, project): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    (connection_config, adapter): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    plan: &Bound<'py, PyAny>,
+) -> PyResult<Bound<'py, PyAny>> {
+    let py: Python<'py> = request.py();
+    let command: Bound<'py, PyAny> = native_field(request, "command")?;
+    let build: bool = command.eq(native_field(
+        &record_class(py, RecordId::DbtInteropCommand)?,
+        "BUILD",
+    )?)?;
+    let place = project_target_settings(discovered, project, (connection_config, adapter))?
+        .own_tables_place(adapter, || plan_own_tables(plan, build, boolean(py, false)))?;
+    match place {
+        Some((database, schema)) => tuple(py, &[database, schema]),
+        None => Ok(none(py)),
+    }
+}
+
 /// Execute the planned SQLBuild phase with the selected target's execution limits.
 #[pyfunction]
 #[pyo3(signature = (**options))]
@@ -289,6 +313,15 @@ pub(crate) fn run_dbt_sqlbuild_work<'py>(
     let compiled = args.value("compiled")?;
     let project = native_field(&compiled, "project")?;
     let discovered = native_field(&invocation, "discovered_inputs")?;
+    let own_tables_location = own_tables_location(
+        &request,
+        (&discovered, &project),
+        (
+            &args.value("connection_config")?,
+            &native_field(&compiled, "adapter")?,
+        ),
+        &args.value("plan_output")?,
+    )?;
     let context = new_record_with(
         py,
         RecordId::DbtSqlbuildWorkContext,
@@ -329,6 +362,7 @@ pub(crate) fn run_dbt_sqlbuild_work<'py>(
             py,
             &[
                 ("context", context),
+                ("own_tables_location", own_tables_location),
                 ("command", native_field(&request, "command")?),
                 ("project", project),
                 ("project_dir", native_field(&request, "project_dir")?),

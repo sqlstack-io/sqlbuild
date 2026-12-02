@@ -75,6 +75,7 @@ def test_given_executed_measurement_when_projected_then_builds_record_and_lifecy
             results=(build_projection_result(),),
             adapter=adapter,
             connection=object(),
+            storage_schema="analytics",
         )
 
     assert projection.written_count == 1
@@ -153,6 +154,7 @@ def test_given_failed_audit_when_projected_then_history_and_event_say_whether_it
             ),
             adapter=adapter,
             connection=object(),
+            storage_schema="analytics",
         )
 
     assert [(record.outcome, record.metadata_json) for record in records] == [
@@ -235,6 +237,7 @@ def test_given_history_storage_failure_when_projected_then_reports_degradation_w
             results=(build_projection_result(),),
             adapter=adapter,
             connection=object(),
+            storage_schema="analytics",
         )
 
     assert projection.degraded is True

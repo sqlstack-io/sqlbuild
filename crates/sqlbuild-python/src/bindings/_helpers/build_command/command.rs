@@ -11,7 +11,7 @@ use sqlbuild_state::runs::constants::BUILD_COMMAND;
 
 use crate::bindings::_helpers::build_command::completion::{
     complete_direct_build, finalize_exceptional_cost, finalize_no_work_with_timings, finished_run,
-    record_pending_cost, write_partial_timings,
+    record_pending_cost, require_own_tables_place, write_partial_timings,
 };
 use crate::bindings::_helpers::build_command::execution::execute_direct_build;
 use crate::bindings::_helpers::build_command::invocation::{BuildContext, resolve_build_context};
@@ -34,6 +34,7 @@ use sqlbuild_python_front::discovery::main::sources::consumer_uses::consumer_use
 use sqlbuild_python_front::discovery::main::sources::provider_uses::provider_uses;
 use sqlbuild_python_front::discovery::main::sources::require_used_secrets::require_used_secrets;
 use sqlbuild_python_front::discovery::main::sources::sink_uses::sink_uses;
+use sqlbuild_python_front::native_host::models::Location;
 use sqlbuild_python_output::recall::main::write_stderr::write_stderr;
 use sqlbuild_python_planner::observations::main::arm_source_capture::arm_source_capture;
 use sqlbuild_python_planner::observations::main::take_source_capture::take_source_capture;
@@ -166,11 +167,15 @@ fn run_captured_build(context: &BuildContext<'_>, providers: &Bound<'_, PyAny>) 
     if finalize_no_work_with_timings(context, &pipeline)? {
         return Ok(0);
     }
+    let own_tables: Option<Location> = require_own_tables_place(context, &pipeline)?;
     let started_at: Bound<'_, PyAny> = record_pending_cost(context, &pipeline)?;
     let recorder: Option<RunRecorder<'_>> = run_recorder(
         (BUILD_COMMAND, env!("CARGO_PKG_VERSION")),
         (&context.request, &context.invocation, &pipeline),
-        context.worker.as_ref().map(|worker| worker.server_run()),
+        (
+            context.worker.as_ref().map(|worker| worker.server_run()),
+            own_tables,
+        ),
     )?;
     match execute_direct_build(context, &pipeline, providers) {
         Ok((preparation, outcome, checks)) => {

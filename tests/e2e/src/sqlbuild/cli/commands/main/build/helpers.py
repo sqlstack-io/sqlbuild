@@ -2411,6 +2411,41 @@ def prepare_preserve_own_tables_project(
     )
 
 
+_NO_DEFAULT_SCHEMA_ADAPTER: str = (
+    "from sqlbuild.adapters.duckdb.classes.duckdb_adapter import DuckDbAdapter\n\n\n"
+    "class DuckDbNoDefaultSchemaAdapter(DuckDbAdapter):\n"
+    '    adapter_name = "duckdb_costs"\n\n'
+    "    def default_schema(self):\n"
+    "        return None\n"
+)
+_AUDITED_ORDERS: str = (
+    'MODEL (description "Orders.",\n  columns (order_id (audits [not_null])),\n);\n\n'
+    "SELECT 1 AS order_id, 100 AS amount_cents\n"
+)
+_REGIONS_SEED: dict[str, str] = {
+    "sql/seeds/regions.csv": "region_id\n1\n",
+    "sql/seeds/schema.yml": (
+        "seeds:\n  - name: regions\n    description: Regions.\n"
+        "    columns:\n      - name: region_id\n        type: INTEGER\n"
+    ),
+}
+
+
+def prepare_unplaced_own_tables_project(*, tmp_path: Path) -> Path:
+    """A `preserve` project on an adapter without a default schema, with an audit and a seed."""
+
+    project_dir: Path = prepare_preserve_own_tables_project(
+        tmp_path=tmp_path,
+        target_lines='schema = "preserve"\n',
+        adapter_source=_NO_DEFAULT_SCHEMA_ADAPTER,
+    )
+    _ = (project_dir / "sql/models/orders.sql").write_text(_AUDITED_ORDERS, encoding="utf-8")
+    (project_dir / "sql/seeds").mkdir(parents=True, exist_ok=True)
+    for relative, content in _REGIONS_SEED.items():
+        _ = (project_dir / relative).write_text(content, encoding="utf-8")
+    return project_dir
+
+
 def duckdb_schema_names(db_path: Path) -> set[str]:
     """The schemas in a DuckDB file."""
 

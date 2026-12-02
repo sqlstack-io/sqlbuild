@@ -3,6 +3,7 @@
 use crate::contracts::main::resolve_target_config::resolve_target_config;
 use crate::contracts::main::resolve_target_name::resolve_target_name;
 use crate::discovery::_helpers::project::project_config::configured;
+use crate::discovery::constants::PAUSE_DYNAMIC;
 use pyo3::IntoPyObjectExt;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
 use sqlbuild_config::project::main::load_dynamic_config::load_dynamic_config;
@@ -23,7 +24,7 @@ pub fn configured_dynamic<'py>(
         match resolve_target_name(py, &project_config, &local_config, &selected_target)? {
             Some(name) => native_field(
                 &resolve_target_config(py, &project_config, &local_config, name.as_any())?,
-                "pause_dynamic",
+                PAUSE_DYNAMIC,
             )?
             .extract()?,
             None => None,
@@ -31,7 +32,7 @@ pub fn configured_dynamic<'py>(
     let config: DynamicConfig = configured(project_dir, load_dynamic_config)?;
     Ok(vec![
         (
-            "pause_dynamic",
+            PAUSE_DYNAMIC,
             paused.unwrap_or(false).into_bound_py_any(py)?,
         ),
         (

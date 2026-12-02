@@ -292,17 +292,19 @@ target, both resources and the relation; set a different `alias` on one of them.
 
 A target with `schema = "preserve"` keeps each model's own schema, and a schema each model
 resolves, such as `"${CTX:model.schema}"`, differs by model, so neither names a schema for the
-tables SQLBuild writes for itself: Snowflake resource costs (`_sqlbuild_resource_costs`),
+tables SQLBuild writes for itself: audit history (`_sqlbuild_audit_results`), the
+[run records](/docs/cli/build#run-records) of a run that writes no relation, Snowflake resource
+costs (`_sqlbuild_resource_costs`) and [dynamic model](/docs/concepts/models/dynamic) pauses,
 [`sqb diff`](/docs/concepts/diff#stable-query-results-and-cleanup) query scratch tables, and
-[`sqb review`](/docs/cli/review) ownership markers. SQLBuild never creates a schema named
-`preserve` for them. They go to:
+[`sqb review`](/docs/cli/review) ownership markers. A target with a single schema keeps them in
+that schema. SQLBuild never creates a schema named `preserve` for them. They go to:
 
 | Target | Schema of SQLBuild's own tables |
 |--------|---------------------------------|
 | `schema = "preserve"` with `loader_schema` | `loader_schema` |
 | Otherwise, adapter with a default schema | The adapter's default schema, such as `main` on DuckDB or `public` on PostgreSQL |
 | Otherwise, adapter without one, such as Snowflake, BigQuery or Databricks, with `loader_schema` | `loader_schema` |
-| Otherwise, or no target selected | None: a query diff, a review, or on Snowflake a build with work to run or with `--defer-clone-from` stops with `S105` before running or cloning anything. Add `loader_schema = "..."` to the target |
+| Otherwise, or no target selected | None: a command that would write one of these tables stops with `S105` before running or cloning anything, such as a build or `sqb audit` that records audit results, a run that writes no relation, a query diff, a review, or on Snowflake a build with work to run or with `--defer-clone-from`. A build with `--no-audits` that writes relations still runs. Add `loader_schema = "..."` to the target |
 
 When the target names no single database, because `database` is unset, `preserve` or resolved per
 model, SQLBuild's own tables carry no database part. The warehouse puts them in the session's

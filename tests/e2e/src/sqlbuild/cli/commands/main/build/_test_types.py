@@ -1988,6 +1988,24 @@ class PreservedTargetOwnTablesRefusalE2ETestCase:
 
 
 @dataclass(frozen=True)
+class UnplacedOwnTablesRefusalE2ETestCase:
+    """A command writing SQLBuild's own tables on a target with no place for them."""
+
+    description: str
+    command: tuple[str, ...]
+    expected_refused_tables: str
+
+
+@dataclass(frozen=True)
+class UnplacedOwnTablesRunE2ETestCase:
+    """A command writing none of SQLBuild's own tables on a target with no place for them."""
+
+    description: str
+    command: tuple[str, ...]
+    expected_exit_code: int
+
+
+@dataclass(frozen=True)
 class DeferClonePlacementRefusalE2ETestCase:
     """A defer-clone build into a target with no place for SQLBuild's own tables."""
 

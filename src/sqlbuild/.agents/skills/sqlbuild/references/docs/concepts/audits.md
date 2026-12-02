@@ -152,7 +152,8 @@ change would not. It is recorded with each result in the `audit_meta_json` colum
 ## Result history
 
 Native warehouse adapters best-effort append confirmed audit outcomes to
-`_sqlbuild_audit_results`. Rows are immutable and use deterministic IDs, so retrying the same result
+`_sqlbuild_audit_results`, in the schema where SQLBuild keeps
+[its own tables](project-configuration.md#sqlbuilds-own-tables-without-a-target-schema). Rows are immutable and use deterministic IDs, so retrying the same result
 is idempotent. Projection failure is reported separately and does not change the audit outcome or
 command exit code. A results table created before `audit_meta_json` existed gains that nullable
 column the first time a result with `meta` is recorded. A failure a build [ignored](#ignoring-audit-failures) is
