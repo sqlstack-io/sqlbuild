@@ -69,6 +69,6 @@ class RefusedSchemaCreateCase:
     """A history write whose `CREATE SCHEMA` the role is refused, with or without the schema."""
 
     description: str
-    schema_exists: bool
+    schema_exists: bool | None
     expected_written_count: int
     expected_degraded: bool

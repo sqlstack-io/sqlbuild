@@ -483,6 +483,12 @@ def _create_schema(
         for sql in adapter.render_create_schema(database=database, schema=schema):
             _ = adapter.execute(connection=connection, sql=sql)
     except Exception as error:
-        if adapter.schema_exists(connection=connection, database=database, schema=schema):
+        try:
+            exists: bool = adapter.schema_exists(
+                connection=connection, database=database, schema=schema
+            )
+        except Exception:
+            exists = False
+        if exists:
             return
         raise AuditResultStorageError("failed to create the audit history schema") from error

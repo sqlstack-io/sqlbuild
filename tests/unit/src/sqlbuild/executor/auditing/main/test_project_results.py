@@ -432,6 +432,12 @@ def test_given_publication_scope_when_audits_complete_then_events_precede_batch_
             expected_written_count=0,
             expected_degraded=True,
         ),
+        RefusedSchemaCreateCase(
+            description="a failing schema lookup degrades the history write",
+            schema_exists=None,
+            expected_written_count=0,
+            expected_degraded=True,
+        ),
     ],
     ids=lambda case: case.description,
 )
@@ -448,6 +454,12 @@ def test_given_refused_schema_create_when_projected_then_history_needs_only_an_e
         del connection
         raise PermissionError(f"permission denied: {sql}")
 
+    def schema_exists(**kwargs: object) -> bool:
+        del kwargs
+        if test_case.schema_exists is None:
+            raise ConnectionError("connection lost")
+        return test_case.schema_exists
+
     adapter: Any = cast(
         Any,
         SimpleNamespace(
@@ -455,7 +467,7 @@ def test_given_refused_schema_create_when_projected_then_history_needs_only_an_e
                 **vars(writer_adapter()),
                 "execute": refuse,
                 "render_create_schema": lambda **kwargs: ("CREATE SCHEMA IF NOT EXISTS analytics",),
-                "schema_exists": lambda **kwargs: test_case.schema_exists,
+                "schema_exists": schema_exists,
             }
         ),
     )
