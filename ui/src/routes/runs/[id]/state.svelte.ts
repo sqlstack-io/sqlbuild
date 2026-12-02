@@ -137,9 +137,8 @@ export function createRunDetailState(runId: string) {
 	const events = $derived(nodeLogs.length ? [...(eventsRes.data ?? []), ...nodeLogs].sort((a, b) => a.occurredAt.localeCompare(b.occurredAt)) : (eventsRes.data ?? []));
 	const statementsOf = perRun((id) => followStatements(app.client, app.scope!, followOf(id), { id, ended: endedRuns().has(id) }));
 	const statementsRes = createResource((client) => (client.supports('listRunStatements') ? statementsOf.read() : Promise.resolve([])), runTopics, BULKY);
-	// A run's cost arrives only with a warehouse sync, not as the run moves.
-	const costOf = perRun((id) => app.client.listRunCost(app.scope!, id), () => ['warehouse_sync']);
-	const costRes = createResource((client) => (client.supports('listRunCost') ? costOf.read() : Promise.resolve([])), ['warehouse_sync'], BULKY);
+	// A run's cost arrives only with a warehouse sync, not as the run moves; a group run's lists its job runs' too.
+	const costRes = createResource((client, scope) => (client.supports('listRunCost') ? client.listRunCost(scope, runId) : Promise.resolve([])), ['warehouse_sync'], BULKY);
 
 	const detail = $derived(detailRes.data ?? null);
 	const run = $derived(detail?.run ?? null);
@@ -440,9 +439,6 @@ export function createRunDetailState(runId: string) {
 			},
 			get statements() {
 				return statementsOf.whole;
-			},
-			get cost() {
-				return costOf.whole;
 			}
 		},
 		get cost() {

@@ -139,7 +139,7 @@ export interface ApiClient extends PlatformApi {
 	listRunStatements(scope: Scope, runId: string, after?: number | null): Promise<RunStatementPage>;
 	/** The audit failures a run and its group's current member runs let through, run by run. */
 	listRunIgnoredAudits(scope: Scope, runId: string): Promise<IgnoredAuditFailure[]>;
-	/** The latest estimated query cost observations of one run; empty until a collection synced. */
+	/** The latest estimated query cost observations of one run, and of its job runs for a group run; empty until a collection synced. */
 	listRunCost(scope: Scope, runId: string): Promise<RunCostRow[]>;
 	/** Estimated query cost of the runs that started in the last `days` days, by job, warehouse size and node. */
 	getCostSummary(scope: Scope, days: number): Promise<CostSummary>;

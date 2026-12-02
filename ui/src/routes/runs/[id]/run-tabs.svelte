@@ -123,7 +123,7 @@
 		t === 'statements'
 			? view.whole.statements ? statements.length : undefined
 			: t === 'cost'
-				? view.cost && view.whole.cost ? view.cost.resources.filter((r) => !filtering || sel.has(r.nodeKey)).length : undefined
+				? view.cost ? view.cost.resources.filter((r) => !filtering || sel.has(r.nodeKey)).length : undefined
 				: view.whole.events && (!printed || view.whole.output) ? logCount : undefined;
 	const chipText = $derived(view.focus ? view.focus.label : filterKeys.length === 1 ? filterKeys[0] : `${filterKeys.length} selected nodes`);
 	function showAll() {
