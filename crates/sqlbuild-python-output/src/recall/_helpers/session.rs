@@ -232,7 +232,7 @@ fn invocation_facts(
     let no_connection: bool = facts.command.as_deref() == Some(DEBUG_COMMAND)
         && attribute(args, NO_CONNECTION_ATTRIBUTE)?.is_truthy()?;
     Ok(InvocationContext {
-        origin: Some(invocation_origin(external_context.is_some(), environment).to_owned()),
+        origin: Some(invocation_origin(external_context.as_deref(), environment).to_owned()),
         command_mode: command_mode(facts.command.as_deref(), no_connection).map(str::to_owned),
         command: facts.command.clone(),
         subcommand: facts.subcommand.clone(),

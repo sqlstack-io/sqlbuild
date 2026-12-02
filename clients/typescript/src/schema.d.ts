@@ -4727,6 +4727,8 @@ export interface components {
         RunClaim: {
             /** Format: uuid */
             claim_id: string;
+            /** @description The job key of the group this run is a member of; recovery listings leave it unset. */
+            group_key?: string | null;
             request: components["schemas"]["RunRequest"];
         };
         /**

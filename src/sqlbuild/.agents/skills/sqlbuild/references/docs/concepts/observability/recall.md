@@ -224,7 +224,8 @@ Every command is recorded in the store of the target it ran against, including a
 `sqb debug --target prod --no-connection` on a laptop. Each invocation therefore says where it came
 from, so a local check reads differently from a failed scheduled build:
 
-- `origin` is `integration` when an integration such as Dagster started the command (it records
+- `origin` is `orchestrated` when a SQLBuild server launched the command on a location,
+  `integration` when another integration such as Dagster started it (both record
   `external_context`), `ci` when the command ran in CI, and `local` otherwise. CI is detected from
   the variables CI systems set: `CI`, `GITHUB_ACTIONS`, `GITLAB_CI`, `BUILDKITE`, `JENKINS_URL`,
   `CIRCLECI`, `TF_BUILD`, `TEAMCITY_VERSION`, `BITBUCKET_BUILD_NUMBER` and `CODEBUILD_BUILD_ID`
@@ -235,7 +236,8 @@ from, so a local check reads differently from a failed scheduled build:
 - `external_context` is the JSON object the integration supplied. The `invocations` view exposes
   its common fields as columns: `integration` (for example `dagster`), `integration_job`,
   `integration_run_id` and `integration_retry`. The Dagster integration also records `step_key`
-  and `partition_key`, which you read from `external_context` with the store's JSON functions.
+  and `partition_key`, and a SQLBuild server records `group_name` for a job that ran in a group;
+  read these from `external_context` with the store's JSON functions.
 
 ## Settings
 
@@ -420,7 +422,8 @@ The latest scheduled and CI builds, leaving out local diagnostics such as `sqb d
 ```bash
 sqb recall query "SELECT invocation_id, invocation_started_at, command, origin, status
   FROM invocations
-  WHERE command IN ('build', 'run', 'test', 'audit', 'seed') AND origin IN ('integration', 'ci')
+  WHERE command IN ('build', 'run', 'test', 'audit', 'seed')
+    AND origin IN ('orchestrated', 'integration', 'ci')
   ORDER BY invocation_started_at DESC LIMIT 10"
 ```
 
