@@ -50,7 +50,7 @@ from sqlbuild.executor.run._helpers.materializations.incremental import (
     execute_incremental_entry as execute_incremental_entry,
 )
 from sqlbuild.executor.run._helpers.materializations.incremental import (
-    refuse_first_build_rows_past_window_end,
+    first_build_window_refusal,
 )
 from sqlbuild.executor.run._helpers.materializations.microbatch import (
     execute_microbatch_entry as execute_microbatch_entry,
@@ -299,22 +299,12 @@ def _staged_lifecycle(
             hook_results=hook_results,
         )
 
-    try:
-        with diagnostics_context(sqlbuild_phase="dml", sqlbuild_action_name="check_window"):
-            refuse_first_build_rows_past_window_end(
-                context=context, staged_qualified=staging_qualified
-            )
-    except Exception as exc:
-        return build_failed_result(
-            entry=entry,
-            phase=ExecutionPhase.STAGING,
-            error=exc,
-            staging_relation=staging_qualified,
-            warnings=warnings,
-            audit_results=audit_results,
-            statement_recorder=statement_recorder,
-            hook_results=hook_results,
+    if (
+        window_refusal := first_build_window_refusal(
+            context=context, staging_qualified=staging_qualified, state=state
         )
+    ) is not None:
+        return window_refusal
 
     final_audit_run: FinalAuditRun = run_final_model_audits(
         relation_overrides={entry.name: staging_qualified},
