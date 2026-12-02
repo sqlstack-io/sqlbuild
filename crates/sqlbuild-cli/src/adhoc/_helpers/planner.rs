@@ -30,9 +30,9 @@ use crate::adhoc::models::Refusal;
 
 use crate::adhoc::constants::{
     ADHOC_VERBS, ALLOWED_DESTS, AUTO_APPROVE_DEST, BUILD_VERB, CHANGED_COUNTS_DEST, CHANGED_DEST,
-    CLONE_KINDS, CLONE_ORIGIN_FLAG, CLONE_VERB, COMMAND_DEST, FRESHNESS_VERB, INCLUDE_PYTHON_DEST,
-    INTEGER_CONVERTERS, JANITOR_VERB, LOAD_BUILD_SETTINGS, LOAD_SOURCES_DEST, LOAD_VERB,
-    POSITIVE_INTEGER_CONVERTER, REFUSED_DESTS, RELOAD_DEST, SEED_VERB, SELECTOR_DESTS,
+    CLONE_KINDS, CLONE_ORIGIN_DEST, CLONE_ORIGIN_FLAG, CLONE_VERB, COMMAND_DEST, FRESHNESS_VERB,
+    INCLUDE_PYTHON_DEST, INTEGER_CONVERTERS, JANITOR_VERB, LOAD_BUILD_SETTINGS, LOAD_SOURCES_DEST,
+    LOAD_VERB, POSITIVE_INTEGER_CONVERTER, REFUSED_DESTS, RELOAD_DEST, SEED_VERB, SELECTOR_DESTS,
     SQL_TEST_KIND, UNIT_TEST_VERBS, VARS_CONVERTER, VARS_DEST,
 };
 use crate::argv::main::command_settings_arguments::command_settings_arguments;
@@ -199,6 +199,9 @@ pub(crate) fn command_parts(command: &[String]) -> Result<CommandParts, String> 
         if settings.get(RELOAD_DEST) == Some(&Json::Bool(true)) {
             settings.remove(LOAD_SOURCES_DEST);
         }
+    }
+    if verb == CLONE_VERB && !settings.contains_key(CLONE_ORIGIN_DEST) {
+        return Err("--from must name the target to copy from".into());
     }
     if verb == JANITOR_VERB {
         settings.insert(AUTO_APPROVE_DEST.to_owned(), json!(true));

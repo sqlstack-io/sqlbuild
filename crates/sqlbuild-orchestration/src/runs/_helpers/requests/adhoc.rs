@@ -95,7 +95,7 @@ pub(crate) async fn frozen_publication_request(
         .first()
         .and_then(|row| row["image_id"].as_str())
         .map(str::to_owned);
-    let (transaction, (adhoc, running)) = named_runs(transaction, &past).await?;
+    let (transaction, (beyond, running)) = named_runs(transaction, &past).await?;
     let write_set: BTreeSet<String> = match command {
         RunCommand::Janitor => held_write_set(
             &publication.writers,
@@ -144,7 +144,7 @@ pub(crate) async fn frozen_publication_request(
         chain_run_id: None,
         stale_reads: Vec::new(),
     };
-    let fit = rerun_fit(&request.command, (&frozen, &past), &adhoc);
+    let fit = rerun_fit(&request.command, (&frozen, &past), &beyond);
     if fit == RerunFit::Within {
         frozen.origin = RunOrigin::Rerun;
     }
@@ -168,11 +168,17 @@ pub(crate) async fn frozen_publication_request(
     ))
 }
 
-/// Of the `past` runs, the ad-hoc ones, whose reruns also need run.adhoc (a rerun launched within the runs it named reran no ad-hoc work), and those still under way.
+/// Of the `past` runs, why rerunning each one needs run.adhoc (an ad-hoc run, whose rerun launched within the runs it named reran no ad-hoc work, or a clone or janitor run, which a build doesn't repeat), and those still under way.
 async fn named_runs(
     transaction: ControlTransaction,
     past: &PastRuns,
-) -> Result<(ControlTransaction, (BTreeSet<Uuid>, BTreeSet<Uuid>)), ControlError> {
+) -> Result<
+    (
+        ControlTransaction,
+        (BTreeMap<Uuid, &'static str>, BTreeSet<Uuid>),
+    ),
+    ControlError,
+> {
     if past.is_empty() {
         return Ok((transaction, Default::default()));
     }
@@ -181,13 +187,13 @@ async fn named_runs(
     let (transaction, rows) = query(
         transaction,
         &format!(
-            "SELECT run_id, kind, origin, rerun_of_run_id, status FROM sqb_runs WHERE run_id IN ({})",
+            "SELECT run_id, kind, origin, rerun_of_run_id, status, request_json FROM sqb_runs WHERE run_id IN ({})",
             places.join(",")
         ),
         ids.into_iter().map(Parameter::Id).collect(),
     )
     .await?;
-    let (mut adhoc, mut running) = (BTreeSet::new(), BTreeSet::new());
+    let (mut beyond, mut running) = (BTreeMap::new(), BTreeSet::new());
     for row in &rows {
         let Some(id) = row["run_id"].as_str() else {
             continue;
@@ -196,8 +202,19 @@ async fn named_runs(
             .map_err(|error| ControlError::Schema(format!("stored run ID: {error}")))?;
         let launched_rerun =
             row["origin"].as_str() == Some("rerun") && row["rerun_of_run_id"].is_null();
+        let command: RunCommand = serde_json::from_value(
+            row["request_json"]
+                .get("command")
+                .cloned()
+                .unwrap_or_else(|| json!(RunCommand::Build)),
+        )
+        .map_err(|error| ControlError::Schema(format!("stored run command: {error}")))?;
         if row["kind"].as_str() == Some("adhoc") && !launched_rerun {
-            adhoc.insert(run_id);
+            beyond.insert(run_id, "an ad-hoc run");
+        } else if command == RunCommand::Clone {
+            beyond.insert(run_id, "a clone run");
+        } else if command == RunCommand::Janitor {
+            beyond.insert(run_id, "a janitor run");
         }
         let status: RunStatus = serde_json::from_value(row["status"].clone())
             .map_err(|error| ControlError::Schema(format!("stored run status: {error}")))?;
@@ -205,7 +222,7 @@ async fn named_runs(
             running.insert(run_id);
         }
     }
-    Ok((transaction, (adhoc, running)))
+    Ok((transaction, (beyond, running)))
 }
 
 /// `command` planned over one publication's nodes and its jobs, or why the planner refuses it.

@@ -20,6 +20,8 @@ pub(crate) const CLONE_KINDS: [&str; 5] = ["model", "seed", "source", "udf", "ta
 
 /// The flag naming the target a clone copies from, which `sqb clone` requires.
 pub(crate) const CLONE_ORIGIN_FLAG: &str = "--from";
+/// The parser destination of `--from`.
+pub(crate) const CLONE_ORIGIN_DEST: &str = "from_target";
 
 /// The verb that cleans up the whole target; it selects nothing.
 pub(crate) const JANITOR_VERB: &str = "janitor";
@@ -128,7 +130,7 @@ pub(crate) const INTEGER_CONVERTERS: [&str; 2] = ["int", POSITIVE_INTEGER_CONVER
 pub(crate) const POSITIVE_INTEGER_CONVERTER: &str = "_positive_integer";
 
 /// Refused destinations: the flag people typed and why an ad-hoc run cannot honour it.
-pub(crate) const REFUSED_DESTS: [(&str, &str, &str); 26] = [
+pub(crate) const REFUSED_DESTS: [(&str, &str, &str); 27] = [
     (
         "select_file",
         "--select-file",
@@ -212,6 +214,11 @@ pub(crate) const REFUSED_DESTS: [(&str, &str, &str); 26] = [
     (
         "to_target",
         "--to",
+        "the run's target is the one you are viewing",
+    ),
+    (
+        "as_target",
+        "--as",
         "the run's target is the one you are viewing",
     ),
     (

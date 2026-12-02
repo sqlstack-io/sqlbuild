@@ -1381,6 +1381,11 @@ what failed:
 `failed:<id>+,run:<id>` selects what didn't succeed and what depends on it, within the run. Without
 `,run:<id>` it also selects downstream nodes other jobs build, which needs `run.adhoc`.
 
+To copy again what a clone run failed to copy, name it in a clone:
+`["clone", "--from", "production", "--select", "failed:<id>"]`. A janitor run's objects aren't
+nodes of the project, so `failed:` selects none of them; rerun the janitor run to run the whole
+janitor again.
+
 A selection can name a run that is still running, such as a group run whose other jobs carry on.
 `failed:<id>` takes the nodes that had failed when you start the build. `skipped:<id>` takes the
 nodes those failures block: skipped already, or still to run but never to be built because of them,
@@ -1392,7 +1397,7 @@ the running run releases the nodes it writes.
 | --- | --- |
 | Every selector names a run with `run:`, `failed:` or `skipped:`, alone, with `+` or intersected (`run:<id>,orders`), and every node it selects was selected, failed or skipped in those runs | `run.rerun` or `run.adhoc` on every node |
 | A selector names no run, a node it selects is outside the named runs, or it has any option, such as `--full-refresh` | `run.adhoc`, and the option's permission |
-| A named run was an ad-hoc run, or the verb isn't `build` | `run.adhoc` |
+| A named run was an ad-hoc, clone or janitor run, or the verb isn't `build` | `run.adhoc` |
 
 A refusal says how the build goes beyond the runs it names, such as
 `missing run.adhoc permission for this target: run.rerun covers only a build of the runs it names,
@@ -1453,8 +1458,7 @@ job's settings, and refuses a plan of it.
 
 A priority above 0 also needs `run.prioritise`. Among built-in roles only Admin grants
 `run.rewrite_history`, `run.warehouse`, `run.vars`, `run.load`, `run.clone`, `run.janitor` and
-`run.prioritise`. Every other
-flag is refused with its reason:
+`run.prioritise`. Every other flag is refused with its reason:
 
 | Refused flags | Reason |
 | --- | --- |
@@ -1464,7 +1468,8 @@ flag is refused with its reason:
 | `--debug` | It prints executed SQL |
 | `--since`, `--explain` | They need the worker's Git checkout |
 | `--select-file` | It reads a file on the worker |
-| `--target`, `--to`, `--project-dir` and the `--dbt-*` paths | Workers run the published project for the request's target |
+| `--target`, `--to`, `--as` | The run's target is the one you are viewing |
+| `--project-dir` and the `--dbt-*` paths | Workers run the published project |
 | `--drop-old-name-view` | It drops a live view early; run `sqb janitor` yourself for that |
 | `--json`, `--json-output`, `--event-output`, `--manifest`, `--no-color` | Workers own the run's output |
 
@@ -1563,7 +1568,7 @@ permissions = ["view.evidence"]
 | Selectors | Same grammar as a job's `select`; an unknown tag or name fails publication |
 | No matching nodes | Publication succeeds with a warning; the grant gives nothing |
 | Permissions | Any non-administrative action; `user.manage`, `role.assign` and `audit.view` are rejected |
-| Runs | `job.run`, `run.rerun` and `run.rewrite_history` need the permission on every node the run writes; an [ad-hoc command](#run-ad-hoc-commands) needs `run.adhoc` and its flags' permissions on every node it selects, or `run.rerun` when it only [reruns past runs](#rerun-past-runs); a priority above 0 also needs `run.prioritise` |
+| Runs | `job.run`, `run.rerun` and `run.rewrite_history` need the permission on every node the run writes; an [ad-hoc command](#run-ad-hoc-commands) needs `run.adhoc` and its flags' permissions on every node it selects (a janitor, on every node of the target), or `run.rerun` when it only [reruns past runs](#rerun-past-runs); a priority above 0 also needs `run.prioritise` |
 | Republish a location | `location.republish` on the location and target; reading its discovered sets back needs `view` |
 | Triggers | `trigger.toggle` (on, off) and `sensor.reset_cursor` (start over, skip an event) need the permission on every node a schedule's job writes. A sensor needs it on every node of the target, as does pausing or resuming a schedule whose job can't be read |
 | Listings | The catalog, statistics, providers and run list need `view` on every node of the current publication; partial coverage is denied, not filtered |

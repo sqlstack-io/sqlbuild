@@ -360,6 +360,11 @@ fn given_ad_hoc_commands_when_planned_then_flags_follow_the_allowlist_and_select
             expected_plan: Err("the following arguments are required: --from"),
         },
         AdhocPlanTestCase {
+            description: "clone refuses an empty origin",
+            command: &["clone", "--from", "", "--select", "orders"],
+            expected_plan: Err("--from must name the target to copy from"),
+        },
+        AdhocPlanTestCase {
             description: "clone refuses another destination",
             command: &[
                 "clone", "--from", "prod", "--to", "uat", "--select", "orders",
@@ -372,6 +377,13 @@ fn given_ad_hoc_commands_when_planned_then_flags_follow_the_allowlist_and_select
             description: "janitor selects nothing and approves its own plan",
             command: &["janitor", "--retention-days", "3"],
             expected_plan: Ok((&[], json!({"auto_approve": true, "retention_days": 3}))),
+        },
+        AdhocPlanTestCase {
+            description: "janitor refuses previewing as another target by its own flag",
+            command: &["janitor", "--as", "prod"],
+            expected_plan: Err(
+                "--as is not available for ad-hoc runs: the run's target is the one you are viewing",
+            ),
         },
         AdhocPlanTestCase {
             description: "janitor refuses dropping a live old-name view early",
