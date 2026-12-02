@@ -425,7 +425,7 @@ class PostgresAdapter(
             "SELECT table_name, table_schema, table_type "
             "FROM information_schema.tables WHERE 1=1"
             + _build_schemas_filter(schemas=schemas)
-            + _build_names_filter(names=names)
+            + _build_names_filter(names=names, ignore_case=True)
             + (f" AND table_catalog = {_quote_sql_string(database)}" if database else "")
         )
         cursor: Any = connection.execute(query)
@@ -459,7 +459,7 @@ class PostgresAdapter(
             "SELECT routine_name, routine_schema, routine_type "
             "FROM information_schema.routines WHERE 1=1"
             + _build_schemas_filter(schemas=schemas, column_name="routine_schema")
-            + _build_names_filter(names=names, column_name="routine_name")
+            + _build_names_filter(names=names, column_name="routine_name", ignore_case=True)
             + (f" AND routine_catalog = {_quote_sql_string(database)}" if database else "")
         )
         cursor: Any = connection.execute(query)
@@ -489,18 +489,17 @@ class PostgresAdapter(
     def existing_relation_columns(
         self, *, connection: Any, database: str | None, schema: str | None, name: str
     ) -> tuple[ColumnInfo, ...]:
-        """One relation's columns; casting its name to regclass makes a missing one an error."""
+        """One relation's columns, resolving its name as unquoted SQL does; a missing one errors."""
 
-        relation: str = ".".join(
-            self.render_identifier(part) for part in (schema, name) if part is not None
-        )
+        relation: str = self.render_qualified_name(database=None, schema=schema, name=name) or name
         cursor: Any = connection.execute(
-            information_schema_columns_sql(
-                database=database,
-                schema=schema,
-                name=name,
-                guard=f" AND {_quote_sql_string(relation)}::regclass IS NOT NULL",
-            )
+            "SELECT column_name, data_type FROM information_schema.columns "
+            "WHERE (table_schema::text, table_name::text) = ("
+            "SELECT n.nspname::text, c.relname::text FROM pg_class c "
+            "JOIN pg_namespace n ON n.oid = c.relnamespace "
+            f"WHERE c.oid = {_quote_sql_string(relation)}::regclass)"
+            + (f" AND table_catalog = {_quote_sql_string(database)}" if database else "")
+            + " ORDER BY ordinal_position"
         )
         return tuple(ColumnInfo(name=row[0], type=row[1]) for row in cursor.fetchall())
 
@@ -516,7 +515,7 @@ class PostgresAdapter(
             "SELECT table_name, column_name, data_type "
             "FROM information_schema.columns WHERE 1=1"
             + _build_schemas_filter(schemas=schemas)
-            + _build_names_filter(names=names)
+            + _build_names_filter(names=names, ignore_case=True)
             + (f" AND table_catalog = {_quote_sql_string(database)}" if database else "")
             + " ORDER BY table_name, ordinal_position"
         )
