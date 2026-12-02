@@ -202,7 +202,8 @@ a late older version, a redelivered version, a delete and a new shipment, and th
 It plans `int_edge_delivery_status_replaced` as a `delete_insert` that replaces each recomputed
 shipment by key, and its audits pass.
 `snap_edge_delivery_status_dates` closes each changed shipment's first version on the second
-load's day; its validity columns stay `DATE`, the type of its `updated_at`.
+load's day; its validity columns stay `DATE`, the type of its `updated_at`, and so does the run
+time it would stamp on a shipment that vanished.
 Load with `sqb load` and build with `--no-load`, so that each build reads exactly the load you
 chose.
 

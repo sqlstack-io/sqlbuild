@@ -791,6 +791,14 @@ def _apply_timestamp_snapshot_changes(
         observed_at_column=entry.observed_at_column,
         initial_valid_from=entry.initial_valid_from,
         invalidate_hard_deletes=entry.invalidate_hard_deletes,
+        updated_at_type=next(
+            (
+                column.type
+                for column in delta_columns
+                if column_name_key(column.name) == column_name_key(updated_at_column)
+            ),
+            None,
+        ),
     )
     statement_recorder.record_many(statements)
     with adapter.transaction(connection):

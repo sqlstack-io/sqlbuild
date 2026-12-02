@@ -305,6 +305,10 @@ class SnapshotSqlDialect:
     historical_insert: HistoricalSnapshotInsertStyle
     null_keeps_column_type: bool = True
     comparable_timestamp: str = "{}"
+    # A strict warehouse, such as BigQuery, neither mixes DATE with TIMESTAMP in a CASE nor
+    # assigns a TIMESTAMP to a DATE column, so a timestamp snapshot's run time takes the type of
+    # its `updated_at` column, as its validity columns do.
+    run_time_typed_like_updated_at: bool = False
 
 
 @dataclass(frozen=True)

@@ -794,6 +794,7 @@ class StrictAdapter(
         observed_at_column: str | None,
         initial_valid_from: str | None,
         invalidate_hard_deletes: bool,
+        updated_at_type: str | None = None,
     ) -> tuple[str, ...]:
         """Render SQL statements that apply timestamp snapshot changes."""
         ...

@@ -1055,6 +1055,7 @@ class BaseAdapter(RetentionAdapterMixin, RunsTableMixin, StrictAdapter):
         observed_at_column: str | None,
         initial_valid_from: str | None,
         invalidate_hard_deletes: bool,
+        updated_at_type: str | None = None,
     ) -> tuple[str, ...]:
         return SnapshotSql(dialect=self._snapshot_sql_dialect).timestamp_changes_sql(
             target=target,
@@ -1062,6 +1063,7 @@ class BaseAdapter(RetentionAdapterMixin, RunsTableMixin, StrictAdapter):
             observed_at_column=observed_at_column,
             initial_valid_from=initial_valid_from,
             invalidate_hard_deletes=invalidate_hard_deletes,
+            updated_at_type=updated_at_type,
             current_timestamp=self.render_current_timestamp(),
         )
 

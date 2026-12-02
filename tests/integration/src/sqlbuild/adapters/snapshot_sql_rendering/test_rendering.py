@@ -101,6 +101,8 @@ _PORTABLE_APPLY_EXCLUSIONS: tuple[str, ...] = ("QUALIFY", "UNION DISTINCT", "NOT
                 "MAX(effective_to) AS __closed_at FROM target_table "
                 "GROUP BY customer_id, region) AS __history",
                 "AND __history.__closed_at IS NOT NULL THEN",
+                "IS NOT NULL THEN CAST(CURRENT_TIMESTAMP AS DATE) WHEN",
+                "SET effective_to = CAST(CURRENT_TIMESTAMP AS DATE) WHERE",
             ),
             expected_historical_check_initial_hard_delete_fragments=(
                 "__next_absence_at",
@@ -272,6 +274,7 @@ def test_given_builtin_adapter_when_rendering_snapshot_sql_then_covers_snapshot_
             observed_at_column=None,
             initial_valid_from=None,
             invalidate_hard_deletes=True,
+            updated_at_type="DATE",
         )
     )
     historical_check_initial_sql: str = "\n".join(
