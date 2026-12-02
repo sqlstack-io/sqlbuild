@@ -1,7 +1,31 @@
 //! Which commands and flags an ad-hoc run accepts; anything not listed is refused.
 
 /// Verbs a person may plan; workers launch only those the control plane lists.
-pub(crate) const ADHOC_VERBS: [&str; 6] = ["build", "test", "seed", "audit", "freshness", "load"];
+pub(crate) const ADHOC_VERBS: [&str; 8] = [
+    "build",
+    "test",
+    "seed",
+    "audit",
+    "freshness",
+    "load",
+    "clone",
+    "janitor",
+];
+
+/// The verb that copies its selection from another target into the run's target.
+pub(crate) const CLONE_VERB: &str = "clone";
+
+/// Node kinds a clone copies; it leaves every other selected kind alone.
+pub(crate) const CLONE_KINDS: [&str; 5] = ["model", "seed", "source", "udf", "table_fn"];
+
+/// The flag naming the target a clone copies from, which `sqb clone` requires.
+pub(crate) const CLONE_ORIGIN_FLAG: &str = "--from";
+
+/// The verb that cleans up the whole target; it selects nothing.
+pub(crate) const JANITOR_VERB: &str = "janitor";
+
+/// The destination a janitor run always sets: nobody is there to confirm its plan.
+pub(crate) const AUTO_APPROVE_DEST: &str = "auto_approve";
 
 /// The verb that runs only the loaders of managed sources, planned as a build of those sources.
 pub(crate) const LOAD_VERB: &str = "load";
@@ -56,7 +80,7 @@ pub(crate) const INCLUDE_PYTHON_DEST: &str = "include_python";
 pub(crate) const SELECTOR_DESTS: [&str; 3] = ["select", "exclude", "positional_select"];
 
 /// Destinations an ad-hoc run may set; the control plane gates history rewrites and warehouses.
-pub(crate) const ALLOWED_DESTS: [&str; 32] = [
+pub(crate) const ALLOWED_DESTS: [&str; 38] = [
     "max_microbatches",
     "changed",
     "reach",
@@ -89,6 +113,12 @@ pub(crate) const ALLOWED_DESTS: [&str; 32] = [
     "load_sources",
     "reload",
     "vars",
+    "from_target",
+    "hard_copy",
+    "retention_days",
+    "direct_state_history_versions",
+    "keep_in_use",
+    "auto_approve",
 ];
 
 /// Parser converters that take whole numbers; the table names them as Python does.
@@ -98,7 +128,7 @@ pub(crate) const INTEGER_CONVERTERS: [&str; 2] = ["int", POSITIVE_INTEGER_CONVER
 pub(crate) const POSITIVE_INTEGER_CONVERTER: &str = "_positive_integer";
 
 /// Refused destinations: the flag people typed and why an ad-hoc run cannot honour it.
-pub(crate) const REFUSED_DESTS: [(&str, &str, &str); 24] = [
+pub(crate) const REFUSED_DESTS: [(&str, &str, &str); 26] = [
     (
         "select_file",
         "--select-file",
@@ -179,6 +209,16 @@ pub(crate) const REFUSED_DESTS: [(&str, &str, &str); 24] = [
     ("version", "--version", "it is not a run"),
     ("since", "--since", "it needs the worker's Git checkout"),
     ("explain", "--explain", "it needs the worker's Git checkout"),
+    (
+        "to_target",
+        "--to",
+        "the run's target is the one you are viewing",
+    ),
+    (
+        "drop_old_name_views",
+        "--drop-old-name-view",
+        "it drops a live view early; run sqb janitor yourself for that",
+    ),
 ];
 
 /// Replacements suggested for a selector value nothing matches: at most this many, at least this similar.

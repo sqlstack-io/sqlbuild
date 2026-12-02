@@ -106,6 +106,8 @@ impl RunCommand {
             Self::Seed,
             Self::Audit,
             Self::Freshness,
+            Self::Clone,
+            Self::Janitor,
         ]
         .into_iter()
         .find(|command| command.as_str() == verb)
@@ -1429,6 +1431,9 @@ pub struct AdhocCheck {
     /// The runs the selection names that are still under way, whose `failed:` and `skipped:` take only what ended before the request.
     #[serde(default)]
     pub still_running: Vec<RunSoFar>,
+    /// What a clone or janitor check could not know offline, in one line.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
 }
 
 /// A run a selection names that is still under way: the launch freezes what it had failed and skipped by then.

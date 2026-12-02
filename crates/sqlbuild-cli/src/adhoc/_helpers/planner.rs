@@ -29,10 +29,11 @@ use crate::adhoc::_helpers::publication::{IndexedPublication, python_kind};
 use crate::adhoc::models::Refusal;
 
 use crate::adhoc::constants::{
-    ADHOC_VERBS, ALLOWED_DESTS, BUILD_VERB, CHANGED_COUNTS_DEST, CHANGED_DEST, COMMAND_DEST,
-    FRESHNESS_VERB, INCLUDE_PYTHON_DEST, INTEGER_CONVERTERS, LOAD_BUILD_SETTINGS,
-    LOAD_SOURCES_DEST, LOAD_VERB, POSITIVE_INTEGER_CONVERTER, REFUSED_DESTS, RELOAD_DEST,
-    SEED_VERB, SELECTOR_DESTS, SQL_TEST_KIND, UNIT_TEST_VERBS, VARS_CONVERTER, VARS_DEST,
+    ADHOC_VERBS, ALLOWED_DESTS, AUTO_APPROVE_DEST, BUILD_VERB, CHANGED_COUNTS_DEST, CHANGED_DEST,
+    CLONE_KINDS, CLONE_ORIGIN_FLAG, CLONE_VERB, COMMAND_DEST, FRESHNESS_VERB, INCLUDE_PYTHON_DEST,
+    INTEGER_CONVERTERS, JANITOR_VERB, LOAD_BUILD_SETTINGS, LOAD_SOURCES_DEST, LOAD_VERB,
+    POSITIVE_INTEGER_CONVERTER, REFUSED_DESTS, RELOAD_DEST, SEED_VERB, SELECTOR_DESTS,
+    SQL_TEST_KIND, UNIT_TEST_VERBS, VARS_CONVERTER, VARS_DEST,
 };
 use crate::argv::main::command_settings_arguments::command_settings_arguments;
 use crate::argv::main::job_settings_arguments::job_settings_arguments;
@@ -111,6 +112,8 @@ impl IndexedPublication {
                 seeds
             }
             FRESHNESS_VERB => freshness_sources(self, &select, &exclude)?,
+            CLONE_VERB => cloned_nodes(self, &select, &exclude)?,
+            JANITOR_VERB => BTreeSet::new(),
             LOAD_VERB => managed_sources(self, &select, &exclude)?,
             _ => resolve_with_tests(
                 (&verb, runs_python(&verb, (&settings, &job_settings))),
@@ -161,11 +164,11 @@ pub(crate) fn command_parts(command: &[String]) -> Result<CommandParts, String> 
         .ok_or_else(|| "enter a command, such as build --select orders".to_owned())?;
     if !ADHOC_VERBS.contains(&verb.as_str()) {
         return Err(format!(
-            "sqb {verb} is not available as an ad-hoc run; use build, test, seed, audit, freshness or load"
+            "sqb {verb} is not available as an ad-hoc run; use build, test, seed, audit, freshness, load, clone or janitor"
         ));
     }
     let parsed = parse(command)?;
-    let bare = parse(std::slice::from_ref(verb))?;
+    let bare = parse(&bare_command(verb))?;
     let mut selectors: BTreeMap<&'static str, Vec<String>> = BTreeMap::new();
     let mut settings: BTreeMap<String, Json> = BTreeMap::new();
     for (dest, value) in &parsed.entries {
@@ -197,12 +200,24 @@ pub(crate) fn command_parts(command: &[String]) -> Result<CommandParts, String> 
             settings.remove(LOAD_SOURCES_DEST);
         }
     }
+    if verb == JANITOR_VERB {
+        settings.insert(AUTO_APPROVE_DEST.to_owned(), json!(true));
+    }
     if verb == BUILD_VERB || verb == LOAD_VERB {
         job_settings_arguments(&settings)?;
     } else {
         command_settings_arguments(verb, &settings)?;
     }
     Ok((verb.clone(), selectors, settings))
+}
+
+/// The verb alone, with an empty `--from` for a clone, which the parser requires; its values are the defaults a flag must differ from.
+fn bare_command(verb: &str) -> Vec<String> {
+    let mut command: Vec<String> = vec![verb.to_owned()];
+    if verb == CLONE_VERB {
+        command.extend([CLONE_ORIGIN_FLAG.to_owned(), String::new()]);
+    }
+    command
 }
 
 /// Whole numbers convert as the parser needs them; `--vars` must be a JSON object; paths stay text so the refusal can name them.
@@ -421,6 +436,28 @@ pub(crate) fn selected_keys(
                 .filter_map(|name| Some((python.kinds.get(name.as_str())?.clone(), name.clone()))),
         )
         .collect())
+}
+
+/// What `sqb clone` copies of the selection: models, seeds, sources and functions, never Python nodes or checks.
+fn cloned_nodes(
+    publication: &IndexedPublication,
+    select: &[String],
+    exclude: &[String],
+) -> Result<BTreeSet<String>, Refusal> {
+    let nodes: BTreeSet<String> = resolved(publication, select, exclude, false)?
+        .into_iter()
+        .filter(|key| {
+            key.split_once(':')
+                .is_some_and(|(kind, _)| CLONE_KINDS.contains(&kind))
+        })
+        .collect();
+    if nodes.is_empty() {
+        return Err(
+            "the selectors match nothing a clone copies: models, seeds, sources or functions"
+                .into(),
+        );
+    }
+    Ok(nodes)
 }
 
 /// Managed sources `sqb load` runs; a source only a loader writes is not published as a resource but is managed.

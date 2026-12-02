@@ -326,6 +326,58 @@ fn given_ad_hoc_commands_when_planned_then_flags_follow_the_allowlist_and_select
             command: &["freshness", "--exclude", "orders"],
             expected_plan: Err("no sources are selected or upstream of the selection"),
         },
+        AdhocPlanTestCase {
+            description: "clone copies the models, seeds and sources its selectors reach",
+            command: &["clone", "--from", "prod", "--select", "+order_totals"],
+            expected_plan: Ok((
+                &[
+                    "model:order_totals",
+                    "model:orders",
+                    "seed:currencies",
+                    "source:shop.raw_orders",
+                ],
+                json!({"from_target": "prod"}),
+            )),
+        },
+        AdhocPlanTestCase {
+            description: "clone keeps a hard copy",
+            command: &[
+                "clone",
+                "--from",
+                "prod",
+                "--hard-copy",
+                "--select",
+                "orders",
+            ],
+            expected_plan: Ok((
+                &["model:orders"],
+                json!({"from_target": "prod", "hard_copy": true}),
+            )),
+        },
+        AdhocPlanTestCase {
+            description: "clone needs the target to copy from",
+            command: &["clone", "--select", "orders"],
+            expected_plan: Err("the following arguments are required: --from"),
+        },
+        AdhocPlanTestCase {
+            description: "clone refuses another destination",
+            command: &[
+                "clone", "--from", "prod", "--to", "uat", "--select", "orders",
+            ],
+            expected_plan: Err(
+                "--to is not available for ad-hoc runs: the run's target is the one you are viewing",
+            ),
+        },
+        AdhocPlanTestCase {
+            description: "janitor selects nothing and approves its own plan",
+            command: &["janitor", "--retention-days", "3"],
+            expected_plan: Ok((&[], json!({"auto_approve": true, "retention_days": 3}))),
+        },
+        AdhocPlanTestCase {
+            description: "janitor refuses dropping a live old-name view early",
+            command: &["janitor", "--drop-old-name-view", "prod.revenue"],
+            expected_plan: Err("--drop-old-name-view is not available for ad-hoc runs"),
+        },
     ];
     let publication = adhoc_planner().prepare(resources.to_vec(), jobs);
     for test_case in test_cases {

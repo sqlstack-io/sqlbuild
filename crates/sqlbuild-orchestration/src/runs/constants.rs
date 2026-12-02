@@ -138,3 +138,10 @@ pub(crate) const CHECK_KIND: &str = "check";
 pub(crate) const MAX_RUN_CHANGE_BATCH: usize = 500;
 /// Runs one statement looks up by ID: a full page of runs, well inside every store's bound-parameter limit.
 pub(crate) const RUNS_PER_STATEMENT: usize = 1_000;
+
+/// A clone check's note: it lists what the published version selects, not what the origin holds.
+pub(crate) const CLONE_CHECK_NOTE: &str =
+    "Planned from the published version; relations missing from the origin show when it runs.";
+
+/// A janitor check's note: the janitor reads the warehouse to find what to clean up.
+pub(crate) const JANITOR_CHECK_NOTE: &str = "Finds what to clean up when it runs. To preview it, run `sqb janitor` on this target: it shows the plan and asks before changing anything.";

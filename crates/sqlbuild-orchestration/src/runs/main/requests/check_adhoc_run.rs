@@ -7,7 +7,8 @@ use uuid::Uuid;
 use crate::credentials::models::{Action, AuditContext};
 use crate::runs::_helpers::lifecycle::publications::current_publication;
 use crate::runs::_helpers::requests::adhoc::{frozen_publication_request, permission_decisions};
-use crate::runs::models::{AdhocCheck, AdhocCheckRequest, FrozenAdhoc};
+use crate::runs::constants::{CLONE_CHECK_NOTE, JANITOR_CHECK_NOTE};
+use crate::runs::models::{AdhocCheck, AdhocCheckRequest, FrozenAdhoc, RunCommand};
 use crate::runs::types::CommandPlanner;
 use crate::snapshots::main::write_sets::holds_on_nodes::holds_on_nodes;
 use crate::store::errors::ControlError;
@@ -73,8 +74,14 @@ pub async fn check_adhoc_run(
                 error: Some(refusal),
                 launchable: false,
                 still_running: Vec::new(),
+                note: None,
             });
         }
+    };
+    let note: Option<String> = match frozen.command {
+        RunCommand::Clone => Some(CLONE_CHECK_NOTE.to_owned()),
+        RunCommand::Janitor => Some(JANITOR_CHECK_NOTE.to_owned()),
+        _ => None,
     };
     let (transaction, permissions) =
         permission_decisions(transaction, principal_id, (&frozen, &fit)).await?;
@@ -89,5 +96,6 @@ pub async fn check_adhoc_run(
         permissions,
         error: None,
         still_running,
+        note,
     })
 }

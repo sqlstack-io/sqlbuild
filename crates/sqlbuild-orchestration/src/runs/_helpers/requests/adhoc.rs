@@ -96,13 +96,23 @@ pub(crate) async fn frozen_publication_request(
         .and_then(|row| row["image_id"].as_str())
         .map(str::to_owned);
     let (transaction, (adhoc, running)) = named_runs(transaction, &past).await?;
-    let write_set: BTreeSet<String> = match plan.verb.as_str() {
-        "build" | LOAD_VERB => writers,
-        "seed" => writers
-            .into_iter()
-            .filter(|key| key.starts_with("seed:"))
-            .collect(),
-        _ => BTreeSet::new(),
+    let write_set: BTreeSet<String> = match command {
+        RunCommand::Janitor => held_write_set(
+            &publication.writers,
+            (
+                &publication.writers.keys().cloned().collect(),
+                &BTreeMap::new(),
+            ),
+        ),
+        RunCommand::Clone => writers,
+        _ => match plan.verb.as_str() {
+            "build" | LOAD_VERB => writers,
+            "seed" => writers
+                .into_iter()
+                .filter(|key| key.starts_with("seed:"))
+                .collect(),
+            _ => BTreeSet::new(),
+        },
     };
     let mut frozen = RunRequest {
         run_id,

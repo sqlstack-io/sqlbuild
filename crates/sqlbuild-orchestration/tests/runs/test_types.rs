@@ -334,6 +334,12 @@ impl crate::runs::types::PreparedPublication for ExactKeyPublication {
                     plan.settings.insert("vars".into(), vars);
                     continue;
                 }
+                "--from" => {
+                    let origin = tokens.next().ok_or("--from needs a target")?;
+                    plan.settings
+                        .insert("from_target".into(), serde_json::json!(origin));
+                    continue;
+                }
                 "--warehouse" => {
                     let name = tokens.next().ok_or("--warehouse needs a name")?;
                     plan.settings
