@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from contextvars import ContextVar
+from importlib.machinery import ExtensionFileLoader, SourceFileLoader, SourcelessFileLoader
 
 ACTIVE_MACRO_BRIDGE: ContextVar[object | None] = ContextVar(
     "sqlbuild_active_macro_bridge", default=None
@@ -16,4 +17,5 @@ INSTALLED_PACKAGE_DIRECTORY_NAMES: frozenset[str] = frozenset({"site-packages", 
 INSTALLED_DISTRIBUTION_SUFFIX: str = ".dist-info"
 INSTALLED_RECORD_FILE_NAME: str = "RECORD"
 INTERPRETER_MODULE_ORIGINS: frozenset[str] = frozenset({"built-in", "frozen"})
+FILE_LOADER_TYPES: tuple[type, ...] = (ExtensionFileLoader, SourceFileLoader, SourcelessFileLoader)
 MAIN_MODULE_NAME: str = "__main__"

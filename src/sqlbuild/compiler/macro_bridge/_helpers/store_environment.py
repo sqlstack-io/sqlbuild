@@ -15,6 +15,7 @@ from pathlib import Path
 import sqlbuild._native as _native
 from sqlbuild._native import STORE_TRACKED_ENVIRONMENT_PREFIXES, STORE_UNTRACKED_ENVIRONMENT_NAMES
 from sqlbuild.compiler.macro_bridge.constants import (
+    FILE_LOADER_TYPES,
     INSTALLED_DISTRIBUTION_SUFFIX,
     INSTALLED_PACKAGE_DIRECTORY_NAMES,
     INSTALLED_RECORD_FILE_NAME,
@@ -73,7 +74,10 @@ def _backing_file(module: object) -> tuple[str | None, bool]:
     if launcher is not None:
         return launcher, True
     origin: object = getattr(spec, "origin", None)
-    if getattr(spec, "has_location", False) and isinstance(origin, str):
+    located: bool = getattr(spec, "has_location", False) or isinstance(
+        getattr(spec, "loader", None), FILE_LOADER_TYPES
+    )
+    if located and isinstance(origin, str):
         return origin, True
     if origin in INTERPRETER_MODULE_ORIGINS:
         return None, True
