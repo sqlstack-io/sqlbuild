@@ -126,7 +126,7 @@ SQLBuild reads the session's warehouse once before the first switch, so it can s
 
 `--warehouse` puts the whole build on one warehouse and leaves the jobs' warehouses out. Two named
 jobs that give one node different warehouses fail with `S027`; see
-[Settings when a build names a job](/docs/concepts/orchestration#settings-when-a-build-names-a-job).
+[Settings when a build names a job](/docs/concepts/orchestration/jobs#settings-when-a-build-names-a-job).
 A job's warehouse must be a Snowflake identifier like a group warehouse (`C261`), and it needs the
 Snowflake adapter or one built on it (`C260`). Cost estimates read each query's warehouse, so a
 build's cost names every warehouse it used.

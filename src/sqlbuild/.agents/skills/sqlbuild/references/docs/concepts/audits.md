@@ -509,7 +509,7 @@ ignore_audit_failures = true
 The flag wins over a job, a job over its target and a target over `[settings]`. The default is
 `false`. `--no-ignore-audit-failures` makes failures block even where a setting ignores them, and a
 job's `ignore_audit_failures = false` does the same for its runs. Each job in a
-[group](orchestration.md#group-jobs) uses its own setting, so members can differ.
+[group](orchestration/job-groups.md) uses its own setting, so members can differ.
 `--ignore-audit-failures` with `--no-audits` is an error (`C419`): no audit runs, so there is no
 failure to ignore.
 

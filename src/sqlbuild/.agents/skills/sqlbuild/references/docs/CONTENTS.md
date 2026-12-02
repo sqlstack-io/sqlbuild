@@ -61,8 +61,17 @@ Bundled copies of every page on the SQLBuild documentation site, matching the in
 - [Source freshness](concepts/planning/source-freshness.md) (`concepts/planning/source-freshness`) - Observe external source changes and propagate them through planning.
 - [Selection and staleness](concepts/planning/selection-and-staleness.md) (`concepts/planning/selection-and-staleness`) - How selection interacts with change detection, and the stale warnings that stop silent partial rebuilds.
 - [Column Lineage](concepts/column-lineage.md) (`concepts/column-lineage`) - Trace individual columns through your SQL pipeline offline at compile time.
-- [Orchestration](concepts/orchestration.md) (`concepts/orchestration`) - Declare jobs, job groups and schedules in TOML, and calendars and sensors in Python, for a SQLBuild server to run.
+
+## Orchestration & UI
+
+- [Orchestration](concepts/orchestration.md) (`concepts/orchestration`) - Declare jobs, job groups, schedules, calendars and sensors, and run them with the SQLBuild server and Web UI.
+- [Jobs](concepts/orchestration/jobs.md) (`concepts/orchestration/jobs`) - Declare build, clone, and janitor jobs, per-job settings, overlap, retries, and worker resources.
+- [Job groups](concepts/orchestration/job-groups.md) (`concepts/orchestration/job-groups`) - Run dependent jobs as one coordinated run with failure policies and version pinning.
+- [Schedules and calendars](concepts/orchestration/schedules-and-calendars.md) (`concepts/orchestration/schedules-and-calendars`) - Run jobs and job groups on cron schedules or dynamic Python calendars.
+- [Sensors](concepts/orchestration/sensors.md) (`concepts/orchestration/sensors`) - React to runs, nodes, checks, source freshness, platform events, or external polls.
 - [Concurrency](concepts/concurrency.md) (`concepts/concurrency`) - Choose how many models and runs SQLBuild works on at once: concurrency, max_workers, write claims, overlap and pools.
+- [Web UI and ad-hoc runs](concepts/orchestration/ui.md) (`concepts/orchestration/ui`) - Monitor location health, acknowledge attention items, inspect published SQL, preview plans, run ad-hoc commands, and sync warehouse history.
+- [Server operations](concepts/orchestration/server.md) (`concepts/orchestration/server`) - Configure the SQLBuild control server: authentication, project roles, worker limits, pools, health, webhooks, retention, run output, backup, and upgrades.
 
 ## Refactor
 
@@ -164,7 +173,7 @@ Bundled copies of every page on the SQLBuild documentation site, matching the in
 - [sqb clean](cli/clean.md) (`cli/clean`) - Remove compiled artifacts from the target directory.
 - [sqb dag](cli/dag.md) (`cli/dag`) - Generate the static DAG artifact for Dagster and other integrations.
 - [sqb dbt](cli/dbt.md) (`cli/dbt`) - Coordinate dbt and SQLBuild projects.
-- [sqb server](cli/server.md) (`cli/server`) - Run the control service and scheduler.
+- [sqb server](cli/server.md) (`cli/server`) - Run the control server, scheduler, and direct control-database administration commands.
 - [sqb location](cli/location.md) (`cli/location`) - Run a code location that publishes a project to the server, and check its health.
 - [sqb dev](cli/dev.md) (`cli/dev`) - Run the server, scheduler and a reloading code location for one project on your machine.
 - [sqb login and logout](cli/login.md) (`cli/login`) - Authorize a bounded CLI session through your server's browser sign-in.

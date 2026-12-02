@@ -276,7 +276,7 @@ mirrored folder. Selecting only models or unit tests runs no Python tests. When 
 but pytest is not installed, `sqb test` fails before running anything; install it, or run
 `sqb test --sql`.
 
-[Ad-hoc runs](server.md#run-ad-hoc-commands) on a server run SQL tests only, and reject
+[Ad-hoc runs](../concepts/orchestration/ui.md#run-ad-hoc-commands) on a server run SQL tests only, and reject
 `--python`.
 
 [Python Rules](../concepts/rules/python-rules.md#testing-python) check where Python tests sit and

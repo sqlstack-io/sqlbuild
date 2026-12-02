@@ -98,9 +98,23 @@
 				"label": "Review a branch",
 				"link": "/docs/cli/review/"
 			},
-			"docs/concepts/column-lineage",
-			"docs/concepts/orchestration",
-			"docs/concepts/concurrency"
+			"docs/concepts/column-lineage"
+		]
+	},
+	{
+		"label": "Orchestration & UI",
+		"items": [
+			{
+				"label": "Overview",
+				"slug": "docs/concepts/orchestration"
+			},
+			"docs/concepts/orchestration/jobs",
+			"docs/concepts/orchestration/job-groups",
+			"docs/concepts/orchestration/schedules-and-calendars",
+			"docs/concepts/orchestration/sensors",
+			"docs/concepts/concurrency",
+			"docs/concepts/orchestration/ui",
+			"docs/concepts/orchestration/server"
 		]
 	},
 	{

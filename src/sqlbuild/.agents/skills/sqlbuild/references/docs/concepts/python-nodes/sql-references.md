@@ -167,7 +167,7 @@ Compile fails when:
 - the job or tag does not exist, or the set is empty after `exclude`;
 - a node of the set reads the dependant's output, directly or through other nodes. The error names
   the node that reads back and suggests moving it to another job or excluding it;
-- a [job group](../orchestration.md#group-jobs) would wait in a loop: job groups wait job
+- a [job group](../orchestration/job-groups.md) would wait in a loop: job groups wait job
   by job, so if the dependant's job waits for the job it depends on while that job reads a node of
   the dependant's job, neither can start. The error names the nodes that close the loop; move
   them to another job;

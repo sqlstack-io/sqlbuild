@@ -405,7 +405,7 @@ value set in this order:
 1. `--concurrency` on the command line, for that invocation only
 2. For `sqb build`, the named jobs' `concurrency` added together, when larger than the limit the
    layers below give; each job's own limit still applies to its nodes. See
-   [Settings when a build names a job](orchestration.md#settings-when-a-build-names-a-job)
+   [Settings when a build names a job](orchestration/jobs.md#settings-when-a-build-names-a-job)
 3. The selected target's `concurrency`, from `[targets.<name>]` in either file
 4. `[settings] concurrency` in `sqlbuild_local.toml`
 5. `[settings] concurrency` in `sqlbuild_project.toml` (default `1`)
@@ -1082,7 +1082,7 @@ error[D018]: 'migrations/' is not part of a SQLBuild project
 
 These entries are always allowed:
 
-- the two configuration files, `roles.toml` (see [project roles](../cli/server.md#define-project-roles)) and `README.md`;
+- the two configuration files, `roles.toml` (see [project roles](orchestration/server.md#define-project-roles)) and `README.md`;
 - hidden entries such as `.gitignore`, `.env` and the `.agents/` and `.claude/` skill folders;
 - `__pycache__/` at any level, and the `target/` and `logs/` folders SQLBuild writes at the top
   level;
