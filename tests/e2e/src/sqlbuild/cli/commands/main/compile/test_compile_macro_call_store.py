@@ -14,6 +14,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.compile._test_types import (
     MacroCallStoreEditSequenceTestCase,
     MacroCallStoreEditStep,
     MacroReferenceCallStoreTestCase,
+    PreloadedModuleStoreTestCase,
     SecondCompileStoreTestCase,
     StaleMacroModuleStoreTestCase,
     StaleStoreArrangement,
@@ -54,6 +55,9 @@ from tests.e2e.src.sqlbuild.cli.commands.main.compile.helpers import (
     write_store_flavor,
 )
 from tests.integration.src.sqlbuild.compiler.compile.helpers import MACRO_CALL_LOG_ENV_VAR
+from tests.unit.src.sqlbuild.compiler.macro_bridge._helpers.helpers import (
+    unlocated_extension_module,
+)
 
 _MACRO_REFERENCE_CALL_RUNS: int = 2
 _MACRO_REFERENCE_CALL_MESSAGE: str = (
@@ -445,6 +449,42 @@ def test_given_second_compile_in_one_process_when_compiling_then_the_store_is_no
     assert stored != {}
     assert (second == first) is test_case.expected_second_matches_first
     assert store_files(project_dir) == stored
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        PreloadedModuleStoreTestCase(
+            description="extension_module_whose_spec_reports_no_location",
+            expected_store_saved=True,
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_compiled_extension_already_imported_when_compiling_in_process_then_the_store_saves(
+    tmp_path: Path,
+    test_case: PreloadedModuleStoreTestCase,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    project_dir: Path = tmp_path / "project"
+    extlib: Path = tmp_path / "extlib"
+    log_path: Path = tmp_path / "macro-calls.log"
+    prepare_macro_call_store_project(project_dir=project_dir, extlib=extlib)
+    monkeypatch.syspath_prepend(str(extlib))
+    monkeypatch.setenv("SQLBUILD_DISABLE_COMPILE_REUSE", "1")
+    monkeypatch.setenv(MACRO_CALL_LOG_ENV_VAR, str(log_path))
+    monkeypatch.setitem(sys.modules, "compiled_flavor", unlocated_extension_module(tmp_path))
+    forget_store_flavor_module()
+    pretend_fresh_process(monkeypatch)
+
+    calls: int = logged_in_process_compile(
+        project_dir=project_dir, log_path=log_path, capsys=capsys
+    )
+    forget_store_flavor_module()
+
+    assert calls > 0
+    assert (store_files(project_dir) != {}) is test_case.expected_store_saved
 
 
 @pytest.mark.parametrize(
