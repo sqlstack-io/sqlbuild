@@ -1921,6 +1921,15 @@ class BatchWindowTestCase:
 
 
 @dataclass(frozen=True)
+class TimeZoneBatchWindowTestCase:
+    """A `TIMESTAMPTZ` rolling window with a row on each batch edge, built under `time_zone`."""
+
+    description: str
+    time_zone: str
+    expected_values: tuple[int, ...] = (1, 2)
+
+
+@dataclass(frozen=True)
 class PartialRebuildStep:
     """One build of a partial-rebuild case: the model's value expression and the table after it."""
 

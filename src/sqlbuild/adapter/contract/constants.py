@@ -23,7 +23,6 @@ UNSUPPORTED_RELATION_USAGE_REASON: str = "unsupported adapter"
 
 DUCKDB_STORAGE_VERSION_KEY: str = "storage_compatibility_version"
 LATEST_DUCKDB_STORAGE_VERSION: str = "latest"
-# Cursor bounds are UTC, so every DuckDB-backed database reads and writes timestamps in UTC.
 DUCKDB_UTC_TIME_ZONE_SQL: str = "SET GLOBAL TimeZone = 'UTC'"
 QUOTED_IDENTIFIER_DELIMITER: str = '"'
 MIN_QUOTED_IDENTIFIER_LENGTH: int = 3
