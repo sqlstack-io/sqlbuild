@@ -12,6 +12,8 @@
 	import StatusLabel from '$lib/components/list/status-label.svelte';
 	import ConnectionTest from '$lib/components/platform/connection-test.svelte';
 	import WarehouseSyncNow from '$lib/components/platform/warehouse-sync-now.svelte';
+	import WarehouseList from '$lib/components/platform/warehouse-list.svelte';
+	import { environmentBuild, originWords } from '$lib/platform/warehouses';
 	import KeyValues from '$lib/components/platform/key-values.svelte';
 	import LocationTokens from '$lib/components/platform/location-tokens.svelte';
 	import Panel from '$lib/components/platform/panel.svelte';
@@ -39,6 +41,7 @@
 		['platform_events', 'warehouse_sync', 'location_health']
 	);
 	const detail = $derived(location.data ?? null);
+	const envBuild = $derived(detail ? environmentBuild(detail.warehouses) : null);
 	let problemView = $state<'open' | 'all'>('open');
 	const problemRows = $derived((problems.data ?? []).filter((e) => problemView === 'all' || e.active));
 	const openProblems = $derived((problems.data ?? []).filter((e) => e.active).length);
@@ -160,6 +163,7 @@
 				</div>
 			{/if}
 			{#if detail.missingSecrets.length}<LocationSecrets missing={detail.missingSecrets} />{/if}
+			{#snippet warehouses()}<WarehouseList warehouses={detail.warehouses} />{/snippet}
 			{#snippet poolCaps()}
 				<span class="pool-caps">
 					{#each detail.poolCapWarnings as w, i (`${w.jobKey}:${w.pool}`)}
@@ -168,7 +172,8 @@
 				</span>
 			{/snippet}
 			<details class="facts">
-				<summary>Details{#if detail.poolCapWarnings.length}<span class="faint">&nbsp;·&nbsp;{plural(detail.poolCapWarnings.length, 'pool cap note')}</span>{/if}</summary>
+				<!-- Only the host running the location can show an environment variable's value, so where the build warehouse comes from shows without opening Details. -->
+				<summary>Details{#if envBuild}<span class="faint" data-testid="build-warehouse-note" title="Only the host running the location can show this variable's value">&nbsp;·&nbsp;builds on <code>{envBuild.warehouse ?? 'the default warehouse'}</code> from {originWords(envBuild)}</span>{/if}{#if detail.poolCapWarnings.length}<span class="faint">&nbsp;·&nbsp;{plural(detail.poolCapWarnings.length, 'pool cap note')}</span>{/if}</summary>
 				<div class="facts-body">
 					<KeyValues
 						rows={[
@@ -176,6 +181,7 @@
 							detail.createdAt && { label: 'Created', value: formatAgo(detail.createdAt, app.now), title: formatStamp(detail.createdAt) },
 							{ label: 'Target', value: [targetWords(detail.target), detail.target.connectionSummary].filter(Boolean).join(' · ') },
 							detail.warehouseConnection && { label: 'Warehouse connection', value: detail.warehouseConnection, mono: true },
+							detail.warehouses.length && { label: 'Warehouses', content: warehouses },
 							detail.poolCapWarnings.length && { label: 'Pool caps', help: 'This server’s pool_caps lower a pool’s limit below what these jobs ask for; each takes the whole pool, so it runs alone in it.', content: poolCaps },
 							detail.brokenDeployPolicy && {
 								label: 'If a deploy fails',

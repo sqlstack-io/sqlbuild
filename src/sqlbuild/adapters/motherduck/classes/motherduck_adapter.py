@@ -137,6 +137,7 @@ class MotherDuckAdapter(
                 message=f"MotherDuck does not support DuckDB {duckdb.__version__} yet.",
                 help=MOTHERDUCK_UNSUPPORTED_DUCKDB_HELP,
             ) from error
+        self._set_utc_time_zone(connection)
 
         extensions: list[str] | tuple[str, ...] = duckdb_config.get("extensions", ())
         extension_name: str

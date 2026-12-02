@@ -1304,3 +1304,12 @@ class PreservedOwnTablesServerTestCase:
     expected_state_schema: str
     # More model files, such as a model in the own-tables schema of another database.
     extra_models: dict[str, str] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class CloneJanitorJobTestCase:
+    description: str
+    # The project, scheduled job and warehouse the worker runs.
+    worker: WorkerExecutionTestCase
+    # Each run node's status and action, by node key.
+    expected_nodes: dict[str, tuple[str, str | None]]

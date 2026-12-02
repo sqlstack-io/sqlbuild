@@ -30,11 +30,13 @@ use crate::bindings::_helpers::cli::argv::parse_cli_invocation;
 use crate::bindings::_helpers::cli::dispatch::Invocation;
 use crate::bindings::_helpers::cli::dispatch::command_facts;
 use crate::bindings::_helpers::cli::dispatch::warehouse_scope;
+use crate::bindings::_helpers::clone::clone_command::run_clone;
 use crate::bindings::_helpers::command_runtime::warehouses::WarehouseInputs;
 use crate::bindings::_helpers::command_runtime::warehouses::configured_warehouses;
 use crate::bindings::_helpers::compile_driver::rules_at_load::RulesAtLoadScope;
 use crate::bindings::_helpers::cost_report::deferred::collect_deferred_cost_after_finish;
 use crate::bindings::_helpers::freshness::freshness_command::run_freshness_command;
+use crate::bindings::_helpers::janitor::janitor_command::run_janitor;
 use crate::bindings::_helpers::location_command::command::compile_snapshot;
 use crate::bindings::_helpers::location_command::constants::COMMAND_IMPLEMENTATIONS;
 use crate::bindings::_helpers::query_command::project::ProjectAdapter;
@@ -134,14 +136,18 @@ fn command_request<'py>(
         .chain(pinned.iter().flat_map(|pinned| pinned.flags.clone()))
         .map(|argument| PyString::new(py, &argument))
         .collect();
+    let (target_flag, machine_output): (&str, &[&str]) = match command {
+        RunCommand::Clone => ("--to", &[]),
+        _ => ("--target", &["--json"]),
+    };
     argv.extend([
         PyString::new(py, "--project-dir"),
         arguments.value("project_dir")?.str()?,
-        PyString::new(py, "--target"),
+        PyString::new(py, target_flag),
         PyString::new(py, &frozen.target),
         PyString::new(py, "--no-color"),
-        PyString::new(py, "--json"),
     ]);
+    argv.extend(machine_output.iter().map(|flag| PyString::new(py, flag)));
     let selectors: Vec<String> = frozen_selectors(&frozen, &execution.skipped_nodes)?;
     if job_build.is_none() {
         let tokens = pinned.iter().flat_map(|pinned| pinned.tokens.iter());
@@ -191,6 +197,14 @@ fn run_command<'py>(
         RunCommand::Seed => run_seed(py, request, verified),
         RunCommand::Audit => run_audit(py, request, verified),
         RunCommand::Freshness => run_freshness_command(py, request, verified),
+        RunCommand::Clone => {
+            worker.wait_for_write_set(py)?;
+            run_clone(py, request, Some(Arc::clone(worker)))
+        }
+        RunCommand::Janitor => {
+            worker.wait_for_write_set(py)?;
+            run_janitor(py, request, Some(worker))
+        }
     }?;
     worker.command_returned(code)?;
     Ok(code)

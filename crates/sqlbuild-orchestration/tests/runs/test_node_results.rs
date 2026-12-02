@@ -9,9 +9,13 @@ use crate::credentials::tests::location_helpers::create_location;
 use crate::runs::main::execution::change_run::change_run;
 use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::main::listings::list_run_nodes::list_run_nodes;
-use crate::runs::models::{NodeOutcome, RunAuthority, RunChange, RunChangeRequest};
+use crate::runs::models::{
+    NodeAction, NodeOutcome, RunAuthority, RunChange, RunChangeRequest, RunCommand,
+};
 use crate::runs::tests::helpers::{queue, request, rows, snapshot};
-use crate::runs::tests::test_types::{MissingSecretNodesTestCase, NodeResultsTestCase};
+use crate::runs::tests::test_types::{
+    MissingSecretNodesTestCase, NodeActionsTestCase, NodeResultsTestCase,
+};
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store::main::migrate_store::migrate_store;
@@ -66,6 +70,37 @@ const EXPECTED_SECRET_NODES: &[(&str, Option<&str>)] = &[
         ),
     ),
     ("products", None),
+];
+
+const JANITOR_REPORTS: &[(&str, NodeOutcome, NodeAction)] = &[
+    (
+        "relation:analytics.old_orders",
+        NodeOutcome::Success,
+        NodeAction::Archived,
+    ),
+    (
+        "relation:analytics._sqb_archive__old_inventory",
+        NodeOutcome::Failed,
+        NodeAction::Deleted,
+    ),
+    ("state:orders", NodeOutcome::Success, NodeAction::Pruned),
+];
+const JANITOR_NODES: &[(&str, &str, Option<&str>)] = &[
+    (
+        "relation:analytics._sqb_archive__old_inventory",
+        "failed",
+        Some("deleted"),
+    ),
+    ("relation:analytics.old_orders", "success", Some("archived")),
+    ("state:orders", "success", Some("pruned")),
+];
+const CLONE_REPORTS: &[(&str, NodeOutcome, NodeAction)] = &[
+    ("customers", NodeOutcome::Success, NodeAction::Cloned),
+    ("orders", NodeOutcome::Warn, NodeAction::MissingInOrigin),
+];
+const CLONE_NODES: &[(&str, &str, Option<&str>)] = &[
+    ("customers", "success", Some("cloned")),
+    ("orders", "warn", Some("missing_in_origin")),
 ];
 
 #[test]
@@ -133,6 +168,7 @@ fn given_a_run_reporting_what_each_node_did_when_its_nodes_are_listed_then_rows_
                         skipped_because_of: None,
                         error_message: None,
                         phase: None,
+                        action: None,
                     }
                 };
             for change in [
@@ -316,6 +352,159 @@ fn given_nodes_failed_for_missing_secrets_when_listed_then_only_those_unstarted_
                 "{}",
                 test_case.description
             );
+            close_test_store(fixture).await;
+        });
+    }
+}
+
+#[test]
+fn given_a_clone_or_janitor_run_reporting_what_it_did_when_its_nodes_are_listed_then_each_carries_its_action()
+ {
+    let test_cases = [
+        NodeActionsTestCase {
+            description: "SQLite: janitor: the objects it finds join the run",
+            backend: Backend::Sqlite,
+            command: RunCommand::Janitor,
+            selection: &[],
+            reports: JANITOR_REPORTS,
+            expected_nodes: JANITOR_NODES,
+            expected_refusal: None,
+        },
+        NodeActionsTestCase {
+            description: "SQLite: clone: frozen nodes record what was copied",
+            backend: Backend::Sqlite,
+            command: RunCommand::Clone,
+            selection: &["customers", "orders"],
+            reports: CLONE_REPORTS,
+            expected_nodes: CLONE_NODES,
+            expected_refusal: None,
+        },
+        NodeActionsTestCase {
+            description: "SQLite: clone: a node outside the selection is refused",
+            backend: Backend::Sqlite,
+            command: RunCommand::Clone,
+            selection: &["customers"],
+            reports: &[("inventory", NodeOutcome::Success, NodeAction::Cloned)],
+            expected_nodes: &[("customers", "pending", None)],
+            expected_refusal: Some("node is outside the frozen run selection"),
+        },
+        NodeActionsTestCase {
+            description: "PostgreSQL: janitor: the objects it finds join the run",
+            backend: Backend::Postgres,
+            command: RunCommand::Janitor,
+            selection: &[],
+            reports: JANITOR_REPORTS,
+            expected_nodes: JANITOR_NODES,
+            expected_refusal: None,
+        },
+        NodeActionsTestCase {
+            description: "PostgreSQL: clone: frozen nodes record what was copied",
+            backend: Backend::Postgres,
+            command: RunCommand::Clone,
+            selection: &["customers", "orders"],
+            reports: CLONE_REPORTS,
+            expected_nodes: CLONE_NODES,
+            expected_refusal: None,
+        },
+        NodeActionsTestCase {
+            description: "PostgreSQL: clone: a node outside the selection is refused",
+            backend: Backend::Postgres,
+            command: RunCommand::Clone,
+            selection: &["customers"],
+            reports: &[("inventory", NodeOutcome::Success, NodeAction::Cloned)],
+            expected_nodes: &[("customers", "pending", None)],
+            expected_refusal: Some("node is outside the frozen run selection"),
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let Some(fixture) = open_test_store(test_case.backend).await else {
+                return;
+            };
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let location = create_location(store, "orders", "test-admin")
+                .await
+                .expect("location");
+            let published = publish_snapshot(store, &snapshot(location))
+                .await
+                .expect("publish");
+            let mut pinned = request(
+                (location, published.snapshot_id),
+                42,
+                0,
+                test_case.selection,
+            );
+            pinned.command = test_case.command;
+            queue(store, &pinned).await;
+            let lease = acquire_lease(store, (Uuid::now_v7(), None))
+                .await
+                .expect("elect")
+                .expect("leader");
+            let claim = claim_next_run(store, &lease, &BTreeMap::new(), None)
+                .await
+                .expect("claim")
+                .expect("claimable");
+            let worker = RunAuthority::Worker {
+                run_id: claim.request.run_id,
+                claim_id: claim.claim_id,
+            };
+            let changes = std::iter::once(RunChange::Started).chain(test_case.reports.iter().map(
+                |(node, outcome, action)| RunChange::NodeFinished {
+                    node_key: (*node).into(),
+                    outcome: *outcome,
+                    rows_affected: None,
+                    table_rows: None,
+                    no_change_reason: None,
+                    error_code: None,
+                    skipped_because_of: None,
+                    error_message: None,
+                    phase: None,
+                    action: Some(*action),
+                },
+            ));
+            let mut refusal: Option<String> = None;
+            for change in changes {
+                let result = change_run(
+                    store,
+                    worker,
+                    &RunChangeRequest {
+                        event_id: Uuid::now_v7(),
+                        run_id: claim.request.run_id,
+                        claim_id: Some(claim.claim_id),
+                        change,
+                    },
+                )
+                .await;
+                refusal = refusal.or(result.err().map(|error| error.to_string()));
+            }
+            assert_eq!(
+                refusal.as_deref().map(|refusal| test_case
+                    .expected_refusal
+                    .is_some_and(|expected| refusal.contains(expected))),
+                test_case.expected_refusal.map(|_| true),
+                "{}: {refusal:?}",
+                test_case.description
+            );
+            let nodes: Vec<(String, String, Option<&str>)> =
+                list_run_nodes(store, claim.request.run_id)
+                    .await
+                    .expect("nodes")
+                    .into_iter()
+                    .map(|node| {
+                        (
+                            node.node_key,
+                            node.status,
+                            node.action.map(NodeAction::as_str),
+                        )
+                    })
+                    .collect();
+            let expected: Vec<(String, String, Option<&str>)> = test_case
+                .expected_nodes
+                .iter()
+                .map(|(key, status, action)| ((*key).to_owned(), (*status).to_owned(), *action))
+                .collect();
+            assert_eq!(nodes, expected, "{}", test_case.description);
             close_test_store(fixture).await;
         });
     }

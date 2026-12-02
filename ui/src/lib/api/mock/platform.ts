@@ -85,7 +85,9 @@ function mockConnectionDetails(c: MockWarehouse): ConnectionDetails {
 		role: value('role'),
 		warehouse: value('warehouse'),
 		database: value('database') ?? value('dbname'),
-		authMethod: secret === 'private_key' ? 'key_pair' : secret === 'password' ? 'password' : 'none'
+		authMethod: secret === 'private_key' ? 'key_pair' : secret === 'password' ? 'password' : 'none',
+		// Snowflake connects with session warehouses; these fixtures' connections read theirs from the environment.
+		warehouses: c.adapter === 'snowflake' ? [{ group: 'build', job: null, warehouse: value('warehouse'), origin: 'connection', setting: `${c.sourceFile} warehouse`, environment: ['SNOWFLAKE_WAREHOUSE'] }] : []
 	};
 }
 import {
@@ -1179,6 +1181,7 @@ export class MockPlatformApi implements PlatformApi {
 
 	#locationDetail(location: Location): LocationDetail {
 		const extras = this.#data.locationExtras[location.id];
+		const conn = this.#warehouse({ locationId: location.id }).find((c) => c.name === extras.warehouseConnection);
 		return structuredClone({
 			id: location.id,
 			name: location.name,
@@ -1186,7 +1189,8 @@ export class MockPlatformApi implements PlatformApi {
 			...extras,
 			target: location.target,
 			snapshot: location.snapshot ?? null,
-			connectionTest: this.#connectionTests.get(`${location.id}/${extras.warehouseConnection}`) ?? extras.connectionTest
+			connectionTest: this.#connectionTests.get(`${location.id}/${extras.warehouseConnection}`) ?? extras.connectionTest,
+			warehouses: conn ? mockConnectionDetails(conn).warehouses : []
 		});
 	}
 

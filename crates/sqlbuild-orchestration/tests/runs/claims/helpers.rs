@@ -192,6 +192,7 @@ async fn finish_reporting(
                 skipped_because_of: None,
                 error_message: None,
                 phase: None,
+                action: None,
             }),
     );
     changes.extend(reported);
@@ -449,6 +450,7 @@ pub(crate) fn node_finished(node_key: &str, outcome: NodeOutcome) -> RunChange {
         skipped_because_of: None,
         error_message: None,
         phase: None,
+        action: None,
     }
 }
 

@@ -19,6 +19,7 @@ use sqlbuild_discovery::orchestration_files::models::{OrchestrationInventory, Ru
 use crate::compiled_project::constants::JOB_SELECTOR_KINDS;
 use crate::compiled_project::constants::SELECTOR_INTERSECTION;
 use crate::compiled_project::constants::SENSOR_RUN_ARGUMENT;
+use crate::job_settings::constants::JANITOR_JOB_SELECTION;
 use crate::job_settings::types::PinnedJobs;
 use sqlbuild_python_front::discovery::main::sources::orchestration_declarations::orchestration_declarations;
 
@@ -263,17 +264,20 @@ pub(crate) fn catalog_where(
         }
     };
     for (_, job) in &inventory.jobs {
-        add(
-            &job.run,
-            JobSelection::Job {
-                select: tokens(&job.select.value),
+        let selection: JobSelection = match &job.select {
+            Some(select) => JobSelection::Job {
+                select: tokens(&select.value),
                 exclude: job
                     .exclude
                     .as_ref()
                     .map(|exclude| tokens(&exclude.value))
                     .unwrap_or_default(),
             },
-        );
+            None => JobSelection::Unselectable {
+                reason: JANITOR_JOB_SELECTION.to_owned(),
+            },
+        };
+        add(&job.run, selection);
     }
     let job_targets: BTreeMap<&str, &[String]> = inventory
         .jobs

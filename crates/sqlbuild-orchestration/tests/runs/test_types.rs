@@ -707,6 +707,25 @@ pub(crate) struct NodeResultsTestCase {
     pub(crate) expected_not_run: i64,
 }
 
+/// A clone or janitor run reporting what it did to each object, and the node list it reads back.
+pub(crate) struct NodeActionsTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) command: crate::runs::models::RunCommand,
+    /// The nodes the run froze; a janitor freezes none.
+    pub(crate) selection: &'static [&'static str],
+    /// Each reported node with its outcome and action.
+    pub(crate) reports: &'static [(
+        &'static str,
+        crate::runs::models::NodeOutcome,
+        crate::runs::models::NodeAction,
+    )],
+    /// Each listed node's key, status and action, in key order.
+    pub(crate) expected_nodes: &'static [(&'static str, &'static str, Option<&'static str>)],
+    /// The error of a report the run refuses, for a node outside a build's selection.
+    pub(crate) expected_refusal: Option<&'static str>,
+}
+
 /// What a run's node list tells each of its failed nodes about a missing secret.
 pub(crate) struct MissingSecretNodesTestCase {
     pub(crate) description: &'static str,
@@ -718,7 +737,17 @@ pub(crate) struct LaunchEventTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
     pub(crate) container_id: Option<&'static str>,
+    /// The build warehouse the run's version publishes; none for an adapter without session warehouses.
+    pub(crate) build_warehouse: Option<&'static str>,
     pub(crate) expected_message: &'static str,
+}
+
+/// A janitor run rerun as a whole, and the nodes its rerun claims.
+pub(crate) struct JanitorRerunTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// Every node the rerun claims, in key order.
+    pub(crate) expected_write_set: &'static [&'static str],
 }
 
 pub(crate) struct CancelledRerunTestCase {
@@ -1025,4 +1054,24 @@ pub(crate) struct GroupRootFailureTestCase {
     )>,
     /// The group run's `run_failed` events: one for a group run that ends failed.
     pub(crate) expected_alerts: usize,
+}
+
+/// A request: its kind, its job, its own `warehouse` setting, and the build warehouse its version publishes.
+pub(crate) type WarehouseRequest = (
+    crate::runs::models::RunKind,
+    Option<&'static str>,
+    Option<&'static str>,
+    Option<&'static str>,
+);
+
+/// Requests, each read with the connection its own version published, and the warehouses a run lists for them.
+pub(crate) struct RunWarehousesTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) requests: &'static [WarehouseRequest],
+    /// Each warehouse listed: its job, its name and what set it.
+    pub(crate) expected_warehouses: &'static [(
+        Option<&'static str>,
+        &'static str,
+        crate::snapshots::models::WarehouseOrigin,
+    )],
 }

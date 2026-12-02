@@ -211,6 +211,7 @@ fn given_any_run_rebuilds_when_consuming_then_only_genuine_scoped_successes_queu
                     skipped_because_of: None,
                     error_message: None,
                     phase: None,
+                    action: None,
                 },
             ];
             for change in changes {
@@ -305,6 +306,7 @@ fn given_any_run_rebuilds_when_consuming_then_only_genuine_scoped_successes_queu
                     skipped_because_of: None,
                     error_message: None,
                     phase: None,
+                    action: None,
                 },
             ] {
                 change_run(

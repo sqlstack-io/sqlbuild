@@ -1,5 +1,6 @@
 pub mod check_adhoc_run;
 pub mod evaluate_selection;
+pub(crate) mod frozen_job_inputs;
 pub(crate) mod frozen_job_request;
 pub(crate) mod queue_run;
 pub mod read_person_past_runs;

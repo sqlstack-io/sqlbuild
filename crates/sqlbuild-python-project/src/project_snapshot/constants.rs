@@ -32,3 +32,6 @@ pub(crate) const CONSUMERS: [(&str, &str, RunsIn); 7] = [
     ("event_exporter", "event_exporters", RunsIn::Itself),
     ("sink", "command_output_sinks", RunsIn::Itself),
 ];
+
+/// Node kinds a clone copies; a clone job selecting any other kind is refused at compile.
+pub(crate) const CLONE_NODE_KINDS: [&str; 5] = ["model", "seed", "source", "udf", "table_fn"];

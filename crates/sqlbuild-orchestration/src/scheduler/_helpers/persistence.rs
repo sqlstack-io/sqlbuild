@@ -1,9 +1,9 @@
 //! Deterministic tick insertion gates all run facts; retries cannot queue a second run.
 
+use crate::runs::main::requests::frozen_job_inputs::frozen_job_inputs;
 use crate::runs::main::requests::queue_run::queue_run;
-use crate::runs::models::{RunCommand, RunKind, RunOrigin, RunRequest};
+use crate::runs::models::{RunKind, RunOrigin, RunRequest};
 use crate::scheduler::models::{DueTrigger, SchedulerLease, TickDecision, TickPlan};
-use crate::snapshots::main::write_sets::job_write_set::job_write_set;
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
 use crate::store::models::{Change, ControlTransaction, Parameter};
@@ -14,12 +14,8 @@ pub(crate) async fn persist_ticks(
     plan: &TickPlan,
 ) -> Result<ControlTransaction, ControlError> {
     let now = transaction.now;
-    let (mut transaction, write_set) = job_write_set(
-        transaction,
-        trigger.snapshot_id,
-        (&trigger.job_json.selection, &trigger.job_json.settings),
-    )
-    .await?;
+    let (mut transaction, inputs) =
+        frozen_job_inputs(transaction, trigger.snapshot_id, &trigger.job_json).await?;
     for action in &plan.actions {
         let (outcome, run, covered, active) = match action.decision {
             TickDecision::Requested { run_id } => ("requested", Some(run_id), None, None),
@@ -49,7 +45,7 @@ pub(crate) async fn persist_ticks(
                 snapshot_id: trigger.snapshot_id,
                 image_id: trigger.image_id.clone(),
                 kind: trigger.run_kind,
-                command: RunCommand::Build,
+                command: inputs.command,
                 origin: RunOrigin::Schedule,
                 job_key: Some(trigger.job_key.clone()),
                 parent_run_id: None,
@@ -63,9 +59,9 @@ pub(crate) async fn persist_ticks(
                 write_set: if trigger.run_kind == RunKind::Group {
                     Default::default()
                 } else {
-                    write_set.clone()
+                    inputs.write_set.clone()
                 },
-                settings: trigger.job_json.settings.clone(),
+                settings: inputs.settings.clone(),
                 window: None,
                 pools: trigger.job_json.pools.clone(),
                 narrowing: None,

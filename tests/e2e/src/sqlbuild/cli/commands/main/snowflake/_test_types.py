@@ -87,6 +87,15 @@ class SnowflakeCloneE2ETestCase:
 
 
 @dataclass(frozen=True)
+class SnowflakeCloneOriginViewE2ETestCase:
+    description: str
+    # What production holds where the project builds `stg_orders` as a table.
+    origin_sql: tuple[str, ...]
+    expected_return_code: int
+    expected_stdout_fragments: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class SnowflakeScenarioLocalReplayE2ETestCase:
     description: str
     model_sql: str
@@ -172,3 +181,13 @@ class SnowflakeLayoutChangeE2ETestCase:
     expected_rebuilt_key: str
     expected_kept_order_ids: tuple[int, ...]
     expected_rebuilt_order_ids: tuple[int, ...]
+
+
+@dataclass(frozen=True)
+class SnowflakePreservedOwnTablesE2ETestCase:
+    """A `preserve` target with a loader schema, and the query a diff compares against its model."""
+
+    description: str
+    right_query_template: str
+    expected_diff_exit_code: int
+    expected_cleanup_fragment: str

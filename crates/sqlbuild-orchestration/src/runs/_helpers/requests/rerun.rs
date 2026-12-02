@@ -165,12 +165,15 @@ async fn freeze(
     Ok((transaction, (context, frozen)))
 }
 
-/// What a rerun of `selection` builds and writes: `selection`, for a build with the functions its nodes call, which every build of them plans, and the source run's writers among them and, for a build, every source they load.
+/// What a rerun of `selection` builds and writes; a janitor rerun claims its source's whole target again. `selection`, for a build with the functions its nodes call, which every build of them plans, and the source run's writers among them and, for a build, every source they load.
 pub(crate) async fn rerun_scope(
     transaction: ControlTransaction,
     source: &RunRequest,
     selection: &BTreeSet<String>,
 ) -> Result<(ControlTransaction, (BTreeSet<String>, BTreeSet<String>)), ControlError> {
+    if source.command == RunCommand::Janitor {
+        return Ok((transaction, (selection.clone(), source.write_set.clone())));
+    }
     let selection: BTreeSet<String> = if source.command == RunCommand::Build {
         needed_functions(&transaction.store, source.snapshot_id, selection).await?
     } else {

@@ -8,7 +8,10 @@ import duckdb
 import pytest
 
 from sqlbuild._native import run_cli as main
-from tests.integration.src.sqlbuild.cli.commands.main._test_types import JobSelectorBuildTestCase
+from tests.integration.src.sqlbuild.cli.commands.main._test_types import (
+    InvalidWorkJobTestCase,
+    JobSelectorBuildTestCase,
+)
 
 _MODEL_FILES: dict[str, str] = {
     "sqlbuild_project.toml": (
@@ -28,6 +31,9 @@ _MODEL_FILES: dict[str, str] = {
     ),
 }
 _OFF_TARGET_FIXTURE: Path = Path("benchmarks/duckshop/edge_cases/orchestration/off_target_members")
+_CLONE_JANITOR_FIXTURE: Path = Path(
+    "benchmarks/duckshop/edge_cases/orchestration/clone_janitor_jobs"
+)
 
 _PROJECT_FILES: dict[str, str] = {
     **_MODEL_FILES,
@@ -43,6 +49,10 @@ _PROJECT_FILES: dict[str, str] = {
         'select = "customers"\n'
         'targets = ["prod"]\n'
     ),
+    **{
+        f"orchestration/{path.relative_to(_CLONE_JANITOR_FIXTURE).as_posix()}": path.read_text()
+        for path in sorted(_CLONE_JANITOR_FIXTURE.rglob("*.toml"))
+    },
     "orchestration/job_groups/daily_job_group.toml": (
         'name = "daily_job_group"\ndescription = "Everything."\njobs = ["nightly_job", "crm_job"]\n'
     ),
@@ -101,6 +111,19 @@ _PROJECT_FILES: dict[str, str] = {
             build_args=("--target", "prod", "--select", "job:restock_job"),
             expected_exit_code=0,
             expected_tables=frozenset({"customers"}),
+        ),
+        JobSelectorBuildTestCase(
+            description="a clone job selects the nodes it copies",
+            build_args=("--select", "job:refresh_customers_job"),
+            expected_exit_code=0,
+            expected_tables=frozenset({"customers"}),
+        ),
+        JobSelectorBuildTestCase(
+            description="a janitor job selects no nodes and says why",
+            build_args=("--select", "cleanup_job"),
+            expected_exit_code=1,
+            expected_tables=frozenset(),
+            expected_fragment="job 'cleanup_job' selects no nodes: it is a janitor job",
         ),
         JobSelectorBuildTestCase(
             description="model selectors build without job declarations",
@@ -198,3 +221,70 @@ def test_given_a_group_member_declared_for_another_target_when_building_the_grou
             "WHERE NOT internal AND NOT starts_with(table_name, '_sqlbuild')"
         ).fetchall()
     assert {name for (name,) in rows} == test_case.expected_tables, test_case.description
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        InvalidWorkJobTestCase(
+            description="a clone job copying from its own target",
+            files={
+                "orchestration/jobs/copy_job.toml": 'name = "copy_job"\ndescription = "Copy."\nselect = "orders"\nclone = { from = "dev" }\n'
+            },
+            expected_fragments=(
+                "orchestration/jobs/copy_job.toml:4:18: job copy_job: clone.from is 'dev'",
+            ),
+        ),
+        InvalidWorkJobTestCase(
+            description="a clone job copying from an unknown target",
+            files={
+                "orchestration/jobs/copy_job.toml": 'name = "copy_job"\ndescription = "Copy."\nselect = "orders"\nclone = { from = "staging" }\n'
+            },
+            expected_fragments=("job copy_job: clone.from names unknown target 'staging'",),
+        ),
+        InvalidWorkJobTestCase(
+            description="a clone job selecting a Python asset",
+            files={
+                "python/nodes/assets/reader/asset.py": (
+                    "from sqlbuild.assets import asset\nfrom sqlbuild.refs import model\n\n\n"
+                    '@asset(depends_on=model("customers"))\n'
+                    'def reader(ctx):\n    """Read customers."""\n'
+                ),
+                "orchestration/jobs/copy_job.toml": 'name = "copy_job"\ndescription = "Copy."\nselect = "customers+"\nclone = { from = "prod" }\n',
+            },
+            expected_fragments=(
+                "job copy_job: a clone copies models, seeds, sources and functions, not asset:reader; exclude them",
+            ),
+        ),
+        InvalidWorkJobTestCase(
+            description="a group listing a janitor and a clone job",
+            files={
+                "orchestration/jobs/copy_job.toml": 'name = "copy_job"\ndescription = "Copy."\nselect = "orders"\nclone = { from = "prod" }\n',
+                "orchestration/jobs/cleanup_job.toml": 'name = "cleanup_job"\ndescription = "Clean."\njanitor = {}\n',
+                "orchestration/job_groups/daily_job_group.toml": 'name = "daily_job_group"\ndescription = "All."\njobs = ["copy_job", "cleanup_job"]\n',
+            },
+            expected_fragments=(
+                "job group daily_job_group: copy_job is a clone job; only build jobs run in a group",
+                "job group daily_job_group: cleanup_job is a janitor job; only build jobs run in a group",
+            ),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_clone_or_janitor_job_that_cannot_run_when_compiling_then_the_compile_fails_naming_it(
+    test_case: InvalidWorkJobTestCase,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    for relative_path, contents in {**_MODEL_FILES, **test_case.files}.items():
+        destination: Path = tmp_path / relative_path
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_text(contents, encoding="utf-8")
+
+    exit_code: int = main(["--project-dir", str(tmp_path), "--no-color", "compile"])
+    captured: str = "".join(capsys.readouterr())
+
+    assert exit_code != 0, f"{test_case.description}: {captured}"
+    assert all(fragment in captured for fragment in test_case.expected_fragments), (
+        f"{test_case.description}: {captured}"
+    )

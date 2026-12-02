@@ -1241,6 +1241,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/warehouses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPersonRunWarehouses"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/control/locations/{location_id}/targets/{target}/selection": {
         parameters: {
             query?: never;
@@ -2566,6 +2582,8 @@ export interface components {
             role?: string | null;
             user?: string | null;
             warehouse?: string | null;
+            /** @description Each command group's effective warehouse and its source, then each job's own; empty without session warehouses. */
+            warehouses?: components["schemas"]["EffectiveWarehouse"][];
         };
         /** @description What the UI needs first: how people sign in, and what this person may see and do. */
         ControlBootstrap: {
@@ -2833,6 +2851,20 @@ export interface components {
             times: string[];
             /** Format: uuid */
             trigger_id: string;
+        };
+        /** @description One warehouse a target's commands connect with, and where it was set. */
+        EffectiveWarehouse: {
+            /** @description The environment variables the setting names directly with `ENV:`, such as `SNOWFLAKE_WAREHOUSE`; not through a var. */
+            environment: string[];
+            /** @description The command group: `build`, `query` or `sync`; a job's own warehouse is in `build`. */
+            group: string;
+            /** @description The job whose nodes run on it; null for the whole group. */
+            job?: string | null;
+            origin: components["schemas"]["WarehouseOrigin"];
+            /** @description The setting, such as `sqlbuild_project.toml [targets.prod.warehouses] build`. */
+            setting?: string | null;
+            /** @description Null when nothing sets one and the user's default warehouse applies. */
+            warehouse?: string | null;
         };
         /** @description A control database failure as an error response names it: its case and since when it has been failing. */
         ErrorCause: {
@@ -3585,6 +3617,11 @@ export interface components {
             name: string;
             role: components["schemas"]["BuiltinRole"];
         };
+        /**
+         * @description What a clone or janitor run did to one relation, view or function, beside its outcome; build runs have none.
+         * @enum {string}
+         */
+        NodeAction: "cloned" | "copied" | "recreated_view" | "recreated_function" | "missing_in_origin" | "missing_dependency" | "failed" | "archived" | "deleted" | "dropped" | "recorded" | "pruned";
         /**
          * @description Where a node stands: built and current, or why not.
          * @enum {string}
@@ -4794,6 +4831,7 @@ export interface components {
             message: string;
             node_key: string;
         } | {
+            action?: null | components["schemas"]["NodeAction"];
             error_code?: string | null;
             /** @description Redacted and bounded on the way in, whoever sends it; absent from older workers. */
             error_message?: string | null;
@@ -4903,10 +4941,10 @@ export interface components {
             request: components["schemas"]["RunRequest"];
         };
         /**
-         * @description The `sqb` command a run executes; job and group runs always build.
+         * @description The `sqb` command a run executes; a job run executes its job's, and a group run builds.
          * @enum {string}
          */
-        RunCommand: "build" | "test" | "seed" | "audit" | "freshness";
+        RunCommand: "build" | "test" | "seed" | "audit" | "freshness" | "clone" | "janitor";
         /** @description One lineage edge between two nodes of a run: `from` is a node that `to` reads, in the snapshot the run was pinned to. */
         RunEdgeRecord: {
             from: string;
@@ -5085,6 +5123,7 @@ export interface components {
             url?: string | null;
         };
         RunNodeRecord: {
+            action?: null | components["schemas"]["NodeAction"];
             /** Format: date-time */
             ended_at?: string | null;
             error_code?: string | null;
@@ -6296,6 +6335,11 @@ export interface components {
             state_schema: string;
             value: string;
         };
+        /**
+         * @description What set a warehouse: the target, the connection, a job, a run's `--warehouse`, or nothing (the user's default).
+         * @enum {string}
+         */
+        WarehouseOrigin: "target" | "connection" | "job" | "request" | "default";
         /** @description What went wrong reading one page, without the warehouse's message, which may name hosts or users. */
         WarehouseReadFailure: {
             /** @enum {string} */
@@ -10032,6 +10076,52 @@ export interface operations {
                 };
             };
             /** @description Run or statement not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listPersonRunWarehouses: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                location_id: string;
+                target: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The warehouses the run connects with and where each was set; a group run lists its current members'; empty for an adapter without session warehouses */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EffectiveWarehouse"][];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Run not found for a person who may view the whole target */
             404: {
                 headers: {
                     [name: string]: unknown;

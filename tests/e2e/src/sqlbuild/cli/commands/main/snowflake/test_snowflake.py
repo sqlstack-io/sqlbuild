@@ -24,6 +24,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.snowflake._test_types import (
     SnowflakeBuildE2ETestCase,
     SnowflakeCliTestCase,
     SnowflakeCloneE2ETestCase,
+    SnowflakeCloneOriginViewE2ETestCase,
     SnowflakeDbtProfileE2ETestCase,
     SnowflakeDbtScenarioLocalReplayE2ETestCase,
     SnowflakeDiffE2ETestCase,
@@ -1739,6 +1740,77 @@ def test_given_snowflake_project_when_cloning_then_default_uses_zero_copy_and_ha
             ),
         )
         assert copied_rows == test_case.expected_rows
+    finally:
+        cleanup_snowflake_schema(schema_name=prod_schema)
+        cleanup_snowflake_schema(schema_name=dev_schema)
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        SnowflakeCloneOriginViewE2ETestCase(
+            description="a production view where the project builds a table fails naming the view",
+            origin_sql=(
+                "DROP TABLE {relation}",
+                "CREATE VIEW {relation} AS SELECT 1 AS order_id, 1 AS customer_id, "
+                "100 AS amount_cents",
+            ),
+            expected_return_code=1,
+            expected_stdout_fragments=("is a view in the origin target", "FAIL=1"),
+        ),
+        SnowflakeCloneOriginViewE2ETestCase(
+            description="a production table clones",
+            origin_sql=(),
+            expected_return_code=0,
+            expected_stdout_fragments=("cloned", "PASS=1  WARN=0  FAIL=0  TOTAL=1"),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_snowflake_production_relation_when_cloning_a_table_model_then_only_a_table_clones(
+    tmp_path: Path,
+    test_case: SnowflakeCloneOriginViewE2ETestCase,
+) -> None:
+    project_dir: Path
+    prod_schema: str
+    dev_schema: str
+    project_dir, prod_schema, dev_schema = prepare_snowflake_diff_project(tmp_path=tmp_path)
+
+    try:
+        write_local_environment_override(project_dir=project_dir, environment="prod")
+        prod_build: subprocess.CompletedProcess[str] = run_sqb(
+            command=("--no-color", "build"),
+            project_dir=project_dir,
+        )
+        assert prod_build.returncode == 0, prod_build.stdout + prod_build.stderr
+        statement: str
+        for statement in test_case.origin_sql:
+            execute_snowflake_sql(
+                schema_name=prod_schema,
+                sql=statement.format(
+                    relation=relation_name(schema_name=prod_schema, name="stg_orders")
+                ),
+            )
+        ensure_query_schema_ready(schema_name=dev_schema)
+
+        result: subprocess.CompletedProcess[str] = run_sqb(
+            command=(
+                "--no-color",
+                "clone",
+                "--from",
+                "prod",
+                "--to",
+                "dev",
+                "--select",
+                "stg_orders",
+            ),
+            project_dir=project_dir,
+        )
+
+        assert result.returncode == test_case.expected_return_code, result.stdout + result.stderr
+        fragment: str
+        for fragment in test_case.expected_stdout_fragments:
+            assert fragment in result.stdout, result.stdout
     finally:
         cleanup_snowflake_schema(schema_name=prod_schema)
         cleanup_snowflake_schema(schema_name=dev_schema)

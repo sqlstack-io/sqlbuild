@@ -266,6 +266,7 @@ fn given_attached_checks_when_a_claim_reports_observations_then_frozen_membershi
                     skipped_because_of: None,
                     error_message: None,
                     phase: None,
+                    action: None,
                 },
                 RunChange::Finished {
                     outcome: RunOutcome::Failed,

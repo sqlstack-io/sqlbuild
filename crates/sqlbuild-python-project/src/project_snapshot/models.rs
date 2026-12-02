@@ -45,6 +45,7 @@ use sqlbuild_orchestration::run_output::main::finish_output_upload::finish_outpu
 use sqlbuild_orchestration::run_output::main::start_output_upload::start_output_upload;
 use sqlbuild_orchestration::run_output::models::NodeLogSender;
 use sqlbuild_orchestration::run_output::types::NodeLogReport;
+use sqlbuild_orchestration::runs::models::NodeAction;
 use sqlbuild_orchestration::runs::models::NodeLogLevel;
 use sqlbuild_orchestration::runs::models::NodeOutcome;
 use sqlbuild_orchestration::runs::models::RunChange;
@@ -337,13 +338,16 @@ impl WorkerBuild {
         Ok(())
     }
 
+    /// Whether a selected node is left to run; a janitor finds its work as it goes, so always has some.
     pub fn has_work(&self) -> bool {
-        self.execution
-            .claim
-            .request
-            .selection
-            .iter()
-            .any(|key| !self.execution.skipped_nodes.contains_key(key))
+        self.command() == RunCommand::Janitor
+            || self
+                .execution
+                .claim
+                .request
+                .selection
+                .iter()
+                .any(|key| !self.execution.skipped_nodes.contains_key(key))
     }
 
     /// Record why the run is refused; the terminal report carries it as the run's status reason.
@@ -405,6 +409,11 @@ impl WorkerBuild {
             .filter(|key| key.starts_with("source:"))
             .cloned()
             .collect()
+    }
+
+    /// Wait until the run holds every node it froze, for a command that writes them in no order the run can follow.
+    pub fn wait_for_write_set(&self, py: Python<'_>) -> PyResult<()> {
+        self.wait_for_writes(py, &self.execution.claim.request.write_set)
     }
 
     /// Wait until the run holds each of `nodes`, for writes the build scheduler does not order.
@@ -565,6 +574,7 @@ impl WorkerBuild {
                 skipped_because_of: skipped_because_of.clone(),
                 error_message: completion.error_message.as_deref().map(redact_error_text),
                 phase: completion.phase.filter(|_| outcome == NodeOutcome::Failed),
+                action: None,
             },
         )?;
         let cause = match outcome {
@@ -636,6 +646,46 @@ impl WorkerBuild {
             )?;
         }
         Ok(())
+    }
+
+    /// A clone or janitor item finished, with what it did; a janitor's objects join the run as it finds them, so they need not be selected.
+    pub fn finish_action(
+        &self,
+        py: Python<'_>,
+        key: &str,
+        (outcome, action): (NodeOutcome, NodeAction),
+        error_message: Option<&str>,
+    ) -> PyResult<()> {
+        if self.command() != RunCommand::Janitor
+            && !self.execution.claim.request.selection.contains(key)
+        {
+            return Ok(());
+        }
+        if self
+            .completed
+            .lock()
+            .map_err(|_| poisoned())?
+            .insert(key.into(), outcome)
+            .is_some()
+        {
+            return Ok(());
+        }
+        self.worker.bind(py).get().change(
+            py,
+            &format!("node-finished/{key}"),
+            RunChange::NodeFinished {
+                node_key: key.into(),
+                outcome,
+                rows_affected: None,
+                table_rows: None,
+                no_change_reason: None,
+                error_code: None,
+                skipped_because_of: None,
+                error_message: error_message.map(redact_error_text),
+                phase: None,
+                action: Some(action),
+            },
+        )
     }
 
     /// Report a selected node's outcome when the command reports no executor result for it.
@@ -1088,8 +1138,8 @@ impl WorkerBuild {
             self.complete(py, &key, completion)?;
         }
         let returned = self.returned.lock().map_err(|_| poisoned())?.is_some();
-        let build = self.command().is_build();
-        let source_needs_no_run = |key: &str| build && key.starts_with("source:");
+        let loads_sources = matches!(self.command(), RunCommand::Build | RunCommand::Clone);
+        let source_needs_no_run = |key: &str| loads_sources && key.starts_with("source:");
         for key in &self.execution.claim.request.selection {
             let outcome = if cancelled {
                 NodeOutcome::Cancelled

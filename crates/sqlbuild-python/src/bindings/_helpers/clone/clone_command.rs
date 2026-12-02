@@ -1,8 +1,10 @@
 //! `sqb clone`: copy or clone selected relations from an origin target into a destination target.
 
 use sqlbuild_python_base::records::main::construct::new_error::new_error;
-use std::collections::BTreeSet;
+use std::sync::Arc;
 use std::time::Instant;
+
+use sqlbuild_python_project::project_snapshot::models::WorkerBuild;
 
 use pyo3::prelude::{
     Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyModuleMethods, PyResult, Python,
@@ -40,6 +42,7 @@ use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::ErrorId;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_compile::compile_driver::main::stages::discover_project_inputs::discover_project_inputs;
+use sqlbuild_python_front::contracts::main::configured_target_names::configured_target_names;
 use sqlbuild_python_front::contracts::main::resolve_effective_adapter_name::resolve_effective_adapter_name;
 use sqlbuild_python_front::contracts::main::resolve_target_config::resolve_target_config;
 use sqlbuild_python_front::contracts::main::resolve_target_name::resolve_target_name;
@@ -69,6 +72,8 @@ pub(crate) struct Invocation<'py> {
     pub(crate) style: CliStyle,
     /// The stdout of the invocation, which progress keeps writing to while output is captured.
     pub(crate) stream: Bound<'py, PyAny>,
+    /// A server run's worker, which records each cloned item as a run node.
+    pub(crate) worker: Option<Arc<WorkerBuild>>,
 }
 
 fn user_error(py: Python<'_>, (code, message): (&str, &str)) -> PyErr {
@@ -104,16 +109,6 @@ fn lifecycle<'py>(py: Python<'py>, (kind, name): (&str, &str)) -> PyResult<Bound
     )
 }
 
-fn target_names(discovered: &Bound<'_, PyAny>) -> PyResult<BTreeSet<String>> {
-    let mut names: BTreeSet<String> = BTreeSet::new();
-    for config in ["project_config", "local_config"] {
-        for name in native_field(&native_field(discovered, config)?, "targets")?.try_iter()? {
-            names.insert(name?.extract()?);
-        }
-    }
-    Ok(names)
-}
-
 fn clone_policy(discovered: &Bound<'_, PyAny>, (target, flag): (&str, &str)) -> PyResult<bool> {
     let py: Python<'_> = discovered.py();
     let config = resolve_target_config(
@@ -126,7 +121,11 @@ fn clone_policy(discovered: &Bound<'_, PyAny>, (target, flag): (&str, &str)) -> 
 }
 
 /// Discover the project, resolve and validate the targets, and resolve the adapter.
-fn invocation<'py>(py: Python<'py>, request: &Bound<'py, PyAny>) -> PyResult<Invocation<'py>> {
+fn invocation<'py>(
+    py: Python<'py>,
+    request: &Bound<'py, PyAny>,
+    worker: Option<Arc<WorkerBuild>>,
+) -> PyResult<Invocation<'py>> {
     let project_dir: Bound<'py, PyAny> = match native_field(request, "project_dir")? {
         directory if !directory.is_none() => directory,
         _ => py.import("pathlib")?.getattr("Path")?.call_method0("cwd")?,
@@ -168,8 +167,14 @@ fn invocation<'py>(py: Python<'py>, request: &Bound<'py, PyAny>) -> PyResult<Inv
     let destination: String = destination.extract()?;
     let origin: String = native_field(request, "origin_target_name")?.extract()?;
     let targets: (&str, &str) = (&origin, &destination);
-    validate_clone_target_names(targets, &target_names(&discovered)?)
-        .map_err(|error| target_error(py, error))?;
+    validate_clone_target_names(
+        targets,
+        &configured_target_names(
+            &native_field(&discovered, "project_config")?,
+            &native_field(&discovered, "local_config")?,
+        )?,
+    )
+    .map_err(|error| target_error(py, error))?;
     let policy: (bool, bool) = (
         clone_policy(&discovered, (&origin, "allow_as_clone_origin"))?,
         clone_policy(&discovered, (&destination, "allow_as_clone_destination"))?,
@@ -188,6 +193,7 @@ fn invocation<'py>(py: Python<'py>, request: &Bound<'py, PyAny>) -> PyResult<Inv
         destination,
         style,
         stream,
+        worker,
     })
 }
 
@@ -331,7 +337,16 @@ fn log_phase_timings(py: Python<'_>, timings: &[(String, f64)]) -> PyResult<()> 
 #[pyfunction]
 #[pyo3(signature = (*, request))]
 pub(crate) fn run_clone_command(py: Python<'_>, request: &Bound<'_, PyAny>) -> PyResult<i32> {
-    let invocation: Invocation<'_> = invocation(py, request)?;
+    run_clone(py, request, None)
+}
+
+/// Run one clone request; a server run's `worker` records each item as a run node.
+pub(crate) fn run_clone(
+    py: Python<'_>,
+    request: &Bound<'_, PyAny>,
+    worker: Option<Arc<WorkerBuild>>,
+) -> PyResult<i32> {
+    let invocation: Invocation<'_> = invocation(py, request, worker)?;
     let (config, connection) = connect(request, &invocation)?;
     let outcome = clone(request, &invocation, (&config, &connection));
     let closed: PyResult<Bound<'_, PyAny>> =

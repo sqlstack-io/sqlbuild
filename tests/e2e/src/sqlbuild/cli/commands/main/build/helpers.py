@@ -2244,8 +2244,10 @@ _BATCH_WINDOW_MODEL: str = dedent(
 ).strip()
 
 
-def prepare_batch_window_project(*, tmp_path: Path, today: date, output_ts: str) -> Path:
-    """A rolling-window model from four days ago whose output cursor is `output_ts`."""
+def prepare_batch_window_project(
+    *, tmp_path: Path, today: date, output_ts: str, ts_type: str = "TIMESTAMP"
+) -> Path:
+    """A rolling-window model from four days ago over `ts_type` events, cursor `output_ts`."""
 
     return prepare_inline_project(
         tmp_path=tmp_path,
@@ -2255,7 +2257,7 @@ def prepare_batch_window_project(*, tmp_path: Path, today: date, output_ts: str)
             '[connection]\ndatabase = "events.duckdb"\n',
             "sql/seeds/seeds.yml": (
                 "seeds:\n- name: events\n  description: Events.\n  columns:\n"
-                "  - name: ts\n    type: TIMESTAMP\n  - name: value\n    type: INTEGER\n"
+                f"  - name: ts\n    type: {ts_type}\n  - name: value\n    type: INTEGER\n"
             ),
             "sql/models/daily_events.sql": _batch_window_model(
                 today=today, output_ts=output_ts, output_value="value"
@@ -2288,6 +2290,16 @@ def write_batch_window_events(*, project_dir: Path, today: date, events: int) ->
         f"{today - timedelta(days=4 - index)} 12:00:00,{index + 1}\n" for index in range(events)
     )
     (project_dir / "sql/seeds/events.csv").write_text("ts,value\n" + rows)
+
+
+def write_batch_window_edge_events(*, project_dir: Path, today: date) -> None:
+    """Seed two events in UTC, at the first and the last second of a day each, valued 1 and 2."""
+
+    (project_dir / "sql/seeds/events.csv").write_text(
+        "ts,value\n"
+        f"{today - timedelta(days=3)} 00:00:00+00,1\n"
+        f"{today - timedelta(days=2)} 23:59:59+00,2\n"
+    )
 
 
 def batch_window_values(*, project_dir: Path) -> tuple[int, ...] | None:
@@ -2326,15 +2338,22 @@ _DELIVERY_WINDOW_ROWS: tuple[str, ...] = (
 )
 
 
-def prepare_delivery_window_project(*, tmp_path: Path) -> Path:
-    """A cursor delete_insert model read by order day and replaced by delivery day."""
+def prepare_delivery_window_project(
+    *,
+    tmp_path: Path,
+    strategy: str = "delete_insert",
+    cursor: str = "delivered_on",
+    promotion_mode: str = "staged",
+) -> Path:
+    """A cursor incremental model read by order day, by default delete_insert by delivery day."""
 
     return prepare_inline_project(
         tmp_path=tmp_path,
         project_name="delivery_window",
         repo_files={
             "sqlbuild_project.toml": 'name = "delivery_window"\nadapter = "duckdb"\n\n'
-            '[connection]\ndatabase = "deliveries.duckdb"\n',
+            '[connection]\ndatabase = "deliveries.duckdb"\n\n'
+            f'[settings]\ntable_promotion_mode = "{promotion_mode}"\n',
             "sql/seeds/seeds.yml": (
                 "seeds:\n- name: deliveries\n  description: Deliveries.\n  columns:\n"
                 "  - name: delivery_id\n    type: INTEGER\n  - name: ordered_on\n    type: DATE\n"
@@ -2345,8 +2364,8 @@ def prepare_delivery_window_project(*, tmp_path: Path) -> Path:
                 MODEL (
                   description "Deliveries by delivery day, read by order day",
                   materialized incremental,
-                  incremental_strategy delete_insert,
-                  cursor delivered_on,
+                  incremental_strategy {strategy},
+                  cursor {cursor},
                   cursor_type timestamp,
                   cursor_grain day,
                   cursor_inputs (
@@ -2358,7 +2377,10 @@ def prepare_delivery_window_project(*, tmp_path: Path) -> Path:
                 FROM __seed("deliveries")
                 WHERE ordered_on >= __cursor_start() AND ordered_on < __cursor_end()
                 """
-            ).lstrip(),
+            )
+            .lstrip()
+            .replace("{strategy}", strategy)
+            .replace("{cursor}", cursor),
         },
     )
 
@@ -2372,16 +2394,31 @@ def write_delivery_window_rows(*, project_dir: Path, deliveries: int) -> None:
     )
 
 
-def delivery_window_ids(*, project_dir: Path) -> tuple[int, ...]:
-    """The model's delivery ids, in order."""
+def delivery_window_ids(*, project_dir: Path) -> tuple[int, ...] | None:
+    """The model's delivery ids, in order, or None when its table does not exist."""
 
+    db_path: Path = project_dir / "deliveries.duckdb"
+    tables: list[tuple[Any, ...]] = query_duckdb(
+        db_path=db_path,
+        sql="SELECT 1 FROM information_schema.tables "
+        "WHERE table_schema = 'main' AND table_name = 'delivery_events'",
+    )
+    return _DELIVERY_WINDOW_READERS[bool(tables)](db_path)
+
+
+def _delivery_window_rows(db_path: Path) -> tuple[int, ...]:
     return tuple(
         row[0]
         for row in query_duckdb(
-            db_path=project_dir / "deliveries.duckdb",
-            sql="SELECT delivery_id FROM main.delivery_events ORDER BY delivery_id",
+            db_path=db_path, sql="SELECT delivery_id FROM main.delivery_events ORDER BY 1"
         )
     )
+
+
+_DELIVERY_WINDOW_READERS: dict[bool, Callable[[Path], tuple[int, ...] | None]] = {
+    False: lambda _db_path: None,
+    True: _delivery_window_rows,
+}
 
 
 def prepare_preserve_own_tables_project(

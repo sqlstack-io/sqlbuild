@@ -20,9 +20,11 @@ pub(crate) const COLUMNS_DOCUMENT: &str = "columns";
 pub(crate) const PUBLISH_TIMEOUT_SECONDS: u64 = 300;
 /// The target's non-secret connection settings, a `ConnectionDetails`.
 pub const CONNECTION_DOCUMENT: &str = "connection";
+/// Each published job's definition, by name.
+pub(crate) const JOBS_DOCUMENT: &str = "jobs";
 /// Snapshot document kinds: per-snapshot metadata that never changes a node hash or node change.
 pub(crate) const SNAPSHOT_DOCUMENT_KINDS: [&str; 10] = [
-    "jobs",
+    JOBS_DOCUMENT,
     "groups",
     "triggers",
     "roles",
@@ -109,6 +111,10 @@ pub(crate) const LOADER_POINTER: &str = "/entry/loader";
 pub(crate) const LOADS_FIELD: &str = "loads";
 /// The frozen setting for `--no-load-sources`; `false` stops a build loading sources its models read.
 pub(crate) const LOAD_SOURCES_SETTING: &str = "load_sources";
+/// The job setting that runs the job's nodes on a warehouse of its own.
+pub(crate) const JOB_WAREHOUSE_SETTING: &str = "warehouse";
+/// The command group a job's own warehouse belongs to.
+pub(crate) const BUILD_WAREHOUSE_GROUP: &str = "build";
 
 /// Snapshots whose documents one statement reads.
 pub(crate) const SNAPSHOTS_PER_STATEMENT: usize = 100;
