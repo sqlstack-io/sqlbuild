@@ -1657,6 +1657,9 @@ pub struct PlanTimings {
     /// When the plan the location kept, and answered with again, was made; `None` for a new plan.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reused_from: Option<DateTime<Utc>>,
+    /// How often each compile and planning stage ran for this plan, by stage; empty when none ran.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub work: BTreeMap<String, u64>,
 }
 
 /// One planning step and its wall time.

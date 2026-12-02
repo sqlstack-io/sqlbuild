@@ -527,6 +527,7 @@ class LivePlan:
 
     seconds: float
     model_entries: int
+    entries_built: int
     source_rebinding_analyses: int
     cursor_relations: int
     cursor_statements: int
@@ -608,6 +609,7 @@ def live_plan(project: Path, catalog: list[dict[str, Any]]) -> LivePlan:
     return LivePlan(
         seconds=seconds,
         model_entries=len(result.plan_output.model_entries),
+        entries_built=stages.get("plan_model_entries", 0),
         source_rebinding_analyses=stages.get("source_rebinding_analyses", 0),
         cursor_relations=len(offline_cursor_bound_relations(warehouse)),
         cursor_statements=len(warehouse.queries_of_kind("cursor_bounds")),

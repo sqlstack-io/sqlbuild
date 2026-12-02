@@ -119,3 +119,6 @@ pub const FULL_REFRESH_KEY: &str = "full_refresh";
 pub const FULL_REFRESH_MODELS_KEY: &str = "full_refresh_models";
 /// The planner override naming the functions the named jobs recreate.
 pub const FULL_REFRESH_FUNCTIONS_KEY: &str = "full_refresh_functions";
+
+/// Work count of the model entries one plan builds.
+pub(crate) const PLAN_MODEL_ENTRIES: &str = "plan_model_entries";

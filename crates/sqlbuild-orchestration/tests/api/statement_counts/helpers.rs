@@ -24,9 +24,11 @@ use crate::declarations::models::ServerPoolCaps;
 use crate::runs::main::execution::advance_groups::advance_groups;
 use crate::runs::main::listings::list_person_member_nodes::list_person_member_nodes;
 use crate::runs::main::listings::list_person_runs::list_person_runs;
+use crate::runs::main::requests::check_adhoc_run::check_adhoc_run;
 use crate::runs::main::requests::request_job_run::request_job_run;
-use crate::runs::models::JobRunRequest;
+use crate::runs::models::{AdhocCheckRequest, JobRunRequest};
 use crate::runs::tests::helpers::{request, request_runs, rows, snapshot};
+use crate::runs::tests::test_types::ExactKeyPlanner;
 use crate::runs::types::RunsListing;
 use crate::scheduler::main::list_person_target_ticks::list_person_target_ticks;
 use crate::scheduler::main::renew_lease::renew_lease;
@@ -280,6 +282,26 @@ pub(crate) async fn production_target(
         "the group run's own rows and its job runs' rows, each run once"
     );
     counts.insert("group run nodes", statements);
+    // Every node after the first job's slice reads `wide_0000`, so this selects all but that slice.
+    let (check, statements) = counted(check_adhoc_run(
+        store,
+        person,
+        &ExactKeyPlanner,
+        &AdhocCheckRequest {
+            location_id: location,
+            target: target.into(),
+            command: vec!["build".into(), "wide_0000+".into()],
+            priority: 0,
+        },
+    ))
+    .await;
+    let check = check.expect("ad-hoc check");
+    assert_eq!(
+        (check.error, check.selection.len()),
+        (None, NODES - NODES / JOBS + 1),
+        "the check resolves the selection over the whole target"
+    );
+    counts.insert("ad-hoc run check", statements);
     counts
 }
 
