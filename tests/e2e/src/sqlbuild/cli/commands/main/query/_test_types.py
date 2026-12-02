@@ -69,5 +69,6 @@ class QueryProgressTestCase:
     description: str
     sql: str
     use_pty: bool
+    slow_step_ms: str
     expected_fragments: tuple[str, ...]
     unexpected_fragments: tuple[str, ...]
