@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.286.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.286.0...v0.286.1) (2026-12-02)
+
+
+### Bug Fixes
+
+* keep the macro call store when a compiled extension module is loaded ([#1800](https://github.com/sqlstack-io/sqlbuild/issues/1800)) ([07619f7](https://github.com/sqlstack-io/sqlbuild/commit/07619f734bf0ed316dd67bd37b824989bdafcf9a))
+
 ## [0.286.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.285.0...v0.286.0) (2026-12-02)
 
 
