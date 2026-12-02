@@ -92,29 +92,35 @@
 		};
 		const ro = new ResizeObserver(measure);
 		ro.observe(tbody);
+		// A row spanning columns, such as an opened statement's SQL, styles itself.
+		const own = (tr: HTMLTableRowElement) => !tr.classList.contains('load-row') && !tr.classList.contains('spacer') && ![...tr.cells].some((td) => td.colSpan > 1);
+		// Adding a class a cell already has still writes the attribute, so skip it.
+		const styleCell = (td: HTMLTableCellElement, i: number) => {
+			for (const c of columnClasses[i] ?? []) if (!td.classList.contains(c)) td.classList.add(c);
+		};
 		const style = (rows: Iterable<HTMLTableRowElement>) => {
-			const classes = columnClasses;
-			for (const tr of rows) {
-				// A row spanning columns, such as an opened statement's SQL, styles itself.
-				if (tr.classList.contains('load-row') || tr.classList.contains('spacer') || [...tr.cells].some((td) => td.colSpan > 1)) continue;
-				[...tr.cells].forEach((td, i) => {
-					// Adding a class a cell already has still writes the attribute, so skip it.
-					for (const c of classes[i] ?? []) if (!td.classList.contains(c)) td.classList.add(c);
-				});
-			}
+			for (const tr of rows) if (own(tr)) [...tr.cells].forEach(styleCell);
 		};
 		style(tbody.rows);
-		// Only the rows a change added or redrew: a scrolled window swaps a few rows, not every row drawn.
+		// Only the rows a change added or redrew: a scrolled window swaps a few rows, not every row drawn. A cell
+		// whose class the row sets from an expression has it replaced whole, so that cell is styled again too.
 		const observer = new MutationObserver((records) => {
 			const changed = new Set<HTMLTableRowElement>();
 			for (const r of records) {
+				if (r.type === 'attributes') {
+					const td = r.target;
+					if (td instanceof HTMLTableCellElement && td.parentElement instanceof HTMLTableRowElement && td.parentElement.parentElement === tbody && own(td.parentElement)) styleCell(td, td.cellIndex);
+					continue;
+				}
 				const tr = r.target instanceof Element ? r.target.closest('tr') : null;
 				if (tr && tr.parentElement === tbody) changed.add(tr);
 				for (const added of r.addedNodes) if (added instanceof HTMLTableRowElement && added.parentElement === tbody) changed.add(added);
 			}
 			style(changed);
+			// What styling just wrote is all these records hold: nothing else runs inside this callback.
+			observer.takeRecords();
 		});
-		observer.observe(tbody, { childList: true, subtree: true });
+		observer.observe(tbody, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
 		return () => {
 			observer.disconnect();
 			ro.disconnect();

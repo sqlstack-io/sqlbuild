@@ -43,6 +43,17 @@ test('a job’s name drills in by selecting it, and the breadcrumb and Back go u
 	await expect(page.locator('.selection-bar')).not.toContainText('job:');
 });
 
+test('a Change cell whose tone a refresh rewrites keeps its column’s alignment and ellipsis', async ({ page }) => {
+	await open(page, '/cost?mock&costs');
+	const cell = rows(page).first().locator('td.change');
+	await expect(cell).toHaveClass(/\bnum\b.*\btrunc\b|\btrunc\b.*\bnum\b/);
+	// A refresh that keeps the rows drawn sets the cell's class whole, as Svelte does for `class="change {tone}"`.
+	await cell.evaluate((td) => (td.className = `change ${td.classList.contains('up') ? 'down' : 'up'}`));
+	await expect(cell).toHaveClass(/\bnum\b/);
+	await expect(cell).toHaveClass(/\btrunc\b/);
+	expect(await cell.evaluate((td) => getComputedStyle(td).textAlign)).toBe('right');
+});
+
 test('a click anywhere on a row, or Enter, opens it in place; Expand and Collapse all', async ({ page }) => {
 	await open(page, '/cost?mock&costs');
 	const first = rows(page).nth(1);

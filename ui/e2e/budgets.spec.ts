@@ -550,18 +550,18 @@ test('Overview and folder view on a 10,000-node project', async ({ page, browser
 // instead of 20.
 /**
  * Calls each 10,000-node gesture may add for each node beyond 5,000, just above what it measured, so one more
- * pass over every node fails whatever the total. Opening the folder view passes over every node a few times
- * (43.7: the tree's counts and selections, the kind and status counts, the names the selection bar offers);
- * going back to the Overview 9.6 (its folder selections and counts); the acknowledgement's read 2.7 (the
- * folder counts are the listing's, already counted). The rest draw only the rows in view: 0.
+ * pass over every node fails whatever the total. Opening the folder view builds the tree from the listing
+ * (43.6: each node's folder and status counted into its folders, the folders' selections, the kind and
+ * status counts, the names the selection bar offers). Back to the Overview and the acknowledgement's read
+ * reuse the listing's folders, counts and selections (0.2). The rest draw only the rows in view (0).
  */
 const CALLS_PER_ADDED_NODE: Record<string, number> = {
 	'10K open the folder view': 44,
 	'10K expand all': 1,
 	'10K open one folder': 1,
 	'10K opened tree scroll': 1,
-	'10K back to the Overview': 10,
-	'10K acknowledge nodes out of date': 3
+	'10K back to the Overview': 1,
+	'10K acknowledge nodes out of date': 1
 };
 
 const BUDGETS: Record<string, Budget> = {
@@ -590,17 +590,17 @@ const BUDGETS: Record<string, Budget> = {
 	// One listChecks read (filter counts come from it), 20 rows drawn: 72 row insertions and each new
 	// cell's classes written once, the rest the navigation. Measured restyles 57 (79 at 6×), relayouts
 	// 1,715 (2,789), forced 3, widest 986, animated 3, mutations 238–256, 3,327–3,743 nodes (as garbage
-	// collection finds them). Calls 305,542 (387,695 at 6×, where the Overview's late work lands in the
+	// collection finds them). Calls 290,983 (327,138 at 6×, where the Overview's late work lands in the
 	// gesture): the shell's problem banner picks its lead in one pass over the thousands of open problems,
 	// where sorting them cost 880,000.
-	'Checks second visit': { forced: 5, widest: 988, animations: 2, animated: 5, mutations: 276, nodes: 3800, drawn: 24, reads: 1, calls: 391_600 },
+	'Checks second visit': { forced: 5, widest: 988, animations: 2, animated: 5, mutations: 276, nodes: 3800, drawn: 24, reads: 1, calls: 330_500 },
 	// 40 scroll steps of 400 px: the window keeps 29 rows (the view and 8 either side); each step swaps
 	// rows in and out (1,822 insertions and removals), gives only the new rows' cells their classes and
 	// sets the two spacers' heights (78). Rewriting every drawn cell's classes on each step costs about
 	// 8,700 more. Measured restyles 1,055, relayouts 33,393, forced 0, widest 357, mutations 4,672;
-	// 3,488–4,420 nodes; calls 926,466, Svelte swapping the rows (each column's classes are worked out once,
+	// 3,488–4,420 nodes; calls 932,616, Svelte swapping the rows (each column's classes are worked out once,
 	// and only added or redrawn rows are styled).
-	'Checks list scroll': { restyles: 1057, relayouts: 33395, forced: 2, widest: 359, animations: 2, animated: 2, mutations: 4685, nodes: 4600, drawn: 32, reads: 0, calls: 935_800 },
+	'Checks list scroll': { restyles: 1057, relayouts: 33395, forced: 2, widest: 359, animations: 2, animated: 2, mutations: 4685, nodes: 4600, drawn: 32, reads: 0, calls: 942_000 },
 	// Each section switch replaces the 50 rows it shows (100 row insertions and removals) and reads its
 	// first page once; Changed came with the page, so it reads nothing. Measured the same in every run:
 	// restyles 69/73/66, relayouts 1,050/781/1,011, forced 0, widest 268/251/324, mutations 115/116/112.
@@ -619,26 +619,27 @@ const BUDGETS: Record<string, Budget> = {
 	// 10,000 nodes is 10,000 calls a function it calls.
 	// Opening the folder view reads the selection vocabulary once and draws 40 rows: their cells' classes,
 	// 40 rows' label and wrap classes, the rest the tab switch. Measured restyles 530, relayouts 2,210,
-	// forced 4–5, widest 1,058, animations 1, mutations 274, calls 577,119.
-	'10K open the folder view': { restyles: 532, relayouts: 2212, forced: 7, widest: 1060, animations: 3, animated: 3, mutations: 276, nodes: 7300, drawn: 44, reads: 1, calls: 583_000 },
+	// forced 4–5, widest 1,058, animations 1, mutations 274, calls 575,934.
+	'10K open the folder view': { restyles: 532, relayouts: 2212, forced: 7, widest: 1060, animations: 3, animated: 3, mutations: 276, nodes: 7300, drawn: 44, reads: 1, calls: 581_700 },
 	// Expand all swaps the window's rows for the expanded tree's (316 row insertions and removals) and
 	// gives the new rows' cells their classes; each folder's nodes were sorted when the tree was built.
-	// Measured restyles 141, relayouts 1,542, forced 0, widest 362, animations 5, mutations 583, calls 52,029.
-	'10K expand all': { restyles: 143, relayouts: 1544, forced: 2, widest: 364, animations: 7, animated: 5, mutations: 585, nodes: 5700, drawn: 28, reads: 0, calls: 52_600 },
+	// Measured restyles 141, relayouts 1,542, forced 0, widest 362, animations 5, mutations 583, calls 52,379.
+	'10K expand all': { restyles: 143, relayouts: 1544, forced: 2, widest: 364, animations: 7, animated: 5, mutations: 585, nodes: 5700, drawn: 28, reads: 0, calls: 52_900 },
 	// Opening one folder inserts its 20 subfolder rows and gives their cells their classes; the rows already
 	// drawn keep theirs. Measured restyles 36, relayouts 119, forced 1, widest 100, animations 3, mutations 51,
-	// calls 27,865.
+	// calls 27,928.
 	'10K open one folder': { restyles: 38, relayouts: 121, forced: 3, widest: 102, animations: 5, animated: 5, mutations: 53, nodes: 7500, drawn: 48, reads: 0, calls: 28_200 },
 	// 20 wheel steps of 400 px over the expanded tree: like the Checks list, each step swaps rows in and out
 	// of the window (2,142) and gives only the new rows' cells their classes. Measured restyles 846,
-	// relayouts 6,354, forced 21–24, widest 167, animations 2, mutations 4,284, calls 278,575.
-	'10K opened tree scroll': { restyles: 848, relayouts: 6356, forced: 26, widest: 169, animations: 4, animated: 5, mutations: 4286, nodes: 5700, drawn: 28, reads: 0, calls: 281_400 },
+	// relayouts 6,354, forced 21–24, widest 167, animations 2, mutations 4,284, calls 281,331.
+	'10K opened tree scroll': { restyles: 848, relayouts: 6356, forced: 26, widest: 169, animations: 4, animated: 5, mutations: 4286, nodes: 5700, drawn: 28, reads: 0, calls: 284_200 },
 	// Reads the Overview, its timeline and the cost summary once each, and draws the attention card's 9
-	// items and the timeline; the nodes' folders and folder counts were worked out once for the listing.
-	// Measured restyles 91, relayouts 1,502, forced 1, widest 358, animations 5, mutations 106, calls 206,339.
-	'10K back to the Overview': { restyles: 93, relayouts: 1504, forced: 3, widest: 360, animations: 7, animated: 7, mutations: 108, nodes: 4600, drawn: 12, reads: 3, calls: 208_500 },
+	// items and the timeline; the nodes' folders, folder counts and selections were worked out once for the
+	// listing, and the Overview's answer is kept as it came rather than made reactive node by node.
+	// Measured restyles 91, relayouts 1,502, forced 1, widest 358, animations 5, mutations 106, calls 104,152.
+	'10K back to the Overview': { restyles: 93, relayouts: 1504, forced: 3, widest: 360, animations: 7, animated: 7, mutations: 108, nodes: 4600, drawn: 12, reads: 3, calls: 105_200 },
 	// The acknowledgement and the Overview's read that follows it; the item leaves the list at once (the
 	// test holds that read back to check), so 6 DOM changes; the read keeps the listing's folder counts.
-	// Measured restyles 18, relayouts 56, forced 0, widest 8, animations 6, calls 47,130.
-	'10K acknowledge nodes out of date': { restyles: 20, relayouts: 58, forced: 2, widest: 10, animations: 8, animated: 2, mutations: 8, nodes: 4700, drawn: 11, reads: 2, calls: 47_600 }
+	// Measured restyles 18, relayouts 56, forced 0, widest 8, animations 6, calls 11,722.
+	'10K acknowledge nodes out of date': { restyles: 20, relayouts: 58, forced: 2, widest: 10, animations: 8, animated: 2, mutations: 8, nodes: 4700, drawn: 11, reads: 2, calls: 11_850 }
 };
