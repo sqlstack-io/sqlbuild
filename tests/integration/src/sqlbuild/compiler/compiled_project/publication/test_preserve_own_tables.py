@@ -15,6 +15,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helpers import (
     cost_adapter_source,
+    duckdb_attached_warehouse_connection,
     duckdb_warehouse_connection,
     location_process,
     postgres_warehouse_connection,
@@ -34,6 +35,18 @@ from tests.integration.src.sqlbuild.compiler.graph.helpers import write_files
             base_adapter="duckdb",
             warehouse_connection=duckdb_warehouse_connection,
             expected_state_schema="sqlbuild_state",
+        ),
+        PreservedOwnTablesServerTestCase(
+            description="DuckDB with a model in another database's own-tables schema",
+            base_adapter="duckdb",
+            warehouse_connection=duckdb_attached_warehouse_connection,
+            expected_state_schema="sqlbuild_state",
+            extra_models={
+                "sql/models/archived_orders.sql": (
+                    "MODEL (description 'Archived orders.', database other, schema sqlbuild_state);"
+                    "\nSELECT 1 AS order_id\n"
+                )
+            },
         ),
         PreservedOwnTablesServerTestCase(
             description="PostgreSQL",
@@ -57,6 +70,7 @@ def test_given_a_served_preserve_target_when_a_build_records_costs_then_the_serv
                     f"{test_case.base_adapter}_costs", connection_lines
                 ),
                 "sql/models/orders.sql": "MODEL (description 'Orders.');\nSELECT 1 AS order_id\n",
+                **test_case.extra_models,
                 f"python/adapters/{test_case.base_adapter}_costs.py": cost_adapter_source(
                     test_case.base_adapter
                 ),

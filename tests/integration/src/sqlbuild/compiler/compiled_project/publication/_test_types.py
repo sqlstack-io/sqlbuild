@@ -1302,3 +1302,5 @@ class PreservedOwnTablesServerTestCase:
     base_adapter: str
     warehouse_connection: Callable[[], AbstractContextManager[str]]
     expected_state_schema: str
+    # More model files, such as a model in the own-tables schema of another database.
+    extra_models: dict[str, str] = field(default_factory=dict)

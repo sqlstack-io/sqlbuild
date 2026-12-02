@@ -3819,6 +3819,15 @@ def duckdb_warehouse_connection() -> Iterator[str]:
 
 
 @contextmanager
+def duckdb_attached_warehouse_connection() -> Iterator[str]:
+    """The `[connections.local]` lines of a DuckDB file that attaches a second one as `other`."""
+    yield (
+        'database = "warehouse.duckdb"\n'
+        '[[connections.local.attach]]\npath = "other.duckdb"\nalias = "other"\n'
+    )
+
+
+@contextmanager
 def postgres_warehouse_connection() -> Iterator[str]:
     """The `[connections.local]` lines of a throwaway PostgreSQL warehouse."""
     with PostgresContainer(POSTGRES_IMAGE, driver=None) as postgres:
