@@ -546,15 +546,16 @@ test("a live update to a group run's graph costs what the jobs it moved hold, no
 	expect(large.long).toBeLessThan(500);
 });
 
-test("a statement list read the control database stopped at its limit fails in the Statements tab alone, and the Runs page still loads", async ({ page }) => {
+test("a run read the control database stopped at its limit fails on its Log and Statements tabs alone, and the Runs page still loads", async ({ page }) => {
 	const { fake, run } = server(['load_orders', 'orders_mart']);
 	await fake.install(page);
 	// As the server answers a read PostgreSQL cancelled at its statement limit: that read's failure, not an outage.
 	const stopped = "This read ran past the control database's 5-minute limit and was stopped";
-	await page.route('**/statements**', (route) => route.fulfill({ status: 504, contentType: 'application/json', body: JSON.stringify({ error: stopped }) }));
+	await page.route('**/follow**', (route) => route.fulfill({ status: 504, contentType: 'application/json', body: JSON.stringify({ error: stopped }) }));
 	await page.goto(`/runs/${run.id}`);
-	await page.getByRole('tab', { name: /^Statements/ }).click({ timeout: 20_000 });
-	await expect(page.getByTestId('statements-error')).toContainText(stopped);
+	await expect(page.getByTestId('follow-error')).toContainText(stopped, { timeout: 20_000 });
+	await page.getByRole('tab', { name: /^Statements/ }).click();
+	await expect(page.getByTestId('follow-error')).toContainText(stopped);
 	await expect(page.getByTestId('outage')).toHaveCount(0);
 	await expect(page.getByTestId('run-tree')).toBeVisible();
 
@@ -570,10 +571,10 @@ test("a group run's page reads only the event types it shows, for the group and 
 	await fake.install(page);
 	await page.goto(`/runs/${run.id}`);
 	await expect(page.getByTestId('run-tree').getByRole('treeitem', { name: /load_orders/ }).first()).toBeVisible({ timeout: 20_000 });
-	const reads = fake.requested.filter((r) => /^runs\/[^/]+\/events\?/.test(r));
+	const reads = fake.requested.filter((r) => /^runs\/[^/]+\/follow\?/.test(r));
 	const runsRead = new Set(reads.map((r) => r.split('/')[1]));
 	expect([...runsRead].sort()).toEqual([run.id, ...run.members.map((m) => m.id)].sort());
-	const types = new Set(reads.map((r) => new URLSearchParams(r.split('?')[1]).get('types')));
+	const types = new Set(reads.map((r) => new URLSearchParams(r.split('?')[1]).get('event_types')));
 	expect(types.size, `every read asks for the same types: ${[...types].join(' | ')}`).toBe(1);
 	const asked = [...types][0]!.split(',');
 	// What the log, the summary and the checks show, scheduler facts by their stored names.
@@ -851,10 +852,10 @@ test('a tab shows no count until its read has answered for every job run, never 
 	await fake.install(page);
 	let release = () => {};
 	const held = new Promise<void>((r) => (release = r));
-	// Registered after the fake, so it answers first: the group run's own statements answer at once (none),
+	// Registered after the fake, so it answers first: the group run's own read answers at once (no statements),
 	// its job runs' wait until released, as a large group's do while the page reads them.
 	const members = run.members.map((m) => m.id).join('|');
-	await page.route(new RegExp(`/runs/(${members})/statements`), async (route) => {
+	await page.route(new RegExp(`/runs/(${members})/follow`), async (route) => {
 		await held;
 		await route.fallback();
 	});
@@ -875,10 +876,13 @@ test('a member with more statements than one read returns lists them all, readin
 	const record = (i: number, cursor: number) => ({ statement_id: `s${i}`, invocation_id: `worker/${big.id}/execution`, started_at: new Date(Date.now() - 60_000 + i).toISOString(), ended_at: new Date(Date.now() - 59_000 + i).toISOString(), outcome: 'completed', statement_kind: 'INSERT', resource_kind: 'table', resource_name: 'payments', sql_available: false, cursor });
 	const pages: Record<string, unknown[]> = { '': Array.from({ length: 5000 }, (_, i) => record(i, 5000)), '5000': Array.from({ length: 1200 }, (_, i) => record(5000 + i, 6200)) };
 	const asked: string[] = [];
-	await page.route(new RegExp(`/runs/${big.id}/statements`), (route) => {
-		const after = new URL(route.request().url()).searchParams.get('after') ?? '';
+	const index = { dropped_bytes: 0, line_count: 0, logs: [], marks: [], nodes: [], omitted_bytes: 0, omitted_lines: 0 };
+	await page.route(new RegExp(`/runs/${big.id}/follow`), (route) => {
+		const query = new URL(route.request().url()).searchParams;
+		const after = query.get('statements_after') ?? '';
 		asked.push(after);
-		return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(pages[after] ?? []) });
+		const output = query.get('output') === 'true' ? { state: 'read', index, page: { from: 0, to: 0, line_count: 0, rows: [] } } : { state: 'not_asked' };
+		return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ events: [], statements: pages[after] ?? [], output }) });
 	});
 	await page.goto(`/runs/${run.id}`);
 	const tab = page.getByRole('tab', { name: /^Statements/ });

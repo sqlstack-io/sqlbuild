@@ -159,6 +159,14 @@ class BigQueryRenderCursorBoundLiteralTestCase:
 
 
 @dataclass(frozen=True)
+class BigQueryRenderCursorTextTestCase:
+    description: str
+    expression: str
+    cursor_type: str
+    expected_sql: str
+
+
+@dataclass(frozen=True)
 class BigQueryRenderDeleteInsertTestCase:
     description: str
     expected_fragments: tuple[str, ...]

@@ -1,28 +1,29 @@
-// Reading a run's events, output and statements on from where the last read stopped. Side effects: the client.
+// Following a run's events, statements and output on from where the last read stopped. Side effects: the client.
 
 import { RECALL_EVENT_TYPES, SCHEDULER_FACTS, type ApiClient, type RunEvent, type RunOutputLine, type RunStatement, type Scope } from '$lib/api';
 
 /** A read under way, and whether the run had ended when it started. */
 type Reading = { ended: boolean; done: Promise<void> };
 
-/** How far one run's events and output have been read. */
+/** How far one run's events, statements and output have been read. */
 export type RunFollow = {
+	/** Whether its output is read too: fixed for the page, as it hangs on what the person may see. */
+	output: boolean;
 	events: RunEvent[];
 	/** The last event's storage order, to read on after. */
 	cursor: number | null;
-	eventsDone: boolean;
 	lines: (RunOutputLine & { runId: string })[];
 	/** The last output line read, in the run's numbering; null before the first read. */
 	lastLine: number | null;
 	logs: RunEvent[];
-	outputDone: boolean;
 	/** The statements read so far by ID: a later page's record of one replaces the earlier. */
 	statements: Map<string, RunStatement>;
 	/** Where the last statements page stopped, to read on after. */
 	statementCursor: number | null;
-	statementsDone: boolean;
-	/** The reads under way: one at most of each kind, as each carries on from the cursor it started at. */
-	reading: { events?: Reading; output?: Reading; statements?: Reading };
+	/** Whether a read that started after the run ended reached its end: the record cannot change after that. */
+	done: boolean;
+	/** The read under way: one at most, as it carries on from the cursors it started at. */
+	reading?: Reading;
 };
 
 /**
@@ -31,24 +32,24 @@ export type RunFollow = {
  */
 export const PAGE_EVENTS: readonly RunEvent['type'][] = [...RECALL_EVENT_TYPES.filter((t) => !['statement_submitted', 'statement_started', 'statement_completed'].includes(t)), ...SCHEDULER_FACTS];
 
-/** Pages of events one refresh reads at most for a run, so a long catch-up is spread over refreshes. */
+/** Pages of events one refresh reads for a run while only events are left, so a long catch-up is spread over refreshes. */
 const EVENT_PAGES = 5;
 const EVENT_PAGE = 5000;
 
-export function newFollow(): RunFollow {
-	return { events: [], cursor: null, eventsDone: false, lines: [], lastLine: null, logs: [], outputDone: false, statements: new Map(), statementCursor: null, statementsDone: false, reading: {} };
+export function newFollow(output: boolean): RunFollow {
+	return { output, events: [], cursor: null, lines: [], lastLine: null, logs: [], statements: new Map(), statementCursor: null, done: false };
 }
 
 /**
  * Runs `read` unless one is under way, which the caller then shares. A caller that saw the run ended waits out
  * a read started before that, whether it works or fails, and then reads once more for the run's last part.
  */
-async function readAlone(follow: RunFollow, what: 'events' | 'output' | 'statements', ended: boolean, read: () => Promise<void>): Promise<void> {
-	while (!follow[`${what}Done`]) {
-		const under = follow.reading[what];
+async function readAlone(follow: RunFollow, ended: boolean, read: () => Promise<void>): Promise<void> {
+	while (!follow.done) {
+		const under = follow.reading;
 		if (!under) {
-			const done = read().finally(() => delete follow.reading[what]);
-			follow.reading[what] = { ended, done };
+			const done = read().finally(() => delete follow.reading);
+			follow.reading = { ended, done };
 			return done;
 		}
 		if (under.ended || !ended) return under.done;
@@ -56,54 +57,52 @@ async function readAlone(follow: RunFollow, what: 'events' | 'output' | 'stateme
 	}
 }
 
-/** The run's events: those already read and any since; `ended` means the run had ended when the read started. */
-export async function followEvents(client: ApiClient, scope: Scope, follow: RunFollow, { id, ended }: { id: string; ended: boolean }): Promise<RunEvent[]> {
-	await readAlone(follow, 'events', ended, async () => {
-		for (let page = 0; page < EVENT_PAGES; page++) {
-			const read = await client.listRunEvents(scope, id, { after: follow.cursor ?? undefined, limit: EVENT_PAGE, types: PAGE_EVENTS });
-			follow.events.push(...read.events);
-			follow.cursor = read.events.reduce((last, e) => Math.max(last, e.storageId), follow.cursor ?? 0) || follow.cursor;
-			if (read.nextCursor == null) {
-				follow.eventsDone = ended;
-				break;
+/**
+ * Reads the run on from where the last read stopped, one request at a time for its events, statements and output:
+ * the newest output lines at first, then those since; Recall's whole output where the server keeps no output store.
+ * Statements are read on until a page is not full, as a run that has ended is not signalled again to read the rest.
+ * `ended` means the run had ended when the read started.
+ */
+export async function followRun(client: ApiClient, scope: Scope, follow: RunFollow, { id, ended }: { id: string; ended: boolean }): Promise<void> {
+	await readAlone(follow, ended, async () => {
+		let printed = follow.output;
+		let outputAfter = follow.lastLine;
+		for (let page = 1; ; page++) {
+			const read = await client.followRun(scope, id, {
+				eventsAfter: follow.cursor,
+				eventLimit: EVENT_PAGE,
+				eventTypes: PAGE_EVENTS,
+				statementsAfter: follow.statementCursor,
+				output: printed,
+				outputAfter
+			});
+			follow.events.push(...read.events.events);
+			follow.cursor = read.events.events.reduce((last, e) => Math.max(last, e.storageId), follow.cursor ?? 0) || follow.cursor;
+			for (const s of read.statements.statements) follow.statements.set(s.id, s);
+			follow.statementCursor = read.statements.cursor ?? follow.statementCursor;
+			const out = read.output;
+			if (out === 'not_kept') follow.lines = (await client.listRunOutput(scope, id)).map((line) => ({ ...line, runId: id }));
+			if (out === 'refused') [follow.lines, follow.logs] = [[], []];
+			if (out && typeof out === 'object' && !out.behind) {
+				const lines = out.lines.map((line) => ({ ...line, runId: id }));
+				follow.lines = out.replaced ? lines : [...follow.lines, ...lines];
+				[follow.lastLine, follow.logs] = [out.last, out.logs];
+			}
+			// Too many new lines to read on from the last: the next request starts again from the newest.
+			const behind = !!out && typeof out === 'object' && out.behind;
+			if (behind) outputAfter = null;
+			printed = behind;
+			const eventsLeft = read.events.nextCursor != null;
+			if (!read.statements.more && !behind && (!eventsLeft || page >= EVENT_PAGES)) {
+				follow.done = ended && !eventsLeft;
+				return;
 			}
 		}
 	});
-	return follow.events;
 }
 
-/** The run's printed lines: the newest at first, then those since; Recall's whole output where the server keeps no output store. */
-export async function followOutput(client: ApiClient, scope: Scope, follow: RunFollow, { id, ended }: { id: string; ended: boolean }): Promise<RunFollow['lines']> {
-	await readAlone(follow, 'output', ended, async () => {
-		const read = client.followRunOutput ? await client.followRunOutput(scope, id, follow.lastLine) : null;
-		if (read) {
-			const lines = read.lines.map((line) => ({ ...line, runId: id }));
-			follow.lines = read.replaced ? lines : [...follow.lines, ...lines];
-			follow.lastLine = read.last;
-			follow.logs = read.logs;
-		} else {
-			follow.lines = (await client.listRunOutput(scope, id)).map((line) => ({ ...line, runId: id }));
-		}
-		follow.outputDone = ended;
-	});
-	return follow.lines;
-}
-
-/**
- * The run's statements in start order, numbered from 1: those read and any that started or moved on since. A read
- * goes on until a page is not full: a page costs the server only the statements it lists, and a run that has
- * ended is not signalled again to read the rest later.
- */
-export async function followStatements(client: ApiClient, scope: Scope, follow: RunFollow, { id, ended }: { id: string; ended: boolean }): Promise<RunStatement[]> {
-	await readAlone(follow, 'statements', ended, async () => {
-		for (let more = true; more; ) {
-			const read = await client.listRunStatements(scope, id, follow.statementCursor);
-			for (const s of read.statements) follow.statements.set(s.id, s);
-			follow.statementCursor = read.cursor ?? follow.statementCursor;
-			more = read.more;
-		}
-		follow.statementsDone = ended;
-	});
+/** The run's statements in start order, numbered from 1. */
+export function followedStatements(follow: RunFollow): RunStatement[] {
 	const at = (s: RunStatement) => s.startedAt || '\uffff';
 	return [...follow.statements.values()].sort((a, b) => (at(a) < at(b) ? -1 : at(a) > at(b) ? 1 : 0)).map((s, i) => ({ ...s, sequence: i + 1 }));
 }

@@ -423,6 +423,7 @@ class RuntimeContractValidationTestCase:
     actual_columns: tuple[ColumnInfo, ...]
     expected_valid: bool
     contract_dynamic_columns: tuple[SchemaDynamicColumnFamily, ...] = ()
+    dialect: str | None = None
     expected_error_fragment: str | None = None
     expected_error_code: str | None = None
 

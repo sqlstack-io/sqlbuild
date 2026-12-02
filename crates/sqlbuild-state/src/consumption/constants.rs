@@ -36,6 +36,8 @@ pub const STARTED_PHASE: &str = "started";
 pub const SUCCEEDED_PHASE: &str = "succeeded";
 /// Phase of the row appended when something other than a recorded build replaced the relation.
 pub const REPLACED_PHASE: &str = "replaced";
+/// Phase of the row a later build appends to an unfinished execution of an ended run it rebuilt over.
+pub const SUPERSEDED_PHASE: &str = "superseded";
 /// Input kind of a source, versioned by its observed `data_version_hash`.
 pub const SOURCE_INPUT: &str = "source";
 /// Input kind of an upstream model or seed, versioned by its `execution_id`.

@@ -89,6 +89,18 @@ export const GROUPED_ABOVE = 150;
  * or `python/exports` for a Python node; a declared group wins.
  */
 export function folderOf(node: CatalogNode): string {
+	let folder = folders.get(node);
+	if (folder === undefined) folders.set(node, (folder = placeOf(node)));
+	return folder;
+}
+
+/**
+ * Each listed node's folder, worked out once: the listing's nodes are replaced, never changed, and every
+ * page passes over all of them again (the Overview's folder counts, the folder view, the lineage).
+ */
+const folders = new WeakMap<CatalogNode, string>();
+
+function placeOf(node: CatalogNode): string {
 	if (node.group) return node.group;
 	if (node.kind === 'source') return folderOfDir(node.path.replace(/\.[^./]+$/, '')) || 'sources';
 	const slash = node.path.lastIndexOf('/');

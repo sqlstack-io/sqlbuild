@@ -38,22 +38,39 @@ test('a group run page reads again only the job run that moved, and nothing when
 	await page.waitForTimeout(5000);
 	expect(fake.readsSince(idleFrom)).toEqual({});
 
-	// One job run moves on twice: its nodes, events, statements and output are read again, and the run
+	// One job run moves on twice: its nodes and what the page follows of it are read again, and the run
 	// with its job runs; no other job run, and no listing of runs.
 	const moving = run.members[2];
 	const from = fake.requested.length;
 	fake.advance(moving);
 	fake.advance(moving);
-	const reads = await readsAfter(page, fake, from, `runs/<${moving.jobKey}>/statements?limit=5000`);
+	const reads = await readsAfter(page, fake, from, `runs/<${moving.jobKey}>/follow`);
 	const others = run.members.filter((m) => m !== moving).map((m) => `<${m.jobKey}>`);
 	expect(Object.keys(reads).filter((k) => others.some((o) => k.includes(o)))).toEqual([]);
 	expect(Object.keys(reads).filter((k) => k.startsWith('runs?') && !k.startsWith('runs?run='))).toEqual([]);
 	expect(reads[`runs/<${moving.jobKey}>/nodes`]).toBeGreaterThanOrEqual(1);
-	expect(Object.keys(reads).filter((k) => k.startsWith(`runs/<${moving.jobKey}>/events?`))).not.toEqual([]);
 	// The group run itself has no news, so its own reads stay as they were.
 	expect(Object.keys(reads).filter((k) => k.startsWith(`runs/<${GROUP}>/`))).toEqual([]);
 	// A burst of signals is one reload of each read, not one per signal.
 	expect(Math.max(...Object.values(without(reads)))).toBeLessThanOrEqual(2);
+});
+
+// Before one request per run part, a cold open of a 4-job group run made 5 reads per run (events, statements,
+// output index, output lines, cost): 25. Now each run is followed in one read and the cost is read once for the group.
+test('a cold open of a group run page reads each run once, and its cost once for the whole group', async ({ page }) => {
+	const { fake, run } = server();
+	await fake.install(page);
+	const from = fake.requested.length;
+	await page.goto(`/runs/${run.id}`);
+	await expect(page.getByText(run.members[0].jobKey).first()).toBeVisible({ timeout: 20_000 });
+	await page.waitForTimeout(4000);
+	const reads = fake.readsSince(from);
+	const runs = [GROUP, ...JOBS];
+	const perRun = (part: string) => Object.fromEntries(runs.map((job) => [job, reads[`runs/<${job}>/${part}`] ?? 0]));
+	expect(perRun('follow')).toEqual(Object.fromEntries(runs.map((job) => [job, 1])));
+	expect(perRun('cost')).toEqual(Object.fromEntries(runs.map((job) => [job, job === GROUP ? 1 : 0])));
+	const separate = Object.keys(reads).filter((k) => /\/(events|statements|output\/index|output\/lines)\b/.test(k));
+	expect(separate, 'no run part is read on its own').toEqual([]);
 });
 
 // The page's clock is driven in 3 s ticks of three 1 s steps, so what is counted is reads per tick of its throttles,
@@ -73,7 +90,7 @@ test('a group run page under a steady stream of progress reads its run at most o
 	await page.waitForTimeout(500);
 
 	const TICKS = 4;
-	const statementsRead = new Map<string, number>();
+	const followed = new Map<string, number>();
 	for (let tick = 0; tick < TICKS; tick++) {
 		const from = fake.requested.length;
 		if (tick === TICKS / 2) run.members.reverse();
@@ -98,13 +115,13 @@ test('a group run page under a steady stream of progress reads its run at most o
 		expect(reads[`runs?run=<${GROUP}>`] ?? 0, `tick ${tick}: group run`).toBeLessThanOrEqual(3);
 		for (const member of run.members) {
 			expect(reads[`runs/<${member.jobKey}>/nodes`] ?? 0, `tick ${tick}: ${member.jobKey} nodes`).toBeLessThanOrEqual(3);
-			const statements = reads[`runs/<${member.jobKey}>/statements?limit=5000`] ?? 0;
-			expect(statements, `tick ${tick}: ${member.jobKey} statements`).toBeLessThanOrEqual(1);
-			statementsRead.set(member.jobKey, (statementsRead.get(member.jobKey) ?? 0) + statements);
+			const follows = reads[`runs/<${member.jobKey}>/follow`] ?? 0;
+			expect(follows, `tick ${tick}: ${member.jobKey} follow`).toBeLessThanOrEqual(1);
+			followed.set(member.jobKey, (followed.get(member.jobKey) ?? 0) + follows);
 		}
 	}
-	// It did keep up: every job run's statements were read again while it moved.
-	for (const member of run.members) expect(statementsRead.get(member.jobKey), member.jobKey).toBeGreaterThanOrEqual(TICKS - 1);
+	// It did keep up: every job run was read again while it moved.
+	for (const member of run.members) expect(followed.get(member.jobKey), member.jobKey).toBeGreaterThanOrEqual(TICKS - 1);
 });
 
 // The page's clock stands still between steps, so how long a read took is what the test says, not the machine's speed.
@@ -116,9 +133,9 @@ test('a read that answered slowly is not asked again until as long again has pas
 	let asked = 0;
 	await page.clock.install();
 	await fake.install(page);
-	// Registered after the fake, so it answers first: counts the moving job run's statements reads as they are made,
+	// Registered after the fake, so it answers first: counts the moving job run's follow reads as they are made,
 	// and holds one while the test says.
-	await page.route(new RegExp(`/runs/${moving.id}/statements`), async (route) => {
+	await page.route(new RegExp(`/runs/${moving.id}/follow`), async (route) => {
 		asked += 1;
 		if (held) await held;
 		await route.fallback();
@@ -129,7 +146,7 @@ test('a read that answered slowly is not asked again until as long again has pas
 	await page.clock.runFor(4000);
 	await page.waitForTimeout(500);
 
-	// The job run moves; its statements read starts and takes 5 s of the page's time, while it moves again.
+	// The job run moves; its read starts and takes 5 s of the page's time, while it moves again.
 	held = new Promise<void>((r) => (release = r));
 	const before = asked;
 	fake.advance(moving);

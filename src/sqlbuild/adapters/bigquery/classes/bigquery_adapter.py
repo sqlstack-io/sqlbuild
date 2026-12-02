@@ -1736,6 +1736,12 @@ class BigQueryAdapter(
             return f"TIMESTAMP {self._quote_sql_string(value)}"
         return self._quote_sql_string(value)
 
+    def render_cursor_text(self, *, expression: str, cursor_type: str) -> str:
+        """Read a cursor bound as STRING, BigQuery's only text type; timestamps end in `+00`."""
+
+        del cursor_type
+        return f"CAST({expression} AS STRING)"
+
     def default_table_promotion_mode(self) -> TablePromotionMode:
         return TablePromotionMode.STAGED
 

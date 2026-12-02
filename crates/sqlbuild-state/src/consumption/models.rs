@@ -154,6 +154,10 @@ pub struct Execution {
     pub complete: bool,
     /// Whether its rows only mark the relation as replaced outside a recorded build.
     pub replaced: bool,
+    /// The run that started it.
+    pub run_id: String,
+    /// Whether a later build that rebuilt the relation marked it, unfinished, as superseded.
+    pub superseded: bool,
     pub version_hash: Option<String>,
     /// Input versions of a complete execution, keyed by `(kind, name)`.
     pub inputs: Vec<ConsumedInput>,

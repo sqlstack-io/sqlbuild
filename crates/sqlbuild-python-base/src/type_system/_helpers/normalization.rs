@@ -3,6 +3,7 @@
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{Bound, PyErr, PyModule, PyModuleMethods, PyResult};
 use pyo3::{pyfunction, wrap_pyfunction};
+use sqlbuild_analysis::analysis_route::main::same_listed_column_type::same_listed_column_type;
 use sqlbuild_analysis::type_system::errors::TypeNormalizationError;
 use sqlbuild_analysis::type_system::main::normalize_type::normalize_type;
 use sqlbuild_analysis::type_system::models::{NormalizedType, TypeNormalization};
@@ -56,6 +57,17 @@ fn normalize_type_binding(
     }
 }
 
+/// Whether a declared column type is the one a warehouse lists, as compile-time checks see it.
+#[pyfunction]
+#[pyo3(name = "same_listed_column_type")]
+fn same_listed_column_type_binding(
+    dialect: Option<&str>,
+    declared: &str,
+    listed: &str,
+) -> PyResult<bool> {
+    compiler_guard(|| Ok(same_listed_column_type(dialect, declared, listed)))
+}
+
 /// Python's exception for a type that cannot be normalized.
 pub(crate) fn normalization_error(error: &TypeNormalizationError) -> PyErr {
     PyValueError::new_err(error.message())
@@ -73,5 +85,6 @@ fn normalized_row(normalized: NormalizedType) -> NormalizedRow {
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(normalize_type_binding, module)?)?;
+    module.add_function(wrap_pyfunction!(same_listed_column_type_binding, module)?)?;
     Ok(())
 }

@@ -86,7 +86,7 @@
 	});
 	// The log in one part per run: a live update rebuilds and recounts only the runs it moved.
 	const held = new Map<string, LogPart>();
-	const parts = $derived(logParts(view.events, view.outputRes.data ?? [], { nodes: logNodes, skipCause }, held));
+	const parts = $derived(logParts(view.events, view.output, { nodes: logNodes, skipCause }, held));
 	const statements = $derived(filtering ? view.statements.filter((s) => sel.has(s.nodeKey)) : view.statements);
 	/** Whether the log follows the selection: something is selected and nothing is typed in its box. */
 	const logFollows = $derived(filtering && !view.logQuery.trim());
@@ -121,10 +121,10 @@
 	/** A tab's count once its read has answered for every run, and none before: never a part, or a 0 not read yet. */
 	const count = (t: BottomTab) =>
 		t === 'statements'
-			? view.whole.statements ? statements.length : undefined
+			? view.whole ? statements.length : undefined
 			: t === 'cost'
-				? view.cost && view.whole.cost ? view.cost.resources.filter((r) => !filtering || sel.has(r.nodeKey)).length : undefined
-				: view.whole.events && (!printed || view.whole.output) ? logCount : undefined;
+				? view.cost ? view.cost.resources.filter((r) => !filtering || sel.has(r.nodeKey)).length : undefined
+				: view.whole ? logCount : undefined;
 	const chipText = $derived(view.focus ? view.focus.label : filterKeys.length === 1 ? filterKeys[0] : `${filterKeys.length} selected nodes`);
 	function showAll() {
 		if (view.focus) view.clearFocus();
@@ -212,11 +212,11 @@
 
 <div class="log-area">
 <PageBody padding="0" bind:scroller {onscroll}>
+	{#if view.followRes.error && view.tab !== 'cost'}
+		<!-- The read's own failure, on the tabs it fills: other pages and the server's health are untouched. -->
+		<p class="err" data-testid="follow-error">Couldn't load this run's log and statements{view.followRes.data ? '; showing what was loaded before' : ''}: {view.followRes.error}</p>
+	{/if}
 	{#if view.tab === 'statements'}
-		{#if view.statementsRes.error}
-			<!-- The read's own failure, here only: other pages and the server's health are untouched. -->
-			<p class="err" data-testid="statements-error">Couldn't load the statement list{view.statements.length ? '; showing the last one loaded' : ''}: {view.statementsRes.error}</p>
-		{/if}
 		<StatementsTab {statements} total={view.statements.length} {grouped} focusId={view.statementFocus} />
 	{:else if view.tab === 'cost'}
 		{#if view.cost}
@@ -225,7 +225,7 @@
 			<p class="err">Couldn't load this run's cost: {view.costRes.error}</p>
 		{/if}
 	{:else}
-		<LogTab bind:query={view.logQuery} parts={logPartsShown} {grouped} memory={mem} statements={view.statements} onquery={(id, key) => view.showStatement(id, key)} onframe={(key, line) => view.openCode(key, line)} memberOf={(id) => jobByRun.get(id) ?? null} bind:printed runId={view.run?.id ?? ''} onnode={(key) => view.focusNode(key, 'log')} onstatement={app.client.supports('listRunStatements') ? (key) => view.focusNode(key, 'statements') : undefined} onopenfailure={(n) => view.loadNodeError(n)} />
+		<LogTab bind:query={view.logQuery} parts={logPartsShown} {grouped} memory={mem} statements={view.statements} onquery={(id, key) => view.showStatement(id, key)} onframe={(key, line) => view.openCode(key, line)} memberOf={(id) => jobByRun.get(id) ?? null} bind:printed runId={view.run?.id ?? ''} onnode={(key) => view.focusNode(key, 'log')} onstatement={app.client.supports('followRun') ? (key) => view.focusNode(key, 'statements') : undefined} onopenfailure={(n) => view.loadNodeError(n)} />
 	{/if}
 </PageBody>
 {#if view.tab === 'log' && !atBottom && fresh > 0}
