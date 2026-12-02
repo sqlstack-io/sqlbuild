@@ -81,10 +81,11 @@ export class RealServer {
 		this.control = url.toString();
 	}
 
-	/** Runs `sql` on the PostgreSQL server, or on the database `url` names. */
-	private psql(sql: string, url = POSTGRES!): void {
-		const result = spawnSync('psql', [url, '-v', 'ON_ERROR_STOP=1', '-c', sql], { encoding: 'utf8' });
+	/** Runs `sql` on the PostgreSQL server, or on the database `url` names, and returns its rows unaligned. */
+	private psql(sql: string, url = POSTGRES!): string {
+		const result = spawnSync('psql', [url, '-v', 'ON_ERROR_STOP=1', '-At', '-c', sql], { encoding: 'utf8' });
 		if (result.status !== 0) throw new Error(`psql failed: ${result.stderr || result.error}`);
+		return result.stdout;
 	}
 
 	private admin(...args: string[]): Record<string, string> {
@@ -212,6 +213,11 @@ export class RealServer {
 		const python = join(dirname(SQB), 'python');
 		const result = spawnSync(python, ['-c', 'import sys, duckdb; duckdb.connect(sys.argv[1]).execute(sys.argv[2]).close()', join(this.dir, 'warehouse.duckdb'), sql], { encoding: 'utf8' });
 		if (result.status !== 0) throw new Error(`${python} couldn't run warehouse SQL: ${result.stderr || result.error}`);
+	}
+
+	/** The platform's `run_failed` event for a run, as notifications and webhooks receive it; empty before it is published. */
+	platformRunFailure(runId: string): string {
+		return this.psql(`SELECT payload::text FROM recall_events WHERE producer = 'platform' AND event_type = 'platform_run_failed' AND invocation_id = 'platform/${runId}'`, this.control).trim();
 	}
 
 	/** Writes a new file into the project's copy, before `up` or for the location to publish. */

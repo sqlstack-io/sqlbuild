@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test';
 import { RealServer } from './server';
 
-// A janitor run, which here refuses to clean a schema the loaders write to, says which schemas and
-// sources blocked it, and reruns whole: its job's request again, from one Rerun button.
+// A janitor run, which here refuses to clean a schema the loaders write to, says it was blocked, its
+// run_failed event names the schemas and sources, and it reruns whole: its job's request again, from one Rerun button.
 //
 // A clone job that copies one object and fails on the other, because the destination holds a view where the
 // origin has a table: its page says what the run did to each object and where it copied from, and rerunning
@@ -99,14 +99,17 @@ test('a janitor run reruns whole, as its job asked', async ({ page }) => {
 	test.setTimeout(300_000);
 	const runId = server.startGroupRun('janitor_job');
 	await server.until('the janitor run to end', async () => !['queued', 'launched', 'running'].includes((await server.status(runId)) ?? 'queued'));
-	// It says why it cleaned up nothing: each blocked schema and the sources that hold it.
+	// It says why it cleaned up nothing: the run names the cause, and the platform's run_failed event, which
+	// notifications and webhooks send, names each blocked schema and the sources that hold it. A run listing
+	// never carries an invocation's own words, which can quote warehouse data.
 	const run = (await server.runs()).find((r) => r.run_id === runId)!;
-	const blocked = 'target schemas hold active configured sources, so nothing was cleaned up: shop (raw_orders, raw_payments)';
-	expect([run.status, run.failure?.code, run.failure?.message, (await server.nodes(runId)).length], server.tail()).toEqual(['failed', 'JanitorBlocked', blocked, 0]);
+	expect([run.status, run.failure?.code, (await server.nodes(runId)).length], server.tail()).toEqual(['failed', 'JanitorBlocked', 0]);
+	await server.until('the run_failed event', async () => server.platformRunFailure(runId) !== '');
+	expect(server.platformRunFailure(runId)).toContain('target schemas hold active configured sources, so nothing was cleaned up: shop (raw_orders, raw_payments)');
 
 	await page.goto(`${server.uiUrl}/runs/${runId}`);
 	await expect(page.locator('.head .meta')).toContainText('janitor', { timeout: 30_000 });
-	await expect(page.getByRole('status').filter({ hasText: "The run couldn't plan." })).toContainText(`JanitorBlocked: ${blocked}`);
+	await expect(page.getByRole('status').filter({ hasText: "The run couldn't plan." })).toContainText('JanitorBlocked');
 	await expect(page.getByTestId('rerun-menu')).toHaveText('Rerun');
 	await page.screenshot({ path: test.info().outputPath('janitor-run.png') });
 	await page.getByTestId('rerun-menu').click();
