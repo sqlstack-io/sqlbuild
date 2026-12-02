@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.286.4](https://github.com/sqlstack-io/sqlbuild/compare/v0.286.3...v0.286.4) (2026-12-02)
+
+
+### Bug Fixes
+
+* type a timestamp snapshot's open valid-to like its updated_at ([#1807](https://github.com/sqlstack-io/sqlbuild/issues/1807)) ([e008397](https://github.com/sqlstack-io/sqlbuild/commit/e00839777cc6791028be4f01f3b13c25ebe2186e))
+
 ## [0.286.3](https://github.com/sqlstack-io/sqlbuild/compare/v0.286.2...v0.286.3) (2026-12-02)
 
 
