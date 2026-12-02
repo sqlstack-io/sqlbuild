@@ -126,7 +126,7 @@ def test_given_date_updated_at_snapshot_when_a_key_is_deleted_and_returns_on_big
                 project_name="bigquery_date_snapshot", dataset_name=dataset_name
             ),
             dataset_name=dataset_name,
-            invalidate_hard_deletes=True,
+            snapshot_config="  invalidate_hard_deletes true,\n",
         ),
     )
     raw_plans: str = relation_name(dataset_name=dataset_name, name="raw_plans")
