@@ -203,6 +203,10 @@ def prepare_postgres_changed_project(
         customers_table=f"{raw}.customers",
         slow_scan_cte="scan AS (SELECT generate_series(1, 2000000000) AS i)",
         execute=lambda _path, sql: _postgres_changed_rows(config, sql),
+        after_kill_sql=(
+            "SELECT pg_terminate_backend(pid, 30000) FROM pg_stat_activity "
+            f"WHERE pid <> pg_backend_pid() AND query LIKE '%{schema}.%'",
+        ),
     )
     project_dir: Path = prepare_changed_project(tmp_path=tmp_path, warehouse=warehouse)
     sources: Path = project_dir / "sql/sources/raw.yml"

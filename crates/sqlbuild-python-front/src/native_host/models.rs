@@ -18,6 +18,7 @@ use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_state::consumption::models::ConsumptionAppend;
 use sqlbuild_state::consumption::models::ConsumptionRow;
 use sqlbuild_state::consumption::models::RelationKey;
+use std::collections::BTreeSet;
 use std::sync::Mutex;
 
 /// One destination schema of the consumption table.
@@ -111,7 +112,7 @@ impl ConsumptionConnection {
         py: Python<'_>,
         location: &Location,
         run_ids: &[&str],
-    ) -> PyResult<std::collections::BTreeSet<String>> {
+    ) -> PyResult<BTreeSet<String>> {
         read_finished_runs(
             self.adapter.bind(py),
             &self.connected(py)?,
@@ -127,21 +128,6 @@ impl ConsumptionConnection {
         rows: &[ConsumptionAppend],
     ) -> PyResult<()> {
         append(self.adapter.bind(py), &self.connected(py)?, location, rows)
-    }
-
-    /// Append `rows` to `location`'s table through `connection`, such as a node's own.
-    pub fn append_through(
-        &self,
-        connection: &Bound<'_, PyAny>,
-        location: &Location,
-        rows: &[ConsumptionAppend],
-    ) -> PyResult<()> {
-        append(
-            self.adapter.bind(connection.py()),
-            connection,
-            location,
-            rows,
-        )
     }
 
     /// Close the connection if one is open; the next operation connects again.

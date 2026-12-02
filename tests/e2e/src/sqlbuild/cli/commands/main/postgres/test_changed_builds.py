@@ -34,8 +34,8 @@ EVERY_MODEL: frozenset[str] = ORDER_LOG_MODELS | {"stg_orders", "stg_customers",
             description="failed_append_log",
             expected_outcome=ChangedFailedBuildOutcome(
                 failed=(1, frozenset()),
-                repaired=ORDER_LOG_MODELS,
-                again=frozenset(),
+                repaired=(0, ORDER_LOG_MODELS),
+                again=(0, frozenset()),
                 appended_rows=(2, 2),
                 phases={
                     "order_log": [
@@ -46,7 +46,14 @@ EVERY_MODEL: frozenset[str] = ORDER_LOG_MODELS | {"stg_orders", "stg_customers",
                         "succeeded",
                         "superseded",
                     ],
-                    "order_log_totals": ["started", "started", "succeeded", "succeeded"],
+                    "order_log_totals": [
+                        "started",
+                        "started",
+                        "started",
+                        "succeeded",
+                        "succeeded",
+                        "superseded",
+                    ],
                 },
             ),
         )

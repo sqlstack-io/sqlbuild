@@ -220,8 +220,8 @@ ORDER_LOG_MODELS: frozenset[str] = frozenset({"order_log", "order_log_totals"})
             warehouse=DUCKDB_CHANGED,
             expected_outcome=ChangedFailedBuildOutcome(
                 failed=(1, frozenset()),
-                repaired=ORDER_LOG_MODELS,
-                again=frozenset(),
+                repaired=(0, ORDER_LOG_MODELS),
+                again=(0, frozenset()),
                 appended_rows=(2, 2),
                 phases={
                     "order_log": [
@@ -232,7 +232,14 @@ ORDER_LOG_MODELS: frozenset[str] = frozenset({"order_log", "order_log_totals"})
                         "succeeded",
                         "superseded",
                     ],
-                    "order_log_totals": ["started", "started", "succeeded", "succeeded"],
+                    "order_log_totals": [
+                        "started",
+                        "started",
+                        "started",
+                        "succeeded",
+                        "succeeded",
+                        "superseded",
+                    ],
                 },
             ),
         )

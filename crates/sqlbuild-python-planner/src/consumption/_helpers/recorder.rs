@@ -13,6 +13,7 @@ use sqlbuild_state::consumption::constants::RECENT_EXECUTIONS;
 use sqlbuild_state::consumption::main::changed_run_set::changed_run_set;
 use sqlbuild_state::consumption::main::consumption_history::consumption_history;
 use sqlbuild_state::consumption::main::read_back_history::read_back_history;
+use sqlbuild_state::consumption::main::started_append::started_append;
 use sqlbuild_state::consumption::models::{
     ChangedOutcome, ChangedPolicy, ConsumptionAppend, ConsumptionHistory, ConsumptionRow, HeldBack,
     InputFact, NodeFacts, NodeKey, Reach, RelationKey, RunReason,
@@ -90,7 +91,7 @@ fn read_locations(facts: &BuildFacts, changed: bool) -> BTreeSet<Location> {
         .collect()
 }
 
-/// Read records, decide `--changed` skips, mint execution IDs and create the tables they record in.
+/// Read records, decide `--changed` skips, mint execution IDs and append `started` rows up front: one statement per schema, and a node skipped at runtime stays Unfinished until the build that runs it supersedes the row.
 pub(crate) fn prepare<'py>(
     (plan, project): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
     (adapter, connection_config): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
@@ -122,26 +123,29 @@ pub(crate) fn prepare<'py>(
         (&nodes, &executions),
         policy.is_some().then_some(&history),
     );
-    let mut starting: BTreeMap<Location, Vec<&NodeKey>> = BTreeMap::new();
-    for key in executions.keys() {
+    let mut started: BTreeMap<Location, Vec<ConsumptionAppend>> = BTreeMap::new();
+    for (key, execution_id) in &executions {
         if let Some(node) = nodes.get(key) {
-            starting
+            started
                 .entry(Location::of(&node.relation))
                 .or_default()
-                .push(key);
+                .push(started_append(node, execution_id, &run_id));
         }
     }
     let mut failed_start: HashMap<NodeKey, String> = HashMap::new();
     let mut tables: BTreeSet<Location> = BTreeSet::new();
-    for (location, keys) in starting {
-        match connection.ensure_table(py, &location) {
+    for (location, rows) in started {
+        let written: PyResult<()> = connection
+            .ensure_table(py, &location)
+            .and_then(|()| connection.append(py, &location, &rows));
+        match written {
             Ok(()) => {
                 tables.insert(location);
             }
             Err(error) => {
                 let message: String = error.to_string();
-                for key in keys {
-                    failed_start.insert(key.clone(), message.clone());
+                for row in rows {
+                    failed_start.insert(row.node, message.clone());
                 }
             }
         }

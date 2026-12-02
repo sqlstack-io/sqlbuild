@@ -1624,6 +1624,7 @@ class ChangedWarehouse(NamedTuple):
     customers_table: str
     slow_scan_cte: str
     execute: Callable[[Path, str], list[tuple[object, ...]]]
+    after_kill_sql: tuple[str, ...] = ()
 
 
 class ChangedBuildStep(NamedTuple):
@@ -1654,8 +1655,8 @@ class ChangedFailedBuildOutcome(NamedTuple):
     """A build that fails the append log, then two `--changed` builds within the order skew."""
 
     failed: tuple[int, frozenset[str]]
-    repaired: frozenset[str]
-    again: frozenset[str]
+    repaired: tuple[int, frozenset[str]]
+    again: tuple[int, frozenset[str]]
     appended_rows: tuple[int, int]
     phases: dict[str, list[str]]
 

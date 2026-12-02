@@ -1550,9 +1550,9 @@ def changed_failed_build_outcome(
     time.sleep(CHANGED_ORDER_SKEW_SECONDS)
     failed: tuple[int, frozenset[str]] = changed_build_now(project_dir, ("--changed",))
     order_log.write_text(working, encoding="utf-8")
-    repaired: frozenset[str] = changed_build_now(project_dir, ("--changed",))[1]
+    repaired: tuple[int, frozenset[str]] = changed_build_now(project_dir, ("--changed",))
     repaired_rows: int = _appended_rows(project_dir, warehouse)
-    again: frozenset[str] = changed_build_now(project_dir, ("--changed",))[1]
+    again: tuple[int, frozenset[str]] = changed_build_now(project_dir, ("--changed",))
     return ChangedFailedBuildOutcome(
         failed=failed,
         repaired=repaired,
@@ -1576,6 +1576,8 @@ def changed_in_flight_outcome(
         _CHANGED_SLOW_ORDER_LOG.format(scan=warehouse.slow_scan_cte), encoding="utf-8"
     )
     _kill_build_once_started(project_dir, "order_log")
+    for sql in warehouse.after_kill_sql:
+        warehouse.execute(project_dir / warehouse.warehouse_file, sql)
     order_log.write_text(working, encoding="utf-8")
     killed: list[str] = _consumption_phases(project_dir, warehouse, "order_log")
     ran: frozenset[str] = changed_build_now(project_dir, ("--changed", "--select", "order_log+"))[1]
