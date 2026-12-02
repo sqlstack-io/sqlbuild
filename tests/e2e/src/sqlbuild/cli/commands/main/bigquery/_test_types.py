@@ -165,3 +165,15 @@ class BigQueryTableLayoutRebuildE2ETestCase:
     expected_first_layout: tuple[tuple[str, str, object], ...]
     expected_rebuilt_layout: tuple[tuple[str, str, object], ...]
     expected_order_ids: tuple[int, ...]
+
+
+@dataclass(frozen=True)
+class BigQueryContractTypesE2ETestCase:
+    """An enforced BigQuery contract whose declared types the catalog lists under other names."""
+
+    description: str
+    materialization: str
+    declared_columns: str
+    expected_return_code: int
+    expected_output: str
+    expected_downstream_tables: int

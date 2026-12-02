@@ -1967,3 +1967,16 @@ class OwnTablesJanitorE2ETestCase:
     description: str
     target_lines: str
     expected_schemas_scanned: int
+
+
+@dataclass(frozen=True)
+class TableContractTypesE2ETestCase:
+    """An enforced table contract whose declared types the warehouse lists under other names."""
+
+    description: str
+    materialization: str
+    declared_columns: str
+    source_sql: str
+    expected_returncode: int
+    expected_output: str
+    expected_downstream_tables: int

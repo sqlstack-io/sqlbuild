@@ -78,7 +78,9 @@ replaces anything:
 | Snapshot | On each delta |
 | View, custom | None; compile time only |
 
-Runtime checks don't look at nulls. Add a `not_null` audit to check for nulls at runtime.
+Runtime checks match types the way compile time does, so a synonym or default that the warehouse
+lists another way passes, such as `DATETIME` listed as `TIMESTAMP` or `DECIMAL` as `DECIMAL(18,3)`
+on DuckDB. They don't look at nulls. Add a `not_null` audit to check for nulls at runtime.
 
 ## Starting from an existing warehouse
 
