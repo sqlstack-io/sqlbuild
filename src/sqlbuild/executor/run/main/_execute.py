@@ -49,6 +49,9 @@ from sqlbuild.executor.run._helpers.materializations.dynamic import (
 from sqlbuild.executor.run._helpers.materializations.incremental import (
     execute_incremental_entry as execute_incremental_entry,
 )
+from sqlbuild.executor.run._helpers.materializations.incremental import (
+    refuse_first_build_rows_past_window_end,
+)
 from sqlbuild.executor.run._helpers.materializations.microbatch import (
     execute_microbatch_entry as execute_microbatch_entry,
 )
@@ -288,6 +291,23 @@ def _staged_lifecycle(
         return build_failed_result(
             entry=entry,
             phase=ExecutionPhase.CONTRACT,
+            error=exc,
+            staging_relation=staging_qualified,
+            warnings=warnings,
+            audit_results=audit_results,
+            statement_recorder=statement_recorder,
+            hook_results=hook_results,
+        )
+
+    try:
+        with diagnostics_context(sqlbuild_phase="dml", sqlbuild_action_name="check_window"):
+            refuse_first_build_rows_past_window_end(
+                context=context, staged_qualified=staging_qualified
+            )
+    except Exception as exc:
+        return build_failed_result(
+            entry=entry,
+            phase=ExecutionPhase.STAGING,
             error=exc,
             staging_relation=staging_qualified,
             warnings=warnings,

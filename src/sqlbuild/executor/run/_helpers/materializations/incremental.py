@@ -19,6 +19,7 @@ from sqlbuild._native import (
 )
 from sqlbuild._native import cursor_parse as parse
 from sqlbuild._native import cursor_render as render
+from sqlbuild._native import cursor_sentinel_from_token as sentinel_from_token
 from sqlbuild._native import cursor_sentinel_to_token as sentinel_to_token
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
@@ -31,6 +32,7 @@ from sqlbuild.adapter.relations.main.resolve_relation_location_qualified_name im
     resolve_relation_location_qualified_name,
 )
 from sqlbuild.adapter.type_system.main.types_equal import types_equal
+from sqlbuild.cursor_algebra.types import BoundSentinel
 from sqlbuild.diagnostics.main.diagnostics_context import diagnostics_context
 from sqlbuild.errors.contracts.exceptions import ExecutorInputError
 from sqlbuild.executor.auditing.main._audit_failure_message import audit_failure_message
@@ -910,6 +912,13 @@ def refuse_rows_outside_window(
     entry: ModelPlanEntry = context.entry
     cursor_column: str | None = entry.cursor_column
     cursor_start, cursor_end = cursor_window
+    refuse_append_rows_past_window_end(
+        context=context,
+        staged_qualified=delta_qualified,
+        cursor_end=cursor_end,
+        unit=unit,
+        window=window,
+    )
     if (
         entry.incremental_strategy != IncrementalStrategy.DELETE_INSERT
         or cursor_column is None
@@ -965,6 +974,74 @@ def refuse_rows_outside_window(
             "set cursor to an output column that carries the input's cursor unchanged, or drop "
             f"these rows on purpose by filtering the model's output on {cursor_column} >= "
             f"__cursor_start() AND {cursor_column} < __cursor_end()"
+        ),
+    )
+
+
+def refuse_first_build_rows_past_window_end(
+    *, context: ModelMaterializationContext, staged_qualified: str
+) -> None:
+    """Refuse a cursor append's first build when its staged rows reach the build window's end."""
+
+    cursor_start, cursor_end = _window_tokens(context.entry.cursor_bounds)
+    refuse_append_rows_past_window_end(
+        context=context,
+        staged_qualified=staged_qualified,
+        cursor_end=cursor_end,
+        unit="build",
+        window=f"{cursor_start}..{cursor_end}",
+    )
+
+
+def refuse_append_rows_past_window_end(
+    *,
+    context: ModelMaterializationContext,
+    staged_qualified: str,
+    cursor_end: str | None,
+    unit: str,
+    window: str,
+) -> None:
+    """Refuse a cursor append's staged rows at or past its window end, where the next run starts."""
+
+    entry: ModelPlanEntry = context.entry
+    cursor_column: str | None = entry.cursor_column
+    if (
+        entry.incremental_strategy != IncrementalStrategy.APPEND
+        or entry.incremental_mode == IncrementalMode.MICROBATCH
+        or cursor_column is None
+        or cursor_end is None
+        or sentinel_from_token(token=cursor_end) == BoundSentinel.END
+    ):
+        return
+    adapter: Any = context.adapter
+    column: str = adapter.render_identifier(cursor_column)
+    operand: str = adapter.render_cursor_operand(expression=column, cursor_type=entry.cursor_type)
+    end_literal: str = adapter.render_cursor_bound_literal(
+        value=cursor_end, cursor_type=entry.cursor_type
+    )
+    row: Any = adapter.execute(
+        connection=context.connection,
+        sql=(
+            f"SELECT COUNT(CASE WHEN {column} >= {end_literal} THEN 1 END), "
+            f"{adapter.render_cursor_bound(function='MAX', operand=operand)} "
+            f"FROM {staged_qualified}"
+        ),
+    ).fetchone()
+    ahead: int = int(row[0])
+    if ahead == 0:
+        return
+    cursor_type: str = entry.cursor_type or CursorType.TIMESTAMP
+    raise ExecutorInputError(
+        f"model '{entry.name}' produced rows past the end of the {unit} window {window}: "
+        f"{ahead} rows with {cursor_column} at or after its end, staged {cursor_column} up to "
+        f"{render(value=parse(raw=row[1], cursor_type=cursor_type))}. "
+        f"The next run starts from the largest {cursor_column} written, so it would skip the "
+        f"input rows before it. No rows from this {unit} were written",
+        code=RUN_ROWS_OUTSIDE_WINDOW_CODE,
+        help=(
+            "set cursor to an output column that carries the input's cursor unchanged, or drop "
+            f"these rows on purpose by filtering the model's output on {cursor_column} < "
+            "__cursor_end()"
         ),
     )
 
