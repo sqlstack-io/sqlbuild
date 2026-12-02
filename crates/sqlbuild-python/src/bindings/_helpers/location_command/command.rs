@@ -259,13 +259,20 @@ fn own_tables_location<'py>(
         .transpose()
 }
 
-/// Whether two locations name one schema: the same schema regardless of case, in the same or an unnamed database.
-fn same_schema(left: &WarehouseStateLocation, right: &WarehouseStateLocation) -> bool {
-    left.schema.eq_ignore_ascii_case(&right.schema)
-        && match (&left.database, &right.database) {
-            (Some(left), Some(right)) => left.eq_ignore_ascii_case(right),
-            _ => true,
-        }
+/// Whether two locations name one schema regardless of case, an unnamed database being the target's.
+fn same_schema(
+    left: &WarehouseStateLocation,
+    right: &WarehouseStateLocation,
+    target_database: Option<&str>,
+) -> bool {
+    let database = |location: &WarehouseStateLocation| {
+        location
+            .database
+            .as_deref()
+            .or(target_database)
+            .map(str::to_ascii_lowercase)
+    };
+    left.schema.eq_ignore_ascii_case(&right.schema) && database(left) == database(right)
 }
 
 pub(super) fn publish_location<'py>(
@@ -315,8 +322,12 @@ pub(super) fn publish_location<'py>(
             })
         })
         .collect();
+    let target_database: Option<String> =
+        field(&field(&compiled, "project")?, "effective_target_database")?.extract()?;
     if let Some(own) = own_tables_location(&project, &compiled)?
-        && !locations.iter().any(|node| same_schema(node, &own))
+        && !locations
+            .iter()
+            .any(|node| same_schema(node, &own, target_database.as_deref()))
     {
         locations.insert(own);
     }
