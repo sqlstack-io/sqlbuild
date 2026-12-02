@@ -359,7 +359,7 @@ def test_given_microbatch_rename_when_building_then_batches_write_the_renamed_co
                 ),
             ),
             expected_planned=(("order_date", "ordered_at", "manual", "rename"),),
-            expected_order_ids=(2, 3, 4, 5),
+            expected_order_ids=(1, 2, 3, 4, 5),
             expected_failure_lines=(),
         ),
     ],

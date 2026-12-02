@@ -9,8 +9,9 @@ from typing import Any
 
 import pytest
 
-from sqlbuild._native import OldNameViewEvent, OldNameViewEventType
+from sqlbuild._native import ModelPlanEntry, OldNameViewEvent, OldNameViewEventType
 from sqlbuild.executor.migrations._helpers import old_name_views as old_name_steps
+from sqlbuild.executor.run.exceptions import FingerprintWriteError
 from tests.integration.src.sqlbuild.cli.commands.main.model_migrations.helpers import (
     CliRun,
     build_ok,
@@ -241,15 +242,17 @@ def aliased_orders_sql(*, alias: str, migrate_from: str | None = None) -> str:
     )
 
 
-def _failed_fingerprint_write(**_: object) -> tuple[str, ...]:
-    return ("fingerprint write failed",)
+def _failed_fingerprint_write(*, entry: ModelPlanEntry, **_: object) -> tuple[str, ...]:
+    raise FingerprintWriteError(
+        kind="model", name=entry.name, error=RuntimeError("fingerprint table unavailable")
+    )
 
 
 def fail_view_fingerprint_write(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Let view builds succeed while their best-effort fingerprint write fails."""
+    """Create views whose fingerprint write then fails, failing the view models."""
 
     monkeypatch.setattr(
-        "sqlbuild.executor.run._helpers.materializations.view.try_write_fingerprint",
+        "sqlbuild.executor.run._helpers.materializations.view.write_model_fingerprint",
         _failed_fingerprint_write,
     )
 

@@ -4,6 +4,7 @@ use crate::planner_phases::constants::UNBOUNDED_CURSOR_MARK;
 use crate::planner_resolution::_helpers::cursor::cursor_model::{
     compute_model_cursor_bounds, unbounded,
 };
+use crate::planner_resolution::_helpers::cursor::cursor_ranges::model_cursor_snapshot;
 use crate::planner_resolution::constants::CURSOR_START;
 use crate::planner_resolution::main::references::model_hook_entries::model_hook_entries;
 use crate::planner_resolution::models::Resolution;
@@ -105,7 +106,8 @@ pub(crate) fn resolve_model_sql<'py>(
         bounds: bounds.clone(),
         filter_inputs: native_field(&roles, "filter_inputs")?,
         cursor_type: cursor_type.clone(),
-        lower_bound_inclusive: append_cursor_inclusive(model)?,
+        lower_bound_inclusive: append_cursor_inclusive(model)?
+            || !starts_at_target_watermark(request)?,
     };
     let mut sql = resolution.resolve(&query_sql(model)?.extract::<String>()?, &filtering)?;
     let (_, uses_intrinsics) = resolve_cursor_intrinsics(py, &sql, None, None)?;
@@ -137,7 +139,7 @@ pub(crate) fn resolve_model_sql<'py>(
     Ok(sql)
 }
 
-/// Effective append cursor lower-bound inclusivity.
+/// Effective append cursor lower-bound inclusivity, applied when the window starts at the target's watermark.
 fn append_cursor_inclusive(model: &Bound<'_, PyAny>) -> PyResult<bool> {
     let values = model_values(model)?;
     let py: Python<'_> = model.py();
@@ -147,6 +149,15 @@ fn append_cursor_inclusive(model: &Bound<'_, PyAny>) -> PyResult<bool> {
         _ => true,
     };
     Ok(!append || inclusive)
+}
+
+/// Whether the cursor window starts at rows the target already holds: not when the build replaces the relation or the snapshot shows no target watermark.
+fn starts_at_target_watermark(request: &ModelSqlRequest<'_>) -> PyResult<bool> {
+    if request.replaces_relation {
+        return Ok(false);
+    }
+    let cursor_snapshot = model_cursor_snapshot(&request.model, &request.snapshot)?;
+    Ok(cursor_snapshot.is_none() || !native_field(&cursor_snapshot, "target_max")?.is_none())
 }
 
 /// `__cursor_start()` / `__cursor_end()` replaced with the adapter's typed bound literals.

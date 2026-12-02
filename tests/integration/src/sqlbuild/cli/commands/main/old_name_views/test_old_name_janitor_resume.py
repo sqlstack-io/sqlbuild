@@ -111,13 +111,14 @@ def test_given_janitor_crash_after_drop_when_rerunning_then_drop_is_recorded_as_
             expected_final_facts=("required", "origin_archived", "view_created", "view_dropped"),
         ),
         OldNameJanitorClaimTestCase(
-            description="repeated early drop spares a project view built without a fingerprint",
+            description="repeated early drop spares a project view whose fingerprint write failed",
             janitor_args=("janitor", "--auto-approve", "--drop-old-name-view", "dev.revenue"),
             install_build_fault=fail_view_fingerprint_write,
             claiming_builds=_ONE_BUILD,
             expected_janitor_fragment=_CLAIMED,
             expected_old_name_type="VIEW",
             expected_final_facts=("required", "origin_archived", "view_created", "view_dropped"),
+            expected_claiming_exit_code=1,
         ),
         OldNameJanitorClaimTestCase(
             description="destination built after the project's view leaves that view alone",
@@ -159,7 +160,7 @@ def test_given_interrupted_early_drop_when_project_builds_the_name_then_janitor_
         test_case.install_build_fault(patch)
         for args in test_case.claiming_builds:
             claiming: CliRun = run_sqb(project_dir=tmp_path, args=args, capsys=capsys)
-            assert claiming.exit_code == 0, claiming.output
+            assert claiming.exit_code == test_case.expected_claiming_exit_code, claiming.output
 
     janitor: CliRun = run_sqb(project_dir=tmp_path, args=test_case.janitor_args, capsys=capsys)
     old_name_type: str | None = relation_type_in(

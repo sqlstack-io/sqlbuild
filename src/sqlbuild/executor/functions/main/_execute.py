@@ -28,6 +28,7 @@ from sqlbuild.executor.functions.constants import (
     FUNCTION_TABLE_UNSUPPORTED_CODE,
     FUNCTION_TARGET_INVALID_CODE,
 )
+from sqlbuild.executor.run.exceptions import FingerprintWriteError
 from sqlbuild.executor.scheduling.types import ExecutionStatus
 
 
@@ -93,7 +94,7 @@ def execute_function(
             ),
             statement_recorder=statement_recorder,
         )
-        warnings = _try_write_function_fingerprint(
+        warnings = _write_function_fingerprint(
             entry=function_entry,
             adapter=adapter,
             connection=connection,
@@ -123,7 +124,7 @@ def execute_function(
         )
 
 
-def _try_write_function_fingerprint(
+def _write_function_fingerprint(
     *,
     entry: FunctionPlanEntry,
     adapter: BaseAdapter,
@@ -191,8 +192,5 @@ def _try_write_function_fingerprint(
             render_create_index_sqls=adapter.render_create_fingerprint_index_sqls,
         )
     except Exception as exc:
-        warnings.append(
-            f"fingerprint write failed for function '{entry.name}'; "
-            f"future function-change detection may be incorrect: {exc}"
-        )
+        raise FingerprintWriteError(kind="function", name=entry.name, error=exc) from exc
     return warnings

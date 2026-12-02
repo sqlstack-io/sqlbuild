@@ -31,7 +31,7 @@ from sqlbuild.executor.run._helpers.execution.promotion import promote_relation_
 from sqlbuild.executor.run._helpers.execution.results import (
     build_failed_result,
     build_skipped_result,
-    rebuilt_table_rows,
+    finish_table_lifecycle,
 )
 from sqlbuild.executor.run._helpers.execution.results import (
     with_waiting_on_empty_inputs_warning as with_waiting_on_empty_inputs_warning,
@@ -62,7 +62,6 @@ from sqlbuild.executor.run._helpers.materializations.table_cursor import (
 from sqlbuild.executor.run._helpers.materializations.view import (
     execute_view_entry as execute_view_entry,
 )
-from sqlbuild.executor.run._helpers.reuse.fingerprinting import try_write_fingerprint
 from sqlbuild.executor.run._helpers.validation.contracts import validate_runtime_contract
 from sqlbuild.executor.run._helpers.validation.type_enforcement import enforce_types_staged
 from sqlbuild.executor.run.models import (
@@ -76,7 +75,6 @@ from sqlbuild.executor.run.models import (
     TableTargets,
 )
 from sqlbuild.executor.run.types import ExecutionPhase
-from sqlbuild.executor.scheduling.types import ExecutionStatus
 
 
 def execute_table_entry(
@@ -367,29 +365,7 @@ def _staged_lifecycle(
             promoted_relation=target_qualified,
         )
 
-    fingerprint_warnings: tuple[str, ...] = try_write_fingerprint(
-        entry=entry,
-        adapter=adapter,
-        connection=connection,
-        run_id=context.run_id,
-        query_change_tracking=context.query_change_tracking,
-        fingerprint_writes=context.fingerprint_writes,
-        model_audits=context.model_audits,
-        audit_results=tuple(audit_results),
-    )
-
-    return ModelExecutionResult(
-        model_name=entry.name,
-        status=ExecutionStatus.SUCCESS,
-        promoted_relation=target_qualified,
-        table_rows=rebuilt_table_rows(
-            context=context, targets=targets, statement_recorder=statement_recorder
-        ),
-        audit_results=tuple(audit_results),
-        warning_messages=tuple(warnings) + fingerprint_warnings,
-        lifecycle_events=statement_recorder.snapshot(),
-        hook_results=tuple(hook_results),
-    )
+    return finish_table_lifecycle(context=context, targets=targets, state=state)
 
 
 def _immediate_lifecycle(
@@ -499,26 +475,4 @@ def _immediate_lifecycle(
             promoted_relation=target_qualified,
         )
 
-    fingerprint_warnings: tuple[str, ...] = try_write_fingerprint(
-        entry=entry,
-        adapter=adapter,
-        connection=connection,
-        run_id=context.run_id,
-        query_change_tracking=context.query_change_tracking,
-        fingerprint_writes=context.fingerprint_writes,
-        model_audits=context.model_audits,
-        audit_results=tuple(audit_results),
-    )
-
-    return ModelExecutionResult(
-        model_name=entry.name,
-        status=ExecutionStatus.SUCCESS,
-        promoted_relation=target_qualified,
-        table_rows=rebuilt_table_rows(
-            context=context, targets=targets, statement_recorder=statement_recorder
-        ),
-        audit_results=tuple(audit_results),
-        warning_messages=tuple(warnings) + fingerprint_warnings,
-        lifecycle_events=statement_recorder.snapshot(),
-        hook_results=tuple(hook_results),
-    )
+    return finish_table_lifecycle(context=context, targets=targets, state=state)

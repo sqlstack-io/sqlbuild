@@ -453,7 +453,7 @@ def test_given_audit_gate_when_writing_fingerprint_then_metadata_json_contains_a
     audit: AuditPlanEntry = build_fingerprint_audit_plan_entry()
     audit_result: AuditExecutionResult = build_fingerprint_audit_result(outcome="pass")
 
-    fingerprint_warnings: tuple[str, ...] = fingerprinting.try_write_fingerprint(
+    fingerprint_warnings: tuple[str, ...] = fingerprinting.write_model_fingerprint(
         entry=entry,
         adapter=FakeRelationReuseAdapter(supports_zero_copy_clone=True),
         connection=object(),

@@ -2015,6 +2015,16 @@ class OwnTablesJanitorE2ETestCase:
 
 
 @dataclass(frozen=True)
+class FingerprintWriteFailureE2ETestCase:
+    """Test case for a build whose fingerprint writes are refused for two models and a seed."""
+
+    description: str
+    setup_command: tuple[str, ...]
+    failure_version: int
+    expected_order_ids: list[tuple[int]]
+
+
+@dataclass(frozen=True)
 class TableContractTypesE2ETestCase:
     """An enforced table contract whose declared types the warehouse lists under other names."""
 

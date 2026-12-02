@@ -61,7 +61,10 @@ def verify_check_name(*, job: dict[str, Any], event: WorkflowEvent) -> str:
             if event.event_name == PULL_REQUEST_EVENT
             else {},
         },
-        "needs": {"changes": {"outputs": {"partial": event.partial}}},
+        "needs": {
+            "changes": {"outputs": {"partial": event.partial}},
+            "carry_verify": {"outputs": {"verified": event.carried}},
+        },
     }
     return evaluate_template(template=str(job.get("name", VERIFY_JOB)), contexts=contexts).strip()
 

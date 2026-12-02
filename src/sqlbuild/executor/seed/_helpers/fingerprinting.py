@@ -10,10 +10,11 @@ from typing import Any
 from sqlbuild._native import NODE_TYPE_SEED, Fingerprint, SeedPlanEntry, write_fingerprint
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.executor.run.classes.fingerprint_writes import FingerprintWrites
+from sqlbuild.executor.run.exceptions import FingerprintWriteError
 from sqlbuild.executor.run.types import FingerprintTableLocation
 
 
-def try_write_seed_fingerprint(
+def write_seed_fingerprint(
     *,
     seed_entry: SeedPlanEntry,
     adapter: BaseAdapter,
@@ -78,8 +79,5 @@ def try_write_seed_fingerprint(
                     location=location, requested_setup=requested_setup, set_up=set_up
                 )
     except Exception as exc:
-        return (
-            f"fingerprint write failed for seed '{seed_entry.name}'; "
-            f"future changes-only seed planning may be incorrect: {exc}",
-        )
+        raise FingerprintWriteError(kind="seed", name=seed_entry.name, error=exc) from exc
     return ()

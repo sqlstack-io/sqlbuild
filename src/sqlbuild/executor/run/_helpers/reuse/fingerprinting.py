@@ -25,9 +25,10 @@ from sqlbuild.executor.run.classes.fingerprint_writes import (
     FingerprintTableLocation,
     FingerprintWrites,
 )
+from sqlbuild.executor.run.exceptions import FingerprintWriteError
 
 
-def try_write_fingerprint(
+def write_model_fingerprint(
     *,
     entry: ModelPlanEntry,
     adapter: BaseAdapter,
@@ -38,7 +39,7 @@ def try_write_fingerprint(
     audit_results: tuple[AuditExecutionResult, ...] = (),
     fingerprint_writes: FingerprintWrites | None = None,
 ) -> tuple[str, ...]:
-    """Attempt a best-effort fingerprint write unless the latest row matches, returning warnings."""
+    """Write the model's fingerprint unless the latest row matches; raise when the write fails."""
 
     if not query_change_tracking:
         return ()
@@ -107,8 +108,5 @@ def try_write_fingerprint(
                     location=location, requested_setup=requested_setup, set_up=set_up
                 )
     except Exception as exc:
-        return (
-            f"fingerprint write failed for '{entry.name}'; "
-            f"future query-change detection may be incorrect: {exc}",
-        )
+        raise FingerprintWriteError(kind="model", name=entry.name, error=exc) from exc
     return ()
