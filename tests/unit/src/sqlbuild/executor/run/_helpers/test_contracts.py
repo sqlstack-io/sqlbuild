@@ -93,6 +93,14 @@ from tests.unit.src.sqlbuild.executor.run._helpers.helpers import build_contract
             expected_valid=True,
         ),
         RuntimeContractValidationTestCase(
+            description="allows a PostgreSQL TIMESTAMP(3) listed without its precision",
+            contract_enforced=True,
+            contract_columns=(ColumnInfo(name="ordered_at", type="TIMESTAMP(3)"),),
+            actual_columns=(ColumnInfo(name="ordered_at", type="TIMESTAMP WITHOUT TIME ZONE"),),
+            dialect="postgres",
+            expected_valid=True,
+        ),
+        RuntimeContractValidationTestCase(
             description="allows a dynamic family DECIMAL listed with its default precision",
             contract_enforced=True,
             contract_columns=(ColumnInfo(name="customer_id", type="INTEGER"),),
