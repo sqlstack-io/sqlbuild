@@ -15,7 +15,7 @@ export type FolderNode = GroupStatus & {
 	path: string;
 	depth: number;
 	children: FolderNode[];
-	/** Nodes in this folder itself, not in a subfolder. */
+	/** Nodes in this folder itself, not in a subfolder: those needing attention first, then by name. */
 	members: CatalogNode[];
 	/** A catalog selection of every node in it, subfolders included. */
 	selection: string;
@@ -45,6 +45,7 @@ export function folderTree(nodes: readonly CatalogNode[]): FolderNode[] {
 		// Whether the folder is the node's directory, as the layout places it; not for a declared group.
 		const onDisk = dirOfFolder(folder) === dir;
 		const parts = folder.split('/');
+		const name = shortName(n.key);
 		let parent: FolderNode | null = null;
 		for (let i = 0; i < parts.length; i++) {
 			const path = parts.slice(0, i + 1).join('/');
@@ -56,7 +57,7 @@ export function folderTree(nodes: readonly CatalogNode[]): FolderNode[] {
 			}
 			f.onDisk &&= onDisk;
 			countStatus(f, n);
-			f.keys.push(shortName(n.key));
+			f.keys.push(name);
 			if (i === parts.length - 1) f.members.push(n);
 			parent = f;
 		}
@@ -69,6 +70,7 @@ export function folderTree(nodes: readonly CatalogNode[]): FolderNode[] {
 	const inside = (n: CatalogNode, path: string) => n.kind !== 'source' && (folderOf(n) === path || folderOf(n).startsWith(`${path}/`));
 	const inexact = inexactDirs(nodes, new Set(folderAt.keys()), (n, dir) => inside(n, folderAt.get(dir)!));
 	for (const f of byPath.values()) {
+		f.members = byAttentionThenName(f.members);
 		const dir = dirOfFolder(f.path);
 		f.selection = folderAt.has(dir) && !inexact.has(dir) ? `path:${dir}` : [...new Set(f.keys)].join(' ');
 		delete (f as { onDisk?: unknown }).onDisk;
@@ -88,6 +90,13 @@ export type TreeRow =
 	| { kind: 'more'; folder: FolderNode; hidden: number };
 
 const nodeNeedsAttention = (n: CatalogNode) => n.status === 'failed' || n.status === 'changed' || n.status === 'behind';
+
+/** Nodes needing attention first, then by name: each node's place is worked out once, not on every comparison. */
+function byAttentionThenName(nodes: CatalogNode[]): CatalogNode[] {
+	const keyed = nodes.map((node) => ({ node, first: nodeNeedsAttention(node), name: shortName(node.key) }));
+	keyed.sort((a, b) => Number(b.first) - Number(a.first) || a.name.localeCompare(b.name));
+	return keyed.map((k) => k.node);
+}
 
 /**
  * The rows on screen: folders sorted within each level, an expanded folder's subfolders under it and,
@@ -109,9 +118,8 @@ export function visibleTreeRows(
 			if (!open) continue;
 			walk(folder.children);
 			if (!listNodes) continue;
-			const shown = [...members].sort((a, b) => Number(nodeNeedsAttention(b)) - Number(nodeNeedsAttention(a)) || shortName(a.key).localeCompare(shortName(b.key)));
-			for (const node of shown.slice(0, nodeLimit)) rows.push({ kind: 'node', node, depth: folder.depth + 1 });
-			if (shown.length > nodeLimit) rows.push({ kind: 'more', folder, hidden: shown.length - nodeLimit });
+			for (const node of members.slice(0, nodeLimit)) rows.push({ kind: 'node', node, depth: folder.depth + 1 });
+			if (members.length > nodeLimit) rows.push({ kind: 'more', folder, hidden: members.length - nodeLimit });
 		}
 	};
 	walk(tree);
