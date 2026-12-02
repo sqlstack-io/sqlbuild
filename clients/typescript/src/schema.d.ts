@@ -2518,10 +2518,7 @@ export interface components {
             role?: string | null;
             user?: string | null;
             warehouse?: string | null;
-            /**
-             * @description Each command group's effective warehouse and where it came from, then each job's own; empty
-             *     for an adapter without session warehouses.
-             */
+            /** @description Each command group's effective warehouse and its source, then each job's own; empty without session warehouses. */
             warehouses?: components["schemas"]["EffectiveWarehouse"][];
         };
         /** @description What the UI needs first: how people sign in, and what this person may see and do. */
@@ -2793,10 +2790,7 @@ export interface components {
         };
         /** @description One warehouse a target's commands connect with, and where it was set. */
         EffectiveWarehouse: {
-            /**
-             * @description The environment variables the setting's value names directly with `ENV:`, such as
-             *     `SNOWFLAKE_WAREHOUSE`; one read through a var is not listed, so empty doesn't mean none.
-             */
+            /** @description The environment variables the setting names directly with `ENV:`, such as `SNOWFLAKE_WAREHOUSE`; not through a var. */
             environment: string[];
             /** @description The command group: `build`, `query` or `sync`; a job's own warehouse is in `build`. */
             group: string;
@@ -6152,8 +6146,7 @@ export interface components {
             value: string;
         };
         /**
-         * @description What set a warehouse: the target's group setting, the connection, a job, a run's `--warehouse`,
-         *     or nothing, so the warehouse's own default for the user applies.
+         * @description What set a warehouse: the target, the connection, a job, a run's `--warehouse`, or nothing (the user's default).
          * @enum {string}
          */
         WarehouseOrigin: "target" | "connection" | "job" | "request" | "default";

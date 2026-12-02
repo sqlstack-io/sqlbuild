@@ -286,7 +286,7 @@ export type EffectiveWarehouse = {
 	origin: 'target' | 'connection' | 'job' | 'request' | 'default';
 	/** e.g. `sqlbuild_project.toml [targets.prod.warehouses] build`. */
 	setting: string | null;
-	/** The environment variables the setting's value names directly with `ENV:`, e.g. `SNOWFLAKE_WAREHOUSE`; one read through a var is not listed, so empty doesn't mean none. */
+	/** The environment variables the setting names directly with `ENV:`, e.g. `SNOWFLAKE_WAREHOUSE`; not through a var. */
 	environment: string[];
 };
 
