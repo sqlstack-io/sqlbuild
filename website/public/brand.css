@@ -1,4 +1,12 @@
 /* Shared attribution for the static homepage and Starlight documentation. */
+@font-face {
+	font-family: 'Space Grotesk';
+	font-style: normal;
+	font-weight: 300 700;
+	font-display: swap;
+	src: url('/fonts/space-grotesk-latin-wght-normal.woff2') format('woff2');
+}
+
 .brand-group {
 	display: grid;
 	flex-shrink: 0;
@@ -11,8 +19,8 @@
 	/* The wordmark starts at x=447 in the unchanged 1626px-wide lockup. */
 	margin-inline-start: 27.5%;
 	color: var(--sqb-muted, var(--muted-foreground));
-	font-size: 11px;
-	line-height: 14px;
+	/* Set like the wordmark above it. */
+	font: 500 11px/14px 'Space Grotesk', var(--sl-font, var(--font-sans, sans-serif));
 	text-decoration: none;
 	white-space: nowrap;
 }
