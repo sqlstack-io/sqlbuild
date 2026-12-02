@@ -1292,3 +1292,13 @@ class ManagedLoaderCatalogTestCase:
     expected_nodes: dict[str, tuple[str, list[str]]]
     # Each selector's selected keys and refusal code, as the server's selection API answers.
     expected_selections: dict[str, tuple[list[str], str | None]]
+
+
+@dataclass(frozen=True)
+class PreservedOwnTablesServerTestCase:
+    """A warehouse a `preserve` target builds in, and the adapter its cost-recording one extends."""
+
+    description: str
+    base_adapter: str
+    warehouse_connection: Callable[[], AbstractContextManager[str]]
+    expected_state_schema: str

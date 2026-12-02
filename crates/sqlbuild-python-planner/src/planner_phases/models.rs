@@ -89,6 +89,8 @@ pub struct PlannerRuntime {
     pub(crate) invocation_time: Py<PyAny>,
     /// Python nodes' `(database, schema)`, where their results and fingerprints live; `None` when unknown.
     pub(crate) node_results_location: Option<(Option<String>, Option<String>)>,
+    /// Where SQLBuild keeps its own tables for the target, as `own_table_locations` resolves it; `None` when it refuses.
+    pub(crate) own_tables_location: Option<(Option<String>, Option<String>)>,
 }
 
 /// Warehouse snapshot, inspection relations and migration plans gathered once per plan.

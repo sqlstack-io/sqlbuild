@@ -9,6 +9,7 @@ import pytest
 
 from tests.e2e.src.sqlbuild.cli.commands.main.postgres._test_types import (
     PostgresPreservedOwnTablesE2ETestCase,
+    PostgresPreservedOwnTablesPruneE2ETestCase,
 )
 from tests.e2e.src.sqlbuild.cli.commands.main.postgres.helpers import (
     build_unique_schema_name,
@@ -16,8 +17,9 @@ from tests.e2e.src.sqlbuild.cli.commands.main.postgres.helpers import (
     execute_postgres_sql,
     fetch_postgres_rows,
     postgres_table_schemas,
+    prepare_postgres_preserve_project,
 )
-from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import prepare_inline_project, run_sqb
+from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import run_sqb
 
 _COST_ADAPTER: str = (
     "from sqlbuild.adapter.contract.classes.resource_costs import ResourceCostsMixin\n"
@@ -65,27 +67,12 @@ def test_given_preserve_target_when_building_and_diffing_on_postgres_then_no_pre
     )
     loader_line: str = test_case.loader_line_template.format(state_schema=state_schema)
     config: dict[str, object] = postgres_e2e_config
-    project_dir: Path = prepare_inline_project(
+    project_dir: Path = prepare_postgres_preserve_project(
         tmp_path=tmp_path,
-        project_name="postgres_preserve_own_tables",
-        repo_files={
-            "sqlbuild_project.toml": (
-                'name = "postgres_preserve_own_tables"\nadapter = "postgres_costs"\n'
-                'default_target = "live"\n\n[connection]\n'
-                f'host = "{config["host"]}"\nport = {config["port"]}\n'
-                f'dbname = "{config["dbname"]}"\nuser = "{config["user"]}"\n'
-                f'password = "{config["password"]}"\n\n'
-                f'[targets.live]\nschema = "preserve"\n{loader_line}\n'
-                f'[defaults]\nmaterialized = "table"\nschema = "{model_schema}"\n\n'
-                "[rules]\nselect = []\n"
-            ),
-            "sql/models/orders.sql": (
-                'MODEL (description "Orders.");\n\n'
-                "SELECT 1 AS order_id, 100 AS amount_cents\n"
-                "UNION ALL\nSELECT 2 AS order_id, 200 AS amount_cents\n"
-            ),
-            "python/adapters/postgres_costs.py": _COST_ADAPTER,
-        },
+        config=config,
+        target_lines=loader_line,
+        model_schema=model_schema,
+        adapter_source=_COST_ADAPTER,
     )
 
     try:
@@ -122,5 +109,70 @@ def test_given_preserve_target_when_building_and_diffing_on_postgres_then_no_pre
         execute_postgres_sql(
             sql="DROP TABLE IF EXISTS public._sqlbuild_resource_costs", config=config
         )
+        cleanup_postgres_schema(schema_name=model_schema, config=config)
+        cleanup_postgres_schema(schema_name=state_schema, config=config)
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        PostgresPreservedOwnTablesPruneE2ETestCase(
+            description="an older observation of the run is pruned from the loader schema",
+            target_lines_template=(
+                'loader_schema = "{state_schema}"\n'
+                "\n[janitor]\nenabled = true\ndirect_state_history_versions = 1\n"
+            ),
+            older_observation_sql_template=(
+                "INSERT INTO {state_schema}._sqlbuild_resource_costs "
+                "SELECT * FROM {state_schema}._sqlbuild_resource_costs; "
+                "UPDATE {state_schema}._sqlbuild_resource_costs "
+                "SET observation_id = 'older-' || observation_id, "
+                "observed_at = observed_at - interval '1 hour' "
+                "WHERE ctid = (SELECT min(ctid) FROM {state_schema}._sqlbuild_resource_costs)"
+            ),
+            expected_observations=1,
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_cost_history_in_the_loader_schema_when_running_the_janitor_on_postgres_then_it_prunes_there(
+    tmp_path: Path,
+    test_case: PostgresPreservedOwnTablesPruneE2ETestCase,
+    postgres_e2e_config: dict[str, object],
+) -> None:
+    model_schema: str = build_unique_schema_name(prefix="sqlbuild_preserve_models")
+    state_schema: str = build_unique_schema_name(prefix="sqlbuild_preserve_state")
+    config: dict[str, object] = postgres_e2e_config
+    project_dir: Path = prepare_postgres_preserve_project(
+        tmp_path=tmp_path,
+        config=config,
+        target_lines=test_case.target_lines_template.format(state_schema=state_schema),
+        model_schema=model_schema,
+        adapter_source=_COST_ADAPTER,
+    )
+    count_sql: str = (
+        "SELECT count(*), count(*) FILTER (WHERE observation_id LIKE 'older-%') "
+        f"FROM {state_schema}._sqlbuild_resource_costs"
+    )
+
+    try:
+        build: subprocess.CompletedProcess[str] = run_sqb(
+            command=("--no-color", "build"), project_dir=project_dir
+        )
+        execute_postgres_sql(
+            sql=test_case.older_observation_sql_template.format(state_schema=state_schema),
+            config=config,
+        )
+        before: tuple[tuple[object, ...], ...] = fetch_postgres_rows(sql=count_sql, config=config)
+        janitor: subprocess.CompletedProcess[str] = run_sqb(
+            command=("--no-color", "janitor", "--auto-approve"), project_dir=project_dir
+        )
+        after: tuple[tuple[object, ...], ...] = fetch_postgres_rows(sql=count_sql, config=config)
+
+        assert build.returncode == 0, build.stdout + build.stderr
+        assert before == ((2 * test_case.expected_observations, 1),)
+        assert janitor.returncode == 0, janitor.stdout + janitor.stderr
+        assert after == ((test_case.expected_observations, 0),), janitor.stdout + janitor.stderr
+    finally:
         cleanup_postgres_schema(schema_name=model_schema, config=config)
         cleanup_postgres_schema(schema_name=state_schema, config=config)

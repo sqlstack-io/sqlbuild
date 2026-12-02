@@ -2015,6 +2015,26 @@ class OwnTablesJanitorE2ETestCase:
 
 
 @dataclass(frozen=True)
+class OwnTablesPlanFallbackE2ETestCase:
+    """A plan selecting no model on a `preserve` target, and the schemas its state reads list."""
+
+    description: str
+    target_lines: str
+    selection: str
+    expected_listed_schemas: frozenset[str]
+
+
+@dataclass(frozen=True)
+class OwnTablesPruneE2ETestCase:
+    """A target keeping cost history in its loader schema, and the observations a janitor keeps."""
+
+    description: str
+    target_lines: str
+    older_observations_sql: str
+    expected_observations: int
+
+
+@dataclass(frozen=True)
 class FingerprintWriteFailureE2ETestCase:
     """Test case for a build whose fingerprint writes are refused for two models and a seed."""
 

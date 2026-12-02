@@ -227,6 +227,13 @@ pub(crate) fn build_plan<'py>(
         }
     }
     let own_schema: Option<String> = own_tables.as_ref().map(|(_, schema)| schema.clone());
+    let prune_schemas: Vec<SchemaKey> = dedupe_schema_keys(
+        target_schemas.iter().cloned().chain(
+            own_tables
+                .clone()
+                .map(|(database, schema)| (database, Some(schema))),
+        ),
+    );
     if let Some((database, schema)) = own_tables {
         push_artifact_schema(database, schema);
     }
@@ -257,7 +264,7 @@ pub(crate) fn build_plan<'py>(
             )?;
             let prunes: Vec<Bound<'py, PyAny>> = direct_state_prune_candidates(
                 warehouse,
-                &target_schemas,
+                &prune_schemas,
                 settings.state_history_versions,
             )?;
             completed(inspection, target_schemas.len())?;

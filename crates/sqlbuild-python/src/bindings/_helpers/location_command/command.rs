@@ -49,6 +49,7 @@ use sqlbuild_python_base::records::main::construct::new_record_with::new_record_
 use sqlbuild_python_base::records::main::fields::field::field;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_compile::compile_driver::main::setup::compiled_phase::compiled_phase;
+use sqlbuild_python_compile::compile_driver::main::setup::project_target_settings::project_target_settings;
 use sqlbuild_python_front::discovered_sets::main::discover_for_publication::discover_for_publication;
 use sqlbuild_python_front::discovered_sets::main::set_discovery_source::set_discovery_source;
 use sqlbuild_python_front::discovered_sets::main::with_set_retries::with_set_retries;
@@ -233,6 +234,31 @@ pub(super) fn location_arguments<'py>(
     )
 }
 
+/// Where the target keeps SQLBuild's own tables, such as cost history, for the server to read; none when the build would refuse it.
+fn own_tables_location<'py>(
+    project: &ProjectAdapter<'py>,
+    compiled: &Bound<'py, PyAny>,
+) -> PyResult<Option<WarehouseStateLocation>> {
+    let Ok((database, schema)) = project_target_settings(
+        &project.discovered,
+        &field(compiled, "project")?,
+        (&field(compiled, "connection_config")?, &project.adapter),
+    )?
+    .own_table_locations_or_refusal(&project.adapter, "own tables")?
+    else {
+        return Ok(None);
+    };
+    schema
+        .extract::<Option<String>>()?
+        .map(|schema| {
+            Ok(WarehouseStateLocation {
+                database: database.extract()?,
+                schema,
+            })
+        })
+        .transpose()
+}
+
 pub(super) fn publish_location<'py>(
     py: Python<'py>,
     arguments: &KeywordArguments<'py>,
@@ -268,7 +294,7 @@ pub(super) fn publish_location<'py>(
     )?;
     let database_files: Vec<String> =
         target_database_files(&project, &arguments.value("selected_target")?)?;
-    let locations: BTreeSet<_> = snapshot
+    let mut locations: BTreeSet<_> = snapshot
         .input
         .nodes
         .values()
@@ -280,6 +306,7 @@ pub(super) fn publish_location<'py>(
             })
         })
         .collect();
+    locations.extend(own_tables_location(&project, &compiled)?);
     let triggers: BTreeMap<String, TriggerDeclaration> = serde_json::from_value(
         snapshot
             .input

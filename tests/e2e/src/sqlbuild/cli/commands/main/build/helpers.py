@@ -2448,3 +2448,15 @@ def duckdb_relations(db_path: Path) -> set[tuple[str, str]]:
         db_path=db_path, sql="SELECT table_schema, table_name FROM information_schema.tables"
     )
     return {(str(row[0]), str(row[1])) for row in rows}
+
+
+def recalled_listing_schemas(*, project_dir: Path) -> set[str]:
+    """The schema filters of every relation listing the project's recalled statements ran."""
+
+    with sqlite3.connect(project_dir / "logs" / "recall.sqlite3") as store:
+        rows: list[tuple[str]] = store.execute(
+            "SELECT a.content FROM statements AS s "
+            "JOIN artifacts AS a ON a.statement_id = s.statement_id"
+        ).fetchall()
+    statements: str = "\n".join(str(content) for (content,) in rows)
+    return set(re.findall(r"table_schema IN \('([^']*)'\)", statements))
