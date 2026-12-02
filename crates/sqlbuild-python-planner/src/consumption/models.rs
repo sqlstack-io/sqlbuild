@@ -9,6 +9,7 @@ use crate::consumption::_helpers::recorder::FLUSH_INTERVAL;
 use crate::consumption::_helpers::recorder::Recording;
 use crate::consumption::_helpers::recorder::SUCCESS;
 use crate::consumption::_helpers::recorder::kind_of;
+use crate::consumption::_helpers::recorder::reportable;
 use pyo3::exceptions::PyRuntimeError;
 use pyo3::prelude::Bound;
 use pyo3::prelude::PyAny;
@@ -116,7 +117,7 @@ impl ConsumptionRecorder {
     }
 
     /// The recording after appending every pending row; a failure is reported, and its executions run again.
-    pub(crate) fn flushed(&self, py: Python<'_>, mut recording: Recording) -> Recording {
+    pub(crate) fn flushed(&self, py: Python<'_>, mut recording: Recording) -> PyResult<Recording> {
         let pending = std::mem::take(&mut recording.pending);
         let wrote: bool = !pending.is_empty();
         for (location, rows) in pending {
@@ -129,19 +130,21 @@ impl ConsumptionRecorder {
             .and_then(|()| self.connection.append(py, &location, &rows));
             if let Err(error) = written {
                 recording.warnings.push(format!(
-                    "could not record consumed inputs in schema {}: {error}; those models and seeds run again under --changed",
-                    location.schema
+                    "could not record consumed inputs in schema {}: {}; those models and seeds run again under --changed",
+                    location.schema,
+                    reportable(py, error)?
                 ));
             }
         }
         if wrote && let Err(error) = self.connection.close(py) {
             recording.warnings.push(format!(
-                "could not close the consumed-input connection: {error}"
+                "could not close the consumed-input connection: {}",
+                reportable(py, error)?
             ));
         }
         recording.pending_executions = 0;
         recording.last_flush = Instant::now();
-        recording
+        Ok(recording)
     }
 
     /// Queue the seeds whose error audits passed and flush everything.
@@ -162,7 +165,7 @@ impl ConsumptionRecorder {
                 *recording = self.queued(std::mem::take(&mut *recording), &seed);
             }
         }
-        *recording = self.flushed(py, std::mem::take(&mut *recording));
+        *recording = self.flushed(py, std::mem::take(&mut *recording))?;
         Ok(std::mem::take(&mut recording.warnings))
     }
 }
@@ -195,7 +198,7 @@ impl ConsumptionRecorder {
         if recording.pending_executions >= FLUSH_EXECUTIONS
             || recording.last_flush.elapsed() >= FLUSH_INTERVAL
         {
-            *recording = self.flushed(py, std::mem::take(&mut *recording));
+            *recording = self.flushed(py, std::mem::take(&mut *recording))?;
         }
         Ok(())
     }
