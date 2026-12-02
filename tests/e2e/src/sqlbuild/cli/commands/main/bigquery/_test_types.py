@@ -176,3 +176,12 @@ class BigQueryViewContractE2ETestCase:
     expected_return_code: int
     expected_output: str
     expected_downstream_tables: int
+
+
+@dataclass(frozen=True)
+class BigQueryCursorReadE2ETestCase:
+    """Cursor incrementals over a source and over a view, built twice, and the rows they hold."""
+
+    description: str
+    expected_rows: tuple[tuple[object, ...], ...]
+    expected_absent_fragments: tuple[str, ...]
