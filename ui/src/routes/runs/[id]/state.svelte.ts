@@ -398,7 +398,8 @@ export function createRunDetailState(runId: string) {
 		actionError = null;
 		try {
 			const id = await app.client.rerunRun(scope, run.id, fromFailure);
-			void goto(to(`/runs/${id}`));
+			// Busy until the new run's page opens, so a second click can't start a second run.
+			await goto(to(`/runs/${id}`));
 		} catch (e) {
 			actionError = { text: message(e), jobs: [] };
 		} finally {

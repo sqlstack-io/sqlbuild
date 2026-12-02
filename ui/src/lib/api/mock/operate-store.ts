@@ -727,7 +727,7 @@ export class MockOperate {
 		if (!isTerminal(source.run.status)) throw new ApiError('rerun requires a terminal source run', 400);
 		const nodes = fromFailure ? this.#nodesOf(source, Date.now()).filter((n) => n.status !== 'success' && n.status !== 'warn').map((n) => n.nodeKey) : source.script.nodes;
 		if (!nodes.length) throw new ApiError('source run has no failed, cancelled, skipped or unreached nodes', 400);
-		const rec = this.#create(scope, { id: this.#newId(), origin: 'rerun', jobKey: source.run.jobKey, rerunOf: source.run.id, by: this.#ctx.user(), select: source.script.select, exclude: source.script.exclude, flags: source.script.flags, nodes, priority: source.run.priority });
+		const rec = this.#create(scope, { id: this.#newId(), origin: 'rerun', jobKey: source.run.jobKey, rerunOf: source.run.id, by: this.#ctx.user(), select: source.script.select, exclude: source.script.exclude, flags: source.script.flags, nodes, priority: 0 });
 		rec.run.work = source.run.work;
 		this.#ctx.changes.emit('runs');
 		return this.#ctx.reply(rec.run.id);

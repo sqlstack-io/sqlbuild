@@ -67,8 +67,9 @@ impl RunKind {
     }
 }
 
-/// What a run does, read from its frozen request.
+/// What a run does, read from its frozen request; a request without a command builds.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(default)]
 pub struct RunWork {
     pub command: RunCommand,
     /// The target a clone run copies from; null for every other run.

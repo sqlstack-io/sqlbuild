@@ -43,6 +43,8 @@
 	// A clone or janitor run reruns its own request, so its job's settings hold: a clone what didn't copy or every
 	// object, a janitor whole, which needs no menu.
 	const work = $derived(view.run?.work ?? null);
+	// These rerun through the server's rerun of the frozen request, which needs run.rerun whatever else the person holds.
+	const workBlocked = $derived(blocked ?? (app.can('run.rerun') ? null : "You don't have permission to rerun this (run.rerun)"));
 	const cloneRows = $derived(work?.command === 'clone' ? cloneRerunRows(work.cloneFrom, detail?.rerunFromFailureNodes.length ?? 0, view.currentNodes.length) : []);
 </script>
 
@@ -64,9 +66,9 @@
 		</DropdownMenu.Root>
 	</span>
 {:else if !view.active && cloneRows.length > 1}
-	<span title={blocked ?? undefined}>
+	<span title={workBlocked ?? undefined}>
 		<DropdownMenu.Root onOpenChange={(open) => open && view.clearActionError()}>
-			<DropdownMenu.Trigger class={buttonVariants({ variant: succeeded ? 'ghost' : 'default', size: 'sm' })} disabled={!!blocked || view.busy !== null} aria-busy={view.busy === 'retry'} data-testid="rerun-menu"><RotateCcwIcon />{label} <ChevronDownIcon /></DropdownMenu.Trigger>
+			<DropdownMenu.Trigger class={buttonVariants({ variant: succeeded ? 'ghost' : 'default', size: 'sm' })} disabled={!!workBlocked || view.busy !== null} aria-busy={view.busy === 'retry'} data-testid="rerun-menu"><RotateCcwIcon />{label} <ChevronDownIcon /></DropdownMenu.Trigger>
 			<DropdownMenu.Content class="w-80 p-1.5" align="end">
 				{#each cloneRows as r (r.key)}
 					<DropdownMenu.Item class="items-start gap-3 px-2.5 py-2" onSelect={() => view.rerun(r.mode === 'from_failure')}>
@@ -81,7 +83,7 @@
 		</DropdownMenu.Root>
 	</span>
 {:else if !view.active && (work?.command === 'janitor' || cloneRows.length)}
-	<Button variant={succeeded ? 'ghost' : 'default'} size="sm" onclick={() => view.rerun(false)} disabled={!!blocked || view.busy !== null} aria-busy={view.busy === 'retry'} title={blocked ?? undefined} data-testid="rerun-menu"><RotateCcwIcon />Rerun</Button>
+	<Button variant={succeeded ? 'ghost' : 'default'} size="sm" onclick={() => view.rerun(false)} disabled={!!workBlocked || view.busy !== null} aria-busy={view.busy === 'retry'} title={workBlocked ?? undefined} data-testid="rerun-menu"><RotateCcwIcon />Rerun</Button>
 {:else if !view.active}
 
 {#if failures.length || detail?.rerunFromFailureNodes.length}
