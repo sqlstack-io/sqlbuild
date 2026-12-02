@@ -236,13 +236,7 @@ pub(crate) async fn run_events(
     ),
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
 ) -> Result<Json<Vec<RunEventRecord>>, ApiError> {
-    let types: Vec<String> = options
-        .types
-        .split(',')
-        .map(str::trim)
-        .filter(|kind| !kind.is_empty())
-        .map(str::to_owned)
-        .collect();
+    let types = event_types(&options.types);
     read_person_run_events(
         &store,
         (&context, principal),
@@ -1036,11 +1030,21 @@ pub(crate) async fn platform_events(
     ))
 }
 
-fn not_found(message: &str) -> ApiError {
+/// A 404 with `message`.
+pub(crate) fn not_found(message: &str) -> ApiError {
     ApiError {
         status: StatusCode::NOT_FOUND,
         message: message.into(),
         decision_id: None,
         cause: None,
     }
+}
+
+/// The event types a comma-separated list names; none, meaning every type, when it is empty.
+pub(crate) fn event_types(list: &str) -> Vec<String> {
+    list.split(',')
+        .map(str::trim)
+        .filter(|kind| !kind.is_empty())
+        .map(str::to_owned)
+        .collect()
 }
