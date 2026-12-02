@@ -44,7 +44,8 @@ memory_limit = "4GB"
 ## Time zone
 
 SQLBuild runs every DuckDB session in UTC, whatever the machine's time zone. `now()`,
-`current_date` and `TIMESTAMPTZ` values in model SQL and in `sqb query` output are UTC.
+`current_date` and `TIMESTAMPTZ` values in model SQL and in `sqb query` output are UTC, and so is
+the run time a snapshot stamps in `valid_from` and `valid_to`.
 
 Cursor bounds are UTC too, so a `TIMESTAMPTZ` cursor selects the same window on every machine.
 To show local time, convert in SQL, for example `ordered_at AT TIME ZONE 'America/New_York'`.
