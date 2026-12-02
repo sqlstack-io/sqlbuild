@@ -236,13 +236,7 @@ pub(crate) async fn run_events(
     ),
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
 ) -> Result<Json<Vec<RunEventRecord>>, ApiError> {
-    let types: Vec<String> = options
-        .types
-        .split(',')
-        .map(str::trim)
-        .filter(|kind| !kind.is_empty())
-        .map(str::to_owned)
-        .collect();
+    let types = event_types(&options.types);
     read_person_run_events(
         &store,
         (&context, principal),
@@ -317,7 +311,7 @@ pub(crate) async fn run_ignored_audits(
 
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/cost", operation_id = "readPersonRunCost",
     params(("location_id" = Uuid, Path), ("target" = String, Path), ("run_id" = Uuid, Path)),
-    responses((status = 200, body = Vec<WarehouseResourceCostRecord>, description = "The latest estimated query cost observation of the run and of each resource and warehouse it used; empty when none was synced"),
+    responses((status = 200, body = Vec<WarehouseResourceCostRecord>, description = "The latest estimated query cost observation of each resource and warehouse the run used, and its member runs for a group run, so a group run's page reads it once; empty when none was synced"),
         (status = 401, description = "Session rejected"), (status = 403, body = crate::api::models::ApiErrorBody),
         (status = 404, description = "Run not found for a person who may view the whole target")),
     security(("session" = []), ("cliSession" = [])))]
@@ -1036,11 +1030,21 @@ pub(crate) async fn platform_events(
     ))
 }
 
-fn not_found(message: &str) -> ApiError {
+/// A 404 with `message`.
+pub(crate) fn not_found(message: &str) -> ApiError {
     ApiError {
         status: StatusCode::NOT_FOUND,
         message: message.into(),
         decision_id: None,
         cause: None,
     }
+}
+
+/// The event types a comma-separated list names; none, meaning every type, when it is empty.
+pub(crate) fn event_types(list: &str) -> Vec<String> {
+    list.split(',')
+        .map(str::trim)
+        .filter(|kind| !kind.is_empty())
+        .map(str::to_owned)
+        .collect()
 }

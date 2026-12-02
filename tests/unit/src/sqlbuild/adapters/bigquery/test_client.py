@@ -48,6 +48,7 @@ from tests.unit.src.sqlbuild.adapters.bigquery._test_types import (
     BigQueryRelationAgeMetadataTestCase,
     BigQueryRenderCloneTestCase,
     BigQueryRenderCursorBoundLiteralTestCase,
+    BigQueryRenderCursorTextTestCase,
     BigQueryRenderDeleteInsertTestCase,
     BigQueryRenderDropViewTestCase,
     BigQueryRenderPythonFunctionTestCase,
@@ -785,6 +786,36 @@ def test_given_cursor_bounds_when_rendering_then_bigquery_returns_expected_liter
     )
 
     assert result == test_case.expected_literal
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        BigQueryRenderCursorTextTestCase(
+            description="reads a timestamp cursor bound as STRING",
+            expression="MAX(updated_at)",
+            cursor_type=CursorKind.TIMESTAMP,
+            expected_sql="CAST(MAX(updated_at) AS STRING)",
+        ),
+        BigQueryRenderCursorTextTestCase(
+            description="reads an integer cursor bound as STRING",
+            expression="MIN(order_id)",
+            cursor_type=CursorKind.INTEGER,
+            expected_sql="CAST(MIN(order_id) AS STRING)",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_cursor_bound_when_rendering_text_then_bigquery_casts_to_string(
+    test_case: BigQueryRenderCursorTextTestCase,
+) -> None:
+    adapter: BigQueryAdapter = BigQueryAdapter()
+
+    result: str = adapter.render_cursor_text(
+        expression=test_case.expression, cursor_type=test_case.cursor_type
+    )
+
+    assert result == test_case.expected_sql
 
 
 @pytest.mark.parametrize(

@@ -2,12 +2,14 @@
 
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::PyString;
-use sqlbuild_core::constants::CONSUMPTION_TABLE_NAME;
+use sqlbuild_core::constants::{CONSUMPTION_TABLE_NAME, RUNS_TABLE_NAME};
 use sqlbuild_state::consumption::constants::{CONSUMPTION_COLUMN_TYPES, RECENT_EXECUTIONS};
 use sqlbuild_state::consumption::main::executions_by_id_sql::executions_by_id_sql;
 use sqlbuild_state::consumption::main::recent_executions_sql::recent_executions_sql;
 use sqlbuild_state::consumption::models::{ConsumptionAppend, ConsumptionRow};
+use sqlbuild_state::runs::main::finished_runs_sql::finished_runs_sql;
 use sqlbuild_state::state_tables::main::values_insert_sql::values_insert_sql;
+use std::collections::BTreeSet;
 
 use crate::native_host::_helpers::consumption_state::{EXECUTION_ID_BATCH, read_row, row_cells};
 use crate::native_host::constants::ROWS_PER_STATEMENT;
@@ -21,6 +23,14 @@ fn text<'py>(py: Python<'py>, value: &str) -> Bound<'py, PyAny> {
 }
 
 fn table_of(adapter: &Bound<'_, PyAny>, location: &Location) -> PyResult<Option<String>> {
+    named_table(adapter, location, CONSUMPTION_TABLE_NAME)
+}
+
+fn named_table(
+    adapter: &Bound<'_, PyAny>,
+    location: &Location,
+    name: &str,
+) -> PyResult<Option<String>> {
     let py: Python<'_> = adapter.py();
     let database: Bound<'_, PyAny> = location
         .database
@@ -29,7 +39,7 @@ fn table_of(adapter: &Bound<'_, PyAny>, location: &Location) -> PyResult<Option<
     state_table_name(
         &native_field(adapter, "render_qualified_name")?,
         (&database, &text(py, &location.schema)),
-        CONSUMPTION_TABLE_NAME,
+        name,
     )
 }
 
@@ -153,6 +163,27 @@ pub(crate) fn read_executions(
         )?);
     }
     Ok(rows)
+}
+
+/// The IDs among `run_ids` whose `finished` row is in `location`'s runs table.
+pub(crate) fn read_finished_runs(
+    adapter: &Bound<'_, PyAny>,
+    connection: &Bound<'_, PyAny>,
+    location: &Location,
+    run_ids: &[&str],
+) -> PyResult<BTreeSet<String>> {
+    let Some(table) = named_table(adapter, location, RUNS_TABLE_NAME)? else {
+        return Ok(BTreeSet::new());
+    };
+    let mut finished: BTreeSet<String> = BTreeSet::new();
+    for batch in run_ids.chunks(EXECUTION_ID_BATCH) {
+        let result: Bound<'_, PyAny> =
+            execute(adapter, connection, &finished_runs_sql(&table, batch))?;
+        for row in call_with(&native_field(&result, "fetchall")?, &[])?.try_iter()? {
+            finished.insert(row?.get_item(0)?.extract()?);
+        }
+    }
+    Ok(finished)
 }
 
 /// Append `rows` to `location`'s table, in statements no longer than every warehouse accepts.

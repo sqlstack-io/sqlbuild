@@ -30,9 +30,17 @@ pub(crate) async fn claimed_run(store: &ControlStore) -> (Uuid, RunClaim) {
     let location = create_location(store, "orders", "test-admin")
         .await
         .expect("location");
-    let published = publish_snapshot(store, &snapshot(location))
-        .await
-        .expect("publish");
+    (location, claimed_run_in(store, (location, 1)).await)
+}
+
+/// A claimed run that selects `orders`, of the snapshot `generation` publishes in `location`.
+pub(crate) async fn claimed_run_in(
+    store: &ControlStore,
+    (location, generation): (Uuid, i64),
+) -> RunClaim {
+    let mut published = snapshot(location);
+    published.generation = generation;
+    let published = publish_snapshot(store, &published).await.expect("publish");
     queue(
         store,
         &request((location, published.snapshot_id), 61, 0, &["orders"]),
@@ -42,11 +50,10 @@ pub(crate) async fn claimed_run(store: &ControlStore) -> (Uuid, RunClaim) {
         .await
         .expect("elect")
         .expect("leader");
-    let claim = claim_next_run(store, &lease, &BTreeMap::new(), None)
+    claim_next_run(store, &lease, &BTreeMap::new(), None)
         .await
         .expect("claim")
-        .expect("claimable");
-    (location, claim)
+        .expect("claimable")
 }
 
 /// An output store in `folder`, keeping at most `max_bytes_per_run` of a run.

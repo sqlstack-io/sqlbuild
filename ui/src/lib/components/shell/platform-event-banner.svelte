@@ -3,7 +3,7 @@
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
 	import OctagonAlertIcon from '@lucide/svelte/icons/octagon-alert';
 	import type { PlatformEvent } from '$lib/api';
-	import { eventKindLabel, messageParts, problemHref, problemPhrase, stopsRuns } from '$lib/platform/labels';
+	import { eventKindLabel, messageParts, openProblems, problemHref, problemPhrase } from '$lib/platform/labels';
 	import { app } from '$lib/state/app.svelte';
 	import { plural } from '$lib/format/plural';
 
@@ -11,24 +11,18 @@
 
 	// Every open problem, the location's and the server's, on one line: the worst leads with its
 	// location, the rest is a count. Red when one stops runs, amber otherwise; never the error itself.
-	const rank = (e: PlatformEvent) => (stopsRuns(e) ? 3 : e.severity === 'critical' ? 2 : e.severity === 'warning' ? 1 : 0);
-	const events = $derived(
-		app.platformEvents
-			.filter((e) => e.active && e.severity !== 'info' && only(e))
-			.sort((a, b) => rank(b) - rank(a) || a.occurredAt.localeCompare(b.occurredAt))
-	);
-	const red = $derived(events.some((e) => stopsRuns(e) || (e.locationId === null && e.severity === 'critical')));
-	const places = $derived(new Set(events.flatMap((e) => (e.locationId ? [e.locationId] : []))));
-	const lead = $derived(events[0] ?? null);
+	const open = $derived(openProblems(app.platformEvents, only));
+	const red = $derived(open.red);
+	const lead = $derived(open.lead);
 	const nameOf = (e: PlatformEvent) => app.bootstrap?.locations.find((l) => l.id === e.locationId)?.name ?? e.subject ?? 'A location';
 	const line = $derived.by(() => {
+		const { lead, server, places, count } = open;
 		if (!lead) return null;
-		const server = events.filter((e) => e.locationId === null).length;
 		if (places.size > 1) {
 			return { text: `${places.size} locations have problems${server ? ` · ${plural(server, 'server problem')}` : ''}`, href: '/locations' };
 		}
 		const what = lead.locationId ? `${nameOf(lead)}${problemPhrase(lead)}` : eventKindLabel[lead.kind];
-		const rest = events.length - 1;
+		const rest = count - 1;
 		const href = lead.locationId && !app.client.supports('getLocation') ? '/locations' : problemHref(lead);
 		return { text: `${what}${rest ? ` · ${plural(rest, 'more problem')}` : ''}`, href };
 	});

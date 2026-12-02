@@ -326,6 +326,26 @@ export function stopsRuns(event: Pick<PlatformEvent, 'locationId' | 'stopsRuns'>
 	return event.locationId !== null && event.stopsRuns;
 }
 
+/** The open problems the shell's banner sums up: the worst leads, the oldest of equals; red when one stops runs or the server's is critical. */
+export type OpenProblems = { lead: PlatformEvent | null; count: number; server: number; red: boolean; places: Set<string> };
+
+/** The open problems among `events` that `only` keeps, in one pass however many there are. */
+export function openProblems(events: readonly PlatformEvent[], only: (event: PlatformEvent) => boolean): OpenProblems {
+	const open: OpenProblems = { lead: null, count: 0, server: 0, red: false, places: new Set() };
+	let leadRank = -1;
+	for (const e of events) {
+		if (!e.active || e.severity === 'info' || !only(e)) continue;
+		open.count += 1;
+		const stops = stopsRuns(e);
+		const rank = stops ? 3 : e.severity === 'critical' ? 2 : e.severity === 'warning' ? 1 : 0;
+		if (rank > leadRank || (rank === leadRank && open.lead && e.occurredAt < open.lead.occurredAt)) [open.lead, leadRank] = [e, rank];
+		if (e.locationId) open.places.add(e.locationId);
+		else open.server += 1;
+		open.red ||= stops || (e.locationId === null && e.severity === 'critical');
+	}
+	return open;
+}
+
 /** A location problem as the banner says it after the location's name: " can't connect", or ": schedule overdue". */
 export function problemPhrase(event: Pick<PlatformEvent, 'kind' | 'severity' | 'state'>): string {
 	if (event.kind === 'location_broken') return ' isn’t checking in';

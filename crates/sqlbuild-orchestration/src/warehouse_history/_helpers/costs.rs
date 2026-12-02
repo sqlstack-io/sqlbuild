@@ -19,11 +19,12 @@ pub(crate) const TOTAL_RESOURCE_TYPE: &str = "_total";
 /// Statuses of a build whose cost may still change: a later build re-reads it.
 pub(crate) const PENDING_STATUSES: [&str; 2] = ["pending", "partial"];
 
-/// Every row of the run's newest attempt; a refresh appends a whole attempt, so older ones stay.
+/// Every row of the newest attempt of the run and of each of its member runs; a refresh appends a whole attempt, so older ones stay.
 pub(crate) const RUN_COST_SQL: &str = "SELECT record_json FROM (SELECT record_json, attempt, \
     MAX(attempt) OVER (PARTITION BY run_id) AS newest FROM sqb_warehouse_resource_costs \
-    WHERE location_id=$1 AND target=$2 AND orchestration_run_id=$3) costs WHERE attempt=newest \
-    ORDER BY record_json ->> 'resource_type', record_json ->> 'resource_name'";
+    WHERE location_id=$1 AND target=$2 AND orchestration_run_id IN \
+    (SELECT CAST(run_id AS TEXT) FROM sqb_runs WHERE run_id=$3 OR parent_run_id=$3)) costs \
+    WHERE attempt=newest ORDER BY record_json ->> 'resource_type', record_json ->> 'resource_name'";
 
 /// Rows of each run's newest attempt since `$3`, optionally only a node's (`$4`, `$5`) and totals.
 const LATEST_COSTS_SQL: &str = "SELECT c.record_json, r.job_key FROM (SELECT record_json, \

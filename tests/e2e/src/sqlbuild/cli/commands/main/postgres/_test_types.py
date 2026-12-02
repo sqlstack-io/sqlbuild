@@ -3,6 +3,11 @@ from dataclasses import dataclass, field
 
 import pytest
 
+from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
+    ChangedFailedBuildOutcome,
+    ChangedInFlightOutcome,
+)
+
 
 @dataclass(frozen=True)
 class PostgresBuildE2ETestCase:
@@ -272,3 +277,15 @@ class PostgresPreservedOwnTablesE2ETestCase:
     description: str
     loader_line_template: str
     expected_own_schema_template: str
+
+
+@dataclass(frozen=True)
+class PostgresChangedFailedBuildE2ETestCase:
+    description: str
+    expected_outcome: ChangedFailedBuildOutcome
+
+
+@dataclass(frozen=True)
+class PostgresChangedInFlightE2ETestCase:
+    description: str
+    expected_outcome: ChangedInFlightOutcome

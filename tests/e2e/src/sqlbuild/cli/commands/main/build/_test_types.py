@@ -1624,6 +1624,7 @@ class ChangedWarehouse(NamedTuple):
     customers_table: str
     slow_scan_cte: str
     execute: Callable[[Path, str], list[tuple[object, ...]]]
+    after_kill_sql: tuple[str, ...] = ()
 
 
 class ChangedBuildStep(NamedTuple):
@@ -1648,6 +1649,39 @@ class ChangedCrashE2ETestCase:
     warehouse: ChangedWarehouse
     expected_ran: frozenset[str]
     expected_killed_rows: list[tuple[object, ...]]
+
+
+class ChangedFailedBuildOutcome(NamedTuple):
+    """A build failing the append log, a repair build, then a `--changed` build within the skew."""
+
+    failed: tuple[int, frozenset[str]]
+    repaired: tuple[int, frozenset[str]]
+    again: tuple[int, frozenset[str]]
+    appended_rows: tuple[int, int]
+    phases: dict[str, list[str]]
+
+
+class ChangedInFlightOutcome(NamedTuple):
+    """A `--changed` build of the append log and downstream after a build killed while it wrote."""
+
+    killed: list[str]
+    ran: frozenset[str]
+    phases: list[str]
+
+
+@dataclass(frozen=True)
+class ChangedFailedBuildE2ETestCase:
+    description: str
+    warehouse: ChangedWarehouse
+    repair_arguments: tuple[str, ...]
+    expected_outcome: ChangedFailedBuildOutcome
+
+
+@dataclass(frozen=True)
+class ChangedInFlightE2ETestCase:
+    description: str
+    warehouse: ChangedWarehouse
+    expected_outcome: ChangedInFlightOutcome
 
 
 @dataclass(frozen=True)
@@ -1978,3 +2012,16 @@ class OwnTablesJanitorE2ETestCase:
     description: str
     target_lines: str
     expected_schemas_scanned: int
+
+
+@dataclass(frozen=True)
+class TableContractTypesE2ETestCase:
+    """An enforced table contract whose declared types the warehouse lists under other names."""
+
+    description: str
+    materialization: str
+    declared_columns: str
+    source_sql: str
+    expected_returncode: int
+    expected_output: str
+    expected_downstream_tables: int
