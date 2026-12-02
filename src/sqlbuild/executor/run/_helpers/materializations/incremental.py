@@ -46,11 +46,11 @@ from sqlbuild.executor.run._helpers.execution.hook_phases import (
 from sqlbuild.executor.run._helpers.execution.results import (
     build_failed_result,
     build_skipped_result,
+    write_fingerprint_or_failure,
 )
 from sqlbuild.executor.run._helpers.execution.schema import inspect_runtime_relation_schema
 from sqlbuild.executor.run._helpers.execution.staging import create_intermediate_table
 from sqlbuild.executor.run._helpers.execution.table_config import model_output_config
-from sqlbuild.executor.run._helpers.reuse.fingerprinting import try_write_fingerprint
 from sqlbuild.executor.run._helpers.validation.contracts import validate_runtime_contract
 from sqlbuild.executor.run._helpers.validation.cursor_bounds import (
     build_runtime_cursor_spec,
@@ -394,12 +394,12 @@ def execute_incremental_entry(
     if post_hook_outcome.failure is not None:
         return post_hook_outcome.failure
     if post_hook_outcome.skipped:
-        with diagnostics_context(sqlbuild_phase="cleanup", sqlbuild_action_name="drop_delta"):
-            adapter.drop_table(
-                connection=connection,
-                destination=delta_qualified,
-                statement_recorder=statement_recorder,
-            )
+        _drop_delta(
+            adapter=adapter,
+            connection=connection,
+            delta_qualified=delta_qualified,
+            statement_recorder=statement_recorder,
+        )
         return build_skipped_result(
             entry=entry,
             warnings=warnings,
@@ -409,25 +409,22 @@ def execute_incremental_entry(
             promoted_relation=target_qualified,
         )
 
-    warnings.extend(
-        try_write_fingerprint(
-            entry=entry,
+    fingerprint_warnings: tuple[str, ...] | ModelExecutionResult = write_fingerprint_or_failure(
+        context=context,
+        promoted_relation=target_qualified,
+        warnings=warnings,
+        audit_results=audit_results,
+        statement_recorder=statement_recorder,
+        hook_results=hook_results,
+        cleanup=lambda: _drop_delta(
             adapter=adapter,
             connection=connection,
-            run_id=context.run_id,
-            query_change_tracking=context.query_change_tracking,
-            fingerprint_writes=context.fingerprint_writes,
-            model_audits=context.model_audits,
-            audit_results=tuple(audit_results),
-        )
-    )
-
-    with diagnostics_context(sqlbuild_phase="cleanup", sqlbuild_action_name="drop_delta"):
-        adapter.drop_table(
-            connection=connection,
-            destination=delta_qualified,
+            delta_qualified=delta_qualified,
             statement_recorder=statement_recorder,
-        )
+        ),
+    )
+    if isinstance(fingerprint_warnings, ModelExecutionResult):
+        return fingerprint_warnings
 
     return ModelExecutionResult(
         model_name=entry.name,
@@ -444,7 +441,7 @@ def execute_incremental_entry(
             effective_bounds.maximum_start_safety if effective_bounds is not None else None
         ),
         audit_results=tuple(audit_results),
-        warning_messages=tuple(warnings),
+        warning_messages=tuple(warnings) + fingerprint_warnings,
         lifecycle_events=statement_recorder.snapshot(),
         hook_results=tuple(hook_results),
     )
@@ -1047,3 +1044,20 @@ def _execute_dml(
         )
 
     raise ExecutorInputError(f"unsupported incremental strategy: {strategy}")
+
+
+def _drop_delta(
+    *,
+    adapter: BaseAdapter,
+    connection: Any,
+    delta_qualified: str,
+    statement_recorder: StatementRecorder,
+) -> None:
+    """Drop the delta relation once the target no longer needs it."""
+
+    with diagnostics_context(sqlbuild_phase="cleanup", sqlbuild_action_name="drop_delta"):
+        adapter.drop_table(
+            connection=connection,
+            destination=delta_qualified,
+            statement_recorder=statement_recorder,
+        )

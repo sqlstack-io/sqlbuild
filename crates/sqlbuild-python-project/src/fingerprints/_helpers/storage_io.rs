@@ -27,15 +27,41 @@ use sqlbuild_python_base::warehouse_access::main::ensure_event_id_column::ensure
 const TIME_MODULE: &str = "time";
 const LOGGING_MODULE: &str = "logging";
 const LOGGER_NAME: &str = "sqlbuild.fingerprints";
-const WRITE_ATTEMPTS: usize = 5;
-const WRITE_RETRY_BASE_SECONDS: f64 = 0.05;
+/// Attempts per write; only lock and serialization conflicts retry, other errors fail at once.
+const WRITE_ATTEMPTS: usize = 10;
+/// `(first, longest)` backoff in seconds; each retry doubles it up to the longest.
+const WRITE_BACKOFF_SECONDS: (f64, f64) = (0.05, 2.0);
 /// `(rows per insert, bytes per insert)`.
 const WRITE_BATCH_LIMITS: (i64, i64) = (50, 512_000);
+/// Lowercase message fragments of each adapter's lock, serialization and create-race conflicts.
+const WRITE_CONFLICT_FRAGMENTS: [&str; 21] = [
+    "write-write conflict",
+    "conflict on tuple deletion",
+    "conflict on update",
+    "could not serialize access",
+    "due to concurrent update",
+    "deadlock",
+    "could not obtain lock",
+    "lock request time out period exceeded",
+    "aborted due to update conflict",
+    "number of waiters for this lock exceeds",
+    "is locked by another writer",
+    "delta_concurrent_",
+    "concurrentappendexception",
+    "concurrenttransactionexception",
+    "metadatachangedexception",
+    "protocolchangedexception",
+    "transaction conflict:",
+    "reverted by a concurrent transaction",
+    "pg_type_typname_nsp_index",
+    "pg_class_relname_nsp_index",
+    "there is already an object named",
+];
 const MISSING_SCHEMA: &str = "fingerprint table requires a target schema";
 const SINGLE_RETRY_MESSAGE: &str = "fingerprint write attempt %s/%s failed for %s '%s' \
-    (likely concurrent-writer conflict); retrying: %s: %s";
+    (concurrent-writer conflict); retrying: %s: %s";
 const BATCH_RETRY_MESSAGE: &str = "fingerprint batch write attempt %s/%s failed for %s row(s), \
-    starting with %s '%s' (likely concurrent-writer conflict); retrying: %s: %s";
+    starting with %s '%s' (concurrent-writer conflict); retrying: %s: %s";
 
 /// Where the fingerprint table lives and how the adapter names it.
 struct Location<'a, 'py> {
@@ -169,6 +195,13 @@ fn execute_insert<'py>(
     execute_sql(writer, sql).map(|_| ())
 }
 
+/// The backoff before retry `attempt + 1`: doubling from the first, capped at the longest.
+fn retry_backoff(attempt: usize) -> f64 {
+    let (first, longest) = WRITE_BACKOFF_SECONDS;
+    let doublings: i32 = i32::try_from(attempt).unwrap_or(i32::MAX);
+    (first * 2_f64.powi(doublings)).min(longest)
+}
+
 /// Log one failed attempt with `details` after the attempt counts, then back off.
 fn retry_pause(
     py: Python<'_>,
@@ -185,10 +218,18 @@ fn retry_pause(
     ];
     arguments.extend(details);
     logger.call_method1("warning", PyTuple::new(py, arguments)?)?;
-    let seconds: f64 =
-        WRITE_RETRY_BASE_SECONDS * f64::from(u32::try_from(attempt + 1).unwrap_or(u32::MAX));
-    py.import(TIME_MODULE)?.call_method1("sleep", (seconds,))?;
+    let half_backoff: f64 = retry_backoff(attempt) / 2.0;
+    py.import(TIME_MODULE)?
+        .call_method1("sleep", (half_backoff + half_backoff * jitter_fraction(),))?;
     Ok(())
+}
+
+/// A random fraction in `[0, 1]` that spreads concurrent writers' retries apart.
+fn jitter_fraction() -> f64 {
+    let mut bytes: [u8; 4] = [0; 4];
+    getrandom::fill(&mut bytes).map_or(0.5, |()| {
+        f64::from(u32::from_le_bytes(bytes)) / f64::from(u32::MAX)
+    })
 }
 
 /// The details a retry warning names: the error type and the error itself.
@@ -197,7 +238,16 @@ fn error_details<'py>(py: Python<'py>, error: &PyErr) -> PyResult<Vec<Bound<'py,
     Ok(vec![value.get_type().getattr("__name__")?, value])
 }
 
-/// Retry a complete warehouse operation after transient exceptions within the write budget.
+/// Whether `error` is a warehouse lock or serialization conflict that a retry can outlast.
+fn is_write_conflict(py: Python<'_>, error: &PyErr) -> bool {
+    let text: String = error.to_string().to_lowercase();
+    error.is_instance_of::<PyException>(py)
+        && WRITE_CONFLICT_FRAGMENTS
+            .iter()
+            .any(|fragment| text.contains(fragment))
+}
+
+/// Retry a complete warehouse operation after lock or serialization conflicts within the budget.
 fn retry_write<'py>(
     py: Python<'py>,
     write: impl Fn() -> PyResult<()>,
@@ -207,7 +257,7 @@ fn retry_write<'py>(
         let Err(error) = write() else {
             return Ok(());
         };
-        if attempt + 1 == WRITE_ATTEMPTS || !error.is_instance_of::<PyException>(py) {
+        if attempt + 1 == WRITE_ATTEMPTS || !is_write_conflict(py, &error) {
             return Err(error);
         }
         let (message, details) = describe(&error)?;

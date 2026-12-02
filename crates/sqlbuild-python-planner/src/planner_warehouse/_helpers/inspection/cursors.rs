@@ -433,13 +433,15 @@ fn collect_models<'py>(
             None => None,
         };
         let target_info = existing_relations.get_item(&name_value)?;
-        let qualified = native_field(&sqlbuild_python_project::compiled_views::main::compiled_models::destination::destination(&model)?, "qualified_name")?;
+        let destination =
+            sqlbuild_python_project::compiled_views::main::compiled_models::destination::destination(&model)?;
+        let qualified = native_field(&destination, "qualified_name")?;
         if let Some(redirected) = redirected.filter(|value| !value.is_none()) {
             target_tag = Some(format!("{model_name}__target__max"));
             target_relation = Some(redirected.extract::<String>()?);
         } else if !qualified.is_none()
             && let Some(info) = target_info
-            && native_field(&info, "name")?.eq(&name_value)?
+            && native_field(&info, "name")?.eq(native_field(&destination, "name")?)?
         {
             if target_has_cursor_column(
                 py,

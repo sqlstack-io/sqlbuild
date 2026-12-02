@@ -26,7 +26,9 @@ RELEASE_AWARE_NAME: str = (
     " && startsWith(github.event.pull_request.head.ref, 'release-please--branches--'))"
     " && 'Release pull request suites'"
     " || ((github.event.action == 'labeled' || github.event.action == 'unlabeled')"
-    " && github.event.label.name != 'full-verify') && 'Label change (nothing verified)'"
+    " && github.event.label.name != 'full-verify')"
+    " && (needs.carry_verify.outputs.verified == 'true' && 'Verify'"
+    " || 'Label change (nothing verified)')"
     " || needs.changes.outputs.partial == 'true' && 'Fast core (label full-verify for Verify)'"
     " || 'Verify' }}"
 )
@@ -91,6 +93,26 @@ def test_given_repository_workflows_when_checking_release_gate_then_returns_no_e
             label="documentation",
         ),
         VerifyCheckNameTestCase(
+            description="unrelated label after an earlier pass on the commit reports Verify",
+            event_name="pull_request",
+            head_ref="feature/inventory-sync",
+            head_repository=REPOSITORY,
+            expected_name="Verify",
+            action="unlabeled",
+            label="release-freeze",
+            carried="true",
+        ),
+        VerifyCheckNameTestCase(
+            description="release pull request label keeps its other name when a pass is carried",
+            event_name="pull_request",
+            head_ref="release-please--branches--main",
+            head_repository=REPOSITORY,
+            expected_name="Release pull request suites",
+            action="labeled",
+            label="autorelease: pending",
+            carried="true",
+        ),
+        VerifyCheckNameTestCase(
             description="full-verify label reports Verify",
             event_name="pull_request",
             head_ref="feature/inventory-sync",
@@ -136,6 +158,7 @@ def test_given_event_when_naming_repository_verify_job_then_reports_expected_nam
         action=test_case.action,
         label=test_case.label,
         partial=test_case.partial,
+        carried=test_case.carried,
     )
 
     assert verify_check_name(job=read_verify_job(), event=event) == test_case.expected_name
@@ -156,6 +179,8 @@ def test_given_event_when_naming_repository_verify_job_then_reports_expected_nam
                 "can merge under .github/workflows/verify.yml.",
                 "A feature pull request whose only run followed an unrelated label can merge "
                 "under .github/workflows/verify.yml.",
+                "A release pull request labelled while an earlier run's Verify is carried can "
+                "merge under .github/workflows/verify.yml.",
             ),
         ),
         GateViolationTestCase(
@@ -169,6 +194,8 @@ def test_given_event_when_naming_repository_verify_job_then_reports_expected_nam
                 ".github/workflows/verify.yml.",
                 "A fork pull request from a release-like branch whose suites passed stays "
                 "blocked under .github/workflows/verify.yml.",
+                "A feature pull request labelled after its suites passed on the same commit "
+                "stays blocked under .github/workflows/verify.yml.",
             ),
         ),
         GateViolationTestCase(

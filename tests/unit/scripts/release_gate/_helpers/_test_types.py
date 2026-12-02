@@ -41,6 +41,7 @@ class VerifyCheckNameTestCase:
     action: str | None = None
     label: str | None = None
     partial: str | None = None
+    carried: str | None = None
 
 
 @dataclass(frozen=True)

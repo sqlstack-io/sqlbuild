@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import functools
 import itertools
 import re
 from collections.abc import Callable, Iterable
@@ -97,6 +98,18 @@ _MATCHES_MACRO: re.Pattern[str] = re.compile(RUST_MATCHES_MACRO_PATTERN)
 _PATTERN_FOLLOWER: re.Pattern[str] = re.compile(RUST_PATTERN_FOLLOWER_PATTERN)
 _PATTERN_LEADER: re.Pattern[str] = re.compile(RUST_PATTERN_LEADER_PATTERN)
 _SQL_COMMENTS: re.Pattern[str] = re.compile(SQL_COMMENT_PATTERN, re.DOTALL)
+_BRACKETS: dict[tuple[str, str], re.Pattern[str]] = {
+    pair: re.compile(f"[{re.escape(pair[0])}{re.escape(pair[1])}]")
+    for pair in (
+        (PARENTHESIS_OPEN, PARENTHESIS_CLOSE),
+        (BRACKET_OPEN, BRACKET_CLOSE),
+        (BRACE_OPEN, BRACE_CLOSE),
+    )
+}
+_STATEMENT_MARKS: re.Pattern[str] = re.compile(
+    f"[{re.escape(PARENTHESIS_OPEN + PARENTHESIS_CLOSE + BRACKET_OPEN + BRACKET_CLOSE)}"
+    f"{re.escape(BRACE_OPEN + BRACE_CLOSE + SQL_STATEMENT_SEPARATOR)}]"
+)
 _SQL_TOKENS: re.Pattern[str] = re.compile(SQL_TOKEN_PATTERN)
 _SQL_WORD: re.Pattern[str] = re.compile(SQL_WORD_PATTERN)
 _DDL_PREFIX: re.Pattern[str] = re.compile(SQL_DDL_PREFIX_PATTERN, re.IGNORECASE)
@@ -114,6 +127,7 @@ def is_rust_test_path(*, path: str) -> bool:
     )
 
 
+@functools.cache
 def code_view(*, source: str) -> str:
     """Source with comments and literals blanked and `#[cfg(test)]` modules removed."""
 
@@ -359,14 +373,14 @@ def _without_tables(*, code: str) -> str:
 
 def _statement_end(*, text: str, start: int) -> int:
     depth: int = 0
-    offset: int
-    for offset in range(start, len(text)):
-        character: str = text[offset]
+    mark: re.Match[str]
+    for mark in _STATEMENT_MARKS.finditer(text, start):
+        character: str = mark.group(0)
+        if character == SQL_STATEMENT_SEPARATOR and depth == 0:
+            return mark.start()
         depth += (character in (PARENTHESIS_OPEN, BRACKET_OPEN, BRACE_OPEN)) - (
             character in (PARENTHESIS_CLOSE, BRACKET_CLOSE, BRACE_CLOSE)
         )
-        if character == SQL_STATEMENT_SEPARATOR and depth == 0:
-            return offset
     return len(text)
 
 
@@ -388,15 +402,13 @@ def _pattern_position(*, code: str, start: int, end: int) -> bool:
 
 
 def _file_names(*, code: str) -> set[tuple[str, str]]:
-    names: set[tuple[str, str]] = {
-        (match.group(1), match.group(2)) for match in _PATH_PAIR.finditer(code)
-    }
+    names: set[tuple[str, str]] = set(_PATH_PAIR.findall(code))
     implemented: set[str] = set()
-    header: re.Match[str]
-    for header in _IMPL_HEADER.finditer(code):
-        implemented.update(_SQL_WORD.findall(header.group(0)))
-    self_names: set[str] = {match.group(1) for match in _SELF_PATH.finditer(code)}
-    imported: set[str] = {match.group(1) for match in _VARIANT_IMPORT.finditer(code)}
+    header: str
+    for header in _IMPL_HEADER.findall(code):
+        implemented.update(_SQL_WORD.findall(header))
+    self_names: set[str] = set(_SELF_PATH.findall(code))
+    imported: set[str] = set(_VARIANT_IMPORT.findall(code))
     bare: set[str] = set(_BARE_WORD.findall(code)) if imported else set()
     enum: str
     for enum in implemented:
@@ -407,25 +419,34 @@ def _file_names(*, code: str) -> set[tuple[str, str]]:
 
 
 def _without_spans(*, text: str, spans: list[tuple[int, int]]) -> str:
+    pieces: list[str] = []
+    done: int = 0
     start: int
     end: int
-    for start, end in spans:
-        text = text[:start] + _blank(text=text[start:end], fill=" ") + text[end:]
-    return text
+    for start, end in sorted(spans):
+        start = max(start, done)
+        if end > start:
+            pieces.extend((text[done:start], _blank(text=text[start:end], fill=" ")))
+            done = end
+    pieces.append(text[done:])
+    return "".join(pieces)
 
 
 def _read_fragment(
     *, fragment: str, columns_by_table: dict[str, set[str]], reads: StateReads
 ) -> StateReads:
     tokens: list[str] = [token.strip('"').lower() for token in _SQL_TOKENS.findall(fragment)]
-    known_columns: set[str] = set().union(*columns_by_table.values())
     mentioned: list[str] = [token for token in tokens if token in columns_by_table]
-    keywords: bool = any(token in SQL_READ_WORDS | SQL_WRITE_WORDS for token in tokens)
+    keywords: bool = any(token in SQL_READ_WORDS or token in SQL_WRITE_WORDS for token in tokens)
     words: set[str] = {
         token for token in tokens if _SQL_WORD.fullmatch(token) and token not in SQL_NEUTRAL_WORDS
     }
     shaped: bool = any(token in SQL_FRAGMENT_MARKERS for token in tokens)
-    if not keywords and not mentioned and not (shaped and words and words <= known_columns):
+    if (
+        not keywords
+        and not mentioned
+        and not (shaped and words and words <= set().union(*columns_by_table.values()))
+    ):
         return reads
     read_words: set[str] = set()
     star: bool = False
@@ -469,7 +490,7 @@ def _plain_ddl(*, text: str) -> bool:
 
 
 def _blank(*, text: str, fill: str) -> str:
-    return re.sub(r"[^\n]", fill, text)
+    return "\n".join(fill * len(line) for line in text.split("\n"))
 
 
 def _blank_sql_comments(*, sql: str) -> str:
@@ -490,11 +511,11 @@ def _line(*, text: str, offset: int) -> int:
 
 def _closing(*, text: str, opening: int, pair: tuple[str, str]) -> int:
     depth: int = 0
-    offset: int
-    for offset in range(opening, len(text)):
-        depth += (text[offset] == pair[0]) - (text[offset] == pair[1])
+    bracket: re.Match[str]
+    for bracket in _BRACKETS[pair].finditer(text, opening):
+        depth += 1 if bracket.group(0) == pair[0] else -1
         if depth == 0:
-            return offset
+            return bracket.start()
     return len(text)
 
 
