@@ -14,6 +14,7 @@ use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::pyfunction;
 use pyo3::types::PyDict as KeywordDict;
 use pyo3::types::{PyDict, PyDictMethods, PyFrozenSet, PyTuple};
+use sqlbuild_analysis::assembly::target_checks::constants::PRESERVE_TARGET_VALUE;
 use sqlbuild_analysis::fingerprint_storage::constants::NODE_TYPE_MODEL;
 use sqlbuild_analysis::fingerprint_storage::constants::NODE_TYPE_SEED;
 use sqlbuild_analysis::graph::main::reachable_keys::reachable_keys;
@@ -156,6 +157,15 @@ fn state_database(
         }
     }
     Ok(fallback_location(request)?.0)
+}
+
+/// A `preserve` target that names no place for SQLBuild's own tables has no state to read.
+fn unplaced_state(request: &SnapshotRequest<'_>) -> PyResult<bool> {
+    Ok(request.own_tables_location.is_none()
+        && native_field(&request.project, "effective_target_schema")?
+            .extract::<Option<String>>()?
+            .as_deref()
+            == Some(PRESERVE_TARGET_VALUE))
 }
 
 /// Where SQLBuild's own state lives when no selected node names a location: the target's own, or on a `preserve` target where its own tables go.
@@ -823,7 +833,7 @@ pub(crate) fn warehouse_snapshot<'py>(
         .iter()
         .flat_map(|location| location.schemas.iter().cloned())
         .collect();
-    if listed_schemas.is_empty() && metadata_names.is_none() {
+    if listed_schemas.is_empty() && (metadata_names.is_none() || unplaced_state(request)?) {
         return native(py, RecordId::WarehouseSnapshot, &[]);
     }
     prefetch_schemas(request, &locations, &relevant)?;

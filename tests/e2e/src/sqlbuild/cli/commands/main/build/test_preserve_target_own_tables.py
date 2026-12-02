@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import shutil
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -24,6 +25,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.build.helpers import (
     duckdb_table_schemas,
     prepare_preserve_own_tables_project,
     recalled_listing_schemas,
+    recalled_statement_text,
 )
 from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
     execute_duckdb,
@@ -357,6 +359,21 @@ def test_given_own_tables_in_the_loader_schema_when_running_the_janitor_then_it_
             ),
             expected_observations=1,
         ),
+        OwnTablesPruneE2ETestCase(
+            description="a project left without models still prunes the loader schema",
+            target_lines=(
+                'schema = "preserve"\nloader_schema = "sqlbuild_state"\n'
+                "\n[janitor]\nenabled = true\ndirect_state_history_versions = 1\n"
+            ),
+            older_observations_sql=(
+                "INSERT INTO sqlbuild_state._sqlbuild_resource_costs "
+                "SELECT * REPLACE ('older-' || observation_id AS observation_id, "
+                "observed_at - INTERVAL 1 HOUR AS observed_at) "
+                "FROM sqlbuild_state._sqlbuild_resource_costs"
+            ),
+            expected_observations=1,
+            removed_after_build="sql/models",
+        ),
     ],
     ids=lambda case: case.description,
 )
@@ -373,6 +390,7 @@ def test_given_cost_history_in_the_loader_schema_when_running_the_janitor_then_i
     build: subprocess.CompletedProcess[str] = run_sqb(
         command=("--no-color", "build"), project_dir=project_dir
     )
+    shutil.rmtree(project_dir / test_case.removed_after_build, ignore_errors=True)
     execute_duckdb(db_path=warehouse, sql=test_case.older_observations_sql)
     before: list[tuple[Any, ...]] = query_duckdb(
         db_path=warehouse, sql="SELECT count(*) FROM sqlbuild_state._sqlbuild_resource_costs"
@@ -424,3 +442,4 @@ def test_given_preserve_target_when_planning_no_model_then_state_is_never_read_f
 
     assert plan.returncode == 0, plan.stdout + plan.stderr
     assert recalled_listing_schemas(project_dir=project_dir) == test_case.expected_listed_schemas
+    assert "'preserve'" not in recalled_statement_text(project_dir=project_dir)

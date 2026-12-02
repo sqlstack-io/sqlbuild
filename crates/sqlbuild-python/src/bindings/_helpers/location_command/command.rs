@@ -259,6 +259,15 @@ fn own_tables_location<'py>(
         .transpose()
 }
 
+/// Whether two locations name one schema: the same schema regardless of case, in the same or an unnamed database.
+fn same_schema(left: &WarehouseStateLocation, right: &WarehouseStateLocation) -> bool {
+    left.schema.eq_ignore_ascii_case(&right.schema)
+        && match (&left.database, &right.database) {
+            (Some(left), Some(right)) => left.eq_ignore_ascii_case(right),
+            _ => true,
+        }
+}
+
 pub(super) fn publish_location<'py>(
     py: Python<'py>,
     arguments: &KeywordArguments<'py>,
@@ -306,7 +315,11 @@ pub(super) fn publish_location<'py>(
             })
         })
         .collect();
-    locations.extend(own_tables_location(&project, &compiled)?);
+    if let Some(own) = own_tables_location(&project, &compiled)?
+        && !locations.iter().any(|node| same_schema(node, &own))
+    {
+        locations.insert(own);
+    }
     let triggers: BTreeMap<String, TriggerDeclaration> = serde_json::from_value(
         snapshot
             .input

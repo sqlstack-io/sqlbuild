@@ -175,7 +175,11 @@ fn artifact_only_plan<'py>(
     (project, warehouse): (&Bound<'py, PyAny>, &Warehouse<'py>),
     settings: &JanitorSettings,
     (artifacts, artifact_skips, scanned): (Vec<Bound<'py, PyAny>>, Vec<Bound<'py, PyAny>>, usize),
-    (review_schemas, now): (Vec<Bound<'py, PyAny>>, &Bound<'py, PyAny>),
+    (review_schemas, state_prunes, now): (
+        Vec<Bound<'py, PyAny>>,
+        Vec<Bound<'py, PyAny>>,
+        &Bound<'py, PyAny>,
+    ),
 ) -> PyResult<Bound<'py, PyAny>> {
     let py: Python<'py> = warehouse.py();
     record(
@@ -193,7 +197,7 @@ fn artifact_only_plan<'py>(
                 integer(py, settings.archive_retention_days)?,
             ),
             ("query_diff_artifact_candidates", tuple(py, artifacts)?),
-            ("direct_state_prune_candidates", tuple(py, [])?),
+            ("direct_state_prune_candidates", tuple(py, state_prunes)?),
             ("review_schema_candidates", tuple(py, review_schemas)?),
             ("skipped_relations", tuple(py, artifact_skips)?),
             ("scanned_schema_count", int_field(py, scanned)?),
@@ -244,11 +248,16 @@ pub(crate) fn build_plan<'py>(
         review_schema_candidates((project, own_schema), warehouse, &now)?;
     if target_schemas.is_empty() {
         let scanned: usize = artifact_schemas.len();
+        let state_prunes: Vec<Bound<'py, PyAny>> = direct_state_prune_candidates(
+            warehouse,
+            &prune_schemas,
+            settings.state_history_versions,
+        )?;
         return artifact_only_plan(
             (project, warehouse),
             settings,
             (artifacts, artifact_skips, scanned),
-            (review_schemas, &now),
+            (review_schemas, state_prunes, &now),
         );
     }
     let lifecycle: Bound<'py, PyAny> = host_entry(py, LIFECYCLE)?;

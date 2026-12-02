@@ -2032,6 +2032,8 @@ class OwnTablesPruneE2ETestCase:
     target_lines: str
     older_observations_sql: str
     expected_observations: int
+    # Removed after the build, such as every model, leaving the janitor only own tables to prune.
+    removed_after_build: str = "sql/unused"
 
 
 @dataclass(frozen=True)
