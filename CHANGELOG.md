@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.289.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.288.0...v0.289.0) (2026-12-02)
+
+
+### ⚠ BREAKING CHANGES
+
+* a cursor append model, or a cursor delete_insert model without unique_key or replace_key, whose first build with cursor_inputs writes rows outside the window it loads now fails with R012 instead of losing input rows on the next run. An append model's incremental run that writes a row at or past its window end fails the same way. Fix it by writing the input's cursor unchanged as the model's cursor (keep the other time as a column), or by also filtering the output to the window:
+
+### Features
+
+* refuse immediate-mode cursor first builds with rows outside the window ([#1826](https://github.com/sqlstack-io/sqlbuild/issues/1826)) ([8277ced](https://github.com/sqlstack-io/sqlbuild/commit/8277ced51d492f61f2bf8d39380c6505e5419234))
+
+
+### Bug Fixes
+
+* find a mixed-case Postgres alias's table on the next build ([#1828](https://github.com/sqlstack-io/sqlbuild/issues/1828)) ([3e40ff4](https://github.com/sqlstack-io/sqlbuild/commit/3e40ff44d351b11f0d73c41d36925679467f9326))
+
 ## [0.288.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.287.0...v0.288.0) (2026-12-02)
 
 
