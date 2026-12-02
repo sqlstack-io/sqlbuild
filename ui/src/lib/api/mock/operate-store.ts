@@ -55,6 +55,7 @@ import type {
 	RunRowQuery,
 	RunStatementPage,
 	RunCostRow,
+	EffectiveWarehouse,
 	CostSummary,
 	NodeBuildCost,
 	CostSelection,
@@ -409,6 +410,12 @@ export class MockOperate {
 		// As the server lists it: a group run's cost carries its job runs' too.
 		const rec = this.#require(runId);
 		return this.#ctx.reply([rec, ...this.#children(rec)].flatMap((r) => this.#costRows(scope, r, Date.now())));
+	}
+
+	/** The demo target builds on the warehouse its connection names, read from an environment variable. */
+	listRunWarehouses(runId: string): Promise<EffectiveWarehouse[]> {
+		this.#require(runId);
+		return this.#ctx.reply([{ group: 'build', job: null, warehouse: 'TRANSFORM_WH', origin: 'connection', setting: 'profiles.yml warehouse', environment: ['SNOWFLAKE_WAREHOUSE'] }]);
 	}
 
 	/** The latest cost of the builds that started in the window, grouped as the server groups them. */

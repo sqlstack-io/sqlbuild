@@ -39,6 +39,7 @@ import type {
 	RunRowQuery,
 	IgnoredAuditFailure,
 	RunCostRow,
+	EffectiveWarehouse,
 	CostSummary,
 	CostSelection,
 	CostSelectionQuery,
@@ -137,6 +138,8 @@ export interface ApiClient extends PlatformApi {
 	listRunIgnoredAudits(scope: Scope, runId: string): Promise<IgnoredAuditFailure[]>;
 	/** The latest estimated query cost observations of one run, and of its job runs for a group run; empty until a collection synced. */
 	listRunCost(scope: Scope, runId: string): Promise<RunCostRow[]>;
+	/** The warehouses a run connects with and where each was set; a group run's are its current job runs'. */
+	listRunWarehouses(scope: Scope, runId: string): Promise<EffectiveWarehouse[]>;
 	/** Estimated query cost of the runs that started in the last `days` days, by job, warehouse size and node. */
 	getCostSummary(scope: Scope, days: number): Promise<CostSummary>;
 	/** A selection's estimated query cost over the last `query.days` whole UTC days, job by node. */

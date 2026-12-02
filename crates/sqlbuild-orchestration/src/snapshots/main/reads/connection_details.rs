@@ -6,7 +6,7 @@ use crate::snapshots::_helpers::connection_settings::{auth_method, first};
 use crate::snapshots::constants::{DATABASE_KEYS, FILE_DATABASE_KEYS, HOST_KEYS, USER_KEYS};
 use crate::snapshots::models::ConnectionDetails;
 
-/// Only these named, non-secret settings are read; every other key, including every credential value, is ignored.
+/// Only these named, non-secret settings are read; every other key, including every credential value, is ignored; the publisher adds the warehouses.
 #[must_use]
 pub fn connection_details(adapter: &str, settings: &Map<String, Value>) -> ConnectionDetails {
     let file_key = FILE_DATABASE_KEYS
@@ -28,5 +28,6 @@ pub fn connection_details(adapter: &str, settings: &Map<String, Value>) -> Conne
             .then(|| first(settings, &DATABASE_KEYS))
             .flatten(),
         auth_method: auth_method(settings, file_key.is_some()),
+        warehouses: Vec::new(),
     }
 }

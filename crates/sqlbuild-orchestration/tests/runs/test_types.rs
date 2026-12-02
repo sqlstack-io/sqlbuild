@@ -718,6 +718,8 @@ pub(crate) struct LaunchEventTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
     pub(crate) container_id: Option<&'static str>,
+    /// The build warehouse the run's version publishes; none for an adapter without session warehouses.
+    pub(crate) build_warehouse: Option<&'static str>,
     pub(crate) expected_message: &'static str,
 }
 
@@ -1025,4 +1027,24 @@ pub(crate) struct GroupRootFailureTestCase {
     )>,
     /// The group run's `run_failed` events: one for a group run that ends failed.
     pub(crate) expected_alerts: usize,
+}
+
+/// A request: its kind, its job, its own `warehouse` setting, and the build warehouse its version publishes.
+pub(crate) type WarehouseRequest = (
+    crate::runs::models::RunKind,
+    Option<&'static str>,
+    Option<&'static str>,
+    Option<&'static str>,
+);
+
+/// Requests, each read with the connection its own version published, and the warehouses a run lists for them.
+pub(crate) struct RunWarehousesTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) requests: &'static [WarehouseRequest],
+    /// Each warehouse listed: its job, its name and what set it.
+    pub(crate) expected_warehouses: &'static [(
+        Option<&'static str>,
+        &'static str,
+        crate::snapshots::models::WarehouseOrigin,
+    )],
 }
