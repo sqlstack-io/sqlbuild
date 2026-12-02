@@ -66,8 +66,8 @@ A function change therefore appears on the function itself and on dependent mode
 
 ### Seeds
 
-Seeds use a content hash plus load-affecting configuration. SQLBuild can distinguish an unchanged
-seed from one whose file or loading behavior changed.
+SQLBuild tracks each seed's CSV content and load settings, distinguishing an unchanged seed from
+one whose file or loading behavior changed.
 
 ### Python nodes
 
@@ -125,17 +125,10 @@ stale-upstream handling.
 
 ## Recorded state
 
-SQLBuild records append-only planning evidence in the warehouse:
-
-- `_sqlbuild_fingerprints` stores resource identities;
-- `_sqlbuild_source_freshness` stores source observations; and
-- `_sqlbuild_node_results` stores Python node outcomes.
-
-The planner reads the latest applicable facts and appends new facts after successful work.
-
-On Snowflake, SQLBuild creates its state tables as permanent tables with the maximum time travel:
-90 days, or 1 day on editions that allow only 1. The retention is set when SQLBuild creates the
-table. See [Snowflake state tables](adapters/snowflake.md#state-tables).
+SQLBuild records append-only planning state in the warehouse after each successful run (resource
+versions, source freshness observations, and Python node outcomes). On Snowflake, SQLBuild creates
+its state tables as permanent tables with the maximum time travel (90 days, or 1 day on editions
+that allow only 1); see [Snowflake state tables](adapters/snowflake.md#state-tables).
 
 ## Related topics
 
