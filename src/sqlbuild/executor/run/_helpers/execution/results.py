@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from dataclasses import replace
 
 from sqlbuild._native import (
@@ -253,13 +254,17 @@ def rebuilt_table_rows(
         return None
 
 
-def finish_table_lifecycle(
+def write_fingerprint_or_failure(
     *,
     context: ModelMaterializationContext,
-    targets: TableTargets,
-    state: TableLifecycleState,
-) -> ModelExecutionResult:
-    """Record the built table's fingerprint, failing the model with R010 when the write fails."""
+    promoted_relation: str | None,
+    warnings: list[str],
+    audit_results: list[AuditExecutionResult],
+    statement_recorder: StatementRecorder,
+    hook_results: list[HookExecutionResult],
+    cleanup: Callable[[], object] | None = None,
+) -> tuple[str, ...] | ModelExecutionResult:
+    """Write a model's fingerprint, then run `cleanup`; return warnings or the R010 failure."""
 
     try:
         fingerprint_warnings: tuple[str, ...] = write_model_fingerprint(
@@ -270,19 +275,42 @@ def finish_table_lifecycle(
             query_change_tracking=context.query_change_tracking,
             fingerprint_writes=context.fingerprint_writes,
             model_audits=context.model_audits,
-            audit_results=tuple(state.audit_results),
+            audit_results=tuple(audit_results),
         )
     except FingerprintWriteError as exc:
+        _ = cleanup() if cleanup is not None else None
         return build_failed_result(
             entry=context.entry,
             phase=ExecutionPhase.FINGERPRINT,
             error=exc,
-            promoted_relation=targets.target_qualified,
-            warnings=state.warnings,
-            audit_results=state.audit_results,
-            statement_recorder=state.statement_recorder,
-            hook_results=state.hook_results,
+            promoted_relation=promoted_relation,
+            warnings=warnings,
+            audit_results=audit_results,
+            statement_recorder=statement_recorder,
+            hook_results=hook_results,
         )
+    _ = cleanup() if cleanup is not None else None
+    return fingerprint_warnings
+
+
+def finish_table_lifecycle(
+    *,
+    context: ModelMaterializationContext,
+    targets: TableTargets,
+    state: TableLifecycleState,
+) -> ModelExecutionResult:
+    """Record the built table's fingerprint, failing the model with R010 when the write fails."""
+
+    fingerprint_warnings: tuple[str, ...] | ModelExecutionResult = write_fingerprint_or_failure(
+        context=context,
+        promoted_relation=targets.target_qualified,
+        warnings=state.warnings,
+        audit_results=state.audit_results,
+        statement_recorder=state.statement_recorder,
+        hook_results=state.hook_results,
+    )
+    if isinstance(fingerprint_warnings, ModelExecutionResult):
+        return fingerprint_warnings
     return ModelExecutionResult(
         model_name=context.entry.name,
         status=ExecutionStatus.SUCCESS,

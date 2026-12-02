@@ -1392,6 +1392,10 @@ path = "src/sqlbuild/adapters/sqlserver/classes/sqlserver_adapter.py"
 reason = "The SQL Server adapter intentionally keeps overrideable backend behavior on one class."
 
 [[dupes.allowlist]]
+paths = ["src/sqlbuild/executor/run/_helpers/execution/results.py", "src/sqlbuild/executor/run/_helpers/materializations/custom.py"]
+reason = "Both finish a lifecycle through write_fingerprint_or_failure; what remains alike is the success ModelExecutionResult, which a table builds with its row counts and a custom materialization without them."
+
+[[dupes.allowlist]]
 paths = ["src/sqlbuild/adapters/bigquery/_helpers/table_layout.py", "src/sqlbuild/adapters/databricks/_helpers/table_layout.py"]
 reason = "Each renders its own warehouse's table layout grammar: BigQuery's PARTITION BY expression, bare CLUSTER BY list and OPTIONS(...) against Databricks' PARTITIONED BY (...), CLUSTER BY (...) and quoted TBLPROPERTIES (...). Only the collect-clauses shape is alike."
 

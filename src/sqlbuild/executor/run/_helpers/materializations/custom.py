@@ -36,9 +36,8 @@ from sqlbuild.executor.run._helpers.execution.hooks import execute_hooks
 from sqlbuild.executor.run._helpers.execution.results import (
     build_failed_result,
     build_skipped_result,
+    write_fingerprint_or_failure,
 )
-from sqlbuild.executor.run._helpers.reuse.fingerprinting import write_model_fingerprint
-from sqlbuild.executor.run.exceptions import FingerprintWriteError
 from sqlbuild.executor.run.models import (
     CustomLifecyclePhaseOutcome,
     CustomLifecycleState,
@@ -386,39 +385,23 @@ def _complete_custom_materialization(
     materialization_result: MaterializationResult,
     state: CustomLifecycleState,
 ) -> ModelExecutionResult:
-    fingerprint_warnings: tuple[str, ...] = ()
-    fingerprint_failure: FingerprintWriteError | None = None
-    try:
-        fingerprint_warnings = write_model_fingerprint(
-            entry=context.entry,
+    fingerprint_warnings: tuple[str, ...] | ModelExecutionResult = write_fingerprint_or_failure(
+        context=context,
+        promoted_relation=materialization_result.relation,
+        warnings=state.warnings,
+        audit_results=state.audit_results,
+        statement_recorder=state.statement_recorder,
+        hook_results=state.hook_results,
+        cleanup=lambda: _cleanup_relations(
             adapter=context.adapter,
             connection=context.connection,
-            run_id=context.run_id,
-            query_change_tracking=context.query_change_tracking,
-            fingerprint_writes=context.fingerprint_writes,
-            model_audits=context.model_audits,
-            audit_results=tuple(state.audit_results),
-        )
-    except FingerprintWriteError as exc:
-        fingerprint_failure = exc
-    _cleanup_relations(
-        adapter=context.adapter,
-        connection=context.connection,
-        relations=materialization_result.cleanup_relations,
-        keep=False,
-        statement_recorder=state.statement_recorder,
-    )
-    if fingerprint_failure is not None:
-        return build_failed_result(
-            entry=context.entry,
-            phase=ExecutionPhase.FINGERPRINT,
-            error=fingerprint_failure,
-            promoted_relation=materialization_result.relation,
-            warnings=state.warnings,
-            audit_results=state.audit_results,
+            relations=materialization_result.cleanup_relations,
+            keep=False,
             statement_recorder=state.statement_recorder,
-            hook_results=state.hook_results,
-        )
+        ),
+    )
+    if isinstance(fingerprint_warnings, ModelExecutionResult):
+        return fingerprint_warnings
     return ModelExecutionResult(
         model_name=context.entry.name,
         status=ExecutionStatus.SUCCESS,
