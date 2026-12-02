@@ -712,6 +712,8 @@ pub(crate) struct LaunchEventTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
     pub(crate) container_id: Option<&'static str>,
+    /// The build warehouse the run's version publishes; none for an adapter without session warehouses.
+    pub(crate) build_warehouse: Option<&'static str>,
     pub(crate) expected_message: &'static str,
 }
 
@@ -998,4 +1000,13 @@ pub(crate) struct ResumeDenialTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
     pub(crate) expected_refusal: &'static str,
+}
+
+/// Requests, each read with the connection its own version published, and the warehouses a run lists for them.
+pub(crate) struct RunWarehousesTestCase {
+    pub(crate) description: &'static str,
+    /// Each request: its kind, its job, its own `warehouse` setting, and the build warehouse its version publishes.
+    pub(crate) requests: &'static [(crate::runs::models::RunKind, Option<&'static str>, Option<&'static str>, Option<&'static str>)],
+    /// Each warehouse listed: its job, its name and what set it.
+    pub(crate) expected: &'static [(Option<&'static str>, &'static str, crate::snapshots::models::WarehouseOrigin)],
 }

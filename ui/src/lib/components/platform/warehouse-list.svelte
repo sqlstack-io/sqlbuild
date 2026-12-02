@@ -2,16 +2,17 @@
 	import type { EffectiveWarehouse } from '$lib/api';
 	import { originWords, warehouseFor } from '$lib/platform/warehouses';
 
-	// Each warehouse on its own row: what it is for, its name, and where it was set; the exact setting shows on hover.
+	// Each warehouse on one line: what it is for, its name, and where it was set, which a narrow column
+	// cuts short; the whole of it and the exact setting show on hover.
 	let { warehouses }: { warehouses: readonly EffectiveWarehouse[] } = $props();
 </script>
 
 <dl class="warehouses" data-testid="warehouses">
 	{#each warehouses as w (`${w.group}:${w.job ?? ''}:${w.warehouse ?? ''}`)}
 		<dt>{warehouseFor(w)}</dt>
-		<dd data-testid="warehouse-row">
+		<dd data-testid="warehouse-row" title={[`from ${originWords(w)}`, w.setting].filter(Boolean).join('\n')}>
 			{#if w.warehouse}<code>{w.warehouse}</code>{:else}<span class="faint">not set</span>{/if}
-			<span class="origin" title={w.setting ?? undefined}>from {originWords(w)}</span>
+			<span class="origin">from {originWords(w)}</span>
 		</dd>
 	{/each}
 </dl>
@@ -29,12 +30,14 @@
 		white-space: nowrap;
 	}
 	dd {
-		display: flex;
 		min-width: 0;
-		flex-wrap: wrap;
-		align-items: baseline;
-		gap: 2px 8px;
 		margin: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.origin {
+		margin-left: 6px;
 	}
 	code {
 		font-family: var(--font-mono);

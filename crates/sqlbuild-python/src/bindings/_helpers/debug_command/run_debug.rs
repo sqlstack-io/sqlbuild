@@ -35,6 +35,7 @@ use crate::bindings::_helpers::command_runtime::warehouses::CommandScope;
 use crate::bindings::_helpers::command_runtime::warehouses::WarehouseInputs;
 use crate::bindings::_helpers::command_runtime::warehouses::apply_warehouse;
 use crate::bindings::_helpers::command_runtime::warehouses::command_scope;
+use crate::bindings::_helpers::command_runtime::warehouses::effective_warehouses;
 use crate::bindings::_helpers::command_runtime::warehouses::find_authored;
 use crate::bindings::_helpers::command_runtime::warehouses::resolve_warehouse;
 use crate::bindings::_helpers::native_host::warehouse_metadata::history_reads_wake_compute;
@@ -137,6 +138,29 @@ fn warehouse_checks(
         discovered_inputs: &context.discovered_inputs,
         selected_target: &context.selected_target,
     };
+    // The environment variables each group's setting reads, as the location publishes them; a
+    // `--warehouse` holds every group, and a connection that can't resolve shows on its own line.
+    let environment: Vec<(String, Vec<String>)> =
+        match (supports_session_warehouse, &command_scope.cli_warehouse) {
+            (true, None) => match effective_warehouses(inputs, base_connection) {
+                Ok(warehouses) => warehouses
+                    .into_iter()
+                    .map(|warehouse| (warehouse.group, warehouse.environment))
+                    .collect(),
+                Err(error) if expected_resolution_error(py, &error)? => Vec::new(),
+                Err(error) => return Err(error),
+            },
+            _ => Vec::new(),
+        };
+    let from_environment = |group: &str, source: String| -> String {
+        match environment.iter().find(|(name, _)| name == group) {
+            Some((_, names)) if !names.is_empty() => {
+                let names: Vec<String> = names.iter().map(|name| format!("${name}")).collect();
+                format!("{source}, from {}", names.join(", "))
+            }
+            _ => source,
+        }
+    };
     let mut checks: Vec<WarehouseCheck> = Vec::new();
     for group in record_class(py, RecordId::WarehouseGroup)?.try_iter()? {
         let group: Bound<'_, PyAny> = group?;
@@ -158,9 +182,9 @@ fn warehouse_checks(
         );
         checks.push(match resolved {
             Ok((warehouse, source)) => WarehouseCheck::Resolved {
+                source: from_environment(&group_name, source),
                 group: group_name,
                 warehouse: warehouse.filter(|warehouse| !warehouse.is_empty()),
-                source,
             },
             Err(error) if expected_resolution_error(py, &error)? => WarehouseCheck::Unresolved {
                 group: group_name,

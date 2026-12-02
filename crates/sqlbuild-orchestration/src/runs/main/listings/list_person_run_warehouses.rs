@@ -4,12 +4,10 @@ use uuid::Uuid;
 
 use crate::authorization::main::decisions::row_in_target::row_in_target;
 use crate::credentials::models::{AuditContext, DefaultRole};
-use crate::runs::_helpers::lifecycle::warehouses::run_warehouses;
+use crate::runs::_helpers::lifecycle::warehouses::requests_warehouses;
 use crate::runs::constants::SUPERSEDED_CHILD;
 use crate::runs::models::{RunKind, RunRequest};
-use crate::snapshots::constants::CONNECTION_DOCUMENT;
-use crate::snapshots::main::reads::read_snapshot_documents::read_snapshot_documents;
-use crate::snapshots::models::{ConnectionDetails, EffectiveWarehouse};
+use crate::snapshots::models::EffectiveWarehouse;
 use crate::store::errors::ControlError;
 use crate::store::main::{commit::commit, query::query};
 use crate::store::models::{ControlStore, Parameter, TargetRow};
@@ -20,7 +18,7 @@ fn request_of(row: &Row) -> Result<RunRequest, ControlError> {
         .map_err(|error| ControlError::Schema(format!("stored run request: {error}")))
 }
 
-/// `None` when the run is not in this location and target; a group run lists its current members' warehouses, or before it has any, the target's `build` warehouse.
+/// `None` when the run is not in this location and target; a group run lists its current members' warehouses, each as its own version set them, or before it has any, the target's `build` warehouse.
 pub async fn list_person_run_warehouses(
     store: &ControlStore,
     (context, credentials): (&AuditContext, Uuid),
@@ -66,15 +64,7 @@ pub async fn list_person_run_warehouses(
     } else {
         (transaction, vec![run.clone()])
     };
-    let (transaction, documents) =
-        read_snapshot_documents(transaction, run.snapshot_id, Some(&[CONNECTION_DOCUMENT])).await?;
-    let connection: Option<ConnectionDetails> = documents
-        .get(CONNECTION_DOCUMENT)
-        .map(|document| {
-            serde_json::from_value(document.clone())
-                .map_err(|error| ControlError::Schema(format!("connection document: {error}")))
-        })
-        .transpose()?;
+    let (transaction, warehouses) = requests_warehouses(transaction, &requests).await?;
     commit(transaction).await?;
-    Ok(Some(run_warehouses(&requests, connection.as_ref())))
+    Ok(Some(warehouses))
 }

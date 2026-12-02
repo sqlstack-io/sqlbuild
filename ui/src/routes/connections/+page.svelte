@@ -8,6 +8,7 @@
 	import DisclosureButton from '$lib/components/disclosure-button.svelte';
 	import StatusLabel from '$lib/components/list/status-label.svelte';
 	import ConnectionTest from '$lib/components/platform/connection-test.svelte';
+	import WarehouseList from '$lib/components/platform/warehouse-list.svelte';
 	import KeyValues from '$lib/components/platform/key-values.svelte';
 	import { to } from '$lib/paths';
 	import { plural } from '$lib/format/plural';
@@ -88,7 +89,9 @@
 				<td colspan={columns.length}>
 					<div class="expanded">
 						<div class="facts">
-							<KeyValues rows={detailRows(c.group).map(setting)} />
+							<!-- This target's own warehouses, each with where it was set, stand in for the connection's one setting once published. -->
+							{#snippet warehouses()}<WarehouseList warehouses={c.details?.warehouses ?? []} />{/snippet}
+							<KeyValues rows={detailRows(c.group).map((r) => (r.label === 'Warehouse' && c.details?.warehouses.length ? { label: 'Warehouses', content: warehouses } : setting(r)))} />
 							{#snippet location()}<a class="link" href={to(`/locations/${encodeURIComponent(c.id)}`)}>{targetName(c)}</a>{/snippet}
 							<KeyValues rows={[{ label: 'Location', content: location }, { label: 'State tables', value: c.stateLocation ? where(c.stateLocation) : 'Not reported yet', mono: !!c.stateLocation }, ...syncFacts(c, app.now)]} />
 						</div>

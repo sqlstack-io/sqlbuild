@@ -43,6 +43,7 @@ import type {
 	CheckEvidence,
 	RunStatementPage,
 	RunCostRow,
+	EffectiveWarehouse,
 	IgnoredAuditFailure,
 	CostSummary,
 	NodeBuildCost,
@@ -316,6 +317,11 @@ export class MockApiClient implements ApiClient {
 	async listRunCost(scope: Scope, runId: string): Promise<RunCostRow[]> {
 		this.#location(scope);
 		return this.#operate.listRunCost(scope, runId);
+	}
+
+	async listRunWarehouses(scope: Scope, runId: string): Promise<EffectiveWarehouse[]> {
+		this.#location(scope);
+		return this.#operate.listRunWarehouses(runId);
 	}
 
 	async getCostSummary(scope: Scope, days: number): Promise<CostSummary> {

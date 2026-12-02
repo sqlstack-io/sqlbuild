@@ -1,7 +1,8 @@
-//! A run's launch event says what started it: a container, or a worker running as a local process.
+//! A run's launch event says what started it, a container or a worker running as a local process, and the warehouse it builds on.
 
 use std::collections::BTreeMap;
 
+use serde_json::json;
 use uuid::Uuid;
 
 use crate::authorization::main::people::bootstrap_user::bootstrap_user;
@@ -14,6 +15,7 @@ use crate::runs::models::{RunAuthority, RunChange, RunChangeRequest};
 use crate::runs::tests::helpers::{queue, request, snapshot};
 use crate::runs::tests::test_types::LaunchEventTestCase;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
+use crate::snapshots::constants::CONNECTION_DOCUMENT;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store::main::migrate_store::migrate_store;
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
@@ -28,19 +30,29 @@ fn given_a_launched_run_when_its_events_are_read_then_the_launch_names_a_contain
             description: "SQLite container",
             backend: Backend::Sqlite,
             container_id: Some("synthetic-orders-container"),
+            build_warehouse: None,
             expected_message: "Container started",
+        },
+        LaunchEventTestCase {
+            description: "SQLite local process on a published build warehouse",
+            backend: Backend::Sqlite,
+            container_id: None,
+            build_warehouse: Some("TRANSFORM_WH"),
+            expected_message: "Worker started (local process) on TRANSFORM_WH",
         },
         LaunchEventTestCase {
             description: "SQLite local process",
             backend: Backend::Sqlite,
             container_id: None,
+            build_warehouse: None,
             expected_message: "Worker started (local process)",
         },
         LaunchEventTestCase {
-            description: "PostgreSQL local process",
+            description: "PostgreSQL container on a published build warehouse",
             backend: Backend::Postgres,
-            container_id: None,
-            expected_message: "Worker started (local process)",
+            container_id: Some("synthetic-orders-container"),
+            build_warehouse: Some("TRANSFORM_WH"),
+            expected_message: "Container started on TRANSFORM_WH",
         },
     ];
     for test_case in test_cases {
@@ -53,9 +65,19 @@ fn given_a_launched_run_when_its_events_are_read_then_the_launch_names_a_contain
             let location = create_location(store, "orders", "test-admin")
                 .await
                 .expect("location");
-            let published = publish_snapshot(store, &snapshot(location))
-                .await
-                .expect("publish");
+            let mut input = snapshot(location);
+            if let Some(build) = test_case.build_warehouse {
+                input.documents.insert(
+                    CONNECTION_DOCUMENT.into(),
+                    json!({
+                        "adapter": "snowflake", "account": null, "host": null, "user": null, "role": null,
+                        "warehouse": build, "database": null, "auth_method": null,
+                        "warehouses": [{ "group": "build", "job": null, "warehouse": build, "origin": "connection",
+                                         "setting": "warehouse", "environment": ["SNOWFLAKE_WAREHOUSE"] }],
+                    }),
+                );
+            }
+            let published = publish_snapshot(store, &input).await.expect("publish");
             queue(
                 store,
                 &request((location, published.snapshot_id), 51, 0, &["orders"]),

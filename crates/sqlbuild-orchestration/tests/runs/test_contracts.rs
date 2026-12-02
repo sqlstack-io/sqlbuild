@@ -80,6 +80,8 @@ mod test_run_edges;
 mod test_run_failure_event;
 #[path = "test_run_logs.rs"]
 mod test_run_logs;
+#[path = "test_run_warehouses.rs"]
+mod test_run_warehouses;
 #[path = "test_selection.rs"]
 mod test_selection;
 #[path = "test_start_message.rs"]
