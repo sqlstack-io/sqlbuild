@@ -1604,6 +1604,14 @@ jobs:
             [[ "${final}" == "Verify:success" ]] && verified=true
             break
           done
+          # A re-run keeps its run number, so a newer run on the head, such as a failed full-verify
+          # run, would be passed over above; whichever run is newer decides instead.
+          newer="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/verify.yml/runs?event=pull_request&head_sha=${HEAD_SHA}&per_page=100" \
+            --jq "[.workflow_runs[] | select(.run_number > ${GITHUB_RUN_NUMBER})] | length")"
+          if (( newer > 0 )); then
+            echo "A newer run on ${HEAD_SHA} decides Verify"
+            verified=false
+          fi
           echo "Verify passed earlier on ${HEAD_SHA}: ${verified}"
           echo "verified=${verified}" >> "${GITHUB_OUTPUT}"
 
