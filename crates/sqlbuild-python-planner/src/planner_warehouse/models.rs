@@ -21,6 +21,7 @@ use crate::planner_warehouse::_helpers::synced::synced_reads::relation_info;
 use crate::planner_warehouse::constants::CURSOR_INPUTS;
 use crate::planner_warehouse::constants::PREVIEW_MESSAGE;
 use crate::planner_warehouse::constants::PREVIEW_UNKNOWNS;
+use crate::planner_warehouse::constants::{SYNCED_CATALOG_LOOKUPS, SYNCED_FINGERPRINT_READS};
 use crate::planner_warehouse::main::reads::_unknown::unknown;
 use crate::planner_warehouse::types::CursorProgress;
 use crate::planner_warehouse::types::WarehouseReads;
@@ -51,6 +52,7 @@ use sqlbuild_host::entries::models::AdapterHost;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::imported::imported;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
+use sqlbuild_python_base::compile_driver::main::count_stage::count_stage;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::native_host::models::Dialect;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
@@ -556,6 +558,7 @@ impl SyncedReads {
         let database: Option<String> = database.extract()?;
         let schemas: Option<Vec<String>> = schemas.extract()?;
         let names: Option<Vec<String>> = names.extract()?;
+        count_stage(py, SYNCED_CATALOG_LOOKUPS, 1)?;
         let relations: Vec<Bound<'py, PyAny>> = self
             .state
             .relations(&RelationFilter {
@@ -597,6 +600,7 @@ impl WarehouseReads for SyncedReads {
             let name: String = native_field(&relation, "name")?.extract()?;
             let schemas: Option<Vec<String>> = schema.clone().map(|schema| vec![schema]);
             let names: [String; 1] = [name.clone()];
+            count_stage(py, SYNCED_CATALOG_LOOKUPS, 1)?;
             let listed: Vec<&StateRelation> = self.state.relations(&RelationFilter {
                 database: database.as_deref(),
                 schemas: schemas.as_deref(),
@@ -624,6 +628,7 @@ impl WarehouseReads for SyncedReads {
                 ],
             );
         }
+        count_stage(py, SYNCED_FINGERPRINT_READS, 1)?;
         let datetime: Bound<'py, PyAny> = imported(py, "datetime", "datetime")?;
         let location = StateLocation {
             database: read.database,

@@ -1789,6 +1789,10 @@ rule_modules = [
     "scripts.fensu_policy.rules.planner_reads",
     "scripts.fensu_policy.rules.unused_state",
 ]
+# The custom rules above take a median of about 27 s of host CPU on the crates tree (about 9,900
+# files), measured locally, which leaves little room under Fensu's 30 s default on a busy runner.
+# 60 s is about twice that.
+custom_host_timeout_seconds = 60
 select = [
     "FPRS",
     "XSB072",

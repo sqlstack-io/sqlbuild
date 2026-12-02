@@ -40,13 +40,16 @@ _FIRST_BUILD: dict[str, int] = {
     # rows) so a node's success supersedes executions of runs that ended (approved exception).
     "INFORMATION_SCHEMA COLUMNS": 2,
     "INFORMATION_SCHEMA TABLES": 5,
-    "INSERT _sqlbuild_fingerprints": 4,
+    "INSERT _sqlbuild_fingerprints": 6,
     "SELECT COUNT delta": 3,
+    # A cursor append and a window-replaced delete_insert check their first build's staged rows
+    # against the build window once each, before promotion.
+    "SELECT COUNT staging": 2,
 }
 _UNCHANGED_BUILD: dict[str, int] = {
     "CATALOG DUCKDB_VIEWS": 1,
-    "CATALOG PRAGMA_TABLE_INFO": 4,
-    "DROP TABLE delta": 2,
+    "CATALOG PRAGMA_TABLE_INFO": 8,
+    "DROP TABLE delta": 4,
     "DROP TABLE relation": 2,
     "DROP TABLE staging": 1,
     # One more per build: every build reads _sqlbuild_consumption (an existence describe, then its
@@ -60,20 +63,24 @@ _UNCHANGED_BUILD: dict[str, int] = {
     "test_case",
     [
         StatementBudgetTestCase(
-            description="table, view, merge and microbatch models, then an audit, tests and a scenario",
+            description=(
+                "table, view, merge, append, delete_insert and microbatch models, "
+                "then an audit, tests and a scenario"
+            ),
             steps=(
                 StatementStep("first build", ("build",), 0, _FIRST_BUILD),
                 StatementStep(
                     "a new order",
                     ("build",),
                     1,
-                    {**_UNCHANGED_BUILD, "SELECT COUNT delta": 3},
+                    # The cursor append counts its delta once, checking it against the window end.
+                    {**_UNCHANGED_BUILD, "SELECT COUNT delta": 5},
                 ),
                 StatementStep(
                     "nothing changed",
                     ("build",),
                     0,
-                    {**_UNCHANGED_BUILD, "SELECT COUNT delta": 2},
+                    {**_UNCHANGED_BUILD, "SELECT COUNT delta": 4},
                 ),
                 StatementStep("audit", ("audit",), 0, {}),
                 StatementStep(

@@ -157,6 +157,17 @@ def test_given_command_group_when_running_cli_then_every_session_uses_one_wareho
                 "query warehouse: ADHOC_WH [OK sqlbuild_local.toml [targets.dev.warehouses] query]",
             ),
         ),
+        CommandWarehouseOutputTestCase(
+            description="debug text names the environment variable a group's warehouse reads",
+            argv=("debug", "--no-connection"),
+            warehouses_section='[targets.dev.warehouses]\nbuild = "${ENV:ORDERS_BUILD_WH}"\n',
+            environment=(("ORDERS_BUILD_WH", "NIGHTLY_WH"),),
+            expected_fragments=(
+                "build warehouse: NIGHTLY_WH [OK sqlbuild_project.toml [targets.dev.warehouses] build, "
+                "from $ORDERS_BUILD_WH]",
+                "query warehouse: ANALYTICS_WH [OK connection warehouse]",
+            ),
+        ),
     ],
     ids=lambda case: case.description,
 )
@@ -172,6 +183,8 @@ def test_given_warehouse_groups_when_running_cli_then_output_reports_warehouse_s
         local_config=test_case.local_config,
     )
     install_offline_snowflake_connector(monkeypatch)
+    for name, value in test_case.environment:
+        monkeypatch.setenv(name, value)
 
     main(["--no-color", "--project-dir", str(tmp_path), *test_case.argv])
 

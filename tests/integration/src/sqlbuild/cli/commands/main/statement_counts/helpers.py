@@ -196,6 +196,30 @@ ORDERS_FILES: dict[str, str] = {
         ),
     )
     + _ORDERS_SELECT,
+    "sql/models/orders_appended.sql": _MODEL_HEADER.format(
+        name="orders_appended",
+        config=(
+            "  materialized incremental,\n"
+            "  incremental_strategy append,\n"
+            "  cursor ordered_at,\n"
+            "  cursor_type timestamp,\n"
+            "  cursor_grain day,\n"
+            "  cursor_inputs (\n    raw_orders ordered_at,\n  ),\n"
+        ),
+    )
+    + _ORDERS_SELECT,
+    "sql/models/orders_replaced.sql": _MODEL_HEADER.format(
+        name="orders_replaced",
+        config=(
+            "  materialized incremental,\n"
+            "  incremental_strategy delete_insert,\n"
+            "  cursor ordered_at,\n"
+            "  cursor_type timestamp,\n"
+            "  cursor_grain day,\n"
+            "  cursor_inputs (\n    raw_orders ordered_at,\n  ),\n"
+        ),
+    )
+    + _ORDERS_SELECT,
     "sql/models/orders_daily.sql": _MODEL_HEADER.format(
         name="orders_daily",
         config=(

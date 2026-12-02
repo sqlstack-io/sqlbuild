@@ -19,6 +19,7 @@ from sqlbuild._native import (
 )
 from sqlbuild._native import cursor_parse as parse
 from sqlbuild._native import cursor_render as render
+from sqlbuild._native import cursor_sentinel_from_token as sentinel_from_token
 from sqlbuild._native import cursor_sentinel_to_token as sentinel_to_token
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
@@ -31,6 +32,7 @@ from sqlbuild.adapter.relations.main.resolve_relation_location_qualified_name im
     resolve_relation_location_qualified_name,
 )
 from sqlbuild.adapter.type_system.main.types_equal import types_equal
+from sqlbuild.cursor_algebra.types import BoundSentinel
 from sqlbuild.diagnostics.main.diagnostics_context import diagnostics_context
 from sqlbuild.errors.contracts.exceptions import ExecutorInputError
 from sqlbuild.executor.auditing.main._audit_failure_message import audit_failure_message
@@ -70,6 +72,7 @@ from sqlbuild.executor.run.models import (
     ModelExecutionResult,
     ModelMaterializationContext,
     PostHookPhaseOutcome,
+    TableLifecycleState,
 )
 from sqlbuild.executor.run.types import ExecutionPhase
 from sqlbuild.executor.scheduling.types import ExecutionStatus
@@ -905,11 +908,20 @@ def refuse_rows_outside_window(
     unit: str,
     window: str,
 ) -> int | None:
-    """Count a window-replaced delete_insert's staged rows; refuse any outside the delete window."""
+    """Count staged rows and refuse those a window-replaced load or cursor append excludes."""
 
     entry: ModelPlanEntry = context.entry
     cursor_column: str | None = entry.cursor_column
     cursor_start, cursor_end = cursor_window
+    if _is_cursor_append(entry=entry) and _is_bounded(token=cursor_end, sentinel=BoundSentinel.END):
+        _refuse_rows_past_window_end(
+            context=context,
+            staged_qualified=delta_qualified,
+            cursor_end=cursor_end or "",
+            unit=unit,
+            window=window,
+        )
+        return None
     if (
         entry.incremental_strategy != IncrementalStrategy.DELETE_INSERT
         or cursor_column is None
@@ -965,6 +977,131 @@ def refuse_rows_outside_window(
             "set cursor to an output column that carries the input's cursor unchanged, or drop "
             f"these rows on purpose by filtering the model's output on {cursor_column} >= "
             f"__cursor_start() AND {cursor_column} < __cursor_end()"
+        ),
+    )
+
+
+def first_build_window_refusal(
+    *,
+    context: ModelMaterializationContext,
+    staging_qualified: str,
+    state: TableLifecycleState,
+) -> ModelExecutionResult | None:
+    """Fail a staged first build whose rows its cursor window excludes, before promotion."""
+
+    try:
+        with diagnostics_context(sqlbuild_phase="dml", sqlbuild_action_name="check_window"):
+            _check_first_build_rows_in_window(context=context, staged_qualified=staging_qualified)
+    except Exception as exc:
+        return build_failed_result(
+            entry=context.entry,
+            phase=ExecutionPhase.STAGING,
+            error=exc,
+            staging_relation=staging_qualified,
+            warnings=state.warnings,
+            audit_results=state.audit_results,
+            statement_recorder=state.statement_recorder,
+            hook_results=state.hook_results,
+        )
+    return None
+
+
+def _check_first_build_rows_in_window(
+    *, context: ModelMaterializationContext, staged_qualified: str
+) -> None:
+    """Refuse a first build whose staged rows the next run's window would skip or never replace."""
+
+    entry: ModelPlanEntry = context.entry
+    cursor_start, cursor_end = _window_tokens(entry.cursor_bounds)
+    window_replaced: bool = (
+        entry.incremental_strategy == IncrementalStrategy.DELETE_INSERT
+        and entry.incremental_mode != IncrementalMode.MICROBATCH
+        and not _cursor_replacement_key(
+            entry=entry, unique_key=entry.replace_key or entry.unique_key
+        )
+    )
+    if (
+        entry.cursor_column is None
+        or not (_is_cursor_append(entry=entry) or window_replaced)
+        or not _is_bounded(token=cursor_end, sentinel=BoundSentinel.END)
+    ):
+        return
+    window: str = f"{cursor_start}..{cursor_end}"
+    if window_replaced and _is_bounded(token=cursor_start, sentinel=BoundSentinel.START):
+        refuse_rows_outside_window(
+            context=context,
+            delta_qualified=staged_qualified,
+            cursor_window=(cursor_start, cursor_end),
+            unit="build",
+            window=window,
+        )
+        return
+    _refuse_rows_past_window_end(
+        context=context,
+        staged_qualified=staged_qualified,
+        cursor_end=cursor_end or "",
+        unit="build",
+        window=window,
+    )
+
+
+def _is_cursor_append(*, entry: ModelPlanEntry) -> bool:
+    """Whether the next run of `entry` starts from the largest cursor it wrote."""
+
+    return (
+        entry.incremental_strategy == IncrementalStrategy.APPEND
+        and entry.incremental_mode != IncrementalMode.MICROBATCH
+        and entry.cursor_column is not None
+    )
+
+
+def _is_bounded(*, token: str | None, sentinel: BoundSentinel) -> bool:
+    """Whether a rendered window bound is a concrete value rather than absent or unbounded."""
+
+    return token is not None and sentinel_from_token(token=token) != sentinel
+
+
+def _refuse_rows_past_window_end(
+    *,
+    context: ModelMaterializationContext,
+    staged_qualified: str,
+    cursor_end: str,
+    unit: str,
+    window: str,
+) -> None:
+    """Refuse staged cursor rows at or past the window end, where the next run starts."""
+
+    entry: ModelPlanEntry = context.entry
+    cursor_column: str = entry.cursor_column or ""
+    adapter: Any = context.adapter
+    column: str = adapter.render_identifier(cursor_column)
+    operand: str = adapter.render_cursor_operand(expression=column, cursor_type=entry.cursor_type)
+    end_literal: str = adapter.render_cursor_bound_literal(
+        value=cursor_end, cursor_type=entry.cursor_type
+    )
+    row: Any = adapter.execute(
+        connection=context.connection,
+        sql=(
+            f"SELECT COUNT(*), COUNT(CASE WHEN {operand} >= {end_literal} THEN 1 END), "
+            f"{adapter.render_cursor_bound(function='MAX', operand=operand)} "
+            f"FROM {staged_qualified}"
+        ),
+    ).fetchone()
+    ahead: int = int(row[1])
+    if ahead == 0:
+        return
+    cursor_type: str = entry.cursor_type or CursorType.TIMESTAMP
+    raise ExecutorInputError(
+        f"model '{entry.name}' produced rows past the end of the {unit} window {window}: "
+        f"{ahead} rows with {cursor_column} at or after its end, staged {cursor_column} up to "
+        f"{render(value=parse(raw=row[2], cursor_type=cursor_type))}. "
+        f"The next run starts from the largest {cursor_column} written, so it would skip the "
+        f"input rows before it. No rows from this {unit} were written",
+        code=RUN_ROWS_OUTSIDE_WINDOW_CODE,
+        help=(
+            "set cursor to an output column that carries the input's cursor unchanged, or drop "
+            f"these rows on purpose by filtering the model's output on {cursor_column} < "
+            "__cursor_end()"
         ),
     )
 

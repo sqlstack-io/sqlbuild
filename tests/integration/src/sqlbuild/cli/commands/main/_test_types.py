@@ -1045,6 +1045,7 @@ class CommandWarehouseOutputTestCase:
     expected_fragments: tuple[str, ...]
     warehouses_section: str = '[targets.dev.warehouses]\nbuild = "BUILD_WH"\nquery = "ADHOC_WH"\n'
     local_config: str = ""
+    environment: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True)

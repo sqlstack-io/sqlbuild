@@ -9,6 +9,7 @@ use crate::planner_entries::models::WindowTally;
 use crate::planner_entries::models::{
     ModelPlanContext, PlanEntriesRequest, PlanEntryBuildInputs, PlannerRelationsContext,
 };
+use crate::planner_phases::constants::PLAN_MODEL_ENTRIES;
 use crate::planner_phases::main::inputs::class_field::class_field;
 use crate::planner_phases::main::rebuilds::check_full_rebuild_allowed::check_full_rebuild_allowed;
 use crate::planner_phases::main::rebuilds::describe_full_rebuild_cause::describe_full_rebuild_cause;
@@ -38,6 +39,7 @@ use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyResult};
 use pyo3::pyfunction;
 use pyo3::types::{PyDict, PyDictMethods};
 use sqlbuild_python_base::boundary::main::keywords::keywords;
+use sqlbuild_python_base::compile_driver::main::count_stage::count_stage;
 use sqlbuild_python_base::native_host::models::Dialect;
 use sqlbuild_python_base::native_host::types::Syntax;
 use sqlbuild_python_base::records::main::construct::enum_member::enum_member;
@@ -551,6 +553,7 @@ pub(crate) fn plan_entries<'py>(
     {
         warnings.push(warning);
     }
+    count_stage(py, PLAN_MODEL_ENTRIES, entries.len() as u64)?;
     Ok(ModelEntryResults { entries, warnings })
 }
 
