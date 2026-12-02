@@ -202,6 +202,13 @@ class RunOutputTestCase(WorkerExecutionTestCase):
 
 
 @dataclass(frozen=True)
+class RecallDeliveryTestCase(WorkerExecutionTestCase):
+    description: str
+    # Copies of each of the run's worker invocations in the target's store once delivery settles.
+    expected_copies: int = 1
+
+
+@dataclass(frozen=True)
 class NulLogTestCase(WorkerExecutionTestCase):
     description: str
     backend: Literal["sqlite", "postgres"] = "sqlite"

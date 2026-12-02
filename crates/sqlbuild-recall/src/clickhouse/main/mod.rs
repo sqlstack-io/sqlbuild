@@ -1,4 +1,5 @@
 pub mod deduplication_token;
+pub mod delivered_invocations_sql;
 pub mod encode_rows;
 pub mod error_kind;
 pub mod parse_column_encoding;

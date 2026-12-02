@@ -6,6 +6,7 @@ pub mod create_database_statement;
 pub mod ddl_script;
 pub mod ddl_statements;
 pub mod render_script;
+pub mod restore_relational_values;
 pub mod retention_fix_statements;
 pub mod schema_age;
 pub mod sqlite_retention_sql;
