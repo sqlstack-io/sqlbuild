@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use crate::graph::_helpers::selectors::{Keys, resolve};
-use crate::graph::constants::UNKNOWN_NAME_CODE;
+use crate::graph::constants::{UNKNOWN_NAME_CODE, UNMAPPED_KIND_CODE};
 use crate::graph::errors::SelectorError;
 use crate::graph::models::{JobSelection, ProjectGraph};
 
@@ -26,6 +26,11 @@ pub(crate) fn attach_with(
         let keys: Result<Keys, SelectorError> = match selection {
             JobSelection::Job { select, exclude } => resolve_job(&graph, select, exclude),
             JobSelection::Resolved { keys } => Ok(keys.iter().cloned().collect()),
+            JobSelection::Unselectable { reason } => Err(SelectorError {
+                code: UNMAPPED_KIND_CODE,
+                message: format!("job '{name}' selects no nodes: {reason}"),
+                help: None,
+            }),
             JobSelection::Group { .. } => continue,
         };
         resolved.insert(name.clone(), keys);

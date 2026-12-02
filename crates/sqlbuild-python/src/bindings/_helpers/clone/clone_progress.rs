@@ -1,6 +1,7 @@
 //! Streamed clone item lines and fingerprint propagation progress, as executor callbacks.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use pyo3::exceptions::PyKeyError;
 use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyResult, Python};
@@ -11,7 +12,9 @@ use sqlbuild_core::clone_text::main::render_clone_fingerprint_interrupted_line::
 use sqlbuild_core::clone_text::main::render_clone_fingerprint_progress_line::render_clone_fingerprint_progress_line;
 use sqlbuild_core::clone_text::main::render_clone_item_line::render_clone_item_line;
 use sqlbuild_core::clone_text::models::{CloneItemText, CloneStatusKind, FingerprintProgress};
+use sqlbuild_orchestration::runs::models::{NodeAction, NodeOutcome};
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
+use sqlbuild_python_project::project_snapshot::models::WorkerBuild;
 
 fn optional_text(value: Bound<'_, PyAny>) -> PyResult<Option<String>> {
     if value.is_none() {
@@ -57,6 +60,26 @@ pub(crate) struct CloneItemPrinter {
     pub(crate) relation_width: usize,
     pub(crate) event_writer: Py<PyAny>,
     pub(crate) resource_types: HashMap<String, String>,
+    /// A server run's worker, which records each item as a run node.
+    pub(crate) worker: Option<Arc<WorkerBuild>>,
+}
+
+/// A clone item's outcome and what it did, as a run node records them.
+fn node_result(action: &str) -> PyResult<(NodeOutcome, NodeAction)> {
+    Ok(match action {
+        "cloned" => (NodeOutcome::Success, NodeAction::Cloned),
+        "copied" => (NodeOutcome::Success, NodeAction::Copied),
+        "recreated_view" => (NodeOutcome::Success, NodeAction::RecreatedView),
+        "recreated_function" => (NodeOutcome::Success, NodeAction::RecreatedFunction),
+        "warning_missing_source" => (NodeOutcome::Warn, NodeAction::MissingInOrigin),
+        "skipped_missing_dependency" => (NodeOutcome::Skipped, NodeAction::MissingDependency),
+        "failed" => (NodeOutcome::Failed, NodeAction::Failed),
+        other => {
+            return Err(pyo3::exceptions::PyValueError::new_err(format!(
+                "unknown clone action: {other}"
+            )));
+        }
+    })
 }
 
 #[pymethods]
@@ -84,6 +107,14 @@ impl CloneItemPrinter {
         self.event_writer
             .bind(py)
             .call_method("write_clone_result", (), Some(&options))?;
+        if let Some(worker) = &self.worker {
+            worker.finish_action(
+                py,
+                &format!("{resource_type}:{}", text.name),
+                node_result(&text.action)?,
+                text.message.as_deref(),
+            )?;
+        }
         Ok(())
     }
 }

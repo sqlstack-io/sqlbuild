@@ -45,6 +45,7 @@ use sqlbuild_orchestration::run_output::main::finish_output_upload::finish_outpu
 use sqlbuild_orchestration::run_output::main::start_output_upload::start_output_upload;
 use sqlbuild_orchestration::run_output::models::NodeLogSender;
 use sqlbuild_orchestration::run_output::types::NodeLogReport;
+use sqlbuild_orchestration::runs::models::NodeAction;
 use sqlbuild_orchestration::runs::models::NodeLogLevel;
 use sqlbuild_orchestration::runs::models::NodeOutcome;
 use sqlbuild_orchestration::runs::models::RunChange;
@@ -337,13 +338,16 @@ impl WorkerBuild {
         Ok(())
     }
 
+    /// Whether a selected node is left to run; a janitor finds its work as it goes, so always has some.
     pub fn has_work(&self) -> bool {
-        self.execution
-            .claim
-            .request
-            .selection
-            .iter()
-            .any(|key| !self.execution.skipped_nodes.contains_key(key))
+        self.command() == RunCommand::Janitor
+            || self
+                .execution
+                .claim
+                .request
+                .selection
+                .iter()
+                .any(|key| !self.execution.skipped_nodes.contains_key(key))
     }
 
     /// Record why the run is refused; the terminal report carries it as the run's status reason.
@@ -637,6 +641,47 @@ impl WorkerBuild {
             )?;
         }
         Ok(())
+    }
+
+    /// A clone or janitor item finished, with what it did; a janitor's objects join the run as it finds them, so they need not be selected.
+    pub fn finish_action(
+        &self,
+        py: Python<'_>,
+        key: &str,
+        (outcome, action): (NodeOutcome, NodeAction),
+        error_message: Option<&str>,
+    ) -> PyResult<()> {
+        if self.command() != RunCommand::Janitor
+            && !self.execution.claim.request.selection.contains(key)
+        {
+            return Ok(());
+        }
+        // Claim the key before reporting: the report releases the GIL, so the lock must not be held across it.
+        if self
+            .completed
+            .lock()
+            .map_err(|_| poisoned())?
+            .insert(key.into(), outcome)
+            .is_some()
+        {
+            return Ok(());
+        }
+        self.worker.bind(py).get().change(
+            py,
+            &format!("node-finished/{key}"),
+            RunChange::NodeFinished {
+                node_key: key.into(),
+                outcome,
+                rows_affected: None,
+                table_rows: None,
+                no_change_reason: None,
+                error_code: None,
+                skipped_because_of: None,
+                error_message: error_message.map(redact_error_text),
+                phase: None,
+                action: Some(action),
+            },
+        )
     }
 
     /// Report a selected node's outcome when the command reports no executor result for it.

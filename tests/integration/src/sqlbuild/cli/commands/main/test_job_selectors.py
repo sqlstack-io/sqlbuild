@@ -28,6 +28,7 @@ _MODEL_FILES: dict[str, str] = {
     ),
 }
 _OFF_TARGET_FIXTURE: Path = Path("benchmarks/duckshop/edge_cases/orchestration/off_target_members")
+_CLONE_JANITOR_FIXTURE: Path = Path("benchmarks/duckshop/edge_cases/orchestration/clone_janitor_jobs")
 
 _PROJECT_FILES: dict[str, str] = {
     **_MODEL_FILES,
@@ -43,6 +44,10 @@ _PROJECT_FILES: dict[str, str] = {
         'select = "customers"\n'
         'targets = ["prod"]\n'
     ),
+    **{
+        f"orchestration/{path.relative_to(_CLONE_JANITOR_FIXTURE).as_posix()}": path.read_text()
+        for path in sorted(_CLONE_JANITOR_FIXTURE.rglob("*.toml"))
+    },
     "orchestration/job_groups/daily_job_group.toml": (
         'name = "daily_job_group"\ndescription = "Everything."\njobs = ["nightly_job", "crm_job"]\n'
     ),
@@ -101,6 +106,19 @@ _PROJECT_FILES: dict[str, str] = {
             build_args=("--target", "prod", "--select", "job:restock_job"),
             expected_exit_code=0,
             expected_tables=frozenset({"customers"}),
+        ),
+        JobSelectorBuildTestCase(
+            description="a clone job selects the nodes it copies",
+            build_args=("--select", "job:refresh_customers_job"),
+            expected_exit_code=0,
+            expected_tables=frozenset({"customers"}),
+        ),
+        JobSelectorBuildTestCase(
+            description="a janitor job selects no nodes and says why",
+            build_args=("--select", "cleanup_job"),
+            expected_exit_code=1,
+            expected_tables=frozenset(),
+            expected_fragment="job 'cleanup_job' selects no nodes: it is a janitor job",
         ),
         JobSelectorBuildTestCase(
             description="model selectors build without job declarations",
@@ -198,3 +216,51 @@ def test_given_a_group_member_declared_for_another_target_when_building_the_grou
             "WHERE NOT internal AND NOT starts_with(table_name, '_sqlbuild')"
         ).fetchall()
     assert {name for (name,) in rows} == test_case.expected_tables, test_case.description
+
+
+@pytest.mark.parametrize(
+    ("description", "files", "expected_fragments"),
+    [
+        (
+            "a clone job copying from its own target",
+            {"orchestration/jobs/copy_job.toml": 'name = "copy_job"\ndescription = "Copy."\nselect = "orders"\nclone = { from = "dev" }\n'},
+            ("orchestration/jobs/copy_job.toml:4:18: job copy_job: clone.from is 'dev'",),
+        ),
+        (
+            "a clone job copying from an unknown target",
+            {"orchestration/jobs/copy_job.toml": 'name = "copy_job"\ndescription = "Copy."\nselect = "orders"\nclone = { from = "staging" }\n'},
+            ("job copy_job: clone.from names unknown target 'staging'",),
+        ),
+        (
+            "a group listing a janitor and a clone job",
+            {
+                "orchestration/jobs/copy_job.toml": 'name = "copy_job"\ndescription = "Copy."\nselect = "orders"\nclone = { from = "prod" }\n',
+                "orchestration/jobs/cleanup_job.toml": 'name = "cleanup_job"\ndescription = "Clean."\njanitor = {}\n',
+                "orchestration/job_groups/daily_job_group.toml": 'name = "daily_job_group"\ndescription = "All."\njobs = ["copy_job", "cleanup_job"]\n',
+            },
+            (
+                "job group daily_job_group: copy_job is a clone job; only build jobs run in a group",
+                "job group daily_job_group: cleanup_job is a janitor job; only build jobs run in a group",
+            ),
+        ),
+    ],
+    ids=lambda value: value if isinstance(value, str) else "",
+)
+def test_given_a_clone_or_janitor_job_that_cannot_run_when_compiling_then_the_compile_fails_naming_it(
+    description: str,
+    files: dict[str, str],
+    expected_fragments: tuple[str, ...],
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    for relative_path, contents in {**_MODEL_FILES, **files}.items():
+        destination: Path = tmp_path / relative_path
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_text(contents, encoding="utf-8")
+
+    exit_code: int = main(["--project-dir", str(tmp_path), "--no-color", "compile"])
+    captured: str = "".join(capsys.readouterr())
+
+    assert exit_code != 0, f"{description}: {captured}"
+    for fragment in expected_fragments:
+        assert fragment in captured, f"{description}: {captured}"

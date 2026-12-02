@@ -18,12 +18,13 @@ pub(crate) fn facts(
     let mut selections: Vec<OrchestrationSelection> = inventory
         .jobs
         .iter()
-        .map(|(path, job)| {
-            selection(
+        .filter_map(|(path, job)| {
+            let select = job.select.as_ref()?;
+            Some(selection(
                 (path, JOB_OWNER, &job.run.name.value),
-                Some(job.select.value.clone()),
-                job.select.position,
-            )
+                Some(select.value.clone()),
+                select.position,
+            ))
         })
         .collect();
     selections.extend(

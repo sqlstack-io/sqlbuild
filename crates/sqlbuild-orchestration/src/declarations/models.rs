@@ -108,7 +108,7 @@ impl JobWork {
         match self {
             Self::Build => {}
             Self::Clone { from, hard_copy } => {
-                settings.insert("from".into(), serde_json::json!(from));
+                settings.insert("from_target".into(), serde_json::json!(from));
                 if *hard_copy {
                     settings.insert("hard_copy".into(), serde_json::json!(true));
                 }

@@ -71,6 +71,10 @@ pub enum JobSelection {
     Resolved {
         keys: Vec<ObjectKey>,
     },
+    /// A job that selects no nodes, such as a janitor job; naming it is an error that says why.
+    Unselectable {
+        reason: String,
+    },
 }
 
 /// One parsed selector token: `kind:value` (kind `name` when bare) or `start~end`.

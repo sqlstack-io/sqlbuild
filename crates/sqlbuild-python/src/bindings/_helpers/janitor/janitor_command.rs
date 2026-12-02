@@ -25,7 +25,10 @@ use sqlbuild_core::janitor_text::main::render_janitor_plan::render_janitor_plan;
 use sqlbuild_core::janitor_text::main::validate_janitor_settings::validate_janitor_settings;
 use sqlbuild_core::janitor_text::models::{JanitorOutcome, JanitorPlanText, JanitorRunText};
 use sqlbuild_python_base::records::main::construct::new_error::new_error;
+use std::sync::Arc;
 use std::time::Instant;
+
+use sqlbuild_python_project::project_snapshot::models::WorkerBuild;
 
 use crate::bindings::_helpers::cli::machine_output::report_machine_output_written;
 use crate::bindings::_helpers::cli::machine_output::take_machine_output_written;
@@ -230,11 +233,12 @@ fn apply(
     (stream, style): (&Bound<'_, PyAny>, CliStyle),
     (compiled, connection): (&JanitorCompiled<'_>, &Bound<'_, PyAny>),
     (planning, plan): (&Bound<'_, PyAny>, &JanitorPlanText),
+    worker: Option<&Arc<WorkerBuild>>,
 ) -> PyResult<i32> {
     let py: Python<'_> = stream.py();
     let progress: Bound<'_, JanitorProgressPrinter> = Bound::new(
         py,
-        JanitorProgressPrinter::new(stream, style, plan.clone())?,
+        JanitorProgressPrinter::new(stream, style, (plan.clone(), worker.cloned()))?,
     )?;
     let started: Instant = Instant::now();
     let executed: PyResult<Bound<'_, PyAny>> = execute_janitor_cleanup(
@@ -296,6 +300,7 @@ fn clean(
     request: &Bound<'_, PyAny>,
     (invocation, settings): (&Bound<'_, PyAny>, &Bound<'_, PyAny>),
     (compiled, connection): (&JanitorCompiled<'_>, &Bound<'_, PyAny>),
+    worker: Option<&Arc<WorkerBuild>>,
 ) -> PyResult<i32> {
     let style: CliStyle = CliStyle {
         use_color: native_field(invocation, "use_color")?.extract()?,
@@ -351,6 +356,7 @@ fn clean(
         (&stream, style),
         (compiled, connection),
         (&planning, &plan),
+        worker,
     )
 }
 
@@ -358,6 +364,15 @@ fn clean(
 #[pyfunction]
 #[pyo3(signature = (*, request))]
 pub(crate) fn run_janitor_command(py: Python<'_>, request: &Bound<'_, PyAny>) -> PyResult<i32> {
+    run_janitor(py, request, None)
+}
+
+/// Run one janitor request; a server run's `worker` records each action as a run node.
+pub(crate) fn run_janitor(
+    py: Python<'_>,
+    request: &Bound<'_, PyAny>,
+    worker: Option<&Arc<WorkerBuild>>,
+) -> PyResult<i32> {
     let _ = take_machine_output_written();
     let invocation: Bound<'_, PyAny> = invocation(py, request)?;
     let style: CliStyle = CliStyle {
@@ -383,7 +398,12 @@ pub(crate) fn run_janitor_command(py: Python<'_>, request: &Bound<'_, PyAny>) ->
     }
     let compiled: JanitorCompiled<'_> = compile_janitor_project(&invocation)?;
     let connection: Bound<'_, PyAny> = connect_janitor_warehouse(&invocation, &compiled)?;
-    let outcome: PyResult<i32> = clean(request, (&invocation, &settings), (&compiled, &connection));
+    let outcome: PyResult<i32> = clean(
+        request,
+        (&invocation, &settings),
+        (&compiled, &connection),
+        worker,
+    );
     let closed: PyResult<()> = close_janitor_warehouse(&compiled, &connection);
     let code: i32 = outcome?;
     closed?;

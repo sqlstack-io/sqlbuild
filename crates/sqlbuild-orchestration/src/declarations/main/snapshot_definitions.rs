@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 
 use crate::declarations::_helpers::documents::{decode_definitions, limits_and_reasons};
 use crate::declarations::main::group_dependencies::group_dependencies;
-use crate::declarations::models::{Definitions, Schedule};
+use crate::declarations::models::{Definitions, JobWork, Schedule};
 use crate::scheduler::constants::MAX_TICKS_PER_BATCH;
 use crate::scheduler::main::parse_cron::parse_cron;
 use crate::sensors::main::validate_sensors::validate_sensors;
@@ -16,16 +16,25 @@ pub fn snapshot_definitions(input: &SnapshotInput) -> Result<Definitions, Contro
     let definitions = decode_definitions(&input.documents).map_err(ControlError::Invalid)?;
     limits_and_reasons(&definitions, input)?;
     for (name, job) in &definitions.jobs {
+        // A janitor job cleans its whole target and selects nothing; every other job selects nodes.
+        let janitor: bool = matches!(job.work, JobWork::Janitor(_));
         if name.trim().is_empty()
             || job.description.trim().is_empty()
-            || job.selection.is_empty()
+            || job.selection.is_empty() != janitor
             || job
                 .selection
                 .iter()
                 .any(|key| !input.nodes.contains_key(key))
         {
             return Err(ControlError::Invalid(format!(
-                "job {name} needs a description and a nonempty selection of snapshot nodes"
+                "job {name} needs a description and a nonempty selection of snapshot nodes, \
+                 or no selection for a janitor job"
+            )));
+        }
+        if !job.work.is_build() && !job.settings.is_empty() {
+            return Err(ControlError::Invalid(format!(
+                "job {name} is a {} job and takes no build settings",
+                job.work.command().as_str()
             )));
         }
     }
@@ -43,9 +52,13 @@ pub fn snapshot_definitions(input: &SnapshotInput) -> Result<Definitions, Contro
             || group.job.selection != selection
             || group.jobs != dependencies
             || !group.job.settings.is_empty()
+            || group
+                .jobs
+                .keys()
+                .any(|member| !definitions.jobs[member].work.is_build())
         {
             return Err(ControlError::Invalid(format!(
-                "group {name} has invalid membership, selection or dependencies"
+                "group {name} has invalid membership, selection or dependencies; only build jobs run in a group"
             )));
         }
     }

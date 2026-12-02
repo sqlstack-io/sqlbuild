@@ -1,11 +1,13 @@
 //! The keys job and job group files accept, and the bounds on their run controls.
 
 /// Top-level keys of a job file.
-pub const JOB_KEYS: [&str; 12] = [
+pub const JOB_KEYS: [&str; 14] = [
     "name",
     "description",
     "select",
     "exclude",
+    "clone",
+    "janitor",
     "targets",
     "owner",
     "overlap",
@@ -51,6 +53,9 @@ pub(crate) const REMOVED_RETRY_TABLE: (&str, &str) = (
     "`[on_failure]` is now `[retry]`; `attempts = retries + 1`, \
      `delay_seconds = retry_delay_seconds`",
 );
+/// The tables that make a job a clone or a janitor job instead of a build.
+pub(crate) const CLONE_TABLE: &str = "clone";
+pub(crate) const JANITOR_TABLE: &str = "janitor";
 /// The job setting that moved under `[settings]`.
 pub(crate) const CONCURRENCY_KEY: &str = "concurrency";
 /// The most slots a job or job group may take of one pool.

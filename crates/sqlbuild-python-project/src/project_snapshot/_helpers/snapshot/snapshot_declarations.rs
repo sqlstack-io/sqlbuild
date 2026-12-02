@@ -13,14 +13,15 @@ use sqlbuild_config::project::main::load_pool_limits::load_pool_limits;
 use sqlbuild_config::project::main::project_config_paths::project_config_paths;
 use sqlbuild_config::project::models::PoolLimits;
 use sqlbuild_discovery::orchestration_files::models::{
-    FilePosition, InitialStatus, NamedModule, OrchestrationInventory, RunFile, ScheduleSource,
+    FilePosition, InitialStatus, JobWorkFile, NamedModule, OrchestrationInventory, RunFile,
+    ScheduleSource,
 };
 use sqlbuild_orchestration::declarations::main::group_dependencies::group_dependencies;
 use sqlbuild_orchestration::declarations::main::group_wait_reasons::group_wait_reasons;
 use sqlbuild_orchestration::declarations::main::snapshot_definitions::snapshot_definitions;
 use sqlbuild_orchestration::declarations::models::{
-    DeclaredAt, Definitions, GroupDefinition, JobDefinition, PoolSlots, ResolvedConcurrency,
-    Schedule, TriggerDeclaration, TriggerDefinition, TriggerStatus,
+    DeclaredAt, Definitions, GroupDefinition, JanitorOptions, JobDefinition, JobWork, PoolSlots,
+    ResolvedConcurrency, Schedule, TriggerDeclaration, TriggerDefinition, TriggerStatus,
 };
 use sqlbuild_orchestration::snapshots::models::SnapshotInput;
 
@@ -36,6 +37,22 @@ use sqlbuild_python_base::orchestration_reads::models::ImportedDeclarations;
 use sqlbuild_rules::dsl_headers::main::description_line_count::description_line_count;
 use sqlbuild_rules::lint_text::main::resolve_format_settings::resolve_format_settings;
 use sqlbuild_rules::lint_text::models::FormatSettings;
+
+/// What a job file's runs do, as the published definition carries it.
+fn job_work(work: &JobWorkFile) -> JobWork {
+    match work {
+        JobWorkFile::Build => JobWork::Build,
+        JobWorkFile::Clone { from, hard_copy } => JobWork::Clone {
+            from: from.value.clone(),
+            hard_copy: *hard_copy,
+        },
+        JobWorkFile::Janitor(janitor) => JobWork::Janitor(JanitorOptions {
+            retention_days: janitor.retention_days,
+            direct_state_history_versions: janitor.direct_state_history_versions,
+            keep_in_use: janitor.keep_in_use,
+        }),
+    }
+}
 
 /// Where a TOML job or group is declared: its file and the line of its `name`.
 fn file_site(path: &str, position: FilePosition) -> Option<DeclaredAt> {
@@ -253,13 +270,17 @@ pub(crate) fn compile_declarations(
             .as_ref()
             .map(|exclude| exclude.value.clone())
             .filter(|exclude| !exclude.trim().is_empty());
-        let selection: BTreeSet<String> = selected
-            .run_keys(
-                graph,
-                &tokens(&job.select.value),
-                &tokens(exclude.as_deref().unwrap_or_default()),
-            )
-            .map_err(|error| PyValueError::new_err(format!("job {name}: {error}")))?;
+        // A janitor job has no selection: its run claims every node of the target.
+        let selection: BTreeSet<String> = match &job.select {
+            Some(select) => selected
+                .run_keys(
+                    graph,
+                    &tokens(&select.value),
+                    &tokens(exclude.as_deref().unwrap_or_default()),
+                )
+                .map_err(|error| PyValueError::new_err(format!("job {name}: {error}")))?,
+            None => BTreeSet::new(),
+        };
         let resources = job
             .resources
             .as_ref()
@@ -277,7 +298,7 @@ pub(crate) fn compile_declarations(
                 settings: job.settings.clone(),
                 pools: run_pools(run, limits)?,
                 resolved_concurrency: Some(job_concurrency(&job.settings, concurrency)),
-                select: Some(job.select.value.clone()),
+                select: job.select.as_ref().map(|select| select.value.clone()),
                 exclude,
                 targets: run.targets.iter().cloned().collect(),
                 declared_at: file_site(path, run.name.position),
@@ -285,6 +306,7 @@ pub(crate) fn compile_declarations(
                 overlap: controls.overlap,
                 on_failure: controls.on_failure,
                 resources,
+                work: job_work(&job.work),
             },
         );
     }
@@ -335,6 +357,7 @@ pub(crate) fn compile_declarations(
                     overlap: controls.overlap,
                     on_failure: controls.on_failure,
                     resources: None,
+                    work: JobWork::Build,
                 },
                 wait_reasons: group_wait_reasons(&input, &jobs, &dependencies),
                 jobs: dependencies,

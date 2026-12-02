@@ -1,10 +1,13 @@
-//! Refuse a compile whose job or sensor selectors would not resolve at publish, as `OrchestrationDeclarationError` (D017).
+//! Refuse a compile whose job or sensor selectors would not resolve at publish, or whose clone and janitor jobs could not run, as `OrchestrationDeclarationError` (D017).
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use sqlbuild_analysis::graph::models::ProjectGraph;
-use sqlbuild_discovery::orchestration_files::models::{FilePosition, OrchestrationInventory};
+use sqlbuild_discovery::orchestration_files::models::{
+    FilePosition, JobWorkFile, OrchestrationInventory,
+};
 use sqlbuild_python_base::orchestration_reads::main::declared_at::declared_at;
 use sqlbuild_python_base::orchestration_reads::main::imported_declarations::imported_declarations;
 use sqlbuild_python_base::orchestration_reads::models::AuthoredSensor;
@@ -18,7 +21,7 @@ use crate::project_snapshot::_helpers::snapshot::snapshot_declarations::declared
 use crate::project_snapshot::constants::EXECUTED_SUCCESSFULLY;
 use crate::project_snapshot::main::python_declarations::python_declarations;
 
-/// Every job and sensor selector declared for the project's target, resolved as publication resolves them; one error names each that fails.
+/// Every job and sensor selector declared for the project's target, resolved as publication resolves them, and every clone origin and group member checked; one error names each that fails.
 pub fn orchestration_selectors(
     project_dir: &Bound<'_, PyAny>,
     (project, discovered_inputs): (&Bound<'_, PyAny>, &Bound<'_, PyAny>),
@@ -34,6 +37,11 @@ pub fn orchestration_selectors(
         .unwrap_or_default();
     let selected = ProjectSelection::new(project, discovered_inputs)?;
     let mut failures: Vec<String> = job_failures(&inventory, &target, (graph, &selected));
+    failures.extend(work_failures(
+        &inventory,
+        &target,
+        &configured_targets(discovered_inputs)?,
+    ));
     if !inventory.sensors.is_empty() {
         let root: std::path::PathBuf = project_dir.extract()?;
         let declarations = python_declarations(py, &root, &inventory)?;
@@ -68,17 +76,78 @@ fn job_failures(
         .iter()
         .filter(|(_, job)| declared_for(&job.run.targets, target))
         .filter_map(|(path, job)| {
+            let select = job.select.as_ref()?;
             let exclude: &str = job.exclude.as_ref().map_or("", |exclude| &exclude.value);
             let error = selected
-                .run_keys(graph, &tokens(&job.select.value), &tokens(exclude))
+                .run_keys(graph, &tokens(&select.value), &tokens(exclude))
                 .err()?;
-            let FilePosition { line, column } = job.select.position;
+            let FilePosition { line, column } = select.position;
             Some(format!(
                 "{path}:{line}:{column}: job {}: {error}",
                 job.run.name.value
             ))
         })
         .collect()
+}
+
+/// Every target the project and local config declare.
+fn configured_targets(discovered_inputs: &Bound<'_, PyAny>) -> PyResult<BTreeSet<String>> {
+    let mut names: BTreeSet<String> = BTreeSet::new();
+    for config in ["project_config", "local_config"] {
+        for name in field(&field(discovered_inputs, config)?, "targets")?.try_iter()? {
+            names.insert(name?.extract()?);
+        }
+    }
+    Ok(names)
+}
+
+/// `path:line:column: ...` for each clone job whose origin is unknown or its own target, and each group that lists a clone or janitor job.
+fn work_failures(
+    inventory: &OrchestrationInventory,
+    target: &str,
+    known: &BTreeSet<String>,
+) -> Vec<String> {
+    let mut failures: Vec<String> = Vec::new();
+    let mut kinds: BTreeMap<&str, &str> = BTreeMap::new();
+    for (path, job) in &inventory.jobs {
+        if !declared_for(&job.run.targets, target) {
+            continue;
+        }
+        let name: &str = &job.run.name.value;
+        let JobWorkFile::Clone { from, .. } = &job.work else {
+            if matches!(job.work, JobWorkFile::Janitor(_)) {
+                kinds.insert(name, "janitor");
+            }
+            continue;
+        };
+        kinds.insert(name, "clone");
+        let FilePosition { line, column } = from.position;
+        let problem: Option<String> = if from.value == target {
+            Some(format!(
+                "clone.from is '{target}', the target the job runs on; a clone copies from another target"
+            ))
+        } else if !known.contains(&from.value) {
+            Some(format!("clone.from names unknown target '{}'", from.value))
+        } else {
+            None
+        };
+        failures.extend(problem.map(|problem| format!("{path}:{line}:{column}: job {name}: {problem}")));
+    }
+    for (path, group) in &inventory.groups {
+        if !declared_for(&group.run.targets, target) {
+            continue;
+        }
+        for member in &group.jobs {
+            if let Some(kind) = kinds.get(member.value.as_str()) {
+                let FilePosition { line, column } = member.position;
+                failures.push(format!(
+                    "{path}:{line}:{column}: job group {}: {} is a {kind} job; only build jobs run in a group",
+                    group.run.name.value, member.value
+                ));
+            }
+        }
+    }
+    failures
 }
 
 /// `path:line: sensor NAME: error` for each sensor whose condition selectors do not resolve.

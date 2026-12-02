@@ -5,7 +5,7 @@ sidebar:
   label: "clone"
 ---
 
-Copies selected relations from one target to another. It uses adapter-native cloning where supported and physical copies where required; `--hard-copy` forces a physical copy on adapters that support both.
+Copies selected relations from one target to another. It uses adapter-native cloning where supported and physical copies where required; `--hard-copy` forces a physical copy on adapters that support both. To clone on a schedule through `sqb server`, declare a [clone job](/docs/concepts/orchestration#clone-and-janitor-jobs).
 
 No `manifest.json` generation or artifact management is required. Clone works directly against live targets.
 
