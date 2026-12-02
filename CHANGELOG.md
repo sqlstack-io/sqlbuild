@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.286.3](https://github.com/sqlstack-io/sqlbuild/compare/v0.286.2...v0.286.3) (2026-12-02)
+
+
+### Bug Fixes
+
+* match runtime contract types the way compile-time checks do ([#1796](https://github.com/sqlstack-io/sqlbuild/issues/1796)) ([6d15153](https://github.com/sqlstack-io/sqlbuild/commit/6d15153926da268f26004d822733853901acbaf7))
+* read BigQuery cursor bounds as STRING instead of VARCHAR ([#1806](https://github.com/sqlstack-io/sqlbuild/issues/1806)) ([659f24a](https://github.com/sqlstack-io/sqlbuild/commit/659f24a7f82b816290dbfff3c77e1ebe821ace03))
+* stop --changed rerunning nodes a failed build left unfinished ([#1804](https://github.com/sqlstack-io/sqlbuild/issues/1804)) ([62ddd3f](https://github.com/sqlstack-io/sqlbuild/commit/62ddd3fec8ab589e45bebf37794a73b2a6ccdb88))
+
+
+### Performance Improvements
+
+* **ui:** a run's page reads each run once, and a group's cost once ([#1803](https://github.com/sqlstack-io/sqlbuild/issues/1803)) ([eb94fdd](https://github.com/sqlstack-io/sqlbuild/commit/eb94fdd92b7a3464f6a42bd4b637e290fa8f2f22))
+
 ## [0.286.2](https://github.com/sqlstack-io/sqlbuild/compare/v0.286.1...v0.286.2) (2026-12-02)
 
 
