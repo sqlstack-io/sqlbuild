@@ -10,9 +10,11 @@ const logCount = (page: Page) => page.getByRole('tab', { name: /^Log/ }).textCon
 const logFilter = (page: Page) => page.getByLabel('Filter the log');
 const selector = (page: Page) => page.getByLabel('Selection', { exact: true });
 
+/** Opens the run once its log has read the run: the Log tab counts its rows only then, with its output if it printed any. */
 async function open(page: Page, url = RUN) {
 	await page.goto(url);
 	await expect(summary(page)).toContainText('built', { timeout: 20_000 });
+	await expect(page.getByRole('tab', { name: /^Log\s*[\d,]+/ })).toBeVisible();
 }
 
 /** What the log shows and how the page reads: rows, the Showing line, what is pressed, and the layout around it. */
