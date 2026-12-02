@@ -1,0 +1,63 @@
+---
+import Default from '@astrojs/starlight/components/Sidebar.astro';
+import SearchIcon from '@lucide/astro/icons/search';
+---
+
+<!-- On desktop search sits at the top of the sidebar; it opens the header's search dialog. -->
+<button type="button" class="sidebar-search print:hidden" data-sidebar-search>
+	<SearchIcon size={15} stroke-width={2} aria-hidden="true" />
+	<span>Search</span>
+	<kbd>Ctrl K</kbd>
+</button>
+<Default />
+
+<script>
+	const button = document.querySelector<HTMLButtonElement>('[data-sidebar-search]');
+	const kbd = button?.querySelector('kbd');
+	if (kbd && /Mac|iPhone|iPad/.test(navigator.platform)) kbd.textContent = '⌘K';
+	button?.addEventListener('click', (event) => {
+		// Starlight closes the dialog on any click that reaches the window outside it, so this one stops here.
+		event.stopPropagation();
+		document.querySelector<HTMLButtonElement>('site-search button[data-open-modal]')?.click();
+	});
+</script>
+
+<style>
+	.sidebar-search {
+		display: none;
+	}
+
+	@media (min-width: 50rem) {
+		.sidebar-search {
+			display: flex;
+			align-items: center;
+			gap: 0.6rem;
+			width: 100%;
+			margin-bottom: 1.5rem;
+			padding: 0.55rem 0.75rem;
+			border: 1px solid var(--sqb-line-strong);
+			border-radius: 0;
+			background: var(--sqb-panel);
+			color: var(--sqb-muted);
+			font: inherit;
+			font-size: 14px;
+			cursor: pointer;
+		}
+
+		.sidebar-search:hover {
+			border-color: var(--sqb-faint);
+			color: var(--sqb-fg);
+		}
+
+		.sidebar-search span {
+			flex: 1;
+			text-align: start;
+		}
+
+		.sidebar-search kbd {
+			color: var(--sqb-faint);
+			font-family: var(--sl-font-mono);
+			font-size: 11px;
+		}
+	}
+</style>

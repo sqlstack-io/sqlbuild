@@ -1,6 +1,7 @@
 import { defineConfig } from 'astro/config';
 import starlight from '@astrojs/starlight';
 import starlightLlmsTxt from 'starlight-llms-txt';
+import { pluginLineNumbers } from '@expressive-code/plugin-line-numbers';
 import { sqlbuildDark, sqlbuildLight } from './src/code-themes.mjs';
 import { redirects, sidebar } from './src/navigation.mjs';
 
@@ -37,16 +38,22 @@ export default defineConfig({
 				Pagination: './src/components/Pagination.astro',
 				ThemeSelect: './src/components/ThemeSelect.astro',
 				Footer: './src/components/Footer.astro',
+				Sidebar: './src/components/Sidebar.astro',
 			},
 			customCss: ['./src/styles/fonts.css', './src/styles/sqlbuild.css'],
 			expressiveCode: {
 				themes: [sqlbuildDark, sqlbuildLight],
+				plugins: [pluginLineNumbers()],
 				defaultProps: {
-					// Plain boxes for shell snippets, without the fake terminal title bar.
-					overridesByLang: { 'bash,sh,shell,zsh,console,powershell': { frame: 'none' } },
+					showLineNumbers: true,
+					// Plain boxes for shell snippets, without the fake terminal title bar. Command output has no line numbers.
+					overridesByLang: {
+						'bash,sh,shell,zsh,powershell': { frame: 'none' },
+						'console,text,txt,plaintext,ansi': { frame: 'none', showLineNumbers: false },
+					},
 				},
 				styleOverrides: {
-					borderRadius: '2px',
+					borderRadius: '0',
 					borderWidth: '1px',
 					codeFontFamily: 'var(--sl-font-mono)',
 					codeFontSize: '13px',

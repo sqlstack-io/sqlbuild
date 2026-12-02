@@ -56,8 +56,9 @@ import ThemeSelect from './ThemeSelect.astro';
 			padding-inline-start: var(--sl-content-pad-x);
 		}
 
-		.search :global(site-search) {
-			width: min(100%, 22rem);
+		/* The sidebar shows the search field; the dialog stays here and opens from there. */
+		.search :global(button[data-open-modal]) {
+			visibility: hidden;
 		}
 	}
 </style>
