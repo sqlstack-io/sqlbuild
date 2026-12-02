@@ -3,8 +3,8 @@ use std::collections::BTreeMap;
 use crate::orchestration_files::_helpers::read_group_file::read_group_file;
 use crate::orchestration_files::_helpers::read_job_file::read_job_file;
 use crate::orchestration_files::models::{
-    DependencyFailure, DependencySettings, GroupDependencies, InitialStatus, Overlap, RetryPolicy,
-    ScheduleFile, ScheduleSource, WaitFor,
+    DependencyFailure, DependencySettings, GroupDependencies, InitialStatus, JanitorFile,
+    JobWorkFile, Overlap, RetryPolicy, ScheduleFile, ScheduleSource, WaitFor,
 };
 use crate::orchestration_files::tests::helpers::{at, group_members, written};
 use crate::orchestration_files::tests::test_types::{
@@ -42,7 +42,8 @@ fn given_job_files_when_reading_then_types_every_field_and_keeps_positions() {
             description: "a job using every key",
             text: FULL_JOB,
             expected_name: written("orders_export_job", 1, 8),
-            expected_select: written("python/nodes/orders/partner_export", 3, 10),
+            expected_work: JobWorkFile::Build,
+            expected_select: Some(written("python/nodes/orders/partner_export", 3, 10)),
             expected_exclude: Some("tag:slow"),
             expected_overlap: Overlap::Skip,
             expected_pools: &[("supplier_api", 1), ("warehouse", 2)],
@@ -66,7 +67,8 @@ fn given_job_files_when_reading_then_types_every_field_and_keeps_positions() {
             description: "a job with only the required keys takes the defaults",
             text: "name = \"a_job\"\ndescription = \"d\"\nselect = \"orders\"\nexclude = \" \"\n",
             expected_name: written("a_job", 1, 8),
-            expected_select: written("orders", 3, 10),
+            expected_work: JobWorkFile::Build,
+            expected_select: Some(written("orders", 3, 10)),
             expected_exclude: None,
             expected_overlap: Overlap::Queue,
             expected_pools: &[],
@@ -79,7 +81,8 @@ fn given_job_files_when_reading_then_types_every_field_and_keeps_positions() {
             description: "a job with a retry table uses the current names",
             text: "name = \"a_job\"\ndescription = \"d\"\nselect = \"orders\"\n\n[retry]\nattempts = 3\ndelay_seconds = 900\n",
             expected_name: written("a_job", 1, 8),
-            expected_select: written("orders", 3, 10),
+            expected_work: JobWorkFile::Build,
+            expected_select: Some(written("orders", 3, 10)),
             expected_exclude: None,
             expected_overlap: Overlap::Queue,
             expected_pools: &[],
@@ -91,9 +94,49 @@ fn given_job_files_when_reading_then_types_every_field_and_keeps_positions() {
             expected_cpus: None,
             expected_settings: BTreeMap::new(),
         },
+        JobReadTestCase {
+            description: "a clone job keeps its selection and names the target it copies from",
+            text: "name = \"a_job\"\ndescription = \"d\"\nselect = \"tag:daily\"\n\n[clone]\nfrom = \"production\"\nhard_copy = true\n",
+            expected_name: written("a_job", 1, 8),
+            expected_work: JobWorkFile::Clone {
+                from: written("production", 6, 8),
+                hard_copy: true,
+            },
+            expected_select: Some(written("tag:daily", 3, 10)),
+            expected_exclude: None,
+            expected_overlap: Overlap::Queue,
+            expected_pools: &[],
+            expected_retry: None,
+            expected_schedule: None,
+            expected_cpus: None,
+            expected_settings: BTreeMap::new(),
+        },
+        JobReadTestCase {
+            description: "a janitor job has no selection and keeps only the values it sets",
+            text: "name = \"a_job\"\ndescription = \"d\"\njanitor = { retention_days = 0, keep_in_use = true }\n",
+            expected_name: written("a_job", 1, 8),
+            expected_work: JobWorkFile::Janitor(JanitorFile {
+                retention_days: Some(0),
+                direct_state_history_versions: None,
+                keep_in_use: Some(true),
+            }),
+            expected_select: None,
+            expected_exclude: None,
+            expected_overlap: Overlap::Queue,
+            expected_pools: &[],
+            expected_retry: None,
+            expected_schedule: None,
+            expected_cpus: None,
+            expected_settings: BTreeMap::new(),
+        },
     ];
     for test_case in test_cases {
         let job = read_job_file(test_case.text).expect(test_case.description);
+        assert_eq!(
+            job.work, test_case.expected_work,
+            "{}",
+            test_case.description
+        );
         assert_eq!(
             job.run.name, test_case.expected_name,
             "{}",
@@ -246,6 +289,69 @@ fn given_invalid_job_files_when_reading_then_reports_message_position_and_help()
             expected_message: "unknown field `delay`, expected `attempts` or `delay_seconds`",
             expected_position: at(4, 25),
             expected_help: None,
+        },
+        FileErrorTestCase {
+            description: "a build job without select",
+            text: "name = \"a_job\"\ndescription = \"d\"\n",
+            expected_message: "missing field `select`",
+            expected_position: at(1, 1),
+            expected_help: None,
+        },
+        FileErrorTestCase {
+            description: "a clone job without select",
+            text: "name = \"a_job\"\ndescription = \"d\"\nclone = { from = \"production\" }\n",
+            expected_message: "missing field `select`",
+            expected_position: at(1, 1),
+            expected_help: None,
+        },
+        FileErrorTestCase {
+            description: "a clone job without an origin",
+            text: "name = \"a_job\"\ndescription = \"d\"\nselect = \"orders\"\nclone = { hard_copy = true }\n",
+            expected_message: "missing field `from`",
+            expected_position: at(4, 9),
+            expected_help: None,
+        },
+        FileErrorTestCase {
+            description: "a job that is both a clone and a janitor",
+            text: "name = \"a_job\"\ndescription = \"d\"\nselect = \"orders\"\nclone = { from = \"production\" }\njanitor = {}\n",
+            expected_message: "a job is a build, a [clone] or a [janitor] job, not both",
+            expected_position: at(5, 11),
+            expected_help: None,
+        },
+        FileErrorTestCase {
+            description: "a janitor job that excludes nodes",
+            text: "name = \"a_job\"\ndescription = \"d\"\nexclude = \"orders\"\njanitor = {}\n",
+            expected_message: "a janitor job cleans up its whole target",
+            expected_position: at(3, 11),
+            expected_help: Some("remove `exclude`; a [janitor] job has no selection"),
+        },
+        FileErrorTestCase {
+            description: "a janitor job that retries",
+            text: "name = \"a_job\"\ndescription = \"d\"\nretry = { attempts = 2 }\njanitor = {}\n",
+            expected_message: "a janitor job has no nodes to retry",
+            expected_position: at(3, 9),
+            expected_help: Some("remove [retry]; a failed janitor run is rerun as a whole"),
+        },
+        FileErrorTestCase {
+            description: "a janitor job that turns keep_in_use off",
+            text: "name = \"a_job\"\ndescription = \"d\"\n[janitor]\nkeep_in_use = false\n",
+            expected_message: "janitor.keep_in_use can only be true",
+            expected_position: at(4, 15),
+            expected_help: Some("omit it to use the project's setting"),
+        },
+        FileErrorTestCase {
+            description: "a negative janitor retention",
+            text: "name = \"a_job\"\ndescription = \"d\"\n[janitor]\nretention_days = -1\n",
+            expected_message: "janitor.retention_days must be a whole number of 0 or more",
+            expected_position: at(4, 18),
+            expected_help: None,
+        },
+        FileErrorTestCase {
+            description: "a clone job with build settings",
+            text: "name = \"a_job\"\ndescription = \"d\"\nselect = \"orders\"\nclone = { from = \"production\" }\n[settings]\nfull_refresh = true\n",
+            expected_message: "only a build job takes [settings]",
+            expected_position: at(6, 16),
+            expected_help: Some("remove [settings]; they are `sqb build` flags"),
         },
         FileErrorTestCase {
             description: "missing description",

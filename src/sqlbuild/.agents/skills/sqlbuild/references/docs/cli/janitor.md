@@ -40,7 +40,9 @@ Deleted 1 expired archive. (0.12s)
 ✓ Janitor completed  archived 3, deleted 1, pruned 0  (0.81s)
 ```
 
-The janitor is off until you set `enabled = true` under [`[janitor]`](#configuration).
+The janitor is off until you set `enabled = true` under [`[janitor]`](#configuration). To clean up
+on a schedule through `sqb server`, declare a
+[janitor job](../concepts/orchestration.md#clone-and-janitor-jobs).
 
 ## Usage
 

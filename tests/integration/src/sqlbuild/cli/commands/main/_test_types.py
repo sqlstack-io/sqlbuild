@@ -1704,3 +1704,12 @@ class FirstBuildOverExistingTestCase:
     expected_exit_code: int
     expected_fragments: tuple[str, ...]
     expected_rows: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
+class InvalidWorkJobTestCase:
+    description: str
+    # Job and group files written beside the project's models.
+    files: dict[str, str]
+    # Each fragment the failed compile's output names.
+    expected_fragments: tuple[str, ...]

@@ -1,0 +1,6 @@
+name = "refresh_customers_job"
+description = "Copy customers from production instead of building them."
+select = "customers"
+
+[clone]
+from = "prod"

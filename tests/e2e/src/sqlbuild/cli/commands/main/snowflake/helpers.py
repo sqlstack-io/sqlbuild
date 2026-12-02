@@ -268,10 +268,10 @@ def prepare_snowflake_diff_project(*, tmp_path: Path) -> tuple[Path, str, str]:
     (staging_dir / "stg_orders.sql").write_text(
         "MODEL (description 'Test model stg_orders.', "
         "materialized table, unique_key [order_id]);\n\n"
-        "SELECT * FROM ("
+        "WITH orders AS ("
         "SELECT 1 AS order_id, 1 AS customer_id, 100 AS amount_cents UNION ALL "
         "SELECT 2 AS order_id, 2 AS customer_id, 200 AS amount_cents"
-        ")",
+        ")\nSELECT order_id, customer_id, amount_cents FROM orders",
         encoding="utf-8",
     )
     return project_dir, prod_schema, dev_schema

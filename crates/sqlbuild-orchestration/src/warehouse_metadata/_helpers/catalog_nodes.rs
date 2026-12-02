@@ -110,7 +110,7 @@ struct Attempt {
     finished_storage_id: i64,
 }
 
-/// Each node's newest started `success`, `warn` or `failed` attempt in those runs, excluding group runs.
+/// Each node's newest started `success`, `warn` or `failed` build in those runs, excluding group runs; a clone or janitor item has an action and is no build.
 pub(crate) async fn latest_attempts(
     transaction: ControlTransaction,
     (location_id, target): (Uuid, &str),
@@ -122,7 +122,7 @@ pub(crate) async fn latest_attempts(
             SELECT run_id FROM ({newest} LIMIT $3) AS latest UNION \
             SELECT run_id FROM (SELECT run_id FROM ({newest} LIMIT $4) AS recent WHERE status IN ('failed','warn') \
             ORDER BY queued_at DESC, run_id DESC LIMIT $3) AS failures) AS r \
-         JOIN sqb_run_nodes n ON n.run_id=r.run_id WHERE n.kind='node' AND n.finished_storage_id IS NOT NULL \
+         JOIN sqb_run_nodes n ON n.run_id=r.run_id WHERE n.kind='node' AND n.action IS NULL AND n.finished_storage_id IS NOT NULL \
          AND n.started_at IS NOT NULL AND n.status IN ('success','warn','failed')"),
         vec![Parameter::Id(location_id), Parameter::Text(target.into()), Parameter::Integer(OUTCOME_RECENT_RUNS), Parameter::Integer(OUTCOME_FAILURE_WINDOW)]).await?;
     let mut newest: HashMap<String, Attempt> = HashMap::new();

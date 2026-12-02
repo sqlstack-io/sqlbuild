@@ -87,6 +87,15 @@ class SnowflakeCloneE2ETestCase:
 
 
 @dataclass(frozen=True)
+class SnowflakeCloneOriginViewE2ETestCase:
+    description: str
+    # What production holds where the project builds `stg_orders` as a table.
+    origin_sql: tuple[str, ...]
+    expected_return_code: int
+    expected_stdout_fragments: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class SnowflakeScenarioLocalReplayE2ETestCase:
     description: str
     model_sql: str

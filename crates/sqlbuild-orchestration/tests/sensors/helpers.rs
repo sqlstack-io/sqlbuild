@@ -302,6 +302,7 @@ async fn finish_checked_run(
             skipped_because_of: None,
             error_message: None,
             phase: None,
+            action: None,
         });
     }
     for (check, finished) in checks {
@@ -363,6 +364,7 @@ pub(crate) fn node_finished(node_key: &str, outcome: NodeOutcome) -> RunChange {
         skipped_because_of: None,
         error_message: None,
         phase: None,
+        action: None,
     }
 }
 

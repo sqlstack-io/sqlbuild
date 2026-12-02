@@ -67,7 +67,7 @@ impl RunKind {
     }
 }
 
-/// The `sqb` command a run executes; job and group runs always build.
+/// The `sqb` command a run executes; a job run executes its job's, and a group run builds.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum RunCommand {
@@ -77,6 +77,10 @@ pub enum RunCommand {
     Seed,
     Audit,
     Freshness,
+    /// Copies relations, views and functions from another target; each one is a run node.
+    Clone,
+    /// Archives, drops and prunes what the target no longer builds; each object it touches is a run node.
+    Janitor,
 }
 
 impl RunCommand {
@@ -88,6 +92,8 @@ impl RunCommand {
             Self::Seed => "seed",
             Self::Audit => "audit",
             Self::Freshness => "freshness",
+            Self::Clone => "clone",
+            Self::Janitor => "janitor",
         }
     }
 
@@ -541,6 +547,61 @@ impl NodeOutcome {
     }
 }
 
+/// What a run of one published job executes: its command, the flags it freezes, and the nodes it writes.
+#[derive(Debug)]
+pub(crate) struct FrozenJobInputs {
+    pub(crate) command: RunCommand,
+    pub(crate) settings: BTreeMap<String, serde_json::Value>,
+    pub(crate) write_set: BTreeSet<String>,
+}
+
+/// What a clone or janitor run did to one relation, view or function, beside its outcome; build runs have none.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum NodeAction {
+    /// Cloned without copying data, where the warehouse can.
+    Cloned,
+    /// Copied with its data.
+    Copied,
+    RecreatedView,
+    RecreatedFunction,
+    /// The origin target has no such relation, so nothing was copied; the node warns.
+    MissingInOrigin,
+    /// A relation it reads is missing in the destination, so it was not created; the node is skipped.
+    MissingDependency,
+    Failed,
+    /// Janitor: renamed into the archive schema.
+    Archived,
+    /// Janitor: dropped from the archive schema after its retention.
+    Deleted,
+    /// Janitor: dropped outright, such as an expired old-name view.
+    Dropped,
+    /// Janitor: recorded in the janitor's audit table only.
+    Recorded,
+    /// Janitor: old state history rows removed.
+    Pruned,
+}
+
+impl NodeAction {
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Cloned => "cloned",
+            Self::Copied => "copied",
+            Self::RecreatedView => "recreated_view",
+            Self::RecreatedFunction => "recreated_function",
+            Self::MissingInOrigin => "missing_in_origin",
+            Self::MissingDependency => "missing_dependency",
+            Self::Failed => "failed",
+            Self::Archived => "archived",
+            Self::Deleted => "deleted",
+            Self::Dropped => "dropped",
+            Self::Recorded => "recorded",
+            Self::Pruned => "pruned",
+        }
+    }
+}
+
 /// One lineage edge between two nodes of a run: `from` is a node that `to` reads, in the snapshot the run was pinned to.
 #[derive(
     Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, utoipa::ToSchema,
@@ -570,6 +631,9 @@ pub struct RunNodeRecord {
     /// The node's materialization in the run's snapshot, such as `table`, `incremental` or `view`.
     #[serde(default)]
     pub materialization: Option<String>,
+    /// What a clone or janitor run did to the node, such as `cloned` or `missing_in_origin`; builds have none.
+    #[serde(default)]
+    pub action: Option<NodeAction>,
     pub error_code: Option<String>,
     /// For a node that failed unstarted because a provider was missing secrets, its redacted message naming the provider, variables and places looked; never other error text.
     #[serde(default)]
@@ -938,6 +1002,9 @@ pub enum RunChange {
             deserialize_with = "crate::runs::_helpers::lifecycle::error_text::failure_phase"
         )]
         phase: Option<String>,
+        /// What a clone or janitor run did to the node; builds send none.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        action: Option<NodeAction>,
     },
     /// Observational attached-check facts never expand the frozen execution selection.
     CheckStarted {

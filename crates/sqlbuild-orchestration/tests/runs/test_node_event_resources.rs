@@ -179,6 +179,7 @@ fn given_node_and_check_reports_when_stored_and_read_then_each_event_names_its_n
                     skipped_because_of: None,
                     error_message: None,
                     phase: None,
+                    action: None,
                 }),
             ] {
                 assert!(change_run(store, worker, &request).await.expect("report"));

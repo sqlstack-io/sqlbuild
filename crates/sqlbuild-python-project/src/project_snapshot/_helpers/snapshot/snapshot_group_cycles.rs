@@ -60,10 +60,11 @@ pub(crate) fn group_cycle_failures(
         if !declared_for(&job.run.targets, target) {
             continue;
         }
+        let Some(select) = &job.select else {
+            continue;
+        };
         let exclude: &str = job.exclude.as_ref().map_or("", |exclude| &exclude.value);
-        if let Ok(selection) =
-            selected.run_keys(graph, &tokens(&job.select.value), &tokens(exclude))
-        {
+        if let Ok(selection) = selected.run_keys(graph, &tokens(&select.value), &tokens(exclude)) {
             jobs.insert(&job.run.name.value, selection);
         }
     }

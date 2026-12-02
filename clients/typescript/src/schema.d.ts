@@ -3618,6 +3618,11 @@ export interface components {
             role: components["schemas"]["BuiltinRole"];
         };
         /**
+         * @description What a clone or janitor run did to one relation, view or function, beside its outcome; build runs have none.
+         * @enum {string}
+         */
+        NodeAction: "cloned" | "copied" | "recreated_view" | "recreated_function" | "missing_in_origin" | "missing_dependency" | "failed" | "archived" | "deleted" | "dropped" | "recorded" | "pruned";
+        /**
          * @description Where a node stands: built and current, or why not.
          * @enum {string}
          */
@@ -4826,6 +4831,7 @@ export interface components {
             message: string;
             node_key: string;
         } | {
+            action?: null | components["schemas"]["NodeAction"];
             error_code?: string | null;
             /** @description Redacted and bounded on the way in, whoever sends it; absent from older workers. */
             error_message?: string | null;
@@ -4935,10 +4941,10 @@ export interface components {
             request: components["schemas"]["RunRequest"];
         };
         /**
-         * @description The `sqb` command a run executes; job and group runs always build.
+         * @description The `sqb` command a run executes; a job run executes its job's, and a group run builds.
          * @enum {string}
          */
-        RunCommand: "build" | "test" | "seed" | "audit" | "freshness";
+        RunCommand: "build" | "test" | "seed" | "audit" | "freshness" | "clone" | "janitor";
         /** @description One lineage edge between two nodes of a run: `from` is a node that `to` reads, in the snapshot the run was pinned to. */
         RunEdgeRecord: {
             from: string;
@@ -5117,6 +5123,7 @@ export interface components {
             url?: string | null;
         };
         RunNodeRecord: {
+            action?: null | components["schemas"]["NodeAction"];
             /** Format: date-time */
             ended_at?: string | null;
             error_code?: string | null;

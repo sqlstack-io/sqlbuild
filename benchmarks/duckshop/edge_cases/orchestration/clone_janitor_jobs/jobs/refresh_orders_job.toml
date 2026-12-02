@@ -1,0 +1,6 @@
+name = "refresh_orders_job"
+description = "Copy orders and what they read from production; an unmanaged upstream source has nothing to copy."
+select = "+orders"
+
+[clone]
+from = "prod"

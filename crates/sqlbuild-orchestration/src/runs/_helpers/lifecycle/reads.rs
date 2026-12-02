@@ -94,7 +94,7 @@ pub(crate) async fn run_nodes_in(
 ) -> Result<(ControlTransaction, Vec<RunNodeRecord>), ControlError> {
     let (transaction, nodes) = query_records(transaction,
         "SELECT node_key, status, started_at, ended_at, rows_affected, table_rows, rows_so_far, no_change_reason, \
-         materialization, error_code, skipped_because_of FROM sqb_run_nodes WHERE run_id=$1 AND kind='node' ORDER BY node_key",
+         materialization, action, error_code, skipped_because_of FROM sqb_run_nodes WHERE run_id=$1 AND kind='node' ORDER BY node_key",
         vec![Parameter::Id(run_id)]).await?;
     let (transaction, mut runs) =
         with_missing_secrets(transaction, vec![RunNodesRecord { run_id, nodes }]).await?;
@@ -117,7 +117,7 @@ pub(crate) async fn member_nodes_in(
     .await?;
     let (transaction, rows) = query(transaction,
         "SELECT n.run_id, n.node_key, n.status, n.started_at, n.ended_at, n.rows_affected, n.table_rows, n.rows_so_far, \
-         n.no_change_reason, n.materialization, n.error_code, n.skipped_because_of FROM sqb_runs r \
+         n.no_change_reason, n.materialization, n.action, n.error_code, n.skipped_because_of FROM sqb_runs r \
          JOIN sqb_run_nodes n ON n.run_id=r.run_id AND n.kind='node' WHERE r.run_id=$1 OR r.parent_run_id=$1 \
          ORDER BY n.run_id, n.node_key",
         vec![Parameter::Id(run_id)]).await?;

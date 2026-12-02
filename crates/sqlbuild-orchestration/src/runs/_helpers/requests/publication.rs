@@ -7,7 +7,7 @@ use uuid::Uuid;
 
 use crate::credentials::models::AuditContext;
 use crate::runs::main::requests::queue_run::queue_run;
-use crate::runs::models::RunRequest;
+use crate::runs::models::{RunCommand, RunRequest};
 use crate::snapshots::constants::SOURCE_KEY_PREFIX;
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
@@ -58,15 +58,19 @@ pub(crate) async fn publish_request(
     transaction: ControlTransaction,
     request: &RunRequest,
 ) -> Result<(ControlTransaction, bool), ControlError> {
+    let janitor: bool = request.command == RunCommand::Janitor;
     if request.requested_by.trim().is_empty()
-        || request.selection.is_empty()
-        || request
-            .write_set
-            .iter()
-            .any(|key| !request.selection.contains(key) && !key.starts_with(SOURCE_KEY_PREFIX))
+        || request.selection.is_empty() != janitor
+        || (!janitor
+            && request
+                .write_set
+                .iter()
+                .any(|key| !request.selection.contains(key) && !key.starts_with(SOURCE_KEY_PREFIX)))
     {
         return Err(ControlError::Invalid(
-            "run needs an actor, selection and a write set within it or its loaded sources".into(),
+            "run needs an actor, selection and a write set within it or its loaded sources; \
+             a janitor run selects nothing"
+                .into(),
         ));
     }
     let (transaction, previous) = query(
@@ -105,10 +109,12 @@ pub(crate) async fn publish_request(
         .iter()
         .filter_map(|row| row.get("node_key").and_then(serde_json::Value::as_str))
         .collect();
-    if request
-        .selection
-        .iter()
-        .any(|key| !keys.contains(key.as_str()))
+    if keys.is_empty()
+        || request
+            .selection
+            .iter()
+            .chain(janitor.then_some(&request.write_set).into_iter().flatten())
+            .any(|key| !keys.contains(key.as_str()))
     {
         return Err(ControlError::Invalid(
             "run selection or image does not match the pinned location and target snapshot".into(),

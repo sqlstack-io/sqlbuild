@@ -70,7 +70,7 @@ cpus = 2
 | --- | --- | --- |
 | `name` | Yes | The job's name, ending in `_job` |
 | `description` | Yes | Shown on the job's page |
-| `select` | Yes | The nodes the job builds |
+| `select` | Yes, except for a janitor job | The nodes the job builds or clones |
 | `exclude` | No | Nodes removed from `select` |
 | `targets` | No | The targets the job exists in; all targets when omitted |
 | `owner` | No | Shown on the job's page and in the job list |
@@ -78,11 +78,63 @@ cpus = 2
 | `pools` | No | Slots the job takes of each [pool](/docs/concepts/concurrency#jobs-sharing-something-else-pools), such as `{ warehouse_heavy = 1 }` |
 | `schedule` | No | When the server starts the job; see below |
 | `[retry]` | No | `attempts`, the most times a node runs in all, from 2 to 11, and `delay_seconds` from 0 to 86400; see [Retry failures](/docs/cli/server#skip-overlapping-runs-and-retry-failures) |
-| `[settings]` | No | Build options for each run, such as `concurrency`, `vars`, `full_refresh`, `changed` or `ignore_audit_failures` ([Ignoring audit failures](/docs/concepts/audits#ignoring-audit-failures)) |
+| `[clone]` | No | Makes the job clone its selection from another target; see [Clone and janitor jobs](#clone-and-janitor-jobs) |
+| `[janitor]` | No | Makes the job clean up its target; see [Clone and janitor jobs](#clone-and-janitor-jobs) |
+| `[settings]` | No | Build jobs only. Build options for each run, such as `concurrency`, `vars`, `full_refresh`, `changed` or `ignore_audit_failures` ([Ignoring audit failures](/docs/concepts/audits#ignoring-audit-failures)) |
 | `[resources]` | No | Docker worker limits; see [Limit worker containers](/docs/cli/server#limit-worker-containers) |
 
 A job's `[settings]` cannot set `select` or `exclude`: the job's own selection is the run's
 selection.
+
+### Clone and janitor jobs
+
+A job builds its selection unless it has a `[clone]` or `[janitor]` table. A clone job copies its
+selection from another target into the target it runs on, as
+[`sqb clone`](/docs/cli/clone) does. A janitor job cleans up the target it runs on, as
+[`sqb janitor --auto-approve`](/docs/cli/janitor) does, and has no `select` or `exclude`:
+
+```toml
+# orchestration/jobs/refresh_dev_job.toml
+name = "refresh_dev_job"
+description = "Copy the finance models from production every morning."
+select = "tag:finance"
+targets = ["dev"]
+schedule = { cron = "0 6 * * *", timezone = "UTC" }
+
+[clone]
+from = "prod"
+```
+
+```toml
+# orchestration/jobs/weekly_cleanup_job.toml
+name = "weekly_cleanup_job"
+description = "Archive and drop what the project no longer builds."
+schedule = { cron = "0 3 * * SUN", timezone = "UTC" }
+
+[janitor]
+retention_days = 14
+```
+
+| Key | Value |
+| --- | --- |
+| `clone.from` | The target to copy from; it must be configured and differ from the job's target |
+| `clone.hard_copy` | `true` to copy data even where the warehouse can clone without copying |
+| `janitor.retention_days` | Overrides the project's [`retention_days`](/docs/cli/janitor) |
+| `janitor.direct_state_history_versions` | Overrides how many state-history versions are kept |
+| `janitor.keep_in_use` | `true` to keep relations read within `in_use_window`, even where the project does not; leave it out to use the project's setting |
+
+Each relation, view or function a run copies, and each object a janitor run archives, drops or
+prunes, is a node of the run, with what was done to it.
+
+| Rule | Clone job | Janitor job |
+| --- | --- | --- |
+| In a job group | No | No |
+| `[settings]`, a full refresh or a backfill window | No | No |
+| `[retry]` | Yes | No |
+| Selects | Models, seeds, sources and functions | Nothing |
+| Named in a selection | Yes | No |
+
+`sqb compile` names each job that breaks one of these rules.
 
 ### Settings when a build names a job
 
