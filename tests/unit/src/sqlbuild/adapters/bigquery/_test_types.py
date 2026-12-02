@@ -310,3 +310,13 @@ class TableLayoutTestCase:
     description: str
     layout: dict[str, object]
     expected_clauses: str
+
+
+@dataclass(frozen=True)
+class TableLayoutReplaceTestCase:
+    """BigQuery's answer to the first CREATE OR REPLACE TABLE, and what the adapter sends."""
+
+    description: str
+    error_message: str
+    expected_statements: tuple[str, ...]
+    expected_error: str | None

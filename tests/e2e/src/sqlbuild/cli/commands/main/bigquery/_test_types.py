@@ -151,3 +151,17 @@ class BigQueryLayoutChangeE2ETestCase:
     expected_rebuilt_layout: tuple[tuple[str, str, object], ...]
     expected_kept_order_ids: tuple[int, ...]
     expected_rebuilt_order_ids: tuple[int, ...]
+    promotion_mode: str = "staged"
+
+
+@dataclass(frozen=True)
+class BigQueryTableLayoutRebuildE2ETestCase:
+    """A table model's partitioning and clustering, what they change to, and the rebuilt table."""
+
+    description: str
+    promotion_mode: str
+    first_layout: tuple[str, str]
+    changed_layout: tuple[str, str]
+    expected_first_layout: tuple[tuple[str, str, object], ...]
+    expected_rebuilt_layout: tuple[tuple[str, str, object], ...]
+    expected_order_ids: tuple[int, ...]
