@@ -98,9 +98,12 @@ class SnapshotSql:
         initial_valid_from: str | None,
         invalidate_hard_deletes: bool,
         current_timestamp: str,
+        updated_at_type: str | None = None,
     ) -> tuple[str, ...]:
         """Render changes, inserting before closing when hard deletes need active-row evidence."""
 
+        if updated_at_type is not None and self.dialect.run_time_typed_like_updated_at:
+            current_timestamp = f"CAST({current_timestamp} AS {updated_at_type})"
         initial_valid_from_expr: str = self.initial_valid_from_expr(
             snapshot_strategy="timestamp",
             updated_at_column=updated_at_column,

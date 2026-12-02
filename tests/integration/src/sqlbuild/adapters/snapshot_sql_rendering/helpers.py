@@ -173,15 +173,17 @@ def _current_initial(
 
 def _current_timestamp_apply(adapter: BaseAdapter, hard_deletes: bool) -> tuple[str, ...]:
     return adapter.render_apply_timestamp_snapshot_changes(
-        destination=_TARGET,
-        origin=_SOURCE,
-        unique_key=_KEY,
+        target=SnapshotChangeTarget(
+            destination=_TARGET,
+            origin=_SOURCE,
+            unique_key=_KEY,
+            valid_from_column="valid_from",
+            valid_to_column="valid_to",
+            output_columns=("customer_id", "plan", "updated_at"),
+        ),
         updated_at_column="updated_at",
         observed_at_column=None,
-        valid_from_column="valid_from",
-        valid_to_column="valid_to",
         initial_valid_from=None,
-        output_columns=("customer_id", "plan", "updated_at"),
         invalidate_hard_deletes=hard_deletes,
     )
 
@@ -444,15 +446,17 @@ def _current_state_renders(
             (
                 f"current-state timestamp apply (hard deletes {hard_deletes})",
                 adapter.render_apply_timestamp_snapshot_changes(
-                    destination="target_table",
-                    origin="source_table",
-                    unique_key=unique_key,
+                    target=SnapshotChangeTarget(
+                        destination="target_table",
+                        origin="source_table",
+                        unique_key=unique_key,
+                        valid_from_column="valid_from",
+                        valid_to_column="valid_to",
+                        output_columns=target.output_columns,
+                    ),
                     updated_at_column="updated_at",
                     observed_at_column="observed_at",
-                    valid_from_column="valid_from",
-                    valid_to_column="valid_to",
                     initial_valid_from=None,
-                    output_columns=target.output_columns,
                     invalidate_hard_deletes=hard_deletes,
                 ),
             )

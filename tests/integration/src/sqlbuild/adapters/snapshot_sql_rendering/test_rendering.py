@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pytest
 
+from sqlbuild.adapter.contract.models import SnapshotChangeTarget
 from sqlbuild.adapters.bigquery.classes.bigquery_adapter import BigQueryAdapter
 from sqlbuild.adapters.databricks.classes.databricks_adapter import DatabricksAdapter
 from sqlbuild.adapters.duckdb.classes.duckdb_adapter import DuckDbAdapter
@@ -100,6 +101,8 @@ _PORTABLE_APPLY_EXCLUSIONS: tuple[str, ...] = ("QUALIFY", "UNION DISTINCT", "NOT
                 "MAX(effective_to) AS __closed_at FROM target_table "
                 "GROUP BY customer_id, region) AS __history",
                 "AND __history.__closed_at IS NOT NULL THEN",
+                "IS NOT NULL THEN CAST(CURRENT_TIMESTAMP AS DATE) WHEN",
+                "SET effective_to = CAST(CURRENT_TIMESTAMP AS DATE) WHERE",
             ),
             expected_historical_check_initial_hard_delete_fragments=(
                 "__next_absence_at",
@@ -259,16 +262,19 @@ def test_given_builtin_adapter_when_rendering_snapshot_sql_then_covers_snapshot_
     )
     timestamp_hard_delete_sql: str = "\n".join(
         test_case.adapter.render_apply_timestamp_snapshot_changes(
-            destination="target_table",
-            origin="source_table",
-            unique_key=("customer_id", "region"),
+            target=SnapshotChangeTarget(
+                destination="target_table",
+                origin="source_table",
+                unique_key=("customer_id", "region"),
+                valid_from_column="effective_from",
+                valid_to_column="effective_to",
+                output_columns=("customer_id", "region", "plan", "updated_at"),
+            ),
             updated_at_column="updated_at",
             observed_at_column=None,
-            valid_from_column="effective_from",
-            valid_to_column="effective_to",
             initial_valid_from=None,
-            output_columns=("customer_id", "region", "plan", "updated_at"),
             invalidate_hard_deletes=True,
+            updated_at_type="DATE",
         )
     )
     historical_check_initial_sql: str = "\n".join(
