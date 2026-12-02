@@ -224,7 +224,8 @@ class JanitorInspectionCountE2ETestCase:
     description: str
     stale_tables: dict[str, int]
     renamed_models: tuple[str, ...]
-    expected_listings_per_schema: int
+    # The target schema is listed again to find leftover review schemas' markers.
+    expected_listings: dict[str, int]
     expected_multi_schema_listings: int
     expected_existence_queries_per_schema: int
     expected_view_definition_reads: int

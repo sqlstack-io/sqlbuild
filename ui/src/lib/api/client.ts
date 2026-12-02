@@ -18,12 +18,14 @@ import type {
 	Job,
 	JobDetail,
 	JobLaunchOptions,
+	MemberRetryScope,
 	NavCounts,
 	Overview,
 	PlatformEvent,
 	QueueEntry,
 	Run,
 	RunDetail,
+	RunEdge,
 	RunEventPage,
 	RunEventQuery,
 	RunListQuery,
@@ -36,7 +38,7 @@ import type {
 	NodeOutputSearch,
 	RunRowPage,
 	RunRowQuery,
-	RunStatement,
+	RunStatementPage,
 	IgnoredAuditFailure,
 	RunCostRow,
 	CostSummary,
@@ -50,6 +52,7 @@ import type {
 	Snapshot,
 	RunTabCounts,
 	RepublishResult, Scope,
+	Publication,
 	SnapshotChange,
 	SelectionEvaluation,
 	SelectionRequest,
@@ -111,6 +114,8 @@ export interface ApiClient extends PlatformApi {
 	getCheckEvidence(scope: Scope, checkId: string, evaluationId: string): Promise<CheckEvidence>;
 	/** The change feed: one entry per published snapshot, newest first. */
 	listSnapshotChanges(scope: Scope, query?: { limit?: number }): Promise<SnapshotChange[]>;
+	/** When the newest `limit` snapshots were published, newest first: the change feed's dates, without its changes' runs. */
+	listPublications(scope: Scope, query: { limit: number }): Promise<Publication[]>;
 	// ---- end BUILD ----
 
 	// ---- OPERATE: runs, queue, plan page, jobs and triggers (types/operate.ts) ----
@@ -122,11 +127,16 @@ export interface ApiClient extends PlatformApi {
 	/** Requests a cancel of every active run matching the query ("Cancel all"). `run.cancel` */
 	cancelMatchingRuns(scope: Scope, query: RunRowQuery): Promise<BulkRunResult>;
 	getRun(scope: Scope, runId: string): Promise<Run | null>;
-	/** Nodes, children, liveness, cancel progress and provenance for one run. */
+	/** The run and its job runs, every attempt, without their nodes: read with the detail's own run read. */
+	getRunFamily(scope: Scope, runId: string): Promise<{ run: Run; children: Run[] } | null>;
+	/** Nodes, children, cancel progress and provenance for one run; its lineage is `getRunEdges`. */
 	getRunDetail(scope: Scope, runId: string): Promise<RunDetail | null>;
+	/** Lineage between the run's nodes, and its job runs' for a group, from the snapshots they were pinned to; read again once `nodeCount`, the run's node count, moves. */
+	getRunEdges(scope: Scope, runId: string, nodeCount: number): Promise<RunEdge[]>;
 	/** Recall events and scheduler facts in storage order, paged by `after`. */
 	listRunEvents(scope: Scope, runId: string, query?: RunEventQuery): Promise<RunEventPage>;
-	listRunStatements(scope: Scope, runId: string): Promise<RunStatement[]>;
+	/** The run's statements with events after `after`, a page at a time; from the start without it. */
+	listRunStatements(scope: Scope, runId: string, after?: number | null): Promise<RunStatementPage>;
 	/** The audit failures a run and its group's current member runs let through, run by run. */
 	listRunIgnoredAudits(scope: Scope, runId: string): Promise<IgnoredAuditFailure[]>;
 	/** The latest estimated query cost observations of one run; empty until a collection synced. */
@@ -168,8 +178,11 @@ export interface ApiClient extends PlatformApi {
 	dismissSkippedEvents(scope: Scope, storageIds: number[]): Promise<void>;
 	/** Writes a `cancel_requested` fact; the scheduler then signals the worker. */
 	cancelRun(scope: Scope, runId: string): Promise<Run>;
-	/** Reruns exactly `nodes` of the run. */
-	rerunSelectedNodes(scope: Scope, runId: string, nodes: string[]): Promise<Run>;
+	/**
+	 * Retries a job of a group run still under way inside that group run: the job's next attempt, on the version
+	 * the group's jobs start on. Resolves to the attempt's run ID. The job's latest attempt must have ended.
+	 */
+	retryGroupMember(scope: Scope, groupRunId: string, jobKey: string, retry: MemberRetryScope): Promise<string>;
 
 	listSnapshotNodes(scope: Scope): Promise<SnapshotNode[]>;
 	/** Resolves a selection exactly as `sqb build` would; a refused selection is a result with its error, not a throw. */

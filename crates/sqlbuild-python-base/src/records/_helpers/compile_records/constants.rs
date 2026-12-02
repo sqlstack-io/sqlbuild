@@ -306,6 +306,7 @@ const R_COMPILE_PROJECT_INPUTS: RecordSpec = RecordSpec {
             FieldDefault::NativeCall(RecordId::SettingsConfig),
         ),
         FieldSpec::new("no_sql_validation", FieldDefault::False),
+        FieldSpec::new("local_database_path_key", FieldDefault::None),
         FieldSpec::new("effective_vars", FieldDefault::EmptyDict),
         FieldSpec {
             name: "macro_context",

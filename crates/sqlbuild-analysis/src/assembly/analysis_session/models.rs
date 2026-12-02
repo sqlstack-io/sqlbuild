@@ -5,10 +5,10 @@ use std::fmt;
 use std::sync::Arc;
 
 use rayon::ThreadPool;
+use sqlbabel_semantics::lineage::models::{NullabilityRule, SchemaColumn};
+use sqlbabel_semantics::lineage::types::LineageSchema;
 use sqlbuild_cache::digest::types::ContentDigest;
 use sqlbuild_cache::store::models::NativeStore;
-use sqlquack_semantics::lineage::models::{NullabilityRule, SchemaColumn};
-use sqlquack_semantics::lineage::types::LineageSchema;
 
 use crate::assembly::analysis_session::_helpers::catalog_state::{
     SessionCatalog, relation_columns,
@@ -361,7 +361,7 @@ pub struct AnalysisCache {
     pub(crate) stats: AnalysisCacheStats,
 }
 
-/// The adapter's function facts a native route gives SQLQuack: return types and nullability rules.
+/// The adapter's function facts a native route gives SQLBabel: return types and nullability rules.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct SessionFunctions {
     /// `(function name, type)` of each function whose return type the adapter declares.

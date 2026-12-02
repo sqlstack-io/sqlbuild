@@ -1,6 +1,6 @@
 SHELL := /bin/bash
 
-.PHONY: verify verify-quick verify-pg coverage cli-preview rust-check check-native-layering check-parse-guard check-dupes-new check-native-stub check-build-features check-sqlload-release check-python-boundary check-release-gate check-docs-skill check-control-client \
+.PHONY: verify verify-quick verify-pg coverage cli-preview rust-check check-native-layering check-parse-guard check-dupes-new check-native-stub check-build-features check-sqlload-release check-sqlbabel-pin check-python-boundary check-release-gate check-docs-skill check-control-client \
 	check-e2e-shards check-test-shards test-shard-core test-shard-publication test-shard-history \
 	test-e2e-duckdb test-e2e-duckdb-build-core \
 	test-e2e-duckdb-build-incremental \
@@ -156,6 +156,7 @@ E2E_DUCKDB_BUILD_CORE_PATHS := \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_sql_hook_reads.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_python_node_identity.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_node_result_location.py \
+	tests/e2e/src/sqlbuild/cli/commands/main/build/test_preserve_target_own_tables.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_sql_hook_identity.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_query_change_tracking.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_query_fingerprint_changes.py \
@@ -196,6 +197,7 @@ E2E_DUCKDB_BUILD_INCREMENTAL_PATHS := \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_microbatch_direct_lifecycle.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_microbatch_failure_windows.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_microbatch_batch_progress.py \
+	tests/e2e/src/sqlbuild/cli/commands/main/build/test_microbatch_batch_window.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_microbatch_replay_backfill_lifecycle.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_mixed_timestamp_grain_replay.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_model_backed_cursor_build.py \
@@ -212,7 +214,7 @@ E2E_DUCKDB_CLI_DATA_PATHS := \
 	tests/e2e/src/sqlbuild/cli/commands/main/providers \
 	tests/e2e/src/sqlbuild/cli/commands/main/scenario/test_authored_check_sql.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/scenario/test_scenario.py \
-	tests/e2e/src/sqlbuild/cli/commands/main/scenario/test_capture.py \
+	tests/e2e/src/sqlbuild/cli/commands/main/scenario/test_fixture_conversion.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/scenario/test_namespace.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/scenario/test_promotion.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/scenario/test_concurrency.py \
@@ -226,7 +228,6 @@ E2E_DUCKDB_CLI_DATA_PATHS := \
 	tests/e2e/src/sqlbuild/cli/commands/main/scenario/test_local_guard.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/scenario/test_local_macro_dialect.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/scenario/test_local_escaped_quotes.py \
-	tests/e2e/src/sqlbuild/cli/commands/main/scenario/test_snapshot_staleness.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/scenario/test_unmocked_inputs.py
 
 E2E_DUCKDB_CLI_PATHS := \
@@ -246,6 +247,7 @@ E2E_DUCKDB_CLI_PATHS := \
 	tests/e2e/src/sqlbuild/cli/commands/main/debug \
 	tests/e2e/src/sqlbuild/cli/commands/main/format/test_description_layout.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/format/test_format_cache.py \
+	tests/e2e/src/sqlbuild/cli/commands/main/format/test_format_convergence.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/format/test_format_example_projects.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/format/test_rule_fixes.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/format/test_token_preservation.py \
@@ -759,7 +761,7 @@ verify-quick:
 	exit $$status
 
 
-check-ci: check-dupes-new check-e2e-shards check-test-shards check-native-layering check-parse-guard check-native-stub check-build-features check-sqlload-release check-python-boundary check-release-gate check-docs-skill check-control-client rust-lint
+check-ci: check-dupes-new check-e2e-shards check-test-shards check-native-layering check-parse-guard check-native-stub check-build-features check-sqlload-release check-sqlbabel-pin check-python-boundary check-release-gate check-docs-skill check-control-client rust-lint
 	uv run ruff format --check .
 	uv run ruff check .
 	uv run ty check src tests
@@ -788,6 +790,11 @@ check-parse-guard:
 
 check-build-features:
 	uv run python -m scripts.check_build_features
+
+
+# SQLBabel's Rust crates build from the release tag of the Python package's pinned version.
+check-sqlbabel-pin:
+	uv run python -m scripts.check_sqlbabel_pin
 
 
 # A release links SQLLoad from crates.io only; a git pin is for unreleased work on a branch.

@@ -173,5 +173,16 @@ curl --fail "$BASE/discovered" -H "Authorization: Bearer $SQLBUILD_API_KEY"
 - A failed discover function doesn't fail the publish, as its set keeps its last good items. Check
   the set's `status` and `tags` in `discovered` to confirm a deploy.
 - The audit log records who asked and why, and the location prints both.
+- A run keeps the snapshot it was queued on. A location whose workers run without an image keeps a
+  copy of each snapshot's project files in `.sqlbuild/snapshots/`, leaving out env files, so a run,
+  rerun or retry that starts after a later publish builds its own snapshot's files with the
+  location's current env file. A copy stays while a queued or running run uses it, and for
+  [`snapshot_files_days`](/docs/cli/server#set-retention) after its snapshot was last published or run.
+- A run whose copy is gone, or that can't be written, builds the project folder instead, so it
+  fails when a publish since changed what it builds, with the difference as its reason, such as
+  `Couldn't run: the worker's project differs from the snapshot this run pinned (worker node set
+  differs from the pinned snapshot: model:returns is not in it); nothing ran`. Start the job again
+  to build the current snapshot. The location reports a copy it can't write on stderr when it
+  publishes.
 - A location that [`sqb dev`](/docs/cli/dev#republish-from-a-script) serves takes the same
   request at its UI address, with any `SQLBUILD_API_KEY`, as it has no sign-in.

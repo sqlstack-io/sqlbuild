@@ -34,7 +34,10 @@ from tests.integration.src.sqlbuild.cli.commands.main.helpers import write_not_r
             setup=(("build", "payments"),),
             command=("build", "orders"),
             expected_exit_code=0,
-            expected_texts=("PASS=2",),
+            expected_texts=(
+                "Checks  PASS=1  WARN=0  FAIL=0  INSUFFICIENT=0  TOTAL=1",
+                "PASS=1  WARN=0  FAIL=0  SKIP=0  TOTAL=1",
+            ),
             expected_absent=("NOT RUN", "NOT_RUN"),
         ),
         NotRunAuditTestCase(
@@ -147,7 +150,7 @@ def test_given_a_singular_audit_reading_an_unbuilt_model_when_building_json_then
 
     assert (
         exit_code,
-        summary["not_run_count"],
-        summary["skipped_count"],
-        summary["failure_count"],
+        summary["audits"]["not_run_count"],
+        summary["nodes"]["skip_count"],
+        summary["nodes"]["fail_count"],
     ) == (test_case.expected_exit_code, 1, 0, 0), test_case.description

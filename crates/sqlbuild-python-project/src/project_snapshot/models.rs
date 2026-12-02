@@ -3,13 +3,12 @@
 use crate::compiled_project::constants::HARD_SKIP_MODE;
 use crate::compiled_project::constants::NO_CHANGE_REASON;
 use crate::compiled_project::constants::PROGRESS_INTERVAL;
-use crate::compiled_project::constants::REPORT_ATTEMPTS;
 use crate::compiled_project::constants::SKIP_ACTION;
 use crate::compiled_project::constants::SQL_TEST_KEY_PREFIX;
-use crate::compiled_project::constants::STORE_BUSY_STATUS;
 use crate::compiled_project::constants::UNCHANGED_REASON;
 use crate::native_host::main::write_stderr_line::write_stderr_line;
 use crate::native_host::models::DeferredCost;
+use crate::project_snapshot::_helpers::snapshot::exception_types::ControlServerLost;
 use crate::project_snapshot::_helpers::snapshot::snapshot_execution::is_function;
 use crate::project_snapshot::_helpers::snapshot::snapshot_execution::planned_key;
 use crate::project_snapshot::_helpers::snapshot::snapshot_execution::poisoned;
@@ -49,6 +48,7 @@ use sqlbuild_orchestration::run_output::types::NodeLogReport;
 use sqlbuild_orchestration::runs::models::NodeLogLevel;
 use sqlbuild_orchestration::runs::models::NodeOutcome;
 use sqlbuild_orchestration::runs::models::RunChange;
+use sqlbuild_orchestration::runs::models::RunChangeRequest;
 use sqlbuild_orchestration::runs::models::RunCommand;
 use sqlbuild_orchestration::runs::models::RunExecution;
 use sqlbuild_orchestration::runs::models::RunOrigin;
@@ -58,6 +58,7 @@ use sqlbuild_orchestration::snapshots::models::SnapshotInput;
 use sqlbuild_orchestration::snapshots::models::SnapshotRecord;
 use sqlbuild_orchestration::worker::errors::WorkerError;
 use sqlbuild_orchestration::worker::main::connect_worker::connect_worker;
+use sqlbuild_orchestration::worker::main::open_outbox::open_outbox;
 use sqlbuild_orchestration::worker::main::start_worker::start_worker;
 use sqlbuild_python_base::event_exporting::main::take_closed_export::take_closed_export;
 use sqlbuild_python_base::invocation_phases::constants::MATCHED_PHASE;
@@ -75,13 +76,13 @@ use std::collections::BTreeSet;
 use std::collections::VecDeque;
 use std::sync::Arc;
 use std::sync::Mutex;
-use std::sync::atomic::AtomicBool;
+use std::sync::PoisonError;
 use std::sync::atomic::AtomicU32;
 use std::sync::atomic::Ordering;
 use std::time::Instant;
 use uuid::Uuid;
 
-use crate::project_snapshot::constants::MISSING_SECRET_CODE;
+use crate::project_snapshot::constants::{GRANT_POLL, MISSING_SECRET_CODE};
 
 /// A data-only publication; this object never contains adapters, connections or user callables.
 #[pyclass(frozen, module = "sqlbuild._native")]
@@ -215,8 +216,8 @@ pub struct WorkerBuild {
     causes: Mutex<BTreeMap<String, String>>,
     /// The worst attached outcome of each node, for commands that only run tests or audits.
     checked: Mutex<BTreeMap<String, NodeOutcome>>,
-    /// Whether the command returned, having run every check it planned, rather than being refused or raising.
-    returned: AtomicBool,
+    /// The command's own exit code once it returned, having run every check it planned, rather than being refused or raising; the run's end reports it, though the worker exits nonzero for any failed run.
+    returned: Mutex<Option<i32>>,
     /// Why the worker refused the run before executing anything, reported as the run's status reason.
     refusal: Mutex<Option<String>>,
     /// Error-severity audit failures the build let through, reported before the run finishes.
@@ -225,6 +226,8 @@ pub struct WorkerBuild {
     deferred_cost: DeferredCost,
     /// Rows each running node has written so far, and when the worker last reported them.
     progress: Mutex<BTreeMap<String, RowProgress>>,
+    /// The write claims this build has given up.
+    released: Mutex<BTreeSet<String>>,
     /// The `ctx.log` lines running nodes log, sent in the background as they arrive.
     logs: NodeLogSender,
 }
@@ -249,14 +252,15 @@ impl WorkerBuild {
             planned_upstream: Mutex::default(),
             causes: Mutex::default(),
             checked: Mutex::default(),
-            returned: AtomicBool::new(false),
+            returned: Mutex::default(),
             ignored_audit_failures: AtomicU32::new(0),
             refusal: Mutex::default(),
             deferred_cost: DeferredCost::default(),
             progress: Mutex::default(),
+            released: Mutex::default(),
         });
         worker.get().with_owner(worker.py(), |owner| {
-            start_output_upload(&owner.client)
+            start_output_upload(&owner.client, (owner.grace, owner.session.control_lost()))
                 .map(drop)
                 .map_err(|error| PyRuntimeError::new_err(error.to_string()))
         })?;
@@ -327,9 +331,10 @@ impl WorkerBuild {
         matches!(self.command(), RunCommand::Test | RunCommand::Audit)
     }
 
-    /// Record that the command returned instead of being refused or raising.
-    pub fn command_returned(&self) {
-        self.returned.store(true, Ordering::SeqCst);
+    /// Record that the command returned `exit_code` instead of being refused or raising.
+    pub fn command_returned(&self, exit_code: i32) -> PyResult<()> {
+        *self.returned.lock().map_err(|_| poisoned())? = Some(exit_code);
+        Ok(())
     }
 
     pub fn has_work(&self) -> bool {
@@ -375,6 +380,41 @@ impl WorkerBuild {
         Ok(())
     }
 
+    /// The nodes other runs held at the latest heartbeat.
+    pub fn waiting_nodes(&self, py: Python<'_>) -> PyResult<BTreeSet<String>> {
+        self.worker
+            .bind(py)
+            .get()
+            .with_owner(py, |owner| Ok(owner.session.waiting_nodes()))
+    }
+
+    /// Pause, then ask the server which nodes are still held; a failed heartbeat retries on the next wait.
+    pub fn await_grant(&self, py: Python<'_>) -> PyResult<()> {
+        py.detach(|| std::thread::sleep(GRANT_POLL));
+        let _ = self.worker.bind(py).get().refresh_cancellation(py);
+        self.check_cancelled(py)
+    }
+
+    /// The sources the run writes, which Python ingress may load before the build starts.
+    pub fn write_set_sources(&self) -> BTreeSet<String> {
+        self.execution
+            .claim
+            .request
+            .write_set
+            .iter()
+            .filter(|key| key.starts_with("source:"))
+            .cloned()
+            .collect()
+    }
+
+    /// Wait until the run holds each of `nodes`, for writes the build scheduler does not order.
+    pub fn wait_for_writes(&self, py: Python<'_>, nodes: &BTreeSet<String>) -> PyResult<()> {
+        while !self.waiting_nodes(py)?.is_disjoint(nodes) {
+            self.await_grant(py)?;
+        }
+        Ok(())
+    }
+
     /// Reject writers outside the frozen write set before any executor connection.
     pub fn enforce_writers(&self, py: Python<'_>, keys: &[String]) -> Result<(), pyo3::PyErr> {
         self.check_cancelled(py)?;
@@ -382,11 +422,16 @@ impl WorkerBuild {
             .iter()
             .find(|key| !self.execution.claim.request.write_set.contains(*key))
         {
-            Some(key) => Err(PyValueError::new_err(format!(
-                "planned writer {key} is outside the frozen run write set"
-            ))),
+            Some(key) => self.refuse_writer(key),
             None => Ok(()),
         }
+    }
+
+    /// Refuse the run because it plans to write `key`, outside its frozen write set, naming it in the run's status reason.
+    fn refuse_writer(&self, key: &str) -> PyResult<()> {
+        let message: String = format!("planned writer {key} is outside the frozen run write set");
+        self.refuse(&format!("Couldn't run: {message} (E001); nothing ran"))?;
+        Err(PyValueError::new_err(message))
     }
 
     /// Reject an implicitly expanded write set before any executor connection or schema change.
@@ -410,9 +455,7 @@ impl WorkerBuild {
                     .to_owned();
                 let key = format!("{kind}:{}", field(&identity, "name")?.str()?);
                 if !self.execution.claim.request.write_set.contains(&key) {
-                    return Err(PyValueError::new_err(format!(
-                        "planned writer {key} is outside the frozen run write set"
-                    )));
+                    return self.refuse_writer(&key);
                 }
                 if kind == ResourceKind::Model.as_str()
                     && field(&entry, "action")?.str()?.to_str()? == SKIP_ACTION
@@ -1017,11 +1060,12 @@ impl WorkerBuild {
 
     /// Never call unseen nodes successful unless the executor returned; a refused command proves only its failures.
     pub fn outcome(&self, py: Python<'_>, exit_code: i32) -> PyResult<RunOutcome> {
-        let cancelled = self.worker.bind(py).get().refresh_cancellation(py)?;
+        let worker = self.worker.bind(py).get();
+        let cancelled = worker.lost_control(py)?.is_none() && worker.refresh_cancellation(py)?;
         let checks_only = self.checks_only();
         if checks_only && !cancelled {
             let checked = self.checked.lock().map_err(|_| poisoned())?.clone();
-            let returned = self.returned.load(Ordering::SeqCst);
+            let returned = self.returned.lock().map_err(|_| poisoned())?.is_some();
             for key in &self.execution.claim.request.selection {
                 let seen = checked.get(key).copied();
                 let outcome = if returned {
@@ -1043,7 +1087,7 @@ impl WorkerBuild {
         for (key, completion) in held {
             self.complete(py, &key, completion)?;
         }
-        let returned = self.returned.load(Ordering::SeqCst);
+        let returned = self.returned.lock().map_err(|_| poisoned())?.is_some();
         let build = self.command().is_build();
         let source_needs_no_run = |key: &str| build && key.starts_with("source:");
         for key in &self.execution.claim.request.selection {
@@ -1081,8 +1125,33 @@ impl WorkerBuild {
         Ok(outcome)
     }
 
-    /// Terminal publication follows executor teardown and the invocation's bounded Recall drain.
-    pub fn finish(&self, py: Python<'_>, exit_code: i32) -> PyResult<RunOutcome> {
+    /// Terminal publication follows executor teardown and the invocation's bounded Recall drain. `None` once the worker has lost its control server, after saying why on stderr: that is the run's failure.
+    pub fn finish(&self, py: Python<'_>, exit_code: i32) -> PyResult<Option<RunOutcome>> {
+        match self.publish_finish(py, exit_code) {
+            Ok(outcome) => Ok(Some(outcome)),
+            Err(error) if error.is_instance_of::<ControlServerLost>(py) => {
+                let worker = self.worker.bind(py).get();
+                if let Some(unrecorded) = py.detach(|| worker.report_refusal(i64::from(exit_code)))
+                {
+                    write_stderr_line(
+                        py,
+                        &format!("The run's failure wasn't recorded either: {unrecorded}\n"),
+                    )?;
+                }
+                write_stderr_line(
+                    py,
+                    &format!(
+                        "Run stopped: {}\nThis worker's output is kept on its host: in its stderr and the project's logs folder.\n",
+                        error.value(py)
+                    ),
+                )?;
+                Ok(None)
+            }
+            Err(error) => Err(error),
+        }
+    }
+
+    fn publish_finish(&self, py: Python<'_>, exit_code: i32) -> PyResult<RunOutcome> {
         let outcome = self.outcome(py, exit_code)?;
         let unfinished: Vec<String> = self
             .checks
@@ -1103,12 +1172,15 @@ impl WorkerBuild {
                 },
             )?;
         }
-        let reason: String = self
-            .refusal
-            .lock()
-            .map_err(|_| poisoned())?
-            .clone()
-            .unwrap_or_else(|| "worker executor completed and closed its connections".into());
+        let refusal: Option<String> = self.refusal.lock().map_err(|_| poisoned())?.clone();
+        let lost: Option<String> = (outcome == RunOutcome::Failed)
+            .then(|| self.worker.bind(py).get().lost_control(py))
+            .transpose()?
+            .flatten();
+        let reason: String = refusal.or(lost).unwrap_or_else(|| match outcome {
+            RunOutcome::Failed => String::new(),
+            _ => "worker executor completed and closed its connections".into(),
+        });
         py.detach(|| self.logs.close());
         let summary = py.detach(|| finish_output_upload(UPLOAD_CLOSE_BUDGET));
         if let Some((message, change)) = summary.as_ref().and_then(upload_loss) {
@@ -1128,6 +1200,7 @@ impl WorkerBuild {
                     .change(py, "worker-sink-deliveries", change),
             );
         }
+        let returned: Option<i32> = *self.returned.lock().map_err(|_| poisoned())?;
         let ignored: u32 = self.ignored_audit_failures.load(Ordering::SeqCst);
         if ignored > 0 {
             self.worker.bind(py).get().change(
@@ -1142,10 +1215,69 @@ impl WorkerBuild {
             RunChange::Finished {
                 outcome,
                 reason,
-                exit_code: Some(i64::from(exit_code)),
+                exit_code: Some(i64::from(returned.unwrap_or(exit_code))),
             },
         )?;
         Ok(outcome)
+    }
+}
+
+/// A worker build's write claims: the nodes other runs still hold, and the ones it gives up.
+#[pyclass(frozen, module = "sqlbuild._native")]
+#[derive(Debug)]
+pub struct WriteClaims {
+    build: Arc<WorkerBuild>,
+    /// Keep every claim until the run ends, for builds whose Python assets read nodes the scheduler can't see.
+    hold: bool,
+}
+
+impl WriteClaims {
+    pub fn new(build: Arc<WorkerBuild>, hold: bool) -> Self {
+        Self { build, hold }
+    }
+}
+
+#[pymethods]
+impl WriteClaims {
+    /// The nodes other runs held at the latest heartbeat.
+    fn waiting(&self, py: Python<'_>) -> PyResult<BTreeSet<String>> {
+        self.build.waiting_nodes(py)
+    }
+
+    /// Pause, then ask the server which nodes are still held.
+    fn wait(&self, py: Python<'_>) -> PyResult<()> {
+        self.build.await_grant(py)
+    }
+
+    /// Give up each of `node_keys` this run writes, once.
+    fn release(&self, py: Python<'_>, node_keys: Vec<String>) -> PyResult<()> {
+        if self.hold {
+            return Ok(());
+        }
+        let writes = &self.build.execution.claim.request.write_set;
+        let node_keys: BTreeSet<String> = {
+            let mut released = self.build.released.lock().map_err(|_| poisoned())?;
+            node_keys
+                .into_iter()
+                .filter(|key| writes.contains(key) && released.insert(key.clone()))
+                .collect()
+        };
+        if node_keys.is_empty() {
+            return Ok(());
+        }
+        let event_key = format!(
+            "claims_released/{}",
+            node_keys
+                .iter()
+                .map(String::as_str)
+                .collect::<Vec<_>>()
+                .join("\n")
+        );
+        self.build.worker.bind(py).get().change(
+            py,
+            &event_key,
+            RunChange::ClaimsReleased { node_keys },
+        )
     }
 }
 
@@ -1184,16 +1316,23 @@ impl NativeOrchestrationWorker {
         })
     }
 
-    /// SIGTERM may arrive before the periodic heartbeat observes the durable cancellation fact.
+    /// Why the worker stopped on its own after losing its control server, if it did; that is a failure, not a cancellation.
+    pub fn lost_control(&self, py: Python<'_>) -> PyResult<Option<String>> {
+        self.with_owner(py, |owner| Ok(owner.session.lost_control()))
+    }
+
+    /// SIGTERM may arrive before the periodic heartbeat observes the durable cancellation fact. While the server is unreachable the last observed state stands; the heartbeat sees a cancellation once it answers.
     pub fn refresh_cancellation(&self, py: Python<'_>) -> PyResult<bool> {
         self.with_owner(py, |owner| {
             if owner.session.cancel_requested() {
                 return Ok(true);
             }
-            owner
-                .runtime
-                .block_on(owner.client.heartbeat())
-                .map_err(|error| PyRuntimeError::new_err(error.to_string()))
+            match owner.runtime.block_on(owner.client.heartbeat()) {
+                Ok(heartbeat) => owner.session.observe(heartbeat),
+                Err(error) if error.retryable() => {}
+                Err(error) => return Err(PyRuntimeError::new_err(error.to_string())),
+            }
+            Ok(owner.session.cancel_requested())
         })
     }
 
@@ -1205,40 +1344,52 @@ impl NativeOrchestrationWorker {
         self.with_owner(py, |owner| Ok(owner.session.execution.clone()))
     }
 
-    /// A bounded retry keeps the event identity across an uncertain acknowledgement or busy store.
+    /// Queue `change` behind this run's earlier changes; the outbox keeps its event identity across retries. A node's start waits until the server has it, unless the server is unreachable, so a node never writes before the run records it; a terminal change waits until the server has every change.
     pub fn change(&self, py: Python<'_>, key: &str, change: RunChange) -> PyResult<()> {
         py.detach(|| self.send_change(key, change))
     }
 
+    /// End the run as failed, naming the refusal that stopped its reports, when the server refused them but still answers; on an outage or a lost claim it can't hear this, and the worker's stderr says why instead. Why that report failed too, if it did.
+    fn report_refusal(&self, exit_code: i64) -> Option<WorkerError> {
+        let owner = self.owner.lock().unwrap_or_else(PoisonError::into_inner);
+        let owner = owner.as_ref()?;
+        let refusal = owner.outbox.refusal()?;
+        let change = RunChange::Finished {
+            outcome: RunOutcome::Failed,
+            reason: format!(
+                "{refusal}; the run's record stops there, and the worker's output on its host has the rest"
+            ),
+            exit_code: Some(exit_code),
+        };
+        let event_id = Uuid::new_v5(&owner.session.execution.claim.claim_id, b"worker-finished");
+        owner
+            .runtime
+            .block_on(owner.client.report(event_id, change))
+            .err()
+    }
+
     /// `change` from a thread that holds no Python lock, such as the worker's log sender.
     pub fn send_change(&self, key: &str, change: RunChange) -> PyResult<()> {
-        let owner = self.owner.lock().map_err(|_| unavailable())?;
-        let owner: &WorkerOwner = owner.as_ref().ok_or_else(unavailable)?;
-        {
-            let event_id = Uuid::new_v5(&owner.session.execution.claim.claim_id, key.as_bytes());
-            owner.runtime.block_on(async {
-                let mut attempts = 0;
-                loop {
-                    attempts += 1;
-                    match owner.client.report(event_id, change.clone()).await {
-                        Ok(_) => return Ok(()),
-                        Err(error)
-                            if attempts < REPORT_ATTEMPTS
-                                && match &error {
-                                    WorkerError::Transport(_) => true,
-                                    WorkerError::Rejected(status) => {
-                                        status.as_u16() == STORE_BUSY_STATUS
-                                    }
-                                    _ => false,
-                                } =>
-                        {
-                            tokio::time::sleep(std::time::Duration::from_millis(200)).await;
-                        }
-                        Err(error) => return Err(PyRuntimeError::new_err(error.to_string())),
-                    }
-                }
-            })
+        let (outbox, request) = {
+            let owner = self.owner.lock().map_err(|_| unavailable())?;
+            let owner: &WorkerOwner = owner.as_ref().ok_or_else(unavailable)?;
+            let claim = &owner.session.execution.claim;
+            (
+                Arc::clone(&owner.outbox),
+                RunChangeRequest {
+                    event_id: Uuid::new_v5(&claim.claim_id, key.as_bytes()),
+                    run_id: claim.request.run_id,
+                    claim_id: Some(claim.claim_id),
+                    change,
+                },
+            )
+        };
+        match request.change {
+            RunChange::NodeStarted { .. } => outbox.confirm(request),
+            RunChange::Finished { .. } => outbox.push(request).and_then(|()| outbox.drain()),
+            _ => outbox.push(request),
         }
+        .map_err(|error| ControlServerLost::new_err(error.to_string()))
     }
 
     /// Verify this retained baseline before the caller applies run settings or opens a warehouse.
@@ -1258,17 +1409,25 @@ impl NativeOrchestrationWorker {
                 .enable_all()
                 .build()
                 .map_err(|error| PyRuntimeError::new_err(error.to_string()))?;
-            let connected = runtime.block_on(async {
-                let client = connect_worker(server_url, bearer, identity)?;
-                let session = start_worker(&client, &snapshot.input).await?;
-                Ok::<_, sqlbuild_orchestration::worker::errors::WorkerError>((client, session))
-            });
+            let connected = runtime
+                .block_on(async {
+                    let client = connect_worker(server_url, bearer, identity)?;
+                    let session = start_worker(&client, &snapshot.input).await?;
+                    Ok::<_, WorkerError>((client, session))
+                })
+                .and_then(|(client, session)| {
+                    let grace = session.grace;
+                    let outbox = Arc::new(open_outbox(&client, (grace, session.control_lost()))?);
+                    Ok((client, session, (outbox, grace)))
+                });
             match connected {
-                Ok((client, session)) => Ok(NativeOrchestrationWorker {
+                Ok((client, session, (outbox, grace))) => Ok(NativeOrchestrationWorker {
                     owner: Mutex::new(Some(WorkerOwner {
                         runtime,
                         client,
                         session,
+                        outbox,
+                        grace,
                     })),
                 }),
                 Err(error) => {

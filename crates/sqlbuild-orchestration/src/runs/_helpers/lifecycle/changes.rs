@@ -77,6 +77,7 @@ pub(crate) fn validate_authority(
                 | RunChange::CheckStarted { .. }
                 | RunChange::CheckFinished { .. }
                 | RunChange::Compiled { .. }
+                | RunChange::ClaimsReleased { .. }
         ),
         RunAuthority::Worker { run_id, claim_id } => {
             run_id == request.run_id
@@ -92,6 +93,7 @@ pub(crate) fn validate_authority(
                         | RunChange::CheckFinished { .. }
                         | RunChange::Compiled { .. }
                         | RunChange::Recovered
+                        | RunChange::ClaimsReleased { .. }
                         | RunChange::AuditFailuresIgnored { .. }
                         | RunChange::SinkDeliveries { .. }
                         | RunChange::Finished {
@@ -145,9 +147,14 @@ pub(crate) fn validate_change(
         | RunChange::CheckStarted { .. }
         | RunChange::CheckFinished { .. }
         | RunChange::Compiled { .. }
+        | RunChange::ClaimsReleased { .. }
         | RunChange::AuditFailuresIgnored { .. }
         | RunChange::SinkDeliveries { .. } => {
             matches!(state.status, Running | Unresponsive)
+        }
+        RunChange::WorkerLost { worker_id, .. } => {
+            matches!(state.status, Running | Unresponsive)
+                && state.worker_instance == Some(worker_id)
         }
         RunChange::Unresponsive => state.status == Running,
         RunChange::Recovered => state.status == Unresponsive,

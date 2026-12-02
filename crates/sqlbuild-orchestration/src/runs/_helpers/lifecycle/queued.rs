@@ -1,5 +1,7 @@
 //! Initial run and node rows written when a run is queued; `rewrite_history` records what the request's own frozen inputs rewrite.
 
+use std::collections::BTreeSet;
+
 use serde_json::json;
 use sqlbuild_recall::records::main::sha256_hex::sha256_hex;
 
@@ -18,10 +20,7 @@ pub(crate) async fn project_queued_run(
     let now = transaction.now;
     let selection = serde_json::to_value(&request.selection)
         .map_err(|error| ControlError::Invalid(error.to_string()))?;
-    let digest = sha256_hex(
-        &serde_json::to_vec(&request.write_set)
-            .map_err(|error| ControlError::Invalid(error.to_string()))?,
-    );
+    let digest = write_set_digest(request)?;
     (transaction, _) = query(transaction,
         "INSERT INTO sqb_runs (run_id, location_id, target, snapshot_id, image_id, kind, origin, job_key, parent_run_id, root_run_id, trigger_id, tick_id, rerun_of_run_id, \
          requested_by, priority, selection_json, write_set_digest, status, queued_at, node_counts_json, last_event_storage_id, request_json, rewrite_history) \
@@ -39,10 +38,123 @@ pub(crate) async fn project_queued_run(
             Parameter::Text(request.requested_by.clone()), Parameter::Integer(request.priority), Parameter::Json(selection), Parameter::Text(digest),
             Parameter::Time(now), Parameter::Json(json!({"pending": request.selection.len()})), Parameter::Integer(cursor), Parameter::Json(json!(request)),
             Parameter::Boolean(rewrites_history(request, std::slice::from_ref(request)))]).await?;
+    insert_pending_nodes(transaction, request, &request.selection).await
+}
+
+/// A queued run no worker has claimed now also selects `added`: its row takes the new request and each added node starts pending. Whether it was still unclaimed.
+pub(crate) async fn extend_queued_run(
+    transaction: ControlTransaction,
+    request: &RunRequest,
+    added: &BTreeSet<String>,
+) -> Result<(ControlTransaction, bool), ControlError> {
+    let (transaction, unclaimed) = rewrite_queued_request(transaction, request).await?;
+    if !unclaimed {
+        return Ok((transaction, false));
+    }
+    Ok((
+        insert_pending_nodes(transaction, request, added).await?,
+        true,
+    ))
+}
+
+/// A queued run no worker has claimed no longer selects `removed`: its row takes the new request and their pending nodes go. Whether it was still unclaimed.
+pub(crate) async fn narrow_queued_run(
+    transaction: ControlTransaction,
+    request: &RunRequest,
+    removed: &BTreeSet<String>,
+) -> Result<(ControlTransaction, bool), ControlError> {
+    let (mut transaction, unclaimed) = rewrite_queued_request(transaction, request).await?;
+    if !unclaimed {
+        return Ok((transaction, false));
+    }
+    for node in removed {
+        (transaction, _) = query(
+            transaction,
+            "DELETE FROM sqb_run_nodes WHERE run_id=$1 AND node_key=$2 AND status='pending'",
+            vec![Parameter::Id(request.run_id), Parameter::Text(node.clone())],
+        )
+        .await?;
+    }
+    Ok((transaction, true))
+}
+
+/// The queued run's row takes its changed request, selection and write set, unless a worker has claimed it and so already holds its request. Whether it did.
+async fn rewrite_queued_request(
+    transaction: ControlTransaction,
+    request: &RunRequest,
+) -> Result<(ControlTransaction, bool), ControlError> {
+    let selection = serde_json::to_value(&request.selection)
+        .map_err(|error| ControlError::Invalid(error.to_string()))?;
+    let (transaction, rows) = query(transaction,
+        "UPDATE sqb_runs SET request_json=$2, selection_json=$3, write_set_digest=$4, node_counts_json=$5 \
+         WHERE run_id=$1 AND status='queued' AND worker_instance IS NULL RETURNING run_id",
+        vec![Parameter::Id(request.run_id), Parameter::Json(json!(request)), Parameter::Json(selection),
+            Parameter::Text(write_set_digest(request)?), Parameter::Json(json!({"pending": request.selection.len()}))]).await?;
+    Ok((transaction, !rows.is_empty()))
+}
+
+/// A queued member no worker has claimed now runs `request`, on another snapshot: its row takes the request, snapshot and image, and its pending nodes are projected again from that snapshot. Whether it was still unclaimed.
+pub(crate) async fn refreeze_queued_run(
+    transaction: ControlTransaction,
+    request: &RunRequest,
+) -> Result<(ControlTransaction, bool), ControlError> {
+    let selection = serde_json::to_value(&request.selection)
+        .map_err(|error| ControlError::Invalid(error.to_string()))?;
+    let (transaction, rows) = query(transaction,
+        "UPDATE sqb_runs SET snapshot_id=$2, image_id=$3, request_json=$4, selection_json=$5, write_set_digest=$6, node_counts_json=$7, rewrite_history=$8 \
+         WHERE run_id=$1 AND status='queued' AND worker_instance IS NULL RETURNING run_id",
+        vec![Parameter::Id(request.run_id), Parameter::Id(request.snapshot_id), Parameter::OptionalText(request.image_id.clone()),
+            Parameter::Json(json!(request)), Parameter::Json(selection), Parameter::Text(write_set_digest(request)?),
+            Parameter::Json(json!({"pending": request.selection.len()})),
+            Parameter::Boolean(rewrites_history(request, std::slice::from_ref(request)))]).await?;
+    if rows.is_empty() {
+        return Ok((transaction, false));
+    }
+    let (transaction, _) = query(
+        transaction,
+        "DELETE FROM sqb_run_nodes WHERE run_id=$1",
+        vec![Parameter::Id(request.run_id)],
+    )
+    .await?;
+    Ok((
+        insert_pending_nodes(transaction, request, &request.selection).await?,
+        true,
+    ))
+}
+
+/// A claimed run's frozen request takes the stale inputs found as it starts.
+pub(crate) async fn record_stale_reads(
+    transaction: ControlTransaction,
+    request: &RunRequest,
+) -> Result<ControlTransaction, ControlError> {
+    let (transaction, _) = query(
+        transaction,
+        "UPDATE sqb_runs SET request_json=$2 WHERE run_id=$1",
+        vec![
+            Parameter::Id(request.run_id),
+            Parameter::Json(json!(request)),
+        ],
+    )
+    .await?;
+    Ok(transaction)
+}
+
+fn write_set_digest(request: &RunRequest) -> Result<String, ControlError> {
+    Ok(sha256_hex(
+        &serde_json::to_vec(&request.write_set)
+            .map_err(|error| ControlError::Invalid(error.to_string()))?,
+    ))
+}
+
+async fn insert_pending_nodes(
+    mut transaction: ControlTransaction,
+    request: &RunRequest,
+    nodes: &BTreeSet<String>,
+) -> Result<ControlTransaction, ControlError> {
     let definitions;
     (transaction, definitions) =
-        read_snapshot_nodes(transaction, request.snapshot_id, &request.selection).await?;
-    for node in &request.selection {
+        read_snapshot_nodes(transaction, request.snapshot_id, nodes).await?;
+    for node in nodes {
         let materialization: Option<String> = definitions
             .get(node)
             .and_then(|definition| definition.definition.get("materialization"))

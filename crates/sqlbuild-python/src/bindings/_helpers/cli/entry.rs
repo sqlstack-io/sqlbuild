@@ -1,5 +1,6 @@
 //! The `sqb` entry: invocation scopes, parsing, observed dispatch and the error projection.
 
+use sqlbuild_python_base::command_runtime::models::CommandAdapterScope;
 use std::sync::Arc;
 use std::time::{Instant, SystemTime};
 
@@ -40,6 +41,7 @@ use sqlbuild_python_compile::compile_command::constants::COMPILE_COMMAND_NAME;
 use sqlbuild_python_compile::compile_command::main::invocation::format_compile_error_json::format_compile_error_json;
 use crate::bindings::_helpers::cost_report::attribution::take_cost_status;
 use crate::bindings::_helpers::cost_report::deferred::collect_deferred_cost_after_finish;
+use sqlbuild_python_project::project_snapshot::main::control_server_lost::control_server_lost;
 use crate::bindings::_helpers::diff_report::output::render_diff_error_json;
 use sqlbuild_python_base::native_host::models::InterruptHandler;
 use sqlbuild_python_base::native_host::main::interrupted::interrupted;
@@ -867,6 +869,7 @@ fn parsed_invocation<'py>(
             execute_parsed_invocation(args, handlers, identity, use_color)
         });
     }
+    let _adapters: CommandAdapterScope = CommandAdapterScope::open();
     with_given_settings(given, || {
         execute_parsed_invocation(args, handlers, identity, use_color)
     })
@@ -968,7 +971,15 @@ fn execute_parsed_invocation<'py>(
             Ok(()) => exit_status.unwrap_or(1),
             Err(_) => 1,
         };
-        let outcome = worker.finish(py, i32::try_from(code).unwrap_or(1))?;
+        let Some(outcome) = worker.finish(py, i32::try_from(code).unwrap_or(1))? else {
+            if let Err(error) = dispatched
+                && !control_server_lost(py, &error)
+            {
+                return Err(error);
+            }
+            finished?;
+            return exit(py, code.max(1));
+        };
         write_stderr(
             py,
             &format!("Worker execution completed: {}\n", outcome.as_str()),

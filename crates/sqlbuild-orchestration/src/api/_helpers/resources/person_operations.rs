@@ -23,11 +23,13 @@ use crate::declarations::main::change_person_trigger::change_person_trigger;
 use crate::declarations::models::TriggerChangeRequest;
 use crate::runs::main::listings::list_person_runs::list_person_runs;
 use crate::runs::main::requests::check_adhoc_run::check_adhoc_run;
+use crate::runs::main::requests::request_member_cancel::request_member_cancel;
+use crate::runs::main::requests::request_member_retry::request_member_retry;
 use crate::runs::main::requests::request_person_run::request_person_run;
 use crate::runs::main::requests::request_rerun::request_rerun;
 use crate::runs::models::{
-    AdhocCheck, AdhocCheckRequest, AdhocRunRequest, CancelRunRequest, JobRunRequest,
-    PersonRunRequest, RerunRequest, RunRecord,
+    AdhocCheck, AdhocCheckRequest, AdhocRunRequest, CancelMemberRequest, CancelRunRequest,
+    JobRunRequest, PersonRunRequest, RerunRequest, RetryMemberRequest, RunRecord,
 };
 use crate::runs::types::{CommandPlanner, RunsListing};
 use crate::store::errors::ControlError;
@@ -165,6 +167,38 @@ pub(crate) async fn rerun(
 ) -> Result<Json<MutationResponse>, ApiError> {
     Ok(Json(MutationResponse {
         applied: request_rerun(&store, (&context, Some(principal)), &request).await?,
+    }))
+}
+
+#[utoipa::path(post, path = "/api/control/runs/retry-member", operation_id = "retryGroupMember",
+    params(("x-sqb-csrf" = String, Header)), request_body = RetryMemberRequest,
+    responses((status = 200, body = MutationResponse, description = "Whether the member's next attempt was new; replaying the same request returns false"),
+        (status = 400, body = crate::api::models::ApiErrorBody, description = "The group run has ended, the job is still queued or running or isn't a member, or it has no unfinished nodes"),
+        (status = 401, description = "Session rejected"),
+        (status = 403, body = crate::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
+pub(crate) async fn retry_member(
+    (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
+    Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
+    Json(request): Json<RetryMemberRequest>,
+) -> Result<Json<MutationResponse>, ApiError> {
+    Ok(Json(MutationResponse {
+        applied: request_member_retry(&store, (&context, principal), &request).await?,
+    }))
+}
+
+#[utoipa::path(post, path = "/api/control/runs/cancel-member", operation_id = "cancelGroupMember",
+    params(("x-sqb-csrf" = String, Header)), request_body = CancelMemberRequest,
+    responses((status = 200, body = MutationResponse, description = "Whether the cancel was new; replaying the same request returns false"),
+        (status = 400, body = crate::api::models::ApiErrorBody, description = "The group run wasn't found, the job isn't a member, the member already ended, or the reason is empty"),
+        (status = 401, description = "Session rejected"),
+        (status = 403, body = crate::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
+pub(crate) async fn cancel_member(
+    (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
+    Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
+    Json(request): Json<CancelMemberRequest>,
+) -> Result<Json<MutationResponse>, ApiError> {
+    Ok(Json(MutationResponse {
+        applied: request_member_cancel(&store, (&context, principal), &request).await?,
     }))
 }
 
@@ -314,9 +348,10 @@ pub(crate) async fn change_trigger(
         ("before_queued_at" = Option<chrono::DateTime<chrono::Utc>>, Query, description = "With before_run_id: continue after this run of the previous page"),
         ("before_run_id" = Option<Uuid>, Query),
         ("queued" = Option<bool>, Query, description = "List queued runs in claim order, each with its position and what it waits on"),
-        ("run" = Option<Uuid>, Query, description = "List only this run and the runs its page shows beside it: its group run, its member runs, the run it reruns and its reruns")),
+        ("run" = Option<Uuid>, Query, description = "List only this run and the runs its page shows beside it: its group run, its member runs, the run it reruns and its reruns"),
+        ("node" = Option<String>, Query, description = "List only the runs that select this node key, newest first; pages with the before_* pair")),
     responses((status = 200, body = Vec<RunRecord>, description = "Runs newest first, or the queue in claim order"),
-        (status = 400, description = "Only one of the before_* pair was given, a cursor with queued, or run with any other option"),
+        (status = 400, description = "Only one of the before_* pair was given, a cursor or node with queued, or run with any other option"),
         (status = 401, description = "Session rejected"),
         (status = 403, body = crate::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn recent_runs(
@@ -326,24 +361,31 @@ pub(crate) async fn recent_runs(
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
 ) -> Result<Json<Vec<RunRecord>>, ApiError> {
     let limit = options.limit.unwrap_or(100);
+    let newest = |before| match options.node.clone() {
+        Some(node) => RunsListing::Selecting(node, limit, before),
+        None => RunsListing::Newest(limit, before),
+    };
     let listing = match (
         options.run,
         options.queued,
         options.before_queued_at,
         options.before_run_id,
     ) {
-        (Some(run_id), false, None, None) if options.limit.is_none() => RunsListing::Around(run_id),
+        (Some(run_id), false, None, None) if options.limit.is_none() && options.node.is_none() => {
+            RunsListing::Around(run_id)
+        }
         (Some(_), ..) => {
             return Err(ControlError::Invalid(
                 "run lists one run and its related runs; it takes no other options".into(),
             )
             .into());
         }
-        (None, false, Some(queued_at), Some(run_id)) => {
-            RunsListing::Newest(limit, Some((queued_at, run_id)))
+        (None, false, Some(queued_at), Some(run_id)) => newest(Some((queued_at, run_id))),
+        (None, false, None, None) => newest(None),
+        (None, true, None, None) if options.node.is_none() => RunsListing::Queue(limit),
+        (None, true, None, None) => {
+            return Err(ControlError::Invalid("the queue is not filtered by node".into()).into());
         }
-        (None, false, None, None) => RunsListing::Newest(limit, None),
-        (None, true, None, None) => RunsListing::Queue(limit),
         (None, true, ..) => {
             return Err(ControlError::Invalid("the queue is not paged".into()).into());
         }

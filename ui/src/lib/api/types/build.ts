@@ -8,7 +8,7 @@
 // (CLI, CI) show too.
 
 import type { Iso, PlatformEvent, Principal } from '../types';
-import type { NodeKind, QueueWait, Run, RunStatus, SensorFailing } from './operate';
+import type { NodeKind, NodeWait, QueueWait, Run, RunStatus, SensorFailing } from './operate';
 import type { MigrationEvent, OldNameView, RelationName } from './platform';
 
 // ---- node build state ----
@@ -52,8 +52,11 @@ export type SourceFreshness = {
 export type CheckCounts = { total: number; passing: number; warning: number; failing: number };
 
 export type CatalogNode = {
-	/** Set by a page following an active run: the node's state in that run, which outranks its last build. */
-	liveStatus?: 'run' | 'ok' | 'warn' | 'fail';
+	/**
+	 * Set by a page following a run: the node's state in that run, which outranks its last build. A run's
+	 * own graph also marks the nodes it skipped, is waiting on, or never ran.
+	 */
+	liveStatus?: 'run' | 'ok' | 'warn' | 'fail' | 'skip' | 'wait' | 'notrun';
 	key: string;
 	kind: NodeKind;
 	/** e.g. `table`, `view`, `incremental · merge`, `incremental · microbatch`; null for sources and Python nodes. */
@@ -381,6 +384,9 @@ export type EnvironmentChange = { before: string; after: string; detail: string 
 /** Average cost per run of a job before and after the deploy, from cost rollups. */
 export type CostChange = { jobKey: string; before: number; after: number; unit: CostUnit; runsAfter: number };
 
+/** When a snapshot was published, and by whom when known. */
+export type Publication = Pick<SnapshotChange, 'generation' | 'publishedAt' | 'publishedBy'>;
+
 export type SnapshotChange = {
 	snapshotId: string;
 	generation: number;
@@ -404,7 +410,7 @@ export type SnapshotChange = {
 
 // ---- overview ----
 
-export type AttentionRun = Pick<Run, 'id' | 'jobKey' | 'kind' | 'status' | 'statusReason' | 'nodeCounts' | 'startedAt' | 'endedAt'>;
+export type AttentionRun = Pick<Run, 'id' | 'jobKey' | 'kind' | 'status' | 'statusReason' | 'failure' | 'nodeCounts' | 'startedAt' | 'endedAt'>;
 
 /** Who marked a problem run handled; everyone who can see the run sees it. */
 export type Acknowledgement = { by: string; at: Iso };
@@ -439,6 +445,8 @@ export type AttentionItem =
 	| { kind: 'stale_models'; changed: string[]; behind: string[]; condition?: AttentionCondition }
 	| { kind: 'stale_sources'; sources: ({ key: string } & SourceFreshness)[]; condition?: AttentionCondition }
 	| { kind: 'platform_event'; event: PlatformEvent; condition?: AttentionCondition }
+	/** A started run waiting to write nodes other runs hold. */
+	| { kind: 'run_waiting'; run: AttentionRun; waitingFor: NodeWait[]; condition?: AttentionCondition }
 	| { kind: 'queue_blocked'; runId: string; jobKey: string | null; queuedAt: Iso; waits: QueueWait[]; condition?: AttentionCondition }
 	| { kind: 'calendar_low'; triggerId: string; triggerName: string; detail: string; condition?: AttentionCondition }
 	/** A sensor whose latest ticks failed; it leaves the list with the next good tick. */

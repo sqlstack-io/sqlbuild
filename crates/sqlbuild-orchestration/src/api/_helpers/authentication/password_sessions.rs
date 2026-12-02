@@ -131,6 +131,14 @@ pub(crate) fn person_routes() -> Router<ControlStore> {
             post(crate::api::_helpers::resources::person_operations::rerun),
         )
         .route(
+            "/api/control/runs/retry-member",
+            post(crate::api::_helpers::resources::person_operations::retry_member),
+        )
+        .route(
+            "/api/control/runs/cancel-member",
+            post(crate::api::_helpers::resources::person_operations::cancel_member),
+        )
+        .route(
             "/api/control/triggers",
             post(crate::api::_helpers::resources::person_operations::change_trigger),
         )
@@ -201,6 +209,14 @@ pub(crate) fn person_routes() -> Router<ControlStore> {
             get(crate::api::_helpers::resources::person_reads::run_nodes),
         )
         .route(
+            "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/member-nodes",
+            get(crate::api::_helpers::resources::person_reads::run_member_nodes),
+        )
+        .route(
+            "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/edges",
+            get(crate::api::_helpers::resources::person_reads::run_edges),
+        )
+        .route(
             "/api/control/locations/{location_id}/targets/{target}/nodes",
             get(crate::api::_helpers::resources::person_reads::nodes),
         )
@@ -227,6 +243,10 @@ pub(crate) fn person_routes() -> Router<ControlStore> {
         .route(
             "/api/control/locations/{location_id}/targets/{target}/triggers/{trigger_id}/ticks",
             get(crate::api::_helpers::resources::person_reads::ticks),
+        )
+        .route(
+            "/api/control/locations/{location_id}/targets/{target}/ticks",
+            get(crate::api::_helpers::resources::person_reads::target_ticks),
         )
         .route(
             "/api/control/locations/{location_id}/targets/{target}/triggers/{trigger_id}/changes",

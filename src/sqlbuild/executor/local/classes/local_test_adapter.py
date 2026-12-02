@@ -1,13 +1,18 @@
-"""A run-scoped in-memory DuckDB that runs a project's unit test SQL, converted by SQLQuack."""
+"""A run-scoped in-memory DuckDB that runs a project's unit test SQL, converted by SQLBabel."""
 
 from __future__ import annotations
 
 import threading
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
+from pathlib import Path
 from typing import Any
 
+import sqlbabel
+
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
+from sqlbuild.adapter.contract.models import FunctionDefinition, TemporaryFunction
 from sqlbuild.adapters.duckdb.classes.duckdb_adapter import DuckDbAdapter
+from sqlbuild.compiler.compile.types import FunctionLanguage
 from sqlbuild.errors.contracts.exceptions import ExecutorInputError, LocalRunRefusedError
 from sqlbuild.executor.local._helpers.conversion import converted
 from sqlbuild.executor.local._helpers.runtime import local_run_refusal
@@ -15,6 +20,7 @@ from sqlbuild.executor.local.constants import (
     CANNOT_RUN_LOCALLY_CODE,
     CANNOT_RUN_LOCALLY_HELP,
     CONVERTED_DIALECT,
+    FUNCTION_REASON_CATEGORY,
     UTC_TIME_ZONE,
 )
 from sqlbuild.executor.local.models import ConvertedSql
@@ -35,6 +41,7 @@ class LocalTestAdapter(DuckDbAdapter):
         project_adapter: BaseAdapter,
         schema: Mapping[str, Any] | None,
         time_zone: str | None,
+        function_sources: Mapping[str, tuple[Path, str]],
     ) -> None:
         super().__init__()
         self._project_adapter: BaseAdapter = project_adapter
@@ -43,12 +50,24 @@ class LocalTestAdapter(DuckDbAdapter):
         self._time_zone: str | None = time_zone
         self._macros_lock: threading.Lock = threading.Lock()
         self._macros: dict[int, set[str]] = {}
+        self._function_sources: Mapping[str, tuple[Path, str]] = function_sources
+        self._handlers: dict[str, Callable[..., Any]] = {}
+        self._functions: dict[int, set[str]] = {}
 
     def sql_analysis_dialect(self) -> str | None:
         return self._dialect
 
     def render_set_difference_operator(self) -> str:
         return self._project_adapter.render_set_difference_operator()
+
+    def render_create_temporary_function(
+        self, *, name: str, definition: FunctionDefinition
+    ) -> TemporaryFunction | None:
+        """A converted test's Python function needs no copy: each statement registers its own."""
+
+        if self._dialect == CONVERTED_DIALECT and definition.language == FunctionLanguage.PYTHON:
+            return TemporaryFunction(target=definition.destination, statements=())
+        return super().render_create_temporary_function(name=name, definition=definition)
 
     def create_sql_test_output(self, *, connection: Any, sql: str, name: str) -> str | None:
         """Compare inline: each comparison converts as one statement."""
@@ -87,6 +106,7 @@ class LocalTestAdapter(DuckDbAdapter):
         object.__setattr__(connection, "raw_connection", duckdb.connect(database=":memory:"))
         with self._macros_lock:
             self._macros.pop(id(connection), None)
+            self._functions.pop(id(connection), None)
         with StatementLifecycle.run_on_scope(LOCAL_RUN_ON):
             _ = super().execute(connection=connection, sql=_UTC_SESSION_SQL)
 
@@ -98,7 +118,7 @@ class LocalTestAdapter(DuckDbAdapter):
         )
         if not conversion.converted:
             raise ExecutorInputError(
-                "SQLQuack refused SQL the local test run needed: "
+                "SQLBabel refused SQL the local test run needed: "
                 + "; ".join(
                     f"{refusal.get('code')}: {refusal.get('label')}"
                     for refusal in conversion.refusals
@@ -107,6 +127,7 @@ class LocalTestAdapter(DuckDbAdapter):
                 help=CANNOT_RUN_LOCALLY_HELP,
             )
         self._install_macros(connection=connection, macros=conversion.macros)
+        self._register_functions(connection=connection, functions=conversion.python_functions)
         return super().execute(connection=connection, sql=conversion.sql)
 
     def _install_macros(self, *, connection: Any, macros: tuple[str, ...]) -> None:
@@ -118,3 +139,58 @@ class LocalTestAdapter(DuckDbAdapter):
             installed.update(missing)
         for macro in missing:
             _ = super().execute(connection=connection, sql=macro)
+
+    def _register_functions(
+        self, *, connection: Any, functions: tuple[Mapping[str, Any], ...]
+    ) -> None:
+        """Register the project Python functions converted SQL calls, once per connection."""
+
+        with self._macros_lock:
+            registered: set[str] = self._functions.setdefault(id(connection), set())
+            missing: list[Mapping[str, Any]] = [
+                function for function in functions if function["name"] not in registered
+            ]
+        if missing:
+            connection.complete()
+        for function in missing:
+            name: str = function["name"]
+            handler: Callable[..., Any] = self._handler(name)
+            try:
+                sqlbabel.register_functions(
+                    connection=connection.raw_connection,
+                    functions=[function],
+                    handlers={name: handler},
+                )
+            except Exception as error:
+                raise LocalRunRefusedError(
+                    f"the test calls project function {name}, which DuckDB could not register "
+                    f"where the tests run: {type(error).__name__}: {error}",
+                    category=FUNCTION_REASON_CATEGORY,
+                    construct=name,
+                    help=CANNOT_RUN_LOCALLY_HELP,
+                ) from error
+            with self._macros_lock:
+                registered.add(name)
+
+    def _handler(self, name: str) -> Callable[..., Any]:
+        """The project function `name` resolves to, imported from its file once per run."""
+
+        with self._macros_lock:
+            handler: Callable[..., Any] | None = self._handlers.get(name)
+        if handler is not None:
+            return handler
+        source_file_path, entry_point = self._function_sources[name]
+        try:
+            handler = self._load_python_udf_callable(
+                source_file_path=source_file_path, entry_point=entry_point
+            )
+        except Exception as error:
+            raise LocalRunRefusedError(
+                f"the test calls project function {name}, whose Python code does not load "
+                f"where the tests run: {type(error).__name__}: {error}",
+                category=FUNCTION_REASON_CATEGORY,
+                construct=name,
+                help=CANNOT_RUN_LOCALLY_HELP,
+            ) from error
+        with self._macros_lock:
+            return self._handlers.setdefault(name, handler)

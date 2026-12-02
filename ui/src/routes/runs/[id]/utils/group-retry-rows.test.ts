@@ -1,0 +1,83 @@
+import { describe, expect, it } from 'vitest';
+import type { Run, RunNode } from '$lib/api';
+import { groupRetryRows } from './group-retry-rows';
+
+const job = (id: string, jobKey: string, status: Run['status'], memberAttempt: number | null = null, extra: Partial<Run> = {}) =>
+	({ id, jobKey, status, memberAttempt, launchedAt: status === 'queued' ? null : '2026-11-29T02:00:00Z', rerunOfRunId: null, requestedBy: { kind: 'person', name: 'ada', displayName: 'Ada' }, ...extra }) as unknown as Run;
+// As the client reads `system:retry` on a group a schedule started: named by its trigger.
+const RETRY = { kind: 'system', name: 'nightly_schedule', displayName: 'nightly_schedule' } as Run['requestedBy'];
+const node = (runId: string, name: string, status: RunNode['status']) => ({ runId, nodeKey: `model:${name}`, status }) as RunNode;
+
+describe('the Rerun rows of a group run under way', () => {
+	it("offers nothing once a failed job's retry is under way, and reads only the latest attempt's nodes", () => {
+		const first = job('a1', 'core', 'failed');
+		const nodes = [node('a1', 'orders', 'failed'), node('a1', 'revenue', 'skipped')];
+		// A person's retry queued: the server refuses another until it has run.
+		expect(groupRetryRows([first, job('a2', 'core', 'queued', 2, { rerunOfRunId: 'a1' })], nodes)).toEqual([]);
+
+		// The second attempt failed too, on another node: only its nodes count.
+		const rows = groupRetryRows([first, job('a2', 'core', 'failed', 2)], [...nodes, node('a2', 'orders', 'success'), node('a2', 'revenue', 'failed')]);
+		expect(rows.map((r) => [r.scope, r.label, r.description, r.count, r.jobs])).toEqual([
+			['unfinished_nodes', 'Rerun failed nodes', 'Failed nodes and what they blocked', '1 node', ['core']],
+			['whole_job', 'Rerun failed job', 'Every node again, including those that built', '2 nodes', ['core']]
+		]);
+	});
+
+	it('retries a cancelled job by what it left unfinished, and several failed jobs together', () => {
+		const cancelled = groupRetryRows([job('c', 'exports', 'cancelled'), job('s', 'stage', 'success')], [node('c', 'files', 'success'), node('c', 'feed', 'cancelled'), node('c', 'archive', 'not_run'), node('s', 'orders', 'success')]);
+		expect(cancelled.map((r) => [r.label, r.description, r.count])).toEqual([
+			['Rerun unfinished nodes', "Nodes that didn't run", '2 nodes'],
+			['Rerun failed job', 'Every node again, including those that built', '3 nodes']
+		]);
+
+		const two = groupRetryRows([job('x', 'core', 'failed'), job('y', 'finance', 'failed')], [node('x', 'orders', 'failed'), node('x', 'revenue', 'skipped'), node('y', 'ledger', 'failed'), node('y', 'close', 'success')]);
+		expect(two.map((r) => [r.label, r.description, r.count, r.jobs])).toEqual([
+			['Rerun failed nodes', 'Failed nodes and what they blocked', '3 nodes', ['core', 'finance']],
+			['Rerun failed jobs', 'Every node again, including those that built', '4 nodes', ['core', 'finance']]
+		]);
+
+		// marketplace's nodes were skipped because partners' loader failed, not by a failure of its own: the server
+		// refuses to retry them as unfinished, so only the whole-job row offers marketplace.
+		const upstream = { ...node('m', 'listings', 'skipped'), skippedBecauseOf: { nodeKey: 'model:partner_feed', runId: 'm', jobKey: 'marketplace' } } as RunNode;
+		const own = { ...node('x', 'revenue', 'skipped'), skippedBecauseOf: { nodeKey: 'model:orders', runId: 'x', jobKey: 'core' } } as RunNode;
+		const across = groupRetryRows([job('x', 'core', 'failed'), job('m', 'marketplace', 'failed')], [node('x', 'orders', 'failed'), own, upstream, node('m', 'gmv', 'success')]);
+		expect(across.map((r) => [r.description, r.count, r.jobs])).toEqual([
+			['Failed nodes and what they blocked', '2 nodes', ['core']],
+			['Every node again, including those that built', '4 nodes', ['core', 'marketplace']]
+		]);
+
+		// finance failed only an audit, so it has nothing unfinished: only the whole-job row retries it.
+		const audit = groupRetryRows([job('x', 'core', 'failed'), job('y', 'finance', 'failed')], [node('x', 'orders', 'failed'), node('y', 'close', 'success')]);
+		expect(audit.map((r) => [r.description, r.jobs])).toEqual([
+			['Failed nodes and what they blocked', ['core']],
+			['Every node again, including those that built', ['core', 'finance']]
+		]);
+	});
+
+	it("offers a job whose automatic retry waits out its delay, by what its failed attempt left, and counts a full rerun by the job's first attempt", () => {
+		const first = job('a1', 'core', 'failed');
+		const nodes = [node('a1', 'orders', 'success'), node('a1', 'revenue', 'failed'), node('a1', 'margin', 'skipped')];
+		const waiting = job('a2', 'core', 'queued', 2, { rerunOfRunId: 'a1', requestedBy: RETRY });
+		const rows = groupRetryRows([first, waiting], [...nodes, node('a2', 'revenue', 'pending'), node('a2', 'margin', 'pending')]);
+		expect(rows.map((r) => [r.scope, r.description, r.count, r.jobs])).toEqual([
+			['unfinished_nodes', 'Failed nodes and what they blocked', '2 nodes', ['core']],
+			['whole_job', 'Every node again, including those that built', '3 nodes', ['core']]
+		]);
+		// Once launched, the automatic retry is running: nothing to offer.
+		expect(groupRetryRows([first, { ...waiting, launchedAt: '2026-11-29T02:05:00Z' }], nodes)).toEqual([]);
+
+		// A second attempt that rebuilt only revenue and failed again: a full rerun still builds all three.
+		const again = groupRetryRows([first, job('a2', 'core', 'failed', 2, { rerunOfRunId: 'a1' })], [...nodes, node('a2', 'revenue', 'failed')]);
+		expect(again.map((r) => r.count)).toEqual(['1 node', '3 nodes']);
+	});
+
+	it("reads a person's retry that replaced a waiting automatic one as the job's latest attempt", () => {
+		const first = job('a1', 'core', 'failed');
+		const replaced = job('a2', 'core', 'cancelled', 2, { rerunOfRunId: 'a1', requestedBy: RETRY, launchedAt: null });
+		const nodes = [node('a1', 'orders', 'failed'), node('a2', 'orders', 'cancelled')];
+		// Queued: the server refuses another retry until it has run.
+		expect(groupRetryRows([first, replaced, job('a3', 'core', 'queued', 2, { rerunOfRunId: 'a2' })], nodes)).toEqual([]);
+		// Built: the job recovered, so there is nothing to rerun.
+		expect(groupRetryRows([first, replaced, job('a3', 'core', 'success', 2, { rerunOfRunId: 'a2' })], [...nodes, node('a3', 'orders', 'success')])).toEqual([]);
+	});
+});

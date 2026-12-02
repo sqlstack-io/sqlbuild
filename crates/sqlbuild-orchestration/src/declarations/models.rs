@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::sensors::models::SensorDefinition;
+use crate::store::errors::ControlError;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -159,6 +160,9 @@ pub struct GroupDefinition {
     /// Each member whose `[dependencies] on_failure` is not `partial`, with its policy.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub dependency_failure: BTreeMap<String, DependencyFailure>,
+    /// Whether every member runs the version the group run started on; otherwise each member runs the newest published version when it starts.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub pin_version: bool,
 }
 
 impl GroupDefinition {
@@ -568,4 +572,23 @@ pub struct ProviderSetting {
 pub struct ProviderConsumer {
     pub kind: String,
     pub name: String,
+}
+
+/// Snapshots' declarations as read together, each taken by its snapshot.
+#[derive(Debug, Default)]
+pub(crate) struct FrozenDefinitions {
+    pub(crate) by_snapshot: BTreeMap<Uuid, Result<Definitions, ControlError>>,
+}
+
+impl FrozenDefinitions {
+    /// The declarations of `snapshot_id`; a snapshot that was not read is unreadable like one that no longer decodes.
+    pub(crate) fn take(&mut self, snapshot_id: Uuid) -> Result<Definitions, ControlError> {
+        self.by_snapshot.remove(&snapshot_id).unwrap_or_else(|| {
+            Err(ControlError::UnreadableSnapshot {
+                snapshot_id,
+                run_id: None,
+                detail: "its declarations were not read".into(),
+            })
+        })
+    }
 }

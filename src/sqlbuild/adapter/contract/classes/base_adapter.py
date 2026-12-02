@@ -41,6 +41,9 @@ from sqlbuild.adapter.contract.exceptions import (
 )
 from sqlbuild.adapter.contract.main.column_name_key import column_name_key
 from sqlbuild.adapter.contract.main.estimates_one_at_a_time import estimates_one_at_a_time
+from sqlbuild.adapter.contract.main.information_schema_columns_sql import (
+    information_schema_columns_sql,
+)
 from sqlbuild.adapter.contract.main.run_relation_read_probe import run_relation_read_probe
 from sqlbuild.adapter.contract.main.same_view_definition import same_view_definition
 from sqlbuild.adapter.contract.main.unsupported_relation_usage import unsupported_relation_usage
@@ -115,6 +118,7 @@ class BaseAdapter(RetentionAdapterMixin, RunsTableMixin, StrictAdapter):
     relation_grants_supported: ClassVar[bool] = True
     views_read_with_reader_access: ClassVar[bool] = False
     allows_implicit_managed_write_schema: ClassVar[bool] = False
+    local_database_path_key: ClassVar[str | None] = None
     execution_duration_limit_seconds: ClassVar[int | None] = None
     statement_cancellation_is_asynchronous: ClassVar[bool] = False
     statement_limit_excludes_queueing: ClassVar[bool] = False
@@ -556,13 +560,7 @@ class BaseAdapter(RetentionAdapterMixin, RunsTableMixin, StrictAdapter):
         schema: str | None,
         name: str,
     ) -> tuple[ColumnInfo, ...]:
-        query: str = (
-            "SELECT column_name, data_type FROM information_schema.columns "
-            f"WHERE table_name = {_quote_sql_string(name)}"
-            + (f" AND table_schema = {_quote_sql_string(schema)}" if schema else "")
-            + (f" AND table_catalog = {_quote_sql_string(database)}" if database else "")
-            + " ORDER BY ordinal_position"
-        )
+        query: str = information_schema_columns_sql(database=database, schema=schema, name=name)
         cursor: Any = connection.execute(query)
         return tuple(ColumnInfo(name=row[0], type=row[1]) for row in cursor.fetchall())
 
@@ -702,6 +700,21 @@ class BaseAdapter(RetentionAdapterMixin, RunsTableMixin, StrictAdapter):
         )
         return (delete_sql, *insert_stmts)
 
+    def render_cursor_window(
+        self,
+        *,
+        column_sql: str,
+        cursor_start: str,
+        cursor_end: str,
+        cursor_type: str | None = None,
+    ) -> str:
+        """The condition that `column_sql` lies in the cursor window a delete_insert replaces."""
+
+        return (
+            f"{column_sql} >= {self._quote_sql_string(cursor_start)} "
+            f"AND {column_sql} < {self._quote_sql_string(cursor_end)}"
+        )
+
     def render_delete_insert_cursor(
         self,
         *,
@@ -714,11 +727,11 @@ class BaseAdapter(RetentionAdapterMixin, RunsTableMixin, StrictAdapter):
         cursor_type: str | None = None,
         unique_key: tuple[str, ...] = (),
     ) -> tuple[str, ...]:
-        delete_sql: str = (
-            f"DELETE FROM {destination} "
-            f"WHERE {self.render_identifier(cursor_column)} >= "
-            f"{self._quote_sql_string(cursor_start)} "
-            f"AND {self.render_identifier(cursor_column)} < {self._quote_sql_string(cursor_end)}"
+        delete_sql: str = f"DELETE FROM {destination} WHERE " + self.render_cursor_window(
+            column_sql=self.render_identifier(cursor_column),
+            cursor_start=cursor_start,
+            cursor_end=cursor_end,
+            cursor_type=cursor_type,
         )
         if unique_key:
             return (

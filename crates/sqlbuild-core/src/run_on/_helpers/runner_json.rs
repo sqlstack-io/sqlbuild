@@ -45,6 +45,10 @@ fn refusal(value: &Value) -> LocalRefusal {
                 column: number(place, "column").unwrap_or(0),
                 snippet: text(place, "snippet").unwrap_or_default(),
             }),
+        generated: value
+            .get("generated")
+            .and_then(Value::as_bool)
+            .unwrap_or(false),
     }
 }
 

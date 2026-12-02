@@ -4,7 +4,7 @@ from dataclasses import replace
 from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 import pytest
 
@@ -26,6 +26,8 @@ from tests.unit.src.sqlbuild.cost.helpers import build_cost_run_record
 
 
 class _RefreshingCostAdapter:
+    local_database_path_key: ClassVar[str | None] = None
+
     def cost_capability(self) -> CostCapability:
         return CostCapability.SNOWFLAKE_QUERY_HISTORY
 
@@ -42,6 +44,8 @@ class _RefreshingCostAdapter:
 
 
 class _StaticCostAdapter:
+    local_database_path_key: ClassVar[str | None] = None
+
     def __init__(self, summary: RunCostSummary) -> None:
         self.summary = summary
 

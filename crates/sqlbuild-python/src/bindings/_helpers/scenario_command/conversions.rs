@@ -11,9 +11,9 @@ use sqlbuild_core::scenario_command::main::build_local_runtime_artifacts::build_
 use sqlbuild_core::scenario_command::main::build_runtime_artifacts::build_runtime_artifacts;
 use sqlbuild_core::scenario_command::main::write_runtime_artifacts::write_runtime_artifacts;
 use sqlbuild_core::scenario_command::models::{
-    AssertionRow, CaptureRelationRow, CaptureRow, CodedText, ExpectationSql, ExpectedRow,
-    FixtureStatements, FunctionStatements, LoadedRelation, LocalRuntimeInputs, ModelArtifactEntry,
-    NamedStatements, RetainedInputs, RetainedRelation, ScenarioResultRow, WarehouseRuntimeInputs,
+    AssertionRow, CodedText, ExpectationSql, ExpectedRow, FixtureStatements, FunctionStatements,
+    LocalRuntimeInputs, ModelArtifactEntry, NamedStatements, ScenarioResultRow,
+    WarehouseRuntimeInputs,
 };
 use sqlbuild_host::entries::models::AdapterHost;
 use sqlbuild_host::models::{ExecutionStatus, ScenarioRunResult};
@@ -23,7 +23,6 @@ use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 
-const SUCCESS_STATUS: &str = "success";
 const SQL_EVENT_KIND: &str = "sql";
 const PASS_STATUS: &str = "PASS";
 const FAIL_STATUS: &str = "FAIL";
@@ -37,33 +36,6 @@ fn items<'py>(value: &Bound<'py, PyAny>) -> PyResult<Vec<Bound<'py, PyAny>>> {
 
 fn enum_value(value: &Bound<'_, PyAny>) -> PyResult<String> {
     native_field(value, "value")?.extract()
-}
-
-/// `result.status` is the given `ExecutionStatus` value.
-pub(crate) fn matching_status(result: &Bound<'_, PyAny>, status: &str) -> PyResult<bool> {
-    Ok(enum_value(&native_field(result, "status")?)? == status)
-}
-
-pub(crate) fn succeeded(result: &Bound<'_, PyAny>) -> PyResult<bool> {
-    matching_status(result, SUCCESS_STATUS)
-}
-
-/// `path.as_posix()`.
-fn posix(path: &Bound<'_, PyAny>) -> PyResult<String> {
-    path.call_method0("as_posix")?.extract()
-}
-
-/// The result's coded error, when its message is set.
-fn coded_error(result: &Bound<'_, PyAny>) -> PyResult<Option<CodedText>> {
-    let message: Option<String> = native_field(result, "error_message")?.extract()?;
-    let Some(message) = message else {
-        return Ok(None);
-    };
-    Ok(Some(CodedText {
-        code: native_field(result, "error_code")?.extract()?,
-        message,
-        help: native_field(result, "error_help")?.extract()?,
-    }))
 }
 
 fn result_error(
@@ -150,84 +122,6 @@ pub(crate) fn scenario_result_row(
     })
 }
 
-/// `manifest_path` relative to the project when it is inside it, as a POSIX path.
-fn display_path(
-    manifest_path: &Bound<'_, PyAny>,
-    project_dir: &Bound<'_, PyAny>,
-) -> PyResult<String> {
-    match manifest_path.call_method1("relative_to", (project_dir,)) {
-        Ok(relative) => posix(&relative),
-        Err(error)
-            if error.is_instance_of::<pyo3::exceptions::PyValueError>(manifest_path.py()) =>
-        {
-            posix(manifest_path)
-        }
-        Err(error) => Err(error),
-    }
-}
-
-/// One `ScenarioSnapshotCaptureRunResult` as capture and sync rows show it.
-pub(crate) fn capture_row(
-    result: &Bound<'_, PyAny>,
-    (project_dir, scenario_plan): (&Bound<'_, PyAny>, Option<&Bound<'_, PyAny>>),
-) -> PyResult<CaptureRow> {
-    let retained: bool = native_field(result, "retained")?.is_truthy()?;
-    let capture: Bound<'_, PyAny> = native_field(result, "capture_result")?;
-    let (relations, snapshot_path) = if capture.is_none() {
-        (None, None)
-    } else {
-        let relations: Vec<CaptureRelationRow> =
-            items(&native_field(&capture, "relation_results")?)?
-                .iter()
-                .map(|relation| {
-                    Ok(CaptureRelationRow {
-                        kind: enum_value(&native_field(relation, "kind")?)?,
-                        logical_name: native_field(relation, "logical_name")?.extract()?,
-                        passed: succeeded(relation)?,
-                        row_count: native_field(relation, "row_count")?.extract()?,
-                        byte_count: native_field(relation, "byte_count")?.extract()?,
-                    })
-                })
-                .collect::<PyResult<_>>()?;
-        let manifest_path: Bound<'_, PyAny> = native_field(&capture, "manifest_path")?;
-        let snapshot_path: Option<String> = if manifest_path.is_none() {
-            None
-        } else {
-            Some(display_path(&manifest_path, project_dir)?)
-        };
-        (Some(relations), snapshot_path)
-    };
-    let retained_inputs: Option<RetainedInputs> = if retained && scenario_plan.is_some() {
-        Some(RetainedInputs {
-            fixtures: items(&native_field(result, "fixture_results")?)?
-                .iter()
-                .map(|fixture| {
-                    Ok(RetainedRelation {
-                        kind: enum_value(&native_field(fixture, "kind")?)?,
-                        logical_name: native_field(fixture, "logical_name")?.extract()?,
-                        physical_name: native_field(fixture, "target_relation")?.extract()?,
-                    })
-                })
-                .collect::<PyResult<_>>()?,
-            seeds: items(&native_field(result, "seed_results")?)?
-                .iter()
-                .map(|seed| native_field(seed, "seed_name")?.extract())
-                .collect::<PyResult<_>>()?,
-        })
-    } else {
-        None
-    };
-    Ok(CaptureRow {
-        name: native_field(result, "scenario_name")?.extract()?,
-        passed: succeeded(result)?,
-        error: coded_error(result)?,
-        retained,
-        relations,
-        snapshot_path,
-        retained_inputs,
-    })
-}
-
 /// The SQL contents of an executed result's lifecycle events.
 fn sql_statements(result: &Bound<'_, PyAny>) -> PyResult<Vec<String>> {
     let mut statements: Vec<String> = Vec::new();
@@ -237,6 +131,20 @@ fn sql_statements(result: &Bound<'_, PyAny>) -> PyResult<Vec<String>> {
         }
     }
     Ok(statements)
+}
+
+/// The SQL each fixture of an executed scenario ran to create its table.
+fn fixture_statements(result: &Bound<'_, PyAny>) -> PyResult<Vec<FixtureStatements>> {
+    items(&native_field(result, "fixture_results")?)?
+        .iter()
+        .map(|fixture| {
+            Ok(FixtureStatements {
+                kind: enum_value(&native_field(fixture, "kind")?)?,
+                logical_name: native_field(fixture, "logical_name")?.extract()?,
+                statements: sql_statements(fixture)?,
+            })
+        })
+        .collect()
 }
 
 fn cleanup_statements(cleanup: &Bound<'_, PyAny>) -> PyResult<Option<Vec<String>>> {
@@ -312,16 +220,7 @@ pub(crate) fn write_warehouse_runtime_target(
     };
     let inputs: WarehouseRuntimeInputs = WarehouseRuntimeInputs {
         prepare_cleanup: cleanup_statements(&native_field(result, "prepare_cleanup_result")?)?,
-        fixtures: items(&native_field(result, "fixture_results")?)?
-            .iter()
-            .map(|fixture| {
-                Ok(FixtureStatements {
-                    kind: enum_value(&native_field(fixture, "kind")?)?,
-                    logical_name: native_field(fixture, "logical_name")?.extract()?,
-                    statements: sql_statements(fixture)?,
-                })
-            })
-            .collect::<PyResult<_>>()?,
+        fixtures: fixture_statements(result)?,
         seeds: named(native_field(result, "seed_results")?, "seed_name")?,
         models: named(native_field(result, "model_results")?, "model_name")?,
         model_entries: items(&native_field(scenario_plan, "model_entries")?)?
@@ -400,18 +299,7 @@ pub(crate) fn write_local_runtime_target(
         }
     }
     let inputs: LocalRuntimeInputs = LocalRuntimeInputs {
-        loaded_relations: items(&native_field(result, "local_snapshot_relations")?)?
-            .iter()
-            .map(|relation| {
-                Ok(LoadedRelation {
-                    kind: enum_value(&native_field(relation, "kind")?)?,
-                    logical_name: native_field(relation, "logical_name")?.extract()?,
-                    file_path: posix(&native_field(relation, "file_path")?)?,
-                    table_name: native_field(relation, "table_name")?.extract()?,
-                    row_count: native_field(relation, "row_count")?.extract()?,
-                })
-            })
-            .collect::<PyResult<_>>()?,
+        fixtures: fixture_statements(result)?,
         functions,
         models: items(&native_field(&local_plan, "model_entries")?)?
             .iter()

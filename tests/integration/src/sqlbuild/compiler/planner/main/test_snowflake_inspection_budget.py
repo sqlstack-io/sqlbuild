@@ -115,7 +115,7 @@ def test_given_large_multi_schema_project_when_planning_then_metadata_reads_stay
     [
         SnowflakeCursorBoundsBudgetTestCase(
             description="batched statements read each relation once with bounded parallelism",
-            statement_latency_seconds=0.002,
+            parallel_batches=2,
             expected_max_concurrency=OfflineSnowflakeAdapter.metadata_inspection_concurrency,
         )
     ],
@@ -131,7 +131,7 @@ def test_given_incremental_models_when_planning_then_cursor_bounds_run_in_parall
         unmanaged_relations_per_schema=50,
     )
     warehouse: RecordingSnowflakeWarehouse = RecordingSnowflakeWarehouse(
-        relations=project.relations, statement_latency_seconds=test_case.statement_latency_seconds
+        relations=project.relations, cursor_bound_rendezvous=test_case.parallel_batches
     )
 
     _ = plan_offline_snowflake_project(project=project, warehouse=warehouse)
@@ -141,7 +141,11 @@ def test_given_incremental_models_when_planning_then_cursor_bounds_run_in_parall
     assert len(relations) >= len(project.incremental_model_names)
     assert len(relations) == len(set(relations))
     assert len(bounds) == -(-len(relations) // _CURSOR_BATCH_SIZE)
-    assert 1 < warehouse.max_concurrent_cursor_bounds <= test_case.expected_max_concurrency
+    assert (
+        test_case.parallel_batches
+        <= warehouse.max_concurrent_cursor_bounds
+        <= test_case.expected_max_concurrency
+    )
 
 
 @pytest.mark.parametrize(

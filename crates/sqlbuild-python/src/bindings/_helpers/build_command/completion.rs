@@ -39,6 +39,8 @@ use sqlbuild_python_base::records::main::construct::new_record_with::new_record_
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_compile::compile_driver::main::setup::plan_has_executable_work::plan_has_executable_work;
+use sqlbuild_python_compile::compile_driver::main::setup::project_target_settings::project_target_settings;
+use sqlbuild_python_compile::compile_driver::models::TargetSettingsValues;
 use sqlbuild_python_compile::compile_outputs::main::write_python_check_runtime_target::write_python_check_runtime_target;
 use sqlbuild_python_compile::compile_outputs::main::write_runtime_target::write_runtime_target;
 use sqlbuild_python_front::cost_context::main::cost_aware::cost_aware;
@@ -53,6 +55,7 @@ const SUCCESS_STATUS: &str = "success";
 const CHECK_KIND: &str = "check";
 const CHECK_WARNED: &str = "check warned";
 const PENDING_MESSAGE: &str = "Build cost collection has not completed.";
+const COST_HISTORY_TABLES: &str = "resource cost history";
 const INTERRUPTED_MESSAGE: &str = "Build was interrupted before cost collection completed.";
 const DEFERRED_MESSAGE: &str = "Warehouse costs are collected after the run finishes.";
 const COLLECTING_LINE: &str = "Collecting warehouse costs...\n";
@@ -63,6 +66,8 @@ pub(crate) struct CostRequest<'py> {
     pub(crate) started_at: Bound<'py, PyAny>,
     pub(crate) completed_at: Bound<'py, PyAny>,
     pub(crate) overrides: Vec<(&'static str, Bound<'py, PyAny>)>,
+    /// Whether this build ran work whose costs it records, so a `preserve` target needs a schema for them.
+    pub(crate) records_costs: bool,
 }
 
 /// `finalize_build_cost(BuildCostFinalization(...))`.
@@ -74,6 +79,24 @@ pub(crate) fn finalize_build_cost<'py>(
     finalize_cost(&cost_finalization(context, pipeline, cost)?)
 }
 
+/// Refuse with S105, before any warehouse write, when the target has no place for the cost history a build records.
+pub(crate) fn require_cost_history_place(
+    context: &BuildContext<'_>,
+    project: &Bound<'_, PyAny>,
+) -> PyResult<()> {
+    let adapter: Bound<'_, PyAny> = context.get("adapter")?;
+    if !cost_aware(&adapter)? || !reports_cost_capability(&adapter)? {
+        return Ok(());
+    }
+    project_target_settings(
+        &context.get("discovered_inputs")?,
+        project,
+        (&context.get("connection_config")?, &adapter),
+    )?
+    .own_table_locations(&adapter, COST_HISTORY_TABLES)
+    .map(|_| ())
+}
+
 /// The `BuildCostFinalization` of one cost request.
 fn cost_finalization<'py>(
     context: &BuildContext<'py>,
@@ -82,23 +105,29 @@ fn cost_finalization<'py>(
 ) -> PyResult<Bound<'py, PyAny>> {
     let py: Python<'py> = context.py();
     let project: Bound<'py, PyAny> = native_field(pipeline, "project")?;
+    let adapter: Bound<'py, PyAny> = context.get("adapter")?;
+    let target: TargetSettingsValues = project_target_settings(
+        &context.get("discovered_inputs")?,
+        &project,
+        (&context.get("connection_config")?, &adapter),
+    )?;
+    let (target_database, target_schema) =
+        if cost.records_costs && cost_aware(&adapter)? && reports_cost_capability(&adapter)? {
+            target.own_table_locations(&adapter, COST_HISTORY_TABLES)?
+        } else {
+            target.node_locations(&adapter)?
+        };
     let mut fields: Vec<(&str, Bound<'py, PyAny>)> = vec![
         ("project_dir", context.get("effective_project_dir")?),
         ("adapter_name", context.get("adapter_name")?),
-        ("adapter", context.get("adapter")?),
+        ("adapter", adapter),
         ("connection_config", context.get("connection_config")?),
         (
             "target_name",
             native_field(&project, "effective_target_name")?,
         ),
-        (
-            "target_database",
-            native_field(&project, "effective_target_database")?,
-        ),
-        (
-            "target_schema",
-            native_field(&project, "effective_target_schema")?,
-        ),
+        ("target_database", target_database),
+        ("target_schema", target_schema),
         ("run_id", native_field(&project, "run_id")?),
         ("build_status", text(py, cost.status)),
         ("started_at", cost.started_at),
@@ -135,6 +164,7 @@ fn finished_build_cost<'py>(
         started_at: started_at.clone(),
         completed_at: completed_at.clone(),
         overrides,
+        records_costs: true,
     };
     let adapter: Bound<'py, PyAny> = context.get("adapter")?;
     if !cost_aware(&adapter)? || !reports_cost_capability(&adapter)? {
@@ -196,6 +226,7 @@ pub(crate) fn record_pending_cost<'py>(
                 ("cost_status", cost_status(py, "PENDING")?),
                 ("cost_message", text(py, PENDING_MESSAGE)),
             ],
+            records_costs: true,
         },
     )?;
     Ok(started_at)
@@ -305,6 +336,7 @@ fn finalize_no_work(context: &BuildContext<'_>, pipeline: &Bound<'_, PyAny>) -> 
                 ("collect", boolean(py, false)),
                 ("had_executable_work", boolean(py, false)),
             ],
+            records_costs: false,
         },
     )?;
     let result: Bound<'_, PyAny> = call_with(
@@ -379,6 +411,7 @@ pub(crate) fn finalize_exceptional_cost(
                     ("cost_status", cost_status(py, "PARTIAL")?),
                     ("cost_message", text(py, INTERRUPTED_MESSAGE)),
                 ],
+                records_costs: true,
             },
         )
     })();
@@ -418,6 +451,7 @@ fn check_node_text(check: &CheckResultText) -> PythonNodeText {
             Vec::new()
         },
         error_message: message,
+        skip_reason: None,
     }
 }
 

@@ -31,7 +31,7 @@ use sqlbuild_discovery::header_changes::main::custom_rule_reads::custom_rule_rea
 use sqlbuild_discovery::header_changes::main::header_change::header_change;
 use sqlbuild_discovery::header_changes::models::HeaderChange;
 use sqlbuild_python_base::build_progress::main::progress::current_projector::current_projector;
-use sqlbuild_python_base::build_progress::models::NativeProgressProjector;
+use sqlbuild_python_base::build_progress::models::{NativeProgressProjector, PhaseRecorder};
 use sqlbuild_python_base::compile_context::constants::ERRORS_ON_DELTA_PATH;
 use sqlbuild_python_base::compile_context::main::delta::start_capture::start_capture;
 use sqlbuild_python_base::compile_context::main::delta::take_capture::take_capture;
@@ -387,6 +387,7 @@ fn round<'py>(
     request: &Bound<'py, PyAny>,
     attempt: &Bound<'py, PyAny>,
     (injection, rerun): (DeltaInjection, &Rerun),
+    held_phases: &PhaseRecorder,
 ) -> PyResult<(RoundOutcome<'py>, Option<DeltaInjection>)> {
     start_capture();
     let projector: Option<Py<NativeProgressProjector>> = current_projector(request.py())?;
@@ -394,7 +395,11 @@ fn round<'py>(
         .as_ref()
         .map(|projector| projector.get().exchange_held_lines(Vec::new()))
         .unwrap_or_default();
-    let (ran, injection) = with_injection(injection, || unrecorded_compile(request, attempt));
+    let recorder: Bound<'py, PhaseRecorder> = Bound::new(request.py(), PhaseRecorder::new())?;
+    let (ran, injection) = with_injection(injection, || {
+        unrecorded_compile(request, attempt, recorder.as_any())
+    });
+    held_phases.keep_longest(recorder.get().take());
     if let Some(projector) = &projector {
         let latest: Vec<String> = projector.get().exchange_held_lines(Vec::new());
         let _ = projector
@@ -581,6 +586,7 @@ pub(crate) fn rounds<'py>(
     request: &Bound<'py, PyAny>,
     attempt: &Bound<'py, PyAny>,
     prepared: Prepared,
+    held_phases: &PhaseRecorder,
 ) -> PyResult<Result<(Round<'py>, Rerun, Base), DeltaOutcome<'py>>> {
     let Prepared {
         base,
@@ -616,7 +622,7 @@ pub(crate) fn rounds<'py>(
         };
         let injection_for_round: DeltaInjection =
             for_rerun(injection, &rerun, rerun.sources.clone());
-        let (outcome, back) = round(request, attempt, (injection_for_round, &rerun))?;
+        let (outcome, back) = round(request, attempt, (injection_for_round, &rerun), held_phases)?;
         let model_names: &[String] = back
             .as_ref()
             .map_or(&[], |injection| injection.model_names.as_slice());

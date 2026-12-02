@@ -1,11 +1,11 @@
-//! BigQuery's native module: SQLQuack's GoogleSQL parser and the BigQuery semantics profile.
+//! BigQuery's native module: SQLBabel's GoogleSQL parser and the BigQuery semantics profile.
 
-use sqlquack_semantics::dialects::constants::BIGQUERY;
-use sqlquack_semantics::dialects::types::DialectProfile;
-use sqlquack_semantics::lineage::models::{NullabilityRule, SchemaColumn};
-use sqlquack_semantics::lineage::types::LineageSchema;
-use sqlquack_syntax::{DataType, Expression};
-use sqlquack_syntax_bigquery::{Parsed, StrictFailure, parse_strict};
+use sqlbabel_semantics::dialects::constants::BIGQUERY;
+use sqlbabel_semantics::dialects::types::DialectProfile;
+use sqlbabel_semantics::lineage::models::{NullabilityRule, SchemaColumn};
+use sqlbabel_semantics::lineage::types::LineageSchema;
+use sqlbabel_syntax::{DataType, Expression};
+use sqlbabel_syntax_bigquery::{Parsed, StrictFailure, parse_strict};
 
 use crate::analysis_route::_helpers::analysis::native_analysis::native_analysis;
 use crate::analysis_route::_helpers::dialects::engine_types::bigquery_engine_type;

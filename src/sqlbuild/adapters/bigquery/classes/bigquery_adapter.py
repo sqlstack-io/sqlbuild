@@ -56,6 +56,7 @@ from sqlbuild.adapter.contract.main.complete_table_freshness_results import (
     complete_table_freshness_results,
 )
 from sqlbuild.adapter.contract.main.estimates_one_at_a_time import estimates_one_at_a_time
+from sqlbuild.adapter.contract.main.physical_layout import physical_layout
 from sqlbuild.adapter.contract.main.run_relation_read_probe import run_relation_read_probe
 from sqlbuild.adapter.contract.main.same_view_definition import same_view_definition
 from sqlbuild.adapter.contract.models import (
@@ -127,6 +128,7 @@ from sqlbuild.adapters.bigquery._helpers.grants import (
 )
 from sqlbuild.adapters.bigquery._helpers.relation_usage import bigquery_relation_usage
 from sqlbuild.adapters.bigquery._helpers.statement_telemetry import affected_rows
+from sqlbuild.adapters.bigquery._helpers.table_layout import render_table_layout
 from sqlbuild.adapters.bigquery.classes.bigquery_connection import _BigQueryConnection
 from sqlbuild.adapters.bigquery.classes.bigquery_cursor import _BigQueryCursor
 from sqlbuild.adapters.bigquery.constants import (
@@ -141,6 +143,7 @@ from sqlbuild.adapters.bigquery.constants import (
     INTEGER_METADATA_TYPE_NAME,
     INTEGER_TYPE_TOKEN,
     INTEGER_WIRE_TYPE_NAME,
+    LAYOUT_REPLACE_REFUSAL,
     NATIVE_TABLE_TYPE,
     NOT_FOUND_ERROR_CLASS_NAME,
     NUMERIC_FRACTION_DIGITS,
@@ -701,11 +704,25 @@ class BigQueryAdapter(
         config: dict[str, Any] | None = None,
         statement_recorder: StatementRecorder,
     ) -> None:
-        statements: tuple[str, ...] = self.render_create_table_as(destination=destination, sql=sql)
+        statements: tuple[str, ...] = self._render_create_table_with_layout(
+            destination=destination, sql=sql, layout=physical_layout(config)
+        )
         statement_recorder.record_many(statements)
         stmt: str
-        for stmt in statements:
-            self.execute(connection=connection, sql=stmt)
+        try:
+            for stmt in statements:
+                self.execute(connection=connection, sql=stmt)
+        except AdapterUserError as error:
+            if LAYOUT_REPLACE_REFUSAL not in error.message.lower():
+                raise
+            self.drop(
+                connection=connection,
+                destination=destination,
+                statement_recorder=statement_recorder,
+            )
+            statement_recorder.record_many(statements)
+            for stmt in statements:
+                self.execute(connection=connection, sql=stmt)
 
     def create_view_as(
         self,
@@ -1743,7 +1760,13 @@ class BigQueryAdapter(
         return (f"DROP SCHEMA IF EXISTS {self._quote_identifier_path(target)} CASCADE",)
 
     def render_create_table_as(self, *, destination: str, sql: str) -> tuple[str, ...]:
-        return (f"CREATE OR REPLACE TABLE {self._quote_identifier_path(destination)} AS {sql}",)
+        return self._render_create_table_with_layout(destination=destination, sql=sql, layout={})
+
+    def _render_create_table_with_layout(
+        self, *, destination: str, sql: str, layout: dict[str, Any]
+    ) -> tuple[str, ...]:
+        target: str = self._quote_identifier_path(destination)
+        return (f"CREATE OR REPLACE TABLE {target}{render_table_layout(layout)} AS {sql}",)
 
     def render_create_view_as(self, *, destination: str, sql: str) -> tuple[str, ...]:
         return (f"CREATE OR REPLACE VIEW {self._quote_identifier_path(destination)} AS {sql}",)
@@ -1818,6 +1841,21 @@ class BigQueryAdapter(
             return (f"INSERT INTO {quoted_target} ({col_list}) {sql}",)
         return (f"INSERT INTO {quoted_target} {sql}",)
 
+    def render_cursor_window(
+        self,
+        *,
+        column_sql: str,
+        cursor_start: str,
+        cursor_end: str,
+        cursor_type: str | None = None,
+    ) -> str:
+        """The condition that `column_sql` lies in the cursor window a delete_insert replaces."""
+
+        return (
+            f"{column_sql} >= {self._render_cursor_bound_string(cursor_start)} "
+            f"AND {column_sql} < {self._render_cursor_bound_string(cursor_end)}"
+        )
+
     def render_delete_insert_cursor(
         self,
         *,
@@ -1839,11 +1877,11 @@ class BigQueryAdapter(
                 f"__source.{self.render_identifier(column)}" for column in columns
             )
             insert_clause = f"INSERT ({column_list}) VALUES ({values_list})"
-        cursor_filter: str = (
-            f"__target.{self.render_identifier(cursor_column)} >= "
-            f"{self._render_cursor_bound_string(cursor_start)} "
-            f"AND __target.{self.render_identifier(cursor_column)} < "
-            f"{self._render_cursor_bound_string(cursor_end)}"
+        cursor_filter: str = self.render_cursor_window(
+            column_sql=f"__target.{self.render_identifier(cursor_column)}",
+            cursor_start=cursor_start,
+            cursor_end=cursor_end,
+            cursor_type=cursor_type,
         )
         if unique_key and columns is not None:
             (merge_sql,) = self.render_merge(
@@ -2156,8 +2194,13 @@ class BigQueryAdapter(
         job_config: Any = bigquery.CopyJobConfig(
             write_disposition=bigquery.WriteDisposition.WRITE_TRUNCATE,
         )
-        statement_recorder.record(f"COPY WRITE_TRUNCATE {origin} TO {destination}")
         try:
+            if self._layout_differs(
+                connection=connection, origin=origin_table, destination=destination_table
+            ):
+                statement_recorder.record(f"DROP TABLE IF EXISTS {destination}")
+                connection.client.delete_table(destination_table, not_found_ok=True)
+            statement_recorder.record(f"COPY WRITE_TRUNCATE {origin} TO {destination}")
             connection.client.copy_table(
                 origin_table,
                 destination_table,
@@ -2166,6 +2209,23 @@ class BigQueryAdapter(
             ).result()
         finally:
             invalidate_cached_relations(adapter=self, qualified_names=(destination, origin))
+
+    def _layout_differs(
+        self, *, connection: _BigQueryConnection, origin: str, destination: str
+    ) -> bool:
+        """Whether the destination exists with partitioning or clustering a copy cannot change."""
+
+        from google.api_core.exceptions import NotFound
+
+        try:
+            existing: Any = connection.client.get_table(destination)
+        except NotFound:
+            return False
+        staged: Any = connection.client.get_table(origin)
+        return any(
+            _spec(getattr(existing, name)) != _spec(getattr(staged, name))
+            for name in ("time_partitioning", "range_partitioning", "clustering_fields")
+        )
 
     def move_or_copy_relation(
         self,
@@ -3182,3 +3242,10 @@ class BigQueryAdapter(
         except ValueError:
             return f"TIMESTAMP '{value.translate(STRING_LITERAL_ESCAPES)}'"
         return value
+
+
+def _spec(value: object) -> object:
+    """A partitioning or clustering spec in a form two tables' specs compare by."""
+
+    to_api_repr: object = getattr(value, "to_api_repr", None)
+    return to_api_repr() if callable(to_api_repr) else value

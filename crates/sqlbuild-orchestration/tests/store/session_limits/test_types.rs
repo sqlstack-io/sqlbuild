@@ -14,8 +14,8 @@ pub(super) struct SessionLimitTestCase {
 #[derive(Debug)]
 pub(super) struct CutOffTestCase {
     pub(super) description: &'static str,
-    /// The statement that lowers one limit for the transaction, the pause after it, and the statement PostgreSQL cuts off.
-    pub(super) session: (&'static str, u64, &'static str),
+    /// The transaction's mode, the statement that lowers one limit for it, the pause after it, and the statement PostgreSQL cuts off.
+    pub(super) session: (TransactionMode, &'static str, u64, &'static str),
     pub(super) expected_report: CutOffReport,
 }
 

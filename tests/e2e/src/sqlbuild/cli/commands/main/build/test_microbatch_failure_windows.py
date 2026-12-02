@@ -96,7 +96,7 @@ def test_given_completion_write_failure_during_rebuild_when_retried_then_live_ta
         sql="INSERT INTO raw_events VALUES (2, '2026-01-01 01:15:00', 'b')",
     )
     failed: subprocess.CompletedProcess[str] = run_sqb(
-        command=("--no-color", "build"),
+        command=("--no-color", "build", "--full-refresh"),
         project_dir=project_dir,
         env={"SQLBUILD_FAIL_COMPLETION_WRITE": "1"},
         working_dir=project_dir,
@@ -226,7 +226,8 @@ def test_given_concurrent_delta_audit_failure_when_fixed_then_rejected_partition
 
     assert initial.returncode == test_case.expected_exit_code, initial.stdout + initial.stderr
     assert failed.returncode != test_case.expected_exit_code
-    assert "delta audit" in failed.stdout + failed.stderr
+    assert "severity error; batch" in failed.stdout + failed.stderr
+    assert "not applied to the target" in failed.stdout + failed.stderr
     assert (3, -3) not in target_after_failure
     assert failed_partition_completions == [(0,)]
     assert recovered.returncode == test_case.expected_exit_code, recovered.stdout + recovered.stderr

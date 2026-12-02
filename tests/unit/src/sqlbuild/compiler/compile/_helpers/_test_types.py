@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from sqlbuild._native import (
+    CompileAdapterContext,
     CompiledLineageColumnFact,
     CompiledObjectKey,
     CompileSqlReference,
@@ -361,6 +362,7 @@ class AssembleCompiledProjectEffectiveTargetTestCase:
     project_toml: str
     expected_effective_target_database: str | None
     expected_effective_target_schema: str | None
+    adapter_context: CompileAdapterContext | None = None
 
 
 @dataclass(frozen=True)

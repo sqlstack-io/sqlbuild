@@ -28,7 +28,7 @@ fn key_text(key: &ConfigValue) -> &str {
     }
 }
 
-fn has_key(mapping: &Entries, key: &str) -> bool {
+pub(crate) fn has_key(mapping: &Entries, key: &str) -> bool {
     mapping
         .iter()
         .any(|(candidate, _)| key_text(candidate) == key)

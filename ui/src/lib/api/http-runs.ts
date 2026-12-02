@@ -1,7 +1,7 @@
 import type { components } from '$control/schema.d.ts';
 import { isActiveRun, isUnfinishedNode, UNFINISHED_NODE_STATUSES } from '$lib/status';
 import type { Capability, Principal } from './types';
-import type { AdhocRunCheck, LaunchVerb, NodeCounts, NodeKind, PlanChanged, PlanDocument, PlanPage, PlanPageSection, PlanResult, PlanWarning, QueueEntry, QueueWait, Run, RunDetail, RunListQuery, RunNode, RunNodeStatus, RunRow, RunRowPage, RunRowQuery, RunTabCounts, RunEvent, RunEventCheck, RunEventLevel, RunOutputLine, RunStatement, IgnoredAuditFailure, RunCostRow, CostGroup, CostSummary, PriceSource, NodeBuildCost } from './types/operate';
+import type { AdhocRunCheck, LaunchVerb, NodeCounts, NodeKind, PlanChanged, PlanDocument, PlanPage, PlanPageSection, PlanResult, PlanWarning, QueueEntry, QueueWait, Run, RunDetail, RunListQuery, RunNode, RunNodeStatus, RunRow, RunRowPage, RunRowQuery, RunTabCounts, RunEvent, RunEventCheck, RunEventLevel, RunOutputLine, RunStatement, RunStatementPage, IgnoredAuditFailure, RunCostRow, CostGroup, CostSummary, PriceSource, NodeBuildCost } from './types/operate';
 import { RECALL_EVENT_TYPES, SCHEDULER_FACTS } from './types/operate';
 
 type Wire = components['schemas'];
@@ -116,7 +116,8 @@ export function toAdhocCheck(wire: Wire['AdhocCheck']): AdhocRunCheck {
 		settings: wire.settings,
 		permissions: wire.permissions.map((p) => ({ action: p.action as Capability, allowed: p.allowed, reason: p.reason ?? null })),
 		error: wire.error ?? null,
-		launchable: wire.launchable
+		launchable: wire.launchable,
+		stillRunning: (wire.still_running ?? []).map((r) => ({ run: r.run, failed: r.failed, skipped: r.skipped }))
 	};
 }
 
@@ -139,7 +140,7 @@ function countsOf(wire: Wire['RunRecord']): NodeCounts {
 		success: n('success'),
 		warn: n('warn'),
 		failed: n('failed') + n('cancelled'),
-		skipped: n('skipped') + n('not_run'),
+		skipped: n('skipped'),
 		notRun: n('not_run'),
 		running: n('running'),
 		pending: n('pending')
@@ -153,10 +154,12 @@ export function toRun(wire: Wire['RunRecord'], locationId: string, childRunCount
 		origin: wire.origin,
 		status: wire.status,
 		statusReason: wire.status_reason ?? null,
+		failure: wire.failure ? { phase: wire.failure.phase, code: wire.failure.code ?? null, message: wire.failure.message ?? null } : null,
 		jobKey: wire.job_key ?? null,
 		parentRunId: wire.parent_run_id ?? null,
 		rootRunId: wire.root_run_id,
 		childRunCount,
+		waitingFor: (wire.waiting_for ?? []).map((w) => ({ nodeKey: w.node_key, runId: w.run_id ?? null })),
 		triggerId: wire.trigger_id ?? null,
 		triggerName: wire.trigger_name ?? null,
 		tickId: wire.tick_id ?? null,
@@ -173,14 +176,19 @@ export function toRun(wire: Wire['RunRecord'], locationId: string, childRunCount
 		locationId,
 		target: wire.target,
 		snapshotId: wire.snapshot_id,
+		snapshotGeneration: wire.snapshot_generation ?? null,
 		gitRevision: wire.git_revision ?? null,
 		queuedAt: wire.queued_at,
 		launchedAt: wire.launched_at ?? null,
 		startedAt: wire.started_at ?? null,
 		endedAt: wire.ended_at ?? null,
+		lastHeartbeatAt: wire.last_heartbeat_at ?? null,
 		nodeCounts: countsOf(wire),
 		cost: null,
-		ignoredAuditFailures: wire.ignored_audit_failures ?? 0
+		ignoredAuditFailures: wire.ignored_audit_failures ?? 0,
+		versionPolicy: wire.version_policy ?? null,
+		skippedVersions: (wire.skipped_versions ?? []).map((s) => ({ generation: s.generation, reason: s.reason_code, message: s.message })),
+		staleReads: (wire.stale_reads ?? []).map((s) => ({ nodeKey: s.node_key, builtOn: s.built_on_generation, changedIn: s.changed_in_generation, builtByRunId: s.built_by_run_id }))
 	};
 }
 
@@ -188,19 +196,11 @@ export function toRun(wire: Wire['RunRecord'], locationId: string, childRunCount
 /** The queue in claim order; a run the read sent without queue state (it started meanwhile) is left out. */
 export function queueEntriesOf(wires: Wire['RunRecord'][], locationId: string): QueueEntry[] {
 	const runs = toRuns(wires, locationId);
-	return wires.flatMap((wire, i) => (wire.queue ? [{ run: runs[i], position: wire.queue.position, waits: shownWaits(wire.queue.waits.map(toQueueWait)) }] : []));
-}
-
-/** A running run of the same job also holds the job's write claims; name it once. */
-function shownWaits(waits: QueueWait[]): QueueWait[] {
-	const sameJob = new Set(waits.flatMap((w) => (w.kind === 'job_running' ? [w.runId] : [])));
-	return waits.filter((w) => w.kind !== 'write_claim' || !w.runId || !sameJob.has(w.runId));
+	return wires.flatMap((wire, i) => (wire.queue ? [{ run: runs[i], position: wire.queue.position, waits: wire.queue.waits.map(toQueueWait) }] : []));
 }
 
 function toQueueWait(wait: Wire['QueueWait']): QueueWait {
 	switch (wait.kind) {
-		case 'write_claim':
-			return { kind: wait.kind, runId: wait.run_id ?? null, nodeKey: wait.node_key, otherNodes: wait.other_nodes };
 		case 'pool_full':
 			return { kind: wait.kind, pool: wait.pool, holders: wait.holders };
 		case 'earlier_run':
@@ -240,15 +240,12 @@ export function runsMatching(runs: Run[], query: RunListQuery): Run[] {
 
 function rowOf(run: Run, wire: Wire['RunRecord']): RunRow {
 	const c = run.nodeCounts;
-	const total = c.success + c.warn + c.failed + c.skipped + c.running + c.pending;
+	const total = c.success + c.warn + c.failed + c.skipped + c.notRun + c.running + c.pending;
 	return {
 		run,
 		progress: { done: total - c.running - c.pending, total },
 		waits: [],
-		lastContactAt: null,
-		lostContactLimitSeconds: 0,
 		cancelRequestedAt: isActiveRun(run.status) ? (wire.cancel_requested_at ?? null) : null,
-		selection: run.kind === 'adhoc' ? wire.selection_json : [],
 		rerunFromFailureCount: UNFINISHED_NODE_STATUSES.reduce((sum, status) => sum + (wire.node_counts_json[status] ?? 0), 0)
 	};
 }
@@ -256,13 +253,13 @@ function rowOf(run: Run, wire: Wire['RunRecord']): RunRow {
 function inTab(run: Run, tab: RunRowQuery['tab']): boolean {
 	if (tab === 'active') return isActiveRun(run.status);
 	if (tab === 'queued') return run.status === 'queued';
-	if (tab === 'failed') return run.status === 'failed' || run.status === 'presumed_failed';
+	if (tab === 'failed') return run.status === 'failed';
 	if (tab === 'cancelled') return run.status === 'cancelled';
 	return true;
 }
 
-/** Whether a run passes a runs-list query, apart from its tab. Node-key filters need nodes and match nothing here. */
-function matches(run: Run, wire: Wire['RunRecord'], query: RunRowQuery): boolean {
+/** Whether a run passes a runs-list query, apart from its tab. A node filter is the server's: only matching runs were listed. */
+function matches(run: Run, query: RunRowQuery): boolean {
 	const f = query.filter ?? {};
 	const lower = (xs?: string[]) => (xs?.length ? xs.map((x) => x.toLowerCase()) : null);
 	if (query.parentRunId) {
@@ -284,7 +281,6 @@ function matches(run: Run, wire: Wire['RunRecord'], query: RunRowQuery): boolean
 	if (sensors && !(run.origin === 'sensor' && sensors.includes(trigger))) return false;
 	const by = lower(f.requestedBy);
 	if (by && !by.includes(run.requestedBy.name.toLowerCase()) && !by.includes(run.requestedBy.displayName.toLowerCase())) return false;
-	if (f.nodeKeys?.length && !f.nodeKeys.some((k) => wire.selection_json.includes(k))) return false;
 	const text = f.text?.trim().toLowerCase() ?? '';
 	if (text && !`${run.id} ${run.jobKey ?? ''} ${run.triggerName ?? ''} ${run.requestedBy.name} ${run.requestedBy.displayName}`.toLowerCase().includes(text)) return false;
 	return true;
@@ -293,7 +289,7 @@ function matches(run: Run, wire: Wire['RunRecord'], query: RunRowQuery): boolean
 /** One page of the listing under a runs-list query; the cursor is an offset into the newest runs. */
 export function runRowPage(wires: Wire['RunRecord'][], locationId: string, query: RunRowQuery): RunRowPage {
 	const runs = toRuns(wires, locationId);
-	const matching = runs.flatMap((run, i) => (matches(run, wires[i], query) && inTab(run, query.tab) ? [rowOf(run, wires[i])] : []));
+	const matching = runs.flatMap((run, i) => (matches(run, query) && inTab(run, query.tab) ? [rowOf(run, wires[i])] : []));
 	const offset = Number(query.cursor ?? 0) || 0;
 	const limit = query.limit ?? 50;
 	return {
@@ -319,7 +315,7 @@ export function runRowPageOver(windows: Wire['RunRecord'][][], locationId: strin
 }
 
 export function runTabCountsOf(wires: Wire['RunRecord'][], locationId: string, query: RunRowQuery): RunTabCounts {
-	const runs = toRuns(wires, locationId).filter((run, i) => matches(run, wires[i], query));
+	const runs = toRuns(wires, locationId).filter((run, i) => matches(run, query));
 	return {
 		active: runs.filter((r) => isActiveRun(r.status)).length,
 		queued: runs.filter((r) => r.status === 'queued').length
@@ -364,21 +360,43 @@ export function toRunNode(wire: Wire['RunNodeRecord'], run: Run): RunNode {
 	};
 }
 
+/** `next`, with each node equal to the one `previous` has under its key kept as that object. */
+export function keepUnchanged(previous: readonly RunNode[], next: RunNode[]): RunNode[] {
+	if (!previous.length) return next;
+	const before = new Map(previous.map((n) => [n.nodeKey, n]));
+	return next.map((n) => {
+		const old = before.get(n.nodeKey);
+		return old && sameNode(old, n) ? old : n;
+	});
+}
+
+function sameNode(a: RunNode, b: RunNode): boolean {
+	for (const field of Object.keys(b) as (keyof RunNode)[]) {
+		const x = a[field];
+		const y = b[field];
+		if (x === y) continue;
+		if (field === 'skippedBecauseOf' && x && y && typeof x === 'object' && typeof y === 'object' && JSON.stringify(x) === JSON.stringify(y)) continue;
+		return false;
+	}
+	return Object.keys(a).length === Object.keys(b).length;
+}
+
 /**
  * A run's detail from the listing and the nodes of the run and its child runs; parts with no server source stay empty.
  * Rerun from failure covers failed, cancelled, skipped and not-run nodes, as the server does.
  */
 export function runDetailOf(run: Run, wire: Wire['RunRecord'], listed: Run[], nodes: RunNode[]): RunDetail {
 	const byId = new Map(listed.map((r) => [r.id, r]));
+	// A run selects exactly the nodes it has: queueing writes one per selected node, for a group run as for its members.
+	const selection = [...new Set(nodes.map((n) => n.nodeKey))];
 	return {
 		run,
 		parent: run.parentRunId ? (byId.get(run.parentRunId) ?? null) : null,
 		children: listed.filter((r) => r.parentRunId === run.id).sort((a, b) => a.queuedAt.localeCompare(b.queuedAt)),
 		nodes,
-		edges: [],
 		invocations: [],
-		liveness: null,
-		cancel: null,
+		// The server reports when a cancel was requested, not by whom or how far it got; a run that has ended says so itself.
+		cancel: isActiveRun(run.status) && wire.cancel_requested_at ? { requestedAt: wire.cancel_requested_at, requestedBy: null, sigtermAt: null, graceSeconds: 0, sigkillAt: null, exitCode: null, terminatedAt: null } : null,
 		provenance:
 			wire.snapshot_generation != null
 				? {
@@ -388,12 +406,12 @@ export function runDetailOf(run: Run, wire: Wire['RunRecord'], listed: Run[], no
 						gitDirty: wire.git_dirty ?? false,
 						imageId: wire.image_id ?? null,
 						sqbVersion: wire.sqb_version ?? '',
-						selection: wire.selection_json,
+						selection,
 						exclude: [],
 						command: null
 					}
 				: null,
-		selection: wire.selection_json,
+		selection,
 		waits: [],
 		rerunFromFailureNodes: nodes.filter((n) => isUnfinishedNode(n.status)).map((n) => n.nodeKey),
 		rerunOf: run.rerunOfRunId ? (byId.get(run.rerunOfRunId) ?? null) : null,
@@ -403,11 +421,25 @@ export function runDetailOf(run: Run, wire: Wire['RunRecord'], listed: Run[], no
 
 /**
  * A run's nodes with its job runs' nodes. A group run's own rows repeat its job runs' nodes, so they
- * stay only for nodes no job run has, such as those of members that never started.
+ * stay only for nodes no job run has, such as those of members that never started. The server names a
+ * skip's cause by node key alone; one its own run doesn't hold is another job's: the job run that has
+ * that node failed, cancelled or not run, the last to end where a retried job's attempts both do.
  */
 export function groupRunNodes(own: RunNode[], children: RunNode[]): RunNode[] {
 	const covered = new Set(children.map((n) => n.nodeKey));
-	return [...own.filter((n) => !covered.has(n.nodeKey)), ...children];
+	const inRun = new Set(children.map((n) => `${n.runId}\u0000${n.nodeKey}`));
+	const holder = new Map<string, RunNode>();
+	for (const n of children) {
+		if (!isUnfinishedNode(n.status) || n.status === 'skipped') continue;
+		const seen = holder.get(n.nodeKey);
+		if (!seen || (n.endedAt ?? '') > (seen.endedAt ?? '')) holder.set(n.nodeKey, n);
+	}
+	const resolved = (n: RunNode): RunNode => {
+		const why = n.skippedBecauseOf;
+		const at = why && !inRun.has(`${n.runId}\u0000${why.nodeKey}`) ? holder.get(why.nodeKey) : undefined;
+		return at ? { ...n, skippedBecauseOf: { nodeKey: why!.nodeKey, runId: at.runId, jobKey: at.jobKey } } : n;
+	};
+	return [...own.filter((n) => !covered.has(n.nodeKey)), ...children].map(resolved);
 }
 
 const KNOWN_EVENTS: ReadonlySet<string> = new Set(RECALL_EVENT_TYPES);
@@ -472,12 +504,15 @@ export function toRunEvent(wire: Wire['RunEventRecord'], runId: string): RunEven
 		occurredAt: wire.occurred_at,
 		level: levelOf(wire.severity),
 		invocationId: wire.invocation_id,
-		nodeKey: recallNodeKey(wire),
+		// A scheduler fact about one of a group's jobs names the job, not a node.
+		nodeKey: wire.resource_kind === 'job' ? null : recallNodeKey(wire),
+		...(wire.resource_kind === 'job' && wire.resource_name ? { jobKey: wire.resource_name } : {}),
 		statementId: wire.statement_id ?? null,
 		attempt: null,
 		message,
 		check: type === 'audit_completed' ? checkOf(wire) : null,
-		phase: wire.phase ? { phase: wire.phase, durationMs: wire.duration_ms ?? null, count: wire.phase_count ?? null, name: wire.phase_name ?? null, detail: wire.phase_detail ?? null } : null
+		phase: wire.phase ? { phase: wire.phase, durationMs: wire.duration_ms ?? null, count: wire.phase_count ?? null, name: wire.phase_name ?? null, detail: wire.phase_detail ?? null } : null,
+		...(wire.node_waits ? { nodeWaits: wire.node_waits.map((w) => ({ nodeKey: w.node_key, runId: w.run_id ?? null })) } : {})
 	};
 }
 

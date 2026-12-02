@@ -32,20 +32,18 @@ sqb compile
 ```
 Compile ready  12 models
 
-├── daily_revenue                      OK   6 columns
-├── dim_customers                      OK   7 columns
-├── fact_orders                        OK   13 columns
-├── stg_customers                      OK   5 columns
-├── stg_orders                         OK   6 columns
-└── stg_payments                       OK   6 columns
-...
+└── fact_orders                        FAIL 13 columns
 
-✓ Project compiled  12 models, 1 seed, 2 functions, 0 errors, 0 warnings
+error[K001]: declared column 'customer_id' was not found in statically inferred output
+  ...
+
+✗ Project compiled  12 models, 1 seed, 2 functions, 1 error, 0 warnings
   Wrote: target/compiled/
 ```
 
-Each model shows its status (`OK` or `FAIL`) and column count. Compile exits with `1` when it
-finds any error, so it can gate CI.
+Only models with errors are listed, each with its column count. A clean compile lists none, and
+`--verbose` lists every model with `OK` or `FAIL`. Compile exits with `1` when it finds any error,
+so it can gate CI.
 
 ## Usage
 
@@ -72,6 +70,7 @@ Positional `SELECTOR` arguments work like `--select`, and both forms can be comb
 | `--json` | Print the full compile report as JSON |
 | `--manifest` | Also write `target/manifest.json` with project metadata |
 | `--lineage-mode` | Column lineage mode: `fast` (default), `rich` or `none` |
+| `--verbose`, `-v` | Also list every model, the models whose semantic checks were partial, the slowest project Rules and the time of each stage of the built-in Rules; see [Text output](#text-output) |
 
 ## What compile does
 
@@ -184,8 +183,43 @@ turn the check off to silence one error: fix the query or the column list.
 
 ### Text output
 
-The default output is the tree shown at the top of this page, followed by any diagnostics. Models
-with contract errors are marked `FAIL`.
+Each phase prints one line with its name, its time and, for some phases, what it found. In a
+terminal the line shows a spinner while the phase runs, then `✓`; without a terminal the phase
+prints `START` and `OK`, or `FAIL` when it stops the compile. The model count follows on the
+`Compile ready` line:
+
+```
+Project compile  START
+Project compile  OK  (0.97s)
+Rules  START
+Rules  OK  (11.02s)  212 rules, 0 findings
+  project rules    14 rules  7.94s  (alongside built-in rules)
+  built-in rules  198 rules  3.08s
+```
+
+The lines under `Rules` appear when the project has Rules of its own. Project Rules run alongside
+the built-in Rules, so the two times overlap. `--verbose` adds the three slowest project Rules, by
+CPU time, and the time of each stage of the built-in Rules:
+
+```
+Rules  OK  (11.02s)  212 rules, 0 findings
+  project rules    14 rules  7.94s  (alongside built-in rules)
+    XSQBR012  folder_capacity  4.81s
+    XSQBR007  json_grain       2.10s
+    XSQBR003  column_naming    0.92s
+  built-in rules  198 rules  3.08s
+    project-wide rules  0.31s
+    per-model rules     2.62s
+    Python rules        0.15s
+```
+
+The tree shown at the top of this page follows, then any diagnostics. When some models' semantic
+checks were partial, one line gives their count; `--verbose` lists each model with its reason and
+the fix:
+
+```
+Semantic checks were partial for 4 models; --verbose or --json lists them.
+```
 
 ### JSON output
 
@@ -214,6 +248,7 @@ where a slow compile spends its time:
 |-----|---------|
 | `discover_ms`, `graph_ms`, `lineage_ms`, `contracts_ms`, `write_ms` | Wall time of each phase |
 | `built_in_rules_ms` | Wall time of the built-in Rules |
+| `built_in_rules.sql_lint_ms`, `built_in_rules.project_wide_ms`, `built_in_rules.per_model_ms`, `built_in_rules.python_ms` | Wall time of each stage of the built-in Rules |
 | `custom_rules_ms`, `custom_rules_cpu_ms` | Wall and CPU time of the custom Rules, including their host processes |
 | `custom_rules_invocations` | Custom Rule invocations, one per Rule and subject |
 | `custom_rules.<code>.invocations` | Invocations of one custom Rule |

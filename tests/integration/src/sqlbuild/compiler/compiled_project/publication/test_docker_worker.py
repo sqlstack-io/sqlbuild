@@ -26,6 +26,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.docker
     docker_command,
     docker_deployment,
     lost_start_response,
+    unreachable_api,
     worker_container,
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helpers import (
@@ -33,7 +34,9 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helper
     location_process,
     running_statement,
     scheduled_worker,
+    wait_for_launcher_health,
     wait_for_log,
+    wait_for_log_count,
     wait_for_run,
     worker_result,
 )
@@ -165,6 +168,8 @@ def test_given_a_pinned_snapshot_when_container_source_drifts_then_no_warehouse_
         assert worker.docker is not None
         name: str = f"sqlbuild-{worker.api.location_id}-{run['run_id']}"
         assert "node content differs" in docker_command(worker.docker.socket, "logs", name)
+        # The worker fails the run before its container exits, so wait for the exit.
+        assert docker_command(worker.docker.socket, "wait", name) == "1"
         assert (
             worker_container(worker.docker, worker.api.location_id, run["run_id"])["ExitCode"] == 1
         )
@@ -230,6 +235,102 @@ def test_given_an_executing_container_when_killed_then_the_monitor_records_exit_
                 "SELECT json_extract(payload, '$.change.change.exit_code') FROM recall_events "
                 "WHERE event_type='run_terminated'"
             ).fetchone() == (137,)
+
+
+@REQUIRES_DOCKER
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        WorkerExecutionTestCase(
+            "an unreachable Docker API degrades the launcher and the server manages its worker after",
+            "SELECT sum(sin(value)) AS amount FROM range(10000000000) t(value)",
+            "SELECT count(*) FROM duckdb_tables() WHERE table_name = 'orders'",
+            "cancelled",
+            [(0,)],
+            launcher="docker",
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_an_unreachable_docker_api_when_a_worker_runs_then_the_server_stays_up_degraded(
+    test_case: WorkerExecutionTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    outage: Event = Event()
+
+    @contextmanager
+    def deployment(directory: Path, executable: str) -> Iterator[WorkerDeployment]:
+        with docker_deployment(directory, executable) as actual:
+            assert actual.docker is not None
+            with unreachable_api(directory, actual.docker.socket, outage) as proxy:
+                yield actual._replace(configuration=actual.configuration | {"socket": str(proxy)})
+
+    monkeypatch.setattr(helpers, "docker_deployment", deployment)
+    with scheduled_worker(tmp_path, monkeypatch, test_case, embedded_server=True) as worker:
+        _ = running_statement(worker)
+        outage.set()
+        # The server keeps retrying, with back-off, instead of exiting.
+        _ = wait_for_log_count(
+            worker.process, worker.log, "Worker launcher unavailable; the scheduler retries", 3
+        )
+        degraded: dict[str, Any] = wait_for_launcher_health(worker.process, worker.log, "degraded")
+        assert degraded["reason"].startswith(
+            "worker launcher unavailable: the Docker API request failed"
+        ), degraded
+        outage.clear()
+        recovered: dict[str, Any] = wait_for_launcher_health(worker.process, worker.log, "healthy")
+        assert recovered["since"] > degraded["since"], (degraded, recovered)
+        cancel_running_statement(worker)
+        run: dict[str, Any] = worker_result(worker, test_case)
+        assert run["status"] == test_case.expected_status, worker.log.read_text()
+        assert worker.process.poll() is None, worker.log.read_text()
+
+
+@REQUIRES_DOCKER
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        WorkerExecutionTestCase(
+            "a run due during a Docker API outage waits queued and runs once the API answers",
+            "SELECT 41 AS amount",
+            "SELECT amount FROM orders",
+            "success",
+            [(41,)],
+            launcher="docker",
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_an_unreachable_docker_api_when_a_run_is_due_then_it_waits_queued_instead_of_failing(
+    test_case: WorkerExecutionTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    outage: Event = Event()
+    outage.set()
+
+    @contextmanager
+    def deployment(directory: Path, executable: str) -> Iterator[WorkerDeployment]:
+        with docker_deployment(directory, executable) as actual:
+            assert actual.docker is not None
+            with unreachable_api(directory, actual.docker.socket, outage) as proxy:
+                yield actual._replace(configuration=actual.configuration | {"socket": str(proxy)})
+
+    monkeypatch.setattr(helpers, "docker_deployment", deployment)
+    with scheduled_worker(tmp_path, monkeypatch, test_case, embedded_server=True) as worker:
+        _ = wait_for_log_count(
+            worker.process, worker.log, "Worker launcher unavailable; the scheduler retries", 3
+        )
+        _ = wait_for_launcher_health(worker.process, worker.log, "degraded")
+        with sqlite3.connect(worker.control_store) as control:
+            # The scheduled run is due but never claimed into the outage.
+            assert control.execute("SELECT status FROM sqb_runs").fetchall() == [("queued",)]
+            assert control.execute(
+                "SELECT COUNT(*) FROM recall_events WHERE event_type IN "
+                "('run_launched','run_launch_failed','platform_launch_failed')"
+            ).fetchone() == (0,)
+        outage.clear()
+        run: dict[str, Any] = worker_result(worker, test_case)
+        assert run["status"] == test_case.expected_status, worker.log.read_text()
+        _ = wait_for_launcher_health(worker.process, worker.log, "healthy")
+        assert worker.process.poll() is None, worker.log.read_text()
 
 
 @REQUIRES_DOCKER

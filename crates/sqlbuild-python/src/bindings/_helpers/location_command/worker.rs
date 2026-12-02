@@ -60,6 +60,7 @@ use sqlbuild_python_project::job_settings::main::with_frozen_job::with_frozen_jo
 use sqlbuild_python_project::job_settings::main::within_pinned_build::within_pinned_build;
 use sqlbuild_python_project::job_settings::models::{FrozenRunFlags, PinnedBuild};
 use sqlbuild_python_project::project_snapshot::main::attached_nodes::attached_nodes;
+use sqlbuild_python_project::project_snapshot::main::control_server_lost::control_server_lost;
 use sqlbuild_python_project::project_snapshot::models::NativeOrchestrationSnapshot;
 use sqlbuild_python_project::project_snapshot::models::NativeOrchestrationWorker;
 use sqlbuild_python_project::project_snapshot::models::WorkerBuild;
@@ -191,7 +192,7 @@ fn run_command<'py>(
         RunCommand::Audit => run_audit(py, request, verified),
         RunCommand::Freshness => run_freshness_command(py, request, verified),
     }?;
-    worker.command_returned();
+    worker.command_returned(code)?;
     Ok(code)
 }
 
@@ -333,6 +334,7 @@ pub(super) fn execute_worker<'py>(
                 py,
                 "Run inputs verified. All selected nodes are blocked by upstream failures.\n",
             )?;
+            worker.command_returned(0)?;
             return Ok(0);
         }
         let frozen = owner.get().execution(py)?.claim.request;
@@ -378,7 +380,12 @@ pub(super) fn execute_worker<'py>(
     let outcome = if recall.is_some() {
         worker.outcome(py, code)?
     } else {
-        let outcome = worker.finish(py, code)?;
+        let Some(outcome) = worker.finish(py, code)? else {
+            return match result {
+                Err(error) if !control_server_lost(py, &error) => Err(error),
+                _ => Ok(code.max(1)),
+            };
+        };
         collect_deferred_cost_after_finish(py, &worker);
         outcome
     };

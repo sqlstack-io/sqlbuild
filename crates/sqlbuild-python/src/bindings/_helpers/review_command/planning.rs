@@ -82,8 +82,6 @@ pub(crate) struct ReviewProject {
     pub(crate) databases: BTreeMap<String, String>,
     /// The active target's expanded database, unless it keeps each node's own database.
     pub(crate) target_database: Option<String>,
-    /// The active target's expanded schema.
-    pub(crate) target_schema: Option<String>,
 }
 
 fn strings(value: &Bound<'_, PyAny>) -> PyResult<Vec<String>> {
@@ -552,7 +550,6 @@ pub(crate) fn review_project<'py>(
         stateful,
         databases,
         target_database,
-        target_schema: nullable_text(&native_field(&project, "effective_target_schema")?)?,
     };
     Ok((review, (discovered, adapter, graph)))
 }

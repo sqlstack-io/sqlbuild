@@ -1,14 +1,16 @@
-//! The persistent row of a finished seed, function or source load.
+//! The persistent row of a finished seed, function or source load, with a seed's audits under it.
 
+use crate::build_progress::_helpers::audits::aggregate_audit_results;
 use crate::build_progress::_helpers::error_rows::error_detail;
+use crate::build_progress::_helpers::model_rows::{SubRows, audit_row};
 use crate::build_progress::_helpers::rows::{
     TopLevelRow, event_blocks, prefix_width, top_level_line,
 };
 use crate::build_progress::_helpers::text::{
     counter_text, execution_status_display, format_duration, skip_detail, truncate_name,
 };
-use crate::build_progress::constants::{FAILED, SKIPPED};
-use crate::build_progress::models::{ErrorText, ProgressLayout, ResourceResult};
+use crate::build_progress::constants::{FAILED, SKIPPED, SUB_INDENT};
+use crate::build_progress::models::{ErrorText, ProgressLayout, ResourceResult, SkipText};
 use crate::cli_text::models::CliStyle;
 use crate::number_text::main::format_thousands::format_thousands;
 
@@ -23,6 +25,14 @@ pub fn render_resource_result(
     let counter: String = counter_text(counter, layout.total);
     match result {
         ResourceResult::Node(node) => {
+            let detail: String = if node.status == SKIPPED {
+                skip_detail(&SkipText {
+                    mode: None,
+                    reason: node.skip_reason.clone(),
+                })
+            } else {
+                String::new()
+            };
             let mut text: String = top_level_line(
                 &TopLevelRow {
                     counter: &counter,
@@ -30,11 +40,19 @@ pub fn render_resource_result(
                     name: &truncate_name(&node.name, layout.name_width),
                     status: &execution_status_display(&node.status),
                     duration: &format_duration(node.duration_ms),
-                    detail: "",
+                    detail: &detail,
                 },
                 layout,
                 style,
             );
+            let sub: SubRows = SubRows {
+                pad: " ".repeat(prefix_width(layout) + SUB_INDENT),
+                name_width: layout.name_width.saturating_sub(SUB_INDENT),
+                style,
+            };
+            for entry in aggregate_audit_results(&node.audits) {
+                text.push_str(&audit_row(&entry, &sub));
+            }
             if node.status == FAILED
                 && let Some(message) = node.error.message.as_deref().filter(|m| !m.is_empty())
             {

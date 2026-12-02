@@ -2,7 +2,9 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 
-use crate::progress::constants::SCENARIO_RESOURCE_PREFIX;
+use crate::progress::constants::{
+    AUDIT_RESOURCE_PREFIX, FAILED_SUFFIX, SCENARIO_RESOURCE_PREFIX, SEED_ATTACHMENT,
+};
 use crate::progress::types::DifferenceSample;
 
 /// The payload fields of one lifecycle event that progress projection reads.
@@ -59,6 +61,8 @@ pub struct ProgressEvent {
 pub struct ProgressSettings {
     pub use_color: bool,
     pub debug: bool,
+    /// Whether `--verbose` asked for the steps inside each phase.
+    pub verbose: bool,
     /// Whether the stream is a terminal, where live owners draw transient rows instead.
     pub is_tty: bool,
 }
@@ -70,6 +74,8 @@ pub struct ProgressProjection {
     pub(crate) seen_event_ids: HashSet<String>,
     pub(crate) resource_ordinals: HashMap<String, i64>,
     pub(crate) resource_total: i64,
+    /// Whether audits of enriched seeds wait for their seed's row instead of printing their own.
+    pub(crate) hold_seed_audits: bool,
     /// Attempt identifiers in first-seen order, which `close` renders in.
     pub(crate) attempt_order: Vec<String>,
     pub(crate) attempts_by_id: HashMap<String, ProgressEvent>,
@@ -83,6 +89,8 @@ pub struct ProgressProjection {
     pub(crate) unstarted_resource_names: HashSet<String>,
     /// Audit outcomes by attempt, which the audit's own terminal row shows.
     pub(crate) audit_outcomes: HashMap<String, String>,
+    /// How many rows each audit attempt found, recorded with its outcome.
+    pub(crate) audit_row_counts: HashMap<String, i64>,
     pub(crate) resource_names: HashMap<String, String>,
     pub(crate) statement_starts: HashMap<String, ProgressEvent>,
     pub(crate) statement_query_ids: HashMap<String, String>,
@@ -203,10 +211,62 @@ impl ProgressProjection {
         }
     }
 
-    /// Record how one audit attempt ended, before its terminal row renders.
-    pub fn record_audit_outcome(&mut self, resource_attempt_id: &str, outcome: &str) {
+    /// Record how one audit attempt ended and how many rows it found, before its row renders.
+    pub fn record_audit_outcome(
+        &mut self,
+        resource_attempt_id: &str,
+        outcome: &str,
+        row_count: i64,
+    ) {
         self.audit_outcomes
             .insert(resource_attempt_id.to_owned(), outcome.to_owned());
+        self.audit_row_counts
+            .insert(resource_attempt_id.to_owned(), row_count);
+    }
+
+    /// Keep the audits of enriched seeds for their seed's row, which `take_seed_audits` hands over.
+    pub fn hold_seed_audits(&mut self) {
+        self.hold_seed_audits = true;
+    }
+
+    /// Whether `resource_id` names an audit held for its seed's row.
+    pub(crate) fn held_seed_audit(&self, resource_id: Option<&str>) -> bool {
+        self.hold_seed_audits
+            && resource_id
+                .and_then(HeldAudit::seed_target)
+                .is_some_and(|(_, target, _)| self.enriched_resource_names.contains(target))
+    }
+
+    /// The audits held for `seed_name`, in the order they started, now shown by the seed's row.
+    pub fn take_seed_audits(&mut self, seed_name: &str) -> Vec<HeldAudit> {
+        let mut held: Vec<HeldAudit> = Vec::new();
+        for attempt_id in &self.attempt_order {
+            let Some(event) = self.attempts_by_id.get(attempt_id) else {
+                continue;
+            };
+            let Some((name, target, column)) = event
+                .resource_id
+                .as_deref()
+                .and_then(HeldAudit::seed_target)
+            else {
+                continue;
+            };
+            if target != seed_name || !self.rendered_terminal_ids.insert(attempt_id.clone()) {
+                continue;
+            }
+            let outcome: String = match self.audit_outcomes.get(attempt_id) {
+                Some(outcome) => outcome.clone(),
+                None if event.event_type.ends_with(FAILED_SUFFIX) => "error".to_owned(),
+                None => "pass".to_owned(),
+            };
+            held.push(HeldAudit {
+                name: name.to_owned(),
+                column: column.map(str::to_owned),
+                outcome,
+                row_count: self.audit_row_counts.get(attempt_id).copied().unwrap_or(0),
+            });
+        }
+        held
     }
 
     /// The warehouse statements finished so far.
@@ -215,12 +275,40 @@ impl ProgressProjection {
         &self.statements
     }
 
+    /// Whether `--verbose` or `--debug` shows the steps inside each phase.
+    #[must_use]
+    pub fn shows_steps(&self) -> bool {
+        self.settings.verbose || self.settings.debug
+    }
+
     /// Whether a visible operation with this name currently owns progress.
     #[must_use]
     pub fn is_operation_active(&self, operation_name: &str) -> bool {
         self.operation_starts
             .values()
             .any(|event| event.payload.operation_name.as_deref() == Some(operation_name))
+    }
+}
+
+/// One audit of a seed, as its seed's row shows it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct HeldAudit {
+    pub name: String,
+    pub column: Option<String>,
+    /// The outcome value, such as `pass` or `error`.
+    pub outcome: String,
+    pub row_count: i64,
+}
+
+impl HeldAudit {
+    /// The audit name, seed and column of an `audit:<name>:seed:<seed>[:<column>]` identifier.
+    pub(crate) fn seed_target(resource_id: &str) -> Option<(&str, &str, Option<&str>)> {
+        let mut parts = resource_id.strip_prefix(AUDIT_RESOURCE_PREFIX)?.split(':');
+        let name: &str = parts.next()?;
+        if parts.next()? != SEED_ATTACHMENT {
+            return None;
+        }
+        Some((name, parts.next()?, parts.next()))
     }
 }
 

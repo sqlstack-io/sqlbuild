@@ -24,14 +24,23 @@ _STOP_NOTICE: str = "Interrupted; cleaning up running scenarios..."
         SignalledScenarioTestCase(
             description="Ctrl+C cancels the running statement",
             sent_signal=signal.SIGINT,
+            run_on="warehouse",
             expected_exit_code=130,
             expected_last_line="error: interrupted (Ctrl+C)",
         ),
         SignalledScenarioTestCase(
             description="SIGTERM cancels the running statement the same way",
             sent_signal=signal.SIGTERM,
+            run_on="warehouse",
             expected_exit_code=143,
             expected_last_line="error: terminated by SIGTERM",
+        ),
+        SignalledScenarioTestCase(
+            description="Ctrl+C cancels a statement running on the local DuckDB",
+            sent_signal=signal.SIGINT,
+            run_on="local",
+            expected_exit_code=130,
+            expected_last_line="error: interrupted (Ctrl+C)",
         ),
     ],
     ids=lambda case: case.description,
@@ -42,7 +51,7 @@ def test_given_a_running_scenario_when_signalled_then_its_statement_is_cancelled
     project_dir: Path = write_endless_scenario_project(tmp_path / "scenario_signals")
 
     exit_code, output, stop_seconds = signalled_scenario_run(
-        project_dir=project_dir, sent_signal=test_case.sent_signal
+        project_dir=project_dir, sent_signal=test_case.sent_signal, run_on=test_case.run_on
     )
 
     assert exit_code == test_case.expected_exit_code, output

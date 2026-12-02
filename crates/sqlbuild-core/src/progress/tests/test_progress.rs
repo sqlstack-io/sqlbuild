@@ -4,14 +4,16 @@ use crate::progress::main::consume_progress_event::consume_progress_event;
 use crate::progress::main::format_statement_summary::format_statement_summary;
 use crate::progress::main::statement_summary_json::statement_summary_json;
 use crate::progress::models::{
-    ProgressEvent, ProgressPayload, ProgressProjection, ProgressSettings, StatementSummary,
-    StatementTiming, StatementTimings,
+    HeldAudit, ProgressEvent, ProgressPayload, ProgressProjection, ProgressSettings,
+    StatementSummary, StatementTiming, StatementTimings,
 };
 use crate::progress::tests::helpers::{
-    attempt_event, audit_rows, operation_event, orders_claim, plain, project_case, statement_event,
+    attempt_event, audit_rows, operation_event, orders_claim, plain, project_case, seed_audit_rows,
+    statement_event,
 };
 use crate::progress::tests::test_types::{
-    AuditRowTestCase, ProjectionTestCase, StatementCountTestCase, StatementSummaryTextTestCase,
+    AuditRowTestCase, ProjectionTestCase, SeedAuditHoldTestCase, StatementCountTestCase,
+    StatementSummaryTextTestCase,
 };
 
 #[test]
@@ -72,7 +74,7 @@ fn given_lifecycle_facts_when_projecting_then_progress_lines_match() {
             expected_durations: vec![],
         },
         ProjectionTestCase {
-            description: "a top-level operation renders its start and terminal",
+            description: "a step inside a phase renders nothing without --verbose",
             settings: plain(),
             enriched: vec![],
             events: vec![
@@ -80,7 +82,64 @@ fn given_lifecycle_facts_when_projecting_then_progress_lines_match() {
                 operation_event("o2", "operation_failed", ("project_compile", None)),
             ],
             claims: vec![],
-            expected_lines: vec!["Project compile  START", "Project compile  FAIL  (1.50s)"],
+            expected_lines: vec![],
+            expected_durations: vec![],
+        },
+        ProjectionTestCase {
+            description: "a step inside a phase renders its start and terminal with --verbose",
+            settings: ProgressSettings {
+                verbose: true,
+                ..plain()
+            },
+            enriched: vec![],
+            events: vec![
+                operation_event("o1", "operation_started", ("project_compile", None)),
+                operation_event("o2", "operation_failed", ("project_compile", None)),
+            ],
+            claims: vec![],
+            expected_lines: vec!["Project graph  START", "Project graph  FAIL  (1.50s)"],
+            expected_durations: vec![],
+        },
+        ProjectionTestCase {
+            description: "a background step renders only its terminal, indented, with --verbose",
+            settings: ProgressSettings {
+                verbose: true,
+                ..plain()
+            },
+            enriched: vec![],
+            events: vec![
+                operation_event("o1", "operation_started", ("sql_test_planning", None)),
+                operation_event("o2", "operation_completed", ("sql_test_planning", None)),
+            ],
+            claims: vec![],
+            expected_lines: vec!["  SQL test planning  OK  (1.50s)"],
+            expected_durations: vec![],
+        },
+        ProjectionTestCase {
+            description: "a command phase ends in a phase line on a stream and on a terminal",
+            settings: plain(),
+            enriched: vec![],
+            events: vec![
+                operation_event("o1", "operation_started", ("project_discovery", None)),
+                operation_event("o2", "operation_completed", ("project_discovery", None)),
+            ],
+            claims: vec![],
+            expected_lines: vec!["Project discovery  START", "Project discovery  OK  (1.50s)"],
+            expected_durations: vec![],
+        },
+        ProjectionTestCase {
+            description: "on a terminal a command phase shows only its ✓ line",
+            settings: ProgressSettings {
+                is_tty: true,
+                ..plain()
+            },
+            enriched: vec![],
+            events: vec![
+                operation_event("o1", "operation_started", ("project_discovery", None)),
+                operation_event("o2", "operation_completed", ("project_discovery", None)),
+            ],
+            claims: vec![],
+            expected_lines: vec!["\u{2713} Project discovery  (1.50s)"],
             expected_durations: vec![],
         },
         ProjectionTestCase {
@@ -283,6 +342,71 @@ fn given_standalone_audit_when_projecting_then_row_names_target_and_outcome() {
             audit_rows(&test_case),
             test_case.expected_lines,
             "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_audits_of_an_enriched_seed_when_projecting_then_the_seed_row_takes_them() {
+    let held = |name: &str, column: Option<&str>, outcome: &str, row_count: i64| HeldAudit {
+        name: name.to_owned(),
+        column: column.map(str::to_owned),
+        outcome: outcome.to_owned(),
+        row_count,
+    };
+    let test_cases = [
+        SeedAuditHoldTestCase {
+            description: "an enriched seed's audits wait for its row, with outcomes and row counts",
+            hold: true,
+            enriched: &["customers"],
+            audits: vec![
+                ("audit:not_null:seed:customers:customer_id", "a1", false),
+                ("audit:unique:seed:customers", "a2", true),
+            ],
+            recorded_outcomes: vec![("a2", "error", 3)],
+            seed: "customers",
+            expected_lines: Vec::new(),
+            expected_taken: vec![
+                held("not_null", Some("customer_id"), "pass", 0),
+                held("unique", None, "error", 3),
+            ],
+        },
+        SeedAuditHoldTestCase {
+            description: "a seed no row renders keeps its own audit rows, start cell blank and aligned",
+            hold: true,
+            enriched: &["customers"],
+            audits: vec![("audit:not_null:seed:regions:region_id", "a1", false)],
+            recorded_outcomes: Vec::new(),
+            seed: "regions",
+            expected_lines: vec![
+                "             audit     not_null (regions.region_id) START",
+                "  audit     not_null (regions.region_id) PASS 0.01s",
+            ],
+            expected_taken: Vec::new(),
+        },
+        SeedAuditHoldTestCase {
+            description: "without a hold an enriched seed's audits print their own rows",
+            hold: false,
+            enriched: &["customers"],
+            audits: vec![("audit:not_null:seed:customers:customer_id", "a1", false)],
+            recorded_outcomes: Vec::new(),
+            seed: "customers",
+            expected_lines: vec![
+                "             audit     not_null (customers.customer_id) START",
+                "  audit     not_null (customers.customer_id) PASS 0.01s",
+            ],
+            expected_taken: Vec::new(),
+        },
+    ];
+    for test_case in test_cases {
+        let (lines, taken, taken_again, closed) = seed_audit_rows(&test_case);
+        assert_eq!(lines, test_case.expected_lines, "{}", test_case.description);
+        assert_eq!(taken, test_case.expected_taken, "{}", test_case.description);
+        assert_eq!(
+            (taken_again, closed),
+            (Vec::new(), Vec::<String>::new()),
+            "{}: nothing is handed over or rendered twice",
             test_case.description
         );
     }

@@ -10,7 +10,7 @@ use crate::workers::models::{Launchers, Workers};
 pub(crate) async fn open_workers(
     store: &ControlStore,
     mut configuration: Launchers,
-    (control_variable, scheduler_enabled): (String, bool),
+    (control_variable, scheduler_enabled, snapshot_files_days): (String, bool, u16),
 ) -> Result<Workers, ControlError> {
     validate_configuration(&configuration, scheduler_enabled)?;
     resolve_locations(store, &mut configuration).await?;
@@ -19,5 +19,6 @@ pub(crate) async fn open_workers(
         active: Vec::new(),
         control_variable,
         recovered_epoch: None,
+        snapshot_files: (snapshot_files_days, None),
     })
 }

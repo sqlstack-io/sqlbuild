@@ -39,9 +39,10 @@ _RELATION_AUDIT_SQL: str = "AUDIT ();\n\nSELECT *\nFROM @relation\nWHERE NOT (@e
             seed_csv="waffle_type_id,price_cents\n1,450\n2,525\n",
             expected_exit_code=0,
             expected_output_fragments=(
-                "expression_is_true (waffle_types)",
-                "PASS=4",
-                "FAIL=0",
+                "1/1  seed      waffle_types",
+                "  audit     expression_is_true        PASS",
+                "Checks  PASS=3  WARN=0  FAIL=0  INSUFFICIENT=0  TOTAL=3",
+                "Completed successfully  PASS=1  WARN=0  FAIL=0  SKIP=0  TOTAL=1",
             ),
         ),
         SeedYamlAuditE2ETestCase(
@@ -50,9 +51,11 @@ _RELATION_AUDIT_SQL: str = "AUDIT ();\n\nSELECT *\nFROM @relation\nWHERE NOT (@e
             seed_csv="waffle_type_id,price_cents\n1,450\n2,-1\n",
             expected_exit_code=1,
             expected_output_fragments=(
-                "expression_is_true (waffle_types)",
+                "  audit     expression_is_true        FAIL  1 row",
                 "waffle_types  (seed)",
-                "FAIL=2",
+                "\u2717 audit expression_is_true on waffle_types  1 row",
+                "Checks  PASS=2  WARN=0  FAIL=1  INSUFFICIENT=0  TOTAL=3",
+                "Completed with errors  PASS=0  WARN=0  FAIL=1  SKIP=0  TOTAL=1",
             ),
         ),
         SeedYamlAuditE2ETestCase(

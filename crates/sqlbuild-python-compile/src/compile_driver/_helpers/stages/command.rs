@@ -55,6 +55,10 @@ use sqlbuild_rules::rule_results::main::default_rules_notice::default_rules_noti
 use sqlbuild_rules::rule_results::main::format_skipped_models::format_skipped_models;
 
 const BYPASS_OUTCOME: &str = "bypass";
+/// What the JSON key of a built-in rules stage starts with.
+const STAGE_KEY_PREFIX: &str = "built_in_rules.";
+/// What each built-in stage's name ends with, left out of its JSON key.
+const STAGE_SUFFIX: &str = " rules";
 
 /// Compile state kept alive for process exit to reclaim, once a launcher defers teardown.
 static RETAINED_UNTIL_EXIT: PyOnceLock<Py<PyList>> = PyOnceLock::new();
@@ -117,18 +121,15 @@ pub(crate) fn bypass_attempt<'py>(
     )
 }
 
-/// The interactive status line, shown only on a terminal without `--json`.
+/// The phase status: a spinner on a terminal and phase lines elsewhere, none with `--json`.
 pub(crate) fn compile_status<'py>(request: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
     let py: Python<'py> = request.py();
-    let none: Bound<'py, PyAny> = py.None().into_bound(py);
     if native_field(request, "json_output")?.is_truthy()? {
-        return Ok(none);
+        return Ok(py.None().into_bound(py));
     }
     let stdout: Bound<'py, PyAny> = py.import("sys")?.getattr("stdout")?;
-    if !stdout.hasattr("isatty")? || !stdout.call_method0("isatty")?.is_truthy()? {
-        return Ok(none);
-    }
-    let use_color: bool = !native_field(request, "no_color")?.is_truthy()?;
+    let use_color: bool =
+        !native_field(request, "no_color")?.is_truthy()? && stdout_supports_color(py)?;
     status_reporter(&stdout, use_color)
 }
 
@@ -382,6 +383,7 @@ fn analysis_options<'py>(
             ("analysis_selection", selection),
             ("status", status.0.clone()),
             ("prepared_artifacts", recorders.prepared_artifacts.clone()),
+            ("verbose", native_field(request, "verbose")?),
         ],
     )
 }
@@ -399,6 +401,15 @@ fn rules_failed(analysis: &Bound<'_, PyAny>) -> PyResult<bool> {
         }
     }
     Ok(false)
+}
+
+/// `built_in_rules.per_model_ms` for the stage `per-model rules`.
+fn stage_timing_key(stage: &str) -> String {
+    let slug: String = stage
+        .trim_end_matches(STAGE_SUFFIX)
+        .to_lowercase()
+        .replace([' ', '-'], "_");
+    format!("{STAGE_KEY_PREFIX}{slug}_ms")
 }
 
 /// The compile's phase timings, in the order `--json` reports them.
@@ -434,6 +445,10 @@ fn timings_ms<'py>(
     for entry in native_field(analysis, "custom_rule_timings")?.try_iter()? {
         let (key, value): (String, u64) = entry?.extract()?;
         timings.set_item(key, value)?;
+    }
+    for entry in native_field(analysis, "built_in_rule_stages")?.try_iter()? {
+        let (stage, value): (String, u64) = entry?.extract()?;
+        timings.set_item(stage_timing_key(&stage), value)?;
     }
     timings.set_item("write_ms", write_ms)?;
     for (key, value) in timing_milliseconds(detailed_timings) {
@@ -503,6 +518,7 @@ fn record_output<'py>(
         let notice: Option<String> =
             default_rules_notice(select_omitted, codes.iter().map(String::as_str));
         arguments.push(("default_rules_notice", notice.into_bound_py_any(py)?));
+        arguments.push(("verbose", native_field(request, "verbose")?));
         format_compile_text(py, Some(keywords(py, &arguments)?))?
     };
     output.call_method1("record_stdout", (rendered,))?;

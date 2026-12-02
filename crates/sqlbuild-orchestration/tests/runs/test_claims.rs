@@ -1,3 +1,4 @@
+use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 
@@ -14,7 +15,7 @@ use uuid::Uuid;
 use crate::credentials::tests::location_helpers::create_location;
 use crate::runs::_helpers::lifecycle::reads::list_runs_in;
 use crate::runs::models::{QueueWait, RunQueueState};
-use crate::runs::tests::claim_helpers::succeed;
+use crate::runs::tests::claim_helpers::{holders, succeed, waiters};
 use crate::runs::tests::helpers::{pool_slots, queue, request, snapshot};
 use crate::runs::tests::terminal_helpers::finish;
 use crate::runs::tests::test_types::{
@@ -22,6 +23,7 @@ use crate::runs::tests::test_types::{
     ScopedClaimTestCase,
 };
 use crate::runs::types::RunsListing;
+use crate::store::_helpers::statement_count::STATEMENTS;
 use crate::store::main::{begin::begin, commit::commit};
 use crate::store::models::TransactionMode;
 use crate::store::tests::lease_helpers::extend_lease_through_test;
@@ -90,6 +92,7 @@ fn given_higher_priority_work_for_other_scopes_when_a_local_launcher_claims_then
             .await
             .expect("scoped claim")
             .expect("matching work");
+            assert_eq!(claim.group_key, None, "{}", test_case.description);
             assert_eq!(
                 claim.request.run_id,
                 Uuid::from_u128(test_case.expected_selected_run),
@@ -155,22 +158,22 @@ fn given_higher_priority_work_for_other_scopes_when_a_local_launcher_claims_then
 }
 
 #[test]
-fn given_overlapping_priority_queues_when_two_launchers_claim_then_conflicts_rollback_and_terminal_facts_release_claims()
+fn given_overlapping_priority_queues_when_two_launchers_claim_then_free_nodes_are_taken_and_released_nodes_pass_in_claim_order()
  {
     let test_cases = [
         PriorityClaimsTestCase {
-            description: "SQLite claims prioritize independent write sets and release atomically",
+            description: "SQLite claims take free nodes and hand released ones to the earliest waiter",
             backend: Backend::Sqlite,
             expected_initial_claims: [2, 3],
-            expected_claim_events: 4,
-            expected_terminal_events: 2,
+            expected_claim_events: 5,
+            expected_terminal_events: 3,
         },
         PriorityClaimsTestCase {
-            description: "PostgreSQL claims prioritize independent write sets and release atomically",
+            description: "PostgreSQL claims take free nodes and hand released ones to the earliest waiter",
             backend: Backend::Postgres,
             expected_initial_claims: [2, 3],
-            expected_claim_events: 4,
-            expected_terminal_events: 2,
+            expected_claim_events: 5,
+            expected_terminal_events: 3,
         },
     ];
     for test_case in test_cases {
@@ -222,34 +225,62 @@ fn given_overlapping_priority_queues_when_two_launchers_claim_then_conflicts_rol
                 "{}",
                 test_case.description
             );
-            assert!(
-                claim_next_run(store, &lease, &limits, None)
-                    .await
-                    .expect("blocked run stays queued")
-                    .is_none()
-            );
+            let waiting = claim_next_run(store, &lease, &limits, None)
+                .await
+                .expect("claim a run writing a held node")
+                .expect("a run writing a held node is admitted and waits");
+            assert_eq!(waiting.request.run_id, Uuid::from_u128(1));
             queue(store, &request(scope, 4, 9, &["customers", "orders"])).await;
             queue(store, &request(scope, 5, 0, &["customers"])).await;
-            let independent = claim_next_run(store, &lease, &limits, None)
+            let overlapping = claim_next_run(store, &lease, &limits, None)
                 .await
-                .expect("try partially conflicting candidate")
-                .expect("independent work proceeds");
+                .expect("claim partly held work")
+                .expect("partly held work is admitted");
+            assert_eq!(overlapping.request.run_id, Uuid::from_u128(4));
+            let later = claim_next_run(store, &lease, &limits, None)
+                .await
+                .expect("claim work behind a fresh holder")
+                .expect("work behind a fresh holder is admitted");
+            assert_eq!(later.request.run_id, Uuid::from_u128(5));
             assert_eq!(
-                independent.request.run_id,
-                Uuid::from_u128(5),
-                "customers was not leaked by the failed customers/orders claim"
+                holders(store).await,
+                BTreeMap::from([
+                    ("customers".to_owned(), 4),
+                    ("orders".to_owned(), 2),
+                    ("products".to_owned(), 3)
+                ]),
+                "{}: each run takes the free nodes it writes",
+                test_case.description
+            );
+            assert_eq!(
+                waiters(store).await,
+                BTreeMap::from([
+                    ("customers".to_owned(), vec![5]),
+                    ("orders".to_owned(), vec![1, 4])
+                ]),
+                "{}: runs wait for held nodes in claim order, not priority",
+                test_case.description
             );
             let orders = [&first, &other]
                 .into_iter()
                 .find(|claim| claim.request.run_id == Uuid::from_u128(2))
                 .expect("orders owner");
             finish(store, &lease, orders).await;
-            finish(store, &lease, &independent).await;
-            let next = claim_next_run(store, &lease, &limits, None)
-                .await
-                .expect("terminal cleanup committed")
-                .expect("next priority run claims both nodes");
-            assert_eq!(next.request.run_id, Uuid::from_u128(4));
+            assert_eq!(
+                holders(store).await["orders"],
+                1,
+                "{}: a released node passes to its earliest waiter",
+                test_case.description
+            );
+            finish(store, &lease, &waiting).await;
+            finish(store, &lease, &overlapping).await;
+            assert_eq!(
+                holders(store).await,
+                BTreeMap::from([("customers".to_owned(), 5), ("products".to_owned(), 3)]),
+                "{}",
+                test_case.description
+            );
+            assert!(waiters(store).await.is_empty());
             let events = read_recall_events(store, 0, 100)
                 .await
                 .expect("read immutable run stream");
@@ -278,7 +309,7 @@ fn given_overlapping_priority_queues_when_two_launchers_claim_then_conflicts_rol
                 runs.iter()
                     .filter(|run| run.status == RunStatus::Failed)
                     .count(),
-                2
+                test_case.expected_terminal_events
             );
             close_store(second).await;
             close_test_store(fixture).await;
@@ -372,16 +403,16 @@ fn given_named_group_limits_when_capacity_is_lowered_then_active_high_slots_stil
 }
 
 #[test]
-fn given_more_than_one_page_of_blocked_runs_when_claiming_then_lower_priority_independent_work_is_not_starved()
+fn given_more_than_one_page_of_runs_writing_a_held_node_when_claiming_then_each_waits_in_claim_order_without_more_work_per_claim()
  {
     let test_cases = [
         BacklogClaimTestCase {
-            description: "SQLite scans past more than a full page of blocked work",
+            description: "SQLite admits more than a page of waiters in claim order",
             backend: Backend::Sqlite,
             expected_independent_run: 105,
         },
         BacklogClaimTestCase {
-            description: "PostgreSQL scans past more than a full page of blocked work",
+            description: "PostgreSQL admits more than a page of waiters in claim order",
             backend: Backend::Postgres,
             expected_independent_run: 105,
         },
@@ -415,20 +446,43 @@ fn given_more_than_one_page_of_blocked_runs_when_claiming_then_lower_priority_in
                 queue(store, &request(scope, id, 0, &["orders"])).await;
             }
             queue(store, &request(scope, 105, -1, &["customers"])).await;
-            let started = std::time::Instant::now();
-            let independent = claim_next_run(store, &lease, &limits, None)
-                .await
-                .expect("scan past a full blocked page")
-                .expect("independent work");
+            let mut statements = Vec::new();
+            for id in 2..=105 {
+                let (claimed, issued) = STATEMENTS
+                    .scope(Cell::new(0), async {
+                        let claimed = claim_next_run(store, &lease, &limits, None).await;
+                        (claimed, STATEMENTS.with(Cell::get))
+                    })
+                    .await;
+                let claimed = claimed
+                    .expect("claim")
+                    .expect("every queued run is admitted");
+                assert_eq!(
+                    claimed.request.run_id,
+                    Uuid::from_u128(id),
+                    "{}",
+                    test_case.description
+                );
+                statements.push(issued);
+            }
             assert_eq!(
-                independent.request.run_id,
-                Uuid::from_u128(test_case.expected_independent_run),
+                waiters(store).await,
+                BTreeMap::from([("orders".to_owned(), (2..=104).collect::<Vec<u128>>())]),
+                "{}",
+                test_case.description
+            );
+            assert_eq!(
+                holders(store).await,
+                BTreeMap::from([
+                    ("customers".to_owned(), test_case.expected_independent_run),
+                    ("orders".to_owned(), 1)
+                ]),
                 "{}",
                 test_case.description
             );
             assert!(
-                started.elapsed() < std::time::Duration::from_secs(5),
-                "claim scan exceeded five seconds: {}",
+                statements.iter().all(|issued| *issued <= statements[0]),
+                "{}: a claim issues no more statements as waiters pile up: {statements:?}",
                 test_case.description
             );
             close_test_store(fixture).await;
@@ -618,11 +672,6 @@ fn given_claimed_work_here_and_elsewhere_when_listing_the_queue_then_each_run_sh
                     RunQueueState {
                         position: 2,
                         waits: vec![
-                            QueueWait::WriteClaim {
-                                run_id: Some(running.run_id),
-                                node_key: "orders".into(),
-                                other_nodes: 0,
-                            },
                             slot,
                             QueueWait::EarlierRun {
                                 run_id: Some(urgent.run_id),
@@ -635,11 +684,7 @@ fn given_claimed_work_here_and_elsewhere_when_listing_the_queue_then_each_run_sh
                     free.run_id,
                     RunQueueState {
                         position: 3,
-                        waits: vec![QueueWait::WriteClaim {
-                            run_id: None,
-                            node_key: "products".into(),
-                            other_nodes: 0,
-                        }],
+                        waits: Vec::new(),
                     },
                 ),
             ];

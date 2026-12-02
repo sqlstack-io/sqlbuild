@@ -11,6 +11,7 @@ from typing import Any
 import pytest
 
 from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
+    CursorBoundsNarrationE2ETestCase,
     CursorModelWithoutInputsCompileE2ETestCase,
     DeltaFailureRetentionE2ETestCase,
     EmptyCursorInputsFirstBuildE2ETestCase,
@@ -34,7 +35,17 @@ from tests.e2e.src.sqlbuild.cli.commands.main.build.helpers import (
     prepare_waiting_on_empty_input_project,
     run_empty_cursor_command,
 )
+from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
+    SPINNER_GLYPHS,
+    render_terminal_screen,
+    run_sqb_with_pty,
+)
 
+_CURSOR_BOUNDS_NARRATION: tuple[str, ...] = (
+    "Inspecting cursor bounds",
+    "Inspected cursor bounds",
+    "Gathered cursor bounds",
+)
 _DAILY_REVENUE_SQL: str = dedent(
     """
     MODEL (
@@ -272,7 +283,8 @@ def test_given_empty_source_when_building_first_then_creates_empty_table_and_nex
                 "daily_revenue  (delete_insert)",
                 "no input rows (raw_payments.paid_at)",
                 "audit     not_null (total_revenue_cents) PASS",
-                "Completed successfully  PASS=3",
+                "Checks  PASS=1  WARN=0  FAIL=0  INSUFFICIENT=0  TOTAL=1",
+                "Completed successfully  PASS=2  WARN=0  FAIL=0  SKIP=0  TOTAL=2",
             ),
             expected_json_empty_inputs=None,
         ),
@@ -717,7 +729,7 @@ def test_given_one_empty_input_when_reporting_json_then_flags_waiting_on_empty_i
     assert asset["warnings"] == [
         "waiting on empty input raw_refunds.refunded_at; other inputs have new rows"
     ]
-    assert json.loads(build.stdout)["summary"]["warning_count"] == 1
+    assert json.loads(build.stdout)["summary"]["nodes"]["warn_count"] == 1
 
 
 @pytest.mark.parametrize(
@@ -878,3 +890,92 @@ def test_given_inputs_built_in_same_run_when_empty_then_json_reports_empty_input
     assert empty_cursor_rows(project_dir=project_dir, sql=_REVENUE_ROWS_SQL) == (
         ("2026-04-01", 1200),
     )
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        CursorBoundsNarrationE2ETestCase(
+            description="a plain rebuild shows the inspection phase without its cursor reads",
+            command=("build",),
+            warehouse_sql="SELECT 1",
+            expected_output_fragments=(
+                "Inspecting warehouse state...\n✓ Warehouse state inspected",
+            ),
+            unexpected_output_fragments=_CURSOR_BOUNDS_NARRATION,
+        ),
+        CursorBoundsNarrationE2ETestCase(
+            description="a verbose rebuild narrates its cursor reads",
+            command=("build", "--verbose"),
+            warehouse_sql="SELECT 1",
+            expected_output_fragments=_CURSOR_BOUNDS_NARRATION,
+            unexpected_output_fragments=(),
+        ),
+        CursorBoundsNarrationE2ETestCase(
+            description="a failed cursor read still prints without --verbose",
+            command=("build",),
+            warehouse_sql=(
+                "DROP TABLE main.raw_payments; CREATE VIEW main.raw_payments AS "
+                "SELECT 1 AS payment_id, CAST(error('payments are unreadable') AS TIMESTAMP) "
+                "AS paid_at, 1 AS amount_cents"
+            ),
+            expected_output_fragments=("Failed cursor bounds",),
+            unexpected_output_fragments=_CURSOR_BOUNDS_NARRATION,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_cursor_model_rebuild_when_inspecting_warehouse_then_narrates_cursor_reads_only_when_verbose(
+    tmp_path: Path, test_case: CursorBoundsNarrationE2ETestCase
+) -> None:
+    project_dir: Path = prepare_empty_cursor_inputs_project(
+        tmp_path=tmp_path, models={"sql/models/daily_revenue.sql": _DAILY_REVENUE_SQL}
+    )
+    load_empty_cursor_payments(project_dir=project_dir)
+    build_empty_cursor_project(project_dir=project_dir)
+    execute_empty_cursor_sql(project_dir=project_dir, sql=test_case.warehouse_sql)
+
+    result: subprocess.CompletedProcess[str] = run_empty_cursor_command(
+        project_dir=project_dir, command=test_case.command
+    )
+
+    output: str = result.stdout + result.stderr
+    for fragment in test_case.expected_output_fragments:
+        assert fragment in output, output
+    for fragment in test_case.unexpected_output_fragments:
+        assert fragment not in output, output
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        CursorBoundsNarrationE2ETestCase(
+            description="a verbose rebuild on a terminal keeps its cursor reads on screen",
+            command=("--no-color", "build", "--verbose"),
+            warehouse_sql="SELECT 1",
+            expected_output_fragments=_CURSOR_BOUNDS_NARRATION,
+            unexpected_output_fragments=SPINNER_GLYPHS,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_terminal_when_rebuilding_verbose_then_cursor_reads_stay_in_scrollback(
+    tmp_path: Path, test_case: CursorBoundsNarrationE2ETestCase
+) -> None:
+    project_dir: Path = prepare_empty_cursor_inputs_project(
+        tmp_path=tmp_path, models={"sql/models/daily_revenue.sql": _DAILY_REVENUE_SQL}
+    )
+    load_empty_cursor_payments(project_dir=project_dir)
+    build_empty_cursor_project(project_dir=project_dir)
+    execute_empty_cursor_sql(project_dir=project_dir, sql=test_case.warehouse_sql)
+
+    result: subprocess.CompletedProcess[str] = run_sqb_with_pty(
+        command=test_case.command, project_dir=project_dir
+    )
+
+    rendered: str = "\n".join(render_terminal_screen(output=result.stdout, columns=120))
+    assert result.returncode == 0, rendered
+    for fragment in test_case.expected_output_fragments:
+        assert fragment in rendered, rendered
+    for fragment in test_case.unexpected_output_fragments:
+        assert fragment not in rendered, rendered

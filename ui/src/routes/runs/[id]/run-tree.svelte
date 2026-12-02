@@ -1,36 +1,35 @@
 <script lang="ts" module>
 	/** What the reader changed in the tree: kept with the page, so Back restores it. */
 	export type TreeUi = {
-		/** Rows opened, and rows closed by hand (which a failure no longer opens). */
+		/** Rows opened, and rows closed by hand. */
 		open: Set<string>;
 		closed: Set<string>;
-		/** Folded lines opened. */
-		unfolded: Set<string>;
-		/** Show every node. */
-		every: boolean;
 		search: string;
 		/** The time window in seconds from the run's start; a span of 0 is the whole run. */
 		v0: number;
 		vspan: number;
 	};
-	export const treeUi = (): TreeUi => ({ open: new Set(), closed: new Set(), unfolded: new Set(), every: false, search: '', v0: 0, vspan: 0 });
+	export const treeUi = (): TreeUi => ({ open: new Set(), closed: new Set(), search: '', v0: 0, vspan: 0 });
 </script>
 
 <script lang="ts">
 	// A run's one tree: member jobs, their folders, their nodes. In the Timeline it is the chart's left
-	// column, each row with its bar; beside the Graph it is the filter. By default only what needs a look
-	// shows; branches with a failure open by themselves and the rest of a folder's nodes fold into one
-	// line. Only the lines in view are drawn, so Show every node on a 1,300-node job draws a screenful.
-	// Zoom and pan change two CSS variables, not the rows.
+	// column, each row with its bar; beside the Graph it is the filter. It opens collapsed and nothing
+	// opens by itself: an open folder shows all its nodes, and only the lines in view are drawn. Zoom and
+	// pan change two CSS variables, not the rows.
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import MinusIcon from '@lucide/svelte/icons/minus';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import SearchIcon from '@lucide/svelte/icons/search';
 	import XIcon from '@lucide/svelte/icons/x';
+	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
 	import Button from '$lib/components/ui/button/button.svelte';
 	import { untrack } from 'svelte';
-	import { axisTicks, formatSpan, formatTick, tickStep } from './utils';
-	import { countsText, failureBranches, visibleRows, type RowCounts, type RowState, type TreeRow, type VisibleRow } from './utils/run-tree';
+	import { axisTicks, formatSpan, formatTick, memberVersionTag, rowsText, tickStep } from './utils';
+	import { formatStamp } from '$lib/format/time';
+	import { attemptFailure } from '$lib/run/failure';
+	import type { Run } from '$lib/api';
+	import { countsText, QUEUED_FOLD, visibleRows, type RowCounts, type RowState, type TreeRow, type VisibleRow } from './utils/run-tree';
 
 	let {
 		tree,
@@ -46,8 +45,11 @@
 		ontick,
 		onopennode,
 		onopenjob,
+		onreset,
 		focus = null,
-		drawn = null
+		group = null,
+		publishedAt = () => null,
+		marks = []
 	}: {
 		tree: TreeRow[];
 		/** Node keys the default view shows. */
@@ -57,36 +59,31 @@
 		now: number;
 		live: boolean;
 		mode?: 'timeline' | 'filter';
-		/** As a filter: how many nodes the view beside it draws, which its label counts instead of the tree's rows. */
-		drawn?: number | null;
 		ui: TreeUi;
 		/** The node keys the selection holds; null when nothing is selected. */
 		selectedKeys: ReadonlySet<string> | null;
 		stateFilter: RowState | null;
 		onstate: (state: RowState | null) => void;
-		/** A row's tick box; `all` says whether every node under it is selected already. */
-		ontick: (row: TreeRow, all: boolean) => void;
+		/** As a filter, a row's tick box: `all` says whether every node under it is selected already. */
+		ontick?: (row: TreeRow, all: boolean) => void;
 		onopennode: (key: string) => void;
-		onopenjob: (runId: string) => void;
+		/** A job's name opened (true) or closed its branch: its detail follows. */
+		onopenjob: (runId: string, show: boolean) => void;
+		/** Reset view also resets the view beside the tree. */
+		onreset?: () => void;
 		/** The row open in a drawer, highlighted. */
 		focus?: string | null;
+		/** The group run, whose version a job's tag is compared with. */
+		group?: Run | null;
+		/** When a version was published, once read. */
+		publishedAt?: (generation: number | null) => string | null;
+		/** Moments to mark on the timeline, in ms since the epoch: a version published while the run went. */
+		marks?: { label: string; at: number; title: string }[];
 	} = $props();
 
 	const ROW = 27;
 	const OVERSCAN = 8;
 
-	// ---- branches with a failure open by themselves, once, unless closed by hand ----
-	const autoOpened = new Set<string>();
-	$effect(() => {
-		const fresh = [...failureBranches(tree)].filter((id) => !autoOpened.has(id));
-		if (!fresh.length) return;
-		for (const id of fresh) autoOpened.add(id);
-		untrack(() => {
-			const open = new Set(ui.open);
-			for (const id of fresh) if (!ui.closed.has(id)) open.add(id);
-			ui.open = open;
-		});
-	});
 	function toggleOpen(id: string, isOpen: boolean) {
 		const open = new Set(ui.open);
 		const closed = new Set(ui.closed);
@@ -95,22 +92,77 @@
 		ui.open = open;
 		ui.closed = closed;
 	}
-	function toggleFold(id: string) {
-		const unfolded = new Set(ui.unfolded);
-		if (!unfolded.delete(id)) unfolded.add(id);
-		ui.unfolded = unfolded;
+	/** A click on a line, outside its own buttons and tick box, does the line's action. */
+	function onrow(e: MouseEvent, act: () => void) {
+		if ((e.target as Element).closest('button, input, a')) return;
+		act();
 	}
-	/** Back to the default: what needs a look, failure branches open, the whole run in view. */
+	/** Back to the default: every branch closed, no search or state filter, the whole run in view. */
 	export function resetView() {
-		ui = { ...treeUi(), open: failureBranches(tree) };
+		ui = treeUi();
 		onstate(null);
+		onreset?.();
 		if (scroller) scroller.scrollTop = 0;
 	}
 
 	// ---- the lines, and the few in view ----
-	const lines = $derived(visibleRows(tree, { open: ui.open, attention, every: ui.every, state: stateFilter, search: ui.search.trim().toLowerCase(), selected: selectedKeys, unfolded: ui.unfolded }));
-	const drawnNodes = $derived(lines.reduce((n, l) => n + (l.kind === 'row' && l.row.kind === 'node' ? 1 : 0), 0));
-	const totalNodes = $derived(tree.reduce((n, r) => n + r.counts.total, 0));
+	// As a filter the tree stays whole and its ticks narrow the view beside it; as the timeline's column it
+	// is the view, so a selection narrows it.
+	const ticking = $derived(mode === 'filter' && !!ontick);
+	// ---- the jobs' order, held while the reader points at the rows or has focus in them ----
+	// A live run re-sorts its jobs (running first), which would move a row from under the pointer just as
+	// it is clicked. Their counts and bars stay live; only the order waits, until a second after they leave.
+	// A mouse leaves when it moves off the rows or out of the window: rows that move from under a still
+	// mouse, as when a click opens a panel that narrows the page, leave the reader where they were.
+	const LET_GO_MS = 1000;
+	let held = $state<string[] | null>(null);
+	let pointing = false;
+	let focused = false;
+	let release = 0;
+	function hold() {
+		clearTimeout(release);
+		if (!held) held = tree.map((r) => r.id);
+	}
+	function letGo() {
+		clearTimeout(release);
+		release = window.setTimeout(() => {
+			if (!pointing && !focused) held = null;
+		}, LET_GO_MS);
+	}
+	function leave() {
+		pointing = false;
+		letGo();
+	}
+	$effect(() => () => clearTimeout(release));
+	/** The jobs in the order shown: the run's, or as they stood when held, jobs new since then last. */
+	const ordered = $derived.by(() => {
+		if (!held) return tree;
+		const at = new Map(held.map((id, i) => [id, i]));
+		return [...tree].sort((a, b) => (at.get(a.id) ?? Infinity) - (at.get(b.id) ?? Infinity));
+	});
+	const lines = $derived(visibleRows(ordered, { open: ui.open, closed: ui.closed, state: stateFilter, search: ui.search.trim().toLowerCase(), selected: ticking ? null : selectedKeys }));
+	// A new state or search opens everything it matches again, rows closed under the last one too.
+	// svelte-ignore state_referenced_locally
+	let narrowing = `${stateFilter}|${ui.search.trim()}`;
+	$effect(() => {
+		const now = `${stateFilter}|${ui.search.trim()}`;
+		if (now === narrowing) return;
+		narrowing = now;
+		if (ui.closed.size) untrack(() => (ui.closed = new Set()));
+	});
+
+	// ---- tick boxes: from the selection's keys, counted once per selection ----
+	const tickOf = $derived.by(() => {
+		const states = new Map<string, 'all' | 'some'>();
+		if (!ticking || !selectedKeys) return states;
+		const walk = (r: TreeRow): number => {
+			const n = r.kind === 'node' ? (selectedKeys.has(r.node!.nodeKey) ? 1 : 0) : r.children.reduce((sum, c) => sum + walk(c), 0);
+			if (n) states.set(r.id, n === r.counts.total ? 'all' : 'some');
+			return n;
+		};
+		tree.forEach(walk);
+		return states;
+	});
 	let scroller = $state<HTMLDivElement>();
 	let scrollTop = $state(0);
 	let viewHeight = $state(400);
@@ -126,19 +178,6 @@
 		});
 	}
 
-	// ---- tick boxes: from the selection's keys, counted once per selection ----
-	const tickOf = $derived.by(() => {
-		const states = new Map<string, 'all' | 'some'>();
-		if (!selectedKeys) return states;
-		const walk = (r: TreeRow): number => {
-			const n = r.kind === 'node' ? (selectedKeys.has(r.node!.nodeKey) ? 1 : 0) : r.children.reduce((sum, c) => sum + walk(c), 0);
-			if (n) states.set(r.id, n === r.counts.total ? 'all' : 'some');
-			return n;
-		};
-		tree.forEach(walk);
-		return states;
-	});
-
 	// ---- the time window ----
 	const sec = (ms: number | null) => (ms === null ? null : (ms - origin) / 1000);
 	const nowSec = $derived((now - origin) / 1000);
@@ -148,6 +187,8 @@
 	let trackWidth = $state(800);
 	const step = $derived(tickStep(span, Math.max(2, Math.floor(trackWidth / 110))));
 	const ticks = $derived(axisTicks(ui.v0 + span, step).filter((t) => t >= ui.v0));
+	/** Only the versions published inside the window: one zoomed past would be drawn over the names. */
+	const shownMarks = $derived(marks.filter((m) => sec(m.at)! >= ui.v0 && sec(m.at)! <= ui.v0 + span));
 	function zoom(factor: number, at = ui.v0 + span / 2) {
 		const next = Math.min(fullSpan * 1.5, Math.max(10, span / factor));
 		ui.v0 = Math.max(0, at - ((at - ui.v0) / span) * next);
@@ -169,17 +210,31 @@
 	}
 
 	const countsOf = (c: RowCounts) => countsText(c, live);
-	const foldText = (c: RowCounts) => [c.built && `${c.built.toLocaleString('en')} built`, c.skipped && `${c.skipped} skipped`, c.waiting && `${c.waiting.toLocaleString('en')} waiting`].filter(Boolean).join(' · ') || `${c.total} nodes`;
-	function barOf(r: TreeRow): { s: number; e: number; label: string; before: boolean } | null {
+	/** About how wide a character of a bar's words is, in pixels. */
+	const CHAR_PX = 6.5;
+	function barOf(r: TreeRow): { s: number; e: number; label: string; before: boolean; room: number } | null {
 		const s = sec(r.start);
 		if (s === null) return null;
 		const e = sec(r.end) ?? nowSec;
 		const length = formatSpan(Math.max(0, e - s));
-		// A bar ending in the window's last third has its words before it, where there is room.
-		return { s, e, label: r.end === null ? `${length} so far` : length, before: (e - ui.v0) / span > 0.66 };
+		// A building node's rows so far ride on its bar.
+		const rows = r.node?.status === 'running' ? rowsText(r.node) : null;
+		const time = r.end === null ? `${length} so far${rows ? ` · ${rows.replace(/ so far$/, '')}` : ''}` : length;
+		const label = r.kind === 'node' ? time : [r.run && attemptFailure(r.run), preparing(r) && 'preparing', countsOf(r.counts), time].filter(Boolean).join(' · ');
+		// The words go after the bar where they fit, else before it, else on the side with more room, cut short there.
+		const after = (1 - (e - ui.v0) / span) * trackWidth - 6;
+		const ahead = ((s - ui.v0) / span) * trackWidth - 6;
+		const fits = (room: number) => room >= label.length * CHAR_PX;
+		const before = !fits(after) && (fits(ahead) || ahead > after);
+		return { s, e, label, before, room: Math.max(0, before ? ahead : after) };
 	}
-	const key = (l: VisibleRow) => (l.kind === 'row' ? l.row.id : l.id);
+	/** A running job none of whose nodes has started: its worker is discovering and compiling the project. */
+	const preparing = (r: TreeRow) => r.kind === 'job' && r.worst === 'running' && r.counts.running + r.counts.built + r.counts.failed === 0;
+	const key = (l: VisibleRow) => (l.kind === 'fold' ? l.id : l.row.id);
 </script>
+
+<svelte:window onpointermove={(e) => pointing && e.pointerType === 'mouse' && !scroller?.contains(e.target as Node) && leave()} />
+<svelte:document onpointerout={(e) => pointing && e.pointerType === 'mouse' && !e.relatedTarget && leave()} />
 
 <div class="run-tree" class:filter={mode === 'filter'} data-testid="run-tree" style:--v0={ui.v0} style:--vspan={span}>
 	<div class="bar">
@@ -193,8 +248,6 @@
 				<button aria-label="Show every state" onclick={() => onstate(null)}><XIcon size={12} /></button>
 			</span>
 		{/if}
-		<label class="every"><input type="checkbox" bind:checked={ui.every} data-testid="show-every-node" /> Show every node</label>
-		<span class="faint" data-testid="nodes-drawn">{(drawn ?? drawnNodes).toLocaleString('en')} of {totalNodes.toLocaleString('en')} nodes drawn</span>
 		<span class="grow"></span>
 		{#if mode === 'timeline'}
 			<Button variant="outline" size="icon-sm" aria-label="Zoom out" onclick={() => zoom(1 / 1.5)}><MinusIcon size={14} /></Button>
@@ -207,61 +260,123 @@
 		{#if mode === 'timeline'}
 			<div class="axis" bind:clientWidth={trackWidth}>
 				{#each ticks as t (t)}<span class="tick" class:first={t === 0} style:--t={t}>{formatTick(t, step)}</span>{/each}
+				{#each shownMarks as m (m.label)}<span class="mark-label" style:--t={sec(m.at)} title={m.title} data-testid="publish-marker">{m.label}</span>{/each}
 			</div>
 		{/if}
 	</div>
 	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-	<div class="rows" bind:this={scroller} bind:clientHeight={viewHeight} {onscroll} {onwheel} role="tree" aria-label="Jobs, folders and nodes" tabindex="0">
+	<div
+		class="rows"
+		bind:this={scroller}
+		bind:clientHeight={viewHeight}
+		{onscroll}
+		{onwheel}
+		onpointerenter={() => ((pointing = true), hold())}
+		onpointerleave={(e) => e.pointerType !== 'mouse' && leave()}
+		onfocusin={(e) => {
+			// Keyboard focus holds the order; a click leaves focus on what it clicked, which must not.
+			if (!(e.target as Element).matches(':focus-visible')) return;
+			focused = true;
+			hold();
+		}}
+		onfocusout={(e) => {
+			if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+			focused = false;
+			letGo();
+		}}
+		data-held={held ? '' : undefined}
+		role="tree"
+		aria-label="Jobs, folders and nodes"
+		tabindex="0">
 		<div style:height="{lines.length * ROW}px" class="space">
 			<div style:transform="translateY({first * ROW}px)">
 				{#each inView as line (key(line))}
-					{#if line.kind === 'row'}
+					{#if line.kind === 'fold'}
+						<!-- The queued jobs, folded into one line until opened. -->
+						<!-- A click anywhere on the line opens or closes it; its caret is the keyboard's way. -->
+						<!-- svelte-ignore a11y_click_events_have_key_events, a11y_interactive_supports_focus -->
+						<div class="line fold s-waiting" role="treeitem" aria-selected="false" aria-level={1} aria-expanded={line.open} data-row={line.id} onclick={(e) => onrow(e, () => toggleOpen(QUEUED_FOLD, line.open))}>
+							<div class="name" style:--depth={0}>
+								<!-- raw-button: opens or closes the queued jobs -->
+								<button class="caret" aria-label={line.open ? 'Close the queued jobs' : 'Open the queued jobs'} onclick={() => toggleOpen(QUEUED_FOLD, line.open)}><ChevronRightIcon size={13} class={line.open ? 'open' : ''} /></button>
+								<span class="sb-mark" data-state="waiting"></span>
+								<span class="label">{line.jobs} jobs queued</span>
+								<span class="counts"><span class="total">{line.nodes.toLocaleString('en')}</span></span>
+							</div>
+							{#if mode === 'timeline'}<div class="track"><span class="note waiting">waiting for a slot or their upstream jobs</span></div>{/if}
+						</div>
+					{:else}
 						{@const r = line.row}
-						{@const tick = tickOf.get(r.id)}
 						{@const bar = mode === 'timeline' ? barOf(r) : null}
-						<div class="line {r.kind} s-{r.worst}" class:focus={focus === r.id} role="treeitem" aria-level={line.depth + 1} aria-expanded={r.kind === 'node' ? undefined : line.open} aria-selected={tick === 'all'} data-row={r.id}>
+						<!-- A click anywhere on a job's or folder's line opens or closes it, and on a node's line opens its
+						     detail; the caret and the name are the keyboard's way. -->
+						<!-- svelte-ignore a11y_click_events_have_key_events, a11y_interactive_supports_focus -->
+						<div class="line {r.kind} s-{r.worst}" class:focus={focus === r.id} role="treeitem" aria-selected={focus === r.id} aria-level={line.depth + 1} aria-expanded={r.kind === 'node' ? undefined : line.open} data-row={r.id} onclick={(e) => onrow(e, () => (r.kind === 'node' ? onopennode(r.node!.nodeKey) : toggleOpen(r.id, line.open)))}>
 							<div class="name" style:--depth={line.depth}>
 								{#if r.kind !== 'node'}
 									<!-- raw-button: opens or closes a branch of the tree -->
 									<button class="caret" aria-label={line.open ? `Close ${r.label}` : `Open ${r.label}`} onclick={() => toggleOpen(r.id, line.open)}><ChevronRightIcon size={13} class={line.open ? 'open' : ''} /></button>
 								{:else}<span class="caret"></span>{/if}
-								<input type="checkbox" checked={tick === 'all'} indeterminate={tick === 'some'} aria-label="Select {r.label}" onchange={() => ontick(r, tick === 'all')} />
-								<span class="dot"></span>
-								<!-- raw-button: opens the job's or node's detail -->
-								<button class="label" title={r.label} onclick={() => (r.kind === 'node' ? onopennode(r.node!.nodeKey) : r.kind === 'job' ? onopenjob(r.runId) : toggleOpen(r.id, line.open))}>{r.label}</button>
-								{#if r.kind !== 'node'}<span class="counts">{#if r.counts.failed}<b>{r.counts.failed} failed</b> · {/if}{r.counts.total.toLocaleString('en')}</span>{/if}
+								{#if ticking}{@const tick = tickOf.get(r.id)}<input type="checkbox" checked={tick === 'all'} indeterminate={tick === 'some'} aria-label="Select {r.label}" title="Add to the selection, which narrows the view beside the tree, or take it out" onchange={() => ontick!(r, tick === 'all')} />{/if}
+								<span class="sb-mark" data-state={r.worst}></span>
+								{#if r.kind === 'folder'}
+									<span class="label" title={r.label}>{r.label}</span>
+								{:else}
+									<!-- raw-button: a node's or a job's detail, in the panel beside the page; a job also opens -->
+									<button class="label link" title={r.kind === 'job' ? `${r.label}: show its detail` : r.label} onclick={() => {
+											if (r.kind === 'node') return onopennode(r.node!.nodeKey);
+											const showing = focus === r.id;
+											if (!showing && !line.open) toggleOpen(r.id, false);
+											onopenjob(r.runId, !showing);
+										}}>{r.label}</button>
+									{@const version = r.kind === 'job' && r.run ? memberVersionTag(r.run, group) : null}
+									{#if r.kind === 'job' && r.run?.staleReads.length}{@const s = r.run.staleReads}<span class="stale" data-testid="stale-mark" title="Read {s.length === 1 ? 'a node' : `${s.length} nodes`} built earlier in this run on an older version and changed since; open the job for which"><TriangleAlertIcon size={12} /></span>{/if}
+									{#if version}{@const at = publishedAt(r.run!.snapshotGeneration)}<span class="version" title="Started on {version}{at ? `, published ${formatStamp(at)}` : ''}; the run started on v{group!.snapshotGeneration}">{version}</span>{/if}
+								{/if}
+								{#if r.kind !== 'node'}<span class="counts">{#if r.counts.failed}<b>{r.counts.failed} failed</b>{/if}<span class="total">{r.counts.total.toLocaleString('en')}</span></span>{/if}
 							</div>
 							{#if mode === 'timeline'}
 								<div class="track">
 									{#if bar}
 										<span class="span" style:--s={bar.s} style:--e={bar.e}></span>
-										<span class="note" class:before={bar.before} style:--s={bar.s} style:--e={bar.e}>{r.kind === 'node' ? bar.label : `${countsOf(r.counts)} · ${bar.label}`}</span>
+										<span class="note" class:before={bar.before} style:--s={bar.s} style:--e={bar.e} style:max-width="{bar.room}px" title={bar.label}>{bar.label}</span>
 									{:else if r.kind === 'node' && attention.has(r.node!.nodeKey) && r.worst === 'waiting'}
 										<span class="note waiting">ready · waiting for a free slot</span>
 									{:else if r.kind !== 'node'}
-										<span class="note waiting">{countsOf(r.counts)}</span>
+										<span class="note waiting">{[r.run && attemptFailure(r.run), r.kind === 'job' && r.worst === 'running' && 'starting', countsOf(r.counts)].filter(Boolean).join(' · ')}</span>
 									{/if}
 								</div>
 							{/if}
-						</div>
-					{:else}
-						<div class="line folded" role="treeitem" aria-level={line.depth + 1} aria-selected="false">
-							<div class="name" style:--depth={line.depth}>
-								<span class="caret"></span>
-								<!-- raw-button: lists the nodes folded into this line -->
-								<button class="label" data-testid="folded-line" onclick={() => toggleFold(line.id)}>{foldText(line.counts)} <ChevronRightIcon size={12} /></button>
-							</div>
-							{#if mode === 'timeline'}<div class="track"></div>{/if}
 						</div>
 					{/if}
 				{/each}
 			</div>
 		</div>
-		{#if mode === 'timeline'}<span class="now" style:--t={nowSec} aria-hidden="true"></span>{/if}
+		{#if mode === 'timeline'}
+			<span class="now" style:--t={nowSec} aria-hidden="true"></span>
+			{#each shownMarks as m (m.label)}<span class="mark" style:--t={sec(m.at)} aria-hidden="true"></span>{/each}
+		{/if}
 	</div>
 </div>
 
 <style>
+	/* A job that read a node built earlier in its run on an older version that changed since. */
+	.stale {
+		display: inline-flex;
+		flex: none;
+		color: var(--sb-warning);
+	}
+	/* A job that started on another version than its run: quiet, mono, beside its name. */
+	.version {
+		flex: none;
+		padding: 0 5px;
+		border: 1px solid var(--border);
+		border-radius: 3px;
+		color: var(--muted-foreground);
+		font-family: var(--font-mono);
+		font-size: 11px;
+		line-height: 16px;
+	}
 	.run-tree {
 		/* Figures that tick (durations, counts) keep their width, so a row's text never shifts as they change. */
 		font-variant-numeric: tabular-nums;
@@ -277,15 +392,16 @@
 	}
 	.bar {
 		display: flex;
-		flex-wrap: wrap;
 		align-items: center;
-		gap: 6px 10px;
+		gap: 8px;
 		padding: 6px 12px;
 		border-bottom: 1px solid var(--border-subtle);
 	}
+	/* The search takes the row; Reset view (and the timeline's zoom) sit at its end, so the bar is one row. */
 	.search {
 		display: flex;
-		width: 240px;
+		min-width: 120px;
+		flex: 0 1 300px;
 		align-items: center;
 		gap: 6px;
 		padding: 3px 8px;
@@ -308,12 +424,6 @@
 		padding: 1px 6px;
 		border-radius: 999px;
 		background: var(--muted);
-	}
-	.every {
-		display: inline-flex;
-		align-items: center;
-		gap: 6px;
-		white-space: nowrap;
 	}
 	.faint {
 		color: var(--sb-text-faint);
@@ -368,8 +478,21 @@
 		align-items: center;
 		border-bottom: 1px solid var(--border-subtle);
 	}
-	.line.focus {
-		background: var(--muted);
+	.line:not(.node) {
+		cursor: pointer;
+	}
+	.line:hover {
+		background: color-mix(in srgb, var(--foreground) 4%, transparent);
+	}
+	/* The name that opens a detail reads as a link on hover, apart from the line that opens or closes. */
+	/* Tall enough that the hover underline isn't clipped with the overflow. */
+	.label.link {
+		cursor: pointer;
+		line-height: 20px;
+	}
+	.label.link:hover {
+		text-decoration: underline;
+		text-underline-offset: 2px;
 	}
 	.line .name {
 		display: flex;
@@ -388,13 +511,6 @@
 	.caret :global(.open) {
 		transform: rotate(90deg);
 	}
-	.dot {
-		width: 7px;
-		height: 7px;
-		flex: none;
-		border-radius: 999px;
-		background: var(--tone);
-	}
 	.label {
 		min-width: 0;
 		overflow: hidden;
@@ -408,18 +524,23 @@
 	.job .label {
 		font-weight: 500;
 	}
+	/* The total in a fixed right-hand column, so "N failed" lines up whatever the total's width. */
 	.counts {
+		display: inline-flex;
+		align-items: baseline;
+		gap: 8px;
 		margin-left: auto;
 		flex: none;
 		color: var(--sb-text-faint);
 		font-size: 11.5px;
 	}
+	.total {
+		min-width: 5ch;
+		text-align: right;
+	}
 	.counts b {
 		color: var(--sb-error);
 		font-weight: 500;
-	}
-	.folded .label {
-		color: var(--sb-text-faint);
 	}
 	.track {
 		position: relative;
@@ -439,8 +560,10 @@
 		position: absolute;
 		top: 6px;
 		left: calc((var(--e) - var(--v0)) / var(--vspan) * 100% + 6px);
-		color: var(--sb-text-muted);
+		overflow: hidden;
+		color: var(--muted-foreground);
 		font-size: 11.5px;
+		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
 	.note.before {
@@ -450,6 +573,30 @@
 	.note.waiting {
 		left: 8px;
 		color: var(--sb-text-faint);
+	}
+	/* A version published while the run went: a quiet dashed line, and its name on the axis. Neutral, as it is
+	   news, not a state. Jobs to its right started on it or later. */
+	.mark {
+		position: absolute;
+		top: 0;
+		bottom: 0;
+		left: calc(var(--name) + (var(--t) - var(--v0)) / var(--vspan) * (100% - var(--name)));
+		border-left: 1px dashed var(--sb-text-faint);
+		pointer-events: none;
+	}
+	.mark-label {
+		position: absolute;
+		top: 2px;
+		left: calc((var(--t) - var(--v0)) / var(--vspan) * 100%);
+		transform: translateX(-50%);
+		padding: 0 5px;
+		border: 1px solid var(--border);
+		border-radius: var(--radius);
+		background: var(--background);
+		color: var(--foreground);
+		font-weight: 500;
+		line-height: 16px;
+		cursor: default;
 	}
 	.now {
 		position: absolute;
@@ -468,15 +615,24 @@
 	.s-running {
 		--tone: var(--sb-running);
 	}
+	.s-not_run {
+		--tone: var(--sb-error);
+		color: var(--muted-foreground);
+	}
 	.s-skipped {
-		--tone: var(--sb-warning);
+		--tone: var(--muted-foreground);
+		color: var(--muted-foreground);
 	}
 	.s-waiting {
 		--tone: var(--sb-text-faint);
-		color: var(--sb-text-muted);
+		color: var(--muted-foreground);
 	}
 	.s-built {
 		--tone: var(--sb-success);
+	}
+	/* Running is what a reader looks for first: its whole row is tinted, not only its mark. */
+	.s-running {
+		background: color-mix(in srgb, var(--sb-running) 8%, transparent);
 	}
 	.s-running.job,
 	.s-running.folder {
@@ -485,5 +641,14 @@
 	.s-failed.job,
 	.s-failed.folder {
 		box-shadow: inset 2px 0 0 var(--sb-error);
+	}
+	/* The row open in the panel beside the page: last, so it shows over a state's tint and edge. */
+	.line.focus {
+		background: color-mix(in srgb, var(--primary) 18%, var(--background));
+		box-shadow: inset 3px 0 0 var(--primary);
+	}
+	.line.focus .label {
+		color: var(--foreground);
+		font-weight: 600;
 	}
 </style>

@@ -2,7 +2,7 @@
 
 # Introduction
 
-> The refactorable warehouse. Verify early, test properly, and refactor safely.
+> The warehouse that keeps up. SQL and Python pipelines that change as fast as your code.
 
 Online: https://sqlbuild.com/docs/
 

@@ -20,17 +20,11 @@ pub const SHARED_READ_HINT: &str = "hint: a wait in this cycle reads a seed or a
 member builds, so every member that reads it waits for all of its builders; give seeds and shared nodes \
 their own job that runs first";
 
-/// The published kind of a source node, which group ordering follows to its loader.
-pub(crate) const SOURCE_KIND: &str = "source";
-
-/// The published kind of a loader node.
-pub(crate) const LOADER_KIND: &str = "loader";
-
-/// Where a published source names the loader that fills it.
-pub(crate) const SOURCE_LOADER_POINTER: &str = "/entry/loader";
-
 /// The job setting naming how many models a run builds at once.
 pub(crate) const CONCURRENCY_SETTING: &str = "concurrency";
 
 /// A job setting that lets its runs go on past failing audits.
 pub(crate) const IGNORE_AUDIT_FAILURES_SETTING: &str = "ignore_audit_failures";
+
+/// The snapshot documents that declare jobs, groups and triggers.
+pub(crate) const DEFINITION_DOCUMENTS: [&str; 3] = ["jobs", "groups", "triggers"];

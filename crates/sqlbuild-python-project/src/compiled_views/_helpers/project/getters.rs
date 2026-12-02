@@ -452,6 +452,7 @@ pub(crate) fn read_native_inputs_view<'py>(
         "run_id" => this.run_id().into_bound_py_any(py),
         "effective_target_name" => this.effective_target_name().into_bound_py_any(py),
         "no_sql_validation" => this.is_sql_validation_skipped().into_bound_py_any(py),
+        "local_database_path_key" => this.local_database_path_key().into_bound_py_any(py),
         "model_inputs" => this.model_inputs(py).into_bound_py_any(py),
         "native_project" => this.native_project(py).into_bound_py_any(py),
         "project_config" => this.project_config(py).into_bound_py_any(py),

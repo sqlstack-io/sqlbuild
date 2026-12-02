@@ -4,7 +4,8 @@
 // text (sizes come in half or quarter px steps), so zooming a large graph doesn't measure every card
 // again. They aren't scaled from one size: the browser rounds each glyph's advance at small sizes.
 
-import { CARD_WIDTH, LABEL_MIN_ZOOM, NAME_MAX_PX, NAME_SCREEN_PX, PILL_ZOOM } from '$lib/lineage/fit';
+import { LABEL_MIN_ZOOM, NAME_MAX_PX, NAME_SCREEN_PX, PILL_ZOOM } from '$lib/lineage/fit';
+import { CARD_BORDER, CARD_WIDTH, STATUS_PADDING } from '$lib/lineage/geometry';
 
 /** The width of `text` at `font` px (and `weight`), in px. */
 export type Measure = (text: string, font: number, weight?: number) => number;
@@ -74,7 +75,7 @@ export function nameOnlyText(label: string, zoom: number, lead: number, measure:
 	const key = `${px}\u0000${lead}\u0000${label}`;
 	let text = nameOnlyFits.get(key);
 	if (text === undefined) {
-		const room = CARD_WIDTH - 2 - 20 - 8 - nameOnlyIcon(zoom);
+		const room = CARD_WIDTH - 2 * CARD_BORDER - 2 * STATUS_PADDING - 8 - nameOnlyIcon(zoom);
 		text = pillText(label, px, room, measure, lead, 600);
 		if (nameOnlyFits.size > KEPT_FITS) nameOnlyFits.clear();
 		if (measured(measure)) nameOnlyFits.set(key, text);
@@ -139,6 +140,9 @@ function pageFamily(name: string, fallback: string): () => string {
 const cardFamily = pageFamily('--font-mono', 'monospace');
 /** The cards' name and status line font, as the status line measures it. */
 export const measureText: Measure = measureIn(cardFamily, 0.62);
+
+/** The folder cards' status line font, as the page sets `--font-sans` (Inter). */
+export const measureSans: Measure = measureIn(pageFamily('--font-sans', 'sans-serif'), 0.56);
 
 /** The pills' name font: whatever the page sets `--font-node-compact` to. */
 export const measureCompact: Measure = measureIn(pageFamily('--font-node-compact', 'sans-serif'), 0.66);

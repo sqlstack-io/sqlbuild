@@ -39,10 +39,16 @@ fn given_a_declared_type_when_handing_it_to_sqlload_then_only_a_warehouse_type_i
             expected_sqlload_type: r#"native("Nullable(Int64)")"#,
         },
         SqlloadColumnTypeTestCase {
-            description: "ClickHouse's own TIMESTAMP, which SQLLoad refuses, is pinned as written",
+            description: "ClickHouse's TIMESTAMP alias is pinned as the DateTime ClickHouse reports",
             warehouse: Warehouse::ClickHouse,
             declared: "TIMESTAMP",
-            expected_sqlload_type: r#"native("TIMESTAMP")"#,
+            expected_sqlload_type: r#"native("DateTime")"#,
+        },
+        SqlloadColumnTypeTestCase {
+            description: "an alias inside a ClickHouse wrapper is pinned by its family name",
+            warehouse: Warehouse::ClickHouse,
+            declared: "Nullable(TIMESTAMP(3))",
+            expected_sqlload_type: r#"native("Nullable(DateTime64(3))")"#,
         },
         SqlloadColumnTypeTestCase {
             description: "Snowflake's TIMESTAMP, which follows the account's mapping, is pinned",

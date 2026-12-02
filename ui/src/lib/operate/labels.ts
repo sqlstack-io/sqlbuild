@@ -3,8 +3,8 @@
 import { formatStamp } from '$lib/format/time';
 
 import type {
-	LivenessState,
 	NodeCounts,
+	NodeWait,
 	OnFailure,
 	OverlapPolicy,
 	PoolUse,
@@ -44,22 +44,6 @@ export const nodeStatusLabel: Record<RunNodeStatus, string> = {
 /** Rail order: problems and live work first. */
 export const NODE_STATUS_ORDER: RunNodeStatus[] = ['failed', 'running', 'warn', 'success', 'skipped', 'cancelled', 'not_run', 'pending'];
 
-export const livenessLabel: Record<LivenessState, string> = {
-	healthy: 'Heartbeating',
-	unresponsive: 'Unresponsive',
-	presumed_failed: 'Presumed failed',
-	never_started: 'Never started',
-	exited: 'Exited'
-};
-
-export const livenessTone: Record<LivenessState, string> = {
-	healthy: 'var(--sb-success)',
-	unresponsive: 'var(--sb-warning)',
-	presumed_failed: 'var(--sb-error)',
-	never_started: 'var(--sb-error)',
-	exited: 'var(--sb-text-faint)'
-};
-
 export function formatCost(cost: RunCost | null): string {
 	if (!cost) return '—';
 	return `${cost.value < 0.01 ? cost.value.toFixed(4) : cost.value.toFixed(3)} cr`;
@@ -97,9 +81,8 @@ export type WaitPart = { text: string; href?: string; code?: boolean };
 
 /** What went wrong in a finished run, such as "3 failed, 12 skipped"; empty when nothing did. */
 export function outcomeCounts(c: NodeCounts): string {
-	const notRun = c.notRun ?? 0;
 	const counted = (count: number, word: string) => (count ? `${count} ${word}` : null);
-	return [counted(c.failed, 'failed'), counted(c.skipped - notRun, 'skipped'), counted(notRun, 'not run')].filter(Boolean).join(', ');
+	return [counted(c.failed, 'failed'), counted(c.notRun, 'not run'), counted(c.skipped, 'skipped')].filter(Boolean).join(', ');
 }
 
 /** `run-4f2a` → `4f2a`, a UUID → its first 8 digits: the short form shown in lists; the full ID stays in links and copies. */
@@ -149,14 +132,6 @@ const runLink = (id: string): WaitPart => ({ text: `run ${shortRunId(id)}`, href
  */
 export function describeWait(wait: QueueWait): WaitPart[] {
 	switch (wait.kind) {
-		case 'write_claim':
-			return [
-				{ text: 'Writing ' },
-				{ text: wait.nodeKey, href: `/catalog/${wait.nodeKey}` },
-				...(wait.otherNodes ? [{ text: ` +${wait.otherNodes}` }] : []),
-				{ text: ' · ' },
-				wait.runId ? runLink(wait.runId) : { text: 'another location' }
-			];
 		case 'pool_full':
 			return [
 				{ text: `${wait.pool} pool full · ` },
@@ -175,6 +150,25 @@ export function describeWait(wait: QueueWait): WaitPart[] {
 	}
 }
 
+/** The nodes a started run waits to write as linkable facts, e.g. "Waiting for orders (run 7f3a), customers (run 9c1e)". */
+export function describeNodeWaits(waits: NodeWait[]): WaitPart[] {
+	return [
+		{ text: 'Waiting for ' },
+		...waits.flatMap((w, i) => [
+			...(i ? [{ text: ', ' }] : []),
+			{ text: w.nodeKey, href: `/catalog/${w.nodeKey}` },
+			{ text: ' (' },
+			w.runId ? runLink(w.runId) : { text: 'a run elsewhere' },
+			{ text: ')' }
+		])
+	];
+}
+
+/** The scheduler's own account of each node wait, for tooltips and debugging. */
+export function nodeWaitTechnical(waits: NodeWait[]): string {
+	return waits.map((w) => `write claim on ${w.nodeKey} held by ${w.runId ?? 'another location or target'}`).join('\n');
+}
+
 /** The wait as one plain line without links, for status lines and summaries. */
 export function waitText(wait: QueueWait): string {
 	return describeWait(wait)
@@ -185,8 +179,6 @@ export function waitText(wait: QueueWait): string {
 /** The scheduler's own name for a wait, for tooltips and debugging. */
 export function waitTechnical(wait: QueueWait): string {
 	switch (wait.kind) {
-		case 'write_claim':
-			return `write claim held by ${wait.runId ?? 'another location or target'} on ${wait.nodeKey}${wait.otherNodes ? ` (+${wait.otherNodes})` : ''}`;
 		case 'pool_full':
 			return `pool ${wait.pool} full, slots held by ${wait.holders.join(', ')}`;
 		case 'earlier_run':

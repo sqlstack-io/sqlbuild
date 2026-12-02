@@ -130,7 +130,7 @@ class ReliedOnTestCase:
 
 @dataclass(frozen=True)
 class SqlbuildHelpTestCase:
-    """SQLQuack help text, and the help SQLBuild shows for it."""
+    """SQLBabel help text, and the help SQLBuild shows for it."""
 
     description: str
     help_text: str
@@ -146,3 +146,15 @@ class MacroPlaceTestCase:
     token: str
     raw_source: str
     expected_place: MacroPlace | None
+
+
+@dataclass(frozen=True)
+class PlacedRefusalTestCase:
+    """A refusal whose span is `refused` in the comparison SQL, and where it is reported."""
+
+    description: str
+    refused: str
+    construct: str
+    expected_path: str | None
+    expected_line: int | None
+    expected_generated: bool

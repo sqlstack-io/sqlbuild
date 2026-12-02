@@ -1,7 +1,9 @@
 //! One privileged owner supervises both launchers; workers receive only claim-scoped HTTP.
 
+use sqlbuild_core::process_environment::constants::PROJECT_STATE_DIR_VARIABLE;
 use sqlbuild_core::process_environment::main::environment_without_env_file::environment_without_env_file;
 use std::io::Write;
+use std::path::{Path, PathBuf};
 use std::process::{ExitStatus, Stdio};
 use std::time::{Duration, Instant};
 
@@ -10,16 +12,20 @@ use sqlbuild_orchestration::credentials::main::tokens::issue_token::issue_token;
 use sqlbuild_orchestration::credentials::models::{AuditContext, CredentialScope};
 use sqlbuild_orchestration::runs::main::execution::advance_groups::advance_groups;
 use sqlbuild_orchestration::runs::main::execution::change_run::change_run;
+use sqlbuild_orchestration::runs::main::execution::change_run_batch::change_run_batch;
 use sqlbuild_orchestration::runs::main::execution::claim_next_run::claim_next_run;
 use sqlbuild_orchestration::runs::main::execution::observe_run::observe_run;
 use sqlbuild_orchestration::runs::models::{
-    RunAuthority, RunChange, RunChangeRequest, RunClaim, RunDispatch, RunOutcome, RunStatus,
+    RunAuthority, RunChange, RunChangeRequest, RunClaim, RunDispatch, RunObservation, RunOutcome,
+    RunStatus,
 };
 use sqlbuild_orchestration::scheduler::constants::RENEW_INTERVAL_SECONDS;
 use sqlbuild_orchestration::scheduler::main::renew_lease::renew_lease;
 use sqlbuild_orchestration::scheduler::models::{SchedulerCycle, SchedulerLease};
+use sqlbuild_orchestration::snapshots::main::reads::current_snapshot_record::current_snapshot_record;
 use sqlbuild_orchestration::store::errors::ControlError;
 use sqlbuild_orchestration::store::models::ControlStore;
+use sqlbuild_orchestration::worker::constants::WORKER_SILENCE_LIMIT;
 use sqlbuild_process_ownership::ownership::main::{
     prepare_worker::prepare_worker, start_worker::start_worker,
 };
@@ -27,6 +33,7 @@ use tokio::process::Command;
 use uuid::Uuid;
 
 use crate::dev_stop::main::stop_switch::stop_switch;
+use crate::snapshot_files::main::snapshot_copy::snapshot_copy;
 use crate::workers::_helpers::invocation::{arguments, environment, excluded};
 use crate::workers::constants::SLOW_SCHEDULER_CYCLE;
 use crate::workers::models::{
@@ -58,6 +65,7 @@ impl sqlbuild_orchestration::scheduler::types::RunLauncher for Workers {
                 .await?;
             }
             self.recover(store, lease).await?;
+            self.prune_snapshot_files(store).await?;
         }
         let mut renewed = Instant::now();
         for index in (0..self.active.len()).rev() {
@@ -81,9 +89,11 @@ impl sqlbuild_orchestration::scheduler::types::RunLauncher for Workers {
                     && state
                         .claimed_at
                         .is_some_and(|claimed| now - claimed > TimeDelta::minutes(2));
-                let silent = state
-                    .last_heartbeat_at
-                    .is_some_and(|last| now - last > TimeDelta::minutes(10));
+                let silent = state.last_heartbeat_at.is_some_and(|last| {
+                    (now - last)
+                        .to_std()
+                        .is_ok_and(|silent| silent > WORKER_SILENCE_LIMIT)
+                });
                 if (state.cancel_requested_at.is_some() || not_started || silent)
                     && worker.stopping.is_none()
                 {
@@ -111,25 +121,26 @@ impl sqlbuild_orchestration::scheduler::types::RunLauncher for Workers {
                         RunOutcome::Failed
                     };
                     worker.publish_launch_failure(store, lease).await?;
-                    let reason = if worker.child.is_none() {
-                        "worker launch preparation failed before a child started"
+                    let lost = (worker.child.is_some() && outcome == RunOutcome::Failed)
+                        .then_some((&state, worker.exit));
+                    let reason: String = if worker.child.is_none() {
+                        "worker launch preparation failed before a child started".into()
                     } else if worker.recovered
                         && worker.stopping.is_none()
                         && state.cancel_requested_at.is_none()
                     {
-                        "the control service restarted during this run, and its worker stopped without reporting a result"
+                        "the control service restarted during this run, and its worker stopped without reporting a result".into()
                     } else {
-                        "worker stopped; physical exit or absence confirmed"
+                        unreported_exit(worker.exit)
                     };
-                    publish(
-                        store,
-                        lease,
-                        &worker.claim,
+                    publish_end(
+                        (store, lease, &worker.claim),
+                        lost,
                         (
                             "local-exit",
                             RunChange::Finished {
                                 outcome,
-                                reason: reason.into(),
+                                reason,
                                 exit_code: worker.exit.and_then(WorkerExit::code),
                             },
                         ),
@@ -172,16 +183,25 @@ impl sqlbuild_orchestration::scheduler::types::RunLauncher for Workers {
 
     /// A claim whose commit outcome is unknown is adopted by the next recovery pass.
     fn retrying(&mut self, error: &ControlError) {
-        self.recovered_epoch = None;
+        let subject = match error {
+            ControlError::Launcher(_) => "Worker launcher unavailable",
+            ControlError::Fenced => "Scheduler fenced",
+            _ => "Control store unavailable",
+        };
+        if !matches!(error, ControlError::Launcher(_)) {
+            self.recovered_epoch = None;
+        }
         drop(writeln!(
             std::io::stderr().lock(),
-            "{}; the scheduler retries: {error}",
-            if matches!(error, ControlError::Fenced) {
-                "Scheduler fenced"
-            } else {
-                "Control store unavailable"
-            }
+            "{subject}; the scheduler retries: {error}"
         ));
+    }
+}
+
+impl Workers {
+    /// Whether workers start through the Docker or Podman API, whose health the server reports.
+    pub(crate) fn uses_container_api(&self) -> bool {
+        !self.configuration.docker.is_empty()
     }
 }
 
@@ -203,6 +223,11 @@ impl Workers {
                         && worker.claim.request.target == scope.target
                 })
                 .count();
+            if running < scope.max_workers.get()
+                && let Launcher::Docker(docker) = location
+            {
+                docker.reachable().await?;
+            }
             for _ in running..scope.max_workers.get() {
                 if renewed.elapsed() >= Duration::from_secs(RENEW_INTERVAL_SECONDS) {
                     renew_lease(store, lease).await?;
@@ -279,19 +304,23 @@ impl Workers {
                 )
                 .await?;
                 let local_command = match location {
-                    Launcher::Local(location) => match prepare_spawn(
-                        location,
-                        claim,
-                        &credential.bearer,
-                        &self.control_variable,
-                    ) {
-                        Ok(command) => Some(command),
-                        Err(error) => {
-                            worker.launch_failure = Some("local_preparation_failed");
-                            worker.publish_launch_failure(store, lease).await?;
-                            return Err(error);
+                    Launcher::Local(location) => {
+                        match started_copy(store, location, claim).await.and_then(|copy| {
+                            prepare_spawn(
+                                (location, copy.as_deref()),
+                                claim,
+                                &credential.bearer,
+                                &self.control_variable,
+                            )
+                        }) {
+                            Ok(command) => Some(command),
+                            Err(error) => {
+                                worker.launch_failure = Some("local_preparation_failed");
+                                worker.publish_launch_failure(store, lease).await?;
+                                return Err(error);
+                            }
                         }
-                    },
+                    }
                     Launcher::Docker(_) => None,
                 };
                 publish(
@@ -365,7 +394,7 @@ impl Workers {
 
 /// The worker holds its claim's ownership before it runs any code; other platforms never adopt. It leads its own process group, so a terminal's Ctrl+C reaches the server, not the worker, and stopping the worker stops everything it started.
 fn prepare_spawn(
-    location: &LocalLauncher,
+    (location, copy): (&LocalLauncher, Option<&Path>),
     claim: &RunClaim,
     bearer: &str,
     control_variable: &str,
@@ -373,7 +402,7 @@ fn prepare_spawn(
     let mut command = std::process::Command::new(&location.executable);
     command
         .args(arguments(&Launcher::Local(location).scope(), claim))
-        .arg(&location.project_dir)
+        .arg(copy.unwrap_or(&location.project_dir))
         .current_dir(&location.project_dir)
         .env_clear()
         .envs(
@@ -386,6 +415,7 @@ fn prepare_spawn(
         )
         .envs(environment(claim, bearer))
         .envs(location.written.iter().cloned())
+        .envs(copy.map(|_| (PROJECT_STATE_DIR_VARIABLE, &location.project_dir)))
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::inherit());
@@ -395,6 +425,23 @@ fn prepare_spawn(
     let mut command = Command::from(command);
     command.kill_on_drop(true);
     Ok(LocalSpawn { command, ownership })
+}
+
+/// The copy of the claim's snapshot when the location has published a newer one since, or none to start from the project itself.
+async fn started_copy(
+    store: &ControlStore,
+    location: &LocalLauncher,
+    claim: &RunClaim,
+) -> Result<Option<PathBuf>, ControlError> {
+    let request = &claim.request;
+    let current = current_snapshot_record(store, request.location_id, &request.target).await?;
+    if current.is_none_or(|current| current.snapshot_id == request.snapshot_id) {
+        return Ok(None);
+    }
+    Ok(snapshot_copy(
+        &location.project_dir,
+        (request.location_id, request.snapshot_id),
+    ))
 }
 
 impl LocalLauncher {
@@ -483,6 +530,46 @@ pub(in crate::workers) async fn publish(
     )
     .await?;
     Ok(())
+}
+
+/// End the run with `finished`. When `lost` says its worker stopped while the run was going, first fail the nodes it was still building with the lost-worker code, naming it and its last heartbeat, in the same transaction, so a restart never finds one without the other; a worker that never started the run was building none.
+pub(in crate::workers) async fn publish_end(
+    (store, lease, claim): (&ControlStore, &SchedulerLease, &RunClaim),
+    lost: Option<(&RunObservation, Option<WorkerExit>)>,
+    (event, finished): (&str, RunChange),
+) -> Result<(), ControlError> {
+    let request = |event: &str, change: RunChange| RunChangeRequest {
+        event_id: Uuid::new_v5(&claim.claim_id, event.as_bytes()),
+        run_id: claim.request.run_id,
+        claim_id: Some(claim.claim_id),
+        change,
+    };
+    let mut requests: Vec<RunChangeRequest> = Vec::with_capacity(2);
+    if let Some((state, exit)) = lost
+        .filter(|(state, _)| matches!(state.status, RunStatus::Running | RunStatus::Unresponsive))
+    {
+        requests.push(request(
+            "local-worker-lost",
+            RunChange::WorkerLost {
+                worker_id: claim.claim_id,
+                last_heartbeat_at: state.last_heartbeat_at,
+                exit_code: exit.and_then(WorkerExit::code),
+            },
+        ));
+    }
+    requests.push(request(event, finished));
+    change_run_batch(store, (RunAuthority::Scheduler(lease), &requests), None).await?;
+    Ok(())
+}
+
+/// Why a worker's run ended when the worker stopped without reporting its result.
+pub(in crate::workers) fn unreported_exit(exit: Option<WorkerExit>) -> String {
+    match exit {
+        Some(WorkerExit::Code(code)) => {
+            format!("the worker exited with code {code} without reporting a result")
+        }
+        _ => "the worker stopped without reporting a result".into(),
+    }
 }
 
 pub(in crate::workers) fn terminal(status: RunStatus) -> bool {

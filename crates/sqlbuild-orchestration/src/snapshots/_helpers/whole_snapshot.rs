@@ -34,6 +34,10 @@ pub(crate) async fn read_budgeted(
     store: &ControlStore,
     snapshot_id: Uuid,
 ) -> Result<BTreeMap<String, SnapshotNode>, ControlError> {
+    #[cfg(test)]
+    crate::store::_helpers::copy_count::count_copy(
+        crate::store::_helpers::copy_count::DECODED_SNAPSHOT,
+    );
     let (count, compressed) = stored_size(store, snapshot_id).await?;
     let estimate = compressed
         .saturating_mul(DECODED_BODY_EXPANSION)

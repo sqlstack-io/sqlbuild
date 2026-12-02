@@ -1,4 +1,4 @@
-"""E2E coverage of a scenario whose SQLQuack guard raises when it replays in DuckDB."""
+"""E2E coverage of a scenario whose SQLBabel guard raises when it replays in DuckDB."""
 
 from __future__ import annotations
 
@@ -11,9 +11,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.scenario._test_types import (
     GuardedScenarioRunOnTestCase,
 )
 from tests.e2e.src.sqlbuild.cli.commands.main.scenario.helpers import (
-    SNOWFLAKE_TWO_ORDER_IDS_FIXTURE_SQL,
     build_snowflake_guarded_scenario_project_files,
-    write_snowflake_order_ids_snapshot,
 )
 from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import prepare_inline_project, run_sqb
 
@@ -25,24 +23,23 @@ _LOCAL_LINE: str = "table     order_id_lists__guarded/order_id_lists START"
     "test_case",
     [
         GuardedScenarioRunOnTestCase(
-            description="--run-on local makes it an error naming the guard",
+            description="--run-on local makes it a tool gap naming the guard",
             run_on="local",
-            expected_text=(
-                "   = note: SQLQuack's guard array_agg_order raised in DuckDB: ARRAY_AGG of"
-                " several values in no defined order\n"
-                "   = help: run these scenarios on the warehouse with --run-on auto\n"
-            ),
+            expected_exit_code=2,
+            expected_text="Tool gaps (1 scenario):\n  SQLBabel guard: array_agg_order ",
             expected_local_lines=0,
         ),
         GuardedScenarioRunOnTestCase(
             description="--run-on local lists it under Can't run locally",
             run_on="local",
-            expected_text=("Can't run locally (1 scenario):\n\nerror: SQLQuack guard"),
+            expected_exit_code=2,
+            expected_text="Can't run locally (1 scenario):\n\nTool gaps (1 scenario):\n",
             expected_local_lines=0,
         ),
         GuardedScenarioRunOnTestCase(
             description="auto runs it again on the warehouse and hides the local attempt",
             run_on="auto",
+            expected_exit_code=1,
             expected_text="Connecting to snowflake...\n",
             expected_local_lines=0,
         ),
@@ -57,12 +54,6 @@ def test_given_scenario_whose_guard_raises_locally_when_testing_then_it_needs_th
         project_name="snowflake_guarded_scenario",
         repo_files=build_snowflake_guarded_scenario_project_files(),
     )
-    write_snowflake_order_ids_snapshot(
-        project_dir=project_dir,
-        scenario_name=_SCENARIO,
-        fixture_sql=SNOWFLAKE_TWO_ORDER_IDS_FIXTURE_SQL,
-        order_ids=(1, 2),
-    )
 
     result: subprocess.CompletedProcess[str] = run_sqb(
         command=("--no-color", "scenario", "test", "--run-on", test_case.run_on, _SCENARIO),
@@ -70,7 +61,7 @@ def test_given_scenario_whose_guard_raises_locally_when_testing_then_it_needs_th
     )
 
     output: str = result.stdout + result.stderr
-    assert result.returncode == 1, output
+    assert result.returncode == test_case.expected_exit_code, output
     assert test_case.expected_text in output, output
     assert output.count(_LOCAL_LINE) == test_case.expected_local_lines, output
 

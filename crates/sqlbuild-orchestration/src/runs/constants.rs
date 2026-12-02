@@ -5,6 +5,12 @@ pub(crate) const NODE_RUNNING: &str = "running";
 pub(crate) const NODE_FAILED: &str = "failed";
 /// The node states a rerun from failure, an automatic retry and a group treat as unfinished, as a SQL list.
 pub(crate) const UNFINISHED_NODE_STATUSES: &str = "'failed','skipped','cancelled','not_run'";
+/// The node states of a node a run built, as a SQL list.
+pub(crate) const BUILT_NODE_STATUSES: &str = "'success','warn'";
+/// The most node keys one statement lists.
+pub(crate) const NODES_PER_STATEMENT: usize = 500;
+/// Who requests a run's automatic `[retry]` follow-ups.
+pub(crate) const RETRY_ACTOR: &str = "system:retry";
 
 pub(crate) const HEARTBEAT_TIMEOUT_SECONDS: i64 = 45;
 pub(crate) const MONITOR_BATCH_SIZE: usize = 100;
@@ -17,6 +23,7 @@ pub(crate) const RECALL_INVOCATION_ID_BYTES: usize = 256;
 /// Manual requests derive their audit event ID from the run ID so retries find the original.
 pub(crate) const MANUAL_JOB_AUDIT_TAG: &[u8] = b"manual-job-request";
 pub(crate) const RERUN_AUDIT_TAG: &[u8] = b"rerun-request";
+pub(crate) const MEMBER_RETRY_AUDIT_TAG: &[u8] = b"member-retry-request";
 
 /// Ad-hoc requests derive their audit event ID from the run ID so retries find the original.
 pub(crate) const ADHOC_AUDIT_TAG: &[u8] = b"adhoc-run-request";
@@ -54,12 +61,24 @@ pub(crate) const VARS_SETTING: &str = "vars";
 pub(crate) const SUPERSEDED_CHILD: &str = "EXISTS(SELECT 1 FROM sqb_runs s WHERE s.parent_run_id=r.parent_run_id AND s.rerun_of_run_id=r.run_id)";
 /// The group run event recorded when a failed member is queued to run again.
 pub(crate) const MEMBER_RETRYING_EVENT: &str = "run_member_retrying";
+/// On a member running when a person retried another, the attempt that retry authorized for what it skips, queued once it ends.
+pub(crate) const MEMBER_RESUME_HELD_EVENT: &str = "run_member_resume_held";
+/// On a run whose failed nodes its automatic retry will build again.
+pub(crate) const RETRYING_EVENT: &str = "run_retrying";
+/// On a queued automatic retry whose nodes a person's rerun took over.
+pub(crate) const RETRY_NARROWED_EVENT: &str = "run_retry_narrowed";
+/// On a run someone asked to cancel, naming who and why.
+pub(crate) const CANCEL_REQUESTED_EVENT: &str = "run_cancel_requested";
 /// The scheduler's launch fact, which names the container a worker started in, if any.
 pub(crate) const RUN_LAUNCHED_EVENT: &str = "run_launched";
 /// A run's report of what its lifecycle event sinks delivered.
 pub(crate) const SINK_DELIVERIES_EVENT: &str = "run_sink_deliveries";
 /// The group run event recorded when a retried member succeeds.
 pub(crate) const MEMBER_RECOVERED_EVENT: &str = "run_member_recovered";
+/// The event a claimed run records for the nodes it waits for, each with the run holding it.
+pub(crate) const NODE_WAITS_EVENT: &str = "run_node_waits";
+/// The event a waiting run records when a release hands it nodes, with the run that released them.
+pub(crate) const NODE_WAITS_CLEARED_EVENT: &str = "run_node_waits_cleared";
 
 /// Prepared publications kept per location and target: the current snapshot and the one before it.
 pub(crate) const PUBLICATIONS_PER_TARGET: usize = 2;
@@ -70,8 +89,14 @@ pub(crate) const SELECTION_PAGE_MAX: u32 = 10_000;
 /// The key prefix of an audit a selection picks, singular or attached.
 pub(crate) const AUDIT_KEY_PREFIX: &str = "audit:";
 
+/// The key prefix of a published loader, which runs as the source it fills rather than as a run node.
+pub(crate) const LOADER_KEY_PREFIX: &str = "loader:";
+
 /// A followed run's repeated output reads are audited at most once per person, run and kind in this window, on each server.
 pub(crate) const REPEATED_READ_AUDIT: std::time::Duration = std::time::Duration::from_secs(600);
+
+/// The code a node fails with when its worker stopped or vanished while building it, after the worker's own execution codes `R001` to `R012`.
+pub(crate) const WORKER_LOST_ERROR_CODE: &str = "R013";
 
 /// The code a node fails with when its provider is missing secrets.
 pub(crate) const MISSING_SECRET_ERROR_CODE: &str = "D012";
@@ -92,3 +117,7 @@ pub(crate) const SKIPPED_RUN_NODE_STATUS: &str = "skipped";
 pub(crate) const NOT_RUN_STATUS: &str = "not_run";
 /// The kind of a run node row that records an attached check.
 pub(crate) const CHECK_KIND: &str = "check";
+/// The most changes a worker sends in one batch; the server refuses a larger one.
+pub(crate) const MAX_RUN_CHANGE_BATCH: usize = 500;
+/// Runs one statement looks up by ID: a full page of runs, well inside every store's bound-parameter limit.
+pub(crate) const RUNS_PER_STATEMENT: usize = 1_000;

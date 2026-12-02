@@ -83,13 +83,15 @@ fn given_a_snapshot_with_an_old_form_sensor_when_the_store_upgrades_then_its_job
                     .expect("run the step again");
             commit(again).await.expect("commit step");
 
-            let (transaction, definitions) = frozen_definitions(
+            let (transaction, mut frozen) = frozen_definitions(
                 begin(store, TransactionMode::Read).await.expect("read"),
-                snapshot.snapshot_id,
+                [snapshot.snapshot_id],
             )
             .await
             .expect("read the snapshot");
-            let definitions = definitions.expect("the snapshot decodes");
+            let definitions = frozen
+                .take(snapshot.snapshot_id)
+                .expect("the snapshot decodes");
             let (transaction, hidden) = query(
                 transaction,
                 "SELECT removed_in_snapshot_id FROM sqb_triggers WHERE name='health_orders'",

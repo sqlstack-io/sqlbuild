@@ -535,6 +535,17 @@ class SnapshotFullRefreshFailureBuildE2ETestCase:
 
 
 @dataclass(frozen=True)
+class SnapshotLeftoverRebuildTestCase:
+    """A first snapshot full refresh whose final audit fails, then a retry over its rebuild."""
+
+    description: str
+    retry_command: tuple[str, ...]
+    retry_plan: str
+    expected_retry_exit_code: int
+    expected_live_after_retry: bool
+
+
+@dataclass(frozen=True)
 class SnapshotFullRefreshSuccessBuildE2ETestCase:
     """Test case for confirmed snapshot full-refresh behavior through the CLI."""
 
@@ -1040,6 +1051,8 @@ class AttachedAuditGateSummaryE2ETestCase:
     order_code: str
     expected_exit_code: int
     expected_summary: str
+    expected_rows_pattern: str = ""
+    """Consecutive progress lines, such as a seed row and the audit nested under it."""
 
 
 @dataclass(frozen=True)
@@ -1295,6 +1308,17 @@ class EmptyCursorInputsIncrementalE2ETestCase:
 
 
 @dataclass(frozen=True)
+class CursorBoundsNarrationE2ETestCase:
+    """A rebuild of a cursor model whose warehouse state inspection reads cursor bounds."""
+
+    description: str
+    command: tuple[str, ...]
+    warehouse_sql: str
+    expected_output_fragments: tuple[str, ...]
+    unexpected_output_fragments: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class CursorModelWithoutInputsCompileE2ETestCase:
     """A cursor-based incremental model that reads no inputs."""
 
@@ -1472,6 +1496,16 @@ class UnbuiltDependencyBuildE2ETestCase:
     expected_stdout_fragments: tuple[str, ...]
     unexpected_stdout_fragments: tuple[str, ...]
     build_arguments: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class UnbuiltDependencyJsonE2ETestCase:
+    """A `--json` build whose skipped assets must name their cause and count as nodes."""
+
+    description: str
+    repo_files: dict[str, str]
+    expected_outcomes: dict[str, tuple[str, str | None]]
+    expected_node_counts: tuple[int, int, int, int]
 
 
 @dataclass(frozen=True)
@@ -1821,6 +1855,55 @@ class RollingWindowBuildTestCase:
 
 
 @dataclass(frozen=True)
+class BatchWindowStep:
+    """One build of a batch-window case: the rows it sees and the model's values after it."""
+
+    description: str
+    events: int
+    command: tuple[str, ...]
+    expected_exit_code: int
+    expected_values: tuple[int, ...] | None
+
+
+@dataclass(frozen=True)
+class BatchWindowTestCase:
+    """A rolling-window model whose output cursor is `output_ts`, built step by step."""
+
+    description: str
+    output_ts: str
+    steps: tuple[BatchWindowStep, ...]
+    expected_refusal: str = "[R012]"
+
+
+@dataclass(frozen=True)
+class PartialRebuildStep:
+    """One build of a partial-rebuild case: the model's value expression and the table after it."""
+
+    description: str
+    output_value: str
+    expected_exit_code: int
+    expected_values: tuple[int, ...] | None
+
+
+@dataclass(frozen=True)
+class PartialRebuildTestCase:
+    """A rolling-window first build whose later batch fails, built again step by step."""
+
+    description: str
+    steps: tuple[PartialRebuildStep, ...]
+    expected_failure: str = "Conversion Error"
+
+
+@dataclass(frozen=True)
+class ReplayWindowTestCase:
+    """A cursor delete_insert model read by order day and replaced by delivery day, step by step."""
+
+    description: str
+    steps: tuple[BatchWindowStep, ...]
+    expected_refusal: str = "[R012]"
+
+
+@dataclass(frozen=True)
 class SnapshotValidityTypeTestCase:
     """A snapshot's strategy and updated_at type, and the types its validity columns must take."""
 
@@ -1837,3 +1920,50 @@ class ReturningSnapshotKeyTestCase:
     description: str
     rounds: tuple[str, ...]
     expected_stale_valid_from: str
+
+
+@dataclass(frozen=True)
+class PreservedTargetOwnTablesE2ETestCase:
+    """A `preserve` target, the adapter it builds with, and where SQLBuild's own tables must go."""
+
+    description: str
+    target_lines: str
+    adapter_source: str
+    expected_own_schema: str
+
+
+@dataclass(frozen=True)
+class PreservedTargetOwnTablesRefusalE2ETestCase:
+    """A `preserve` target with no schema for SQLBuild's own tables, and the S105 it must raise."""
+
+    description: str
+    target_lines: str
+    adapter_source: str
+    expected_error: str
+
+
+@dataclass(frozen=True)
+class DeferClonePlacementRefusalE2ETestCase:
+    """A defer-clone build into a target with no place for SQLBuild's own tables."""
+
+    description: str
+    live_target_lines: str
+    expected_error: str
+
+
+@dataclass(frozen=True)
+class SnowflakePreservedTargetRefusalE2ETestCase:
+    """A Snowflake `preserve` target without a loader schema, and the S105 a query diff raises."""
+
+    description: str
+    target_lines: str
+    expected_error: str
+
+
+@dataclass(frozen=True)
+class OwnTablesJanitorE2ETestCase:
+    """A target whose schema names none, and how many schemas the janitor scans with it."""
+
+    description: str
+    target_lines: str
+    expected_schemas_scanned: int

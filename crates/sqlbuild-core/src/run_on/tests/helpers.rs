@@ -14,7 +14,7 @@ pub(super) fn local(name: &str) -> RunOnDecision {
     }
 }
 
-/// A test SQLQuack refuses at `line` of `stg_orders.sql` for `construct`.
+/// A test SQLBabel refuses at `line` of `stg_orders.sql` for `construct`.
 pub(super) fn refused(name: &str, construct: &str, line: i64) -> RunOnDecision {
     RunOnDecision {
         relied_on: Vec::new(),
@@ -24,19 +24,19 @@ pub(super) fn refused(name: &str, construct: &str, line: i64) -> RunOnDecision {
     }
 }
 
-/// SQLQuack's HASH refusal at `line` of `stg_orders.sql`.
+/// SQLBabel's HASH refusal at `line` of `stg_orders.sql`.
 fn hash_refusal(construct: &str, line: i64) -> LocalRefusal {
     LocalRefusal {
         category: "a known difference that isn't allowed".to_owned(),
         construct: construct.to_owned(),
         reason: "fn:HASH needs known divergence `hash`".to_owned(),
-        code: Some("SQ0008".to_owned()),
+        code: Some("SBL0008".to_owned()),
         message: Some("HASH gives a different value in DuckDB".to_owned()),
         label: Some("DuckDB computes its own hash, never Snowflake's".to_owned()),
         notes: vec!["Equal inputs still get equal hashes within one run.".to_owned()],
         help: Some(
             "allow it for local tests in sqlbuild_project.toml with \
-             `[testing.local] allow = { hash = true }`; `sqlquack explain hash` says when it is safe"
+             `[testing.local] allow = { hash = true }`; `sqlbabel explain hash` says when it is safe"
                 .to_owned(),
         ),
         path: Some("sql/models/staging/stg_orders.sql".to_owned()),
@@ -48,10 +48,11 @@ fn hash_refusal(construct: &str, line: i64) -> LocalRefusal {
         expanded_from: None,
         macro_name: None,
         macro_place: None,
+        generated: false,
     }
 }
 
-/// A test SQLQuack refuses without a place in any file.
+/// A test SQLBabel refuses without a place in any file.
 pub(super) fn unplaced(name: &str) -> RunOnDecision {
     RunOnDecision {
         relied_on: Vec::new(),
@@ -176,4 +177,113 @@ pub(super) fn refused_with_code(name: &str, construct: &str, code: &str) -> RunO
         ..decision.refusals[0].clone()
     };
     decision
+}
+
+/// One test per cause, about thirty causes: type conditions sharing three helps, known differences, missing rules, a guard, project functions and a generated construct.
+pub(super) fn many_causes() -> Vec<RunOnDecision> {
+    let helps: [&str; 3] = [
+        "cast the operand to one of the types the label names",
+        "declare the columns' Snowflake types in `sources/*.yml`",
+        "convert the value to a wall time first with `CONVERT_TIMEZONE('UTC', col)`",
+    ];
+    let mut decisions: Vec<RunOnDecision> = Vec::new();
+    let mut add = |name: String, refusal: LocalRefusal| {
+        decisions.push(RunOnDecision {
+            relied_on: Vec::new(),
+            name,
+            run_on: "warehouse".to_owned(),
+            refusals: vec![refusal],
+        });
+    };
+    for index in 0..20 {
+        let function: String = format!("FN_{index:02}");
+        add(
+            format!("test_types_{index:02}"),
+            LocalRefusal {
+                category: "outside a rule's type conditions".to_owned(),
+                construct: format!("fn:{function}"),
+                code: Some("SBL0003".to_owned()),
+                message: Some(format!("SQLBabel can't convert {function} for these types")),
+                label: Some("TIMESTAMP_TZ".to_owned()),
+                notes: vec!["a Snowflake TIMESTAMP_TZ stores each value's own UTC offset; DuckDB's TIMESTAMPTZ keeps only the instant".to_owned()],
+                help: Some(helps[index % 3].to_owned()),
+                path: Some(format!("sql/models/marts/model_{index:02}.sql")),
+                line: Some(10),
+                column: Some(3),
+                width: 6,
+                snippet: Some(format!("  {function}(created_at)")),
+                ..LocalRefusal::default()
+            },
+        );
+    }
+    for key in ["hash", "random"] {
+        add(
+            format!("test_allow_{key}"),
+            LocalRefusal {
+                construct: format!("fn:{}", key.to_uppercase()),
+                message: Some(format!(
+                    "{} gives a different value in DuckDB",
+                    key.to_uppercase()
+                )),
+                help: Some(format!(
+                    "allow it with `[testing.local] allow = {{ {key} = true }}`"
+                )),
+                path: Some(format!("sql/models/marts/model_{key}.sql")),
+                ..hash_refusal("fn:HASH", 5)
+            },
+        );
+    }
+    for index in 0..6 {
+        add(
+            format!("test_gap_{index}"),
+            refused_with_code(
+                &format!("test_gap_{index}"),
+                &format!("FN_GAP_{index}"),
+                "SBL0002",
+            )
+            .refusals[0]
+                .clone(),
+        );
+    }
+    for guard in [
+        "json_fidelity",
+        "date_text_spelling",
+        "float_text",
+        "time_submicro",
+    ] {
+        add(
+            format!("test_guard_{guard}"),
+            LocalRefusal {
+                category: "SQLBabel guard".to_owned(),
+                construct: guard.to_owned(),
+                reason: format!("SQLBabel's guard {guard} raised in DuckDB"),
+                width: 1,
+                ..LocalRefusal::default()
+            },
+        );
+    }
+    for function in ["sku_family", "luhn_valid"] {
+        add(
+            format!("{function}__checks"),
+            LocalRefusal {
+                category: "project function".to_owned(),
+                construct: function.to_owned(),
+                reason: format!("the test calls project function {function}"),
+                width: 1,
+                ..LocalRefusal::default()
+            },
+        );
+    }
+    add(
+        "test_generated".to_owned(),
+        LocalRefusal {
+            message: Some("SQLBabel can't convert JOIN for these types".to_owned()),
+            path: Some("tests/sql/test_generated.yml".to_owned()),
+            line: None,
+            generated: true,
+            notes: vec!["SQLBuild wrote this construct in the comparison it generates".to_owned()],
+            ..hash_refusal("node:join", 1)
+        },
+    );
+    decisions
 }

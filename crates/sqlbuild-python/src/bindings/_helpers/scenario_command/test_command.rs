@@ -5,13 +5,14 @@ use std::path::PathBuf;
 use std::time::Instant;
 
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyModuleMethods, PyResult, Python};
-use pyo3::types::{PyDict, PyDictMethods, PyString, PyTuple, PyTupleMethods};
+use pyo3::types::{PyDict, PyDictMethods, PyFrozenSet, PyString, PyTuple, PyTupleMethods};
 use pyo3::{IntoPyObject, pyfunction, wrap_pyfunction};
 use sqlbuild_analysis::definition_changes::models::{ExecutedItem, SelectedItem};
 use sqlbuild_core::cli_text::models::CliStyle;
 use sqlbuild_core::progress::main::statement_summary_delta::statement_summary_delta;
 use sqlbuild_core::progress::models::StatementSummary;
 use sqlbuild_core::run_on::main::execution_engines::execution_engines;
+use sqlbuild_core::run_on::main::local_refusal_report::local_refusal_report;
 use sqlbuild_core::run_on::main::read_run_on_decisions::read_run_on_decisions;
 use sqlbuild_core::run_on::main::refusal_causes::refusal_causes;
 use sqlbuild_core::run_on::main::render_refusal_report::render_refusal_report;
@@ -29,8 +30,9 @@ use sqlbuild_core::scenario_command::main::render_retained_section::render_retai
 use sqlbuild_core::scenario_command::main::scenario_steps::scenario_steps;
 use sqlbuild_core::scenario_command::main::validate_scenario_test_flags::validate_scenario_test_flags;
 use sqlbuild_core::scenario_command::models::{
-    CodedText, ScenarioNamespace, ScenarioResultRow, ScenarioTestFlags, SqlAnalysisCommand,
+    CodedText, ScenarioNamespace, ScenarioResultRow, ScenarioTestFlags,
 };
+use sqlbuild_core::test_command::main::test_exit_code::test_exit_code;
 use sqlbuild_core::test_command::main::test_failure_entry::test_failure_entry;
 use sqlbuild_core::test_command::main::test_name_width::test_name_width;
 use sqlbuild_core::test_command::models::TestFailureFacts;
@@ -53,15 +55,14 @@ use crate::bindings::_helpers::change_selection::selection::{
 use crate::bindings::_helpers::native_host::statement_report::{StatementReport, StatementSource};
 use crate::bindings::_helpers::scenario_command::conversions::scenario_result_row;
 use crate::bindings::_helpers::scenario_command::presentation::{
-    CompletionKind, RelayContext, SectionStatus, connection_hooks, progress_relay, quiet_section,
+    SectionStatus, connection_hooks, progress_relay, quiet_section,
 };
 use crate::bindings::_helpers::scenario_command::setup::{
     CompileInputs, ScenarioProject, boolean, cli_user_error, compile, discover_project, flush, int,
     offline_project_connection_config, optional_text, planning_reporter, project_adapter_name,
-    project_connection_config, require_capture_dialect, require_sql_analysis, resolve_adapter,
+    project_connection_config, require_local_dialect, require_sql_analysis, resolve_adapter,
     selected_scenarios, style, text, write, write_execution,
 };
-use crate::bindings::_helpers::scenario_command::snapshot_sync::{LocalSync, sync_local_snapshots};
 use crate::bindings::_helpers::sql_test_command::test_command::timeout_record;
 use crate::bindings::_helpers::sql_test_command::timeouts::{TimeoutKind, resolve_run_timeout};
 use sqlbuild_python_base::boundary::main::call_with::call_with;
@@ -79,6 +80,10 @@ use sqlbuild_python_output::result_output::main::results::write_execution_json_o
 const LOCAL_ADAPTER: &str = "duckdb";
 const STATUSES: [&str; 3] = ["PASS", "FAIL", "ERROR"];
 const TARGET_DIR: &str = "target";
+/// How the summary line counts scenarios that `--run-on local` could not run.
+const NOT_RUN_LABEL: &str = "couldn't run locally";
+/// Where a `--run-on local` run writes every refusal in full.
+const REFUSALS_FILE: &str = "target/scenario-refusals.txt";
 const RUN_ON_SETTING: &str = "scenario_run_on";
 const SCENARIO_NOUNS: (&str, &str) = ("scenario", "scenarios");
 const JSON_SCENARIO_NAME_KEYS: [&str; 2] = ["scenario_name", "name"];
@@ -92,7 +97,8 @@ pub(crate) struct TestRun<'py> {
     pub(crate) adapter: Bound<'py, PyAny>,
     pub(crate) project_adapter_name: String,
     pub(crate) project_adapter: Bound<'py, PyAny>,
-    pub(crate) capture_dialect: String,
+    /// The SQL dialect the project's scenarios are written in, which a local run converts.
+    pub(crate) dialect: String,
     pub(crate) connection_config: Bound<'py, PyAny>,
     pub(crate) stream: Bound<'py, PyAny>,
     pub(crate) style: CliStyle,
@@ -112,13 +118,7 @@ fn prepare<'py>(
 ) -> PyResult<TestRun<'py>> {
     let py: Python<'py> = request.py();
     if local {
-        require_sql_analysis(
-            &project,
-            (
-                SqlAnalysisCommand::LocalTest,
-                flag(request, "no_sql_validation")?,
-            ),
-        )?;
+        require_sql_analysis(&project, flag(request, "no_sql_validation")?)?;
     }
     let project_adapter_name: String = project_adapter_name(&project)?;
     let adapter_name: String = if local {
@@ -128,8 +128,8 @@ fn prepare<'py>(
     };
     let adapter: Bound<'py, PyAny> = resolve_adapter(&project, &adapter_name)?;
     let project_adapter: Bound<'py, PyAny> = resolve_adapter(&project, &project_adapter_name)?;
-    let capture_dialect: String = if local {
-        require_capture_dialect(&project_adapter, &project_adapter_name)?
+    let dialect: String = if local {
+        require_local_dialect(&project_adapter, &project_adapter_name)?
     } else {
         String::new()
     };
@@ -160,7 +160,7 @@ fn prepare<'py>(
         adapter,
         project_adapter_name,
         project_adapter,
-        capture_dialect,
+        dialect,
         connection_config,
         stream,
         style,
@@ -171,9 +171,16 @@ fn prepare<'py>(
 
 /// The reporter that draws a test run's rows and footer, and the scenarios that can't run locally.
 struct RowReporter<'py> {
-    progress: Bound<'py, PyAny>,
+    progress: Bound<'py, NestedCommandProgressCallbacks>,
     refused: HashSet<String>,
     local_only: bool,
+}
+
+/// The scenarios' results, the local statements they ran, and the run that reports them.
+struct Ran<'py> {
+    results: Vec<ScenarioRunResult<Bound<'py, PyAny>>>,
+    local_statements: StatementSummary,
+    reporting: TestRun<'py>,
 }
 
 /// Where a run sent its scenarios, for the summary, the refusal report and `--json`.
@@ -196,7 +203,7 @@ fn name_width(scenarios: &Bound<'_, PyTuple>) -> PyResult<i64> {
     Ok(i64::try_from(test_name_width(&labels, &children)).unwrap_or(i64::MAX))
 }
 
-/// The run's failures, refusals, retained artifacts, failed list and summary, then its JSON document.
+/// The run's failures, refusals, retained artifacts, failed list and summary, then its JSON document; returns the exit code.
 fn finish(
     request: &Bound<'_, PyAny>,
     run: &TestRun<'_>,
@@ -206,7 +213,7 @@ fn finish(
         &[ScenarioRunResult<Bound<'_, PyAny>>],
     ),
     report: &RunOnReport,
-) -> PyResult<bool> {
+) -> PyResult<i32> {
     let py: Python<'_> = request.py();
     section.status.call_method0("close")?;
     let elapsed_seconds: f64 = started.elapsed().as_secs_f64();
@@ -280,11 +287,14 @@ fn finish(
     output.push_str(&render_failures(&entries, columns, run.style));
     output.push_str(&match report.mode {
         RunOn::Warehouse => String::new(),
-        RunOn::Local => render_refusal_report(
+        RunOn::Local => local_refusal_report(
             &report.decisions,
-            (true, report.verbose),
-            SCENARIO_NOUNS,
+            (report.verbose, SCENARIO_NOUNS),
             (columns, run.style),
+            (
+                &run.project.project_dir.extract::<PathBuf>()?,
+                REFUSALS_FILE,
+            ),
         ),
         RunOn::Auto if report.verbose => render_refusal_report(
             &report.decisions,
@@ -335,15 +345,20 @@ fn finish(
     if let Some(value) = &run.project.namespace.value {
         details.push(format!("namespace {value}"));
     }
+    let not_run_counts: Vec<(usize, &str)> = if not_run > 0 {
+        vec![(not_run, NOT_RUN_LABEL)]
+    } else {
+        Vec::new()
+    };
     output.push_str(&render_run_completion(
         &counts,
-        &details,
+        (&details, &not_run_counts),
         elapsed_seconds,
         run.style,
     ));
     write(&run.stream, &output)?;
     flush(&run.stream)?;
-    let succeeded: bool = counts.all_passed();
+    let exit_code: i32 = test_exit_code(&counts);
     let namespace: &ScenarioNamespace = &run.project.namespace;
     let payload: String = with_since_section(
         format_scenario_execution_json_with(
@@ -384,7 +399,7 @@ fn finish(
         request.getattr("json_output")?.extract()?,
         request.getattr("json_output_path")?,
     )?;
-    Ok(succeeded)
+    Ok(exit_code)
 }
 
 /// Run `scenarios` locally on run-scoped DuckDB or on the warehouse, as `run` is set up.
@@ -392,7 +407,7 @@ fn execute_batch<'py>(
     request: &Bound<'py, PyAny>,
     run: &TestRun<'py>,
     (pipeline, scenarios): (&Bound<'py, PyAny>, &Bound<'py, PyTuple>),
-    (section, fallback, rows): (&SectionStatus<'py>, bool, &RowReporter<'py>),
+    (fallback, rows): (bool, &RowReporter<'py>),
 ) -> PyResult<Vec<ScenarioRunResult<Bound<'py, PyAny>>>> {
     let py: Python<'py> = request.py();
     if scenarios.is_empty() {
@@ -404,15 +419,13 @@ fn execute_batch<'py>(
         .extract::<PathBuf>()?
         .join(TARGET_DIR);
     let relay = progress_relay(
-        &run.stream,
-        section,
-        RelayContext {
-            project_dir: &run.project.project_dir,
-            adapter: &run.adapter,
-            kind: CompletionKind::Run { target_dir },
-            style: run.style,
-            rows: Some((&rows.progress, rows.refused.clone(), rows.local_only)),
-        },
+        &run.adapter,
+        target_dir,
+        (
+            rows.progress.as_any(),
+            rows.refused.clone(),
+            rows.local_only,
+        ),
     )?;
     let project_name: Bound<'_, PyAny> = native_field(
         &native_field(&run.project.discovered, "project_config")?,
@@ -429,11 +442,20 @@ fn execute_batch<'py>(
             relay.getattr("on_scenario_complete")?,
         ),
     ];
+    let timeouts: Bound<'py, PyAny> = timeout_record(
+        py,
+        &resolve_run_timeout(
+            (&native_field(pipeline, "project")?, &run.project.discovered),
+            request.getattr("scenario_timeout")?.extract()?,
+            TimeoutKind::Scenario,
+        )?,
+    )?;
     let runner: ExecutorHost = if run.local {
         arguments.extend([
             ("project_dir", run.project.project_dir.clone()),
             ("replay_source", replay_source(run)?),
             ("local_test_allow", local_test_allow(run)?),
+            ("timeouts", timeouts),
         ]);
         ExecutorHost::RunScenarioLocalTestPipeline
     } else {
@@ -446,17 +468,7 @@ fn execute_batch<'py>(
                     &[
                         ("retain", request.getattr("retain")?),
                         ("concurrency", int(py, run.concurrency)),
-                        (
-                            "timeouts",
-                            timeout_record(
-                                py,
-                                &resolve_run_timeout(
-                                    (&native_field(pipeline, "project")?, &run.project.discovered),
-                                    request.getattr("scenario_timeout")?.extract()?,
-                                    TimeoutKind::Scenario,
-                                )?,
-                            )?,
-                        ),
+                        ("timeouts", timeouts),
                     ],
                 )?,
             ),
@@ -483,19 +495,19 @@ fn replay_source<'py>(run: &TestRun<'py>) -> PyResult<Bound<'py, PyAny>> {
                 "lexical_syntax",
                 run.project_adapter.getattr("sql_lexical_syntax")?,
             ),
-            ("capture_adapter", text(py, &run.project_adapter_name)),
-            ("capture_dialect", text(py, &run.capture_dialect)),
+            ("dialect", text(py, &run.dialect)),
         ],
     )
 }
 
-/// Each selected scenario's run-on decision, from the local runner.
+/// Each selected scenario's run-on decision, and the local probe statements kept out of the warehouse summary.
 fn decide<'py>(
     run: &TestRun<'py>,
     (pipeline, scenarios): (&Bound<'py, PyAny>, &Bound<'py, PyTuple>),
     mode: RunOn,
-) -> PyResult<Vec<RunOnDecision>> {
+) -> PyResult<(Vec<RunOnDecision>, StatementSummary)> {
     let py: Python<'py> = run.stream.py();
+    let before: StatementSummary = statement_summary(py)?;
     let project_name: Bound<'_, PyAny> = native_field(
         &native_field(&run.project.discovered, "project_config")?,
         "name",
@@ -514,7 +526,8 @@ fn decide<'py>(
         ],
     )?
     .extract()?;
-    read_run_on_decisions(&json).map_err(value_error)
+    let probed: StatementSummary = statement_summary_delta(&before, &statement_summary(py)?);
+    Ok((read_run_on_decisions(&json).map_err(value_error)?, probed))
 }
 
 /// The statements the installed projector has counted so far.
@@ -656,8 +669,6 @@ pub(crate) fn run_scenario_test_command(
         local: mode == RunOn::Local,
         warehouse: mode == RunOn::Warehouse,
         retain: flag(request, "retain")?,
-        sync_snapshots: flag(request, "sync_snapshots")?,
-        refresh: flag(request, "refresh")?,
     })
     .map_err(|error| cli_user_error(py, error))?;
     let mut run: TestRun<'_> = prepare(request, project, mode != RunOn::Warehouse)?;
@@ -665,30 +676,27 @@ pub(crate) fn run_scenario_test_command(
     let base: Option<BaseComparison> = since_base(request, &run)?;
     let (pipeline, scenarios, since_json) = compiled(request, &run, &planning, base)?;
     run.since_json = since_json;
-    if run.local && (flag(request, "sync_snapshots")? || flag(request, "refresh")?) {
-        let synced: LocalSync<'_> = sync_local_snapshots(request, &run, (&pipeline, &scenarios))?;
-        if synced.exit_code != 0 {
-            return synced.write_failure_json(request, &run.project.namespace);
-        }
-    }
-    let mut decisions: Vec<RunOnDecision> = if run.local {
+    let (mut decisions, probed): (Vec<RunOnDecision>, StatementSummary) = if run.local {
         decide(&run, (&pipeline, &scenarios), mode)?
     } else {
-        scenarios
-            .iter()
-            .map(|scenario| {
-                Ok(RunOnDecision {
-                    name: native_field(&scenario, "name")?.extract()?,
-                    run_on: "warehouse".to_owned(),
-                    ..RunOnDecision::default()
+        (
+            scenarios
+                .iter()
+                .map(|scenario| {
+                    Ok(RunOnDecision {
+                        name: native_field(&scenario, "name")?.extract()?,
+                        run_on: "warehouse".to_owned(),
+                        ..RunOnDecision::default()
+                    })
                 })
-            })
-            .collect::<PyResult<_>>()?
+                .collect::<PyResult<_>>()?,
+            StatementSummary::default(),
+        )
     };
-    let local_names: Vec<&str> = decisions
+    let local_names: Vec<String> = decisions
         .iter()
         .filter(|decision| mode == RunOn::Local || decision.local())
-        .map(|decision| decision.name.as_str())
+        .map(|decision| decision.name.clone())
         .collect();
     let header: RunHeader = run_on_header(
         &decisions,
@@ -720,6 +728,13 @@ pub(crate) fn run_scenario_test_command(
         ),
     )?;
     let section: SectionStatus<'_> = quiet_section(&run.stream, run.style)?;
+    let refused: HashSet<String> = decisions
+        .iter()
+        .filter(|decision| !decision.refusals.is_empty())
+        .map(|decision| decision.name.clone())
+        .collect();
+    let local_only: bool = mode == RunOn::Local;
+    let outside: Vec<&String> = refused.iter().filter(|_| local_only).collect();
     let rows: RowReporter<'_> = RowReporter {
         progress: Bound::new(
             py,
@@ -730,8 +745,12 @@ pub(crate) fn run_scenario_test_command(
                     &[
                         (
                             "total",
-                            int(py, i64::try_from(scenarios.len()).unwrap_or(i64::MAX)),
+                            int(
+                                py,
+                                i64::try_from(scenarios.len() - outside.len()).unwrap_or(i64::MAX),
+                            ),
                         ),
+                        ("outside", PyFrozenSet::new(py, &outside)?.into_any()),
                         ("label", text(py, "scenario")),
                         ("stream", run.stream.clone()),
                         ("use_color", boolean(py, run.style.use_color)),
@@ -747,60 +766,79 @@ pub(crate) fn run_scenario_test_command(
                     ],
                 )?),
             )?,
-        )?
-        .into_any(),
-        refused: decisions
-            .iter()
-            .filter(|decision| !decision.refusals.is_empty())
-            .map(|decision| decision.name.clone())
-            .collect(),
-        local_only: mode == RunOn::Local,
+        )?,
+        refused,
+        local_only,
     };
     let projector: Bound<'_, PyAny> = current_native_progress_projector(py)?;
     if !projector.is_none() {
         projector.call_method0("quiet_enriched_resources")?;
     }
     let started: Instant = Instant::now();
-    let mut results: Vec<ScenarioRunResult<Bound<'_, PyAny>>> = Vec::new();
-    let mut local_statements: StatementSummary = StatementSummary::default();
-    if run.local {
-        let before: StatementSummary = statement_summary(py)?;
-        let ran = execute_batch(
-            request,
-            &run,
-            (&pipeline, &named(&scenarios, &local_names)?),
-            (&section, mode == RunOn::Auto, &rows),
-        )?;
-        results.extend(split_scenario_fallbacks(ran, (&mut decisions, mode))?);
-        local_statements = statement_summary_delta(&before, &statement_summary(py)?);
-    }
-    let warehouse_names: Vec<&str> = decisions
-        .iter()
-        .filter(|decision| mode != RunOn::Local && !decision.local())
-        .map(|decision| decision.name.as_str())
-        .collect();
-    let reporting: TestRun<'_> = if warehouse_names.is_empty() || !run.local {
-        if !run.local {
-            results.extend(execute_batch(
+    let ran: PyResult<Ran<'_>> = (|| {
+        let mut results: Vec<ScenarioRunResult<Bound<'_, PyAny>>> = Vec::new();
+        let mut local_statements: StatementSummary = probed;
+        if run.local {
+            let before: StatementSummary = statement_summary(py)?;
+            let ran = execute_batch(
                 request,
                 &run,
-                (&pipeline, &named(&scenarios, &warehouse_names)?),
-                (&section, false, &rows),
-            )?);
+                (
+                    &pipeline,
+                    &named(
+                        &scenarios,
+                        &local_names.iter().map(String::as_str).collect::<Vec<_>>(),
+                    )?,
+                ),
+                (mode == RunOn::Auto, &rows),
+            )?;
+            results.extend(split_scenario_fallbacks(ran, (&mut decisions, mode))?);
+            let batch: StatementSummary = statement_summary_delta(&before, &statement_summary(py)?);
+            for (kind, count) in batch.by_kind {
+                *local_statements.by_kind.entry(kind).or_default() += count;
+            }
+            local_statements.query_ids.extend(batch.query_ids);
         }
-        run
-    } else {
-        let mut remote: TestRun<'_> = prepare(request, run.project.clone(), false)?;
-        remote.since_json = run.since_json.clone();
-        results.extend(execute_batch(
-            request,
-            &remote,
-            (&pipeline, &named(&scenarios, &warehouse_names)?),
-            (&section, false, &rows),
-        )?);
-        remote
-    };
-    let succeeded: bool = finish(
+        let warehouse_names: Vec<&str> = decisions
+            .iter()
+            .filter(|decision| mode != RunOn::Local && !decision.local())
+            .map(|decision| decision.name.as_str())
+            .collect();
+        let reporting: TestRun<'_> = if warehouse_names.is_empty() || !run.local {
+            if !run.local {
+                results.extend(execute_batch(
+                    request,
+                    &run,
+                    (&pipeline, &named(&scenarios, &warehouse_names)?),
+                    (false, &rows),
+                )?);
+            }
+            run
+        } else {
+            let mut remote: TestRun<'_> = prepare(request, run.project.clone(), false)?;
+            remote.since_json = run.since_json.clone();
+            results.extend(execute_batch(
+                request,
+                &remote,
+                (&pipeline, &named(&scenarios, &warehouse_names)?),
+                (false, &rows),
+            )?);
+            remote
+        };
+        Ok(Ran {
+            results,
+            local_statements,
+            reporting,
+        })
+    })();
+    let closed: PyResult<()> = NestedCommandProgressCallbacks::close(&rows.progress);
+    let Ran {
+        results,
+        local_statements,
+        reporting,
+    } = ran?;
+    closed?;
+    finish(
         request,
         &reporting,
         (&section, started, &results),
@@ -810,8 +848,7 @@ pub(crate) fn run_scenario_test_command(
             local_statements,
             verbose: flag(request, "verbose")?,
         },
-    )?;
-    Ok(if succeeded { 0 } else { 1 })
+    )
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {

@@ -502,6 +502,23 @@ describe('listing requests', () => {
 		expect(run.id).toBe(launched);
 		expect(await olderListing).toEqual([]);
 	});
+
+	it('asks the server for the runs that select a node, and refuses a filter by two nodes', async () => {
+		vi.stubGlobal('document', { cookie: '' });
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async (request: Request) => {
+				// Only the node-filtered listing holds the run, as when it is older than the newest window.
+				const node = new URL(request.url).searchParams.get('node');
+				return Response.json(node === 'model.orders' ? [queuedAdhocRun('0191f0ee-0000-7000-8000-000000000001')] : []);
+			})
+		);
+		const client = createHttpClient({ baseUrl: 'http://ui.test', onUnauthorized: () => {} });
+		const page = await client.listRunRows(ORDERS, { filter: { nodeKeys: ['model.orders'] } });
+		expect(page.rows.map((r) => r.run.id)).toEqual(['0191f0ee-0000-7000-8000-000000000001']);
+		expect((await client.runTabCounts(ORDERS, { filter: { nodeKeys: ['model.orders'] } })).queued).toBe(1);
+		await expect(client.listRunRows(ORDERS, { filter: { nodeKeys: ['model.orders', 'model.customers'] } })).rejects.toMatchObject({ status: 400 });
+	});
 });
 
 function queuedAdhocRun(id: string) {
@@ -520,7 +537,6 @@ function queuedAdhocRun(id: string) {
 		requested_by: 'principal:p',
 		requester_name: 'Ada Admin',
 		rewrite_history: false,
-		selection_json: ['model.orders'],
 		snapshot_id: '0191f0dd-0000-7000-8000-000000000000',
 		target: 'development'
 	};

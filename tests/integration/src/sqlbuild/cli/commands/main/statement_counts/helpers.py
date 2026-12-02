@@ -30,6 +30,12 @@ _KINDS: tuple[tuple[re.Pattern[str], str], ...] = (
         "SHOW {kind} IN SCHEMA",
     ),
     (re.compile(r"^SHOW\s+(?P<kind>\w+)", re.I), "SHOW {kind}"),
+    (
+        re.compile(
+            r"\b(?P<kind>duckdb_tables|duckdb_views|duckdb_columns|pragma_table_info)\(", re.I
+        ),
+        "CATALOG {kind}",
+    ),
     (re.compile(r"\binformation_schema\.(?P<kind>\w+)", re.I), "INFORMATION_SCHEMA {kind}"),
     (
         re.compile(r"^DROP\s+(?P<kind>TABLE|VIEW)\s+(?:IF\s+EXISTS\s+)?" + _NAME, re.I),
@@ -51,7 +57,10 @@ _KINDS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"^DELETE\s+FROM\s+" + _NAME, re.I), "DELETE {role}"),
     (re.compile(r"^MERGE\s+INTO\s+" + _NAME, re.I), "MERGE {role}"),
     (re.compile(r"^UPDATE\s+" + _NAME, re.I), "UPDATE {role}"),
-    (re.compile(r"^SELECT\s+COUNT\(\*\)\s+FROM\s+" + _NAME, re.I), "SELECT COUNT {role}"),
+    (
+        re.compile(r"^SELECT\s+COUNT\(\*\)(?:,[^;]*?)?\s+FROM\s+" + _NAME + r"\s*$", re.I),
+        "SELECT COUNT {role}",
+    ),
     (re.compile(r"^(?P<kind>BEGIN|COMMIT|ROLLBACK)\b", re.I), "{kind}"),
     (re.compile(r"^(?:SELECT|WITH)\b", re.I), "SELECT"),
     (re.compile(r"^(?P<kind>\w+)", re.I), "{kind}"),
@@ -255,6 +264,35 @@ def write_orders_project(*, project_dir: Path) -> Path:
     write_files(project_dir=project_dir, files=ORDERS_FILES)
     with duckdb.connect(str(project_dir / ORDERS_DATABASE)) as connection:
         _ = connection.execute(_RAW_ORDERS_SQL)
+    return project_dir
+
+
+def write_table_chain_project(*, project_dir: Path, models: int, unrelated_tables: int) -> Path:
+    """Write ``models`` chained, typed table models into a warehouse holding other tables."""
+
+    columns: str = "  columns (order_id (type BIGINT), customer_id (type BIGINT)),\n"
+    files: dict[str, str] = {
+        "sqlbuild_project.toml": ORDERS_FILES["sqlbuild_project.toml"],
+        "sql/models/orders_step_0.sql": _MODEL_HEADER.format(
+            name="orders_step_0", config="  materialized table,\n" + columns
+        )
+        + "SELECT range AS order_id, range % 3 AS customer_id FROM range(10)\n",
+    }
+    index: int
+    for index in range(1, models):
+        files[f"sql/models/orders_step_{index}.sql"] = (
+            _MODEL_HEADER.format(
+                name=f"orders_step_{index}", config="  materialized table,\n" + columns
+            )
+            + "SELECT order_id, customer_id + 1 AS customer_id "
+            + f'FROM __ref("orders_step_{index - 1}")\n'
+        )
+    write_files(project_dir=project_dir, files=files)
+    with duckdb.connect(str(project_dir / ORDERS_DATABASE)) as connection:
+        for index in range(unrelated_tables):
+            _ = connection.execute(
+                f"CREATE TABLE main.archived_orders_{index} (order_id BIGINT, note VARCHAR)"
+            )
     return project_dir
 
 

@@ -11,7 +11,7 @@ use uuid::Uuid;
 
 use crate::argv::models::{Namespace, Stream};
 use crate::native_commands::_helpers::command::decision::{
-    control_address, control_api_settings, control_output,
+    control_address, control_api_settings, control_output, snapshot_files_days,
 };
 use crate::native_commands::_helpers::command::terminal::write_output;
 use crate::native_commands::_helpers::location::api_standby::{open_store_waiting, start_standby};
@@ -30,6 +30,7 @@ pub(crate) async fn run_control(
     let config = read_server_config(namespace)?;
     let address = control_address(namespace, standalone, &config.server)?;
     let (authentication, mut facts) = control_api_settings(namespace, standalone, &config)?;
+    let snapshot_files_days: u16 = snapshot_files_days(namespace, &config)?;
     let standby = match address {
         Some(address) => Some(start_standby(address, &facts.health).await?),
         None => None,
@@ -42,7 +43,7 @@ pub(crate) async fn run_control(
     let (workers, handoff) = open_control_workers(
         (&store, namespace),
         (&config.server, config.launchers),
-        facts.scheduler,
+        (facts.scheduler, snapshot_files_days),
     )
     .await?;
     facts.pool_caps = workers.pool_caps();
@@ -76,6 +77,9 @@ fn start_scheduler(
     workers: Workers,
 ) {
     drop(write_output(&[(Stream::Stderr, "Starting scheduler...\n")]));
+    if workers.uses_container_api() {
+        health.track_launcher();
+    }
     tasks.spawn(async move {
         run_scheduler(
             &store,

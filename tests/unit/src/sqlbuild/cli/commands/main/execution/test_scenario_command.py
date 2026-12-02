@@ -30,13 +30,13 @@ from tests.unit.src.sqlbuild.cli.commands.main.execution.helpers import (
             "non-tty canonical compile owns rows",
             False,
             "Project compile  START",
-            "Compiling project...",
+            "\u280b Project compile",
             "operation_completed",
         ),
         ScenarioCompilePresentationTestCase(
             "tty planning spinner owns rows",
             True,
-            "\u2713 Project compiled",
+            "\u2713 Project compile  (",
             "Project compile  START",
             "operation_completed",
         ),
@@ -65,7 +65,7 @@ def test_given_scenario_compile_when_running_then_presentation_has_one_owner(
     try:
         with dispatcher_scope(dispatcher):
             exit_code: int = run_scenario_test_command(
-                request=ScenarioTestCommandRequest(project_dir=tmp_path)
+                request=ScenarioTestCommandRequest(project_dir=tmp_path, run_on="warehouse")
             )
     finally:
         projector.restore(token)
@@ -91,7 +91,7 @@ def test_given_scenario_compile_when_running_then_presentation_has_one_owner(
             "non-tty compile failure",
             False,
             "Project compile  FAIL",
-            "Compiled project.",
+            "Project compile  OK",
             "operation_failed",
         ),
         ScenarioCompilePresentationTestCase(

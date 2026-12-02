@@ -52,10 +52,15 @@ _CURSOR_BOUND_PATTERN: re.Pattern[str] = re.compile(
     re.IGNORECASE | re.DOTALL,
 )
 _CURSOR_BATCH_PATTERN: re.Pattern[str] = re.compile(r"^SELECT \d+ AS _read, ", re.IGNORECASE)
+# A microbatch batch's staged row count and cursor range; the double stages no rows.
+_STAGED_WINDOW_PATTERN: re.Pattern[str] = re.compile(r"^SELECT COUNT\(\*\), COUNT\(.*__delta$")
 _CURSOR_BATCH_BRANCH: re.Pattern[str] = re.compile(
     r"^SELECT (?P<read>\d+) AS _read, (?P<select>.*?)(?:\s+FROM\s+(?P<relation>[^\s()]+))?$",
     re.IGNORECASE | re.DOTALL,
 )
+# How long cursor-bound statements that must be in flight together wait for each other;
+# it only stops a hang when they are issued one at a time.
+_RENDEZVOUS_TIMEOUT_SECONDS: float = 60.0
 _DESCRIBE_PATTERN: re.Pattern[str] = re.compile(r"\) AS __describe_source LIMIT 0$")
 _ANY_PATTERN: re.Pattern[str] = re.compile(r"")
 _CURRENT_DATABASE_PATTERN: re.Pattern[str] = re.compile(r"^SELECT CURRENT_DATABASE\(\)$")
@@ -211,6 +216,9 @@ class RecordingSnowflakeWarehouse:
 
     relations: tuple[FakeRelation, ...]
     statement_latency_seconds: float = 0.0
+    # Cursor-bound statements that must all be in flight before the first of them answers;
+    # 0 lets each answer alone.
+    cursor_bound_rendezvous: int = 0
     failing_relations: frozenset[str] = frozenset()
     failing_metadata_schemas: frozenset[str] = frozenset()
     current_database: str = "ANALYTICS"
@@ -222,8 +230,12 @@ class RecordingSnowflakeWarehouse:
     _lock: threading.Lock = field(default_factory=threading.Lock)
     _active: dict[bool, int] = field(default_factory=lambda: {True: 0, False: 0})
     _peak: dict[bool, int] = field(default_factory=lambda: {True: 0, False: 0})
+    _joined: int = field(init=False, default=0)
 
     def __post_init__(self) -> None:
+        self._rendezvous: threading.Barrier = threading.Barrier(
+            max(self.cursor_bound_rendezvous, 1), timeout=_RENDEZVOUS_TIMEOUT_SECONDS
+        )
         self._database: duckdb.DuckDBPyConnection = duckdb.connect(":memory:")
         self._database.execute(
             "CREATE TABLE fake_tables (table_catalog VARCHAR, table_schema VARCHAR, "
@@ -302,7 +314,10 @@ class RecordingSnowflakeWarehouse:
             self._peak[is_cursor_bound] = max(
                 self._peak[is_cursor_bound], self._active[is_cursor_bound]
             )
+            joins: bool = is_cursor_bound and self._joined < self.cursor_bound_rendezvous
+            self._joined += joins
         try:
+            _RENDEZVOUS_WAITS[joins](self._rendezvous)
             time.sleep(self.statement_latency_seconds)
             rows, description = self._answer(sql=sql, params=params)
         finally:
@@ -343,6 +358,7 @@ class RecordingSnowflakeWarehouse:
             (_CURRENT_DATABASE_PATTERN, self._answer_current_database),
             (_USE_DATABASE_PATTERN, self._answer_use_database),
             (_SHOW_SCHEMAS_PATTERN, self._answer_show_schemas),
+            (_STAGED_WINDOW_PATTERN, _answer_empty_staged_window),
             (_ANY_PATTERN, _answer_status),
         )
         route: tuple[re.Pattern[str], Callable[..., Any]] = next(
@@ -582,6 +598,19 @@ def _skip_rows(warehouse: RecordingSnowflakeWarehouse, table: str, rows: list[An
     del warehouse, table, rows
 
 
+def _wait_together(rendezvous: threading.Barrier) -> None:
+    _ = rendezvous.wait()
+
+
+def _answer_alone(_rendezvous: threading.Barrier) -> None:
+    return None
+
+
+_RENDEZVOUS_WAITS: dict[bool, Callable[[threading.Barrier], None]] = {
+    False: _answer_alone,
+    True: _wait_together,
+}
+
 _ROW_LOADERS: dict[bool, Callable[[RecordingSnowflakeWarehouse, str, list[Any]], None]] = {
     False: _skip_rows,
     True: RecordingSnowflakeWarehouse._insert_rows,
@@ -693,6 +722,13 @@ def _answer_empty_metadata(
 ) -> tuple[list[tuple[Any, ...]], Any]:
     del sql, params
     return [], (("value",),)
+
+
+def _answer_empty_staged_window(
+    *, sql: str, params: tuple[object, ...]
+) -> tuple[list[tuple[Any, ...]], Any]:
+    del sql, params
+    return [(0, 0, 0, None, None)], (("_0",), ("_1",), ("_2",), ("_3",), ("_4",))
 
 
 def _answer_status(*, sql: str, params: tuple[object, ...]) -> tuple[list[tuple[Any, ...]], Any]:

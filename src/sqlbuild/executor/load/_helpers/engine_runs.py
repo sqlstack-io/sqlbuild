@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 import time
 from collections.abc import Callable, Mapping
-from datetime import datetime
 from itertools import chain
 from typing import Any, cast
 
@@ -13,22 +12,28 @@ from sqlload_api import Context, literal_paths
 
 from sqlbuild._native import DiscoveredLoaderFunction, SourceEntry
 from sqlbuild.executor.load._helpers.execution import load_resource_kind
+from sqlbuild.executor.load._helpers.loader_windows import declared_cursor_type, loader_window
 from sqlbuild.executor.load.classes.engine_loader_run import EngineLoaderRun
 from sqlbuild.executor.load.classes.loader_context import LoaderContext
 from sqlbuild.executor.load.constants import (
     HTTP_CONTEXT_CLIENTS,
+    INTERMEDIATE_LOADER_NAMING,
     INTERMEDIATE_WRITE_STRATEGY,
     LOADER_NAMING,
+    NATIVE_CURSOR_TYPE_PREFIX,
     NOT_CALLED,
+    UNKNOWN_CURSOR_TYPE,
 )
 from sqlbuild.executor.load.models import (
     EngineLoaderInputs,
+    LoaderCursorWindow,
     LoaderRunState,
     LoadExecutionResult,
     LoadRuntimeParams,
 )
 from sqlbuild.executor.scheduling.types import ExecutionStatus
 from sqlbuild.provider.main.runtime import invoke_with_providers
+from sqlbuild.runtime.contracts.types import ExecutionResourceKind
 
 
 def engine_run(
@@ -50,7 +55,7 @@ def engine_run(
         context: LoaderContext = cast(
             LoaderContext,
             LoaderContext.from_read(
-                read,
+                _portable_cursor(read),
                 logger=sqlbuild.logger,
                 sqlbuild=sqlbuild,
                 connection_name=read.get("connection"),
@@ -62,6 +67,20 @@ def engine_run(
             function=loader_function.function, context=context, providers=runtime.providers
         )
 
+    window: LoaderCursorWindow = loader_window(
+        loader=loader_function.name,
+        cursor=(
+            loader_function.cursor_column,
+            declared_cursor_type(source=source_entry, cursor_column=loader_function.cursor_column),
+        ),
+        window=(
+            runtime.start_cursor_ts,
+            runtime.end_cursor_ts,
+            runtime.start_cursor_int,
+            runtime.end_cursor_int,
+        ),
+        dialect=sqlbuild.adapter.adapter_name,
+    )
     return EngineLoaderRun(
         inputs=EngineLoaderInputs(
             name=loader_function.name,
@@ -71,16 +90,27 @@ def engine_run(
                     declared=json.loads(declared),
                     function=(loader_function.name, loader_function.function),
                     destination=(schema, sqlbuild.destination_name),
+                    naming=(
+                        INTERMEDIATE_LOADER_NAMING
+                        if load_resource_kind(source_entry) is ExecutionResourceKind.LOADER
+                        else LOADER_NAMING
+                    ),
                 )
             ),
             reload=runtime.is_reload,
-            start_cursor_ts=_cursor_text(runtime.start_cursor_ts),
-            end_cursor_ts=_cursor_text(runtime.end_cursor_ts),
-            start_cursor_int=_cursor_text(runtime.start_cursor_int),
-            end_cursor_int=_cursor_text(runtime.end_cursor_int),
+            window=window,
         ),
         start=started,
     )
+
+
+def _portable_cursor(read: Mapping[str, Any]) -> Mapping[str, Any]:
+    """`read` with a warehouse-native cursor read as untyped, so its bounds arrive typed."""
+
+    cursor: Mapping[str, Any] = read.get("cursor") or {}
+    if not str(cursor.get("column_type") or "").startswith(NATIVE_CURSOR_TYPE_PREFIX):
+        return read
+    return {**read, "cursor": {**cursor, "column_type": UNKNOWN_CURSOR_TYPE}}
 
 
 def engine_result(
@@ -129,22 +159,17 @@ def _run_source(
     declared: dict[str, Any],
     function: tuple[str, Callable[..., object]],
     destination: tuple[str | None, str],
+    naming: str,
 ) -> dict[str, Any]:
-    """The loader's compiled Python source with this run's destination and http paths."""
+    """The loader's compiled source with this run's destination, default naming and http paths."""
 
     name, callable_ = function
     schema, table_name = destination
     settings: dict[str, Any] = declared["settings"]
     settings["table_name"] = table_name
-    settings.setdefault("naming", LOADER_NAMING)
+    settings.setdefault("naming", naming)
     if schema is not None:
         settings["destination_schema"] = schema
     settings["tables"][name].setdefault("write_strategy", INTERMEDIATE_WRITE_STRATEGY)
     paths: dict[str, Any] | None = literal_paths(callable_, context_clients=HTTP_CONTEXT_CLIENTS)
     return {**declared, "http_paths": {} if paths is None else {name: paths}}
-
-
-def _cursor_text(value: datetime | int | None) -> str | None:
-    if value is None:
-        return None
-    return value.isoformat() if isinstance(value, datetime) else str(value)

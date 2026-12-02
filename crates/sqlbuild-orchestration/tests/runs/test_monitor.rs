@@ -3,7 +3,10 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
+use serde_json::json;
+
 use crate::runs::main::execution::change_run::change_run;
+use crate::runs::main::execution::change_run_batch::change_run_batch;
 use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::main::execution::heartbeat_run::heartbeat_run;
 use crate::runs::main::execution::monitor_runs::monitor_runs;
@@ -174,8 +177,12 @@ fn given_silent_and_live_workers_when_the_scheduler_monitors_then_fenced_atomic_
                 .expect("observation");
             assert_eq!(recorded.len(), before.len() + 1);
             assert_eq!(
-                recorded.last().expect("fact")["event_type"],
-                "run_unresponsive"
+                (
+                    &recorded.last().expect("fact")["event_type"],
+                    &recorded.last().expect("fact")["severity"]
+                ),
+                (&json!("run_unresponsive"), &json!("warning")),
+                "a run that stopped sending heartbeats is a warning in its log"
             );
             let (state, repeated) = scheduler_cycle(store, state)
                 .await
@@ -196,6 +203,7 @@ fn given_silent_and_live_workers_when_the_scheduler_monitors_then_fenced_atomic_
                 !heartbeat_run(store, (silent.request.run_id, silent.claim_id))
                     .await
                     .expect("worker recovers")
+                    .cancel_requested
             );
             assert_eq!(
                 list_runs(store, (location, "development"), 100)
@@ -244,11 +252,62 @@ fn given_silent_and_live_workers_when_the_scheduler_monitors_then_fenced_atomic_
                 .await
                 .expect("takeover")
                 .expect("successor");
-            assert!(
-                claim_next_run(store, &successor, &BTreeMap::new(), None)
+            let waiting = claim_next_run(store, &successor, &BTreeMap::new(), None)
+                .await
+                .expect("claim after takeover")
+                .expect("a run writing a held node is admitted");
+            assert_eq!(waiting.request.run_id, Uuid::from_u128(5));
+            assert_eq!(
+                heartbeat_run(store, (waiting.request.run_id, waiting.claim_id))
                     .await
-                    .expect("write claims remain held after heartbeat loss and takeover")
-                    .is_none()
+                    .expect("waiting heartbeat")
+                    .waiting_nodes,
+                std::collections::BTreeSet::from(["orders".to_owned()]),
+                "write claims remain held after heartbeat loss and takeover"
+            );
+            let lost = |event: &str, change: RunChange| RunChangeRequest {
+                event_id: Uuid::new_v5(&silent.claim_id, event.as_bytes()),
+                run_id: silent.request.run_id,
+                claim_id: Some(silent.claim_id),
+                change,
+            };
+            change_run_batch(
+                store,
+                (
+                    RunAuthority::Scheduler(&successor),
+                    &[
+                        lost(
+                            "worker-lost",
+                            RunChange::WorkerLost {
+                                worker_id: silent.claim_id,
+                                last_heartbeat_at: None,
+                                exit_code: None,
+                            },
+                        ),
+                        lost(
+                            "finished",
+                            RunChange::Finished {
+                                outcome: RunOutcome::Failed,
+                                reason: "worker lost".into(),
+                                exit_code: None,
+                            },
+                        ),
+                    ],
+                ),
+                None,
+            )
+            .await
+            .expect("lost worker");
+            assert_eq!(
+                read_recall_events(store, 0, 100)
+                    .await
+                    .expect("lost worker facts")
+                    .iter()
+                    .filter(|event| event["event_type"] == "run_worker_lost")
+                    .map(|event| &event["severity"])
+                    .collect::<Vec<_>>(),
+                [&json!("error")],
+                "a lost worker is an error in its run's log"
             );
             close_test_store(fixture).await;
         });

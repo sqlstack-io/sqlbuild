@@ -377,14 +377,15 @@ A build selects a singular audit when it builds anything the audit references. T
 everything it references exists: built in this run, or already in the target. When something it
 references doesn't exist in the target, the audit is not run. That is neither a pass nor a failure,
 and the build still succeeds. The plan lists the audit under `Audits not run` with what is
-missing, the build shows it as `NOT RUN` and counts it under `NOT_RUN=`, and the run page shows it
-as not run with the same reason:
+missing, the build shows it as `NOT RUN` and counts it under `NOT_RUN=` on its `Checks` line, and
+the run page shows it as not run with the same reason:
 
 ```
-✓ Completed successfully  PASS=1  WARN=0  FAIL=0  INSUFFICIENT=0  SKIP=0  NOT_RUN=1  TOTAL=2  (0.35s)
-
 Not run (1):
   orders_have_payments  (audit) reads payments, which doesn't exist in the target
+
+Checks  PASS=0  WARN=0  FAIL=0  INSUFFICIENT=0  NOT_RUN=1  TOTAL=1
+✓ Completed successfully  PASS=1  WARN=0  FAIL=0  SKIP=0  TOTAL=1  (0.35s)
 ```
 
 Selecting the audit itself, with `audit:orders_have_payments` or a past run's failed audits, fails

@@ -2,9 +2,9 @@
 
 use std::collections::HashSet;
 
-use sqlquack_parse::dialect_tokens;
-use sqlquack_syntax::Dialect;
-use sqlquack_syntax::tokens::models::{Token, TokenType};
+use sqlbabel_parse::dialect_tokens;
+use sqlbabel_syntax::Dialect;
+use sqlbabel_syntax::tokens::models::{Token, TokenType};
 
 use crate::compiler::_helpers::sql_tests::planning::{AnalysisTemplate, SqlTestPatterns};
 use crate::relation_markers::constants::MARKER_NAME_PREFIX;

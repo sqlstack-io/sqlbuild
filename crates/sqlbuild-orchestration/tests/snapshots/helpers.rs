@@ -447,3 +447,79 @@ pub(super) async fn budgeted_read(backend: Backend) -> Option<(bool, usize)> {
     close_test_store(test_store).await;
     Some((finished_while_held, nodes))
 }
+
+/// A snapshot whose models call functions directly and through other models, and whose loader and asset read models that call other functions.
+fn function_snapshot(location_id: Uuid) -> SnapshotInput {
+    let node = |kind: &str, deps: &[&str]| SnapshotNode {
+        kind: kind.into(),
+        definition: json!({ "deps": deps }),
+        raw_sql: None,
+        compiled_sql: None,
+        python_source: None,
+    };
+    SnapshotInput {
+        nodes: BTreeMap::from([
+            (
+                "model:orders".into(),
+                node("model", &["model:stg_orders", "source:raw_orders"]),
+            ),
+            (
+                "model:stg_orders".into(),
+                node("model", &["udf:order_double"]),
+            ),
+            ("udf:order_double".into(), node("udf", &[])),
+            (
+                "source:raw_orders".into(),
+                node("source", &["loader:orders_loader"]),
+            ),
+            (
+                "loader:orders_loader".into(),
+                node("loader", &["model:customers"]),
+            ),
+            (
+                "model:customers".into(),
+                node("model", &["table_fn:customer_lookup"]),
+            ),
+            ("table_fn:customer_lookup".into(), node("table_fn", &[])),
+            (
+                "asset:export_orders".into(),
+                node("asset", &["model:returns"]),
+            ),
+            ("model:returns".into(), node("model", &["udf:order_bonus"])),
+            ("udf:order_bonus".into(), node("udf", &[])),
+            (
+                "load:raw_exports".into(),
+                node("load", &["asset:export_orders"]),
+            ),
+        ]),
+        documents: BTreeMap::new(),
+        ..snapshot(location_id)
+    }
+}
+
+/// `selection` with the functions a build of it plans, on a published `function_snapshot`.
+pub(super) async fn needed_functions_on_snapshot(
+    backend: Backend,
+    selection: &[&str],
+) -> Option<Vec<String>> {
+    use crate::snapshots::main::write_sets::needed_functions::needed_functions;
+
+    let test_store = open_test_store(backend).await?;
+    let store = &test_store.store;
+    migrate_store(store).await.expect("migrate");
+    let location = create_location(store, "orders", "test-admin")
+        .await
+        .expect("create test location");
+    let published = publish_snapshot(store, &function_snapshot(location))
+        .await
+        .expect("publish");
+    let needed = needed_functions(
+        store,
+        published.snapshot_id,
+        &selection.iter().map(|key| (*key).to_owned()).collect(),
+    )
+    .await
+    .expect("needed functions");
+    close_test_store(test_store).await;
+    Some(needed.into_iter().collect())
+}

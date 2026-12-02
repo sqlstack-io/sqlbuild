@@ -433,7 +433,7 @@ def test_given_a_load_depends_on_naming_nothing_when_compiling_then_it_is_refuse
             description="the asset and the model finish before the load starts",
             args=("build",),
             asset_file="export_orders.py",
-            expected_summary="PASS=4  WARN=0  FAIL=0  INSUFFICIENT=0  SKIP=0  TOTAL=4",
+            expected_summary="PASS=4  WARN=0  FAIL=0  SKIP=0  TOTAL=4",
             expected_python_results=frozenset({("export_orders", "success"), ("shop", "success")}),
             rows_sql="SELECT id FROM dev.order_names ORDER BY id",
             expected_rows=((1,), (2,)),
@@ -442,7 +442,7 @@ def test_given_a_load_depends_on_naming_nothing_when_compiling_then_it_is_refuse
             description="selecting only the load leaves its unbuilt dependencies out",
             args=("build", "--select", "load:shop"),
             asset_file="export_orders.py",
-            expected_summary="PASS=1  WARN=0  FAIL=0  INSUFFICIENT=0  SKIP=0  TOTAL=1",
+            expected_summary="PASS=1  WARN=0  FAIL=0  SKIP=0  TOTAL=1",
             expected_python_results=frozenset({("shop", "success")}),
             rows_sql="SELECT id FROM raw.shop__orders ORDER BY id",
             expected_rows=((1,),),
@@ -451,7 +451,7 @@ def test_given_a_load_depends_on_naming_nothing_when_compiling_then_it_is_refuse
             description="selecting the load's upstream runs its dependencies first",
             args=("build", "--select", "+load:shop"),
             asset_file="export_orders.py",
-            expected_summary="PASS=3  WARN=0  FAIL=0  INSUFFICIENT=0  SKIP=0  TOTAL=3",
+            expected_summary="PASS=3  WARN=0  FAIL=0  SKIP=0  TOTAL=3",
             expected_python_results=frozenset({("export_orders", "success"), ("shop", "success")}),
             rows_sql="SELECT id FROM raw.shop__orders ORDER BY id",
             expected_rows=((1,), (2,)),
@@ -460,7 +460,7 @@ def test_given_a_load_depends_on_naming_nothing_when_compiling_then_it_is_refuse
             description="a failed asset skips the load and what reads it",
             args=("build",),
             asset_file="failing_export_orders.py",
-            expected_summary="PASS=1  WARN=0  FAIL=1  INSUFFICIENT=0  SKIP=2  TOTAL=4",
+            expected_summary="PASS=1  WARN=0  FAIL=1  SKIP=2  TOTAL=4",
             expected_python_results=frozenset({("export_orders", "failed")}),
             rows_sql=(
                 "SELECT count(*) FROM information_schema.tables "
@@ -472,7 +472,7 @@ def test_given_a_load_depends_on_naming_nothing_when_compiling_then_it_is_refuse
             description="a failed loader skips the load and what reads it",
             args=("build",),
             asset_file="export_orders.py",
-            expected_summary="FAIL=1  INSUFFICIENT=0  SKIP=2",
+            expected_summary="FAIL=1  SKIP=2",
             expected_python_results=frozenset(
                 {("export_orders", "success"), ("landed_orders", "failed")}
             ),
@@ -491,7 +491,7 @@ def test_given_a_load_depends_on_naming_nothing_when_compiling_then_it_is_refuse
             description="selecting the asset's downstream runs the load and what reads it",
             args=("build", "--select", "export_orders+"),
             asset_file="export_orders.py",
-            expected_summary="PASS=3  WARN=0  FAIL=0  INSUFFICIENT=0  SKIP=0  TOTAL=3",
+            expected_summary="PASS=3  WARN=0  FAIL=0  SKIP=0  TOTAL=3",
             expected_python_results=frozenset({("export_orders", "success"), ("shop", "success")}),
             rows_sql="SELECT id FROM dev.order_names ORDER BY id",
             expected_rows=((1,), (2,)),

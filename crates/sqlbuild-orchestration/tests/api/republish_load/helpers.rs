@@ -17,13 +17,12 @@ use crate::api::tests::test_types::RepublishLoad;
 use crate::credentials::tests::role_helpers::role_fixture;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::snapshots::models::{SnapshotInput, SnapshotNode};
+use crate::store::_helpers::copy_count::take_copies;
 use crate::store::main::migrate_store::migrate_store;
-use crate::store::main::{begin::begin, commit::commit, query::query};
-use crate::store::models::{Parameter, TransactionMode};
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
 
-/// Set in the child process that runs the measurement alone, so no other test's memory shows in its peak.
+/// Set in the child process that runs the measurement alone, so no other test's copies show in its counts.
 const CHILD_VARIABLE: &str = "SQLBUILD_TEST_REPUBLISH_LOAD_CHILD";
 /// Marks the child's measurement on its standard output.
 const MEASUREMENT_MARKER: &str = "republish-load-measurement: ";
@@ -68,7 +67,7 @@ fn measured_here(nodes: usize) -> Option<RepublishLoad> {
     Some(measured)
 }
 
-/// Publish a project of `nodes` models while its node states are watched, then republish every definition changed while `/livez` and node-state reads keep coming; freed memory stays resident, so peak memory is measured from before the first publication's reads.
+/// Publish a project of `nodes` models while its node states are watched, then republish every definition changed while `/livez` and node-state reads keep coming, counting the whole-snapshot copies the republish makes.
 async fn republish_under_load(nodes: usize) -> Option<RepublishLoad> {
     let fixture = open_test_store(Backend::Postgres).await?;
     let store = &fixture.store;
@@ -98,7 +97,6 @@ async fn republish_under_load(nodes: usize) -> Option<RepublishLoad> {
     );
     let feed =
         opened(request_person_feed(&client, &api, (location, "development", &admin)).await).await;
-    let baseline = reset_peak_memory();
     let first = publish_snapshot(store, &first)
         .await
         .expect("first publication");
@@ -106,6 +104,7 @@ async fn republish_under_load(nodes: usize) -> Option<RepublishLoad> {
         states_show(&client, (&states_url, &admin), first.snapshot_id).await,
         "the first publication's node states load"
     );
+    let _ = take_copies();
     let stop = Arc::new(AtomicBool::new(false));
     let livez = tokio::spawn(time_livez(
         client.clone(),
@@ -147,15 +146,15 @@ async fn republish_under_load(nodes: usize) -> Option<RepublishLoad> {
         reader.await.expect("node-state reader");
     }
     let longest_idle_in_transaction_ms = idle.await.expect("idle sampling");
-    let peak_growth_bytes = peak_memory().saturating_sub(baseline);
-    let compressed_bytes = compressed_definitions(store, published.snapshot_id).await;
+    let [decoded_snapshots, built_catalogs, states_bodies] = take_copies();
     drop(feed);
     stop_api(api).await;
     close_test_store(fixture).await;
     Some(RepublishLoad {
         nodes,
-        compressed_bytes,
-        peak_growth_bytes,
+        decoded_snapshots,
+        built_catalogs,
+        states_bodies,
         slowest_livez_ms,
         livez_answers,
         longest_idle_in_transaction_ms,
@@ -271,46 +270,4 @@ async fn longest_idle_in_transaction(
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
     longest as u64
-}
-
-/// The snapshot's definitions' compressed bytes, as the store holds them.
-async fn compressed_definitions(
-    store: &crate::store::models::ControlStore,
-    snapshot_id: Uuid,
-) -> u64 {
-    let transaction = begin(store, TransactionMode::Read).await.expect("read");
-    let (transaction, rows) = query(
-        transaction,
-        "SELECT SUM(octet_length(d.body))::bigint AS bytes FROM sqb_snapshot_nodes n \
-         JOIN sqb_node_definitions d ON d.node_hash=n.node_hash WHERE n.snapshot_id=$1",
-        vec![Parameter::Id(snapshot_id)],
-    )
-    .await
-    .expect("compressed size");
-    commit(transaction).await.expect("close read");
-    rows[0]["bytes"].as_u64().unwrap_or_default()
-}
-
-/// Reset this process's peak resident memory to what it holds now, and return that, in bytes.
-fn reset_peak_memory() -> u64 {
-    std::fs::write("/proc/self/clear_refs", "5").expect("reset peak resident memory");
-    peak_memory()
-}
-
-/// This process's peak resident memory since the last reset, in bytes.
-fn peak_memory() -> u64 {
-    let status = std::fs::read_to_string("/proc/self/status").expect("process status");
-    status
-        .lines()
-        .find_map(|line| line.strip_prefix("VmHWM:"))
-        .and_then(|value| {
-            value
-                .trim()
-                .trim_end_matches("kB")
-                .trim()
-                .parse::<u64>()
-                .ok()
-        })
-        .expect("peak resident memory")
-        * 1024
 }

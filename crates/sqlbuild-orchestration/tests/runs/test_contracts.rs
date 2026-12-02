@@ -6,6 +6,8 @@ pub(crate) mod failure_event_helpers;
 pub(crate) mod helpers;
 #[path = "monitor/helpers.rs"]
 mod monitor_helpers;
+#[path = "retries/helpers.rs"]
+pub(crate) mod retry_helpers;
 #[path = "termination/helpers.rs"]
 pub(crate) mod terminal_helpers;
 #[path = "test_adhoc.rs"]
@@ -28,6 +30,8 @@ mod test_group_dependencies;
 mod test_group_retries;
 #[path = "test_group_round_trips.rs"]
 mod test_group_round_trips;
+#[path = "test_group_versions.rs"]
+mod test_group_versions;
 #[path = "test_groups.rs"]
 mod test_groups;
 #[path = "test_job_detail.rs"]
@@ -38,8 +42,14 @@ mod test_job_subsets;
 mod test_launch_events;
 #[path = "test_lifecycle.rs"]
 mod test_lifecycle;
+#[path = "test_member_cancel_requests.rs"]
+mod test_member_cancel_requests;
+#[path = "test_member_retry_requests.rs"]
+mod test_member_retry_requests;
 #[path = "test_monitor.rs"]
 mod test_monitor;
+#[path = "test_node_claims.rs"]
+mod test_node_claims;
 #[path = "test_node_errors.rs"]
 mod test_node_errors;
 #[path = "test_node_event_resources.rs"]
@@ -64,6 +74,8 @@ mod test_rerun_bounds;
 mod test_reruns;
 #[path = "test_retries.rs"]
 mod test_retries;
+#[path = "test_run_edges.rs"]
+mod test_run_edges;
 #[path = "test_run_failure_event.rs"]
 mod test_run_failure_event;
 #[path = "test_run_logs.rs"]

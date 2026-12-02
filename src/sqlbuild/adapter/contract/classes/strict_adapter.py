@@ -173,6 +173,13 @@ class StrictAdapter(
 
         return False
 
+    def existing_relation_columns(
+        self, *, connection: Any, database: str | None, schema: str | None, name: str
+    ) -> tuple[ColumnInfo, ...]:
+        """Optional: columns of a relation the build knows exists, read as cheaply as it can."""
+
+        return self.get_columns(connection=connection, database=database, schema=schema, name=name)
+
     def rebuilt_table_row_count(
         self, *, connection: Any, database: str | None, schema: str | None, name: str
     ) -> int | None:
@@ -481,6 +488,18 @@ class StrictAdapter(
         columns: tuple[str, ...] | None = None,
     ) -> tuple[str, ...]:
         """Render SQL statements for delete-insert by unique key."""
+        ...
+
+    @abstractmethod
+    def render_cursor_window(
+        self,
+        *,
+        column_sql: str,
+        cursor_start: str,
+        cursor_end: str,
+        cursor_type: str | None = None,
+    ) -> str:
+        """The condition that `column_sql` lies in the cursor window a delete_insert replaces."""
         ...
 
     @abstractmethod

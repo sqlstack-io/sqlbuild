@@ -74,6 +74,7 @@ fn given_partial_reasons_when_building_notice_then_groups_by_reason() {
                     vec!["open source: raw_orders".to_owned(), "weird".to_owned()],
                 ),
             ],
+            verbose: true,
             expected_notice: Some(
                 "Semantic checks were partial for 2 models:\n  zeta: SQL analysis disabled; enable sql_analysis, then run `sqb compile --no-cache`.\n  alpha, zeta: reads open source raw_orders; run `sqb contract generate --from <target> --select source:raw_orders --write` and enforce the complete source contract.\n  alpha: weird; declare the input shape, then run `sqb compile --no-cache`.",
             ),
@@ -81,20 +82,33 @@ fn given_partial_reasons_when_building_notice_then_groups_by_reason() {
         NoticeTestCase {
             description: "one partial model is counted in the singular",
             reasons: vec![("alpha".to_owned(), vec!["SQL analysis disabled".to_owned()])],
+            verbose: true,
             expected_notice: Some(
                 "Semantic checks were partial for 1 model:\n  alpha: SQL analysis disabled; enable sql_analysis, then run `sqb compile --no-cache`.",
             ),
         },
         NoticeTestCase {
+            description: "without --verbose the notice is one line with the model count",
+            reasons: vec![
+                ("zeta".to_owned(), vec!["SQL analysis disabled".to_owned()]),
+                ("alpha".to_owned(), vec!["weird".to_owned()]),
+            ],
+            verbose: false,
+            expected_notice: Some(
+                "Semantic checks were partial for 2 models; --verbose or --json lists them.",
+            ),
+        },
+        NoticeTestCase {
             description: "complete checks print no notice",
             reasons: Vec::new(),
+            verbose: true,
             expected_notice: None,
         },
     ];
 
     for test_case in test_cases {
         assert_eq!(
-            semantic_coverage_notice(&test_case.reasons).as_deref(),
+            semantic_coverage_notice(&test_case.reasons, test_case.verbose).as_deref(),
             test_case.expected_notice,
             "{}",
             test_case.description
@@ -125,6 +139,7 @@ fn given_report_when_formatting_then_lists_models_and_summary() {
                 failed_model_sql: Vec::new(),
                 manifest: true,
                 lineage: LineageNote::Unavailable,
+                verbose: true,
             },
             expected_text: "\nCompile ready  1 model\n\n\u{2514}\u{2500}\u{2500} orders                   OK   2 columns\n\n\u{2713} Project compiled  1 model, 1 seed, 0 functions, 0 errors, 0 warnings\n  Wrote: target/compiled/\n  Wrote: target/manifest.json\n  Column lineage: unavailable\n",
         },
@@ -148,8 +163,40 @@ fn given_report_when_formatting_then_lists_models_and_summary() {
                 failed_model_sql: vec!["target/compiled-failed/models/orders.sql".to_owned()],
                 manifest: false,
                 lineage: LineageNote::Silent,
+                verbose: false,
             },
             expected_text: "\nCompile ready  1 model\n\n\u{2514}\u{2500}\u{2500} orders                   FAIL 2 columns\n\n\u{2717} Project compiled  1 model, 0 seeds, 0 functions, 1 error, 0 warnings\n  Failed SQL: target/compiled-failed/models/orders.sql\n  Wrote: target/compiled-failed/\n",
+        },
+        CompileTextTestCase {
+            description: "a clean compile without --verbose lists no models",
+            report: CompileTextReport {
+                style: CliStyle { use_color: false },
+                models: vec![
+                    ModelLine {
+                        name: "orders".to_owned(),
+                        failed: false,
+                        column_count: 2,
+                    },
+                    ModelLine {
+                        name: "customers".to_owned(),
+                        failed: false,
+                        column_count: 3,
+                    },
+                ],
+                semantic_notice: None,
+                default_rules_notice: None,
+                diagnostics: Vec::new(),
+                seed_count: 0,
+                function_count: 0,
+                error_count: 0,
+                warning_count: 0,
+                compiled_dir: "target/compiled".to_owned(),
+                failed_model_sql: Vec::new(),
+                manifest: false,
+                lineage: LineageNote::Silent,
+                verbose: false,
+            },
+            expected_text: "\nCompile ready  2 models\n\n\u{2713} Project compiled  2 models, 0 seeds, 0 functions, 0 errors, 0 warnings\n  Wrote: target/compiled/\n",
         },
     ];
 
@@ -173,6 +220,7 @@ fn given_plan_report_when_rendering_then_groups_models_by_reason() {
                     severity: "warning".to_owned(),
                     message: "orders lag\nsecond line".to_owned(),
                     model_name: Some("orders".to_owned()),
+                    code: None,
                 }],
                 ..plan_report(vec![
                     ModelPlanText {
@@ -211,11 +259,27 @@ fn given_plan_report_when_rendering_then_groups_models_by_reason() {
                     severity: "error".to_owned(),
                     message: "would replace analytics.orders".to_owned(),
                     model_name: None,
+                    code: None,
                 }],
                 ..plan_report(vec![table_model("orders", "no_change")])
             },
             expected_text: "Plan ready  1 selected\n\nModels (1)\n\u{2514}\u{2500}\u{2500} orders               table\n\nErrors (1)\n\u{2514}\u{2500}\u{2500} would replace analytics.orders",
             expected_completion: "\u{2717} Plan failed with errors  1 selected",
+        },
+        PlanTextTestCase {
+            description: "a table layout note gets its own section, apart from warnings",
+            report: PlanTextReport {
+                warnings: vec![PlanWarningText {
+                    severity: "info".to_owned(),
+                    message: "applies no table layout; bigquery (...) is for another adapter and not applied"
+                        .to_owned(),
+                    model_name: Some("orders".to_owned()),
+                    code: Some("TABLE_LAYOUT_BLOCKS".to_owned()),
+                }],
+                ..plan_report(vec![table_model("orders", "no_change")])
+            },
+            expected_text: "Plan ready  1 selected\n\nModels (1)\n\u{2514}\u{2500}\u{2500} orders               table\n\nTable layout (1)\n\u{2514}\u{2500}\u{2500} orders\n    \u{2514}\u{2500}\u{2500} applies no table layout; bigquery (...) is for another adapter and not applied",
+            expected_completion: "\u{2713} Plan complete  1 selected",
         },
         PlanTextTestCase {
             description: "a plan whose audit failures are ignored says so under its header",

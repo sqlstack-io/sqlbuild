@@ -19,7 +19,6 @@ from tests.e2e.src.sqlbuild.cli.commands.main.scenario.helpers import (
     assert_optional_local_replay_rows,
     build_real_warehouse_local_replay_project_files,
     build_real_warehouse_remote_scenario_project_files,
-    maybe_corrupt_scenario_snapshot_dialect,
 )
 from tests.e2e.src.sqlbuild.cli.commands.main.snowflake._test_types import (
     SnowflakeBuildE2ETestCase,
@@ -29,6 +28,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.snowflake._test_types import (
     SnowflakeDbtScenarioLocalReplayE2ETestCase,
     SnowflakeDiffE2ETestCase,
     SnowflakeIntermediateDagStrategyE2ETestCase,
+    SnowflakeLoaderNamingE2ETestCase,
     SnowflakeNodeResultE2ETestCase,
     SnowflakeScenarioLocalReplayE2ETestCase,
     SnowflakeScenarioRemoteE2ETestCase,
@@ -544,7 +544,7 @@ def test_given_existing_snapshot_targets_when_building_on_snowflake_then_apply_s
     "test_case",
     [
         SnowflakeScenarioLocalReplayE2ETestCase(
-            description="captures snowflake fixtures and replays transpilable SQL locally",
+            description="converts snowflake fixtures and runs transpilable SQL locally",
             model_sql=(
                 "MODEL (description 'Test model.', materialized table);\n\n"
                 "SELECT\n"
@@ -584,33 +584,6 @@ def test_given_existing_snapshot_targets_when_building_on_snowflake_then_apply_s
             ),
         ),
         SnowflakeScenarioLocalReplayE2ETestCase(
-            description="reports snowflake local transpilation failures as X607",
-            scenario_name="local_transpile_error",
-            model_sql=(
-                "MODEL (description 'Test model.', materialized table);\n\n"
-                "SELECT customer_id, amount_cents\n"
-                'FROM __source("raw_events")\n'
-            ),
-            scenario_sql=(
-                "SCENARIO (description 'Test scenario.');\n\n"
-                "WITH\n"
-                "__source__raw_events AS (\n"
-                "  SELECT 10 AS customer_id, 1500 AS amount_cents\n"
-                "),\n"
-                "__expected__event_rollup AS (\n"
-                "  SELECT 10 AS customer_id, 1500 AS amount_cents\n"
-                ")\n"
-                "SELECT 1\n"
-            ),
-            expected_stdout_fragments=(
-                "local_transpile_error",
-                "error: dialect",
-                "PASS=0  FAIL=0  NOT_RUN=1  TOTAL=1",
-            ),
-            expected_return_code=1,
-            corrupt_capture_dialect=True,
-        ),
-        SnowflakeScenarioLocalReplayE2ETestCase(
             description="reports snowflake local DuckDB execution failures as X608",
             scenario_name="local_execution_error",
             model_sql=(
@@ -642,7 +615,7 @@ def test_given_existing_snapshot_targets_when_building_on_snowflake_then_apply_s
     ],
     ids=lambda case: case.description,
 )
-def test_given_snowflake_scenario_capture_when_replaying_locally_then_transpilable_sql_passes(
+def test_given_snowflake_scenario_when_running_locally_then_transpilable_sql_passes(
     tmp_path: Path,
     test_case: SnowflakeScenarioLocalReplayE2ETestCase,
 ) -> None:
@@ -663,22 +636,6 @@ def test_given_snowflake_scenario_capture_when_replaying_locally_then_transpilab
     ensure_query_schema_ready(schema_name=schema_name)
 
     try:
-        capture_result: subprocess.CompletedProcess[str] = run_sqb(
-            command=(
-                "--no-color",
-                "scenario",
-                "capture",
-                test_case.scenario_name,
-            ),
-            project_dir=project_dir,
-        )
-        assert capture_result.returncode == 0, capture_result.stdout + capture_result.stderr
-        maybe_corrupt_scenario_snapshot_dialect(
-            project_dir=project_dir,
-            scenario_name=test_case.scenario_name,
-            enabled=test_case.corrupt_capture_dialect,
-        )
-
         replay_result: subprocess.CompletedProcess[str] = run_sqb(
             command=(
                 "--no-color",
@@ -712,11 +669,11 @@ def test_given_snowflake_scenario_capture_when_replaying_locally_then_transpilab
     "test_case",
     [
         SnowflakeDbtScenarioLocalReplayE2ETestCase(
-            description="captures snowflake dbt scenario and replays date_trunc locally",
+            description="converts a snowflake dbt scenario and runs date_trunc locally",
             scenario_name="dbt_event_rollup",
             expected_stdout_fragments=(
                 "dbt_event_rollup",
-                "PASS   local",
+                "PASS     local",
                 "PASS=1  FAIL=0  TOTAL=1",
             ),
             expected_local_rows=((10, 2),),
@@ -725,21 +682,10 @@ def test_given_snowflake_scenario_capture_when_replaying_locally_then_transpilab
                 "FROM __sqb_local__model__event_rollup ORDER BY customer_id"
             ),
         ),
-        SnowflakeDbtScenarioLocalReplayE2ETestCase(
-            description="reports snowflake dbt local transpilation failure as X607",
-            scenario_name="dbt_event_rollup",
-            expected_stdout_fragments=(
-                "dbt_event_rollup",
-                "error: dialect",
-                "PASS=0  FAIL=0  NOT_RUN=1  TOTAL=1",
-            ),
-            expected_return_code=1,
-            corrupt_capture_dialect=True,
-        ),
     ],
     ids=lambda case: case.description,
 )
-def test_given_snowflake_dbt_scenario_capture_when_replaying_locally_then_transpiles_to_duckdb(
+def test_given_snowflake_dbt_scenario_when_running_locally_then_transpiles_to_duckdb(
     tmp_path: Path,
     test_case: SnowflakeDbtScenarioLocalReplayE2ETestCase,
 ) -> None:
@@ -773,17 +719,6 @@ def test_given_snowflake_dbt_scenario_capture_when_replaying_locally_then_transp
                 f"CREATE TABLE {relation_name(schema_name=schema_name, name='events')} "
                 "(customer_id INTEGER, event_ts TIMESTAMP_NTZ)"
             ),
-        )
-
-        capture_result: subprocess.CompletedProcess[str] = run_sqb(
-            command=("--no-color", "dbt", "scenario", "capture", test_case.scenario_name),
-            project_dir=sqlbuild_project_dir,
-        )
-        assert capture_result.returncode == 0, capture_result.stdout + capture_result.stderr
-        maybe_corrupt_scenario_snapshot_dialect(
-            project_dir=sqlbuild_project_dir,
-            scenario_name=test_case.scenario_name,
-            enabled=test_case.corrupt_capture_dialect,
         )
 
         replay_result: subprocess.CompletedProcess[str] = run_sqb(
@@ -838,7 +773,7 @@ def test_given_snowflake_dbt_scenario_capture_when_replaying_locally_then_transp
             ),
             expected_failure_fragments=(
                 "current_customer_snapshot",
-                "delta audit for 'current_customer_snapshot' failed before target update",
+                "severity error; target not updated",
             ),
         )
     ],
@@ -1807,3 +1742,103 @@ def test_given_snowflake_project_when_cloning_then_default_uses_zero_copy_and_ha
     finally:
         cleanup_snowflake_schema(schema_name=prod_schema)
         cleanup_snowflake_schema(schema_name=dev_schema)
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        SnowflakeLoaderNamingE2ETestCase(
+            description="a column yielded as x_P lands in the existing X_P with its declared type",
+            options="write_strategy='append'",
+            columns=(("reading_id", "INTEGER"), ("x_p", "FLOAT")),
+            setup="CREATE TABLE {relation} (READING_ID INTEGER, X_P FLOAT)",
+            select="reading_id, x_p",
+            expected_columns=(("READING_ID", "NUMBER"), ("X_P", "FLOAT")),
+            expected_rows=(("1", "2.0"),),
+        ),
+        SnowflakeLoaderNamingE2ETestCase(
+            description="a source table named RAW_METRICS folds to the table snake_case loads",
+            options="write_strategy='replace'",
+            columns=(("reading_id", "INTEGER"), ("x_p", "FLOAT")),
+            setup="SELECT 1",
+            select="reading_id, x_p",
+            expected_columns=(("READING_ID", "NUMBER"), ("X_P", "FLOAT")),
+            expected_rows=(("1", "2.0"),),
+            table_line="    table: RAW_METRICS\n",
+        ),
+        SnowflakeLoaderNamingE2ETestCase(
+            description="naming='source' keeps the yielded x_P as a quoted, case-sensitive column",
+            options="write_strategy='replace', naming='source'",
+            columns=(("reading_id", "INTEGER"),),
+            setup="SELECT 1",
+            select='reading_id, "x_P"',
+            expected_columns=(("READING_ID", "NUMBER"), ("x_P", "NUMBER")),
+            expected_rows=(("1", "2"),),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_loader_yielding_a_mixed_case_column_when_loading_on_snowflake_then_its_naming_decides_the_column(
+    tmp_path: Path,
+    test_case: SnowflakeLoaderNamingE2ETestCase,
+) -> None:
+    schema_name: str = build_unique_schema_name(prefix="sqlbuild_e2e_loader_naming")
+    declared: str = "".join(
+        f"      - name: {name}\n        type: {column_type}\n"
+        for name, column_type in test_case.columns
+    )
+    project_dir: Path = prepare_inline_project(
+        tmp_path=tmp_path,
+        project_name="source_loader_schema_behavior",
+        repo_files=build_schema_behavior_project_files(
+            source_yaml=(
+                "sources:\n"
+                "  - name: raw_metrics\n    description: Metric readings.\n"
+                "    managed: true\n" + test_case.table_line + "    columns:\n" + declared
+            ),
+            node_files=node_module_files(
+                "python/nodes/loaders/raw_metrics.py",
+                "from sqlbuild.loaders import loader\n\n"
+                f"@loader({test_case.options})\n"
+                "def raw_metrics(ctx):\n"
+                "    '''Test loader raw_metrics.'''\n"
+                "    return [{'reading_id': 1, 'x_P': 2}]\n",
+            ),
+        ),
+    )
+    (project_dir / "sqlbuild_project.toml").write_text(
+        build_snowflake_project_toml(
+            project_name="source_loader_schema_behavior", schema_name=schema_name
+        ),
+        encoding="utf-8",
+    )
+    relation: str = relation_name(schema_name=schema_name, name="raw_metrics")
+    database_name: str = str(build_snowflake_connection_config(schema=schema_name)["database"])
+
+    try:
+        ensure_query_schema_ready(schema_name=schema_name)
+        execute_snowflake_sql(
+            schema_name=schema_name, sql=test_case.setup.format(relation=relation)
+        )
+        result: subprocess.CompletedProcess[str] = run_sqb(
+            command=("--no-color", "load", "--select", "raw_metrics"),
+            project_dir=project_dir,
+        )
+
+        assert result.returncode == 0, result.stdout + result.stderr
+        columns: tuple[tuple[object, ...], ...] = fetch_snowflake_rows(
+            schema_name=schema_name,
+            sql=(
+                f"SELECT column_name, data_type FROM {database_name}.information_schema.columns "
+                f"WHERE table_schema = '{schema_name}' AND table_name = 'RAW_METRICS' "
+                "AND NOT STARTSWITH(UPPER(column_name), '_SQLLOAD_') ORDER BY ordinal_position"
+            ),
+        )
+        rows: tuple[tuple[object, ...], ...] = fetch_snowflake_rows(
+            schema_name=schema_name,
+            sql=f"SELECT {test_case.select} FROM {relation} ORDER BY reading_id",
+        )
+        assert stringify_warehouse_rows(columns) == test_case.expected_columns
+        assert stringify_warehouse_rows(rows) == test_case.expected_rows
+    finally:
+        cleanup_snowflake_schema(schema_name=schema_name)

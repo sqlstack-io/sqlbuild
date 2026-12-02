@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SelectionProblem, SelectionVocabulary } from '$lib/api';
-import { backspace, choose, comma, commit, EMPTY, fieldOf, fieldText, finished, replacePart, replaceToken, toggleExpansion, type FieldState } from './field';
+import { backspace, choose, comma, commit, EMPTY, fieldOf, fieldText, finished, operator, replacePart, replaceToken, separate, toggleExpansion, type FieldState } from './field';
 import { readingText } from './reading';
 import { parseSelection } from './syntax';
 import { pickedValues, setValuesIn, toggleValueIn } from './picker';
@@ -86,6 +86,28 @@ describe('selection field', () => {
 		expect(s.text).toBe('tag:');
 		expect(finished(choose(s, 'tag:z', true))).toBe('+tag:a d e tag:z');
 		expect(finished(commit(typing(EMPTY, 'a b')))).toBe('a b');
+	});
+	it('applies + and ~ typed straight after a pick to the picked chip, and to the next token after a space', () => {
+		const picked = choose(fieldOf('tag:a'), 'tag:b,path:c', true);
+		// `+` right after the pick: its last part is downstream too, and a second `+` changes nothing.
+		const down = operator(picked, '+')!;
+		expect(finished(down)).toBe('tag:a tag:b,path:c+');
+		expect(finished(operator(down, '+')!)).toBe('tag:a tag:b,path:c+');
+		// `~` reopens that part as a path's start, the rest of its token still and-ed.
+		expect(operator(picked, '~')).toEqual({ tokens: ['tag:a'], parts: ['tag:b'], text: 'path:c~' });
+		// After a space, or a chip finished by typing, the key is typed as text: no chip changes.
+		expect(operator(separate(picked), '+')).toBeNull();
+		expect(operator(commit(typing(EMPTY, 'tag:b')), '+')).toBeNull();
+		// A leading + then a pick: upstream on the picked chip.
+		expect(finished(choose(typing(EMPTY, '+'), '+tag:b', true))).toBe('+tag:b');
+	});
+
+	it('never finishes operators alone as a chip', () => {
+		for (const text of ['+', '~', ' ++ ']) {
+			const s = commit(typing(fieldOf('tag:a'), text));
+			expect(finished(s)).toBe('tag:a');
+			expect(s.text).toBe(text);
+		}
 	});
 });
 

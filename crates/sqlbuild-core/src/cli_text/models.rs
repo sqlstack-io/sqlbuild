@@ -244,6 +244,8 @@ pub struct CompileTextReport {
     pub failed_model_sql: Vec<String>,
     pub manifest: bool,
     pub lineage: LineageNote,
+    /// List every model, not only those with findings.
+    pub verbose: bool,
 }
 
 /// How many entries each bounded section of human output shows.
@@ -402,6 +404,15 @@ pub struct PlanWarningText {
     pub severity: String,
     pub message: String,
     pub model_name: Option<String>,
+    pub code: Option<String>,
+}
+
+/// How a plan section of diagnostics is styled.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum DiagnosticTone {
+    Error,
+    Warning,
+    Note,
 }
 
 /// The source freshness observed by a direct plan, by outcome.

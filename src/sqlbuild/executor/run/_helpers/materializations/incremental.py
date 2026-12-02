@@ -7,6 +7,7 @@ from typing import Any
 
 from sqlbuild._native import (
     CursorBounds,
+    CursorType,
     IncrementalMode,
     IncrementalStrategy,
     ModelPlanEntry,
@@ -16,6 +17,8 @@ from sqlbuild._native import (
     future_cursor_cap_warning,
     maximum_start_cap_warning,
 )
+from sqlbuild._native import cursor_parse as parse
+from sqlbuild._native import cursor_render as render
 from sqlbuild._native import cursor_sentinel_to_token as sentinel_to_token
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
@@ -30,6 +33,7 @@ from sqlbuild.adapter.relations.main.resolve_relation_location_qualified_name im
 from sqlbuild.adapter.type_system.main.types_equal import types_equal
 from sqlbuild.diagnostics.main.diagnostics_context import diagnostics_context
 from sqlbuild.errors.contracts.exceptions import ExecutorInputError
+from sqlbuild.executor.auditing.main._audit_failure_message import audit_failure_message
 from sqlbuild.executor.auditing.models import AuditExecutionResult
 from sqlbuild.executor.run._helpers.execution.final_audits import (
     run_delta_scope_audits,
@@ -57,7 +61,7 @@ from sqlbuild.executor.run._helpers.validation.cursor_bounds import (
     substitute_cursor_sentinels,
 )
 from sqlbuild.executor.run._helpers.validation.type_enforcement import enforce_types_staged
-from sqlbuild.executor.run.constants import DELTA_RELATION_SUFFIX
+from sqlbuild.executor.run.constants import DELTA_RELATION_SUFFIX, RUN_ROWS_OUTSIDE_WINDOW_CODE
 from sqlbuild.executor.run.exceptions import EmptyCursorInputsError
 from sqlbuild.executor.run.models import (
     BoundViewGuard,
@@ -317,9 +321,8 @@ def execute_incremental_entry(
         return build_failed_result(
             entry=entry,
             phase=ExecutionPhase.AUDIT,
-            error=(
-                f"delta audit for '{entry.name}' failed before target update "
-                "with severity level: error"
+            error=audit_failure_message(
+                audit_results=delta_audit_run.results, consequence="target not updated"
             ),
             staging_relation=delta_qualified,
             warnings=warnings,
@@ -328,15 +331,17 @@ def execute_incremental_entry(
         )
 
     effective_bounds: CursorBounds | None = preparation.runtime_cursor_bounds or entry.cursor_bounds
-    cursor_start: str | None = (
-        sentinel_to_token(sentinel=effective_bounds.start) if effective_bounds else None
-    )
-    cursor_end: str | None = (
-        sentinel_to_token(sentinel=effective_bounds.end) if effective_bounds else None
-    )
+    cursor_start, cursor_end = _window_tokens(effective_bounds)
 
     try:
         with diagnostics_context(sqlbuild_phase="dml", sqlbuild_action_name="apply"):
+            refuse_rows_outside_window(
+                context=context,
+                delta_qualified=delta_qualified,
+                cursor_window=(cursor_start, cursor_end),
+                unit="replay",
+                window=f"{cursor_start}..{cursor_end}",
+            )
             _execute_dml(
                 adapter=adapter,
                 connection=connection,
@@ -367,9 +372,8 @@ def execute_incremental_entry(
         return build_failed_result(
             entry=entry,
             phase=ExecutionPhase.AUDIT,
-            error=(
-                f"final audit for '{entry.name}' failed after target update "
-                "with severity level: error"
+            error=audit_failure_message(
+                audit_results=final_audit_run.results, consequence="target already updated"
             ),
             staging_relation=delta_qualified,
             promoted_relation=target_qualified,
@@ -463,7 +467,9 @@ def _no_input_rows_result(
             build_failed_result(
                 entry=entry,
                 phase=ExecutionPhase.AUDIT,
-                error=f"final audit for '{entry.name}' failed with severity level: error",
+                error=audit_failure_message(
+                    audit_results=final_audit_run.results, consequence="target left unchanged"
+                ),
                 promoted_relation=targets.qualified,
                 warnings=[],
                 audit_results=list(final_audit_run.results),
@@ -884,6 +890,86 @@ def _cursor_replacement_key(
     if entry.incremental_mode == IncrementalMode.MICROBATCH:
         return ()
     return unique_key
+
+
+def _window_tokens(bounds: CursorBounds | None) -> tuple[str | None, str | None]:
+    """The replay window's start and end as the DML renders them, or Nones without a window."""
+
+    if bounds is None:
+        return None, None
+    return sentinel_to_token(sentinel=bounds.start), sentinel_to_token(sentinel=bounds.end)
+
+
+def refuse_rows_outside_window(
+    *,
+    context: ModelMaterializationContext,
+    delta_qualified: str,
+    cursor_window: tuple[str | None, str | None],
+    unit: str,
+    window: str,
+) -> int | None:
+    """Count a window-replaced delete_insert's staged rows; refuse any outside the delete window."""
+
+    entry: ModelPlanEntry = context.entry
+    cursor_column: str | None = entry.cursor_column
+    cursor_start, cursor_end = cursor_window
+    if (
+        entry.incremental_strategy != IncrementalStrategy.DELETE_INSERT
+        or cursor_column is None
+        or cursor_start is None
+        or cursor_end is None
+        or _cursor_replacement_key(entry=entry, unique_key=entry.replace_key or entry.unique_key)
+    ):
+        return None
+    adapter: Any = context.adapter
+    column: str = adapter.render_identifier(cursor_column)
+    operand: str = adapter.render_cursor_operand(expression=column, cursor_type=entry.cursor_type)
+    inside: str = adapter.render_cursor_window(
+        column_sql=column,
+        cursor_start=cursor_start,
+        cursor_end=cursor_end,
+        cursor_type=entry.cursor_type,
+    )
+    row: Any = adapter.execute(
+        connection=context.connection,
+        sql=(
+            f"SELECT COUNT(*), COUNT({operand}), COUNT(CASE WHEN {inside} THEN 1 END), "
+            f"{adapter.render_cursor_bound(function='MIN', operand=operand)}, "
+            f"{adapter.render_cursor_bound(function='MAX', operand=operand)} "
+            f"FROM {delta_qualified}"
+        ),
+    ).fetchone()
+    staged: int = int(row[0])
+    with_cursor: int = int(row[1])
+    outside: int = with_cursor - int(row[2])
+    without_cursor: int = staged - with_cursor
+    if outside == 0 and without_cursor == 0:
+        return staged
+    cursor_type: str = entry.cursor_type or CursorType.TIMESTAMP
+    found: list[str] = [
+        *(
+            [
+                f"{outside} rows with {cursor_column} outside it, staged {cursor_column} from "
+                f"{render(value=parse(raw=row[3], cursor_type=cursor_type))} to "
+                f"{render(value=parse(raw=row[4], cursor_type=cursor_type))}"
+            ]
+            if outside
+            else []
+        ),
+        *([f"{without_cursor} rows without a {cursor_column}"] if without_cursor else []),
+    ]
+    raise ExecutorInputError(
+        f"model '{entry.name}' produced rows outside the {unit} window {window}: "
+        f"{'; '.join(found)}. "
+        f"A {unit} replaces only rows inside its window, so later runs would duplicate or lose "
+        f"these rows. No rows from this {unit} were written",
+        code=RUN_ROWS_OUTSIDE_WINDOW_CODE,
+        help=(
+            "set cursor to an output column that carries the input's cursor unchanged, or drop "
+            f"these rows on purpose by filtering the model's output on {cursor_column} >= "
+            f"__cursor_start() AND {cursor_column} < __cursor_end()"
+        ),
+    )
 
 
 def _execute_dml(

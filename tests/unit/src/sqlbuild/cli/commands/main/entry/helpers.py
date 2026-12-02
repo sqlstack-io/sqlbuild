@@ -112,7 +112,6 @@ def build_handlers(**overrides: Any) -> CliEntrypointHandlers:
         run_skills_update=overrides.get("run_skills_update", noop_handler),
         run_format=overrides.get("run_format", noop_handler),
         run_scenario=overrides.get("run_scenario", noop_handler),
-        run_scenario_capture=overrides.get("run_scenario_capture", noop_handler),
         run_rules=overrides.get("run_rules", noop_handler),
         run_scope=overrides.get("run_scope", noop_handler),
     )

@@ -108,6 +108,10 @@ async fn shared_catalog(
 }
 
 fn snapshot_catalog(snapshot_id: Uuid, nodes: &BTreeMap<String, SnapshotNode>) -> SnapshotCatalog {
+    #[cfg(test)]
+    crate::store::_helpers::copy_count::count_copy(
+        crate::store::_helpers::copy_count::BUILT_CATALOG,
+    );
     let mut records = Vec::with_capacity(nodes.len());
     let mut inputs = Vec::with_capacity(nodes.len());
     for (key, node) in nodes {

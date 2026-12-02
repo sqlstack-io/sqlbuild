@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { components } from '$control/schema.d.ts';
-import { groupRunNodes, mergePlanPage, nodeKindOf, parseRunCursor, queueEntriesOf, planResultOf, runDetailOf, runRowPage, runRowPageOver, runTabCountsOf, toRunNode, toRuns, toRunEvent, toRunStatements, toRunOutput } from './http-runs';
+import type { Run } from '$lib/api';
+import { groupRunNodes, keepUnchanged, mergePlanPage, nodeKindOf, parseRunCursor, queueEntriesOf, planResultOf, runDetailOf, runRowPage, runRowPageOver, runTabCountsOf, toRunNode, toRuns, toRunEvent, toRunStatements, toRunOutput } from './http-runs';
 
 type RunRecord = components['schemas']['RunRecord'];
 type W = components['schemas'];
@@ -24,7 +25,6 @@ function wire(id: string, overrides: Partial<RunRecord> = {}): RunRecord {
 		requested_by: `principal:${PERSON_ID}`,
 		requester_name: 'Ada Admin',
 		rewrite_history: false,
-		selection_json: ['model.orders'],
 		snapshot_id: '0191f0dd-0000-7000-8000-000000000000',
 		target: 'development',
 		...overrides
@@ -51,7 +51,7 @@ describe('run mapping', () => {
 		expect([part.narrowing, whole.narrowing]).toEqual([{ select: [], exclude: ['customers'] }, null]);
 	});
 
-	it('counts cancelled nodes as failed, not-run nodes among the skipped as well as on their own, and each run’s direct children', () => {
+	it('counts cancelled nodes as failed, not-run nodes apart from the skipped, and each run’s direct children', () => {
 		const runs = toRuns(
 			[
 				wire('group', { kind: 'group', node_counts_json: { success: 3, cancelled: 2, failed: 1, pending: 4, skipped: 1, not_run: 2 } }),
@@ -61,7 +61,7 @@ describe('run mapping', () => {
 			],
 			LOCATION
 		);
-		expect(runs[0].nodeCounts).toEqual({ success: 3, warn: 0, failed: 3, skipped: 3, notRun: 2, running: 0, pending: 4 });
+		expect(runs[0].nodeCounts).toEqual({ success: 3, warn: 0, failed: 3, skipped: 1, notRun: 2, running: 0, pending: 4 });
 		expect(runs.map((r) => r.childRunCount)).toEqual([2, 1, 0, 0]);
 	});
 });
@@ -132,12 +132,10 @@ describe('run queue', () => {
 					queue: {
 						position: 2,
 						waits: [
-							{ kind: 'write_claim', run_id: null, node_key: 'model.orders', other_nodes: 3 },
 							{ kind: 'earlier_run', run_id: 'urgent', pool: 'warehouse' },
 							{ kind: 'upstream_job', run_id: 'stage', job_key: 'staging' },
 							{ kind: 'upstream_job', run_id: 'retry', job_key: 'partner_export', attempt: 2 },
-							{ kind: 'job_running', run_id: 'same' },
-							{ kind: 'write_claim', run_id: 'same', node_key: 'model.customers', other_nodes: 0 }
+							{ kind: 'job_running', run_id: 'same' }
 						]
 					}
 				})
@@ -150,12 +148,34 @@ describe('run queue', () => {
 		]);
 		expect(entries[0].waits).toEqual([{ kind: 'pool_full', pool: 'warehouse', holders: ['held'] }]);
 		expect(entries[1].waits).toEqual([
-			{ kind: 'write_claim', runId: null, nodeKey: 'model.orders', otherNodes: 3 },
 			{ kind: 'earlier_run', runId: 'urgent', pool: 'warehouse' },
 			{ kind: 'upstream_job', runId: 'stage', jobKey: 'staging', attempt: null },
 			{ kind: 'upstream_job', runId: 'retry', jobKey: 'partner_export', attempt: 2 },
 			{ kind: 'job_running', runId: 'same' }
 		]);
+	});
+});
+
+describe('node waits', () => {
+	it('names the run holding each node a started run waits for, and never a run elsewhere', () => {
+		const [waiting, free] = toRuns(
+			[
+				wire('waiting', {
+					status: 'running',
+					waiting_for: [
+						{ node_key: 'model.orders', run_id: 'holder' },
+						{ node_key: 'model.customers', run_id: null }
+					]
+				}),
+				wire('free', { status: 'running' })
+			],
+			LOCATION
+		);
+		expect(waiting.waitingFor).toEqual([
+			{ nodeKey: 'model.orders', runId: 'holder' },
+			{ nodeKey: 'model.customers', runId: null }
+		]);
+		expect(free.waitingFor).toEqual([]);
 	});
 });
 
@@ -212,6 +232,10 @@ describe('run detail', () => {
 		);
 		const detail = runDetailOf(run, wires[1], runs, nodes);
 		expect(detail.parent?.id).toBe('parent');
+		// The run's selection is its nodes, whichever of its rows or its job runs' rows hold them.
+		const child = runs.find((r) => r.id === 'child-early')!;
+		const merged = groupRunNodes(nodes.slice(0, 2), [toRunNode({ node_key: 'model.n1', status: 'success' } as components['schemas']['RunNodeRecord'], child), toRunNode({ node_key: 'model.n9', status: 'success' } as components['schemas']['RunNodeRecord'], child)]);
+		expect(runDetailOf(run, wires[1], runs, merged).selection.sort()).toEqual(['model.n0', 'model.n1', 'model.n9']);
 		expect(detail.children.map((r) => r.id)).toEqual(['child-early', 'child-late']);
 		expect(detail.reruns.map((r) => r.id)).toEqual(['retry']);
 		expect(detail.rerunFromFailureNodes).toEqual(['model.n1', 'model.n2', 'model.n3', 'model.n4', 'model.n5']);
@@ -220,11 +244,21 @@ describe('run detail', () => {
 	});
 
 	it("shows the version a run executes from its snapshot, and none when the server doesn't report it", () => {
-		const built = wire('built', { snapshot_generation: 7, git_revision: 'c31f0b9', git_dirty: true, sqb_version: '0.216.0', image_id: null, selection_json: ['model.orders'] });
+		const built = wire('built', { snapshot_generation: 7, git_revision: 'c31f0b9', git_dirty: true, sqb_version: '0.216.0', image_id: null });
 		const [run, bare] = toRuns([built, wire('bare')], LOCATION);
-		expect(runDetailOf(run, built, [run], []).provenance).toMatchObject({ snapshotGeneration: 7, gitRevision: 'c31f0b9', gitDirty: true, sqbVersion: '0.216.0', imageId: null, command: null, selection: ['model.orders'] });
+		const orders = toRunNode({ node_key: 'model.orders', status: 'success' } as components['schemas']['RunNodeRecord'], run);
+		expect(runDetailOf(run, built, [run], [orders]).provenance).toMatchObject({ snapshotGeneration: 7, gitRevision: 'c31f0b9', gitDirty: true, sqbVersion: '0.216.0', imageId: null, command: null, selection: ['model.orders'] });
 		expect(run.gitRevision).toBe('c31f0b9');
 		expect(runDetailOf(bare, wire('bare'), [bare], []).provenance).toBeNull();
+	});
+
+	it('carries a cancel requested on a run still under way, and none once the run has ended', () => {
+		const at = '2026-11-29T21:00:00Z';
+		const live = wire('live', { status: 'running', cancel_requested_at: at });
+		const ended = wire('ended', { status: 'cancelled', cancel_requested_at: at, ended_at: '2026-11-29T21:01:00Z' });
+		const [running, cancelled] = toRuns([live, ended], LOCATION);
+		expect(runDetailOf(running, live, [running], []).cancel).toEqual({ requestedAt: at, requestedBy: null, sigtermAt: null, graceSeconds: 0, sigkillAt: null, exitCode: null, terminatedAt: null });
+		expect(runDetailOf(cancelled, ended, [cancelled], []).cancel).toBeNull();
 	});
 });
 
@@ -239,15 +273,50 @@ describe('run Recall reads', () => {
 			event('resource_attempt_failed', { severity: 'error', error_type: 'ExecutionFailed', error_code: 'R002', resource_id: `["${inv}","model:orders"]` }),
 			event('operation_started'),
 			event('location_health', { invocation_id: 'scheduler/r1' }),
-			event('run_member_retrying', { invocation_id: 'scheduler/r1', message: 'partner_export_job failed, retrying in 15 min (attempt 2 of 3)' }),
-			event('run_member_recovered', { invocation_id: 'scheduler/r1', message: 'partner_export_job succeeded on attempt 2' })
+			// As the server records them on the group run: about a job, not a node.
+			event('run_member_retrying', { invocation_id: 'scheduler/r1', resource_kind: 'job', resource_name: 'partner_export_job', message: 'partner_export_job failed, retrying in 15 min (attempt 2 of 3)' }),
+			event('run_member_recovered', { invocation_id: 'scheduler/r1', resource_kind: 'job', resource_name: 'partner_export_job', message: 'partner_export_job succeeded on attempt 2' }),
+			event('run_retrying', { invocation_id: 'scheduler/r1', message: 'orders failed, retrying in 10 min (attempt 2 of 3)' }),
+			event('run_node_waits', { invocation_id: 'scheduler/r1', node_waits: [{ node_key: 'orders', run_id: 'r9' }, { node_key: 'customers', run_id: null }] })
 		].flatMap((e) => toRunEvent(e, 'r1') ?? []);
 		expect(mapped.map((e) => [e.type, e.producer, e.level, e.nodeKey, e.statementId, e.message])).toEqual([
 			['claimed', 'scheduler', 'info', null, null, ''],
 			['statement_completed', 'sqb', 'info', 'model:orders', 's1', '1.5 s · 1 row'],
 			['resource_attempt_failed', 'sqb', 'error', 'model:orders', null, 'ExecutionFailed: R002'],
 			['member_retrying', 'scheduler', 'info', null, null, 'partner_export_job failed, retrying in 15 min (attempt 2 of 3)'],
-			['member_recovered', 'scheduler', 'info', null, null, 'partner_export_job succeeded on attempt 2']
+			['member_recovered', 'scheduler', 'info', null, null, 'partner_export_job succeeded on attempt 2'],
+			['retrying', 'scheduler', 'info', null, null, 'orders failed, retrying in 10 min (attempt 2 of 3)'],
+			['node_waits', 'scheduler', 'info', null, null, '']
+		]);
+		expect(mapped.map((e) => e.nodeWaits)).toEqual([undefined, undefined, undefined, undefined, undefined, undefined, [{ nodeKey: 'orders', runId: 'r9' }, { nodeKey: 'customers', runId: null }]]);
+		expect(mapped.map((e) => e.jobKey ?? null)).toEqual([null, null, null, 'partner_export_job', 'partner_export_job', null, null]);
+	});
+
+	it('keeps the facts of a worker going quiet, coming back and being lost', () => {
+		const fact = { invocation_id: 'scheduler/r1' };
+		const mapped = [
+			event('run_launch_failed', { ...fact, severity: 'error', message: 'docker run exited with code 125' }),
+			event('run_unresponsive', { ...fact, severity: 'warning' }),
+			event('run_recovered', { ...fact, severity: 'debug' }),
+			event('run_worker_lost', { ...fact, severity: 'error' })
+		].flatMap((e) => toRunEvent(e, 'r1') ?? []);
+		expect(mapped.map((e) => [e.type, e.level])).toEqual([
+			['launch_failed', 'error'],
+			['unresponsive', 'warn'],
+			['recovered', 'debug'],
+			['worker_lost', 'error']
+		]);
+	});
+
+	it("names the job, not a node, that a group run's version facts are about", () => {
+		const about = { invocation_id: 'scheduler/r1', resource_kind: 'job', resource_name: 'marts_job' };
+		const mapped = [
+			event('run_version_skipped', { ...about, severity: 'warning', message: 'marts_job skipped version 13, which removes orders from its selection' }),
+			event('run_member_newer_version', { ...about, message: "marts_job starts on version 13, newer than the group's version 12" })
+		].flatMap((e) => toRunEvent(e, 'r1') ?? []);
+		expect(mapped.map((e) => [e.type, e.level, e.nodeKey, e.jobKey])).toEqual([
+			['version_skipped', 'warn', null, 'marts_job'],
+			['member_newer_version', 'info', null, 'marts_job']
 		]);
 	});
 
@@ -256,12 +325,12 @@ describe('run Recall reads', () => {
 		const seed = { resource_id: '3b7370f99e385665996e8f73523b4fd5', resource_kind: 'seed', resource_name: 'seed__order_type__alpha' };
 		const mapped = [event('resource_attempt_started', seed), event('resource_attempt_completed', { ...seed, outcome: 'success' }), event('statement_completed', { ...seed, statement_id: 's9' })].flatMap((e) => toRunEvent(e, 'r1') ?? []);
 		expect(mapped.map((e) => e.nodeKey)).toEqual(['seed:seed__order_type__alpha', 'seed:seed__order_type__alpha', 'seed:seed__order_type__alpha']);
-		const [statement] = toRunStatements([{ invocation_id: inv, statement_id: 's9', sql_available: true, ...seed }], 'r1');
+		const [statement] = toRunStatements([{ invocation_id: inv, statement_id: 's9', sql_available: true, cursor: 0, ...seed }], 'r1');
 		expect(statement.nodeKey).toBe('seed:seed__order_type__alpha');
 		// A model's rows carry its materialization, which the run keys as `model:`.
 		const table = { resource_id: '9c1e', resource_kind: 'table', resource_name: 'orders' };
 		const view = { resource_id: '9c1f', resource_kind: 'view', resource_name: 'customers' };
-		expect([toRunEvent(event('resource_attempt_failed', table), 'r1')?.nodeKey, toRunStatements([{ invocation_id: inv, statement_id: 's10', sql_available: true, ...view }], 'r1')[0].nodeKey]).toEqual(['model:orders', 'model:customers']);
+		expect([toRunEvent(event('resource_attempt_failed', table), 'r1')?.nodeKey, toRunStatements([{ invocation_id: inv, statement_id: 's10', sql_available: true, cursor: 0, ...view }], 'r1')[0].nodeKey]).toEqual(['model:orders', 'model:customers']);
 		// A hash alone names no node; the scheduler's node events carry none yet.
 		expect(toRunEvent(event('resource_attempt_started', { resource_id: '3b7370f99e385665996e8f73523b4fd5' }), 'r1')?.nodeKey).toBeNull();
 	});
@@ -284,7 +353,7 @@ describe('run Recall reads', () => {
 	});
 
 	it('orders statements as sent and tells running from finished by the end time', () => {
-		const statement = (id: string, extra: Partial<W['RunStatementRecord']>): W['RunStatementRecord'] => ({ invocation_id: inv, statement_id: id, sql_available: true, ...extra });
+		const statement = (id: string, extra: Partial<W['RunStatementRecord']>): W['RunStatementRecord'] => ({ invocation_id: inv, statement_id: id, sql_available: true, cursor: 0, ...extra });
 		const statements = toRunStatements(
 			[
 				statement('s1', { resource_id: `["${inv}","seed:countries"]`, statement_kind: 'CREATE', ended_at: '2026-11-08T06:00:01Z', affected_rows: 3 }),
@@ -350,6 +419,59 @@ describe('group run nodes', () => {
 		expect(nodes.map((n) => [n.nodeKey, n.runId, n.status])).toEqual([
 			['model:report', 'g', 'pending'],
 			['model:raw', 's', 'failed']
+		]);
+	});
+
+	it("names the job run whose node a skip waited on, and keeps a skip's cause in its own run", () => {
+		const member = (id: string, job: string) => toRuns([wire(id, { parent_run_id: 'g', job_key: job })], LOCATION)[0];
+		const [load1, load2, stage] = [member('l1', 'load'), member('l2', 'load'), member('s', 'stage')];
+		const node = (key: string, status: string, owner: Run, cause: string | null = null, ended: string | null = null) =>
+			toRunNode({ node_key: key, status, skipped_because_of: cause, ended_at: ended } as W['RunNodeRecord'], owner);
+		const nodes = groupRunNodes(
+			[],
+			// Newest attempt first, as the server lists them. Both attempts of load left raw unbuilt; stage skipped
+			// its own mart after stg_orders failed, and stg_payments for raw in load.
+			[
+				node('loader:raw', 'not_run', load2, null, '2026-11-30T02:00:00Z'),
+				node('loader:raw', 'failed', load1, null, '2026-11-30T01:00:00Z'),
+				node('model:stg_orders', 'failed', stage),
+				node('model:stg_payments', 'skipped', stage, 'loader:raw'),
+				node('model:mart', 'skipped', stage, 'model:stg_orders')
+			]
+		);
+		const causes = new Map(nodes.filter((n) => n.skippedBecauseOf).map((n) => [n.nodeKey, [n.skippedBecauseOf!.runId, n.skippedBecauseOf!.jobKey]]));
+		expect(causes.get('model:stg_payments')).toEqual(['l2', 'load']);
+		expect(causes.get('model:mart')).toEqual(['s', 'stage']);
+	});
+});
+
+describe('a run read again', () => {
+	it('keeps the object of every node whose state is unchanged, and takes the new one for each node that moved', () => {
+		const staging = toRuns([wire('s', { parent_run_id: 'g', job_key: 'staging' })], LOCATION)[0];
+		const read = (rows: Partial<W['RunNodeRecord']>[]) => rows.map((r) => toRunNode({ status: 'pending', ...r } as W['RunNodeRecord'], staging));
+		const before = read([
+			{ node_key: 'model:a', status: 'success', ended_at: '2026-11-30T10:00:01Z' },
+			{ node_key: 'model:b', status: 'running', rows_so_far: 10 },
+			{ node_key: 'model:c', status: 'skipped', skipped_because_of: 'model:x' },
+			{ node_key: 'model:d' }
+		]);
+		const after = keepUnchanged(
+			before,
+			read([
+				{ node_key: 'model:a', status: 'success', ended_at: '2026-11-30T10:00:01Z' },
+				{ node_key: 'model:b', status: 'running', rows_so_far: 20 },
+				{ node_key: 'model:c', status: 'skipped', skipped_because_of: 'model:x' },
+				{ node_key: 'model:d', status: 'running' },
+				{ node_key: 'model:e' }
+			])
+		);
+		expect(after.map((n, i) => n === before[i])).toEqual([true, false, true, false, false]);
+		expect(after.map((n) => [n.nodeKey, n.status, n.rowsSoFar])).toEqual([
+			['model:a', 'success', null],
+			['model:b', 'running', 20],
+			['model:c', 'skipped', null],
+			['model:d', 'running', null],
+			['model:e', 'pending', null]
 		]);
 	});
 });

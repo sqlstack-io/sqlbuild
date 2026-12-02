@@ -46,6 +46,13 @@ on:
         required: false
         type: boolean
         default: false
+      maturin-fallback:
+        description: >-
+          Make maturin-action fail to download maturin, so every build falls back to maturin from
+          PyPI; for proving that fallback in a manual run
+        required: false
+        type: boolean
+        default: false
       platforms:
         description: >-
           Space-separated wheel platforms to build, such as linux-x86_64; empty builds every
@@ -60,6 +67,14 @@ on:
       tree:
         description: "Tree of the commit the distributions were built from"
         value: ${{ jobs.source.outputs.tree }}
+      platforms:
+        description: "JSON list of the wheel platforms built, one wheel per project each"
+        value: ${{ jobs.source.outputs.platforms }}
+
+# The maturin every build uses. maturin-action downloads it from GitHub releases, which can fail on
+# its own; scripts/maturin_from_pypi.sh then installs the same version from PyPI.
+env:
+  MATURIN_VERSION: "1.16.0"
 
 jobs:
   source:
@@ -147,6 +162,10 @@ jobs:
     runs-on: ${{ matrix.platform.runner }}
     # Release-profile wheel jobs take about 20-40 minutes; the limit leaves room for a slow runner.
     timeout-minutes: 90
+    env:
+      # Released (dist) wheels are deflated at the highest level; quicker check builds keep
+      # maturin's default.
+      WHEEL_COMPRESSION: ${{ inputs.cargo-profile == 'dist' && '--compression-level 9' || '' }}
     strategy:
       fail-fast: false
       matrix:
@@ -201,8 +220,8 @@ jobs:
         with:
           step: start
       # maturin-action downloads maturin from GitHub releases, which can fail on its own. Each
-      # build retries once; macOS and Windows then fall back to the same maturin from PyPI. Linux
-      # builds need the action's manylinux container, so they have no fallback.
+      # build retries once, then falls back to the same maturin from PyPI, which Linux builds run
+      # in the action's manylinux image.
       - id: extension
         uses: PyO3/maturin-action@v1
         if: inputs.prebuilt-run-id == ''
@@ -212,10 +231,11 @@ jobs:
         env:
           SQLBUILD_UI_REQUIRED: "1"
         with:
+          maturin-version: ${{ inputs.maturin-fallback && '0.0.0-forced-download-failure' || env.MATURIN_VERSION }}
           command: build
           # One platform records a cargo build timing report for build time work.
           args: >-
-            --profile ${{ inputs.cargo-profile }} --out dist --features extension-module,sqlbuild-cli/ui
+            --profile ${{ inputs.cargo-profile }} --out dist --features extension-module,sqlbuild-cli/ui ${{ env.WHEEL_COMPRESSION }}
             ${{ matrix.platform.name == 'linux-x86_64' && '--timings' || '' }}
           target: ${{ matrix.platform.target }}
           manylinux: auto
@@ -223,26 +243,28 @@ jobs:
         name: Retry the extension build
         uses: PyO3/maturin-action@v1
         if: inputs.prebuilt-run-id == '' && steps.extension.outcome == 'failure'
-        continue-on-error: ${{ runner.os != 'Linux' }}
+        continue-on-error: true
         env:
           SQLBUILD_UI_REQUIRED: "1"
         with:
+          maturin-version: ${{ inputs.maturin-fallback && '0.0.0-forced-download-failure' || env.MATURIN_VERSION }}
           command: build
           # One platform records a cargo build timing report for build time work.
           args: >-
-            --profile ${{ inputs.cargo-profile }} --out dist --features extension-module,sqlbuild-cli/ui
+            --profile ${{ inputs.cargo-profile }} --out dist --features extension-module,sqlbuild-cli/ui ${{ env.WHEEL_COMPRESSION }}
             ${{ matrix.platform.name == 'linux-x86_64' && '--timings' || '' }}
           target: ${{ matrix.platform.target }}
           manylinux: auto
       - name: Build the extension with maturin from PyPI
         if: >-
-          inputs.prebuilt-run-id == '' && runner.os != 'Linux'
+          inputs.prebuilt-run-id == ''
           && steps.extension.outcome == 'failure' && steps.extension-retry.outcome == 'failure'
         shell: bash
         env:
           SQLBUILD_UI_REQUIRED: "1"
           MATURIN_ARGS: >-
-            --profile ${{ inputs.cargo-profile }} --out dist --features extension-module,sqlbuild-cli/ui
+            --profile ${{ inputs.cargo-profile }} --out dist --features extension-module,sqlbuild-cli/ui ${{ env.WHEEL_COMPRESSION }}
+            ${{ matrix.platform.name == 'linux-x86_64' && '--timings' || '' }}
           TARGET: ${{ matrix.platform.target }}
         run: scripts/maturin_from_pypi.sh build ${MATURIN_ARGS}
       - id: cli
@@ -259,9 +281,10 @@ jobs:
           # A wheel must never ship a sqb server without its UI.
           SQLBUILD_UI_REQUIRED: "1"
         with:
+          maturin-version: ${{ inputs.maturin-fallback && '0.0.0-forced-download-failure' || env.MATURIN_VERSION }}
           command: build
           args: >-
-            --profile ${{ inputs.cargo-profile }} --out dist --manifest-path crates/sqlbuild-cli/Cargo.toml --features ui
+            --profile ${{ inputs.cargo-profile }} --out dist --manifest-path crates/sqlbuild-cli/Cargo.toml --features ui ${{ env.WHEEL_COMPRESSION }}
             ${{ matrix.platform.name == 'linux-x86_64' && '--timings' || '' }}
           target: ${{ matrix.platform.target }}
           manylinux: auto
@@ -269,22 +292,23 @@ jobs:
         name: Retry the sqb build
         uses: PyO3/maturin-action@v1
         if: inputs.prebuilt-run-id == '' && steps.cli.outcome == 'failure'
-        continue-on-error: ${{ runner.os != 'Linux' }}
+        continue-on-error: true
         env:
           RUSTFLAGS: >-
             ${{ runner.os == 'macOS' && '-C link-arg=-undefined -C link-arg=dynamic_lookup' || '' }}
           # A wheel must never ship a sqb server without its UI.
           SQLBUILD_UI_REQUIRED: "1"
         with:
+          maturin-version: ${{ inputs.maturin-fallback && '0.0.0-forced-download-failure' || env.MATURIN_VERSION }}
           command: build
           args: >-
-            --profile ${{ inputs.cargo-profile }} --out dist --manifest-path crates/sqlbuild-cli/Cargo.toml --features ui
+            --profile ${{ inputs.cargo-profile }} --out dist --manifest-path crates/sqlbuild-cli/Cargo.toml --features ui ${{ env.WHEEL_COMPRESSION }}
             ${{ matrix.platform.name == 'linux-x86_64' && '--timings' || '' }}
           target: ${{ matrix.platform.target }}
           manylinux: auto
       - name: Build sqb with maturin from PyPI
         if: >-
-          inputs.prebuilt-run-id == '' && runner.os != 'Linux'
+          inputs.prebuilt-run-id == ''
           && steps.cli.outcome == 'failure' && steps.cli-retry.outcome == 'failure'
         shell: bash
         env:
@@ -293,7 +317,8 @@ jobs:
           # A wheel must never ship a sqb server without its UI.
           SQLBUILD_UI_REQUIRED: "1"
           MATURIN_ARGS: >-
-            --profile ${{ inputs.cargo-profile }} --out dist --manifest-path crates/sqlbuild-cli/Cargo.toml --features ui
+            --profile ${{ inputs.cargo-profile }} --out dist --manifest-path crates/sqlbuild-cli/Cargo.toml --features ui ${{ env.WHEEL_COMPRESSION }}
+            ${{ matrix.platform.name == 'linux-x86_64' && '--timings' || '' }}
           TARGET: ${{ matrix.platform.target }}
         run: scripts/maturin_from_pypi.sh build ${MATURIN_ARGS}
       - name: Report memory use of the Linux dist build
@@ -444,6 +469,7 @@ jobs:
         if: inputs.prebuilt-run-id == ''
         continue-on-error: true
         with:
+          maturin-version: ${{ inputs.maturin-fallback && '0.0.0-forced-download-failure' || env.MATURIN_VERSION }}
           command: sdist
           args: --out dist
       - id: sdist-retry
@@ -452,6 +478,7 @@ jobs:
         if: inputs.prebuilt-run-id == '' && steps.sdist.outcome == 'failure'
         continue-on-error: true
         with:
+          maturin-version: ${{ inputs.maturin-fallback && '0.0.0-forced-download-failure' || env.MATURIN_VERSION }}
           command: sdist
           args: --out dist
       - name: Build the source distribution with maturin from PyPI
@@ -464,6 +491,7 @@ jobs:
         if: inputs.prebuilt-run-id == ''
         continue-on-error: true
         with:
+          maturin-version: ${{ inputs.maturin-fallback && '0.0.0-forced-download-failure' || env.MATURIN_VERSION }}
           command: sdist
           args: --out dist --manifest-path crates/sqlbuild-cli/Cargo.toml
       - id: sdist-cli-retry
@@ -472,6 +500,7 @@ jobs:
         if: inputs.prebuilt-run-id == '' && steps.sdist-cli.outcome == 'failure'
         continue-on-error: true
         with:
+          maturin-version: ${{ inputs.maturin-fallback && '0.0.0-forced-download-failure' || env.MATURIN_VERSION }}
           command: sdist
           args: --out dist --manifest-path crates/sqlbuild-cli/Cargo.toml
       - name: Build the sqb source distribution with maturin from PyPI
@@ -504,11 +533,14 @@ jobs:
           if-no-files-found: error
           retention-days: ${{ inputs.retention-days }}
 
+  # Publish reuses only a run with a manifest, so a run limited to some platforms, or one forced
+  # onto the maturin fallback to prove it, never records one.
   manifest:
     name: Record distribution source
     needs: [source, wheels, sdist]
     if: >-
-      ${{ !cancelled() && inputs.upload && needs.wheels.result == 'success'
+      ${{ !cancelled() && inputs.upload && inputs.platforms == '' && !inputs.maturin-fallback
+      && needs.wheels.result == 'success'
       && (needs.sdist.result == 'success' || needs.sdist.result == 'skipped') }}
     runs-on: ubuntu-24.04
     steps:

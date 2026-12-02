@@ -97,21 +97,47 @@ export function folderOf(node: CatalogNode): string {
 	return node.kind === 'seed' ? 'seeds' : PYTHON_KINDS.includes(node.kind) ? PYTHON_FOLDER : FUNCTION_KINDS.includes(node.kind) ? 'functions' : 'models';
 }
 
+/**
+ * Each source's managed loaders: the `loader` nodes the catalog lists among its upstream. A selection holds a
+ * managed loader through the source it fills, as `sqb build` selects it, never by its own key.
+ */
+export function managedLoaders(nodes: readonly CatalogNode[]): Map<string, string[]> {
+	const loaders = new Set(nodes.filter((n) => n.kind === 'loader').map((n) => n.key));
+	const out = new Map<string, string[]>();
+	if (!loaders.size) return out;
+	for (const n of nodes) {
+		if (n.kind !== 'source') continue;
+		const fills = n.upstream.filter((k) => loaders.has(k));
+		if (fills.length) out.set(n.key, fills);
+	}
+	return out;
+}
+
 /** The outermost folder around a node, such as `marts`, which the catalog filters and Overview counts by. */
 export const topFolder = (node: CatalogNode): string => folderOf(node).split('/')[0];
 
 /** A closed folder's card; `label` is its path below the open folder around it, when there is one. */
 /** `noun` names what the folder counts: nodes, or jobs on a group's graph. */
-export type GroupCard = { group: string; label?: string; count: number; ok: number; stale: number; failed: number; dimmed?: boolean; noun?: string; empty?: string };
+export type GroupCard = { group: string; label?: string; count: number; ok: number; stale: number; failed: number; running?: number; skipped?: number; waiting?: number; notRun?: number; dimmed?: boolean; noun?: string; empty?: string };
 
-/** A folder's card: how many nodes it holds, and how many last built fine, are stale or failed. */
+/**
+ * A folder's card: how many nodes it holds, and how many last built fine, are stale or failed. A node
+ * a run is following counts by its state in that run instead, sources too, since the run loads them,
+ * so every node the run holds is counted, the ones it ended without running too.
+ */
 export function groupCard(group: string, members: CatalogNode[]): GroupCard {
-	const built = members.filter((n) => n.kind !== 'source');
+	const live = members.filter((n) => n.liveStatus);
+	const built = members.filter((n) => !n.liveStatus && n.kind !== 'source');
+	const inRun = (...states: NonNullable<CatalogNode['liveStatus']>[]) => live.filter((n) => states.includes(n.liveStatus!)).length;
 	return {
 		group,
 		count: members.length,
-		ok: built.filter((n) => n.status === 'current').length,
+		ok: built.filter((n) => n.status === 'current').length + inRun('ok', 'warn'),
 		stale: built.filter((n) => n.status === 'changed' || n.status === 'behind').length,
-		failed: built.filter((n) => n.status === 'failed').length
+		failed: built.filter((n) => n.status === 'failed').length + inRun('fail'),
+		running: inRun('run'),
+		skipped: inRun('skip'),
+		waiting: inRun('wait'),
+		notRun: inRun('notrun')
 	};
 }

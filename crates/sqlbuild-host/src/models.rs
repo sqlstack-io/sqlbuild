@@ -591,6 +591,7 @@ pub struct SeedExecutionResult {
     pub error_help: Option<String>,
     pub error_message: Option<String>,
     pub warning_messages: Vec<String>,
+    pub skip_reason: Option<String>,
 }
 
 /// One created function. Mirrors `sqlbuild.executor.build.models.FunctionExecutionResult`.
@@ -605,6 +606,7 @@ pub struct FunctionExecutionResult {
     pub error_message: Option<String>,
     pub warning_messages: Vec<String>,
     pub lifecycle_events: Vec<LifeCycleEvent>,
+    pub skip_reason: Option<String>,
 }
 
 /// One source or loader load. Mirrors `sqlbuild.executor.load.models.LoadExecutionResult`; `V` is a host value.

@@ -9,9 +9,44 @@ use uuid::Uuid;
 
 use crate::credentials::models::Action;
 use crate::declarations::models::PoolSlots;
-use crate::runs::constants::{RUN_LAUNCHED_EVENT, SINK_DELIVERIES_EVENT};
+use crate::runs::constants::{CANCEL_REQUESTED_EVENT, RUN_LAUNCHED_EVENT, SINK_DELIVERIES_EVENT};
 use crate::runs::types::{CommandPlanner, PreparedPublication};
 use crate::snapshots::models::WriterNode;
+
+/// Which published version a group run's members run.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum VersionPolicy {
+    /// Each member runs the newest published version when it starts; the group's default.
+    Newest,
+    /// Every member runs the version the group run started on: `pin_version = true`.
+    Pinned,
+}
+
+/// An input a group member read that an earlier member of its group run built on an older version, and whose content has changed since.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct StaleRead {
+    pub node_key: String,
+    /// The version the member that built it ran.
+    pub built_on_generation: i64,
+    /// The first published version after that one in which the node's content differs; never later than the reading member's own version.
+    pub changed_in_generation: i64,
+    pub built_by_run_id: Uuid,
+}
+
+/// A published version a member of a group run passed over as it started, because that version can't serve it; the member ran the newest version that could.
+#[derive(
+    Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, utoipa::ToSchema,
+)]
+#[serde(deny_unknown_fields)]
+pub struct SkippedVersion {
+    pub generation: i64,
+    /// Why: `group_removed`, `member_removed`, `selection_removed`, `writes_more`, `rewrites_history` or `unreadable`.
+    pub reason_code: String,
+    /// The reason as one plain sentence, such as `removes support_job from the group`.
+    pub message: String,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -113,6 +148,8 @@ pub enum RunStatus {
     Cancelled,
     /// A group member the group did not run because a job it depends on failed.
     Skipped,
+    /// A group member that ran, failed nothing of its own, and skipped nodes because another member's nodes did not succeed.
+    Blocked,
 }
 
 impl RunStatus {
@@ -185,6 +222,9 @@ pub struct RunRequest {
     /// The first run of this run's rerun chain, read as `ctx.root_run_id`; unset for the first run.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chain_run_id: Option<Uuid>,
+    /// A group member's stale inputs, found when it started; empty for every other run.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub stale_reads: Vec<StaleRead>,
 }
 
 /// Which retry of the job's `[retry]` policy a run is, and when it may start.
@@ -242,12 +282,44 @@ pub struct RerunRequest {
     pub nodes: Vec<String>,
 }
 
+/// A person's retry of a member job inside its group run, which is still going: the member's next attempt there.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RetryMemberRequest {
+    /// A new random (UUID v4) or time-ordered (UUID v7) ID; name-based (v5) IDs are refused as the server derives those.
+    pub run_id: Uuid,
+    pub group_run_id: Uuid,
+    pub job_key: String,
+    pub scope: RetryMemberScope,
+    pub reason: String,
+}
+
+/// What a person's member retry builds again.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum RetryMemberScope {
+    /// The member's failed, cancelled and unreached nodes, with those it skipped because of them.
+    UnfinishedNodes,
+    /// Every node the member selects in the group run.
+    WholeJob,
+}
+
 /// Browser cancellation cannot supply an actor, claim or lifecycle transition.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CancelRunRequest {
     pub run_id: Uuid,
     pub event_id: Uuid,
+    pub reason: String,
+}
+
+/// A person's cancel of a member job inside its group run, while the member is still queued or running.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CancelMemberRequest {
+    pub event_id: Uuid,
+    pub group_run_id: Uuid,
+    pub job_key: String,
     pub reason: String,
 }
 
@@ -292,7 +364,18 @@ pub struct RunRecord {
     pub started_at: Option<DateTime<Utc>>,
     pub ended_at: Option<DateTime<Utc>>,
     pub cancel_requested_at: Option<DateTime<Utc>>,
-    pub selection_json: BTreeSet<String>,
+    /// Who asked to cancel the run: `principal:<id>` for a person, otherwise the actor, such as `local-control-store-owner`; null until a cancel is requested.
+    #[serde(default)]
+    pub cancelled_by: Option<String>,
+    /// The display name of the person who cancelled the run; never set for other actors.
+    #[serde(default)]
+    pub canceller_name: Option<String>,
+    /// The reason given with the cancel; null until a cancel is requested.
+    #[serde(default)]
+    pub cancel_reason: Option<String>,
+    /// The latest heartbeat the server has from the run's worker, while a worker holds the run; null before one claims it and once the run ends.
+    #[serde(default)]
+    pub last_heartbeat_at: Option<DateTime<Utc>>,
     pub node_counts_json: BTreeMap<String, i64>,
     /// Error-severity audit failures the run let through; a group sums its members'.
     #[serde(default)]
@@ -329,6 +412,31 @@ pub struct RunRecord {
         deserialize_with = "crate::runs::_helpers::lifecycle::narrowing::authored_command"
     )]
     pub command: Option<Vec<String>>,
+    /// Each node a claimed run waits to write while another run holds it; empty when it waits for none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub waiting_for: Vec<NodeWait>,
+    /// A group run's, from its group in the snapshot it pinned: `newest` when each member runs the newest version as it starts, `pinned` when all run that snapshot; null for every other run.
+    #[serde(default)]
+    pub version_policy: Option<VersionPolicy>,
+    /// A group member's inputs built earlier in its group run on an older version that has changed since; empty when there are none.
+    #[serde(
+        default,
+        deserialize_with = "crate::runs::_helpers::lifecycle::narrowing::frozen_stale_reads"
+    )]
+    pub stale_reads: Vec<StaleRead>,
+    /// A group run's: each published version a member passed over as it started, by generation; empty for every other run.
+    #[serde(default)]
+    pub skipped_versions: Vec<SkippedVersion>,
+    /// Where a failed run failed outside any node and its error code, as its `run_failed` event says, with the run's status reason as the message; null for every other status and when its failed nodes or audits say why.
+    #[serde(default)]
+    pub failure: Option<RunFailureCause>,
+}
+
+/// A node a claimed run waits for and the run holding it, unnamed when that run is in another location or target.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct NodeWait {
+    pub node_key: String,
+    pub run_id: Option<Uuid>,
 }
 
 /// A queued run's place in claim order within its location and target, and what holds it back.
@@ -356,12 +464,6 @@ pub enum QueueWait {
     },
     /// Another run of the same job is running.
     JobRunning { run_id: Uuid },
-    /// Another run holds write claims on nodes this run writes.
-    WriteClaim {
-        run_id: Option<Uuid>,
-        node_key: String,
-        other_nodes: u32,
-    },
     /// Running runs of the same location and target hold the slots of a pool this run takes.
     PoolFull { pool: String, holders: Vec<Uuid> },
     /// An earlier queued run takes the same pool, so it goes first.
@@ -439,6 +541,15 @@ impl NodeOutcome {
     }
 }
 
+/// One lineage edge between two nodes of a run: `from` is a node that `to` reads, in the snapshot the run was pinned to.
+#[derive(
+    Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, utoipa::ToSchema,
+)]
+pub struct RunEdgeRecord {
+    pub from: String,
+    pub to: String,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct RunNodeRecord {
     pub node_key: String,
@@ -464,6 +575,13 @@ pub struct RunNodeRecord {
     #[serde(default)]
     pub missing_secret: Option<String>,
     pub skipped_because_of: Option<String>,
+}
+
+/// One run's nodes, as a group run's read lists them for the group run and each of its member runs.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct RunNodesRecord {
+    pub run_id: Uuid,
+    pub nodes: Vec<RunNodeRecord>,
 }
 
 /// Recall event metadata of a run. Payloads are left out: they can carry SQL, request settings and error text.
@@ -514,6 +632,9 @@ pub struct RunEventRecord {
     pub phase_name: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub phase_detail: Option<String>,
+    /// For a run's node waits: each node it waits for and the holder, or, once a release clears them, each node it got and the run that released it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub node_waits: Option<Vec<NodeWait>>,
 }
 
 /// One error-severity audit failure a run or one of its current members let through; never its SQL or evidence.
@@ -555,6 +676,8 @@ pub struct RunStatementRecord {
     pub affected_rows: Option<i64>,
     pub sql_available: bool,
     pub sql_unavailable_reason: Option<String>,
+    /// Where the read that listed it stopped: pass it as `after` to read only the statements that changed since.
+    pub cursor: i64,
 }
 
 /// One statement's executed SQL; `sql` is null when capture was off or retention dropped it.
@@ -683,6 +806,9 @@ pub struct NodeRunRecord {
 pub struct RunClaim {
     pub claim_id: Uuid,
     pub request: RunRequest,
+    /// The job key of the group this run is a member of; recovery listings leave it unset.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group_key: Option<String>,
 }
 
 /// Workers compile locally and compare against this immutable snapshot, not the current deploy.
@@ -698,6 +824,9 @@ pub struct RunExecution {
     /// The discovered sets the run's snapshot saved, which the worker compiles from.
     #[schema(value_type = Object)]
     pub discovered: DiscoveredSets,
+    /// Nodes other runs still hold, left out when none so older workers still read the execution.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub waiting_nodes: BTreeSet<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -717,6 +846,8 @@ pub enum RunOutcome {
     Cancelled,
     /// Only a group sets it, on a member it did not run because a job the member depends on failed.
     Skipped,
+    /// Only the server sets it, on a member that ran, failed nothing of its own, and skipped nodes because another member's nodes did not succeed.
+    Blocked,
 }
 
 impl RunOutcome {
@@ -728,8 +859,18 @@ impl RunOutcome {
             Self::Failed => "failed",
             Self::Cancelled => "cancelled",
             Self::Skipped => "skipped",
+            Self::Blocked => "blocked",
         }
     }
+}
+
+/// What a worker's heartbeat learns: whether to stop, and which nodes other runs still hold.
+#[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct HeartbeatResponse {
+    pub cancel_requested: bool,
+    /// The run writes each of these once a later heartbeat no longer lists it.
+    #[serde(default)]
+    pub waiting_nodes: BTreeSet<String>,
 }
 
 /// This is a server-owned instruction, not an arbitrary status supplied by a worker.
@@ -804,10 +945,22 @@ pub enum RunChange {
         #[serde(default)]
         reason: String,
     },
+    /// The server confirmed the run's worker stopped or vanished without finishing it; each node it was still building fails with the lost-worker code and this as its record. Only the scheduler publishes it, just before `Finished`.
+    WorkerLost {
+        /// The claim the worker held, its identity on the server.
+        worker_id: Uuid,
+        /// The last heartbeat the server had from it; `None` when none arrived.
+        last_heartbeat_at: Option<DateTime<Utc>>,
+        exit_code: Option<i64>,
+    },
     Finished {
         outcome: RunOutcome,
         reason: String,
         exit_code: Option<i64>,
+    },
+    /// Nodes whose write claims the run gives up: each has ended, as has every node of the run reading it.
+    ClaimsReleased {
+        node_keys: BTreeSet<String>,
     },
     /// How many error-severity audit failures a build let through; sent just before `Finished`.
     AuditFailuresIgnored {
@@ -847,6 +1000,7 @@ impl RunChange {
                 | Self::CheckStarted { .. }
                 | Self::CheckFinished { .. }
                 | Self::Compiled { .. }
+                | Self::ClaimsReleased { .. }
                 | Self::AuditFailuresIgnored { .. }
                 | Self::SinkDeliveries { .. }
         )
@@ -866,10 +1020,49 @@ impl RunChange {
             Self::Compiled { .. } => "run_compiled",
             Self::Unresponsive => "run_unresponsive",
             Self::Recovered => "run_recovered",
-            Self::CancelRequested { .. } => "run_cancel_requested",
+            Self::CancelRequested { .. } => CANCEL_REQUESTED_EVENT,
+            Self::WorkerLost { .. } => "run_worker_lost",
             Self::Finished { .. } => "run_terminated",
+            Self::ClaimsReleased { .. } => "run_claims_released",
             Self::AuditFailuresIgnored { .. } => "run_audit_failures_ignored",
             Self::SinkDeliveries { .. } => SINK_DELIVERIES_EVENT,
+        }
+    }
+
+    /// The error text and failure phase a node's finishing fact gives it: what its worker reported, or which lost worker it was building on and when the server last heard from that worker.
+    pub(crate) fn node_failure(self) -> (Option<String>, Option<String>) {
+        match self {
+            Self::NodeFinished {
+                error_message,
+                phase,
+                ..
+            } => (error_message, phase),
+            Self::WorkerLost {
+                worker_id,
+                last_heartbeat_at,
+                exit_code,
+            } => {
+                let ended: String = exit_code.map_or_else(
+                    || "stopped or vanished".to_owned(),
+                    |code| format!("exited with code {code}"),
+                );
+                let heard: String = last_heartbeat_at.map_or_else(
+                    || "no heartbeat from it reached the server".to_owned(),
+                    |at| {
+                        format!(
+                            "its last heartbeat reached the server at {}",
+                            at.format("%Y-%m-%d %H:%M:%S UTC")
+                        )
+                    },
+                );
+                (
+                    Some(format!(
+                        "Worker lost while building this node: worker {worker_id} {ended} before finishing it; {heard}"
+                    )),
+                    None,
+                )
+            }
+            _ => (None, None),
         }
     }
 
@@ -914,13 +1107,19 @@ pub enum RunAuthority<'a> {
     Operator(&'a crate::credentials::models::AuditContext),
 }
 
-/// A running run's hold on a write-claimed node or a concurrency slot, with where the run is.
+/// A node a claimed run waits for, and the run holding it when that run shares its location and target.
+#[derive(Clone, Debug, Deserialize)]
+pub(crate) struct WaitingNode {
+    pub(crate) run_id: Uuid,
+    pub(crate) node_key: String,
+    pub(crate) holder: Option<Uuid>,
+}
+
+/// A running run's hold on a concurrency slot.
 #[derive(Clone, Debug, Deserialize)]
 pub(crate) struct QueueHolder {
     pub(crate) held: String,
     pub(crate) run_id: Uuid,
-    pub(crate) location_id: Uuid,
-    pub(crate) target: String,
 }
 
 /// A run of a job that holds the job while it runs.
@@ -1088,6 +1287,15 @@ pub(crate) enum RerunFit {
     Beyond(String),
 }
 
+/// A frozen ad-hoc request with its verb, how it fits a rerun of the runs it names, and which of those are still under way.
+#[derive(Debug)]
+pub(crate) struct FrozenAdhoc {
+    pub verb: String,
+    pub request: RunRequest,
+    pub fit: RerunFit,
+    pub still_running: Vec<RunSoFar>,
+}
+
 /// One permission the run needs and whether the person holds it on every resolved node.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct AdhocPermission {
@@ -1109,6 +1317,20 @@ pub struct AdhocCheck {
     /// Why the command cannot run regardless of permissions, such as a refused flag or an unknown selector.
     pub error: Option<String>,
     pub launchable: bool,
+    /// The runs the selection names that are still under way, whose `failed:` and `skipped:` take only what ended before the request.
+    #[serde(default)]
+    pub still_running: Vec<RunSoFar>,
+}
+
+/// A run a selection names that is still under way: the launch freezes what it had failed and skipped by then.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct RunSoFar {
+    /// The run's ID as the selection wrote it.
+    pub run: String,
+    /// Its nodes and audits that had failed, which `failed:` takes.
+    pub failed: usize,
+    /// Its nodes those failures block: skipped, or still to run but never to be built because of them; `skipped:` takes them.
+    pub skipped: usize,
 }
 
 /// A person's change to the run queue: a published job, a command the planner resolves on the server, or a cancellation.
@@ -1233,7 +1455,7 @@ pub struct PastRunResults {
     pub selected: BTreeSet<String>,
     /// Its failed, cancelled and never-reached nodes, and its failed audits.
     pub failed: BTreeSet<String>,
-    /// The nodes it skipped because something they depend on failed.
+    /// The nodes it skipped because something they depend on failed; for a run still under way, also those its failures keep it from building.
     pub skipped: BTreeSet<String>,
 }
 
@@ -1339,4 +1561,17 @@ pub struct ViewedSelection {
     pub keys: Option<std::collections::BTreeSet<String>>,
     /// Why `sqb` refuses the selection; then no key is picked.
     pub error: Option<SelectionProblem>,
+}
+
+/// A worker's queued changes in the order it made them, sent together.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RunChangeBatch {
+    pub changes: Vec<RunChangeRequest>,
+}
+
+/// For each change of a batch, in order, whether it was new rather than a retry already stored.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct RunChangeBatchReceipt {
+    pub applied: Vec<bool>,
 }

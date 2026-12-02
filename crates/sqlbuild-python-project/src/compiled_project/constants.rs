@@ -10,13 +10,8 @@ pub const NO_CHANGE_REASON: &str = "no_change";
 /// Why an up-to-date node succeeded without building, as a run's node list shows it.
 pub const UNCHANGED_REASON: &str = "unchanged since its last build";
 
-pub const REPORT_ATTEMPTS: usize = 3;
-
 /// The shortest gap between two progress reports for one running node.
 pub const PROGRESS_INTERVAL: std::time::Duration = std::time::Duration::from_secs(10);
-
-/// The HTTP status a control server answers while its store is busy; reports retry it.
-pub const STORE_BUSY_STATUS: u16 = 503;
 
 /// Selector kinds that can name a job: `job:<name>` and a bare name.
 pub const JOB_SELECTOR_KINDS: [&str; 2] = ["job", "name"];

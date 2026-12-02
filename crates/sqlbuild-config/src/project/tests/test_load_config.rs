@@ -769,7 +769,7 @@ fn given_invalid_testing_section_when_loading_then_it_is_rejected() {
         ReviewConfigErrorTestCase {
             description: "an allowance that is not true or false",
             project: "name = 'orders'\nadapter = 'snowflake'\n[testing.local]\nallow = { hash = 'yes' }\n",
-            expected_fragment: "[testing.local] allow takes `hash = true` or `false` for a SQLQuack known difference",
+            expected_fragment: "[testing.local] allow takes `hash = true` or `false` for a SQLBabel known difference",
         },
         ReviewConfigErrorTestCase {
             description: "a misspelt testing.local key",

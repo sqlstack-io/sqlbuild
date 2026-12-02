@@ -11,9 +11,14 @@ from tests.e2e.src.sqlbuild.cli.commands.main.compile._test_types import (
     CompileSelectionTestCase,
     SelectorFileErrorTestCase,
     SourceSelectionRulesTestCase,
+    VerboseTestPlanningTestCase,
 )
 from tests.e2e.src.sqlbuild.cli.commands.main.compile.helpers import json_diagnostic_codes
-from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import prepare_inline_project, run_sqb
+from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
+    prepare_inline_project,
+    prepare_waffle_shop,
+    run_sqb,
+)
 
 _PROJECT_TOML: str = (
     'name = "compile_selection"\n'
@@ -113,6 +118,7 @@ def test_given_model_selection_when_compiling_then_limits_offline_analysis_and_r
             "compile",
             *test_case.selection_args,
             "--no-sql-validation",
+            "--verbose",
         ),
         project_dir=project_dir,
         working_dir=project_dir,
@@ -217,6 +223,36 @@ def test_given_rules_and_source_only_selection_when_compiling_then_compiles(
     assert result.returncode == 0, test_case.description + output
     assert "panicked" not in output, test_case.description + output
     assert test_case.expected_stdout_fragment in result.stdout, test_case.description + output
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        VerboseTestPlanningTestCase(
+            description="test planning prints once, indented, after the rules phase line",
+            command=("--no-color", "compile", "--verbose", "--no-cache"),
+            expected_planning_line_prefix="  SQL test planning  OK  (",
+            expected_after_line_prefix="Rules  OK",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_sql_unit_tests_when_compiling_verbosely_then_test_planning_prints_under_rules(
+    tmp_path: Path, test_case: VerboseTestPlanningTestCase
+) -> None:
+    project_dir: Path = prepare_waffle_shop(tmp_path)
+
+    result: subprocess.CompletedProcess[str] = run_sqb(
+        command=test_case.command, project_dir=project_dir, working_dir=project_dir
+    )
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    stdout: str = result.stdout
+    assert stdout.count("SQL test planning") == 1, stdout
+    assert "\n" + test_case.expected_planning_line_prefix in stdout, stdout
+    assert stdout.index("SQL test planning") > stdout.index(
+        "\n" + test_case.expected_after_line_prefix
+    ), stdout
 
 
 if __name__ == "__main__":

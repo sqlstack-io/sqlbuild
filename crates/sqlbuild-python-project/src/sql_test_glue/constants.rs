@@ -23,6 +23,9 @@ pub const DEFAULT_TIMESTAMP_START: &str = "1900-01-01 00:00:00";
 
 pub const DEFAULT_TIMESTAMP_END: &str = "2999-12-31 00:00:00";
 
+/// A local run's open window end: before DuckDB's 2262-04-11 limit, with room for date arithmetic.
+pub const LOCAL_TIMESTAMP_END: &str = "2262-01-01 00:00:00";
+
 pub const DEFAULT_INTEGER_START: &str = "-1000000000000000";
 
 pub const DEFAULT_INTEGER_END: &str = "1000000000000000";
@@ -41,3 +44,6 @@ pub const SQL_TEST_CTE_SCAN_ALGORITHM: &str = "expanded-sql-test-ctes-v1";
 
 /// The scan store namespace of the models SQL tests expect.
 pub const SQL_TEST_EXPECTED_MODELS_SCAN_ALGORITHM: &str = "sql-test-expected-models-v1";
+
+/// The diagnostic code of an expected CTE whose output columns can't be read.
+pub const SQL_TEST_EXPECTED_COLUMNS_CODE: &str = "P028";

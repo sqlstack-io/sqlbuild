@@ -5,6 +5,8 @@ pub(crate) mod queue_run;
 pub mod read_person_past_runs;
 pub mod read_selection_vocabulary;
 pub mod request_job_run;
+pub mod request_member_cancel;
+pub mod request_member_retry;
 pub mod request_person_run;
 pub mod request_rerun;
 pub mod select_viewed_nodes;

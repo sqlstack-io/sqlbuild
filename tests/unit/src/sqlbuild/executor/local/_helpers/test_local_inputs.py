@@ -1,4 +1,4 @@
-"""What a local test relied on from the project, read from SQLQuack's report."""
+"""What a local test relied on from the project, read from SQLBabel's report."""
 
 import pytest
 
@@ -27,7 +27,7 @@ from tests.unit.src.sqlbuild.executor.local._helpers._test_types import ReliedOn
             expected_relied_on=("HASH (allowed)", "TO_DATE (override)"),
         ),
         ReliedOnTestCase(
-            description="known differences SQLQuack allows by default are not the project's",
+            description="known differences SQLBabel allows by default are not the project's",
             known_differences=(
                 {"name": "session_timezone_utc", "allowed_by": "default", "construct": "fn:NOW"},
             ),

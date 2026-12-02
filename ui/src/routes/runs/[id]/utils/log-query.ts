@@ -16,6 +16,11 @@ export function kindOf(e: LogEntry): LogKind {
 	return 'run';
 }
 
+/** Whether a row counts as an error: a failed node, check or query, or the run losing its worker; not the run's own summary line. */
+export function isError(e: LogEntry): boolean {
+	return e.level === 'error' && (e.category !== 'run' || !!e.loss);
+}
+
 const NODE_OUTCOME: Record<string, string> = { success: 'built', warn: 'built', failed: 'failed', skipped: 'skipped', cancelled: 'cancelled', not_run: 'not-run', running: 'building', pending: 'waiting' };
 
 /** How a row ended, for `outcome:`: a node built, failed, skipped…; an audit passed, warned or failed; a query failed. */
@@ -67,6 +72,8 @@ export function describeQuery(query: string, quick: readonly QuickFilter[]): { l
 export const QUICK = {
 	errors: { text: 'level:error', label: 'errors' },
 	warnings: { text: 'level:warn', label: 'warnings' },
+	info: { text: 'level:info', label: 'info' },
+	debug: { text: 'level:debug', label: 'debug' },
 	auditsFailed: { text: 'kind:audit outcome:failed', label: 'failed audits' },
 	auditsNotRun: { text: 'kind:audit outcome:not-run', label: 'audits not run' },
 	failed: { text: 'kind:node outcome:failed', label: 'failed nodes' },

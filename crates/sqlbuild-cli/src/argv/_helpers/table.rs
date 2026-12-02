@@ -89,6 +89,15 @@ impl TableReader {
             actions,
             option_actions,
             option_index,
+            removed_options: items(json, "removed_options")
+                .iter()
+                .map(|removed| {
+                    (
+                        text(removed, "option").unwrap_or_default(),
+                        text(removed, "instead").unwrap_or_default(),
+                    )
+                })
+                .collect(),
         }
     }
 

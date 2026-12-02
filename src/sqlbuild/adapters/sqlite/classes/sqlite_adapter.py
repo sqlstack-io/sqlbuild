@@ -186,6 +186,7 @@ class SqliteAdapter(
     max_identifier_length: ClassVar[int] = 1024
     relation_grants_supported: ClassVar[bool] = False
     allows_implicit_managed_write_schema: ClassVar[bool] = True
+    local_database_path_key: ClassVar[str | None] = "path"
     _snapshot_sql_dialect: ClassVar[SnapshotSqlDialect] = SnapshotSqlDialect(
         timestamp_type="TEXT",
         distinct_condition=render_is_distinct_from,
@@ -722,6 +723,25 @@ class SqliteAdapter(
         drop_staged: tuple[str, ...] = self.render_drop(destination=staged, if_exists=True)
         return (*create_staged, delete_sql, *insert_stmts, *drop_staged)
 
+    def render_cursor_window(
+        self,
+        *,
+        column_sql: str,
+        cursor_start: str,
+        cursor_end: str,
+        cursor_type: str | None = None,
+    ) -> str:
+        """The condition that `column_sql` lies in the cursor window a delete_insert replaces."""
+
+        operand: str = self.render_cursor_operand(expression=column_sql, cursor_type=cursor_type)
+        start_literal: str = self.render_cursor_bound_literal(
+            value=cursor_start, cursor_type=cursor_type
+        )
+        end_literal: str = self.render_cursor_bound_literal(
+            value=cursor_end, cursor_type=cursor_type
+        )
+        return f"{operand} >= {start_literal} AND {operand} < {end_literal}"
+
     def render_delete_insert_cursor(
         self,
         *,
@@ -734,18 +754,11 @@ class SqliteAdapter(
         cursor_type: str | None = None,
         unique_key: tuple[str, ...] = (),
     ) -> tuple[str, ...]:
-        quoted_cursor_column: str = self.render_cursor_operand(
-            expression=self.render_identifier(cursor_column), cursor_type=cursor_type
-        )
-        start_literal: str = self.render_cursor_bound_literal(
-            value=cursor_start, cursor_type=cursor_type
-        )
-        end_literal: str = self.render_cursor_bound_literal(
-            value=cursor_end, cursor_type=cursor_type
-        )
-        delete_sql: str = (
-            f"DELETE FROM {destination} WHERE {quoted_cursor_column} >= {start_literal} "
-            f"AND {quoted_cursor_column} < {end_literal}"
+        delete_sql: str = f"DELETE FROM {destination} WHERE " + self.render_cursor_window(
+            column_sql=self.render_identifier(cursor_column),
+            cursor_start=cursor_start,
+            cursor_end=cursor_end,
+            cursor_type=cursor_type,
         )
         if unique_key:
             return (

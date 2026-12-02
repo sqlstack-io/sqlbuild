@@ -84,7 +84,7 @@ reason = "Native code resolves these through the sqlbuild._native_host name tabl
 
 [[targets.python.dead_code.roots]]
 modules = ["sqlbuild.adapter.contract.types"]
-symbols = ["BuiltinAdapter", "FrameworkType", "MigrationTransfer", "RetentionScope", "TableFreshnessStatus"]
+symbols = ["FrameworkType", "MigrationTransfer", "RetentionScope", "TableFreshnessStatus"]
 reason = "Native code resolves these through the sqlbuild._native_host name table."
 
 [[targets.python.dead_code.roots]]
@@ -499,7 +499,7 @@ reason = "Native code resolves these through the sqlbuild._native_host name tabl
 
 [[targets.python.dead_code.roots]]
 modules = ["sqlbuild.executor.pipeline._helpers.scenario"]
-symbols = ["decide_scenario_run_on", "run_scenario_capture_pipeline", "run_scenario_local_test_pipeline", "run_scenario_test_pipeline", "select_scenario_snapshot_capture_candidates"]
+symbols = ["decide_scenario_run_on", "run_scenario_local_test_pipeline", "run_scenario_test_pipeline"]
 reason = "Native code resolves these through the sqlbuild._native_host name table."
 
 [[targets.python.dead_code.roots]]
@@ -589,7 +589,7 @@ reason = "Native code resolves these through the sqlbuild._native_host name tabl
 
 [[targets.python.dead_code.roots]]
 modules = ["sqlbuild.executor.scenario.models"]
-symbols = ["ScenarioCaptureSettings", "ScenarioLocalReplaySource", "ScenarioSnapshotCaptureLimits", "ScenarioTestSettings"]
+symbols = ["ScenarioLocalReplaySource", "ScenarioTestSettings"]
 reason = "Native code resolves these through the sqlbuild._native_host name table."
 
 [[targets.python.dead_code.roots]]
@@ -1392,12 +1392,28 @@ path = "src/sqlbuild/adapters/sqlserver/classes/sqlserver_adapter.py"
 reason = "The SQL Server adapter intentionally keeps overrideable backend behavior on one class."
 
 [[dupes.allowlist]]
+paths = ["src/sqlbuild/adapters/bigquery/_helpers/table_layout.py", "src/sqlbuild/adapters/databricks/_helpers/table_layout.py"]
+reason = "Each renders its own warehouse's table layout grammar: BigQuery's PARTITION BY expression, bare CLUSTER BY list and OPTIONS(...) against Databricks' PARTITIONED BY (...), CLUSTER BY (...) and quoted TBLPROPERTIES (...). Only the collect-clauses shape is alike."
+
+[[dupes.allowlist]]
+paths = ["crates/sqlbuild-python-compile/src/rules/main/checking/register_dsl_headers.rs", "crates/sqlbuild-python-front/src/contracts/main/register_spec_resolution.rs", "crates/sqlbuild-python-front/src/scopes/main/reports/register_scope_reports.rs", "crates/sqlbuild-python-project/src/graph/main/project/register_views.rs"]
+reason = "Each registers its own module's Python functions; only the add-function calls are alike."
+
+[[dupes.allowlist]]
+paths = ["crates/sqlbuild-python-output/src/result_output/main/results/register_documents.rs", "crates/sqlbuild-python/src/bindings/_helpers/dbt_interop/manifest.rs"]
+reason = "Each registers its own module's Python functions; only the add-function calls are alike."
+
+[[dupes.allowlist]]
 paths = ["crates/sqlbuild-orchestration/src/runs/main/listings/list_person_runs.rs", "crates/sqlbuild-orchestration/src/warehouse_history/main/checks/read_person_check.rs", "crates/sqlbuild-orchestration/src/warehouse_history/main/maintenance/read_person_maintenance.rs", "crates/sqlbuild-orchestration/src/warehouse_history/main/runs/read_person_node_runs.rs", "crates/sqlbuild-orchestration/src/warehouse_metadata/main/person_reads/read_person_catalog.rs", "crates/sqlbuild-orchestration/src/warehouse_metadata/main/person_reads/read_person_statistics.rs"]
 reason = "Each person read hands its own target read to listing_read, which authorizes and reads in one read transaction; only the delegating call shape is alike."
 
 [[dupes.allowlist]]
 paths = ["crates/sqlbuild-orchestration/src/warehouse_history/main/checks/read_person_run_ignored_audits.rs", "crates/sqlbuild-orchestration/src/warehouse_history/main/runs/read_person_run_events.rs", "crates/sqlbuild-orchestration/src/warehouse_history/main/runs/read_person_run_statements.rs"]
 reason = "Each person run read hands its own read (events of some types, statements up to a limit, ignored audit failures) to run_read, which finds the run and authorizes it in one read transaction; only the delegating call shape is alike."
+
+[[dupes.allowlist]]
+paths = ["crates/sqlbuild-orchestration/src/runs/main/listings/list_person_member_nodes.rs", "crates/sqlbuild-orchestration/src/runs/main/listings/list_person_run_edges.rs", "crates/sqlbuild-orchestration/src/runs/main/listings/list_person_run_nodes.rs"]
+reason = "Each person run listing hands its own read (the run's nodes, its member runs' nodes, its lineage) to person_run_read, which authorizes the run and reads in that transaction; only the delegating call shape is alike."
 
 [[dupes.allowlist]]
 paths = ["crates/sqlbuild-orchestration/src/warehouse_history/main/runs/read_person_run_check_evidence.rs", "crates/sqlbuild-orchestration/src/warehouse_history/main/runs/read_person_run_statement_sql.rs"]
@@ -1448,7 +1464,7 @@ paths = ["crates/sqlbuild-orchestration/src/api/_helpers/resources/administrator
 reason = "Each function is one utoipa-annotated axum route: OpenAPI needs one annotated handler per operation, and each body only checks the caller's scope and calls one store operation. Scope checks and store work live in their shared owners."
 
 [[dupes.allowlist]]
-paths = ["crates/sqlbuild-orchestration/src/authorization/main/roles/list_role_definitions.rs", "crates/sqlbuild-orchestration/src/authorization/main/decisions/read_security_audit.rs", "crates/sqlbuild-orchestration/src/credentials/_helpers/active_session.rs", "crates/sqlbuild-orchestration/src/declarations/_helpers/reads.rs", "crates/sqlbuild-orchestration/src/declarations/main/published_job.rs", "crates/sqlbuild-orchestration/src/declarations/main/list_person_jobs.rs", "crates/sqlbuild-orchestration/src/declarations/main/list_person_trigger_changes.rs", "crates/sqlbuild-orchestration/src/declarations/main/list_person_triggers.rs", "crates/sqlbuild-orchestration/src/declarations/main/list_triggers.rs", "crates/sqlbuild-orchestration/src/platform/main/work/read_location_work.rs", "crates/sqlbuild-orchestration/src/platform/main/health/read_person_location_health.rs", "crates/sqlbuild-orchestration/src/platform/main/health/location_health.rs", "crates/sqlbuild-orchestration/src/snapshots/main/reads/current_snapshot_record.rs", "crates/sqlbuild-orchestration/src/runs/main/listings/list_person_runs.rs", "crates/sqlbuild-orchestration/src/runs/main/listings/list_person_run_nodes.rs", "crates/sqlbuild-orchestration/src/runs/main/listings/list_run_nodes.rs", "crates/sqlbuild-orchestration/src/runs/main/listings/list_runs.rs", "crates/sqlbuild-orchestration/src/runs/_helpers/lifecycle/reads.rs", "crates/sqlbuild-orchestration/src/warehouse_history/_helpers/checks.rs", "crates/sqlbuild-orchestration/src/scheduler/main/list_person_ticks.rs", "crates/sqlbuild-orchestration/src/store/main/read_records.rs", "crates/sqlbuild-orchestration/src/platform/main/work/location_work.rs", "crates/sqlbuild-orchestration/src/scheduler/main/list_ticks.rs", "crates/sqlbuild-orchestration/src/sensors/_helpers/ticks/attempts.rs", "crates/sqlbuild-orchestration/src/sensors/_helpers/ticks/facts.rs", "crates/sqlbuild-orchestration/src/sensors/main/read_person_sensor_events.rs", "crates/sqlbuild-orchestration/src/sensors/main/read_sensor_events.rs", "crates/sqlbuild-orchestration/src/snapshots/main/reads/read_current_record.rs", "crates/sqlbuild-orchestration/src/snapshots/main/reads/read_snapshot_documents.rs", "crates/sqlbuild-orchestration/src/snapshots/main/reads/read_snapshot_nodes.rs", "crates/sqlbuild-orchestration/src/warehouse_metadata/main/person_reads/read_person_catalog.rs", "crates/sqlbuild-orchestration/src/warehouse_history/main/read_person_check.rs", "crates/sqlbuild-orchestration/src/warehouse_history/main/read_person_checks.rs", "crates/sqlbuild-orchestration/src/warehouse_history/main/read_person_maintenance.rs", "crates/sqlbuild-orchestration/src/warehouse_history/main/read_person_microbatch_coverage.rs", "crates/sqlbuild-orchestration/src/warehouse_metadata/main/person_reads/read_person_statistics.rs", "crates/sqlbuild-orchestration/src/warehouse_history/main/read_person_node_runs.rs", "crates/sqlbuild-orchestration/src/warehouse_history/main/read_person_run_events.rs", "crates/sqlbuild-orchestration/src/warehouse_history/main/read_person_run_ignored_audits.rs", "crates/sqlbuild-orchestration/src/warehouse_history/main/read_person_run_statements.rs", "crates/sqlbuild-orchestration/src/warehouse_history/_helpers/node_runs.rs"]
+paths = ["crates/sqlbuild-orchestration/src/authorization/main/roles/list_role_definitions.rs", "crates/sqlbuild-orchestration/src/authorization/main/decisions/read_security_audit.rs", "crates/sqlbuild-orchestration/src/credentials/_helpers/active_session.rs", "crates/sqlbuild-orchestration/src/declarations/_helpers/reads.rs", "crates/sqlbuild-orchestration/src/declarations/main/published_job.rs", "crates/sqlbuild-orchestration/src/declarations/main/list_person_jobs.rs", "crates/sqlbuild-orchestration/src/declarations/main/list_person_trigger_changes.rs", "crates/sqlbuild-orchestration/src/declarations/main/list_person_triggers.rs", "crates/sqlbuild-orchestration/src/declarations/main/list_triggers.rs", "crates/sqlbuild-orchestration/src/platform/main/work/read_location_work.rs", "crates/sqlbuild-orchestration/src/platform/main/health/read_person_location_health.rs", "crates/sqlbuild-orchestration/src/platform/main/health/location_health.rs", "crates/sqlbuild-orchestration/src/snapshots/main/reads/current_snapshot_record.rs", "crates/sqlbuild-orchestration/src/runs/main/listings/list_person_runs.rs", "crates/sqlbuild-orchestration/src/runs/main/listings/list_person_run_nodes.rs", "crates/sqlbuild-orchestration/src/runs/main/listings/list_person_run_edges.rs", "crates/sqlbuild-orchestration/src/runs/main/listings/list_run_nodes.rs", "crates/sqlbuild-orchestration/src/runs/main/listings/list_runs.rs", "crates/sqlbuild-orchestration/src/runs/_helpers/lifecycle/reads.rs", "crates/sqlbuild-orchestration/src/warehouse_history/_helpers/checks.rs", "crates/sqlbuild-orchestration/src/scheduler/main/list_person_ticks.rs", "crates/sqlbuild-orchestration/src/store/main/read_records.rs", "crates/sqlbuild-orchestration/src/platform/main/work/location_work.rs", "crates/sqlbuild-orchestration/src/scheduler/main/list_ticks.rs", "crates/sqlbuild-orchestration/src/sensors/_helpers/ticks/attempts.rs", "crates/sqlbuild-orchestration/src/sensors/_helpers/ticks/facts.rs", "crates/sqlbuild-orchestration/src/sensors/main/read_person_sensor_events.rs", "crates/sqlbuild-orchestration/src/sensors/main/read_sensor_events.rs", "crates/sqlbuild-orchestration/src/snapshots/main/reads/read_current_record.rs", "crates/sqlbuild-orchestration/src/snapshots/main/reads/read_snapshot_documents.rs", "crates/sqlbuild-orchestration/src/snapshots/main/reads/read_snapshot_nodes.rs", "crates/sqlbuild-orchestration/src/warehouse_metadata/main/person_reads/read_person_catalog.rs", "crates/sqlbuild-orchestration/src/warehouse_history/main/read_person_check.rs", "crates/sqlbuild-orchestration/src/warehouse_history/main/read_person_checks.rs", "crates/sqlbuild-orchestration/src/warehouse_history/main/read_person_maintenance.rs", "crates/sqlbuild-orchestration/src/warehouse_history/main/read_person_microbatch_coverage.rs", "crates/sqlbuild-orchestration/src/warehouse_metadata/main/person_reads/read_person_statistics.rs", "crates/sqlbuild-orchestration/src/warehouse_history/main/read_person_node_runs.rs", "crates/sqlbuild-orchestration/src/warehouse_history/main/read_person_run_events.rs", "crates/sqlbuild-orchestration/src/warehouse_history/main/read_person_run_ignored_audits.rs", "crates/sqlbuild-orchestration/src/warehouse_history/main/read_person_run_statements.rs", "crates/sqlbuild-orchestration/src/warehouse_history/_helpers/node_runs.rs", "crates/sqlbuild-orchestration/src/scheduler/_helpers/reads.rs"]
 reason = "Each is one control-store read with its own SQL and record type. Transactions, person authorization and decoding go through the shared begin_authorized, row_in_target, query_records, read_records and query_bodies helpers; what remains alike is the call shape."
 
 [[dupes.allowlist]]
@@ -2076,10 +2092,22 @@ symbols = ["log_cause"]
 reason = "The server log is where operators find a control database failure: the request it failed, the sentence the API returned, and each cause's own message, never a password or stack trace. Requests and the health probe that meet the failure have no caller to return it to beyond the response."
 
 [[targets.rust.rule_exceptions]]
+rule = "FPRSH011"
+path = "crates/sqlbuild-orchestration/src/health/main/log_read_timeout.rs"
+symbols = ["log_read_timeout"]
+reason = "A read the control database stopped at its statement limit fails only that request, so health stays healthy; the server log is where operators still see which request and what it read. The request has no caller to return it to beyond its 504 response."
+
+[[targets.rust.rule_exceptions]]
 rule = "FPRSS130"
 path = "crates/sqlbuild-orchestration/src/warehouse_history/_helpers/audit_repeats.rs"
 symbols = ["audit_due", "record_audit"]
 reason = "A page following a run repeats its output reads every few seconds; this process-wide record of when each person last had each kind of read of each run audited lets the server audit those reads once per window rather than writing an audit row per poll. Authorization still runs on every read."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSS130"
+path = "crates/sqlbuild-orchestration/src/warehouse_history/_helpers/run_recall.rs"
+symbols = ["shared_run_statements", "InFlightEntry::drop"]
+reason = "Everyone following a large run polls the same page of its statements; this process-wide map of the page reads under way lets requests share one read instead of each running it against the control store; a request waits out a read already under way, whose snapshot may predate it, and shares the next. An entry lives only while its read runs, in a task of its own that removes it however the read ends, so an abandoned request never holds a connection. Authorization still runs on every request."
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSH011"
@@ -2413,7 +2441,7 @@ pending_budgets = [
     "crates/sqlbuild-python-compile/src/compile_driver/_helpers/assembly/assembly_analysis.rs=12",
     "crates/sqlbuild-python-compile/src/compile_driver/_helpers/assembly/assembly_checks.rs=5",
     "crates/sqlbuild-python-compile/src/compile_driver/_helpers/assembly/assembly_models.rs=3",
-    "crates/sqlbuild-python-compile/src/compile_driver/_helpers/assembly/assembly_project.rs=6",
+    "crates/sqlbuild-python-compile/src/compile_driver/_helpers/assembly/assembly_project.rs=5",
     "crates/sqlbuild-python-compile/src/compile_driver/_helpers/assembly/assembly_sql_tests.rs=6",
     "crates/sqlbuild-python-compile/src/compile_driver/_helpers/setup/inputs.rs=3",
     "crates/sqlbuild-python-compile/src/compile_driver/_helpers/setup/pipeline.rs=1",
@@ -2425,11 +2453,11 @@ pending_budgets = [
     "crates/sqlbuild-python-compile/src/compile_driver/_helpers/stages/analysis.rs=8",
     "crates/sqlbuild-python-compile/src/compile_driver/_helpers/stages/analysis_cache.rs=20",
     "crates/sqlbuild-python-compile/src/compile_driver/_helpers/stages/assembly.rs=3",
-    "crates/sqlbuild-python-compile/src/compile_driver/_helpers/stages/command.rs=21",
+    "crates/sqlbuild-python-compile/src/compile_driver/_helpers/stages/command.rs=20",
     "crates/sqlbuild-python-compile/src/compile_driver/_helpers/stages/deferral.rs=1",
     "crates/sqlbuild-python-compile/src/compile_driver/_helpers/stages/diff.rs=3",
     "crates/sqlbuild-python-compile/src/compile_driver/_helpers/stages/discovery.rs=3",
-    "crates/sqlbuild-python-compile/src/compile_driver/_helpers/stages/phases.rs=12",
+    "crates/sqlbuild-python-compile/src/compile_driver/_helpers/stages/phases.rs=10",
     "crates/sqlbuild-python-compile/src/compile_driver/main/setup/compile_adapter_context.rs=2",
     "crates/sqlbuild-python-compile/src/compile_driver/main/setup/compiled_phase.rs=1",
     "crates/sqlbuild-python-compile/src/compile_driver/main/setup/progress.rs=1",
@@ -2547,9 +2575,9 @@ pending_budgets = [
     "crates/sqlbuild-python-front/src/compile_attachment/main/build_effective_settings.rs=3",
     "crates/sqlbuild-python-front/src/compile_driver/_helpers/config_validation.rs=1",
     "crates/sqlbuild-python-front/src/contracts/_helpers/effective_config.rs=2",
-    "crates/sqlbuild-python-front/src/contracts/_helpers/spec_resolution.rs=3",
+    "crates/sqlbuild-python-front/src/contracts/_helpers/spec_resolution.rs=1",
     "crates/sqlbuild-python-front/src/contracts/main/resolve_effective_collection_rendering.rs=1",
-    "crates/sqlbuild-python-front/src/contracts/main/resolve_effective_scenario_config.rs=5",
+    "crates/sqlbuild-python-front/src/contracts/main/resolve_effective_scenario_config.rs=0",
     "crates/sqlbuild-python-front/src/cost_context/_helpers/context.rs=3",
     "crates/sqlbuild-python-front/src/cost_context/main/instant_micros.rs=6",
     "crates/sqlbuild-python-front/src/cost_context/main/native_decimal.rs=1",
@@ -2931,7 +2959,7 @@ pending_budgets = [
     "crates/sqlbuild-python/src/bindings/_helpers/command_runtime/runtime_errors.rs=2",
     "crates/sqlbuild-python/src/bindings/_helpers/command_runtime/warehouse_scope.rs=4",
     "crates/sqlbuild-python/src/bindings/_helpers/command_runtime/warehouses.rs=2",
-    "crates/sqlbuild-python/src/bindings/_helpers/compile_driver/plan_pipeline.rs=6",
+    "crates/sqlbuild-python/src/bindings/_helpers/compile_driver/plan_pipeline.rs=5",
     "crates/sqlbuild-python/src/bindings/_helpers/compile_driver/plan_result.rs=7",
     "crates/sqlbuild-python/src/bindings/_helpers/compile_driver/static_context.rs=3",
     "crates/sqlbuild-python/src/bindings/_helpers/contract_command/command.rs=17",
@@ -3022,9 +3050,9 @@ pending_budgets = [
     "crates/sqlbuild-python/src/bindings/_helpers/review_command/execution.rs=1",
     "crates/sqlbuild-python/src/bindings/_helpers/review_command/support.rs=2",
     "crates/sqlbuild-python/src/bindings/_helpers/scenario_command/capture_command.rs=3",
-    "crates/sqlbuild-python/src/bindings/_helpers/scenario_command/conversions.rs=3",
-    "crates/sqlbuild-python/src/bindings/_helpers/scenario_command/presentation.rs=5",
-    "crates/sqlbuild-python/src/bindings/_helpers/scenario_command/setup.rs=13",
+    "crates/sqlbuild-python/src/bindings/_helpers/scenario_command/conversions.rs=1",
+    "crates/sqlbuild-python/src/bindings/_helpers/scenario_command/presentation.rs=3",
+    "crates/sqlbuild-python/src/bindings/_helpers/scenario_command/setup.rs=10",
     "crates/sqlbuild-python/src/bindings/_helpers/scenario_command/snapshot_sync.rs=2",
     "crates/sqlbuild-python/src/bindings/_helpers/scenario_command/test_command.rs=14",
     "crates/sqlbuild-python/src/bindings/_helpers/scopes/scope_command.rs=8",
@@ -3263,7 +3291,7 @@ pending_budgets = [
     "crates/sqlbuild-python/src/bindings/_helpers/dbt_interop/reference_resolver.rs=1",
     "crates/sqlbuild-python/src/bindings/_helpers/dbt_interop/runner.rs=2",
     "crates/sqlbuild-python/src/bindings/_helpers/debug_command/run_debug.rs=4",
-    "crates/sqlbuild-python/src/bindings/_helpers/diff_report/query.rs=4",
+    "crates/sqlbuild-python/src/bindings/_helpers/diff_report/query.rs=0",
     "crates/sqlbuild-python/src/bindings/_helpers/format_command/command.rs=2",
     "crates/sqlbuild-python/src/bindings/_helpers/format_command/files.rs=1",
     "crates/sqlbuild-python/src/bindings/_helpers/format_command/run.rs=6",
@@ -3279,7 +3307,7 @@ pending_budgets = [
     "crates/sqlbuild-python/src/bindings/_helpers/refactor/refactor_command.rs=4",
     "crates/sqlbuild-python/src/bindings/_helpers/review_command/comparison.rs=8",
     "crates/sqlbuild-python/src/bindings/_helpers/review_command/execution.rs=3",
-    "crates/sqlbuild-python/src/bindings/_helpers/scenario_command/presentation.rs=10",
+    "crates/sqlbuild-python/src/bindings/_helpers/scenario_command/presentation.rs=4",
     "crates/sqlbuild-python/src/bindings/_helpers/scenario_command/setup.rs=7",
     "crates/sqlbuild-python/src/bindings/_helpers/scenario_command/snapshot_sync.rs=1",
     "crates/sqlbuild-python/src/bindings/_helpers/scenario_command/test_command.rs=5",
@@ -4229,6 +4257,12 @@ reason = "Each method writes one discovery feature's own fixture files for the c
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSS130"
+path = "crates/sqlbuild-orchestration/src/store/_helpers/copy_count.rs"
+symbols = ["count_copy"]
+reason = "Test-only (cfg(test)): the republish load test counts the whole-snapshot copies the API server makes while it serves readers, and the server's request tasks have no handle to the test and inherit no task-local; the measurement runs alone in its own process, so the process-wide count is the test's own."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSS130"
 path = "crates/sqlbuild-orchestration/src/run_output/_helpers/worker/upload.rs"
 symbols = ["attached"]
 reason = "A worker process runs one run, and the bytes it prints reach the uploader through the process-wide output capture, which has no handle to the worker; the uploader is attached once when the run starts and taken once when it finishes."
@@ -4252,3 +4286,19 @@ reason = "project_attribute falls back to a record field or getattr, project_fie
 [[dupes.allowlist]]
 paths = ["crates/sqlbuild-python-project/src/graph/_helpers/python_nodes/python_selection.rs", "crates/sqlbuild-python-planner/src/planner_resolution/_helpers/references/sources.rs", "crates/sqlbuild-python-project/src/references/_helpers/reference_facts.rs"]
 reason = "source_loaders reads each source's name and loader, the planner's rows a column's name and type, ref_keys a reference's kind and name; only the iterate-and-extract-two-fields shape is alike."
+
+[[dupes.allowlist]]
+paths = ["crates/sqlbuild-python-compile/src/manifest/_helpers/rows.rs", "crates/sqlbuild-python-output/src/build_progress/_helpers/result_text.rs"]
+reason = "Each reads its own Python object (a manifest relation, an audit plan, a Python build node) into its own native struct, one attribute per field, in crates that don't depend on each other; only the field-read shape is alike."
+
+[[dupes.allowlist]]
+paths = ["crates/sqlbuild-python-output/src/build_progress/_helpers/result_text.rs"]
+reason = "seed_result_text and function_result_text already share node_result_text; each passes its own result type's name, kind, status, error, warnings and skip reason, so only the delegating call shape is alike."
+
+[[dupes.allowlist]]
+paths = ["src/sqlbuild/adapter/relations/main/cached_relation_columns.py", "src/sqlbuild/adapter/relations/main/cached_relation_exists.py", "src/sqlbuild/adapter/relations/main/cached_relation_type.py"]
+reason = "Each is the typed entry point for one lookup kind (columns, existence, type) and hands its own adapter read to read_through_relation_metadata_cache, which owns the caching; only the delegating call shape is alike."
+
+[[dupes.allowlist]]
+paths = ["crates/sqlbuild-orchestration/src/runs/_helpers/lifecycle/retries.rs", "crates/sqlbuild-orchestration/src/snapshots/main/reads/read_snapshot_keys.rs"]
+reason = "member_unfinished reads a member attempt's unfinished run nodes and keeps those its own failures stopped; read_snapshot_keys reads a snapshot's node keys. Different tables and filters; only the query-then-collect-node-keys shape is alike."

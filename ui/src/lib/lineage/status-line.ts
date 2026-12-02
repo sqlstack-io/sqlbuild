@@ -3,9 +3,8 @@
 // its icon, then the status word to its dot. (The checks badge is already an icon and a count.)
 
 import { measureText, type Measure } from '$lib/components/graph/compact-title';
+import { STATUS_ROOM } from './geometry';
 
-/** The room on a card's status line: the card's 236 px less its border and padding. */
-export const STATUS_ROOM = 236 - 2 - 2 * 10;
 const GAP = 6;
 const DOT = 7;
 /** A drift chip's icon, gap, padding and border around its word. */

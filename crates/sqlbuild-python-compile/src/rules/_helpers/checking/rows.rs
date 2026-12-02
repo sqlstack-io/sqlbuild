@@ -14,7 +14,7 @@ use pyo3::{
     FromPyObject, IntoPyObject, IntoPyObjectExt, pyclass, pyfunction, pymethods, wrap_pyfunction,
 };
 use serde_json::{Value, json};
-use sqlbuild_rules::constants::API_VERSION;
+use sqlbuild_rules::constants::{API_VERSION, BUILT_IN_STAGES};
 use sqlbuild_rules::engine::main::build_models::build_models;
 use sqlbuild_rules::engine::main::evaluate_rows::evaluate_rows;
 use sqlbuild_rules::engine::main::finalize_rows::finalize_rows;
@@ -424,6 +424,10 @@ fn evaluated<'py>(
                 evaluation.cache_misses.into_bound_py_any(py)?,
             ),
             ("built_in_ms", evaluation.built_in_ms.into_bound_py_any(py)?),
+            (
+                "built_in_stages",
+                built_in_stages(py, evaluation.built_in_stage_ms)?,
+            ),
             ("reused", evaluation.reused.into_bound_py_any(py)?),
             ("skipped_models", PyTuple::new(py, skipped)?.into_any()),
         ],
@@ -607,4 +611,10 @@ pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(evaluate_rules_request, module)?)?;
     module.add_function(wrap_pyfunction!(finalize_rule_findings_rows, module)?)?;
     Ok(())
+}
+
+/// `(("project-wide rules", ms), ("per-model rules", ms), ("Python rules", ms))`.
+fn built_in_stages(py: Python<'_>, stage_ms: [u64; 3]) -> PyResult<Bound<'_, PyAny>> {
+    let stages: Vec<(&str, u64)> = BUILT_IN_STAGES.into_iter().zip(stage_ms).collect();
+    Ok(PyTuple::new(py, stages)?.into_any())
 }

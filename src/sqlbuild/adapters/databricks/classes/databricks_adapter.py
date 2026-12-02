@@ -55,6 +55,7 @@ from sqlbuild.adapter.contract.main.complete_table_freshness_results import (
 )
 from sqlbuild.adapter.contract.main.estimates_one_at_a_time import estimates_one_at_a_time
 from sqlbuild.adapter.contract.main.normalize_seed_csv_value import normalize_seed_csv_value
+from sqlbuild.adapter.contract.main.physical_layout import physical_layout
 from sqlbuild.adapter.contract.main.run_relation_read_probe import run_relation_read_probe
 from sqlbuild.adapter.contract.main.same_view_definition import same_view_definition
 from sqlbuild.adapter.contract.main.temporary_function_copy import temporary_function_copy
@@ -109,6 +110,7 @@ from sqlbuild.adapter.contract.types import (
     TableFreshnessStatus,
     TablePromotionMode,
 )
+from sqlbuild.adapter.relations.classes.run_relation_listings import RunRelationListings
 from sqlbuild.adapter.relations.main.get_columns_for_relations import (
     get_columns_for_relations_bulk,
 )
@@ -127,6 +129,7 @@ from sqlbuild.adapters.databricks._helpers.grants import (
 )
 from sqlbuild.adapters.databricks._helpers.rebuilt_rows import rebuilt_rows
 from sqlbuild.adapters.databricks._helpers.relation_usage import read_relation_usage
+from sqlbuild.adapters.databricks._helpers.table_layout import render_table_layout
 from sqlbuild.adapters.databricks.classes.databricks_connection import _DatabricksConnection
 from sqlbuild.adapters.databricks.constants import (
     CURRENT_CATALOG_INFORMATION_SCHEMA,
@@ -136,6 +139,7 @@ from sqlbuild.adapters.databricks.constants import (
     DELTA_DEFAULT_LOG_RETENTION_DAYS,
     DELTA_RELATION_FORMAT,
     DESCRIBE_DETAIL_ROW_WIDTH,
+    DESCRIBE_SECTION_PREFIX,
     DETAILED_TABLE_INFORMATION_MARKER,
     MERGE_OPERATION_COLUMN,
     NON_ROW_RESULT_COLUMN_NAMES,
@@ -1294,8 +1298,20 @@ class DatabricksAdapter(
         schema: str | None,
         name: str,
     ) -> bool:
+        """Answer from the build's listing of the schema; one relation's catalog read otherwise."""
+
         if database is None or schema is None:
             return False
+        answered, listed = RunRelationListings.listing_answer(
+            adapter=self,
+            connection=connection,
+            database=database,
+            schema=schema,
+            name=name,
+            fold=str,
+        )
+        if answered:
+            return listed is not None
         query: str = (
             f"SELECT 1 FROM {self._information_schema(database)}.tables "
             f"WHERE table_schema = {self._string_literal(schema)} "
@@ -1451,6 +1467,16 @@ class DatabricksAdapter(
             cursor.close()
         return tuple(ColumnInfo(name=str(row[0]).lower(), type=str(row[1]).upper()) for row in rows)
 
+    def existing_relation_columns(
+        self, *, connection: Any, database: str | None, schema: str | None, name: str
+    ) -> tuple[ColumnInfo, ...]:
+        """One relation's columns from DESCRIBE TABLE, which fails for a missing relation."""
+
+        relation: str = ".".join(
+            f"`{part.replace('`', '``')}`" for part in (database, schema, name) if part is not None
+        )
+        return self.describe_relation(connection=connection, relation=relation)
+
     def get_all_columns(
         self,
         *,
@@ -1459,21 +1485,30 @@ class DatabricksAdapter(
         schemas: tuple[str, ...] | None,
         names: tuple[str, ...] | None = None,
     ) -> dict[str, tuple[ColumnInfo, ...]]:
-        relations: tuple[RelationInfo, ...] = self.list_relations(
-            connection=connection,
-            database=database,
-            schemas=schemas,
-            names=names,
+        """Every listed relation's columns in one information_schema read."""
+
+        if database is None or not schemas:
+            return {}
+        query: str = (
+            "SELECT table_schema, table_name, column_name, full_data_type "
+            f"FROM {self._information_schema(database)}.columns WHERE 1=1"
+            + self._build_in_filter(column="table_schema", values=schemas)
+            + (self._build_in_filter(column="table_name", values=names) if names else "")
+            + " ORDER BY table_schema, table_name, ordinal_position"
         )
-        return {
-            relation.name: self.get_columns(
-                connection=connection,
-                database=database,
-                schema=relation.schema,
-                name=relation.name,
+        cursor: Any = connection.cursor()
+        try:
+            cursor.execute(query)
+            rows: list[tuple[Any, ...]] = cursor.fetchall()
+        finally:
+            cursor.close()
+        by_relation: dict[tuple[str, str], list[ColumnInfo]] = {}
+        row: tuple[Any, ...]
+        for row in rows:
+            by_relation.setdefault((str(row[0]).lower(), str(row[1]).lower()), []).append(
+                ColumnInfo(name=str(row[2]).lower(), type=str(row[3]).upper())
             )
-            for relation in relations
-        }
+        return {relation[1]: tuple(columns) for relation, columns in by_relation.items()}
 
     def close(self, connection: _DatabricksConnection) -> None:
         """Close a Databricks connection."""
@@ -1625,7 +1660,12 @@ class DatabricksAdapter(
             self.execute(connection=connection, sql=statement)
 
     def render_create_table_as(self, *, destination: str, sql: str) -> tuple[str, ...]:
-        return (f"CREATE OR REPLACE TABLE {destination} AS {sql}",)
+        return self._render_create_table_with_layout(destination=destination, sql=sql, layout={})
+
+    def _render_create_table_with_layout(
+        self, *, destination: str, sql: str, layout: dict[str, Any]
+    ) -> tuple[str, ...]:
+        return (f"CREATE OR REPLACE TABLE {destination}{render_table_layout(layout)} AS {sql}",)
 
     def render_create_view_as(self, *, destination: str, sql: str) -> tuple[str, ...]:
         return (f"CREATE OR REPLACE VIEW {destination} AS {sql}",)
@@ -1813,6 +1853,21 @@ class DatabricksAdapter(
             f"DROP VIEW{exists_clause} {destination}",
         )
 
+    def render_cursor_window(
+        self,
+        *,
+        column_sql: str,
+        cursor_start: str,
+        cursor_end: str,
+        cursor_type: str | None = None,
+    ) -> str:
+        """The condition that `column_sql` lies in the cursor window a delete_insert replaces."""
+
+        return (
+            f"{column_sql} >= {self._render_cursor_bound_string(cursor_start)} "
+            f"AND {column_sql} < {self._render_cursor_bound_string(cursor_end)}"
+        )
+
     def render_delete_insert_cursor(
         self,
         *,
@@ -1829,15 +1884,18 @@ class DatabricksAdapter(
         if columns is not None:
             column_list = f" ({', '.join(self.render_identifier(column) for column in columns)})"
         quoted_cursor_column: str = self.render_identifier(cursor_column)
-        start_bound: str = self._render_cursor_bound_string(cursor_start)
-        end_bound: str = self._render_cursor_bound_string(cursor_end)
-        replace_where: str = (
-            f"{quoted_cursor_column} >= {start_bound} AND {quoted_cursor_column} < {end_bound}"
+        replace_where: str = self.render_cursor_window(
+            column_sql=quoted_cursor_column,
+            cursor_start=cursor_start,
+            cursor_end=cursor_end,
+            cursor_type=cursor_type,
         )
         if unique_key and columns is not None:
-            window: str = (
-                f"__target.{quoted_cursor_column} >= {start_bound} "
-                f"AND __target.{quoted_cursor_column} < {end_bound}"
+            window: str = self.render_cursor_window(
+                column_sql=f"__target.{quoted_cursor_column}",
+                cursor_start=cursor_start,
+                cursor_end=cursor_end,
+                cursor_type=cursor_type,
             )
             return (
                 self._render_keyed_replace_merge(
@@ -2056,7 +2114,9 @@ class DatabricksAdapter(
     def render_replace_table_from_relation(
         self, *, destination: str, origin: str
     ) -> tuple[str, ...]:
-        return (f"CREATE OR REPLACE TABLE {destination} AS SELECT * FROM {origin}",)
+        """A deep clone, which keeps the origin's partitioning, clustering and table properties."""
+
+        return (f"CREATE OR REPLACE TABLE {destination} DEEP CLONE {origin}",)
 
     def render_add_columns(
         self,
@@ -2150,8 +2210,9 @@ class DatabricksAdapter(
         config: dict[str, Any] | None = None,
         statement_recorder: StatementRecorder,
     ) -> None:
-        del config
-        statements: tuple[str, ...] = self.render_create_table_as(destination=destination, sql=sql)
+        statements: tuple[str, ...] = self._render_create_table_with_layout(
+            destination=destination, sql=sql, layout=physical_layout(config)
+        )
         statement_recorder.record_many(statements)
         statement: str
         for statement in statements:
@@ -2598,7 +2659,7 @@ class DatabricksAdapter(
     def rebuilt_table_row_count(
         self, *, connection: Any, database: str | None, schema: str | None, name: str
     ) -> int | None:
-        """The rows the rebuild's ``CREATE OR REPLACE TABLE ... AS`` wrote, from the Delta log."""
+        """The rows the rebuild wrote, from the Delta log; a promoting clone counts the table."""
 
         target: str = ".".join(
             self.render_identifier(part) for part in (database, schema, name) if part is not None
@@ -2610,7 +2671,22 @@ class DatabricksAdapter(
             rows: list[tuple[Any, ...]] = cursor.fetchall()
         finally:
             cursor.close()
-        return rebuilt_rows(columns=columns, rows=rows)
+        return rebuilt_rows(
+            columns=columns,
+            rows=rows,
+            count_rows=lambda: self._table_row_count(connection=connection, target=target),
+        )
+
+    def _table_row_count(self, *, connection: Any, target: str) -> int | None:
+        """Rows in a Delta table; Delta answers a bare count from its file statistics."""
+
+        cursor: Any = connection.cursor()
+        try:
+            cursor.execute(f"SELECT COUNT(*) FROM {target}")
+            row: tuple[Any, ...] | None = cursor.fetchone()
+        finally:
+            cursor.close()
+        return int(row[0]) if row is not None and row[0] is not None else None
 
     def estimate_relation_row_count(
         self,
@@ -3049,22 +3125,25 @@ class DatabricksAdapter(
         return tuple(samples)
 
     def describe_relation(self, *, connection: Any, relation: str) -> tuple[ColumnInfo, ...]:
-        """Return Databricks relation metadata using DESCRIBE TABLE."""
+        """Columns from DESCRIBE TABLE, up to its first section such as partition information."""
 
-        selectable_row_column_count: int = 2
         cursor: Any = connection.cursor()
         try:
             cursor.execute(f"DESCRIBE TABLE {relation}")
             rows: list[tuple[Any, ...]] = cursor.fetchall()
         finally:
             cursor.close()
-        return tuple(
-            ColumnInfo(name=str(row[0]).lower(), type=str(row[1]).upper())
-            for row in rows
-            if len(row) >= selectable_row_column_count
-            and str(row[0]).strip()
-            and not str(row[0]).startswith("#")
-        )
+        columns: list[ColumnInfo] = []
+        row: tuple[Any, ...]
+        for row in rows:
+            column_name: str = str(row[0] or "").strip()
+            data_type: str = str(row[1] or "").strip()
+            if not column_name or (
+                column_name.startswith(DESCRIBE_SECTION_PREFIX) and not data_type
+            ):
+                break
+            columns.append(ColumnInfo(name=column_name.lower(), type=data_type.upper()))
+        return tuple(columns)
 
     def build_cursor_filter(
         self,

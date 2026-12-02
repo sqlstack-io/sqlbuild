@@ -107,6 +107,13 @@ updates a `nightly-verify` issue. While that issue is open, release pull request
 closing it after a fix or a confirmed flake re-runs their checks. Each release builds and checks
 every wheel platform.
 
+While a release pull request's distributions are built and checked, the merge queue holds back
+any merge group with a commit that would change that release, such as a `feat` or `fix`, and
+labels its pull requests `release-freeze`. A `ci`, `docs`, `test` or `chore` change keeps merging.
+A held pull request goes back in the queue by itself when the release merges, when the release's
+checks fail, or 180 minutes after they started; don't push to it or re-queue it by hand to get it
+moving.
+
 For focused iteration, run the narrowest relevant pytest target, for example:
 
 ```bash

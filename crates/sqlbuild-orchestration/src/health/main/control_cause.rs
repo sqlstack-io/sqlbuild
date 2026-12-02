@@ -12,7 +12,9 @@ pub fn control_cause(
     (target, pool_full): (&ControlTarget, bool),
 ) -> Option<ControlCause> {
     let (case, chain): (ControlCauseCase, Vec<String>) = match error {
-        ControlError::Database(error) => (database_case(error, pool_full), database_chain(error)),
+        ControlError::Database(error) | ControlError::ReadTimedOut(error) => {
+            (database_case(error, pool_full), database_chain(error))
+        }
         ControlError::Sqlite(error) => (sqlite_case(error), chain(error)),
         ControlError::Worker(error) => (ControlCauseCase::Other, chain(error)),
         ControlError::Io(error) => (ControlCauseCase::Other, chain(error)),

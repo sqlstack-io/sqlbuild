@@ -196,13 +196,21 @@ _STEADY_EVENTS_FILES: dict[str, str] = {
             description="--no-job-settings builds with the project's settings",
             build_args=("--select", "job:orders_job", "--no-job-settings"),
             expected_amount=1,
-            expected_fragments=("(concurrency: 4)", "TOTAL=3"),
+            expected_fragments=(
+                "(concurrency: 4)",
+                "Checks  PASS=1",
+                "PASS=2  WARN=0  FAIL=0  SKIP=0  TOTAL=2",
+            ),
         ),
         JobSettingsBuildTestCase(
             description="selecting the job's nodes without naming it takes none of its settings",
             build_args=("--select", "+orders"),
             expected_amount=1,
-            expected_fragments=("(concurrency: 4)", "TOTAL=3"),
+            expected_fragments=(
+                "(concurrency: 4)",
+                "Checks  PASS=1",
+                "PASS=2  WARN=0  FAIL=0  SKIP=0  TOTAL=2",
+            ),
         ),
     ],
     ids=lambda case: case.description,

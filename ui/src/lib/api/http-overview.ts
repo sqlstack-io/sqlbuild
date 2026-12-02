@@ -9,7 +9,7 @@ import type { Acknowledgement, AttentionAcknowledgement, AttentionItem, Attentio
 
 const DAY = 24 * 60 * 60 * 1000;
 const MODEL_KINDS = new Set(['view', 'table', 'incremental']);
-const PROBLEM_STATUSES = new Set(['failed', 'presumed_failed']);
+const PROBLEM_STATUSES = new Set(['failed']);
 const ACTIVE_STATUSES = new Set(['queued', 'launched', 'running', 'unresponsive']);
 
 export type OverviewInputs = {
@@ -52,7 +52,7 @@ export function problemRunsOf(topLevel: Run[], now: number): Run[] {
 	return [...latest.values()].filter((r) => PROBLEM_STATUSES.has(r.status)).sort((a, b) => Date.parse(b.endedAt!) - Date.parse(a.endedAt!));
 }
 
-const attentionRun = ({ id, jobKey, kind, status, statusReason, nodeCounts, startedAt, endedAt }: Run): AttentionRun => ({ id, jobKey, kind, status, statusReason, nodeCounts, startedAt, endedAt });
+const attentionRun = ({ id, jobKey, kind, status, statusReason, failure, nodeCounts, startedAt, endedAt }: Run): AttentionRun => ({ id, jobKey, kind, status, statusReason, failure, nodeCounts, startedAt, endedAt });
 
 /** Build state per top-level folder, for the nodes SQLBuild builds, by the server's status of each. */
 export function groupStatusOf(nodes: CatalogNode[]): GroupStatus[] {
@@ -82,6 +82,9 @@ export function overviewOf({ runs, checks, nodes, changes, events, triggers, ack
 		...topLevel
 			.filter((r) => r.status === 'unresponsive')
 			.map((r): AttentionItem => ({ kind: 'run_unresponsive', run: attentionRun(r), lastHeartbeatAt: null, acknowledged: acknowledged(r) })),
+		...topLevel
+			.filter((r) => r.waitingFor.length)
+			.map((r): AttentionItem => ({ kind: 'run_waiting', run: attentionRun(r), waitingFor: r.waitingFor })),
 		...events.filter((e) => e.active).map((event): AttentionItem => ({ kind: 'platform_event', event })),
 		...triggers.flatMap((t): AttentionItem[] => {
 			const failing = toSensorFailing(t.sensor_failing);
@@ -106,7 +109,7 @@ export function overviewOf({ runs, checks, nodes, changes, events, triggers, ack
 				total: recent.length,
 				success: count(['success']),
 				warn: count(['warn']),
-				failed: count(['failed', 'presumed_failed']),
+				failed: count(['failed']),
 				active: recent.filter((r) => ACTIVE_STATUSES.has(r.status)).length
 			},
 			checks: checkCountsOf(checks),

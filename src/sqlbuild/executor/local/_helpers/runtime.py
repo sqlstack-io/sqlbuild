@@ -12,6 +12,7 @@ from sqlbuild.executor.local.constants import (
 )
 
 _GUARD_RAISE: re.Pattern[str] = re.compile(r"'([a-z][a-z0-9_]*)#(?:[0-9a-f]{12}|\?): ([^']*)")
+_CROSSING_RAISE: re.Pattern[str] = re.compile(r"CrossingError: '([a-z][a-z0-9_]*): ([^']*)'")
 _INTERNAL_PREFIX: re.Pattern[str] = re.compile(r"^\s*INTERNAL Error:\s*")
 _INTERNAL_MARKER: re.Pattern[str] = re.compile(r"INTERNAL Error:\s*")
 _CONSTRUCT_WIDTH: int = 80
@@ -19,7 +20,7 @@ _INTERNAL_EXCEPTION: str = "InternalException"
 
 
 def local_run_refusal(*, error: Exception, fatal: bool) -> LocalRunRefusedError | None:
-    """Why a SQLQuack guard's raise or DuckDB internal error keeps a test off DuckDB, or None."""
+    """Why a SQLBabel guard's raise or DuckDB internal error keeps a test off DuckDB, or None."""
 
     message: str = str(error)
     guarded: LocalRunRefusedError | None = _guard_refusal(message)
@@ -41,12 +42,14 @@ def local_failure_refusal(message: str) -> LocalRunRefusedError | None:
 
 
 def _guard_refusal(message: str) -> LocalRunRefusedError | None:
-    raised: re.Match[str] | None = _GUARD_RAISE.search(message)
+    """A SQLBabel guard's raise, or a project Python function's value its runtime cannot cross."""
+
+    raised: re.Match[str] | None = _GUARD_RAISE.search(message) or _CROSSING_RAISE.search(message)
     if raised is None:
         return None
     guard: str = raised.group(1)
     return LocalRunRefusedError(
-        f"SQLQuack's guard {guard} raised in DuckDB: {raised.group(2)}",
+        f"SQLBabel's guard {guard} raised in DuckDB: {raised.group(2)}",
         category=GUARD_CATEGORY,
         construct=guard,
         help=CANNOT_RUN_LOCALLY_HELP,

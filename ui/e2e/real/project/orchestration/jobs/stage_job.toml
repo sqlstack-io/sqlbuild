@@ -1,0 +1,3 @@
+name = "stage_job"
+description = "Stage and join orders and payments"
+select = "sql/models orders_ready"

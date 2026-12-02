@@ -1,7 +1,7 @@
 # DuckShop runbook
 
-How to load DuckShop's synthetic data into Snowflake, build and test the project, capture the
-scenario snapshots, run the edge-case area, and clean up afterwards. Run every command from
+How to load DuckShop's synthetic data into Snowflake, build and test the project, run the
+scenarios locally, run the edge-case area, and clean up afterwards. Run every command from
 `benchmarks/duckshop/project` unless it says otherwise.
 
 Steps 3 to 6 run the core project only: they exclude the edge-case area (models tagged
@@ -129,33 +129,16 @@ Unit tests and scenarios read only their own fixtures, not the loaded data, so t
 or after the build. Their expected values were derived by hand; all 266 tests and 8 scenarios pass
 on Snowflake. Report any failure rather than editing the expectations to match.
 
-## 6. Capture the scenario snapshots and commit them
+## 6. Run the scenarios locally
 
 ```bash
-sqb scenario capture --exclude edge_cases
-sqb scenario test --local --strict --exclude edge_cases
+sqb scenario test --run-on local --exclude edge_cases
 ```
 
-Capture materialises each scenario's fixtures in Snowflake, downloads them as JSONL into
-`tests/_scenario_snapshots/`, and drops what it created. The local run then replays all 8
-scenarios on your machine from those files, with no warehouse connection; `--strict` fails on a
-missing or stale snapshot instead of skipping it.
-
-With SQLBuild 0.175.0 the local run is expected to end with `ERROR=8`: five scenarios fail while
-translating Snowflake SQL to DuckDB, and three report `X602` (stale snapshot) because of a
-SQLBuild fingerprint issue. Both are described in the README's status section. Capturing again does
-not clear the `X602` errors.
-
-The snapshots hold only the synthetic fixture rows and column types, but check them before
-committing. From the repository root:
-
-```bash
-grep -ril "<your schema>\|<your account>" benchmarks/duckshop/project/tests/_scenario_snapshots
-git add benchmarks/duckshop/project/tests/_scenario_snapshots
-git commit -m "test(benchmarks): capture DuckShop scenario snapshots"
-```
-
-The `grep` must print nothing. The repository's publication checks run on commit and push as usual.
+The local run converts each scenario's fixtures and models from Snowflake SQL to DuckDB with
+SQLBabel and runs them on your machine, with no warehouse connection. A scenario SQLBabel can't
+convert is listed under `Can't run locally` and fails the run; report it rather than rewriting the
+scenario to avoid the construct.
 
 ## 7. Edge cases
 
@@ -180,7 +163,7 @@ sqb scenario test --target edge --select edge_cases
 The build loads the `edge__*` sources from fixed rows that `data_scale` does not change, creates
 the area's Python functions (`sql/functions/python/edge_*.py`, tagged `edge_case`), then builds the edge
 models and runs their tests and audits. `fct_edge_delivery_events` is disabled and reports
-`skip: disabled` (see [Pending acceptance cases](#pending-acceptance-cases)).
+`skip: disabled` (see [Rows outside the window](#rows-outside-the-window)).
 
 `int_edge_basket_running_peaks` calls `edge_running_peaks`, a JavaScript function its pre-hook
 creates in the target schema. SQLBuild does not declare it, so the model's unit test needs a build
@@ -248,15 +231,13 @@ comment in the model or test says so; leave any column that can still differ bet
 the expected CTE and check it with an assertion instead. Run the capture twice on such tests: the
 second run must leave the files unchanged.
 
-Capture scenario snapshots for the edge scenarios with
-`sqb scenario capture --target edge --select edge_cases`.
-
-### Pending acceptance cases
+### Rows outside the window
 
 `fct_edge_delivery_events` filters its input by order date but is rebuilt by delivery date, so a
-rerun of a window deletes only that window's deliveries and inserts deliveries outside it again.
-It stays disabled (`enabled false`) until cursor `delete_insert` models guard rows outside the
-window; its unit test records the rows outside the window that the model emits today.
+window's load holds deliveries outside the window it replaces. SQLBuild refuses that load with
+`R012` rather than insert those deliveries again on every rerun. The model stays disabled
+(`enabled false`) as the acceptance case for the refusal; its unit test records the rows outside
+the window that the model emits.
 
 ## 8. Clean up
 

@@ -1,9 +1,11 @@
 //! The compile analysis sequence: discovery, graph, lineage, contracts, selection and rules.
 
+use crate::compile_driver::_helpers::setup::pipeline::COMPILE_PHASE;
 use crate::compile_driver::_helpers::setup::project::build_project_graph_with_analysis_selection;
 use crate::compile_driver::main::stages::discover_project_inputs::discover_project_inputs;
 use crate::lineage::main::build_project_column_lineage::build_project_column_lineage;
 use crate::rules::constants::RULE_FIX_AVAILABLE_NOTE;
+use crate::rules::constants::RULES_PHASE;
 use crate::rules::main::checking::rules_progress::rules_progress;
 use crate::rules::main::configuration::load_rules_config_with_cache::load_rules_config_with_cache;
 use crate::rules::main::rule::evaluate_rules::evaluate_rules;
@@ -11,7 +13,7 @@ use crate::rules::models::EarlyRulesScope;
 use crate::rules::models::EarlyRulesSettings;
 use crate::rules::models::EarlySqlLint;
 use pyo3::IntoPyObject;
-use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
+use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::{PyBool, PyDict, PyDictMethods, PyString, PyTuple, PyTupleMethods};
 use sqlbuild_analysis::graph::constants::PLANNER_DEFAULT_CODE;
 use sqlbuild_analysis::graph::errors::SelectorError;
@@ -21,6 +23,9 @@ use sqlbuild_python_base::boundary::main::imported::imported;
 use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::boundary::main::within::within;
 use sqlbuild_python_base::boundary::models::Status;
+use sqlbuild_python_base::build_progress::main::progress::current_projector::current_projector;
+use sqlbuild_python_base::build_progress::models::NativeProgressProjector;
+use sqlbuild_python_base::build_progress::models::PhaseProgress;
 use sqlbuild_python_base::command_runtime::main::resolve_cli_adapter::resolve_cli_adapter;
 use sqlbuild_python_base::compile_driver::constants::COLUMN_LINEAGE;
 use sqlbuild_python_base::compile_driver::constants::MODEL_CONTRACTS;
@@ -54,6 +59,10 @@ const FAST_COLUMN_LINEAGE: &str = "FAST";
 const GENERIC_DIALECT: &str = "generic";
 
 const TARGET_DIRECTORY: &str = "target";
+/// The phase that analyzes column lineage, as progress names it.
+const LINEAGE_PHASE: &str = "Column lineage";
+/// The phase that validates model contracts, as progress names it.
+const CONTRACTS_PHASE: &str = "Model contracts";
 
 /// `ColumnLineageMode.<member>`.
 fn column_lineage_mode<'py>(py: Python<'py>, member: &str) -> PyResult<Bound<'py, PyAny>> {
@@ -103,6 +112,8 @@ struct AnalysisOptions<'py> {
     analysis_selection: Bound<'py, PyAny>,
     status: Bound<'py, PyAny>,
     prepared_artifacts: Bound<'py, PyAny>,
+    /// Whether `--verbose` asked for the slowest rules and the built-in stages.
+    verbose: bool,
 }
 
 impl<'py> AnalysisOptions<'py> {
@@ -126,6 +137,10 @@ impl<'py> AnalysisOptions<'py> {
             prepared_artifacts: options
                 .get_item("prepared_artifacts")?
                 .unwrap_or_else(|| py.None().into_bound(py)),
+            verbose: match options.get_item("verbose")? {
+                Some(verbose) => verbose.is_truthy()?,
+                None => false,
+            },
         })
     }
 
@@ -133,11 +148,6 @@ impl<'py> AnalysisOptions<'py> {
     fn no_cache(&self) -> PyResult<bool> {
         native_field(&self.analysis_selection, "no_cache")?.is_truthy()
     }
-}
-
-/// `{seconds:.2f}`, as Python formats elapsed milliseconds over a thousand.
-fn seconds(milliseconds: u64) -> String {
-    format!("{:.2}", milliseconds as f64 / 1000.0)
 }
 
 /// Whether any of `diagnostics` is an error.
@@ -329,6 +339,10 @@ fn analyzed<'py>(
                 "skipped_models",
                 native_field(&rules_result, "skipped_models")?,
             ),
+            (
+                "built_in_rule_stages",
+                native_field(&rules_result, "built_in_stages")?,
+            ),
         ],
     )
 }
@@ -353,7 +367,6 @@ impl<'py> Driver<'_, 'py> {
     fn discover(&self) -> PyResult<(Bound<'py, PyAny>, u64)> {
         let py: Python<'py> = self.py;
         let started: Instant = Instant::now();
-        self.status.start("Discovering project...")?;
         let false_value: Bound<'py, PyAny> = PyBool::new(py, false).to_owned().into_any();
         let override_analysis: Bound<'py, PyAny> =
             if native_field(&self.options.profile_flags, "skip_discovery_sql_analysis")?
@@ -376,8 +389,6 @@ impl<'py> Driver<'_, 'py> {
         )?;
         reject_unit_test_selectors(&self.select, &self.exclude, &discovered)?;
         let discover_ms: u64 = elapsed_ms(started);
-        self.status
-            .complete(&format!("Discovered project. ({}s)", seconds(discover_ms)))?;
         Ok((discovered, discover_ms))
     }
 
@@ -399,7 +410,7 @@ impl<'py> Driver<'_, 'py> {
         let py: Python<'py> = self.py;
         let options: &AnalysisOptions<'py> = self.options;
         let started: Instant = Instant::now();
-        self.status.start("Compiling project graph...")?;
+        self.status.phase(PhaseProgress::started(COMPILE_PHASE))?;
         let lifecycle: Bound<'py, PyAny> = call_with(
             &host_entry(py, ExecutorHost::OperationLifecycle)?,
             &[
@@ -427,7 +438,7 @@ impl<'py> Driver<'_, 'py> {
                 FAST_COLUMN_LINEAGE
             },
         )?;
-        let graph: Bound<'py, PyAny> = within(&lifecycle, |_| {
+        let built: PyResult<Bound<'py, PyAny>> = within(&lifecycle, |_| {
             build_project_graph_with_analysis_selection(
                 py,
                 Some(keywords(
@@ -447,10 +458,14 @@ impl<'py> Driver<'_, 'py> {
                     ],
                 )?),
             )
-        })?;
+        });
         let graph_ms: u64 = elapsed_ms(started);
+        let seconds: f64 = graph_ms as f64 / 1000.0;
+        let graph: Bound<'py, PyAny> = self
+            .status
+            .failed_on_error((COMPILE_PHASE, seconds), built)?;
         self.status
-            .complete(&format!("Compiled project graph. ({}s)", seconds(graph_ms)))?;
+            .phase(PhaseProgress::ended(COMPILE_PHASE, seconds, String::new()))?;
         Ok((graph, graph_ms))
     }
 
@@ -461,13 +476,17 @@ impl<'py> Driver<'_, 'py> {
         dialect: &Bound<'py, PyAny>,
     ) -> PyResult<(Bound<'py, PyAny>, u64)> {
         let started: Instant = Instant::now();
-        self.status.start("Analyzing column lineage...")?;
-        let lineage: Bound<'py, PyAny> =
-            compile_lineage(graph, dialect, &self.options.lineage_mode)?;
+        self.status.phase(PhaseProgress::started(LINEAGE_PHASE))?;
+        let lineage: PyResult<Bound<'py, PyAny>> =
+            compile_lineage(graph, dialect, &self.options.lineage_mode);
         let lineage_ms: u64 = elapsed_ms(started);
-        self.status.complete(&format!(
-            "Analyzed column lineage. ({}s)",
-            seconds(lineage_ms)
+        let lineage: Bound<'py, PyAny> = self
+            .status
+            .failed_on_error((LINEAGE_PHASE, lineage_ms as f64 / 1000.0), lineage)?;
+        self.status.phase(PhaseProgress::ended(
+            LINEAGE_PHASE,
+            lineage_ms as f64 / 1000.0,
+            String::new(),
         ))?;
         Ok((lineage, lineage_ms))
     }
@@ -491,22 +510,24 @@ impl<'py> Driver<'_, 'py> {
                 &[("diagnostics", PyTuple::empty(py).into_any())],
             )?
         } else {
-            self.status.start("Validating model contracts...")?;
+            self.status.phase(PhaseProgress::started(CONTRACTS_PHASE))?;
             count_stage(py, MODEL_CONTRACTS, 1)?;
-            evaluate_model_contracts(
-                py,
-                project,
-                Some(dialect),
-                Some(&adapter.call_method0("default_table_promotion_mode")?),
+            let evaluated: PyResult<Bound<'py, PyAny>> = adapter
+                .call_method0("default_table_promotion_mode")
+                .and_then(|mode| evaluate_model_contracts(py, project, Some(dialect), Some(&mode)));
+            self.status.failed_on_error(
+                (CONTRACTS_PHASE, elapsed_ms(started) as f64 / 1000.0),
+                evaluated,
             )?
         };
         let wall_ms: u64 = elapsed_ms(started);
         let cpu_ended: f64 = thread_time.call0()?.extract()?;
         let cpu_ms: i64 = ((cpu_ended - cpu_started) * 1000.0) as i64;
         if !skip {
-            self.status.complete(&format!(
-                "Validated model contracts. ({}s)",
-                seconds(wall_ms)
+            self.status.phase(PhaseProgress::ended(
+                CONTRACTS_PHASE,
+                wall_ms as f64 / 1000.0,
+                String::new(),
             ))?;
         }
         Ok(ContractPhase {
@@ -516,8 +537,22 @@ impl<'py> Driver<'_, 'py> {
         })
     }
 
-    /// Stage artifacts when the compile is clean, then run the built-in and custom rules.
+    /// Run the rules phase, then print the progress lines it held under its phase line.
     fn rules(
+        &self,
+        inputs: (&Bound<'py, PyAny>, &Bound<'py, PyAny>, &Bound<'py, PyAny>),
+        diagnostics: (&Bound<'py, PyTuple>, &Bound<'py, PyAny>),
+        lint_dialect: &Bound<'py, PyAny>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let held: HeldPhaseLines = HeldPhaseLines::hold(self.py)?;
+        let ran: PyResult<Bound<'py, PyAny>> = self.run_rules(inputs, diagnostics, lint_dialect);
+        let lines: Vec<String> = held.release();
+        let written: PyResult<()> = held.write(self.py, &lines);
+        ran.and_then(|result| written.map(|()| result))
+    }
+
+    /// Stage artifacts when the compile is clean, then run the built-in and custom rules.
+    fn run_rules(
         &self,
         (graph, discovered, adapter): (&Bound<'py, PyAny>, &Bound<'py, PyAny>, &Bound<'py, PyAny>),
         (core_diagnostics, selected_keys): (&Bound<'py, PyTuple>, &Bound<'py, PyAny>),
@@ -547,8 +582,7 @@ impl<'py> Driver<'_, 'py> {
                 ],
             )?;
         }
-        self.status
-            .start("Evaluating built-in and custom rules...")?;
+        self.status.phase(PhaseProgress::started(RULES_PHASE))?;
         let monotonic: Bound<'py, PyAny> = imported(py, "time", "monotonic")?;
         let started: f64 = monotonic.call0()?.extract()?;
         let selected: Bound<'py, PyAny> = if self.select.is_truthy()? || self.exclude.is_truthy()? {
@@ -556,7 +590,7 @@ impl<'py> Driver<'_, 'py> {
         } else {
             py.None().into_bound(py)
         };
-        let result: Bound<'py, PyAny> = evaluate_rules(
+        let evaluated: PyResult<Bound<'py, PyAny>> = evaluate_rules(
             py,
             Some(keywords(
                 py,
@@ -571,11 +605,47 @@ impl<'py> Driver<'_, 'py> {
                     ("no_sql_analysis", options.no_sql_validation.clone()),
                 ],
             )?),
-        )?;
+        );
         let ended: f64 = monotonic.call0()?.extract()?;
-        let progress: String = rules_progress(ended - started, &result, false)?;
-        self.status.complete(&progress)?;
+        let result: Bound<'py, PyAny> = self
+            .status
+            .failed_on_error((RULES_PHASE, ended - started), evaluated)?;
+        self.status.phase(rules_progress(
+            ended - started,
+            &result,
+            (false, self.options.verbose),
+        )?)?;
         Ok(result)
+    }
+}
+
+/// Progress lines written while the rules phase runs, held so they print under its phase line.
+struct HeldPhaseLines(Option<Py<NativeProgressProjector>>);
+
+impl HeldPhaseLines {
+    /// Hold the projector's lines, unless an outer caller already holds them.
+    fn hold(py: Python<'_>) -> PyResult<Self> {
+        let projector: Option<Py<NativeProgressProjector>> =
+            current_projector(py)?.filter(|projector| !projector.get().is_holding());
+        if let Some(projector) = &projector {
+            projector.get().hold_lines();
+        }
+        Ok(Self(projector))
+    }
+
+    /// Write lines as they come again, returning those held back.
+    fn release(&self) -> Vec<String> {
+        self.0
+            .as_ref()
+            .map(|projector| projector.get().release_lines())
+            .unwrap_or_default()
+    }
+
+    fn write(&self, py: Python<'_>, lines: &[String]) -> PyResult<()> {
+        match &self.0 {
+            Some(projector) => projector.get().write_held(py, lines),
+            None => Ok(()),
+        }
     }
 }
 

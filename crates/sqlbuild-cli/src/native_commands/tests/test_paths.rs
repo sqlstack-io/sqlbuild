@@ -1,13 +1,14 @@
 use std::path::{Path, PathBuf};
 
 use crate::native_commands::_helpers::command::paths::{
-    location_files, location_output_folders, location_watch, pathlib_path, resolved_path,
+    location_files, location_output_folders, location_watch, resolved_path,
 };
 use crate::native_commands::models::LocationWatch;
 use crate::native_commands::tests::helpers::write_tree;
 use crate::native_commands::tests::test_types::{
     OutputWatchTestCase, PathlibTestCase, ResolveTestCase,
 };
+use sqlbuild_cache::project_snapshot::main::pathlib_path::pathlib_path;
 
 #[test]
 fn given_project_dir_text_when_building_a_path_then_pathlib_normalisation_applies() {

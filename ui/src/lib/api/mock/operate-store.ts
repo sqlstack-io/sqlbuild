@@ -11,6 +11,7 @@ import { ApiError } from '../client';
 import type { LocalChangeBus } from '../signals';
 import { memberLinks, pairKey } from '$lib/lineage/member-graph';
 import type {
+	MemberRetryScope,
 	Acknowledgement,
 	AttentionAcknowledgement,
 	ConditionShape,
@@ -34,10 +35,11 @@ import type {
 	LaunchVerb,
 	Principal,
 	QueueEntry,
+	NodeWait,
 	QueueWait,
-	RerunMode,
 	Run,
 	RunDetail,
+	RunEdge,
 	RunEventPage,
 	RunEventQuery,
 	RunListQuery,
@@ -50,7 +52,7 @@ import type {
 	RunRow,
 	RunRowPage,
 	RunRowQuery,
-	RunStatement,
+	RunStatementPage,
 	RunCostRow,
 	CostSummary,
 	NodeBuildCost,
@@ -99,7 +101,7 @@ import {
 import { SCHEDULER } from './principals';
 import { costFolder, costPeriod, costSelectionOf, costSeriesOf, type CostRowIn } from './cost-rows';
 import { resolveRunId, setRunResolver, type RunResults } from './operate-graph';
-import { ancestors, evaluateMockSelection, isWritable, mockVocabulary, resolveSelection, SNAPSHOT_NODES, snapshotNode, sortTopologically, edgesWithin, writeSetOf } from './operate-graph';
+import { ancestors, descendants, evaluateMockSelection, isWritable, mockVocabulary, resolveSelection, SNAPSHOT_NODES, snapshotNode, sortTopologically, edgesWithin, writeSetOf } from './operate-graph';
 import {
 	commandOf,
 	computeNodes,
@@ -109,7 +111,7 @@ import {
 	invocations,
 	isActive,
 	isTerminal,
-	liveness,
+	lastHeartbeatAt,
 	sqlFor,
 	auditEvidence,
 	auditSql,
@@ -126,7 +128,8 @@ function plainTick(t: TickRecord): Tick {
 }
 const HOLDING = new Set(['launched', 'running', 'unresponsive']);
 const UNRESPONSIVE_MS = 45_000;
-const PRESUMED_FAILED_MS = 600_000;
+/** How long a quiet worker stays unresponsive before its launcher reports it gone. */
+const WORKER_GONE_MS = 600_000;
 const CANCEL_EXIT_MS = 30_000;
 
 /** Node scope of the `run.adhoc` grant per mock role; null means every node. */
@@ -180,6 +183,9 @@ const MOCK_PLAN_TIMINGS: PlanTimings = {
 	planned_from: 'synced_state'
 };
 
+
+/** The run a selector part names with `run:`, `failed:` or `skipped:`, as written; `null` for any other part. */
+const namedRun = (part: string) => /^(?:\d*\+)?(?:run|failed|skipped):([^+]+)(?:\+\d*)?$/.exec(part)?.[1] ?? null;
 export class MockOperate {
 	readonly #ctx: OperateContext;
 	readonly #fx: OperateFixtures;
@@ -192,6 +198,15 @@ export class MockOperate {
 		this.#fx = createOperateFixtures(now);
 		this.#records = this.#fx.records;
 		for (const rec of this.#records) this.#settle(rec, now);
+		// In a live mock, queued runs only a write claim used to hold back are already under way, as the server
+		// leaves them: a run with nodes another run holds waits for them, the rest build. A still mock keeps its
+		// fixtures as written.
+		for (let rec = ctx.still ? undefined : this.#launchNext(now); rec; rec = this.#launchNext(now)) {
+			if (rec.script.nodes.length && !this.#waitingFor(rec).length) {
+				rec.run.status = 'running';
+				rec.run.startedAt = rec.run.launchedAt;
+			}
+		}
 		// `run:`, `failed:` and `skipped:` read a run's results from this store, as the server reads its own.
 		setRunResolver(
 			() => this.#records.map((r) => r.run.id),
@@ -234,10 +249,7 @@ export class MockOperate {
 				run: view,
 				progress: { done, total: nodes.length },
 				waits: view.status === 'queued' ? (waits.get(view.id) ?? []) : [],
-				lastContactAt: view.status === 'unresponsive' || view.status === 'presumed_failed' ? (liveness(rec, now)?.lastHeartbeatAt ?? null) : null,
-				lostContactLimitSeconds: PRESUMED_FAILED_MS / 1000,
 				cancelRequestedAt: cancel && !cancel.terminatedAt ? cancel.requestedAt : null,
-				selection: view.kind === 'adhoc' ? rec.script.select : [],
 				rerunFromFailureCount: nodes.filter(unfinished).length
 			};
 		});
@@ -306,7 +318,7 @@ export class MockOperate {
 			if (f.statuses?.length && !f.statuses.includes(view.status)) continue;
 			if (tab === 'active' && !isActive(view.status)) continue;
 			if (tab === 'queued' && view.status !== 'queued') continue;
-			if (tab === 'failed' && !['failed', 'presumed_failed'].includes(view.status)) continue;
+			if (tab === 'failed' && view.status !== 'failed') continue;
 			if (tab === 'cancelled' && view.status !== 'cancelled') continue;
 			out.push({ rec, view });
 		}
@@ -324,6 +336,12 @@ export class MockOperate {
 		return rec ? [rec, ...this.#children(rec)].map((r) => ({ id: r.run.id, jobKey: r.run.jobKey })) : [];
 	}
 
+	getRunEdges(runId: string): Promise<RunEdge[]> {
+		const rec = this.#byId(runId);
+		if (!rec) throw new ApiError('The run is not in this location and target', 404);
+		return this.#ctx.reply(edgesWithin(this.#nodesOf(rec, Date.now()).map((n) => n.nodeKey)));
+	}
+
 	getRunDetail(scope: Scope, runId: string): Promise<RunDetail | null> {
 		const rec = this.#byId(runId);
 		if (!rec) return this.#ctx.reply(null);
@@ -332,16 +350,13 @@ export class MockOperate {
 		const children = this.#children(rec).map((c) => this.#view(c, scope));
 		const parentRec = rec.run.parentRunId ? this.#byId(rec.run.parentRunId) : undefined;
 		const nodes = this.#nodesOf(rec, now);
-		const nodeKeys = nodes.map((n) => n.nodeKey);
 		const ownRecords = [rec, ...this.#children(rec)];
 		const detail: RunDetail = {
 			run,
 			parent: parentRec ? this.#view(parentRec, scope) : null,
 			children,
 			nodes,
-			edges: edgesWithin(nodeKeys),
 			invocations: ownRecords.flatMap((r) => invocations(r)),
-			liveness: liveness(rec, now),
 			cancel: rec.script.cancel ? structuredClone(rec.script.cancel) : null,
 			provenance: {
 				snapshotId: rec.run.snapshotId,
@@ -370,7 +385,7 @@ export class MockOperate {
 		const rec = this.#require(runId);
 		const now = Date.now();
 		// Each run's own, as the server returns; the run page gathers a group's job runs itself.
-		const all = execution(rec, this.#nodesOf(rec, now))
+		const all = execution(rec, this.#nodesOf(rec, now), undefined, this.#waitingFor(rec))
 			.events.filter((e) => !query.types || query.types.includes(e.type))
 			.sort((a, b) => a.occurredAt.localeCompare(b.occurredAt) || a.storageId - b.storageId)
 			.map((e, i) => ({ ...e, storageId: i + 1 }));
@@ -381,10 +396,11 @@ export class MockOperate {
 		return this.#ctx.reply({ events: page, nextCursor: page.length ? (more || isActive(rec.run.status) ? page[page.length - 1].storageId : null) : after || null });
 	}
 
-	listRunStatements(scope: Scope, runId: string): Promise<RunStatement[]> {
+	/** Every statement each time, with no cursor: a whole page each reader merges by ID. */
+	listRunStatements(scope: Scope, runId: string): Promise<RunStatementPage> {
 		const rec = this.#require(runId);
 		const now = Date.now();
-		return this.#ctx.reply(execution(rec, this.#nodesOf(rec, now), now).statements);
+		return this.#ctx.reply({ statements: execution(rec, this.#nodesOf(rec, now), now).statements, cursor: null, more: false });
 	}
 
 	listRunCost(scope: Scope, runId: string): Promise<RunCostRow[]> {
@@ -675,6 +691,24 @@ export class MockOperate {
 
 	// ---- actions: runs ----
 
+	/** As the server: the job's next attempt inside its group run, while the group runs and once its latest attempt has ended. */
+	retryGroupMember(scope: Scope, groupRunId: string, jobKey: string, retry: MemberRetryScope): Promise<string> {
+		this.#need('run.rerun');
+		const group = this.#require(groupRunId);
+		if (!isActive(group.run.status)) throw new ApiError('group run has ended; start a new run instead', 400);
+		const attempts = this.#children(group).filter((c) => c.run.jobKey === jobKey);
+		if (!attempts.length) throw new ApiError(`${jobKey} is not a member of this group run`, 400);
+		const latest = attempts.reduce((a, b) => ((b.run.memberAttempt ?? 1) > (a.run.memberAttempt ?? 1) ? b : a));
+		if (isActive(latest.run.status)) throw new ApiError(`${jobKey} is still queued or running`, 400);
+		const nodes = retry === 'whole_job' ? latest.script.nodes : this.#nodesOf(latest, Date.now()).filter((n) => n.status !== 'success' && n.status !== 'warn').map((n) => n.nodeKey);
+		if (!nodes.length) throw new ApiError(`${jobKey} has no unfinished nodes; retry the whole job instead`, 400);
+		const rec = this.#create(scope, { id: this.#newId(), origin: 'rerun', jobKey, parent: group.run.id, rerunOf: latest.run.id, by: this.#ctx.user(), select: latest.script.select, exclude: latest.script.exclude, flags: latest.script.flags, nodes, priority: latest.run.priority });
+		rec.run.memberAttempt = (latest.run.memberAttempt ?? 1) + 1;
+		group.run.childRunCount += 1;
+		this.#ctx.changes.emit('runs');
+		return this.#ctx.reply(rec.run.id);
+	}
+
 	cancelRun(scope: Scope, runId: string): Promise<Run> {
 		this.#need('run.cancel');
 		const rec = this.#require(runId);
@@ -699,50 +733,6 @@ export class MockOperate {
 			}
 		}
 		this.#emit(rec);
-		return this.#ctx.reply(this.#view(rec, scope));
-	}
-
-	rerunRun(scope: Scope, runId: string, mode: RerunMode, selectedNodes: string[] = []): Promise<Run> {
-		this.#need('run.rerun');
-		const source = this.#require(runId);
-		if (isActive(source.run.status)) throw new ApiError(`${runId} is still active`, 409);
-		if (source.run.rewriteHistory) this.#need('run.rewrite_history');
-		if (mode === 'selected' && !selectedNodes.length) throw new ApiError('Choose at least one node to rerun', 422);
-		const now = Date.now();
-		const affected = (rec: RunRecord) =>
-			this.#nodesOf(rec, now)
-				.filter((n) => (mode === 'selected' ? selectedNodes.includes(n.nodeKey) : unfinished(n)))
-				.map((n) => n.nodeKey);
-		const user = this.#ctx.user();
-		const id = this.#newId();
-		const job = jobDef(source.run.jobKey);
-		if (job?.kind === 'group') {
-			const members = this.#children(source).filter((c) => mode === 'all' || affected(c).length);
-			if (!members.length) throw new ApiError('Nothing to rerun: no node failed, was cancelled, was skipped or went unreached', 409);
-			const parent = this.#create(scope, { id, origin: 'rerun', jobKey: job.key, rerunOf: runId, by: user, select: [], exclude: [], flags: {}, nodes: [], priority: job.priority });
-			members.forEach((c, i) => {
-				const nodes = mode === 'all' ? c.script.nodes : affected(c);
-				this.#create(scope, { id: `${id}-${i + 1}`, origin: 'rerun', jobKey: c.run.jobKey, parent: id, rerunOf: c.run.id, by: user, select: mode === 'all' ? c.script.select : nodes, exclude: mode === 'all' ? c.script.exclude : [], flags: c.script.flags, nodes, priority: job.priority });
-			});
-			parent.run.childRunCount = members.length;
-			this.#ctx.changes.emit('runs');
-			return this.#ctx.reply(this.#view(parent, scope));
-		}
-		const nodes = mode === 'all' ? source.script.nodes : affected(source);
-		if (!nodes.length) throw new ApiError('Nothing to rerun: no node failed, was cancelled, was skipped or went unreached', 409);
-		const rec = this.#create(scope, {
-			id,
-			origin: 'rerun',
-			jobKey: source.run.jobKey,
-			rerunOf: runId,
-			by: user,
-			select: mode === 'all' ? source.script.select : nodes,
-			exclude: mode === 'all' ? source.script.exclude : [],
-			flags: source.script.flags,
-			nodes,
-			priority: source.run.priority
-		});
-		this.#ctx.changes.emit('runs');
 		return this.#ctx.reply(this.#view(rec, scope));
 	}
 
@@ -993,7 +983,7 @@ export class MockOperate {
 	/** Liveness of an active run, for the overview's unresponsive item. */
 	lastHeartbeat(runId: string): string | null {
 		const rec = this.#byId(runId);
-		return rec ? (liveness(rec, Date.now())?.lastHeartbeatAt ?? null) : null;
+		return rec ? lastHeartbeatAt(rec, Date.now()) : null;
 	}
 
 	// ---- internals: records ----
@@ -1025,12 +1015,30 @@ export class MockOperate {
 		const nodes = this.#nodesOf(rec, Date.now());
 		const run = { ...rec.run, locationId: scope.locationId, target: this.#ctx.target(scope) };
 		run.nodeCounts = countNodes(nodes);
+		run.waitingFor = this.#waitingFor(rec);
+		run.lastHeartbeatAt = lastHeartbeatAt(rec, Date.now());
 		run.cost = null;
 		if (run.endedAt && run.startedAt && this.#ctx.adapter(scope) === 'snowflake') {
 			const seconds = nodes.reduce((sum, n) => sum + (n.startedAt && n.endedAt ? (Date.parse(n.endedAt) - Date.parse(n.startedAt)) / 1000 : 0), 0);
 			if (seconds > 0) run.cost = { value: Math.round(seconds * 9) / 10_000, unit: 'credits', source: 'Busy-compute estimate from statement history' };
 		}
 		return run;
+	}
+
+	/** The nodes a started run writes that a run claimed before it still holds; runs launched together claim in record order. */
+	#waitingFor(rec: RunRecord): NodeWait[] {
+		if (!HOLDING.has(rec.run.status)) return [];
+		const claimed = (r: RunRecord) => r.run.launchedAt ?? r.run.startedAt ?? r.run.queuedAt;
+		const at = this.#records.indexOf(rec);
+		const holders = new Map<string, string>();
+		this.#records.forEach((r, i) => {
+			if (r !== rec && HOLDING.has(r.run.status) && (claimed(r) < claimed(rec) || (claimed(r) === claimed(rec) && i < at)))
+				for (const nodeKey of r.script.nodes) if (!holders.has(nodeKey)) holders.set(nodeKey, r.run.id);
+		});
+		return rec.script.nodes.flatMap((nodeKey) => {
+			const runId = holders.get(nodeKey);
+			return runId ? [{ nodeKey, runId }] : [];
+		});
 	}
 
 	/** Brings a record's projected status in line with its facts at `now`. */
@@ -1061,15 +1069,16 @@ export class MockOperate {
 		}
 		if (run.status === 'running' && script.lastHeartbeatAt != null && now - script.lastHeartbeatAt > UNRESPONSIVE_MS) {
 			run.status = 'unresponsive';
-			run.statusReason = `No signal for ${Math.round((now - script.lastHeartbeatAt) / 1000)}s`;
+			run.statusReason = `No heartbeat for ${Math.round((now - script.lastHeartbeatAt) / 1000)}s`;
 		}
 	}
 
-	#finish(rec: RunRecord, at: number, status: Run['status'], reason: string | null) {
+	/** `worker_lost` ends the run as the server does once a quiet worker is reported gone: failed, with R013 on the node it was building. */
+	#finish(rec: RunRecord, at: number, status: 'success' | 'cancelled' | 'worker_lost', reason: string | null) {
 		rec.run.endedAt = new Date(at).toISOString();
-		rec.script.end = status === 'cancelled' ? 'cancelled' : status === 'presumed_failed' ? 'presumed_failed' : 'complete';
+		rec.script.end = status === 'success' ? 'complete' : status;
 		const nodes = this.#nodesOf(rec, at);
-		rec.run.status = status === 'success' ? deriveTerminalStatus(rec.script.end, nodes) : status;
+		rec.run.status = status === 'cancelled' ? 'cancelled' : deriveTerminalStatus(rec.script.end, nodes);
 		rec.run.statusReason = reason ?? statusReason(rec.run.status, nodes);
 		if (rec.run.parentRunId) {
 			const parent = this.#byId(rec.run.parentRunId);
@@ -1077,7 +1086,7 @@ export class MockOperate {
 		}
 	}
 
-	/** One scheduler pass: liveness, cancels, launches and claims. */
+	/** One scheduler pass: heartbeats, cancels, launches and claims. */
 	#advance() {
 		const now = Date.now();
 		const changed = new Set<RunRecord>();
@@ -1092,12 +1101,13 @@ export class MockOperate {
 				} else if (cancel.sigtermAt && now - Date.parse(cancel.sigtermAt) > CANCEL_EXIT_MS) {
 					cancel.exitCode = 143;
 					cancel.terminatedAt = new Date(now).toISOString();
-					this.#finish(rec, now, 'cancelled', `Cancelled by ${cancel.requestedBy.displayName}`);
+					this.#finish(rec, now, 'cancelled', `Cancelled${cancel.requestedBy ? ` by ${cancel.requestedBy.displayName}` : ''}`);
 					changed.add(rec);
 				}
 				continue;
 			}
-			if (run.status === 'launched' && run.launchedAt && now - Date.parse(run.launchedAt) > 2000) {
+			// A run waiting for nodes an earlier run holds builds nothing until they are released.
+			if (run.status === 'launched' && run.launchedAt && now - Date.parse(run.launchedAt) > 2000 && !this.#waitingFor(rec).length) {
 				run.status = 'running';
 				run.startedAt = new Date(now).toISOString();
 				changed.add(rec);
@@ -1109,23 +1119,13 @@ export class MockOperate {
 					this.#finish(rec, Date.parse(run.startedAt) + script.plannedMs, 'success', null);
 					changed.add(rec);
 				}
-			} else if (run.status === 'unresponsive' && script.lastHeartbeatAt != null && now - script.lastHeartbeatAt > PRESUMED_FAILED_MS) {
-				this.#finish(rec, script.lastHeartbeatAt + PRESUMED_FAILED_MS, 'presumed_failed', 'Lost contact: no heartbeat for 10 minutes, so the run was stopped and marked failed');
+			} else if (run.status === 'unresponsive' && script.lastHeartbeatAt != null && now - script.lastHeartbeatAt > WORKER_GONE_MS) {
+				this.#finish(rec, script.lastHeartbeatAt + WORKER_GONE_MS, 'worker_lost', null);
 				changed.add(rec);
 			}
 		}
-		const waits = this.#queue();
-		for (const rec of this.#ordered()) {
-			if ((waits.get(rec.run.id) ?? []).some((w) => w.kind !== 'earlier_run')) continue;
-			rec.run.status = 'launched';
-			rec.run.launchedAt = new Date(now).toISOString();
-			if (!rec.script.nodes.length) {
-				rec.run.status = 'running';
-				rec.run.startedAt = rec.run.launchedAt;
-			}
-			changed.add(rec);
-			break; // claims change the picture; re-evaluate on the next pass
-		}
+		const launched = this.#launchNext(now); // claims change the picture; re-evaluate on the next pass
+		if (launched) changed.add(launched);
 		for (const rec of this.#records) {
 			if (!rec.script.nodes.length && isActive(rec.run.status) && rec.run.status !== 'queued') {
 				const before = rec.run.status;
@@ -1138,6 +1138,20 @@ export class MockOperate {
 		for (const rec of this.#records) {
 			if (rec.run.status === 'running' && !changed.has(rec)) this.#ctx.changes.emit(`run:${rec.run.id}`);
 		}
+	}
+
+	/** Launches the first queued run nothing holds back. */
+	#launchNext(now: number): RunRecord | undefined {
+		const waits = this.#queue();
+		const rec = this.#ordered().find((r) => !(waits.get(r.run.id) ?? []).some((w) => w.kind !== 'earlier_run'));
+		if (!rec) return undefined;
+		rec.run.status = 'launched';
+		rec.run.launchedAt = new Date(now).toISOString();
+		if (!rec.script.nodes.length) {
+			rec.run.status = 'running';
+			rec.run.startedAt = rec.run.launchedAt;
+		}
+		return rec;
 	}
 
 	#emit(rec: RunRecord) {
@@ -1158,12 +1172,9 @@ export class MockOperate {
 		const ahead: RunRecord[] = [];
 		for (const rec of this.#ordered()) {
 			const waits: QueueWait[] = [];
-			const mine = new Set(rec.script.nodes);
-			for (const h of holders) {
-				const overlap = h.script.nodes.filter((n) => mine.has(n));
-				if (overlap.length)
-					waits.push({ kind: 'write_claim', runId: h.run.id, nodeKey: overlap[0], otherNodes: overlap.length - 1 });
-			}
+			// Another run of the same job under way holds it back, as the server does for all but reruns.
+			const sameJob = holders.find((h) => h.run.jobKey === rec.run.jobKey && rec.run.jobKey && rec.run.origin !== 'rerun');
+			if (sameJob) waits.push({ kind: 'job_running', runId: sameJob.run.id });
 			const fullPools: string[] = [];
 			for (const [pool, amount] of Object.entries(rec.script.pools)) {
 				const inPool = holders.filter((h) => pool in h.script.pools);
@@ -1229,10 +1240,12 @@ export class MockOperate {
 				origin: spec.origin,
 				status: 'queued',
 				statusReason: null,
+				failure: null,
 				jobKey: spec.jobKey,
 				parentRunId: spec.parent ?? null,
 				rootRunId: spec.parent ?? spec.id,
 				childRunCount: 0,
+				waitingFor: [],
 				triggerId: null,
 				triggerName: null,
 				tickId: null,
@@ -1249,14 +1262,19 @@ export class MockOperate {
 				locationId: scope.locationId,
 				target: this.#ctx.target(scope),
 				snapshotId: 'snap-7d2e41a',
+				snapshotGeneration: SNAPSHOT_GENERATION,
 				gitRevision: '7d2e41a',
 				queuedAt: now,
 				launchedAt: null,
 				startedAt: null,
 				endedAt: null,
-				nodeCounts: { success: 0, warn: 0, failed: 0, skipped: 0, running: 0, pending: 0 },
+				lastHeartbeatAt: null,
+				nodeCounts: { success: 0, warn: 0, failed: 0, skipped: 0, notRun: 0, running: 0, pending: 0 },
 				cost: null,
-				ignoredAuditFailures: 0
+				ignoredAuditFailures: 0,
+				versionPolicy: null,
+				skippedVersions: [],
+				staleReads: []
 			},
 			script: {
 				verb: spec.verb ?? 'build',
@@ -1285,14 +1303,23 @@ export class MockOperate {
 		if (!this.#ctx.can(capability)) throw new ApiError(`Missing permission: ${capability}`, 403);
 	}
 
-	/** The server's dry run, simplified: the same shape, verbs and permission rules. */
 	/** What one run selected, failed and skipped, as `run:`, `failed:` and `skipped:` read it. */
 	#results(id: string): RunResults | null {
 		const rec = this.#byId(id);
 		if (!rec) return null;
 		const nodes = this.#nodesOf(rec, Date.now());
 		const of = (s: string[]) => nodes.filter((n) => s.includes(n.status)).map((n) => n.nodeKey);
-		return { selected: nodes.map((n) => n.nodeKey), failed: of(['failed', 'cancelled', 'not_run']), skipped: of(['skipped']), failedAudits: id === SEED_AUDIT_RUN_ID ? [SEED_AUDIT_CHECK] : [] };
+		const failed = of(['failed', 'cancelled', 'not_run']);
+		// As on the server: a run still under way also counts as skipped what its failures keep it from building.
+		const blocked = isActive(rec.run.status) ? ((down) => of(['pending', 'running']).filter((key) => down.has(key)))(new Set(failed.flatMap((key) => [...descendants(key)]))) : [];
+		return { selected: nodes.map((n) => n.nodeKey), failed, skipped: [...of(['skipped']), ...blocked], failedAudits: id === SEED_AUDIT_RUN_ID ? [SEED_AUDIT_CHECK] : [] };
+	}
+
+	/** The runs `terms` name with `run:`, `failed:` or `skipped:`, each as written and as the run it resolves to. */
+	#namedRuns(terms: string[]): { written: string; id: string }[] {
+		return [...new Set(terms.flatMap((t) => t.split(',').map(namedRun)).filter((v): v is string => !!v))].flatMap((written) =>
+			((r) => ('id' in r ? [{ written, id: r.id }] : []))(resolveRunId(written))
+		);
 	}
 
 	/**
@@ -1300,10 +1327,7 @@ export class MockOperate {
 	 * selected, failed or skipped, is a rerun that run.rerun covers; `null` when it names no run; otherwise how it goes beyond them.
 	 */
 	#rerunFit(parts: CommandParts, nodes: string[]): { beyond: string | null } | null {
-		const named = (part: string) => /^(?:\d*\+)?(?:run|failed|skipped):([^+]+)(?:\+\d*)?$/.exec(part)?.[1] ?? null;
-		const ids = [...new Set(parts.select.flatMap((t) => t.split(',').map(named)).filter((v): v is string => !!v))]
-			.map((text) => resolveRunId(text))
-			.flatMap((r) => ('id' in r ? [r.id] : []));
+		const ids = this.#namedRuns(parts.select).map((r) => r.id);
 		if (!ids.length) return null;
 		// A rerun launched within the runs it named reran no ad-hoc work.
 		const adhoc = ids.filter((id) => ((r) => r?.run.jobKey === null && !(r.run.origin === 'rerun' && !r.run.rerunOfRunId))(this.#byId(id)));
@@ -1311,7 +1335,7 @@ export class MockOperate {
 		if (parts.verb !== 'build') return { beyond: `a rerun is a build, not sqb ${parts.verb}` };
 		const options = Object.keys(parts.flags);
 		if (options.length) return { beyond: `${options.join(', ')} ${options.length === 1 ? 'changes' : 'change'} what a rerun writes` };
-		const unnamed = parts.select.filter((t) => !t.split(',').some(named));
+		const unnamed = parts.select.filter((t) => !t.split(',').some(namedRun));
 		if (unnamed.length) return { beyond: `${unnamed.join(', ')} ${unnamed.length === 1 ? 'names' : 'name'} no run` };
 		const within = new Set(ids.flatMap((id) => ((r) => (r ? [...r.selected, ...r.failed, ...r.skipped] : []))(this.#results(id))));
 		const outside = nodes.filter((n) => !within.has(n));
@@ -1321,9 +1345,10 @@ export class MockOperate {
 		return { beyond: `${listed.join(', ')}${more} ${outside.length === 1 ? 'was' : 'were'} not in the runs it names` };
 	}
 
+	/** The server's dry run, simplified: the same shape, verbs and permission rules. */
 	#check(scope: Scope, request: AdhocRunRequest): AdhocRunCheck {
 		void scope;
-		const refused = (error: string): AdhocRunCheck => ({ verb: null, selection: [], writeSet: [], settings: {}, permissions: [], error, launchable: false });
+		const refused = (error: string): AdhocRunCheck => ({ verb: null, selection: [], writeSet: [], settings: {}, permissions: [], error, launchable: false, stillRunning: [] });
 		const verbName = request.command[0] ?? '';
 		if (!VERBS.some((v) => v.name === verbName)) return refused(`sqb ${verbName} is not available for ad-hoc runs`);
 		const parts = parseCommand(request.command.join(' '));
@@ -1393,7 +1418,12 @@ export class MockOperate {
 			settings,
 			permissions,
 			error: null,
-			launchable: permissions.every((p) => p.allowed)
+			launchable: permissions.every((p) => p.allowed),
+			// As on the server: every run the command names, in --exclude too, that is still under way.
+			stillRunning: this.#namedRuns([...parts.select, ...parts.exclude]).flatMap(({ written, id }) => {
+				const results = isActive(this.#require(id).run.status) ? this.#results(id) : null;
+				return results ? [{ run: written, failed: results.failed.length + results.failedAudits.length, skipped: results.skipped.length }] : [];
+			})
 		};
 	}
 

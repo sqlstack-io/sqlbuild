@@ -1,10 +1,10 @@
 use polyglot_sql::DialectType;
-use sqlquack_syntax::{CallMode, Dialect};
+use sqlbabel_syntax::{CallMode, Dialect};
 
 use crate::analysis_route::models::SnowflakeDialect;
 use crate::analysis_route::types::NativeDialect;
 use crate::parse_guard::main::polyglot_parse_options::polyglot_parse_options;
-use crate::parse_guard::main::sqlquack_parse_options::sqlquack_parse_options;
+use crate::parse_guard::main::sqlbabel_parse_options::sqlbabel_parse_options;
 
 /// A query selecting `depth` nested `REPLACE` calls around one column.
 pub(super) fn nested_calls(depth: usize) -> String {
@@ -40,11 +40,11 @@ pub(super) fn parses(sql: &str) -> Vec<(&'static str, Result<(), String>)> {
                 .map_err(|gap| gap.message),
         ),
         (
-            "SQLQuack Snowflake",
-            sqlquack_parse::parse_statements_with(
+            "SQLBabel Snowflake",
+            sqlbabel_parse::parse_statements_with(
                 sql,
                 Dialect::Snowflake,
-                &sqlquack_parse_options(),
+                &sqlbabel_parse_options(),
                 CallMode::Faithful,
             )
             .map(|_| ())

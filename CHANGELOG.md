@@ -1,11 +1,313 @@
 # Changelog
 
+## [0.285.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.284.0...v0.285.0) (2026-12-01)
+
+
+### Features
+
+* **ui:** a selection draws each managed loader with the source it fills ([#1787](https://github.com/sqlstack-io/sqlbuild/issues/1787)) ([91bd164](https://github.com/sqlstack-io/sqlbuild/commit/91bd164944e00b342806a259ca6cf45775283a50))
+
+
+### Bug Fixes
+
+* kind:loader and loader folders select the managed sources their loaders fill ([#1784](https://github.com/sqlstack-io/sqlbuild/issues/1784)) ([64bbe46](https://github.com/sqlstack-io/sqlbuild/commit/64bbe4649ef5050c9ec248d708c24a3637d8e826))
+
+## [0.284.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.283.0...v0.284.0) (2026-12-01)
+
+
+### Features
+
+* **ui:** one folder engine and exact selections across Lineage, job and group graphs ([#1781](https://github.com/sqlstack-io/sqlbuild/issues/1781)) ([61199b2](https://github.com/sqlstack-io/sqlbuild/commit/61199b271944034b63e58bc52e837704bf65227f))
+
+## [0.283.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.282.0...v0.283.0) (2026-12-01)
+
+
+### Features
+
+* a run that fails outside any node says why in run listings ([#1774](https://github.com/sqlstack-io/sqlbuild/issues/1774)) ([be55d97](https://github.com/sqlstack-io/sqlbuild/commit/be55d9754e6fe2a8125f1837f16c46bf7c3d6e4c))
+
+
+### Performance Improvements
+
+* **ui:** a live group run's update reworks only the jobs it moved ([#1778](https://github.com/sqlstack-io/sqlbuild/issues/1778)) ([178404c](https://github.com/sqlstack-io/sqlbuild/commit/178404c575fba393ccc7d18cb4537f5f253c5c47))
+
+## [0.282.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.281.0...v0.282.0) (2026-12-01)
+
+
+### ⚠ BREAKING CHANGES
+
+* loads run on SQLLoad 0.90.0, which matches a loader's column keys by source or loaded name ([#1769](https://github.com/sqlstack-io/sqlbuild/issues/1769))
+* a group run whose member was cancelled, and that has no failed member, now ends cancelled instead of failed, with a status reason naming each cancel. run_event sensors on the group see CANCELLED rather than FAILED, no failure alert fires for it, and the group's own [retry] does not sweep it. A group run with a failed member still ends failed. A run-mode member now skips the nodes downstream of a cancelled member instead of running them.
+
+### Features
+
+* cancel one member of a running group run, and skip what reads it ([#1767](https://github.com/sqlstack-io/sqlbuild/issues/1767)) ([822ad93](https://github.com/sqlstack-io/sqlbuild/commit/822ad939dd098dd9e1c34cba11ab9f1092582db1))
+* loads run on SQLLoad 0.90.0, which matches a loader's column keys by source or loaded name ([#1769](https://github.com/sqlstack-io/sqlbuild/issues/1769)) ([c6cfb7b](https://github.com/sqlstack-io/sqlbuild/commit/c6cfb7b8b7e9de33ea9ec5635564a87ec2fb145f))
+
+
+### Bug Fixes
+
+* **ui:** a run whose worker goes quiet says so, and carries on ([#1762](https://github.com/sqlstack-io/sqlbuild/issues/1762)) ([143028d](https://github.com/sqlstack-io/sqlbuild/commit/143028d6ec2278a8a7cbb1c91d8f033103d7e67f))
+* **ui:** an open folder of jobs draws its subfolders, so every job it counts shows ([#1776](https://github.com/sqlstack-io/sqlbuild/issues/1776)) ([12cbbb4](https://github.com/sqlstack-io/sqlbuild/commit/12cbbb47fc1cc8bac16e1788c497b8aac3de3946))
+* **ui:** edges stay off an open folder's header, so a nested folder closes on a click ([#1770](https://github.com/sqlstack-io/sqlbuild/issues/1770)) ([bd2cbb2](https://github.com/sqlstack-io/sqlbuild/commit/bd2cbb219f4b2cde0b638a3ec08f757f5d8b2748))
+
+## [0.281.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.280.0...v0.281.0) (2026-12-01)
+
+
+### ⚠ BREAKING CHANGES
+
+* a loader that fills a source loads names in snake_case; set naming="source" on @loader to keep the names exactly as yielded.
+* per-warehouse table layout blocks in MODEL headers ([#1755](https://github.com/sqlstack-io/sqlbuild/issues/1755))
+* run listings (`GET .../runs` on the control and location APIs) no longer include `selection_json`. Read a run's selected nodes from `GET .../runs/{run_id}/nodes`, and list the runs that select a node with `GET .../runs?node=<node key>`.
+* on a preserve target, _sqlbuild_resource_costs, query-diff scratch tables and review markers move to loader_schema, or the adapter's default schema. Adapters without one (Snowflake, BigQuery, Databricks) need targets.<name>.loader_schema for a query diff or review, and on Snowflake for every build; otherwise they fail with S105. Cost rows recorded earlier stay in the old preserve schema.
+* a `run_event` sensor on a member job with `kinds=[RunEventKind.FAILED]` no longer fires when another member's failure held that member back; add `RunEventKind.BLOCKED` to keep it firing. API clients that match on run status must handle `blocked`. Upgrade the server before publishing a location whose sensors name `blocked`.
+
+### Features
+
+* [@loader](https://github.com/loader) names what it loads in snake_case by default ([#1763](https://github.com/sqlstack-io/sqlbuild/issues/1763)) ([9b67e0f](https://github.com/sqlstack-io/sqlbuild/commit/9b67e0f75eaff9578c08cbf8713e2db5835d38b8))
+* a group member held back by another member ends blocked ([#1746](https://github.com/sqlstack-io/sqlbuild/issues/1746)) ([2830204](https://github.com/sqlstack-io/sqlbuild/commit/2830204ab8e4ec8cdea97880dd8a012f61197e29))
+* keep SQLBuild's own tables in loader_schema when a target's schema names none ([#1750](https://github.com/sqlstack-io/sqlbuild/issues/1750)) ([de211a4](https://github.com/sqlstack-io/sqlbuild/commit/de211a408d55a3ffdd0d8f998c6416d5654cc4c6))
+* per-warehouse table layout blocks in MODEL headers ([#1755](https://github.com/sqlstack-io/sqlbuild/issues/1755)) ([ffb9c82](https://github.com/sqlstack-io/sqlbuild/commit/ffb9c82d94ee7696b1fb032ef6e5020e98c5828e))
+* run listings leave out each run's selection; filter by node on the server ([#1756](https://github.com/sqlstack-io/sqlbuild/issues/1756)) ([b96b538](https://github.com/sqlstack-io/sqlbuild/commit/b96b538a5cfe578c64cfb61f8102590fcc06dac0))
+* run project Python UDFs in local Snowflake unit tests ([#1744](https://github.com/sqlstack-io/sqlbuild/issues/1744)) ([3211f89](https://github.com/sqlstack-io/sqlbuild/commit/3211f8910ea37e65895cdc7703bff24218250f94))
+
+
+### Bug Fixes
+
+* a group member skips a load whose producer another member's failure blocked ([#1754](https://github.com/sqlstack-io/sqlbuild/issues/1754)) ([997a374](https://github.com/sqlstack-io/sqlbuild/commit/997a374612e386274877ec01349587cb0a3e2f68))
+* a group member whose own run fails ends failed, not blocked ([#1752](https://github.com/sqlstack-io/sqlbuild/issues/1752)) ([2300d55](https://github.com/sqlstack-io/sqlbuild/commit/2300d5578b212c2502052b2b663abb55a4e8e86e))
+* a narrowed retry or rerun builds the functions its nodes call ([#1759](https://github.com/sqlstack-io/sqlbuild/issues/1759)) ([ef668e3](https://github.com/sqlstack-io/sqlbuild/commit/ef668e3056bfade1e834b1100ca5d1a1eaa669f2))
+* a snapshot rebuild left by a failed full refresh is rebuilt, never published ([#1760](https://github.com/sqlstack-io/sqlbuild/issues/1760)) ([541fc40](https://github.com/sqlstack-io/sqlbuild/commit/541fc40bd0bfd411d5705dc807879dada8888c27))
+* refuse an unplaced own-tables build before cloning deferred relations ([#1758](https://github.com/sqlstack-io/sqlbuild/issues/1758)) ([6e30f93](https://github.com/sqlstack-io/sqlbuild/commit/6e30f937a43bb56d9dcfc091f5d3a8242828f976))
+* show a lost worker as an error and an unresponsive run as a warning in the run log ([#1765](https://github.com/sqlstack-io/sqlbuild/issues/1765)) ([9c144d0](https://github.com/sqlstack-io/sqlbuild/commit/9c144d09c23147682c3476a4c1c5a7ae5652f127))
+* **ui:** a run's folder cards count the nodes it never ran ([#1753](https://github.com/sqlstack-io/sqlbuild/issues/1753)) ([62a909a](https://github.com/sqlstack-io/sqlbuild/commit/62a909a99b6e1efeed86fe7df54a8cec77f8244c))
+* **ui:** show never-run nodes, cross-job skip causes and root causes on group runs ([#1738](https://github.com/sqlstack-io/sqlbuild/issues/1738)) ([9b0552d](https://github.com/sqlstack-io/sqlbuild/commit/9b0552d658b6de70164381b63e3a1722d3045a36))
+
+
+### Performance Improvements
+
+* **ui:** show a live group run's page after one read of its nodes, before its lineage ([#1751](https://github.com/sqlstack-io/sqlbuild/issues/1751)) ([8cd78ca](https://github.com/sqlstack-io/sqlbuild/commit/8cd78ca45f025829b14b3b52c1845e12c30261f6))
+
+## [0.280.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.279.0...v0.280.0) (2026-11-30)
+
+
+### ⚠ BREAKING CHANGES
+
+* on a preserve target, _sqlbuild_resource_costs, query-diff scratch tables and review markers move to loader_schema, or the adapter's default schema. Adapters without one (Snowflake, BigQuery, Databricks) need targets.<name>.loader_schema for a query diff or review, and on Snowflake for every build; otherwise they fail with S105. Cost rows recorded earlier stay in the old preserve schema.
+
+### Features
+
+* keep SQLBuild's own tables out of a schema named preserve ([#1741](https://github.com/sqlstack-io/sqlbuild/issues/1741)) ([58d0b32](https://github.com/sqlstack-io/sqlbuild/commit/58d0b329d9478f18d67dd7131c4dd64c6c1e6b81))
+* **server:** keep runs going through control server and launcher outages ([#1742](https://github.com/sqlstack-io/sqlbuild/issues/1742)) ([db48cb8](https://github.com/sqlstack-io/sqlbuild/commit/db48cb8b98ed213792a2013710b316b3cc6e070a))
+
+
+### Performance Improvements
+
+* **server:** read a run's statements a page at a time from a cursor ([#1737](https://github.com/sqlstack-io/sqlbuild/issues/1737)) ([22aae29](https://github.com/sqlstack-io/sqlbuild/commit/22aae297b7ab0b3bea7faf122753ded5a99925f9))
+
+## [0.279.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.278.0...v0.279.0) (2026-11-30)
+
+
+### Features
+
+* build sqlbuild's SQL crates from SQLBabel 0.39.0 ([#1735](https://github.com/sqlstack-io/sqlbuild/issues/1735)) ([a1509e0](https://github.com/sqlstack-io/sqlbuild/commit/a1509e066b1cdc4fbe6c0eab57408edd23f18430))
+
+## [0.278.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.277.0...v0.278.0) (2026-11-30)
+
+
+### ⚠ BREAKING CHANGES
+
+* a load whose table SQLLoad blocked used to report success with zero rows and now fails with the reason, and window bounds that don't fit a loader's declared cursor type now fail the run before it loads. To upgrade, give --start-cursor/--end-cursor in the cursor's type (dates for a DATE cursor) and fix what the reported reason names.
+
+### Features
+
+* a bounded loader run loads its window in the cursor's type, or fails ([#1723](https://github.com/sqlstack-io/sqlbuild/issues/1723)) ([0c17cc9](https://github.com/sqlstack-io/sqlbuild/commit/0c17cc9be6663f268e1c47bcaafcaa29173a2326))
+
+
+### Bug Fixes
+
+* a microbatch rebuild left by a failed run is rebuilt, never published ([#1731](https://github.com/sqlstack-io/sqlbuild/issues/1731)) ([9e6eed3](https://github.com/sqlstack-io/sqlbuild/commit/9e6eed33df1f8e77a74c0f6d93d195e258db8678))
+* Snowflake SQL tests read expected columns through __ref() and table function calls ([#1736](https://github.com/sqlstack-io/sqlbuild/issues/1736)) ([a9a442f](https://github.com/sqlstack-io/sqlbuild/commit/a9a442f3717ab97bfb040b15989984dc5368d586))
+* **format:** keep SQL macro expressions in place across format runs ([#1729](https://github.com/sqlstack-io/sqlbuild/issues/1729)) ([cf1dbd7](https://github.com/sqlstack-io/sqlbuild/commit/cf1dbd78ef6279a5f694af9ac59c4e36e0612ee2))
+* **server:** a read stopped at the statement limit fails alone, not as a control database outage ([#1733](https://github.com/sqlstack-io/sqlbuild/issues/1733)) ([9206d30](https://github.com/sqlstack-io/sqlbuild/commit/9206d30dcc687e25292a9190dca76bcc3a1ea167))
+* **ui:** nested folder boxes close inside a selected job, and folder cards count waiting nodes ([#1732](https://github.com/sqlstack-io/sqlbuild/issues/1732)) ([75bf4f3](https://github.com/sqlstack-io/sqlbuild/commit/75bf4f33f315aa7995e0a29dc514cb5624f9dc75))
+
+## [0.277.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.276.0...v0.277.0) (2026-11-30)
+
+
+### ⚠ BREAKING CHANGES
+
+* a cursor delete_insert model (without unique_key or replace_key) or a microbatch model that writes rows whose cursor lies outside the window it loads now fails with R012 instead of silently duplicating or losing them. For example, a model that filters its input on ordered_at but sets cursor to shipped_at:
+
+### Features
+
+* convert local test SQL with SQLBabel 0.39.0 ([#1718](https://github.com/sqlstack-io/sqlbuild/issues/1718)) ([1e9b592](https://github.com/sqlstack-io/sqlbuild/commit/1e9b592644cb653e6ea2eda2e1c2bfb7b1fd5435))
+* cursor delete_insert refuses rows outside the window it replaces ([#1721](https://github.com/sqlstack-io/sqlbuild/issues/1721)) ([db50971](https://github.com/sqlstack-io/sqlbuild/commit/db50971444e771ab8ffe915a23489473cb945eed))
+
+
+### Bug Fixes
+
+* DuckDB subclass adapters read their connection file as a file, not a catalog ([#1714](https://github.com/sqlstack-io/sqlbuild/issues/1714)) ([39cd098](https://github.com/sqlstack-io/sqlbuild/commit/39cd0983b0bce007096719b3c374cfc24d691d8f))
+
+
+### Performance Improvements
+
+* **server:** read queue groups, version declarations and timeline ticks in batches, and guard read statement counts ([#1716](https://github.com/sqlstack-io/sqlbuild/issues/1716)) ([c8a6ad0](https://github.com/sqlstack-io/sqlbuild/commit/c8a6ad0427f63493f0d9b59b49a6fc203bdae8c0))
+
+## [0.276.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.275.2...v0.276.0) (2026-11-30)
+
+
+### ⚠ BREAKING CHANGES
+
+* scenario snapshots are gone. To upgrade:
+    - delete tests/_scenario_snapshots/;
+    - remove [scenario.snapshot_limits] and [scenario.local_type_overrides]
+      from sqlbuild_project.toml and local config;
+    - remove `sqb scenario capture` and the --sync-snapshots, --refresh,
+      --force, --max-snapshot-rows, --max-snapshot-total-rows,
+      --max-snapshot-bytes and --max-snapshot-total-bytes flags from scripts
+      and CI;
+    - rewrite any fixture CTE that reads a warehouse table with plain values
+      to keep running it locally, or run that scenario with --run-on
+      warehouse or auto.
+
+### Features
+
+* scenarios convert fixture CTEs locally instead of capturing snapshots ([#1708](https://github.com/sqlstack-io/sqlbuild/issues/1708)) ([d20a007](https://github.com/sqlstack-io/sqlbuild/commit/d20a00793572749bfe2f6aa7b5a0a646b748a85c))
+
+## [0.275.2](https://github.com/sqlstack-io/sqlbuild/compare/v0.275.1...v0.275.2) (2026-11-30)
+
+
+### Performance Improvements
+
+* **ui:** a group run's page reads its version times as it opens, and only those it spans ([#1710](https://github.com/sqlstack-io/sqlbuild/issues/1710)) ([efa3c23](https://github.com/sqlstack-io/sqlbuild/commit/efa3c2308195527d14ca5968e9c97bb40aa7800b))
+
+## [0.275.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.275.0...v0.275.1) (2026-11-30)
+
+
+### Features
+
+* **ui:** one row per job in a retried group run, a publish marker, and a real-server Rerun test ([#1707](https://github.com/sqlstack-io/sqlbuild/issues/1707)) ([960c0d0](https://github.com/sqlstack-io/sqlbuild/commit/960c0d03af512edcd76e12f6846e9876ac186ece))
+
+
+### Bug Fixes
+
+* a person's retry of a failed group member resumes what its failure blocked in other members ([#1706](https://github.com/sqlstack-io/sqlbuild/issues/1706)) ([d07c09a](https://github.com/sqlstack-io/sqlbuild/commit/d07c09a83912b59dfee9a57d96699a705800d5d5))
+* a person's retry resumes skips held on earlier attempts and in members still running ([#1709](https://github.com/sqlstack-io/sqlbuild/issues/1709)) ([9dec422](https://github.com/sqlstack-io/sqlbuild/commit/9dec422bf324529727aaca9bc201683248e672fa))
+* keep incrementals' rows when other models build into another database ([#1703](https://github.com/sqlstack-io/sqlbuild/issues/1703)) ([934fddd](https://github.com/sqlstack-io/sqlbuild/commit/934fdddc43d4ac682db882ad0b5d9bbcec7bd872))
+* refuse two resources that write one relation on any target ([#1702](https://github.com/sqlstack-io/sqlbuild/issues/1702)) ([b7de4a0](https://github.com/sqlstack-io/sqlbuild/commit/b7de4a0954e67ab6855e837bcb58ab5ac91b7ce8))
+
+## [0.275.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.274.0...v0.275.0) (2026-11-30)
+
+
+### Features
+
+* local locations keep each version's files so older-version group members build them ([#1698](https://github.com/sqlstack-io/sqlbuild/issues/1698)) ([b7c32d5](https://github.com/sqlstack-io/sqlbuild/commit/b7c32d5619b3cb4b492e9b74b30e66566f9a94a4))
+* **ui:** Rerun on a group run under way retries its failed jobs inside it ([#1697](https://github.com/sqlstack-io/sqlbuild/issues/1697)) ([9ea0fca](https://github.com/sqlstack-io/sqlbuild/commit/9ea0fca6a68ded140b4ad1abe48501ec7f3832f9))
+
+
+### Performance Improvements
+
+* **ui:** the run page's log no longer rebuilds every line each second, and its scale guard counts work ([#1699](https://github.com/sqlstack-io/sqlbuild/issues/1699)) ([27345b6](https://github.com/sqlstack-io/sqlbuild/commit/27345b6b9c75c342f407f6f8b5f072998deff593))
+
+## [0.274.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.273.0...v0.274.0) (2026-11-30)
+
+
+### ⚠ BREAKING CHANGES
+
+* group members start on the newest published version unless the group pins one ([#1689](https://github.com/sqlstack-io/sqlbuild/issues/1689))
+
+### Features
+
+* group members start on the newest published version unless the group pins one ([#1689](https://github.com/sqlstack-io/sqlbuild/issues/1689)) ([68a8260](https://github.com/sqlstack-io/sqlbuild/commit/68a826079b18eb40fc995b1050a778b8971c5879))
+* retry a failed member job inside its running group run ([#1693](https://github.com/sqlstack-io/sqlbuild/issues/1693)) ([1e16db0](https://github.com/sqlstack-io/sqlbuild/commit/1e16db0fec65ee93aae86b4a501f07ed133d20f1))
+* **ui:** show a group run's version policy, the versions its jobs passed over, and stale reads ([#1694](https://github.com/sqlstack-io/sqlbuild/issues/1694)) ([b302b0b](https://github.com/sqlstack-io/sqlbuild/commit/b302b0b94fc10eb1c889cfe220136fd8c407a345))
+
+
+### Bug Fixes
+
+* **cli:** print background test planning under its phase and keep cursor reads for --verbose ([#1691](https://github.com/sqlstack-io/sqlbuild/issues/1691)) ([f3ec7d7](https://github.com/sqlstack-io/sqlbuild/commit/f3ec7d738611441b0f2dbc7fba85ce2d592462bf))
+* run pages read their lineage from each run's pinned snapshot ([#1681](https://github.com/sqlstack-io/sqlbuild/issues/1681)) ([4aa6bb4](https://github.com/sqlstack-io/sqlbuild/commit/4aa6bb43df501261967b6e548092ca22317ceb81))
+* **ui:** drop the running-statement strip and show a running node's rows on its timeline row ([#1687](https://github.com/sqlstack-io/sqlbuild/issues/1687)) ([144463b](https://github.com/sqlstack-io/sqlbuild/commit/144463b06f8dcc0a2bfeb7db2aa1943882ef8cb6))
+* **ui:** keep a live run's job order while the mouse rests, even when the rows move under it ([#1696](https://github.com/sqlstack-io/sqlbuild/issues/1696)) ([67547c1](https://github.com/sqlstack-io/sqlbuild/commit/67547c1cdf6797654bfa8866772a1170605984ce))
+
+
+### Performance Improvements
+
+* answer per-node DuckDB catalog lookups without scanning the catalog ([#1688](https://github.com/sqlstack-io/sqlbuild/issues/1688)) ([6cd5706](https://github.com/sqlstack-io/sqlbuild/commit/6cd5706bfc90d81ef10d1031bf6ef5028a0a0c7f))
+* answer per-node existence checks from schema listings on Postgres, SQL Server and Databricks ([#1695](https://github.com/sqlstack-io/sqlbuild/issues/1695)) ([d2f93ad](https://github.com/sqlstack-io/sqlbuild/commit/d2f93adb6fcb85b016fce921d6e037961cbd605a))
+
+## [0.273.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.272.0...v0.273.0) (2026-11-29)
+
+
+### ⚠ BREAKING CHANGES
+
+* name skip causes, group skipped nodes, lean compile output and split build JSON counts ([#1682](https://github.com/sqlstack-io/sqlbuild/issues/1682))
+
+### Features
+
+* a job retries a failed node while the rest of its run goes on ([#1684](https://github.com/sqlstack-io/sqlbuild/issues/1684)) ([4facad4](https://github.com/sqlstack-io/sqlbuild/commit/4facad4ee1e76f546fb3e0c5ff48c4cbbddf9d1c))
+* name skip causes, group skipped nodes, lean compile output and split build JSON counts ([#1682](https://github.com/sqlstack-io/sqlbuild/issues/1682)) ([24091b2](https://github.com/sqlstack-io/sqlbuild/commit/24091b285fe58c04aa9211c01d689fdce3df8353))
+* **ui:** show which project version each job of a group run started on ([#1683](https://github.com/sqlstack-io/sqlbuild/issues/1683)) ([dceccdd](https://github.com/sqlstack-io/sqlbuild/commit/dceccdd97d6940d5241eea3d574295d645fa941e))
+
+
+### Bug Fixes
+
+* **ui:** a group run page reads its job runs again only when the set changes, not their order ([#1690](https://github.com/sqlstack-io/sqlbuild/issues/1690)) ([2cfb445](https://github.com/sqlstack-io/sqlbuild/commit/2cfb445291d8f1f32d988237eb567e436ceebd4f))
+
+## [0.272.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.271.0...v0.272.0) (2026-11-29)
+
+
+### ⚠ BREAKING CHANGES
+
+* calm, honest sqb test and sqb compile output ([#1677](https://github.com/sqlstack-io/sqlbuild/issues/1677))
+* runs claim each node they write and wait only for nodes another run holds ([#1676](https://github.com/sqlstack-io/sqlbuild/issues/1676))
+
+### Features
+
+* calm, honest sqb test and sqb compile output ([#1677](https://github.com/sqlstack-io/sqlbuild/issues/1677)) ([7afdc46](https://github.com/sqlstack-io/sqlbuild/commit/7afdc46f4cbafdda487e7b096a33b1ab7c821bbb))
+* runs claim each node they write and wait only for nodes another run holds ([#1676](https://github.com/sqlstack-io/sqlbuild/issues/1676)) ([e298f31](https://github.com/sqlstack-io/sqlbuild/commit/e298f31dd7110930e15eb59382e0388965176c8f))
+* **ui:** a calmer group run page that shows what runs and why things failed ([#1679](https://github.com/sqlstack-io/sqlbuild/issues/1679)) ([ddd6457](https://github.com/sqlstack-io/sqlbuild/commit/ddd6457761ac2c952a4b79950f4a37d53b2b53c3))
+
+
+### Bug Fixes
+
+* a worker whose project differs from the pinned snapshot fails its run with the difference ([#1680](https://github.com/sqlstack-io/sqlbuild/issues/1680)) ([4b1eb29](https://github.com/sqlstack-io/sqlbuild/commit/4b1eb2984af6714296de4076f5535d2471ebe6f9))
+
+## [0.271.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.270.0...v0.271.0) (2026-11-29)
+
+
+### Features
+
+* a rerun over a run still under way freezes its failures and what they block ([#1673](https://github.com/sqlstack-io/sqlbuild/issues/1673)) ([1885368](https://github.com/sqlstack-io/sqlbuild/commit/1885368eaf6a4fc1605a4370824f6d781f2671f3))
+
+
+### Bug Fixes
+
+* keep local test windows in range and refusals on project files ([#1666](https://github.com/sqlstack-io/sqlbuild/issues/1666)) ([1b0a618](https://github.com/sqlstack-io/sqlbuild/commit/1b0a6184a09f3969223f1ad32c6ab311e98d3097))
+
+## [0.270.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.269.0...v0.270.0) (2026-11-29)
+
+
+### ⚠ BREAKING CHANGES
+
+* one plan page, where reruns are selections within their runs ([#1668](https://github.com/sqlstack-io/sqlbuild/issues/1668))
+
+### Features
+
+* one plan page, where reruns are selections within their runs ([#1668](https://github.com/sqlstack-io/sqlbuild/issues/1668)) ([652f32d](https://github.com/sqlstack-io/sqlbuild/commit/652f32dddc89ad305c9f11fd3f6d60a99fcf4225))
+
 ## [0.269.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.268.0...v0.269.0) (2026-11-29)
 
 
 ### Features
 
 * check rows and match counts from a real server ([#1664](https://github.com/sqlstack-io/sqlbuild/issues/1664)) ([b2dbbf9](https://github.com/sqlstack-io/sqlbuild/commit/b2dbbf9dc8e42521a98b34ffc79928b15062349d))
+
+
+### Bug Fixes
+
+* one Ctrl+C always stops parallel discovered steps ([#1665](https://github.com/sqlstack-io/sqlbuild/issues/1665)) ([a626079](https://github.com/sqlstack-io/sqlbuild/commit/a62607912b620435084ec70a1edb07e752b5c87b))
 
 ## [0.268.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.267.0...v0.268.0) (2026-11-29)
 
@@ -17,6 +319,7 @@
 ### Features
 
 * loads run after the nodes their depends_on names ([#1660](https://github.com/sqlstack-io/sqlbuild/issues/1660)) ([255c5e2](https://github.com/sqlstack-io/sqlbuild/commit/255c5e2573418472504287b83faa8884478701c0))
+* report PostgreSQL and SQL Server table rows after a full rebuild ([#1662](https://github.com/sqlstack-io/sqlbuild/issues/1662)) ([811d002](https://github.com/sqlstack-io/sqlbuild/commit/811d0028c0a46860618533bc8c5b548d81fb5c92))
 
 ## [0.267.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.266.0...v0.267.0) (2026-11-29)
 
@@ -24,6 +327,13 @@
 ### Features
 
 * group run page: one tree of jobs, folders and nodes, and reads only what it shows ([#1655](https://github.com/sqlstack-io/sqlbuild/issues/1655)) ([f0148ab](https://github.com/sqlstack-io/sqlbuild/commit/f0148abf4695e3da1886744a0c7baabc2a870c43))
+* report a Databricks table's rows after a full rebuild ([#1661](https://github.com/sqlstack-io/sqlbuild/issues/1661)) ([ca50857](https://github.com/sqlstack-io/sqlbuild/commit/ca50857a954a90fceab5e0b22f7d31a291fe6585))
+
+
+### Bug Fixes
+
+* check and read person run output, sensors and republishes in one read transaction ([#1659](https://github.com/sqlstack-io/sqlbuild/issues/1659)) ([91aca54](https://github.com/sqlstack-io/sqlbuild/commit/91aca54254576f782e6470ddc5c8c88f72e44c25))
+* run page counts only what it has read, counts jobs and nodes apart, and counts what the graph draws ([#1658](https://github.com/sqlstack-io/sqlbuild/issues/1658)) ([a7d6674](https://github.com/sqlstack-io/sqlbuild/commit/a7d6674a44d46d824f08438e422229220aaa43ce))
 
 ## [0.266.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.265.1...v0.266.0) (2026-11-28)
 
@@ -70,6 +380,11 @@
 * decide location health on the server and show it calmly ([#1640](https://github.com/sqlstack-io/sqlbuild/issues/1640)) ([084e95f](https://github.com/sqlstack-io/sqlbuild/commit/084e95f6a0116c5e2665e9ff8b46b25f201fd3bc))
 
 ## [0.263.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.263.0...v0.263.1) (2026-11-28)
+
+
+### Bug Fixes
+
+* keep every wheel under PyPI's file size limit ([#1638](https://github.com/sqlstack-io/sqlbuild/issues/1638)) ([043a4a1](https://github.com/sqlstack-io/sqlbuild/commit/043a4a127f276af227d2ac4d885901465291481f))
 
 
 ### Performance Improvements

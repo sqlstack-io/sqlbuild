@@ -985,6 +985,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/edges": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPersonRunEdges"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/events": {
         parameters: {
             query?: never;
@@ -1009,6 +1025,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["listPersonRunIgnoredAudits"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/member-nodes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPersonRunMemberNodes"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1305,6 +1337,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/control/locations/{location_id}/targets/{target}/ticks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPersonTargetTicks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/control/locations/{location_id}/targets/{target}/triggers": {
         parameters: {
             query?: never;
@@ -1481,6 +1529,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/control/runs/cancel-member": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["cancelGroupMember"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/control/runs/rerun": {
         parameters: {
             query?: never;
@@ -1491,6 +1555,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["rerunPersonRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/control/runs/retry-member": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["retryGroupMember"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1865,6 +1945,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/runs/{run_id}/events/batches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["report_run_event_batch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/runs/{run_id}/execution": {
         parameters: {
             query?: never;
@@ -1996,6 +2092,8 @@ export interface components {
             };
             /** Format: uuid */
             snapshot_id?: string | null;
+            /** @description The runs the selection names that are still under way, whose `failed:` and `skipped:` take only what ended before the request. */
+            still_running?: components["schemas"]["RunSoFar"][];
             verb?: string | null;
             write_set: string[];
         };
@@ -2110,7 +2208,7 @@ export interface components {
                 run_id: string;
                 /** @description Every node the run selected. */
                 selected: string[];
-                /** @description The nodes it skipped because something they depend on failed. */
+                /** @description The nodes it skipped because something they depend on failed; for a run still under way, also those its failures keep it from building. */
                 skipped: string[];
             };
         };
@@ -2132,6 +2230,15 @@ export interface components {
         };
         /** @enum {string} */
         BuiltinRole: "viewer" | "operator" | "developer" | "admin";
+        /** @description A person's cancel of a member job inside its group run, while the member is still queued or running. */
+        CancelMemberRequest: {
+            /** Format: uuid */
+            event_id: string;
+            /** Format: uuid */
+            group_run_id: string;
+            job_key: string;
+            reason: string;
+        };
         /** @description Browser cancellation cannot supply an actor, claim or lifecycle transition. */
         CancelRunRequest: {
             /** Format: uuid */
@@ -2826,7 +2933,7 @@ export interface components {
          * @description A part of the server whose health is reported.
          * @enum {string}
          */
-        HealthComponent: "server" | "control_database" | "scheduler" | "location" | "event_forwarding";
+        HealthComponent: "server" | "control_database" | "scheduler" | "location" | "event_forwarding" | "launcher";
         /** @description `GET /api/health/details`: what administrators see beside the public report. */
         HealthDetails: {
             components: components["schemas"]["ComponentDetails"][];
@@ -2850,8 +2957,11 @@ export interface components {
          * @enum {string}
          */
         HealthStatus: "healthy" | "degraded" | "unavailable";
+        /** @description What a worker's heartbeat learns: whether to stop, and which nodes other runs still hold. */
         HeartbeatResponse: {
             cancel_requested: boolean;
+            /** @description The run writes each of these once a later heartbeat no longer lists it. */
+            waiting_nodes?: string[];
         };
         /** @description What one insert batch did, per table. */
         InsertOutcome: {
@@ -3514,6 +3624,12 @@ export interface components {
             /** Format: uuid */
             snapshot_id: string;
             source_data: components["schemas"]["SourceDataStatus"];
+        };
+        /** @description A node a claimed run waits for and the run holding it, unnamed when that run is in another location or target. */
+        NodeWait: {
+            node_key: string;
+            /** Format: uuid */
+            run_id?: string | null;
         };
         /** @description Output of one stream that was not recorded because it exceeded `max_output_bytes`. */
         OmittedOutput: {
@@ -4314,14 +4430,6 @@ export interface components {
             /** Format: uuid */
             run_id: string;
         } | {
-            /** @enum {string} */
-            kind: "write_claim";
-            node_key: string;
-            /** Format: int32 */
-            other_nodes: number;
-            /** Format: uuid */
-            run_id?: string | null;
-        } | {
             holders: string[];
             /** @enum {string} */
             kind: "pool_full";
@@ -4441,6 +4549,24 @@ export interface components {
             /** Format: int64 */
             limit: number;
         };
+        /** @description A person's retry of a member job inside its group run, which is still going: the member's next attempt there. */
+        RetryMemberRequest: {
+            /** Format: uuid */
+            group_run_id: string;
+            job_key: string;
+            reason: string;
+            /**
+             * Format: uuid
+             * @description A new random (UUID v4) or time-ordered (UUID v7) ID; name-based (v5) IDs are refused as the server derives those.
+             */
+            run_id: string;
+            scope: components["schemas"]["RetryMemberScope"];
+        };
+        /**
+         * @description What a person's member retry builds again.
+         * @enum {string}
+         */
+        RetryMemberScope: "unfinished_nodes" | "whole_job";
         RoleAssignmentRequest: {
             /** Format: uuid */
             location_id?: string | null;
@@ -4581,9 +4707,28 @@ export interface components {
             /** Format: int64 */
             exit_code?: number | null;
             /** @enum {string} */
+            kind: "worker_lost";
+            /**
+             * Format: date-time
+             * @description The last heartbeat the server had from it; `None` when none arrived.
+             */
+            last_heartbeat_at?: string | null;
+            /**
+             * Format: uuid
+             * @description The claim the worker held, its identity on the server.
+             */
+            worker_id: string;
+        } | {
+            /** Format: int64 */
+            exit_code?: number | null;
+            /** @enum {string} */
             kind: "finished";
             outcome: components["schemas"]["RunOutcome"];
             reason: string;
+        } | {
+            /** @enum {string} */
+            kind: "claims_released";
+            node_keys: string[];
         } | {
             /** Format: int32 */
             count: number;
@@ -4595,6 +4740,14 @@ export interface components {
             sinks: components["schemas"]["SinkDelivery"][];
             /** @description Each sink provider whose teardown raised, such as `'kafka' (KafkaProducer) raised KafkaException`. */
             teardown_failures?: string[];
+        };
+        /** @description A worker's queued changes in the order it made them, sent together. */
+        RunChangeBatch: {
+            changes: components["schemas"]["RunChangeRequest"][];
+        };
+        /** @description For each change of a batch, in order, whether it was new rather than a retry already stored. */
+        RunChangeBatchReceipt: {
+            applied: boolean[];
         };
         RunChangeRequest: {
             change: components["schemas"]["RunChange"];
@@ -4609,6 +4762,8 @@ export interface components {
         RunClaim: {
             /** Format: uuid */
             claim_id: string;
+            /** @description The job key of the group this run is a member of; recovery listings leave it unset. */
+            group_key?: string | null;
             request: components["schemas"]["RunRequest"];
         };
         /**
@@ -4616,6 +4771,11 @@ export interface components {
          * @enum {string}
          */
         RunCommand: "build" | "test" | "seed" | "audit" | "freshness";
+        /** @description One lineage edge between two nodes of a run: `from` is a node that `to` reads, in the snapshot the run was pinned to. */
+        RunEdgeRecord: {
+            from: string;
+            to: string;
+        };
         RunErrorText: {
             error_type?: string | null;
             invocation_id: string;
@@ -4623,7 +4783,7 @@ export interface components {
             occurred_at?: string | null;
         };
         /** @enum {string} */
-        RunEventKind: "completed" | "success" | "warn" | "failed" | "cancelled" | "skipped";
+        RunEventKind: "completed" | "success" | "warn" | "failed" | "cancelled" | "skipped" | "blocked";
         /** @description Recall event metadata of a run. Payloads are left out: they can carry SQL, request settings and error text. */
         RunEventRecord: {
             /** Format: int64 */
@@ -4650,6 +4810,8 @@ export interface components {
             invocation_id: string;
             /** @description A summary of what an event names, such as a member retry, the command a worker started or why an audit was not run; never error or SQL text. */
             message?: string | null;
+            /** @description For a run's node waits: each node it waits for and the holder, or, once a release clears them, each node it got and the run that released it. */
+            node_waits?: components["schemas"]["NodeWait"][] | null;
             occurred_at: string;
             outcome?: string | null;
             /** @description For a phase of a worker's command, such as `compiled` or `planned`: what it counted, what it is about and its sub-steps. */
@@ -4684,6 +4846,8 @@ export interface components {
                 [key: string]: string;
             };
             sqb_version: string;
+            /** @description Nodes other runs still hold, left out when none so older workers still read the execution. */
+            waiting_nodes?: string[];
         };
         /** @description Why a run failed outside any node: where, the error's type or code, and its redacted, bounded text. */
         RunFailureCause: {
@@ -4803,13 +4967,19 @@ export interface components {
              */
             table_rows?: number | null;
         };
+        /** @description One run's nodes, as a group run's read lists them for the group run and each of its member runs. */
+        RunNodesRecord: {
+            nodes: components["schemas"]["RunNodeRecord"][];
+            /** Format: uuid */
+            run_id: string;
+        };
         /** @enum {string} */
         RunOrigin: "manual" | "schedule" | "sensor" | "rerun" | "backfill";
         /**
          * @description Terminal outcomes cannot be confused with a request to change an active status.
          * @enum {string}
          */
-        RunOutcome: "success" | "warn" | "failed" | "cancelled" | "skipped";
+        RunOutcome: "success" | "warn" | "failed" | "cancelled" | "skipped" | "blocked";
         /** @description Captured output and error text of a run's invocations; both can quote warehouse data. */
         RunOutput: {
             /** @description Invocation failures and error diagnostics, oldest first. */
@@ -4861,12 +5031,19 @@ export interface components {
             waits: components["schemas"]["QueueWait"][];
         };
         RunRecord: {
+            /** @description The reason given with the cancel; null until a cancel is requested. */
+            cancel_reason?: string | null;
             /** Format: date-time */
             cancel_requested_at?: string | null;
+            /** @description Who asked to cancel the run: `principal:<id>` for a person, otherwise the actor, such as `local-control-store-owner`; null until a cancel is requested. */
+            cancelled_by?: string | null;
+            /** @description The display name of the person who cancelled the run; never set for other actors. */
+            canceller_name?: string | null;
             /** @description An ad-hoc run's command as the person typed it, as argument tokens after `sqb`; absent for every other run. */
             command?: string[] | null;
             /** Format: date-time */
             ended_at?: string | null;
+            failure?: null | components["schemas"]["RunFailureCause"];
             git_dirty?: boolean | null;
             git_revision?: string | null;
             /**
@@ -4880,6 +5057,11 @@ export interface components {
             kind: components["schemas"]["RunKind"];
             /** Format: int64 */
             last_event_storage_id: number;
+            /**
+             * Format: date-time
+             * @description The latest heartbeat the server has from the run's worker, while a worker holds the run; null before one claims it and once the run ends.
+             */
+            last_heartbeat_at?: string | null;
             /** Format: date-time */
             launched_at?: string | null;
             /** Format: uuid */
@@ -4912,7 +5094,8 @@ export interface components {
             root_run_id: string;
             /** Format: uuid */
             run_id: string;
-            selection_json: string[];
+            /** @description A group run's: each published version a member passed over as it started, by generation; empty for every other run. */
+            skipped_versions?: components["schemas"]["SkippedVersion"][];
             /**
              * Format: int64
              * @description The published version the run executes, read from its snapshot.
@@ -4922,6 +5105,8 @@ export interface components {
             snapshot_id: string;
             /** @description The `sqb` version that published the snapshot. */
             sqb_version?: string | null;
+            /** @description A group member's inputs built earlier in its group run on an older version that has changed since; empty when there are none. */
+            stale_reads?: components["schemas"]["StaleRead"][];
             /** Format: date-time */
             started_at?: string | null;
             status: components["schemas"]["RunStatus"];
@@ -4932,6 +5117,9 @@ export interface components {
             /** Format: uuid */
             trigger_id?: string | null;
             trigger_name?: string | null;
+            version_policy?: null | components["schemas"]["VersionPolicy"];
+            /** @description Each node a claimed run waits to write while another run holds it; empty when it waits for none. */
+            waiting_for?: components["schemas"]["NodeWait"][];
             window?: null | components["schemas"]["RunWindow"];
         };
         /** @description The authorized selection and pinned execution inputs are immutable once requested. */
@@ -4984,6 +5172,8 @@ export interface components {
             };
             /** Format: uuid */
             snapshot_id: string;
+            /** @description A group member's stale inputs, found when it started; empty for every other run. */
+            stale_reads?: components["schemas"]["StaleRead"][];
             target: string;
             /** Format: uuid */
             tick_id?: string | null;
@@ -4999,10 +5189,24 @@ export interface components {
             /** Format: date-time */
             not_before: string;
         };
+        /** @description A run a selection names that is still under way: the launch freezes what it had failed and skipped by then. */
+        RunSoFar: {
+            /** @description Its nodes and audits that had failed, which `failed:` takes. */
+            failed: number;
+            /** @description The run's ID as the selection wrote it. */
+            run: string;
+            /** @description Its nodes those failures block: skipped, or still to run but never to be built because of them; `skipped:` takes them. */
+            skipped: number;
+        };
         /** @description Warehouse statement metadata of a run: kind, timing, counts and outcome, never the SQL text. */
         RunStatementRecord: {
             /** Format: int64 */
             affected_rows?: number | null;
+            /**
+             * Format: int64
+             * @description Where the read that listed it stopped: pass it as `after` to read only the statements that changed since.
+             */
+            cursor: number;
             /** Format: double */
             duration_ms?: number | null;
             ended_at?: string | null;
@@ -5030,7 +5234,7 @@ export interface components {
             statement_id: string;
         };
         /** @enum {string} */
-        RunStatus: "queued" | "launched" | "running" | "unresponsive" | "success" | "warn" | "failed" | "cancelled" | "skipped";
+        RunStatus: "queued" | "launched" | "running" | "unresponsive" | "success" | "warn" | "failed" | "cancelled" | "skipped" | "blocked";
         /** @description What started a run: a schedule or sensor by name, or a person or service account (`api`). */
         RunTrigger: {
             kind: components["schemas"]["RunTriggerKind"];
@@ -5557,6 +5761,15 @@ export interface components {
             /** Format: uuid */
             trigger_id: string;
         };
+        /** @description A published version a member of a group run passed over as it started, because that version can't serve it; the member ran the newest version that could. */
+        SkippedVersion: {
+            /** Format: int64 */
+            generation: number;
+            /** @description The reason as one plain sentence, such as `removes support_job from the group`. */
+            message: string;
+            /** @description Why: `group_removed`, `member_removed`, `selection_removed`, `writes_more`, `rewrites_history` or `unreadable`. */
+            reason_code: string;
+        };
         /** @description Node-level changes do not duplicate unchanged definitions or source text. */
         SnapshotChange: {
             after_hash?: string | null;
@@ -5609,6 +5822,22 @@ export interface components {
             reason: string;
             /** @enum {string} */
             status: "unknown";
+        };
+        /** @description An input a group member read that an earlier member of its group run built on an older version, and whose content has changed since. */
+        StaleRead: {
+            /** Format: uuid */
+            built_by_run_id: string;
+            /**
+             * Format: int64
+             * @description The version the member that built it ran.
+             */
+            built_on_generation: number;
+            /**
+             * Format: int64
+             * @description The first published version after that one in which the node's content differs; never later than the reading member's own version.
+             */
+            changed_in_generation: number;
+            node_key: string;
         };
         /** @description A checking-in location whose run-history sync reported no progress for `SYNC_STALL_SECONDS`. */
         StalledSync: {
@@ -5784,6 +6013,11 @@ export interface components {
             storage_id: number;
             target?: string | null;
         };
+        /**
+         * @description Which published version a group run's members run.
+         * @enum {string}
+         */
+        VersionPolicy: "newest" | "pinned";
         /** @description One selector value and the number of nodes it selects. */
         VocabularyEntry: {
             /** Format: int64 */
@@ -8666,6 +8900,8 @@ export interface operations {
                 queued?: boolean;
                 /** @description List only this run and the runs its page shows beside it: its group run, its member runs, the run it reruns and its reruns */
                 run?: string;
+                /** @description List only the runs that select this node key, newest first; pages with the before_* pair */
+                node?: string;
             };
             header?: never;
             path: {
@@ -8685,7 +8921,7 @@ export interface operations {
                     "application/json": components["schemas"]["RunRecord"][];
                 };
             };
-            /** @description Only one of the before_* pair was given, a cursor with queued, or run with any other option */
+            /** @description Only one of the before_* pair was given, a cursor or node with queued, or run with any other option */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -8804,6 +9040,52 @@ export interface operations {
             };
         };
     };
+    listPersonRunEdges: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                location_id: string;
+                target: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Lineage between the run's nodes, and its member runs' for a group, from the snapshots they were pinned to */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunEdgeRecord"][];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Run not found for a person who may view the whole target */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     listPersonRunEvents: {
         parameters: {
             query?: {
@@ -8877,6 +9159,52 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RunIgnoredAuditFailure"][];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Run not found for a person who may view the whole target */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listPersonRunMemberNodes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                location_id: string;
+                target: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The run's nodes and each of its member runs' nodes, by run, oldest run first; a group run's page reads them in one request */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunNodesRecord"][];
                 };
             };
             /** @description Session rejected */
@@ -9364,7 +9692,9 @@ export interface operations {
     listPersonRunStatements: {
         parameters: {
             query?: {
-                /** @description Maximum statements; defaults to 1000, capped at 5000 */
+                /** @description A `cursor` from an earlier read: only statements with events stored since are listed, each in full; defaults to 0, every statement */
+                after?: number;
+                /** @description Maximum statements; defaults to 1000, capped at 5000. A full page's `cursor` reads on from where it stopped */
                 limit?: number;
             };
             header?: never;
@@ -9377,7 +9707,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Statement metadata in start order, without SQL */
+            /** @description Statement metadata in start order, without SQL; each carries the cursor to read on from */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -9825,6 +10155,49 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    listPersonTargetTicks: {
+        parameters: {
+            query: {
+                /** @description Earliest scheduled time */
+                since: string;
+                /** @description Maximum ticks per trigger; defaults to 200, capped at 1000 */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                location_id: string;
+                target: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Each current trigger's newest ticks, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TickRecord"][];
+                };
             };
             /** @description Session rejected */
             401: {
@@ -10314,6 +10687,56 @@ export interface operations {
             };
         };
     };
+    cancelGroupMember: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-sqb-csrf": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CancelMemberRequest"];
+            };
+        };
+        responses: {
+            /** @description Whether the cancel was new; replaying the same request returns false */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MutationResponse"];
+                };
+            };
+            /** @description The group run wasn't found, the job isn't a member, the member already ended, or the reason is empty */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
     rerunPersonRun: {
         parameters: {
             query?: never;
@@ -10337,6 +10760,56 @@ export interface operations {
                     "application/json": components["schemas"]["MutationResponse"];
                 };
             };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    retryGroupMember: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-sqb-csrf": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RetryMemberRequest"];
+            };
+        };
+        responses: {
+            /** @description Whether the member's next attempt was new; replaying the same request returns false */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MutationResponse"];
+                };
+            };
+            /** @description The group run has ended, the job is still queued or running or isn't a member, or it has no unfinished nodes */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -11549,6 +12022,53 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MutationResponse"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Invalid credential */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Run not authorized */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    report_run_event_batch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunChangeBatch"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunChangeBatchReceipt"];
                 };
             };
             400: {

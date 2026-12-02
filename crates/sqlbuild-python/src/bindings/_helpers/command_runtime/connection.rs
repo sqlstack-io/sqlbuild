@@ -1,5 +1,6 @@
 //! Connection config resolution for CLI commands.
 
+use sqlbuild_core::process_environment::main::state_project_dir::state_project_dir;
 use sqlbuild_python_base::native_host::main::host_error::host_error;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -10,8 +11,8 @@ use pyo3::prelude::{
 use pyo3::types::{PyDict, PyDictMethods, PyString};
 use pyo3::{pyfunction, wrap_pyfunction};
 use sqlbuild_config::command_connection::constants::{
-    CONNECTION_SOURCE_KEY, DBT_PROFILE_CONNECTION_SOURCE, DBT_PROFILE_ROUTING_KEYS, DUCKDB_ADAPTER,
-    DUCKDB_MEMORY_DATABASE, LOCAL_DATABASE_PATH_KEYS,
+    CONNECTION_SOURCE_KEY, DBT_PROFILE_CONNECTION_SOURCE, DBT_PROFILE_ROUTING_KEYS,
+    DUCKDB_MEMORY_DATABASE,
 };
 use sqlbuild_config::command_connection::main::missing_connection_error::missing_connection_error;
 use sqlbuild_config::command_connection::main::snowflake_key_warning::snowflake_key_warning;
@@ -24,6 +25,7 @@ use crate::bindings::_helpers::dbt_interop::profile_connection::resolve_raw_dbt_
 use sqlbuild_python_base::boundary::main::imported::imported;
 use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
+use sqlbuild_python_base::command_runtime::main::local_database_path_key::local_database_path_key as resolved_local_database_path_key;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_front::compile_attachment::main::build_effective_connection_config::build_effective_connection_config;
 use sqlbuild_python_front::contracts::main::resolve_effective_adapter_name::resolve_effective_adapter_name;
@@ -121,25 +123,28 @@ pub(crate) fn with_dbt_profile<'py>(
     Ok(merged)
 }
 
-/// Make a relative local database file path (DuckDB, SQLite) relative to the project directory.
-pub(crate) fn anchor_local_database_path(
-    config: &Bound<'_, PyDict>,
-    (project_dir, adapter_name): (&Bound<'_, PyAny>, &str),
+/// The connection key naming `adapter`'s local database file, when its connection names one.
+pub(crate) fn local_database_path_key(adapter: &Bound<'_, PyAny>) -> PyResult<Option<String>> {
+    native_field(adapter, "local_database_path_key")?.extract()
+}
+
+/// Make a relative local database file path, and its local attachments, relative to the project directory.
+pub(crate) fn anchor_local_database_path<'py>(
+    config: &Bound<'py, PyDict>,
+    (project_dir, adapter_name): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
 ) -> PyResult<()> {
-    let Some((_, path_key)) = LOCAL_DATABASE_PATH_KEYS
-        .iter()
-        .find(|(adapter, _)| *adapter == adapter_name)
-    else {
+    let Some(path_key) = resolved_local_database_path_key(adapter_name, project_dir)? else {
         return Ok(());
     };
-    if adapter_name == DUCKDB_ADAPTER {
-        anchor_attach_paths(config, project_dir)?;
-    }
-    let Some(database) = config.get_item(*path_key)? else {
+    let state_dir: PathBuf = state_project_dir(&project_dir.extract::<PathBuf>()?);
+    let project_dir: &Bound<'_, PyAny> =
+        &PyString::new(config.py(), &state_dir.to_string_lossy()).into_any();
+    anchor_attach_paths(config, project_dir)?;
+    let Some(database) = config.get_item(&path_key)? else {
         return Ok(());
     };
     if let Some(anchored) = anchored_file_path(&database, project_dir)? {
-        config.set_item(*path_key, anchored)?;
+        config.set_item(&path_key, anchored)?;
     }
     Ok(())
 }
@@ -221,17 +226,14 @@ fn local_attach_file<'py>(mapping: &Bound<'py, PyDict>) -> PyResult<Option<Bound
 
 /// Use the resolved adapter connection, including local attachments, not authored TOML guesses.
 pub(crate) fn local_database_files(
-    adapter: &str,
+    adapter: &Bound<'_, PyAny>,
     config: &Bound<'_, PyDict>,
 ) -> PyResult<Vec<String>> {
-    let Some((_, key)) = LOCAL_DATABASE_PATH_KEYS
-        .iter()
-        .find(|(name, _)| *name == adapter)
-    else {
+    let Some(key) = local_database_path_key(adapter)? else {
         return Ok(Vec::new());
     };
     let mut files: Vec<String> = Vec::new();
-    if let Some(value) = config.get_item(*key)?
+    if let Some(value) = config.get_item(&key)?
         && let Ok(file) = value.extract::<String>()
         && !file.is_empty()
         && file != DUCKDB_MEMORY_DATABASE
@@ -240,8 +242,7 @@ pub(crate) fn local_database_files(
     {
         files.push(file);
     }
-    if adapter == DUCKDB_ADAPTER
-        && let Some(entries) = config.get_item(ATTACH_KEY)?
+    if let Some(entries) = config.get_item(ATTACH_KEY)?
         && let Ok(entries) = entries.try_iter()
     {
         for entry in entries {
@@ -315,7 +316,7 @@ fn connection_config<'py>(
     {
         warn(py, &warning)?;
     }
-    anchor_local_database_path(&config, (project_dir, &adapter))?;
+    anchor_local_database_path(&config, (project_dir, adapter_name))?;
     apply_warehouse(
         config.as_any(),
         (adapter_name, project_dir),

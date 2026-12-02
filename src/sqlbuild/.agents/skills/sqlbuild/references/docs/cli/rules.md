@@ -36,6 +36,11 @@ Lifecycle progress is written to stderr so stdout remains valid JSON.
 
 `run` accepts normal SQLBuild model selectors and `--allow-missing-secrets`, which runs without provider [secrets](../concepts/python-nodes/providers.md#secrets). Native built-ins execute before custom Python Rules.
 
+`run` ends with one line on stderr naming what ran, how long it took and how many findings it
+reported: `XSQBR012 folder_capacity  4.81s  0 findings` for one Rule, or
+`SQBR  137 rules  0.68s  2 findings` for a family. With `--json`, the document's `elapsed_ms` holds
+the same time.
+
 ## Exit codes
 
 | Command | Code | Meaning |

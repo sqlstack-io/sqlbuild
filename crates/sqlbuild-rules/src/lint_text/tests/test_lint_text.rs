@@ -39,6 +39,12 @@ const E_STRING_MACRO: &str = "MACRO (arguments (v VARCHAR), returns VARCHAR);\n\
 const E_STRING_FORMATTED: &str = "MACRO (arguments (v VARCHAR), returns VARCHAR);\n\nCONCAT(@v, E'O\\'Brien\n      kept indent', 'tail')\n";
 const BLOCK_COMMENT_MACRO: &str = "MACRO (arguments (v VARCHAR), returns VARCHAR);\n\nCOALESCE(\n  @v, /* first\n      second */\n  'x'\n)\n";
 const BLOCK_COMMENT_FORMATTED: &str = "MACRO (arguments (v VARCHAR), returns VARCHAR);\n\nCOALESCE(\n  @v, /* first\n      second */ 'x'\n)\n";
+/// A Horner-form polynomial in a subquery whose select item has no alias, so Snowflake keeps it as written.
+const HORNER_MACRO: &str = "MACRO (arguments (x FLOAT), returns FLOAT);\n\nCASE\n  WHEN (\n    @x\n  ) IS NULL\n  THEN NULL\n  ELSE (\n    SELECT\n      CASE\n        WHEN ABS(q) <= 0.5\n        THEN q\n        * (\n          (\n            (\n              1.5 * r + 2.5\n            )\n            * r + 3.5\n          )\n          * r + 4.5\n        )\n        ELSE 0\n      END\n    FROM (\n      SELECT\n        @x - 0.5 AS q,\n        0.25 - (@x - 0.5) * (@x - 0.5) AS r\n    )\n  )\nEND\n";
+const HORNER_MACRO_FORMATTED: &str = "MACRO (arguments (x FLOAT), returns FLOAT);\n\nCASE\n  WHEN (@x) IS NULL\n  THEN NULL\n  ELSE (\n    SELECT CASE\n        WHEN ABS(q) <= 0.5\n        THEN q\n        * (\n          (\n            (\n              1.5 * r + 2.5\n            )\n            * r + 3.5\n          )\n          * r + 4.5\n        )\n        ELSE 0\n      END\n    FROM (\n      SELECT\n        @x - 0.5 AS q,\n        0.25 - (@x - 0.5) * (@x - 0.5) AS r\n    )\n  )\nEND\n";
+/// A subquery item without an alias, which Snowflake keeps as written, holding a line of spaces.
+const KEPT_BLANK_LINE_MACRO: &str = "MACRO (arguments (x FLOAT), returns FLOAT);\n\nCOALESCE(\n  (\n    SELECT q\n      + 1\n      \n      + 2\n    FROM (SELECT @x AS q)\n  ),\n  0\n)\n";
+const KEPT_BLANK_LINE_FORMATTED: &str = "MACRO (arguments (x FLOAT), returns FLOAT);\n\nCOALESCE(\n  (\n    SELECT q\n      + 1\n      \n      + 2\n    FROM (\n      SELECT @x AS q\n    )\n  ),\n  0\n)\n";
 const NORMALISE_NAME_FORMATTED: &str = "MACRO (\n  description \"Normalise a name\",\n  arguments (column_name VARCHAR),\n  returns VARCHAR,\n);\n\nREGEXP_REPLACE(\n  TRIM(\n    UPPER(\n      -- Collapse repeated spaces\n      REGEXP_REPLACE(@column_name, '[[:space:]]+', ' ')\n    )\n  ),\n  '(^| )([A-Z]) ',\n  '\\\\1\\\\2'\n)\n";
 
 #[test]
@@ -930,7 +936,7 @@ fn given_snowflake_table_function_calls_when_formatting_then_each_call_is_kept_w
 #[test]
 fn given_engine_response_when_dialect_is_unavailable_then_each_file_gets_one_warning() {
     const REASON: &str =
-        "SQL lint is unavailable for the tsql dialect: SQLQuack does not parse it yet";
+        "SQL lint is unavailable for the tsql dialect: SQLBabel does not parse it yet";
     let test_cases = [
         UnavailableLintTestCase {
             description: "an unavailable reason warns once at the file's first body",
@@ -1036,6 +1042,18 @@ fn given_expression_macro_bodies_when_formatting_twice_then_every_dialect_lays_t
             dialects: &["duckdb", "snowflake", "databricks"],
             contents: nested_macro(15, ""),
             expected_formatted: nested_macro(15, "  "),
+        },
+        ExpressionMacroFormatTestCase {
+            description: "a nested polynomial in a subquery item Snowflake keeps as written",
+            dialects: &["snowflake"],
+            contents: HORNER_MACRO.to_string(),
+            expected_formatted: HORNER_MACRO_FORMATTED.to_string(),
+        },
+        ExpressionMacroFormatTestCase {
+            description: "a line of spaces inside a subquery item Snowflake keeps as written",
+            dialects: &["snowflake"],
+            contents: KEPT_BLANK_LINE_MACRO.to_string(),
+            expected_formatted: KEPT_BLANK_LINE_FORMATTED.to_string(),
         },
         ExpressionMacroFormatTestCase {
             description: "a multi-line string after a backslash-escaped quote",

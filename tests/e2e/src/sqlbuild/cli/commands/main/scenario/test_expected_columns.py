@@ -62,7 +62,7 @@ from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import prepare_inline_pr
             expected_sql="SELECT 'o1' AS order_id, 'shipped' AS status",
             expected_exit_code=1,
             expected_stdout_fragments=(
-                "FAIL   2 rows differ",
+                "FAIL     2 rows differ",
                 "expected rows of order_flags differ: 1 missing, 1 extra (1 expected, 1 actual)",
             ),
             unexpected_stdout_fragments=("X504",),
@@ -176,10 +176,10 @@ def test_given_scenario_expected_columns_when_testing_then_comparison_is_reporte
     )
 
     text: subprocess.CompletedProcess[str] = run_sqb(
-        command=("--no-color", "scenario", "test"), project_dir=project_dir
+        command=("--no-color", "scenario", "test", "--run-on", "warehouse"), project_dir=project_dir
     )
     structured: subprocess.CompletedProcess[str] = run_sqb(
-        command=("scenario", "test", "--json"), project_dir=project_dir
+        command=("scenario", "test", "--run-on", "warehouse", "--json"), project_dir=project_dir
     )
 
     assert text.returncode == test_case.expected_exit_code, text.stdout + text.stderr

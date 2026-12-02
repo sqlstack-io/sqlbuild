@@ -34,7 +34,7 @@ pub(crate) struct ServerSection {
     pub(crate) attention_snooze: Option<String>,
 }
 
-/// How long the server keeps statistics, audit records, snapshots, run logs and state history.
+/// How long the server keeps statistics, audit records, snapshots, run logs, state history and snapshot file copies.
 #[derive(Debug, Default, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct RetentionSection {
@@ -46,6 +46,8 @@ pub(crate) struct RetentionSection {
     pub(crate) state_history_versions: Option<u16>,
     /// Days a finished run's output stays in the output store; defaults to `run_log_days`.
     pub(crate) run_output_days: Option<u16>,
+    /// Days a location's copy of an older snapshot's files stays after its last publish or run.
+    pub(crate) snapshot_files_days: Option<u16>,
 }
 
 /// Where run output is kept and how much of one run is kept.

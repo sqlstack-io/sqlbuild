@@ -148,6 +148,13 @@ pub(crate) struct StateTableClassificationTestCase {
     pub(crate) expected_last_kinds: [WarehouseHistoryKind; 2],
 }
 
+pub(crate) struct StatementCountTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// Each read's most store statements.
+    pub(crate) expected_budgets: [(&'static str, usize); 9],
+}
+
 pub(crate) struct WarehouseMetadataTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
@@ -748,18 +755,22 @@ pub(crate) struct LocationHealthFeedTestCase {
 pub(crate) struct RepublishLoadTestCase {
     pub(crate) description: &'static str,
     pub(crate) nodes: usize,
-    /// The most the server's peak memory may grow per byte of the new snapshot's compressed definitions.
-    pub(crate) expected_growth_per_compressed_byte_at_most: u64,
+    /// The whole-snapshot decodes, catalogs and node-state bodies the republish makes, whatever the readers do meanwhile; it must make one of each to catch up.
+    pub(crate) expected_copies: [usize; 3],
     pub(crate) expected_slowest_livez_ms_at_most: u64,
     pub(crate) expected_longest_idle_in_transaction_ms_at_most: u64,
 }
 
-/// One republish under load: the snapshot's size, the server's peak memory growth, `/livez`'s slowest answer and the longest a session sat idle in a transaction.
+/// One republish under load: the whole-snapshot copies it made, `/livez`'s slowest answer and the longest a session sat idle in a transaction.
 #[derive(Debug, Default, serde::Serialize, serde::Deserialize)]
 pub(crate) struct RepublishLoad {
     pub(crate) nodes: usize,
-    pub(crate) compressed_bytes: u64,
-    pub(crate) peak_growth_bytes: u64,
+    /// Whole snapshots decoded, each holding every definition.
+    pub(crate) decoded_snapshots: usize,
+    /// Node catalogs built from a decoded snapshot.
+    pub(crate) built_catalogs: usize,
+    /// Node-state response bodies serialized; readers share each one.
+    pub(crate) states_bodies: usize,
     pub(crate) slowest_livez_ms: u64,
     pub(crate) livez_answers: u64,
     pub(crate) longest_idle_in_transaction_ms: u64,
@@ -797,4 +808,15 @@ pub(crate) struct RecordedTransactionsTestCase {
     pub(crate) expected_download: [crate::store::models::TransactionMode; 3],
     /// A sensor, plan, republish or acknowledgement read: one read transaction.
     pub(crate) expected_plain_read: [crate::store::models::TransactionMode; 1],
+}
+
+pub(crate) struct DriftedWorkerTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// How the worker's project differs from the snapshot its run pinned.
+    pub(crate) drift: fn(&mut crate::snapshots::models::SnapshotInput),
+    /// What a person asks of the run before its worker starts, such as a cancel.
+    pub(crate) requested: Vec<crate::runs::models::RunChange>,
+    pub(crate) expected_status: crate::runs::models::RunStatus,
+    pub(crate) expected_reason: Option<&'static str>,
 }

@@ -94,6 +94,7 @@ from sqlbuild.adapter.contract.types import (
     StatementSizeLimit,
     TablePromotionMode,
 )
+from sqlbuild.adapter.relations.classes.run_relation_listings import RunRelationListings
 from sqlbuild.adapter.relations.main.cached_view_definition import cached_view_definition
 from sqlbuild.adapter.relations.main.get_columns_for_relations import (
     get_columns_for_relations_bulk,
@@ -133,14 +134,10 @@ class DuckDbBackedAdapter(UnkeyedDiffMixin, BaseAdapter):
     def create_table_as_replaces(self) -> bool:
         return True
 
-    def rebuilt_table_row_count(
-        self, *, connection: Any, database: str | None, schema: str | None, name: str
-    ) -> int | None:
-        """DuckDB's catalog size is exact right after a table is created; deletes leave it stale."""
+    def create_table_as_counts_rows(self) -> bool:
+        """DuckDB's CREATE TABLE AS cursor reports exactly the rows it wrote."""
 
-        return self.estimate_relation_row_count(
-            connection=connection, database=database, schema=schema, name=name, metadata_only=True
-        ).row_count
+        return True
 
     def create_sql_test_output(self, *, connection: Any, sql: str, name: str) -> str | None:
         """Store a unit test's output in a temporary table; compare inline on an engine bug."""
@@ -256,8 +253,7 @@ class DuckDbBackedAdapter(UnkeyedDiffMixin, BaseAdapter):
             "SELECT 1 FROM information_schema.schemata "
             f"WHERE schema_name = {_duckdb_string_literal(schema)}"
         )
-        if database is not None:
-            query += f" AND catalog_name = {_duckdb_string_literal(database)}"
+        query += _catalog_filter(column="catalog_name", database=database)
         cursor: Any = self.execute(connection=connection, sql=query)
         return cursor.fetchone() is not None
 
@@ -1272,20 +1268,34 @@ class DuckDbBackedAdapter(UnkeyedDiffMixin, BaseAdapter):
         schema: str | None,
         name: str,
     ) -> bool:
+        """Answer from the build's listing of the schema; one relation's catalog read otherwise."""
+
+        if schema is not None:
+            answered, listed = RunRelationListings.listing_answer(
+                adapter=self,
+                connection=connection,
+                database=database,
+                schema=schema,
+                name=name,
+                fold=str,
+            )
+            if answered:
+                return listed is not None
         query: str = (
             "SELECT 1 FROM information_schema.tables "
             f"WHERE table_name = {_duckdb_string_literal(name)}"
         )
         if schema is not None:
             query += f" AND table_schema = {_duckdb_string_literal(schema)}"
+            query += _catalog_filter(column="table_catalog", database=database)
         else:
             query += (
                 " AND lower(table_schema) IN "
                 "(SELECT lower(search_schema) FROM "
                 "(SELECT UNNEST(current_schemas(true)) AS search_schema))"
             )
-        if database is not None:
-            query += f" AND table_catalog = {_duckdb_string_literal(database)}"
+            if database is not None:
+                query += _catalog_filter(column="table_catalog", database=database)
         result: Any = self.execute(connection=connection, sql=query).fetchone()
         return result is not None
 
@@ -1306,8 +1316,7 @@ class DuckDbBackedAdapter(UnkeyedDiffMixin, BaseAdapter):
         if names:
             quoted_names: str = ", ".join(_duckdb_string_literal(name) for name in names)
             query += f" AND table_name IN ({quoted_names})"
-        if database is not None:
-            query += f" AND table_catalog = {_duckdb_string_literal(database)}"
+        query += _catalog_filter(column="table_catalog", database=database)
         rows: list[tuple[Any, ...]] = self.execute(connection=connection, sql=query).fetchall()
         return tuple(
             RelationInfo(
@@ -1345,7 +1354,7 @@ class DuckDbBackedAdapter(UnkeyedDiffMixin, BaseAdapter):
             quoted_names: str = ", ".join(_duckdb_string_literal(name) for name in names)
             query += f" AND function_name IN ({quoted_names})"
         if database is not None:
-            query += f" AND database_name = {_duckdb_string_literal(database)}"
+            query += _catalog_filter(column="database_name", database=database)
         rows: list[tuple[Any, ...]] = self.execute(connection=connection, sql=query).fetchall()
         return tuple(
             FunctionInfo(
@@ -1371,10 +1380,26 @@ class DuckDbBackedAdapter(UnkeyedDiffMixin, BaseAdapter):
         )
         if schema is not None:
             query += f" AND table_schema = {_duckdb_string_literal(schema)}"
-        if database is not None:
-            query += f" AND table_catalog = {_duckdb_string_literal(database)}"
+        query += _catalog_filter(column="table_catalog", database=database)
         query += " ORDER BY ordinal_position"
         rows: list[tuple[Any, ...]] = self.execute(connection=connection, sql=query).fetchall()
+        return tuple(ColumnInfo(name=row[0], type=row[1]) for row in rows)
+
+    def existing_relation_columns(
+        self, *, connection: Any, database: str | None, schema: str | None, name: str
+    ) -> tuple[ColumnInfo, ...]:
+        """Bind the one relation instead of scanning the catalog; a missing one is an error."""
+
+        relation: str = ".".join(
+            _quote_duckdb_identifier(part) for part in (database, schema, name) if part is not None
+        )
+        rows: list[tuple[Any, ...]] = self.execute(
+            connection=connection,
+            sql=(
+                "SELECT name, type FROM pragma_table_info("
+                f"{_duckdb_string_literal(relation)}) ORDER BY cid"
+            ),
+        ).fetchall()
         return tuple(ColumnInfo(name=row[0], type=row[1]) for row in rows)
 
     def get_all_columns(
@@ -1394,8 +1419,7 @@ class DuckDbBackedAdapter(UnkeyedDiffMixin, BaseAdapter):
         if names:
             quoted_names: str = ", ".join(_duckdb_string_literal(name) for name in names)
             query += f" AND table_name IN ({quoted_names})"
-        if database is not None:
-            query += f" AND table_catalog = {_duckdb_string_literal(database)}"
+        query += _catalog_filter(column="table_catalog", database=database)
         query += " ORDER BY table_name, ordinal_position"
         rows: list[tuple[Any, ...]] = self.execute(connection=connection, sql=query).fetchall()
         result: dict[str, list[ColumnInfo]] = {}
@@ -1610,6 +1634,21 @@ class DuckDbBackedAdapter(UnkeyedDiffMixin, BaseAdapter):
         )
         return (delete_sql, *insert_stmts)
 
+    def render_cursor_window(
+        self,
+        *,
+        column_sql: str,
+        cursor_start: str,
+        cursor_end: str,
+        cursor_type: str | None = None,
+    ) -> str:
+        """The condition that `column_sql` lies in the cursor window a delete_insert replaces."""
+
+        return (
+            f"{column_sql} >= {self._quote_sql_string(cursor_start)} "
+            f"AND {column_sql} < {self._quote_sql_string(cursor_end)}"
+        )
+
     def render_delete_insert_cursor(
         self,
         *,
@@ -1622,11 +1661,11 @@ class DuckDbBackedAdapter(UnkeyedDiffMixin, BaseAdapter):
         cursor_type: str | None = None,
         unique_key: tuple[str, ...] = (),
     ) -> tuple[str, ...]:
-        delete_sql: str = (
-            f"DELETE FROM {destination} "
-            f"WHERE {self.render_identifier(cursor_column)} >= "
-            f"{self._quote_sql_string(cursor_start)} "
-            f"AND {self.render_identifier(cursor_column)} < {self._quote_sql_string(cursor_end)}"
+        delete_sql: str = f"DELETE FROM {destination} WHERE " + self.render_cursor_window(
+            column_sql=self.render_identifier(cursor_column),
+            cursor_start=cursor_start,
+            cursor_end=cursor_end,
+            cursor_type=cursor_type,
         )
         if unique_key:
             return (
@@ -1653,11 +1692,11 @@ class DuckDbBackedAdapter(UnkeyedDiffMixin, BaseAdapter):
         config: dict[str, Any] | None = None,
         statement_recorder: StatementRecorder,
     ) -> None:
-        statements: tuple[str, ...] = self.render_create_table_as(destination=destination, sql=sql)
-        statement_recorder.record_many(statements)
-        stmt: str
-        for stmt in statements:
-            self.execute(connection=connection, sql=stmt)
+        self._run_create_table_as(
+            connection=connection,
+            statements=self.render_create_table_as(destination=destination, sql=sql),
+            statement_recorder=statement_recorder,
+        )
 
     def create_view_as(
         self,
@@ -1838,9 +1877,7 @@ class DuckDbBackedAdapter(UnkeyedDiffMixin, BaseAdapter):
         )
         if prefetched[0]:
             return prefetched[1]
-        database_filter: str = (
-            "" if database is None else f" AND database_name = {_duckdb_string_literal(database)}"
-        )
+        database_filter: str = _catalog_filter(column="database_name", database=database)
         rows: list[tuple[Any, ...]] = self.execute(
             connection=connection,
             sql=(
@@ -1858,9 +1895,7 @@ class DuckDbBackedAdapter(UnkeyedDiffMixin, BaseAdapter):
 
         if not names:
             return {}
-        database_filter: str = (
-            "" if database is None else f" AND database_name = {_duckdb_string_literal(database)}"
-        )
+        database_filter: str = _catalog_filter(column="database_name", database=database)
         rows: list[tuple[Any, ...]] = self.execute(
             connection=connection,
             sql=(
@@ -2863,6 +2898,17 @@ def _without_catalog_qualifier(*, text: str, catalog: str) -> str:
 
 def _duckdb_string_literal(value: str) -> str:
     return "'" + value.replace("'", "''") + "'"
+
+
+def _catalog_filter(*, column: str, database: str | None) -> str:
+    """Match ``database``, or the connection's current database where unqualified names resolve."""
+
+    catalog: str = "current_database()" if database is None else _duckdb_string_literal(database)
+    return f" AND {column} = {catalog}"
+
+
+def _quote_duckdb_identifier(part: str) -> str:
+    return '"' + part.replace('"', '""') + '"'
 
 
 def _unquote_duckdb_identifier(part: str) -> str:

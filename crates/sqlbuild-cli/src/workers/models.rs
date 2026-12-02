@@ -138,4 +138,6 @@ pub(crate) struct Workers {
     pub(super) active: Vec<ClaimedWorker>,
     pub(super) control_variable: String,
     pub(super) recovered_epoch: Option<i64>,
+    /// Days a local location keeps an older snapshot's file copy, and when this owner last pruned them.
+    pub(super) snapshot_files: (u16, Option<std::time::Instant>),
 }

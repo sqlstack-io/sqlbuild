@@ -50,7 +50,7 @@ _PASSED_ASSERTION: dict[str, object] = {
             ),
             expected_exit_code=0,
             expected_stdout_fragments=(
-                "PASS   warehouse",
+                "PASS     warehouse",
                 "PASS=1  FAIL=0  TOTAL=1",
             ),
             expected_json_assertion_results=(_PASSED_ASSERTION,),
@@ -97,7 +97,7 @@ _PASSED_ASSERTION: dict[str, object] = {
             ),
             expected_exit_code=1,
             expected_stdout_fragments=(
-                "FAIL   1 row",
+                "FAIL     1 row",
                 "assertion flags_match returned 1 row",
             ),
             expected_json_assertion_results=(
@@ -149,10 +149,10 @@ def test_given_scenario_helper_ctes_when_testing_then_checks_read_them(
     )
 
     text: subprocess.CompletedProcess[str] = run_sqb(
-        command=("--no-color", "scenario", "test"), project_dir=project_dir
+        command=("--no-color", "scenario", "test", "--run-on", "warehouse"), project_dir=project_dir
     )
     structured: subprocess.CompletedProcess[str] = run_sqb(
-        command=("scenario", "test", "--json"), project_dir=project_dir
+        command=("scenario", "test", "--run-on", "warehouse", "--json"), project_dir=project_dir
     )
 
     assert text.returncode == test_case.expected_exit_code, text.stdout + text.stderr

@@ -581,6 +581,47 @@
 	}
 }
 
+/* A run state's mark, alike in the run tree and on graph cards. Colour is never the only cue: running
+   pulses (the one thing that moves), waiting is a hollow ring, skipped a struck-through ring, and not
+   run (its run stopped first) a dashed ring. */
+.sb-mark {
+	width: 8px;
+	height: 8px;
+	flex: none;
+	border-radius: 50%;
+	background: var(--tone);
+}
+.sb-mark[data-state='running'] {
+	background: var(--sb-running);
+	animation: sb-pulse 1.6s ease-in-out infinite;
+}
+.sb-mark[data-state='waiting'] {
+	background: transparent;
+	box-shadow: inset 0 0 0 1.5px var(--sb-text-faint);
+}
+.sb-mark[data-state='not_run'] {
+	background: transparent;
+	border: 1.5px dashed var(--sb-error);
+}
+.sb-mark[data-state='skipped'] {
+	background: linear-gradient(135deg, transparent 42%, var(--muted-foreground) 42% 58%, transparent 58%);
+	box-shadow: inset 0 0 0 1.5px var(--muted-foreground);
+}
+@keyframes sb-pulse {
+	0%,
+	100% {
+		box-shadow: 0 0 0 0 color-mix(in srgb, var(--sb-running) 60%, transparent);
+	}
+	50% {
+		box-shadow: 0 0 0 4px color-mix(in srgb, var(--sb-running) 0%, transparent);
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.sb-mark[data-state='running'] {
+		animation: none;
+	}
+}
+
 /* A filter control while its filter is on (a run's header figure, the log's Errors chip): held down,
    in its own colour (`--pressed-tone`). One class, so every filter control reads as pressed alike. */
 .sb-pressed {

@@ -53,10 +53,16 @@ pub trait PreparedPublication: std::fmt::Debug + Send + Sync {
 }
 
 /// Which runs of one location and target to list.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub enum RunsListing {
     /// Newest first: at most this many, after the queue time and ID of a previous page's last run.
     Newest(u32, Option<(chrono::DateTime<chrono::Utc>, uuid::Uuid)>),
+    /// Newest first like `Newest`, only the runs that select this node.
+    Selecting(
+        String,
+        u32,
+        Option<(chrono::DateTime<chrono::Utc>, uuid::Uuid)>,
+    ),
     /// Queued runs in claim order, at most this many, each with its queue state.
     Queue(u32),
     /// One run with its group run, member runs, reruns and the run it reran, newest first.
@@ -67,13 +73,6 @@ pub enum RunsListing {
 pub type RunHandoff = (
     Vec<crate::api::models::DockerImageSource>,
     std::sync::Arc<dyn CommandPlanner>,
-);
-
-/// A frozen ad-hoc request with its verb, and how it fits a rerun of the runs it names.
-pub(crate) type FrozenAdhoc = (
-    String,
-    crate::runs::models::RunRequest,
-    crate::runs::models::RerunFit,
 );
 
 /// A permission a launch needs, and the pinned job whose settings it is needed for, if any.

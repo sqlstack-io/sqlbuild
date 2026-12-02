@@ -945,10 +945,13 @@ export function createOperateFixtures(now: number): OperateFixtures {
 			// Terminal statuses are derived from node outcomes by the store.
 			status: ended ? 'success' : started != null ? 'running' : launched != null ? 'launched' : 'queued',
 			statusReason: seed.reason ?? null,
+			// As the server reports a failure no node explains: a run that never started, or stopped before building.
+			failure: seed.end === 'never_started' ? { phase: 'worker_start', code: null, message: seed.reason ?? null } : seed.end === 'crashed' ? { phase: 'planning', code: 'ConnectionError', message: seed.reason ?? null } : null,
 			jobKey: seed.job,
 			parentRunId: seed.parent ?? null,
 			rootRunId: seed.parent ?? seed.id,
 			childRunCount: job?.kind === 'group' ? job.members.length : 0,
+			waitingFor: [],
 			triggerId: trig ? triggerId(trig.name) : null,
 			triggerName: trig?.name ?? null,
 			tickId: tick != null && trig ? tickId(trig.name, tick) : null,
@@ -957,7 +960,15 @@ export function createOperateFixtures(now: number): OperateFixtures {
 			rerunOfRunId: seed.rerunOf ?? null,
 			memberAttempt: null,
 			narrowing: null,
-			command: null,
+			// As the server keeps it: an ad-hoc run's command as typed, after `sqb`; none for a job's run.
+			command: seed.job
+				? null
+				: [
+						seed.verb ?? 'build',
+						...(select.length ? ['--select', ...select] : []),
+						...(exclude.length ? ['--exclude', ...exclude] : []),
+						...Object.entries(flags).flatMap(([flag, value]) => (value === true ? [flag] : [flag, value]))
+					],
 			window: null,
 			requestedBy: seed.by,
 			priority: seed.priority ?? job?.priority ?? 0,
@@ -965,14 +976,19 @@ export function createOperateFixtures(now: number): OperateFixtures {
 			locationId: '',
 			target: 'prod',
 			snapshotId: 'snap-7d2e41a',
+			snapshotGeneration: seed.generation ?? SNAPSHOT_GENERATION,
 			gitRevision: (seed.generation ?? SNAPSHOT_GENERATION) === SNAPSHOT_GENERATION ? '7d2e41a' : 'c31f0b9',
 			queuedAt: new Date(queued).toISOString(),
 			launchedAt: launched != null ? new Date(launched).toISOString() : null,
 			startedAt: started != null ? new Date(started).toISOString() : null,
 			endedAt: ended ? new Date(ended).toISOString() : null,
-			nodeCounts: { success: 0, warn: 0, failed: 0, skipped: 0, running: 0, pending: 0 },
+			lastHeartbeatAt: null,
+			nodeCounts: { success: 0, warn: 0, failed: 0, skipped: 0, notRun: 0, running: 0, pending: 0 },
 			cost: null,
-			ignoredAuditFailures: seed.ignored ?? 0
+			ignoredAuditFailures: seed.ignored ?? 0,
+			versionPolicy: null,
+			skippedVersions: [],
+			staleReads: []
 		};
 		const rec = { run, script };
 		records.push(rec);
@@ -1045,7 +1061,7 @@ export function createOperateFixtures(now: number): OperateFixtures {
 	record({ id: 'run-88e1', origin: 'sensor', job: 'marts_only', trigger: 'on_payments_landed', runKey: 'raw__payments@81204', by: SENSOR_DAEMON, queuedAgo: 206, startedAgo: 205.8, durationMin: 4 });
 	record({ id: 'run-1a05', origin: 'schedule', job: 'activity_microbatch', trigger: 'activity_microbatch', tick: 3, by: SCHEDULER, queuedAgo: at('activity_microbatch', 3, 0), startedAgo: at('activity_microbatch', 3, 7), durationMin: 3, warn: ['hourly_order_activity'] });
 	record({ id: 'run-c40e', origin: 'manual', job: 'marts_only', by: CI_ACCOUNT, queuedAgo: 1080, startedAgo: 1079.8, durationMin: 4 });
-	record({ id: 'run-e3f8', origin: 'schedule', job: 'activity_microbatch', trigger: 'activity_microbatch', tick: 101, by: SCHEDULER, queuedAgo: at('activity_microbatch', 101, 0), startedAgo: at('activity_microbatch', 101, 6), durationMin: 11, end: 'presumed_failed', lastHeartbeatAgoSec: (at('activity_microbatch', 101, 6) - 0.6) * 60, reason: 'Lost contact: no heartbeat for 10 minutes, so the run was stopped and marked failed' });
+	record({ id: 'run-e3f8', origin: 'schedule', job: 'activity_microbatch', trigger: 'activity_microbatch', tick: 101, by: SCHEDULER, queuedAgo: at('activity_microbatch', 101, 0), startedAgo: at('activity_microbatch', 101, 6), durationMin: 11, end: 'worker_lost', lastHeartbeatAgoSec: (at('activity_microbatch', 101, 6) - 0.6) * 60 });
 	record({ id: 'run-a7c1', origin: 'schedule', job: 'revenue_refresh', trigger: 'revenue_refresh', tick: 0, by: SCHEDULER, queuedAgo: at('revenue_refresh', 0, 0), startedAgo: at('revenue_refresh', 0, 8), durationMin: 2, fail: ['daily_revenue'], errors: { daily_revenue: 'Warehouse error: the warehouse was suspended while the statement ran' } });
 	record({ id: 'run-7e14', origin: 'manual', job: 'marts_only', by: DEMO_USER, queuedAgo: 300, startedAgo: 299.8, durationMin: 1, end: 'crashed', reason: 'worker executor completed and closed its connections', crashError: "Couldn't connect to the warehouse: role TRANSFORMER has no access to warehouse REPORTING_WH" });
 	record({ id: 'run-f1a9', origin: 'sensor', job: 'load_sources', trigger: 'partner_feed_poll', runKey: 'orders_part_0398.csv', by: SENSOR_DAEMON, queuedAgo: 50 * 60, end: 'never_started', reason: 'Couldn’t start: the run didn’t report in within 2 minutes of launch (the image couldn’t be downloaded)', image: PREVIOUS_IMAGE_ID, generation: 41 });
@@ -1092,6 +1108,26 @@ export function createOperateFixtures(now: number): OperateFixtures {
 		const parentEnd = Date.parse(records.find((r) => r.run.id === 'run-pg40-act')!.run.endedAt!);
 		Object.assign(last.run, { status: 'skipped', startedAt: null, launchedAt: null, endedAt: new Date(parentEnd).toISOString(), statusReason: 'Not started: core_build failed earlier in this group run' });
 		last.script.end = 'never_started';
+	}
+
+	// Two group runs under way, started 8 minutes ago. run-pvskip takes the newest version for each job it starts:
+	// it passed over the next version, which removes one of its jobs, and activity_microbatch read a node that
+	// load_sources built on the version before, which changed since. run-pvpin keeps every job on its own version.
+	for (const [id, policy] of [['run-pvskip', 'newest'], ['run-pvpin', 'pinned']] as const) {
+		const v = SNAPSHOT_GENERATION - 1;
+		const later = policy === 'pinned' ? v : SNAPSHOT_GENERATION;
+		const group = record({ id, origin: 'manual', job: 'nightly_all', by: DEMO_USER, queuedAgo: 8.2, startedAgo: 8, running: true, generation: v });
+		group.run.versionPolicy = policy;
+		// Its jobs record no node builds, so the build state other fixtures set up stays as it is.
+		const by = { origin: 'manual' as const, by: DEMO_USER, parent: id, nodes: [] };
+		const loaded = record({ ...by, id: `${id}-loa`, job: 'load_sources', queuedAgo: 8, startedAgo: 7.8, durationMin: 2, generation: v });
+		record({ ...by, id: `${id}-cor`, job: 'core_build', queuedAgo: 5.7, startedAgo: 5.6, durationMin: 9, running: true, generation: later });
+		const activity = record({ ...by, id: `${id}-act`, job: 'activity_microbatch', queuedAgo: 5.7, startedAgo: 5.5, durationMin: 12, running: true, generation: later });
+		record({ ...by, id: `${id}-rep`, job: 'reporting_exports', queuedAgo: 5.7, generation: later });
+		if (policy === 'newest') {
+			group.run.skippedVersions = [{ generation: SNAPSHOT_GENERATION + 1, reason: 'member_removed', message: 'removes reporting_exports from the group' }];
+			activity.run.staleReads = [{ nodeKey: jobNodes('load_sources')[0], builtOn: v, changedIn: SNAPSHOT_GENERATION, builtByRunId: loaded.run.id }];
+		}
 	}
 
 	// ---- generated schedule history ----

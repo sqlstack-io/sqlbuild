@@ -266,10 +266,13 @@ export class MockBuild {
 		const staleSources = nodes.filter((n) => n.sourceFreshness && n.sourceFreshness.status !== 'pass');
 
 		const attention: AttentionItem[] = [];
-		const pick = (r: Run) => ({ id: r.id, jobKey: r.jobKey, kind: r.kind, status: r.status, statusReason: r.statusReason, nodeCounts: r.nodeCounts, startedAt: r.startedAt, endedAt: r.endedAt });
+		const pick = (r: Run) => ({ id: r.id, jobKey: r.jobKey, kind: r.kind, status: r.status, statusReason: r.statusReason, failure: r.failure, nodeCounts: r.nodeCounts, startedAt: r.startedAt, endedAt: r.endedAt });
 		const acknowledged = (r: Run) => this.#ctx.operate.acknowledgement(r.id);
 		for (const r of problemRunsOf(runs, now)) {
 			attention.push({ kind: 'run_problem', run: pick(r), acknowledged: acknowledged(r) });
+		}
+		for (const r of runs.filter((r) => r.waitingFor.length && !r.parentRunId)) {
+			attention.push({ kind: 'run_waiting', run: pick(r), waitingFor: r.waitingFor });
 		}
 		for (const r of runs.filter((r) => r.status === 'unresponsive')) {
 			attention.push({ kind: 'run_unresponsive', run: pick(r), lastHeartbeatAt: this.#ctx.operate.lastHeartbeat(r.id), acknowledged: acknowledged(r) });
@@ -298,7 +301,7 @@ export class MockBuild {
 					total: recent.length,
 					success: recent.filter((r) => r.status === 'success').length,
 					warn: recent.filter((r) => r.status === 'warn').length,
-					failed: recent.filter((r) => r.status === 'failed' || r.status === 'presumed_failed').length,
+					failed: recent.filter((r) => r.status === 'failed').length,
 					active: recent.filter((r) => ['queued', 'launched', 'running', 'unresponsive'].includes(r.status)).length
 				},
 				checks: countChecks(checks),

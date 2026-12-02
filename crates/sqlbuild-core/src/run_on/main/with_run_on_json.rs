@@ -40,7 +40,7 @@ pub fn with_run_on_json(
     serde_json::to_string(&document).map_err(|error| error.to_string())
 }
 
-/// Each refusal once per construct and place, as SQLQuack's `--json` reports it, with its items.
+/// Each refusal once per construct and place, as SQLBabel's `--json` reports it, with its items.
 fn refusals(decisions: &[RunOnDecision]) -> Vec<Value> {
     let mut found: Vec<(LocalRefusal, Vec<String>)> = Vec::new();
     for decision in decisions {
@@ -77,6 +77,7 @@ fn refusals(decisions: &[RunOnDecision]) -> Vec<Value> {
             fields.insert("path".to_owned(), json!(refusal.path));
             fields.insert("line".to_owned(), json!(refusal.line));
             fields.insert("column".to_owned(), json!(refusal.column));
+            fields.insert("generated".to_owned(), json!(refusal.generated));
             fields.insert("tests".to_owned(), json!(names));
             Value::Object(fields)
         })

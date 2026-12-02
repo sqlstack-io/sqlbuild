@@ -10,6 +10,7 @@ use crate::credentials::models::{AuditContext, BuiltinRole, RoleAssignmentReques
 use crate::credentials::tests::location_helpers::create_location;
 use crate::declarations::models::PoolSlots;
 use crate::runs::_helpers::requests::publication::publish_request;
+use crate::runs::main::listings::list_run_nodes::list_run_nodes;
 use crate::runs::models::{
     AdhocCheck, AdhocCheckRequest, AdhocRunRequest, RunCommand, RunKind, RunOrigin, RunRequest,
 };
@@ -32,8 +33,10 @@ use sqlbuild_recall::records::models::{
 };
 use uuid::Uuid;
 
+use crate::runs::main::execution::advance_groups::advance_groups;
 use crate::runs::main::execution::claim_next_run::claim_next_run;
-use crate::runs::models::RunClaim;
+use crate::runs::main::requests::request_job_run::request_job_run;
+use crate::runs::models::{JobRunRequest, RunClaim};
 use crate::runs::tests::claim_helpers::succeed;
 use crate::scheduler::models::SchedulerLease;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
@@ -47,6 +50,27 @@ pub(crate) async fn request_run(
     let (transaction, applied) = publish_request(transaction, request).await?;
     commit(transaction).await?;
     Ok(applied)
+}
+
+/// Publishes every request in one transaction, for fixtures with thousands of runs.
+pub(crate) async fn request_runs(store: &ControlStore, requests: &[RunRequest]) {
+    let mut transaction = begin(store, TransactionMode::Write).await.expect("begin");
+    for request in requests {
+        (transaction, _) = publish_request(transaction, request)
+            .await
+            .expect("queue request");
+    }
+    commit(transaction).await.expect("commit requests");
+}
+
+/// The nodes a run selects, as its page reads them: the run's own node rows.
+pub(crate) async fn selected_nodes(store: &ControlStore, run_id: Uuid) -> BTreeSet<String> {
+    list_run_nodes(store, run_id)
+        .await
+        .expect("run nodes")
+        .into_iter()
+        .map(|node| node.node_key)
+        .collect()
 }
 
 pub(crate) fn snapshot(location_id: Uuid) -> SnapshotInput {
@@ -115,6 +139,7 @@ pub(crate) fn request(
         retry: None,
         member_attempt: None,
         chain_run_id: None,
+        stale_reads: Vec::new(),
     }
 }
 
@@ -159,14 +184,8 @@ pub(crate) fn json_column(value: &Value) -> Value {
 /// A project role that may view and build every node by hand, but not rerun.
 const BUILDER_ROLE: &str = "orders_builder";
 
-/// Two models, a seed, a read-only source, a customers source loaded after accounts and one person per role under test.
-pub(crate) async fn adhoc_fixture(
-    store: &ControlStore,
-    context: &AuditContext,
-) -> (Uuid, Uuid, AdhocPeople) {
-    let location_id = create_location(store, "orders", "test-owner")
-        .await
-        .expect("location");
+/// The ad-hoc fixture's snapshot: two models, a seed, a read-only source, a customers source loaded after accounts, and a role that may build by hand.
+pub(crate) fn adhoc_snapshot(location_id: Uuid) -> SnapshotInput {
     let mut input = snapshot(location_id);
     input.nodes = [
         "model:orders",
@@ -196,7 +215,20 @@ pub(crate) async fn adhoc_fixture(
             {"nodes": ["path:"], "permissions": ["view", "run.adhoc"], "resolved_nodes": {"path:": keys}},
         ]}}),
     );
-    let published = publish_snapshot(store, &input).await.expect("publish");
+    input
+}
+
+/// Two models, a seed, a read-only source, a customers source loaded after accounts and one person per role under test.
+pub(crate) async fn adhoc_fixture(
+    store: &ControlStore,
+    context: &AuditContext,
+) -> (Uuid, Uuid, AdhocPeople) {
+    let location_id = create_location(store, "orders", "test-owner")
+        .await
+        .expect("location");
+    let published = publish_snapshot(store, &adhoc_snapshot(location_id))
+        .await
+        .expect("publish");
     let admin = bootstrap_user(store, context, "orders-admin")
         .await
         .expect("administrator");
@@ -637,4 +669,89 @@ pub(crate) fn beyond_rerun(reason: &str) -> Option<&str> {
     reason
         .split_once("covers only a build of the runs it names, and ")
         .and_then(|(_, beyond)| beyond.split("; decision ").next())
+}
+
+/// Make `name` read `deps` in `input`, as a compiled model's `ref` calls do.
+pub(crate) fn set_deps(input: &mut SnapshotInput, name: &str, deps: &[&str]) {
+    input.nodes.get_mut(name).expect("node").definition["deps"] = json!(deps);
+}
+
+/// DuckShop's group version case: its jobs, its group, and the group once a version drops `marts_job`.
+pub(crate) fn group_version_case() -> Value {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../benchmarks/duckshop/edge_cases/orchestration/group_version_skip.json");
+    serde_json::from_str(&std::fs::read_to_string(path).expect("DuckShop group versions"))
+        .expect("group version case")
+}
+
+/// A published `nightly_job_group` that stages customers with `staging_job` and then builds orders with `marts_job`, requested and started with `staging_job` built: the snapshot input it published, the group's run ID, the staging claim and the scheduler lease.
+pub(crate) async fn group_after_staging(
+    store: &ControlStore,
+    location: Uuid,
+    pin_version: bool,
+) -> (SnapshotInput, Uuid, RunClaim, SchedulerLease) {
+    let mut input = snapshot(location);
+    input.nodes.get_mut("orders").expect("orders").definition["deps"] = json!(["customers"]);
+    let case: Value = group_version_case();
+    let mut groups: Value = case["groups"].clone();
+    groups["nightly_job_group"]["pin_version"] = json!(pin_version);
+    input.documents.insert("jobs".into(), case["jobs"].clone());
+    input.documents.insert("groups".into(), groups);
+    publish_snapshot(store, &input).await.expect("publish");
+    let context = AuditContext {
+        actor: "test-operator".into(),
+        granting_role: "control-store-owner".into(),
+        request_id: Uuid::now_v7(),
+        ip_address: None,
+    };
+    let group: Uuid = Uuid::now_v7();
+    request_job_run(
+        store,
+        (&context, None),
+        &JobRunRequest {
+            run_id: group,
+            location_id: location,
+            target: "development".into(),
+            job_key: "nightly_job_group".into(),
+            reason: "Build the nightly group".into(),
+            priority: 0,
+            window: None,
+            full_refresh: false,
+            select: Vec::new(),
+            exclude: Vec::new(),
+        },
+    )
+    .await
+    .expect("request group");
+    let lease = acquire_lease(store, (Uuid::now_v7(), None))
+        .await
+        .expect("elect")
+        .expect("leader");
+    let limits = BTreeMap::new();
+    let scope = (location, "development");
+    advance_groups(store, &lease, (&limits, scope))
+        .await
+        .expect("start group");
+    let staging = claim_next_run(store, &lease, &limits, Some(scope))
+        .await
+        .expect("claim staging")
+        .expect("staging ready");
+    succeed(store, &staging).await;
+    advance_groups(store, &lease, (&limits, scope))
+        .await
+        .expect("advance after staging");
+    (input, group, staging, lease)
+}
+
+/// Publishes `input` again as `generation`, with customers' SQL changed.
+pub(crate) async fn republish_customers(
+    store: &ControlStore,
+    input: &mut SnapshotInput,
+    generation: i64,
+) {
+    input.generation = generation;
+    let customers = input.nodes.get_mut("customers").expect("customers");
+    customers.raw_sql = Some(format!("select {generation} as id"));
+    customers.compiled_sql = Some(format!("select {generation} as id"));
+    publish_snapshot(store, input).await.expect("republish");
 }

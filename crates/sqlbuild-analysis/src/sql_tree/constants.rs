@@ -1,8 +1,8 @@
-//! Node kinds the rule tree adds to SQLQuack's expression variants, and kinds it refuses.
+//! Node kinds the rule tree adds to SQLBabel's expression variants, and kinds it refuses.
 
-/// The kind of a join clause, which SQLQuack keeps as a field of its statement.
+/// The kind of a join clause, which SQLBabel keeps as a field of its statement.
 pub(crate) const JOIN_KIND: &str = "join";
-/// The kind of a common table expression, which SQLQuack keeps as a field of its statement.
+/// The kind of a common table expression, which SQLBabel keeps as a field of its statement.
 pub(crate) const CTE_KIND: &str = "cte";
 /// The kind owning a query's select list.
 pub(crate) const PROJECTION_KIND: &str = "projection";

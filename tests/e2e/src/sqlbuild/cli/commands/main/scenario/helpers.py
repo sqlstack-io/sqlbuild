@@ -12,14 +12,9 @@ import time
 from collections import defaultdict
 from itertools import takewhile
 from pathlib import Path
-from typing import IO, Any, NamedTuple, cast
+from typing import IO, Any, NamedTuple
 
 from sqlbuild._native import COMPILE_REUSE_DISABLE_ENV_VAR as REUSE_DISABLE_ENV_VAR
-from sqlbuild._native import ScenarioArtifactKind
-from sqlbuild.executor.scenario._helpers.snapshots.core import (
-    build_scenario_snapshot_input_fingerprint,
-)
-from sqlbuild.executor.scenario.models import ScenarioSnapshotInputSpec
 from tests.e2e.src.sqlbuild.cli.commands.main.scenario._test_types import (
     ScenarioPromotionE2ETestCase,
 )
@@ -58,6 +53,8 @@ def run_namespaced_scenario(project: Path, namespace: str, *, retain: bool = Fal
             "--no-color",
             "scenario",
             "test",
+            "--run-on",
+            "warehouse",
             "order_totals_pass",
             "--scenario-namespace",
             namespace,
@@ -72,6 +69,17 @@ def run_namespaced_scenario(project: Path, namespace: str, *, retain: bool = Fal
         "scenario_namespace_source": "cli",
     }
     assert f"namespace  {namespace} (from cli)" in result.stderr
+
+
+def run_scenario_test_command(
+    *, project_dir: Path, run_on: str, scenario_name: str
+) -> subprocess.CompletedProcess[str]:
+    """Run `sqb scenario test` for one scenario where `run_on` asks."""
+
+    return run_sqb(
+        command=("--no-color", "scenario", "test", "--run-on", run_on, scenario_name),
+        project_dir=project_dir,
+    )
 
 
 def build_scenario_project_files() -> dict[str, str]:
@@ -225,18 +233,6 @@ def build_scenario_dependency_chain_project_files() -> dict[str, str]:
     return repo_files
 
 
-def build_capture_safety_project_files(*, use_project_row_limit: bool) -> dict[str, str]:
-    """Build scenario e2e files with optional project snapshot limit config."""
-
-    repo_files: dict[str, str] = build_scenario_project_files()
-    snapshot_limit_blocks: dict[bool, str] = {
-        False: "",
-        True: "\n[scenario.snapshot_limits]\nmax_rows_per_relation = 1\n",
-    }
-    repo_files["sqlbuild_project.toml"] += snapshot_limit_blocks[use_project_row_limit]
-    return repo_files
-
-
 def build_real_warehouse_local_replay_project_files(
     *,
     project_toml: str,
@@ -244,7 +240,7 @@ def build_real_warehouse_local_replay_project_files(
     scenario_sql: str,
     scenario_name: str = "transpilable_event_rollup",
 ) -> dict[str, str]:
-    """Build an inline scenario project for remote capture followed by local replay."""
+    """Build an inline Snowflake scenario project that runs locally."""
 
     return {
         "sqlbuild_project.toml": project_toml,
@@ -345,177 +341,6 @@ def assert_runtime_artifact_contains(
         assert expected_fragment in content
 
 
-def assert_scenario_snapshot(
-    *,
-    project_dir: Path,
-    scenario_name: str,
-    expected_row_count: int,
-    expected_local_types: dict[str, str] | None = None,
-) -> None:
-    """Assert a scenario snapshot manifest and source JSONL file were written."""
-
-    snapshot_root: Path = project_dir / "tests" / "_scenario_snapshots" / scenario_name
-    manifest_path: Path = snapshot_root / "scenario.json"
-    jsonl_path: Path = snapshot_root / "sources" / "raw_orders.jsonl"
-    assert manifest_path.exists()
-    assert jsonl_path.exists()
-
-    manifest_data: object = json.loads(manifest_path.read_text(encoding="utf-8"))
-    assert isinstance(manifest_data, dict)
-    assert manifest_data["scenario_name"] == scenario_name
-    assert manifest_data["format"] == "jsonl"
-    assert manifest_data["total_rows"] == expected_row_count
-    assert manifest_data["relations"][0]["file"] == "sources/raw_orders.jsonl"
-    assert manifest_data["relations"][0]["row_count"] == expected_row_count
-    columns: object = manifest_data["relations"][0]["columns"]
-    assert isinstance(columns, list)
-    assert columns
-    assert all(isinstance(column, dict) for column in columns)
-    typed_columns: list[dict[str, object]] = cast(list[dict[str, object]], columns)
-    column_names: set[str] = {str(column["name"]) for column in typed_columns}
-    assert {"id", "amount"}.issubset(column_names)
-    local_types_by_name: dict[str, str] = {
-        str(column["name"]): str(column["local_type"]) for column in typed_columns
-    }
-    assert local_types_by_name | (expected_local_types or {}) == local_types_by_name
-    column: dict[str, object]
-    for column in typed_columns:
-        assert column["warehouse_type"]
-        assert column["local_type"]
-
-    rows: list[str] = jsonl_path.read_text(encoding="utf-8").splitlines()
-    assert len(rows) == expected_row_count
-
-
-def maybe_corrupt_scenario_snapshot_jsonl(
-    *, project_dir: Path, scenario_name: str, enabled: bool
-) -> None:
-    """Optionally replace one captured source JSONL file with malformed content."""
-
-    for _ in range(int(enabled)):
-        jsonl_path: Path = (
-            project_dir
-            / "tests"
-            / "_scenario_snapshots"
-            / scenario_name
-            / "sources"
-            / "raw_orders.jsonl"
-        )
-        jsonl_path.write_text('{"id": 1, "amount": 10}\nnot-json\n', encoding="utf-8")
-
-
-def maybe_corrupt_scenario_snapshot_dialect(
-    *, project_dir: Path, scenario_name: str, enabled: bool
-) -> None:
-    """Optionally replace the captured dialect with an unsupported dialect name."""
-
-    for _ in range(int(enabled)):
-        manifest_path: Path = (
-            project_dir / "tests" / "_scenario_snapshots" / scenario_name / "scenario.json"
-        )
-        manifest_data: object = json.loads(manifest_path.read_text(encoding="utf-8"))
-        assert isinstance(manifest_data, dict)
-        manifest_data["capture_dialect"] = "not_a_sql_analysis_dialect"
-        manifest_path.write_text(json.dumps(manifest_data, indent=2) + "\n", encoding="utf-8")
-
-
-def maybe_capture_scenario_snapshot(
-    *, project_dir: Path, scenario_name: str, enabled: bool
-) -> None:
-    """Optionally capture a scenario snapshot for an e2e project."""
-
-    for _ in range(int(enabled)):
-        capture_result: subprocess.CompletedProcess[str] = run_sqb(
-            command=("--no-color", "scenario", "capture", scenario_name),
-            project_dir=project_dir,
-        )
-        assert capture_result.returncode == 0, capture_result.stdout + capture_result.stderr
-
-
-def write_committed_order_totals_pass_snapshot(*, project_dir: Path) -> None:
-    """Write a small snapshot fixture without running scenario capture."""
-
-    snapshot_root: Path = project_dir / "tests" / "_scenario_snapshots" / "order_totals_pass"
-    sources_root: Path = snapshot_root / "sources"
-    sources_root.mkdir(parents=True)
-    (snapshot_root / "scenario.json").write_text(
-        json.dumps(
-            {
-                "capture_adapter": "duckdb",
-                "capture_dialect": "duckdb",
-                "captured_at": "2026-05-10T13:16:38Z",
-                "format": "jsonl",
-                "input_fingerprint": (
-                    "b768a0f159b65141c9eb9f460b80f350679e1362477a8fc527b24911fb211112"
-                ),
-                "relations": [
-                    {
-                        "bytes": 41,
-                        "columns": [
-                            {
-                                "local_type": "INT",
-                                "name": "id",
-                                "warehouse_type": "INTEGER",
-                            },
-                            {
-                                "local_type": "INT",
-                                "name": "amount",
-                                "warehouse_type": "INTEGER",
-                            },
-                        ],
-                        "file": "sources/raw_orders.jsonl",
-                        "kind": "source",
-                        "logical_name": "raw_orders",
-                        "row_count": 2,
-                    }
-                ],
-                "scenario_name": "order_totals_pass",
-                "sqlbuild_version": "0.2.1",
-                "total_bytes": 41,
-                "total_rows": 2,
-                "version": 1,
-            },
-            indent=2,
-            sort_keys=True,
-        )
-        + "\n",
-        encoding="utf-8",
-    )
-    (sources_root / "raw_orders.jsonl").write_text(
-        '{"amount":10,"id":1}\n{"amount":5,"id":2}\n',
-        encoding="utf-8",
-    )
-
-
-def write_stale_order_totals_scenario(*, project_dir: Path) -> None:
-    """Change the order totals scenario so a prior snapshot becomes stale."""
-
-    scenario_path: Path = project_dir / "tests" / "scenarios" / "order_totals_pass.sql"
-    scenario_path.write_text(
-        'SCENARIO (description "Order totals scenario", tags ["scenario"]);\n\n'
-        "WITH\n"
-        "__source__raw_orders AS (\n"
-        "  SELECT 1 AS id, 10 AS amount\n"
-        "  UNION ALL\n"
-        "  SELECT 2 AS id, 5 AS amount\n"
-        "  UNION ALL\n"
-        "  SELECT 3 AS id, 3 AS amount\n"
-        "),\n"
-        "__expected__order_totals AS (\n"
-        "  SELECT 18 AS total_amount\n"
-        ")\n"
-        "SELECT 1\n",
-        encoding="utf-8",
-    )
-
-
-def maybe_write_stale_order_totals_scenario(*, project_dir: Path, enabled: bool) -> None:
-    """Optionally change a scenario so a prior snapshot becomes stale."""
-
-    for _ in range(int(enabled)):
-        write_stale_order_totals_scenario(project_dir=project_dir)
-
-
 def assert_local_duckdb_state(
     *,
     db_path: Path,
@@ -571,39 +396,6 @@ def build_offline_snowflake_project_toml() -> str:
         'database = "analytics"\n'
         'schema = "main"\n'
     )
-
-
-def restamp_scenario_snapshot_capture_adapter(
-    *,
-    project_dir: Path,
-    scenario_name: str,
-    source_fixture_sql: dict[str, str],
-    capture_adapter: str,
-) -> None:
-    """Rewrite a captured snapshot so it reads as captured by another project adapter."""
-
-    manifest_path: Path = (
-        project_dir / "tests" / "_scenario_snapshots" / scenario_name / "scenario.json"
-    )
-    manifest_data: object = json.loads(manifest_path.read_text(encoding="utf-8"))
-    assert isinstance(manifest_data, dict)
-    manifest_data["capture_adapter"] = capture_adapter
-    manifest_data["capture_dialect"] = capture_adapter
-    manifest_data["input_fingerprint"] = build_scenario_snapshot_input_fingerprint(
-        scenario_name=scenario_name,
-        input_specs=tuple(
-            ScenarioSnapshotInputSpec(
-                kind=ScenarioArtifactKind.SOURCE,
-                logical_name=source_name,
-                file_path=Path("sources") / f"{source_name}.jsonl",
-                capture_sql=fixture_sql,
-            )
-            for source_name, fixture_sql in source_fixture_sql.items()
-        ),
-        capture_adapter=capture_adapter,
-        capture_dialect=capture_adapter,
-    )
-    manifest_path.write_text(json.dumps(manifest_data, indent=2) + "\n", encoding="utf-8")
 
 
 def build_promotion_project_files(test_case: ScenarioPromotionE2ETestCase) -> dict[str, str]:
@@ -1171,40 +963,9 @@ def build_local_variant_scenario_project_files(
     }
 
 
-def build_helper_fixture_scenario_project_files() -> dict[str, str]:
-    """Build an in-memory DuckDB scenario whose source fixture reads a helper CTE."""
-
-    return {
-        "sqlbuild_project.toml": (
-            'name = "helper_fixture"\nadapter = "duckdb"\n\n[connection]\ndatabase = ":memory:"\n\n'
-            "[scopes]\nenforce_placement = false\n"
-        ),
-        "sql/sources/raw.yml": (
-            "sources:\n  - name: raw_orders\n    description: Test source raw_orders.\n"
-            "    schema: main\n    table: raw_orders\n    columns:\n"
-            "      - {name: order_id, type: INTEGER}\n"
-        ),
-        "sql/models/stg_orders.sql": (
-            "MODEL (description 'Test model stg_orders.');\n"
-            'SELECT o.order_id FROM __source("raw_orders") AS o\n'
-        ),
-        "tests/scenarios/orders__from_helper.sql": (
-            "SCENARIO (description 'Test scenario orders__from_helper.');\n"
-            "WITH\n"
-            "helper_ids AS (SELECT 1 AS order_id),\n"
-            "__source__raw_orders AS (SELECT h.order_id FROM helper_ids AS h),\n"
-            "__expected__stg_orders AS (SELECT 1 AS order_id)\n"
-            "SELECT 1\n"
-        ),
-    }
-
-
-SNOWFLAKE_VARIANT_FIXTURE_SQL: str = (
-    'SELECT 1 AS order_id, \'a\' AS status, PARSE_JSON(\'{"qty": 2, "note": "x"}\') AS payload'
-)
-
-
-def build_snowflake_variant_scenario_project_files(*, expected_payload_json: str) -> dict[str, str]:
+def build_snowflake_variant_scenario_project_files(
+    *, fixture_payload_text: str, expected_payload_json: str
+) -> dict[str, str]:
     """Build an offline Snowflake project whose scenario compares a VARIANT with PARSE_JSON."""
 
     return {
@@ -1223,67 +984,13 @@ def build_snowflake_variant_scenario_project_files(*, expected_payload_json: str
         "tests/scenarios/payloads__variant_compare.sql": (
             "SCENARIO (description 'Payload VARIANT values compare equal locally.');\n"
             "WITH\n"
-            f"__source__raw_orders AS ({SNOWFLAKE_VARIANT_FIXTURE_SQL}),\n"
+            "__source__raw_orders AS (SELECT 1 AS order_id, 'a' AS status, "
+            f"PARSE_JSON('{fixture_payload_text}') AS payload),\n"
             "__expected__stg_payloads AS (SELECT 1 AS order_id, "
             f"PARSE_JSON('{expected_payload_json}') AS payload)\n"
             "SELECT 1\n"
         ),
     }
-
-
-def write_snowflake_variant_snapshot(
-    *, project_dir: Path, scenario_name: str, payload_text: str
-) -> None:
-    """Write the snapshot a Snowflake capture stores: the VARIANT as Snowflake's JSON text."""
-
-    snapshot_root: Path = project_dir / "tests" / "_scenario_snapshots" / scenario_name
-    (snapshot_root / "sources").mkdir(parents=True)
-    row: str = json.dumps({"ORDER_ID": 1, "PAYLOAD": payload_text, "STATUS": "a"}) + "\n"
-    (snapshot_root / "sources" / "raw_orders.jsonl").write_text(row, encoding="utf-8")
-    manifest: dict[str, object] = {
-        "capture_adapter": "snowflake",
-        "capture_dialect": "snowflake",
-        "captured_at": "2026-10-25T11:10:54Z",
-        "format": "jsonl",
-        "input_fingerprint": build_scenario_snapshot_input_fingerprint(
-            scenario_name=scenario_name,
-            input_specs=(
-                ScenarioSnapshotInputSpec(
-                    kind=ScenarioArtifactKind.SOURCE,
-                    logical_name="raw_orders",
-                    file_path=Path("sources") / "raw_orders.jsonl",
-                    capture_sql=SNOWFLAKE_VARIANT_FIXTURE_SQL,
-                ),
-            ),
-            capture_adapter="snowflake",
-            capture_dialect="snowflake",
-        ),
-        "relations": [
-            {
-                "bytes": len(row.encode("utf-8")),
-                "columns": [
-                    {"local_type": local, "name": name, "warehouse_type": warehouse}
-                    for name, local, warehouse in (
-                        ("order_id", "DECIMAL(1, 0)", "NUMBER(1,0)"),
-                        ("status", "TEXT(1)", "VARCHAR(1)"),
-                        ("payload", "VARIANT", "VARIANT"),
-                    )
-                ],
-                "file": "sources/raw_orders.jsonl",
-                "kind": "source",
-                "logical_name": "raw_orders",
-                "row_count": 1,
-            }
-        ],
-        "scenario_name": scenario_name,
-        "sqlbuild_version": "0.177.0",
-        "total_bytes": len(row.encode("utf-8")),
-        "total_rows": 1,
-        "version": 1,
-    }
-    (snapshot_root / "scenario.json").write_text(
-        json.dumps(manifest, indent=2) + "\n", encoding="utf-8"
-    )
 
 
 SNOWFLAKE_ORDER_IDS_FIXTURE_SQL: str = "SELECT 1 AS order_id"
@@ -1320,8 +1027,89 @@ def build_snowflake_lambda_scenario_project_files() -> dict[str, str]:
 SNOWFLAKE_TWO_ORDER_IDS_FIXTURE_SQL: str = "SELECT 1 AS order_id UNION ALL SELECT 2"
 
 
+def build_snowflake_fixture_conversion_project_files() -> dict[str, str]:
+    """An offline Snowflake project: a literal-fixture scenario and one reading a table."""
+
+    return {
+        "sqlbuild_project.toml": build_offline_snowflake_project_toml(),
+        "sql/sources/raw.yml": (
+            "sources:\n  - name: raw_orders\n    description: Raw orders.\n"
+            "    schema: main\n    table: raw_orders\n    columns:\n"
+            '      - {name: order_id, type: "NUMBER(38,0)"}\n'
+            "      - {name: payload, type: VARIANT}\n"
+        ),
+        "sql/models/order_statuses.sql": (
+            'MODEL (description "Each order\'s status.");\n'
+            "SELECT order_id, payload:status::VARCHAR AS status\n"
+            'FROM __source("raw_orders")\n'
+        ),
+        "tests/scenarios/order_statuses__literal.sql": (
+            "SCENARIO (description 'Literal fixtures run locally.');\n"
+            "WITH\n"
+            "__source__raw_orders AS (\n"
+            '  SELECT 1 AS order_id, PARSE_JSON(\'{"status": "open"}\') AS payload\n'
+            "),\n"
+            "__expected__order_statuses AS (SELECT 1 AS order_id, 'open' AS status)\n"
+            "SELECT 1\n"
+        ),
+        "tests/scenarios/order_statuses__warehouse_fixture.sql": (
+            "SCENARIO (description 'A fixture that reads a warehouse table.');\n"
+            "WITH\n"
+            "__source__raw_orders AS (\n"
+            "  SELECT order_id, payload FROM analytics.archive.orders WHERE order_id = 1\n"
+            "),\n"
+            "__expected__order_statuses AS (SELECT 1 AS order_id, 'open' AS status)\n"
+            "SELECT 1\n"
+        ),
+        "tests/scenarios/order_statuses__guarded_fixture.sql": (
+            "SCENARIO (description 'A fixture whose JSON DuckDB may read differently.');\n"
+            "WITH\n"
+            "__source__raw_orders AS (\n"
+            "  SELECT v.order_id, PARSE_JSON(v.payload) AS payload\n"
+            '  FROM VALUES (1, \'{"status": "open", "amount": -0.0}\')'
+            " AS v(order_id, payload)\n"
+            "),\n"
+            "__expected__order_statuses AS (SELECT 1 AS order_id, 'open' AS status)\n"
+            "SELECT 1\n"
+        ),
+    }
+
+
+def build_duckdb_fixture_conversion_project_files() -> dict[str, str]:
+    """A DuckDB project: a literal-fixture scenario and one reading a warehouse table."""
+
+    return {
+        "sqlbuild_project.toml": (
+            'name = "fixture_conversion"\nadapter = "duckdb"\n\n'
+            '[connection]\ndatabase = "fixture_conversion.duckdb"\n'
+        ),
+        "sql/sources/raw.yml": (
+            "sources:\n  - name: raw_orders\n    description: Raw orders.\n"
+            "    schema: main\n    table: raw_orders\n"
+        ),
+        "sql/models/order_totals.sql": (
+            'MODEL (description "Total order amount.");\n'
+            'SELECT SUM(amount) AS total_amount FROM __source("raw_orders")\n'
+        ),
+        "tests/scenarios/order_totals__literal.sql": (
+            "SCENARIO (description 'Literal fixtures run locally.');\n"
+            "WITH\n"
+            "__source__raw_orders AS (SELECT 1 AS order_id, 15 AS amount),\n"
+            "__expected__order_totals AS (SELECT 15 AS total_amount)\n"
+            "SELECT 1\n"
+        ),
+        "tests/scenarios/order_totals__warehouse_fixture.sql": (
+            "SCENARIO (description 'A fixture that reads a warehouse table.');\n"
+            "WITH\n"
+            "__source__raw_orders AS (SELECT order_id, amount FROM main.archived_orders),\n"
+            "__expected__order_totals AS (SELECT 15 AS total_amount)\n"
+            "SELECT 1\n"
+        ),
+    }
+
+
 def build_snowflake_guarded_scenario_project_files() -> dict[str, str]:
-    """An offline Snowflake project whose model's SQLQuack guard raises on the captured rows."""
+    """An offline Snowflake project whose model's SQLBabel guard raises on its fixture rows."""
 
     return {
         **build_snowflake_lambda_scenario_project_files(),
@@ -1338,13 +1126,6 @@ def build_snowflake_guarded_scenario_project_files() -> dict[str, str]:
             "SELECT 1\n"
         ),
     }
-
-
-SNOWFLAKE_MACRO_SCENARIOS: tuple[str, ...] = (
-    "order_ids__plain",
-    "order_flags__macros",
-    "order_fingerprints__hash",
-)
 
 
 def _snowflake_macro(*, arguments: str, returns: str, body: str) -> str:
@@ -1419,76 +1200,14 @@ def build_snowflake_macro_scenario_project_files() -> dict[str, str]:
     }
 
 
-def write_snowflake_order_ids_snapshot(
-    *,
-    project_dir: Path,
-    scenario_name: str,
-    fixture_sql: str = SNOWFLAKE_ORDER_IDS_FIXTURE_SQL,
-    order_ids: tuple[int, ...] = (1,),
-) -> None:
-    """Write the snapshot a Snowflake capture of `fixture_sql` stores for a one-column source."""
-
-    snapshot_root: Path = project_dir / "tests" / "_scenario_snapshots" / scenario_name
-    (snapshot_root / "sources").mkdir(parents=True)
-    row: str = "".join(json.dumps({"ORDER_ID": order_id}) + "\n" for order_id in order_ids)
-    (snapshot_root / "sources" / "raw_orders.jsonl").write_text(row, encoding="utf-8")
-    manifest: dict[str, object] = {
-        "capture_adapter": "snowflake",
-        "capture_dialect": "snowflake",
-        "captured_at": "2026-10-25T11:10:54Z",
-        "format": "jsonl",
-        "input_fingerprint": build_scenario_snapshot_input_fingerprint(
-            scenario_name=scenario_name,
-            input_specs=(
-                ScenarioSnapshotInputSpec(
-                    kind=ScenarioArtifactKind.SOURCE,
-                    logical_name="raw_orders",
-                    file_path=Path("sources") / "raw_orders.jsonl",
-                    capture_sql=fixture_sql,
-                ),
-            ),
-            capture_adapter="snowflake",
-            capture_dialect="snowflake",
-        ),
-        "relations": [
-            {
-                "bytes": len(row.encode("utf-8")),
-                "columns": [
-                    {
-                        "local_type": "DECIMAL(1, 0)",
-                        "name": "order_id",
-                        "warehouse_type": "NUMBER(1,0)",
-                    }
-                ],
-                "file": "sources/raw_orders.jsonl",
-                "kind": "source",
-                "logical_name": "raw_orders",
-                "row_count": len(order_ids),
-            }
-        ],
-        "scenario_name": scenario_name,
-        "sqlbuild_version": "0.177.0",
-        "total_bytes": len(row.encode("utf-8")),
-        "total_rows": len(order_ids),
-        "version": 1,
-    }
-    (snapshot_root / "scenario.json").write_text(
-        json.dumps(manifest, indent=2) + "\n", encoding="utf-8"
-    )
-
-
 def prepare_snowflake_macro_scenario_project(*, tmp_path: Path) -> Path:
-    """Write the Snowflake macro project and a fresh snapshot for each of its scenarios."""
+    """Write the Snowflake macro project."""
 
-    project_dir: Path = prepare_inline_project(
+    return prepare_inline_project(
         tmp_path=tmp_path,
         project_name="snowflake_macro_scenarios",
         repo_files=build_snowflake_macro_scenario_project_files(),
     )
-    scenario_name: str
-    for scenario_name in SNOWFLAKE_MACRO_SCENARIOS:
-        write_snowflake_order_ids_snapshot(project_dir=project_dir, scenario_name=scenario_name)
-    return project_dir
 
 
 def scenario_result_rows(*, output: str, name: str) -> list[tuple[str, str]]:

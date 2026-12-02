@@ -12,6 +12,7 @@ Online: https://sqlbuild.com/docs/concepts/python-nodes/loaders/
 - Defining a loader
 - Binding to a source
 - Column types
+- Names
 - Schema changes
 - Write strategies
 - Loading from an HTTP API
@@ -153,6 +154,25 @@ Details:
 - An intermediate loader's `columns` are checked the same way. A self-managed loader writes its own
   table, so its source's types aren't.
 
+## Names
+
+A loader that fills a source loads the columns it yields in snake_case, as SQLLoad's
+`naming = "snake_case"` names them: `x_P` loads as `x_p` and `OrderID` as `order_id`. Declare the source's columns by those
+names. A declared column also matches the name the loader yields, so `x_p` in the sources file
+types a yielded `x_P`. On Snowflake, `x_p` is the unquoted column `X_P`, so the rows fill an
+existing `X_P` column.
+
+Set `naming="source"` on `@loader` to load the names exactly as the loader yields them, as an
+[intermediate loader](#intermediate-loaders) does unless it sets `naming`. On
+Snowflake, a name with an upper-case letter, such as `x_P`, is then a quoted, case-sensitive
+column.
+
+The table takes the same naming. A source whose `table:` loads under another name, such as
+`table: RawMetrics` loading as `raw_metrics`, stops compile naming both; set `table:` to the
+snake_case name, or `naming="source"` on the `@loader`. A name that differs only in case passes
+where the warehouse folds it to the same table, such as `RAW_METRICS` on Snowflake, DuckDB and
+PostgreSQL.
+
 ## Schema changes
 
 `on_schema_change` on the source says what a load does when the rows don't match the table:
@@ -235,11 +255,9 @@ def raw_order_events(ctx):
 ```
 
 `ctx.cursor_value` is the current `MAX(cursor_column)` of the target, or `None` on the first load,
-so the loader fetches only new or updated data. `--start-cursor` and `--end-cursor` on
-[`sqb load`](../../cli/load.md) and `sqb build` set the window instead; every loader the run loads
-then needs a `cursor_column`, and one without fails the run before anything loads. A row outside the window fails
-the load, so a loader fetches only what the window covers. The source it fills declares its columns
-as any managed source does:
+so the loader fetches only new or updated data. A row outside the window fails the load, so a
+loader fetches only what the window covers. The source it fills declares its columns as any
+managed source does:
 
 ```yaml
 sources:
@@ -282,6 +300,41 @@ def raw_payments(ctx):
     yield page.rows
     ctx.state = page.next_sync_token
 ```
+
+### Loading a chosen window
+
+`--start-cursor` and `--end-cursor` on [`sqb load`](../../cli/load.md) and `sqb build` set a
+loader's window instead of the target's maximum. The loader reads from `--start-cursor`, included,
+up to `--end-cursor`, not included; with `delete_insert`, those rows replace the window's rows in
+the target:
+
+```bash
+sqb load --select raw_daily_sales --start-cursor 2026-05-01 --end-cursor 2026-05-08
+```
+
+A loader with a `write_strategy` gets the bounds as `ctx.cursor_value` and `ctx.cursor_end`, in
+the type the source declares for the cursor column:
+
+| Cursor column type | Give the bounds as | `ctx.cursor_value` is |
+|--------------------|--------------------|-----------------------|
+| `DATE` | Dates, such as `2026-05-01` | `datetime.date` |
+| Timestamp | ISO timestamps, such as `2026-05-01T06:00:00` | `datetime.datetime` |
+| Integer | Integers, such as `1500` | `int` |
+
+Details:
+
+- Every loader the run loads needs a `cursor_column`; one without fails the run before anything
+  loads, naming the loader.
+- A bound that doesn't fit one of these cursor types, such as a time of day for a `DATE` cursor,
+  fails the run before anything loads, naming the loader and its cursor type. So does a text
+  cursor, whose values would compare as text.
+- A cursor of another declared type, such as `DECIMAL`, takes the bounds in that type.
+- When the source doesn't declare the cursor column's type, the bounds arrive as timestamps or
+  integers, and the loaded table's column decides whether they fit. Declare the type so a `DATE`
+  cursor takes dates.
+- A [self-managed loader](#self-managed-loaders) gets the bounds as timestamps or integers.
+- When SQLLoad can't load a table, such as for a bound that doesn't fit its column, the loader
+  fails with the reason and names the table.
 
 ## Loading from an HTTP API
 

@@ -1863,3 +1863,67 @@ pub(crate) fn authored_ctes_response(sql: &str, scenario: bool) -> Value {
         &json!({"tests": [{"sql": sql, "fileLabel": "tests/t.sql", "mode": "model", "authored": true, "scenario": scenario}]}),
     )
 }
+
+/// A chain step whose expected columns can't be read is a plan error naming the test and step.
+pub(crate) fn unreadable_chain_step_expected_columns_are_a_plan_error() -> bool {
+    let plan = |expected_stg_orders: &str| {
+        plan_json(
+            &json!({
+                "lexicalSyntax": generic_lexical_syntax(),
+                "models": [
+                    {"name": "stg_orders", "querySql": "SELECT order_id, amount, status FROM __source(\"raw_orders\")"},
+                    {
+                        "name": "orders",
+                        "querySql": "SELECT order_id, amount FROM __ref(\"stg_orders\")",
+                        "modelDependencies": ["stg_orders"]
+                    }
+                ],
+                "tests": [{
+                    "name": "orders_case",
+                    "fileLabel": "tests/orders.sql",
+                    "payload": {
+                        "kind": "model",
+                        "authoredCtes": [
+                            {"name": "__source__raw_orders", "sqlBody": "SELECT 1 AS order_id, 10 AS amount, 'open' AS status"}
+                        ],
+                        "expectedCtes": [
+                            {"name": "__expected__stg_orders", "sqlBody": expected_stg_orders},
+                            {"name": "__expected__orders", "sqlBody": "SELECT 1 AS order_id, 10 AS amount"}
+                        ],
+                        "expectedModelNames": ["stg_orders", "orders"]
+                    }
+                }],
+                "sqlAnalysisEnabled": false,
+                "sqlAnalysisDialect": "duckdb",
+                "setDifferenceOperator": "EXCEPT"
+            })
+            .to_string(),
+        )
+    };
+    let subset: String = plan("SELECT 1 AS order_id").expect("a listed subset plans");
+    assert!(
+        subset.contains(
+            "SELECT order_id FROM __actual__stg_orders EXCEPT SELECT order_id FROM __expected__stg_orders"
+        ),
+        "{subset}"
+    );
+    assert!(!subset.contains("SELECT * FROM __actual__"), "{subset}");
+    let duplicated: String = plan("SELECT 1 AS order_id, 2 AS ORDER_ID")
+        .expect_err("a step whose columns can't be read doesn't plan");
+    assert!(
+        duplicated.starts_with("sql_test_expected_columns:")
+            && duplicated.contains(
+                "SQL test 'orders_case' in 'tests/orders.sql': the columns of __expected__stg_orders can't be read, because it names column ORDER_ID twice"
+            ),
+        "{duplicated}"
+    );
+    let empty: String =
+        plan("SELECT * FROM __EMPTY_FIXTURE()").expect("an empty-fixture step plans");
+    assert!(
+        empty.contains(
+            "SELECT * FROM __actual__stg_orders EXCEPT SELECT * FROM __expected__stg_orders"
+        ),
+        "{empty}"
+    );
+    true
+}

@@ -5,8 +5,8 @@ import { test } from '@playwright/test';
 const dir = process.env.SHOTS;
 const PAGES: { name: string; path: string; click?: string; size?: { width: number; height: number } }[] = [
 	{ name: 'lineage-overview', path: '/lineage?mock&large', size: { width: 1900, height: 1060 } },
-	{ name: 'group-page', path: '/jobs/warehouse_nightly?mock' },
-	{ name: 'group-page-members', path: '/jobs/warehouse_nightly?mock', click: 'Folders' },
+	{ name: 'group-page', path: '/jobs/warehouse_nightly?mock', click: 'Folders' },
+	{ name: 'group-page-members', path: '/jobs/warehouse_nightly?mock' },
 	{ name: 'lineage', path: '/lineage?mock' },
 	{ name: 'job-page', path: '/jobs/core_build?mock' }
 ];

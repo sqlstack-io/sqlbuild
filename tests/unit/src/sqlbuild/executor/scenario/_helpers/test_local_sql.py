@@ -22,7 +22,7 @@ _SCHEMA: dict[str, object] = {"relations": {"ORDERS": [["TOTAL", "NUMBER(38,0)"]
             expected_sql="select ifnull(total, 0) as total, list_value(1, 2) as ids from orders",
         ),
         LocalScenarioSqlTestCase(
-            description="Snowflake captures are converted by SQLQuack",
+            description="Snowflake captures are converted by SQLBabel",
             source_dialect="snowflake",
             sql="select IFNULL(total, 0) as total from orders",
             expected_sql=(

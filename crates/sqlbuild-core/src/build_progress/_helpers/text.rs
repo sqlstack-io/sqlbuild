@@ -98,15 +98,14 @@ pub(crate) fn model_status_display(status: &str, error_code: Option<&str>) -> St
     execution_status_display(status)
 }
 
-/// `  <mode> skip: <reason>` for a skipped row.
+/// `  <mode> skip: <reason>` for a skipped row, or `  <reason>` when no mode was asked for.
 pub(crate) fn skip_detail(skip: &SkipText) -> String {
-    let label: String = skip
-        .mode
-        .as_ref()
-        .map_or_else(|| "skip".to_owned(), |mode| format!("{mode} skip"));
-    match skip.reason.as_deref() {
-        Some(reason) if !reason.is_empty() => format!("  {label}: {reason}"),
-        _ => format!("  {label}"),
+    let reason: Option<&str> = skip.reason.as_deref().filter(|reason| !reason.is_empty());
+    match (skip.mode.as_deref(), reason) {
+        (Some(mode), Some(reason)) => format!("  {mode} skip: {reason}"),
+        (Some(mode), None) => format!("  {mode} skip"),
+        (None, Some(reason)) => format!("  {reason}"),
+        (None, None) => "  skip".to_owned(),
     }
 }
 

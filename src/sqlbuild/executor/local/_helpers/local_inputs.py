@@ -1,4 +1,4 @@
-"""A project's SQLQuack allowances and overrides for local tests, and what conversions relied on."""
+"""A project's SQLBabel allowances and overrides for local tests, and what conversions relied on."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-from sqlquack import ConvertOptions
+from sqlbabel import ConvertOptions
 
 from sqlbuild.executor.local.constants import (
     ALLOWED_LABEL,
@@ -48,7 +48,7 @@ def local_inputs(*, project_dir: Path, allow: Mapping[str, bool]) -> LocalInputs
 def convert_options(
     *, inputs: LocalInputs, schema: Mapping[str, Any] | None, session: Mapping[str, str]
 ) -> ConvertOptions:
-    """SQLQuack's options for local test SQL, with the project's allowances and overrides."""
+    """SQLBabel's options for local test SQL, with the project's allowances and overrides."""
 
     return ConvertOptions(
         no_config=True,
@@ -59,6 +59,7 @@ def convert_options(
         allow=dict(inputs.allow),
         allow_location=LOCAL_ALLOW_LOCATION,
         overrides=inputs.overrides,
+        python_runtime=True,
     )
 
 

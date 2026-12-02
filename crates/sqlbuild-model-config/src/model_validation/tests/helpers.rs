@@ -140,3 +140,11 @@ pub(super) fn table(extra: Vec<(&'static str, Value)>) -> Vec<(&'static str, Val
     config.extend(extra);
     config
 }
+
+/// One named layout block of fields, as a MODEL header entry.
+pub(super) fn block(
+    name: &'static str,
+    fields: Vec<(&'static str, Value)>,
+) -> (&'static str, Value) {
+    (name, map(fields))
+}

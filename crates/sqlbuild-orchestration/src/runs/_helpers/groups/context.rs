@@ -30,8 +30,9 @@ pub(crate) async fn load_group(
          WHERE r.parent_run_id=$1 AND NOT {SUPERSEDED_CHILD} ORDER BY r.run_id"),
         vec![Parameter::Id(parent_id)]).await?;
     let children = rows.into_iter().map(decode_row).collect::<Result<_, _>>()?;
-    let (transaction, definitions) =
-        frozen_definitions(transaction, parent.request_json.snapshot_id).await?;
+    let (transaction, mut frozen) =
+        frozen_definitions(transaction, [parent.request_json.snapshot_id]).await?;
+    let definitions = frozen.take(parent.request_json.snapshot_id);
     let definitions = definitions?;
     let (transaction, failures) = query(
         transaction,

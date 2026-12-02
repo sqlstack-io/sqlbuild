@@ -95,9 +95,7 @@ from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
             },
             command=("--no-color", "build", "--select", "orders"),
             expected_exit_code=1,
-            expected_failure_fragment=(
-                "delta audit for 'orders' failed before target update with severity level: error"
-            ),
+            expected_failure_fragment="amount_is_negative found 2 rows, severity error; target not updated",
             expected_retained_relation_fragment="delta table kept for inspection: main.orders__delta",
         ),
         AuditFailureBuildE2ETestCase(
@@ -170,7 +168,7 @@ from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
             command=("--no-color", "build", "--select", "orders"),
             expected_exit_code=1,
             expected_failure_fragment=(
-                "final audit for 'orders' failed after target update with severity level: error"
+                "amount_is_negative found 2 rows, severity error; target already updated"
             ),
             expected_retained_relation_fragment="delta table kept for inspection: main.orders__delta",
         ),
@@ -276,12 +274,13 @@ def test_given_measurement_audit_when_running_cli_then_outcome_controls_exit_and
     "test_case",
     [
         StandaloneAuditRowE2ETestCase(
-            description="passing seed audits name their column and show PASS",
+            description="passing seed audits sit under the seed row, name their column and show PASS",
             status_values=("placed", "shipped"),
             expected_exit_code=0,
             expected_rows=(
-                "  audit     not_null (order_statuses.status_id) PASS",
-                "  audit     accepted_values (order_statuses.status) PASS",
+                "  1/1  seed      order_statuses             OK",
+                "         audit     not_null (status_id)     PASS\n",
+                "         audit     accepted_values (status) PASS\n",
             ),
         ),
         StandaloneAuditRowE2ETestCase(
@@ -289,14 +288,15 @@ def test_given_measurement_audit_when_running_cli_then_outcome_controls_exit_and
             status_values=("placed",),
             expected_exit_code=0,
             expected_rows=(
-                "  audit     not_null (order_statuses.status_id) PASS",
-                "  audit     accepted_values (order_statuses.status) WARN",
+                "  1/1  seed      order_statuses             OK",
+                "         audit     not_null (status_id)     PASS\n",
+                "         audit     accepted_values (status) WARN  1 row\n",
             ),
         ),
     ],
     ids=lambda case: case.description,
 )
-def test_given_seed_audits_when_building_then_rows_show_target_and_outcome(
+def test_given_seed_audits_when_building_then_rows_sit_under_the_seed_with_outcome(
     test_case: StandaloneAuditRowE2ETestCase,
     tmp_path: Path,
 ) -> None:

@@ -19,6 +19,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.postgres._test_types import (
     PostgresPartialSourceTypeEnforcementE2ETestCase,
     PostgresSnapshotApplyE2ETestCase,
     PostgresSnapshotE2ETestCase,
+    PostgresSnapshotLeftoverRebuildE2ETestCase,
     PostgresSourceDeferralE2ETestCase,
     PostgresSourceLoaderDagE2ETestCase,
     PostgresSourceLoaderStrategiesE2ETestCase,
@@ -57,6 +58,26 @@ from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
     write_dbt_profile_orders_model,
 )
 from tests.unit.src.sqlbuild.python_nodes.helpers import node_module_files
+
+_LEFTOVER_SNAPSHOT_SQL: str = (
+    "MODEL (description 'Test model customer_snapshot.',\n"
+    "  materialized snapshot,\n"
+    "  unique_key [customer_id],\n"
+    "  snapshot_strategy timestamp,\n"
+    "  updated_at updated_at,\n"
+    "  audits [\n"
+    "    expression_is_true (\n"
+    '      name "plan_is_not_blocked",\n'
+    "      expression \"plan <> 'blocked'\",\n"
+    "      severity error,\n"
+    "      run_scope final,\n"
+    "    ),\n"
+    "  ],\n"
+    ");\n\n"
+    "SELECT customer_id, plan, updated_at\n"
+    'FROM __ref("current_customers")\n'
+)
+_LEFTOVER_AUDIT_SQL: str = 'AUDIT ();\n\nSELECT * FROM __ref("@model") WHERE NOT (@expression)\n'
 
 
 @pytest.mark.dbt
@@ -988,7 +1009,7 @@ def test_given_intermediate_strategy_project_when_loading_twice_on_postgres_then
             ),
             expected_failure_fragments=(
                 "current_customer_snapshot",
-                "delta audit for 'current_customer_snapshot' failed before target update",
+                "severity error; target not updated",
             ),
         )
     ],
@@ -1224,5 +1245,91 @@ def test_given_postgres_dbt_seed_change_when_building_then_ordinary_rerun_execut
         assert rerun.returncode == 0, rerun.stdout + rerun.stderr
         for fragment in test_case.expected_rerun_fragments:
             assert fragment in rerun.stdout
+    finally:
+        cleanup_postgres_schema(schema_name=schema_name, config=postgres_e2e_config)
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        PostgresSnapshotLeftoverRebuildE2ETestCase(
+            description="a rebuild left by a failed snapshot full refresh is never published",
+            expected_failure_fragment="full refresh not promoted",
+            expected_rows_after_recovery=(("1", "pro", None),),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_rebuild_left_by_a_failed_snapshot_full_refresh_when_refreshing_again_on_postgres_then_it_is_never_published(
+    tmp_path: Path,
+    test_case: PostgresSnapshotLeftoverRebuildE2ETestCase,
+    postgres_e2e_config: dict[str, object],
+) -> None:
+    schema_name: str = build_unique_schema_name(prefix="sqb_snapshot_leftover")
+    project_dir: Path = prepare_inline_project(
+        tmp_path=tmp_path,
+        project_name="postgres_snapshot_leftover_project",
+        repo_files={
+            "sqlbuild_project.toml": build_postgres_project_toml(
+                project_name="postgres_snapshot_leftover_project",
+                schema_name=schema_name,
+                config=postgres_e2e_config,
+            )
+            + '\n[snapshots]\ncurrent_state_full_refresh = "allow"\n',
+            "sql/models/current_customers.sql": build_current_customers_model_sql(plan="blocked"),
+            "sql/models/customer_snapshot.sql": _LEFTOVER_SNAPSHOT_SQL,
+            "sql/audits/generic/expression_is_true.sql": _LEFTOVER_AUDIT_SQL,
+        },
+    )
+    ensure_postgres_schema_ready(schema_name=schema_name, config=postgres_e2e_config)
+    full_refresh: tuple[str, ...] = ("--no-color", "build", "--full-refresh")
+    live_and_rebuild_sql: str = (
+        "SELECT table_name FROM information_schema.tables "
+        f"WHERE table_schema = '{schema_name}' "
+        "AND table_name IN ('customer_snapshot', '__sqb_rebuild__customer_snapshot') "
+        "ORDER BY table_name"
+    )
+
+    try:
+        failed: subprocess.CompletedProcess[str] = run_sqb(
+            command=full_refresh, project_dir=project_dir
+        )
+        tables_after_failure: tuple[tuple[object, ...], ...] = fetch_postgres_rows(
+            sql=live_and_rebuild_sql, config=postgres_e2e_config
+        )
+        retried: subprocess.CompletedProcess[str] = run_sqb(
+            command=full_refresh, project_dir=project_dir
+        )
+        assert (
+            failed.returncode,
+            test_case.expected_failure_fragment in failed.stdout + failed.stderr,
+            tables_after_failure,
+        ) == (1, True, (("__sqb_rebuild__customer_snapshot",),)), failed.stdout + failed.stderr
+        assert (
+            retried.returncode,
+            test_case.expected_failure_fragment in retried.stdout + retried.stderr,
+            fetch_postgres_rows(sql=live_and_rebuild_sql, config=postgres_e2e_config),
+        ) == (1, True, (("__sqb_rebuild__customer_snapshot",),)), retried.stdout + retried.stderr
+
+        (project_dir / "sql" / "models" / "current_customers.sql").write_text(
+            build_current_customers_model_sql(plan="pro", updated_at="2026-01-02 00:00:00"),
+            encoding="utf-8",
+        )
+        recovered: subprocess.CompletedProcess[str] = run_sqb(
+            command=full_refresh, project_dir=project_dir
+        )
+        assert recovered.returncode == 0, recovered.stdout + recovered.stderr
+        assert (
+            stringify_warehouse_rows(
+                fetch_postgres_rows(
+                    sql=(
+                        "SELECT customer_id, plan, valid_to FROM "
+                        f"{relation_name(schema_name=schema_name, name='customer_snapshot')}"
+                    ),
+                    config=postgres_e2e_config,
+                )
+            ),
+            fetch_postgres_rows(sql=live_and_rebuild_sql, config=postgres_e2e_config),
+        ) == (test_case.expected_rows_after_recovery, (("customer_snapshot",),))
     finally:
         cleanup_postgres_schema(schema_name=schema_name, config=postgres_e2e_config)

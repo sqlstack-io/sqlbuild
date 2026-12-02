@@ -42,11 +42,12 @@ def test_given_regular_primary_work_when_scheduler_submits_then_identity_is_prop
     scheduler: Any = object.__new__(BuildScheduler)
     scheduler._ready = deque((key,))
     scheduler._in_flight = set()
-    scheduler._blocked_keys = set()
+    scheduler._blocked_by = {}
     scheduler._node_jobs = {}
     scheduler._job_limits = {}
     scheduler._job_running = {}
     scheduler._job_lock = threading.Lock()
+    scheduler._write_claims = None
     scheduler._max_concurrency = 1
     scheduler._stop = False
     scheduler._microbatch_coordinator_lock = threading.Lock()
@@ -101,11 +102,12 @@ def test_given_microbatch_primary_work_when_scheduler_submits_then_identity_is_p
     scheduler: Any = object.__new__(BuildScheduler)
     scheduler._ready = deque((key,))
     scheduler._in_flight = set()
-    scheduler._blocked_keys = set()
+    scheduler._blocked_by = {}
     scheduler._node_jobs = {}
     scheduler._job_limits = {}
     scheduler._job_running = {}
     scheduler._job_lock = threading.Lock()
+    scheduler._write_claims = None
     scheduler._max_concurrency = 2
     scheduler._stop = False
     scheduler._microbatch_coordinator_lock = threading.Lock()

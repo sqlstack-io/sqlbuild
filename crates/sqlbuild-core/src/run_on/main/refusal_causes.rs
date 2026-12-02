@@ -1,6 +1,6 @@
 //! The causes that keep items off DuckDB, as a run's header counts them.
 
-use crate::run_on::_helpers::refusal_groups::group_refusals;
+use crate::run_on::_helpers::groups::group_refusals;
 use crate::run_on::models::RunOnDecision;
 use crate::run_output::models::HeaderCause;
 

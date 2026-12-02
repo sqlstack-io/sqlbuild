@@ -2,6 +2,7 @@
 
 use crate::build_progress::_helpers::audit_progress::resource_id;
 use crate::build_progress::_helpers::build_callbacks::CallbackState;
+use crate::build_progress::_helpers::build_callbacks::FINAL_PHASE;
 use crate::build_progress::_helpers::build_callbacks::PASS_OUTCOME;
 use crate::build_progress::_helpers::build_callbacks::QUERY_DIAGNOSTIC_LIMIT;
 use crate::build_progress::_helpers::build_callbacks::RUNTIME_LOGGER;
@@ -18,19 +19,26 @@ use crate::build_progress::_helpers::nested_progress::PASS_STATUS;
 use crate::build_progress::_helpers::nested_progress::RunningItem;
 use crate::build_progress::_helpers::nested_progress::TIMEOUT_STATUS;
 use crate::build_progress::_helpers::nested_progress::child_rows;
-use crate::build_progress::_helpers::nested_progress::clear_footer;
 use crate::build_progress::_helpers::nested_progress::optional_argument;
 use crate::build_progress::_helpers::plan_facts::BuildPlanFacts;
 use crate::build_progress::_helpers::plan_facts::build_plan_facts;
 use crate::build_progress::_helpers::progress_reporters::CONNECTION_OPTIONS;
 use crate::build_progress::_helpers::progress_reporters::PROJECT_COMPILE_OPERATION;
+use crate::build_progress::_helpers::result_text::audit_result_text;
 use crate::build_progress::_helpers::result_text::audit_text;
+use crate::build_progress::_helpers::result_text::function_result_text;
 use crate::build_progress::_helpers::result_text::function_text;
+use crate::build_progress::_helpers::result_text::load_result_text;
 use crate::build_progress::_helpers::result_text::load_text;
+use crate::build_progress::_helpers::result_text::model_result_text;
 use crate::build_progress::_helpers::result_text::model_text;
+use crate::build_progress::_helpers::result_text::python_node_text;
+use crate::build_progress::_helpers::result_text::seed_result_text;
 use crate::build_progress::_helpers::result_text::seed_text;
+use crate::build_progress::_helpers::result_text::test_result_text;
 use crate::build_progress::_helpers::result_text::test_text;
 use crate::build_progress::_helpers::result_text::text;
+use crate::build_progress::constants::PLANNING_DETAIL_PREFIXES;
 use crate::result_output::models::ExecutionEventWriter;
 use pyo3::exceptions::PyKeyError;
 use pyo3::prelude::Bound;
@@ -44,6 +52,7 @@ use pyo3::pymethods;
 use pyo3::types::PyDict;
 use pyo3::types::PyDictMethods;
 use sqlbuild_core::build_progress::main::batch_progress_message::batch_progress_message;
+use sqlbuild_core::build_progress::main::count_build_results::count_build_results;
 use sqlbuild_core::build_progress::main::query_diagnostic_message::query_diagnostic_message;
 use sqlbuild_core::build_progress::main::render_build_spinner_line::render_build_spinner_line;
 use sqlbuild_core::build_progress::main::render_failed_test_result::render_failed_test_result;
@@ -53,9 +62,13 @@ use sqlbuild_core::build_progress::main::runtime_diagnostic_summary::runtime_dia
 use sqlbuild_core::build_progress::main::scheduler_diagnostic_message::scheduler_diagnostic_message;
 use sqlbuild_core::build_progress::models::AuditResultText;
 use sqlbuild_core::build_progress::models::BatchProgressText;
+use sqlbuild_core::build_progress::models::BuildResultCounts;
+use sqlbuild_core::build_progress::models::BuildResultText;
 use sqlbuild_core::build_progress::models::ErrorText;
 use sqlbuild_core::build_progress::models::ModelRowFacts;
+use sqlbuild_core::build_progress::models::NodeResultText;
 use sqlbuild_core::build_progress::models::ProgressLayout;
+use sqlbuild_core::build_progress::models::PythonNodeText;
 use sqlbuild_core::build_progress::models::ResourceResult;
 use sqlbuild_core::build_progress::models::SchedulerStateText;
 use sqlbuild_core::build_progress::models::SpinnerRow;
@@ -75,11 +88,16 @@ use sqlbuild_core::progress::main::connection_phase_line::connection_phase_line;
 use sqlbuild_core::progress::main::connection_start_message::connection_start_message;
 use sqlbuild_core::progress::main::is_planning_completion_message::is_planning_completion_message;
 use sqlbuild_core::progress::main::is_planning_failure_message::is_planning_failure_message;
+use sqlbuild_core::progress::models::HeldAudit;
 use sqlbuild_core::run_output::main::render_progress_footer::render_progress_footer;
 use sqlbuild_core::run_output::main::render_progress_heartbeat::render_progress_heartbeat;
+use sqlbuild_host::models::{
+    AuditExecutionResult, FunctionExecutionResult, LoadExecutionResult, ModelExecutionResult,
+    SeedExecutionResult, SqlTestExecutionResult,
+};
 use sqlbuild_python_base::boundary::main::imported::imported;
 use sqlbuild_python_base::boundary::main::within::within;
-use sqlbuild_python_base::boundary::models::KeywordArguments;
+use sqlbuild_python_base::boundary::models::{KeywordArguments, Status};
 use sqlbuild_python_base::build_progress::constants::CLEAR_LINE;
 use sqlbuild_python_base::build_progress::constants::HIDE_CURSOR;
 use sqlbuild_python_base::build_progress::constants::SHOW_CURSOR;
@@ -102,6 +120,8 @@ use sqlbuild_python_base::build_progress::main::terminal::tty_flag::tty_flag;
 use sqlbuild_python_base::build_progress::main::terminal::write::write;
 use sqlbuild_python_base::build_progress::main::transient_status::status_reporter::status_reporter;
 use sqlbuild_python_base::build_progress::models::NativeProgressProjector;
+use sqlbuild_python_base::build_progress::models::PhaseProgress;
+use sqlbuild_python_base::build_progress::models::TransientStatusReporter;
 use sqlbuild_python_base::invocation_phases::constants::CONNECTED_PHASE;
 use sqlbuild_python_base::invocation_phases::models::InvocationPhase;
 use sqlbuild_python_base::native_host::main::publish_invocation_phase::publish_invocation_phase;
@@ -116,6 +136,78 @@ use std::sync::PoisonError;
 use std::sync::atomic::AtomicBool;
 use std::sync::atomic::Ordering;
 use std::time::Instant;
+
+/// One build's results, borrowed from the native result or from the subset `--json` keeps.
+#[derive(Debug)]
+pub struct BuildResultRefs<'a, V> {
+    pub failed: bool,
+    pub warning_count: i64,
+    pub models: Vec<&'a ModelExecutionResult<V>>,
+    pub seeds: Vec<&'a SeedExecutionResult>,
+    pub functions: Vec<&'a FunctionExecutionResult>,
+    pub loads: Vec<&'a LoadExecutionResult<V>>,
+    pub tests: Vec<&'a SqlTestExecutionResult<V>>,
+    pub source_audits: Vec<&'a AuditExecutionResult<V>>,
+    pub end_audits: Vec<&'a AuditExecutionResult<V>>,
+}
+
+impl BuildResultRefs<'_, Bound<'_, PyAny>> {
+    /// The text facts the footer renders.
+    pub fn text(&self, py: Python<'_>) -> PyResult<BuildResultText> {
+        Ok(BuildResultText {
+            failed: self.failed,
+            warning_count: self.warning_count,
+            models: self
+                .models
+                .iter()
+                .map(|model| model_result_text(py, model))
+                .collect::<PyResult<_>>()?,
+            seeds: self
+                .seeds
+                .iter()
+                .map(|seed| seed_result_text(seed))
+                .collect(),
+            functions: self
+                .functions
+                .iter()
+                .map(|function| function_result_text(function))
+                .collect(),
+            loads: self
+                .loads
+                .iter()
+                .map(|load| load_result_text(load))
+                .collect(),
+            tests: self
+                .tests
+                .iter()
+                .map(|test| test_result_text(test))
+                .collect::<PyResult<_>>()?,
+            source_audits: self
+                .source_audits
+                .iter()
+                .map(|audit| audit_result_text(audit))
+                .collect(),
+            end_audits: self
+                .end_audits
+                .iter()
+                .map(|audit| audit_result_text(audit))
+                .collect(),
+        })
+    }
+
+    /// Node, test and audit counts, with the Python nodes the build ran counted as nodes.
+    pub fn counts(
+        &self,
+        py: Python<'_>,
+        python_nodes: &[Bound<'_, PyAny>],
+    ) -> PyResult<BuildResultCounts> {
+        let python: Vec<PythonNodeText> = python_nodes
+            .iter()
+            .map(python_node_text)
+            .collect::<PyResult<_>>()?;
+        Ok(count_build_results(&self.text(py)?, &python))
+    }
+}
 
 /// Render aggregate live state and flush completed audit rows in plan order.
 #[pyclass(module = "sqlbuild._native", frozen)]
@@ -535,6 +627,30 @@ impl BuildProgressCallbacks {
         self.write_persistent(py, &batch_progress_message(&batch))
     }
 
+    /// The audits the progress projector held for `seed_name`, which its row shows.
+    fn seed_audits(&self, py: Python<'_>, seed_name: &str) -> PyResult<Vec<AuditResultText>> {
+        let Some(projector) = &self.projector else {
+            return Ok(Vec::new());
+        };
+        let held: Vec<HeldAudit> = projector
+            .bind(py)
+            .cast::<NativeProgressProjector>()?
+            .get()
+            .take_seed_audits(seed_name)?;
+        Ok(held
+            .into_iter()
+            .map(|audit| AuditResultText {
+                audit_name: audit.name,
+                attached_column_name: audit.column,
+                attached_target_name: Some(seed_name.to_owned()),
+                run_scope_phase: FINAL_PHASE.to_owned(),
+                outcome: audit.outcome,
+                row_count: audit.row_count,
+                ..AuditResultText::default()
+            })
+            .collect())
+    }
+
     pub(crate) fn write_node_result(
         slf: &Bound<'_, Self>,
         result: &Bound<'_, PyAny>,
@@ -570,12 +686,11 @@ impl BuildProgressCallbacks {
         let layout: ProgressLayout = callbacks.layout(py)?;
         let style: CliStyle = callbacks.style;
         let text: String = match kind {
-            ResultKind::Seed => render_resource_result(
-                ResourceResult::Node(&seed_text(result)?),
-                counter,
-                layout,
-                style,
-            ),
+            ResultKind::Seed => {
+                let mut seed: NodeResultText = seed_text(result)?;
+                seed.audits = callbacks.seed_audits(py, &seed.name)?;
+                render_resource_result(ResourceResult::Node(&seed), counter, layout, style)
+            }
             ResultKind::Function => render_resource_result(
                 ResourceResult::Node(&function_text(result)?),
                 counter,
@@ -667,15 +782,15 @@ impl BuildProgressCallbacks {
         let projector: Option<Py<PyAny>> = projector(py)?;
         if let Some(projector) = &projector {
             let projector: &Bound<'_, PyAny> = projector.bind(py);
-            let ordinals: Bound<'_, PyDict> = PyDict::new(py);
-            for (name, ordinal) in &facts.ordinals {
-                ordinals.set_item(name, ordinal)?;
-            }
             let options: Bound<'_, PyDict> = PyDict::new(py);
-            options.set_item("ordinals", ordinals)?;
+            options.set_item("ordinals", PyDict::new(py))?;
             options.set_item("total", facts.total)?;
             projector.call_method("configure_resources", (), Some(&options))?;
-            for name in &facts.test_names {
+            projector
+                .cast::<NativeProgressProjector>()?
+                .get()
+                .hold_seed_audits()?;
+            for name in facts.numbered_names.iter().chain(&facts.test_names) {
                 let options: Bound<'_, PyDict> = PyDict::new(py);
                 options.set_item("resource_name", name)?;
                 projector.call_method("expect_resource_enrichment", (), Some(&options))?;
@@ -1024,17 +1139,13 @@ impl NestedCommandProgressCallbacks {
         })
     }
 
-    /// Erase the footer and draw it again for what is running now.
-    pub(crate) fn draw_footer(&self, py: Python<'_>) -> PyResult<()> {
-        let (footer, frame, drawn) = {
+    /// Draw the next frame of the live area, when one is due or `force`d: new rows above, then the changed footer lines.
+    pub(crate) fn draw_footer(&self, py: Python<'_>, force: bool) -> PyResult<()> {
+        let (footer, frame) = {
             let mut state = self.state();
             let frame: usize = state.frame;
             state.frame = (frame + 1) % SPINNER_FRAMES.len();
-            (
-                state.footer((&self.verb, &self.nouns.1)),
-                frame,
-                state.drawn_lines,
-            )
+            (state.footer((&self.verb, &self.nouns.1)), frame)
         };
         let lines: Vec<String> = render_progress_footer(
             &footer,
@@ -1042,15 +1153,21 @@ impl NestedCommandProgressCallbacks {
             terminal_columns(py)?,
             self.style,
         );
-        let erase: String = if drawn > 0 {
-            clear_footer(drawn)
-        } else {
-            String::new()
+        let Some(text) = self.state().area.frame(&lines, (Instant::now(), force)) else {
+            return Ok(());
         };
         let stream: &Bound<'_, PyAny> = self.stream.bind(py);
-        write(stream, &format!("{erase}{}", lines.join("\n")))?;
-        self.state().drawn_lines = lines.len();
+        write(stream, &text)?;
         flush(stream)
+    }
+
+    /// Print `text` once: above the footer with the next frame while the live area is up, else at once.
+    pub(crate) fn emit_row(&self, py: Python<'_>, text: &str) -> PyResult<()> {
+        if self.is_tty && self.state().line_active {
+            self.state().area.pending.push_str(text);
+            return Ok(());
+        }
+        write(self.stream.bind(py), text)
     }
 
     /// Write a heartbeat when one is due and the output is not a terminal.
@@ -1077,6 +1194,16 @@ impl NestedCommandProgressCallbacks {
             projector.get().hold_resources();
         }
         Ok(())
+    }
+
+    /// End a batch: erase the footer so other output can use the line; the next item draws it again.
+    pub fn end_batch(slf: &Bound<'_, Self>) -> PyResult<()> {
+        let py: Python<'_> = slf.py();
+        let stopped: Option<Py<PyAny>> = slf.get().locked(py, || Self::retire_footer(slf))?;
+        if let Some(thread) = stopped {
+            join_spinner(thread.bind(py))?;
+        }
+        flush(slf.get().stream.bind(py))
     }
 
     /// Write item progress as it comes again, after any lines still held back.
@@ -1130,11 +1257,11 @@ impl NestedCommandProgressCallbacks {
         Ok(Some(native))
     }
 
+    /// Erase the footer and print the rows still waiting, leaving the cursor where other output can start.
     pub(crate) fn clear_live_row(&self, py: Python<'_>) -> PyResult<()> {
-        let drawn: usize = self.state().drawn_lines;
-        if self.is_tty && self.state().line_active && drawn > 0 {
-            write(self.stream.bind(py), &clear_footer(drawn))?;
-            self.state().drawn_lines = 0;
+        let text: String = self.state().area.clear();
+        if !text.is_empty() {
+            write(self.stream.bind(py), &text)?;
         }
         Ok(())
     }
@@ -1150,7 +1277,7 @@ impl NestedCommandProgressCallbacks {
     pub(crate) fn write_group_header(&self, py: Python<'_>, group: &str) -> PyResult<()> {
         if group.is_empty() {
             if self.state().printed_group.take().is_some() {
-                write(self.stream.bind(py), "\n")?;
+                self.emit_row(py, "\n")?;
             }
             return Ok(());
         }
@@ -1159,12 +1286,10 @@ impl NestedCommandProgressCallbacks {
         }
         self.state().printed_group = Some(group.to_owned());
         let count: usize = self.group_counts.get(group).copied().unwrap_or(0);
-        let stream: &Bound<'_, PyAny> = self.stream.bind(py);
-        write(
-            stream,
+        self.emit_row(
+            py,
             &render_item_group(group, count, (&self.nouns.0, &self.nouns.1), self.style),
-        )?;
-        flush(stream)
+        )
     }
 
     pub(crate) fn set_cursor(&self, py: Python<'_>, hidden: bool) -> PyResult<()> {
@@ -1182,12 +1307,26 @@ impl NestedCommandProgressCallbacks {
     pub(crate) fn refresh_live_row(slf: &Bound<'_, Self>) -> PyResult<Option<Py<PyAny>>> {
         let py: Python<'_> = slf.py();
         let reporter: &Self = slf.get();
-        if !reporter.state().running.is_empty() {
+        let (running, waiting): (bool, bool) = {
+            let state = reporter.state();
+            (
+                !state.running.is_empty(),
+                state.line_active && state.counts.done() < state.counts.total,
+            )
+        };
+        if running || waiting {
             if reporter.is_tty {
-                reporter.draw_footer(py)?;
+                reporter.draw_footer(py, false)?;
             }
             return Ok(None);
         }
+        Self::retire_footer(slf)
+    }
+
+    /// Erase the footer and stop its spinner, keeping the counts; return the thread to join.
+    fn retire_footer(slf: &Bound<'_, Self>) -> PyResult<Option<Py<PyAny>>> {
+        let py: Python<'_> = slf.py();
+        let reporter: &Self = slf.get();
         if reporter.is_tty {
             reporter.clear_live_row(py)?;
             reporter.state().line_active = false;
@@ -1216,7 +1355,14 @@ impl NestedCommandProgressCallbacks {
             options,
             (
                 &["total", "label", "stream", "use_color"],
-                &["name_width", "group_counts", "nouns", "verb", "verbose"],
+                &[
+                    "name_width",
+                    "group_counts",
+                    "nouns",
+                    "verb",
+                    "verbose",
+                    "outside",
+                ],
             ),
         )?;
         let stream: Bound<'_, PyAny> = arguments.value("stream")?;
@@ -1244,8 +1390,14 @@ impl NestedCommandProgressCallbacks {
         let verbose: bool =
             arguments.passed("verbose")? && arguments.value("verbose")?.is_truthy()?;
         let total: usize = arguments.value("total")?.extract()?;
+        let outside: std::collections::HashSet<String> = if arguments.passed("outside")? {
+            arguments.value("outside")?.extract()?
+        } else {
+            std::collections::HashSet::new()
+        };
         let mut state = crate::build_progress::_helpers::nested_progress::ReporterState::default();
         state.counts.total = total;
+        state.outside = outside;
         Ok(Self {
             is_tty: tty_flag(&stream)?,
             stream: stream.unbind(),
@@ -1295,6 +1447,9 @@ impl NestedCommandProgressCallbacks {
                 .bind(py)
                 .call_method("expect_resource_enrichment", (), Some(&options))?;
         }
+        if reporter.state().outside.contains(&item) {
+            return Ok(());
+        }
         reporter.locked(py, || {
             {
                 let mut state = reporter.state();
@@ -1325,7 +1480,7 @@ impl NestedCommandProgressCallbacks {
                     reporter.stream.bind(py),
                     slf.as_any(),
                 )?;
-                reporter.draw_footer(py)?;
+                reporter.draw_footer(py, false)?;
             }
             if reporter.state().thread.is_none() {
                 let (event, thread) = start_spinner(slf.as_any())?;
@@ -1351,7 +1506,7 @@ impl NestedCommandProgressCallbacks {
                 item.finished = true;
             }
             if reporter.is_tty && reporter.state().line_active {
-                reporter.draw_footer(py)?;
+                reporter.draw_footer(py, false)?;
             }
             Ok(())
         })
@@ -1405,6 +1560,10 @@ impl NestedCommandProgressCallbacks {
             }
             None => None,
         };
+        let outside: bool = not_run && reporter.state().outside.remove(&item_name);
+        if outside {
+            return reporter.locked(py, || release(&held));
+        }
         let stopped: Option<Py<PyAny>> = reporter.locked(py, || {
             let (item_group, position) = {
                 let mut state = reporter.state();
@@ -1424,10 +1583,7 @@ impl NestedCommandProgressCallbacks {
                 }
                 (item_group, state.counts.done())
             };
-            if not_run {
-                release(&held)?;
-            } else if reporter.projector.is_none() || duration_ms.is_some() || own_seconds.is_some()
-            {
+            if reporter.projector.is_none() || duration_ms.is_some() || own_seconds.is_some() {
                 let item: NestedItem = NestedItem {
                     item_name,
                     position,
@@ -1445,11 +1601,10 @@ impl NestedCommandProgressCallbacks {
                     child_rows: child_rows(&arguments)?,
                 };
                 let shown_group: String = reporter.headed_group(&item_group);
-                reporter.clear_live_row(py)?;
-                reporter.write_group_header(py, &shown_group)?;
                 release(&held)?;
-                write(
-                    reporter.stream.bind(py),
+                reporter.write_group_header(py, &shown_group)?;
+                reporter.emit_row(
+                    py,
                     &render_nested_item(&item, &shown_group, &reporter.layout(py)?, reporter.style),
                 )?;
             } else {
@@ -1465,14 +1620,29 @@ impl NestedCommandProgressCallbacks {
         Ok(())
     }
 
+    /// Retire the live area once the run ends, however it ends: rows still waiting print, the footer goes and the cursor shows.
+    pub fn close(slf: &Bound<'_, Self>) -> PyResult<()> {
+        let py: Python<'_> = slf.py();
+        let reporter: &Self = slf.get();
+        let stopped: Option<Py<PyAny>> = reporter.locked(py, || {
+            {
+                let mut state = reporter.state();
+                state.running.clear();
+                state.counts.total = state.counts.done();
+            }
+            Self::refresh_live_row(slf)
+        })?;
+        if let Some(thread) = stopped {
+            join_spinner(thread.bind(py))?;
+        }
+        flush(reporter.stream.bind(py))
+    }
+
     /// Erase the footer so a persistent line can take its place.
     pub(crate) fn clear_transient_line(&self, py: Python<'_>) -> PyResult<()> {
         self.locked(py, || {
-            let drawn: usize = self.state().drawn_lines;
-            let stream: &Bound<'_, PyAny> = self.stream.bind(py);
-            write(stream, &clear_footer(drawn))?;
-            self.state().drawn_lines = 0;
-            flush(stream)
+            self.clear_live_row(py)?;
+            flush(self.stream.bind(py))
         })
     }
 
@@ -1480,7 +1650,7 @@ impl NestedCommandProgressCallbacks {
     pub(crate) fn redraw_transient_line(&self, py: Python<'_>) -> PyResult<()> {
         self.locked(py, || {
             if self.state().line_active {
-                self.draw_footer(py)?;
+                self.draw_footer(py, true)?;
             }
             Ok(())
         })
@@ -1503,7 +1673,7 @@ impl NestedCommandProgressCallbacks {
                     return self.beat(py);
                 }
                 if self.state().line_active {
-                    self.draw_footer(py)?;
+                    self.draw_footer(py, false)?;
                 }
                 Ok(())
             })?;
@@ -1613,6 +1783,55 @@ pub struct PlanningProgressReporter {
 }
 
 impl PlanningProgressReporter {
+    /// Render one planning message: a completion, a failure, or a step of the active phase.
+    pub fn on_message(&self, py: Python<'_>, message: &str) -> PyResult<()> {
+        if self.compile_operation_active()? {
+            return Ok(());
+        }
+        if PLANNING_DETAIL_PREFIXES
+            .iter()
+            .any(|prefix| message.starts_with(prefix))
+        {
+            return if self.shows_steps()? {
+                self.status
+                    .bind(py)
+                    .cast::<TransientStatusReporter>()?
+                    .get()
+                    .note(py, message)
+            } else {
+                Ok(())
+            };
+        }
+        if is_planning_completion_message(message) {
+            return self.complete(py, message);
+        }
+        if is_planning_failure_message(message) {
+            return self.error(py, message);
+        }
+        if !self.active.load(Ordering::SeqCst) {
+            return self.start(py, message);
+        }
+        self.update(py, message)
+    }
+
+    /// Whether `--verbose` or `--debug` asked for step narration such as cursor bounds reads.
+    fn shows_steps(&self) -> PyResult<bool> {
+        match &self.projector {
+            Some(projector) => projector.get().shows_steps(),
+            None => Ok(false),
+        }
+    }
+
+    /// Whether a project compile operation that reports its own progress is running.
+    fn compile_operation_active(&self) -> PyResult<bool> {
+        match &self.projector {
+            Some(projector) => {
+                projector_operation_active(projector.get(), PROJECT_COMPILE_OPERATION)
+            }
+            None => Ok(false),
+        }
+    }
+
     pub(crate) fn call_status(&self, py: Python<'_>, method: &str, message: &str) -> PyResult<()> {
         self.status.bind(py).call_method1(method, (message,))?;
         Ok(())
@@ -1646,22 +1865,13 @@ impl PlanningProgressReporter {
         })
     }
 
-    pub fn on_progress(&self, py: Python<'_>, message: &str) -> PyResult<()> {
-        if let Some(projector) = &self.projector
-            && projector_operation_active(projector.get(), PROJECT_COMPILE_OPERATION)?
-        {
-            return Ok(());
+    pub fn on_progress(&self, py: Python<'_>, message: &Bound<'_, PyAny>) -> PyResult<()> {
+        if let Ok(progress) = message.cast::<PhaseProgress>() {
+            self.active
+                .store(progress.get().seconds.is_none(), Ordering::SeqCst);
+            return Status(self.status.bind(py).clone()).phase(progress.get().clone());
         }
-        if is_planning_completion_message(message) {
-            return self.complete(py, message);
-        }
-        if is_planning_failure_message(message) {
-            return self.error(py, message);
-        }
-        if !self.active.load(Ordering::SeqCst) {
-            return self.start(py, message);
-        }
-        self.update(py, message)
+        self.on_message(py, &message.extract::<String>()?)
     }
 
     pub fn start(&self, py: Python<'_>, message: &str) -> PyResult<()> {

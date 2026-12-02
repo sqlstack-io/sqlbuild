@@ -5,25 +5,19 @@ import type { Edge, Node } from '@xyflow/svelte';
 import type { CatalogNode, JobGroupMember, RunRef } from '$lib/api';
 import { shortName } from '$lib/build-area/labels';
 import { cardData } from './catalog-graph';
+import { BOX_HEADER, BOX_PAD, CARD_GAP, CARD_HEIGHT, CARD_WIDTH, MARGIN } from './geometry';
 
-const NODE_WIDTH = 236;
-const NODE_HEIGHT = 61;
-/** Room inside a member box: padding around its nodes plus its header. */
-const PAD = 14;
-const HEADER = 30;
 const EMPTY_HEIGHT = 44;
 /** A collapsed box shows only its header. */
-const COLLAPSED_HEIGHT = HEADER + 2;
+const COLLAPSED_HEIGHT = BOX_HEADER + 2;
 /** Wide enough for a header's name, node count and last run on one line. */
 const COLLAPSED_WIDTH = 380;
 /** A collapsed discovered set's header also names its release and status. */
 const DISCOVERED_COLLAPSED_WIDTH = 560;
 /** Space between cards stacked in one column. */
 const STACK_GAP = 20;
-/** Space dagre leaves between cards, and between boxes and cards outside them. */
-const CARD_GAP = 24;
-const BOX_GAP = 24 + HEADER;
-const MARGIN = 24;
+/** Space dagre leaves between boxes and cards outside them. */
+const BOX_GAP = CARD_GAP + BOX_HEADER;
 
 /** A box framing a discovered set's steps, under their asset's name. */
 export type DiscoveredBox = { set: string; status: 'ok' | 'failed' | 'never'; release: string | null; releaseFull: string | null; error: string | null };
@@ -67,7 +61,7 @@ export function jobGraph(
 		id: boxId(b.jobKey),
 		type: 'job',
 		position: { x: 0, y: 0 },
-		width: collapsed.has(b.jobKey) ? (b.discovered ? DISCOVERED_COLLAPSED_WIDTH : COLLAPSED_WIDTH) : NODE_WIDTH + 2 * PAD,
+		width: collapsed.has(b.jobKey) ? (b.discovered ? DISCOVERED_COLLAPSED_WIDTH : COLLAPSED_WIDTH) : CARD_WIDTH + 2 * BOX_PAD,
 		height: collapsed.has(b.jobKey) ? COLLAPSED_HEIGHT : EMPTY_HEIGHT,
 		selectable: false,
 		data: {
@@ -165,6 +159,9 @@ function wrapColumns(ids: string[], pairs: ReadonlyArray<readonly [string, strin
 	return { rank, holds, wrapped };
 }
 
+/** The hidden node every source hangs off; never drawn, and not an item. */
+const ROOT = '\u0000root';
+
 /**
  * Lays `items` out left to right from the origin, wrapping tall columns. Dagre staggers the columns
  * a tall one wrapped into, lining each up with what it reads, so a graph that wrapped then stacks
@@ -177,8 +174,15 @@ export function layoutLayer(items: Item[], pairs: ReadonlyArray<readonly [string
 	g.setDefaultEdgeLabel(() => ({}));
 	for (const item of items) g.setNode(item.id, { width: item.width, height: item.height });
 	const { rank, holds, wrapped } = wrapColumns(items.map((i) => i.id), pairs);
-	for (const [s, t] of pairs) g.setEdge(s, t, { minlen: wrapped ? Math.max(1, rank.get(t)! - rank.get(s)!) : 1 });
+	// Each card's column is its rank, the longest path to it: every edge is as long as the ranks it spans,
+	// so dagre cannot shorten one by moving a source right. A hidden root before every card that waits
+	// for nothing puts the sources of separate chains in the first column together.
+	for (const [s, t] of pairs) g.setEdge(s, t, { minlen: Math.max(1, rank.get(t)! - rank.get(s)!) });
 	for (const [s, t] of holds) if (!g.hasEdge(s, t)) g.setEdge(s, t, { minlen: rank.get(t)! - rank.get(s)! });
+	if (items.length > 1) {
+		g.setNode(ROOT, { width: 0, height: 0 });
+		for (const item of items) if (!g.inEdges(item.id)?.length) g.setEdge(ROOT, item.id, { minlen: 1 + rank.get(item.id)! });
+	}
 	dagre.layout(g);
 
 	const rects = new Map(items.map((i) => {
@@ -210,9 +214,25 @@ export function layoutLayer(items: Item[], pairs: ReadonlyArray<readonly [string
  * the cards outside any box, ordered by the lineage and wait edges between them. Cards use their
  * measured size, and a card's position is relative to its box, as Svelte Flow expects.
  */
+/**
+ * What a layout needs of the nodes it is given: every parent drawn, before its children, as Svelte Flow
+ * draws them. A graph that breaks this fails with what is wrong, rather than leaving cards at the origin.
+ */
+export function assertLayoutInput(nodes: readonly Node[]): void {
+	const seen = new Set<string>();
+	for (const n of nodes) {
+		if (n.parentId && !seen.has(n.parentId)) {
+			const drawn = nodes.some((p) => p.id === n.parentId);
+			throw new Error(drawn ? `${n.id} is drawn before its parent ${n.parentId}` : `${n.id} is inside ${n.parentId}, which is not drawn`);
+		}
+		seen.add(n.id);
+	}
+}
+
 export function layoutJobGraph(nodes: Node[], edges: Edge[]): Node[] {
 	if (!nodes.length) return [];
-	const size = (n: Node) => ({ width: n.measured?.width ?? NODE_WIDTH, height: n.measured?.height ?? NODE_HEIGHT });
+	assertLayoutInput(nodes);
+	const size = (n: Node) => ({ width: n.measured?.width ?? CARD_WIDTH, height: n.measured?.height ?? CARD_HEIGHT });
 	const children = Map.groupBy(nodes.filter((n) => n.parentId), (n) => n.parentId!);
 	const pairsAmong = (ids: Set<string>, lift: (id: string) => string) => {
 		const seen = new Set<string>();
@@ -227,7 +247,7 @@ export function layoutJobGraph(nodes: Node[], edges: Edge[]): Node[] {
 	const topPairs = pairsAmong(new Set(nodes.filter((n) => !n.parentId).map((n) => n.id)), (id) => parentOf.get(id) ?? id);
 	// Lineage that leaves a box and comes back, as when a narrow job builds a node in the middle of a
 	// broad job's chain, can't be drawn box by box without an edge running backwards.
-	if (loops(topPairs)) return layoutCompound(nodes, edges, size, children);
+	if (loopsOf(topPairs).size) return layoutCompound(nodes, edges, size, children);
 
 	const inside = new Map<string, Map<string, Rect>>();
 	const outer: Item[] = [];
@@ -235,21 +255,21 @@ export function layoutJobGraph(nodes: Node[], edges: Edge[]): Node[] {
 		if (n.parentId) continue;
 		const kids = children.get(n.id);
 		if (!kids) {
-			outer.push(n.type === 'job' ? { id: n.id, width: n.width ?? NODE_WIDTH + 2 * PAD, height: n.height ?? EMPTY_HEIGHT } : { id: n.id, ...size(n) });
+			outer.push(n.type === 'job' ? { id: n.id, width: n.width ?? CARD_WIDTH + 2 * BOX_PAD, height: n.height ?? EMPTY_HEIGHT } : { id: n.id, ...size(n) });
 			continue;
 		}
 		const rects = layoutLayer(kids.map((k) => ({ id: k.id, ...size(k) })), pairsAmong(new Set(kids.map((k) => k.id)), (id) => id), CARD_GAP);
 		inside.set(n.id, rects);
 		const right = Math.max(...[...rects.values()].map((r) => r.x + r.width));
 		const bottom = Math.max(...[...rects.values()].map((r) => r.y + r.height));
-		outer.push({ id: n.id, width: right + 2 * PAD, height: bottom + 2 * PAD + HEADER });
+		outer.push({ id: n.id, width: right + 2 * BOX_PAD, height: bottom + 2 * BOX_PAD + BOX_HEADER });
 	}
 	const placed = layoutLayer(outer, topPairs, BOX_GAP);
 
 	return nodes.map((n) => {
 		if (n.parentId) {
 			const r = inside.get(n.parentId)!.get(n.id)!;
-			return { ...n, position: { x: PAD + r.x, y: PAD + HEADER + r.y } };
+			return { ...n, position: { x: BOX_PAD + r.x, y: BOX_PAD + BOX_HEADER + r.y } };
 		}
 		const r = placed.get(n.id)!;
 		const position = { x: MARGIN + r.x, y: MARGIN + r.y };
@@ -257,19 +277,41 @@ export function layoutJobGraph(nodes: Node[], edges: Edge[]): Node[] {
 	});
 }
 
-/** Whether the edges form a loop. */
-function loops(pairs: ReadonlyArray<readonly [string, string]>): boolean {
-	const next = Map.groupBy(pairs, ([s]) => s);
-	const state = new Map<string, 'open' | 'done'>();
-	const visit = (id: string): boolean => {
-		if (state.get(id) === 'done') return false;
-		if (state.get(id) === 'open') return true;
-		state.set(id, 'open');
-		const found = (next.get(id) ?? []).some(([, t]) => visit(t));
-		state.set(id, 'done');
-		return found;
+/**
+ * The loops in a graph: each set of two or more ends that reach one another, as a map from an end to
+ * its set (Tarjan's strongly connected components). Ends in no loop are left out.
+ */
+export function loopsOf(pairs: Iterable<readonly [string, string]>): Map<string, string[]> {
+	const out = new Map<string, string[]>();
+	for (const [s, t] of pairs) if (s !== t) (out.get(s) ?? out.set(s, []).get(s)!).push(t);
+	const index = new Map<string, number>();
+	const low = new Map<string, number>();
+	const stack: string[] = [];
+	const on = new Set<string>();
+	const loops = new Map<string, string[]>();
+	const visit = (v: string) => {
+		index.set(v, index.size);
+		low.set(v, index.get(v)!);
+		stack.push(v);
+		on.add(v);
+		for (const w of out.get(v) ?? []) {
+			if (!index.has(w)) {
+				visit(w);
+				low.set(v, Math.min(low.get(v)!, low.get(w)!));
+			} else if (on.has(w)) low.set(v, Math.min(low.get(v)!, index.get(w)!));
+		}
+		if (low.get(v) !== index.get(v)) return;
+		const set: string[] = [];
+		let w: string;
+		do {
+			w = stack.pop()!;
+			on.delete(w);
+			set.push(w);
+		} while (w !== v);
+		if (set.length > 1) for (const x of set) loops.set(x, set);
 	};
-	return [...next.keys()].some(visit);
+	for (const v of out.keys()) if (!index.has(v)) visit(v);
+	return loops;
 }
 
 /**
@@ -282,7 +324,7 @@ function layoutCompound(nodes: Node[], edges: Edge[], size: (n: Node) => { width
 	g.setDefaultEdgeLabel(() => ({}));
 	for (const n of nodes) {
 		if (n.type === 'job' && children.has(n.id)) g.setNode(n.id, {});
-		else if (n.type === 'job') g.setNode(n.id, { width: n.width ?? NODE_WIDTH + 2 * PAD, height: n.height ?? EMPTY_HEIGHT });
+		else if (n.type === 'job') g.setNode(n.id, { width: n.width ?? CARD_WIDTH + 2 * BOX_PAD, height: n.height ?? EMPTY_HEIGHT });
 		else g.setNode(n.id, size(n));
 	}
 	for (const n of nodes) if (n.parentId) g.setParent(n.id, n.parentId);
@@ -302,15 +344,15 @@ function layoutCompound(nodes: Node[], edges: Edge[], size: (n: Node) => { width
 		const kids = (children.get(n.id) ?? []).map(topLeft);
 		if (!kids.length) {
 			const p = g.node(n.id);
-			const width = n.width ?? NODE_WIDTH + 2 * PAD;
+			const width = n.width ?? CARD_WIDTH + 2 * BOX_PAD;
 			const height = n.height ?? EMPTY_HEIGHT;
 			boxes.set(n.id, { x: p.x - width / 2, y: p.y - height / 2, width, height });
 			continue;
 		}
-		const left = Math.min(...kids.map((k) => k.x)) - PAD;
-		const top = Math.min(...kids.map((k) => k.y)) - PAD - HEADER;
-		const right = Math.max(...kids.map((k) => k.x + k.width)) + PAD;
-		const bottom = Math.max(...kids.map((k) => k.y + k.height)) + PAD;
+		const left = Math.min(...kids.map((k) => k.x)) - BOX_PAD;
+		const top = Math.min(...kids.map((k) => k.y)) - BOX_PAD - BOX_HEADER;
+		const right = Math.max(...kids.map((k) => k.x + k.width)) + BOX_PAD;
+		const bottom = Math.max(...kids.map((k) => k.y + k.height)) + BOX_PAD;
 		boxes.set(n.id, { x: left, y: top, width: right - left, height: bottom - top });
 	}
 	return nodes.map((n) => {

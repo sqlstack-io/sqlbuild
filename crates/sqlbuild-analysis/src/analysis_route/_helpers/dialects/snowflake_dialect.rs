@@ -1,12 +1,12 @@
-//! Snowflake's native module: SQLQuack's Snowflake parser reads its SQL. Validation only.
+//! Snowflake's native module: SQLBabel's Snowflake parser reads its SQL. Validation only.
 
 use std::num::IntErrorKind;
 
-use sqlquack_parse::{StrictFailure, parse_strict};
-use sqlquack_semantics::dialects::constants::{SNOWFLAKE, SNOWFLAKE_QUOTED_IGNORING_CASE};
-use sqlquack_semantics::dialects::types::DialectProfile;
-use sqlquack_syntax::{Dialect, Error, Expression, Parsed};
-use sqlquack_tokenize::TokenizeFailure;
+use sqlbabel_parse::{StrictFailure, parse_strict};
+use sqlbabel_semantics::dialects::constants::{SNOWFLAKE, SNOWFLAKE_QUOTED_IGNORING_CASE};
+use sqlbabel_semantics::dialects::types::DialectProfile;
+use sqlbabel_syntax::{Dialect, Error, Expression, Parsed};
+use sqlbabel_tokenize::TokenizeFailure;
 
 use crate::analysis_route::_helpers::dialects::engine_types::snowflake_engine_type;
 use crate::analysis_route::_helpers::dialects::type_spelling::respelt;
@@ -16,7 +16,7 @@ use crate::analysis_route::constants::{
 };
 use crate::analysis_route::models::{AnalysisInput, ParserGap, SnowflakeDialect};
 use crate::analysis_route::types::NativeDialect;
-use crate::parse_guard::main::sqlquack_parse_options::sqlquack_parse_options;
+use crate::parse_guard::main::sqlbabel_parse_options::sqlbabel_parse_options;
 use crate::type_system::main::normalize_text_type::normalize_text_type;
 use crate::type_system::models::{NormalizedType, PythonInteger, TypeDialect, TypeFamily};
 
@@ -101,7 +101,7 @@ fn snowflake_timestamp(spelling: &str) -> Option<Option<NormalizedType>> {
 
 /// Every statement the shared parser reads from `sql`, or its first refusal, never marked syntax.
 pub(crate) fn shared_parsed(sql: &str, dialect: Dialect) -> Result<Parsed, ParserGap> {
-    let statements: Vec<Expression> = parse_strict(sql, dialect, &sqlquack_parse_options())
+    let statements: Vec<Expression> = parse_strict(sql, dialect, &sqlbabel_parse_options())
         .map_err(|failure| match failure {
             StrictFailure::Tokens(
                 TokenizeFailure::Uncovered { start, .. } | TokenizeFailure::Overlap { start, .. },
@@ -113,7 +113,11 @@ pub(crate) fn shared_parsed(sql: &str, dialect: Dialect) -> Result<Parsed, Parse
             },
             StrictFailure::Parse(error)
             | StrictFailure::Tokens(TokenizeFailure::Tokenizer(error)) => {
-                let offset: usize = error.start().unwrap_or_default();
+                let offset: usize = error.start().map_or(0, |characters| {
+                    sql.char_indices()
+                        .nth(characters)
+                        .map_or(sql.len(), |(byte, _)| byte)
+                });
                 let message: String = unplaced(error);
                 ParserGap {
                     construct: message.clone(),

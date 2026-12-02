@@ -54,11 +54,16 @@ from sqlbuild.adapter.contract.constants import (
 )
 from sqlbuild.adapter.contract.exceptions import AdapterUserError
 from sqlbuild.adapter.contract.main.column_name_key import column_name_key
+from sqlbuild.adapter.contract.main.columns_of_existing_relation import (
+    columns_of_existing_relation,
+)
 from sqlbuild.adapter.contract.main.complete_table_freshness_results import (
     complete_table_freshness_results,
 )
 from sqlbuild.adapter.contract.main.is_quoted_identifier import is_quoted_identifier
+from sqlbuild.adapter.contract.main.layout_items import layout_items
 from sqlbuild.adapter.contract.main.normalize_seed_csv_value import normalize_seed_csv_value
+from sqlbuild.adapter.contract.main.physical_layout import physical_layout
 from sqlbuild.adapter.contract.main.run_relation_read_probe import run_relation_read_probe
 from sqlbuild.adapter.contract.main.same_view_definition import same_view_definition
 from sqlbuild.adapter.contract.main.temporary_function_copy import temporary_function_copy
@@ -1177,11 +1182,29 @@ class SnowflakeAdapter(
         )
 
     def _render_create_table_as_type(
-        self, *, destination: str, sql: str, table_type: str, change_tracking: bool = False
+        self,
+        *,
+        destination: str,
+        sql: str,
+        table_type: str,
+        change_tracking: bool = False,
+        layout: dict[str, Any] | None = None,
     ) -> tuple[str, ...]:
         table_kind: str = "TABLE" if table_type == TableType.PERMANENT else "TRANSIENT TABLE"
         tracking: str = " CHANGE_TRACKING = TRUE" if change_tracking else ""
-        return (f"CREATE OR REPLACE {table_kind} {destination}{tracking} AS {sql}",)
+        clauses: str = self._render_table_layout(layout or {})
+        return (f"CREATE OR REPLACE {table_kind} {destination}{clauses}{tracking} AS {sql}",)
+
+    def _render_table_layout(self, layout: dict[str, Any]) -> str:
+        """The snowflake (...) block's CLUSTER BY clause and table options, each after a space."""
+
+        clauses: list[str] = []
+        cluster_by: list[str] = layout_items(layout.get("cluster_by"))
+        if cluster_by:
+            clauses.append(f"CLUSTER BY ({', '.join(cluster_by)})")
+        options: dict[str, object] = dict(layout.get("options") or {})
+        clauses.extend(f"{name.upper()} = {int(str(value))}" for name, value in options.items())
+        return "".join(f" {clause}" for clause in clauses)
 
     def render_create_view_as(self, *, destination: str, sql: str) -> tuple[str, ...]:
         return (f"CREATE OR REPLACE VIEW {destination} AS {sql}",)
@@ -1218,6 +1241,21 @@ class SnowflakeAdapter(
         )
         return (*create_staged, delete_sql, *insert_stmts, f"DROP TABLE IF EXISTS {staged}")
 
+    def render_cursor_window(
+        self,
+        *,
+        column_sql: str,
+        cursor_start: str,
+        cursor_end: str,
+        cursor_type: str | None = None,
+    ) -> str:
+        """The condition that `column_sql` lies in the cursor window a delete_insert replaces."""
+
+        return (
+            f"{column_sql} >= {self._quote_sql_string(cursor_start)} "
+            f"AND {column_sql} < {self._quote_sql_string(cursor_end)}"
+        )
+
     def render_delete_insert_cursor(
         self,
         *,
@@ -1230,11 +1268,11 @@ class SnowflakeAdapter(
         cursor_type: str | None = None,
         unique_key: tuple[str, ...] = (),
     ) -> tuple[str, ...]:
-        quoted_cursor_column: str = self.render_identifier(cursor_column)
-        delete_sql: str = (
-            f"DELETE FROM {destination} WHERE {quoted_cursor_column} >= "
-            f"{self._quote_sql_string(cursor_start)} "
-            f"AND {quoted_cursor_column} < {self._quote_sql_string(cursor_end)}"
+        delete_sql: str = f"DELETE FROM {destination} WHERE " + self.render_cursor_window(
+            column_sql=self.render_identifier(cursor_column),
+            cursor_start=cursor_start,
+            cursor_end=cursor_end,
+            cursor_type=cursor_type,
         )
         if unique_key:
             keyed: tuple[str, ...] = self.render_delete_insert(
@@ -1367,6 +1405,7 @@ class SnowflakeAdapter(
             sql=sql,
             table_type=table_type,
             change_tracking=bool((config or {}).get("change_tracking", False)),
+            layout=physical_layout(config),
         )
         statement_recorder.record_many(statements)
         stmt: str
@@ -2797,6 +2836,15 @@ class SnowflakeAdapter(
             )
         _ = self._schema_exists(connection=connection, show_database=show_database, schema=schema)
         return ()
+
+    def existing_relation_columns(
+        self, *, connection: Any, database: str | None, schema: str | None, name: str
+    ) -> tuple[ColumnInfo, ...]:
+        """One relation's columns; every Snowflake table and view has one, so none is an error."""
+
+        return columns_of_existing_relation(
+            adapter=self, connection=connection, database=database, schema=schema, name=name
+        )
 
     def _information_schema_columns(
         self,

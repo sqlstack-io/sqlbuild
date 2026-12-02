@@ -5,6 +5,7 @@ use sqlbuild_host::entries::models::{AdapterHost, ExecutorHost};
 use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::native_host::main::connection_failure::connection_failure;
 use sqlbuild_python_compile::compile_driver::main::setup::build_compiled_project::build_compiled_project;
+use sqlbuild_python_compile::compile_driver::main::setup::project_target_settings::project_target_settings;
 use std::time::Instant;
 
 use pyo3::IntoPyObject;
@@ -14,7 +15,7 @@ use pyo3::types::{PyBool, PyDict, PyDictMethods};
 use crate::bindings::_helpers::command_runtime::invocation::resolve_adapter_connection_context;
 use crate::bindings::_helpers::janitor::janitor_facts::Warehouse;
 use crate::bindings::_helpers::janitor::janitor_planning::{
-    JanitorSettings, RelationScope, build_plan,
+    JanitorSettings, OwnTablesLocation, RelationScope, build_plan,
 };
 use crate::bindings::_helpers::janitor::janitor_usage::{UsageSettings, check_janitor_usage};
 use sqlbuild_python_base::boundary::main::call_with::call_with;
@@ -237,6 +238,19 @@ pub(crate) fn build_janitor_execution_plan<'py>(
     let janitor: Bound<'py, PyAny> = native_field(invocation, "discovered_inputs")?
         .getattr("project_config")?
         .getattr("janitor")?;
+    let own_tables: OwnTablesLocation = match project_target_settings(
+        &native_field(invocation, "discovered_inputs")?,
+        &compiled.project,
+        (&compiled.connection_config, &compiled.adapter),
+    )?
+    .own_table_locations_or_refusal(&compiled.adapter, "own tables")?
+    {
+        Ok((own_database, own_schema)) => own_schema
+            .extract::<Option<String>>()?
+            .map(|schema| Ok::<_, PyErr>((own_database.extract()?, schema)))
+            .transpose()?,
+        Err(_) => None,
+    };
     let plan: Bound<'py, PyAny> = within(
         &lifecycle(py, ("janitor", "janitor_candidate_planning"))?,
         |lifecycle| {
@@ -255,6 +269,7 @@ pub(crate) fn build_janitor_execution_plan<'py>(
                             adapter: compiled.adapter.clone(),
                             connection: connection.clone(),
                         },
+                        own_tables.clone(),
                     ),
                     &JanitorSettings {
                         retention_days: native_field(settings, "retention_days")?.extract()?,

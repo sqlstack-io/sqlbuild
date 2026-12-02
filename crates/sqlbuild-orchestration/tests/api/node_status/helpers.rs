@@ -15,13 +15,16 @@ use crate::snapshots::models::SnapshotNode;
 use crate::store::_helpers::statement_count::STATEMENTS;
 use crate::store::errors::ControlError;
 use crate::store::main::{begin::begin, commit::commit, query::query};
-use crate::store::models::{ControlStore, Parameter, TransactionMode};
+use crate::store::models::{ControlStore, ControlTransaction, Parameter, TransactionMode};
+use crate::warehouse_metadata::_helpers::fingerprint_reads::latest_statement;
 use crate::warehouse_metadata::main::{
     ingest::ingest_catalog::ingest_catalog, ingest::ingest_fingerprints::ingest_fingerprints,
     ingest::ingest_source_freshness::ingest_source_freshness,
     person_reads::read_person_node_status::read_person_node_status,
 };
-use crate::warehouse_metadata::models::{CatalogNodeRecord, MetadataBatch, NodeStatusQuery};
+use crate::warehouse_metadata::models::{
+    CatalogNodeRecord, FingerprintQuery, MetadataBatch, NodeStatusQuery,
+};
 
 /// A cold listing's authorization statements: its clock read, the authorized node keys, the principal, its roles and the current snapshot.
 const LISTING_AUTHORIZATION_STATEMENTS: usize = 5;
@@ -354,7 +357,24 @@ pub(crate) async fn node_status_reads(
     );
 }
 
-/// Older builds copied 200,000 times over must not change the listing or make it scan them.
+/// The index every newest-build read seeks.
+const LATEST_BUILD_INDEX: &str = "sqb_fingerprint_node_latest";
+/// Plan steps that read a node's build history whole: scans of either fingerprint alias, and any sort, which the index's `observed_at DESC, event_id DESC` order makes unnecessary for the newest build.
+const HISTORY_SCANS: [&str; 6] = [
+    "SCAN f",
+    "SCAN g",
+    "TEMP B-TREE",
+    "Seq Scan on sqb_warehouse_fingerprints",
+    "Bitmap Heap Scan",
+    "Sort",
+];
+
+/// Nodes in the listing's widest newest-build statement.
+const CHUNK_NODES: usize = 100;
+/// The target whose nodes give the widest statement its own build history, apart from the listed target's.
+const CHUNK_TARGET: &str = "history-chunk";
+
+/// Older builds copied 200,000 times over must not change the listing, and the newest-build read must seek its index rather than scan them, both for one node and for a full chunk of nodes.
 async fn listing_ignores_build_history(
     store: &ControlStore,
     credentials: (&AuditContext, Uuid),
@@ -373,70 +393,160 @@ async fn listing_ignores_build_history(
         .map(|row| serde_json::from_value(row["event_id"].clone()).expect("event id"))
         .collect();
     let copies = 200_000 / templates.len();
+    for template in &templates {
+        transaction =
+            seed_older_builds(transaction, *template, ("development", None), copies).await;
+    }
+    commit(transaction).await.expect("commit history");
+    let relisted: Vec<Value> = list_person_catalog_nodes(
+        store,
+        credentials,
+        (location, "development"),
+        DefaultRole::None,
+    )
+    .await
+    .expect("catalog nodes over a long history")
+    .into_iter()
+    .map(|node| json!(node))
+    .collect();
+    assert_eq!(relisted, listed, "older builds never replace the newest");
+    let transaction = begin(store, TransactionMode::Write).await.expect("begin");
+    let (mut transaction, rows) = query(
+        transaction,
+        "SELECT node_type,node_name,target_database,target_schema,target_name \
+         FROM sqb_warehouse_fingerprints WHERE event_id=$1",
+        vec![Parameter::Id(templates[0])],
+    )
+    .await
+    .expect("a current build");
+    let column = |name: &str| rows[0][name].as_str().map(str::to_owned);
+    let node = FingerprintQuery {
+        node_type: column("node_type").expect("node type"),
+        node_name: column("node_name").expect("node name"),
+        database: column("target_database"),
+        schema: column("target_schema"),
+        name: column("target_name"),
+    };
+    let chunk: Vec<FingerprintQuery> = (0..CHUNK_NODES)
+        .map(|index| FingerprintQuery {
+            node_name: format!("{}_{index}", node.node_name),
+            ..node.clone()
+        })
+        .collect();
+    for chunk_node in &chunk {
+        transaction = seed_older_builds(
+            transaction,
+            templates[0],
+            (CHUNK_TARGET, Some(&chunk_node.node_name)),
+            200_000 / CHUNK_NODES,
+        )
+        .await;
+    }
+    let (transaction, _) = query(transaction, "ANALYZE", vec![])
+        .await
+        .expect("statistics");
+    let shape = [
+        node.database.is_some(),
+        node.schema.is_some(),
+        node.name.is_some(),
+    ];
+    let transaction = assert_seeks_latest_build(
+        transaction,
+        latest_statement((location, "development"), &[(0, &node)], shape).expect("statement"),
+        "one node",
+    )
+    .await;
+    let positioned: Vec<(usize, &FingerprintQuery)> = chunk.iter().enumerate().collect();
+    let transaction = assert_seeks_latest_build(
+        transaction,
+        latest_statement((location, CHUNK_TARGET), &positioned, shape).expect("statement"),
+        "a full chunk of nodes",
+    )
+    .await;
+    commit(transaction).await.expect("commit");
+}
+
+/// Copies the build `template` `copies` times as older builds a second apart from 2025, at `target` and under `node_name`, or the template's own node name.
+async fn seed_older_builds(
+    mut transaction: ControlTransaction,
+    template: Uuid,
+    (target, node_name): (&str, Option<&str>),
+    copies: usize,
+) -> ControlTransaction {
     let oldest = chrono::DateTime::parse_from_rfc3339("2025-01-01T00:00:00Z")
         .expect("history start")
         .to_utc();
-    for template in &templates {
-        for first in (0..copies).step_by(1_000) {
-            let mut parameters = vec![Parameter::Id(*template)];
-            let mut values: Vec<String> = Vec::new();
-            for copy in first..copies.min(first + 1_000) {
-                values.push(format!(
-                    "(${},${},${})",
-                    parameters.len() + 1,
-                    parameters.len() + 2,
-                    parameters.len() + 3
-                ));
-                parameters.push(Parameter::Id(Uuid::now_v7()));
-                parameters.push(Parameter::Text(format!("history-{template}-{copy}")));
-                parameters.push(Parameter::Time(
-                    oldest + chrono::Duration::seconds(i64::try_from(copy).expect("seconds")),
-                ));
-            }
-            (transaction, _) = query(
-                transaction,
-                &format!(
-                    "INSERT INTO sqb_warehouse_fingerprints (event_id,source_event_id,observed_at,location_id,target, \
-                       definition_text_hash,record_json,received_at,state_database,state_schema,node_type,node_name, \
-                       target_database,target_schema,target_name) \
-                     SELECT history.column1,history.column2,history.column3,location_id,target,definition_text_hash, \
-                       record_json,received_at,state_database,state_schema,node_type,node_name,target_database, \
-                       target_schema,target_name \
-                     FROM (VALUES {}) AS history, sqb_warehouse_fingerprints WHERE event_id=$1",
-                    values.join(",")
-                ),
-                parameters,
-            )
-            .await
-            .expect("older build history");
+    for first in (0..copies).step_by(1_000) {
+        let mut parameters = vec![
+            Parameter::Id(template),
+            Parameter::Text(target.into()),
+            Parameter::OptionalText(node_name.map(str::to_owned)),
+        ];
+        let mut values: Vec<String> = Vec::new();
+        for copy in first..copies.min(first + 1_000) {
+            values.push(format!(
+                "(${},${},${})",
+                parameters.len() + 1,
+                parameters.len() + 2,
+                parameters.len() + 3
+            ));
+            parameters.push(Parameter::Id(Uuid::now_v7()));
+            parameters.push(Parameter::Text(format!(
+                "history-{template}-{target}-{}-{copy}",
+                node_name.unwrap_or_default()
+            )));
+            parameters.push(Parameter::Time(
+                oldest + chrono::Duration::seconds(i64::try_from(copy).expect("seconds")),
+            ));
         }
-    }
-    commit(transaction).await.expect("commit history");
-    let mut timings: Vec<std::time::Duration> = Vec::new();
-    for _ in 0..3 {
-        let started = std::time::Instant::now();
-        let relisted: Vec<Value> = list_person_catalog_nodes(
-            store,
-            credentials,
-            (location, "development"),
-            DefaultRole::None,
+        (transaction, _) = query(
+            transaction,
+            &format!(
+                "INSERT INTO sqb_warehouse_fingerprints (event_id,source_event_id,observed_at,location_id,target, \
+                   definition_text_hash,record_json,received_at,state_database,state_schema,node_type,node_name, \
+                   target_database,target_schema,target_name) \
+                 SELECT history.column1,history.column2,history.column3,location_id,$2,definition_text_hash, \
+                   record_json,received_at,state_database,state_schema,node_type,COALESCE($3,node_name), \
+                   target_database,target_schema,target_name \
+                 FROM (VALUES {}) AS history, sqb_warehouse_fingerprints WHERE event_id=$1",
+                values.join(",")
+            ),
+            parameters,
         )
         .await
-        .expect("catalog nodes over a long history")
-        .into_iter()
-        .map(|node| json!(node))
-        .collect();
-        timings.push(started.elapsed());
-        assert_eq!(relisted, listed, "older builds never replace the newest");
+        .expect("older build history");
     }
-    timings.sort();
-    assert!(
-        timings[1] < std::time::Duration::from_millis(100),
-        "listing {} nodes over {} builds took {:?}",
-        listed.len(),
-        templates.len() * (copies + 1),
-        timings[1]
+    transaction
+}
+
+/// Plans a newest-build `statement` and asserts it seeks the latest-build index in build order, never scanning or sorting the build history.
+async fn assert_seeks_latest_build(
+    transaction: ControlTransaction,
+    (statement, parameters): (String, Vec<Parameter>),
+    reading: &str,
+) -> ControlTransaction {
+    let explain = ["EXPLAIN QUERY PLAN ", "EXPLAIN "][usize::from(transaction.is_postgres())];
+    let (transaction, plan) = query(transaction, &format!("{explain}{statement}"), parameters)
+        .await
+        .expect("plan");
+    let plan: String = plan
+        .iter()
+        .filter_map(|row| row.get("detail").or_else(|| row.get("QUERY PLAN")))
+        .filter_map(Value::as_str)
+        .collect::<Vec<&str>>()
+        .join("\n");
+    assert_eq!(
+        (
+            plan.contains(LATEST_BUILD_INDEX),
+            HISTORY_SCANS
+                .iter()
+                .filter(|scan| plan.contains(*scan))
+                .count()
+        ),
+        (true, 0),
+        "the newest-build read of {reading} must seek {LATEST_BUILD_INDEX} in build order, never scan or sort the history: {plan}"
     );
+    transaction
 }
 
 /// A failed scheduler attempt replaces the outcome only when it ended after the newest build, and stays after quicker runs.
@@ -671,9 +781,9 @@ async fn fingerprint_scheme_change_reads(
     let text = |key: &str| data[key].as_str().expect(key).to_owned();
     let metadata: String = data["metadata"].to_string();
     let current_hash: String = recorded_model_local_hash(
-        &sqlquack_fingerprint::query_fingerprint(
+        &sqlbabel_fingerprint::query_fingerprint(
             &text("definition"),
-            sqlquack_fingerprint::FingerprintDialect::DuckDB,
+            sqlbabel_fingerprint::FingerprintDialect::DuckDB,
         )
         .expect("current fingerprint"),
         &metadata,

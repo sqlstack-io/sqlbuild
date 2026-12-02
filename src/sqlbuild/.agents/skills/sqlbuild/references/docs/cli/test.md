@@ -15,6 +15,7 @@ Online: https://sqlbuild.com/docs/cli/test/
 - Statement summary
 - Python tests
 - Run only affected tests
+- Exit codes
 - Examples
 
 Runs SQL unit tests, independently reported parameterized cases, and multi-model tests without
@@ -68,7 +69,7 @@ the test executes, such as `3 real models`. A test that runs past its [time limi
 counted under `TIMEOUT=` and excluded from `FAIL=` in the summary line
 (`PASS=4  FAIL=0  TIMEOUT=1  TOTAL=5`), and the run continues with the remaining tests. In `--json`
 output, `summary.fail_count` still includes timed-out tests, and `summary.timeout_count` reports how
-many of them timed out. A timeout still fails the run: `sqb test` exits non-zero.
+many of them timed out. A timeout still fails the run: `sqb test` exits `1`.
 
 ## Output
 
@@ -83,13 +84,13 @@ Execution  sqb test  (concurrency: 4, DuckDB and snowflake)
 ✓ Test functions prepared  (0.05s)
 
   fct_orders  (2 tests)
-  1/5  test      totals_match            PASS   local        0.12s
-  2/5  test      refunds_net_out         FAIL   local        0.09s
-         └── expected  fct_orders        FAIL   2 rows differ
+  1/5  test      totals_match            PASS     local        0.12s
+  2/5  test      refunds_net_out         FAIL     local        0.09s
+         └── expected  fct_orders        FAIL     2 rows differ
 
-  3/5  test      test_stg_orders         PASS   local        0.03s
-  4/5  test      test_dim_customers      PASS   local        0.04s
-  5/5  test      test_order_status       PASS   warehouse    0.84s
+  3/5  test      test_stg_orders         PASS     local        0.03s
+  4/5  test      test_dim_customers      PASS     local        0.04s
+  5/5  test      test_order_status       PASS     warehouse    0.84s
 
 Failures:
 
@@ -145,9 +146,9 @@ On the warehouse (3 tests)
   [ 1] project function  customer_orders
 ```
 
-A test that hits a SQLQuack guard or a DuckDB internal error while it runs locally runs again on
+A test that hits a SQLBabel guard or a DuckDB internal error while it runs locally runs again on
 the warehouse in `auto`, and a `note:` line after the rows says how many moved and why.
-`--verbose` prints the full diagnostics after the run, as notes (`note[SQ0008]`), since these
+`--verbose` prints the full diagnostics after the run, as notes (`note[SBL0008]`), since these
 tests still ran.
 
 With `--run-on local`, a test DuckDB can't run as the warehouse would is not run. The header
@@ -159,23 +160,64 @@ Tests ready  40 selected, 37 local, 3 can't run locally
 Run on (40)
 ├── local                    37   DuckDB
 └── can't run locally         3   2 causes, listed after the run
-    ├── fn:HASH               2   SQ0008 · 2 models
+    ├── fn:HASH               2   SBL0008 · 2 models
     └── project function      1
 ```
 
-Those tests get no row and are counted under `NOT_RUN=`, and the run fails. After `Failures:`,
-`Can't run locally (N tests):` gives one block per cause, with its notes and help once, then each
-place the construct is written: a macro gets one frame from the macro's own source and
-`= used by` with the models it expands into; a construct written in a model gets a frame for that
-model. A test that does not run for want of a warehouse connection (`T008`, in `auto`) is counted
+Those tests get no row and are counted under `NOT_RUN=`. When nothing failed, the summary line
+lists the counts, such as `37 passed · 3 couldn't run locally · 0 failed`, and `sqb test` exits
+`2`. A test that does not run for want of a warehouse connection (`T008`, in `auto`) is counted
 under `NOT_RUN=` too, with a `Not run (N): needs the warehouse (no connection)` line.
+
+After `Failures:`, `Can't run locally (N tests):` sums up the causes in about one screen, one row
+per cause with its tests, models and places, grouped by who can act on it:
+
+```
+Can't run locally (40 tests):
+
+Fix in your SQL (31 tests):
+  SBL0003  SQLBabel can't convert DATEDIFF for these types    8 tests · 8 models · 8 places  [1]
+  SBL0003  SQLBabel can't convert TO_VARCHAR for these types  6 tests · 6 models · 6 places  [2]
+  +12 more causes · 17 tests
+  [1] convert the value to a wall time first: `CONVERT_TIMEZONE('UTC', col)::TIMESTAMP_NTZ`
+  [2] the label names the operand types this function covers; cast the operand to one of them
+
+Allow a known difference (2 tests):
+  SBL0008  HASH gives a different value in DuckDB                     2 tests · 2 models  [3]
+  [3] allow it for local tests in sqlbuild_project.toml with `[testing.local] allow = { hash = true }`
+
+Tool gaps (7 tests):
+           SQLBabel guard: json_fidelity, float_text +1                              5 tests
+  SBL0002  SQLBabel can't convert IS_DOUBLE yet                             2 tests · 1 model
+
+  Every cause in full: target/test-refusals.txt or --verbose; every test: --json (refusals[].tests).
+```
+
+| Section | Causes |
+| --- | --- |
+| Fix in your SQL | A change to the project's SQL lets the test run locally; the help says which |
+| Allow a known difference | A difference DuckDB has from Snowflake that `[testing.local] allow` can accept |
+| Tool gaps | A construct SQLBabel or SQLBuild doesn't run locally yet |
+| Internal errors | DuckDB failing on converted SQL, or a construct only SQLBuild's generated comparison holds; shown in full |
+
+Each help prints once, as a numbered note that every row sharing it points to. A section lists
+its six causes with the most tests and counts the rest.
+
+Every run with refusals writes the full report to `target/test-refusals.txt`, and `--verbose`
+prints it in place of the summary: one block per cause, with its notes and help, then each place
+the construct is written. A macro gets one frame from the macro's own source and `= used by` with
+the models it expands into; a construct written in a model, test or fixture gets a frame for that
+file. A construct that only the comparison SQLBuild generates for the test holds is titled
+`SQLBuild problem:` and points at the test's file. A note or help an earlier block already printed
+reads `as for <that block> above`. A run without refusals removes the file.
 
 With `--json`, each check has `run_on` (`local` or `warehouse`) and `run_on_reason` (the first
 refusal's `<category>: <construct>`, or `null`), `summary` has `local_count` and
 `warehouse_count`, and the document has `refusals`: each refusal once per construct and place,
-with SQLQuack's `code`, `category`, `construct`, `reason`, `message`, `label`, `notes` and
-`help`, its `path`, `line` and `column`, its `title` (`<category>: <construct>`), and `tests`,
-the tests it blocks.
+with SQLBabel's `code`, `category`, `construct`, `reason`, `message`, `label`, `notes` and
+`help`, its `path`, `line` and `column` (`line` and `column` are `null` when only the file is
+known), `generated` (`true` when only SQLBuild's generated comparison holds the construct), its
+`title` (`<category>: <construct>`), and `tests`, the tests it blocks.
 
 ## Statement summary
 
@@ -223,7 +265,7 @@ pytest runs from the project directory with the same Python as SQLBuild and with
 `--import-mode=importlib`, so tests import project code as `python.nodes.orders...`, `providers...` or
 `orchestration.sensors...`.
 Its output appears after the SQL test summary, followed by `Python tests passed` or
-`Python tests failed`. `sqb test` exits non-zero when either kind fails.
+`Python tests failed`. `sqb test` exits `1` when either kind fails.
 
 With `--json`, pytest writes to stderr so stdout stays one JSON document. When Python tests ran, the
 document has a `python_tests` object with `status` (`success` or `failed`), pytest's `exit_code`
@@ -374,6 +416,16 @@ Details:
 `--since` always takes a value. A ref that does not exist, or a shallow clone that does not reach
 the merge base, fails with an error that says what to fetch, such as `git fetch --unshallow` or a
 larger clone depth; it never silently selects nothing.
+
+## Exit codes
+
+| Code | Meaning |
+|------|---------|
+| `0` | Every selected test ran and passed |
+| `1` | A test failed or timed out, or the command could not run |
+| `2` | No test failed, but some selected tests did not run where asked: they can't run locally (`T007`) or need the warehouse and there is no connection (`T008`) |
+
+A failure takes precedence: a run with a failed test and a test that did not run exits `1`.
 
 ## Examples
 

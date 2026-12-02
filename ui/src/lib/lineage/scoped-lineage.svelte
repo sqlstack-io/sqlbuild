@@ -9,10 +9,11 @@
 	import PlayIcon from '@lucide/svelte/icons/play';
 	import type { Node, Edge } from '@xyflow/svelte';
 	import GraphCanvas from '$lib/components/graph/graph-canvas.svelte';
+	import { GraphFlow } from '$lib/components/graph/graph-flow.svelte';
 	import { LABEL_MIN_ZOOM } from '$lib/lineage/fit';
 	import AssetNode from '$lib/components/lineage/asset-node.svelte';
 	import { layoutGraph } from '$lib/lineage/layout';
-	import { tick } from 'svelte';
+	import { untrack } from 'svelte';
 
 	import { app } from '$lib/state/app.svelte';
 
@@ -91,58 +92,30 @@
 	});
 
 
-	let nodes = $state.raw<Node[]>([]);
-	let edges = $state.raw<Edge[]>([]);
-	let fitFn = $state<((opts?: { duration?: number }) => void) | undefined>();
-	let fitted = $state(false);
+	// Laid out and fitted whenever the neighbourhood drawn changes or a card's height settles.
+	const flow = new GraphFlow({ layout: (n, e) => layoutGraph(n, e), fitEachLayout: true, followHeights: true });
 
-	// (1) Rebuild the node/edge set ONLY when the visible neighbourhood changes
-	// (depth steppers / focal). New nodes start at 0,0; dagre places them in (2).
+	// Rebuilt only when the visible neighbourhood changes (depth steppers, focal node): a person's selection stays otherwise.
 	let builtKey = '';
 	$effect(() => {
 		const key = [...visible].sort().join(',');
 		if (key === builtKey) return;
 		builtKey = key;
 		const keep = visible;
-		nodes = graphNodes
-			.filter((n) => keep.has(n.id))
-			.map((n) => ({
-				id: n.id,
-				type: 'asset',
-				position: { x: 0, y: 0 },
-				selected: n.id === focal,
-				data: { ...n.data }
-			}));
-		edges = graphEdges
+		const nodes: Node[] = graphNodes.filter((n) => keep.has(n.id)).map((n) => ({ id: n.id, type: 'asset', position: { x: 0, y: 0 }, selected: n.id === focal, data: { ...n.data } }));
+		const edges: Edge[] = graphEdges
 			.filter(([s, t]) => keep.has(s) && keep.has(t))
 			.map(([s, t]) => ({ id: `${s}-${t}`, source: s, target: t, type: 'bezier', style: 'stroke: var(--sb-edge); stroke-width: 1.5;' }));
-		layoutDone = ''; // force a fresh layout for the new set
+		untrack(() => flow.show({ nodes, edges }, { shape: key }));
 	});
 
-	// (2) Same reactive layout pattern as the main /lineage page: re-lay out only
-	// when measured heights settle for the current set, guarded by a key so it
-	// can't loop and doesn't fight dragging.
-	let layoutDone = $state('');
-	const layoutKey = $derived(builtKey + '|' + nodes.map((n) => `${n.id}:${Math.round(n.measured?.height ?? 0)}`).join(','));
-	$effect(() => {
-		const key = layoutKey;
-		if (key === layoutDone) return;
-		if (nodes.length === 0 || !nodes.every((n) => n.measured?.width && n.measured?.height)) return;
-		layoutDone = key;
-		nodes = layoutGraph(nodes, edges);
-		tick().then(() => fitFn?.({ duration: 200 }));
-	});
-
-	// Reset: re-run dagre layout and re-fit (clears manual drags).
-	function resetLayout() {
-		nodes = layoutGraph(nodes, edges);
-		tick().then(() => fitFn?.({ duration: 200 }));
-	}
+	// Reset: lay out again and fit (clears manual drags).
+	const resetLayout = () => flow.relayout();
 
 	// Selection is owned by Svelte Flow (node.selected), like the main /lineage
 	// page. Derive the selected set + --select expression from the live nodes;
 	// fall back to the focal node when nothing is selected.
-	const selectedFromGraph = $derived(nodes.filter((n) => n.selected).map((n) => n.id));
+	const selectedFromGraph = $derived(flow.nodes.filter((n) => n.selected).map((n) => n.id));
 	const effectiveSelection = $derived(selectedFromGraph.length ? selectedFromGraph : [focal]);
 	const selectExpr = $derived(
 		effectiveSelection
@@ -196,10 +169,10 @@
 	<!-- graph -->
 	<div class="relative flex min-h-0 flex-1">
 		<GraphCanvas
-			bind:nodes
-			bind:edges
-			bind:fit={fitFn}
-			bind:fitted
+			bind:nodes={flow.nodes}
+			bind:edges={flow.edges}
+			bind:fit={flow.fit}
+			bind:fitted={flow.fitted}
 			readable={false}
 			fitOnInit
 			{nodeTypes}

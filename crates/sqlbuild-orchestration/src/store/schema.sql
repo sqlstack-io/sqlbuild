@@ -156,7 +156,7 @@ CREATE TABLE sqb_runs (
     authored_json {json},
     write_set_digest TEXT NOT NULL,
     rewrite_history BOOLEAN NOT NULL DEFAULT FALSE,
-    status TEXT NOT NULL CHECK (status IN ('queued', 'launched', 'running', 'unresponsive', 'success', 'warn', 'failed', 'cancelled', 'skipped')),
+    status TEXT NOT NULL CHECK (status IN ('queued', 'launched', 'running', 'unresponsive', 'success', 'warn', 'failed', 'cancelled', 'skipped', 'blocked')),
     status_reason TEXT,
     queued_at {time} NOT NULL,
     launched_at {time},
@@ -271,6 +271,14 @@ CREATE TABLE sqb_write_claims (
     PRIMARY KEY (target, node_key)
 );
 CREATE INDEX sqb_write_claims_run ON sqb_write_claims(run_id);
+CREATE TABLE sqb_write_claim_waits (
+    target TEXT NOT NULL,
+    node_key TEXT NOT NULL,
+    run_id {uuid} NOT NULL REFERENCES sqb_runs(run_id),
+    claimed_storage_id BIGINT NOT NULL,
+    PRIMARY KEY (target, node_key, run_id)
+);
+CREATE INDEX sqb_write_claim_waits_run ON sqb_write_claim_waits(run_id);
 CREATE TABLE sqb_concurrency_slots (
     group_key TEXT NOT NULL,
     slot BIGINT NOT NULL CHECK (slot > 0),
@@ -381,7 +389,7 @@ CREATE TABLE sqb_run_requests (
     PRIMARY KEY (trigger_id, job_key, run_key)
 );
 CREATE INDEX sqb_runs_terminal_cursor ON sqb_runs(location_id, target, job_key, last_event_storage_id)
-WHERE status IN ('success', 'warn', 'failed', 'cancelled', 'skipped');
+WHERE status IN ('success', 'warn', 'failed', 'cancelled', 'skipped', 'blocked');
 CREATE INDEX sqb_runs_parent ON sqb_runs(parent_run_id) WHERE parent_run_id IS NOT NULL;
 CREATE TABLE sqb_warehouse_freshness (
     event_id {uuid} PRIMARY KEY,

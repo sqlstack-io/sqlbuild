@@ -18,7 +18,8 @@ export const RUN_STATUSES = [
 	'failed',
 	'cancelled',
 	'skipped',
-	'presumed_failed'
+	/** A group member that ran, failed nothing of its own, and skipped nodes because another member's node didn't succeed. */
+	'blocked'
 ] as const;
 export type RunStatus = (typeof RUN_STATUSES)[number];
 
@@ -34,11 +35,12 @@ export type NodeCounts = {
 	success: number;
 	warn: number;
 	failed: number;
+	/** Nodes left out because a node they depend on did not succeed. */
 	skipped: number;
+	/** Nodes that never ran because the run stopped first, such as its worker stopping. */
+	notRun: number;
 	running: number;
 	pending: number;
-	/** Of `skipped`, the nodes that never ran because the run stopped first: "not run", not "skipped". */
-	notRun?: number;
 };
 
 /** Compute estimate for a finished run; null where the adapter reports no cost. */
@@ -49,18 +51,27 @@ export type RunCost = {
 	source: string;
 };
 
+/** Where a run that failed outside any node stopped: launching it, starting its worker, loading the project, planning, or building. */
+export type RunFailurePhase = 'launch' | 'worker_start' | 'load' | 'planning' | 'build';
+/** Why a run failed when no failed node or check of its own says why: where, the error's type or code, and the server's words. */
+export type RunFailure = { phase: RunFailurePhase; code: string | null; message: string | null };
+
 export type Run = {
 	id: string;
 	kind: RunKind;
 	origin: RunOrigin;
 	status: RunStatus;
 	statusReason: string | null;
+	/** Set by the server only for a failed run its own failed nodes and checks don't explain, such as one whose worker never started. */
+	failure: RunFailure | null;
 	/** Job or group key; null for ad-hoc runs. */
 	jobKey: string | null;
 	/** Set on the child runs of a group run. */
 	parentRunId: string | null;
 	rootRunId: string;
 	childRunCount: number;
+	/** Nodes a started run waits to write while another run holds them; empty when it waits for none. */
+	waitingFor: NodeWait[];
 	triggerId: string | null;
 	triggerName: string | null;
 	tickId: string | null;
@@ -84,17 +95,35 @@ export type Run = {
 	locationId: string;
 	target: string;
 	snapshotId: string;
+	/** The version the run was pinned to (`v12`), null once its snapshot is pruned; a group's members can differ from the group's own. */
+	snapshotGeneration: number | null;
 	/** Null where the server does not report the commit. */
 	gitRevision: string | null;
 	queuedAt: Iso;
 	launchedAt: Iso | null;
 	startedAt: Iso | null;
 	endedAt: Iso | null;
+	/** When the server last heard from the run's worker, while one holds the run; null before a worker claims it and once it ends. */
+	lastHeartbeatAt: Iso | null;
 	nodeCounts: NodeCounts;
 	cost: RunCost | null;
 	/** Error-severity audit failures the run let through instead of stopping (`ignore_audit_failures`); a group sums its members'. */
 	ignoredAuditFailures: number;
+	/** A group run's: its jobs take the newest published version when each starts, or all keep the run's own (`pin_version`). Null on other runs. */
+	versionPolicy: 'newest' | 'pinned' | null;
+	/** Newer versions a group run's jobs could not start on, oldest first, and why; empty on other runs. */
+	skippedVersions: SkippedVersion[];
+	/** Nodes this job run read that an earlier job of its group run built on an older version, and that changed since. */
+	staleReads: StaleRead[];
 };
+
+/**
+ * A published version a group run's jobs could not start on: why, as the server's code (`member_removed`,
+ * `writes_more`…), and the reason in one sentence, such as `removes marts_job from the group`.
+ */
+export type SkippedVersion = { generation: number; reason: string; message: string };
+/** A node a job run read that `builtByRunId` built on `builtOn` earlier in the group run, and that changed in `changedIn`. */
+export type StaleRead = { nodeKey: string; builtOn: number; changedIn: number; builtByRunId: string };
 
 export type RunListQuery = {
 	jobKey?: string;
@@ -127,7 +156,7 @@ export type RunFilter = {
 	schedules?: string[];
 	/** Sensor names (trigger type `sensor`). */
 	sensors?: string[];
-	/** Runs that execute any of these nodes. */
+	/** Runs that select this node; the server filters by one node at a time. */
 	nodeKeys?: string[];
 	/** Run ID prefixes, with or without the `run-` prefix. */
 	ids?: string[];
@@ -159,14 +188,8 @@ export type RunRow = {
 	progress: { done: number; total: number };
 	/** Why a queued run waits, as on the Queue view. */
 	waits: QueueWait[];
-	/** Last heartbeat, set while the run is unresponsive or once it was marked failed for silence. */
-	lastContactAt: Iso | null;
-	/** Heartbeat silence after which the scheduler marks a run failed. */
-	lostContactLimitSeconds: number;
 	/** Cancel requested and not yet finished. */
 	cancelRequestedAt: Iso | null;
-	/** Ad-hoc runs: the selection as typed. */
-	selection: string[];
 	/** How many nodes a rerun from failure would run; zero when every node finished. */
 	rerunFromFailureCount: number;
 };
@@ -187,6 +210,9 @@ export type BulkRunResult = {
 };
 
 // ---- run detail ----
+
+/** What a retry of a group's job builds: its failed nodes and those they kept from running, or every node of the job. */
+export type MemberRetryScope = 'unfinished_nodes' | 'whole_job';
 
 export type RunNodeStatus =
 	| 'pending'
@@ -275,11 +301,20 @@ export const SCHEDULER_FACTS = [
 	'queued',
 	'claimed',
 	'launched',
+	'launch_failed',
+	'unresponsive',
+	'recovered',
+	'worker_lost',
 	'cancel_requested',
-	'presumed_failed',
 	'terminated',
 	'member_retrying',
-	'member_recovered'
+	'retrying',
+	'retry_narrowed',
+	'member_recovered',
+	'node_waits',
+	'node_waits_cleared',
+	'version_skipped',
+	'member_newer_version'
 ] as const;
 export type SchedulerFact = (typeof SCHEDULER_FACTS)[number];
 
@@ -306,6 +341,10 @@ export type RunEvent = {
 	check?: RunEventCheck | null;
 	/** For `invocation_phase`: which step finished, how long it took, what it counted, what it is about and its sub-steps. */
 	phase?: RunEventPhase | null;
+	/** For `node_waits`: each node the run waits for and its holder; for `node_waits_cleared`: each node it got and the run that released it. */
+	nodeWaits?: NodeWait[];
+	/** For a group run's fact about one of its jobs (`version_skipped`, `member_newer_version`): that job. */
+	jobKey?: string;
 };
 
 /** One finished step of a worker's command before its nodes run. */
@@ -486,8 +525,20 @@ export type NodeBuildCost = {
 	queryCount: number;
 };
 
-/** The most statements one read of a run returns, the server's cap; a run with more lists its first this many. */
+/** The most statements one read of a run returns, the server's cap; a run with more is read on in pages. */
 export const STATEMENT_LIMIT = 5000;
+
+/**
+ * The statements with events after a cursor: new ones, and earlier ones that moved on, which replace their
+ * earlier record by `id`. `sequence` is left for the reader to number once the pages are merged.
+ */
+export type RunStatementPage = {
+	statements: RunStatement[];
+	/** Pass back as `after` to read only what changed since; null when the page listed nothing. */
+	cursor: number | null;
+	/** Whether the page was full, so more statements wait past `cursor` now. */
+	more: boolean;
+};
 
 export type RunStatement = {
 	id: string;
@@ -584,25 +635,11 @@ export type RunInvocation = {
 	exitCode: number | null;
 };
 
-export type LivenessState = 'healthy' | 'unresponsive' | 'presumed_failed' | 'never_started' | 'exited';
-
-export type RunLiveness = {
-	state: LivenessState;
-	workerInstance: string | null;
-	containerId: string | null;
-	lastHeartbeatAt: Iso | null;
-	/** Heartbeat silence after which a run is unresponsive, and then presumed failed. */
-	unresponsiveAfterSeconds: number;
-	presumedFailedAfterSeconds: number;
-	/** No start report within this long after launch means the run never started. */
-	startDeadlineSeconds: number;
-	exitCode: number | null;
-};
-
 /** cancel_requested → SIGTERM (statements cancelled, exit 143) → SIGKILL after the grace period. */
 export type CancelProgress = {
 	requestedAt: Iso;
-	requestedBy: Principal;
+	/** Null where the server reports only when a cancel was requested. */
+	requestedBy: Principal | null;
 	sigtermAt: Iso | null;
 	graceSeconds: number;
 	sigkillAt: Iso | null;
@@ -631,9 +668,7 @@ export type RunDetail = {
 	parent: Run | null;
 	children: Run[];
 	nodes: RunNode[];
-	edges: RunEdge[];
 	invocations: RunInvocation[];
-	liveness: RunLiveness | null;
 	cancel: CancelProgress | null;
 	/** Null where the server does not report how the run was built. */
 	provenance: RunProvenance | null;
@@ -652,8 +687,10 @@ export type RunDetail = {
 // ---- queue ----
 
 /** Why the scheduler can't claim a queued run yet; a run in another location or target is never named (`runId` null). */
+/** A node a started run waits for and the run holding it; a run in another location or target is never named (`runId` null). */
+export type NodeWait = { nodeKey: string; runId: string | null };
+
 export type QueueWait =
-	| { kind: 'write_claim'; runId: string | null; nodeKey: string; otherNodes: number }
 	/** Running runs of the same location and target hold the slots of a pool this run takes. */
 	| { kind: 'pool_full'; pool: string; holders: string[] }
 	/** An earlier queued run takes the same pool, so it goes first. */
@@ -807,6 +844,18 @@ export type AdhocRunCheck = {
 	/** Why the command cannot run regardless of permissions, such as a refused flag or a selection that matches nothing. */
 	error: string | null;
 	launchable: boolean;
+	/** The runs the selection names that are still under way: `failed:` and `skipped:` take only what ended before the request. */
+	stillRunning: RunSoFar[];
+};
+
+/** A run a selection names that is still under way, with what it had failed and skipped so far. */
+export type RunSoFar = {
+	/** The run's ID as the selection wrote it. */
+	run: string;
+	/** Nodes and audits it had failed, which `failed:` takes. */
+	failed: number;
+	/** Nodes those failures block: skipped, or still to run but never to be built because of them; `skipped:` takes them. */
+	skipped: number;
 };
 
 /** One model in `sqb plan --json`: what the build would do to it and why. */
@@ -1063,9 +1112,6 @@ export type JobLaunchOptions = {
 	/** Leaves the job's nodes these selectors select out of the run. */
 	exclude?: string[];
 };
-
-/** `selected` reruns exactly the nodes passed with the request. */
-export type RerunMode = 'all' | 'from_failure' | 'selected';
 
 // ---- jobs and job groups ----
 

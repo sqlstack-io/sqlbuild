@@ -83,6 +83,51 @@ Which rows it deletes depends on the model's settings:
 With both a cursor and a key, a row whose cursor value moved out of the window, such as an order
 updated after its first load, replaces its earlier version instead of adding a second row.
 
+#### Rows outside the window
+
+A cursor model without `unique_key` or `replace_key`, and every microbatch model, replaces only the
+rows inside the window it loads: the replay window, or each batch's window. So every row it writes
+must have its cursor inside that window. A load that produces a row outside the window, or a row
+without a cursor value, fails with `R012` and writes no rows. For a microbatch model that includes
+the first build and `--full-refresh`.
+
+This model reads orders by `ordered_at` but writes `shipped_at` as its cursor, so an order shipped
+after its window falls outside it:
+
+```sql
+SELECT order_id, shipped_at AS activity_at
+FROM __ref("fact_orders")
+WHERE ordered_at >= __cursor_start() AND ordered_at < __cursor_end()
+```
+
+```text
+error     [R012] model 'order_activity' produced rows outside the replay window
+          2026-11-28..2026-11-29: 2 rows with activity_at outside it, staged activity_at from
+          2026-11-28T09:00:00 to 2026-12-02T17:30:00. ...
+            = help: set cursor to an output column that carries the input's cursor unchanged, or drop
+                    these rows on purpose by filtering the model's output on activity_at >=
+                    __cursor_start() AND activity_at < __cursor_end()
+```
+
+Fix it in one of two ways:
+
+- Write the input's cursor unchanged as the model's cursor, and keep the other time as a column:
+
+  ```sql
+  SELECT order_id, ordered_at AS activity_at, shipped_at
+  FROM __ref("fact_orders")
+  WHERE ordered_at >= __cursor_start() AND ordered_at < __cursor_end()
+  ```
+
+- Filter the output to the window when rows outside it should be dropped:
+
+  ```sql
+  SELECT order_id, shipped_at AS activity_at
+  FROM __ref("fact_orders")
+  WHERE ordered_at >= __cursor_start() AND ordered_at < __cursor_end()
+    AND shipped_at >= __cursor_start() AND shipped_at < __cursor_end()
+  ```
+
 `unique_key` promises one row per key. Use `replace_key` when a key value covers a group of rows
 that each load replaces whole, such as the lines of one forecast version:
 

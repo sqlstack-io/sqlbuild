@@ -8,14 +8,18 @@ use sqlbuild_core::cost_report::main::check_cost_run_id::check_cost_run_id;
 use sqlbuild_core::cost_report::main::read_cost_artifact::read_cost_artifact;
 use sqlbuild_core::cost_report::models::CostRun;
 use sqlbuild_core::json::models::{JsonInteger, JsonValue};
+use sqlbuild_core::process_environment::main::state_project_dir::state_project_dir;
 
 use crate::cost_store::errors::CostStoreError;
 
 pub(crate) const ARTIFACT_NAME: &str = "run.json";
 pub(crate) const TEMPORARY_NAME: &str = ".run.json.tmp";
 
+/// The state project's execution folder, so a worker on a snapshot's file copy records its cost beside the project's own.
 pub(crate) fn root(project_dir: &Path) -> PathBuf {
-    project_dir.join("target").join("executions")
+    state_project_dir(project_dir)
+        .join("target")
+        .join("executions")
 }
 
 pub(crate) fn directory(project_dir: &Path, run_id: &str) -> Result<PathBuf, CostStoreError> {

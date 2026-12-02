@@ -17,3 +17,10 @@ pub(crate) struct NamespaceTestCase {
     pub(crate) namespaces: &'static [(Option<&'static str>, Option<&'static str>)],
     pub(crate) expected_namespace: Option<(Option<&'static str>, Option<&'static str>)>,
 }
+
+pub(crate) struct DuplicateRelationTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) dialect: Option<&'static str>,
+    pub(crate) relations: &'static [(&'static str, &'static str)],
+    pub(crate) expected_pair: Option<(&'static str, &'static str)>,
+}

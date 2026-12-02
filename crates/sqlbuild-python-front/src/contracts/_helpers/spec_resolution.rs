@@ -5,14 +5,12 @@ use std::collections::HashMap;
 
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult, Python};
-use pyo3::pyfunction;
-use pyo3::types::{PyDict, PyString};
+use pyo3::types::PyString;
 use sqlbuild_model_config::name_patterns::main::compile_name_pattern::compile_name_pattern;
 use sqlbuild_model_config::name_patterns::models::NamePattern;
 
 use sqlbuild_python_base::records::main::construct::error_class::error_class;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
-use sqlbuild_python_base::records::main::fields::mapping_get_or::mapping_get_or;
 use sqlbuild_python_base::records::types::ErrorId;
 use sqlbuild_python_base::records::types::RecordId;
 
@@ -22,13 +20,6 @@ pub(crate) const TARGET_GROUPS: [(&str, RecordId); 4] = [
     ("diff", RecordId::TargetDiffConfig),
     ("warehouses", RecordId::TargetWarehousesConfig),
 ];
-pub(crate) const SNAPSHOT_LIMITS: [&str; 4] = [
-    "max_rows_per_relation",
-    "max_total_rows",
-    "max_bytes_per_relation",
-    "max_total_bytes",
-];
-const ALL_DIALECTS: &str = "*";
 pub(crate) const LOADER_SCHEMA_TABLE_PARTS: usize = 2;
 pub(crate) const LOADER_QUALIFIED_TABLE_PARTS: usize = 3;
 const NAME_PATTERN_CACHE_LIMIT: usize = 256;
@@ -49,33 +40,6 @@ pub(crate) fn override_or<'py>(
     project: Bound<'py, PyAny>,
 ) -> Bound<'py, PyAny> {
     if local.is_none() { project } else { local }
-}
-
-/// Return global and dialect-specific scenario local type override rules.
-#[pyfunction]
-#[pyo3(signature = (*, scenario_config, sql_analysis_dialect))]
-pub(crate) fn scenario_local_type_overrides_for_dialect<'py>(
-    scenario_config: &Bound<'py, PyAny>,
-    sql_analysis_dialect: &Bound<'py, PyAny>,
-) -> PyResult<Bound<'py, PyDict>> {
-    let py: Python<'py> = scenario_config.py();
-    let rules: Bound<'py, PyAny> = native_field(scenario_config, "local_type_overrides")?;
-    let overrides: Bound<'py, PyDict> = PyDict::new(py);
-    overrides.call_method1(
-        "update",
-        (mapping_get_or(&rules, ALL_DIALECTS, PyDict::new(py))?,),
-    )?;
-    if !sql_analysis_dialect.is_none() {
-        overrides.call_method1(
-            "update",
-            (mapping_get_or(
-                &rules,
-                sql_analysis_dialect,
-                PyDict::new(py),
-            )?,),
-        )?;
-    }
-    Ok(overrides)
 }
 
 /// Whether `text` is empty or only whitespace as Python's `str.strip` sees it.

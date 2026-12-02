@@ -119,3 +119,21 @@ class OfflineConnectionResolutionTestCase:
     project_config: ProjectConfig
     local_config: LocalConfig
     expected_connection: dict[str, object]
+
+
+@dataclass(frozen=True)
+class ProjectLocalAnchorTestCase:
+    description: str
+    adapter_file_contents: str
+    raw_config: dict[str, object]
+    expected_connection: dict[str, object]
+
+
+@dataclass(frozen=True)
+class EditedAdapterAnchorTestCase:
+    description: str
+    command: tuple[str, ...]
+    adapter_file_contents: str
+    edited_adapter_file_contents: str
+    raw_config: dict[str, object]
+    expected_connection: dict[str, object]

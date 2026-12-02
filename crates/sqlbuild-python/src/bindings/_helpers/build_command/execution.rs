@@ -12,6 +12,8 @@ use sqlbuild_host::entries::models::ExecutorHost;
 use sqlbuild_host::models::{BuildExecutionResult, BuildStatus, ExecutionStatus};
 use sqlbuild_python_front::compile_driver::main::planned_load_projects::planned_load_projects;
 use sqlbuild_python_front::compile_driver::main::planned_loader_projects::planned_loader_projects;
+use sqlbuild_python_project::project_snapshot::models::WriteClaims;
+use std::sync::Arc;
 
 use crate::bindings::_helpers::build_command::invocation::BuildContext;
 use crate::bindings::_helpers::build_command::lifecycle::DirectPythonLifecycle;
@@ -419,6 +421,17 @@ pub(crate) fn execute_build_plan<'py>(
                 ("node_jobs", planned("node_jobs")?),
                 ("node_warehouses", planned("node_warehouses")?),
                 (
+                    "write_claims",
+                    match &context.worker {
+                        Some(worker) => Bound::new(
+                            py,
+                            WriteClaims::new(Arc::clone(worker), lifecycle.has_read_side()),
+                        )?
+                        .into_any(),
+                        None => none(py),
+                    },
+                ),
+                (
                     "test_timeouts",
                     timeout_record(
                         py,
@@ -524,7 +537,10 @@ pub(crate) fn execute_build_plan<'py>(
                 with_skipped_keys(&plan, lifecycle.precompleted_keys(py)?, &prepared)?,
             ),
             ("initial_load_results", lifecycle.ingress_load_results(py)),
-            ("initial_failed_keys", lifecycle.blocked_keys(py)?),
+            (
+                "initial_blocked_causes",
+                lifecycle.blocked_causes(py)?.into_any(),
+            ),
         ],
     )?;
     let result: Bound<'py, PyAny> = call_with(

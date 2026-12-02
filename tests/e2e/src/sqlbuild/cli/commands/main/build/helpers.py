@@ -7,6 +7,7 @@ import sqlite3
 import subprocess
 import threading
 import time
+from collections.abc import Callable
 from contextlib import closing
 from datetime import date, timedelta
 from itertools import takewhile
@@ -1942,3 +1943,235 @@ def snapshot_validity_project(tmp_path: Path, strategy_config: str) -> Path:
             "sql/models/customer_plans.sql": model.strip() + "\n",
         },
     )
+
+
+_BATCH_WINDOW_MODEL: str = dedent(
+    """
+    MODEL (
+      description "Events by day in a rolling window",
+      materialized incremental,
+      incremental_strategy delete_insert,
+      incremental_mode microbatch,
+      microbatch_strategy rolling_window,
+      cursor ts,
+      cursor_type timestamp,
+      cursor_grain day,
+      lookback 2d,
+      batch_size 1d,
+      cursor_start "{start}",
+      cursor_inputs (
+        events ts,
+      ),
+    );
+
+    SELECT {output_ts} AS ts, {output_value} AS value
+    FROM __seed("events")
+    WHERE ts >= __cursor_start() AND ts < __cursor_end()
+    """
+).strip()
+
+
+def prepare_batch_window_project(*, tmp_path: Path, today: date, output_ts: str) -> Path:
+    """A rolling-window model from four days ago whose output cursor is `output_ts`."""
+
+    return prepare_inline_project(
+        tmp_path=tmp_path,
+        project_name="batch_window",
+        repo_files={
+            "sqlbuild_project.toml": 'name = "batch_window"\nadapter = "duckdb"\n\n'
+            '[connection]\ndatabase = "events.duckdb"\n',
+            "sql/seeds/seeds.yml": (
+                "seeds:\n- name: events\n  description: Events.\n  columns:\n"
+                "  - name: ts\n    type: TIMESTAMP\n  - name: value\n    type: INTEGER\n"
+            ),
+            "sql/models/daily_events.sql": _batch_window_model(
+                today=today, output_ts=output_ts, output_value="value"
+            ),
+        },
+    )
+
+
+def write_batch_window_model(*, project_dir: Path, today: date, output_value: str) -> None:
+    """Rewrite the model so it writes `output_value` as its value and its input's ts unchanged."""
+
+    (project_dir / "sql/models/daily_events.sql").write_text(
+        _batch_window_model(today=today, output_ts="ts", output_value=output_value)
+    )
+
+
+def _batch_window_model(*, today: date, output_ts: str, output_value: str) -> str:
+    return (
+        _BATCH_WINDOW_MODEL.format(
+            start=today - timedelta(days=4), output_ts=output_ts, output_value=output_value
+        )
+        + "\n"
+    )
+
+
+def write_batch_window_events(*, project_dir: Path, today: date, events: int) -> None:
+    """Seed `events` events at noon, one a day from four days ago, valued 1, 2, 3 and so on."""
+
+    rows: str = "".join(
+        f"{today - timedelta(days=4 - index)} 12:00:00,{index + 1}\n" for index in range(events)
+    )
+    (project_dir / "sql/seeds/events.csv").write_text("ts,value\n" + rows)
+
+
+def batch_window_values(*, project_dir: Path) -> tuple[int, ...] | None:
+    """The model's values in cursor order, or None when its table does not exist."""
+
+    db_path: Path = project_dir / "events.duckdb"
+    tables: list[tuple[Any, ...]] = query_duckdb(
+        db_path=db_path,
+        sql="SELECT 1 FROM information_schema.tables "
+        "WHERE table_schema = 'main' AND table_name = 'daily_events'",
+    )
+    return _BATCH_WINDOW_READERS[bool(tables)](db_path)
+
+
+def _batch_window_rows(db_path: Path) -> tuple[int, ...]:
+    return tuple(
+        row[0]
+        for row in query_duckdb(
+            db_path=db_path, sql="SELECT value FROM main.daily_events ORDER BY ts, value"
+        )
+    )
+
+
+_BATCH_WINDOW_READERS: dict[bool, Callable[[Path], tuple[int, ...] | None]] = {
+    False: lambda _db_path: None,
+    True: _batch_window_rows,
+}
+
+
+_DELIVERY_WINDOW_ROWS: tuple[str, ...] = (
+    "1,2026-02-25,2026-02-25",
+    "2,2026-02-26,2026-02-26",
+    "3,2026-02-27,2026-03-04",
+    "4,2026-02-27,2026-02-27",
+    "5,2026-02-28,2026-02-28",
+)
+
+
+def prepare_delivery_window_project(*, tmp_path: Path) -> Path:
+    """A cursor delete_insert model read by order day and replaced by delivery day."""
+
+    return prepare_inline_project(
+        tmp_path=tmp_path,
+        project_name="delivery_window",
+        repo_files={
+            "sqlbuild_project.toml": 'name = "delivery_window"\nadapter = "duckdb"\n\n'
+            '[connection]\ndatabase = "deliveries.duckdb"\n',
+            "sql/seeds/seeds.yml": (
+                "seeds:\n- name: deliveries\n  description: Deliveries.\n  columns:\n"
+                "  - name: delivery_id\n    type: INTEGER\n  - name: ordered_on\n    type: DATE\n"
+                "  - name: delivered_on\n    type: DATE\n"
+            ),
+            "sql/models/delivery_events.sql": dedent(
+                """
+                MODEL (
+                  description "Deliveries by delivery day, read by order day",
+                  materialized incremental,
+                  incremental_strategy delete_insert,
+                  cursor delivered_on,
+                  cursor_type timestamp,
+                  cursor_grain day,
+                  cursor_inputs (
+                    deliveries ordered_on,
+                  ),
+                );
+
+                SELECT delivery_id, ordered_on, delivered_on
+                FROM __seed("deliveries")
+                WHERE ordered_on >= __cursor_start() AND ordered_on < __cursor_end()
+                """
+            ).lstrip(),
+        },
+    )
+
+
+def write_delivery_window_rows(*, project_dir: Path, deliveries: int) -> None:
+    """Seed the first `deliveries` deliveries; the third is delivered days after its order day."""
+
+    (project_dir / "sql/seeds/deliveries.csv").write_text(
+        "delivery_id,ordered_on,delivered_on\n"
+        + "".join(f"{row}\n" for row in _DELIVERY_WINDOW_ROWS[:deliveries])
+    )
+
+
+def delivery_window_ids(*, project_dir: Path) -> tuple[int, ...]:
+    """The model's delivery ids, in order."""
+
+    return tuple(
+        row[0]
+        for row in query_duckdb(
+            db_path=project_dir / "deliveries.duckdb",
+            sql="SELECT delivery_id FROM main.delivery_events ORDER BY delivery_id",
+        )
+    )
+
+
+def prepare_preserve_own_tables_project(
+    *, tmp_path: Path, target_lines: str, adapter_source: str
+) -> Path:
+    """An inline DuckDB project built with a cost-recording adapter and a `preserve` target."""
+
+    return prepare_inline_project(
+        tmp_path=tmp_path,
+        project_name="preserve_own_tables",
+        repo_files={
+            "sqlbuild_project.toml": (
+                'name = "preserve_own_tables"\nadapter = "duckdb_costs"\n'
+                'default_target = "live"\n\n'
+                '[connection]\ndatabase = "warehouse.duckdb"\n\n'
+                f"[targets.live]\n{target_lines}\n"
+                '[defaults]\nmaterialized = "table"\nschema = "marts"\n\n'
+                "[rules]\nselect = []\n"
+            ),
+            "sql/models/orders.sql": (
+                'MODEL (description "Orders.");\n\n'
+                "SELECT 1 AS order_id, 100 AS amount_cents\n"
+                "UNION ALL\nSELECT 2 AS order_id, 200 AS amount_cents\n"
+            ),
+            "python/adapters/duckdb_costs.py": adapter_source,
+        },
+    )
+
+
+def duckdb_schema_names(db_path: Path) -> set[str]:
+    """The schemas in a DuckDB file."""
+
+    rows: list[tuple[Any, ...]] = query_duckdb(
+        db_path=db_path, sql="SELECT schema_name FROM information_schema.schemata"
+    )
+    return {str(row[0]) for row in rows}
+
+
+def duckdb_table_schemas(db_path: Path, name: str) -> set[str]:
+    """The schemas holding a table called `name` in a DuckDB file."""
+
+    rows: list[tuple[Any, ...]] = query_duckdb(
+        db_path=db_path,
+        sql=f"SELECT table_schema FROM information_schema.tables WHERE table_name = '{name}'",
+    )
+    return {str(row[0]) for row in rows}
+
+
+def write_raw_customer(*, db_path: Path, plan: str, updated_at: str) -> None:
+    """Replace `main.raw_customers` with customer 1 on `plan`, updated at `updated_at`."""
+
+    connection: duckdb.DuckDBPyConnection = duckdb.connect(str(db_path))
+    connection.execute(
+        "CREATE OR REPLACE TABLE main.raw_customers AS "
+        f"SELECT 1 AS customer_id, '{plan}' AS plan, TIMESTAMP '{updated_at}' AS updated_at"
+    )
+    connection.close()
+
+
+def duckdb_relations(db_path: Path) -> set[tuple[str, str]]:
+    """Every `(schema, name)` table and view in a DuckDB file."""
+
+    rows: list[tuple[Any, ...]] = query_duckdb(
+        db_path=db_path, sql="SELECT table_schema, table_name FROM information_schema.tables"
+    )
+    return {(str(row[0]), str(row[1])) for row in rows}

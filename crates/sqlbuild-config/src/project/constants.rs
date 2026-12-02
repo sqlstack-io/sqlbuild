@@ -132,14 +132,16 @@ pub(crate) const DEFAULTS_KEYS: [&str; 34] = [
     "unaccounted_partition_policy",
 ];
 /// The MODEL header keys, which `[path_defaults]` entries may set.
-pub(crate) const MODEL_HEADER_KEYS: [&str; 74] = [
+pub(crate) const MODEL_HEADER_KEYS: [&str; 73] = [
     "alias",
     "append_cursor_inclusive",
     "audit_factories",
     "audits",
     "batch_concurrency",
     "batch_size",
+    "bigquery",
     "check_columns",
+    "clickhouse",
     "columns",
     "config",
     "constants",
@@ -156,10 +158,10 @@ pub(crate) const MODEL_HEADER_KEYS: [&str; 74] = [
     "cursor_type",
     "cursor_watermark_mode",
     "database",
+    "databricks",
     "description",
     "dynamic_columns",
     "enabled",
-    "engine",
     "enums",
     "full_refresh",
     "historical_input",
@@ -180,12 +182,9 @@ pub(crate) const MODEL_HEADER_KEYS: [&str; 74] = [
     "observed_at",
     "old_name_view",
     "on_schema_change",
-    "order_by",
-    "partition_by",
     "placeholders",
     "post_hooks",
     "pre_hooks",
-    "primary_key",
     "replace_key",
     "replay_on_change",
     "row_diff_exclude_columns",
@@ -196,9 +195,9 @@ pub(crate) const MODEL_HEADER_KEYS: [&str; 74] = [
     "snapshot_full_refresh",
     "snapshot_schema_change",
     "snapshot_strategy",
+    "snowflake",
     "sql_analysis",
     "sql_validation",
-    "table_settings",
     "table_type",
     "tags",
     "time_travel_retention",
@@ -284,14 +283,9 @@ pub(crate) const SNAPSHOT_KEYS: [&str; 4] = [
     "schema_change",
     "wildcard_check_schema_change",
 ];
-pub(crate) const SNAPSHOT_LIMIT_KEYS: [&str; 4] = [
-    "max_rows_per_relation",
-    "max_total_rows",
-    "max_bytes_per_relation",
-    "max_total_bytes",
-];
-pub(crate) const SCENARIO_KEYS: [&str; 3] =
-    ["local_type_overrides", "snapshot_limits", RUN_NAMESPACE_KEY];
+pub(crate) const SCENARIO_KEYS: [&str; 1] = [RUN_NAMESPACE_KEY];
+/// `[scenario]` keys only snapshot capture read; capture was removed.
+pub(crate) const SCENARIO_REMOVED_KEYS: [&str; 2] = ["local_type_overrides", "snapshot_limits"];
 pub(crate) const DBT_KEYS: [&str; 5] = [
     "project_dir",
     "profiles_dir",

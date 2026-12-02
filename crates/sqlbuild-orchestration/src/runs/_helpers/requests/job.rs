@@ -15,7 +15,8 @@ pub(crate) async fn frozen_group_children(
     transaction: ControlTransaction,
     request: &RunRequest,
 ) -> Result<(ControlTransaction, Vec<RunRequest>), ControlError> {
-    let (transaction, definitions) = frozen_definitions(transaction, request.snapshot_id).await?;
+    let (transaction, mut frozen) = frozen_definitions(transaction, [request.snapshot_id]).await?;
+    let definitions = frozen.take(request.snapshot_id);
     let definitions = definitions?;
     let group = request
         .job_key

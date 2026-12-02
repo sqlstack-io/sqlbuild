@@ -95,8 +95,8 @@ def failed_load_result(*, key: CompiledObjectKey, error_message: str) -> LoadExe
     )
 
 
-def skipped_build_load_result(*, key: CompiledObjectKey) -> LoadExecutionResult:
-    """The result of the load `key` when an upstream failure keeps it from running."""
+def skipped_build_load_result(*, key: CompiledObjectKey, reason: str) -> LoadExecutionResult:
+    """The result of the load `key` when `reason`, such as a failure upstream, stops it."""
 
     return LoadExecutionResult(
         source_name=key.name,
@@ -105,6 +105,7 @@ def skipped_build_load_result(*, key: CompiledObjectKey) -> LoadExecutionResult:
         target=key.name,
         resource_kind=ExecutionResourceKind.LOAD,
         skip_mode=SkipMode.HARD,
+        skip_reason=reason,
     )
 
 

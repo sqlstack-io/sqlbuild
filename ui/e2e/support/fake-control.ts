@@ -44,9 +44,41 @@ export type TargetState = {
 export type FakeJob = { key: string; kind: 'job' | 'group'; concurrency: number | null; limit: number };
 
 /** A job run of a live group run: its event cursor, and its nodes' states, which `advance` moves on. */
-export type FakeMemberRun = { id: string; jobKey: string; cursor: number; nodes: Record<string, 'pending' | 'running' | 'success' | 'failed'> };
+export type FakeMemberRun = {
+	id: string;
+	jobKey: string;
+	cursor: number;
+	nodes: Record<string, 'pending' | 'running' | 'success' | 'failed' | 'skipped'>;
+	queued?: boolean;
+	/** The project version it started on; the group's, 1, when unset. */
+	generation?: number;
+	/** How long ago its started nodes started; a minute when unset, a minute after the group run. */
+	nodesStartedAgoMs?: number;
+	/** A retry: the attempt it retries, its attempt number from 2, and whether the server's automatic retry queued it. */
+	retry?: { of: string; attempt: number; automatic?: boolean };
+	/** Cancelled: a person's retry replaced this waiting automatic one. */
+	replaced?: boolean;
+	/** The job run has ended failed. */
+	failed?: boolean;
+	/** Nodes it read that an earlier job built on an older version and that changed since, as the server sends them. */
+	staleReads?: { node_key: string; built_on_generation: number; changed_in_generation: number; built_by_run_id: string }[];
+	/** Rows a running node has written so far, as the server reports them, by node key. */
+	rowsSoFar?: Record<string, number>;
+};
 /** A group run under way on `shop`, with one job run per job. */
-export type FakeGroupRun = { id: string; jobKey: string; members: FakeMemberRun[] };
+export type FakeGroupRun = {
+	id: string;
+	jobKey: string;
+	members: FakeMemberRun[];
+	/** When a person asked to cancel the group run, which is still stopping. */
+	cancelRequestedAt?: string;
+	/** How its jobs pick their version; `newest` when unset. */
+	versionPolicy?: 'newest' | 'pinned';
+	/** Newer versions its jobs could not start on, as the server sends them. */
+	skippedVersions?: { generation: number; reason_code: string; message: string }[];
+	/** The newest published version, when newer than any its jobs started on. */
+	published?: number;
+};
 
 const MODELS = ['orders', 'order_items', 'customers', 'payments', 'refunds'];
 /** A failing sync's first failure, and its reason as the location reports it. */
@@ -67,6 +99,14 @@ export class FakeControl {
 	/** Overview reads per target, counted by their acknowledgement listing: begun, and answered. */
 	readonly reads: Record<TargetName, { started: number; answered: number }> = { shop: { started: 0, answered: 0 }, returns: { started: 0, answered: 0 } };
 	#notices: string[] = [];
+	/** Feed reads held open until there is a notice to send (`holdFeed`). */
+	#feedWaiting: (() => void)[] = [];
+	/**
+	 * Hold each feed read open until there is a notice to send, as the server holds its stream, rather than
+	 * answering at once: otherwise the browser opens the feed again every 200 ms and the page, passing the
+	 * connection state each time, never goes idle.
+	 */
+	holdFeed = false;
 	#states: Record<TargetName, { seen: string; version: number }> = { shop: { seen: '', version: 0 }, returns: { seen: '', version: 0 } };
 	#lease = new Date(Date.now() - 60_000).toISOString();
 	/** The control database's outage, while there is one. */
@@ -81,10 +121,16 @@ export class FakeControl {
 	readonly requested: string[] = [];
 	/** A group run under way on `shop`, from `startGroupRun`. */
 	groupRun: FakeGroupRun | null = null;
+	/** Where a large group run's own model `i` is declared and what it reads; by default two shared directories and no reads. */
+	ownModels: { path: (i: number) => string; reads: (i: number) => number[] } | null = null;
+	/** The next member retry is refused with this message, as the server refuses one it can't take. */
+	retryRefusal: string | null = null;
 	/** Extra events of a run, as the server lists them, by run ID; each read answers those after its cursor. */
 	readonly runEvents: Record<string, Record<string, unknown>[]> = {};
 	/** The rows a run kept of a check result, by `<run ID>/<result ID>`, as the server returns them. */
 	readonly checkEvidence: Record<string, Record<string, unknown>> = {};
+	/** A failed node's error text, by `runId/nodeKey`, as the server's audited error read answers it. */
+	readonly nodeErrors: Record<string, string> = {};
 	/** A node's printed lines, by `<run ID>/<node key>`, served as an output past the server's search budget. */
 	readonly outputs: Record<string, string[]> = {};
 
@@ -101,6 +147,7 @@ export class FakeControl {
 	/** Tells the page something changed, as the server's change feed does, so it reads again; e.g. `warehouse_sync:<location id>`. */
 	notify(topic: string = 'runs') {
 		this.#notices.push(topic);
+		for (const send of this.#feedWaiting.splice(0)) send();
 	}
 
 	/**
@@ -161,6 +208,7 @@ export class FakeControl {
 		if (this.outage) {
 			return json(route, { error: this.outage.message, request_id: '0190d1a0-0000-7000-8000-0000000000ff', cause: { case: this.outage.case, since: this.outage.since } }, 503);
 		}
+		if (path === '/api/control/runs/retry-member' && request.method() === 'POST') return this.#retryMember(route, request.postDataJSON() as Record<string, unknown>);
 		if (this.signedOut && path === '/api/control/bootstrap') return json(route, { error: 'sign in required' }, 401);
 		if (path === '/api/control/bootstrap') {
 			return json(route, {
@@ -197,6 +245,7 @@ export class FakeControl {
 		const target = this.targets[name];
 		const rest = scoped[2];
 		if (rest === 'changes') {
+			if (this.holdFeed && !this.#notices.length) await new Promise<void>((send) => this.#feedWaiting.push(send));
 			const events = this.#notices.splice(0).map((topic) => `event: changed\ndata: ${JSON.stringify({ topic })}\n\n`);
 			return route.fulfill({ status: 200, contentType: 'text/event-stream', body: `retry: 200\n\n${events.join('')}` });
 		}
@@ -227,6 +276,12 @@ export class FakeControl {
 			const seen = JSON.stringify(states);
 			if (seen !== this.#states[name].seen) this.#states[name] = { seen, version: this.#states[name].version + 1 };
 			return json(route, { snapshot_id: SNAPSHOT, version: this.#states[name].version, states });
+		}
+		if (rest.startsWith('snapshots') && name === 'shop' && this.groupRun) {
+			// Each version the group run's jobs started on, newest first: the first before the run, each later one during it.
+			const live = this.groupRun;
+			const versions = [...new Set([1, ...live.members.map((m) => m.generation ?? 1), ...(live.skippedVersions ?? []).map((s) => s.generation), ...(live.published ? [live.published] : [])])].sort((a, b) => b - a);
+			return json(route, versions.map((generation) => ({ snapshot_id: `${SNAPSHOT}-${generation}`, generation, git_revision: null, git_dirty: false, git_author: null, environment_hash: 'e'.repeat(64), sqb_version: '0.0.0', published_at: generation === 1 ? '2026-11-11T02:00:00Z' : new Date(Date.now() - 100_000 + generation * 5_000).toISOString(), changes: [], connection: null })));
 		}
 		if (rest.startsWith('snapshots')) return json(route, [{ snapshot_id: SNAPSHOT, generation: 1, git_revision: null, git_dirty: false, git_author: null, environment_hash: 'e'.repeat(64), sqb_version: '0.0.0', published_at: '2026-11-01T00:00:00Z', changes: [], connection: null }]);
 		if (rest === 'jobs') return json(route, target.jobs.map((job) => this.#job(job)));
@@ -271,7 +326,11 @@ export class FakeControl {
 		const run = all.find((r) => r.id === scoped[1]);
 		if (!run) return null;
 		const [, , part] = scoped;
-		if (part === 'nodes') return 'nodes' in run ? Object.entries(run.nodes).map(([node_key, status]) => ({ node_key, status, started_at: status === 'pending' ? null : new Date(Date.now() - 60_000).toISOString(), ended_at: status === 'success' ? new Date().toISOString() : null })) : [];
+		// As the server: the run's nodes and each of its job runs', by run.
+		// No lineage between the fake's nodes.
+		if (part === 'edges') return [];
+		if (part === 'member-nodes') return all.filter((r) => r === run || (run === live && r !== live)).map((r) => ({ run_id: r.id, nodes: this.#groupRunRead(`runs/${r.id}/nodes`, query) }));
+		if (part === 'nodes') return 'nodes' in run ? Object.entries(run.nodes).map(([node_key, status]) => ({ node_key, status, started_at: status === 'pending' ? null : new Date(Date.now() - (run.nodesStartedAgoMs ?? 60_000)).toISOString(), ended_at: status === 'success' ? new Date().toISOString() : null, rows_so_far: status === 'running' ? (run.rowsSoFar?.[node_key] ?? null) : null })) : [];
 		const output = this.#outputRead(this.outputs[`${run.id}/${query.get('node')}`], part, query);
 		if (output !== undefined) return output;
 		if (part === 'output/index') return { dropped_bytes: 0, line_count: 0, logs: [], marks: [], nodes: [], omitted_bytes: 0, omitted_lines: 0 };
@@ -280,6 +339,12 @@ export class FakeControl {
 			const after = Number(query.get('after') ?? 0);
 			const types = query.get('types')?.split(',');
 			return (this.runEvents[run.id] ?? []).filter((e) => (e.storage_id as number) > after && (!types || types.includes(e.event_type as string)));
+		}
+		const nodeError = /^nodes\/(.+)\/error$/.exec(part);
+		if (nodeError) {
+			const key = decodeURIComponent(nodeError[1]);
+			const message = this.nodeErrors[`${run.id}/${key}`];
+			return message === undefined ? null : { node_key: key, error_code: null, message, path: null };
 		}
 		const evidence = /^checks\/([^/]+)\/evidence$/.exec(part);
 		if (evidence) return this.checkEvidence[`${run.id}/${evidence[1]}`] ?? null;
@@ -329,15 +394,41 @@ export class FakeControl {
 	#liveRunRecord(live: FakeGroupRun, run: FakeGroupRun | FakeMemberRun) {
 		const at = new Date(Date.now() - 120_000).toISOString();
 		const member = 'nodes' in run;
+		// A job run still queued has neither launched nor started.
+		const queued = member && !!run.queued;
 		const counts: Record<string, number> = {};
 		for (const status of member ? Object.values(run.nodes) : []) counts[status] = (counts[status] ?? 0) + 1;
 		return {
-			run_id: run.id, location_id: LOCATIONS.shop, target: 'dev', snapshot_id: SNAPSHOT, snapshot_generation: 1, git_revision: null, git_dirty: false, sqb_version: '0.0.0', image_id: null,
-			job_key: run.jobKey, kind: member ? 'job' : 'group', origin: 'manual', parent_run_id: member ? live.id : null, root_run_id: live.id, trigger_id: null, trigger_name: null, tick_id: null, rerun_of_run_id: null,
-			requested_by: 'principal:tester', requester_name: 'tester', priority: 0, rewrite_history: false, status: 'running', status_reason: null,
-			queued_at: at, launched_at: at, started_at: at, ended_at: null, cancel_requested_at: null, selection_json: member ? Object.keys(run.nodes) : MODELS.map((m) => `model:${m}`), node_counts_json: counts,
-			ignored_audit_failures: 0, last_event_storage_id: member ? run.cursor : 1, narrowing: null
+			run_id: run.id, location_id: LOCATIONS.shop, target: 'dev', snapshot_id: SNAPSHOT, snapshot_generation: (member && run.generation) || 1, git_revision: null, git_dirty: false, sqb_version: '0.0.0', image_id: null,
+			job_key: run.jobKey, kind: member ? 'job' : 'group', origin: 'manual', parent_run_id: member ? live.id : null, root_run_id: live.id, trigger_id: null, trigger_name: null, tick_id: null, rerun_of_run_id: (member && run.retry?.of) || null,
+			requested_by: member && run.retry?.automatic ? 'system:retry' : 'principal:tester', requester_name: member && run.retry?.automatic ? null : 'tester', priority: 0, rewrite_history: false, status: member && run.replaced ? 'cancelled' : queued ? 'queued' : member && run.failed ? 'failed' : 'running', status_reason: null,
+			queued_at: at, launched_at: queued ? null : at, started_at: queued ? null : at, ended_at: member && run.failed ? at : null, cancel_requested_at: member ? null : (live.cancelRequestedAt ?? null), node_counts_json: counts,
+			ignored_audit_failures: 0, last_event_storage_id: member ? run.cursor : 1, narrowing: null, member_attempt: (member && run.retry?.attempt) || null,
+			version_policy: member ? null : (live.versionPolicy ?? 'newest'), skipped_versions: member ? [] : (live.skippedVersions ?? []), stale_reads: (member && run.staleReads) || []
 		};
+	}
+
+	/** As the server: the job's next attempt inside the group run under way, once its latest attempt has ended. */
+	#retryMember(route: Route, body: Record<string, unknown>) {
+		this.writes.push({ target: 'shop', path: '/runs/retry-member', body, status: 200 });
+		const live = this.groupRun;
+		const attempts = live?.members.filter((m) => m.jobKey === body.job_key) ?? [];
+		const latest = attempts.at(-1);
+		if (!live || live.id !== body.group_run_id || !latest) return json(route, { error: `${body.job_key} is not a member of this group run` }, 400);
+		if (this.retryRefusal) {
+			const error = this.retryRefusal;
+			this.retryRefusal = null;
+			return json(route, { error }, 400);
+		}
+		// An automatic retry still waiting out its delay is replaced: the new attempt takes its number and its nodes.
+		const waiting = !!latest.queued && !!latest.retry?.automatic && !latest.replaced;
+		if (!latest.failed && !waiting) return json(route, { error: `${body.job_key} is still queued or running` }, 400);
+		const source = waiting && body.scope === 'whole_job' ? attempts[0] : latest;
+		const nodes = Object.entries(source.nodes).filter(([, s]) => body.scope === 'whole_job' || s !== 'success').map(([k]) => [k, 'pending' as const]);
+		if (waiting) latest.replaced = true;
+		const attempt = waiting ? latest.retry!.attempt : (latest.retry?.attempt ?? 1) + 1;
+		live.members.push({ id: String(body.run_id), jobKey: latest.jobKey, cursor: 1, nodes: Object.fromEntries(nodes), queued: true, retry: { of: latest.id, attempt } });
+		return json(route, { applied: true });
 	}
 
 	#write(route: Route, name: TargetName, rest: string, body: Record<string, unknown>) {
@@ -387,9 +478,14 @@ export class FakeControl {
 
 	/** The catalog: the base models, and a large group run's own models in two directories its jobs share, as a nightly split by tag has. */
 	#catalog(target: TargetState) {
-		const listed = (m: string, path: string) => ({ ...this.#node(target, m), node_key: `model:${m}`, kind: 'model', name: m, path, materialization: 'table', description: null, tags: [], dependencies: [], relation: { database: null, schema: 'dev', name: m }, column_count: 3, snapshot_id: SNAPSHOT });
+		const listed = (m: string, path: string, dependencies: string[] = []) => ({ ...this.#node(target, m), node_key: `model:${m}`, kind: 'model', name: m, path, materialization: 'table', description: null, tags: [], dependencies, relation: { database: null, schema: 'dev', name: m }, column_count: 3, snapshot_id: SNAPSHOT });
 		const own = (this.groupRun?.members ?? []).flatMap((r) => Object.keys(r.nodes).map((k) => k.slice('model:'.length)).filter((m) => !MODELS.includes(m)));
-		return [...MODELS.map((m) => listed(m, `models/shop/${m}.sql`)), ...own.map((m) => listed(m, `sql/models/shared/part_${Number(m.slice(m.lastIndexOf('_') + 1)) % 2}/${m}.sql`))];
+		const shape = this.ownModels ?? { path: (i: number) => `sql/models/shared/part_${i % 2}`, reads: () => [] };
+		const ownModel = (m: string) => {
+			const [job, i] = [m.slice(0, m.lastIndexOf('_')), Number(m.slice(m.lastIndexOf('_') + 1))];
+			return listed(m, `${shape.path(i)}/${m}.sql`, shape.reads(i).map((r) => `model:${job}_${r}`));
+		};
+		return [...MODELS.map((m) => listed(m, `models/shop/${m}.sql`)), ...own.map(ownModel)];
 	}
 
 	#node(target: TargetState, model: string) {
@@ -445,8 +541,8 @@ export class FakeControl {
 			run_id: id, location_id: LOCATIONS[name], target: 'dev', snapshot_id: SNAPSHOT, snapshot_generation: 1, git_revision: null, git_dirty: false, sqb_version: '0.0.0', image_id: null,
 			job_key: null, kind: 'adhoc', origin: 'manual', parent_run_id: null, root_run_id: id, trigger_id: null, trigger_name: null, tick_id: null, rerun_of_run_id: null,
 			requested_by: 'principal:tester', requester_name: 'tester', priority: 0, rewrite_history: false, status: 'failed', status_reason: 'a node failed',
-			queued_at: at, launched_at: at, started_at: at, ended_at: at, cancel_requested_at: null, selection_json: ['model:orders'], node_counts_json: { failed: 1 },
-			ignored_audit_failures: 0, last_event_storage_id: 1, narrowing: null
+			queued_at: at, launched_at: at, started_at: at, ended_at: at, cancel_requested_at: null, node_counts_json: { failed: 1 },
+			ignored_audit_failures: 0, last_event_storage_id: 1, narrowing: null, command: ['build', '--changed', '--full-refresh']
 		};
 	}
 }

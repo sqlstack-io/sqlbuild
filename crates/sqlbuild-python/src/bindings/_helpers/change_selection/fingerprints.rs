@@ -296,34 +296,3 @@ pub(crate) fn file_digest(path: &Path) -> String {
         Err(_) => definition_digest(&["missing"]),
     }
 }
-
-/// The digest of every file below `directory`, by relative path, or `None` when it is absent.
-pub(crate) fn directory_digest(directory: &Path) -> Option<String> {
-    let mut files: Vec<(String, String)> = Vec::new();
-    let mut pending: Vec<PathBuf> = vec![directory.to_path_buf()];
-    while let Some(next) = pending.pop() {
-        let entries: std::fs::ReadDir = match std::fs::read_dir(&next) {
-            Ok(entries) => entries,
-            Err(_) => return None,
-        };
-        for entry in entries.flatten() {
-            let path: PathBuf = entry.path();
-            if path.is_dir() {
-                pending.push(path);
-            } else {
-                let relative: String = path
-                    .strip_prefix(directory)
-                    .unwrap_or(&path)
-                    .to_string_lossy()
-                    .replace('\\', "/");
-                files.push((relative, file_digest(&path)));
-            }
-        }
-    }
-    files.sort();
-    let parts: Vec<&str> = files
-        .iter()
-        .flat_map(|(path, digest)| [path.as_str(), digest.as_str()])
-        .collect();
-    Some(definition_digest(&parts))
-}

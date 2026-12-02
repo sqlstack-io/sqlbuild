@@ -50,7 +50,7 @@ _CONFLICT_FRAGMENTS: tuple[str, ...] = (
             model_columns=_MATCHING_COLUMNS,
             expected_exit_code=0,
             expected_stdout_fragments=(
-                "PASS   warehouse",
+                "PASS     warehouse",
                 "PASS=1  FAIL=0  TOTAL=1",
             ),
             expect_staged_promotion=True,
@@ -103,7 +103,7 @@ def test_given_promotion_configuration_when_running_scenario_then_matches_build_
     )
 
     result: subprocess.CompletedProcess[str] = run_sqb(
-        command=("--no-color", "scenario", "test"),
+        command=("--no-color", "scenario", "test", "--run-on", "warehouse"),
         project_dir=project_dir,
     )
 

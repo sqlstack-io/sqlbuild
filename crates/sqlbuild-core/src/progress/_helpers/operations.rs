@@ -2,9 +2,11 @@
 
 use crate::cli_text::models::CliStyle;
 use crate::progress::constants::{
-    FAILED_SUFFIX, FRESHNESS_METADATA_OPERATION, FRESHNESS_QUERY_OPERATION, NESTED_PREFIX,
-    TTY_RESOURCE_OWNER_OPERATIONS, TTY_TRANSIENT_OWNER_OPERATIONS, VISIBLE_OPERATION_LABELS,
+    BACKGROUND_OPERATIONS, BACKGROUND_PREFIX, FAILED_SUFFIX, FRESHNESS_METADATA_OPERATION,
+    FRESHNESS_QUERY_OPERATION, NESTED_PREFIX, PHASE_OPERATIONS, TTY_RESOURCE_OWNER_OPERATIONS,
+    TTY_TRANSIENT_OWNER_OPERATIONS, VERBOSE_OPERATIONS, VISIBLE_OPERATION_LABELS,
 };
+use crate::progress::main::phase_line::phase_line;
 use crate::progress::models::{ProgressEvent, ProgressProjection};
 
 fn operation_label(operation_name: &str) -> Option<&'static str> {
@@ -23,17 +25,26 @@ fn operation_attempt_label(event: &ProgressEvent) -> String {
         .unwrap_or_default()
 }
 
-fn nested_prefix(event: &ProgressEvent) -> &'static str {
+fn nested_prefix(event: &ProgressEvent, operation_name: &str) -> &'static str {
     if event.resource_attempt_id.is_some() {
         NESTED_PREFIX
+    } else if BACKGROUND_OPERATIONS.contains(&operation_name) {
+        BACKGROUND_PREFIX
     } else {
         ""
     }
 }
 
+/// Whether this operation is a step inside a phase that the settings leave out.
+fn hidden_step(projection: &ProgressProjection, name: &str) -> bool {
+    VERBOSE_OPERATIONS.contains(&name) && !projection.shows_steps()
+}
+
 /// Whether a live terminal owner shows this operation instead of a persistent row.
 fn owned_by_live_row(projection: &ProgressProjection, event: &ProgressEvent, name: &str) -> bool {
+    let shown_step: bool = VERBOSE_OPERATIONS.contains(&name) || PHASE_OPERATIONS.contains(&name);
     projection.settings.is_tty
+        && !shown_step
         && if event.resource_attempt_id.is_none() {
             TTY_TRANSIENT_OWNER_OPERATIONS.contains(&name)
         } else {
@@ -54,12 +65,19 @@ pub(crate) fn consume_operation_start(
     let Some(label) = operation_label(operation_name) else {
         return (projection, None);
     };
-    if owned_by_live_row(&projection, event, operation_name) {
+    if hidden_step(&projection, operation_name)
+        || owned_by_live_row(&projection, event, operation_name)
+    {
         return (projection, None);
     }
     projection
         .operation_starts
         .insert(operation_id.clone(), event.clone());
+    if BACKGROUND_OPERATIONS.contains(&operation_name.as_str())
+        || projection.settings.is_tty && PHASE_OPERATIONS.contains(&operation_name.as_str())
+    {
+        return (projection, None);
+    }
     if event.resource_attempt_id.is_some() && !projection.settings.debug {
         projection.quiet_operation_ids.insert(operation_id.clone());
         return (projection, None);
@@ -70,7 +88,7 @@ pub(crate) fn consume_operation_start(
     .status("START");
     let line: String = format!(
         "{}{label}{}  {status}",
-        nested_prefix(event),
+        nested_prefix(event, operation_name),
         operation_attempt_label(event)
     );
     (projection, Some(line))
@@ -103,10 +121,21 @@ pub(crate) fn consume_operation_terminal(
     else {
         return (projection, None);
     };
-    let status: String = CliStyle {
+    let style: CliStyle = CliStyle {
         use_color: projection.settings.use_color,
+    };
+    if let Some(name) = start.payload.operation_name.as_deref()
+        && PHASE_OPERATIONS.contains(&name)
+    {
+        let seconds: f64 = event.payload.duration_ms.unwrap_or_default() / 1000.0;
+        let line: String = phase_line(
+            label,
+            Some((!failed, seconds, "")),
+            (projection.settings.is_tty, style),
+        );
+        return (projection, Some(line));
     }
-    .status(if failed { "FAIL" } else { "OK" });
+    let status: String = style.status(if failed { "FAIL" } else { "OK" });
     let elapsed: String = event
         .payload
         .duration_ms
@@ -118,7 +147,10 @@ pub(crate) fn consume_operation_terminal(
     );
     let line: String = format!(
         "{}{label}{}  {status}{detail}{elapsed}",
-        nested_prefix(event),
+        nested_prefix(
+            event,
+            start.payload.operation_name.as_deref().unwrap_or_default()
+        ),
         operation_attempt_label(&start)
     );
     (projection, Some(line))

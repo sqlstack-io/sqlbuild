@@ -5,7 +5,7 @@
 
 	// The UI's one button. A small fixed set of types and sizes, so pages never style buttons by hand
 	// (ui/src/lib/components/ui/button/no-adhoc-buttons.test.ts fails on a raw <button> elsewhere):
-	//   default        solid blue primary; one per bar
+	//   default        solid neutral primary, the page's text colour; one per bar
 	//   outline        quiet secondary action, transparent with a border
 	//   accent         tinted blue, built like `stale`: the useful next action beside a status (Rerun on a run that didn't succeed)
 	//   stale          tinted purple: "needs building" (Build N changed, Build what changed)
@@ -21,11 +21,11 @@
 		base: "focus-visible:border-ring focus-visible:ring-ring/50 aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive dark:aria-invalid:border-destructive/50 rounded-(--radius) border border-transparent bg-clip-padding font-medium focus-visible:ring-3 aria-invalid:ring-3 [&_svg:not([class*='size-'])]:size-3.5 group/button inline-flex shrink-0 items-center justify-center whitespace-nowrap transition-colors outline-none select-none disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0",
 		variants: {
 			variant: {
-				default: "bg-primary text-primary-foreground hover:brightness-108",
+				default: "bg-foreground text-background hover:bg-foreground/88",
 				outline: "border-input bg-transparent text-foreground hover:bg-(--sb-hover) aria-expanded:bg-(--sb-hover) aria-pressed:bg-(--sb-hover)",
 				accent: "border-primary/45 bg-primary/14 text-primary hover:bg-primary/22 aria-expanded:bg-primary/22",
 				// Purple means "needs building": tinted for building changed nodes, outlined for nodes only behind.
-				// Execute's solid blue stays the bar's one solid button.
+				// Execute's solid primary stays the bar's one solid button.
 				stale: "border-(--sb-stale)/45 bg-(--sb-stale)/14 text-(--sb-stale) hover:bg-(--sb-stale)/22",
 				"stale-outline": "border-(--sb-stale) bg-transparent text-(--sb-stale) hover:bg-(--sb-stale)/10",
 				destructive: "border-(--sb-error)/45 bg-(--sb-error)/10 text-(--sb-error) hover:bg-(--sb-error)/18",

@@ -21,7 +21,7 @@ from sqlbuild._native import (
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
 from sqlbuild.compiler.python_nodes.types import PythonNodeKind, PythonNodeStatus, SkipMode
 from sqlbuild.errors.contracts.exceptions import ExecutorInputError
-from sqlbuild.executor.load.main._cursor_window import refuse_loaders_without_cursor
+from sqlbuild.executor.load.main._cursor_window import refuse_unusable_windows
 from sqlbuild.executor.load.main._execute import execute_source_load
 from sqlbuild.executor.load.main._persist_result import persist_loader_result
 from sqlbuild.executor.load.main._resource_kind import load_resource_kind
@@ -92,15 +92,15 @@ def execute_ingress_python_loader_nodes(
         if python_graph.nodes_by_name[name].kind == PythonNodeKind.LOADER
     )
     sql_stage_loaded: list[SourceEntry] = [source_map[name] for name in sql_stage_sources]
-    _ = refuse_loaders_without_cursor(
+    _ = refuse_unusable_windows(
         loaders=(
             *(
-                (name, loader_by_name[name].cursor_column)
+                (name, loader_by_name[name].cursor_column, source_by_loader_name.get(name))
                 for name in ingress_loader_names
                 if name in loader_by_name
             ),
             *(
-                (source.loader, source.cursor_column)
+                (source.loader, source.cursor_column, source)
                 for source in sql_stage_loaded
                 if source.loader is not None
             ),
@@ -111,6 +111,7 @@ def execute_ingress_python_loader_nodes(
             runtime.start_cursor_int,
             runtime.end_cursor_int,
         ),
+        dialect=runtime.adapter.adapter_name,
     )
     lifecycle_nodes: tuple[LifecycleExecutionNode, ...] = build_ingress_lifecycle_nodes(
         plan=PythonSqlRunLifecyclePlan(
@@ -170,6 +171,7 @@ def execute_ingress_python_loader_nodes(
         scheduler_result=scheduler_result,
         python_graph=python_graph,
         source_by_loader_name=source_by_loader_name,
+        callbacks=resolved_callbacks,
         results=results,
         result_store=resolved_result_store,
         run_id=runtime.run_id,
@@ -503,6 +505,7 @@ def _record_scheduler_skips(
     scheduler_result: LifecycleSchedulerResult,
     python_graph: PythonNodeGraph,
     source_by_loader_name: dict[str, SourceEntry],
+    callbacks: IngressCallbacks,
     results: IngressResultAccumulator,
     result_store: Any | None,
     run_id: str,
@@ -543,6 +546,8 @@ def _record_scheduler_skips(
                             run_id=run_id,
                         )
                     lifecycle.skipped(skip_code="scheduler", skip_mode=skip_mode.value)
+                if callbacks.on_node_complete is not None:
+                    callbacks.on_node_complete(skipped_result)
             continue
         if result.name not in results.python_results_by_name:
             skip_mode = result.skip_mode or SkipMode.HARD

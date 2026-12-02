@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { fitStatus, STATUS_ROOM } from './status-line';
+import { STATUS_ROOM } from './geometry';
+import { fitStatus } from './status-line';
 import type { Measure } from '$lib/components/graph/compact-title';
 
 // Every character 6 px wide at any size, so widths are easy to reason about.

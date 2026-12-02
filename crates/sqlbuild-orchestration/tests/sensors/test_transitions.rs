@@ -1,5 +1,6 @@
 //! Independent check health survives non-decisive outcomes, other scopes and cursor replay.
 
+use std::cell::Cell;
 use std::time::Duration;
 
 use serde_json::json;
@@ -11,14 +12,20 @@ use crate::declarations::models::TriggerChange;
 use crate::runs::main::listings::list_runs::list_runs;
 use crate::runs::models::{NodeOutcome, RunOutcome};
 use crate::scheduler::tests::contracts::helpers::{acquire_lease, hold_lease};
-use crate::sensors::tests::helpers::drain_sensor;
+use crate::sensors::tests::helpers::{DRAIN_TICKS, drain_sensor};
 use crate::sensors::tests::helpers::{change, finish_run, snapshot};
 use crate::sensors::tests::test_types::SensorTestCase;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
+use crate::store::_helpers::statement_count::STATEMENTS;
 use crate::store::main::migrate_store::migrate_store;
 use crate::store::tests::helpers::read_recall_events;
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
+
+/// Store statements one trigger's drain issues at most, measured at 1,699 and 1,675 on SQLite and PostgreSQL alike; one more statement per tick makes at least 1,835.
+const DRAIN_STATEMENTS_AT_MOST: usize = 1_800;
+/// Only stops a drain that never ends; the statement count, not this, bounds the work.
+const HANG_GUARD_SECONDS: u64 = 600;
 
 #[test]
 fn given_independent_check_failures_when_nondecisive_results_arrive_then_only_executed_success_recovers()
@@ -125,12 +132,25 @@ fn given_independent_check_failures_when_nondecisive_results_arrive_then_only_ex
                 .expect("triggers");
             let mut queued = 0;
             for trigger in &triggers {
-                let count = tokio::time::timeout(
-                    Duration::from_secs(5),
-                    drain_sensor(store, &lease, trigger.trigger_id),
-                )
-                .await
-                .expect("bounded ticks");
+                let (count, statements) = STATEMENTS
+                    .scope(Cell::new(0), async {
+                        let count = tokio::time::timeout(
+                            Duration::from_secs(HANG_GUARD_SECONDS),
+                            drain_sensor(store, &lease, trigger.trigger_id),
+                        )
+                        .await
+                        .unwrap_or_else(|_| {
+                            panic!("hang guard: the ticks of {} never finished", trigger.name)
+                        });
+                        (count, STATEMENTS.with(Cell::get))
+                    })
+                    .await;
+                assert!(
+                    statements <= DRAIN_STATEMENTS_AT_MOST,
+                    "{}: draining {} issued {statements} store statements over {DRAIN_TICKS} ticks",
+                    test_case.description,
+                    trigger.name
+                );
                 assert_eq!(
                     count,
                     if trigger.name == "failed_checks" {

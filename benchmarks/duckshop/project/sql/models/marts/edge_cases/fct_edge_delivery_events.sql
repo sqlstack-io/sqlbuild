@@ -1,9 +1,9 @@
 MODEL (
   description """
     One row per delivered shipment version, rebuilt by delivery date while its input is filtered by
-    order date. Disabled: a rerun of a window inserts deliveries that fall outside the deleted
-    window again, so they duplicate. It is the acceptance case for guarding out-of-window rows in
-    cursor delete_insert models; see RUNBOOK.md, "Pending acceptance cases".
+    order date. Disabled: it writes deliveries outside the window it replaces, so an incremental
+    run fails with R012 instead of duplicating them. It is the acceptance case for that refusal;
+    see RUNBOOK.md, "Rows outside the window".
   """,
   tags [edge_case],
   enabled false,

@@ -4,6 +4,7 @@ import { ApiError } from '../client';
 import { LocalChangeBus, type ConnectionState } from '../signals';
 import { stateOf } from '../node-states';
 import type {
+	MemberRetryScope,
 	AuthMode,
 	AdhocRunCheck,
 	AttentionAcknowledgement,
@@ -30,6 +31,7 @@ import type {
 	QueueEntry,
 	Run,
 	RunDetail,
+	RunEdge,
 	RunEventPage,
 	RunEventQuery,
 	RunListQuery,
@@ -39,7 +41,7 @@ import type {
 	NodeOutputPage,
 	NodeOutputSearch,
 	CheckEvidence,
-	RunStatement,
+	RunStatementPage,
 	RunCostRow,
 	IgnoredAuditFailure,
 	CostSummary,
@@ -49,7 +51,7 @@ import type {
 	CostSeriesGroup,
 	NodeState,
 	NodeStates,
-	RepublishResult, Scope,
+	Publication, RepublishResult, Scope,
 	Snapshot,
 	SnapshotNode,
 	Timeline,
@@ -248,6 +250,10 @@ export class MockApiClient implements ApiClient {
 		return this.#build.listSnapshotChanges(...args);
 	}
 
+	async listPublications(scope: Scope, query: { limit: number }): Promise<Publication[]> {
+		return (await this.listSnapshotChanges(scope, query)).map(({ generation, publishedAt, publishedBy }) => ({ generation, publishedAt, publishedBy }));
+	}
+
 	// ---- end BUILD ----
 
 	// ---- OPERATE: delegated to the operate store (operate-store.ts) ----
@@ -282,12 +288,22 @@ export class MockApiClient implements ApiClient {
 		return this.#operate.getRunDetail(scope, runId);
 	}
 
+	async getRunEdges(scope: Scope, runId: string): Promise<RunEdge[]> {
+		this.#location(scope);
+		return this.#operate.getRunEdges(runId);
+	}
+
+	async getRunFamily(scope: Scope, runId: string): Promise<{ run: Run; children: Run[] } | null> {
+		const detail = await this.getRunDetail(scope, runId);
+		return detail && { run: detail.run, children: detail.children };
+	}
+
 	async listRunEvents(scope: Scope, runId: string, query?: RunEventQuery): Promise<RunEventPage> {
 		this.#location(scope);
 		return this.#operate.listRunEvents(scope, runId, query);
 	}
 
-	async listRunStatements(scope: Scope, runId: string): Promise<RunStatement[]> {
+	async listRunStatements(scope: Scope, runId: string): Promise<RunStatementPage> {
 		this.#location(scope);
 		return this.#operate.listRunStatements(scope, runId);
 	}
@@ -369,6 +385,11 @@ export class MockApiClient implements ApiClient {
 		return this.#operate.cancelRun(scope, runId);
 	}
 
+	async retryGroupMember(scope: Scope, groupRunId: string, jobKey: string, retry: MemberRetryScope): Promise<string> {
+		this.#location(scope);
+		return this.#operate.retryGroupMember(scope, groupRunId, jobKey, retry);
+	}
+
 	async acknowledgeRun(scope: Scope, runId: string, acknowledged: boolean): Promise<void> {
 		this.#location(scope);
 		this.#operate.acknowledgeRun(runId, acknowledged, 'you');
@@ -388,11 +409,6 @@ export class MockApiClient implements ApiClient {
 		this.#location(scope);
 		// The mock's events include no skipped stored events, so nothing changes.
 		return this.#reply(void storageIds);
-	}
-
-	async rerunSelectedNodes(scope: Scope, runId: string, nodes: string[]): Promise<Run> {
-		this.#location(scope);
-		return this.#operate.rerunRun(scope, runId, 'selected', nodes);
 	}
 
 	getStatementSql(...args: Parameters<ApiClient['getStatementSql']>) {

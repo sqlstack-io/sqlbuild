@@ -413,9 +413,7 @@ def test_given_items_finishing_out_of_order_when_reported_then_rows_print_in_rep
                 warning_count=1,
             ),
             expected_fragments=(
-                "\u2713 Completed with warnings",
-                "PASS=1",
-                "WARN=1",
+                "\u2713 Completed with warnings  PASS=0  WARN=1  FAIL=0  SKIP=0  TOTAL=1",
                 "Warnings:",
                 "is_completed_order_py  (udf)",
                 "fingerprint write skipped",
@@ -538,7 +536,7 @@ def test_given_items_finishing_out_of_order_when_reported_then_rows_print_in_rep
             ),
             expected_fragments=(
                 "Failures:",
-                "Skipped (2): stg_orders, fact_orders",
+                "Skipped (2):\n  2  no reason recorded: stg_orders, fact_orders",
             ),
         ),
     ],

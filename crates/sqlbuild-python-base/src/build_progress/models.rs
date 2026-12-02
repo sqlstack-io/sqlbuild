@@ -2,6 +2,7 @@
 
 use crate::boundary::main::imported::imported;
 use crate::boundary::main::within::within;
+use crate::boundary::models::KeywordArguments;
 use crate::build_progress::_helpers::progress::context_variable;
 use crate::build_progress::_helpers::progress::persist;
 use crate::build_progress::_helpers::progress::progress_event;
@@ -38,13 +39,16 @@ use pyo3::prelude::Python;
 use pyo3::pyclass;
 use pyo3::pymethods;
 use pyo3::types::PyDict;
+use pyo3::types::PyTuple;
 use sqlbuild_core::cli_text::models::CliStyle;
 use sqlbuild_core::progress::main::claim_progress_terminal::claim_progress_terminal;
 use sqlbuild_core::progress::main::close_progress_projection::close_progress_projection;
 use sqlbuild_core::progress::main::completion_phase_line::completion_phase_line;
 use sqlbuild_core::progress::main::consume_progress_event::consume_progress_event;
 use sqlbuild_core::progress::main::format_status_spinner_line::format_status_spinner_line;
+use sqlbuild_core::progress::main::phase_line::phase_line;
 use sqlbuild_core::progress::main::progress_terminal_duration::progress_terminal_duration;
+use sqlbuild_core::progress::models::HeldAudit;
 use sqlbuild_core::progress::models::ProgressEvent;
 use sqlbuild_core::progress::models::ProgressProjection;
 use sqlbuild_core::progress::models::ProgressSettings;
@@ -83,6 +87,11 @@ impl NativeProgressProjector {
     /// Whether lines are being held back instead of written.
     pub fn is_holding(&self) -> bool {
         self.held().is_some()
+    }
+
+    /// Whether `--verbose` or `--debug` shows the steps inside each phase.
+    pub fn shows_steps(&self) -> PyResult<bool> {
+        Ok(self.locked()?.shows_steps())
     }
 
     /// Hold back every line from now on instead of writing it.
@@ -159,6 +168,17 @@ impl NativeProgressProjector {
         Ok(())
     }
 
+    /// Keep the audits of enriched seeds for their seed's row instead of printing their own rows.
+    pub fn hold_seed_audits(&self) -> PyResult<()> {
+        self.locked()?.hold_seed_audits();
+        Ok(())
+    }
+
+    /// The audits held for `seed_name`, in start order, which its row now shows.
+    pub fn take_seed_audits(&self, seed_name: &str) -> PyResult<Vec<HeldAudit>> {
+        Ok(self.locked()?.take_seed_audits(seed_name))
+    }
+
     pub(crate) fn locked(&self) -> PyResult<MutexGuard<'_, ProgressProjection>> {
         self.state
             .lock()
@@ -226,18 +246,19 @@ impl NativeProgressProjector {
 #[pymethods]
 impl NativeProgressProjector {
     #[new]
-    #[pyo3(signature = (*, stream, use_color, debug = false))]
+    #[pyo3(signature = (*, stream, use_color, debug = false, verbose = false))]
     pub fn new(
-        py: Python<'_>,
         stream: Bound<'_, PyAny>,
         use_color: bool,
         debug: bool,
+        verbose: bool,
     ) -> PyResult<Self> {
-        let coordinator: Bound<'_, PyAny> = shared_coordinator(py)?;
+        let coordinator: Bound<'_, PyAny> = shared_coordinator(stream.py())?;
         Ok(Self {
             state: Mutex::new(ProgressProjection::new(ProgressSettings {
                 use_color,
                 debug,
+                verbose,
                 is_tty: terminal_stream(&stream)?,
             })),
             stream: stream.unbind(),
@@ -299,15 +320,16 @@ impl NativeProgressProjector {
         Ok(())
     }
 
-    /// Record how one audit attempt ended, so its terminal row shows the outcome.
-    #[pyo3(signature = (*, resource_attempt_id, outcome))]
+    /// Record how one audit attempt ended and how many rows it found, so its row shows them.
+    #[pyo3(signature = (*, resource_attempt_id, outcome, row_count))]
     pub(crate) fn record_audit_outcome(
         &self,
         resource_attempt_id: &str,
         outcome: &str,
+        row_count: i64,
     ) -> PyResult<()> {
         self.locked()?
-            .record_audit_outcome(resource_attempt_id, outcome);
+            .record_audit_outcome(resource_attempt_id, outcome, row_count);
         Ok(())
     }
 
@@ -478,6 +500,135 @@ impl TransientLineCoordinator {
     }
 }
 
+/// The start or end of one command phase, which a status reporter shows by its name in both modes.
+#[pyclass(module = "sqlbuild._native", frozen, get_all, from_py_object)]
+#[derive(Clone, Debug)]
+pub struct PhaseProgress {
+    pub name: String,
+    /// The phase's time once it ended; `None` while it starts.
+    pub seconds: Option<f64>,
+    pub facts: String,
+    pub failed: bool,
+    /// Lines the phase line leads, such as one per group of rules.
+    pub details: Vec<String>,
+}
+
+impl PhaseProgress {
+    /// The start of the phase `name`.
+    #[must_use]
+    pub fn started(name: &str) -> Self {
+        Self {
+            name: name.to_owned(),
+            seconds: None,
+            facts: String::new(),
+            failed: false,
+            details: Vec::new(),
+        }
+    }
+
+    /// The end of the phase `name` after `seconds`, with what it found.
+    #[must_use]
+    pub fn ended(name: &str, seconds: f64, facts: String) -> Self {
+        Self {
+            name: name.to_owned(),
+            seconds: Some(seconds),
+            facts,
+            failed: false,
+            details: Vec::new(),
+        }
+    }
+
+    /// The failure of the phase `name` after `seconds`, with why.
+    #[must_use]
+    pub fn failed(name: &str, seconds: f64, reason: String) -> Self {
+        Self {
+            name: name.to_owned(),
+            seconds: Some(seconds),
+            facts: reason,
+            failed: true,
+            details: Vec::new(),
+        }
+    }
+}
+
+#[pymethods]
+impl PhaseProgress {
+    #[new]
+    #[pyo3(signature = (**options))]
+    pub fn new(py: Python<'_>, options: Option<Bound<'_, PyDict>>) -> PyResult<Self> {
+        let arguments = KeywordArguments::read(
+            py,
+            "PhaseProgress",
+            options,
+            (&["name"], &["seconds", "facts", "failed", "details"]),
+        )?;
+        let text = |name: &str| -> PyResult<String> {
+            let value: Bound<'_, PyAny> = arguments.value(name)?;
+            if value.is_none() {
+                return Ok(String::new());
+            }
+            value.extract()
+        };
+        let details: Bound<'_, PyAny> = arguments.value("details")?;
+        Ok(Self {
+            name: arguments.value("name")?.extract()?,
+            seconds: arguments.value("seconds")?.extract()?,
+            facts: text("facts")?,
+            failed: arguments.flag("failed")?,
+            details: if details.is_none() {
+                Vec::new()
+            } else {
+                details.extract()?
+            },
+        })
+    }
+}
+
+/// A status that keeps the phases it is given instead of showing them, for output printed later.
+#[pyclass(module = "sqlbuild._native", frozen)]
+#[derive(Debug, Default)]
+pub struct PhaseRecorder {
+    phases: Mutex<Vec<PhaseProgress>>,
+}
+
+impl PhaseRecorder {
+    /// Keep `phases` in place of the kept ones unless those are more, as a delta keeps its longest round.
+    pub fn keep_longest(&self, phases: Vec<PhaseProgress>) {
+        let mut kept = self.phases.lock().unwrap_or_else(PoisonError::into_inner);
+        if phases.len() >= kept.len() {
+            *kept = phases;
+        }
+    }
+
+    /// The phases kept so far, leaving none.
+    pub fn take(&self) -> Vec<PhaseProgress> {
+        std::mem::take(&mut *self.phases.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+}
+
+#[pymethods]
+impl PhaseRecorder {
+    #[new]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn phase(&self, progress: PhaseProgress) {
+        self.phases
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(progress);
+    }
+
+    #[pyo3(signature = (*_args, **_kwargs))]
+    pub fn start(&self, _args: &Bound<'_, PyTuple>, _kwargs: Option<&Bound<'_, PyDict>>) {}
+
+    #[pyo3(signature = (*_args, **_kwargs))]
+    pub fn complete(&self, _args: &Bound<'_, PyTuple>, _kwargs: Option<&Bound<'_, PyDict>>) {}
+
+    pub fn close(&self) {}
+}
+
 /// Render one transient status line with optional spinner updates.
 #[pyclass(module = "sqlbuild._native", frozen)]
 #[derive(Debug)]
@@ -505,6 +656,11 @@ impl TransientStatusReporter {
 
     pub fn write_persistent(&self, py: Python<'_>, text: &str) -> PyResult<()> {
         persist(self.lines.bind(py), self.stream.bind(py), text)
+    }
+
+    /// Write a muted line above the live status, which stays as it is.
+    pub fn note(&self, py: Python<'_>, message: &str) -> PyResult<()> {
+        self.write_message(py, message, true)
     }
 
     pub(crate) fn write_message(
@@ -688,7 +844,7 @@ impl TransientStatusReporter {
         slf.get().write_message(slf.py(), message, false)
     }
 
-    pub(crate) fn close(slf: &Bound<'_, Self>) -> PyResult<()> {
+    pub fn close(slf: &Bound<'_, Self>) -> PyResult<()> {
         Self::close_status(slf)?;
         let threads: Vec<Py<PyAny>> = std::mem::take(&mut slf.get().state().threads);
         for thread in threads {
@@ -728,11 +884,49 @@ impl TransientStatusReporter {
         reporter.draw(slf.py())
     }
 
-    /// Render one preflight progress update.
+    /// Start a phase with a spinner on a terminal and a `START` line elsewhere, or end it with its phase line.
+    pub fn phase(slf: &Bound<'_, Self>, progress: PhaseProgress) -> PyResult<()> {
+        let py: Python<'_> = slf.py();
+        let reporter: &Self = slf.get();
+        let Some(seconds) = progress.seconds else {
+            if reporter.enabled {
+                return Self::start(slf, progress.name);
+            }
+            reporter.state().active = true;
+            return reporter.write_persistent(
+                py,
+                &format!(
+                    "{}\n",
+                    phase_line(&progress.name, None, (false, reporter.style))
+                ),
+            );
+        };
+        Self::close(slf)?;
+        reporter.state().active = false;
+        let line: String = phase_line(
+            &progress.name,
+            Some((!progress.failed, seconds, &progress.facts)),
+            (reporter.enabled, reporter.style),
+        );
+        let mut text: String = format!("{line}\n");
+        for detail in &progress.details {
+            text.push_str(&format!(
+                "{}\n",
+                reporter.style.muted(&format!("  {detail}"))
+            ));
+        }
+        reporter.write_persistent(py, &text)
+    }
+
+    /// Render one preflight progress update: a phase, or a message.
     pub(crate) fn report_preflight_progress(
         slf: &Bound<'_, Self>,
-        message: String,
+        message: &Bound<'_, PyAny>,
     ) -> PyResult<()> {
+        if let Ok(progress) = message.cast::<PhaseProgress>() {
+            return Self::phase(slf, progress.get().clone());
+        }
+        let message: String = message.extract()?;
         if message.starts_with(PREFLIGHT_COMPLETION_PREFIX) {
             return Self::complete(slf, &message, true);
         }

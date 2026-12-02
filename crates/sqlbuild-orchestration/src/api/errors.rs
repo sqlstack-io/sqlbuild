@@ -1,5 +1,7 @@
 //! HTTP errors name the cause when the control database is unavailable; any other error never returns database diagnostics, connection strings or credentials.
 
+use std::sync::Arc;
+
 use axum::Json;
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
@@ -8,6 +10,7 @@ use uuid::Uuid;
 use crate::api::models::{ApiErrorBody, ErrorReply};
 use crate::health::main::control_cause::control_cause;
 use crate::health::models::{ControlCause, ControlTarget};
+use crate::store::constants::STATEMENT_TIMEOUT;
 use crate::store::errors::ControlError;
 
 #[derive(Debug, thiserror::Error)]
@@ -18,6 +21,28 @@ pub enum ClientError {
     Transport(#[from] reqwest::Error),
     #[error("API rejected the request with HTTP {0}")]
     Rejected(reqwest::StatusCode),
+}
+
+impl ClientError {
+    /// Whether the server may accept the same request later: it was unreachable or busy, rather than refusing it.
+    pub(crate) fn retryable(&self) -> bool {
+        match self {
+            Self::Transport(_) => true,
+            Self::Rejected(status) => Self::retryable_status(*status),
+            Self::Configuration(_) => false,
+        }
+    }
+
+    /// Whether an HTTP answer says the server, or a proxy in front of it, couldn't take the request now: rate limited, its store unavailable or busy, or no answer from behind a gateway. A plain 500 is a store failure that a retry meets again, so it isn't one.
+    pub(crate) const fn retryable_status(status: reqwest::StatusCode) -> bool {
+        matches!(
+            status,
+            reqwest::StatusCode::TOO_MANY_REQUESTS
+                | reqwest::StatusCode::BAD_GATEWAY
+                | reqwest::StatusCode::SERVICE_UNAVAILABLE
+                | reqwest::StatusCode::GATEWAY_TIMEOUT
+        )
+    }
 }
 
 #[derive(Debug)]
@@ -31,7 +56,20 @@ pub struct ApiError {
 
 impl From<ControlError> for ApiError {
     fn from(error: ControlError) -> Self {
-        let cause: Option<ControlCause> = control_cause(&error, (&ControlTarget::default(), false))
+        Self::from(&error)
+    }
+}
+
+/// A failure shared by every request that waited on one read.
+impl From<Arc<ControlError>> for ApiError {
+    fn from(error: Arc<ControlError>) -> Self {
+        Self::from(&*error)
+    }
+}
+
+impl From<&ControlError> for ApiError {
+    fn from(error: &ControlError) -> Self {
+        let cause: Option<ControlCause> = control_cause(error, (&ControlTarget::default(), false))
             .filter(ControlCause::unavailable);
         if let Some(cause) = cause {
             return Self {
@@ -56,15 +94,25 @@ impl From<ControlError> for ApiError {
             cause: None,
         };
         match error {
-            ControlError::Invalid(message) => plain(StatusCode::BAD_REQUEST, message, None),
-            ControlError::NotCheckingIn(message) => plain(StatusCode::CONFLICT, message, None),
+            ControlError::Invalid(message) => plain(StatusCode::BAD_REQUEST, message.clone(), None),
+            ControlError::ReadTimedOut(_) => plain(
+                StatusCode::GATEWAY_TIMEOUT,
+                format!(
+                    "This read ran past the control database's {}-minute limit and was stopped",
+                    STATEMENT_TIMEOUT.as_secs() / 60
+                ),
+                None,
+            ),
+            ControlError::NotCheckingIn(message) => {
+                plain(StatusCode::CONFLICT, message.clone(), None)
+            }
             ControlError::Denied {
                 reason,
                 decision_id,
             } => plain(
                 StatusCode::FORBIDDEN,
                 format!("{reason}; decision {decision_id}"),
-                Some(decision_id),
+                Some(*decision_id),
             ),
             ControlError::UnreadableSnapshot { .. }
             | ControlError::StaleGeneration

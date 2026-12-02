@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 from pathlib import Path
+from typing import cast
 
 import pytest
 
@@ -1082,6 +1084,28 @@ def test_given_source_only_selection_when_skipping_complex_intermediates_then_va
             ),
         ),
         ChainedLoaderSelectionE2ETestCase(
+            description="kind:loader builds the managed source its loader fills",
+            command=("--no-color", "build", "--select", "kind:loader"),
+            expected_raw_events_exists=True,
+            expected_intermediate_rows=((1, 1), (2, 1)),
+            expected_stdout_fragments=(
+                "loader    fetch_events",
+                "source    raw_events",
+                "PASS=2",
+            ),
+        ),
+        ChainedLoaderSelectionE2ETestCase(
+            description="a loader folder builds the managed source its loader fills",
+            command=("--no-color", "build", "--select", "python/nodes/loaders/source_rows"),
+            expected_raw_events_exists=True,
+            expected_intermediate_rows=((1, 1), (2, 1)),
+            expected_stdout_fragments=(
+                "loader    fetch_events",
+                "source    raw_events",
+                "PASS=2",
+            ),
+        ),
+        ChainedLoaderSelectionE2ETestCase(
             description="a plain build loads the chain and builds readers",
             command=("--no-color", "build"),
             expected_raw_events_exists=True,
@@ -1552,7 +1576,8 @@ def test_given_intermediate_loader_without_write_strategy_when_loading_twice_the
             command=("--no-color", "load"),
             expected_ok_rows=((1,),),
             expected_error_fragment="boom",
-            expected_skip_fragment="FAIL=1  INSUFFICIENT=0  SKIP=1",
+            expected_skip_fragment="FAIL=1  SKIP=1  TOTAL=3",
+            expected_skip_row="3/3  source    raw_bad              SKIP",
         )
     ],
     ids=lambda case: case.description,
@@ -1623,6 +1648,11 @@ def test_given_loader_dependency_failure_when_loading_then_only_dependents_skip(
     assert result.returncode == test_case.expected_return_code, result.stdout + result.stderr
     assert test_case.expected_error_fragment in result.stdout
     assert test_case.expected_skip_fragment in result.stdout
+    lines: list[str] = result.stdout.strip().splitlines()
+    assert lines[-1].startswith("\u2717 Completed with errors"), result.stdout
+    assert result.stdout.count(test_case.expected_skip_row) == 1, result.stdout
+    numbered: int = len(re.findall(r"^\s+\d+/3  ", result.stdout, re.MULTILINE))
+    assert f"TOTAL={numbered}" in lines[-1], result.stdout
     ok_rows: list[tuple[object, ...]] = query_duckdb(
         db_path=db_path,
         sql="SELECT event_id FROM raw_ok ORDER BY event_id",
@@ -1814,7 +1844,7 @@ def test_given_loader_dependency_failure_when_loading_json_then_reports_skipped_
     assert statuses_by_name["fetch_bad"] == "failed"
     assert statuses_by_name["raw_bad"] == test_case.expected_skip_fragment
     assert statuses_by_name["raw_ok"] == "success"
-    assert summary["skipped_count"] == 1
+    assert cast(dict[str, int], summary["nodes"])["skip_count"] == 1
     ok_rows: list[tuple[object, ...]] = query_duckdb(
         db_path=db_path,
         sql="SELECT event_id FROM raw_ok ORDER BY event_id",

@@ -896,6 +896,11 @@ impl NativeInputsView {
     }
 
     #[getter]
+    pub fn local_database_path_key(&self) -> Option<String> {
+        self.fields.local_database_path_key.clone()
+    }
+
+    #[getter]
     pub fn model_inputs(&self, py: Python<'_>) -> Py<PyTuple> {
         self.fields.model_inputs.clone_ref(py)
     }

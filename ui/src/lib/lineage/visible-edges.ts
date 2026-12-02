@@ -8,8 +8,8 @@ import { plural } from '$lib/format/plural';
 /** One node-level link: `from` feeds `to`. */
 export type NodeLink = { from: string; to: string };
 
-/** What a drawn edge stands for: how many node links, and the words its tooltip shows. */
-export type VisibleEdgeData = { count: number; title: string };
+/** What a drawn edge stands for: how many node links, and the words its tooltip shows; `back` counts the links the other way on a two-way edge. */
+export type VisibleEdgeData = { count: number; title: string; back?: number };
 
 export type EdgeState = 'neutral' | 'on' | 'dim';
 
@@ -27,18 +27,18 @@ export function edgeStyle(count: number, state: EdgeState = 'neutral', dashed = 
 export const linksTitle = (count: number, from: string, to: string) => `${plural(count, 'lineage link')} from ${from} to ${to}`;
 
 /**
- * One edge per pair of visible ends: each link joins `standIn(from)` and `standIn(to)`, and links
- * whose ends stand in the same place (inside one closed box) are not drawn. `label` names an end in
- * the tooltip.
+ * One edge per pair of visible ends: each link joins `standIn(from, 'from')` and `standIn(to, 'to')`,
+ * and links whose ends stand in the same place (inside one closed box) are not drawn. `label` names an
+ * end in the tooltip.
  */
 export function visibleEdges(
 	links: Iterable<NodeLink>,
-	standIn: (key: string) => string,
+	standIn: (key: string, end: 'from' | 'to') => string,
 	{ label = (id: string) => id, title = (count: number, source: string, target: string) => linksTitle(count, label(source), label(target)) }: { label?: (id: string) => string; title?: (count: number, source: string, target: string) => string } = {}
 ): (Edge & { data: VisibleEdgeData })[] {
 	const pairs = new Map<string, Edge & { data: VisibleEdgeData }>();
 	for (const link of links) {
-		const [source, target] = [standIn(link.from), standIn(link.to)];
+		const [source, target] = [standIn(link.from, 'from'), standIn(link.to, 'to')];
 		if (source === target) continue;
 		const id = `${source}-${target}`;
 		const edge = pairs.get(id);
@@ -56,4 +56,27 @@ export function edgesTouching(id: string, edges: readonly Edge[], nodes: readonl
 		return false;
 	};
 	return new Set(edges.filter((e) => within(e.source) || within(e.target)).map((e) => e.id));
+}
+
+/**
+ * A pair drawn both ways, as two folders a person kept closed while they wait on each other, as one
+ * edge with an arrow at each end and both counts in its tooltip. Every link stays drawn; only the
+ * second line of the pair goes. `label` names an end.
+ */
+export function twoWayEdges<E extends Edge>(edges: readonly E[], label: (id: string) => string = (id) => id): E[] {
+	const byPair = new Map(edges.map((e) => [`${e.source}>${e.target}`, e]));
+	const out: E[] = [];
+	for (const e of edges) {
+		const back = byPair.get(`${e.target}>${e.source}`);
+		if (!back) {
+			out.push(e);
+			continue;
+		}
+		if (e.source > e.target) continue;
+		const there = (e.data as VisibleEdgeData | undefined)?.count ?? 0;
+		const here = (back.data as VisibleEdgeData | undefined)?.count ?? 0;
+		const title = `${linksTitle(there, label(e.source), label(e.target))}; ${linksTitle(here, label(e.target), label(e.source))}`;
+		out.push({ ...e, id: `${e.source}<>${e.target}`, style: edgeStyle(Math.max(1, there + here)), data: { ...e.data, count: there + here, back: here, title } });
+	}
+	return out;
 }

@@ -47,9 +47,8 @@ from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import prepare_inline_pr
             description="CONNECT BY pseudo-columns are not mock columns",
             repo_files=build_connect_by_scenario_project_files(),
             command=("--no-color", "scenario", "test", "--run-on", "local"),
-            # Fixture checks pass; local runs are strict, so the missing snapshot is an error.
-            expected_exit_code=1,
-            expected_stdout_fragments=("error[X601]: snapshot missing",),
+            expected_exit_code=0,
+            expected_stdout_fragments=("PASS     local", "PASS=1  FAIL=0  TOTAL=1"),
         ),
     ),
     ids=lambda case: case.description,

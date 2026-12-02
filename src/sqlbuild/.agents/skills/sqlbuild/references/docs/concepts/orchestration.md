@@ -91,7 +91,7 @@ cpus = 2
 | `overlap` | No | `queue` (default) or `skip`; see [Skip overlapping runs](../cli/server.md#skip-overlapping-runs-and-retry-failures) |
 | `pools` | No | Slots the job takes of each [pool](concurrency.md#jobs-sharing-something-else-pools), such as `{ warehouse_heavy = 1 }` |
 | `schedule` | No | When the server starts the job; see below |
-| `[retry]` | No | `attempts`, the most runs in all, from 2 to 11, and `delay_seconds` from 0 to 86400; see [Retry failures](../cli/server.md#skip-overlapping-runs-and-retry-failures) |
+| `[retry]` | No | `attempts`, the most times a node runs in all, from 2 to 11, and `delay_seconds` from 0 to 86400; see [Retry failures](../cli/server.md#skip-overlapping-runs-and-retry-failures) |
 | `[settings]` | No | Build options for each run, such as `concurrency`, `vars`, `full_refresh`, `changed` or `ignore_audit_failures` ([Ignoring audit failures](audits.md#ignoring-audit-failures)) |
 | `[resources]` | No | Docker worker limits; see [Limit worker containers](../cli/server.md#limit-worker-containers) |
 
@@ -175,7 +175,8 @@ schedule = { cron = "0 3 * * *", timezone = "UTC" }
 
 A group takes `name`, `description` and `jobs`, and the same `targets`, `owner`, `overlap`,
 `pools`, `schedule` and `[retry]` as a job. Its members are jobs, never other
-groups.
+groups. `pin_version` sets which version of the project its jobs run; see
+[Choose which version each job runs](#choose-which-version-each-job-runs).
 
 When a location publishes, it records why each member waits, node by node: a node of the earlier
 job feeds a node of the waiting job, directly or through nodes no member selects, such as a source
@@ -215,12 +216,62 @@ on_failure = "skip"
 - A skipped member raises no failure alert and fires `run_event` sensors with `kinds=["skipped"]`,
   not `"failed"`. The jobs that depend on it react to it as they would to a failure, since what
   they read was not built.
+- A member that runs and skips nodes only because another member's nodes failed ends `blocked`.
+  Nothing of its own failed, so it isn't retried and raises no failure alert; the member that
+  failed does both. It fires `run_event` sensors with `kinds=["blocked"]`, not `"failed"`, and the
+  jobs that depend on it react to it as they would to a failure. A member whose run also fails on
+  its own, such as on an env file it can't read or a provider that fails to close, ends `failed`,
+  as does one whose worker stops before reporting how the run ended.
+- A member someone cancels while it's queued or running ends `cancelled`, naming who cancelled it
+  and why, and fires `run_event` sensors with `kinds=["cancelled"]`. The jobs that depend on it
+  react to it as they would to a failure, in every `on_failure` mode including `run`: a `skip`
+  member ends `skipped`, such as `skipped because orders_job was cancelled by <name>: <reason>`,
+  and the others skip the nodes downstream of it and end `blocked`. Members that don't depend on it
+  carry on, and none of them raises a failure alert. The group run then ends `cancelled`, naming
+  each cancel, unless a member also failed, which ends it `failed`. See
+  [Retry failures](../cli/server.md#skip-overlapping-runs-and-retry-failures) to cancel or retry a
+  member.
 - A member job's own `[retry]` runs it again inside the group run, and the jobs that depend on it
   wait for its final attempt before `on_failure` applies. A group's `[retry]` reruns the whole
   group's failures once the group run ends; see
   [Retry failures](../cli/server.md#skip-overlapping-runs-and-retry-failures).
 - `wait_for = "node"`, which will start each node as soon as the nodes it reads are built, is
   planned but not available yet; `sqb compile` refuses it, so use `"job"` for now.
+
+### Choose which version each job runs
+
+Each job in a group run starts on the newest published version of the project, so a fix you publish
+while the group runs reaches every job that hasn't started yet. Set `pin_version = true` to run
+every job on the version the group run started on.
+
+```toml
+# orchestration/job_groups/daily_orders_job_group.toml
+name = "daily_orders_job_group"
+description = "Stage orders, then build the marts"
+jobs = ["staging_orders_job", "orders_marts_job"]
+pin_version = true
+```
+
+| `pin_version` | Each job runs |
+| --- | --- |
+| `false` (default) | The newest published version that can run it, when the job starts |
+| `true` | The version the group run started on |
+
+- A job that is already running finishes on its version. A retry of a job starts again on the
+  newest version.
+- A job that starts on an older version than the newest one builds that version's files, also on a
+  location whose workers run without an image; see
+  [Republish](../cli/location.md#republish).
+- A version can't run a job when it removes the group, removes the job from the group, no longer
+  selects a node the job was queued with, or makes the job write more nodes or rewrite history than
+  the group run was started to. The job then runs the newest version that can, and the
+  group run's log shows a warning naming the version it skipped and why, such as
+  `orders_marts_job skipped version 3, which removes orders_marts_job from the group`. The group
+  run lists each skipped version.
+- When a job starts on a newer version than its group run, the group run's log says so.
+- A job that reads a node an earlier job in the same group run built on an older version, which has
+  changed since, still runs. The job's run lists each such input as a stale read, with the version
+  it was built on and the version it changed in.
 
 ## Schedule a job
 
@@ -295,7 +346,8 @@ Pass `name="..."` to choose another name, which must also end in `_sensor`.
 
 `kinds` take the enums `RunEventKind`, `NodeEventKind`, `CheckEventKind` and `PlatformEventKind`
 from `sqlbuild.orchestration`. `RunEventKind` has `SUCCESS`, `WARN`, `FAILED` (a node failed, was skipped or never ran),
-`CANCELLED`, `SKIPPED` (a member its group did not run) and `COMPLETED` for any of them.
+`CANCELLED`, `SKIPPED` (a member its group did not run), `BLOCKED` (a member that skipped nodes
+only because another member failed) and `COMPLETED` for any of them.
 `CheckEventKind` has `FAILED` and `WARN`. `check_event` covers checks inside job runs and manual
 builds, such as one started from the Plan page, where the event's `job` is `None`. It doesn't
 cover standalone `sqb test` or `sqb audit` runs, or `sqb scenario test`.
@@ -492,6 +544,3 @@ Details:
   true)`. The help names the way out: make the jobs agree, set a node setting in only one of
   them, or use `--no-job-settings`. It offers a flag only for the value the flag gives, such as
   `--no-tests` to turn tests off for all; no flag turns them back on.
-- Selectors are checked for syntax at compile. A selector that names a node the project does not
-  have fails when a location publishes, such as `job nightly_orders_job: unknown selector name
-  'order_total'`.

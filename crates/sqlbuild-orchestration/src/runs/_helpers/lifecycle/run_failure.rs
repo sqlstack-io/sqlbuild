@@ -19,7 +19,8 @@ use crate::store::main::append_control_event::append_control_event;
 use crate::store::main::query::query;
 use crate::store::models::{ControlEvent, ControlTransaction, Parameter};
 use crate::store::types::Row;
-use crate::warehouse_history::main::runs::read_run_failure_recall::read_run_failure_recall;
+use crate::warehouse_history::main::runs::read_run_failure_recalls::read_run_failure_recalls;
+use crate::warehouse_history::models::RunFailureRecall;
 
 /// The worker phase that ends loading the project, and the one that starts building.
 const COMPILED_PHASE: &str = "compiled";
@@ -80,14 +81,15 @@ pub(crate) async fn publish_run_failure(
         ],
     )
     .await?;
-    let (transaction, recall) = read_run_failure_recall(
+    let (transaction, mut recalls) = read_run_failure_recalls(
         transaction,
         (
-            request.run_id,
+            &[request.run_id],
             usize::try_from(RUN_FAILURE_NODE_LIMIT).unwrap_or_default(),
         ),
     )
     .await?;
+    let recall = recalls.remove(&request.run_id).unwrap_or_default();
     let keys: BTreeSet<String> = rows
         .iter()
         .filter_map(|row| row["node_key"].as_str().map(str::to_owned))
@@ -121,17 +123,11 @@ pub(crate) async fn publish_run_failure(
         serde_json::from_value(run[column].clone()).map_err(invalid)
     };
     let (started_at, ended_at) = (time("started_at")?, time("ended_at")?);
-    let error = (failed_node_count == 0 && recall.audit_count == 0).then(|| {
-        let (code, message) = recall.invocation_error.clone().unwrap_or_default();
-        RunFailureCause {
-            phase: failure_phase(
-                (run["launched_at"].is_null(), started_at.is_none()),
-                &recall.phases,
-            ),
-            code,
-            message: message.or_else(|| run["status_reason"].as_str().map(redact_error_text)),
-        }
-    });
+    let error = failure_cause(
+        (run["launched_at"].is_null(), started_at.is_none()),
+        (failed_node_count, run["status_reason"].as_str()),
+        &recall,
+    );
     let platform = PlatformEvent::RunFailed(Box::new(RunFailureEvent {
         run_id: request.run_id,
         run_kind: serde_json::from_value(run["kind"].clone()).map_err(invalid)?,
@@ -217,6 +213,22 @@ fn percent_encoded(text: &str) -> String {
         }
     }
     encoded
+}
+
+/// Why a failed run failed outside any node; `None` when its failed nodes or audits say why.
+pub(in crate::runs) fn failure_cause(
+    never: (bool, bool),
+    (failed_node_count, status_reason): (i64, Option<&str>),
+    recall: &RunFailureRecall,
+) -> Option<RunFailureCause> {
+    (failed_node_count == 0 && recall.audit_count == 0).then(|| {
+        let (code, message) = recall.invocation_error.clone().unwrap_or_default();
+        RunFailureCause {
+            phase: failure_phase(never, &recall.phases),
+            code,
+            message: message.or_else(|| status_reason.map(redact_error_text)),
+        }
+    })
 }
 
 /// Where a run failed outside any node: before launch, before its worker started, or after its last reported phase.

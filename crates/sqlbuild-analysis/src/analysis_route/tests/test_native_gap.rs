@@ -1,7 +1,9 @@
 use crate::analysis_route::main::analysis_route::analysis_route;
 use crate::analysis_route::main::native_gap::native_gap;
 use crate::analysis_route::main::skipped_analysis::skipped_analysis;
-use crate::analysis_route::models::{AnalysisRoute, GapPosition, GapSite, LocatedGap, TsqlDialect};
+use crate::analysis_route::models::{
+    AnalysisRoute, GapPosition, GapSite, LocatedGap, SnowflakeDialect, TsqlDialect,
+};
 use crate::analysis_route::tests::test_types::{
     NativeGapTestCase, PivotlessDialect, RouteTestCase, SkippedAnalysisTestCase, TsqlParseTestCase,
     TsqlTypeTestCase,
@@ -56,7 +58,7 @@ fn given_a_dialect_when_routing_analysis_then_a_native_module_or_nothing_analyse
             expected_module: Some("bigquery"),
         },
         RouteTestCase {
-            description: "databricks, read by SQLQuack's Databricks SQL parser",
+            description: "databricks, read by SQLBabel's Databricks SQL parser",
             dialect: Some("databricks"),
             expected_module: Some("databricks"),
         },
@@ -185,6 +187,44 @@ fn given_model_sql_when_probing_the_native_parser_then_its_gap_is_located_after_
         };
         assert_eq!(
             native_gap(&PivotlessDialect, &check),
+            Ok(test_case.expected_gap),
+            "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_multibyte_snowflake_text_when_probing_then_the_gap_column_counts_characters() {
+    let unexpected_eq = |column: usize, source_offset: usize| LocatedGap {
+        construct: "Unexpected token: Eq".to_owned(),
+        message: "Unexpected token: Eq".to_owned(),
+        line: 1,
+        column,
+        syntax: false,
+        source_offset: Some(source_offset),
+    };
+    let test_cases = [
+        NativeGapTestCase {
+            description: "ASCII text before the error",
+            sql: "SELECT 'grosse' AS label FROM orders WHERE row_key = = 1",
+            placeholders: &[],
+            expected_gap: Some(unexpected_eq(54, 53)),
+        },
+        NativeGapTestCase {
+            description: "multibyte text before the error, one character shorter",
+            sql: "SELECT 'größé' AS label FROM orders WHERE row_key = = 1",
+            placeholders: &[],
+            expected_gap: Some(unexpected_eq(53, 52)),
+        },
+    ];
+    for test_case in test_cases {
+        let check = SyntaxCheck {
+            sql: test_case.sql.to_owned(),
+            placeholders: Vec::new(),
+        };
+        assert_eq!(
+            native_gap(&SnowflakeDialect, &check),
             Ok(test_case.expected_gap),
             "{}",
             test_case.description

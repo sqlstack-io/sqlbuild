@@ -4,10 +4,10 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex, MutexGuard, PoisonError};
 
-use sqlquack_syntax::expressions::tree::constants::{
+use sqlbabel_syntax::expressions::tree::constants::{
     TYPED_EXPRESSION_FUNCTION, TYPED_LIKE_EXPRESSION_FUNCTION,
 };
-use sqlquack_syntax::{Expression, ExpressionWalk, Parsed};
+use sqlbabel_syntax::{Expression, ExpressionWalk, Parsed};
 
 use crate::analysis_route::main::analysis_route::analysis_route;
 use crate::analysis_route::models::AnalysisRoute;

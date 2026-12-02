@@ -116,3 +116,31 @@ pub enum Extreme {
     Max,
     Min,
 }
+
+impl DurationDigits {
+    /// The seconds of a duration in days, hours, minutes and seconds; `None` when it names years or months, which vary in length, or exceeds `i64`.
+    #[must_use]
+    pub fn fixed_seconds(&self) -> Option<i64> {
+        if !self.years.bytes().all(|byte| byte == b'0')
+            || !self.months.bytes().all(|byte| byte == b'0')
+        {
+            return None;
+        }
+        let mut total: i64 = 0;
+        for (digits, unit) in [
+            (&self.days, 86_400_i64),
+            (&self.hours, 3_600),
+            (&self.minutes, 60),
+            (&self.seconds, 1),
+        ] {
+            let mut amount: i64 = 0;
+            for digit in digits.bytes() {
+                amount = amount
+                    .checked_mul(10)?
+                    .checked_add(i64::from(digit - b'0'))?;
+            }
+            total = total.checked_add(amount.checked_mul(unit)?)?;
+        }
+        Some(total)
+    }
+}

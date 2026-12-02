@@ -31,17 +31,32 @@ pub fn verify_execution(
             "worker SQLBuild version differs from the pinned snapshot".into(),
         ));
     }
-    if input.nodes.len() != expected.node_hashes.len() {
-        return Err(ControlError::Invalid(
-            "worker node set differs from the pinned snapshot".into(),
-        ));
+    let hashes = node_hashes(input)?;
+    if let Some(key) = hashes
+        .keys()
+        .find(|key| !expected.node_hashes.contains_key(*key))
+    {
+        return Err(ControlError::Invalid(format!(
+            "worker node set differs from the pinned snapshot: {key} is not in it"
+        )));
     }
-    for (key, hash) in node_hashes(input)? {
-        if expected.node_hashes.get(&key) != Some(&hash) {
-            return Err(ControlError::Invalid(
-                "worker node content differs from the pinned snapshot".into(),
-            ));
-        }
+    if let Some(key) = expected
+        .node_hashes
+        .keys()
+        .find(|key| !hashes.contains_key(*key))
+    {
+        return Err(ControlError::Invalid(format!(
+            "worker node set differs from the pinned snapshot: {key} is missing"
+        )));
+    }
+    if let Some(key) = hashes
+        .iter()
+        .find(|(key, hash)| expected.node_hashes.get(*key) != Some(*hash))
+        .map(|(key, _)| key)
+    {
+        return Err(ControlError::Invalid(format!(
+            "worker node content differs from the pinned snapshot: {key}"
+        )));
     }
     Ok(())
 }

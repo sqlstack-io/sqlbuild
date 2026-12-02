@@ -64,12 +64,19 @@ class PlainHttpWarningTestCase:
 
 
 @dataclass(frozen=True)
+class RetainedBaselineTestCase:
+    description: str
+    expected_selection: list[str]
+    expected_hashed_nodes: frozenset[str]
+
+
+@dataclass(frozen=True)
 class SnapshotWorkerTestCase:
     description: str
     model_file: str
-    original_sql: str
-    replacement_sql: str
-    expected_error: str
+    model_sql: str
+    """The model file's contents once the project changed after the snapshot was published."""
+    expected_reason: str
 
 
 @dataclass(frozen=True)
@@ -238,6 +245,133 @@ class GroupExecutionTestCase(WorkerExecutionTestCase):
     expected_child_statuses: dict[str, tuple[str, ...]] = field(default_factory=dict)
     expected_totals: tuple[str, str | None] = ("skipped", "model:broken_orders")
     expected_marts_started: bool = True
+
+
+@dataclass(frozen=True)
+class BlockedMemberTestCase:
+    description: str
+    backend: Literal["sqlite", "postgres"]
+    expected_group: str
+    # The marts member's attempts in order, as (status, whether a person requested it).
+    expected_marts_attempts: list[tuple[str, bool]]
+    # The jobs whose runs raised a run failure alert, sorted.
+    expected_alerts: list[str]
+    # Orders, and whether totals was built.
+    expected_warehouse: list[tuple[int, int]]
+    # The sensors that requested a run, sorted.
+    expected_sensors: list[str] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class BlockedProducerLoadTestCase:
+    description: str
+    backend: Literal["sqlite", "postgres"]
+    # The member that runs the loader: marts_job, with the asset, or a member of its own.
+    loader_job: str
+    # What each job that `blocked_group_files` doesn't define, or redefines, selects.
+    selections: dict[str, str]
+    # The members the loader's member waits for in the published group.
+    expected_waits: list[str]
+    # The checked attempt's nodes, as (key, status, the node it was skipped because of).
+    expected_nodes: list[tuple[str, str, str | None]]
+
+
+@dataclass(frozen=True)
+class MemberRetryFunctionTestCase:
+    description: str
+    backend: Literal["sqlite", "postgres"]
+    # What broken_orders selects as its amount on the version published while the group runs.
+    republished_amount: str
+    # The version the person's retry of staging_job runs on.
+    expected_generation: int
+    # The versions the group run records its members passed over, as (generation, reason code,
+    # message): marts' resumed attempt reads broken_orders, so it plans its functions too.
+    expected_skipped: list[tuple[int, str, str]]
+    # The retry's nodes, as (key, status).
+    expected_nodes: list[tuple[str, str]]
+    # broken_orders' amounts once the group run ended.
+    expected_amounts: list[tuple[int]]
+
+
+@dataclass(frozen=True)
+class HeldBackMemberTestCase:
+    description: str
+    backend: Literal["sqlite", "postgres"]
+    # Files the group adds, and files written once the location published.
+    files: dict[str, str]
+    files_after_publication: dict[str, str]
+    # The marts member's status and node counts.
+    expected_marts: tuple[str, dict[str, int]]
+    # The jobs whose runs raised a run failure alert, sorted.
+    expected_alerts: list[str]
+
+
+@dataclass(frozen=True)
+class MemberCancelTestCase:
+    description: str
+    backend: Literal["sqlite", "postgres"]
+    # What every member does when a job it depends on doesn't succeed.
+    mode: Literal["partial", "skip", "run"]
+    # Which member is cancelled: staging_job mid-statement, or marts_job while it waits for it.
+    stage: Literal["running", "queued"]
+    # How the cancel arrives: a person's member cancel, or an admin's cancel of the member's run.
+    via: Literal["api", "cli"]
+    # What the independent refunds member selects.
+    refunds_sql: str
+    # Each member as (job, status, its nodes as (key, status, the node it was skipped because of)).
+    expected_members: list[tuple[str, str, list[tuple[str, str, str | None]]]]
+    # The cancelled member's record: who cancelled it, by name when a person did, and their reason.
+    expected_cancel: tuple[str | None, str | None]
+    # Each skipped member's status reason, as (job, reason).
+    expected_skip_reasons: list[tuple[str, str]]
+    # The group run's status and status reason.
+    expected_group: tuple[str, str]
+    # The jobs whose runs raised a run failure alert, sorted.
+    expected_alerts: list[str]
+    # A person's cancel of refunds_job once the group run ended, as (HTTP status, error).
+    expected_refusal: tuple[int, str | None]
+
+
+@dataclass(frozen=True)
+class CancelRetryTestCase:
+    description: str
+    backend: Literal["sqlite", "postgres"]
+    # What every member does when a job it depends on doesn't succeed.
+    mode: Literal["partial", "skip", "run"]
+    # Each attempt of marts_job, then of report_job, as (status, whether a person requested it).
+    expected_marts: list[tuple[str, bool]]
+    expected_report: list[tuple[str, bool]]
+    # marts_job is cancelled while it waits for staging_job, whose refunds peer succeeds.
+    stage: Literal["queued"] = "queued"
+    refunds_sql: str = "SELECT 5 AS amount"
+
+
+class CancelGroup(NamedTuple):
+    """A scheduled group run whose staging member is running its statement."""
+
+    worker: ScheduledWorker
+    database: str
+    url: str | None
+    gate: Path
+    group_id: str
+    # The admin's password session, to cancel members as a person.
+    session: tuple[str, str]
+
+
+class BlockedGroup(NamedTuple):
+    """A scheduled group run once its marts member ended, and the files that drive it."""
+
+    worker: ScheduledWorker
+    # The control store's URL, `sqlite://` for the server's own store.
+    database: str
+    # PostgreSQL's URL, else None.
+    url: str | None
+    # The CSV `broken_orders` reads, which holds no number until the test fixes it.
+    feed: Path
+    # The pipe `gate_orders` reads, which holds gate_job until the test opens it.
+    gate: Path
+    marts: dict[str, Any]
+    group_id: str
 
 
 @dataclass(frozen=True)
@@ -490,6 +624,18 @@ class WorkerReportTestCase:
     expected_results: str
     # Recall event types the worker always records; the report never fed them.
     expected_recall_events: frozenset[str]
+
+
+@dataclass(frozen=True)
+class HeldNodeRunTestCase:
+    description: str
+    execution: WorkerExecutionTestCase
+    # The ad-hoc command launched while another run holds `held_node`, one of the nodes it writes.
+    adhoc: list[str]
+    held_node: str
+    # What the ad-hoc run wrote, read from the warehouse once it ends.
+    warehouse_query: str
+    expected_rows: list[tuple[Any, ...]]
 
 
 @dataclass(frozen=True)
@@ -1091,3 +1237,51 @@ class LogOverflowTestCase:
     lines: int
     expected_kept: int
     expected_last_log: tuple[str, str]
+
+
+@dataclass(frozen=True)
+class PinnedVersionFilesTestCase:
+    description: str
+    # Whether version 1's file copy is still there when the marts job starts.
+    keep_copy: bool
+    expected_marts_status: str
+    # Text the marts run's status reason holds; empty matches any.
+    expected_reason: str
+    # What the warehouse holds once the group ends.
+    warehouse_query: str
+    expected_rows: list[tuple[int, ...]]
+    # The local database file, created before version 1 publishes; a name without the
+    # `.duckdb` suffix is walked as content.
+    database_file: str = "warehouse.duckdb"
+
+
+@dataclass(frozen=True)
+class ControlOutageTestCase:
+    description: str
+    backend: Literal["sqlite", "postgres"]
+    # How many items the held asset builds; each finishes while the control server is down.
+    items: int
+    expected_status: str
+    # How long the control server stays down once every item has finished.
+    held_seconds: float = 0
+    # The worker's SQLBUILD_WORKER_CONTROL_GRACE; empty for its default.
+    grace: str = ""
+    # A line the server's log must show, such as why the worker stopped.
+    expected_log: str = ""
+
+
+@dataclass(frozen=True)
+class LostWorkerTestCase:
+    description: str
+    # The DuckShop edge case that holds the expected node statuses, codes and message.
+    fixture: str
+    expected_status: str
+
+
+@dataclass(frozen=True)
+class ManagedLoaderCatalogTestCase:
+    description: str
+    # Each catalog node's kind and dependencies, by node key.
+    expected_nodes: dict[str, tuple[str, list[str]]]
+    # Each selector's selected keys and refusal code, as the server's selection API answers.
+    expected_selections: dict[str, tuple[list[str], str | None]]

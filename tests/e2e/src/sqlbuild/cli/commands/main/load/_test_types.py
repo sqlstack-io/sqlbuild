@@ -49,6 +49,8 @@ class ChainedLoaderFailureE2ETestCase:
     expected_error_fragment: str
     expected_skip_fragment: str
     expected_return_code: int = 1
+    expected_skip_row: str = ""
+    """The skipped source's numbered row, which prints before the completion line."""
 
 
 @dataclass(frozen=True)
@@ -172,3 +174,59 @@ class LoaderWindowSettingE2ETestCase:
     description: str
     option: str
     expected_error_fragment: str
+
+
+@dataclass(frozen=True)
+class LoaderCursorBoundsE2ETestCase:
+    """A full load of a `delete_insert` loader whose source declares `columns` over `values`, then
+    a load bounded by `bounds`: its outcome, the loader's calls and the rows."""
+
+    description: str
+    columns: str
+    values: str
+    bounds: tuple[str, ...]
+    expected_return_code: int
+    expected_fragment: str
+    expected_calls: tuple[str, ...]
+    expected_rows: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
+class IntermediateLoaderCursorBoundsE2ETestCase:
+    """A full load through an intermediate loader with cursor `cursor_type` over `values`, then a
+    load bounded by `bounds` that is refused: the message, the loader's calls and the rows."""
+
+    description: str
+    cursor_type: str
+    values: str
+    bounds: tuple[str, ...]
+    expected_fragment: str
+    expected_calls: tuple[str, ...]
+    expected_rows: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
+class LoaderNamingE2ETestCase:
+    """A loader with `options` yielding `rows` into `raw_metrics`, whose sources file declares
+    `columns`, after `setup` runs in its database: the table's columns and rows."""
+
+    description: str
+    options: str
+    columns: tuple[tuple[str, str], ...]
+    rows: str
+    setup: str
+    expected_columns: tuple[tuple[object, ...], ...]
+    expected_rows: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
+class LoaderTableNamingE2ETestCase:
+    """A loader with `options` filling a source whose `table:` is `table`: the load's exit code,
+    a fragment of its output, and the tables it leaves."""
+
+    description: str
+    options: str
+    table: str
+    expected_return_code: int
+    expected_fragment: str
+    expected_tables: tuple[str, ...]

@@ -1,4 +1,5 @@
 // Where a graph's view goes when it is fitted. Pure; no side effects.
+import { CARD_HEIGHT, CARD_WIDTH } from './geometry';
 
 export type Rect = { x: number; y: number; width: number; height: number };
 export type Viewport = { x: number; y: number; zoom: number };
@@ -6,9 +7,6 @@ export type Viewport = { x: number; y: number; zoom: number };
 /** A card's title size on the canvas (`.name` in the node cards), and the smallest it may appear on screen. */
 export const CARD_TITLE_PX = 12.5;
 export const MIN_TITLE_PX = 11;
-/** Every card's width on the canvas. */
-export const CARD_WIDTH = 236;
-
 /** Space kept between the card a large graph's view starts on and the edge of the view. */
 export const ANCHOR_MARGIN = 24;
 
@@ -154,6 +152,25 @@ export function absolutePosition(nodes: readonly Placed[], id: string): { x: num
 		y += at.position.y;
 	}
 	return { x, y };
+}
+
+type Sized = Placed & { width?: number; height?: number; measured?: { width?: number; height?: number } };
+
+/**
+ * The view, at the same zoom, centred on card `id` when it lies outside a panel `width` × `height`, as
+ * when a side panel opening narrows the graph; null when it is in view or not drawn.
+ */
+export function viewKeeping(nodes: readonly Sized[], id: string, view: Viewport, { width, height }: { width: number; height: number }): Viewport | null {
+	const node = nodes.find((n) => n.id === id);
+	const at = node && absolutePosition(nodes, id);
+	if (!node || !at) return null;
+	const { x, y, zoom } = view;
+	const w = (node.measured?.width ?? node.width ?? CARD_WIDTH) * zoom;
+	const h = (node.measured?.height ?? node.height ?? CARD_HEIGHT) * zoom;
+	const left = at.x * zoom + x;
+	const top = at.y * zoom + y;
+	if (left >= 0 && left + w <= width && top >= 0 && top + h <= height) return null;
+	return { zoom, x: (width - w) / 2 - at.x * zoom, y: (height - h) / 2 - at.y * zoom };
 }
 
 /**

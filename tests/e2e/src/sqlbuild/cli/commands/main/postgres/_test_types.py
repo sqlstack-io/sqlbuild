@@ -72,6 +72,15 @@ class PostgresSnapshotE2ETestCase:
 
 
 @dataclass(frozen=True)
+class PostgresSnapshotLeftoverRebuildE2ETestCase:
+    """A first snapshot full refresh whose final audit fails, refreshed again, then fixed."""
+
+    description: str
+    expected_failure_fragment: str
+    expected_rows_after_recovery: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
 class PostgresSnapshotApplyE2ETestCase:
     description: str
     expected_current_check_rows: tuple[tuple[object, ...], ...]
@@ -243,3 +252,23 @@ class PostgresNativeColumnTypesE2ETestCase:
     rows: str
     expected_types: tuple[tuple[str, str], ...]
     expected_rows: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
+class PostgresLoaderCursorBoundsE2ETestCase:
+    """A full load of a DATE-cursor `delete_insert` loader into Postgres, then a load bounded by
+    `bounds`: the loader's calls and the table's rows."""
+
+    description: str
+    bounds: tuple[str, ...]
+    expected_calls: tuple[str, ...]
+    expected_rows: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
+class PostgresPreservedOwnTablesE2ETestCase:
+    """A `preserve` target on Postgres and the schema SQLBuild's own tables must go to."""
+
+    description: str
+    loader_line_template: str
+    expected_own_schema_template: str

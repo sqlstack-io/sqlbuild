@@ -23,7 +23,7 @@ async function snapshot(page: Page) {
 		line: (await page.getByTestId('log-filter-active').count()) ? (await page.getByTestId('log-filter-active').textContent())?.trim() : null,
 		rows: await page.locator('.log tbody tr').evaluateAll((rows) => rows.slice(0, 40).map((r) => (r.textContent ?? '').replace(/\s+/g, ' ').trim())),
 		pressed: await page.locator('[aria-pressed="true"], [aria-current="true"]').evaluateAll((els) => els.map((e) => (e.textContent ?? '').trim()).filter(Boolean).sort()),
-		layout: [await logCount(page), await page.getByRole('radio', { name: 'Events' }).count(), await page.getByRole('button', { name: 'Levels' }).count(), await page.getByRole('button', { name: 'Kinds' }).count() + (await page.locator('.filters .menu-trigger').count())]
+		layout: [await logCount(page), await page.getByRole('radio', { name: 'Events' }).count(), await page.getByRole('group', { name: 'Levels' }).getByRole('button').count(), await page.getByRole('button', { name: 'Kinds' }).count() + (await page.locator('.filters .menu-trigger').count())]
 	};
 }
 
@@ -33,7 +33,8 @@ const QUICK_FILTERS: { run: string; name: string; control: (page: Page) => Retur
 	{ run: RUN, name: 'the failed-audits figure', control: (p) => summary(p).getByRole('link', { name: '1 audit failed' }), text: 'kind:audit outcome:failed' },
 	{ run: RUN, name: 'the built figure', control: (p) => summary(p).getByRole('link', { name: '1 built' }), text: 'outcome:built' },
 	{ run: '/runs/run-4f2a?mock', name: 'the skipped figure', control: (p) => summary(p).getByRole('link', { name: /^\d+ skipped$/ }), text: 'outcome:skipped' },
-	{ run: RUN, name: 'the Errors chip', control: (p) => p.getByRole('button', { name: /^Errors \d/ }), text: 'level:error' }
+	{ run: RUN, name: 'the Errors button', control: (p) => p.getByRole('button', { name: /^Errors \d/ }), text: 'level:error' },
+	{ run: RUN, name: 'the Info button', control: (p) => p.getByRole('group', { name: 'Levels' }).getByRole('button', { name: 'Info', exact: true }), text: 'level:info' }
 ];
 
 for (const q of QUICK_FILTERS) {
@@ -116,6 +117,7 @@ for (const how of ['✕', 'Esc'] as const) {
 // widen it, and Run sends exactly the command shown, which the new run names as where it came from.
 test('Rerun opens the plan page on what failed, and Run sends the command shown', async ({ page }) => {
 	await open(page, '/runs/run-pa93?mock');
+	await expect(page.getByTestId('rerun-menu')).toHaveText('Rerun failed');
 	await page.getByTestId('rerun-menu').click();
 	await page.getByRole('menuitem', { name: /Rerun what didn't succeed/ }).click();
 	const command = page.getByRole('textbox', { name: 'Command' });
@@ -145,6 +147,19 @@ test('an Operator can run the default rerun of a failure whose downstream other 
 	await page.goto(`/plan?mock&as=operator&cmd=${encodeURIComponent('sqb build -s failed:run-4f2a+')}`);
 	await expect(page.getByText(/run\.rerun covers only a build of the runs it names, and .+ not in the runs it names/)).toBeVisible({ timeout: 20_000 });
 	await expect(page.getByRole('button', { name: 'Run', exact: true })).toBeDisabled();
+});
+
+// A selection over a run still under way takes what it had ended by the request: failed:<id> says what it had
+// failed so far and never takes the nodes still pending or running, and run:<id> is the run's whole selection.
+test('a plan over a run still running says what it had failed so far', async ({ page }) => {
+	await page.goto(`/plan?mock&cmd=${encodeURIComponent('sqb build -s run:run-9d21 failed:run-9d21')}`);
+	await expect(page.getByTestId('plan-still-running')).toHaveText("Run 9d21 is still running: failed so far (0) and what they block (0). What fails after you start this isn't included.", { timeout: 20_000 });
+	await page.goto(`/plan?mock&cmd=${encodeURIComponent('sqb build -s run:run-9d21')}`);
+	await expect(page.getByText(/Unchanged 9 nodes|9 nodes/).first()).toBeVisible({ timeout: 20_000 });
+	await expect(page.getByTestId('plan-still-running')).toHaveCount(0);
+	await page.goto(`/plan?mock&cmd=${encodeURIComponent('sqb build -s failed:run-9d21')}`);
+	await expect(page.getByTestId('adhoc-error')).toContainText('the selectors match no nodes', { timeout: 20_000 });
+	await expect(page.getByTestId('plan-still-running')).toHaveCount(0);
 });
 
 // Several runs rerun as one selection, not one plan per run.

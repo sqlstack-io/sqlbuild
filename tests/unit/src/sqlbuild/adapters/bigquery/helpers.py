@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from pathlib import Path
-from types import MappingProxyType
+from types import MappingProxyType, SimpleNamespace
 from typing import Any, cast
 
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
@@ -191,6 +191,25 @@ class FakeBigQueryFailingClient(FakeBigQueryClient):
         return FakeBigQueryFailingJob(self.query_error)
 
 
+class FakeBigQueryFirstQueryFailingClient(FakeBigQueryClient):
+    """Client double whose first query fails with `first_error` and whose later queries succeed."""
+
+    def __init__(self, *, first_error: Exception) -> None:
+        super().__init__(statement_type="CREATE_TABLE_AS_SELECT")
+        self.pending: list[FakeBigQueryJob | FakeBigQueryFailingJob] = [
+            FakeBigQueryFailingJob(first_error)
+        ]
+
+    def query(self, sql: str, *, location: str | None) -> FakeBigQueryJob | FakeBigQueryFailingJob:
+        self.queries.append((sql, location))
+        jobs: list[FakeBigQueryJob | FakeBigQueryFailingJob] = [
+            *self.pending,
+            FakeBigQueryJob(self.rows, statement_type=self.statement_type),
+        ]
+        self.pending = []
+        return jobs[0]
+
+
 class FakeBigQueryMissingDatasetClient(FakeBigQueryClient):
     def get_dataset(self, dataset_id: str) -> object:
         self.dataset_ids.append(dataset_id)
@@ -216,6 +235,12 @@ class FakeBigQueryBadRequest(Exception):
 
 class FakeBigQueryJobClient(FakeBigQueryClient):
     """Client double accepting copy and load jobs."""
+
+    def get_table(self, name: str) -> SimpleNamespace:
+        del name
+        return SimpleNamespace(
+            time_partitioning=None, range_partitioning=None, clustering_fields=None
+        )
 
     def copy_table(self, origin: str, destination: str, **kwargs: Any) -> FakeBigQueryJob:
         del origin, destination, kwargs
@@ -342,3 +367,25 @@ def queried_names(params: dict[str, object]) -> tuple[str, ...]:
     """The table names one recorded JOBS read asked about."""
 
     return tuple(cast(list[str], params["object_names"]))
+
+
+def refusing_bigquery_client(message: str) -> FakeBigQueryFirstQueryFailingClient:
+    """A client whose first query fails with a BigQuery `invalid` error carrying `message`."""
+
+    return FakeBigQueryFirstQueryFailingClient(
+        first_error=FakeBigQueryBadRequest(
+            message, errors=[{"reason": "invalid", "message": message}]
+        )
+    )
+
+
+def create_orders_table(client: FakeBigQueryFirstQueryFailingClient) -> None:
+    """Create `shop.sales.orders`, clustered by product_id, through `client`."""
+
+    BigQueryAdapter().create_table_as(
+        connection=_BigQueryConnection(client=client, location="US"),
+        destination="shop.sales.orders",
+        sql="SELECT 1 AS order_id",
+        config={"physical_storage": {"cluster_by": ["product_id"]}},
+        statement_recorder=StatementRecorder(),
+    )

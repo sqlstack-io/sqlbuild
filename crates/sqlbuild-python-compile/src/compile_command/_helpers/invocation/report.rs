@@ -51,6 +51,7 @@ const REPORT_OPTIONS: (&[&str], &[&str]) = (
         "use_color",
         "timings_ms",
         "default_rules_notice",
+        "verbose",
     ],
 );
 const HOOK_KEYS: [&str; 2] = ["pre_hooks", "post_hooks"];
@@ -182,8 +183,8 @@ impl<'py> ReportInputs<'py> {
         Ok(selected)
     }
 
-    fn semantic_notice(&self, reader: &SurrogateText) -> PyResult<Option<String>> {
-        coverage_notice(&self.semantic_coverage()?, reader)
+    fn semantic_notice(&self, reader: &SurrogateText, verbose: bool) -> PyResult<Option<String>> {
+        coverage_notice(&self.semantic_coverage()?, reader, verbose)
     }
 
     /// `written.target_dir / "compiled"`, or `"compiled-failed"` when Rules failed, relative to its `target` directory, POSIX style.
@@ -398,12 +399,13 @@ pub(crate) fn format_compile_text<'py>(
     } else {
         LineageNote::Silent
     };
+    let verbose: bool = arguments.passed("verbose")? && arguments.flag("verbose")?;
     let report: CompileTextReport = CompileTextReport {
         style: CliStyle {
             use_color: arguments.flag("use_color")?,
         },
         models,
-        semantic_notice: inputs.semantic_notice(&reader)?,
+        semantic_notice: inputs.semantic_notice(&reader, verbose)?,
         default_rules_notice: arguments.value("default_rules_notice")?.extract()?,
         diagnostics: shown_diagnostics(&inputs, &reader)?,
         seed_count: inputs.selected_count(&[SEED_TYPE])?,
@@ -414,6 +416,7 @@ pub(crate) fn format_compile_text<'py>(
         failed_model_sql: inputs.failed_model_sql()?,
         manifest: inputs.manifest,
         lineage,
+        verbose,
     };
     reader.python(py, &compile_text(&report))
 }
@@ -422,6 +425,7 @@ pub(crate) fn format_compile_text<'py>(
 fn coverage_notice(
     coverage: &Bound<'_, PyDict>,
     reader: &SurrogateText,
+    verbose: bool,
 ) -> PyResult<Option<String>> {
     let mut reasons: Vec<(String, Vec<String>)> = Vec::new();
     for (name, values) in coverage.iter() {
@@ -431,7 +435,7 @@ fn coverage_notice(
             .collect::<PyResult<_>>()?;
         reasons.push((reader.text(&name)?, values));
     }
-    Ok(notice_text(&reasons))
+    Ok(notice_text(&reasons, verbose))
 }
 
 pub(crate) fn dict<'py>(
@@ -962,7 +966,7 @@ pub(crate) fn compile_json<'py>(
         Some(notice) => {
             let coverage: Bound<'py, PyDict> = inputs.semantic_coverage()?;
             let reader: SurrogateText = SurrogateText::default();
-            if let Some(text) = coverage_notice(&coverage, &reader)? {
+            if let Some(text) = coverage_notice(&coverage, &reader, true)? {
                 notice(reader.python(py, &text)?)?;
             }
             Some(coverage)

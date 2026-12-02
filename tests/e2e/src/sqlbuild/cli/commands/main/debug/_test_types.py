@@ -10,6 +10,7 @@ class DebugCliTestCase:
     expected_stdout_fragment: str
     expected_returncode: int = 0
     project_toml: str = ""
+    extra_files: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True)

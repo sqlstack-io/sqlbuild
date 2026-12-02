@@ -44,7 +44,7 @@ const PAGE_READS: [RegExp, Read][] = [
 			return [c.listRunRows(s, { ...toQuery(params, Date.now()), cursor: null, limit: 50 }), c.runTabCounts(s, toQuery(params, Date.now(), 'all')), c.listQueue(s)];
 		}
 	],
-	[/^\/runs\/([^/]+)$/, (c, s, m) => [c.getRunDetail(s, part(m))]],
+	[/^\/runs\/([^/]+)$/, (c, s, m) => [c.getRunDetail(s, part(m)), c.getRunFamily(s, part(m))]],
 	[/^\/jobs$/, (c, s) => [c.listJobs(s), c.listTriggers(s)]],
 	[/^\/jobs\/([^/]+)$/, (c, s, m) => [c.getJob(s, part(m)), c.listRuns(s, { jobKey: part(m), limit: 50 }), c.listTriggers(s)]],
 	[/^\/triggers$/, (c, s) => [c.listTriggers(s)]],

@@ -1,24 +1,28 @@
 import { to } from '$lib/paths';
-import { STATEMENT_LIMIT, type RunEvent, type RunNode, type RunNodeError } from '$lib/api';
+import { type MemberRetryScope, type RunEdge, type RunEvent, type RunNode, type RunNodeError } from '$lib/api';
 import { untrack } from 'svelte';
-import { followEvents, followOutput, newFollow, type RunFollow } from './api/follow';
+import { followEvents, followOutput, followStatements, newFollow, type RunFollow } from './api/follow';
 import { errorMessage } from '$lib/platform/labels';
 import { app } from '$lib/state/app.svelte';
 import { createResource } from '$lib/state/resource.svelte';
 import { createSelection } from '$lib/state/selection.svelte';
-import { nodeLabel, shortRunId } from '$lib/operate/labels';
+import { nodeLabel } from '$lib/operate/labels';
 import { planHref } from '$lib/run/command';
 import { pageMemory } from './utils/page-memory';
 import { runFailures, summaryOf, withNameToggled, type RunFailure } from './utils';
 import { holdsText, QUICK, toggleText } from './utils/log-query';
 import { isActiveRun } from '$lib/status';
+import { formatStamp } from '$lib/format/time';
 import type { BottomTab } from './types';
-import { bannersFor, groupNodes, progressOf, runCostOf } from './utils';
+import { bannersFor, currentNodes, groupNodes, latestAttempts, progressOf, runCostOf, spanVersions } from './utils';
 import type { RowState } from './utils/run-tree';
+import { groupRetryRows } from './utils/group-retry-rows';
 
 function message(error: unknown): string {
 	return error instanceof Error ? error.message : String(error);
 }
+
+const NO_EDGES: RunEdge[] = [];
 
 /** Run detail state: data, the node selection that filters the bottom pane, and actions. */
 export function createRunDetailState(runId: string) {
@@ -30,10 +34,33 @@ export function createRunDetailState(runId: string) {
 	// instead of falling ever further behind.
 	const BULKY = { every: 3000 };
 	// `runs` too: a job run or rerun of this run is queued as a run of its own.
-	const detailRes = createResource((client, scope) => client.getRunDetail(scope, runId), (): string[] => ['runs', ...runTopics()], { every: 1000 });
+	// Raw: each reload replaces the detail whole, and a node unchanged since the last read keeps its object, so
+	// the work cached per node object is reused instead of every node coming back as a new proxy.
+	const detailRes = createResource((client, scope) => client.getRunDetail(scope, runId), (): string[] => ['runs', ...runTopics()], { every: 1000, raw: true });
+	// The page shows without the lineage, read once the nodes are and again when their count moves; skip causes and
+	// ready nodes wait for it. A signal asks again, which costs nothing while the count holds and retries a failed read.
+	const nodeCount = $derived(detailRes.data?.nodes.length ?? null);
+	const edgesRes = createResource(
+		async (client, scope) => (nodeCount === null ? null : { nodeCount, edges: await client.getRunEdges(scope, runId, nodeCount) }),
+		(): string[] => ['runs', ...runTopics()],
+		{ raw: true }
+	);
+	// Derived, so a reload that brings the same lineage back leaves what reads it alone.
+	const edges = $derived(edgesRes.data?.edges ?? NO_EDGES);
+	const edgesKnown = $derived(!edgesRes.error && edgesRes.data?.nodeCount === nodeCount);
 	// A group run's own reads are nearly empty, so its log and statements gather its job runs' too.
-	// A string, so the reads below reload only when the set of runs changes, not on every detail reload.
-	const runKey = $derived([runId, ...(detailRes.data?.children ?? []).map((c) => c.id)].join(','));
+	// A string of the sorted IDs, so the reads below reload only when the set of runs changes: not on every detail
+	// reload, nor when a reload lists the job runs in another order, which would read every one again at once.
+	const runKey = $derived([runId, ...(detailRes.data?.children ?? []).map((c) => c.id).sort()].join(','));
+	/** The runs of `key` as the page shows them: the run, then its job runs in the detail's order, read without following it. */
+	const inOrder = (key: string): string[] => {
+		const order = [runId, ...untrack(() => (detailRes.data?.children ?? []).map((c) => c.id))];
+		const rank = (id: string) => {
+			const i = order.indexOf(id);
+			return i < 0 ? order.length : i;
+		};
+		return key.split(',').sort((a, b) => rank(a) - rank(b));
+	};
 	/** Each of the page's runs changes under its own topic: the bulky reads follow those, not the location's runs. */
 	const runTopics = (): string[] => runKey.split(',').map((id) => `run:${id}`);
 	// How many signals each run had, and how many of each other kind, such as `all` (a reconnect, which may
@@ -55,7 +82,7 @@ export function createRunDetailState(runId: string) {
 		let answered = $state<string | null>(null);
 		const readAll = async (): Promise<T[]> => {
 			const asked = runKey;
-			const parts = asked.split(',').map(async (id) => {
+			const parts = inOrder(asked).map(async (id) => {
 				const seen = ['all', ...topics(id)].map((key) => signalled.get(key) ?? 0).join('/');
 				const key = `${app.scope?.locationId}|${id}`;
 				const kept = held.get(key);
@@ -77,7 +104,7 @@ export function createRunDetailState(runId: string) {
 			}
 		};
 	}
-	// Each run's events and output carry on from where the last read stopped, and a run read once
+	// Each run's events, output and statements carry on from where the last read stopped, and a run read once
 	// after it ended is not read again: its record cannot change.
 	const follows = new Map<string, RunFollow>();
 	const followOf = (id: string) => follows.get(id) ?? follows.set(id, newFollow()).get(id)!;
@@ -86,28 +113,29 @@ export function createRunDetailState(runId: string) {
 		const d = untrack(() => detailRes.data);
 		return new Set([d?.run, ...(d?.children ?? [])].filter((r) => r && !isActiveRun(r.status)).map((r) => r!.id));
 	};
-	let nodeLogs = $state<RunEvent[]>([]);
+	// Replaced whole on each read, never changed in place: kept raw, so a line keeps its object and its run's log part is kept.
+	let nodeLogs = $state.raw<RunEvent[]>([]);
 	const eventsOf = perRun((id) => followEvents(app.client, app.scope!, followOf(id), { id, ended: endedRuns().has(id) }));
 	const eventsRes = createResource(
 		(client) => (client.supports('listRunEvents') ? eventsOf.read().then((events) => events.sort((a, b) => a.occurredAt.localeCompare(b.occurredAt))) : Promise.resolve([])),
 		runTopics,
-		BULKY
+		{ ...BULKY, raw: true }
 	);
 	const outputOf = perRun((id) => followOutput(app.client, app.scope!, followOf(id), { id, ended: endedRuns().has(id) }));
 	const outputRes = createResource(
 		(client) => {
 			if (!client.supports('listRunOutput') || !app.can('view.evidence')) return Promise.resolve([]);
 			return outputOf.read().then((lines) => {
-				nodeLogs = runKey.split(',').flatMap((id) => followOf(id).logs);
+				nodeLogs = inOrder(runKey).flatMap((id) => followOf(id).logs);
 				return lines.sort((a, b) => a.at.localeCompare(b.at));
 			});
 		},
 		runTopics,
-		BULKY
+		{ ...BULKY, raw: true }
 	);
 	/** The runs' events with the lines their nodes logged with `ctx.log`, in time order. */
 	const events = $derived(nodeLogs.length ? [...(eventsRes.data ?? []), ...nodeLogs].sort((a, b) => a.occurredAt.localeCompare(b.occurredAt)) : (eventsRes.data ?? []));
-	const statementsOf = perRun((id) => app.client.listRunStatements(app.scope!, id));
+	const statementsOf = perRun((id) => followStatements(app.client, app.scope!, followOf(id), { id, ended: endedRuns().has(id) }));
 	const statementsRes = createResource((client) => (client.supports('listRunStatements') ? statementsOf.read() : Promise.resolve([])), runTopics, BULKY);
 	// A run's cost arrives only with a warehouse sync, not as the run moves.
 	const costOf = perRun((id) => app.client.listRunCost(app.scope!, id), () => ['warehouse_sync']);
@@ -115,9 +143,34 @@ export function createRunDetailState(runId: string) {
 
 	const detail = $derived(detailRes.data ?? null);
 	const run = $derived(detail?.run ?? null);
+	// The versions a group run has gone through, when more than one, and when each was published: read only for
+	// such a run, and again only when its versions change.
+	const versions = $derived(spanVersions(run, detail?.children ?? [], run && isActiveRun(run.status) ? (app.snapshot?.generation ?? null) : null));
+	/** The newest version the run or any of its started jobs is on, whether or not its jobs differ. */
+	const newestStarted = $derived(Math.max(run?.snapshotGeneration ?? 0, ...(detail?.children ?? []).flatMap((c) => (c.startedAt && c.snapshotGeneration !== null ? [c.snapshotGeneration] : []))));
+	/**
+	 * When each version from the group run's first to the newest was published, newest first, as many as that span.
+	 * Read from the run and its job runs as the detail's own run read lists them, before their nodes and the reads
+	 * that follow, so the versions a run took are marked as soon as it opens: for a live run, which may take the
+	 * newest at any moment, and for an ended one with a job started on another version or a version passed over.
+	 */
+	const familyRes = createResource((client, scope) => client.getRunFamily(scope, runId));
+	const spanLimit = $derived.by(() => {
+		const family = familyRes.data;
+		const first = family?.run.kind === 'group' ? family.run.snapshotGeneration : null;
+		const newest = app.snapshot?.generation ?? null;
+		if (!family || first === null || newest === null || newest <= first) return 0;
+		const moved = family.children.some((c) => c.startedAt && c.snapshotGeneration !== null && c.snapshotGeneration !== first);
+		const spans = isActiveRun(family.run.status) || family.run.skippedVersions.length > 0 || moved;
+		return spans ? Math.min(100, newest - first + 1) : 0;
+	});
+	const publishedRes = createResource((client, scope) => (spanLimit ? client.listPublications(scope, { limit: spanLimit }) : Promise.resolve([])), ['snapshot']);
+	const published = $derived(new Map((publishedRes.data ?? []).map((c) => [c.generation, c])));
 	const nodes = $derived(detail?.nodes ?? []);
+	/** A group run's nodes as they stand: each job's once, at its newest attempt; the tree and the counts read these. */
+	const current = $derived(currentNodes(detail?.children ?? [], nodes));
 	const active = $derived(!!run && isActiveRun(run.status));
-	const progress = $derived(progressOf(nodes));
+	const progress = $derived(progressOf(current));
 	const nodeGroups = $derived(groupNodes(nodes, active));
 	/** The timeline shows every node: quick filters narrow the log, through its filter text, and nothing else. */
 	const shownNodes = $derived(nodes);
@@ -129,12 +182,17 @@ export function createRunDetailState(runId: string) {
 	let treeFilter = $state<RowState | null>(remembered('treeFilter', null));
 	/** On a group run, the member job whose detail is open above the log. */
 	let memberRun = $state<string | null>(remembered('memberRun', null));
+	/** Each job's latest attempt, by job, so an open job and a refusal follow a retry. */
+	const latestByJob = $derived(new Map(latestAttempts(detail?.children ?? []).map((c) => [c.jobKey ?? c.id, c.id])));
+	const jobOfRun = (id: string) => (detail?.children ?? []).find((c) => c.id === id)?.jobKey ?? id;
+	/** The open job's latest attempt: a retry queued while it is open takes its place. */
+	const openMember = $derived(memberRun ? (latestByJob.get(jobOfRun(memberRun)) ?? memberRun) : null);
+	/** Session option: a header job count narrows a group run's tree to the jobs with that outcome. */
+	let jobFilter = $state<string | null>(remembered('jobFilter', null));
 	const cause = $derived(outputRes.data?.find((l) => l.error)?.text ?? null);
-	// The failure summary leads when it knows what failed; the worker's own end line is never a reason.
-	const housekeeping = (text: string | null) => !!text && /worker executor completed|closed its connections/.test(text);
 	/** What made the run fail, with the error text read so far (behind view.evidence); the summary, the menu and the banners share it. */
 	const failures = $derived(
-		runFailures(nodes, events, statementsRes.data ?? [], run?.target ?? '', {
+		runFailures(current, events, statementsRes.data ?? [], run?.target ?? '', {
 			node: (n) => {
 				const read = nodeErrors[`${n.runId}/${n.nodeKey}`];
 				return read && 'nodeKey' in read ? read.message : null;
@@ -142,23 +200,13 @@ export function createRunDetailState(runId: string) {
 			audit: (eventId) => auditErrors[eventId] ?? null
 		})
 	);
-	const failureCount = $derived(failures.length);
 	const banners = $derived(
 		detail
-			? bannersFor(housekeeping(detail.run.statusReason) ? { ...detail, run: { ...detail.run, statusReason: null } } : detail, app.now, housekeeping(cause) ? null : cause).filter((b) => b.key !== 'failed' || !failureCount)
+			? bannersFor(detail, app.now, cause)
 			: []
 	);
 	const statements = $derived(statementsRes.data ?? []);
-	/** The page's runs, by job, whose statements reached the read's limit: only their first ones are listed. */
-	const cappedStatements = $derived.by(() => {
-		const counts = new Map<string, number>();
-		for (const s of statements) counts.set(s.runId, (counts.get(s.runId) ?? 0) + 1);
-		const runs = [detailRes.data?.run, ...(detailRes.data?.children ?? [])];
-		return [...counts].filter(([, n]) => n >= STATEMENT_LIMIT).map(([id]) => runs.find((r) => r?.id === id)?.jobKey ?? shortRunId(id));
-	});
 	const cost = $derived(costRes.data ? runCostOf(costRes.data) : null);
-	// Progress reported by a run with no signal is stale, so the live card only shows while it's running.
-	const runningStatements = $derived(run?.status === 'running' ? statements.filter((s) => s.status === 'running') : []);
 	let showDetails = $state(false);
 
 	// ---- the selection to plan: the Lineage page's own selection, typed or picked ----
@@ -218,6 +266,19 @@ export function createRunDetailState(runId: string) {
 		tab = 'log';
 	}
 
+	/**
+	 * A node opened in the drawer (or none): the log narrows to it with `node:<name>` in its filter text, in
+	 * place of the node it narrowed to before, and closing the drawer takes the word back out.
+	 */
+	function openDrawer(key: string | null) {
+		const words = logQuery.split(/\s+/).filter((w) => w && !(drawer && w === `node:${nodeLabel(drawer)}`));
+		if (key) words.push(`node:${nodeLabel(key)}`);
+		logQuery = words.length ? `${[...new Set(words)].join(' ')} ` : '';
+		drawer = key;
+		if (key) showDetails = false;
+		codeLine = null;
+	}
+
 	/** A node picked for a tab: the log gets `node:<name>` in its text; Statements and Cost follow it as before. */
 	function focusNode(key: string, nextTab: BottomTab) {
 		if (nextTab === 'log') {
@@ -229,8 +290,13 @@ export function createRunDetailState(runId: string) {
 
 	/** A group run's job: its detail opens above the log, which gets `job:<name>`, and statements and cost follow its nodes. Again closes it. */
 	function openJob(runId: string, jobKey: string, keys: string[]) {
-		const closing = memberRun === runId;
+		const closing = openMember === runId;
 		memberRun = closing ? null : runId;
+		// The job takes the right-hand panel: a node or Details open there gives way.
+		if (!closing) {
+			if (drawer) openDrawer(null);
+			showDetails = false;
+		}
 		const others = logQuery.split(/\s+/).filter((w) => w && !w.toLowerCase().startsWith('job:'));
 		const next = closing ? others : [...others, `job:${jobKey}`];
 		logQuery = next.length ? `${next.join(' ')} ` : '';
@@ -286,10 +352,10 @@ export function createRunDetailState(runId: string) {
 	/** A line of the drawer's node's code to show, from a traceback frame. */
 	let codeLine = $state<number | null>(remembered('codeLine', null));
 	$effect(() => {
-		Object.assign(memory, { treeFilter, memberRun, select: selection.select, exclude: selection.exclude, tab, focus: $state.snapshot(focus), logQuery, drawer, codeLine });
+		Object.assign(memory, { treeFilter, jobFilter, memberRun, select: selection.select, exclude: selection.exclude, tab, focus: $state.snapshot(focus), logQuery, drawer, codeLine });
 	});
 
-	const summary = $derived(summaryOf(nodes, events, active));
+	const summary = $derived(summaryOf(current, events, active));
 	/** Plan these: the plan page for the selection, as the job (or the group) would build it. */
 	const planLink = $derived(
 		selection.select.trim()
@@ -298,8 +364,16 @@ export function createRunDetailState(runId: string) {
 	);
 
 	// ---- actions ----
-	let busy = $state<'cancel' | null>(null);
-	let actionError = $state<string | null>(null);
+	let busy = $state<'cancel' | 'retry' | null>(null);
+	/** What the last action couldn't do; a retry refusal names its jobs, and shows only while one of them can still be retried. */
+	let actionError = $state<{ text: string; jobs: string[] } | null>(null);
+	// Read only while a retry refusal is shown.
+	const retriable = $derived(new Set(groupRetryRows(detail?.children ?? [], nodes).flatMap((r) => r.jobs)));
+	const shownError = $derived(actionError && (!actionError.jobs.length || actionError.jobs.some((j) => retriable.has(j))) ? actionError.text : null);
+	// Once it no longer applies it is gone for good: when the job can be retried again, its attempt has failed anew.
+	$effect(() => {
+		if (actionError && !shownError) actionError = null;
+	});
 	let cancelArmed = $state(false);
 
 	async function cancel() {
@@ -316,14 +390,39 @@ export function createRunDetailState(runId: string) {
 			await app.client.cancelRun(scope, run.id);
 			detailRes.refresh();
 		} catch (e) {
-			actionError = message(e);
+			actionError = { text: message(e), jobs: [] };
 		} finally {
 			busy = null;
 		}
 	}
 
+	/** Retries failed jobs of this group run inside it, one request per job; a job that couldn't be retried says why. */
+	async function retryMembers(jobs: readonly string[], scope: MemberRetryScope) {
+		const location = app.scope;
+		if (!location || !run) return;
+		busy = 'retry';
+		actionError = null;
+		const failed: { job: string; why: string }[] = [];
+		for (const job of jobs) {
+			try {
+				await app.client.retryGroupMember(location, run.id, job, scope);
+			} catch (e) {
+				failed.push({ job, why: message(e) });
+			}
+		}
+		if (failed.length) actionError = { text: `Couldn't rerun ${failed.map((f) => `${f.job}: ${f.why}`).join('; ')}`, jobs: failed.map((f) => f.job) };
+		detailRes.refresh();
+		busy = null;
+	}
+
 	return {
+		retryMembers,
+		/** A refusal is about the action that drew it: opening the menu again, to try something else, clears it. */
+		clearActionError() {
+			actionError = null;
+		},
 		detailRes,
+		edgesRes,
 		eventsRes,
 		get events() {
 			return events;
@@ -352,8 +451,41 @@ export function createRunDetailState(runId: string) {
 		get detail() {
 			return detail;
 		},
+		/** Lineage between the run's nodes; empty until it is read. */
+		get edges() {
+			return edges;
+		},
+		/** Whether the lineage of the nodes shown now has been read: until then no waiting node can be called ready. */
+		get edgesKnown() {
+			return edgesKnown;
+		},
+		get currentNodes() {
+			return current;
+		},
 		get run() {
 			return run;
+		},
+		/** The versions a group's members started on, oldest first, when more than one; empty otherwise. */
+		get versions() {
+			return versions;
+		},
+		get newestStarted() {
+			return newestStarted;
+		},
+		/** When a version was published, once read; null until then or when it's older than the read reaches. */
+		/** Each version after the first, on the timeline at the moment it was published, once that is read. */
+		get marks() {
+			return versions.slice(1).flatMap((v) => {
+				const at = published.get(v)?.publishedAt;
+				return at ? [{ label: `v${v}`, at: Date.parse(at), title: `v${v} published ${formatStamp(at)}: jobs that started after it run on it` }] : [];
+			});
+		},
+		publishedAt(generation: number | null) {
+			return generation === null ? null : (published.get(generation)?.publishedAt ?? null);
+		},
+		/** When and by whom a version was published, once read. */
+		publication(generation: number) {
+			return published.get(generation) ?? null;
 		},
 		get nodes() {
 			return nodes;
@@ -366,7 +498,7 @@ export function createRunDetailState(runId: string) {
 		},
 		/** The log's filter text: the one filter the log has. */
 		get memberRun() {
-			return memberRun;
+			return openMember;
 		},
 		openJob,
 		get treeFilter() {
@@ -374,6 +506,12 @@ export function createRunDetailState(runId: string) {
 		},
 		set treeFilter(state: RowState | null) {
 			treeFilter = state;
+		},
+		get jobFilter() {
+			return jobFilter;
+		},
+		set jobFilter(outcome: string | null) {
+			jobFilter = outcome;
 		},
 		get logQuery() {
 			return logQuery;
@@ -398,12 +536,6 @@ export function createRunDetailState(runId: string) {
 		},
 		get statements() {
 			return statements;
-		},
-		get cappedStatements() {
-			return cappedStatements;
-		},
-		get runningStatements() {
-			return runningStatements;
 		},
 		get selected() {
 			return selected;
@@ -438,11 +570,7 @@ export function createRunDetailState(runId: string) {
 		get drawer() {
 			return drawer;
 		},
-		openDrawer(key: string | null) {
-			drawer = key;
-			if (key) showDetails = false;
-			codeLine = null;
-		},
+		openDrawer,
 		get codeLine() {
 			return codeLine;
 		},
@@ -465,13 +593,8 @@ export function createRunDetailState(runId: string) {
 			statementFocus = statementId;
 			tab = 'statements';
 		},
-		/** A click on a node's row, bar or card: ticks it in the selection (or unticks it) and shows it in the drawer. */
-		clickNode(key: string) {
-			selectNode(key);
-			drawer = key;
-			showDetails = false;
-			codeLine = null;
-		},
+		/** A click on a node's row, bar or card opens it: the drawer, and the log narrowed to it. The selection is its tick box's. */
+		clickNode: openDrawer,
 		get summary() {
 			return summary;
 		},
@@ -484,7 +607,7 @@ export function createRunDetailState(runId: string) {
 		/** Details and the node drawer share the right-hand panel: opening one closes the other. */
 		toggleDetails() {
 			showDetails = !showDetails;
-			if (showDetails) drawer = null;
+			if (showDetails && drawer) openDrawer(null);
 		},
 		get tab() {
 			return tab;
@@ -500,7 +623,7 @@ export function createRunDetailState(runId: string) {
 			return busy;
 		},
 		get actionError() {
-			return actionError;
+			return shownError;
 		},
 		get cancelArmed() {
 			return cancelArmed;

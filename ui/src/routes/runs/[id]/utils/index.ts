@@ -1,8 +1,8 @@
 export { axisTicks, formatSpan, formatTick, tickStep } from './axis';
 export { bannersFor, cancelWords } from './banners';
 export { costSummary, formatQueryCost, runCostOf } from '$lib/operate/cost';
-export { EVENT_CATEGORIES, eventCategory, eventSummary, logEntries, withoutAuditQueries, rowsText, type LogEntry } from './events';
-export { attemptLabel, retriedMembers } from './members';
+export { EVENT_CATEGORIES, eventCategory, eventSummary, logEntries, withoutAuditQueries, rowsText, soFarText, type LogEntry } from './events';
+export { attemptLabel, currentNodes, latestAttempts, memberVersionTag, spanVersions, retriedMembers } from './members';
 export { groupNodes, notRunReason, progressOf } from './nodes';
 export { rerunChoices } from './rerun';
 export { bottomTabs } from './tabs';
@@ -11,5 +11,5 @@ export { warehouseQueryUrl } from './queries';
 export { skipCauses } from './skips';
 export { fullStamp } from './stamps';
 export { summaryOf, type RunSummary } from './summary';
-export { CHECK_FAILED_CODE, errorHeadline, errorTextOf, tracebackOf } from './failures';
+export { CHECK_FAILED_CODE, errorHeadline, errorTextOf, pythonPlace, tracebackOf } from './failures';
 export { errorLine, failureLine, relationsRead, runFailures, sqlState, type FailureTexts, type RunFailure } from './run-failures';

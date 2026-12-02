@@ -2,6 +2,7 @@
 
 use crate::server_config::constants::BYTE_UNITS;
 use crate::server_config::models::ByteCount;
+use crate::snapshot_files::constants::DEFAULT_SNAPSHOT_FILES_DAYS;
 use sqlbuild_orchestration::run_output::main::open_output_store::open_output_store;
 use sqlbuild_orchestration::run_output::models::{OutputSettings, OutputStore};
 use sqlbuild_orchestration::store::models::ControlStore;
@@ -376,6 +377,19 @@ pub(crate) fn control_api_settings(
             },
         },
     ))
+}
+
+/// Days a local location keeps an older snapshot's file copy, from the flag, then `[retention] snapshot_files_days`.
+pub(crate) fn snapshot_files_days(
+    namespace: &Namespace,
+    config: &ServerConfig,
+) -> Result<u16, ControlError> {
+    Ok(retention_setting(
+        namespace,
+        "snapshot-files-retention-days",
+        ("snapshot_files_days", config.retention.snapshot_files_days),
+    )?
+    .unwrap_or(DEFAULT_SNAPSHOT_FILES_DAYS))
 }
 
 /// `--no-scheduler` wins over `[server] scheduler`; the standalone scheduler always schedules.

@@ -1,0 +1,547 @@
+//! A production-sized target and the store statements a person's reads of it issue.
+
+use std::cell::Cell;
+use std::collections::BTreeMap;
+use std::future::Future;
+
+use serde_json::{Value, json};
+use uuid::Uuid;
+
+use crate::acknowledgements::constants::{ATTENTION_EVENTS, RUN_EVENTS};
+use crate::acknowledgements::main::acknowledge_person_attention::acknowledge_person_attention;
+use crate::acknowledgements::main::acknowledge_person_run::acknowledge_person_run;
+use crate::acknowledgements::main::list_person_acknowledgements::list_person_acknowledgements;
+use crate::acknowledgements::main::list_person_attention_acknowledgements::list_person_attention_acknowledgements;
+use crate::acknowledgements::models::{
+    AcknowledgementRequest, AttentionAcknowledgementRequest, AttentionSnooze,
+};
+use crate::api::tests::warehouse_history_helpers::{batch, cost_observations, fixture};
+use crate::credentials::main::audit::append_audit::append_audit;
+use crate::credentials::models::{AuditContext, DefaultRole};
+use crate::declarations::main::list_person_jobs::list_person_jobs;
+use crate::declarations::main::list_person_triggers::list_person_triggers;
+use crate::declarations::models::ServerPoolCaps;
+use crate::runs::main::execution::advance_groups::advance_groups;
+use crate::runs::main::listings::list_person_member_nodes::list_person_member_nodes;
+use crate::runs::main::listings::list_person_runs::list_person_runs;
+use crate::runs::main::requests::request_job_run::request_job_run;
+use crate::runs::models::JobRunRequest;
+use crate::runs::tests::helpers::{request, request_runs, rows, snapshot};
+use crate::runs::types::RunsListing;
+use crate::scheduler::main::list_person_target_ticks::list_person_target_ticks;
+use crate::scheduler::main::renew_lease::renew_lease;
+use crate::scheduler::tests::contracts::helpers::acquire_lease;
+use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
+use crate::snapshots::models::{SnapshotInput, SnapshotNode};
+use crate::store::_helpers::statement_count::STATEMENTS;
+use crate::store::main::{begin::begin, commit::commit, query::query};
+use crate::store::models::{ControlStore, Parameter, TransactionMode};
+use crate::warehouse_history::main::costs::read_person_cost_summary::read_person_cost_summary;
+use crate::warehouse_metadata::main::ingest::ingest_resource_costs::ingest_resource_costs;
+
+/// Nodes in the target, like the production-scale project.
+pub(crate) const NODES: usize = 3_000;
+/// Jobs in the nightly group, one schedule each.
+pub(crate) const JOBS: usize = 20;
+/// Versions the nightly group ran on, one group run each.
+pub(crate) const GROUP_VERSIONS: usize = 5;
+/// Manual runs, a full page, each acknowledged and costed.
+pub(crate) const RUNS: usize = 1_000;
+/// Ticks each schedule recorded.
+pub(crate) const TICKS: usize = 200;
+
+/// Publishes the wide target, fills it, then counts every read's statements by name.
+pub(crate) async fn production_target(
+    store: &ControlStore,
+    (person, scope): ((&AuditContext, Uuid), (Uuid, &str)),
+    session_id: Uuid,
+) -> BTreeMap<&'static str, usize> {
+    let (location, target) = scope;
+    let mut input = wide_input(location);
+    let first = publish_snapshot(store, &input)
+        .await
+        .expect("wide snapshot");
+    let manual: Vec<Uuid> = (0..RUNS)
+        .map(|index| Uuid::from_u128(0x5e_0000 + index as u128))
+        .collect();
+    // Below the group's members, so the queue lists those first.
+    let queued: Vec<_> = manual
+        .iter()
+        .map(|run_id| {
+            request(
+                (location, first.snapshot_id),
+                run_id.as_u128(),
+                -1,
+                &["customers"],
+            )
+        })
+        .collect();
+    request_runs(store, &queued).await;
+    seed_acknowledgements(store, person, (location, target), &manual).await;
+    let mut lease = acquire_lease(store, (Uuid::now_v7(), None))
+        .await
+        .expect("elect")
+        .expect("leader");
+    let limits = BTreeMap::new();
+    let mut group_run = Uuid::nil();
+    for version in 0..GROUP_VERSIONS {
+        group_run = Uuid::now_v7();
+        input.generation += 1;
+        let changed = input.nodes.get_mut("wide_0000").expect("wide node");
+        changed.compiled_sql = Some(format!("select {version} as id"));
+        publish_snapshot(store, &input).await.expect("new version");
+        request_job_run(
+            store,
+            (person.0, None),
+            &JobRunRequest {
+                run_id: group_run,
+                location_id: location,
+                target: target.into(),
+                job_key: "nightly".into(),
+                reason: "Build the nightly group".into(),
+                priority: 0,
+                window: None,
+                full_refresh: false,
+                select: Vec::new(),
+                exclude: Vec::new(),
+            },
+        )
+        .await
+        .expect("nightly group");
+        lease = renew_lease(store, &lease).await.expect("renew");
+        advance_groups(store, &lease, (&limits, scope))
+            .await
+            .expect("start group");
+    }
+    let snooze = AttentionSnooze::parse("24h").expect("snooze");
+    let first_tick = seed_ticks(store, scope).await;
+    // The target's ticks since a time are every schedule's, newest first.
+    let recent = list_person_target_ticks(
+        store,
+        person,
+        (
+            scope,
+            (first_tick - chrono::Duration::seconds(9 * 60 + 30), 1000),
+        ),
+        DefaultRole::None,
+    )
+    .await
+    .expect("recent ticks");
+    assert_eq!(
+        recent.len(),
+        JOBS * 10,
+        "ten minutes of each schedule's ticks"
+    );
+    assert!(
+        recent
+            .windows(2)
+            .all(|pair| pair[0].scheduled_for >= pair[1].scheduled_for)
+    );
+    // The limit is per schedule: a shared cap would return 50 ticks of a few schedules instead.
+    let capped = list_person_target_ticks(
+        store,
+        person,
+        (scope, (first_tick - chrono::Duration::days(1), 50)),
+        DefaultRole::None,
+    )
+    .await
+    .expect("capped ticks");
+    let per_trigger = capped
+        .iter()
+        .fold(BTreeMap::<Uuid, usize>::new(), |mut counts, tick| {
+            *counts.entry(tick.trigger_id).or_default() += 1;
+            counts
+        });
+    assert_eq!(
+        (
+            per_trigger.len(),
+            per_trigger.values().max(),
+            per_trigger.values().min()
+        ),
+        (JOBS, Some(&50), Some(&50)),
+        "each schedule's newest 50 ticks"
+    );
+    seed_costs(store, scope, (session_id, input.generation), &manual).await;
+
+    let mut counts = BTreeMap::new();
+    let (_, statements) = counted(acknowledge_person_run(
+        store,
+        person,
+        (
+            location,
+            target,
+            &AcknowledgementRequest {
+                event_id: Uuid::now_v7(),
+                run_id: manual[0],
+                acknowledged: false,
+            },
+        ),
+        DefaultRole::None,
+    ))
+    .await;
+    counts.insert("run acknowledgement write", statements);
+    let (_, statements) = counted(acknowledge_person_attention(
+        store,
+        person,
+        (location, target, &condition(RUNS)),
+        (DefaultRole::None, snooze),
+    ))
+    .await;
+    counts.insert("condition acknowledgement write", statements);
+    let (listed, statements) = counted(list_person_acknowledgements(
+        store,
+        person,
+        scope,
+        DefaultRole::None,
+    ))
+    .await;
+    assert_eq!(listed.expect("run acknowledgements").len(), RUNS - 1);
+    counts.insert("run acknowledgement list", statements);
+    let (listed, statements) = counted(list_person_attention_acknowledgements(
+        store,
+        person,
+        scope,
+        (DefaultRole::None, snooze),
+    ))
+    .await;
+    assert_eq!(
+        listed
+            .expect("condition acknowledgements")
+            .acknowledgements
+            .len(),
+        RUNS + 1
+    );
+    counts.insert("condition acknowledgement list", statements);
+    let (listed, statements) = counted(list_person_runs(
+        store,
+        person,
+        (location, target, RunsListing::Newest(1000, None)),
+        DefaultRole::None,
+    ))
+    .await;
+    let listed = listed.expect("newest runs");
+    assert_eq!(listed.len(), 1000);
+    counts.insert("runs listing", statements);
+    let (queue, statements) = counted(list_person_runs(
+        store,
+        person,
+        (location, target, RunsListing::Queue(1000)),
+        DefaultRole::None,
+    ))
+    .await;
+    assert_eq!(queue.expect("queue").len(), 1000);
+    counts.insert("queue listing", statements);
+    let (read, statements) = counted(timeline(store, person, scope)).await;
+    counts.insert("timeline", statements);
+    assert!(
+        read.0 > RUNS,
+        "the timeline reads past the first page of runs"
+    );
+    assert_eq!(
+        (read.1, read.2, read.3),
+        (JOBS + 1, JOBS, JOBS * TICKS),
+        "jobs, schedules and ticks the timeline read"
+    );
+    let (summary, statements) = counted(read_person_cost_summary(
+        store,
+        person,
+        scope,
+        (7, DefaultRole::None),
+    ))
+    .await;
+    assert_eq!(summary.expect("cost summary").runs, RUNS as i64);
+    counts.insert("cost summary", statements);
+    // A node in every job run couldn't run for a missing secret: their messages are read together, not per run.
+    let transaction = begin(store, TransactionMode::Write).await.expect("begin");
+    let (transaction, _) = query(
+        transaction,
+        "UPDATE sqb_run_nodes SET status='failed', error_code=$2, started_at=NULL \
+         WHERE run_id IN (SELECT run_id FROM sqb_runs WHERE parent_run_id=$1) AND kind='node' \
+         AND node_key=(SELECT MIN(m.node_key) FROM sqb_run_nodes m WHERE m.run_id=sqb_run_nodes.run_id AND m.kind='node')",
+        vec![Parameter::Id(group_run), Parameter::Text("D012".into())],
+    )
+    .await
+    .expect("missing secrets");
+    commit(transaction).await.expect("commit");
+    let (members, statements) = counted(list_person_member_nodes(
+        store,
+        person,
+        (location, target, group_run),
+        DefaultRole::None,
+    ))
+    .await;
+    let members = members.expect("group run nodes").expect("group run");
+    assert_eq!(
+        (
+            members.len(),
+            members.iter().map(|run| run.nodes.len()).sum::<usize>()
+        ),
+        (JOBS + 1, NODES * 2),
+        "the group run's own rows and its job runs' rows, each run once"
+    );
+    counts.insert("group run nodes", statements);
+    counts
+}
+
+/// The UI's timeline reads over this target: both pages of runs, the jobs, the triggers and the target's ticks.
+pub(crate) async fn timeline(
+    store: &ControlStore,
+    person: (&AuditContext, Uuid),
+    (location, target): (Uuid, &str),
+) -> (usize, usize, usize, usize) {
+    let newest = |before| {
+        list_person_runs(
+            store,
+            person,
+            (location, target, RunsListing::Newest(1000, before)),
+            DefaultRole::None,
+        )
+    };
+    let first = newest(None).await.expect("newest runs");
+    let last = first.last().expect("a full page");
+    let second = newest(Some((last.queued_at, last.run_id)))
+        .await
+        .expect("older runs");
+    assert!(second.len() < 1000, "the second page is the last");
+    let jobs = list_person_jobs(
+        store,
+        person,
+        (location, target),
+        (DefaultRole::None, &ServerPoolCaps::default()),
+    )
+    .await
+    .expect("jobs");
+    let triggers = list_person_triggers(store, person, (location, target), DefaultRole::None)
+        .await
+        .expect("triggers");
+    let since = chrono::Utc::now() - chrono::Duration::days(2);
+    let ticks = list_person_target_ticks(
+        store,
+        person,
+        ((location, target), (since, 200)),
+        DefaultRole::None,
+    )
+    .await
+    .expect("ticks")
+    .len();
+    (
+        first.len() + second.len(),
+        jobs.len(),
+        triggers.len(),
+        ticks,
+    )
+}
+
+/// The value `read` returns and the store statements it issued.
+pub(crate) async fn counted<T>(read: impl Future<Output = T>) -> (T, usize) {
+    STATEMENTS
+        .scope(Cell::new(0), async {
+            let value = read.await;
+            (value, STATEMENTS.with(Cell::get))
+        })
+        .await
+}
+
+/// The seeded target with 3,000 wide models, 20 jobs of 150 models in a nightly group, and a daily schedule per job.
+pub(crate) fn wide_input(location: Uuid) -> SnapshotInput {
+    let mut input = snapshot(location);
+    input.generation = 2;
+    let names: Vec<String> = (0..NODES).map(|index| format!("wide_{index:04}")).collect();
+    for (index, name) in names.iter().enumerate() {
+        // Every later slice reads the first one, so each job after the first depends on it.
+        let deps: Vec<&str> = (index >= NODES / JOBS)
+            .then_some("wide_0000")
+            .into_iter()
+            .collect();
+        input.nodes.insert(
+            name.clone(),
+            SnapshotNode {
+                kind: "model".into(),
+                definition: json!({"materialization": "table", "deps": deps}),
+                raw_sql: Some("select 1 as id".into()),
+                compiled_sql: Some("select 1 as id".into()),
+                python_source: None,
+            },
+        );
+    }
+    let job = |index: usize| format!("job_{index:02}");
+    let jobs: serde_json::Map<String, Value> = (0..JOBS)
+        .map(|index| {
+            let selection = &names[index * NODES / JOBS..(index + 1) * NODES / JOBS];
+            (
+                job(index),
+                json!({"description": "Build a slice", "selection": selection}),
+            )
+        })
+        .collect();
+    let members: serde_json::Map<String, Value> = (0..JOBS)
+        .map(|index| {
+            (
+                job(index),
+                json!(
+                    (index > 0)
+                        .then(|| job(0))
+                        .into_iter()
+                        .collect::<Vec<String>>()
+                ),
+            )
+        })
+        .collect();
+    let schedules: serde_json::Map<String, Value> = (0..JOBS)
+        .map(|index| {
+            (
+                format!("{}_daily", job(index)),
+                json!({"description": "Daily", "job_key": job(index),
+                "schedule": {"kind": "cron", "expression": "0 2 * * *", "timezone": "UTC"}}),
+            )
+        })
+        .collect();
+    input.documents.insert("jobs".into(), Value::Object(jobs));
+    input.documents.insert(
+        "groups".into(),
+        json!({"nightly": {"description": "Every slice",
+        "selection": names, "jobs": members}}),
+    );
+    input
+        .documents
+        .insert("triggers".into(), Value::Object(schedules));
+    input
+}
+
+/// A condition on one wide model, as the Overview acknowledges it.
+pub(crate) fn condition(index: usize) -> AttentionAcknowledgementRequest {
+    AttentionAcknowledgementRequest {
+        event_id: Uuid::now_v7(),
+        key: format!("stale_node:wide_{index:04}"),
+        shape: json!({"nodes": 1}),
+        acknowledged: true,
+        reason: None,
+        withdraws: None,
+    }
+}
+
+/// Each run, and a condition per run, acknowledged by the person, as the acknowledgement writes record them.
+pub(crate) async fn seed_acknowledgements(
+    store: &ControlStore,
+    (context, principal): (&AuditContext, Uuid),
+    (location, target): (Uuid, &str),
+    runs: &[Uuid],
+) {
+    let actor = AuditContext {
+        actor: format!("principal:{principal}"),
+        ..context.clone()
+    };
+    let mut transaction = begin(store, TransactionMode::Write).await.expect("begin");
+    for (index, run_id) in runs.iter().enumerate() {
+        let request = AcknowledgementRequest {
+            event_id: Uuid::now_v7(),
+            run_id: *run_id,
+            acknowledged: true,
+        };
+        transaction = append_audit(
+            transaction,
+            &actor,
+            (request.event_id, RUN_EVENTS.acknowledged),
+            (
+                json!({"location_id": location, "target": target, "run_id": run_id, "request": request}),
+                json!({"acknowledged": false}),
+                json!({"acknowledged": true}),
+            ),
+        )
+        .await
+        .expect("run acknowledgement");
+        let request = condition(index);
+        transaction = append_audit(
+            transaction,
+            &actor,
+            (request.event_id, ATTENTION_EVENTS.acknowledged),
+            (
+                json!({"location_id": location, "target": target, "key": request.key, "shape": request.shape,
+                    "reason": null, "request": request}),
+                json!({"acknowledged": false, "shape": null}),
+                json!({"acknowledged": true, "shape": request.shape}),
+            ),
+        )
+        .await
+        .expect("condition acknowledgement");
+    }
+    commit(transaction).await.expect("commit acknowledgements");
+}
+
+/// `TICKS` recorded ticks a minute apart for every schedule of the target; returns the newest tick's time.
+pub(crate) async fn seed_ticks(
+    store: &ControlStore,
+    (location, target): (Uuid, &str),
+) -> chrono::DateTime<chrono::Utc> {
+    let triggers = rows(
+        store,
+        "SELECT trigger_id FROM sqb_triggers WHERE location_id=$1 AND target=$2 AND kind='schedule'",
+        vec![Parameter::Id(location), Parameter::Text(target.into())],
+    )
+    .await;
+    assert_eq!(triggers.len(), JOBS);
+    let start = chrono::Utc::now() - chrono::Duration::days(1);
+    let mut transaction = begin(store, TransactionMode::Write).await.expect("begin");
+    for trigger in triggers {
+        let trigger_id: Uuid =
+            serde_json::from_value(trigger["trigger_id"].clone()).expect("trigger");
+        let mut values = Vec::new();
+        let mut parameters = vec![Parameter::Id(trigger_id)];
+        for tick in 0..TICKS {
+            values.push(format!(
+                "(${},$1,${},${},1,'covered')",
+                parameters.len() + 1,
+                parameters.len() + 2,
+                parameters.len() + 2
+            ));
+            parameters.push(Parameter::Id(Uuid::now_v7()));
+            parameters.push(Parameter::Time(
+                start - chrono::Duration::minutes(i64::try_from(tick).expect("tick")),
+            ));
+        }
+        (transaction, _) = query(
+            transaction,
+            &format!(
+                "INSERT INTO sqb_ticks (tick_id,trigger_id,scheduled_for,evaluated_at,epoch,outcome) VALUES {}",
+                values.join(",")
+            ),
+            parameters,
+        )
+        .await
+        .expect("ticks");
+    }
+    commit(transaction).await.expect("commit ticks");
+    start
+}
+
+/// A total and one model's cost for every manual run, started an hour ago.
+pub(crate) async fn seed_costs(
+    store: &ControlStore,
+    scope: (Uuid, &str),
+    (session_id, generation): (Uuid, i64),
+    runs: &[Uuid],
+) {
+    let base = fixture("resource_cost_history.json")["record"].clone();
+    for (chunk_index, chunk) in runs.chunks(250).enumerate() {
+        let mut observations = Vec::new();
+        for (offset, run_id) in chunk.iter().enumerate() {
+            let index = chunk_index * 250 + offset;
+            observations.push(json!({"observation_id": format!("total-{index}"), "hours_ago": 1,
+                "run_id": format!("build-{index}"), "orchestration_run_id": run_id, "resource_type": "_total",
+                "resource_name": format!("build-{index}"), "warehouse_name": "", "warehouse_size": "",
+                "warehouse_type": null, "cluster_number": null}));
+            observations.push(
+                json!({"observation_id": format!("model-{index}"), "hours_ago": 1,
+                "run_id": format!("build-{index}"), "orchestration_run_id": run_id,
+                "resource_name": format!("wide_{index:04}")}),
+            );
+        }
+        let records = cost_observations(&json!({"record": base, "observations": observations}));
+        let mut costs = batch(session_id, "resource_costs", records);
+        // The batch reads the newest publication's state.
+        costs.generation = generation;
+        ingest_resource_costs(store, scope, &costs)
+            .await
+            .expect("costs");
+    }
+}

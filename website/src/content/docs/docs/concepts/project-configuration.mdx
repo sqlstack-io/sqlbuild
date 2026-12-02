@@ -231,7 +231,7 @@ A target is a named build context - the database and schema you build into, plus
 | Field | Description |
 |-------|-------------|
 | `schema` | Schema for all models in this target; required for named targets |
-| `loader_schema` | Default write schema for managed source loaders; falls back to `schema`. Required when `schema` is `preserve` and the project has loaders, assets or checks, because their [results](/docs/concepts/python-nodes/overview#result-persistence) go there |
+| `loader_schema` | Default write schema for managed source loaders; falls back to `schema`. Also where SQLBuild keeps [its own tables](#sqlbuilds-own-tables-without-a-target-schema) when `schema` is `preserve`, or names no single schema on an adapter without a default schema. With `schema = "preserve"`, required if the project has loaders, assets or checks, because their [results](/docs/concepts/python-nodes/overview#result-persistence) go there |
 | `database` | Database for all models in this target |
 | `connection` | Name from `[connections.<name>]` used for endpoint, authentication, and compute; optional when exactly one named connection without `kind` is defined; it must be a warehouse connection (see [Warehouse and source connections](#warehouse-and-source-connections)) |
 | `vars` | Target-specific project variables |
@@ -282,6 +282,49 @@ target itself when deferral is omitted. In the example, `load --target dev` writ
 SQLBuild rejects targets on the same warehouse/database when their managed loader writes
 resolve to the same schema. Two targets may read the same schema through deferral, but they
 cannot both own loader writes there.
+
+Every target must give each enabled model, snapshot and seed a relation of its own. A literal
+target `schema` puts every model in that schema, so two models with the same `alias` in different
+schemas land on one relation. Commands that compile the project stop with `S106`, naming the
+target, both resources and the relation; set a different `alias` on one of them.
+
+### SQLBuild's own tables without a target schema
+
+A target with `schema = "preserve"` keeps each model's own schema, and a schema each model
+resolves, such as `"${CTX:model.schema}"`, differs by model, so neither names a schema for the
+tables SQLBuild writes for itself: Snowflake resource costs (`_sqlbuild_resource_costs`),
+[`sqb diff`](/docs/concepts/diff#stable-query-results-and-cleanup) query scratch tables, and
+[`sqb review`](/docs/cli/review) ownership markers. SQLBuild never creates a schema named
+`preserve` for them. They go to:
+
+| Target | Schema of SQLBuild's own tables |
+|--------|---------------------------------|
+| `schema = "preserve"` with `loader_schema` | `loader_schema` |
+| Otherwise, adapter with a default schema | The adapter's default schema, such as `main` on DuckDB or `public` on PostgreSQL |
+| Otherwise, adapter without one, such as Snowflake, BigQuery or Databricks, with `loader_schema` | `loader_schema` |
+| Otherwise, or no target selected | None: a query diff, a review, or on Snowflake a build with work to run or with `--defer-clone-from` stops with `S105` before running or cloning anything. Add `loader_schema = "..."` to the target |
+
+When the target names no single database, because `database` is unset, `preserve` or resolved per
+model, SQLBuild's own tables carry no database part. The warehouse puts them in the session's
+current database, where a model with no database of its own also goes:
+
+| Adapter | Session's current database |
+|---------|----------------------------|
+| BigQuery | The connection's `project` |
+| ClickHouse | None; ClickHouse has no database level |
+| Databricks | The connection's `catalog` |
+| DuckDB | The connection's database file |
+| MotherDuck | The connection's `database`, else the account's default database |
+| PostgreSQL | The connection's database |
+| Snowflake | The connection's `database`, else the user's `DEFAULT_NAMESPACE` |
+| SQL Server | The connection's `database`, else `master` |
+
+To keep them in a database you choose on Snowflake, SQL Server or MotherDuck, set `database` in
+`[connection]`.
+
+A compile checks the selected target and every other target with the same project variables
+and `env_file`, unless a model's config reads `CTX:run.target`. Other targets are checked when
+you compile them, as is a target whose schema or database depends on each model.
 
 ### Selecting a target
 
@@ -691,8 +734,8 @@ delta_compile = true
 | `unit_test_max_real_models` | `10` | Most real (unmocked) models one SQL unit test may execute; a larger test fails compilation. See [Unit test and scenario limits](#unit-test-and-scenario-limits). |
 | `test_timeout` | `30s` | Time limit for each SQL unit test, or `"disabled"` |
 | `scenario_timeout` | none | Time limit for each scenario, or `"disabled"` |
-| `test_run_on` | `auto` | Where `sqb test` runs unit tests: `auto` (locally in DuckDB when SQLQuack converts a test, otherwise on the warehouse), `local` or `warehouse`. See [Running tests locally](/docs/concepts/testing-reference#running-tests-locally) |
-| `scenario_run_on` | `auto` | Where `sqb scenario test` runs scenarios: `auto` (locally with a fresh snapshot whose SQL converts, otherwise on the warehouse), `local` or `warehouse`. See [Local scenario testing](/docs/concepts/scenarios#local-scenario-testing) |
+| `test_run_on` | `auto` | Where `sqb test` runs unit tests: `auto` (locally in DuckDB when SQLBabel converts a test, otherwise on the warehouse), `local` or `warehouse`. See [Running tests locally](/docs/concepts/testing-reference#running-tests-locally) |
+| `scenario_run_on` | `auto` | Where `sqb scenario test` runs scenarios: `auto` (locally when SQLBabel converts its SQL, otherwise on the warehouse), `local` or `warehouse`. See [Local scenario testing](/docs/concepts/scenarios#local-scenario-testing) |
 | `delta_compile` | `true` | After an edit to model SQL or SQL test files only, compile just the changed files against the previous compile. See [Compiling after an edit](/docs/cli/compile#compiling-after-an-edit). |
 | `allow_missing_secrets` | `false` | Let `compile`, `rules run`, `format`, `dag`, `lineage` and `scope` run without any provider's secrets on this machine. `sqlbuild_local.toml` only; a target lists the providers it expects to miss in [`[targets.<name>] allow_missing_secrets`](#allowed-missing-secrets). See [Secrets](/docs/concepts/python-nodes/providers#allowing-missing-secrets). |
 | `allow_warehouse_round_trips` | `false` | Allow a loader to depend on an asset that reads SQL, so data can leave the warehouse and come back through a source. Project file only. See [The SQL boundary](/docs/concepts/python-nodes/overview#warehouse-round-trips). |
@@ -856,40 +899,23 @@ allow_ignore_grace = false
 
 ## Scenario
 
-Configuration for scenario run isolation, snapshot capture safety limits, and local type overrides:
+Configuration for scenario run isolation:
 
 ```toml
 [scenario]
 run_namespace = "orders-job-123" # Optional
-
-[scenario.snapshot_limits]
-max_rows_per_relation = 10000
-max_total_rows = 50000
-max_bytes_per_relation = 10485760
-max_total_bytes = 52428800
 ```
 
 | Field | Default | Description |
 |-------|---------|-------------|
-| `max_rows_per_relation` | none | Maximum rows per captured relation |
 | `scenario.run_namespace` | unset | Optional 1–128-character namespace using ASCII letters, digits, `-`, `_`, or `.`. CLI `--scenario-namespace` overrides `SQLBUILD_SCENARIO_NAMESPACE`, then local config, then project config. |
-| `max_total_rows` | none | Maximum total rows across all relations in one scenario |
-| `max_bytes_per_relation` | none | Maximum JSONL bytes per relation file |
-| `max_total_bytes` | none | Maximum total JSONL bytes per scenario |
 
-Local type overrides for DuckDB replay are configured per adapter dialect:
-
-```toml
-[scenario.local_type_overrides.snowflake]
-"OBJECT" = "JSON"
-"ARRAY" = "JSON"
-```
-
-See [Scenarios](/docs/concepts/scenarios) for details on local type overrides and capture limits.
+Local scenario runs convert fixture CTEs with SQLBabel and take no `[scenario]` type settings; see
+[Local scenario testing](/docs/concepts/scenarios#local-scenario-testing).
 
 ## Testing
 
-The SQLQuack known differences that local unit tests may rely on, by name:
+The SQLBabel known differences that local unit tests may rely on, by name:
 
 ```toml
 [testing.local]
@@ -1059,7 +1085,7 @@ Python is supported only under `python/`, `rules/`, `orchestration/`, `sql/hooks
 
 The project's `tests/` directory holds SQL tests and scenarios, and pytest tests of project Python
 under `tests/python/nodes/`, `tests/python/providers/` and `tests/orchestration/`, which `sqb test`
-runs; see [Python tests](/docs/cli/test#python-tests). `tests/overrides/` holds the SQLQuack
+runs; see [Python tests](/docs/cli/test#python-tests). `tests/overrides/` holds the SQLBabel
 overrides local unit tests use; see
 [Allowing known differences and overrides](/docs/concepts/testing-reference#allowing-known-differences-and-overrides). Orchestrator code such as Dagster or Rivers
 definitions lives outside the SQLBuild project directory and points at it; see

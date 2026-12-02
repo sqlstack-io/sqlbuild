@@ -29,6 +29,16 @@ pub(crate) async fn child_waits(
         return Ok((transaction, Vec::new()));
     };
     let (transaction, group) = load_group(transaction, parent_id).await?;
+    let waits = group_child_waits(&group, request)?;
+    Ok((transaction, waits))
+}
+
+/// What holds `request`, a child of `group`, back, from the group already loaded.
+pub(crate) fn group_child_waits(
+    group: &GroupContext,
+    request: &RunRequest,
+) -> Result<Vec<QueueWait>, ControlError> {
+    let parent_id = group.parent.request_json.run_id;
     let name = request
         .job_key
         .as_ref()
@@ -45,12 +55,9 @@ pub(crate) async fn child_waits(
         || group.parent.state.cancel_requested_at.is_some()
         || group.stopped()
         || (declaration.member_dependency_failure(name) == DependencyFailure::Skip
-            && failed_upstream(&group, &dependencies).is_some())
+            && failed_upstream(group, &dependencies).is_some())
     {
-        return Ok((
-            transaction,
-            vec![QueueWait::GroupParent { run_id: parent_id }],
-        ));
+        return Ok(vec![QueueWait::GroupParent { run_id: parent_id }]);
     }
     let waits: Vec<QueueWait> = group
         .children
@@ -66,10 +73,10 @@ pub(crate) async fn child_waits(
             )
         })
         .collect();
-    Ok((transaction, waits))
+    Ok(waits)
 }
 
-/// The upstream member, of `dependencies`, that ended without success; none while any still runs.
+/// The upstream member, of `dependencies`, that ended without success, the root cause first: one that failed, then one that was cancelled, before one only skipped or blocked because of them; none while any still runs.
 pub(crate) fn failed_upstream<'a>(
     group: &'a GroupContext,
     dependencies: &BTreeSet<&str>,
@@ -93,7 +100,12 @@ pub(crate) fn failed_upstream<'a>(
     }
     upstream
         .into_iter()
-        .find(|child| !matches!(child.state.status, RunStatus::Success | RunStatus::Warn))
+        .filter(|child| !matches!(child.state.status, RunStatus::Success | RunStatus::Warn))
+        .min_by_key(|child| match child.state.status {
+            RunStatus::Skipped | RunStatus::Blocked => 2,
+            RunStatus::Cancelled => 1,
+            _ => 0,
+        })
 }
 
 /// The members `name` waits for, through the group's ordering.
@@ -108,7 +120,7 @@ pub(crate) fn member_dependencies<'a>(group: &'a GroupContext, name: &str) -> BT
         .unwrap_or_default()
 }
 
-/// Nodes the worker skips because a sibling member failed; none for a member whose policy is `run`.
+/// Nodes the worker skips because a sibling member's nodes did not succeed; for a member whose policy is `run`, only those downstream of a cancelled member, which a person stopped on purpose.
 pub(crate) async fn skipped_nodes(
     transaction: ControlTransaction,
     request: &RunRequest,
@@ -127,13 +139,15 @@ pub(crate) async fn skipped_nodes(
         .is_some_and(|(declaration, name)| {
             declaration.member_dependency_failure(name) == DependencyFailure::Run
         });
-    if runs_regardless {
-        return Ok((transaction, BTreeMap::new()));
-    }
+    let only_cancelled = if runs_regardless {
+        " AND r.status='cancelled'"
+    } else {
+        ""
+    };
     let (transaction, rows) = query(transaction,
         &format!("SELECT n.node_key, n.status, n.skipped_because_of FROM sqb_run_nodes n JOIN sqb_runs r ON r.run_id=n.run_id \
          WHERE r.parent_run_id=$1 AND r.run_id<>$2 AND n.kind='node' AND n.status IN ({UNFINISHED_NODE_STATUSES}) \
-         AND NOT {SUPERSEDED_CHILD}"),
+         AND NOT {SUPERSEDED_CHILD}{only_cancelled}"),
         vec![Parameter::Id(parent_id), Parameter::Id(request.run_id)]).await?;
     let failures: BTreeMap<String, String> = rows
         .into_iter()

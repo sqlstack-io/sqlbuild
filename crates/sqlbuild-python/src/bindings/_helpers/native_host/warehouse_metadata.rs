@@ -1,12 +1,13 @@
 //! Read-only warehouse adapter edge; never compile declarations or write warehouse state.
 
+use crate::bindings::_helpers::command_runtime::connection::local_database_path_key;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::{PyDict, PyDictMethods, PyString};
 use serde_json::{Value, json};
 use sqlbuild_analysis::fingerprint_storage::constants::{COLUMN_TIMESTAMP, FINGERPRINT_COLUMNS};
 use sqlbuild_config::command_connection::constants::{
-    CONNECTION_WAREHOUSE_KEY, DUCKDB_ADAPTER, DUCKDB_MEMORY_DATABASE, LOCAL_DATABASE_PATH_KEYS,
+    CONNECTION_WAREHOUSE_KEY, DUCKDB_MEMORY_DATABASE,
 };
 use sqlbuild_core::constants::{
     AUDIT_RESULTS_TABLE_NAME, COLUMN_MIGRATION_TABLE_NAME, CONSUMPTION_TABLE_NAME,
@@ -130,11 +131,8 @@ pub(crate) fn open_history_session<'py>(
         true,
     )?;
     report_sync_warehouse(py, &connection_config)?;
-    let adapter_name: String = adapter.getattr("adapter_name")?.extract()?;
-    let local_path_key = LOCAL_DATABASE_PATH_KEYS
-        .iter()
-        .find(|(name, _)| *name == adapter_name);
-    if let Some((_, path_key)) = local_path_key {
+    let local_path_key: Option<String> = local_database_path_key(&adapter)?;
+    if let Some(path_key) = &local_path_key {
         let config = connection_config.cast::<PyDict>()?;
         let path: Option<String> = config
             .get_item(path_key)?
@@ -146,9 +144,7 @@ pub(crate) fn open_history_session<'py>(
         {
             config.set_item("read_only", true)?;
         }
-        if adapter_name == DUCKDB_ADAPTER
-            && let Some(attachments) = config.get_item("attach")?
-        {
+        if let Some(attachments) = config.get_item("attach")? {
             for attachment in attachments.try_iter()? {
                 attachment?.set_item("read_only", true)?;
             }

@@ -131,3 +131,57 @@ describe('opening a folder', () => {
 		}
 	});
 });
+
+describe('a layout given nodes it cannot place', () => {
+	const card = (id: string, parentId?: string): Node => ({ id, type: 'asset', position: { x: 0, y: 0 }, data: {}, ...(parentId ? { parentId } : {}) });
+	it('names a node whose parent is not drawn, rather than leaving it at the origin', () => {
+		expect(() => layoutFolderGraph([card('a'), card('b', 'folderbox:gone')], [])).toThrow('b is inside folderbox:gone, which is not drawn');
+	});
+	it('names a node drawn before its parent', () => {
+		expect(() => layoutFolderGraph([card('b', 'box'), { ...card('box'), type: 'folderBox' }], [])).toThrow('b is drawn before its parent box');
+	});
+});
+
+describe('folders that would wait in a loop drawn closed', () => {
+	const m = (name: string, folder: string, upstream: string[] = []) => node(`model:${name}`, `sql/models/${folder}/${name}.sql`, upstream.map((u) => `model:${u}`));
+	// orders/staging feeds billing/staging, which feeds orders/marts: closed, orders and billing wait on each other.
+	const tangled = [m('o_stg', 'orders/staging'), m('b_stg', 'billing/staging', ['o_stg']), m('o_mart', 'orders/marts', ['b_stg']), m('b_mart', 'billing/marts', ['o_mart'])];
+	/** Each drawn node's position on the canvas, adding up the boxes around it. */
+	const absolute = (laid: Node[]) => {
+		const byId = new Map(laid.map((n) => [n.id, n]));
+		return (id: string) => {
+			let x = 0;
+			for (let at = byId.get(id); at; at = at.parentId ? byId.get(at.parentId) : undefined) x += at.position.x;
+			return x;
+		};
+	};
+
+	it('opens tangled folders one level, says why, and draws every wait left to right', () => {
+		const g = folderGraph(tangled, new Set());
+		expect(g.nodes.filter((n) => n.type === 'folderBox').map((n) => [n.id, (n.data as { openedFor?: string[] }).openedFor])).toEqual([
+			['folder:orders', ['billing']],
+			['folder:billing', ['orders']]
+		]);
+		// One level only: the subfolders stay closed cards.
+		expect(g.nodes.filter((n) => n.type === 'folder').map((n) => n.id).sort()).toEqual(['group:billing/marts', 'group:billing/staging', 'group:orders/marts', 'group:orders/staging']);
+		const x = absolute(layoutFolderGraph(g.nodes, g.edges));
+		for (const e of g.edges) expect(x(e.source)).toBeLessThan(x(e.target));
+	});
+
+	it('opens a deeper tangle further, until nothing waits in a loop', () => {
+		const deep = [m('p', 'a/x'), m('n1', 'b/s', ['p']), m('q', 'a/x', ['n1']), m('r', 'a/y'), m('n2', 'b/t')];
+		const g = folderGraph(deep, new Set());
+		// a/x and b/s wait on each other once a and b open; a/y and b/t stay closed.
+		expect(g.open).toEqual(new Set(['a', 'b', 'a/x', 'b/s']));
+		expect(g.nodes.some((n) => n.id === 'model:p' && n.parentId === 'folder:a/x')).toBe(true);
+	});
+
+	it('keeps a folder a person closed, drawing its two-way waits as one edge that loses no link', () => {
+		const g = folderGraph(tangled, new Set(), { kept: new Set(['orders']) });
+		expect(g.nodes.some((n) => n.id === 'group:orders')).toBe(true);
+		const between = g.edges.filter((e) => [e.source, e.target].includes('group:orders') && [e.source, e.target].includes('model:b_stg'));
+		expect(between).toHaveLength(1);
+		// One link each way: o_stg → b_stg and b_stg → o_mart.
+		expect(between[0].data).toMatchObject({ count: 2, back: 1 });
+	});
+});

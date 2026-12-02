@@ -12,11 +12,12 @@ use crate::runs::_helpers::groups::admission::{
 };
 use crate::runs::_helpers::groups::context::load_group;
 use crate::runs::_helpers::groups::selection::{failed_upstream, member_dependencies};
+use crate::runs::_helpers::lifecycle::cancellations::cancellations;
 use crate::runs::_helpers::lifecycle::claims::reserve_claims;
 use crate::runs::_helpers::lifecycle::publish_change::publish_change;
 use crate::runs::constants::UNFINISHED_NODE_STATUSES;
 use crate::runs::models::{
-    ChangingRun, GroupContext, NodeOutcome, QueueCandidate, RunChange, RunChangeRequest,
+    ChangingRun, GroupContext, GroupRun, NodeOutcome, QueueCandidate, RunChange, RunChangeRequest,
     RunNodeRecord, RunOutcome, RunStatus,
 };
 use crate::store::errors::ControlError;
@@ -136,7 +137,7 @@ pub(crate) async fn advance_group(
     Ok(transaction)
 }
 
-/// End each queued member whose policy is `skip` once a job it depends on ended without success.
+/// End each queued member whose policy is `skip` once a job it depends on ended without success, naming who cancelled that job when someone did.
 async fn skip_blocked_members(
     mut transaction: ControlTransaction,
     group: &GroupContext,
@@ -166,6 +167,15 @@ async fn skip_blocked_members(
             continue;
         };
         let failed_job = failed.request_json.job_key.clone().unwrap_or_default();
+        let cancellation;
+        (transaction, cancellation) =
+            cancellations(transaction, &[failed.request_json.run_id]).await?;
+        let reason = match cancellation.get(&failed.request_json.run_id) {
+            Some(cancel) if failed.state.status == RunStatus::Cancelled => {
+                format!("skipped because {failed_job} was {}", cancel.by())
+            }
+            _ => format!("skipped because {failed_job} did not succeed"),
+        };
         let rows;
         (transaction, rows) = query(transaction,
             &format!("SELECT n.node_key, n.skipped_because_of FROM sqb_run_nodes n WHERE n.run_id=$1 AND n.kind='node' \
@@ -204,7 +214,7 @@ async fn skip_blocked_members(
                 request.run_id,
                 RunChange::Finished {
                     outcome: RunOutcome::Skipped,
-                    reason: format!("skipped because {failed_job} did not succeed"),
+                    reason,
                     exit_code: None,
                 },
             ),
@@ -215,6 +225,7 @@ async fn skip_blocked_members(
     Ok(transaction)
 }
 
+/// A failed member fails the group, as does a cancelled one that failed earlier in the group run; otherwise a cancelled member, and what it held back, ends it cancelled, naming each cancel and who asked.
 async fn finish_group(
     transaction: ControlTransaction,
     (group, stopped): (&GroupContext, bool),
@@ -222,36 +233,7 @@ async fn finish_group(
 ) -> Result<ControlTransaction, ControlError> {
     let parent = &group.parent;
     let parent_id = parent.request_json.run_id;
-    let (mut transaction, rows) = query(transaction,
-        "SELECT n.*, r.rerun_of_run_id AS previous_attempt FROM sqb_run_nodes n JOIN sqb_runs r ON r.run_id=n.run_id \
-         WHERE r.parent_run_id=$1 AND n.kind='node' ORDER BY r.run_id, n.node_key",
-        vec![Parameter::Id(parent_id)]).await?;
-    let mut latest: BTreeMap<(Uuid, String), (usize, RunNodeRecord)> = BTreeMap::new();
-    let previous: BTreeMap<Uuid, Uuid> = rows
-        .iter()
-        .map(previous_attempt)
-        .filter_map(Result::transpose)
-        .collect::<Result<_, ControlError>>()?;
-    let runs: BTreeSet<Uuid> = rows
-        .iter()
-        .map(|row| stored_id(&row["run_id"]))
-        .collect::<Result<_, ControlError>>()?;
-    for row in rows {
-        let run: Uuid = serde_json::from_value(row["run_id"].clone())
-            .map_err(|error| ControlError::Invalid(error.to_string()))?;
-        let (mut first, mut attempt) = (run, 1);
-        while let Some(earlier) = previous
-            .get(&first)
-            .filter(|earlier| runs.contains(*earlier))
-        {
-            (first, attempt) = (*earlier, attempt + 1);
-        }
-        let node: RunNodeRecord = decode_row(row)?;
-        let key = (first, node.node_key.clone());
-        if latest.get(&key).is_none_or(|(seen, _)| attempt > *seen) {
-            latest.insert(key, (attempt, node));
-        }
-    }
+    let (mut transaction, latest) = latest_member_nodes(transaction, parent_id).await?;
     let mut nodes: BTreeMap<String, RunNodeRecord> = BTreeMap::new();
     let rank = |status: &str| match status {
         "failed" => 5,
@@ -261,7 +243,7 @@ async fn finish_group(
         "success" => 1,
         _ => 0,
     };
-    for (_, node) in latest.into_values() {
+    for node in latest.into_values() {
         if nodes
             .get(&node.node_key)
             .is_none_or(|previous| rank(&node.status) > rank(&previous.status))
@@ -304,10 +286,49 @@ async fn finish_group(
         || outcomes
             .iter()
             .any(|status| !matches!(status.as_str(), "success" | "warn"));
+    let cancelled: Vec<&GroupRun> = group
+        .children
+        .iter()
+        .filter(|child| child.state.status == RunStatus::Cancelled)
+        .collect();
+    let failed = group.children.iter().any(|child| {
+        !matches!(
+            child.state.status,
+            RunStatus::Success
+                | RunStatus::Warn
+                | RunStatus::Cancelled
+                | RunStatus::Skipped
+                | RunStatus::Blocked
+        )
+    }) || outcomes.contains("failed");
+    let earlier_failure;
+    (transaction, earlier_failure) =
+        failed_before_cancel(transaction, (parent_id, &cancelled)).await?;
+    let failed = failed || earlier_failure;
+    let mut reason = "all group children have durable terminal outcomes".to_owned();
     let outcome = if parent.state.cancel_requested_at.is_some() {
         RunOutcome::Cancelled
-    } else if stopped || bad {
+    } else if stopped || (bad && (failed || cancelled.is_empty())) {
         RunOutcome::Failed
+    } else if bad {
+        let ids: Vec<Uuid> = cancelled
+            .iter()
+            .map(|child| child.request_json.run_id)
+            .collect();
+        let found;
+        (transaction, found) = cancellations(transaction, &ids).await?;
+        reason = cancelled
+            .iter()
+            .map(|child| {
+                let job = child.request_json.job_key.as_deref().unwrap_or_default();
+                found.get(&child.request_json.run_id).map_or_else(
+                    || format!("{job} cancelled"),
+                    |cancel| format!("{job} {}", cancel.by()),
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("; ");
+        RunOutcome::Cancelled
     } else if outcomes.contains("warn")
         || group
             .children
@@ -343,13 +364,88 @@ async fn finish_group(
             parent_id,
             RunChange::Finished {
                 outcome,
-                reason: "all group children have durable terminal outcomes".into(),
+                reason,
                 exit_code: None,
             },
         ),
         origin,
     )
     .await
+}
+
+/// Whether a member that ended cancelled was cancelled after a failure it never recovered from: following its earlier attempts back past cancelled ones, such as a failure whose retry was then cancelled, the first that ran to an end failed. That failure still fails the group.
+async fn failed_before_cancel(
+    transaction: ControlTransaction,
+    (parent_id, cancelled): (Uuid, &[&GroupRun]),
+) -> Result<(ControlTransaction, bool), ControlError> {
+    if cancelled.is_empty() {
+        return Ok((transaction, false));
+    }
+    let (transaction, rows) = query(
+        transaction,
+        "SELECT run_id, rerun_of_run_id, status FROM sqb_runs WHERE parent_run_id=$1",
+        vec![Parameter::Id(parent_id)],
+    )
+    .await?;
+    let mut attempts: BTreeMap<Uuid, (Option<Uuid>, RunStatus)> = BTreeMap::new();
+    for row in &rows {
+        let earlier: Option<Uuid> = serde_json::from_value(row["rerun_of_run_id"].clone())
+            .map_err(|error| ControlError::Invalid(error.to_string()))?;
+        let status: RunStatus = serde_json::from_value(row["status"].clone())
+            .map_err(|error| ControlError::Invalid(error.to_string()))?;
+        attempts.insert(stored_id(&row["run_id"])?, (earlier, status));
+    }
+    let failed = cancelled.iter().any(|child| {
+        let mut earlier = child.request_json.rerun_of_run_id;
+        while let Some((before, status)) = earlier.and_then(|run_id| attempts.remove(&run_id)) {
+            if status != RunStatus::Cancelled {
+                return status == RunStatus::Failed;
+            }
+            earlier = before;
+        }
+        false
+    });
+    Ok((transaction, failed))
+}
+
+/// Each member node's record from the member's latest attempt that ran it, keyed by the member's first attempt in the group run and the node.
+pub(crate) async fn latest_member_nodes(
+    transaction: ControlTransaction,
+    parent_id: Uuid,
+) -> Result<(ControlTransaction, BTreeMap<(Uuid, String), RunNodeRecord>), ControlError> {
+    let (transaction, rows) = query(transaction,
+        "SELECT n.*, r.rerun_of_run_id AS previous_attempt FROM sqb_run_nodes n JOIN sqb_runs r ON r.run_id=n.run_id \
+         WHERE r.parent_run_id=$1 AND n.kind='node' ORDER BY r.run_id, n.node_key",
+        vec![Parameter::Id(parent_id)]).await?;
+    let mut latest: BTreeMap<(Uuid, String), (usize, RunNodeRecord)> = BTreeMap::new();
+    let previous: BTreeMap<Uuid, Uuid> = rows
+        .iter()
+        .map(previous_attempt)
+        .filter_map(Result::transpose)
+        .collect::<Result<_, ControlError>>()?;
+    let runs: BTreeSet<Uuid> = rows
+        .iter()
+        .map(|row| stored_id(&row["run_id"]))
+        .collect::<Result<_, ControlError>>()?;
+    for row in rows {
+        let (mut first, mut attempt) = (stored_id(&row["run_id"])?, 1);
+        while let Some(earlier) = previous
+            .get(&first)
+            .filter(|earlier| runs.contains(*earlier))
+        {
+            (first, attempt) = (*earlier, attempt + 1);
+        }
+        let node: RunNodeRecord = decode_row(row)?;
+        let key = (first, node.node_key.clone());
+        if latest.get(&key).is_none_or(|(seen, _)| attempt > *seen) {
+            latest.insert(key, (attempt, node));
+        }
+    }
+    let latest: BTreeMap<(Uuid, String), RunNodeRecord> = latest
+        .into_iter()
+        .map(|(key, (_, node))| (key, node))
+        .collect();
+    Ok((transaction, latest))
 }
 
 /// A stored run ID column.

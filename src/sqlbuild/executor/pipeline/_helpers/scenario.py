@@ -4,12 +4,11 @@ from __future__ import annotations
 
 import atexit
 import json
-import logging
 import queue
 import sys
 import threading
 import time
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from concurrent.futures import Future, wait
 from contextlib import contextmanager
 from contextvars import Context, copy_context
@@ -23,13 +22,13 @@ from sqlbuild._native import (
     CompilePipelineResult,
     Dialect,
     NativeProgressProjector,
+    ScenarioArtifactKind,
     ScenarioExecutionPlan,
     SqlLexicalSyntax,
     current_native_progress_projector,
     error_code,
     error_help,
     error_message,
-    scenario_local_type_overrides_for_dialect,
 )
 from sqlbuild._native import build_cli_scenario_plan as build_scenario_plan
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
@@ -37,7 +36,6 @@ from sqlbuild.adapter.contract.types import TablePromotionMode
 from sqlbuild.adapter.relations.main.relation_metadata_cache_scope import (
     relation_metadata_cache_scope,
 )
-from sqlbuild.diagnostics.main.log_debug_event import log_debug_event
 from sqlbuild.executor.local.constants import (
     RUN_ON_LOCAL,
     RUN_ON_WAREHOUSE,
@@ -49,10 +47,7 @@ from sqlbuild.executor.pipeline._helpers.connections import (
     close_connections,
     open_worker_connections,
 )
-from sqlbuild.executor.pipeline._helpers.scenario_timeouts import (
-    scenario_timeout,
-    timed_out_scenario_result,
-)
+from sqlbuild.executor.pipeline._helpers.scenario_timeouts import scenario_timeout
 from sqlbuild.executor.pipeline._helpers.settings import resolve_promotion_mode
 from sqlbuild.executor.pipeline.main.raise_warehouse_connection_failure import (
     raise_warehouse_connection_failure,
@@ -64,38 +59,31 @@ from sqlbuild.executor.scenario.constants import (
     SCENARIO_EXEC_INTERNAL,
     SCENARIO_LOCAL_INTERNAL,
 )
-from sqlbuild.executor.scenario.main._capture_steps import (
-    execute_scenario_snapshot_capture_run,
-)
 from sqlbuild.executor.scenario.main._cleanup_interrupted import cleanup_interrupted_scenarios
-from sqlbuild.executor.scenario.main._local import execute_local_scenario_load_only_run
+from sqlbuild.executor.scenario.main._local import execute_local_scenario_run
 from sqlbuild.executor.scenario.main._local_refusals import local_scenario_refusals
 from sqlbuild.executor.scenario.main._run import execute_scenario_run
-from sqlbuild.executor.scenario.main._snapshots import classify_scenario_snapshot_state
+from sqlbuild.executor.scenario.main._timed_out_result import timed_out_scenario_result
 from sqlbuild.executor.scenario.models import (
     LocalConversion,
-    ScenarioCaptureSettings,
     ScenarioLocalReplaySource,
     ScenarioRunOptions,
     ScenarioRunResult,
-    ScenarioSnapshotCaptureRunResult,
-    ScenarioSnapshotStateResult,
     ScenarioTestSettings,
 )
-from sqlbuild.executor.scenario.types import ScenarioLocalRunStatus, ScenarioSnapshotState
+from sqlbuild.executor.scenario.types import ScenarioLocalRunStatus
 from sqlbuild.executor.scheduling.classes.recovering_connection_pool import RecoveringConnectionPool
 from sqlbuild.executor.scheduling.types import ExecutionStatus
 from sqlbuild.runtime.contracts.models import ConnectionHooks
 from sqlbuild.runtime.execution_limits.classes.connection_recovery import ConnectionRecovery
 from sqlbuild.runtime.execution_limits.main.item_deadline_scope import item_deadline_scope
-from sqlbuild.runtime.execution_limits.models import ItemTimeoutPolicy
+from sqlbuild.runtime.execution_limits.models import ItemTimeoutPolicy, RunItemTimeouts
 from sqlbuild.runtime.execution_limits.types import ItemKind
 from sqlbuild.runtime.observability.classes.operation_lifecycle import OperationLifecycle
 from sqlbuild.runtime.observability.classes.resource_attempt_lifecycle import (
     ResourceAttemptLifecycle,
 )
 
-_DEBUG_LOGGER: logging.Logger = logging.getLogger("sqlbuild.execution")
 _STOP_POLL_SECONDS: float = 0.05
 _WORKER_EXIT_JOIN_SECONDS: float = 5.0
 _WORKER_EXIT_NOTICE: str = "Waiting up to 5s for running scenario statements to stop...\n"
@@ -299,13 +287,14 @@ def run_scenario_local_test_pipeline(
     project_name: str,
     replay_source: ScenarioLocalReplaySource,
     local_test_allow: Mapping[str, bool],
+    timeouts: RunItemTimeouts | None = None,
     on_scenario_start: Callable[[CompiledSqlScenario], None] | None = None,
     on_scenario_complete: Callable[
         [CompiledSqlScenario, ScenarioExecutionPlan | None, ScenarioRunResult], None
     ]
     | None = None,
 ) -> tuple[ScenarioRunResult, ...]:
-    """Load selected local scenario snapshots into run-scoped DuckDB databases."""
+    """Run the selected scenarios in run-scoped DuckDB databases, their fixtures converted."""
 
     promotion_mode: TablePromotionMode = resolve_promotion_mode(
         settings=pipeline_result.project.settings, adapter=adapter
@@ -313,17 +302,21 @@ def run_scenario_local_test_pipeline(
     running: RunningScenarios = RunningScenarios(adapter=adapter)
     conversion: LocalConversion = local_conversion(pipeline_result)
     use_local_test_inputs(project_dir=project_dir, allow=local_test_allow)
+    policies: dict[str, ItemTimeoutPolicy | None] = {
+        scenario.name: scenario_timeout(scenario=scenario, timeouts=timeouts)
+        for scenario in scenarios
+    }
 
     def execute(scenario_plan: ScenarioExecutionPlan) -> ScenarioRunResult:
-        return execute_local_scenario_load_only_run(
+        return execute_local_scenario_run(
             project_dir=project_dir,
             scenario_plan=scenario_plan,
             adapter=adapter,
             promotion_mode=promotion_mode,
-            capture_adapter=replay_source.capture_adapter,
-            capture_dialect=replay_source.capture_dialect,
+            source_dialect=replay_source.dialect,
             running=running,
             conversion=conversion,
+            timeout=policies.get(scenario_plan.name),
         )
 
     def failed(*, scenario_name: str, exc: Exception) -> ScenarioRunResult:
@@ -366,7 +359,7 @@ def decide_scenario_run_on(
     run_on: str,
     local_test_allow: Mapping[str, bool],
 ) -> str:
-    """Each scenario's decision as JSON: local with a fresh snapshot whose SQL converts."""
+    """Each scenario's decision as JSON: local when its fixtures and SQL convert."""
 
     conversion: LocalConversion = local_conversion(pipeline_result)
     use_local_test_inputs(project_dir=project_dir, allow=local_test_allow)
@@ -377,7 +370,6 @@ def decide_scenario_run_on(
         if run_on != RUN_ON_WAREHOUSE:
             try:
                 refusals = local_scenario_refusals(
-                    project_dir=project_dir,
                     scenario_plan=build_scenario_plan(
                         scenario=scenario,
                         pipeline_result=pipeline_result,
@@ -385,8 +377,8 @@ def decide_scenario_run_on(
                         project_name=project_name,
                         source_lexical_syntax=replay_source.lexical_syntax,
                     ),
-                    capture_adapter=replay_source.capture_adapter,
-                    capture_dialect=replay_source.capture_dialect,
+                    adapter=adapter,
+                    source_dialect=replay_source.dialect,
                     conversion=conversion,
                 )
             except Exception as error:
@@ -416,10 +408,12 @@ def decide_scenario_run_on(
 
 
 def local_conversion(pipeline_result: CompilePipelineResult) -> LocalConversion:
-    """The declared column types of every fully typed model, and the target's session time zone."""
+    """Declared column types, the target's session time zone, and the files local SQL comes from."""
 
+    project: Any = pipeline_result.project
     columns: dict[str, tuple[tuple[str, str], ...]] = {}
-    for model in pipeline_result.project.models:
+    relation_columns: dict[tuple[ScenarioArtifactKind, str], dict[str, str]] = {}
+    for model in project.models:
         schema_entry: Any = model.schema_entry
         if schema_entry is None or not schema_entry.columns:
             continue
@@ -428,87 +422,37 @@ def local_conversion(pipeline_result: CompilePipelineResult) -> LocalConversion:
         )
         if len(typed) == len(schema_entry.columns):
             columns[model.name] = typed
+        relation_columns[(ScenarioArtifactKind.REF, model.name)] = _declared_types(typed)
+    for source in project.sources:
+        relation_columns[(ScenarioArtifactKind.SOURCE, source.name)] = _declared_types(
+            (column.name, getattr(column, "type", None)) for column in source.source_entry.columns
+        )
+    for seed in project.seeds:
+        relation_columns[(ScenarioArtifactKind.SEED, seed.name)] = _declared_types(
+            (column.name, column.type) for column in seed.schema_entry.columns
+        )
     return LocalConversion(
         model_columns=columns,
-        time_zone=session_time_zone(pipeline_result.project),
+        relation_columns=relation_columns,
+        time_zone=session_time_zone(project),
         model_files={
             model.name: (Path(model.relative_path).as_posix(), model.authored_sql)
-            for model in pipeline_result.project.models
+            for model in project.models
+        },
+        scenario_files={
+            scenario.name: (
+                scenario.scenario_file.relative_path.as_posix(),
+                scenario.scenario_file.contents,
+            )
+            for scenario in project.sql_scenarios
         },
     )
 
 
-def run_scenario_capture_pipeline(
-    *,
-    project_dir: Path,
-    pipeline_result: CompilePipelineResult,
-    scenarios: tuple[CompiledSqlScenario, ...],
-    connection_config: dict[str, object],
-    adapter: BaseAdapter,
-    project_name: str,
-    settings: ScenarioCaptureSettings,
-    connection_hooks: ConnectionHooks | None = None,
-    on_scenario_start: Callable[[CompiledSqlScenario], None] | None = None,
-    on_scenario_complete: Callable[
-        [CompiledSqlScenario, ScenarioExecutionPlan | None, ScenarioSnapshotCaptureRunResult], None
-    ]
-    | None = None,
-) -> tuple[ScenarioSnapshotCaptureRunResult, ...]:
-    """Capture selected scenario inputs into durable local snapshot files."""
+def _declared_types(columns: Iterable[tuple[str, str | None]]) -> dict[str, str]:
+    """The typed columns by upper-case name, as DuckDB's DESCRIBE reads SQLBabel's output."""
 
-    with _scenario_target_connections(
-        adapter=adapter,
-        connection_config=connection_config,
-        connection_hooks=connection_hooks,
-        connection_count=1,
-    ) as connection_pool:
-        connection: Any = connection_pool.get()
-        running: RunningScenarios = RunningScenarios(adapter=adapter)
-
-        def execute(scenario_plan: ScenarioExecutionPlan) -> ScenarioSnapshotCaptureRunResult:
-            running.start(scenario_plan=scenario_plan, connection=connection)
-            try:
-                return execute_scenario_snapshot_capture_run(
-                    project_dir=project_dir,
-                    scenario_plan=scenario_plan,
-                    adapter=adapter,
-                    connection=connection,
-                    run_id=pipeline_result.project.run_id,
-                    settings=settings,
-                    local_type_overrides=scenario_local_type_overrides_for_dialect(
-                        scenario_config=pipeline_result.project.scenario,
-                        sql_analysis_dialect=adapter.sql_analysis_dialect(),
-                    ),
-                )
-            finally:
-                running.finish(connection=connection)
-
-        def failed(*, scenario_name: str, exc: Exception) -> ScenarioSnapshotCaptureRunResult:
-            return ScenarioSnapshotCaptureRunResult(
-                scenario_name=scenario_name,
-                status=ExecutionStatus.FAILED,
-                retained=settings.retain,
-                error_code=error_code(error=exc, fallback_code=SCENARIO_EXEC_INTERNAL),
-                error_help=_scenario_failure_help(exc),
-                error_message=error_message(exc),
-            )
-
-        return _run_scenarios(
-            pipeline_result=pipeline_result,
-            scenarios=scenarios,
-            adapter=adapter,
-            project_name=project_name,
-            source_lexical_syntax=adapter.sql_lexical_syntax,
-            execute=execute,
-            failed=failed,
-            on_scenario_start=on_scenario_start,
-            on_scenario_complete=on_scenario_complete,
-            scheduling=_ScenarioScheduling(
-                interrupts=ScenarioInterrupts(
-                    cancel_statements=partial(running.interrupt, close_uncancellable=False)
-                )
-            ),
-        )
+    return {name.upper(): column_type for name, column_type in columns if column_type}
 
 
 @contextmanager
@@ -823,50 +767,3 @@ def _prepare_scenario_presentation(*, scenario_name: str, has_completion_callbac
     projector: NativeProgressProjector | None = current_native_progress_projector()
     if projector is not None and has_completion_callback:
         projector.expect_resource_enrichment(resource_name=scenario_name)
-
-
-def select_scenario_snapshot_capture_candidates(
-    *,
-    project_dir: Path,
-    pipeline_result: CompilePipelineResult,
-    scenarios: tuple[CompiledSqlScenario, ...],
-    adapter: BaseAdapter,
-    project_name: str,
-    capture_adapter: str,
-    capture_dialect: str,
-    refresh: bool,
-    source_lexical_syntax: SqlLexicalSyntax,
-) -> tuple[str, ...]:
-    """Return selected scenario names that need snapshot capture before local replay."""
-
-    names: list[str] = []
-    scenario: CompiledSqlScenario
-    for scenario in scenarios:
-        if refresh:
-            names.append(scenario.name)
-            continue
-        try:
-            scenario_plan: ScenarioExecutionPlan = build_scenario_plan(
-                scenario=scenario,
-                pipeline_result=pipeline_result,
-                dialect=Dialect(adapter),
-                project_name=project_name,
-                source_lexical_syntax=source_lexical_syntax,
-            )
-            snapshot_state: ScenarioSnapshotStateResult = classify_scenario_snapshot_state(
-                project_dir=project_dir,
-                scenario_plan=scenario_plan,
-                capture_adapter=capture_adapter,
-                capture_dialect=capture_dialect,
-            )
-        except Exception as error:
-            log_debug_event(
-                logger=_DEBUG_LOGGER,
-                message="scenario snapshot state classification failed; skipping auto-capture",
-                scenario=scenario.name,
-                sqlbuild_error=str(error),
-            )
-            continue
-        if snapshot_state.state in (ScenarioSnapshotState.MISSING, ScenarioSnapshotState.STALE):
-            names.append(scenario.name)
-    return tuple(names)

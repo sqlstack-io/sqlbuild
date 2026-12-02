@@ -1387,6 +1387,7 @@ class RuleFailureStaleArtifactTestCase:
 class SignalledScenarioTestCase:
     description: str
     sent_signal: signal.Signals
+    run_on: str
     expected_exit_code: int
     expected_last_line: str
 
@@ -1407,6 +1408,12 @@ class JobSelectorBuildTestCase:
     expected_fragment: str = ""
 
 
+RUN_RECORD_PROJECT_HEAD: str = (
+    'name = "demo"\nadapter = "duckdb"\ndefault_target = "dev"\n\n'
+    '[connection]\ndatabase = "demo.duckdb"\n\n[targets.dev]\n'
+)
+
+
 @dataclass(frozen=True)
 class RunRecordTestCase:
     description: str
@@ -1416,6 +1423,9 @@ class RunRecordTestCase:
     expected_rows: list[tuple[str, str, str, str, str, str | None, str | None]]
     settings: str = ""
     expected_host_recorded: bool = True
+    project_head: str = RUN_RECORD_PROJECT_HEAD
+    extra_files: tuple[tuple[str, str], ...] = ()
+    expected_target_name: str | None = "dev"
 
 
 @dataclass(frozen=True)
@@ -1669,3 +1679,27 @@ class NotRunAuditTestCase:
     expected_exit_code: int
     expected_texts: tuple[str, ...]
     expected_absent: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class AttachedDatabaseIncrementalTestCase:
+    """A project whose models build into the target database and an attached one."""
+
+    description: str
+    model_files: tuple[tuple[str, str], ...]
+    expected_relation: str
+    expected_rows: tuple[tuple[object, ...], ...]
+    attached_setup_sql: str = "SELECT 1"
+    target_setup_sql: str = "SELECT 1"
+    source_files: tuple[tuple[str, str], ...] = ()
+
+
+@dataclass(frozen=True)
+class FirstBuildOverExistingTestCase:
+    """An incremental the plan wrongly sees as new while its table exists."""
+
+    description: str
+    hidden_relation: str
+    expected_exit_code: int
+    expected_fragments: tuple[str, ...]
+    expected_rows: tuple[tuple[object, ...], ...]

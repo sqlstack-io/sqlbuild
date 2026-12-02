@@ -8,7 +8,9 @@ use sqlbuild_orchestration::snapshots::constants::CONNECTION_DOCUMENT;
 use sqlbuild_orchestration::snapshots::main::reads::connection_details::connection_details;
 use sqlbuild_orchestration::snapshots::models::SnapshotInput;
 
-use crate::bindings::_helpers::command_runtime::connection::project_connection_config;
+use crate::bindings::_helpers::command_runtime::connection::{
+    local_database_files, project_connection_config,
+};
 use crate::bindings::_helpers::command_runtime::warehouse_scope::command_warehouse_scope;
 use crate::bindings::_helpers::command_runtime::warehouses::{
     WarehouseInputs, effective_warehouses,
@@ -17,29 +19,30 @@ use crate::bindings::_helpers::query_command::project::ProjectAdapter;
 use sqlbuild_python_base::boundary::main::within::within;
 use sqlbuild_python_base::records::main::fields::field::field;
 
-/// The resolved writer connection, before any command group's warehouse applies.
-fn unscoped_connection<'py>(
+/// The target's resolved writer connection, before any command group's warehouse applies.
+fn resolved_connection<'py>(
     project: &ProjectAdapter<'py>,
     selected_target: &Bound<'py, PyAny>,
-) -> PyResult<Bound<'py, PyAny>> {
+) -> PyResult<Bound<'py, PyDict>> {
     let py: Python<'py> = selected_target.py();
     let none: Bound<'py, PyAny> = py.None().into_bound(py);
     let unscoped: Bound<'py, PyAny> =
         Bound::new(py, command_warehouse_scope(&none, &none, None)?)?.into_any();
-    within(&unscoped, |_| {
+    let config = within(&unscoped, |_| {
         project_connection_config(
             &project.discovered,
             (&project.project_dir, selected_target),
             (&none, false),
             false,
         )
-    })
+    })?;
+    Ok(config.cast_into::<PyDict>()?)
 }
 
 /// The connection's text settings; only `connection_details` decides which are published.
-fn text_settings(config: &Bound<'_, PyAny>) -> PyResult<Map<String, Value>> {
+fn text_settings(config: &Bound<'_, PyDict>) -> PyResult<Map<String, Value>> {
     let mut settings: Map<String, Value> = Map::new();
-    for (key, value) in config.cast::<PyDict>()?.iter() {
+    for (key, value) in config.iter() {
         let shown = if value.is_none() {
             Value::Null
         } else if value.is_instance_of::<PyString>() {
@@ -52,13 +55,26 @@ fn text_settings(config: &Bound<'_, PyAny>) -> PyResult<Map<String, Value>> {
     Ok(settings)
 }
 
+/// The target's local database files, which a snapshot's file copy leaves out; a connection that cannot be resolved here names none.
+pub(super) fn target_database_files(
+    project: &ProjectAdapter<'_>,
+    selected_target: &Bound<'_, PyAny>,
+) -> PyResult<Vec<String>> {
+    let py: Python<'_> = selected_target.py();
+    match resolved_connection(project, selected_target) {
+        Ok(config) => local_database_files(&project.adapter, &config),
+        Err(error) if error.is_instance_of::<PyException>(py) => Ok(Vec::new()),
+        Err(error) => Err(error),
+    }
+}
+
 /// Add the `connection` document, with each command group's warehouse and its origin; a connection that cannot be resolved here, such as one naming an unset secret, publishes none.
 pub(super) fn add_connection(
     mut input: SnapshotInput,
     (project, selected_target): (&ProjectAdapter<'_>, &Bound<'_, PyAny>),
 ) -> PyResult<SnapshotInput> {
     let py: Python<'_> = selected_target.py();
-    let config = match unscoped_connection(project, selected_target) {
+    let config = match resolved_connection(project, selected_target) {
         Ok(config) => config,
         Err(error) if error.is_instance_of::<PyException>(py) => return Ok(input),
         Err(error) => return Err(error),
@@ -70,7 +86,7 @@ pub(super) fn add_connection(
             discovered_inputs: &project.discovered,
             selected_target,
         };
-        details.warehouses = effective_warehouses(inputs, &config)?;
+        details.warehouses = effective_warehouses(inputs, config.as_any())?;
     }
     let details = serde_json::to_value(details)
         .map_err(|error| pyo3::exceptions::PyValueError::new_err(error.to_string()))?;

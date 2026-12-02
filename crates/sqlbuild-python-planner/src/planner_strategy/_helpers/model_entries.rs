@@ -13,14 +13,14 @@ use sqlbuild_python_base::native_host::types::Syntax;
 use sqlbuild_analysis::planner_strategy::main::group_replacement_refusal::group_replacement_refusal;
 use sqlbuild_analysis::planner_strategy::main::materialization_type::materialization_type;
 use sqlbuild_analysis::planner_strategy::main::microbatch_lookback::microbatch_lookback;
-use sqlbuild_analysis::planner_strategy::main::physical_layout_warning::physical_layout_warning;
+use sqlbuild_analysis::planner_strategy::main::table_layout::table_layout_rows;
 use sqlbuild_analysis::planner_strategy::main::table_type_ddl::table_type_ddl;
 use sqlbuild_analysis::planner_strategy::models::{CursorTypeCheck, LookbackConfig};
 use sqlbuild_host::entries::models::{AdapterHost, ExecutorHost};
 use sqlbuild_model_config::execution_limits::constants::MODEL_MAX_DURATION_KEY;
 use sqlbuild_model_config::execution_limits::main::parse_execution_limit::parse_execution_limit;
 use sqlbuild_model_config::execution_limits::models::ExecutionLimit;
-use sqlbuild_model_config::model_validation::constants::PHYSICAL_STORAGE_KEYS;
+use sqlbuild_model_config::model_validation::constants::LAYOUT_BLOCK_KEYS;
 
 use crate::planner_strategy::_helpers::cursor_types::cursor_type_warning_record;
 use crate::planner_strategy::_helpers::cursor_types::warehouse_column_types;
@@ -61,8 +61,6 @@ use sqlbuild_python_project::planner_strategy::constants::DDL_SEPARATOR;
 use sqlbuild_python_project::planner_strategy::constants::ENFORCED_CONTRACT;
 use sqlbuild_python_project::planner_strategy::constants::GROUP_REPLACEMENT_UNSUPPORTED_CODE;
 use sqlbuild_python_project::planner_strategy::constants::MICROBATCH_MODE;
-use sqlbuild_python_project::planner_strategy::constants::PHYSICAL_STORAGE_DIALECT;
-use sqlbuild_python_project::planner_strategy::constants::PHYSICAL_STORAGE_UNSUPPORTED_CODE;
 use sqlbuild_python_project::planner_strategy::constants::TABLE_RECREATING_ACTIONS;
 use sqlbuild_python_project::planner_strategy::models::ModelEntryDecisions;
 
@@ -334,7 +332,7 @@ fn expected_output_columns<'py>(model: &Bound<'py, PyAny>) -> PyResult<Bound<'py
     Ok(PyTuple::new(py, names)?.into_any())
 }
 
-/// The model's physical table layout, refused on adapters whose tables have none.
+/// The model's physical table layout: the fields of the layout block named after the adapter's dialect.
 fn storage_fields<'py>(
     request: &ModelEntryDecisions<'py>,
     values: &ConfigValues<'py>,
@@ -342,31 +340,17 @@ fn storage_fields<'py>(
 ) -> PyResult<()> {
     let py: Python<'py> = values.0.py();
     let storage: Bound<'py, PyDict> = PyDict::new(py);
-    let mut keys: Vec<&str> = Vec::new();
-    for key in PHYSICAL_STORAGE_KEYS {
-        let value: Bound<'py, PyAny> = config_value(py, values, key)?;
-        if !value.is_none() {
-            storage.set_item(key, value)?;
-            keys.push(key);
-        }
-    }
-    if !keys.is_empty() {
-        let dialect: Option<String> = request
-            .dialect
-            .syntax("sql_analysis_dialect_name")?
-            .extract()?;
-        if dialect.as_deref() != Some(PHYSICAL_STORAGE_DIALECT) {
-            return Err(input_error(
-                py,
-                ErrorId::CompileInput,
-                &format!(
-                    "model '{}' sets {}, but adapter '{}' has no physical table layout settings",
-                    model_name(&request.model)?,
-                    keys.join(", "),
-                    request.dialect.syntax("adapter_name")?.str()?
-                ),
-                Some(PHYSICAL_STORAGE_UNSUPPORTED_CODE),
-            ));
+    let dialect: Option<String> = request
+        .dialect
+        .syntax("sql_analysis_dialect_name")?
+        .extract()?;
+    if let Some(block) = dialect
+        .as_deref()
+        .filter(|dialect| LAYOUT_BLOCK_KEYS.contains(dialect))
+        && let Ok(fields) = config_value(py, values, block)?.cast_into::<PyDict>()
+    {
+        for (field, value) in fields.iter() {
+            storage.set_item(field, value)?;
         }
     }
     entry.set_item("physical_storage", storage)
@@ -432,17 +416,16 @@ fn model_warnings<'py>(
     if let Some(cursor_warning) = cursor_type_warning_record(&name, &check)? {
         warnings.push(cursor_warning);
     }
-    if let Some(layout_warning) = layout_warning(request, &name)? {
-        warnings.push(layout_warning);
-    }
+    warnings.extend(layout_rows(request, &name)?);
     PyTuple::new(py, warnings)
 }
 
-/// The warning of an incremental model whose table keeps a physical layout it no longer declares.
-fn layout_warning<'py>(
+/// The model's table layout rows: a pending layout change's warning and the applied block's note.
+fn layout_rows<'py>(
     request: &ModelEntryDecisions<'py>,
     name: &Bound<'py, PyAny>,
-) -> PyResult<Option<Bound<'py, PyAny>>> {
+) -> PyResult<Vec<Bound<'py, PyAny>>> {
+    let py: Python<'py> = name.py();
     let action: String = text(&native_field(&request.action, "value")?)?;
     let metadata = |field: &str| -> PyResult<Option<String>> {
         optional_string(&native_field(&request.change_result, field)?)
@@ -451,16 +434,29 @@ fn layout_warning<'py>(
         metadata("previous_metadata_json")?,
         metadata("fingerprint_metadata_json")?,
     );
-    physical_layout_warning(
+    let values: ConfigValues<'py> = model_values(&request.model)?;
+    let mut present: Vec<&str> = Vec::new();
+    for block in LAYOUT_BLOCK_KEYS {
+        if !config_value(py, &values, block)?.is_none() {
+            present.push(block);
+        }
+    }
+    let applied_block: Option<String> = request
+        .dialect
+        .syntax("sql_analysis_dialect_name")?
+        .extract()?;
+    table_layout_rows(
         &text(name)?,
         (
             materialization_type(Some(&text(&request.materialization_type)?)),
             TABLE_RECREATING_ACTIONS.contains(&action.as_str()),
         ),
+        (applied_block.as_deref(), &present),
         (previous.as_deref(), current.as_deref()),
     )
+    .into_iter()
     .map(|row| plan_warning(name, row))
-    .transpose()
+    .collect()
 }
 
 /// The cursor bounds the logical DDL renders: placeholders for runtime-owned windows, else the batch range or cursor bounds.

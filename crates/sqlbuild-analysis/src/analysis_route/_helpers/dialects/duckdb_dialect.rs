@@ -1,8 +1,8 @@
-//! DuckDB's native module: SQLQuack's native DuckDB parser reads its SQL. Validation only.
+//! DuckDB's native module: SQLBabel's native DuckDB parser reads its SQL. Validation only.
 
-use sqlquack_semantics::dialects::constants::DUCKDB;
-use sqlquack_semantics::dialects::types::DialectProfile;
-use sqlquack_syntax_duckdb::{Parsed, StrictFailure, parse_strict};
+use sqlbabel_semantics::dialects::constants::DUCKDB;
+use sqlbabel_semantics::dialects::types::DialectProfile;
+use sqlbabel_syntax_duckdb::{Parsed, StrictFailure, parse_strict};
 
 use crate::analysis_route::_helpers::dialects::engine_types::duckdb_engine_type;
 use crate::analysis_route::_helpers::dialects::type_spelling::respelt;

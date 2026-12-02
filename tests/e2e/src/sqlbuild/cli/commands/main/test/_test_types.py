@@ -256,6 +256,22 @@ class TerminalStepRowsE2ETestCase:
 
 
 @dataclass(frozen=True)
+class TerminalBatchFooterE2ETestCase:
+    """A `--run-on auto` run whose warehouse batch connects and prepares after the local batch."""
+
+    description: str
+    columns: int
+    command: tuple[str, ...]
+    batch_start: str
+    """Terminal text that starts the warehouse batch."""
+    batch_ready: str
+    """Terminal text that ends the warehouse batch's setup."""
+    footer_fragment: str
+    """Text only the live footer writes."""
+    expected_summary: str
+
+
+@dataclass(frozen=True)
 class ModelInliningE2ETestCase:
     """A two-model chain whose models share CTE names, tested with and without SQL analysis."""
 
@@ -694,6 +710,30 @@ class RunOnTextE2ETestCase:
 
 
 @dataclass(frozen=True)
+class LocalPythonUdfE2ETestCase:
+    """A Python UDF's declared packages, one `sqb test` invocation and the text it must print."""
+
+    description: str
+    packages: str
+    command: tuple[str, ...]
+    expected_exit_code: int
+    expected_text: str
+    imports: str = ""
+    runtime_version: str | None = None
+    site_files: tuple[tuple[str, str], ...] = ()
+
+
+@dataclass(frozen=True)
+class RefusalReportE2ETestCase:
+    """A local run with refusals: its summary, its full report file, and a later clean run."""
+
+    description: str
+    expected_summary: str
+    expected_report: str
+    runnable_test: str
+
+
+@dataclass(frozen=True)
 class RunOnFallbackProgressE2ETestCase:
     """An `auto` run whose local attempt falls back: its final row and how often lines appear."""
 
@@ -736,3 +776,35 @@ class LocalTestInputsE2ETestCase:
     command: tuple[str, ...]
     expected_exit_code: int
     expected_text: str
+
+
+@dataclass(frozen=True)
+class LocalPlacementE2ETestCase:
+    """A local run's checks, where its refusals are placed, and text it shows or never shows."""
+
+    description: str
+    files: dict[str, str]
+    expected_checks: dict[str, tuple[str, str, str | None]]
+    expected_refusals: tuple[tuple[str, str, int | None, bool], ...]
+    expected_text: tuple[str, ...]
+    unexpected_text: str
+
+
+@dataclass(frozen=True)
+class RetiredConversionCacheE2ETestCase:
+    """A local run in a project that may still hold SQLQuack's conversion folder."""
+
+    description: str
+    folder: str
+    expected_note_count: int
+
+
+@dataclass(frozen=True)
+class ExpectedReferenceShapeE2ETestCase:
+    """A Snowflake `__expected__` CTE body reading a model through `__ref()`."""
+
+    description: str
+    expected_body: str
+    command: tuple[str, ...]
+    expected_return_code: int
+    expected_output_fragment: str

@@ -109,6 +109,12 @@ export function planHref(selection: string[] = [], verb: LaunchVerb = 'build', n
 	return `/plan?cmd=${encodeURIComponent(command)}`;
 }
 
+/** The plan of a job's run narrowed by a selection: each selector intersected with `job:<name>`, as `sqb build` reads it. */
+export function jobSelectionHref(job: string, selection: { select: string; exclude: string }): string {
+	const words = (text: string) => text.split(/\s+/).filter(Boolean);
+	return `/plan?cmd=${encodeURIComponent(`sqb ${jobBuildTokens(job, { verb: 'build', select: words(selection.select), exclude: words(selection.exclude), flags: {} }).join(' ')}`)}`;
+}
+
 /** The plan of `sqb build --changed`: what changed, what runs downstream of it, and what waits for its job. */
 export const CHANGED_PLAN_HREF = planHref([], 'build', { flags: { '--changed': true } });
 

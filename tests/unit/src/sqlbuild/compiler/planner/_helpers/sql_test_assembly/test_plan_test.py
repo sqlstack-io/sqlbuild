@@ -554,7 +554,7 @@ def test_given_test_and_project_when_planning_then_produces_expected_chain(
             expected_warning_count=1,
             expected_warning_severity=WarningSeverity.ERROR,
             expected_cte_bodies={
-                "orders": "SELECT 1",
+                "orders": "SELECT 1 AS id",
             },
         ),
         PlanTestChainTestCase(
@@ -570,7 +570,7 @@ def test_given_test_and_project_when_planning_then_produces_expected_chain(
             expected_warning_count=1,
             expected_warning_severity=WarningSeverity.ERROR,
             expected_cte_bodies={
-                "orders": "SELECT 1",
+                "orders": "SELECT 1 AS id",
             },
         ),
         PlanTestChainTestCase(
@@ -586,7 +586,7 @@ def test_given_test_and_project_when_planning_then_produces_expected_chain(
             expected_warning_count=1,
             expected_warning_severity=WarningSeverity.ERROR,
             expected_cte_bodies={
-                "orders": "SELECT 1",
+                "orders": "SELECT 1 AS id",
             },
         ),
         PlanTestChainTestCase(
@@ -602,7 +602,7 @@ def test_given_test_and_project_when_planning_then_produces_expected_chain(
             expected_warning_count=2,
             expected_warning_severity=WarningSeverity.ERROR,
             expected_cte_bodies={
-                "orders": "SELECT 1",
+                "orders": "SELECT 1 AS id",
             },
         ),
         PlanTestChainTestCase(
@@ -785,7 +785,7 @@ def test_given_model_chain_when_native_planning_then_artifact_matches_runtime_sq
             helper_ctes={},
             expected_model_names=("orders",),
             expected_chain_length=1,
-            expected_cte_bodies={"orders": "SELECT 1"},
+            expected_cte_bodies={"orders": "SELECT 1 AS marker"},
             assertion_ctes={
                 "comments_are_preserved": (
                     "SELECT '-- __ref(\"literal_assertion_model\")' AS value\n"

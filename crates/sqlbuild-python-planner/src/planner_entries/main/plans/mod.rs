@@ -4,6 +4,7 @@ pub mod build_execution_plan;
 pub mod build_relation_command_plan;
 pub mod build_seed_command_plan;
 pub mod build_test_command_plan;
+pub mod plan_named_tests;
 pub mod plan_output_fields;
 pub mod read_selected_seed_fingerprints;
 pub mod register_clone_plans;

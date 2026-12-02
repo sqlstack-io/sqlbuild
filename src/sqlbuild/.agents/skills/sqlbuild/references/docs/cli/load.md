@@ -35,8 +35,8 @@ sqb --project-dir <path> load [flags]
 | `--exclude` | Selectors to leave out |
 | `--reload` | Reload managed sources from scratch: each table is rebuilt from what its loader returns, with `ctx.is_reload` `True` and `ctx.cursor_value` `None` |
 | `--concurrency` | Number of worker connections (default: from settings or 1) |
-| `--start-cursor` | Where loaders' cursor windows start, as `ctx.cursor_value`: an integer, or an ISO timestamp. Every selected loader needs a `cursor_column`; otherwise the run fails before loading, naming the loader |
-| `--end-cursor` | Where they end, not included, as `ctx.cursor_end`; typed the same way as `--start-cursor` |
+| `--start-cursor` | Where loaders' cursor windows start, included, as `ctx.cursor_value`: a date, an ISO timestamp or an integer, in the [cursor column's type](../concepts/python-nodes/loaders.md#loading-a-chosen-window). Every selected loader needs a `cursor_column`; otherwise the run fails before loading, naming the loader |
+| `--end-cursor` | Where they end, not included, as `ctx.cursor_end`; given the same way as `--start-cursor` |
 | `--start-cursor-ts`, `--end-cursor-ts` | The window's bounds as ISO timestamps |
 | `--start-cursor-int`, `--end-cursor-int` | The window's bounds as integers |
 | `--json` | Output results as JSON |
@@ -65,8 +65,8 @@ sqb load --select load:shop
 # Reload all sources (full refresh behavior)
 sqb load --reload
 
-# Override cursor bounds
-sqb load --start-cursor "2026-05-01T00:00:00"
+# Load one week of a loader with a DATE cursor
+sqb load --select raw_daily_sales --start-cursor 2026-05-01 --end-cursor 2026-05-08
 ```
 
 ## Selection
@@ -106,7 +106,7 @@ Execution  sqb load  (concurrency: 1)
   2/3  source    raw_events           OK     0.04s  rows=2
   3/3  load      shop                 OK     0.19s  rows=4
 
-✓ Completed successfully  PASS=3  WARN=0  FAIL=0  INSUFFICIENT=0  SKIP=0  TOTAL=3  (0.78s)
+✓ Completed successfully  PASS=3  WARN=0  FAIL=0  SKIP=0  TOTAL=3  (0.78s)
 ```
 
 `--json` writes the build's result document with `"command": "load"`; each load, loader and source

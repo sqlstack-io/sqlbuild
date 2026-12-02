@@ -6,6 +6,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from subprocess import CompletedProcess
@@ -2652,6 +2653,67 @@ UNMOCKED_SOURCE_FILES: dict[str, str] = {
 }
 
 
+LOCAL_PYTHON: str = f"{sys.version_info.major}.{sys.version_info.minor}"
+
+
+def python_udf_files(
+    *, packages: str, imports: str = "", runtime_version: str = LOCAL_PYTHON
+) -> dict[str, str]:
+    """A Snowflake project whose model calls the Python UDF `shout`, with `packages` declared.
+
+    `imports` heads its Python file, such as a module only the warehouse runtime has, and
+    `runtime_version` is the Python it declares, by default the one running the tests.
+
+    `test_loud_customers` expects the shouted names, a NULL name staying NULL; and
+    `test_quiet_customers` expects an unshouted one, so it fails wherever the UDF really runs.
+    """
+
+    return {
+        "sqlbuild_project.toml": SNOWFLAKE_FILES["sqlbuild_project.toml"],
+        "sql/sources/raw_customers.yml": (
+            "sources:\n"
+            "  - name: raw_customers\n    description: Raw customers.\n"
+            "    database: RAW\n    schema: shop\n    table: customers\n"
+            "    columns:\n"
+            "      - name: customer_id\n        type: NUMBER(38,0)\n"
+            "      - name: name\n        type: VARCHAR\n"
+        ),
+        "sql/functions/python/shout.py": (
+            f"{imports}from sqlbuild.functions import udf\n\n\n"
+            '@udf(arguments={"text": "STRING"}, returns="STRING", '
+            f'runtime_version="{runtime_version}", '
+            f"packages={packages})\n"
+            "def shout(text):\n"
+            '    """Shout a name."""\n'
+            '    return None if text is None else text.upper() + "!"\n'
+        ),
+        "sql/models/marts/loud_customers.sql": (
+            "MODEL (description 'Customer names, shouted.');\n\n"
+            'SELECT customer_id, __udf("shout")(name) AS loud\n'
+            'FROM __source("raw_customers")\n'
+        ),
+        "tests/unit/test_loud_customers.sql": _loud_customers_test(shouted_bob="'BOB!'"),
+        "tests/unit/test_quiet_customers.sql": _loud_customers_test(shouted_bob="'bob!'"),
+    }
+
+
+def _loud_customers_test(*, shouted_bob: str) -> str:
+    return (
+        "TEST();\n\nWITH\n"
+        "__source__raw_customers AS (\n"
+        "  SELECT 1 AS customer_id, 'ada' AS name\n"
+        "  UNION ALL SELECT 2 AS customer_id, NULL AS name\n"
+        "  UNION ALL SELECT 3 AS customer_id, 'Bob' AS name\n"
+        "),\n"
+        "__expected__loud_customers AS (\n"
+        "  SELECT 1 AS customer_id, 'ADA!' AS loud\n"
+        "  UNION ALL SELECT 2 AS customer_id, NULL AS loud\n"
+        f"  UNION ALL SELECT 3 AS customer_id, {shouted_bob} AS loud\n"
+        ")\n"
+        "SELECT 1\n"
+    )
+
+
 GUARDED_FILES: dict[str, str] = {
     "sql/models/marts/order_statuses.sql": (
         "MODEL (description 'Every order status.');\n\n"
@@ -2664,6 +2726,94 @@ GUARDED_FILES: dict[str, str] = {
         "  SELECT 1 AS order_id, 'completed' AS status UNION ALL SELECT 2, 'open'\n"
         "),\n"
         "__expected__order_statuses AS (SELECT ARRAY_CONSTRUCT('completed', 'open') AS statuses)\n"
+        "SELECT 1\n"
+    ),
+}
+
+
+EVENT_FILES: dict[str, str] = {
+    "sqlbuild_project.toml": SNOWFLAKE_FILES["sqlbuild_project.toml"],
+    "sql/sources/raw_events.yml": (
+        "sources:\n"
+        "  - name: raw_events\n    description: Raw events.\n"
+        "    database: RAW\n    schema: shop\n    table: events\n"
+        "    columns:\n"
+        "      - name: event_id\n        type: NUMBER(38,0)\n"
+        "      - name: event_at\n        type: TIMESTAMP_NTZ\n"
+    ),
+    "sql/models/staging/stg_events.sql": (
+        "MODEL (description 'Events.');\n\n"
+        "SELECT e.event_id, e.event_at\n"
+        'FROM __source("raw_events") AS e\n'
+    ),
+    "sql/models/marts/events_window.sql": (
+        "MODEL (\n"
+        "  description 'Events up to a day after the window.',\n"
+        "  materialized incremental,\n"
+        "  incremental_strategy merge,\n"
+        "  unique_key [event_id],\n"
+        "  cursor event_at,\n"
+        "  cursor_type timestamp,\n"
+        "  cursor_grain second,\n"
+        "  cursor_inputs (raw_events event_at),\n"
+        ");\n\n"
+        "SELECT e.event_id, e.event_at\n"
+        'FROM __source("raw_events") AS e\n'
+        "WHERE\n"
+        "  e.event_at >= __cursor_start()\n"
+        "  AND e.event_at < DATEADD(DAY, 1, __cursor_end())\n"
+    ),
+    "sql/models/marts/event_ids.sql": (
+        "MODEL (description 'Event ids.');\n\n"
+        "SELECT s.event_id, s.event_at\n"
+        'FROM __ref("stg_events") AS s\n'
+    ),
+    "sql/models/marts/event_payloads.sql": (
+        "MODEL (description 'Event payloads.');\n\n"
+        "SELECT s.event_id, OBJECT_CONSTRUCT('at', s.event_at) AS payload\n"
+        'FROM __ref("stg_events") AS s\n'
+    ),
+    "tests/unit/test_events_window.sql": (
+        "TEST();\n\nWITH\n"
+        "__source__raw_events AS (\n"
+        "  SELECT 1 AS event_id, '2026-01-01 10:00:00'::TIMESTAMP_NTZ AS event_at\n"
+        "),\n"
+        "__expected__events_window AS (\n"
+        "  SELECT 1 AS event_id, '2026-01-01 10:00:00'::TIMESTAMP_NTZ AS event_at\n"
+        ")\n"
+        "SELECT 1\n"
+    ),
+    "tests/unit/test_events_window_asserted.sql": (
+        "TEST();\n\nWITH\n"
+        "__source__raw_events AS (\n"
+        "  SELECT 1 AS event_id, '2026-01-01 10:00:00'::TIMESTAMP_NTZ AS event_at\n"
+        "),\n"
+        "__assert__window_keeps_every_event AS (\n"
+        '  SELECT w.event_id FROM __ref("events_window") AS w WHERE w.event_id IS NULL\n'
+        ")\n"
+        "SELECT 1\n"
+    ),
+    "tests/unit/test_event_ids.sql": (
+        "TEST();\n\nWITH\n"
+        "__source__raw_events AS (\n"
+        "  SELECT 1 AS event_id, '2026-01-01 10:00:00'::TIMESTAMP_NTZ AS event_at\n"
+        "),\n"
+        "__expected__stg_events AS (SELECT 1 AS event_id),\n"
+        "__expected__event_ids AS (\n"
+        "  SELECT 1 AS event_id, '2026-01-01 10:00:00'::TIMESTAMP_NTZ AS event_at\n"
+        ")\n"
+        "SELECT 1\n"
+    ),
+    "tests/unit/test_event_payloads.sql": (
+        "TEST();\n\nWITH\n"
+        "__source__raw_events AS (\n"
+        "  SELECT 1 AS event_id, '2026-01-01 10:00:00'::TIMESTAMP_NTZ AS event_at\n"
+        "),\n"
+        "__expected__stg_events AS (SELECT 1 AS event_id),\n"
+        "__expected__event_payloads AS (\n"
+        "  SELECT 1 AS event_id,\n"
+        "    OBJECT_CONSTRUCT('at', '2026-01-01 10:00:00'::TIMESTAMP_NTZ) AS payload\n"
+        ")\n"
         "SELECT 1\n"
     ),
 }
@@ -2724,3 +2874,36 @@ def is_test_row(line: str) -> bool:
     """Whether a screen line is a test's result row, `  N/M  test  <name>  STATUS ...`."""
 
     return _TEST_ROW.match(line) is not None
+
+
+def build_expected_reference_project_files(*, expected_body: str) -> dict[str, str]:
+    """A Snowflake project of models `order_keys` and `orders`, which reads a mocked
+    `order_amounts`, and one test whose `__expected__orders` body is `expected_body`, read with the
+    `expected` rows CTE."""
+
+    return {
+        "sqlbuild_project.toml": (
+            'name = "orders"\nadapter = "snowflake"\n\n'
+            '[connection]\naccount = "example"\nuser = "builder"\n\n'
+            '[defaults]\ndatabase = "ANALYTICS"\nschema = "MARTS"\n\n'
+            "[scopes]\nenforce_placement = false\n"
+        ),
+        "sql/models/order_keys.sql": (
+            "MODEL (description 'Order keys.', materialized table);\n"
+            "SELECT 1 AS order_id, 100 AS order_key\n"
+        ),
+        "sql/models/order_amounts.sql": (
+            "MODEL (description 'Order amounts.', materialized table);\n"
+            "SELECT 1 AS order_id, 10 AS amount\n"
+        ),
+        "sql/models/orders.sql": (
+            "MODEL (description 'Orders.', materialized table);\n"
+            'SELECT order_id, amount FROM __ref("order_amounts")\n'
+        ),
+        "tests/unit/test_orders.sql": (
+            'TEST (name "orders_case");\n\nWITH\n'
+            "__ref__order_amounts AS (SELECT 1 AS order_id, 10 AS amount),\n"
+            "expected AS (SELECT 1 AS order_id, 10 AS amount),\n"
+            f"__expected__orders AS (\n  {expected_body}\n)\nSELECT 1\n"
+        ),
+    }

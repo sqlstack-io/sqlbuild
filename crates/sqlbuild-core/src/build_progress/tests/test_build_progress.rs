@@ -8,11 +8,13 @@ use crate::build_progress::main::render_failed_test_result::render_failed_test_r
 use crate::build_progress::main::render_model_result::render_model_result;
 use crate::build_progress::main::scheduler_diagnostic_message::scheduler_diagnostic_message;
 use crate::build_progress::models::{
-    BatchProgressText, BuildResultText, ErrorText, LifecycleEventText, ModelResultText,
-    ModelRowFacts, NameWidthInputs, ProgressLayout, PythonNodeText, RunningNodeText,
-    SchedulerStateText, SpinnerRow,
+    AuditResultText, BatchProgressText, BuildResultText, ErrorText, LifecycleEventText,
+    LoadRowText, ModelResultText, ModelRowFacts, NameWidthInputs, NodeResultText, ProgressLayout,
+    PythonNodeText, RunningNodeText, SchedulerStateText, SkipText, SpinnerRow,
 };
-use crate::build_progress::tests::helpers::{audit, failed_model, layout, model, test};
+use crate::build_progress::tests::helpers::{
+    audit, failed_model, layout, model, skipped_model, test,
+};
 use crate::build_progress::tests::test_types::{
     BatchProgressTestCase, FailedTestTestCase, FooterTestCase, HeartbeatIntervalTestCase,
     HeartbeatTestCase, InlineErrorTestCase, ModelRowTestCase, NameWidthTestCase, SchedulerTestCase,
@@ -34,7 +36,7 @@ fn given_build_results_when_formatting_footer_then_matches_python_layout() {
             },
             python: Vec::new(),
             use_color: false,
-            expected_text: "\n✓ Completed successfully  PASS=1  WARN=0  FAIL=0  INSUFFICIENT=0  SKIP=0  TOTAL=1  (1.50s)",
+            expected_text: "\n✓ Completed successfully  PASS=1  WARN=0  FAIL=0  SKIP=0  TOTAL=1  (1.50s)",
         },
         FooterTestCase {
             description: "warnings, failures and skipped nodes each get a section",
@@ -59,9 +61,96 @@ fn given_build_results_when_formatting_footer_then_matches_python_layout() {
                 status: "failed".to_owned(),
                 error_message: None,
                 warnings: Vec::new(),
+                skip_reason: None,
             }],
             use_color: false,
-            expected_text: "\nWarnings:\n\n  orders\n    audit not_null returned 2 rows\n\n\nFailures:\n\n  customers  (staging)\n    error     [E100] boom\n    delta table kept for inspection: orders__delta\n\n\nPython node failures:\n\n  asset     refresh                                            Python node failed\n\nSkipped (1): payments\n\nFailed (2):\n  ✗ customers  [E100] boom\n  ✗ refresh\n\n✗ Completed with errors  PASS=1  WARN=1  FAIL=2  INSUFFICIENT=0  SKIP=1  TOTAL=5  (1.50s)",
+            expected_text: "\nWarnings:\n\n  orders\n    audit not_null returned 2 rows\n\n\nFailures:\n\n  customers  (staging)\n    error     [E100] boom\n    delta table kept for inspection: orders__delta\n\n\nPython node failures:\n\n  asset     refresh                                            Python node failed\n\nSkipped (1):\n  1  no reason recorded: payments\n\nFailed (2):\n  ✗ customers  [E100] boom\n  ✗ refresh\n\nChecks  PASS=0  WARN=1  FAIL=0  INSUFFICIENT=0  TOTAL=1\n✗ Completed with errors  PASS=1  WARN=0  FAIL=2  SKIP=1  TOTAL=4  (1.50s)",
+        },
+        FooterTestCase {
+            description: "a model its audit failed counts once as a node and once as a check, and both are listed",
+            result: BuildResultText {
+                failed: true,
+                models: vec![
+                    model("orders", "success"),
+                    ModelResultText {
+                        audits: vec![
+                            audit("not_null", "pass", 0),
+                            AuditResultText {
+                                attached_column_name: Some("return_id".to_owned()),
+                                attached_target_name: Some("returns".to_owned()),
+                                ..audit("unique", "error", 25)
+                            },
+                        ],
+                        failed_phase: Some("audit".to_owned()),
+                        ..failed_model("returns", "final audit failed")
+                    },
+                ],
+                tests: vec![test("orders_test", "pass", "pass")],
+                source_audits: vec![AuditResultText {
+                    attached_target_name: Some("raw_orders".to_owned()),
+                    ..audit("accepted_values", "error", 1)
+                }],
+                ..BuildResultText::default()
+            },
+            python: Vec::new(),
+            use_color: false,
+            expected_text: "\nFailures:\n\n  returns  (audit)\n    error     [E100] final audit failed\n\n\nFailed (3):\n  ✗ returns  [E100] final audit failed\n  ✗ audit unique (return_id) on returns  25 rows\n  ✗ audit accepted_values on raw_orders  1 row\n\nChecks  PASS=2  WARN=0  FAIL=2  INSUFFICIENT=0  TOTAL=4\n✗ Completed with errors  PASS=1  WARN=0  FAIL=1  SKIP=0  TOTAL=2  (1.50s)",
+        },
+        FooterTestCase {
+            description: "skipped nodes group by cause whatever their skip mode, largest first, naming three of each",
+            result: BuildResultText {
+                failed: true,
+                models: vec![
+                    skipped_model(
+                        "stg_payments",
+                        "audit not_null on source raw_payments failed",
+                    ),
+                    skipped_model("stg_orders", "upstream raw_orders failed"),
+                    skipped_model("int_orders", "upstream raw_orders failed"),
+                    skipped_model("fct_orders", "upstream raw_orders failed"),
+                    skipped_model("rpt_orders", "upstream raw_orders failed"),
+                    skipped_model("rpt_returns", "upstream raw_orders failed"),
+                ],
+                seeds: vec![NodeResultText {
+                    name: "order_codes".to_owned(),
+                    kind: "seed".to_owned(),
+                    status: "skipped".to_owned(),
+                    skip_reason: Some("audit not_null on source raw_payments failed".to_owned()),
+                    ..NodeResultText::default()
+                }],
+                loads: vec![LoadRowText {
+                    source_name: "raw_order_lines".to_owned(),
+                    status: "skipped".to_owned(),
+                    skip: SkipText {
+                        mode: Some("hard".to_owned()),
+                        reason: Some("upstream raw_orders failed".to_owned()),
+                    },
+                    ..LoadRowText::default()
+                }],
+                ..BuildResultText::default()
+            },
+            python: Vec::new(),
+            use_color: false,
+            expected_text: "\nSkipped (8):\n  6  upstream raw_orders failed: stg_orders, int_orders, fct_orders, +3 more\n  2  audit not_null on source raw_payments failed: stg_payments, order_codes\n\n✗ Completed with errors  PASS=0  WARN=0  FAIL=0  SKIP=8  TOTAL=8  (1.50s)",
+        },
+        FooterTestCase {
+            description: "causes past the cap fold into one line that points to --json, counts right-aligned",
+            result: BuildResultText {
+                failed: true,
+                models: (0..12)
+                    .map(|index| {
+                        skipped_model(&format!("m{index}"), &format!("upstream r{index} failed"))
+                    })
+                    .chain(
+                        (0..9)
+                            .map(|index| skipped_model(&format!("e{index}"), "upstream r0 failed")),
+                    )
+                    .collect(),
+                ..BuildResultText::default()
+            },
+            python: Vec::new(),
+            use_color: false,
+            expected_text: "\nSkipped (21):\n  10  upstream r0 failed: m0, e0, e1, +7 more\n   1  upstream r1 failed: m1\n   1  upstream r2 failed: m2\n   1  upstream r3 failed: m3\n   1  upstream r4 failed: m4\n   1  upstream r5 failed: m5\n   1  upstream r6 failed: m6\n   1  upstream r7 failed: m7\n   1  upstream r8 failed: m8\n   1  upstream r9 failed: m9\n  2 more under 2 other causes; --json lists every one\n\n✗ Completed with errors  PASS=0  WARN=0  FAIL=0  SKIP=21  TOTAL=21  (1.50s)",
         },
     ];
 
@@ -212,6 +301,7 @@ fn given_row_names_when_sizing_then_tree_children_keep_status_column() {
             inputs: NameWidthInputs {
                 names: vec!["orders".to_owned()],
                 tree_child_names: Vec::new(),
+                nested_names: Vec::new(),
             },
             expected_width: 20,
         },
@@ -220,8 +310,18 @@ fn given_row_names_when_sizing_then_tree_children_keep_status_column() {
             inputs: NameWidthInputs {
                 names: vec!["orders".to_owned()],
                 tree_child_names: vec!["a_rather_long_model_name".to_owned()],
+                nested_names: Vec::new(),
             },
             expected_width: 39,
+        },
+        NameWidthTestCase {
+            description: "a nested audit row keeps its whole name past its indent",
+            inputs: NameWidthInputs {
+                names: vec!["orders".to_owned()],
+                tree_child_names: Vec::new(),
+                nested_names: vec!["accepted_values (order_status)".to_owned()],
+            },
+            expected_width: 32,
         },
     ];
 

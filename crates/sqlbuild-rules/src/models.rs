@@ -877,6 +877,8 @@ pub(crate) struct EvaluateResponse {
     pub ruleset_fingerprint: String,
     pub selected_codes: Vec<String>,
     pub built_in_ms: u64,
+    /// Project-wide, per-model and Python rules, in milliseconds.
+    pub built_in_stage_ms: [u64; 3],
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -1113,6 +1115,8 @@ pub struct RowsEvaluation {
     pub cache_hits: u64,
     pub cache_misses: u64,
     pub built_in_ms: u64,
+    /// Project-wide, per-model and Python rules, in milliseconds.
+    pub built_in_stage_ms: [u64; 3],
     #[serde(skip)]
     pub reused: bool,
     #[serde(skip)]

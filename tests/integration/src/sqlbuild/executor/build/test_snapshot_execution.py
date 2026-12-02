@@ -3264,8 +3264,8 @@ def test_given_check_snapshot_with_failing_final_audit_when_building_then_fails_
         test_case.expected_model_audit_count
     )
     assert result.model_results[0].error_message is not None
-    assert "final audit for 'customer_snapshot' failed after target update" in (
-        result.model_results[0].error_message
+    assert result.model_results[0].error_message == (
+        "not_null (customer_id) found 1 row, severity error; target already updated"
     )
     query: str
     expected_rows: tuple[tuple[object, ...], ...]

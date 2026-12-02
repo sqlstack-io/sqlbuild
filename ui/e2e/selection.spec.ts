@@ -75,6 +75,100 @@ test('a selection is typed, picked, widened, copied, narrowed and built', async 
 	expect(new URL(page.url()).searchParams.get('cmd')).toBe('sqb build -s +tag:finance --exclude tag:revenue');
 });
 
+// What the graph draws, card by card: no folder cards or boxes, as the mock project draws node by node.
+const drawn = async (page: Page) =>
+	(await page.locator('.svelte-flow__node').evaluateAll((els) => els.map((e) => e.getAttribute('data-id') ?? ''))).filter((id) => !id.startsWith('folder:')).sort();
+/** The bar's count, or NaN while it has none, such as while the selection is read. */
+const counted = async (page: Page) => {
+	const text = (await page.locator('.sb-count').innerText()).match(/^([\d,]+) nodes?$/)?.[1];
+	return text ? Number(text.replace(/,/g, '')) : NaN;
+};
+/** Whether the graph draws exactly as many nodes as the bar counts, and some. */
+const matchesCount = async (page: Page) => {
+	const n = (await drawn(page)).length;
+	return n > 0 && n === (await counted(page));
+};
+
+test('a selection draws exactly its nodes; the tree and path: are one state; Show all restores the rest', async ({ page }) => {
+	await openLineage(page);
+	await expect(page.locator('.svelte-flow__node').first()).toBeVisible();
+	const all = await drawn(page);
+
+	await field(page).click();
+	await field(page).pressSequentially('tag:finance');
+	await page.keyboard.press('Enter');
+	await expect(page.getByRole('button', { name: 'Show all' })).toBeVisible();
+	await expect.poll(() => matchesCount(page)).toBe(true);
+	const finance = await drawn(page);
+	expect(finance.length).toBeLessThan(all.length);
+
+	// Context comes from the selection's own +, never from the graph.
+	await page.goto('/lineage?mock&select=%2Btag%3Afinance');
+	await expect.poll(() => matchesCount(page)).toBe(true);
+	expect((await drawn(page)).length).toBeGreaterThan(finance.length);
+
+	// A folder ticked in the tree writes the bar; typing the same text draws the same graph.
+	await page.getByRole('button', { name: 'Show all' }).click();
+	await expect.poll(() => drawn(page)).toEqual(all);
+	await page.getByRole('button', { name: 'Toggle model list' }).click();
+	await page.locator('.tree-label').first().click();
+	await expect.poll(() => new URL(page.url()).searchParams.get('select') ?? '').toMatch(/\S/);
+	const select = new URL(page.url()).searchParams.get('select')!;
+	await expect(chips(page)).not.toHaveCount(0);
+	await expect(page.locator('.browser-group.picked').first()).toBeVisible();
+	await expect.poll(() => matchesCount(page)).toBe(true);
+	const fromTree = await drawn(page);
+	expect(fromTree.length).toBeLessThan(all.length);
+	await shot(page, 'tree-pick');
+
+	await openLineage(page, `&select=${encodeURIComponent(select)}`);
+	await expect.poll(() => drawn(page)).toEqual(fromTree);
+	await page.getByRole('button', { name: 'Show all' }).click();
+	await expect.poll(() => drawn(page)).toEqual(all);
+	await expect(page.getByRole('button', { name: 'Show all' })).toHaveCount(0);
+});
+
+test('+ and ~ typed after a picked chip apply to it, and operators alone never become a chip', async ({ page }) => {
+	await openLineage(page);
+	const suggestions = page.getByRole('listbox', { name: 'Selection suggestions' });
+	const pickFinance = async () => {
+		await field(page).pressSequentially('tag:fin');
+		await suggestions.getByRole('option').filter({ hasText: /tag:finance/ }).click();
+	};
+	await field(page).click();
+	await pickFinance();
+	// `+` straight after the pick makes that chip downstream: no stray `+` chip or text.
+	await page.keyboard.press('+');
+	await expect(chips(page)).toHaveText([/^tag:finance\+\s*$/]);
+	await expect(field(page)).toHaveValue('');
+	await expect.poll(() => new URL(page.url()).searchParams.get('select')).toBe('tag:finance+');
+	await shot(page, 'operator-down');
+
+	// After a space, `+` starts the next token: Enter, Space and Tab leave it as text, never a chip.
+	await page.keyboard.press(' ');
+	await page.keyboard.press('+');
+	await expect(field(page)).toHaveValue('+');
+	for (const key of ['Enter', ' ']) {
+		await page.keyboard.press(key);
+		await expect(field(page)).toHaveValue(/^\+ ?$/);
+		await expect(chips(page)).toHaveCount(1);
+	}
+	// Picking then gives the new chip upstream.
+	await field(page).fill('+');
+	await field(page).pressSequentially('tag:rev');
+	await suggestions.getByRole('option').filter({ hasText: /tag:revenue/ }).click();
+	await expect(chips(page)).toHaveText([/^tag:finance\+\s*$/, /^\+tag:revenue\s*$/]);
+
+	// `~` after a pick reopens the chip as a path's start; leaving the field with `+` alone adds nothing.
+	await page.keyboard.press('~');
+	await expect(field(page)).toHaveValue('+tag:revenue~');
+	await shot(page, 'operator-path');
+	await field(page).fill('+');
+	await page.locator('.graph-panel').click({ position: { x: 5, y: 5 } });
+	await expect(chips(page)).toHaveText([/^tag:finance\+\s*$/]);
+	await expect.poll(() => new URL(page.url()).searchParams.get('select')).toBe('tag:finance+');
+});
+
 test('an unknown value is a red chip with a fix, and Build these waits for it', async ({ page }) => {
 	await openLineage(page, '&select=%2Btag%3Afinanse');
 	const bad = chips(page).first();
@@ -112,6 +206,46 @@ test('a job selecting folders opens in Lineage without an error', async ({ page 
 	await page.waitForURL(/\/lineage\?/);
 	await expect(page.locator('.sb-count')).toHaveText(/^\d+ nodes?$/);
 	await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
+test('the selection bar narrows a job and a group to what it selects inside them, and runs that', async ({ page }) => {
+	const cards = (selector: string) => page.locator(`.canvas .svelte-flow__node-${selector}`);
+	const bar = page.locator('.selection-bar');
+
+	await page.goto('/jobs/core_build?mock');
+	await expect(cards('asset').first()).toBeVisible();
+	const all = await cards('asset').count();
+	await expect(bar.locator('.sb-count')).toHaveText(`All ${all} nodes`);
+	await field(page).click();
+	await field(page).pressSequentially('path:sql/models/marts');
+	await page.keyboard.press('Enter');
+	// The bar counts inside the job, and the graph draws exactly those nodes.
+	await expect.poll(async () => (await cards('asset').count()) === (await counted(page))).toBe(true);
+	expect(await cards('asset').count()).toBeLessThan(all);
+	await page.locator('.head .font-display').click();
+	await shot(page, 'job-narrowed');
+	await page.getByRole('button', { name: /^Run \d+ selected$/ }).click();
+	await page.waitForURL(/\/plan\?/);
+	expect(new URL(page.url()).searchParams.get('cmd')).toBe('sqb build --select job:core_build,path:sql/models/marts');
+	await page.goBack();
+	await page.getByRole('button', { name: 'Show all' }).click();
+	await expect(cards('asset')).toHaveCount(all);
+
+	await page.goto('/jobs/warehouse_nightly?mock');
+	await expect(cards('member').first()).toBeVisible();
+	const members = await cards('member').count();
+	await field(page).click();
+	await field(page).pressSequentially('path:sql/models/marts');
+	await page.keyboard.press('Enter');
+	await expect.poll(() => counted(page)).toBeGreaterThan(0);
+	await expect.poll(() => cards('member').count()).toBeLessThan(members);
+	// The narrowed group is fitted again, so its members are on screen.
+	await expect(cards('member').first()).toBeInViewport();
+	await page.locator('.head .font-display').click();
+	await shot(page, 'group-narrowed');
+	await page.getByRole('button', { name: /^Run \d+ selected$/ }).click();
+	await page.waitForURL(/\/plan\?/);
+	expect(new URL(page.url()).searchParams.get('cmd')).toBe('sqb build --select job:warehouse_nightly,path:sql/models/marts');
 });
 
 test('a folder on the Overview opens in the catalog as a path selection', async ({ page }) => {

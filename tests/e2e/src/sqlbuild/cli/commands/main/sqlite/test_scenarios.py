@@ -36,10 +36,11 @@ from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import prepare_inline_pr
             expected_tables=("_sqlbuild_relations", "_sqlbuild_schemas"),
         ),
         SqliteScenarioE2ETestCase(
-            description="SQLite scenarios can't run locally: SQLQuack converts Snowflake SQL only",
-            command=("scenario", "test", "--run-on", "local", "--sync-snapshots"),
+            description="SQLite scenarios can't run locally: SQLBabel converts Snowflake SQL only",
+            command=("scenario", "test", "--run-on", "local"),
             expected_outcomes=dict.fromkeys(SCENARIO_OUTCOMES, ("failed", "X607")),
-            expected_tables=("_sqlbuild_relations", "_sqlbuild_schemas"),
+            expected_tables=(),
+            expected_return_code=2,
         ),
         SqliteScenarioE2ETestCase(
             description="retained scenarios keep their SQLite fixture and model tables",

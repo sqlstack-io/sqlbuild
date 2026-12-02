@@ -8,12 +8,12 @@ use crate::query_facts::models::{
     CallKind, ColumnFact, ComparisonFacts, ComparisonSpan, CteFacts, ExpressionItem, ItemFacts,
     ModelShape, ParsedFixture, QueryFacts, RelationFacts, SelectFacts, SetFacts, SourceText,
 };
-use sqlbuild_analysis::parse_guard::main::sqlquack_parse_options::sqlquack_parse_options;
+use sqlbabel_syntax::expressions::names::models::{Identifier, Literal, TableRef};
+use sqlbabel_syntax::expressions::queries::models::{Select, With};
+use sqlbabel_syntax::{CallMode, Dialect, Expression, ExpressionWalk};
+use sqlbuild_analysis::parse_guard::main::sqlbabel_parse_options::sqlbabel_parse_options;
 use sqlbuild_analysis::sql_tree::main::deeper_than::deeper_than;
 use sqlbuild_analysis::sql_tree::main::shared_dialect::shared_dialect;
-use sqlquack_syntax::expressions::names::models::{Identifier, Literal, TableRef};
-use sqlquack_syntax::expressions::queries::models::{Select, With};
-use sqlquack_syntax::{CallMode, Dialect, Expression, ExpressionWalk};
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
@@ -21,9 +21,9 @@ use std::ops::Range;
 fn parse_query(sql: &str, dialect_name: &str) -> Result<(Expression, Dialect), String> {
     let dialect = shared_dialect(dialect_name)
         .ok_or_else(|| format!("no SQL parser for dialect {dialect_name}"))?;
-    let options = sqlquack_parse_options();
+    let options = sqlbabel_parse_options();
     let mut statements =
-        sqlquack_parse::parse_statements_with(sql, dialect, &options, CallMode::FaithfulLocated)
+        sqlbabel_parse::parse_statements_with(sql, dialect, &options, CallMode::FaithfulLocated)
             .map_err(|error| error.to_string())?;
     if statements.len() != 1 {
         return Err("expected one statement".to_owned());
@@ -42,7 +42,7 @@ fn parse_query(sql: &str, dialect_name: &str) -> Result<(Expression, Dialect), S
 }
 
 fn code_tokens(sql: &str, dialect: Dialect) -> Result<QueryTokens<'_>, String> {
-    let tokens = sqlquack_parse::tokenize(sql, dialect).map_err(|error| error.to_string())?;
+    let tokens = sqlbabel_parse::tokenize(sql, dialect).map_err(|error| error.to_string())?;
     Ok(QueryTokens::new(tokens, sql))
 }
 
@@ -77,7 +77,7 @@ pub(crate) fn parse_fixture(
     })
 }
 
-/// Parse normalized model SQL with SQLQuack and read the facts built-in rules evaluate.
+/// Parse normalized model SQL with SQLBabel and read the facts built-in rules evaluate.
 pub(crate) fn query_facts(sql: &str, dialect_name: &str) -> Result<QueryFacts, String> {
     let (statement, dialect) = parse_query(sql, dialect_name)?;
     let tokens = code_tokens(sql, dialect)?;

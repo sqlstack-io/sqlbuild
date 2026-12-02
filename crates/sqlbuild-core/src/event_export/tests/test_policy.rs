@@ -41,6 +41,46 @@ fn given_catalogued_event_types_when_deriving_policy_then_kind_severity_and_prio
             expected_severity: ExportSeverity::Warning,
             expected_priority: 1,
         },
+        PolicyTestCase {
+            description: "a group passing over a published version warns",
+            event_type: "run_version_skipped",
+            terminal: false,
+            expected_kind: "run",
+            expected_severity: ExportSeverity::Warning,
+            expected_priority: 1,
+        },
+        PolicyTestCase {
+            description: "a run whose worker was lost fails, so the loss is an error",
+            event_type: "run_worker_lost",
+            terminal: false,
+            expected_kind: "run",
+            expected_severity: ExportSeverity::Error,
+            expected_priority: 3,
+        },
+        PolicyTestCase {
+            description: "a run whose worker stopped sending heartbeats may recover, so it warns",
+            event_type: "run_unresponsive",
+            terminal: false,
+            expected_kind: "run",
+            expected_severity: ExportSeverity::Warning,
+            expected_priority: 1,
+        },
+        PolicyTestCase {
+            description: "a run that failed to launch is an error",
+            event_type: "run_launch_failed",
+            terminal: false,
+            expected_kind: "run",
+            expected_severity: ExportSeverity::Error,
+            expected_priority: 3,
+        },
+        PolicyTestCase {
+            description: "a member starting on a newer version than its group is info",
+            event_type: "run_member_newer_version",
+            terminal: false,
+            expected_kind: "run",
+            expected_severity: ExportSeverity::Info,
+            expected_priority: 0,
+        },
     ];
 
     for test_case in test_cases {

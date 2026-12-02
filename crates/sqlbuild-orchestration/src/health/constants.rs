@@ -9,6 +9,8 @@ pub(crate) const KEPT_REQUEST_IDS: usize = 5;
 
 pub(crate) const CONTROL_DATABASE_NAME: &str = "Control database";
 pub(crate) const SCHEDULER_NAME: &str = "Scheduler";
+/// The worker launcher's row in the health report.
+pub(crate) const LAUNCHER_NAME: &str = "Worker launcher";
 pub(crate) const SERVER_NAME: &str = "Server";
 /// The control database's reason before this server has reached it.
 pub(crate) const CONNECTING: &str = "Connecting to the control database";

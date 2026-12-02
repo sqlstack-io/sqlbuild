@@ -40,9 +40,14 @@ const NODES: Record<string, string> = {
 
 /**
  * Where a member is declared: a folder per stage under `jobs/warehouse/`, and one export job alone in
- * its own folder, which the group page draws as the job's card rather than a folder.
+ * its own folder, which the group page draws as the job's card rather than a folder. The aggregate
+ * folder holds two jobs of its own and a `daily` folder of three, so an open folder shows a subfolder.
  */
-export const bigGroupFile = (member: string): string => `jobs/warehouse/${member === 'publish_e' ? 'exports' : member.split('_')[0]}/${member}.py`;
+export const bigGroupFile = (member: string): string => {
+	const stage = member.split('_')[0];
+	const folder = member === 'publish_e' ? 'exports' : stage === 'aggregate' && !['aggregate_a', 'aggregate_b'].includes(member) ? 'aggregate/daily' : stage;
+	return `jobs/warehouse/${folder}/${member}.py`;
+};
 
 /** The node a member builds, as a selector. */
 export const bigGroupSelect = (member: string): string => NODES[member.split('_')[0]];

@@ -1,11 +1,14 @@
 use crate::assembly::target_checks::errors::TargetError;
 use crate::assembly::target_checks::main::explicit_write_schema::explicit_write_schema;
+use crate::assembly::target_checks::main::first_duplicate_relation::first_duplicate_relation;
 use crate::assembly::target_checks::main::first_shared_namespace::first_shared_namespace;
 use crate::assembly::target_checks::main::target_error_message::target_error_message;
-use crate::assembly::target_checks::models::{LoaderCollision, MissingParts};
+use crate::assembly::target_checks::models::{
+    DuplicateRelation, LoaderCollision, MissingParts, WrittenRelation,
+};
 use crate::assembly::target_checks::tests::helpers::owned;
 use crate::assembly::target_checks::tests::test_types::{
-    MessageTestCase, NamespaceTestCase, SchemaTestCase,
+    DuplicateRelationTestCase, MessageTestCase, NamespaceTestCase, SchemaTestCase,
 };
 
 #[test]
@@ -57,6 +60,66 @@ fn given_target_error_when_formatting_then_matches_python_message() {
             description: "an intermediate loader under a preserved target schema",
             error: TargetError::PreservedLoaderSchema("raw_orders".to_owned()),
             expected_message: "Intermediate loader 'raw_orders' would write to a schema named 'preserve'. The target's schema 'preserve' keeps each model's own schema, and a loader has none, so its destination must name a schema.",
+        },
+        MessageTestCase {
+            description: "two resources on one relation of a named target",
+            error: TargetError::DuplicateRelation(DuplicateRelation {
+                target: owned(Some("prod")),
+                relation: "analytics.orders".to_owned(),
+                first: "model 'orders'".to_owned(),
+                second: "seed 'order_seed'".to_owned(),
+            }),
+            expected_message: "Target 'prod' writes model 'orders' and seed 'order_seed' to the same relation 'analytics.orders', so one would overwrite the other. Set a different alias on one of them.",
+        },
+        MessageTestCase {
+            description: "two resources on one relation without named targets",
+            error: TargetError::DuplicateRelation(DuplicateRelation {
+                target: None,
+                relation: "main.orders".to_owned(),
+                first: "model 'a'".to_owned(),
+                second: "model 'b'".to_owned(),
+            }),
+            expected_message: "The project writes model 'a' and model 'b' to the same relation 'main.orders', so one would overwrite the other. Set a different alias on one of them.",
+        },
+        MessageTestCase {
+            description: "a Snowflake preserve target without a loader schema for its cost history",
+            error: TargetError::UnplacedOwnTables {
+                target: Some("prod".to_owned()),
+                adapter: "snowflake".to_owned(),
+                tables: "resource cost history",
+                schema: Some("preserve".to_owned()),
+            },
+            expected_message: "Target 'prod' sets schema = 'preserve', so each model keeps its own schema, and the snowflake adapter has no default schema, so SQLBuild has no schema for its resource cost history. Add loader_schema = \"...\" to [targets.prod] in sqlbuild_project.toml; SQLBuild keeps its own tables there.",
+        },
+        MessageTestCase {
+            description: "a Snowflake target whose schema each model resolves",
+            error: TargetError::UnplacedOwnTables {
+                target: Some("prod".to_owned()),
+                adapter: "snowflake".to_owned(),
+                tables: "resource cost history",
+                schema: Some("${CTX:model.domain}".to_owned()),
+            },
+            expected_message: "Target 'prod' sets schema = '${CTX:model.domain}', which each model resolves for itself, and the snowflake adapter has no default schema, so SQLBuild has no schema for its resource cost history. Add loader_schema = \"...\" to [targets.prod] in sqlbuild_project.toml; SQLBuild keeps its own tables there.",
+        },
+        MessageTestCase {
+            description: "a BigQuery target without a schema",
+            error: TargetError::UnplacedOwnTables {
+                target: Some("dev".to_owned()),
+                adapter: "bigquery".to_owned(),
+                tables: "query diff results",
+                schema: None,
+            },
+            expected_message: "Target 'dev' sets no schema, and the bigquery adapter has no default schema, so SQLBuild has no schema for its query diff results. Add loader_schema = \"...\" to [targets.dev] in sqlbuild_project.toml; SQLBuild keeps its own tables there.",
+        },
+        MessageTestCase {
+            description: "a Snowflake project without a selected target",
+            error: TargetError::UnplacedOwnTables {
+                target: None,
+                adapter: "snowflake".to_owned(),
+                tables: "resource cost history",
+                schema: None,
+            },
+            expected_message: "No target is selected, and the snowflake adapter has no default schema, so SQLBuild has no schema for its resource cost history. Run with --target, or set default_target in sqlbuild_project.toml, naming a target with a schema or loader_schema; SQLBuild keeps its own tables there.",
         },
     ];
 
@@ -140,5 +203,71 @@ fn given_shared_namespaces_when_choosing_first_then_sorts_by_python_repr() {
             "{}",
             test_case.description
         );
+    }
+}
+
+#[test]
+fn given_written_relations_when_finding_a_duplicate_then_names_the_first_pair_the_dialect_merges() {
+    let test_cases = [
+        DuplicateRelationTestCase {
+            description: "distinct relations do not clash",
+            dialect: Some("duckdb"),
+            relations: &[("model 'a'", "dev.a"), ("model 'b'", "dev.b")],
+            expected_pair: None,
+        },
+        DuplicateRelationTestCase {
+            description: "the earlier writer comes first, past an unrelated relation",
+            dialect: Some("duckdb"),
+            relations: &[
+                ("model 'a'", "dev.orders"),
+                ("model 'b'", "dev.customers"),
+                ("seed 'c'", "dev.orders"),
+            ],
+            expected_pair: Some(("model 'a'", "seed 'c'")),
+        },
+        DuplicateRelationTestCase {
+            description: "DuckDB names that differ only in case are one relation",
+            dialect: Some("duckdb"),
+            relations: &[("model 'a'", "dev.Orders"), ("model 'b'", "DEV.orders")],
+            expected_pair: Some(("model 'a'", "model 'b'")),
+        },
+        DuplicateRelationTestCase {
+            description: "BigQuery names that differ only in case are two relations",
+            dialect: Some("bigquery"),
+            relations: &[("model 'a'", "p.ds.Orders"), ("model 'b'", "p.ds.orders")],
+            expected_pair: None,
+        },
+        DuplicateRelationTestCase {
+            description: "ClickHouse names that differ only in case are two relations",
+            dialect: Some("clickhouse"),
+            relations: &[("model 'a'", "dev.Orders"), ("model 'b'", "dev.orders")],
+            expected_pair: None,
+        },
+        DuplicateRelationTestCase {
+            description: "a case-sensitive dialect still finds an exact match behind a case variant",
+            dialect: Some("clickhouse"),
+            relations: &[
+                ("model 'a'", "dev.Orders"),
+                ("model 'b'", "dev.orders"),
+                ("model 'c'", "dev.orders"),
+            ],
+            expected_pair: Some(("model 'b'", "model 'c'")),
+        },
+    ];
+
+    for test_case in test_cases {
+        let relations: Vec<WrittenRelation> = test_case
+            .relations
+            .iter()
+            .map(|(resource, relation)| WrittenRelation {
+                resource: (*resource).to_owned(),
+                relation: (*relation).to_owned(),
+            })
+            .collect();
+
+        let pair = first_duplicate_relation(test_case.dialect, &relations)
+            .map(|(first, second)| (first.resource.as_str(), second.resource.as_str()));
+
+        assert_eq!(pair, test_case.expected_pair, "{}", test_case.description);
     }
 }

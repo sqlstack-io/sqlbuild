@@ -1,15 +1,22 @@
 //! A run's Recall rows: the scheduler invocation and its claimed worker's invocations, with fixed column lists.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
+use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 use std::time::Duration;
+
+use futures_util::FutureExt;
+use futures_util::future::{BoxFuture, Shared};
 
 use serde_json::{Value, json};
 use sqlbuild_core::event_export::constants::INVOCATION_START_EVENT_TYPE as INVOCATION_STARTED_EVENT;
+use sqlbuild_core::event_export::constants::{
+    MEMBER_NEWER_VERSION_EVENT_TYPE as MEMBER_NEWER_VERSION_EVENT,
+    VERSION_SKIPPED_EVENT_TYPE as VERSION_SKIPPED_EVENT,
+};
 use sqlbuild_core::redaction::main::redact_error_text::redact_error_text;
 use sqlbuild_recall::records::constants::{
     ARTIFACT_DIGEST_PREFIX, AUDIT_COMPLETED_EVENT, AUDIT_EVIDENCE_KIND,
 };
-use sqlbuild_recall::schema::main::scoped_statements::scoped_statements;
 use uuid::Uuid;
 
 use crate::authorization::main::decisions::authorize_listing::authorize_listing;
@@ -17,7 +24,8 @@ use crate::authorization::main::decisions::authorize_person::authorize_person;
 use crate::credentials::main::audit::append_audit::append_audit;
 use crate::credentials::models::{Action, AuditContext, DefaultRole, PermissionScope};
 use crate::runs::constants::{
-    MEMBER_RECOVERED_EVENT, MEMBER_RETRYING_EVENT, RUN_LAUNCHED_EVENT, SUPERSEDED_CHILD,
+    MEMBER_RECOVERED_EVENT, MEMBER_RETRYING_EVENT, NODE_WAITS_CLEARED_EVENT, NODE_WAITS_EVENT,
+    RETRY_NARROWED_EVENT, RETRYING_EVENT, RUN_LAUNCHED_EVENT, SUPERSEDED_CHILD,
 };
 use crate::runs::main::listings::run_invocations::run_invocations;
 use crate::runs::models::{
@@ -28,15 +36,55 @@ use crate::store::errors::ControlError;
 use crate::store::main::decode_row::decode_row;
 use crate::store::main::query::query;
 use crate::store::main::{begin::begin, commit::commit};
-use crate::store::models::{
-    Connection, ControlStore, ControlTransaction, Parameter, TransactionMode,
-};
+use crate::store::models::{ControlStore, ControlTransaction, Parameter, TransactionMode};
 use crate::store::types::Row;
 use crate::warehouse_history::_helpers::audit_repeats::{audit_due, record_audit};
 use crate::warehouse_history::_helpers::checks::evidence_table;
 use crate::warehouse_history::constants::{BUILTIN_CHECK_ROWS, CHECK_ROWS};
 use crate::warehouse_history::models::CheckEvidence;
 use crate::warehouse_history::types::RunEventPage;
+
+/// A page read every request asking for it at the same time waits on.
+type SharedPage =
+    Shared<BoxFuture<'static, Result<Arc<Vec<RunStatementRecord>>, Arc<ControlError>>>>;
+
+/// A page read's identity.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+struct PageKey {
+    store: String,
+    run_id: Uuid,
+    after: i64,
+    limit: u32,
+}
+
+/// A page read's place in the in-flight map, given up when the read ends, even by a panic.
+struct InFlightEntry(PageKey);
+
+impl Drop for InFlightEntry {
+    fn drop(&mut self) {
+        IN_FLIGHT
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&self.0);
+    }
+}
+
+/// The page reads under way.
+static IN_FLIGHT: LazyLock<Mutex<HashMap<PageKey, SharedPage>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+/// The most statements one read lists.
+const PAGE_LIMIT: u32 = 5000;
+
+/// A worker's nested invocations holding statements (`$1` its name and `/`, `$2` its name and `0`), one index probe each.
+pub(crate) const NESTED_INVOCATIONS: &str = "WITH RECURSIVE nested(invocation_id) AS ( \
+     SELECT MIN(invocation_id) FROM recall_events \
+     WHERE invocation_id >= $1 AND invocation_id < $2 AND statement_id IS NOT NULL \
+     UNION ALL \
+     SELECT (SELECT MIN(e.invocation_id) FROM recall_events AS e \
+     WHERE e.invocation_id > nested.invocation_id AND e.invocation_id < $2 AND e.statement_id IS NOT NULL) \
+     FROM nested WHERE nested.invocation_id IS NOT NULL) \
+     SELECT invocation_id FROM nested WHERE invocation_id IS NOT NULL";
 
 /// Events whose node may be named only in their payload: older node and check events, and audit results.
 const NODE_EVENTS: &str = "'run_node_started','run_node_finished','run_check_started','run_check_finished','audit_completed'";
@@ -68,6 +116,11 @@ pub(crate) struct RunRecallScope {
 }
 
 impl RunRecallScope {
+    /// The run's scheduler and worker invocations; a worker's nested ones share its name as a prefix.
+    pub(crate) fn namespaces(&self) -> &[String] {
+        &self.namespaces
+    }
+
     /// A run's invocations, for reads that authorize nothing by node.
     pub(crate) const fn of_invocations(namespaces: Vec<String>) -> Self {
         Self {
@@ -287,8 +340,11 @@ pub(crate) async fn run_events_in(
             |filter: &str, next: usize| {
                 format!("SELECT storage_id, event_id, invocation_id, occurred_at, event_type, severity, producer, resource_id, \
                  resource_kind, resource_name, resource_attempt_id, statement_id, error_type, error_code, duration_ms, outcome, \
-                 row_count, affected_rows, CASE WHEN event_type IN ('{MEMBER_RETRYING_EVENT}','{MEMBER_RECOVERED_EVENT}','{RUN_LAUNCHED_EVENT}') \
+                 row_count, affected_rows, CASE WHEN event_type IN ('{MEMBER_RETRYING_EVENT}','{MEMBER_RECOVERED_EVENT}','{RUN_LAUNCHED_EVENT}','{RETRYING_EVENT}','{RETRY_NARROWED_EVENT}','{VERSION_SKIPPED_EVENT}','{MEMBER_NEWER_VERSION_EVENT}') \
                  THEN payload END AS member_payload, \
+                 CASE WHEN event_type='{MEMBER_RETRYING_EVENT}' THEN (SELECT p.name FROM sqb_principals p \
+                 WHERE 'principal:' || CAST(p.principal_id AS TEXT)=payload->'member'->>'requested_by') END AS requester_name, \
+                 CASE WHEN event_type IN ('{NODE_WAITS_EVENT}','{NODE_WAITS_CLEARED_EVENT}') THEN payload END AS waits_payload, \
                  CASE WHEN event_type='{AUDIT_COMPLETED_EVENT}' THEN payload->>'audit_name' END AS check_name, \
                  CASE WHEN event_type='{AUDIT_COMPLETED_EVENT}' THEN payload->>'binding_key' END AS check_binding_key, \
                  CASE WHEN event_type='{AUDIT_COMPLETED_EVENT}' THEN payload->>'result_id' END AS check_result_id, \
@@ -307,6 +363,10 @@ pub(crate) async fn run_events_in(
         ),
         |row: &mut Row| {
             let payload = row.remove("member_payload").unwrap_or(Value::Null);
+            let requester = row.remove("requester_name").unwrap_or(Value::Null);
+            if let Some(waits) = event_payload(&row.remove("waits_payload").unwrap_or(Value::Null))? {
+                row.insert("node_waits".into(), waits["waits"].clone());
+            }
             let launched = row.get("event_type").and_then(Value::as_str) == Some(RUN_LAUNCHED_EVENT);
             let started: Option<String> = start_message(row);
             for (column, _) in START_FIELDS {
@@ -323,7 +383,9 @@ pub(crate) async fn run_events_in(
             let message = if launched {
                 launch_message(&payload)?
             } else {
-                started.or(not_run_reason).or(member_message(&payload)?)
+                started
+                    .or(not_run_reason)
+                    .or(member_message(&payload, requester.as_str())?)
             };
             if let Some(message) = message {
                 row.insert("message".into(), Value::String(message));
@@ -449,9 +511,67 @@ fn shown(value: &Value) -> Option<String> {
     }
 }
 
-/// The scheduler's summary of a member retry or recovery on its group run, from its own payload.
-fn member_message(payload: &Value) -> Result<Option<String>, ControlError> {
-    Ok(event_payload(payload)?.as_ref().and_then(member_summary))
+/// The scheduler's summary of a retry on its run, or of a member retry or recovery on its group run, from its own payload.
+fn member_message(
+    payload: &Value,
+    requester: Option<&str>,
+) -> Result<Option<String>, ControlError> {
+    Ok(event_payload(payload)?.as_ref().and_then(|payload| {
+        member_summary(payload, requester)
+            .or_else(|| retry_summary(payload))
+            .or_else(|| version_summary(payload))
+    }))
+}
+
+/// The summary a group member's version payload names: a version it passed over and why, or the newer version it started on.
+fn version_summary(payload: &Value) -> Option<String> {
+    let version = payload.get("version")?;
+    let job_key = version.get("job_key")?.as_str()?;
+    if let Some(skipped) = version.get("skipped") {
+        let generation = skipped.get("generation")?.as_i64()?;
+        let message = skipped.get("message")?.as_str()?;
+        return Some(format!(
+            "{job_key} skipped version {generation}, which {message}"
+        ));
+    }
+    let generation = version.get("generation")?.as_i64()?;
+    let group = version.get("group_generation")?.as_i64()?;
+    Some(format!(
+        "{job_key} starts on version {generation}, newer than the group's version {group}"
+    ))
+}
+
+/// The summary a run's retry payload names: the nodes that failed and when they build again, or the nodes a person's rerun took over.
+fn retry_summary(payload: &Value) -> Option<String> {
+    let names = |value: &Value| -> Option<String> {
+        let nodes: Vec<&str> = value.as_array()?.iter().filter_map(Value::as_str).collect();
+        match nodes.as_slice() {
+            [] => None,
+            [one] => Some((*one).to_owned()),
+            [first, second] => Some(format!("{first} and {second}")),
+            [first, rest @ ..] => Some(format!("{first} and {} more", rest.len())),
+        }
+    };
+    if let Some(rerun) = payload.get("rerun_run_id").and_then(Value::as_str) {
+        let nodes = names(payload.get("nodes")?)?;
+        return Some(format!("Rerun {rerun} builds {nodes} instead"));
+    }
+    let retry = payload.get("retry")?;
+    let failed = names(retry.get("failed")?)?;
+    let attempt = retry.get("attempt")?.as_u64()?;
+    let attempts = retry.get("attempts")?.as_u64()?;
+    let delay = retry
+        .get("delay_seconds")
+        .and_then(Value::as_u64)
+        .unwrap_or_default();
+    let when = if delay == 0 {
+        "now".to_owned()
+    } else {
+        format!("in {}", delay_text(delay))
+    };
+    Some(format!(
+        "{failed} failed, retrying {when} (attempt {attempt} of {attempts})"
+    ))
 }
 
 /// What a launch started: the container it names, or a worker running as a local process.
@@ -481,11 +601,22 @@ fn event_payload(payload: &Value) -> Result<Option<Value>, ControlError> {
     })
 }
 
-/// The summary a member retry or recovery payload names, when it names a member.
-fn member_summary(payload: &Value) -> Option<String> {
+/// The summary a member retry or recovery payload names, when it names a member; a person's retry names them by `requester`, their current name, else by their actor.
+fn member_summary(payload: &Value, requester: Option<&str>) -> Option<String> {
     let member = payload.get("member")?;
     let job_key = member.get("job_key")?.as_str()?;
     let attempt = member.get("attempt")?.as_u64()?;
+    if let Some(actor) = member.get("requested_by").and_then(Value::as_str) {
+        let person = requester.unwrap_or(actor);
+        if let Some(upstream) = member.get("resumes_after").and_then(Value::as_str) {
+            return Some(format!(
+                "{job_key} resumes after {upstream}'s retry, requested by {person} (attempt {attempt})"
+            ));
+        }
+        return Some(format!(
+            "{job_key} retry requested by {person} (attempt {attempt})"
+        ));
+    }
     let Some(attempts) = member.get("attempts").and_then(Value::as_u64) else {
         return Some(format!("{job_key} succeeded on attempt {attempt}"));
     };
@@ -513,35 +644,6 @@ fn delay_text(seconds: u64) -> String {
         (hours, 0, _) => format!("{hours} h"),
         (hours, minutes, _) => format!("{hours} h {minutes} min"),
     }
-}
-
-pub(crate) async fn run_statements_in(
-    transaction: ControlTransaction,
-    scope: &RunRecallScope,
-    limit: u32,
-) -> Result<(ControlTransaction, Vec<RunStatementRecord>), ControlError> {
-    let postgres = matches!(transaction.connection, Some(Connection::Postgres(_)));
-    recall_records(
-        transaction,
-        scope,
-        (
-            |filter: &str, next: usize| {
-                format!("SELECT invocation_id, statement_id, resource_id, resource_name, resource_kind, intent, statement_kind, \
-                 purpose, query_id, started_at, ended_at, outcome, error_type, error_code, duration_ms, row_count, affected_rows, \
-                 sql_available, sql_unavailable_reason FROM ({}) AS statements ORDER BY started_at, statement_id LIMIT ${next}",
-                 scoped_statements(postgres, filter))
-            },
-            vec![Parameter::Integer(i64::from(limit.min(5000)))],
-        ),
-        |row: &mut Row| {
-            let available = row
-                .get("sql_available")
-                .is_some_and(|value| value.as_bool().unwrap_or_else(|| value.as_i64() == Some(1)));
-            row.insert("sql_available".into(), Value::Bool(available));
-            Ok(())
-        },
-    )
-    .await
 }
 
 /// One check result's kept rows in this run, from its `audit_completed` event and the evidence artifact the event names; `None` when the run has no such result.
@@ -617,12 +719,11 @@ pub(crate) async fn statement_sql_in(
     let (filter, mut parameters) = invocation_filter(scope, 1);
     let next = parameters.len() + 1;
     parameters.push(Parameter::Text(statement_id.into()));
-    let postgres = matches!(transaction.connection, Some(Connection::Postgres(_)));
     let (transaction, statements) = query(
         transaction,
         &format!(
-            "SELECT sql_digest FROM ({}) AS statements WHERE statement_id=${next}",
-            scoped_statements(postgres, &filter)
+            "SELECT sql_digest FROM recall_events WHERE {filter} AND statement_id=${next} \
+             AND event_type LIKE 'statement!_%' ESCAPE '!' ORDER BY invocation_sequence, occurred_at, event_id LIMIT 1"
         ),
         parameters.clone(),
     )
@@ -754,4 +855,332 @@ fn truncated_flag(flag: &Value) -> Option<String> {
         Value::String(flag) => Some(flag.clone()),
         flag => Some((flag.as_i64() == Some(1)).to_string()),
     }
+}
+
+/// The statement events of `invocations` (`$1..$n`), as the run page lists them.
+fn statement_events(invocations: &str) -> String {
+    format!(
+        "invocation_id IN ({invocations}) AND statement_id IS NOT NULL AND event_type LIKE 'statement!_%' ESCAPE '!'"
+    )
+}
+
+/// `$first, $first+1, ...` for `count` parameters.
+fn placeholders(first: usize, count: usize) -> String {
+    (first..first + count)
+        .map(|n| format!("${n}"))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// `($first), ($first+1), ...`: `count` parameters as the rows of a `VALUES` list.
+fn rows(first: usize, count: usize) -> String {
+    (first..first + count)
+        .map(|n| format!("(${n})"))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// A page read for already-authorized requests: one under way is waited out, as its snapshot may predate them, and the next shared.
+pub(crate) async fn shared_run_statements(
+    store: &ControlStore,
+    run_id: Uuid,
+    (after, limit): (i64, u32),
+) -> Result<Arc<Vec<RunStatementRecord>>, Arc<ControlError>> {
+    let key = PageKey {
+        store: store.identity(),
+        run_id,
+        after,
+        limit,
+    };
+    let earlier = IN_FLIGHT
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get(&key)
+        .cloned();
+    if let Some(earlier) = earlier {
+        drop(earlier.await);
+    }
+    let read = IN_FLIGHT
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .entry(key.clone())
+        .or_insert_with(|| start_page_read(store.clone(), key))
+        .clone();
+    read.await
+}
+
+/// The page read in a task of its own, which finishes and leaves the in-flight map however its requests end.
+fn start_page_read(store: ControlStore, key: PageKey) -> SharedPage {
+    let (run_id, page) = (key.run_id, (key.after, key.limit));
+    let task = tokio::spawn(async move {
+        let _entry = InFlightEntry(key);
+        read_page(&store, run_id, page).await
+    });
+    async move {
+        match task.await {
+            Ok(read) => read.map(Arc::new).map_err(Arc::new),
+            Err(failed) => Err(Arc::new(ControlError::Worker(failed))),
+        }
+    }
+    .boxed()
+    .shared()
+}
+
+/// One page in a read transaction of its own, over the run's invocations as that transaction sees them.
+async fn read_page(
+    store: &ControlStore,
+    run_id: Uuid,
+    page: (i64, u32),
+) -> Result<Vec<RunStatementRecord>, ControlError> {
+    let transaction = begin(store, TransactionMode::Read).await?;
+    let (transaction, namespaces) = run_invocations(transaction, run_id).await?;
+    let scope = RunRecallScope::of_invocations(namespaces);
+    let (transaction, records) = run_statements_in(transaction, &scope, page).await?;
+    commit(transaction).await?;
+    Ok(records)
+}
+
+/// The run's statements with events after `after`, at most `limit`, in start order, each with the cursor to read on from.
+pub(crate) async fn run_statements_in(
+    transaction: ControlTransaction,
+    scope: &RunRecallScope,
+    (after, limit): (i64, u32),
+) -> Result<(ControlTransaction, Vec<RunStatementRecord>), ControlError> {
+    let limit = usize::try_from(limit.clamp(1, PAGE_LIMIT)).unwrap_or(1);
+    let (transaction, invocations) = invocations(transaction, scope).await?;
+    if invocations.is_empty() {
+        return Ok((transaction, Vec::new()));
+    }
+    let (transaction, (page, cursor)) = page(transaction, &invocations, (after, limit)).await?;
+    if page.is_empty() {
+        return Ok((transaction, Vec::new()));
+    }
+    let (transaction, rows) = summaries(transaction, &invocations, &page).await?;
+    let records = rows
+        .into_iter()
+        .map(|mut row| {
+            let available = row
+                .get("sql_available")
+                .is_some_and(|value| value.as_bool().unwrap_or_else(|| value.as_i64() == Some(1)));
+            row.insert("sql_available".into(), Value::Bool(available));
+            row.insert("cursor".into(), Value::from(cursor));
+            decode_row(row)
+        })
+        .collect::<Result<_, _>>()?;
+    Ok((transaction, records))
+}
+
+/// The run's invocations by name: the scheduler's and worker's, and each invocation nested in a worker's that holds statements.
+async fn invocations(
+    mut transaction: ControlTransaction,
+    scope: &RunRecallScope,
+) -> Result<(ControlTransaction, Vec<String>), ControlError> {
+    let mut names: Vec<String> = scope.namespaces().to_vec();
+    for namespace in scope
+        .namespaces()
+        .iter()
+        .filter(|n| n.starts_with("worker/"))
+    {
+        let (next, rows) = query(
+            transaction,
+            NESTED_INVOCATIONS,
+            vec![
+                Parameter::Text(format!("{namespace}/")),
+                Parameter::Text(format!("{namespace}0")),
+            ],
+        )
+        .await?;
+        transaction = next;
+        names.extend(
+            rows.iter()
+                .filter_map(|row| row["invocation_id"].as_str().map(str::to_owned)),
+        );
+    }
+    Ok((transaction, names))
+}
+
+/// A page's statements over `invocations` names (`$1..`), then the cursor and the limit plus one; PostgreSQL looks up each invocation by index.
+pub(crate) fn page_sql(postgres: bool, invocations: usize) -> String {
+    let next = invocations + 1;
+    let limit = next + 1;
+    if postgres {
+        return format!(
+            "SELECT statement_id, MIN(storage_id) AS first_new, MAX(storage_id) AS last_new \
+             FROM (VALUES {}) AS invocation(id) \
+             CROSS JOIN LATERAL (SELECT statement_id, storage_id FROM recall_events \
+             WHERE {} AND storage_id > ${next} OFFSET 0) AS event \
+             GROUP BY statement_id ORDER BY first_new LIMIT ${limit}",
+            rows(1, invocations),
+            statement_events("invocation.id"),
+        );
+    }
+    format!(
+        "SELECT statement_id, MIN(storage_id) AS first_new, MAX(storage_id) AS last_new FROM recall_events \
+         WHERE {} AND storage_id > ${next} GROUP BY statement_id ORDER BY first_new LIMIT ${limit}",
+        statement_events(&placeholders(1, invocations)),
+    )
+}
+
+/// Up to `limit` statements by first event after `after`, and a cursor before the first left out's first new event, else past the last.
+async fn page(
+    transaction: ControlTransaction,
+    invocations: &[String],
+    (after, limit): (i64, usize),
+) -> Result<(ControlTransaction, (Vec<String>, i64)), ControlError> {
+    let mut parameters: Vec<Parameter> = invocations.iter().cloned().map(Parameter::Text).collect();
+    parameters.push(Parameter::Integer(after));
+    parameters.push(Parameter::Integer(
+        i64::try_from(limit + 1).unwrap_or(i64::MAX),
+    ));
+    let sql = page_sql(transaction.is_postgres(), invocations.len());
+    let (transaction, rows) = query(transaction, &sql, parameters).await?;
+    let id = |row: &Row, column: &str| row[column].as_i64().unwrap_or(after);
+    let cursor = match rows.get(limit) {
+        Some(left_out) => id(left_out, "first_new") - 1,
+        None => rows
+            .iter()
+            .map(|row| id(row, "last_new"))
+            .max()
+            .unwrap_or(after),
+    };
+    let page: Vec<String> = rows
+        .iter()
+        .take(limit)
+        .filter_map(|row| row["statement_id"].as_str().map(str::to_owned))
+        .collect();
+    Ok((transaction, (page, cursor)))
+}
+
+/// Each of `statements` summarised from its events in start order: first facts, start, last outcome, kept SQL and resource name.
+async fn summaries(
+    transaction: ControlTransaction,
+    invocations: &[String],
+    statements: &[String],
+) -> Result<(ControlTransaction, Vec<Row>), ControlError> {
+    let mut parameters: Vec<Parameter> = invocations.iter().cloned().map(Parameter::Text).collect();
+    parameters.extend(statements.iter().cloned().map(Parameter::Text));
+    let sql = summaries_sql(
+        transaction.is_postgres(),
+        invocations.len(),
+        statements.len(),
+    );
+    query(transaction, &sql, parameters).await
+}
+
+/// The summaries over `invocations` names (`$1..`), then `statements` IDs; PostgreSQL looks up each key by index, as `page_sql` does.
+pub(crate) fn summaries_sql(postgres: bool, invocations: usize, statements: usize) -> String {
+    let within = placeholders(1, invocations);
+    let columns = "invocation_id, invocation_sequence, occurred_at, event_id, event_type, statement_id, run_id, resource_id,
+        resource_attempt_id, operation_id, intent, statement_kind, purpose, sql_digest, started_at, query_id,
+        error_type, error_code, duration_ms, row_count, affected_rows, outcome";
+    let facts = if postgres {
+        format!(
+            "SELECT event.* FROM (VALUES {listed}) AS listed(statement_id)
+    CROSS JOIN LATERAL (
+        SELECT {columns} FROM recall_events
+        WHERE recall_events.statement_id = listed.statement_id AND {events}
+        OFFSET 0
+    ) AS event",
+            listed = rows(invocations + 1, statements),
+            events = statement_events(&within),
+        )
+    } else {
+        format!(
+            "SELECT {columns}
+    FROM recall_events
+    WHERE {events} AND statement_id IN ({listed})",
+            listed = placeholders(invocations + 1, statements),
+            events = statement_events(&within),
+        )
+    };
+    let resources = if postgres {
+        "SELECT keyed.invocation_id, keyed.resource_id, named.resource_name, named.resource_kind
+    FROM (SELECT DISTINCT invocation_id, resource_id FROM firsts WHERE position = 1) AS keyed
+    CROSS JOIN LATERAL (
+        SELECT MIN(resource_name) AS resource_name, MIN(resource_kind) AS resource_kind FROM recall_events
+        WHERE recall_events.invocation_id = keyed.invocation_id AND recall_events.resource_id = keyed.resource_id
+            AND resource_name IS NOT NULL
+    ) AS named"
+    } else {
+        "SELECT invocation_id, resource_id, MIN(resource_name) AS resource_name, MIN(resource_kind) AS resource_kind
+    FROM recall_events
+    WHERE resource_name IS NOT NULL
+        AND (invocation_id, resource_id) IN (SELECT invocation_id, resource_id FROM firsts WHERE position = 1)
+    GROUP BY invocation_id, resource_id"
+    };
+    format!(
+        "WITH facts AS (
+    {facts}
+),
+firsts AS (
+    SELECT invocation_id, statement_id, run_id, resource_id, resource_attempt_id, operation_id, intent,
+        statement_kind, purpose, sql_digest,
+        ROW_NUMBER() OVER (PARTITION BY statement_id ORDER BY invocation_sequence, occurred_at, event_id) AS position
+    FROM facts
+),
+started AS (
+    SELECT statement_id, MIN(started_at) AS started_at
+    FROM (
+        SELECT statement_id, occurred_at AS started_at FROM facts WHERE event_type = 'statement_started'
+        UNION ALL
+        SELECT statement_id, started_at FROM facts WHERE started_at IS NOT NULL
+    ) AS starts
+    GROUP BY statement_id
+),
+query_ids AS (
+    SELECT statement_id, MAX(query_id) AS query_id FROM facts GROUP BY statement_id
+),
+terminals AS (
+    SELECT statement_id, event_type, occurred_at, query_id, error_type, error_code, duration_ms, row_count,
+        affected_rows, outcome,
+        ROW_NUMBER() OVER (PARTITION BY statement_id ORDER BY invocation_sequence DESC, occurred_at DESC, event_id DESC) AS position
+    FROM facts
+    WHERE event_type IN ('statement_completed', 'statement_failed')
+),
+captures AS (
+    SELECT firsts.statement_id, MAX(CASE WHEN artifact.digest IS NOT NULL THEN 1 ELSE 0 END) AS stored
+    FROM firsts
+    JOIN recall_artifact_refs AS ref
+        ON ref.invocation_id = firsts.invocation_id AND ref.digest = 'sha256:' || firsts.sql_digest
+    LEFT JOIN recall_artifacts AS artifact ON artifact.digest = ref.digest
+    WHERE firsts.position = 1
+    GROUP BY firsts.statement_id
+),
+resources AS (
+    {resources}
+)
+SELECT
+    firsts.invocation_id,
+    firsts.statement_id,
+    firsts.resource_id,
+    resources.resource_name,
+    resources.resource_kind,
+    firsts.intent,
+    firsts.statement_kind,
+    firsts.purpose,
+    COALESCE(terminals.query_id, query_ids.query_id) AS query_id,
+    started.started_at,
+    terminals.occurred_at AS ended_at,
+    CASE terminals.event_type
+        WHEN 'statement_completed' THEN 'completed'
+        WHEN 'statement_failed' THEN CASE WHEN terminals.outcome = 'handled' THEN 'handled' ELSE 'failed' END
+        ELSE 'no_terminal'
+    END AS outcome,
+    terminals.error_type,
+    terminals.error_code,
+    terminals.duration_ms,
+    terminals.row_count,
+    terminals.affected_rows,
+    COALESCE(captures.stored, 0) AS sql_available,
+    CASE captures.stored WHEN 1 THEN NULL WHEN 0 THEN 'expired_or_not_captured' ELSE 'not_captured' END
+        AS sql_unavailable_reason
+FROM firsts
+LEFT JOIN started ON started.statement_id = firsts.statement_id
+LEFT JOIN query_ids ON query_ids.statement_id = firsts.statement_id
+LEFT JOIN terminals ON terminals.statement_id = firsts.statement_id AND terminals.position = 1
+LEFT JOIN captures ON captures.statement_id = firsts.statement_id
+LEFT JOIN resources ON resources.invocation_id = firsts.invocation_id AND resources.resource_id = firsts.resource_id
+WHERE firsts.position = 1
+ORDER BY started.started_at, firsts.statement_id"
+    )
 }

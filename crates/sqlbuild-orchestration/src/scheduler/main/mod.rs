@@ -6,6 +6,7 @@ pub(in crate::scheduler) mod _previous_cron_time;
 pub(in crate::scheduler) mod _scheduler_cycle;
 pub(crate) mod active_job_run;
 pub(crate) mod check_lease;
+pub mod list_person_target_ticks;
 pub mod list_person_ticks;
 pub mod list_ticks;
 pub(crate) mod next_schedule_time;

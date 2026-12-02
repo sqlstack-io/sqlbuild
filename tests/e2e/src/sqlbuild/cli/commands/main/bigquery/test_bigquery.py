@@ -538,7 +538,7 @@ def test_given_bigquery_scenario_when_running_remotely_then_cleans_up_and_retain
             ),
             expected_failure_fragments=(
                 "current_customer_snapshot",
-                "delta audit for 'current_customer_snapshot' failed before target update",
+                "severity error; target not updated",
             ),
         )
     ],

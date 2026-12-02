@@ -37,13 +37,16 @@ from sqlbuild._native import (
 from sqlbuild._native import run_cli as main
 from sqlbuild.adapter.contract.exceptions import AdapterUserError
 from sqlbuild.adapter.contract.models import (
+    RelationInfo,
     RenderedRetentionChange,
     RetentionRequest,
     RetentionState,
 )
 from sqlbuild.adapter.contract.types import RetentionChangePhase
+from sqlbuild.adapter.relations.classes.inspection_catalog import InspectionCatalog
 from sqlbuild.adapters.duckdb.classes.duckdb_adapter import DuckDbAdapter
 from tests.integration.src.sqlbuild.cli.commands.main._test_types import (
+    RUN_RECORD_PROJECT_HEAD,
     ExpansionBoundaryTestCase,
     RepeatedJsonParseTestCase,
 )
@@ -1349,9 +1352,12 @@ def write_endless_scenario_project(project_dir: Path) -> Path:
 
 
 def signalled_scenario_run(
-    *, project_dir: Path, sent_signal: signal.Signals
+    *, project_dir: Path, sent_signal: signal.Signals, run_on: str
 ) -> tuple[int, str, float]:
-    """Exit code, output and seconds to stop of `sqb --debug scenario test` signalled mid-run."""
+    """Exit code, output and seconds to stop of `sqb --debug scenario test` signalled mid-run.
+
+    `run_on` is explicit: under `auto` a local run holds its lines until the scenario settles.
+    """
 
     process: subprocess.Popen[str] = subprocess.Popen(
         [
@@ -1364,6 +1370,8 @@ def signalled_scenario_run(
             "test",
             "--concurrency",
             "1",
+            "--run-on",
+            run_on,
         ],
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
@@ -1630,17 +1638,18 @@ RUN_RECORD_MARTS_SCHEMA: str = (
 
 
 def write_run_record_project(
-    *, project_dir: Path, settings: str, extra_files: dict[str, str] | None = None
+    *,
+    project_dir: Path,
+    settings: str,
+    extra_files: dict[str, str] | None = None,
+    project_head: str = RUN_RECORD_PROJECT_HEAD,
 ) -> None:
-    """Write the project with `extra_files`, and `settings` appended after its `dev` target."""
+    """Write the project with `extra_files`, and `settings` appended after `project_head`."""
 
     files: dict[str, str] = {
         **RUN_RECORD_PROJECT_FILES,
         **(extra_files or {}),
-        "sqlbuild_project.toml": (
-            'name = "demo"\nadapter = "duckdb"\ndefault_target = "dev"\n\n'
-            '[connection]\ndatabase = "demo.duckdb"\n\n[targets.dev]\n' + settings
-        ),
+        "sqlbuild_project.toml": project_head + settings,
     }
     for relative_path, contents in files.items():
         destination: Path = project_dir / relative_path
@@ -2184,3 +2193,58 @@ def load_assets(*, project_dir: Path) -> dict[str, dict[str, Any]]:
     )
     payload: dict[str, Any] = json.loads(output.read_text())
     return {asset["name"]: asset for asset in payload["assets"]}
+
+
+def write_attached_database_project(
+    *,
+    project_dir: Path,
+    model_files: tuple[tuple[str, str], ...],
+    source_files: tuple[tuple[str, str], ...] = (),
+) -> Path:
+    """Write a DuckDB project targeting schema `dev`, with `other.duckdb` attached as `other`."""
+
+    _ = (project_dir / "sqlbuild_project.toml").write_text(
+        'name = "orders"\nadapter = "duckdb"\n\n'
+        '[connection]\ndatabase = "orders.duckdb"\nschema = "dev"\n\n'
+        '[[connection.attach]]\npath = "other.duckdb"\nalias = "other"\n',
+        encoding="utf-8",
+    )
+    write_files(
+        project_dir=project_dir,
+        files={
+            **{f"sql/models/{name}.sql": sql for name, sql in model_files},
+            **{f"sql/sources/{name}.yml": yml for name, yml in source_files},
+        },
+    )
+    return project_dir / "orders.duckdb"
+
+
+def query_attached_rows(*, db_path: Path, sql: str) -> tuple[tuple[object, ...], ...]:
+    """Read rows from a DuckDB file with the project's `other.duckdb` attached."""
+
+    connection: duckdb.DuckDBPyConnection = duckdb.connect(str(db_path), read_only=True)
+    try:
+        _ = connection.execute(f"ATTACH '{db_path.parent / 'other.duckdb'}' AS other (READ_ONLY)")
+        return tuple(tuple(row) for row in connection.execute(sql).fetchall())
+    finally:
+        connection.close()
+
+
+def hide_relation_from_planning(*, monkeypatch: pytest.MonkeyPatch, name: str) -> None:
+    """Make the planner's catalog listing omit one relation, as a plan that misses it would."""
+
+    listed: Callable[..., tuple[RelationInfo, ...]] = InspectionCatalog.list_relations
+
+    def without_hidden(
+        catalog: InspectionCatalog,
+        *,
+        database: str | None,
+        schemas: tuple[str, ...] | None,
+        names: tuple[str, ...] | None = None,
+    ) -> tuple[RelationInfo, ...]:
+        relations: tuple[RelationInfo, ...] = listed(
+            catalog, database=database, schemas=schemas, names=names
+        )
+        return tuple(compress(relations, (relation.name != name for relation in relations)))
+
+    monkeypatch.setattr(InspectionCatalog, "list_relations", without_hidden)

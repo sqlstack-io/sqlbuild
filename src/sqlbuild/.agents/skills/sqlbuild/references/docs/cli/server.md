@@ -10,6 +10,8 @@ Online: https://sqlbuild.com/docs/cli/server/
 
 - Configure the server
 - Stop the server
+- Keep runs going while the server is unreachable
+- Read a run whose worker stopped
 - Check the server's health
 - See a location's health
 - Serve over HTTPS
@@ -75,7 +77,7 @@ executable = "/usr/local/bin/sqb"
 | Section | Keys |
 | --- | --- |
 | `[server]` | `host` (default `127.0.0.1`), `port` (`8000`), `database_env` (`SQLBUILD_CONTROL_DATABASE_URL`), `password_origin`, `default_role` (`none`), `scheduler` (`true`), `attention_snooze` (`"24h"`); see [Acknowledge attention items](#acknowledge-attention-items) |
-| `[retention]` | `statistics_days`, `audit_days`, `snapshot_count`, `run_log_days`, `run_log_count`, `state_history_versions`, `run_output_days`; see [Set retention](#set-retention) |
+| `[retention]` | `statistics_days`, `audit_days`, `snapshot_count`, `run_log_days`, `run_log_count`, `state_history_versions`, `run_output_days`, `snapshot_files_days`; see [Set retention](#set-retention) |
 | `[output]` | `store` (an `output` folder beside a SQLite control database, or `~/.local/state/sqlbuild/output` with PostgreSQL), `max_bytes_per_run`; see [Keep run output](#keep-run-output) |
 | `[oidc]` | `origin`, `issuer`, `client_id`, `identities`, and optionally `client_secret_env`, `certificate_authority`, `groups_claim` and `group_roles` |
 | `[trusted_proxy]` | `origin`, and optionally `trusted_peers` (`127.0.0.1` and `::1`), `allowed_hosts`, `username_header` (`X-SQB-User`), `display_name_header`, `email_header`, `unknown_users` (`provision_viewer`), `proxy_logout_url` and `identities`; see [Sign in through a reverse proxy](#sign-in-through-a-reverse-proxy) |
@@ -107,6 +109,53 @@ process group, so Ctrl+C in the server's terminal reaches only the server. A sec
 SIGTERM while the workers stop kills their process groups at once; the server still records the
 runs and releases their claims before it exits.
 
+## Keep runs going while the server is unreachable
+
+A worker keeps building while it can't reach its server, for example while the server restarts.
+It keeps the run's results and output in order and sends them when the server answers. Docker
+workers keep running through a server restart, and the restarted server adopts them.
+
+| Variable | Default | What it sets |
+| --- | --- | --- |
+| `SQLBUILD_WORKER_CONTROL_GRACE` | `5m` | How long a worker keeps going without its server: a duration from `1s` to `8m`, such as `15s` or `8m` |
+
+Local workers read it from the server's environment, and Docker workers from the location
+container's. A worker with a value outside that range refuses its run before it writes anything,
+and the run fails naming the variable.
+
+When the grace period runs out, the worker:
+
+1. Starts no more nodes and cancels the statements it is running.
+2. Fails its run with a last line that names the outage.
+3. Keeps its output on its host: in its stderr and the project's `logs` folder.
+
+```text
+Run stopped: the worker stopped reporting its run: the control server was unreachable for 5m, the worker's grace period (SQLBUILD_WORKER_CONTROL_GRACE); the last attempt failed with: …
+This worker's output is kept on its host: in its stderr and the project's logs folder.
+```
+
+The server stops a worker it hasn't heard from for 10 minutes, and releases the run's tables only
+once the worker has exited, so another run never writes them while this one still could. A worker
+that reconnects after its run has ended applies none of its held results; it stops with
+`the control server has already ended this run or given it to another worker`.
+
+## Read a run whose worker stopped
+
+When a worker exits or disappears before it finishes its run, for example because it was killed or
+its host stopped, the server fails the run and records what the worker left:
+
+| Node | Ends as |
+| --- | --- |
+| A node the worker was building | `failed` with error code `R013` and a message naming the worker and when its last heartbeat reached the server |
+| A node the worker hadn't reached | `not_run` |
+| A node the worker finished | What the worker reported |
+
+```text
+Worker lost while building this node: worker 3bfa9044-66d0-5030-8df4-c901f5e2bda3 exited with code 137 before finishing it; its last heartbeat reached the server at 2026-11-30 18:16:05 UTC
+```
+
+While the run is going, its `last_heartbeat_at` says when the server last heard from its worker.
+
 ## Check the server's health
 
 Each server keeps its own health in memory, so it can answer while its control database can't be
@@ -119,9 +168,12 @@ reached:
 | `/api/health/details` | People who may manage people | Where the control database is, each cause's own message and the IDs of requests that failed |
 
 The parts are the server (version and uptime), the control database (checked every 10 seconds),
-the scheduler on servers that run one, each location, which is degraded once it hasn't
-reported for 90 seconds, and each event webhook the server forwards to (see
-[Receive platform events](#receive-platform-events)). The report's `status` is `unavailable` while the control database is,
+the scheduler on servers that run one, the worker launcher on servers with Docker launchers, each
+location, which is degraded once it hasn't reported for 90 seconds, and each event webhook the
+server forwards to (see [Receive platform events](#receive-platform-events)). The worker launcher
+is degraded while the Docker or Podman API fails or doesn't answer, for example while the host
+rebuilds an image: the server keeps serving, starts no run, and tries again with a wait that
+doubles up to 5 seconds. The report's `status` is `unavailable` while the control database is,
 `degraded` while any other part isn't healthy, and `healthy` otherwise. Point a load balancer's
 liveness check at `/livez`, and monitoring at `/api/health`.
 
@@ -690,6 +742,7 @@ run_log_days = 7
 run_log_count = 100
 state_history_versions = 10
 run_output_days = 7
+snapshot_files_days = 3
 ```
 
 | Data | `[retention]` key | Option | Default | Range |
@@ -701,6 +754,7 @@ run_output_days = 7
 | Finished runs per location and target that keep their logs | `run_log_count` | `--run-log-retention-count` | `200` | `1`–`65535` |
 | Builds and check results kept for each node | `state_history_versions` | `--state-history-retention-versions` | `5` on SQLite, `20` on PostgreSQL | `1`–`65535` |
 | Output that finished runs printed | `run_output_days` | None | `run_log_days` | `1`–`65535` |
+| A local launcher's copies of older snapshots' project files | `snapshot_files_days` | `--snapshot-files-retention-days` | `7` | `1`–`65535` |
 | Skipped and covered schedule ticks | None | None | 30 days | Fixed |
 
 Statistics samples older than the horizon disappear from statistics reads at once and are then
@@ -727,6 +781,14 @@ is older than `run_log_days` or when more than `run_log_count` newer runs
 have finished in its location and target, whichever comes first. The run itself, its node results,
 and the run history the scheduler recorded stay, so run lists, node status and history are
 unchanged; only the run's log, statements and SQL are no longer shown. A running run keeps its log.
+
+A location whose workers run without an image keeps each snapshot's project files under
+`.sqlbuild/snapshots/` in its project, so a run that starts after a later publish
+[builds its own snapshot](location.md#republish). Files that don't change between
+snapshots are stored once. About once an hour each `[[launchers.local]]` server removes the copies
+of its location that are not current, not used by a queued or running run, and not published or
+run within `snapshot_files_days`. A copy it can't remove is reported on stderr and tried again at
+the next pass.
 
 Locations copy the builds and check results recorded in the warehouse's
 `_sqlbuild_fingerprints` and `_sqlbuild_audit_results` tables into the control database. The
@@ -819,7 +881,7 @@ once.
 A worker sends what it prints in batches of about 4 MB, or every 2 seconds. Each line keeps the
 time the worker read it, to the millisecond. When a node prints faster than the worker can send,
 the node waits for the worker. If the server stops accepting
-output for 30 seconds, the worker drops what it cannot send. It prints
+output for longer than the worker's grace period (`SQLBUILD_WORKER_CONTROL_GRACE`), the worker drops what it cannot send. It prints
 `Run output: N bytes of run output were not stored` to its log, with the reason, and adds the same
 warning to the run.
 
@@ -1096,7 +1158,7 @@ delay_seconds = 600
 | --- | --- | --- | --- |
 | `owner` | Any non-blank text | None | Shown on the job's page and in the job list |
 | `overlap` | `queue` or `skip` | `queue` | With `skip`, a schedule tick or sensor request that arrives while a run of the job is queued or running starts no run |
-| `retry` | `attempts` from 2 to 11, `delay_seconds` from 0 to 86400 | None | A failed run nobody cancelled reruns its failed, cancelled and skipped nodes, and those it never reached, after the delay, until it succeeds or has run `attempts` times in all |
+| `retry` | `attempts` from 2 to 11, `delay_seconds` from 0 to 86400 | None | A node that fails is built again after the delay, with the nodes it skipped, until it succeeds or has run `attempts` times in all. The retry starts while the rest of the run still builds |
 
 A skipped tick shows as **skipped** in the trigger's tick log, with the run it yielded to, and
 creates no run. A sensor tick lists the requests it skipped the same way.
@@ -1113,11 +1175,41 @@ Details:
 - A tick that makes up for several missed times, after the scheduler was down or the trigger was
   paused, still queues.
 - A retry waits in the queue until its delay ends, and the run list shows it as a rerun of the run
-  that failed. Cancelling a run stops its retries.
+  that failed. The failed run's log shows each retry it queued, such as `orders failed, retrying in
+  10 min (attempt 2 of 3)`.
+- A retry starts before its run ends only when everything its nodes read has already been built.
+  Otherwise those nodes are retried once the run ends, together with the nodes it never reached.
+- Nodes that fail while a retry of the same run is still queued join that retry. Each node counts its
+  own attempts: a node that has run `attempts` times isn't retried, and neither are the nodes it
+  skipped.
+- Cancelling a run cancels its queued retries. A rerun you start takes its nodes out of a queued
+  retry, and a retry left with no nodes is cancelled.
 - A member job's `[retry]` also applies inside a group run. When the member fails, the group runs it
   again after `delay_seconds`, inside the same group run, and the jobs that depend on it wait
   instead of skipping. The group keeps its pool slots meanwhile.
-- A group's own `[retry]` is a final sweep: after the group run ends `failed`, it
+- While a group run is still going, someone with `run.rerun` on a member job can retry it inside the
+  group run once its latest attempt has ended, with `POST /api/control/runs/retry-member` and a
+  new `run_id`, the `group_run_id`, the `job_key`, a `reason` and a `scope`: `unfinished_nodes`
+  for its failed, cancelled and unreached nodes and those they skipped, or `whole_job`. It is the
+  member's next attempt, the jobs that depend on it wait for it, and it takes the place of an
+  automatic retry still waiting out its delay. It doesn't use up the job's `[retry]` attempts, and
+  the group run's timeline shows `orders_job retry requested by <name> (attempt 2)`. Once the
+  group run has ended, start a new run instead.
+- The same retry resumes what the failure blocked in other members, such as a member that ended
+  `blocked`: each one builds the nodes it skipped because of the retried nodes, as its next attempt, once the retry succeeds. This includes
+  skips from a member's earlier attempts, and a member still running when you retry resumes as soon
+  as it ends. If the retry fails again, those nodes are skipped again and name the failed node. The
+  timeline shows `marts_job resumes after orders_job's retry, requested by <name> (attempt 2)`. A
+  member that also failed on its own isn't resumed; retry it as well. The person needs `run.rerun`
+  on every member it resumes, including running ones, or the whole retry is denied with the missing
+  permission.
+- While a group run is still going, someone with `run.cancel` on a member job can cancel it while
+  it's queued or running, with `POST /api/control/runs/cancel-member` and a new `event_id`, the
+  `group_run_id`, the `job_key` and a `reason`. `sqb admin cancel-run` on the member's run ID does
+  the same. A member that has already ended is refused, such as `orders_job already ended success;
+  only a queued or running member can be cancelled`. Retry a cancelled member as you would a failed
+  one; the retry resumes what the cancel blocked.
+- A group's own `[retry]` is a final sweep: after the group run ends `failed`, not `cancelled`, it
   queues one new linked rerun of the group's failed, cancelled and skipped nodes, and those it never reached.
 - So a retry of a whole run, a job's or a group's, is a new linked run, and a retry of a member
   stays inside its group run.
@@ -1271,6 +1363,13 @@ what failed:
 
 `failed:<id>+,run:<id>` selects what didn't succeed and what depends on it, within the run. Without
 `,run:<id>` it also selects downstream nodes other jobs build, which needs `run.adhoc`.
+
+A selection can name a run that is still running, such as a group run whose other jobs carry on.
+`failed:<id>` takes the nodes that had failed when you start the build. `skipped:<id>` takes the
+nodes those failures block: skipped already, or still to run but never to be built because of them,
+following each job's `[dependencies] on_failure`. The build keeps that set, so a node that fails
+later isn't added. `run:<id>` takes everything the run selected. The build waits in the queue until
+the running run releases the nodes it writes.
 
 | The build | Needs |
 | --- | --- |

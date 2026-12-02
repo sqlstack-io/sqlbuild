@@ -339,6 +339,7 @@ pub(crate) fn compile_declarations(
                 wait_reasons: group_wait_reasons(&input, &jobs, &dependencies),
                 jobs: dependencies,
                 dependency_failure: dependency_failures(&group.dependencies, &members),
+                pin_version: group.pin_version,
             },
         );
     }

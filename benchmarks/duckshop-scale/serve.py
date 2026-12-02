@@ -4,7 +4,7 @@ python benchmarks/duckshop-scale/serve.py --dir /path/to/duckshop-scale
 
 Generates the project when the directory doesn't exist, starts `sqb dev` on it (the server, the
 scheduler and a code location, on loopback and without sign-in), waits for the first publication and
-starts `nightly_job_group`. The run builds about 2,900 nodes in 21 member jobs and lasts several
+starts `nightly_job_group`. The run builds about 3,600 nodes in 63 member jobs and lasts several
 minutes; open the address `sqb dev` prints to watch it. Stop with Ctrl+C.
 """
 

@@ -21,8 +21,9 @@ use crate::store::tests::store_test_types::Backend;
 use crate::tls::main::client_builder::client_builder;
 
 /// Location-scoped reads and the action each needs.
-const READS: [(&str, &str); 14] = [
+const READS: [(&str, &str); 15] = [
     ("runs", "view"),
+    ("ticks?since=2026-01-01T00:00:00Z", "view"),
     ("acknowledgements", "view"),
     ("nodes", "view"),
     ("nodes/orders/runs", "view"),
@@ -172,6 +173,27 @@ fn given_refused_requests_when_people_send_them_then_no_node_is_named_and_unknow
                         (read(inventory, &format!("runs/{unknown_run}/nodes")), None),
                         (
                             read(roles.location_id, &format!("runs/{unknown_run}/nodes")),
+                            None,
+                        ),
+                    ],
+                ),
+                (
+                    "run member nodes".to_owned(),
+                    "view",
+                    vec![
+                        (
+                            read(inventory, &format!("runs/{}/member-nodes", queued.run_id)),
+                            None,
+                        ),
+                        (
+                            read(inventory, &format!("runs/{unknown_run}/member-nodes")),
+                            None,
+                        ),
+                        (
+                            read(
+                                roles.location_id,
+                                &format!("runs/{unknown_run}/member-nodes"),
+                            ),
                             None,
                         ),
                     ],

@@ -14,14 +14,16 @@ on:
 permissions:
   contents: read
 
-# Each merge group has its own gh-readonly-queue ref, so queued groups never cancel each other; the
-# queue itself discards a group's run when it rebuilds the group. A push to a pull request cancels
-# its older run. Adding or removing any label other than `full-verify` starts a run in a group of its
-# own that verifies nothing, so it never cancels the pull request's real run. The nightly run has
+# Each merge group runs in a group of its own, keyed by its commit: a group requeued on the same
+# base reuses its gh-readonly-queue ref, and must not wait for the run of the group it replaces,
+# which Version Guard cancels when it holds a group. Queued groups never cancel each other. A push
+# to a pull request cancels its older run. Adding or removing any label other than `full-verify`
+# starts a run in a group of its own that verifies nothing, so it never cancels the pull request's
+# real run. The nightly run has
 # its own group, so a manual run on main and the nightly never cancel each other.
 concurrency:
   group: >-
-    verify-${{ github.workflow }}-${{ github.event.merge_group.head_ref || github.ref }}${{
+    verify-${{ github.workflow }}-${{ github.event.merge_group.head_sha || github.ref }}${{
     (github.event.action == 'labeled' || github.event.action == 'unlabeled')
     && github.event.label.name != 'full-verify' && format('-label-{0}', github.run_id) || '' }}${{
     github.event_name == 'schedule' && '-nightly' || '' }}
@@ -51,6 +53,7 @@ jobs:
       recovery: ${{ steps.scope.outputs.recovery }}
       ui: ${{ steps.scope.outputs.ui }}
       podman: ${{ steps.scope.outputs.podman }}
+      ui_real: ${{ steps.scope.outputs.ui_real }}
       cold_models: ${{ steps.tiers.outputs.cold_models }}
       dense_models: ${{ steps.tiers.outputs.dense_models }}
       cache_models: ${{ steps.tiers.outputs.cache_models }}
@@ -81,11 +84,12 @@ jobs:
               echo "recovery=${10}"
               echo "ui=${11}"
               echo "podman=${12}"
+              echo "ui_real=${13}"
             } >> "${GITHUB_OUTPUT}"
           }
 
           if [[ "${EVENT_NAME}" != "pull_request" && "${EVENT_NAME}" != "merge_group" ]]; then
-            write_scope true true true true true true true true true true true true
+            write_scope true true true true true true true true true true true true true
             exit 0
           fi
 
@@ -97,7 +101,7 @@ jobs:
           if [[ -z "${BASE_SHA}" || -z "${HEAD_SHA}" ]] || \
              ! git diff --name-only -z "${BASE_SHA}...${HEAD_SHA}" > "${changed_paths}"; then
             echo "Could not diff ${BASE_SHA:-<none>}...${HEAD_SHA:-<none>}; running every suite" >&2
-            write_scope true true true true true true true true true true true true
+            write_scope true true true true true true true true true true true true true
             exit 0
           fi
 
@@ -146,7 +150,7 @@ jobs:
                 && "${HEAD_REF}" == release-please--branches--* ]]; } && release_metadata_only; then
             echo "The change is only release metadata; skipping the suites" \
               | tee -a "${GITHUB_STEP_SUMMARY}"
-            write_scope false false false false false false false false false false false false
+            write_scope false false false false false false false false false false false false false
             exit 0
           fi
 
@@ -161,11 +165,13 @@ jobs:
           recovery=false
           ui=false
           podman=false
+          ui_real=false
           broad=false
           changed=false
           # A change that only touches the website, root-level Markdown, the README demo GIFs or the
           # skill pages generated from the website docs skips the Python checks and test suites.
-          # The website builds in its own workflow.
+          # The website builds in its own workflow, and the Docs skill pages job still checks that
+          # the skill pages match the website docs.
           docs_only=true
           # A change that only touches the web UI (and documentation) runs the UI checks and the
           # wheels that embed its build, but not the Python and native checks it cannot affect.
@@ -205,6 +211,15 @@ jobs:
             case "${path}" in
               crates/sqlbuild-orchestration/*|crates/sqlbuild-process-ownership/*|crates/sqlbuild-cli/*|Cargo.toml|Cargo.lock|.github/workflows/verify.yml)
                 recovery=true
+                ;;
+            esac
+            case "${path}" in
+              # The UI's flows on a real server (ui/e2e/real/): the UI, and the server code a group
+              # run's Rerun and a stopped worker go through: group runs and retries, the run, retry,
+              # snapshot and change handlers, publication, the control store and the worker
+              # supervisor. Every crate path here also selects the wheels the job installs.
+              ui/*|.github/workflows/verify.yml|crates/sqlbuild-cli/src/workers/*|crates/sqlbuild-orchestration/src/runs/*|crates/sqlbuild-orchestration/src/snapshots/*|crates/sqlbuild-orchestration/src/store/*|crates/sqlbuild-orchestration/src/store_migrations/*|crates/sqlbuild-orchestration/src/api/_helpers/resources/runs.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/run_reads.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/person_operations.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/snapshots.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/changes.rs)
+                ui_real=true
                 ;;
             esac
             case "${path}" in
@@ -286,7 +301,7 @@ jobs:
           done < "${changed_paths}"
 
           if [[ "${changed}" != "true" ]]; then
-            write_scope true true true true true true true true true true true true
+            write_scope true true true true true true true true true true true true true
             exit 0
           fi
 
@@ -314,7 +329,8 @@ jobs:
             "${clickhouse}" \
             "${recovery}" \
             "${ui}" \
-            "${podman}"
+            "${podman}" \
+            "${ui_real}"
 
       # Pull requests and merge groups run the 3k-model compile jobs and the 1k dense job; the
       # nightly run and manual runs add 5k and 10k. Budgets and ratio gates are the same in both.
@@ -515,6 +531,21 @@ jobs:
         run: make check-ci
         env:
           DUPES_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || 'origin/main' }}
+
+  # Docs-only, UI-only and release-metadata changes skip Static checks, whose check-ci runs
+  # check-docs-skill, yet a website docs edit can leave the skill pages generated from it out of
+  # date. This runs that check alone, with no dependencies. It leaves out the investigation guide's
+  # Recall schema section, which needs the built package and only a code change can move.
+  docs_skill:
+    name: Docs skill pages
+    needs: changes
+    if: needs.changes.outputs.checks == 'false'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the skill pages against the website docs
+        run: python3 -m scripts.check_docs_skill --investigation-guide ''
 
   tests:
     # check-test-shards, part of the static checks, proves that the TEST_SHARD_*_PATHS lists in
@@ -1339,10 +1370,13 @@ jobs:
       sdist: false
       upload: true
       retention-days: 3
-      # Release Distributions builds and smoke tests the slower dist profile for every release.
-      cargo-profile: release
-      # Pull requests and merge groups build the wheel Compose installs; manual runs build every
-      # platform, and Release Distributions builds every platform for each release.
+      # Pull requests and merge groups build the quicker release profile. Nightly and manual runs
+      # build the dist profile that ships, so the size guard checks the wheels PyPI receives.
+      cargo-profile: >-
+        ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group')
+        && 'release' || 'dist' }}
+      # Pull requests and merge groups build the wheel Compose installs; nightly and manual runs
+      # build every platform, and Release Distributions builds every platform for each release.
       platforms: >-
         ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group')
         && 'linux-x86_64' || '' }}
@@ -1371,6 +1405,52 @@ jobs:
         run: uv pip install --no-deps dist/*.whl
       - name: Verify packaged Compose deployment and operational recovery
         run: make test-compose-packaged
+
+  ui_real:
+    # The browser flows in ui/e2e/real/ against a real `sqb server` and location, using the wheel
+    # built from this commit; the mock-backed UI job cannot catch a contract the server breaks.
+    # It runs when the UI or the server code those flows go through changes, not on every full run.
+    name: UI on a real server
+    needs: [changes, lockfile, wheels]
+    if: needs.changes.outputs.ui_real == 'true' && needs.changes.outputs.wheels == 'true' && needs.changes.outputs.full == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-uv
+        with:
+          version: "0.12.3"
+          enable-cache: true
+      - name: Install Python dependencies without rebuilding the packages
+        run: |
+          uv python install 3.12
+          uv sync --locked --no-install-package sqlbuild --no-install-package sqlbuild-cli
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist-wheel-linux-x86_64
+          path: dist
+      - name: Install the wheel built from this commit
+        run: uv pip install --no-deps dist/*.whl
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - name: Build the UI
+        working-directory: ui
+        run: |
+          npm ci
+          npm run build
+          npx playwright install --with-deps chromium
+      - name: Start a PostgreSQL server for the control databases
+        run: |
+          sudo systemctl start postgresql.service
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -c "ALTER USER postgres PASSWORD 'postgres'"
+      - name: Group runs with a failure, a new version, Rerun failed and a stopped worker on a real server
+        working-directory: ui
+        env:
+          SQB_TEST_CONTROL_POSTGRES_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
+        run: SQB="${GITHUB_WORKSPACE}/.venv/bin/sqb" npx playwright test --project=real --reporter=line
 
   podman:
     name: Packaged Compose lifecycle on Podman
@@ -1434,7 +1514,8 @@ jobs:
       - name: Unit tests
         run: npm test
       - name: Build the static bundle sqb server embeds
-        run: npm run build
+        # With source maps, which the work budgets read to leave the mock client's calls out.
+        run: npm run build -- --sourcemap
       - name: Install the layout test's browser
         run: npx playwright install --with-deps chromium
       - name: Layout test (every page with awkward mock data at 1440 and 1920 px)
@@ -1500,12 +1581,21 @@ jobs:
       && 'Fast core (label full-verify for Verify)'
       || 'Verify' }}
     if: always()
+    permissions:
+      contents: read
+      # Labels the pull requests of a merge group held for a release attempt, which it finds from
+      # the release pull request's commit statuses and the Release Please runs still working, and
+      # cancels the held group's other runs.
+      actions: write
+      pull-requests: write
+      statuses: read
     needs:
       [
         changes,
         lockfile,
         native_build,
         checks,
+        docs_skill,
         tests,
         native_checks,
         e2e_shards,
@@ -1526,6 +1616,7 @@ jobs:
         compose,
         podman,
         ui,
+        ui_real,
       ]
     runs-on: ubuntu-24.04
     steps:
@@ -1536,6 +1627,7 @@ jobs:
           LOCKFILE_RESULT: ${{ needs.lockfile.result }}
           NATIVE_BUILD_RESULT: ${{ needs.native_build.result }}
           CHECKS_RESULT: ${{ needs.checks.result }}
+          DOCS_SKILL_RESULT: ${{ needs.docs_skill.result }}
           TESTS_RESULT: ${{ needs.tests.result }}
           NATIVE_CHECKS_RESULT: ${{ needs.native_checks.result }}
           E2E_SHARDS_RESULT: ${{ needs.e2e_shards.result }}
@@ -1557,6 +1649,7 @@ jobs:
           PODMAN_RESULT: ${{ needs.podman.result }}
           UI_SELECTED: ${{ needs.changes.outputs.ui }}
           UI_RESULT: ${{ needs.ui.result }}
+          UI_REAL_RESULT: ${{ needs.ui_real.result }}
           LABEL_ONLY: ${{ (github.event.action == 'labeled' || github.event.action == 'unlabeled') && github.event.label.name != 'full-verify' }}
           PARTIAL: ${{ needs.changes.outputs.partial }}
           DUCKDB_SELECTED: ${{ needs.changes.outputs.duckdb }}
@@ -1568,6 +1661,7 @@ jobs:
           CLICKHOUSE_SELECTED: ${{ needs.changes.outputs.clickhouse }}
           WHEELS_SELECTED: ${{ needs.changes.outputs.wheels }}
           PODMAN_SELECTED: ${{ needs.changes.outputs.podman }}
+          UI_REAL_SELECTED: ${{ needs.changes.outputs.ui_real }}
         run: |
           if [[ "${LABEL_ONLY}" == "true" ]]; then
             echo "A label other than full-verify changed; this run verifies nothing"
@@ -1584,6 +1678,12 @@ jobs:
               exit 1
             fi
           done
+          # Static checks cover the skill pages when they run; otherwise this job must pass.
+          if [[ "${DOCS_SKILL_RESULT}" != "success" ]] && \
+             ! [[ "${CHECKS_SELECTED}" == "true" && "${DOCS_SKILL_RESULT}" == "skipped" ]]; then
+            echo "The docs skill pages check did not pass: ${DOCS_SKILL_RESULT}" >&2
+            exit 1
+          fi
           if [[ "${WHEELS_RESULT}" == "success" && "${COMPOSE_RESULT}" != "success" ]]; then
             echo "Required packaged Compose verification did not pass: ${COMPOSE_RESULT}" >&2
             exit 1
@@ -1605,6 +1705,7 @@ jobs:
             "${CLICKHOUSE_RESULT}" \
             "${WHEELS_RESULT}" \
             "${COMPOSE_RESULT}" \
+            "${UI_REAL_RESULT}" \
             "${PODMAN_RESULT}"; do
             if [[ "${result}" != "success" && "${result}" != "skipped" ]]; then
               echo "A selected verification suite did not pass: ${result}" >&2
@@ -1618,6 +1719,10 @@ jobs:
           fi
           # A full run must have run every suite its change selected; a skip here is never a pass.
           if [[ "${PARTIAL}" != "true" ]]; then
+            if [[ "${UI_REAL_SELECTED}" == "true" && "${WHEELS_SELECTED}" == "true" && "${UI_REAL_RESULT}" != "success" ]]; then
+              echo "The UI's real-server flows did not run to success: ${UI_REAL_RESULT}" >&2
+              exit 1
+            fi
             for pair in \
               "${DUCKDB_SELECTED}:${E2E_SHARDS_RESULT}" \
               "${COMPILER_DIFFERENTIAL_SELECTED}:${COMPILER_DIFFERENTIAL_RESULT}" \
@@ -1644,6 +1749,25 @@ jobs:
             exit 0
           fi
           echo "All path-relevant verification jobs passed"
+
+      - uses: actions/checkout@v4
+        if: github.event_name == 'merge_group'
+        with:
+          ref: ${{ github.event.merge_group.head_sha }}
+          fetch-depth: 0
+          filter: blob:none
+
+      # Version Guard holds a merge group with releasable commits when it starts during a release
+      # attempt. This repeats the hold once the group's suites have run, so an attempt that
+      # started meanwhile does not see main move under its checked release pull request.
+      - name: Hold releasable merges during a release attempt
+        if: github.event_name == 'merge_group'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_SHA: ${{ github.event.merge_group.base_sha }}
+          HEAD_SHA: ${{ github.event.merge_group.head_sha }}
+          RELEASE_FREEZE_MINUTES: ${{ vars.RELEASE_FREEZE_MINUTES }}
+        run: scripts/release_freeze.sh hold "${BASE_SHA}" "${HEAD_SHA}"
 
   report_nightly:
     name: Report nightly failure

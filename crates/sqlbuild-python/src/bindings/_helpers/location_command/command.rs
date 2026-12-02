@@ -11,6 +11,10 @@ use pyo3::exceptions::{PyRuntimeError, PyValueError};
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyModuleMethods, PyResult, Python};
 use pyo3::types::PyDict;
 use pyo3::{pyfunction, wrap_pyfunction};
+use sqlbuild_cli::snapshot_files::main::location_database_files::location_database_files;
+use sqlbuild_cli::snapshot_files::main::published_file_stamps::published_file_stamps;
+use sqlbuild_cli::snapshot_files::main::without_location_databases::without_location_databases;
+use sqlbuild_cli::snapshot_files::main::write_snapshot_files::write_snapshot_files;
 use sqlbuild_core::git_revisions::main::head_commit::head_commit;
 use sqlbuild_orchestration::declarations::models::{
     Schedule, TriggerDeclaration, TriggerDefinition,
@@ -29,8 +33,10 @@ use crate::bindings::_helpers::location_command::load_rules::load_rules;
 use crate::bindings::_helpers::location_command::runtime::run_runtime;
 use crate::bindings::_helpers::location_command::snapshot::build_orchestration_snapshot;
 use crate::bindings::_helpers::location_command::snapshot::orchestration_snapshot;
-use crate::bindings::_helpers::location_command::snapshot_connection::add_connection;
-use crate::bindings::_helpers::location_command::types::HeldProject;
+use crate::bindings::_helpers::location_command::snapshot_connection::{
+    add_connection, target_database_files,
+};
+use crate::bindings::_helpers::location_command::types::PublishedLocation;
 use crate::bindings::_helpers::location_command::worker::blocked_nodes;
 use crate::bindings::_helpers::location_command::worker::execute_worker;
 use crate::bindings::_helpers::query_command::project::ProjectAdapter;
@@ -230,7 +236,7 @@ pub(super) fn location_arguments<'py>(
 pub(super) fn publish_location<'py>(
     py: Python<'py>,
     arguments: &KeywordArguments<'py>,
-) -> PyResult<Result<(PublishedGeneration, HeldProject<'py>), LocationRuleFailure>> {
+) -> PyResult<Result<PublishedLocation<'py>, LocationRuleFailure>> {
     if arguments
         .value("action")?
         .extract::<Option<String>>()?
@@ -260,6 +266,8 @@ pub(super) fn publish_location<'py>(
         snapshot.input,
         (&project, &arguments.value("selected_target")?),
     )?;
+    let database_files: Vec<String> =
+        target_database_files(&project, &arguments.value("selected_target")?)?;
     let locations: BTreeSet<_> = snapshot
         .input
         .nodes
@@ -341,6 +349,7 @@ pub(super) fn publish_location<'py>(
             secrets_needed_by,
         },
         (project.discovered, compiled),
+        database_files,
     )))
 }
 
@@ -400,6 +409,16 @@ pub(crate) fn run_location<'py>(
         return run_runtime(py, options.unwrap_or_else(|| PyDict::new(py)));
     }
     let publication = (|| {
+        let kept_files = match arguments.value("image_id")?.extract::<Option<String>>()? {
+            Some(_) => None,
+            None => {
+                let directory = arguments
+                    .value("project_dir")?
+                    .extract::<std::path::PathBuf>()?;
+                let stamps = py.detach(|| published_file_stamps(&directory));
+                Some((directory, stamps))
+            }
+        };
         discover_for_publication(
             &arguments,
             DiscoveryPublishRequest {
@@ -412,13 +431,27 @@ pub(crate) fn run_location<'py>(
                 seed: true,
             },
         )?;
-        let (PublishedGeneration { record, .. }, _) =
+        let (PublishedGeneration { record, .. }, _, database_files) =
             with_set_retries(|| publish_location(py, &arguments))?.map_err(|failure| {
                 PyValueError::new_err(format!(
                     "Compile failed: {} rule findings",
                     failure.finding_count
                 ))
             })?;
+        if let Some((directory, stamps)) = kept_files {
+            let local_files = location_database_files(&directory, database_files);
+            let stamps = without_location_databases(stamps, &directory, &local_files);
+            let ids = (record.location_id, record.snapshot_id);
+            if let Err(error) = py.detach(|| write_snapshot_files(&directory, ids, &stamps)) {
+                write_stderr(
+                    py,
+                    &format!(
+                        "Snapshot {} was published, but its file copy could not be kept, so a group member that starts on it after a newer version fails: {error}\n",
+                        record.snapshot_id
+                    ),
+                )?;
+            }
+        }
         let output = serde_json::to_string(&record)
             .map_err(|error| PyValueError::new_err(error.to_string()))?;
         write_console(py, "stdout", &format!("{output}\n")).map_err(|error| {

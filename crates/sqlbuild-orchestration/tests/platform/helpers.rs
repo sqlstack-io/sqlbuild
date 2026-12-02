@@ -104,6 +104,26 @@ pub(crate) fn one_schedule_snapshot(location_id: Uuid) -> SnapshotInput {
     input
 }
 
+/// How long a replica may take to finish its current maintenance step after shutdown. Kept below the 30 second idle sleep, so a replica that sleeps through shutdown still fails.
+const REPLICA_HANG_GUARD: Duration = Duration::from_secs(20);
+
+/// Wait for each replica's maintenance task, started in the order of `replicas`, to end after shutdown was sent, and check it stopped cleanly; a replica still running after the hang guard is named.
+pub(crate) async fn stopped(
+    tasks: Vec<JoinHandle<Result<(), ControlError>>>,
+    replicas: &BTreeSet<Uuid>,
+) {
+    for (task, replica) in tasks.into_iter().zip(replicas) {
+        tokio::time::timeout(REPLICA_HANG_GUARD, task)
+            .await
+            .map_err(|_| {
+                format!("replica {replica} still running {REPLICA_HANG_GUARD:?} after shutdown")
+            })
+            .expect("every replica stops")
+            .expect("join watchdog")
+            .expect("watchdog stopped");
+    }
+}
+
 pub(crate) async fn wait_for_scans(
     store: &ControlStore,
     replicas: &BTreeSet<Uuid>,

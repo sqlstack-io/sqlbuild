@@ -1,0 +1,502 @@
+//! A member of a group that runs the newest version starts on the newest published version that can still serve it, records on its group run each newer one it passed over, and records the inputs an earlier member built on an older version that have changed since.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use serde_json::json;
+use sqlbuild_core::event_export::constants::{
+    MEMBER_NEWER_VERSION_EVENT_TYPE, VERSION_SKIPPED_EVENT_TYPE,
+};
+use uuid::Uuid;
+
+use crate::declarations::main::frozen_definitions::frozen_definitions;
+use crate::declarations::models::{Definitions, GroupDefinition};
+use crate::runs::_helpers::lifecycle::events::append_run_event;
+use crate::runs::_helpers::lifecycle::queued::{record_stale_reads, refreeze_queued_run};
+use crate::runs::_helpers::requests::permissions::rewrites_history;
+use crate::runs::constants::{BUILT_NODE_STATUSES, FULL_REFRESH_SETTING, NODES_PER_STATEMENT};
+use crate::runs::models::{
+    RunCommand, RunKind, RunRecord, RunRequest, SkippedVersion, StaleRead, VersionPolicy,
+};
+use crate::snapshots::main::reads::read_snapshot_nodes::read_snapshot_nodes;
+use crate::snapshots::main::write_sets::job_write_set::job_write_set;
+use crate::snapshots::main::write_sets::needed_functions::needed_functions;
+use crate::store::errors::ControlError;
+use crate::store::main::query::query;
+use crate::store::models::{ControlTransaction, Parameter};
+use crate::store::types::Row;
+
+/// The request `request` starts with: a member of a group whose version policy is `newest` moves to the newest published version, from the location's current snapshot down to its own, that can still serve it, and keeps the inputs it reads that are stale. On its group run it records each newer version it passed over and, when it starts on a newer version than the group, that it does. Every other run starts as queued.
+pub(crate) async fn member_on_newest(
+    transaction: ControlTransaction,
+    request: &RunRequest,
+) -> Result<(ControlTransaction, RunRequest), ControlError> {
+    let Some(parent_id) = request.parent_run_id else {
+        return Ok((transaction, request.clone()));
+    };
+    let (transaction, rows) = query(
+        transaction,
+        "SELECT request_json FROM sqb_runs WHERE run_id=$1",
+        vec![Parameter::Id(parent_id)],
+    )
+    .await?;
+    let parent: Option<RunRequest> = rows
+        .first()
+        .map(|row| serde_json::from_value(row["request_json"].clone()))
+        .transpose()
+        .map_err(|error| ControlError::Invalid(error.to_string()))?;
+    let Some(parent) = parent else {
+        return Ok((transaction, request.clone()));
+    };
+    let (transaction, policy) = group_policy(transaction, &parent).await?;
+    if policy != Some(VersionPolicy::Newest) {
+        return Ok((transaction, request.clone()));
+    }
+    let (mut transaction, versions) = query(
+        transaction,
+        "SELECT s.snapshot_id, s.image_id, s.generation, o.generation AS own_generation, g.generation AS group_generation \
+         FROM sqb_current_snapshots c JOIN sqb_snapshots n ON n.snapshot_id=c.snapshot_id \
+         JOIN sqb_snapshots o ON o.snapshot_id=$3 JOIN sqb_snapshots g ON g.snapshot_id=$4 \
+         JOIN sqb_snapshots s ON s.location_id=c.location_id AND s.target=c.target \
+         AND (s.snapshot_id=c.snapshot_id OR (s.generation>o.generation AND s.generation<n.generation)) \
+         WHERE c.location_id=$1 AND c.target=$2 ORDER BY s.generation DESC",
+        vec![
+            Parameter::Id(request.location_id),
+            Parameter::Text(request.target.clone()),
+            Parameter::Id(request.snapshot_id),
+            Parameter::Id(parent.snapshot_id),
+        ],
+    )
+    .await?;
+    let mut skipped: Vec<SkippedVersion> = Vec::new();
+    let mut moved: Option<(RunRequest, i64)> = None;
+    for row in &versions {
+        let generation: i64 = generation_of(row, "generation")?;
+        let fit;
+        (transaction, fit) = version_fit(transaction, (&parent, request), row).await?;
+        match fit {
+            Fit::Own => break,
+            Fit::Serves(fitting) => {
+                moved = Some((*fitting, generation));
+                break;
+            }
+            Fit::Skipped(reason_code, message) => skipped.push(SkippedVersion {
+                generation,
+                reason_code: reason_code.into(),
+                message,
+            }),
+        }
+    }
+    let mut starting: RunRequest = moved
+        .as_ref()
+        .map_or_else(|| request.clone(), |(fitting, _)| fitting.clone());
+    (transaction, starting.stale_reads) = stale_reads(transaction, (parent_id, &starting)).await?;
+    if moved.is_some() {
+        let unclaimed;
+        (transaction, unclaimed) = refreeze_queued_run(transaction, &starting).await?;
+        if !unclaimed {
+            return Ok((transaction, request.clone()));
+        }
+    } else if !starting.stale_reads.is_empty() {
+        transaction = record_stale_reads(transaction, &starting).await?;
+    }
+    let Some(first) = versions.first() else {
+        return Ok((transaction, starting));
+    };
+    let own: i64 = generation_of(first, "own_generation")?;
+    let generations = (
+        moved.map_or(own, |(_, generation)| generation),
+        generation_of(first, "group_generation")?,
+    );
+    let transaction =
+        record_versions(transaction, (parent_id, &starting), (&skipped, generations)).await?;
+    Ok((transaction, starting))
+}
+
+/// Whether a published version can serve a group member as it starts.
+enum Fit {
+    /// The version is the one the member already runs.
+    Own,
+    /// The member frozen again from the version.
+    Serves(Box<RunRequest>),
+    /// It can't, with a reason code and the reason as one plain sentence.
+    Skipped(&'static str, String),
+}
+
+/// Whether the version in `row` can serve member `request` of group run `parent`: it must still have the member's job in the group, and that job must still select every node the member was queued with, so the group still accounts for each. A build finds the functions those nodes call again on the version, which may call others.
+async fn version_fit(
+    transaction: ControlTransaction,
+    (parent, request): (&RunRequest, &RunRequest),
+    row: &Row,
+) -> Result<(ControlTransaction, Fit), ControlError> {
+    let snapshot_id: Uuid = serde_json::from_value(row["snapshot_id"].clone())
+        .map_err(|error| ControlError::Invalid(error.to_string()))?;
+    let image_id: Option<String> = serde_json::from_value(row["image_id"].clone())
+        .map_err(|error| ControlError::Invalid(error.to_string()))?;
+    if snapshot_id == request.snapshot_id {
+        return Ok((transaction, Fit::Own));
+    }
+    let (transaction, mut frozen) = frozen_definitions(transaction, [snapshot_id]).await?;
+    let definitions = frozen.take(snapshot_id);
+    let Ok(definitions) = definitions else {
+        return Ok((
+            transaction,
+            Fit::Skipped("unreadable", "can't be read".into()),
+        ));
+    };
+    let group_key: &str = parent.job_key.as_deref().unwrap_or_default();
+    let job_key: &str = request.job_key.as_deref().unwrap_or_default();
+    let Some(group) = definitions.groups.get(group_key) else {
+        return Ok((
+            transaction,
+            Fit::Skipped("group_removed", format!("removes the group {group_key}")),
+        ));
+    };
+    let Some(job) = definitions
+        .jobs
+        .get(job_key)
+        .filter(|_| group.jobs.contains_key(job_key))
+    else {
+        return Ok((
+            transaction,
+            Fit::Skipped(
+                "member_removed",
+                format!("removes {job_key} from the group"),
+            ),
+        ));
+    };
+    let missing: Vec<&String> = request.selection.difference(&job.selection).collect();
+    if let Some(nodes) = nodes_text(&missing) {
+        return Ok((
+            transaction,
+            Fit::Skipped(
+                "selection_removed",
+                format!("removes {nodes} from {job_key}"),
+            ),
+        ));
+    }
+    let selection: BTreeSet<String> = if request.command == RunCommand::Build {
+        needed_functions(&transaction.store, snapshot_id, &request.selection).await?
+    } else {
+        request.selection.clone()
+    };
+    let mut settings: BTreeMap<String, serde_json::Value> = job.settings.clone();
+    if let Some(full_refresh) = request.settings.get(FULL_REFRESH_SETTING) {
+        settings.insert(FULL_REFRESH_SETTING.into(), full_refresh.clone());
+    }
+    let (transaction, write_set) =
+        job_write_set(transaction, snapshot_id, (&selection, &settings)).await?;
+    let fitting = RunRequest {
+        snapshot_id,
+        image_id,
+        selection,
+        write_set,
+        settings,
+        ..request.clone()
+    };
+    Ok((transaction, authorized(request, fitting, job_key)))
+}
+
+/// `fitting` when it writes nothing the run `request` was started to leave alone; the person or schedule that started the run was authorized for what it writes and whether it rewrites history, so a version that widens either is skipped.
+fn authorized(request: &RunRequest, fitting: RunRequest, job_key: &str) -> Fit {
+    let wider: Vec<&String> = fitting.write_set.difference(&request.write_set).collect();
+    if let Some(nodes) = nodes_text(&wider) {
+        return Fit::Skipped("writes_more", format!("makes {job_key} also write {nodes}"));
+    }
+    if rewrites_history(&fitting, std::slice::from_ref(&fitting))
+        && !rewrites_history(request, std::slice::from_ref(request))
+    {
+        return Fit::Skipped(
+            "rewrites_history",
+            format!("makes {job_key} rewrite history"),
+        );
+    }
+    Fit::Serves(Box::new(fitting))
+}
+
+/// Nodes as a message names them: one by name, or the first and how many more; none when there are none.
+fn nodes_text(nodes: &[&String]) -> Option<String> {
+    match nodes {
+        [] => None,
+        [one] => Some((*one).clone()),
+        [first, rest @ ..] => Some(format!("{first} and {} more", rest.len())),
+    }
+}
+
+/// On group run `parent_id`, a warning for each version member `starting` passed over and, when the member starts on a newer version than the group run, an info event saying so; `generations` are the member's and the group run's.
+async fn record_versions(
+    mut transaction: ControlTransaction,
+    (parent_id, starting): (Uuid, &RunRequest),
+    (skipped, (generation, group_generation)): (&[SkippedVersion], (i64, i64)),
+) -> Result<ControlTransaction, ControlError> {
+    let job_key: String = starting.job_key.clone().unwrap_or_default();
+    for skip in skipped {
+        (transaction, _) = append_run_event(
+            transaction,
+            (
+                parent_id,
+                Uuid::new_v5(
+                    &starting.run_id,
+                    format!("{VERSION_SKIPPED_EVENT_TYPE}/{}", skip.generation).as_bytes(),
+                ),
+            ),
+            VERSION_SKIPPED_EVENT_TYPE,
+            json!({
+                "resource_kind": "job",
+                "resource_name": job_key,
+                "version": {"job_key": job_key, "run_id": starting.run_id, "skipped": skip}
+            }),
+        )
+        .await?;
+    }
+    if generation > group_generation {
+        (transaction, _) = append_run_event(
+            transaction,
+            (
+                parent_id,
+                Uuid::new_v5(&starting.run_id, MEMBER_NEWER_VERSION_EVENT_TYPE.as_bytes()),
+            ),
+            MEMBER_NEWER_VERSION_EVENT_TYPE,
+            json!({
+                "resource_kind": "job",
+                "resource_name": job_key,
+                "version": {"job_key": job_key, "run_id": starting.run_id, "generation": generation, "group_generation": group_generation}
+            }),
+        )
+        .await?;
+    }
+    Ok(transaction)
+}
+
+fn generation_of(row: &Row, column: &str) -> Result<i64, ControlError> {
+    row[column]
+        .as_i64()
+        .ok_or_else(|| ControlError::Invalid(format!("snapshot {column} is missing")))
+}
+
+/// The version policy of group run `group`, as its group declares it in the snapshot the run pinned; none for every other run or when that snapshot can't be read.
+async fn group_policy(
+    transaction: ControlTransaction,
+    group: &RunRequest,
+) -> Result<(ControlTransaction, Option<VersionPolicy>), ControlError> {
+    let Some(job_key) = group
+        .job_key
+        .as_ref()
+        .filter(|_| group.kind == RunKind::Group)
+    else {
+        return Ok((transaction, None));
+    };
+    let (transaction, mut frozen) = frozen_definitions(transaction, [group.snapshot_id]).await?;
+    let definitions = frozen.take(group.snapshot_id);
+    let Ok(definitions) = definitions else {
+        return Ok((transaction, None));
+    };
+    let policy: Option<VersionPolicy> = definitions.groups.get(job_key).map(declared_policy);
+    Ok((transaction, policy))
+}
+
+/// Each listed group run's version policy, from the snapshots the listed groups pinned, read 100 snapshots per statement; an unreadable snapshot leaves its runs' policy unset.
+pub(crate) async fn version_policies(
+    transaction: ControlTransaction,
+    runs: &mut [RunRecord],
+) -> Result<ControlTransaction, ControlError> {
+    let pinned: BTreeSet<Uuid> = runs
+        .iter()
+        .filter(|run| run.kind == RunKind::Group)
+        .map(|run| run.snapshot_id)
+        .collect();
+    let (transaction, mut frozen) = frozen_definitions(transaction, pinned.iter().copied()).await?;
+    let mut known: BTreeMap<Uuid, Definitions> = BTreeMap::new();
+    for snapshot_id in pinned {
+        match frozen.take(snapshot_id) {
+            Ok(definitions) => {
+                known.insert(snapshot_id, definitions);
+            }
+            Err(ControlError::UnreadableSnapshot { .. }) => {}
+            Err(error) => return Err(error),
+        }
+    }
+    for run in runs.iter_mut().filter(|run| run.kind == RunKind::Group) {
+        run.version_policy = run
+            .job_key
+            .as_ref()
+            .and_then(|job_key| known.get(&run.snapshot_id)?.groups.get(job_key))
+            .map(declared_policy);
+    }
+    Ok(transaction)
+}
+
+/// Each listed group run's skipped versions, from the warnings its members recorded as they started: by generation, each distinct skip once.
+pub(crate) async fn skipped_versions(
+    mut transaction: ControlTransaction,
+    runs: &mut [RunRecord],
+) -> Result<ControlTransaction, ControlError> {
+    let invocations: Vec<String> = runs
+        .iter()
+        .filter(|run| run.kind == RunKind::Group)
+        .map(|run| format!("scheduler/{}", run.run_id))
+        .collect();
+    let mut skipped: BTreeMap<String, BTreeSet<SkippedVersion>> = BTreeMap::new();
+    for chunk in invocations.chunks(NODES_PER_STATEMENT) {
+        let rows;
+        (transaction, rows) = query(
+            transaction,
+            &format!(
+                "SELECT invocation_id, payload FROM recall_events WHERE event_type=$1 AND invocation_id IN ({})",
+                Parameter::placeholders(2..=chunk.len() + 1)
+            ),
+            std::iter::once(Parameter::Text(VERSION_SKIPPED_EVENT_TYPE.into()))
+                .chain(chunk.iter().cloned().map(Parameter::Text))
+                .collect(),
+        )
+        .await?;
+        for row in rows {
+            let payload: serde_json::Value = match &row["payload"] {
+                serde_json::Value::String(text) => serde_json::from_str(text)
+                    .map_err(|error| ControlError::Invalid(error.to_string()))?,
+                other => other.clone(),
+            };
+            let skip: SkippedVersion =
+                serde_json::from_value(payload["version"]["skipped"].clone())
+                    .map_err(|error| ControlError::Invalid(error.to_string()))?;
+            let invocation: String = row["invocation_id"].as_str().unwrap_or_default().to_owned();
+            skipped.entry(invocation).or_default().insert(skip);
+        }
+    }
+    for run in runs.iter_mut() {
+        run.skipped_versions = skipped
+            .remove(&format!("scheduler/{}", run.run_id))
+            .unwrap_or_default()
+            .into_iter()
+            .collect();
+    }
+    Ok(transaction)
+}
+
+/// What a group's `pin_version` declares.
+fn declared_policy(group: &GroupDefinition) -> VersionPolicy {
+    if group.pin_version {
+        VersionPolicy::Pinned
+    } else {
+        VersionPolicy::Newest
+    }
+}
+
+/// The inputs `request` reads, outside its own selection, that another member of group run `parent_id` built on an older version and whose content differs in the version `request` runs, by node key.
+async fn stale_reads(
+    transaction: ControlTransaction,
+    (parent_id, request): (Uuid, &RunRequest),
+) -> Result<(ControlTransaction, Vec<StaleRead>), ControlError> {
+    let (transaction, nodes) =
+        read_snapshot_nodes(transaction, request.snapshot_id, &request.selection).await?;
+    let inputs: BTreeSet<String> = nodes
+        .values()
+        .filter_map(|node| node.definition.get("deps"))
+        .filter_map(serde_json::Value::as_array)
+        .flatten()
+        .filter_map(serde_json::Value::as_str)
+        .filter(|key| !request.selection.contains(*key))
+        .map(str::to_owned)
+        .collect();
+    let (mut transaction, rows) = query(
+        transaction,
+        "SELECT generation FROM sqb_snapshots WHERE snapshot_id=$1",
+        vec![Parameter::Id(request.snapshot_id)],
+    )
+    .await?;
+    let Some(own) = rows.first().and_then(|row| row["generation"].as_i64()) else {
+        return Ok((transaction, Vec::new()));
+    };
+    let mut builds: BTreeMap<String, (i64, Uuid)> = BTreeMap::new();
+    let keys: Vec<&String> = inputs.iter().collect();
+    for chunk in keys.chunks(NODES_PER_STATEMENT) {
+        let rows;
+        (transaction, rows) = query(
+            transaction,
+            &format!(
+                "SELECT n.node_key, r.run_id, s.generation FROM sqb_run_nodes n JOIN sqb_runs r ON r.run_id=n.run_id \
+                 JOIN sqb_snapshots s ON s.snapshot_id=r.snapshot_id WHERE r.parent_run_id=$1 AND r.run_id<>$2 \
+                 AND n.kind='node' AND n.status IN ({BUILT_NODE_STATUSES}) AND n.node_key IN ({}) ORDER BY n.ended_at, r.run_id",
+                Parameter::placeholders(3..=chunk.len() + 2)
+            ),
+            [Parameter::Id(parent_id), Parameter::Id(request.run_id)]
+                .into_iter()
+                .chain(chunk.iter().map(|key| Parameter::Text((*key).clone())))
+                .collect(),
+        )
+        .await?;
+        for row in rows {
+            let key: Option<&str> = row["node_key"].as_str();
+            let generation: Option<i64> = row["generation"].as_i64();
+            let run_id: Uuid = serde_json::from_value(row["run_id"].clone())
+                .map_err(|error| ControlError::Invalid(error.to_string()))?;
+            if let (Some(key), Some(generation)) = (key, generation) {
+                builds.insert(key.to_owned(), (generation, run_id));
+            }
+        }
+    }
+    builds.retain(|_, (generation, _)| *generation < own);
+    let Some(oldest) = builds.values().map(|(generation, _)| *generation).min() else {
+        return Ok((transaction, Vec::new()));
+    };
+    let mut hashes: BTreeMap<String, BTreeMap<i64, String>> = BTreeMap::new();
+    let keys: Vec<&String> = builds.keys().collect();
+    for chunk in keys.chunks(NODES_PER_STATEMENT) {
+        let rows;
+        (transaction, rows) = query(
+            transaction,
+            &format!(
+                "SELECT n.node_key, s.generation, n.node_hash FROM sqb_snapshot_nodes n JOIN sqb_snapshots s ON s.snapshot_id=n.snapshot_id \
+                 WHERE s.location_id=$1 AND s.target=$2 AND s.generation BETWEEN $3 AND $4 AND n.node_key IN ({})",
+                Parameter::placeholders(5..=chunk.len() + 4)
+            ),
+            [
+                Parameter::Id(request.location_id),
+                Parameter::Text(request.target.clone()),
+                Parameter::Integer(oldest),
+                Parameter::Integer(own),
+            ]
+            .into_iter()
+            .chain(chunk.iter().map(|key| Parameter::Text((*key).clone())))
+            .collect(),
+        )
+        .await?;
+        for row in rows {
+            let key: Option<&str> = row["node_key"].as_str();
+            let generation: Option<i64> = row["generation"].as_i64();
+            let hash: Option<&str> = row["node_hash"].as_str();
+            if let (Some(key), Some(generation), Some(hash)) = (key, generation, hash) {
+                hashes
+                    .entry(key.to_owned())
+                    .or_default()
+                    .insert(generation, hash.to_owned());
+            }
+        }
+    }
+    let mut reads: Vec<StaleRead> = Vec::new();
+    for (node_key, (built_on, built_by)) in builds {
+        let Some(versions) = hashes.get(&node_key) else {
+            continue;
+        };
+        if let Some(changed_in) = first_change(versions, (built_on, own)) {
+            reads.push(StaleRead {
+                node_key,
+                built_on_generation: built_on,
+                changed_in_generation: changed_in,
+                built_by_run_id: built_by,
+            });
+        }
+    }
+    Ok((transaction, reads))
+}
+
+/// The first version after `built_on`, up to `own`, whose node hash differs from the one it was built on; none when `own` has that hash again or the history is incomplete.
+fn first_change(versions: &BTreeMap<i64, String>, (built_on, own): (i64, i64)) -> Option<i64> {
+    let base: &String = versions.get(&built_on)?;
+    if versions.get(&own) == Some(base) {
+        return None;
+    }
+    versions
+        .range(built_on + 1..=own)
+        .find(|(_, hash)| *hash != base)
+        .map(|(generation, _)| *generation)
+}

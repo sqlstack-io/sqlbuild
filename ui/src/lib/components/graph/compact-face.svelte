@@ -10,7 +10,7 @@
 	// the card's state, then the part of its name that tells it apart from the other cards in its box
 	// (`siblingTails`), the full name on hover; zoomed out further, the dot alone. The card keeps its size
 	// and layout, so edges don't move. Sizes are on screen: the canvas's --sb-title-unzoom undoes the zoom.
-	let { id, title, tone, kind, badge }: { id: string; title: string; tone: string; kind: 'asset' | 'job' | 'group'; badge?: number } = $props();
+	let { id, title, tone, kind, badge, running = false }: { id: string; title: string; tone: string; kind: 'asset' | 'job' | 'group'; badge?: number; running?: boolean } = $props();
 
 	const tails = getContext<CompactTails | undefined>(COMPACT_TAILS);
 	const tail = $derived(tails?.tail(id) ?? title);
@@ -23,7 +23,7 @@
 </script>
 
 <div class="cface" class:group={kind === 'group'} style:--tone={tone} aria-hidden="true">
-	<div class="pill" title={title} data-kind={kind} data-parent={tails?.parent(id) ?? ''}>
+	<div class="pill" class:running title={title} data-kind={kind} data-parent={tails?.parent(id) ?? ''}>
 		<span class="dot"></span>
 		<span class="nm" data-tail={tail} style:font-size="calc({fit.px}px * var(--sb-title-unzoom, 1))">{fit.text}</span>
 		{#if badge != null}<span class="cbadge" style:font-size="calc({BADGE_PX}px * var(--sb-title-unzoom, 1))">{badge}</span>{/if}
@@ -40,20 +40,28 @@
 		pointer-events: none;
 	}
 	/* Shown by the canvas once the view settles below the full cards' zoom; the card's own frame and
-	   lines give way to the pill. Node cards show their name alone first, so not at that stage. */
+	   lines give way to the pill. Node cards show their name alone first, so not at that stage. Each `:has()`
+	   names the card roots (`.node`, `.group`) it may match: a bare `:has()` made the browser restyle the
+	   whole page on every DOM change, such as each scroll step of a run's tree, and matching every child of
+	   a card restyled more of the graph on each zoom step. */
 	:global(.graph-canvas.compact:not([data-stage='name'])) .cface,
 	:global(.graph-canvas[data-stage='name'] .svelte-flow__node:not(.svelte-flow__node-asset)) .cface {
 		display: flex;
 	}
-	:global(.graph-canvas.compact:not([data-stage='name']) .svelte-flow__node > :has(> .cface)),
-	:global(.graph-canvas[data-stage='name'] .svelte-flow__node:not(.svelte-flow__node-asset) > :has(> .cface)) {
+	:global(.graph-canvas.compact:not([data-stage='name']) .svelte-flow__node > :is(.node, .group):has(> .cface)),
+	:global(.graph-canvas[data-stage='name'] .svelte-flow__node:not(.svelte-flow__node-asset) > :is(.node, .group):has(> .cface)) {
 		border-color: transparent;
 		background: transparent;
 		box-shadow: none;
 		overflow: visible;
 	}
-	:global(.graph-canvas.compact:not([data-stage='name']) .svelte-flow__node > :has(> .cface) > :not(.cface)),
-	:global(.graph-canvas[data-stage='name'] .svelte-flow__node:not(.svelte-flow__node-asset) > :has(> .cface) > :not(.cface)) {
+	/* A full card's own marks, such as a running card's breathing border, go with it: the pill shows the state. */
+	:global(.graph-canvas.compact:not([data-stage='name']) .svelte-flow__node > :is(.node, .group):has(> .cface)::after),
+	:global(.graph-canvas[data-stage='name'] .svelte-flow__node:not(.svelte-flow__node-asset) > :is(.node, .group):has(> .cface)::after) {
+		display: none;
+	}
+	:global(.graph-canvas.compact:not([data-stage='name']) .svelte-flow__node > :is(.node, .group):has(> .cface) > :not(.cface)),
+	:global(.graph-canvas[data-stage='name'] .svelte-flow__node:not(.svelte-flow__node-asset) > :is(.node, .group):has(> .cface) > :not(.cface)) {
 		visibility: hidden;
 	}
 	.pill {
@@ -70,6 +78,25 @@
 		background: var(--card);
 		pointer-events: auto;
 		white-space: nowrap;
+	}
+	/* Running is the one thing on the graph that moves: its pill's edge breathes at every zoom. */
+	.pill.running {
+		border-color: var(--sb-running);
+		animation: cface-breathe 1.6s ease-in-out infinite;
+	}
+	@keyframes cface-breathe {
+		0%,
+		100% {
+			box-shadow: 0 0 0 calc(1px * var(--u)) var(--sb-running);
+		}
+		50% {
+			box-shadow: 0 0 0 calc(4px * var(--u)) color-mix(in srgb, var(--sb-running) 0%, transparent);
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.pill.running {
+			animation: none;
+		}
 	}
 	.group .pill {
 		border-color: color-mix(in srgb, var(--chart-3) 45%, transparent);

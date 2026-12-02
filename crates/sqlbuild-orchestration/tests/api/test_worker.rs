@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 
+use crate::api::errors::ClientError;
 use crate::credentials::main::tokens::issue_token::issue_token;
 use crate::credentials::models::{AuditContext, CredentialScope};
 use crate::runs::main::execution::change_run::change_run;
@@ -14,6 +15,7 @@ use crate::store::errors::ControlError;
 use crate::store::main::migrate_store::migrate_store;
 use crate::worker::errors::WorkerError;
 use crate::worker::main::connect_worker::connect_worker;
+use crate::worker::main::open_outbox::open_outbox;
 use crate::worker::main::start_worker::start_worker;
 use axum::Router;
 use axum::response::Redirect;
@@ -25,8 +27,9 @@ use crate::api::tests::helpers::{start_api, stop_api};
 use crate::api::tests::output_helpers::{chunk, output_contract};
 use crate::api::tests::recall_helpers::recall_contract;
 use crate::api::tests::test_types::{
-    ApiContractTestCase, OlderNodeReport, OlderServerReportTestCase, PreviousRunReport,
-    PreviousServerTestCase, TestApi, WorkerDeadlineTestCase, WorkerRedirectTestCase,
+    ApiContractTestCase, DriftedWorkerTestCase, OlderNodeReport, OlderServerReportTestCase,
+    PreviousRunReport, PreviousServerTestCase, TestApi, WorkerDeadlineTestCase,
+    WorkerRedirectTestCase,
 };
 use crate::credentials::tests::location_helpers::create_location;
 use crate::runs::tests::helpers::{queue, request, snapshot};
@@ -34,7 +37,7 @@ use crate::store::tests::store_helpers::{close_test_store, open_test_store, run}
 use crate::store::tests::store_test_types::Backend;
 
 #[test]
-fn given_a_claimed_run_when_a_worker_connects_then_verification_precedes_start_and_reports_are_retryable()
+fn given_a_claimed_run_when_a_worker_connects_then_it_verifies_before_start_and_reports_are_retryable()
  {
     let test_cases = [
         ApiContractTestCase {
@@ -108,29 +111,6 @@ fn given_a_claimed_run_when_a_worker_connects_then_verification_precedes_start_a
                 "{}",
                 test_case.description
             );
-            let mut drifted = baseline.clone();
-            drifted
-                .nodes
-                .get_mut("inventory")
-                .expect("unselected dependency")
-                .raw_sql = Some("select 2 as id".into());
-            assert!(
-                matches!(
-                    start_worker(&worker, &drifted).await,
-                    Err(WorkerError::Verification(_))
-                ),
-                "{}",
-                test_case.description
-            );
-            let runs = list_runs(store, (location, "development"), 10)
-                .await
-                .expect("unstarted");
-            assert_eq!(
-                runs[0].status,
-                RunStatus::Queued,
-                "{}",
-                test_case.description
-            );
             change_run(
                 store,
                 RunAuthority::Scheduler(&lease),
@@ -159,7 +139,11 @@ fn given_a_claimed_run_when_a_worker_connects_then_verification_precedes_start_a
                 test_case.description
             );
             assert!(
-                !worker.heartbeat().await.expect("heartbeat"),
+                !worker
+                    .heartbeat()
+                    .await
+                    .expect("heartbeat")
+                    .cancel_requested,
                 "{}",
                 test_case.description
             );
@@ -190,34 +174,116 @@ fn given_a_claimed_run_when_a_worker_connects_then_verification_precedes_start_a
                 "{}",
                 test_case.description
             );
-            worker
-                .report(
-                    Uuid::now_v7(),
-                    RunChange::NodeFinished {
-                        node_key: "orders".into(),
-                        outcome: NodeOutcome::Success,
-                        rows_affected: Some(7),
-                        table_rows: None,
-                        no_change_reason: None,
-                        error_code: None,
-                        skipped_because_of: None,
-                        error_message: None,
-                        phase: None,
-                    },
-                )
-                .await
-                .expect("node outcome");
-            worker
-                .report(
-                    Uuid::now_v7(),
-                    RunChange::Finished {
+            let finished = RunChangeRequest {
+                event_id: Uuid::now_v7(),
+                run_id: identity.0,
+                claim_id: Some(identity.1),
+                change: RunChange::NodeFinished {
+                    node_key: "orders".into(),
+                    outcome: NodeOutcome::Success,
+                    rows_affected: Some(7),
+                    table_rows: None,
+                    no_change_reason: None,
+                    error_code: None,
+                    skipped_because_of: None,
+                    error_message: None,
+                    phase: None,
+                },
+            };
+            let foreign = RunChangeRequest {
+                claim_id: Some(Uuid::now_v7()),
+                ..finished.clone()
+            };
+            assert!(
+                matches!(
+                    worker.report_batch(&[finished.clone(), foreign]).await,
+                    Err(ClientError::Rejected(reqwest::StatusCode::FORBIDDEN))
+                ),
+                "{}: a batch carrying another claim's change is refused whole",
+                test_case.description
+            );
+            assert!(
+                matches!(
+                    worker.report_batch(&vec![finished.clone(); 501]).await,
+                    Err(ClientError::Rejected(reqwest::StatusCode::BAD_REQUEST))
+                ),
+                "{}: a batch past 500 changes is refused",
+                test_case.description
+            );
+            assert!(
+                matches!(
+                    worker
+                        .report(
+                            Uuid::now_v7(),
+                            RunChange::WorkerLost {
+                                worker_id: identity.1,
+                                last_heartbeat_at: None,
+                                exit_code: None,
+                            }
+                        )
+                        .await,
+                    Err(WorkerError::Rejected(reqwest::StatusCode::BAD_REQUEST))
+                ),
+                "{}: only the server says a run's worker was lost",
+                test_case.description
+            );
+            // A batch whose acknowledgement was lost is sent again with the same event IDs.
+            for expected in [true, false] {
+                assert_eq!(
+                    worker
+                        .report_batch(std::slice::from_ref(&finished))
+                        .await
+                        .expect("node outcome batch")
+                        .applied,
+                    vec![expected],
+                    "{}",
+                    test_case.description
+                );
+            }
+            let outboxed = worker.clone();
+            let late = tokio::task::spawn_blocking(move || {
+                let open = || {
+                    open_outbox(
+                        &outboxed,
+                        (
+                            std::time::Duration::from_secs(5),
+                            std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+                        ),
+                    )
+                };
+                let outbox = open()?;
+                outbox.push(RunChangeRequest {
+                    event_id: Uuid::now_v7(),
+                    run_id: identity.0,
+                    claim_id: Some(identity.1),
+                    change: RunChange::Finished {
                         outcome: RunOutcome::Success,
                         reason: "warehouse work completed".into(),
                         exit_code: Some(0),
                     },
-                )
-                .await
-                .expect("finish");
+                })?;
+                outbox.drain()?;
+                // A change buffered past the run's end, as after a reconnect, is refused, never merged in.
+                let reconnected = open()?;
+                reconnected.push(RunChangeRequest {
+                    event_id: Uuid::now_v7(),
+                    run_id: identity.0,
+                    claim_id: Some(identity.1),
+                    change: RunChange::NodeStarted {
+                        node_key: "orders".into(),
+                    },
+                })?;
+                Ok::<_, WorkerError>(reconnected.drain())
+            })
+            .await
+            .expect("outbox thread")
+            .expect("finish through the outbox");
+            assert!(
+                matches!(&late, Err(WorkerError::Unreported(reason))
+                    if reason.contains("has already ended this run or given it to another worker")),
+                "{}: {late:?}",
+                test_case.description
+            );
             assert!(matches!(
                 worker.publish_recall(&recall_batch).await,
                 Err(WorkerError::Rejected(reqwest::StatusCode::UNAUTHORIZED))
@@ -659,4 +725,177 @@ fn given_a_server_older_than_node_results_when_a_worker_reports_them_then_the_re
         }
         stop_api(api).await;
     });
+}
+
+#[test]
+fn given_a_worker_whose_project_differs_from_the_pinned_snapshot_when_it_starts_then_the_run_fails_naming_the_difference()
+ {
+    let test_cases = [
+        DriftedWorkerTestCase {
+            description: "SQLite: a model added after the snapshot was published",
+            backend: Backend::Sqlite,
+            drift: |input| {
+                let orders = input.nodes["orders"].clone();
+                input.nodes.insert("returns".into(), orders);
+            },
+            requested: Vec::new(),
+            expected_status: RunStatus::Failed,
+            expected_reason: Some(
+                "Couldn't run: the worker's project differs from the snapshot this run pinned (worker node set differs from the pinned snapshot: returns is not in it); nothing ran",
+            ),
+        },
+        DriftedWorkerTestCase {
+            description: "PostgreSQL: a model added after the snapshot was published",
+            backend: Backend::Postgres,
+            drift: |input| {
+                let orders = input.nodes["orders"].clone();
+                input.nodes.insert("returns".into(), orders);
+            },
+            requested: Vec::new(),
+            expected_status: RunStatus::Failed,
+            expected_reason: Some(
+                "Couldn't run: the worker's project differs from the snapshot this run pinned (worker node set differs from the pinned snapshot: returns is not in it); nothing ran",
+            ),
+        },
+        DriftedWorkerTestCase {
+            description: "SQLite: an unselected dependency edited",
+            backend: Backend::Sqlite,
+            drift: |input| {
+                input.nodes.get_mut("inventory").expect("inventory").raw_sql =
+                    Some("select 2 as id".into());
+            },
+            requested: Vec::new(),
+            expected_status: RunStatus::Failed,
+            expected_reason: Some(
+                "Couldn't run: the worker's project differs from the snapshot this run pinned (worker node content differs from the pinned snapshot: inventory); nothing ran",
+            ),
+        },
+        DriftedWorkerTestCase {
+            description: "SQLite: a run cancelled before its drifted worker starts is left for the supervisor to record as cancelled",
+            backend: Backend::Sqlite,
+            drift: |input| {
+                let orders = input.nodes["orders"].clone();
+                input.nodes.insert("returns".into(), orders);
+            },
+            requested: vec![RunChange::CancelRequested {
+                actor: "test-admin".into(),
+                reason: "stale".into(),
+            }],
+            expected_status: RunStatus::Launched,
+            expected_reason: None,
+        },
+        DriftedWorkerTestCase {
+            description: "PostgreSQL: a model removed",
+            backend: Backend::Postgres,
+            drift: |input| {
+                input.nodes.remove("products");
+            },
+            requested: Vec::new(),
+            expected_status: RunStatus::Failed,
+            expected_reason: Some(
+                "Couldn't run: the worker's project differs from the snapshot this run pinned (worker node set differs from the pinned snapshot: products is missing); nothing ran",
+            ),
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let Some(fixture) = open_test_store(test_case.backend).await else {
+                return;
+            };
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let location = create_location(store, "orders", "test-admin")
+                .await
+                .expect("location");
+            let baseline = snapshot(location);
+            let publication = publish_snapshot(store, &baseline).await.expect("publish");
+            queue(
+                store,
+                &request((location, publication.snapshot_id), 1, 0, &["orders"]),
+            )
+            .await;
+            let lease = acquire_lease(store, (Uuid::now_v7(), None))
+                .await
+                .expect("acquire")
+                .expect("leader");
+            let holder = hold_lease(store, &lease);
+            let claim = claim_next_run(store, &lease, &BTreeMap::new(), None)
+                .await
+                .expect("claim")
+                .expect("work");
+            let identity = (claim.request.run_id, claim.claim_id);
+            change_run(
+                store,
+                RunAuthority::Scheduler(&lease),
+                &RunChangeRequest {
+                    event_id: Uuid::now_v7(),
+                    run_id: identity.0,
+                    claim_id: Some(identity.1),
+                    change: RunChange::Launched { container_id: None },
+                },
+            )
+            .await
+            .expect("record process launch");
+            let token = issue_token(
+                store,
+                &AuditContext {
+                    actor: "test-admin".into(),
+                    granting_role: "admin".into(),
+                    request_id: Uuid::now_v7(),
+                    ip_address: None,
+                },
+                CredentialScope::Run {
+                    run_id: identity.0,
+                    claim_id: identity.1,
+                },
+                Utc::now() + chrono::Duration::hours(1),
+            )
+            .await
+            .expect("worker token");
+            let api = start_api(store).await;
+            let worker = connect_worker(&api.url, &token.bearer, identity).expect("worker client");
+            let mut drifted = baseline.clone();
+            (test_case.drift)(&mut drifted);
+            let operator = AuditContext {
+                actor: "test-admin".into(),
+                granting_role: "admin".into(),
+                request_id: Uuid::now_v7(),
+                ip_address: None,
+            };
+            for change in test_case.requested {
+                change_run(
+                    store,
+                    RunAuthority::Operator(&operator),
+                    &RunChangeRequest {
+                        event_id: Uuid::now_v7(),
+                        run_id: identity.0,
+                        claim_id: None,
+                        change,
+                    },
+                )
+                .await
+                .expect("a person's request before the worker starts");
+            }
+
+            let started = start_worker(&worker, &drifted).await;
+            let runs = list_runs(store, (location, "development"), 10)
+                .await
+                .expect("runs");
+
+            assert!(
+                matches!(started, Err(WorkerError::Verification(_))),
+                "{}: {started:?}",
+                test_case.description
+            );
+            assert_eq!(
+                (runs[0].status, runs[0].status_reason.as_deref()),
+                (test_case.expected_status, test_case.expected_reason),
+                "{}: the run says why its worker couldn't run it",
+                test_case.description
+            );
+            holder.abort();
+            stop_api(api).await;
+            close_test_store(fixture).await;
+        });
+    }
 }

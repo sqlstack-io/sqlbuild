@@ -15,13 +15,15 @@ use sqlbuild_python_planner::plan_output::main::optional_facts::optional_facts;
 
 const SOURCE_TYPE: &str = "source";
 const SQL_TEST_TYPE: &str = "sql_test";
+/// The audit attachments whose rows sit under their target's row.
+const NESTED_ATTACHMENTS: [&str; 2] = ["model", "seed"];
 
 /// What a build run's progress rows read from its plan.
 #[derive(Debug)]
 pub(crate) struct BuildPlanFacts {
     pub(crate) total: usize,
-    /// Display positions of every progress row, for the progress projector.
-    pub(crate) ordinals: Vec<(String, usize)>,
+    /// The names of every numbered progress row, whose terminals the result callbacks render.
+    pub(crate) numbered_names: Vec<String>,
     pub(crate) test_names: Vec<String>,
     pub(crate) name_width: usize,
     pub(crate) models: HashMap<String, ModelRowFacts>,
@@ -68,6 +70,24 @@ fn test_tree_children(plan: &Bound<'_, PyAny>) -> PyResult<Vec<String>> {
     Ok(children)
 }
 
+/// `name (column)` of each audit drawn under a model or seed row.
+fn nested_audit_names(plan: &Bound<'_, PyAny>) -> PyResult<Vec<String>> {
+    let mut names: Vec<String> = Vec::new();
+    for entry in native_field(plan, "audit_entries")?.try_iter()? {
+        let entry: Bound<'_, PyAny> = entry?;
+        if !NESTED_ATTACHMENTS.contains(&text(&entry, "attachment_kind")?.as_str()) {
+            continue;
+        }
+        let name: String = text(&entry, "name")?;
+        let column: Option<String> = native_field(&entry, "attached_column_name")?.extract()?;
+        names.push(match column {
+            Some(column) => format!("{name} ({column})"),
+            None => name,
+        });
+    }
+    Ok(names)
+}
+
 pub(crate) fn build_plan_facts(plan: &Bound<'_, PyAny>) -> PyResult<BuildPlanFacts> {
     let mut models: HashMap<String, ModelRowFacts> = HashMap::new();
     let mut row_names: Vec<String> = Vec::new();
@@ -90,7 +110,7 @@ pub(crate) fn build_plan_facts(plan: &Bound<'_, PyAny>) -> PyResult<BuildPlanFac
     let functions: Vec<String> = names(plan, "function_entries")?;
     let test_names: Vec<String> = names(plan, "test_entries")?;
     let loads: usize = names(plan, "load_entries")?.len();
-    let mut ordinals: Vec<(String, usize)> = Vec::new();
+    let mut numbered: Vec<String> = Vec::new();
     let mut loaded_sources: usize = 0;
     for key in native_field(plan, "execution_order")?.try_iter()? {
         let key: Bound<'_, PyAny> = key?;
@@ -105,17 +125,18 @@ pub(crate) fn build_plan_facts(plan: &Bound<'_, PyAny>) -> PyResult<BuildPlanFac
             }
             loaded_sources += 1;
         }
-        ordinals.push((name.str()?.to_string(), ordinals.len() + 1));
+        numbered.push(name.str()?.to_string());
     }
     row_names.extend(seeds.iter().cloned());
     row_names.extend(functions.iter().cloned());
     row_names.extend(test_names.iter().cloned());
     Ok(BuildPlanFacts {
         total: model_count + seeds.len() + functions.len() + loaded_sources + loads,
-        ordinals,
+        numbered_names: numbered,
         name_width: progress_name_width(&NameWidthInputs {
             names: row_names,
             tree_child_names: test_tree_children(plan)?,
+            nested_names: nested_audit_names(plan)?,
         }),
         test_names,
         models,

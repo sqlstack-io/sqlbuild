@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import fcntl
+import json
 import os
 import pty
 import re
@@ -478,11 +479,6 @@ def normalize_cli_output(output: str) -> str:
 
     normalized: str = re.sub(r"\(\d+\.\d{2}s\)", "(<time>)", output)
     normalized = re.sub(
-        r"PASS=\d+  WARN=\d+  FAIL=\d+  INSUFFICIENT=\d+  SKIP=\d+  TOTAL=\d+  \(<time>\)",
-        "PASS=<n>  WARN=<n>  FAIL=<n>  INSUFFICIENT=<n>  SKIP=<n>  TOTAL=<n>  (<time>)",
-        normalized,
-    )
-    normalized = re.sub(
         r"PASS=\d+  WARN=\d+  FAIL=\d+  SKIP=\d+  TOTAL=\d+  \(<time>\)",
         "PASS=<n>  WARN=<n>  FAIL=<n>  SKIP=<n>  TOTAL=<n>  (<time>)",
         normalized,
@@ -836,3 +832,11 @@ def stringify_warehouse_rows(
             normalized_row.append(stringifiers.get(type(value), str)(value))
         normalized_rows.append(tuple(normalized_row))
     return tuple(normalized_rows)
+
+
+def plan_warning_codes(plan_stdout: str) -> tuple[str, ...]:
+    """The sorted warning and note codes of a `sqb plan --json` output."""
+
+    warnings: list[dict[str, object]] = json.loads(plan_stdout)["warnings"]
+    codes: list[object] = [row.get("code") for row in warnings]
+    return tuple(sorted(map(str, filter(None, codes))))

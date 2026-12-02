@@ -69,3 +69,21 @@ pub(super) struct DecodeBudgetTestCase {
     /// Whether the read finished while every MiB of the budget was held elsewhere, and how many nodes it read once freed.
     pub(super) expected_wait: (bool, usize),
 }
+
+/// A location's three snapshots, all published long ago, with one run on the first; which keep their file copies.
+#[derive(Debug)]
+pub(super) struct SnapshotFilesKeptTestCase {
+    pub(super) description: &'static str,
+    pub(super) backend: Backend,
+    /// Days since the run on the first snapshot ended; none while it is still queued.
+    pub(super) run_ended_days_ago: Option<i64>,
+    pub(super) expected_generations: &'static [i64],
+}
+
+#[derive(Debug)]
+pub(super) struct NeededFunctionsTestCase {
+    pub(super) description: &'static str,
+    pub(super) selection: &'static [&'static str],
+    /// The selection with the functions a build of it plans.
+    pub(super) expected_needed: &'static [&'static str],
+}

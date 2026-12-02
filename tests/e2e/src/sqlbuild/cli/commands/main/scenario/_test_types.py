@@ -80,7 +80,6 @@ class ScenarioLocalRuntimeArtifactTestCase:
 
     description: str
     scenario_name: str
-    capture_command: tuple[str, ...]
     command: tuple[str, ...]
     expected_exit_code: int
     artifact_relative_path: Path
@@ -104,7 +103,6 @@ class ScenarioLocalRetainE2ETestCase:
 
     description: str
     scenario_name: str
-    capture_command: tuple[str, ...]
     command: tuple[str, ...]
     expected_exit_code: int
     expected_stdout_fragments: tuple[str, ...]
@@ -114,43 +112,7 @@ class ScenarioLocalRetainE2ETestCase:
     retained_rows_sql: str | None = None
     expected_rows: tuple[tuple[object, ...], ...] = ()
     expected_duckdb_exists: bool = True
-    corrupt_jsonl: bool = False
-    corrupt_capture_dialect: bool = False
     additional_project_files: tuple[tuple[str, str], ...] = ()
-
-
-@dataclass(frozen=True)
-class ScenarioLocalSnapshotSyncE2ETestCase:
-    """Test case for local snapshot sync and refresh verification."""
-
-    description: str
-    scenario_name: str
-    command: tuple[str, ...]
-    expected_exit_code: int
-    expected_stdout_fragments: tuple[str, ...]
-    initial_capture: bool = False
-    corrupt_jsonl: bool = False
-    update_scenario_after_capture: bool = False
-    expected_duckdb_exists: bool = True
-    query_when_exists: bool = True
-    expected_count: int = 2
-
-
-@dataclass(frozen=True)
-class ScenarioLocalCommittedSnapshotE2ETestCase:
-    """Test case for local replay from a pre-written snapshot fixture."""
-
-    description: str
-    scenario_name: str
-    command: tuple[str, ...]
-    expected_exit_code: int
-    expected_stdout_fragments: tuple[str, ...]
-    unexpected_stdout_fragments: tuple[str, ...]
-    retained_duckdb_relative_path: Path
-    retained_count_sql: str
-    expected_count: int
-    retained_rows_sql: str
-    expected_rows: tuple[tuple[object, ...], ...]
 
 
 @dataclass(frozen=True)
@@ -173,7 +135,7 @@ class ScenarioUnresolvableCheckSqlE2ETestCase:
 
 @dataclass(frozen=True)
 class ScenarioLocalReplayProjectDialectE2ETestCase:
-    """Project-dialect scenario SQL replayed locally from a captured snapshot."""
+    """Project-dialect scenario SQL run locally."""
 
     description: str
     scenario_name: str
@@ -321,7 +283,7 @@ class ScenarioInlineProjectE2ETestCase:
 
 @dataclass(frozen=True)
 class LocalVariantScenarioTestCase:
-    """A captured scenario whose fixture holds a VARIANT, replayed locally in strict mode."""
+    """A scenario whose fixture holds a VARIANT, run locally."""
 
     description: str
     repo_files: dict[str, str]
@@ -331,25 +293,11 @@ class LocalVariantScenarioTestCase:
 
 
 @dataclass(frozen=True)
-class SnapshotHelperEditTestCase:
-    """A captured scenario, one edit to its files, and what strict local replay reports."""
+class VariantTextScenarioTestCase:
+    """A Snowflake VARIANT fixture parsed from JSON text, compared with a PARSE_JSON expected."""
 
     description: str
-    repo_files: dict[str, str]
-    scenario_name: str
-    edited_path: str
-    edited_from: str
-    edited_to: str
-    expected_exit_code: int
-    expected_stdout_fragment: str
-
-
-@dataclass(frozen=True)
-class CapturedVariantTextScenarioTestCase:
-    """A Snowflake-captured VARIANT stored as JSON text, compared with a PARSE_JSON expected."""
-
-    description: str
-    captured_payload_text: str
+    fixture_payload_text: str
     expected_payload_json: str
     expected_returncode: int
     expected_stdout_fragment: str
@@ -366,8 +314,8 @@ class EscapedQuoteScenarioTestCase:
 
 
 @dataclass(frozen=True)
-class CapturedLambdaScenarioTestCase:
-    """A Snowflake-captured scenario whose model uses an arrow lambda, replayed in DuckDB."""
+class LambdaScenarioTestCase:
+    """A Snowflake scenario whose model uses an arrow lambda, run in DuckDB."""
 
     description: str
     scenario_name: str
@@ -376,10 +324,11 @@ class CapturedLambdaScenarioTestCase:
 
 @dataclass(frozen=True)
 class GuardedScenarioRunOnTestCase:
-    """A scenario whose SQLQuack guard raises in DuckDB, run with one `--run-on` value."""
+    """A scenario whose SQLBabel guard raises in DuckDB, run with one `--run-on` value."""
 
     description: str
     run_on: str
+    expected_exit_code: int
     expected_text: str
     expected_local_lines: int
 
@@ -393,4 +342,27 @@ class SnowflakeMacroScenarioRunOnTestCase:
     expected_returncode: int
     expected_rows: tuple[tuple[str, str, str], ...]
     expected_absent_rows: tuple[str, ...]
+    expected_fragments: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class FixtureConversionTestCase:
+    """A scenario, where it is asked to run, and what the run reports."""
+
+    description: str
+    scenario_name: str
+    run_on: str
+    expected_exit_code: int
+    expected_fragments: tuple[str, ...]
+    connects_to_warehouse: bool
+    adapter: str = "snowflake"
+    absent_fragments: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class LeftoverSnapshotsTestCase:
+    """A command run in a project that still has a scenario snapshot folder."""
+
+    description: str
+    command: tuple[str, ...]
     expected_fragments: tuple[str, ...]

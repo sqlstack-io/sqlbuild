@@ -12,6 +12,7 @@ import pytest
 from tests.e2e.src.sqlbuild.cli.commands.main.test._test_types import (
     ComplexValuesFixtureE2ETestCase,
     ExpectedColumnSubsetE2ETestCase,
+    ExpectedReferenceShapeE2ETestCase,
     FixtureCompatibilityE2ETestCase,
     MissingMockCliE2ETestCase,
     ParameterCaseSelectionE2ETestCase,
@@ -40,6 +41,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.test.helpers import (
     build_dynamic_pivot_test_project_files,
     build_empty_partial_fixture_project_files,
     build_expected_column_subset_project_files,
+    build_expected_reference_project_files,
     build_explicit_typed_null_fixture_project_files,
     build_incompatible_fixture_type_project_files,
     build_invalid_partial_fixture_project_files,
@@ -83,7 +85,7 @@ _DIAMOND_ONCE_RENDERED_FRAGMENTS: tuple[str, ...] = (
 _DIAMOND_STDOUT_FRAGMENTS: tuple[str, ...] = (
     "PASS=1  FAIL=1  TOTAL=2",
     "\u2514\u2500\u2500 expected  customer_order_mix",
-    "FAIL   2 rows differ",
+    "FAIL     2 rows differ",
     "large_count: expected 3, actual 0",
 )
 
@@ -116,6 +118,11 @@ _SUBSET_OUTCOME_FRAGMENTS: tuple[str, ...] = (
     "status: expected closed, actual open",
 )
 _UNKNOWN_COLUMN_MESSAGE: str = "expected output 'orders' lists columns that model 'orders'"
+_LOCAL_TEST: tuple[str, ...] = ("--no-color", "test", "--run-on", "local")
+_JOINED_KEYS: str = (
+    "SELECT k.order_id, e.amount FROM expected AS e\n"
+    '  INNER JOIN __ref("order_keys") AS k ON k.order_id = e.order_id'
+)
 
 
 @pytest.mark.parametrize(
@@ -657,17 +664,17 @@ def test_given_parameterized_test_when_selecting_case_then_only_named_case_runs(
                 "test      calculates_line_total_cents",
                 "test      detects_completed_orders",
                 "test      returns_customer_orders",
-                "PASS   warehouse",
+                "PASS     warehouse",
             ),
             expected_ordered_stdout_fragments=(
-                "Compiling project...",
-                "\u2713 Project compiled  (<time>)",
+                "Project compile  OK  (<time>)  13 models",
+                "Test planning  OK  (<time>)  5 tests",
                 "Tests ready  5 selected, 5 on the warehouse",
                 "Execution  sqb test  (concurrency: 5)",
                 "Connecting to duckdb (5 connections)...",
                 "\u2713 Warehouse connected  duckdb  (<time>)",
-                "Preparing test functions...",
-                "\u2713 Test functions prepared  (<time>)",
+                "Test functions  START",
+                "Test functions  OK  (<time>)  3 functions",
                 "fact_orders",
                 "PASS=<n>  FAIL=<n>  TOTAL=<n>",
             ),
@@ -825,7 +832,8 @@ def test_given_macro_sql_test_when_running_test_then_actual_and_expected_are_com
     )
 
     assert build_result.returncode == 0, build_result.stdout + build_result.stderr
-    assert "PASS=2" in build_result.stdout
+    assert "Checks  PASS=1  WARN=0  FAIL=0  INSUFFICIENT=0  TOTAL=1" in build_result.stdout
+    assert "Completed successfully  PASS=1  WARN=0  FAIL=0  SKIP=0  TOTAL=1" in build_result.stdout
 
     result: subprocess.CompletedProcess[str] = run_sqb(
         command=("--no-color", "test", "--verbose"),
@@ -899,7 +907,7 @@ def test_given_assertion_only_sql_test_when_assertion_returns_zero_rows_then_it_
             expected_stdout_fragments=(
                 "orders_assert",
                 "\u2514\u2500\u2500 assertion no_negative_orders",
-                "FAIL   1 row",
+                "FAIL     1 row",
                 "assertion no_negative_orders returned 1 row",
             ),
         )
@@ -1245,3 +1253,74 @@ def test_given_missing_mock_when_testing_and_compiling_then_error_is_reported_un
     fixed_test_output: str = fixed_test.stdout + fixed_test.stderr
     assert fixed_test.returncode == 0, fixed_test_output
     assert "PASS=1  FAIL=0  TOTAL=1" in fixed_test.stdout, fixed_test_output
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        ExpectedReferenceShapeE2ETestCase(
+            description="a Snowflake expected CTE joining __ref() compares its columns",
+            expected_body=_JOINED_KEYS,
+            command=_LOCAL_TEST,
+            expected_return_code=0,
+            expected_output_fragment="PASS=1  FAIL=0  TOTAL=1",
+        ),
+        ExpectedReferenceShapeE2ETestCase(
+            description="a Snowflake expected CTE reading __ref() in a WHERE subquery compares",
+            expected_body=(
+                "SELECT e.order_id, e.amount FROM expected AS e\n"
+                '  WHERE e.order_id IN (SELECT order_id FROM __ref("order_keys"))'
+            ),
+            command=_LOCAL_TEST,
+            expected_return_code=0,
+            expected_output_fragment="PASS=1  FAIL=0  TOTAL=1",
+        ),
+        ExpectedReferenceShapeE2ETestCase(
+            description="a Snowflake expected CTE joining the mocked model compares its columns",
+            expected_body=(
+                "SELECT e.order_id, a.amount FROM expected AS e\n"
+                '  INNER JOIN __ref("order_amounts") AS a ON a.order_id = e.order_id'
+            ),
+            command=_LOCAL_TEST,
+            expected_return_code=0,
+            expected_output_fragment="PASS=1  FAIL=0  TOTAL=1",
+        ),
+        ExpectedReferenceShapeE2ETestCase(
+            description="a Snowflake expected CTE joining __ref() fails on a wrong value",
+            expected_body=_JOINED_KEYS.replace("e.amount", "e.amount + 1 AS amount"),
+            command=_LOCAL_TEST,
+            expected_return_code=1,
+            expected_output_fragment="PASS=0  FAIL=1  TOTAL=1",
+        ),
+        ExpectedReferenceShapeE2ETestCase(
+            description="a Snowflake expected CTE that doesn't parse names where it stops",
+            expected_body=(
+                "SELECT e.order_id, e.amount\n  FROM expected AS e, order_lookup('x') AS l"
+            ),
+            command=("--no-color", "compile"),
+            expected_return_code=1,
+            expected_output_fragment=(
+                "error[P028]: SQL test 'orders_case' in 'tests/unit/test_orders.sql': "
+                "__expected__orders doesn't parse as snowflake SQL at line 2, column"
+            ),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_an_expected_cte_reading_a_model_when_testing_then_it_compares_its_columns(
+    test_case: ExpectedReferenceShapeE2ETestCase,
+    tmp_path: Path,
+) -> None:
+    project_dir: Path = prepare_inline_project(
+        tmp_path=tmp_path,
+        project_name="expected_reference_project",
+        repo_files=build_expected_reference_project_files(expected_body=test_case.expected_body),
+    )
+
+    result: subprocess.CompletedProcess[str] = run_sqb(
+        command=test_case.command, project_dir=project_dir
+    )
+
+    output: str = result.stdout + result.stderr
+    assert result.returncode == test_case.expected_return_code, output
+    assert test_case.expected_output_fragment in output, output

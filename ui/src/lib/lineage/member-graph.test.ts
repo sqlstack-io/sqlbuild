@@ -257,6 +257,34 @@ describe('transitive reduction', () => {
 	});
 });
 
+describe('a folder of members that holds folders of its own', () => {
+	// orders holds one job of its own and two subfolders of twelve each, 25 jobs in all, beside a seeds folder.
+	const keys = ['orders_job', ...['online', 'retail'].flatMap((f) => Array.from({ length: 12 }, (_, i) => `${f}_${i}`)), 'seeds_a', 'seeds_b'];
+	const folderOf = (k: string) => (k === 'orders_job' ? 'jobs/orders' : k.startsWith('seeds') ? 'jobs/seeds' : `jobs/orders/${k.split('_')[0]}`);
+	const members = keys.map((k) => member(k, 0, []));
+	const tree = memberFolderTree(keys, folderOf);
+
+	it('opened, draws its subfolders inside its box, so every job it counts is drawn', () => {
+		const { nodes } = memberGraph(members, new Map(), { folders: { tree, open: new Set(['jobs/orders']) } });
+		const ids = new Set(nodes.map((n) => n.id));
+		// Every node's parent is drawn: Svelte Flow loses a node whose parent it can't find.
+		expect(nodes.filter((n) => n.parentId && !ids.has(n.parentId)).map((n) => n.id)).toEqual([]);
+		const box = memberFolderBoxId('jobs/orders');
+		expect(nodes.filter((n) => n.parentId === box).map((n) => n.id).sort()).toEqual([memberFolderCardId('jobs/orders/retail'), memberFolderCardId('jobs/orders/online'), memberNodeId('orders_job')].sort());
+		const counted = nodes.filter((n) => n.parentId === box).reduce((sum, n) => sum + (n.type === 'jobFolder' ? (n.data as { count: number }).count : 1), 0);
+		expect(counted).toBe(25);
+	});
+
+	it('opened all the way down, draws every job, each inside its own folder', () => {
+		const { nodes } = memberGraph(members, new Map(), { folders: { tree, open: new Set(tree.folders.keys()) } });
+		const ids = new Set(nodes.map((n) => n.id));
+		expect(nodes.filter((n) => n.parentId && !ids.has(n.parentId)).map((n) => n.id)).toEqual([]);
+		expect(nodes.filter((n) => n.type === 'member')).toHaveLength(27);
+		expect(nodes.find((n) => n.id === memberNodeId('online_3'))!.parentId).toBe(memberFolderBoxId('jobs/orders/online'));
+		expect(nodes.find((n) => n.id === memberFolderBoxId('jobs/orders/online'))!.parentId).toBe(memberFolderBoxId('jobs/orders'));
+	});
+});
+
 describe('a large group drawn by the folders its members are declared in', () => {
 	const shape = bigGroupShape();
 	const big = shape.members.map((m) => member(m, 0, shape.waits.get(m)));
@@ -265,7 +293,7 @@ describe('a large group drawn by the folders its members are declared in', () =>
 
 	it('draws each closed folder as one card, a lone member as its own card, and one line per pair of cards', () => {
 		const { nodes, edges } = memberGraph(big, new Map(), { folders: { tree, open: new Set() } });
-		expect(nodes.filter((n) => n.type === 'folder').map((n) => n.id).sort()).toEqual(stages.map(memberFolderCardId).sort());
+		expect(nodes.filter((n) => n.type === 'jobFolder').map((n) => n.id).sort()).toEqual(stages.map(memberFolderCardId).sort());
 		// load_a and publish_e are each alone in their folder, so they are drawn as themselves.
 		expect(nodes.filter((n) => n.type === 'member').map((n) => n.id).sort()).toEqual([memberNodeId('load_a'), memberNodeId('publish_e')].sort());
 		const pairs = edges.map((e) => `${e.source} > ${e.target}`).sort();
@@ -286,5 +314,65 @@ describe('a large group drawn by the folders its members are declared in', () =>
 		const { nodes, edges } = memberGraph(big, new Map(), { folders: { tree, open: new Set(tree.folders.keys()) } });
 		expect(nodes.filter((n) => n.parentId === memberFolderBoxId('jobs/warehouse/clean')).map((n) => n.id)).toEqual(['clean_a', 'clean_b', 'clean_c', 'clean_d', 'clean_e'].map(memberNodeId));
 		expect(edges).toHaveLength([...shape.direct.values()].reduce((n, w) => n + w.length, 0));
+	});
+});
+
+describe('folders that would wait in a loop drawn closed', () => {
+	// orders holds a job that feeds billing and one that reads it; billing reads the first and feeds the second.
+	// archive waits for nothing and nothing waits for it.
+	const members = [
+		member('orders_load', 0),
+		member('billing_post', 1, ['orders_load']),
+		member('billing_close', 1, ['orders_load']),
+		member('orders_report', 2, ['billing_post']),
+		member('archive_a', 0),
+		member('archive_b', 0)
+	];
+	const folderOf = (k: string) => `jobs/${k.split('_')[0]}`;
+	const tree = memberFolderTree(members.map((m) => m.jobKey), folderOf);
+	/** Each node's place on the canvas, its boxes' positions added in. */
+	const absolute = (nodes: ReturnType<typeof layoutMemberGraph>) => {
+		const byId = new Map(nodes.map((n) => [n.id, n]));
+		const x = (id: string): number => {
+			const n = byId.get(id)!;
+			return n.position.x + (n.parentId ? x(n.parentId) : 0);
+		};
+		return x;
+	};
+
+	it('open one level, so every wait is drawn left to right, and leave the others closed', () => {
+		const { nodes, edges } = memberGraph(members, new Map(), { folders: { tree, open: new Set() } });
+		const ids = new Set(nodes.map((n) => n.id));
+		expect([memberFolderBoxId('jobs/orders'), memberFolderBoxId('jobs/billing'), memberFolderCardId('jobs/archive')].map((id) => ids.has(id))).toEqual([true, true, true]);
+		const box = nodes.find((n) => n.id === memberFolderBoxId('jobs/orders'))!;
+		expect((box.data as { openedFor?: string[] }).openedFor).toEqual(['jobs/billing']);
+		const laid = layoutMemberGraph(nodes, edges);
+		const x = absolute(laid);
+		for (const e of edges) expect(x(e.source), `${e.source} before ${e.target}`).toBeLessThan(x(e.target));
+		// The open folders and the closed card never overlap.
+		const top = laid.filter((n) => !n.parentId).map((n) => ({ id: n.id, x: n.position.x, y: n.position.y, w: n.width ?? 236, h: n.height ?? 61 }));
+		for (const a of top) for (const b of top) if (a !== b) expect(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y, `${a.id} and ${b.id} overlap`).toBe(true);
+	});
+
+	it('open further when a subfolder still loops once its folder is open', () => {
+		// orders' loop with billing runs through its daily folder only; its weekly folder stays closed.
+		const deep = [...members.filter((m) => !m.jobKey.startsWith('orders')), member('daily_load', 0), member('daily_report', 2, ['billing_post']), member('weekly_a', 0), member('weekly_b', 0)];
+		const at = (k: string) => (k.startsWith('daily') ? 'jobs/orders/daily' : k.startsWith('weekly') ? 'jobs/orders/weekly' : folderOf(k));
+		const billing = deep.map((m) => (m.jobKey.startsWith('billing') ? member(m.jobKey, 1, ['daily_load']) : m));
+		const t = memberFolderTree(billing.map((m) => m.jobKey), at);
+		const ids = new Set(memberGraph(billing, new Map(), { folders: { tree: t, open: new Set() } }).nodes.map((n) => n.id));
+		expect([memberFolderBoxId('jobs/orders'), memberFolderBoxId('jobs/orders/daily'), memberFolderCardId('jobs/orders/weekly')].map((id) => ids.has(id))).toEqual([true, true, true]);
+	});
+
+	it('keeps a folder a person closed closed, and draws its waits both ways as one two-way edge', () => {
+		const { nodes, edges } = memberGraph(members, new Map(), { folders: { tree, open: new Set(), kept: new Set(['jobs/orders']) } });
+		expect(nodes.some((n) => n.id === memberFolderCardId('jobs/orders'))).toBe(true);
+		const card = memberFolderCardId('jobs/orders');
+		const post = memberNodeId('billing_post');
+		const between = edges.filter((e) => [e.source, e.target].includes(card) && [e.source, e.target].includes(post));
+		expect(between).toHaveLength(1);
+		expect(between[0].data).toMatchObject({ back: expect.any(Number) });
+		expect(between[0].data?.title).toMatch(/orders.*billing_post.*;.*billing_post.*orders|billing_post.*orders.*;.*orders.*billing_post/);
+		expect(edges.map((e) => `${e.source}>${e.target}`)).toContain(`${card}>${memberNodeId('billing_close')}`);
 	});
 });
