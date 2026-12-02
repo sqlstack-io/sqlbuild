@@ -212,6 +212,7 @@ class SnapshotSql:
             ),
             joins_sql="",
             changed_sql=f"({active_change_condition})",
+            valid_to_sql=self._open_valid_to(None),
         )
         return self._with_hard_delete_close(
             statements=(close_sql, insert_sql),
@@ -260,8 +261,8 @@ class SnapshotSql:
         valid_from_sql: str,
         joins_sql: str,
         changed_sql: str,
+        valid_to_sql: str,
         insert_guard_sql: str | None = None,
-        valid_to_sql: str | None = None,
     ) -> str:
         insert_column_sql: str = ", ".join(
             (*target.output_columns, target.valid_from_column, target.valid_to_column)
@@ -276,7 +277,7 @@ class SnapshotSql:
         return (
             f"INSERT INTO {target.destination} ({insert_column_sql}) "
             f"SELECT {output_select_sql}, {valid_from_sql}, "
-            f"{valid_to_sql or self._open_valid_to(None)} "
+            f"{valid_to_sql} "
             f"FROM {target.origin} AS __source "
             f"LEFT JOIN {target.destination} AS __active "
             f"ON {active_join_condition} AND __active.{target.valid_to_column} IS NULL "
