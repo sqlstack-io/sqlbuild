@@ -183,14 +183,13 @@ def test_given_sigterm_when_a_build_is_stopped_then_it_is_recorded_cancelled_wit
     _ = (project_dir / "sql" / "models" / "orders.sql").write_text(
         test_case.orders_model, encoding="utf-8"
     )
-    environment: dict[str, str] = dict(test_case.environment)
-    if test_case.site_customize:
-        site_dir: Path = tmp_path / "site"
-        site_dir.mkdir()
-        _ = (site_dir / "sitecustomize.py").write_text(test_case.site_customize, encoding="utf-8")
-        environment["PYTHONPATH"] = os.pathsep.join(
-            filter(None, [str(site_dir), os.environ.get("PYTHONPATH")])
-        )
+    site_dir: Path = tmp_path / "site"
+    site_dir.mkdir()
+    _ = (site_dir / "sitecustomize.py").write_text(test_case.site_customize, encoding="utf-8")
+    environment: dict[str, str] = {
+        **test_case.environment,
+        "PYTHONPATH": os.pathsep.join(filter(None, [str(site_dir), os.environ.get("PYTHONPATH")])),
+    }
 
     terminated: subprocess.CompletedProcess[bytes] = terminated_build(
         project_dir,
