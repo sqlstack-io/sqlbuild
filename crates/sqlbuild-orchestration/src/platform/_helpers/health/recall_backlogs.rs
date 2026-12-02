@@ -22,6 +22,7 @@ pub(crate) async fn recall_backlogs(
     transaction: ControlTransaction,
 ) -> Result<(ControlTransaction, Vec<RecallBacklog>), ControlError> {
     let now = transaction.now;
+    let window_start = now - TimeDelta::hours(RECALL_REPORT_WINDOW_HOURS);
     let (transaction, rows) = query(
         transaction,
         "SELECT payload->>'location_id' AS location_id, payload->'report'->>'target' AS target, \
@@ -35,7 +36,7 @@ pub(crate) async fn recall_backlogs(
          FROM recall_events WHERE event_type='location_health' AND occurred_at>=$1 \
          AND payload->'report'->'health'->>'kind'=$2 GROUP BY 1, 2",
         vec![
-            Parameter::Time(now - TimeDelta::hours(RECALL_REPORT_WINDOW_HOURS)),
+            Parameter::Time(window_start),
             Parameter::Text(RECALL_DELIVERY_KIND.to_owned()),
         ],
     )
@@ -47,7 +48,7 @@ pub(crate) async fn recall_backlogs(
         .flat_map(|target| [Some(target.latest_id), target.counted_id])
         .flatten()
         .collect();
-    let (transaction, reports) = stored_reports(transaction, &wanted).await?;
+    let (transaction, reports) = stored_reports(transaction, window_start, &wanted).await?;
     let (transaction, locations) = query(
         transaction,
         "SELECT location_id, name FROM sqb_locations WHERE archived_at IS NULL",
@@ -112,22 +113,28 @@ fn backlog(
     })
 }
 
-/// The stored delivery reports with these storage IDs, by ID.
+/// The stored delivery reports with these storage IDs, by ID; the type and window bound the lookup to the health events index, since `storage_id` has no index of its own on PostgreSQL.
 async fn stored_reports(
     transaction: ControlTransaction,
+    window_start: DateTime<Utc>,
     ids: &BTreeSet<i64>,
 ) -> Result<(ControlTransaction, BTreeMap<i64, LocationSinkRow>), ControlError> {
     if ids.is_empty() {
         return Ok((transaction, BTreeMap::new()));
     }
-    let placeholders: Vec<String> = (1..=ids.len()).map(|index| format!("${index}")).collect();
+    let placeholders: Vec<String> = (2..=ids.len() + 1)
+        .map(|index| format!("${index}"))
+        .collect();
     let (transaction, rows) = query(
         transaction,
         &format!(
-            "SELECT storage_id, occurred_at, payload FROM recall_events WHERE storage_id IN ({})",
+            "SELECT storage_id, occurred_at, payload FROM recall_events \
+             WHERE event_type='location_health' AND occurred_at>=$1 AND storage_id IN ({})",
             placeholders.join(",")
         ),
-        ids.iter().map(|id| Parameter::Integer(*id)).collect(),
+        std::iter::once(Parameter::Time(window_start))
+            .chain(ids.iter().map(|id| Parameter::Integer(*id)))
+            .collect(),
     )
     .await?;
     let mut reports: BTreeMap<i64, LocationSinkRow> = BTreeMap::new();

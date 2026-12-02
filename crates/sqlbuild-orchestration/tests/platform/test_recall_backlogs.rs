@@ -23,24 +23,28 @@ fn given_recall_delivery_reports_when_problems_are_read_then_only_a_backlog_olde
         RecallBacklogTestCase {
             description: "SQLite: runs that waited two hours while the store refused writes",
             backend: Backend::Sqlite,
-            reports: vec![(2, 120, Some("the Recall store is read-only"))],
-            reported_minutes_ago: 0,
+            reports: vec![(2, 120, 0, Some("the Recall store is read-only"))],
             later_reports_elsewhere: 0,
-            expected_backlog: Some((Some(2), true, Some("the Recall store is read-only"))),
+            expected_backlog: Some((Some(2), Some(0), Some("the Recall store is read-only"))),
         },
         RecallBacklogTestCase {
             description: "SQLite: a run that finished ten minutes ago waits its turn",
             backend: Backend::Sqlite,
-            reports: vec![(3, 10, None)],
-            reported_minutes_ago: 0,
+            reports: vec![(3, 10, 0, None)],
             later_reports_elsewhere: 0,
             expected_backlog: None,
         },
         RecallBacklogTestCase {
+            description: "SQLite: a run waiting two hours is listed even though the newest pass succeeded",
+            backend: Backend::Sqlite,
+            reports: vec![(2, 120, 0, None)],
+            later_reports_elsewhere: 0,
+            expected_backlog: Some((Some(2), None, None)),
+        },
+        RecallBacklogTestCase {
             description: "SQLite: a newer pass that copied everything clears an older backlog",
             backend: Backend::Sqlite,
-            reports: vec![(4, 180, Some("connection refused")), (0, 0, None)],
-            reported_minutes_ago: 0,
+            reports: vec![(4, 180, 5, Some("connection refused")), (0, 0, 0, None)],
             later_reports_elsewhere: 0,
             expected_backlog: None,
         },
@@ -48,53 +52,78 @@ fn given_recall_delivery_reports_when_problems_are_read_then_only_a_backlog_olde
             description: "SQLite: a newer pass that failed before counting keeps the counted backlog",
             backend: Backend::Sqlite,
             reports: vec![
-                (2, 120, Some("the Recall store is read-only")),
-                (0, 0, Some("the delivery pass timed out")),
+                (2, 120, 5, Some("the Recall store is read-only")),
+                (0, 0, 0, Some("the delivery pass timed out")),
             ],
-            reported_minutes_ago: 0,
             later_reports_elsewhere: 0,
-            expected_backlog: Some((Some(2), true, Some("the delivery pass timed out"))),
+            expected_backlog: Some((Some(2), Some(5), Some("the delivery pass timed out"))),
         },
         RecallBacklogTestCase {
             description: "SQLite: a target failing from its first pass for two hours stays listed after a thousand newer reports",
             backend: Backend::Sqlite,
             reports: vec![
-                (0, 0, Some("the server refused the listing")),
-                (0, 0, Some("the server refused the listing")),
+                (0, 0, 130, Some("the server refused the listing")),
+                (0, 0, 120, Some("the server refused the listing")),
             ],
-            reported_minutes_ago: 120,
             later_reports_elsewhere: 1001,
-            expected_backlog: Some((None, true, Some("the server refused the listing"))),
+            expected_backlog: Some((None, Some(130), Some("the server refused the listing"))),
         },
         RecallBacklogTestCase {
             description: "SQLite: a target failing from its first pass ten minutes ago is not listed yet",
             backend: Backend::Sqlite,
-            reports: vec![(0, 0, Some("the server refused the listing"))],
-            reported_minutes_ago: 10,
+            reports: vec![(0, 0, 10, Some("the server refused the listing"))],
+            later_reports_elsewhere: 0,
+            expected_backlog: None,
+        },
+        RecallBacklogTestCase {
+            description: "SQLite: passes failing since a success two hours ago are listed from that success",
+            backend: Backend::Sqlite,
+            reports: vec![
+                (0, 0, 150, Some("the server refused the listing")),
+                (0, 0, 120, None),
+                (0, 0, 90, Some("the server refused the listing")),
+                (0, 0, 0, Some("the server refused the listing")),
+            ],
+            later_reports_elsewhere: 0,
+            expected_backlog: Some((Some(0), Some(120), Some("the server refused the listing"))),
+        },
+        RecallBacklogTestCase {
+            description: "SQLite: a success half an hour ago ends older failures, so a new failure is not listed yet",
+            backend: Backend::Sqlite,
+            reports: vec![
+                (0, 0, 240, None),
+                (0, 0, 180, Some("the server refused the listing")),
+                (0, 0, 30, None),
+                (0, 0, 0, Some("the server refused the listing")),
+            ],
             later_reports_elsewhere: 0,
             expected_backlog: None,
         },
         RecallBacklogTestCase {
             description: "PostgreSQL: runs that waited two hours while the store refused writes",
             backend: Backend::Postgres,
-            reports: vec![(2, 120, Some("the Recall store is read-only"))],
-            reported_minutes_ago: 0,
+            reports: vec![(2, 120, 0, Some("the Recall store is read-only"))],
             later_reports_elsewhere: 0,
-            expected_backlog: Some((Some(2), true, Some("the Recall store is read-only"))),
+            expected_backlog: Some((Some(2), Some(0), Some("the Recall store is read-only"))),
         },
         RecallBacklogTestCase {
             description: "PostgreSQL: a run that finished ten minutes ago waits its turn",
             backend: Backend::Postgres,
-            reports: vec![(3, 10, None)],
-            reported_minutes_ago: 0,
+            reports: vec![(3, 10, 0, None)],
             later_reports_elsewhere: 0,
             expected_backlog: None,
         },
         RecallBacklogTestCase {
+            description: "PostgreSQL: a run waiting two hours is listed even though the newest pass succeeded",
+            backend: Backend::Postgres,
+            reports: vec![(2, 120, 0, None)],
+            later_reports_elsewhere: 0,
+            expected_backlog: Some((Some(2), None, None)),
+        },
+        RecallBacklogTestCase {
             description: "PostgreSQL: a newer pass that copied everything clears an older backlog",
             backend: Backend::Postgres,
-            reports: vec![(4, 180, Some("connection refused")), (0, 0, None)],
-            reported_minutes_ago: 0,
+            reports: vec![(4, 180, 5, Some("connection refused")), (0, 0, 0, None)],
             later_reports_elsewhere: 0,
             expected_backlog: None,
         },
@@ -102,29 +131,50 @@ fn given_recall_delivery_reports_when_problems_are_read_then_only_a_backlog_olde
             description: "PostgreSQL: a newer pass that failed before counting keeps the counted backlog",
             backend: Backend::Postgres,
             reports: vec![
-                (2, 120, Some("the Recall store is read-only")),
-                (0, 0, Some("the delivery pass timed out")),
+                (2, 120, 5, Some("the Recall store is read-only")),
+                (0, 0, 0, Some("the delivery pass timed out")),
             ],
-            reported_minutes_ago: 0,
             later_reports_elsewhere: 0,
-            expected_backlog: Some((Some(2), true, Some("the delivery pass timed out"))),
+            expected_backlog: Some((Some(2), Some(5), Some("the delivery pass timed out"))),
         },
         RecallBacklogTestCase {
             description: "PostgreSQL: a target failing from its first pass for two hours stays listed after a thousand newer reports",
             backend: Backend::Postgres,
             reports: vec![
-                (0, 0, Some("the server refused the listing")),
-                (0, 0, Some("the server refused the listing")),
+                (0, 0, 130, Some("the server refused the listing")),
+                (0, 0, 120, Some("the server refused the listing")),
             ],
-            reported_minutes_ago: 120,
             later_reports_elsewhere: 1001,
-            expected_backlog: Some((None, true, Some("the server refused the listing"))),
+            expected_backlog: Some((None, Some(130), Some("the server refused the listing"))),
         },
         RecallBacklogTestCase {
             description: "PostgreSQL: a target failing from its first pass ten minutes ago is not listed yet",
             backend: Backend::Postgres,
-            reports: vec![(0, 0, Some("the server refused the listing"))],
-            reported_minutes_ago: 10,
+            reports: vec![(0, 0, 10, Some("the server refused the listing"))],
+            later_reports_elsewhere: 0,
+            expected_backlog: None,
+        },
+        RecallBacklogTestCase {
+            description: "PostgreSQL: passes failing since a success two hours ago are listed from that success",
+            backend: Backend::Postgres,
+            reports: vec![
+                (0, 0, 150, Some("the server refused the listing")),
+                (0, 0, 120, None),
+                (0, 0, 90, Some("the server refused the listing")),
+                (0, 0, 0, Some("the server refused the listing")),
+            ],
+            later_reports_elsewhere: 0,
+            expected_backlog: Some((Some(0), Some(120), Some("the server refused the listing"))),
+        },
+        RecallBacklogTestCase {
+            description: "PostgreSQL: a success half an hour ago ends older failures, so a new failure is not listed yet",
+            backend: Backend::Postgres,
+            reports: vec![
+                (0, 0, 240, None),
+                (0, 0, 180, Some("the server refused the listing")),
+                (0, 0, 30, None),
+                (0, 0, 0, Some("the server refused the listing")),
+            ],
             later_reports_elsewhere: 0,
             expected_backlog: None,
         },
@@ -139,7 +189,7 @@ fn given_recall_delivery_reports_when_problems_are_read_then_only_a_backlog_olde
             let location = create_location(store, "orders", "test-admin")
                 .await
                 .expect("location");
-            for (missing, minutes, error) in &test_case.reports {
+            for (missing, minutes, reported_minutes_ago, error) in &test_case.reports {
                 report_location_health(
                     store,
                     location,
@@ -158,18 +208,18 @@ fn given_recall_delivery_reports_when_problems_are_read_then_only_a_backlog_olde
                 )
                 .await
                 .expect("report delivery pass");
+                let transaction = begin(store, TransactionMode::Write).await.expect("age");
+                let reported_at = transaction.now - TimeDelta::minutes(*reported_minutes_ago);
+                let (transaction, _) = query(
+                    transaction,
+                    "UPDATE recall_events SET occurred_at=$1 WHERE storage_id=\
+                     (SELECT MAX(storage_id) FROM recall_events WHERE event_type='location_health')",
+                    vec![Parameter::Time(reported_at)],
+                )
+                .await
+                .expect("aged report");
+                commit(transaction).await.expect("commit");
             }
-            let transaction = begin(store, TransactionMode::Write).await.expect("age");
-            let reported_at = transaction.now - TimeDelta::minutes(test_case.reported_minutes_ago);
-            let (transaction, _) = query(
-                transaction,
-                "UPDATE recall_events SET occurred_at=$1 WHERE event_type='location_health' \
-                 AND payload->'report'->>'target'='development'",
-                vec![Parameter::Time(reported_at)],
-            )
-            .await
-            .expect("aged reports");
-            commit(transaction).await.expect("commit");
             for _ in 0..test_case.later_reports_elsewhere {
                 report_location_health(
                     store,
@@ -190,6 +240,7 @@ fn given_recall_delivery_reports_when_problems_are_read_then_only_a_backlog_olde
                 .expect("report another target's pass");
             }
             let transaction = begin(store, TransactionMode::Read).await.expect("read");
+            let read_at = transaction.now;
             let (transaction, problems) =
                 location_problems(transaction, Some((location, "development")))
                     .await
@@ -201,7 +252,9 @@ fn given_recall_delivery_reports_when_problems_are_read_then_only_a_backlog_olde
                     .iter()
                     .map(|backlog| (
                         backlog.missing,
-                        backlog.failing_since.is_some(),
+                        backlog
+                            .failing_since
+                            .map(|since| (read_at - since).num_minutes()),
                         backlog.error.clone()
                     ))
                     .collect::<Vec<_>>(),
