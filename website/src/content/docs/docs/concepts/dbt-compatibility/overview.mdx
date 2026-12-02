@@ -64,13 +64,9 @@ remains authoritative for its database and schema.
 
 ## How it works
 
-1. SQLBuild runs `dbt compile` to produce a `manifest.json` with model metadata
-2. SQLBuild reads the manifest to understand dbt model names and their qualified warehouse tables
-3. SQLBuild resolves your `--select`/`--exclude` against dbt by running `dbt ls`, so dbt-native selectors like `state:modified` and `package:` are evaluated by dbt itself, not reimplemented
-4. `sqb dbt plan/run/build` orchestrates the run: dbt executes the selected dbt work
-5. (Optional) any SQLBuild models you have added run last, against the dbt outputs
-
-Each step calls the `dbt` CLI directly: `dbt compile` for the manifest, `dbt ls` for selection, and `dbt build`/`dbt run` for execution.
+1. SQLBuild runs `dbt compile` to produce `manifest.json` with dbt model names and qualified tables.
+2. SQLBuild resolves `--select` and `--exclude` against dbt with `dbt ls`, so dbt selectors like `state:modified` and `package:` work unchanged.
+3. `sqb dbt plan`, `run`, and `build` run the selected dbt work first, then any downstream SQLBuild models.
 
 ### Flags
 
@@ -79,7 +75,7 @@ any other dbt flag after `--`. See [`sqb dbt`](/docs/cli/dbt#flags) for how each
 
 ## Configuration
 
-The auto-generated project above is editable, and you can write `sqlbuild_project.toml` by hand. The `[dbt]` block (shown in the generated project above) accepts:
+The generated project above is editable, and you can write `sqlbuild_project.toml` by hand. The `[dbt]` block accepts:
 
 | Field | Description |
 |-------|-------------|
@@ -92,12 +88,8 @@ Paths can be absolute or relative to the SQLBuild project root.
 
 ## Prerequisites
 
-- dbt must be installed and available on `PATH` as `dbt`
-- Both projects must target the same warehouse and schema/database context
-
-SQLBuild uses your own `dbt` install; it does not bundle or install dbt. If your `dbt` is not reachable as a bare `dbt` on `PATH` (for example, you run it via `uv`, `poetry`, or a wrapper), set the `DBT_EXECUTABLE` environment variable to the executable SQLBuild should call.
-
-SQLBuild runs `dbt compile` automatically as part of `sqb dbt plan/run/build` to produce the manifest. You do not need to compile the dbt project manually.
+- dbt installed and available on `PATH` as `dbt` (or set `DBT_EXECUTABLE` to the executable path)
+- Both projects targeting the same warehouse and database/schema context
 
 ## Debugging
 

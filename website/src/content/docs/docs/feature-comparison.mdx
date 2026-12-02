@@ -35,13 +35,12 @@ SQLBuild, dbt, and SQLMesh are all SQL pipeline frameworks. They share common gr
 
 | Feature | SQLBuild | dbt | SQLMesh |
 |---------|----------|-----|---------|
-| SQL analysis | Offline syntax, binding, type inference, semantic validation, and lineage | dbt Core: none; dbt Fusion: compile-time | Compile-time (SQLGlot) |
-| Focused compilation | Full graph integrity with deep analysis limited to selection and required upstream closure | Selected compilation | Selected planning |
-| Column-level lineage | Compile-time, fast and rich modes | dbt Core: post-hoc via docs; dbt Fusion: compile-time | Compile-time |
-| Column contract validation | Compile-time inference plus runtime enforcement with `contract enforced` | YAML schema contracts at runtime | Schema contracts via plan |
-| Existing-schema contracts | Online read-only diff and safe repository generation | Codegen/packages | External schema tooling |
-| Rules and formatting | Compiler-integrated native and custom diagnostics, reasoned suppressions, and separate canonical formatting | External tools | Built-in formatter plus external linting |
-| Compiler-integrated Rules | Native and custom rules over compiler-owned SQL, models, dependencies, contracts, tests, and project paths | Project conventions through packages and external tooling | Built-in audits and external linting |
+| SQL analysis | Offline syntax, binding, type inference, semantic checks, and lineage | dbt Core: none; dbt Fusion: compile-time | Compile-time |
+| Focused compilation | Full graph integrity; deep analysis on selection and required upstream | Selected compilation | Selected planning |
+| Column-level lineage | Compile-time, fast and rich modes | dbt Core: post-hoc; dbt Fusion: compile-time | Compile-time |
+| Column contracts | Compile-time inference plus runtime enforcement (`contract enforced`) | Runtime YAML schema contracts | Schema contracts via plan |
+| Existing-schema contracts | Online read-only diff and repository generation | Codegen packages | External tooling |
+| Rules and formatting | Built-in and custom compile-time rules, reasoned suppressions, and formatting | Packages and external tools | Built-in formatter and external linting |
 | SQL transpilation | For local E2E replay into DuckDB | No | For cross-dialect model execution |
 | Python macros | `@py.name()` syntax | No (Jinja only) | SQLMesh macro syntax |
 | SQL macros | Typed `@sql.name()` macros, each call checked against the caller's column types at compile time | Jinja macros | Typed Python macros (type hints check and convert arguments) |
@@ -114,8 +113,8 @@ SQLBuild, dbt, and SQLMesh are all SQL pipeline frameworks. They share common gr
 | Adapters | DuckDB, MotherDuck, Snowflake, BigQuery, Databricks, PostgreSQL, SQL Server, ClickHouse, SQLite | 30+ (community adapters) | DuckDB, Snowflake, BigQuery, Databricks, Spark, Redshift, Postgres, Trino, MySQL |
 | State requirements | Stateless by default | manifest.json + target/ | Requires state store (local database or PostgreSQL for production) |
 | Playground | `sqb playground` | Clone example repo | Example project |
-| AI agent skills | General guidance with `sqb skills`; Rules guidance with `sqb rules skills` | No | No |
-| Execution observability | Recall: every command's statements, SQL, audit results and output, queryable with SQL locally or in ClickHouse; immutable schema-versioned lifecycle facts and typed project sinks | Events/artifacts plus external observability | Plans, state, and external observability |
+| AI agent skills | `sqb skills` and `sqb rules skills` | No | No |
+| Observability | Recall (SQL-queryable history, SQL, audits, output) and typed event sinks | Events/artifacts | Plans, state, and external observability |
 
 ## Where each tool fits
 
