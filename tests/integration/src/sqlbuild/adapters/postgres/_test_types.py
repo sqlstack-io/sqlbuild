@@ -123,3 +123,12 @@ class PostgresRebuiltRowsTestCase:
     promotion_mode: TablePromotionMode
     declared_columns: tuple[tuple[str, str], ...]
     expected_table_rows: int | None
+
+
+@dataclass(frozen=True)
+class PostgresAliasCaseTestCase:
+    """An append incremental's alias, and the table Postgres stores it as."""
+
+    description: str
+    alias: str
+    expected_table: str

@@ -32,7 +32,9 @@ _KINDS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"information_schema\.columns|^DESCRIBE TABLE", re.I), "relation columns"),
     (re.compile(r""), _OTHER),
 )
-_RELATION_NAME: re.Pattern[str] = re.compile(r"table_name = '([^']*)'|`([^`]*)`$")
+_RELATION_NAME: re.Pattern[str] = re.compile(
+    r"table_name = '([^']*)'|`([^`]*)`$|'(?:[^'.]*\.)?([^'.]*)'::regclass"
+)
 _STRICT_COLUMN_READ: re.Pattern[str] = re.compile(r"::regclass|^DESCRIBE TABLE")
 ADAPTERS: dict[str, Callable[[], BaseAdapter]] = {
     "postgres": PostgresAdapter,
@@ -48,7 +50,7 @@ def catalog_kind(sql: str) -> str:
 
 
 def _relation_name(sql: str) -> str:
-    return "".join(next(iter(_RELATION_NAME.findall(sql)), ("", "")))
+    return "".join(next(iter(_RELATION_NAME.findall(sql)), ("", "", "")))
 
 
 def _raise_missing(name: str) -> list[tuple[Any, ...]]:

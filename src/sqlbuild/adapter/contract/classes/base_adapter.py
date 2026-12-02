@@ -2621,11 +2621,18 @@ def _build_names_filter(
     *,
     names: tuple[str, ...] | None,
     column_name: str = "table_name",
+    ignore_case: bool = False,
 ) -> str:
-    """Build an AND clause filtering to the given relation names."""
+    """Build an AND clause filtering to the given relation names.
+
+    `ignore_case` suits a warehouse that folds unquoted names, storing `orders_LOG` as
+    `orders_log`."""
 
     if not names:
         return ""
+    if ignore_case:
+        folded: str = ", ".join(_quote_sql_string(name.lower()) for name in names)
+        return f" AND lower({column_name}) IN ({folded})"
     quoted: str = ", ".join(_quote_sql_string(name) for name in names)
     return f" AND {column_name} IN ({quoted})"
 
