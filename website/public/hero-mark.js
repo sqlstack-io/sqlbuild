@@ -253,8 +253,9 @@
 	}).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 	document.addEventListener('visibilitychange', wake);
 	// Only clicks on empty background: text, links, buttons and the UI preview keep their own behaviour.
-	main.addEventListener('pointerdown', (e) => {
-		if (reduced.matches || e.button > 0) return;
+	// On click rather than pointerdown, so a swipe that starts on the background scrolls without a ripple.
+	main.addEventListener('click', (e) => {
+		if (reduced.matches) return;
 		const target = e.target;
 		if (target !== main && !target.matches('.hero, .hero-text, .actions, .row-break')) return;
 		const box = canvas.getBoundingClientRect();
