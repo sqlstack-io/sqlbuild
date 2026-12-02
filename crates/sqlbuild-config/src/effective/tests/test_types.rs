@@ -77,7 +77,7 @@ pub(super) struct WarehouseConnectionTestCase {
 pub(super) struct ConnectionKeySourceTestCase {
     pub(super) description: &'static str,
     pub(super) key: &'static str,
-    pub(super) expected: Option<(
+    pub(super) expected_source: Option<(
         crate::effective::models::ConnectionSource<&'static &'static str>,
         i64,
     )>,

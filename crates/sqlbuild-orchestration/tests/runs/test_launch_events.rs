@@ -2,7 +2,6 @@
 
 use std::collections::BTreeMap;
 
-use serde_json::json;
 use uuid::Uuid;
 
 use crate::authorization::main::people::bootstrap_user::bootstrap_user;
@@ -12,7 +11,7 @@ use crate::runs::constants::RUN_LAUNCHED_EVENT;
 use crate::runs::main::execution::change_run::change_run;
 use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::models::{RunAuthority, RunChange, RunChangeRequest};
-use crate::runs::tests::helpers::{queue, request, snapshot};
+use crate::runs::tests::helpers::{connection_document, queue, request, snapshot};
 use crate::runs::tests::test_types::LaunchEventTestCase;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::constants::CONNECTION_DOCUMENT;
@@ -66,17 +65,11 @@ fn given_a_launched_run_when_its_events_are_read_then_the_launch_names_a_contain
                 .await
                 .expect("location");
             let mut input = snapshot(location);
-            if let Some(build) = test_case.build_warehouse {
-                input.documents.insert(
-                    CONNECTION_DOCUMENT.into(),
-                    json!({
-                        "adapter": "snowflake", "account": null, "host": null, "user": null, "role": null,
-                        "warehouse": build, "database": null, "auth_method": null,
-                        "warehouses": [{ "group": "build", "job": null, "warehouse": build, "origin": "connection",
-                                         "setting": "warehouse", "environment": ["SNOWFLAKE_WAREHOUSE"] }],
-                    }),
-                );
-            }
+            input.documents.extend(
+                test_case
+                    .build_warehouse
+                    .map(|build| (CONNECTION_DOCUMENT.to_owned(), connection_document(build))),
+            );
             let published = publish_snapshot(store, &input).await.expect("publish");
             queue(
                 store,

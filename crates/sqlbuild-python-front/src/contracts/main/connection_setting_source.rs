@@ -10,9 +10,7 @@ use sqlbuild_core::constants::PROJECT_CONFIG_FILENAME;
 use crate::contracts::_helpers::connection_layers::connection_layers;
 use crate::contracts::_helpers::effective_config::key;
 
-/// `<file> [<table>] <key>` for the layer whose value the writer connection keeps, such as
-/// `sqlbuild_project.toml [connections.warehouse] warehouse`, and the unexpanded value; `None`
-/// when no layer sets `name`.
+/// `<file> [<table>] <key>` of the layer the writer connection keeps `name` from, and its unexpanded value.
 pub fn connection_setting_source<'py>(
     configs: (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
     (target_name, target_config): (&str, &Bound<'py, PyAny>),

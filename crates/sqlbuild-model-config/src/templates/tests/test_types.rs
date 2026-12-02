@@ -107,5 +107,5 @@ pub(super) struct TemplateScanTestCase {
 pub(super) struct EnvironmentReferencesTestCase {
     pub(super) description: &'static str,
     pub(super) text: &'static str,
-    pub(super) expected: &'static [&'static str],
+    pub(super) expected_names: &'static [&'static str],
 }

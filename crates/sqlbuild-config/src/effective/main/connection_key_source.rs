@@ -3,8 +3,7 @@
 use crate::effective::_helpers::entries::lookup;
 use crate::effective::models::{ConnectionLayers, ConnectionSource};
 
-/// The layer whose value for `key` the merged connection keeps, as `effective_connection` merges
-/// them, and that value; `None` when no layer sets it.
+/// The layer whose value for `key` `effective_connection` keeps, and that value; `None` when no layer sets it.
 pub fn connection_key_source<'a, K: Eq, V>(
     layers: &'a ConnectionLayers<K, V>,
     key: &K,

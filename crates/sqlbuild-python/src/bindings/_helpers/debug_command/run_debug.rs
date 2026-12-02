@@ -138,8 +138,6 @@ fn warehouse_checks(
         discovered_inputs: &context.discovered_inputs,
         selected_target: &context.selected_target,
     };
-    // The environment variables each group's setting reads, as the location publishes them; a
-    // `--warehouse` holds every group, and a connection that can't resolve shows on its own line.
     let environment: Vec<(String, Vec<String>)> =
         match (supports_session_warehouse, &command_scope.cli_warehouse) {
             (true, None) => match effective_warehouses(inputs, base_connection) {

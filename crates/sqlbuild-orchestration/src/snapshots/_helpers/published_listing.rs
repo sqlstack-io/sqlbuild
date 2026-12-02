@@ -44,8 +44,7 @@ pub(crate) fn published_connections(
         .collect()
 }
 
-/// Each connection with its jobs' own warehouses appended, from the jobs document each publication
-/// stored (`documents` maps a publication to its document, `bodies` holds each distinct document once).
+/// Each connection with its jobs' own warehouses appended, from each publication's jobs document.
 pub(crate) fn job_warehouses(
     mut connections: BTreeMap<Uuid, ConnectionDetails>,
     (documents, bodies): (Vec<Row>, Vec<Row>),

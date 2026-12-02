@@ -32,11 +32,14 @@ fn setting(settings: &std::collections::BTreeMap<String, serde_json::Value>) -> 
     settings.get(JOB_WAREHOUSE_SETTING)?.as_str()
 }
 
-/// What a job, group member or ad-hoc request runs on: a `--warehouse` or a job's own warehouse
-/// holds the whole run, as do named jobs that all set one warehouse; otherwise each named job's
-/// nodes run on its own and the rest on the target's `build` warehouse, as the connection its
-/// own snapshot published sets it. Group runs pass each member's request, as members may run on
-/// different versions; the result names each warehouse once per job.
+fn job_warehouse(
+    job: &str,
+    settings: &std::collections::BTreeMap<String, serde_json::Value>,
+) -> Option<EffectiveWarehouse> {
+    Some(own(setting(settings)?, (Some(job), WarehouseOrigin::Job)))
+}
+
+/// The warehouses each request runs on, from its own warehouse, its jobs' or its own snapshot's `build`, once per job.
 pub(crate) fn run_warehouses(
     requests: &[(&RunRequest, Option<&ConnectionDetails>)],
 ) -> Vec<EffectiveWarehouse> {
@@ -57,10 +60,12 @@ pub(crate) fn run_warehouses(
                 ),
             });
         } else {
-            rows.extend(request.jobs.iter().filter_map(|(job, pinned)| {
-                setting(&pinned.settings)
-                    .map(|warehouse| own(warehouse, (Some(job), WarehouseOrigin::Job)))
-            }));
+            rows.extend(
+                request
+                    .jobs
+                    .iter()
+                    .filter_map(|(job, pinned)| job_warehouse(job, &pinned.settings)),
+            );
             let one: bool = rows.len() == request.jobs.len()
                 && !rows.is_empty()
                 && rows.iter().all(|row| row.warehouse == rows[0].warehouse);
@@ -119,8 +124,7 @@ pub(crate) async fn launched_run_warehouses(
     requests_warehouses(transaction, &[request]).await
 }
 
-/// What a worker's start line adds about where it builds, such as ` on TRANSFORM_WH`; nothing for
-/// an adapter without session warehouses.
+/// What a worker's start line adds about where it builds, such as ` on TRANSFORM_WH`; nothing without any.
 #[must_use]
 pub(crate) fn launch_words(warehouses: &[EffectiveWarehouse]) -> String {
     if warehouses.is_empty() {

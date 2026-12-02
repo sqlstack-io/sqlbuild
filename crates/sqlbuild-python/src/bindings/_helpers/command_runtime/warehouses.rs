@@ -291,9 +291,7 @@ pub(crate) fn resolve_warehouse(
     })
 }
 
-/// Each command group's warehouse without `--warehouse`, with the setting it comes from and the
-/// environment variables that setting reads: the target's group warehouse, else the connection's,
-/// else none, so the user's default applies. `connection_config` is the expanded writer connection.
+/// Each command group's warehouse without `--warehouse`: the target's, else the connection's, else the user's default.
 pub(crate) fn effective_warehouses(
     inputs: WarehouseInputs<'_, '_>,
     connection_config: &Bound<'_, PyAny>,
@@ -338,8 +336,7 @@ pub(crate) fn effective_warehouses(
     Ok(warehouses)
 }
 
-/// The setting the target's writer connection takes its `warehouse` from, and the environment
-/// variables its unexpanded value reads.
+/// The setting the writer connection takes `warehouse` from, and the environment variables it names.
 fn connection_setting(inputs: WarehouseInputs<'_, '_>) -> PyResult<(Option<String>, Vec<String>)> {
     let (target_name, target_config) = target_selection(
         inputs.discovered_inputs,

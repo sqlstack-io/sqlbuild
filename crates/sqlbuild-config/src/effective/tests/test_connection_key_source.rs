@@ -33,32 +33,32 @@ fn given_every_connection_layer_when_finding_a_keys_source_then_it_names_the_lay
         ConnectionKeySourceTestCase {
             description: "only the project's [connection] sets it",
             key: "account",
-            expected: Some((ConnectionSource::Project, 1)),
+            expected_source: Some((ConnectionSource::Project, 1)),
         },
         ConnectionKeySourceTestCase {
             description: "the project's named connection overrides the project's [connection]",
             key: "role",
-            expected: Some((ConnectionSource::ProjectNamed(&"main"), 2)),
+            expected_source: Some((ConnectionSource::ProjectNamed(&"main"), 2)),
         },
         ConnectionKeySourceTestCase {
             description: "the local named connection overrides the project's",
             key: "warehouse",
-            expected: Some((ConnectionSource::LocalNamed(&"main"), 3)),
+            expected_source: Some((ConnectionSource::LocalNamed(&"main"), 3)),
         },
         ConnectionKeySourceTestCase {
             description: "the target's own connection overrides every named one",
             key: "database",
-            expected: Some((ConnectionSource::Target, 4)),
+            expected_source: Some((ConnectionSource::Target, 4)),
         },
         ConnectionKeySourceTestCase {
             description: "the local [connection] overrides everything",
             key: "user",
-            expected: Some((ConnectionSource::Local, 9)),
+            expected_source: Some((ConnectionSource::Local, 9)),
         },
         ConnectionKeySourceTestCase {
             description: "no layer sets it",
             key: "schema",
-            expected: None,
+            expected_source: None,
         },
     ];
     let merged = effective_connection(layers.clone()).expect("the named connection exists");
@@ -68,7 +68,7 @@ fn given_every_connection_layer_when_finding_a_keys_source_then_it_names_the_lay
             found
                 .as_ref()
                 .map(|(source, value)| (source.clone(), **value)),
-            test_case.expected,
+            test_case.expected_source,
             "{}",
             test_case.description
         );

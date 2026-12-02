@@ -1015,7 +1015,7 @@ pub(crate) struct RunWarehousesTestCase {
     pub(crate) description: &'static str,
     pub(crate) requests: &'static [WarehouseRequest],
     /// Each warehouse listed: its job, its name and what set it.
-    pub(crate) expected: &'static [(
+    pub(crate) expected_warehouses: &'static [(
         Option<&'static str>,
         &'static str,
         crate::snapshots::models::WarehouseOrigin,
