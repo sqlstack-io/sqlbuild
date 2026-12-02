@@ -14,7 +14,7 @@ fn given_connection_settings_when_details_are_published_then_only_named_non_secr
                 "private_key_path": "/keys/orders.p8", "private_key_file_pwd": "hunter2"}),
             expected_details: json!({"adapter": "snowflake", "account": "orders-account", "host": null,
                 "user": "orders_loader", "role": "LOADER", "warehouse": "ORDERS_WH",
-                "database": "ORDERS", "auth_method": "key_pair"}),
+                "database": "ORDERS", "auth_method": "key_pair", "warehouses": []}),
         },
         ConnectionDetailsTestCase {
             description: "a Snowflake authenticator names the method; unknown ones are kept as written",
@@ -22,7 +22,7 @@ fn given_connection_settings_when_details_are_published_then_only_named_non_secr
             settings: json!({"account": "orders-account", "authenticator": "ExternalBrowser"}),
             expected_details: json!({"adapter": "snowflake", "account": "orders-account", "host": null,
                 "user": null, "role": null, "warehouse": null, "database": null,
-                "auth_method": "external_browser"}),
+                "auth_method": "external_browser", "warehouses": []}),
         },
         ConnectionDetailsTestCase {
             description: "Postgres names its host, user and dbname; the password is only a method",
@@ -31,7 +31,7 @@ fn given_connection_settings_when_details_are_published_then_only_named_non_secr
                 "password": "hunter2", "port": "5432"}),
             expected_details: json!({"adapter": "postgres", "account": null, "host": "db.example.com",
                 "user": "inventory", "role": null, "warehouse": null, "database": "inventory",
-                "auth_method": "password"}),
+                "auth_method": "password", "warehouses": []}),
         },
         ConnectionDetailsTestCase {
             description: "a DuckDB file is the host, with no database or sign-in",
@@ -39,7 +39,7 @@ fn given_connection_settings_when_details_are_published_then_only_named_non_secr
             settings: json!({"database": "warehouse/customers.duckdb"}),
             expected_details: json!({"adapter": "duckdb", "account": null, "host": "warehouse/customers.duckdb",
                 "user": null, "role": null, "warehouse": null, "database": null,
-                "auth_method": "none"}),
+                "auth_method": "none", "warehouses": []}),
         },
         ConnectionDetailsTestCase {
             description: "a token-only connection names the method and no value",
@@ -47,7 +47,7 @@ fn given_connection_settings_when_details_are_published_then_only_named_non_secr
             settings: json!({"database": "md:customers", "token": "hunter2"}),
             expected_details: json!({"adapter": "motherduck", "account": null, "host": null,
                 "user": null, "role": null, "warehouse": null, "database": "md:customers",
-                "auth_method": "token"}),
+                "auth_method": "token", "warehouses": []}),
         },
     ];
     for test_case in test_cases {
