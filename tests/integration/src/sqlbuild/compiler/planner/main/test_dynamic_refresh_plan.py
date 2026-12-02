@@ -9,7 +9,7 @@ import pytest
 from sqlbuild._native import ModelPlanEntry, PlanAction, PlanOutput, PlanReason
 from sqlbuild.adapter.contract.types import DynamicListing
 from sqlbuild.adapters.duckdb.classes.duckdb_adapter import DuckDbAdapter
-from sqlbuild.executor.run._helpers.reuse.fingerprinting import try_write_fingerprint
+from sqlbuild.executor.run._helpers.reuse.fingerprinting import write_model_fingerprint
 from tests.integration.src.sqlbuild.compiler.planner.main._test_types import (
     ChangeTrackingPlanTestCase,
     DynamicRefreshPlanTestCase,
@@ -108,7 +108,7 @@ def test_given_built_dynamic_models_when_replanning_then_live_settings_and_rebui
     warnings: list[str] = []
     for entry in first.model_entries:
         warnings.extend(
-            try_write_fingerprint(
+            write_model_fingerprint(
                 entry=entry,
                 adapter=adapter,
                 connection=connection,

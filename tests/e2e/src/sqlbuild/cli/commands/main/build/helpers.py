@@ -17,6 +17,7 @@ from typing import Any
 
 import duckdb
 
+from sqlbuild.adapters.duckdb.classes.duckdb_adapter import DuckDbAdapter
 from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
     BlockedAssetBuild,
     ChangedBuildStep,
@@ -36,6 +37,9 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.helpers import duc
 from tests.unit.src.sqlbuild.python_nodes.helpers import node_module_files
 
 RAW_DATA_SCRIPT: str = "seed_raw_data.sql"
+_FINGERPRINT_TABLE_DDL: str = DuckDbAdapter().render_create_fingerprint_table_sql(
+    database=None, schema="main"
+)
 
 
 def take_raw_data_sql(project_dir: Path) -> str:
@@ -541,6 +545,119 @@ def dropped_incremental_project_files(*, incremental_strategy: str) -> dict[str,
             'SELECT id, ordered_at FROM __source("raw_orders")\n'
         ),
     }
+
+
+def fingerprint_failure_project_files(*, version: int) -> dict[str, str]:
+    """Return a DuckDB project with a table model, its downstream model and a seed."""
+
+    return {
+        "sqlbuild_project.toml": (
+            'name = "fingerprint_orders"\nadapter = "duckdb"\n\n'
+            '[connection]\ndatabase = "fingerprint_orders.duckdb"\n'
+        ),
+        "sql/models/orders.sql": (
+            "MODEL (description 'Test model orders.', materialized table);\n\n"
+            f"SELECT {version} AS order_id\n"
+        ),
+        "sql/models/order_ids.sql": (
+            "MODEL (description 'Test model order_ids.', materialized table);\n\n"
+            'SELECT order_id FROM __ref("orders")\n'
+        ),
+        "sql/seeds/regions.csv": f"region_id\n{version}\n",
+        "sql/seeds/schema.yml": (
+            "seeds:\n  - name: regions\n    description: Test seed regions.\n"
+            "    columns:\n      - name: region_id\n        type: INTEGER\n"
+        ),
+    }
+
+
+def reject_new_fingerprint_rows(*, db_path: Path, node_names: tuple[str, ...]) -> None:
+    """Make the fingerprint table refuse new rows for the named nodes, keeping existing rows."""
+
+    with closing(duckdb.connect(str(db_path))) as connection:
+        connection.execute(_FINGERPRINT_TABLE_DDL)
+        cutoff: object = connection.execute(
+            "SELECT coalesce(max(ts), TIMESTAMP '1970-01-01') FROM main._sqlbuild_fingerprints"
+        ).fetchall()[0][0]
+    names: str = ", ".join(f"'{name}'" for name in node_names)
+    _recreate_fingerprint_table(
+        db_path=db_path,
+        constraint=f", CHECK (node_name NOT IN ({names}) OR ts <= TIMESTAMP '{cutoff}')",
+    )
+
+
+def accept_fingerprint_rows(*, db_path: Path) -> None:
+    """Recreate the fingerprint table without constraints, keeping its rows."""
+
+    _recreate_fingerprint_table(db_path=db_path, constraint="")
+
+
+def run_rejected_fingerprint_builds(
+    *, project_dir: Path
+) -> tuple[
+    subprocess.CompletedProcess[str],
+    subprocess.CompletedProcess[str],
+    subprocess.CompletedProcess[str],
+]:
+    """Build with orders and regions fingerprints refused, then run two `--changed` builds."""
+
+    db_path: Path = project_dir / "fingerprint_orders.duckdb"
+    reject_new_fingerprint_rows(db_path=db_path, node_names=("orders", "regions"))
+    failed_build: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "build"), project_dir=project_dir
+    )
+    accept_fingerprint_rows(db_path=db_path)
+    recovery_build: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "build", "--changed"), project_dir=project_dir
+    )
+    settled_build: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "build", "--changed"), project_dir=project_dir
+    )
+    return failed_build, recovery_build, settled_build
+
+
+def assert_fingerprint_failure_then_rerun(
+    *,
+    project_dir: Path,
+    builds: tuple[
+        subprocess.CompletedProcess[str],
+        subprocess.CompletedProcess[str],
+        subprocess.CompletedProcess[str],
+    ],
+    expected_order_ids: list[tuple[int]],
+) -> None:
+    """Assert R010 failures with a downstream skip, then a full rerun, then nothing to run."""
+
+    failed_build, recovery_build, settled_build = builds
+    failed_output: str = failed_build.stdout + failed_build.stderr
+    assert failed_build.returncode == 1, failed_output
+    assert "[R010] fingerprint write failed for model 'orders'" in failed_output
+    assert "[R010] fingerprint write failed for seed 'regions'" in failed_output
+    assert "SKIP     upstream orders failed" in failed_output
+    assert recovery_build.returncode == 0, recovery_build.stdout + recovery_build.stderr
+    assert "3 of 3 selected models and seeds run; 0 unchanged are skipped" in (
+        recovery_build.stdout
+    )
+    assert (
+        query_duckdb(
+            db_path=project_dir / "fingerprint_orders.duckdb",
+            sql="SELECT order_id FROM main.order_ids",
+        )
+        == expected_order_ids
+    )
+    assert settled_build.returncode == 0, settled_build.stdout + settled_build.stderr
+    assert "0 of 3 selected models and seeds run; 3 unchanged are skipped" in settled_build.stdout
+
+
+def _recreate_fingerprint_table(*, db_path: Path, constraint: str) -> None:
+    with closing(duckdb.connect(str(db_path))) as connection:
+        connection.execute(_FINGERPRINT_TABLE_DDL)
+        connection.execute("ALTER TABLE main._sqlbuild_fingerprints RENAME TO _fingerprints_old")
+        connection.execute(_FINGERPRINT_TABLE_DDL[:-1] + constraint + ")")
+        connection.execute(
+            "INSERT INTO main._sqlbuild_fingerprints SELECT * FROM main._fingerprints_old"
+        )
+        connection.execute("DROP TABLE main._fingerprints_old")
 
 
 ATTACHED_AUDIT_GATE_DATABASE: str = "gate_shop.duckdb"

@@ -27,8 +27,10 @@ use sqlbuild_python_base::warehouse_access::main::ensure_event_id_column::ensure
 const TIME_MODULE: &str = "time";
 const LOGGING_MODULE: &str = "logging";
 const LOGGER_NAME: &str = "sqlbuild.fingerprints";
-const WRITE_ATTEMPTS: usize = 5;
-const WRITE_RETRY_BASE_SECONDS: f64 = 0.05;
+/// Attempts per write, so concurrent writers on a fresh table wait out a slow first create.
+const WRITE_ATTEMPTS: usize = 10;
+/// `(first, longest)` backoff in seconds; each retry doubles it up to the longest.
+const WRITE_BACKOFF_SECONDS: (f64, f64) = (0.05, 2.0);
 /// `(rows per insert, bytes per insert)`.
 const WRITE_BATCH_LIMITS: (i64, i64) = (50, 512_000);
 const MISSING_SCHEMA: &str = "fingerprint table requires a target schema";
@@ -169,6 +171,13 @@ fn execute_insert<'py>(
     execute_sql(writer, sql).map(|_| ())
 }
 
+/// The backoff before retry `attempt + 1`: doubling from the first, capped at the longest.
+fn retry_backoff(attempt: usize) -> f64 {
+    let (first, longest) = WRITE_BACKOFF_SECONDS;
+    let doublings: i32 = i32::try_from(attempt).unwrap_or(i32::MAX);
+    (first * 2_f64.powi(doublings)).min(longest)
+}
+
 /// Log one failed attempt with `details` after the attempt counts, then back off.
 fn retry_pause(
     py: Python<'_>,
@@ -185,10 +194,18 @@ fn retry_pause(
     ];
     arguments.extend(details);
     logger.call_method1("warning", PyTuple::new(py, arguments)?)?;
-    let seconds: f64 =
-        WRITE_RETRY_BASE_SECONDS * f64::from(u32::try_from(attempt + 1).unwrap_or(u32::MAX));
-    py.import(TIME_MODULE)?.call_method1("sleep", (seconds,))?;
+    let half_backoff: f64 = retry_backoff(attempt) / 2.0;
+    py.import(TIME_MODULE)?
+        .call_method1("sleep", (half_backoff + half_backoff * jitter_fraction(),))?;
     Ok(())
+}
+
+/// A random fraction in `[0, 1]` that spreads concurrent writers' retries apart.
+fn jitter_fraction() -> f64 {
+    let mut bytes: [u8; 4] = [0; 4];
+    getrandom::fill(&mut bytes).map_or(0.5, |()| {
+        f64::from(u32::from_le_bytes(bytes)) / f64::from(u32::MAX)
+    })
 }
 
 /// The details a retry warning names: the error type and the error itself.

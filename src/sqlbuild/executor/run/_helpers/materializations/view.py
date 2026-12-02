@@ -30,7 +30,8 @@ from sqlbuild.executor.run._helpers.execution.results import (
     build_failed_result,
     build_skipped_result,
 )
-from sqlbuild.executor.run._helpers.reuse.fingerprinting import try_write_fingerprint
+from sqlbuild.executor.run._helpers.reuse.fingerprinting import write_model_fingerprint
+from sqlbuild.executor.run.exceptions import FingerprintWriteError
 from sqlbuild.executor.run.models import (
     HookExecutionResult,
     ModelExecutionResult,
@@ -224,18 +225,30 @@ def execute_in_place_entry(
             hook_results=hook_results,
         )
 
-    warnings.extend(
-        try_write_fingerprint(
-            entry=entry,
-            adapter=adapter,
-            connection=connection,
-            run_id=run_id,
-            query_change_tracking=query_change_tracking,
-            model_audits=model_audits,
-            audit_results=tuple(audit_results),
-            fingerprint_writes=context.fingerprint_writes,
+    try:
+        warnings.extend(
+            write_model_fingerprint(
+                entry=entry,
+                adapter=adapter,
+                connection=connection,
+                run_id=run_id,
+                query_change_tracking=query_change_tracking,
+                model_audits=model_audits,
+                audit_results=tuple(audit_results),
+                fingerprint_writes=context.fingerprint_writes,
+            )
         )
-    )
+    except FingerprintWriteError as fingerprint_failure:
+        return build_failed_result(
+            entry=entry,
+            phase=ExecutionPhase.FINGERPRINT,
+            error=fingerprint_failure,
+            promoted_relation=target_qualified,
+            warnings=warnings,
+            audit_results=audit_results,
+            statement_recorder=statement_recorder,
+            hook_results=hook_results,
+        )
 
     return ModelExecutionResult(
         model_name=entry.name,

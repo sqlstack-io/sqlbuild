@@ -57,13 +57,14 @@ from sqlbuild.executor.run._helpers.materializations.full_refresh import (
     resolve_full_refresh_relations,
 )
 from sqlbuild.executor.run._helpers.materializations.incremental import untyped_side
-from sqlbuild.executor.run._helpers.reuse.fingerprinting import try_write_fingerprint
+from sqlbuild.executor.run._helpers.reuse.fingerprinting import write_model_fingerprint
 from sqlbuild.executor.run._helpers.validation.configured_columns import require_quoted_spelling
 from sqlbuild.executor.run._helpers.validation.contracts import validate_runtime_contract
 from sqlbuild.executor.run.constants import (
     SNAPSHOT_ALL_CHECK_COLUMNS,
     SNAPSHOT_DELTA_RELATION_SUFFIX,
 )
+from sqlbuild.executor.run.exceptions import FingerprintWriteError
 from sqlbuild.executor.run.models import (
     FinalAuditRun,
     FullRefreshRelations,
@@ -336,18 +337,22 @@ def execute_snapshot_entry(  # noqa: PLR0915
             promoted_relation=target_qualified,
         )
 
-    warnings.extend(
-        try_write_fingerprint(
-            entry=entry,
-            adapter=adapter,
-            connection=connection,
-            run_id=context.run_id,
-            query_change_tracking=context.query_change_tracking,
-            fingerprint_writes=context.fingerprint_writes,
-            model_audits=context.model_audits,
-            audit_results=tuple(audit_results),
+    fingerprint_failure: FingerprintWriteError | None = None
+    try:
+        warnings.extend(
+            write_model_fingerprint(
+                entry=entry,
+                adapter=adapter,
+                connection=connection,
+                run_id=context.run_id,
+                query_change_tracking=context.query_change_tracking,
+                fingerprint_writes=context.fingerprint_writes,
+                model_audits=context.model_audits,
+                audit_results=tuple(audit_results),
+            )
         )
-    )
+    except FingerprintWriteError as exc:
+        fingerprint_failure = exc
 
     with diagnostics_context(sqlbuild_phase="cleanup", sqlbuild_action_name="drop_delta"):
         adapter.drop(
@@ -355,6 +360,18 @@ def execute_snapshot_entry(  # noqa: PLR0915
             destination=delta_qualified,
             if_exists=True,
             statement_recorder=statement_recorder,
+        )
+
+    if fingerprint_failure is not None:
+        return build_failed_result(
+            entry=entry,
+            phase=ExecutionPhase.FINGERPRINT,
+            error=fingerprint_failure,
+            promoted_relation=target_qualified,
+            warnings=warnings,
+            audit_results=audit_results,
+            statement_recorder=statement_recorder,
+            hook_results=hook_results,
         )
 
     return ModelExecutionResult(

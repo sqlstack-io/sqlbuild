@@ -49,6 +49,7 @@ class OldNameJanitorClaimTestCase:
     expected_janitor_fragment: str
     expected_old_name_type: str
     expected_final_facts: tuple[str, ...]
+    expected_claiming_exit_code: int = 0
 
 
 @dataclass(frozen=True)

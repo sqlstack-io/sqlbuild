@@ -95,3 +95,12 @@ class SelectLatestTestCase:
     node_names: tuple[str, ...]
     filtered_node_types: tuple[str, ...]
     expected_identities: frozenset[tuple[str, str]]
+
+
+@dataclass(frozen=True)
+class HeldCreateFingerprintWriteTestCase:
+    description: str
+    writer_count: int
+    hold_seconds: float
+    expected_persisted_rows: int
+    expected_failures: tuple[str, ...]

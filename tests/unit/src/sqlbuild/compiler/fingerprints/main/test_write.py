@@ -21,7 +21,8 @@ from tests.unit.src.sqlbuild.compiler.fingerprints.main.helpers import (
     render_qualified_name,
 )
 
-FINGERPRINT_WRITE_ATTEMPTS: int = 5
+FINGERPRINT_WRITE_ATTEMPTS: int = 10
+FINGERPRINT_BACKOFF_SECONDS: tuple[float, float] = (0.05, 2.0)
 
 
 @pytest.mark.parametrize(
@@ -82,7 +83,7 @@ def test_given_fingerprints_when_writing_then_creates_once_and_inserts_bounded_b
         WriteFingerprintPartialFailureTestCase(
             description="only confirms rows from completed batches",
             fingerprint_count=51,
-            expected_execute_count=7,
+            expected_execute_count=2 + FINGERPRINT_WRITE_ATTEMPTS,
             expected_progress=((50, 51),),
         ),
     ),
@@ -93,7 +94,11 @@ def test_given_later_batch_failure_when_writing_then_progress_only_confirms_comp
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     execute: Mock = Mock(
-        side_effect=(None, None, *([RuntimeError("warehouse request interrupted")] * 5))
+        side_effect=(
+            None,
+            None,
+            *([RuntimeError("warehouse request interrupted")] * FINGERPRINT_WRITE_ATTEMPTS),
+        )
     )
     monkeypatch.setattr("time.sleep", lambda _: None)
     progress: list[tuple[int, int]] = []
@@ -169,7 +174,14 @@ def test_given_transient_write_conflicts_when_writing_fingerprint_then_retries_u
     assert execute.create_attempts == test_case.expected_create_attempts
     assert insert_count == test_case.expected_insert_count
     assert len(sleeper.sleep_seconds) == test_case.expected_sleep_count
-    assert sleeper.sleep_seconds == sorted(sleeper.sleep_seconds)
+    first, longest = FINGERPRINT_BACKOFF_SECONDS
+    backoffs: list[float] = [
+        min(longest, first * 2**attempt) for attempt in range(len(sleeper.sleep_seconds))
+    ]
+    assert all(
+        backoff / 2 <= pause <= backoff
+        for pause, backoff in zip(sleeper.sleep_seconds, backoffs, strict=True)
+    )
 
 
 @pytest.mark.parametrize(

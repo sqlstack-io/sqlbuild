@@ -50,7 +50,7 @@ from sqlbuild.executor.run._helpers.execution.results import (
 from sqlbuild.executor.run._helpers.execution.schema import inspect_runtime_relation_schema
 from sqlbuild.executor.run._helpers.execution.staging import create_intermediate_table
 from sqlbuild.executor.run._helpers.execution.table_config import model_output_config
-from sqlbuild.executor.run._helpers.reuse.fingerprinting import try_write_fingerprint
+from sqlbuild.executor.run._helpers.reuse.fingerprinting import write_model_fingerprint
 from sqlbuild.executor.run._helpers.validation.contracts import validate_runtime_contract
 from sqlbuild.executor.run._helpers.validation.cursor_bounds import (
     build_runtime_cursor_spec,
@@ -62,7 +62,7 @@ from sqlbuild.executor.run._helpers.validation.cursor_bounds import (
 )
 from sqlbuild.executor.run._helpers.validation.type_enforcement import enforce_types_staged
 from sqlbuild.executor.run.constants import DELTA_RELATION_SUFFIX, RUN_ROWS_OUTSIDE_WINDOW_CODE
-from sqlbuild.executor.run.exceptions import EmptyCursorInputsError
+from sqlbuild.executor.run.exceptions import EmptyCursorInputsError, FingerprintWriteError
 from sqlbuild.executor.run.models import (
     BoundViewGuard,
     FinalAuditRun,
@@ -394,12 +394,12 @@ def execute_incremental_entry(
     if post_hook_outcome.failure is not None:
         return post_hook_outcome.failure
     if post_hook_outcome.skipped:
-        with diagnostics_context(sqlbuild_phase="cleanup", sqlbuild_action_name="drop_delta"):
-            adapter.drop_table(
-                connection=connection,
-                destination=delta_qualified,
-                statement_recorder=statement_recorder,
-            )
+        _drop_delta(
+            adapter=adapter,
+            connection=connection,
+            delta_qualified=delta_qualified,
+            statement_recorder=statement_recorder,
+        )
         return build_skipped_result(
             entry=entry,
             warnings=warnings,
@@ -409,25 +409,19 @@ def execute_incremental_entry(
             promoted_relation=target_qualified,
         )
 
-    warnings.extend(
-        try_write_fingerprint(
-            entry=entry,
-            adapter=adapter,
-            connection=connection,
-            run_id=context.run_id,
-            query_change_tracking=context.query_change_tracking,
-            fingerprint_writes=context.fingerprint_writes,
-            model_audits=context.model_audits,
-            audit_results=tuple(audit_results),
+    fingerprint_warnings: tuple[str, ...] | ModelExecutionResult = (
+        _write_fingerprint_and_drop_delta(
+            context=context,
+            delta_qualified=delta_qualified,
+            target_qualified=target_qualified,
+            warnings=warnings,
+            audit_results=audit_results,
+            statement_recorder=statement_recorder,
+            hook_results=hook_results,
         )
     )
-
-    with diagnostics_context(sqlbuild_phase="cleanup", sqlbuild_action_name="drop_delta"):
-        adapter.drop_table(
-            connection=connection,
-            destination=delta_qualified,
-            statement_recorder=statement_recorder,
-        )
+    if isinstance(fingerprint_warnings, ModelExecutionResult):
+        return fingerprint_warnings
 
     return ModelExecutionResult(
         model_name=entry.name,
@@ -444,7 +438,7 @@ def execute_incremental_entry(
             effective_bounds.maximum_start_safety if effective_bounds is not None else None
         ),
         audit_results=tuple(audit_results),
-        warning_messages=tuple(warnings),
+        warning_messages=tuple(warnings) + fingerprint_warnings,
         lifecycle_events=statement_recorder.snapshot(),
         hook_results=tuple(hook_results),
     )
@@ -1047,3 +1041,69 @@ def _execute_dml(
         )
 
     raise ExecutorInputError(f"unsupported incremental strategy: {strategy}")
+
+
+def _write_fingerprint_and_drop_delta(
+    *,
+    context: ModelMaterializationContext,
+    delta_qualified: str,
+    target_qualified: str,
+    warnings: list[str],
+    audit_results: list[AuditExecutionResult],
+    statement_recorder: StatementRecorder,
+    hook_results: list[HookExecutionResult],
+) -> tuple[str, ...] | ModelExecutionResult:
+    """Record the fingerprint and drop the delta; return its warnings, or the R010 failure."""
+
+    try:
+        fingerprint_warnings: tuple[str, ...] = write_model_fingerprint(
+            entry=context.entry,
+            adapter=context.adapter,
+            connection=context.connection,
+            run_id=context.run_id,
+            query_change_tracking=context.query_change_tracking,
+            fingerprint_writes=context.fingerprint_writes,
+            model_audits=context.model_audits,
+            audit_results=tuple(audit_results),
+        )
+    except FingerprintWriteError as exc:
+        _drop_delta(
+            adapter=context.adapter,
+            connection=context.connection,
+            delta_qualified=delta_qualified,
+            statement_recorder=statement_recorder,
+        )
+        return build_failed_result(
+            entry=context.entry,
+            phase=ExecutionPhase.FINGERPRINT,
+            error=exc,
+            promoted_relation=target_qualified,
+            warnings=warnings,
+            audit_results=audit_results,
+            statement_recorder=statement_recorder,
+            hook_results=hook_results,
+        )
+    _drop_delta(
+        adapter=context.adapter,
+        connection=context.connection,
+        delta_qualified=delta_qualified,
+        statement_recorder=statement_recorder,
+    )
+    return fingerprint_warnings
+
+
+def _drop_delta(
+    *,
+    adapter: BaseAdapter,
+    connection: Any,
+    delta_qualified: str,
+    statement_recorder: StatementRecorder,
+) -> None:
+    """Drop the delta relation once the target no longer needs it."""
+
+    with diagnostics_context(sqlbuild_phase="cleanup", sqlbuild_action_name="drop_delta"):
+        adapter.drop_table(
+            connection=connection,
+            destination=delta_qualified,
+            statement_recorder=statement_recorder,
+        )

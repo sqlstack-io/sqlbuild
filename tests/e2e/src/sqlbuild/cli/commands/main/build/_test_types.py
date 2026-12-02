@@ -1967,3 +1967,13 @@ class OwnTablesJanitorE2ETestCase:
     description: str
     target_lines: str
     expected_schemas_scanned: int
+
+
+@dataclass(frozen=True)
+class FingerprintWriteFailureE2ETestCase:
+    """Test case for a build whose fingerprint writes are refused for one model and one seed."""
+
+    description: str
+    setup_command: tuple[str, ...]
+    failure_version: int
+    expected_order_ids: list[tuple[int]]
