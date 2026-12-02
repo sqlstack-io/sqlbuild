@@ -33,8 +33,8 @@ const WRITE_ATTEMPTS: usize = 10;
 const WRITE_BACKOFF_SECONDS: (f64, f64) = (0.05, 2.0);
 /// `(rows per insert, bytes per insert)`.
 const WRITE_BATCH_LIMITS: (i64, i64) = (50, 512_000);
-/// Lowercase message fragments of each adapter's lock and serialization conflicts.
-const WRITE_CONFLICT_FRAGMENTS: [&str; 15] = [
+/// Lowercase message fragments of each adapter's lock, serialization and create-race conflicts.
+const WRITE_CONFLICT_FRAGMENTS: [&str; 21] = [
     "write-write conflict",
     "conflict on tuple deletion",
     "conflict on update",
@@ -50,6 +50,12 @@ const WRITE_CONFLICT_FRAGMENTS: [&str; 15] = [
     "concurrentappendexception",
     "concurrenttransactionexception",
     "metadatachangedexception",
+    "protocolchangedexception",
+    "transaction conflict:",
+    "reverted by a concurrent transaction",
+    "pg_type_typname_nsp_index",
+    "pg_class_relname_nsp_index",
+    "there is already an object named",
 ];
 const MISSING_SCHEMA: &str = "fingerprint table requires a target schema";
 const SINGLE_RETRY_MESSAGE: &str = "fingerprint write attempt %s/%s failed for %s '%s' \
