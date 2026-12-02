@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from importlib.machinery import EXTENSION_SUFFIXES
 from pathlib import Path
 
 import pytest
@@ -25,11 +26,14 @@ from tests.unit.src.sqlbuild.compiler.macro_bridge._helpers.helpers import (
     file_module,
     interpreter_module,
     launcher_main_module,
+    mismatched_extension_module,
     moved_module,
+    non_file_loader_module,
     removed_module,
     sqlbuild_module,
     standard_library_module,
     synthetic_module,
+    unlocated_extension_module,
     write_environment_project,
     write_module,
     zip_member_module,
@@ -194,6 +198,27 @@ def test_given_environment_variable_change_when_digesting_store_environment_then
             module=launcher_main_module,
             expected_paths=lambda root: (str(root / "sqb.exe"),),
             expected_complete=True,
+            expected_digestible=True,
+        ),
+        ModuleSourcesTestCase(
+            description="extension file whose spec reports no location",
+            module=unlocated_extension_module,
+            expected_paths=lambda root: (str(root / f"flavor{EXTENSION_SUFFIXES[0]}"),),
+            expected_complete=True,
+            expected_digestible=True,
+        ),
+        ModuleSourcesTestCase(
+            description="extension loader reading a file other than the spec's origin",
+            module=mismatched_extension_module,
+            expected_paths=lambda _root: (),
+            expected_complete=False,
+            expected_digestible=True,
+        ),
+        ModuleSourcesTestCase(
+            description="loader that reads no file, under an origin naming a file",
+            module=non_file_loader_module,
+            expected_paths=lambda _root: (),
+            expected_complete=False,
             expected_digestible=True,
         ),
         ModuleSourcesTestCase(
