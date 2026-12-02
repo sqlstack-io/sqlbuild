@@ -1133,31 +1133,31 @@ wheels = [
 
 [[package]]
 name = "fensu"
-version = "0.31.1"
+version = "0.32.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "fensu-cli" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/c7/b8/87deea124f5c859930cb02b3379e0ba9607c0cbf14e3ca5b22b71d7a2b41/fensu-0.31.1.tar.gz", hash = "sha256:fd0eb63cfed3102da0d6af1d97e9c016511e03b0caf1658421649920f099db06", size = 537417, upload-time = "2026-11-16T07:47:26.817Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/94/e5/1a1378fa16732f5895b82628dfd4720186563a2a5b3e602a4d522e20fe03/fensu-0.32.0.tar.gz", hash = "sha256:e60b3383bb2379d7f839e8ca8e6e44a1e8473b190ed85a291b1e0a754f0935af", size = 538941, upload-time = "2026-12-02T12:36:33.641Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/9a/7e/8052557459d25046afae7993c3849cdc69822c839f8c1bc55c4b6103a380/fensu-0.31.1-cp312-abi3-macosx_10_12_x86_64.whl", hash = "sha256:d9237d6c955dc8513f484e1009c0911a47a9cf005668f98ddc51608747173a6f", size = 4154951, upload-time = "2026-11-16T07:47:07.139Z" },
-    { url = "https://files.pythonhosted.org/packages/94/9b/30b16901d9129c464267c85f295fa6cc2a3833cab1f32586b23c21d24f3e/fensu-0.31.1-cp312-abi3-macosx_11_0_arm64.whl", hash = "sha256:a496dcd01e1e0716d6cf358685f009f038d8fd32774946b54dd9ecc714c93e2f", size = 4011426, upload-time = "2026-11-16T07:47:09.385Z" },
-    { url = "https://files.pythonhosted.org/packages/e1/52/dc404677eea7fecb421a23d5ed531cd65ad3545a3f4b068ccb99a5ff8a50/fensu-0.31.1-cp312-abi3-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:e56a687b3f87270dfcda7d9f643f2f312ec6fb1487ef42f23fd56a71a6d967bb", size = 4248534, upload-time = "2026-11-16T07:47:11.02Z" },
-    { url = "https://files.pythonhosted.org/packages/73/ec/3363dba853a48b1f8881a31f32bdbe562107b5cb9f1817489c8849768223/fensu-0.31.1-cp312-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:0856d99bcf15e13cf18994482141fd38fc8318c88103489ceb4b7aef4cbed4a5", size = 4321633, upload-time = "2026-11-16T07:47:12.631Z" },
-    { url = "https://files.pythonhosted.org/packages/4f/22/959cd2a81bcef8c4f16fb5bc97a97146de2bc26eca76380102b63543bc23/fensu-0.31.1-cp312-abi3-win_amd64.whl", hash = "sha256:bf9ceb9dbe70dcf86500c7af1421c7d7ad545407fb2896f17082cbb58c8e4199", size = 3987258, upload-time = "2026-11-16T07:47:14.85Z" },
+    { url = "https://files.pythonhosted.org/packages/1f/cd/8e3e440b48247e50d6510a74bc2fd6dbd94e866585804593adef6a603500/fensu-0.32.0-cp312-abi3-macosx_10_12_x86_64.whl", hash = "sha256:e4ffe7798506df5d25fbb19203c15683a4ae4096fe95d9bf02be28120bbf75bd", size = 4155061, upload-time = "2026-12-02T12:36:16.773Z" },
+    { url = "https://files.pythonhosted.org/packages/08/0f/16a7779c066a9439a8d64f1a29de8b29b6e73f251b3797cdda62b1a1b646/fensu-0.32.0-cp312-abi3-macosx_11_0_arm64.whl", hash = "sha256:be6f333e915a5f8e495478982958b7a16ae46557f3b22cc186dc2d8425a0d1b5", size = 4011938, upload-time = "2026-12-02T12:36:18.482Z" },
+    { url = "https://files.pythonhosted.org/packages/87/a1/265465ae40401d98e7c9e8de966713e223dba4601c198f0a706620f6918e/fensu-0.32.0-cp312-abi3-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:e49f91cde9989cc5b636107035904ad2dac1ead796e2fbb06d3d0e849fa4fb9d", size = 4249093, upload-time = "2026-12-02T12:36:20.424Z" },
+    { url = "https://files.pythonhosted.org/packages/db/d1/6e298a885a35181fa32dc24c1628dd4eb90e3dea1e3c42cdfaf2c284f75b/fensu-0.32.0-cp312-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:6b7cbe31c4da0a5d33f9dfe8b21d3d4a72e241fc1292a52516ed4faf1d466d4d", size = 4323071, upload-time = "2026-12-02T12:36:22.008Z" },
+    { url = "https://files.pythonhosted.org/packages/e0/a3/1c2bb40692eee55a2b8c887550706ab8705c9e6846697a300dc4b404d7ef/fensu-0.32.0-cp312-abi3-win_amd64.whl", hash = "sha256:657ef28e521f9364a253c72fa6c17464a9e58fd3fb2c2ddb40762f474743afc7", size = 3980604, upload-time = "2026-12-02T12:36:23.507Z" },
 ]
 
 [[package]]
 name = "fensu-cli"
-version = "0.31.1"
+version = "0.32.0"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/17/1c/90037dc9ace2ec18c2319c7b674e7f545ae27c029503b513a88e169569cc/fensu_cli-0.31.1.tar.gz", hash = "sha256:151bb605adc375aff6d5622a7c431f9f1ab21c13e14b2d8e53466cab279abeda", size = 781510, upload-time = "2026-11-16T07:47:27.946Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/82/dc/a9885e9128060d954a810b0f9a8d941a828cb51427458b7c95b7a2d6bc30/fensu_cli-0.32.0.tar.gz", hash = "sha256:7387d53570f9e3802efbbfb7b2fff80d1fe8087a9a82cb02a6be44d20110b361", size = 783292, upload-time = "2026-12-02T12:36:34.957Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/0d/a8/9722cb3fbe2758057f47dace9aec4a07acbb675325a70f4246d15d6abb4c/fensu_cli-0.31.1-py3-none-macosx_10_12_x86_64.whl", hash = "sha256:04ae317d5766e2657ca19541d353133f6034856a9a174bcf5dbeef095e5b9cbb", size = 8030279, upload-time = "2026-11-16T07:47:17.105Z" },
-    { url = "https://files.pythonhosted.org/packages/65/5d/e9d80075fe599ea1bcada7901fdce1e08bf7bcda02278888577b3058e214/fensu_cli-0.31.1-py3-none-macosx_11_0_arm64.whl", hash = "sha256:19917a4ab561eeb286e7f470d27dd32eba9923eb83159b2fd3e59c2b2eccc511", size = 7531943, upload-time = "2026-11-16T07:47:19.115Z" },
-    { url = "https://files.pythonhosted.org/packages/c4/2b/295c81cfaa437e76294c068408340469111af61adc48dc03a78776ee2418/fensu_cli-0.31.1-py3-none-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:8835a543ae77d889a1a289d26fb96e77cd57d0556604b120e65a2cf3854690f7", size = 7891741, upload-time = "2026-11-16T07:47:20.807Z" },
-    { url = "https://files.pythonhosted.org/packages/1c/af/4ad64330327111dcd43e63f649c73b3075a75ac149d9d104ec7cd1c3eb3c/fensu_cli-0.31.1-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:b20b5998c42fcec83bbe0427847cc2c99ace47783788ed3a5604ed0a2a54c890", size = 8356970, upload-time = "2026-11-16T07:47:23.129Z" },
-    { url = "https://files.pythonhosted.org/packages/9c/6d/74a1f365e3115d4a75d3f4775ee082b3337024d383c6dca78ff766a7a2b0/fensu_cli-0.31.1-py3-none-win_amd64.whl", hash = "sha256:e6a90efeef30f21dc4a420f40c841232d29f882cb0dd0ede39f4d5c5d9ae788f", size = 7750497, upload-time = "2026-11-16T07:47:25.128Z" },
+    { url = "https://files.pythonhosted.org/packages/09/46/009a85a7cb44a59fb853c60680987df6adb13dd0b88c42fe4806628fc6fe/fensu_cli-0.32.0-py3-none-macosx_10_12_x86_64.whl", hash = "sha256:adc3e6e27227d19face4c04233ea5d14dfc643ee1be5bf2378c097f338fa2842", size = 8039912, upload-time = "2026-12-02T12:36:25.215Z" },
+    { url = "https://files.pythonhosted.org/packages/04/72/40090b9527380ebc286b54431cd5c22d902e19980471e9937b651ab6fd7a/fensu_cli-0.32.0-py3-none-macosx_11_0_arm64.whl", hash = "sha256:cfdde02f64ce77bc956ead655d73cf88d5b68383612eba074d2ef01e978610dd", size = 7537157, upload-time = "2026-12-02T12:36:26.845Z" },
+    { url = "https://files.pythonhosted.org/packages/66/08/3605ab74f208ef6f6774a1137196ff0e358adebc7f07584e0533e407c4e6/fensu_cli-0.32.0-py3-none-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:41e9546d178087012f75c52456d437783223a91e26b13c38707f5bdcd44011ef", size = 7902608, upload-time = "2026-12-02T12:36:28.497Z" },
+    { url = "https://files.pythonhosted.org/packages/7c/0a/a7ea2836bef4308e08bc2f325f97473b5fd36c5a0f619b1dbc77275df70c/fensu_cli-0.32.0-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:09d11d5496991878c7eb99b734e82cae1a0086d7245491200ea5bebe9af9c8a2", size = 8354841, upload-time = "2026-12-02T12:36:30.293Z" },
+    { url = "https://files.pythonhosted.org/packages/00/0c/c254a68cda6ca3c9972d7d46b04973da98ecf3119f3fd98814d53675cc3e/fensu_cli-0.32.0-py3-none-win_amd64.whl", hash = "sha256:4ac4f7a8a729a48fc1ba185fca96d68ca2e6d61a9bd6b75ba0ec80c52466b147", size = 7751254, upload-time = "2026-12-02T12:36:32.026Z" },
 ]
 
 [[package]]
@@ -3820,7 +3820,7 @@ dev = [
     { name = "dbt-postgres", specifier = ">=1.9.0,<1.11" },
     { name = "dbt-snowflake", specifier = "==1.12.0b1" },
     { name = "dbt-sqlserver", specifier = ">=1.9.0,<1.11" },
-    { name = "fensu", specifier = ">=0.31.1" },
+    { name = "fensu", specifier = ">=0.32.0" },
     { name = "jsonschema", specifier = ">=4.23.0" },
     { name = "maturin", specifier = ">=1.9,<2" },
     { name = "pre-commit", specifier = ">=4.3.0" },
