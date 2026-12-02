@@ -32,8 +32,8 @@ import type {
 	Run,
 	RunDetail,
 	RunEdge,
-	RunEventPage,
-	RunEventQuery,
+	RunFollowFrom,
+	RunFollowRead,
 	RunListQuery,
 	RunNodeError,
 	RunOutputLine,
@@ -41,7 +41,6 @@ import type {
 	NodeOutputPage,
 	NodeOutputSearch,
 	CheckEvidence,
-	RunStatementPage,
 	RunCostRow,
 	IgnoredAuditFailure,
 	CostSummary,
@@ -298,14 +297,14 @@ export class MockApiClient implements ApiClient {
 		return detail && { run: detail.run, children: detail.children };
 	}
 
-	async listRunEvents(scope: Scope, runId: string, query?: RunEventQuery): Promise<RunEventPage> {
+	/** As a server that keeps no output store: the page reads Recall's output instead. */
+	async followRun(scope: Scope, runId: string, from: RunFollowFrom): Promise<RunFollowRead> {
 		this.#location(scope);
-		return this.#operate.listRunEvents(scope, runId, query);
-	}
-
-	async listRunStatements(scope: Scope, runId: string): Promise<RunStatementPage> {
-		this.#location(scope);
-		return this.#operate.listRunStatements(scope, runId);
+		const [events, statements] = await Promise.all([
+			this.#operate.listRunEvents(scope, runId, { after: from.eventsAfter ?? undefined, limit: from.eventLimit, types: from.eventTypes }),
+			this.#operate.listRunStatements(scope, runId)
+		]);
+		return { events, statements, output: from.output ? 'not_kept' : null };
 	}
 
 	async listRunIgnoredAudits(scope: Scope, runId: string): Promise<IgnoredAuditFailure[]> {
