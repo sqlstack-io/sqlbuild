@@ -172,3 +172,12 @@ class SnowflakeLayoutChangeE2ETestCase:
     expected_rebuilt_key: str
     expected_kept_order_ids: tuple[int, ...]
     expected_rebuilt_order_ids: tuple[int, ...]
+
+
+@dataclass(frozen=True)
+class SnowflakePreservedOwnTablesE2ETestCase:
+    """A `preserve` target with a loader schema, and the query a diff compares against its model."""
+
+    description: str
+    right_query_template: str
+    expected_diff_fragment: str
