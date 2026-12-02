@@ -143,6 +143,8 @@ use crate::api::_helpers::resources::{
     run_reads::nodes,
     run_reads::invocations,
     run_reads::recall,
+    run_reads::recall_deliveries,
+    run_reads::recall_delivery_page,
     trigger_reads::current,
     trigger_reads::events,
     trigger_reads::ticks,
@@ -257,6 +259,22 @@ pub(crate) struct ReadAuditQuery {
     pub(crate) after: Option<i64>,
     pub(crate) before: Option<i64>,
     pub(crate) limit: Option<u32>,
+}
+
+/// Finished runs' worker invocations of a location target that ended at or after `since`.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct RecallDeliveriesQuery {
+    pub(crate) since: chrono::DateTime<chrono::Utc>,
+}
+
+/// One page of an invocation's rows, from `table` and `offset` when continuing.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct RecallDeliveryPageQuery {
+    pub(crate) invocation: String,
+    pub(crate) table: Option<sqlbuild_recall::schema::models::Table>,
+    pub(crate) offset: Option<u64>,
 }
 
 #[derive(Debug, Deserialize)]

@@ -1,0 +1,39 @@
+//! One page of a finished run's worker invocation as stored rows, for its location to copy into the target's Recall store.
+
+use uuid::Uuid;
+
+use crate::runs::_helpers::recall_delivery::page::{owned, read_page};
+use crate::runs::constants::RECALL_DELIVERY_TABLES;
+use crate::runs::models::{RecallDeliveryCursor, RecallDeliveryPage};
+use crate::store::errors::ControlError;
+use crate::store::main::begin::begin;
+use crate::store::main::commit::commit;
+use crate::store::models::{ControlStore, TransactionMode};
+
+/// `None` when the invocation is not a finished run's of this location target, or none of its rows remain. Rows are ordered by each table's key, so a page read again holds the same rows.
+pub async fn recall_delivery_page(
+    store: &ControlStore,
+    (location_id, target): (Uuid, &str),
+    (invocation_id, after): (&str, Option<RecallDeliveryCursor>),
+) -> Result<Option<RecallDeliveryPage>, ControlError> {
+    let transaction = begin(store, TransactionMode::Read).await?;
+    let (transaction, owned) = owned(transaction, (location_id, target), invocation_id).await?;
+    if !owned {
+        commit(transaction).await?;
+        return Ok(None);
+    }
+    let start: RecallDeliveryCursor = after.unwrap_or(RecallDeliveryCursor {
+        table: RECALL_DELIVERY_TABLES[0],
+        offset: 0,
+    });
+    let (transaction, page) = read_page(transaction, invocation_id, start).await?;
+    commit(transaction).await?;
+    if page.records.is_empty() && after.is_none() {
+        return Ok(None);
+    }
+    Ok(Some(RecallDeliveryPage {
+        producer_version: page.producer_version.unwrap_or_default(),
+        records: page.records,
+        next: page.next,
+    }))
+}

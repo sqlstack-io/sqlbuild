@@ -21,6 +21,7 @@ from sqlbuild.adapter.relations.main.resolve_relation_location_qualified_name im
 )
 from sqlbuild.compiler.auditing.types import AuditRunScope
 from sqlbuild.diagnostics.main.diagnostics_context import diagnostics_context
+from sqlbuild.errors.contracts.exceptions import ExecutorInputError
 from sqlbuild.executor.auditing.main._audit_failure_message import audit_failure_message
 from sqlbuild.executor.auditing.main._execute import execute_audit
 from sqlbuild.executor.auditing.models import AuditExecutionResult
@@ -30,7 +31,9 @@ from sqlbuild.executor.run._helpers.execution.results import (
     build_failed_result,
     build_skipped_result,
 )
+from sqlbuild.executor.run._helpers.execution.schema import inspect_runtime_relation_schema
 from sqlbuild.executor.run._helpers.reuse.fingerprinting import try_write_fingerprint
+from sqlbuild.executor.run._helpers.validation.contracts import validate_runtime_contract
 from sqlbuild.executor.run.models import (
     HookExecutionResult,
     ModelExecutionResult,
@@ -152,6 +155,21 @@ def execute_in_place_entry(
             hook_results=hook_results,
         )
 
+    try:
+        with diagnostics_context(sqlbuild_phase="contract", sqlbuild_action_name="validate_target"):
+            _validate_contract(context=context, failure_consequence=failure_consequence)
+    except Exception as exc:
+        return build_failed_result(
+            entry=entry,
+            phase=ExecutionPhase.CONTRACT,
+            error=exc,
+            promoted_relation=target_qualified,
+            warnings=warnings,
+            audit_results=audit_results,
+            statement_recorder=statement_recorder,
+            hook_results=hook_results,
+        )
+
     audit_error: bool = False
     audit: AuditPlanEntry
     for audit in model_audits:
@@ -246,6 +264,31 @@ def execute_in_place_entry(
         lifecycle_events=statement_recorder.snapshot(),
         hook_results=tuple(hook_results),
     )
+
+
+def _validate_contract(*, context: ModelMaterializationContext, failure_consequence: str) -> None:
+    """Check a created relation's column names against its enforced contract."""
+
+    entry: ModelPlanEntry = context.entry
+    if not entry.contract_enforced:
+        return
+    try:
+        validate_runtime_contract(
+            entry=entry,
+            actual_columns=inspect_runtime_relation_schema(
+                adapter=context.adapter,
+                connection=context.connection,
+                database=entry.destination.database,
+                schema=entry.destination.schema,
+                name=entry.destination.name,
+            ),
+            dialect=context.adapter.sql_analysis_dialect_name,
+            check_types=False,
+        )
+    except ExecutorInputError as error:
+        raise ExecutorInputError(
+            f"{error.message} ({failure_consequence})", code=error.code, help=error.help
+        ) from error
 
 
 def _create_view_replacing_table(

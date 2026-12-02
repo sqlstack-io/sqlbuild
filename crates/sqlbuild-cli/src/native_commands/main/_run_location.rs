@@ -23,6 +23,7 @@ use crate::native_commands::_helpers::location::execution::apply_dev_controls;
 use crate::native_commands::_helpers::location::execution::{
     dev_controls, location_clock, location_heartbeats, next_turn,
 };
+use crate::native_commands::_helpers::location::recall_delivery::location_recall_deliveries;
 use crate::native_commands::_helpers::location::republish::start_republish;
 use crate::native_commands::_helpers::location::shutdown::shutdown_signal;
 use crate::native_commands::_helpers::location::sync_report::report_recovery;
@@ -55,6 +56,7 @@ pub(super) async fn run_location(
         tokio::select! {
             result = watch_location(&options, script, (bearer, &client, &poll), (requests, controls, &republisher)) => result,
             result = location_heartbeats(&options, bearer, session_id) => result,
+            result = location_recall_deliveries(&options, script, (bearer, session_id)) => result,
         }
     };
     let (serving, compiler) = tokio::join!(

@@ -349,6 +349,7 @@ const verdictLabel: Record<LocationVerdictFact['fact'], string> = {
 	schedule_overdue: eventKindLabel.tick_overdue,
 	trigger_skipped: eventKindLabel.trigger_skipped,
 	sink_failing: eventKindLabel.event_sink_failed,
+	recall_backlog: 'Recall copies waiting',
 	calendar_low: eventKindLabel.calendar_horizon_low,
 	calendar_times_dropped: eventKindLabel.calendar_times_dropped,
 	sensor_rechecked: eventKindLabel.sensor_rechecked,

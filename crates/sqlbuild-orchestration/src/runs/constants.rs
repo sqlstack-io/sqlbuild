@@ -19,6 +19,23 @@ pub(crate) const OUTPUT_BATCH_CHUNKS: usize = 256;
 pub(crate) const OUTPUT_BATCH_BYTES: usize = 1_048_576;
 pub(crate) const RECALL_BATCH_ROWS: usize = 500;
 pub(crate) const RECALL_INVOCATION_ID_BYTES: usize = 256;
+/// The order a location copies an invocation's rows in: its invocations row last, because a target that holds it holds the rest. Conflicts and metadata are each store's own.
+pub(crate) const RECALL_DELIVERY_TABLES: [sqlbuild_recall::schema::models::Table; 8] = [
+    sqlbuild_recall::schema::models::Table::Output,
+    sqlbuild_recall::schema::models::Table::Events,
+    sqlbuild_recall::schema::models::Table::Diagnostics,
+    sqlbuild_recall::schema::models::Table::Artifacts,
+    sqlbuild_recall::schema::models::Table::ArtifactRefs,
+    sqlbuild_recall::schema::models::Table::Heartbeats,
+    sqlbuild_recall::schema::models::Table::Delivery,
+    sqlbuild_recall::schema::models::Table::Invocations,
+];
+/// The most rows one delivery page holds.
+pub(crate) const RECALL_DELIVERY_PAGE_ROWS: usize = 500;
+/// A delivery page stops adding rows once their text and bytes pass this size; it always holds at least one row.
+pub(crate) const RECALL_DELIVERY_PAGE_BYTES: usize = 2 * 1024 * 1024;
+/// Worker namespaces one delivery listing statement reads.
+pub(crate) const RECALL_DELIVERY_CLAIMS_PER_STATEMENT: usize = 50;
 
 /// Manual requests derive their audit event ID from the run ID so retries find the original.
 pub(crate) const MANUAL_JOB_AUDIT_TAG: &[u8] = b"manual-job-request";

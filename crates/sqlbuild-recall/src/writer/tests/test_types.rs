@@ -425,3 +425,11 @@ impl RecallStoreOpener for SlowFinalRowsStore {
         Duration::from_millis(10)
     }
 }
+
+pub(crate) struct DeliveredLookupTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) stored: usize,
+    pub(crate) asked: usize,
+    pub(crate) expected_held: usize,
+    pub(crate) expected_within: Duration,
+}
