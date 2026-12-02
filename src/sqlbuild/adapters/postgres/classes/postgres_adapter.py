@@ -394,20 +394,24 @@ class PostgresAdapter(
     ) -> bool:
         """Answer from the build's listing of the schema; one relation's catalog read otherwise."""
 
+        reachable: tuple[str, ...] = tuple(dict.fromkeys((name, name.lower())))
         if schema:
-            answered, listed = RunRelationListings.listing_answer(
-                adapter=self,
-                connection=connection,
-                database=database,
-                schema=schema,
-                name=name,
-                fold=str,
-            )
-            if answered:
-                return listed is not None
+            answers: list[tuple[bool, RelationInfo | None]] = [
+                RunRelationListings.listing_answer(
+                    adapter=self,
+                    connection=connection,
+                    database=database,
+                    schema=schema,
+                    name=stored,
+                    fold=str,
+                )
+                for stored in reachable
+            ]
+            if all(answered for answered, _ in answers):
+                return any(listed is not None for _, listed in answers)
         cursor: Any = connection.execute(
             "SELECT 1 FROM information_schema.tables "
-            f"WHERE table_name = {_quote_sql_string(name)}"
+            f"WHERE table_name IN ({', '.join(_quote_sql_string(stored) for stored in reachable)})"
             + (f" AND table_schema = {_quote_sql_string(schema)}" if schema else "")
             + (f" AND table_catalog = {_quote_sql_string(database)}" if database else "")
         )
@@ -425,7 +429,7 @@ class PostgresAdapter(
             "SELECT table_name, table_schema, table_type "
             "FROM information_schema.tables WHERE 1=1"
             + _build_schemas_filter(schemas=schemas)
-            + _build_names_filter(names=names, ignore_case=True)
+            + _build_names_filter(names=names, fold_unquoted=True)
             + (f" AND table_catalog = {_quote_sql_string(database)}" if database else "")
         )
         cursor: Any = connection.execute(query)
@@ -459,7 +463,7 @@ class PostgresAdapter(
             "SELECT routine_name, routine_schema, routine_type "
             "FROM information_schema.routines WHERE 1=1"
             + _build_schemas_filter(schemas=schemas, column_name="routine_schema")
-            + _build_names_filter(names=names, column_name="routine_name", ignore_case=True)
+            + _build_names_filter(names=names, column_name="routine_name", fold_unquoted=True)
             + (f" AND routine_catalog = {_quote_sql_string(database)}" if database else "")
         )
         cursor: Any = connection.execute(query)
@@ -515,7 +519,7 @@ class PostgresAdapter(
             "SELECT table_name, column_name, data_type "
             "FROM information_schema.columns WHERE 1=1"
             + _build_schemas_filter(schemas=schemas)
-            + _build_names_filter(names=names, ignore_case=True)
+            + _build_names_filter(names=names, fold_unquoted=True)
             + (f" AND table_catalog = {_quote_sql_string(database)}" if database else "")
             + " ORDER BY table_name, ordinal_position"
         )

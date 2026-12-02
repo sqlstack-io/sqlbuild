@@ -16,13 +16,15 @@ from tests.integration.src.sqlbuild.adapters.postgres.helpers import (
     fetch_rows,
 )
 
-_ORDERS_MODEL: str = """MODEL (
-  description "Orders as they arrive",
-  materialized incremental,
+_APPEND: str = """materialized incremental,
   incremental_strategy append,
   cursor ordered_at,
   cursor_type timestamp,
-  cursor_grain second,
+  cursor_grain second,"""
+_TABLE: str = "materialized table,"
+_ORDERS_MODEL: str = """MODEL (
+  description "Orders as they arrive",
+  {materialization}
   alias {alias},
 );
 
@@ -35,18 +37,33 @@ SELECT id, ordered_at FROM __source("raw_orders")
     [
         PostgresAliasCaseTestCase(
             description="a mixed-case alias is found as the table Postgres folded it to",
+            materialization=_APPEND,
             alias="orders_LOG",
             expected_table="orders_log",
         ),
         PostgresAliasCaseTestCase(
             description="a lower-case alias",
+            materialization=_APPEND,
             alias="orders_log",
             expected_table="orders_log",
+        ),
+        PostgresAliasCaseTestCase(
+            description="a table model with a mixed-case alias is replaced on its second build",
+            materialization=_TABLE,
+            alias="orders_LOG",
+            expected_table="orders_log",
+        ),
+        PostgresAliasCaseTestCase(
+            description="a quoted table differing only in case is not taken for the model's",
+            materialization=_APPEND,
+            alias="orders_log",
+            expected_table="orders_log",
+            existing_tables=("Orders_Log",),
         ),
     ],
     ids=lambda case: case.description,
 )
-def test_given_an_aliased_append_model_when_built_twice_then_the_second_build_appends_to_it(
+def test_given_an_aliased_model_when_built_twice_then_the_second_build_finds_its_table(
     test_case: PostgresAliasCaseTestCase,
     tmp_path: Path,
     adapter: PostgresAdapter,
@@ -59,6 +76,10 @@ def test_given_an_aliased_append_model_when_built_twice_then_the_second_build_ap
         connection=connection,
         statements=(
             f"CREATE TABLE {postgres_schema}.raw_orders (id integer, ordered_at timestamp)",
+            *(
+                f'CREATE TABLE {postgres_schema}."{name}" (id integer)'
+                for name in test_case.existing_tables
+            ),
             f"INSERT INTO {postgres_schema}.raw_orders VALUES "
             "(1, '2026-01-01 00:00:00'), (2, '2026-01-01 01:00:00')",
         ),
@@ -90,7 +111,7 @@ def test_given_an_aliased_append_model_when_built_twice_then_the_second_build_ap
         f"    schema: {postgres_schema}\n    table: raw_orders\n"
     )
     (project_dir / "sql" / "models" / "orders.sql").write_text(
-        _ORDERS_MODEL.format(alias=test_case.alias)
+        _ORDERS_MODEL.format(materialization=test_case.materialization, alias=test_case.alias)
     )
     build: list[str] = ["--project-dir", str(project_dir), "--no-color", "build"]
 
@@ -122,6 +143,8 @@ def test_given_an_aliased_append_model_when_built_twice_then_the_second_build_ap
     )
 
     assert (first_exit_code, second_exit_code) == (0, 0), test_case.description
-    assert tables == ((test_case.expected_table,), ("raw_orders",)), test_case.description
+    assert sorted(str(row[0]) for row in tables) == sorted(
+        (test_case.expected_table, "raw_orders", *test_case.existing_tables)
+    ), test_case.description
     assert first_rows == ((1,),), test_case.description
     assert new_rows == ((1,),), test_case.description

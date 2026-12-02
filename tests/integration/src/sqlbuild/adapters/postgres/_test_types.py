@@ -127,8 +127,10 @@ class PostgresRebuiltRowsTestCase:
 
 @dataclass(frozen=True)
 class PostgresAliasCaseTestCase:
-    """An append incremental's alias, and the table Postgres stores it as."""
+    """A model's materialization and alias, a table created first, and the tables left after."""
 
     description: str
+    materialization: str
     alias: str
     expected_table: str
+    existing_tables: tuple[str, ...] = ()
