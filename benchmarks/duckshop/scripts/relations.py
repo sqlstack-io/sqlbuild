@@ -80,7 +80,7 @@ def objects(compile_json: dict[str, object]) -> tuple[str, list[tuple[str, str]]
     found: list[tuple[str, str]] = []
     for model in resources["models"]:  # type: ignore[index]
         kind = "VIEW" if model["materialized"] == "view" else "TABLE"
-        found.append((kind, model["name"]))
+        found.append((kind, str(model["qualified_name"]).rsplit(".", 1)[-1]))
     for seed in resources["seeds"]:  # type: ignore[index]
         found.append(("TABLE", seed["name"]))
     for name in managed_sources():
