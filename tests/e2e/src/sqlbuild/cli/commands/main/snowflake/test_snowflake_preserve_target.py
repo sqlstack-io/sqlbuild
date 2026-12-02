@@ -14,6 +14,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.snowflake.helpers import (
     build_snowflake_project_toml,
     cleanup_snowflake_schema,
     fetch_snowflake_rows,
+    fetch_snowflake_schema_names,
 )
 from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import prepare_inline_project, run_sqb
 from tests.integration.src.sqlbuild.adapters.snowflake.helpers import (
@@ -28,9 +29,10 @@ from tests.integration.src.sqlbuild.adapters.snowflake.helpers import (
         SnowflakePreservedOwnTablesE2ETestCase(
             description="own tables and diff scratch tables go to the loader schema",
             right_query_template=(
-                "SELECT order_id, amount_cents + 1 AS amount_cents FROM {model_schema}.orders"
+                "SELECT order_id, amount_cents FROM {model_schema}.orders WHERE order_id = 1"
             ),
-            expected_diff_fragment="Query diff immediate cleanup  OK  (2 removed",
+            expected_diff_exit_code=1,
+            expected_cleanup_fragment="Query diff immediate cleanup  OK  (2 removed",
         )
     ],
     ids=lambda case: case.description,
@@ -38,25 +40,33 @@ from tests.integration.src.sqlbuild.adapters.snowflake.helpers import (
 def test_given_preserve_target_when_building_and_diffing_on_snowflake_then_no_preserve_schema(
     tmp_path: Path, test_case: SnowflakePreservedOwnTablesE2ETestCase
 ) -> None:
-    model_schema: str = build_unique_schema_name(prefix="sqlbuild_preserve_models").upper()
-    state_schema: str = build_unique_schema_name(prefix="sqlbuild_preserve_state").upper()
+    model_schema: str = build_unique_schema_name(prefix="sqlbuild_preserve_models")
+    state_schema: str = build_unique_schema_name(prefix="sqlbuild_preserve_state")
     database: str = str(build_snowflake_connection_config(schema=state_schema)["database"])
-    project_toml: str = (
-        build_snowflake_project_toml(project_name="snowflake_preserve", schema_name="preserve")
-        .replace('defer_sources_to = "dev"\n', f'loader_schema = "{state_schema}"\n')
-        .replace('materialized = "table"\n', f'materialized = "table"\nschema = "{model_schema}"\n')
-    )
+    connection_toml, targets_header, _ = build_snowflake_project_toml(
+        project_name="snowflake_preserve", schema_name="preserve"
+    ).partition("[targets.dev]\n")
+    assert targets_header, "the Snowflake project helper no longer writes [targets.dev]"
     project_dir: Path = prepare_inline_project(
         tmp_path=tmp_path,
         project_name="snowflake_preserve",
         repo_files={
-            "sqlbuild_project.toml": project_toml + "\n[rules]\nselect = []\n",
+            "sqlbuild_project.toml": (
+                f"{connection_toml}[targets.dev]\n"
+                f'database = "{database}"\nschema = "preserve"\n'
+                f'loader_schema = "{state_schema}"\n\n'
+                f'[defaults]\nmaterialized = "table"\nschema = "{model_schema}"\n\n'
+                "[rules]\nselect = []\n"
+            ),
             "sql/models/orders.sql": (
                 'MODEL (description "Orders.");\n\n'
                 "SELECT 1 AS order_id, 100 AS amount_cents\n"
                 "UNION ALL\nSELECT 2 AS order_id, 200 AS amount_cents\n"
             ),
         },
+    )
+    assert fetch_snowflake_schema_names(schema_name=state_schema, name="PRESERVE") == (), (
+        "a PRESERVE schema already exists in the test database; drop it before running this test"
     )
 
     try:
@@ -76,12 +86,8 @@ def test_given_preserve_target_when_building_and_diffing_on_snowflake_then_no_pr
             ),
             project_dir=project_dir,
         )
-        preserve_schemas: tuple[tuple[object, ...], ...] = fetch_snowflake_rows(
-            schema_name=state_schema,
-            sql=(
-                f"SELECT schema_name FROM {database}.information_schema.schemata "
-                "WHERE UPPER(schema_name) = 'PRESERVE'"
-            ),
+        preserve_schemas: tuple[str, ...] = fetch_snowflake_schema_names(
+            schema_name=state_schema, name="PRESERVE"
         )
         cost_schemas: tuple[tuple[object, ...], ...] = fetch_snowflake_rows(
             schema_name=state_schema,
@@ -93,10 +99,12 @@ def test_given_preserve_target_when_building_and_diffing_on_snowflake_then_no_pr
         )
 
         assert build.returncode == 0, build.stdout + build.stderr
+        assert diff.returncode == test_case.expected_diff_exit_code, diff.stdout + diff.stderr
         assert f"Query diff materialization  OK  ({state_schema};" in diff.stderr, diff.stderr
-        assert test_case.expected_diff_fragment in diff.stderr, diff.stderr
+        assert test_case.expected_cleanup_fragment in diff.stderr, diff.stderr
         assert preserve_schemas == ()
         assert cost_schemas == ((state_schema,),)
     finally:
         cleanup_snowflake_schema(schema_name=model_schema)
         cleanup_snowflake_schema(schema_name=state_schema)
+        cleanup_snowflake_schema(schema_name="PRESERVE")

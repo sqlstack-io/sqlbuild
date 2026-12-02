@@ -180,4 +180,5 @@ class SnowflakePreservedOwnTablesE2ETestCase:
 
     description: str
     right_query_template: str
-    expected_diff_fragment: str
+    expected_diff_exit_code: int
+    expected_cleanup_fragment: str
