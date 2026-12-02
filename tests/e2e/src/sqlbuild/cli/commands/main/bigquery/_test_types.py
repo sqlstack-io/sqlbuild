@@ -176,3 +176,9 @@ class BigQueryViewContractE2ETestCase:
     expected_return_code: int
     expected_output: str
     expected_downstream_tables: int
+
+
+@dataclass(frozen=True)
+class BigQueryDateSnapshotE2ETestCase:
+    description: str
+    expected_rows: tuple[tuple[object, ...], ...]

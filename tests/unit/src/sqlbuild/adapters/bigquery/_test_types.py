@@ -144,6 +144,13 @@ class BigQueryExecutionErrorTestCase:
 
 
 @dataclass(frozen=True)
+class BigQueryTimestampSnapshotApplyTestCase:
+    description: str
+    invalidate_hard_deletes: bool
+    expected_insert_fragment: str
+
+
+@dataclass(frozen=True)
 class BigQueryRenderCursorBoundLiteralTestCase:
     description: str
     value: str

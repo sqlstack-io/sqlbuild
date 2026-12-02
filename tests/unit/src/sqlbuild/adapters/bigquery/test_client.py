@@ -60,6 +60,7 @@ from tests.unit.src.sqlbuild.adapters.bigquery._test_types import (
     BigQuerySchemaExistsTestCase,
     BigQueryTableFreshnessBatchTestCase,
     BigQueryTableFreshnessWildcardTestCase,
+    BigQueryTimestampSnapshotApplyTestCase,
 )
 from tests.unit.src.sqlbuild.adapters.bigquery.helpers import (
     FakeBigQueryBadRequest,
@@ -755,6 +756,46 @@ def test_given_submitted_bigquery_job_when_query_result_fails_then_terminal_reta
         "statement_failed",
     )
     assert events[-1].payload["job_id"] == "job-current"
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        BigQueryTimestampSnapshotApplyTestCase(
+            description="types a new version's open valid-to like updated_at",
+            invalidate_hard_deletes=False,
+            expected_insert_fragment="CASE WHEN 1 = 0 THEN __source.updated_on END FROM plans_typed",
+        ),
+        BigQueryTimestampSnapshotApplyTestCase(
+            description="types the open valid-to like updated_at when hard deletes close versions",
+            invalidate_hard_deletes=True,
+            expected_insert_fragment="CASE WHEN 1 = 0 THEN __source.updated_on END FROM plans_typed",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_timestamp_snapshot_when_rendering_changes_then_bigquery_inserts_typed_valid_to(
+    test_case: BigQueryTimestampSnapshotApplyTestCase,
+) -> None:
+    adapter: BigQueryAdapter = BigQueryAdapter()
+
+    statements: tuple[str, ...] = adapter.render_apply_timestamp_snapshot_changes(
+        destination="plan_days",
+        origin="plans_typed",
+        unique_key=("customer_id",),
+        updated_at_column="updated_on",
+        observed_at_column=None,
+        valid_from_column="dbt_valid_from",
+        valid_to_column="dbt_valid_to",
+        initial_valid_from=None,
+        output_columns=("customer_id", "plan", "updated_on"),
+        invalidate_hard_deletes=test_case.invalidate_hard_deletes,
+    )
+
+    assert any(
+        statement.startswith("INSERT") and test_case.expected_insert_fragment in statement
+        for statement in statements
+    )
 
 
 @pytest.mark.parametrize(
