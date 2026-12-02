@@ -174,6 +174,10 @@ The janitor prunes old rows from SQLBuild's state tables, keeping the latest
 | `_sqlbuild_source_freshness` | Rows per identity |
 | `_sqlbuild_consumption` | Builds of each model and seed |
 | `_sqlbuild_audit_results` | Results of each check |
+| `_sqlbuild_resource_costs` | Cost observations of each run, per resource and warehouse |
+
+The janitor prunes these tables in each schema the project writes to, and in the schema that holds
+SQLBuild's own tables, such as the `loader_schema` of a target whose `schema` is `preserve`.
 
 This is separate from relation retention.
 
