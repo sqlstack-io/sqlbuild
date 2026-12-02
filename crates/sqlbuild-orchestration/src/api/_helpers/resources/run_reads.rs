@@ -7,12 +7,19 @@ use uuid::Uuid;
 
 use crate::api::_helpers::authentication::bearer::{require_location, require_resource};
 use crate::api::errors::ApiError;
-use crate::api::models::{ReadQuery, ReadResource, RunRecallPath, RunRecallQuery};
+use crate::api::models::{
+    ReadQuery, ReadResource, RecallDeliveriesQuery, RecallDeliveryPageQuery, RunRecallPath,
+    RunRecallQuery,
+};
 use crate::credentials::models::TokenIdentity;
 use crate::runs::main::listings::list_run_nodes::list_run_nodes;
 use crate::runs::main::listings::list_runs::list_runs;
+use crate::runs::main::listings::recall_deliveries::recall_deliveries as list_recall_deliveries;
+use crate::runs::main::listings::recall_delivery_page::recall_delivery_page as read_recall_delivery_page;
 use crate::runs::main::listings::run_invocations::run_invocations;
-use crate::runs::models::{RunNodeRecord, RunRecord};
+use crate::runs::models::{
+    RecallDeliveryCursor, RecallDeliveryInvocation, RecallDeliveryPage, RunNodeRecord, RunRecord,
+};
 use crate::store::main::begin::begin;
 use crate::store::main::commit::commit;
 use crate::store::main::list_recall_invocations::list_recall_invocations;
@@ -111,6 +118,53 @@ pub(crate) async fn recall(
         )
         .await?,
     ))
+}
+
+#[utoipa::path(get, path = "/api/locations/{location_id}/targets/{target}/recall-deliveries", operation_id = "list_recall_deliveries",
+    params(("location_id" = Uuid, Path), ("target" = String, Path),
+        ("since" = chrono::DateTime<chrono::Utc>, Query, description = "Runs that ended at or after this time")),
+    responses((status = 200, body = Vec<RecallDeliveryInvocation>), (status = 401, description = "Invalid credential"),
+        (status = 403, description = "Location not authorized")), security(("bearer" = [])))]
+pub(crate) async fn recall_deliveries(
+    State(store): State<ControlStore>,
+    Extension(identity): Extension<TokenIdentity>,
+    Path((location_id, target)): Path<(Uuid, String)>,
+    Query(options): Query<RecallDeliveriesQuery>,
+) -> Result<Json<Vec<RecallDeliveryInvocation>>, ApiError> {
+    require_location(&identity, location_id)?;
+    Ok(Json(
+        list_recall_deliveries(&store, (location_id, &target), options.since).await?,
+    ))
+}
+
+#[utoipa::path(get, path = "/api/locations/{location_id}/targets/{target}/recall-deliveries/page", operation_id = "read_recall_delivery_page",
+    params(("location_id" = Uuid, Path), ("target" = String, Path),
+        ("invocation" = String, Query, description = "A worker invocation the delivery listing named"),
+        ("table" = Option<String>, Query, description = "The table the previous page's `next` named"),
+        ("offset" = Option<u64>, Query, description = "The offset the previous page's `next` named")),
+    responses((status = 200, body = RecallDeliveryPage), (status = 400, description = "Invalid page position"),
+        (status = 401, description = "Invalid credential"), (status = 403, description = "Location not authorized"),
+        (status = 404, description = "Invocation not found")), security(("bearer" = [])))]
+pub(crate) async fn recall_delivery_page(
+    State(store): State<ControlStore>,
+    Extension(identity): Extension<TokenIdentity>,
+    Path((location_id, target)): Path<(Uuid, String)>,
+    Query(options): Query<RecallDeliveryPageQuery>,
+) -> Result<Json<RecallDeliveryPage>, ApiError> {
+    require_location(&identity, location_id)?;
+    let after = options.table.map(|table| RecallDeliveryCursor {
+        table,
+        offset: options.offset.unwrap_or(0),
+    });
+    read_recall_delivery_page(&store, (location_id, &target), (&options.invocation, after))
+        .await?
+        .map(Json)
+        .ok_or_else(|| ApiError {
+            status: StatusCode::NOT_FOUND,
+            message: "run invocation not found".into(),
+            decision_id: None,
+            cause: None,
+        })
 }
 
 /// The run's scheduler and worker invocations, read in their own transaction.

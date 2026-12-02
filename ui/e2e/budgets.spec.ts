@@ -464,74 +464,76 @@ const holdMockReads = (page: Page, on: boolean) => page.evaluate((o) => (window 
 const FOLDER_ROW = '[data-testid="folder-tree"] tbody tr[data-path], [data-testid="folder-tree"] tbody tr.leaf';
 const ISSUE = 'section.health .issues .issue';
 
-test('Overview and folder view on a 10,000-node project', async ({ page }) => {
-	test.setTimeout(300_000);
+/** The Overview and folder view gestures, on the huge project of `size` nodes; each one's cost by its budget's name. */
+async function overviewGestures(page: Page, size: number): Promise<Record<string, Cost>> {
 	// The mock client's reply latency (`latencyMs`).
 	await page.addInitScript(holdReads, 120);
-	const cdp = await open(page, '/?mock&huge&still', ISSUE);
+	const cdp = await open(page, `/?mock&huge=${size}&still`, ISSUE);
 	const quiet = async () => {
 		await page.waitForLoadState('networkidle');
 		await frames(page, 4);
 	};
-	judge(
-		'10K open the folder view',
-		await cost(page, cdp, FOLDER_ROW, async () => {
-			await page.getByTestId('all-folders').click();
-			await page.locator(FOLDER_ROW).nth(19).waitFor();
-		}),
-		BUDGETS['10K open the folder view']
-	);
-	judge(
-		'10K expand all',
-		await cost(page, cdp, FOLDER_ROW, async () => {
-			await page.getByRole('button', { name: 'Expand all' }).click();
-			await page.locator('[data-testid="folder-tree"] tbody tr.leaf, [data-testid="folder-more"]').first().waitFor();
-		}),
-		BUDGETS['10K expand all']
-	);
+	// The Overview's first reads answer in the page, which networkidle doesn't see: on a slowed machine their
+	// answers would otherwise land in the first gesture.
+	await page.waitForFunction(() => ((window as unknown as { __sqbRepliesPending?: number }).__sqbRepliesPending ?? 0) === 0);
+	await quiet();
+	const costs: Record<string, Cost> = {};
+	const step = async (name: string, drawn: string, act: () => Promise<void>) => {
+		costs[name] = await cost(page, cdp, drawn, act);
+		if (size === 10_000) judge(name, costs[name], BUDGETS[name]);
+		else console.info(`BUDGET ${name} at ${size} rate=${RATE} ${JSON.stringify(costs[name])}`);
+	};
+	await step('10K open the folder view', FOLDER_ROW, async () => {
+		await page.getByTestId('all-folders').click();
+		await page.locator(FOLDER_ROW).nth(19).waitFor();
+	});
+	await step('10K expand all', FOLDER_ROW, async () => {
+		await page.getByRole('button', { name: 'Expand all' }).click();
+		await page.locator('[data-testid="folder-tree"] tbody tr.leaf, [data-testid="folder-more"]').first().waitFor();
+	});
 	await page.getByRole('button', { name: 'Collapse all' }).click();
 	await quiet();
-	judge(
-		'10K open one folder',
-		await cost(page, cdp, FOLDER_ROW, async () => {
-			await page.getByTestId('folder-toggle').first().click();
-			await page.locator('[data-testid="folder-toggle"][aria-expanded="true"]').first().waitFor();
-		}),
-		BUDGETS['10K open one folder']
-	);
+	await step('10K open one folder', FOLDER_ROW, async () => {
+		await page.getByTestId('folder-toggle').first().click();
+		await page.locator('[data-testid="folder-toggle"][aria-expanded="true"]').first().waitFor();
+	});
 	await page.getByRole('button', { name: 'Expand all' }).click();
 	await quiet();
 	const tree = (await page.getByTestId('folder-tree').locator('tbody').boundingBox())!;
-	judge(
-		'10K opened tree scroll',
-		await cost(page, cdp, FOLDER_ROW, () => wheel(page, { x: tree.x + tree.width / 2, y: Math.min(tree.y + 200, 800) }, 20, (i) => (i < 10 ? 400 : -400))),
-		BUDGETS['10K opened tree scroll']
-	);
-	judge(
-		'10K back to the Overview',
-		await cost(page, cdp, ISSUE, async () => {
-			await page.locator('nav a', { hasText: 'Overview' }).first().click();
-			await page.locator(ISSUE).first().waitFor();
-		}),
-		BUDGETS['10K back to the Overview']
-	);
+	await step('10K opened tree scroll', FOLDER_ROW, () => wheel(page, { x: tree.x + tree.width / 2, y: Math.min(tree.y + 200, 800) }, 20, (i) => (i < 10 ? 400 : -400)));
+	await step('10K back to the Overview', ISSUE, async () => {
+		await page.locator('nav a', { hasText: 'Overview' }).first().click();
+		await page.locator(ISSUE).first().waitFor();
+	});
 	const stale = page.locator(ISSUE, { hasText: 'out of date' });
 	let listedWhileReading = -1;
-	judge(
-		'10K acknowledge nodes out of date',
-		await cost(page, cdp, ISSUE, async () => {
-			// The Overview's read that follows is held: the item must leave the list without waiting for it.
-			await holdMockReads(page, true);
-			await stale.getByRole('button', { name: 'Acknowledge' }).click();
-			await frames(page, 4);
-			listedWhileReading = await stale.count();
-			await holdMockReads(page, false);
-			await page.waitForFunction(() => ![...document.querySelectorAll('section.health .issues .issue')].some((e) => e.textContent?.includes('out of date')));
-		}),
-		BUDGETS['10K acknowledge nodes out of date']
-	);
+	await step('10K acknowledge nodes out of date', ISSUE, async () => {
+		// The Overview's read that follows is held: the item must leave the list without waiting for it.
+		await holdMockReads(page, true);
+		await stale.getByRole('button', { name: 'Acknowledge' }).click();
+		await frames(page, 4);
+		listedWhileReading = await stale.count();
+		await holdMockReads(page, false);
+		await page.waitForFunction(() => ![...document.querySelectorAll('section.health .issues .issue')].some((e) => e.textContent?.includes('out of date')));
+	});
 	console.info(`BUDGET 10K acknowledged item still listed while the Overview reads again: ${listedWhileReading}`);
 	expect.soft(listedWhileReading, 'an acknowledged item leaves the list at once, not after the Overview is read again').toBe(0);
+	return costs;
+}
+
+test('Overview and folder view on a 10,000-node project', async ({ page, browser }) => {
+	test.setTimeout(400_000);
+	const half = await browser.newPage();
+	const small = await overviewGestures(half, 5_000);
+	await half.close();
+	const large = await overviewGestures(page, 10_000);
+	// The same gestures on a project of half the size, in the same folders: what they cost for each node
+	// the larger project adds. One more pass over every node adds at least one call a node.
+	for (const [name, limit] of Object.entries(CALLS_PER_ADDED_NODE)) {
+		const perNode = (large[name].calls - small[name].calls) / 5_000;
+		console.info(`BUDGET ${name} calls per added node ${perNode.toFixed(2)}`);
+		expect.soft(perNode, `${name}: calls ${small[name].calls} at 5,000 nodes, ${large[name].calls} at 10,000`).toBeLessThan(limit);
+	}
 });
 
 // Measured on 3 runs at 1× and 2 at 6× CPU (Chrome throttling), with the breakdown traced from the
@@ -546,6 +548,22 @@ test('Overview and folder view on a 10,000-node project', async ({ page }) => {
 // zoom step restyles every card on every step; a whole-page restyle touches thousands of elements in one
 // recalculation; an animation left running raises `animated`; windowing switched off draws 5,000 rows
 // instead of 20.
+/**
+ * Calls each 10,000-node gesture may add for each node beyond 5,000, just above what it measured, so one more
+ * pass over every node fails whatever the total. Opening the folder view builds the tree from the listing
+ * (43.6: each node's folder and status counted into its folders, the folders' selections, the kind and
+ * status counts, the names the selection bar offers). Back to the Overview and the acknowledgement's read
+ * reuse the listing's folders, counts and selections (0.2). The rest draw only the rows in view (0).
+ */
+const CALLS_PER_ADDED_NODE: Record<string, number> = {
+	'10K open the folder view': 44,
+	'10K expand all': 1,
+	'10K open one folder': 1,
+	'10K opened tree scroll': 1,
+	'10K back to the Overview': 1,
+	'10K acknowledge nodes out of date': 1
+};
+
 const BUDGETS: Record<string, Budget> = {
 	// The group as it opens, every job flat: the same gesture as by folder below, with 42 cards in view
 	// instead of 9, so the settle starts 168 fades on 42 cards (the widest recalculation, 1,304 elements).
@@ -572,14 +590,17 @@ const BUDGETS: Record<string, Budget> = {
 	// One listChecks read (filter counts come from it), 20 rows drawn: 72 row insertions and each new
 	// cell's classes written once, the rest the navigation. Measured restyles 57 (79 at 6×), relayouts
 	// 1,715 (2,789), forced 3, widest 986, animated 3, mutations 238–256, 3,327–3,743 nodes (as garbage
-	// collection finds them).
-	'Checks second visit': { forced: 5, widest: 988, animations: 2, animated: 5, mutations: 276, nodes: 3800, drawn: 24, reads: 1 },
+	// collection finds them). Calls 290,983 (327,138 at 6×, where the Overview's late work lands in the
+	// gesture): the shell's problem banner picks its lead in one pass over the thousands of open problems,
+	// where sorting them cost 880,000.
+	'Checks second visit': { forced: 5, widest: 988, animations: 2, animated: 5, mutations: 276, nodes: 3800, drawn: 24, reads: 1, calls: 330_500 },
 	// 40 scroll steps of 400 px: the window keeps 29 rows (the view and 8 either side); each step swaps
 	// rows in and out (1,822 insertions and removals), gives only the new rows' cells their classes and
 	// sets the two spacers' heights (78). Rewriting every drawn cell's classes on each step costs about
 	// 8,700 more. Measured restyles 1,055, relayouts 33,393, forced 0, widest 357, mutations 4,672;
-	// 3,488–4,420 nodes.
-	'Checks list scroll': { restyles: 1057, relayouts: 33395, forced: 2, widest: 359, animations: 2, animated: 2, mutations: 4685, nodes: 4600, drawn: 32, reads: 0 },
+	// 3,488–4,420 nodes; calls 932,616, Svelte swapping the rows (each column's classes are worked out once,
+	// and only added or redrawn rows are styled).
+	'Checks list scroll': { restyles: 1057, relayouts: 33395, forced: 2, widest: 359, animations: 2, animated: 2, mutations: 4685, nodes: 4600, drawn: 32, reads: 0, calls: 942_000 },
 	// Each section switch replaces the 50 rows it shows (100 row insertions and removals) and reads its
 	// first page once; Changed came with the page, so it reads nothing. Measured the same in every run:
 	// restyles 69/73/66, relayouts 1,050/781/1,011, forced 0, widest 268/251/324, mutations 115/116/112.
@@ -592,31 +613,33 @@ const BUDGETS: Record<string, Budget> = {
 	// The 10,000-node project (`?huge`), measured the same way: DOM changes, nodes, rows and reads the
 	// same in every run. The folder tree windows its rows like any long list; drawing every folder or node
 	// instead adds thousands of rows.
-	// These steps also budget the UI's function calls, measured on 5 runs at 1× and 3 at 6×: the same in
+	// These steps also budget the UI's function calls, measured on 2 runs at 1× and 1 at 6×: the same in
 	// every run, or within 0.6% (one folder's 156 calls). Each budget is about 1% over the highest count, so
 	// script work that costs more fails even when it changes nothing on the page: one more pass over the
 	// 10,000 nodes is 10,000 calls a function it calls.
 	// Opening the folder view reads the selection vocabulary once and draws 40 rows: their cells' classes,
 	// 40 rows' label and wrap classes, the rest the tab switch. Measured restyles 530, relayouts 2,210,
-	// forced 4–5, widest 1,058, animations 1, mutations 274.
-	'10K open the folder view': { restyles: 532, relayouts: 2212, forced: 7, widest: 1060, animations: 3, animated: 3, mutations: 276, nodes: 7300, drawn: 44, reads: 1, calls: 913_000 },
+	// forced 4–5, widest 1,058, animations 1, mutations 274, calls 575,934.
+	'10K open the folder view': { restyles: 532, relayouts: 2212, forced: 7, widest: 1060, animations: 3, animated: 3, mutations: 276, nodes: 7300, drawn: 44, reads: 1, calls: 581_700 },
 	// Expand all swaps the window's rows for the expanded tree's (316 row insertions and removals) and
-	// gives the new rows' cells their classes. Measured restyles 141, relayouts 1,542, forced 0, widest
-	// 362, animations 5, mutations 583.
-	'10K expand all': { restyles: 143, relayouts: 1544, forced: 2, widest: 364, animations: 7, animated: 5, mutations: 585, nodes: 5700, drawn: 28, reads: 0, calls: 270_000 },
+	// gives the new rows' cells their classes; each folder's nodes were sorted when the tree was built.
+	// Measured restyles 141, relayouts 1,542, forced 0, widest 362, animations 5, mutations 583, calls 52,379.
+	'10K expand all': { restyles: 143, relayouts: 1544, forced: 2, widest: 364, animations: 7, animated: 5, mutations: 585, nodes: 5700, drawn: 28, reads: 0, calls: 52_900 },
 	// Opening one folder inserts its 20 subfolder rows and gives their cells their classes; the rows already
-	// drawn keep theirs. Measured restyles 36, relayouts 119, forced 1, widest 100, animations 3, mutations 51.
-	'10K open one folder': { restyles: 38, relayouts: 121, forced: 3, widest: 102, animations: 5, animated: 5, mutations: 53, nodes: 7500, drawn: 48, reads: 0, calls: 29_400 },
+	// drawn keep theirs. Measured restyles 36, relayouts 119, forced 1, widest 100, animations 3, mutations 51,
+	// calls 27,928.
+	'10K open one folder': { restyles: 38, relayouts: 121, forced: 3, widest: 102, animations: 5, animated: 5, mutations: 53, nodes: 7500, drawn: 48, reads: 0, calls: 28_200 },
 	// 20 wheel steps of 400 px over the expanded tree: like the Checks list, each step swaps rows in and out
 	// of the window (2,142) and gives only the new rows' cells their classes. Measured restyles 846,
-	// relayouts 6,354, forced 21–24, widest 167, animations 2, mutations 4,284.
-	'10K opened tree scroll': { restyles: 848, relayouts: 6356, forced: 26, widest: 169, animations: 4, animated: 5, mutations: 4286, nodes: 5700, drawn: 28, reads: 0, calls: 296_000 },
+	// relayouts 6,354, forced 21–24, widest 167, animations 2, mutations 4,284, calls 281,331.
+	'10K opened tree scroll': { restyles: 848, relayouts: 6356, forced: 26, widest: 169, animations: 4, animated: 5, mutations: 4286, nodes: 5700, drawn: 28, reads: 0, calls: 284_200 },
 	// Reads the Overview, its timeline and the cost summary once each, and draws the attention card's 9
-	// items and the timeline, and counts the 10,000 nodes' statuses by folder (6 calls a node). Measured
-	// restyles 91, relayouts 1,502, forced 1, widest 358, animations 5, mutations 106, calls 326,281.
-	'10K back to the Overview': { restyles: 93, relayouts: 1504, forced: 3, widest: 360, animations: 7, animated: 7, mutations: 108, nodes: 4600, drawn: 12, reads: 3, calls: 329_500 },
+	// items and the timeline; the nodes' folders, folder counts and selections were worked out once for the
+	// listing, and the Overview's answer is kept as it came rather than made reactive node by node.
+	// Measured restyles 91, relayouts 1,502, forced 1, widest 358, animations 5, mutations 106, calls 104,152.
+	'10K back to the Overview': { restyles: 93, relayouts: 1504, forced: 3, widest: 360, animations: 7, animated: 7, mutations: 108, nodes: 4600, drawn: 12, reads: 3, calls: 105_200 },
 	// The acknowledgement and the Overview's read that follows it; the item leaves the list at once (the
-	// test holds that read back to check), so 6 DOM changes; the read counts the nodes by folder again.
-	// Measured restyles 18, relayouts 56, forced 0, widest 8, animations 6, calls 107,129.
-	'10K acknowledge nodes out of date': { restyles: 20, relayouts: 58, forced: 2, widest: 10, animations: 8, animated: 2, mutations: 8, nodes: 4700, drawn: 11, reads: 2, calls: 108_200 }
+	// test holds that read back to check), so 6 DOM changes; the read keeps the listing's folder counts.
+	// Measured restyles 18, relayouts 56, forced 0, widest 8, animations 6, calls 11,722.
+	'10K acknowledge nodes out of date': { restyles: 20, relayouts: 58, forced: 2, widest: 10, animations: 8, animated: 2, mutations: 8, nodes: 4700, drawn: 11, reads: 2, calls: 11_850 }
 };

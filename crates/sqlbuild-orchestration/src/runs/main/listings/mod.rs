@@ -7,5 +7,7 @@ pub mod list_person_runs;
 pub mod list_run_claims;
 pub mod list_run_nodes;
 pub mod list_runs;
+pub mod recall_deliveries;
+pub mod recall_delivery_page;
 pub mod run_invocations;
 pub mod runs_invocations;

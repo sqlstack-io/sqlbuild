@@ -13,10 +13,16 @@ const GROUP = 'nightly';
  * is rebuilt, 295,000; filtering and counting the whole log again on each update, rather than the jobs that moved,
  * 391,000; rebuilding every log line on each reload, as deep state's new node proxies do, 443,000.
  */
-const IDLE_CALLS_PER_TICK = 1_500;
+const IDLE_CALLS_PER_TICK = 400;
 const UPDATE_CALLS = 250_000;
-/** How much more the same five updates may cost in a group run twice the size: work per update follows the jobs it moved. */
-const UPDATE_SCALING = 1.6;
+/**
+ * Calls the same five updates add for each node a group run twice the size adds (20 more jobs of 75 nodes), just
+ * above what they measured: work per update follows the jobs it moved. In the run page's own code, 9.9: the few passes
+ * over every node left, such as the summary, skip causes and the timeline's start; one more on each update adds about
+ * 1.6. With the graph drawn, shared code included, 44: every drawn card's wrapper checks itself on each update.
+ */
+const UPDATE_CALLS_PER_ADDED_NODE = { tree: 11, graph: 48 };
+const ADDED_NODES = 20 * 75;
 
 function server(jobs: string[], models?: number): { fake: FakeControl; run: FakeGroupRun } {
 	const fake = new FakeControl({
@@ -501,7 +507,7 @@ test('a live update costs what the jobs it moved hold, not what the whole group 
 	};
 	const small = await cost(20);
 	const large = await cost(40);
-	expect(large / small, `calls for 5 updates: ${small} at 20 jobs, ${large} at 40`).toBeLessThan(UPDATE_SCALING);
+	expect((large - small) / ADDED_NODES, `calls for 5 updates: ${small} at 20 jobs, ${large} at 40`).toBeLessThan(UPDATE_CALLS_PER_ADDED_NODE.tree);
 });
 
 test("a group run's graph redraws a job's card as the job moves", async ({ page }) => {
@@ -535,7 +541,7 @@ test("a live update to a group run's graph costs what the jobs it moved hold, no
 	const small = await cost(20);
 	const large = await cost(40);
 	console.log(`graph: calls for 5 updates ${small.calls} at 20 jobs, ${large.calls} at 40; longest task ${small.long} and ${large.long}`);
-	expect(large.calls / small.calls, `calls for 5 updates: ${small.calls} at 20 jobs, ${large.calls} at 40`).toBeLessThan(UPDATE_SCALING);
+	expect((large.calls - small.calls) / ADDED_NODES, `calls for 5 updates: ${small.calls} at 20 jobs, ${large.calls} at 40`).toBeLessThan(UPDATE_CALLS_PER_ADDED_NODE.graph);
 	// And no single task comes near a second, however fast the machine.
 	expect(large.long).toBeLessThan(500);
 });

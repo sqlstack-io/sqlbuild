@@ -4,8 +4,9 @@ use uuid::Uuid;
 
 use crate::platform::constants::{LOCATION_RETENTION_DAYS, RECENT_HEALTH_LIMIT};
 
-/// Sink delivery reports say nothing of the location's state and would crowd out the reports that do.
-const SINK_REPORTS_EXCLUDED: &str = " AND payload->'report'->'health'->>'kind'<>'sink_deliveries'";
+/// Sink and Recall delivery reports say nothing of the location's state and would crowd out the reports that do.
+const SINK_REPORTS_EXCLUDED: &str =
+    " AND payload->'report'->'health'->>'kind' NOT IN ('sink_deliveries','recall_delivery')";
 use crate::platform::models::{LocationHealth, LocationHealthObservation, LocationHealthReport};
 use crate::store::errors::ControlError;
 use crate::store::main::decode_row::decode_row;

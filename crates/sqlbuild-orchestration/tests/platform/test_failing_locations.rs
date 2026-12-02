@@ -1,4 +1,4 @@
-//! A checking-in location whose latest load failed is a problem people see and a platform event alerts receive, once.
+//! A checking-in location whose latest load failed is a problem people see and a platform event alerts receive, once, however many Recall delivery passes it reported since.
 
 use uuid::Uuid;
 
@@ -6,6 +6,7 @@ use crate::authorization::main::people::bootstrap_user::bootstrap_user;
 use crate::credentials::models::{AuditContext, DefaultRole};
 use crate::credentials::tests::location_helpers::create_location;
 use crate::platform::_helpers::location::liveness::observe_failing_locations;
+use crate::platform::constants::RECENT_HEALTH_LIMIT;
 use crate::platform::main::health::report_location_health::report_location_health;
 use crate::platform::main::person_reads::read_person_problems::read_person_problems;
 use crate::platform::models::{LocationHealth, LocationHealthReport, LocationState};
@@ -58,6 +59,13 @@ fn given_a_location_whose_latest_load_failed_when_problems_are_read_then_it_is_a
                 .await
                 .expect("publish");
             let session_id = Uuid::now_v7();
+            let delivery_passes = std::iter::repeat_with(|| LocationHealth::RecallDelivery {
+                missing: 0,
+                oldest_missing_at: None,
+                delivered: 1,
+                error: None,
+            })
+            .take(RECENT_HEALTH_LIMIT);
             for health in [
                 LocationHealth::Heartbeat {},
                 LocationHealth::CompileFailed {
@@ -65,7 +73,10 @@ fn given_a_location_whose_latest_load_failed_when_problems_are_read_then_it_is_a
                     rules: None,
                     error: Some(test_case.expected_error.to_owned()),
                 },
-            ] {
+            ]
+            .into_iter()
+            .chain(delivery_passes)
+            {
                 report_location_health(
                     store,
                     location,

@@ -6565,7 +6565,7 @@ dependencies = [
 
 [[package]]
 name = "sqlbuild-cli"
-version = "0.285.0"
+version = "0.286.2"
 dependencies = [
  "axum",
  "blake3",
@@ -6750,7 +6750,7 @@ dependencies = [
 
 [[package]]
 name = "sqlbuild-python"
-version = "0.285.0"
+version = "0.286.2"
 dependencies = [
  "chrono",
  "fensu-policy",
@@ -6894,6 +6894,7 @@ dependencies = [
 name = "sqlbuild-python-output"
 version = "0.0.0"
 dependencies = [
+ "chrono",
  "pyo3",
  "serde_json",
  "sqlbuild-analysis",
@@ -6908,6 +6909,8 @@ dependencies = [
  "sqlbuild-python-planner",
  "sqlbuild-python-project",
  "sqlbuild-recall",
+ "tokio",
+ "uuid",
 ]
 
 [[package]]

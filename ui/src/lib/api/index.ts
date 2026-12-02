@@ -65,7 +65,7 @@ async function loadRecording(): Promise<Recording> {
  * With the mock, `?as=<role>`, `?events=none|all` and `?live=reconnecting|offline`
  * adjust it for demos, `?awkward` stretches every list to thousands of rows with very long
  * names, for the layout test, `?calm` reports nothing needing attention, `?large` swaps in a catalog the size of a real project, `?huge` one
- * of about 10,000 nodes in nested folders, for the Overview's and the folder view's performance budgets,
+ * of about 10,000 nodes in nested folders (`?huge=5000` the same folders with half the nodes), for the Overview's and the folder view's performance budgets,
  * `?secrets` runs the location without the orders API's key (`?secrets=sink` also without a sink's secret), `?still` keeps runs from advancing on their own, `?signin=password` signs people in with
  * passwords instead of SSO, and `?serviceaccounts=none` starts with no service accounts.
  */
@@ -98,7 +98,7 @@ export function createClient(
   // `?costs`: the Cost page's reads and selections answered by a large Snowflake project (cost-project.ts).
   const costed = search.has("costs") ? costProject(mock) : mock;
   const sized = search.has("huge")
-    ? hugeProject(costed)
+    ? hugeProject(costed, Number(search.get("huge")) || undefined)
     : search.has("large") || summary
       ? largeProject(costed, { summary })
       : costed;
