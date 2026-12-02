@@ -31,7 +31,8 @@ fn collect(expression: &Expression, names: &mut Vec<String>) {
     }
 }
 
-/// Each `ENV:<name>` the templates in `text` name, in order and once each; an unparsable template names none.
+/// Each `ENV:<name>` the templates in `text` name directly, in order and once each; an unparsable template
+/// names none. A variable read through a var, as in `${wh}` where `wh = "${ENV:NAME}"`, is not listed.
 #[must_use]
 pub fn environment_references(text: &str) -> Vec<String> {
     let mut names: Vec<String> = Vec::new();

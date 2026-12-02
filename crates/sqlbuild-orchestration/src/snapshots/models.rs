@@ -250,7 +250,8 @@ pub struct EffectiveWarehouse {
     pub origin: WarehouseOrigin,
     /// The setting, such as `sqlbuild_project.toml [targets.prod.warehouses] build`.
     pub setting: Option<String>,
-    /// The environment variables the setting's value reads, such as `SNOWFLAKE_WAREHOUSE`.
+    /// The environment variables the setting's value names directly with `ENV:`, such as
+    /// `SNOWFLAKE_WAREHOUSE`; one read through a var is not listed, so empty doesn't mean none.
     pub environment: Vec<String>,
 }
 

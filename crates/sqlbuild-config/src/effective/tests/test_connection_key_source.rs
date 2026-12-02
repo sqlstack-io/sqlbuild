@@ -9,15 +9,24 @@ use crate::effective::tests::test_types::ConnectionKeySourceTestCase;
 fn given_every_connection_layer_when_finding_a_keys_source_then_it_names_the_layer_whose_value_the_merge_keeps()
  {
     let layers: ConnectionLayers<&str, i64> = ConnectionLayers {
+        // Each key is also set in every layer below the one that wins, so the order the layers are
+        // checked in decides every answer.
         project: entries(&[
             ("account", 1),
             ("role", 1),
             ("warehouse", 1),
             ("database", 1),
+            ("user", 1),
         ]),
-        target: Some((Some("main"), entries(&[("database", 4)]))),
-        project_named: vec![("main", entries(&[("role", 2), ("warehouse", 2)]))],
-        local_named: vec![("main", entries(&[("warehouse", 3)]))],
+        target: Some((Some("main"), entries(&[("database", 4), ("user", 4)]))),
+        project_named: vec![(
+            "main",
+            entries(&[("role", 2), ("warehouse", 2), ("database", 2), ("user", 2)]),
+        )],
+        local_named: vec![(
+            "main",
+            entries(&[("warehouse", 3), ("database", 3), ("user", 3)]),
+        )],
         local: entries(&[("user", 9)]),
     };
     let test_cases = [
