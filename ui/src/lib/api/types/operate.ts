@@ -51,12 +51,19 @@ export type RunCost = {
 	source: string;
 };
 
+/** Where a run that failed outside any node stopped: launching it, starting its worker, loading the project, planning, or building. */
+export type RunFailurePhase = 'launch' | 'worker_start' | 'load' | 'planning' | 'build';
+/** Why a run failed when no failed node or check of its own says why: where, the error's type or code, and the server's words. */
+export type RunFailure = { phase: RunFailurePhase; code: string | null; message: string | null };
+
 export type Run = {
 	id: string;
 	kind: RunKind;
 	origin: RunOrigin;
 	status: RunStatus;
 	statusReason: string | null;
+	/** Set by the server only for a failed run its own failed nodes and checks don't explain, such as one whose worker never started. */
+	failure: RunFailure | null;
 	/** Job or group key; null for ad-hoc runs. */
 	jobKey: string | null;
 	/** Set on the child runs of a group run. */

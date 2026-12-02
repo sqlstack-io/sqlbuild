@@ -5,7 +5,9 @@ import { formatAgo, formatStamp } from '$lib/format/time';
 import { outcomeCounts, waitTechnical, waitText } from '$lib/operate/labels';
 import type { StatusLine } from '../types';
 import { plural } from '$lib/format/plural';
+import { failureDetail, failureWords } from '$lib/run/failure';
 
+const capitalised = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 export function statusLine(row: RunRow, now: number): StatusLine {
 	const { run, progress } = row;
@@ -36,7 +38,8 @@ export function statusLine(row: RunRow, now: number): StatusLine {
 		case 'warn':
 			return { text: `Succeeded with ${plural(run.nodeCounts.warn, 'warning')}`, tone: 'warn' };
 		case 'failed':
-			if (!run.startedAt) return { text: "Couldn't start", tone: 'error', title: run.statusReason ?? undefined };
+			// A group run's own failure only says its jobs ended; its node counts say how.
+			if (run.failure && run.kind !== 'group') return { text: capitalised(failureWords(run.failure)), tone: 'error', title: failureDetail(run.failure) || undefined };
 			return { text: outcomeCounts(run.nodeCounts) || 'Failed', tone: 'error', title: run.statusReason ?? undefined };
 		case 'cancelled':
 			return { text: run.statusReason?.startsWith('Cancelled') ? run.statusReason : 'Cancelled', tone: 'muted' };

@@ -233,7 +233,8 @@
 	{#if detail}
 		<!-- A group run's failure line names its root causes; each job's error shows at the top of its detail. -->
 		{#if !isGroup}<FailureSummary {view} />{:else}<RootCauses causes={causes} onopen={(id) => openJob(id, true)} onmore={() => (view.jobFilter = 'failed')} />{/if}
-		<RunBanners banners={view.banners} />
+		<!-- A group's failure is its jobs': the root causes say it, so the banner shows only one no job explains. -->
+		<RunBanners banners={causes.length ? view.banners.filter((b) => b.key !== 'failed') : view.banners} />
 		{#if cantRun.length}
 			<div class="cant-run" data-testid="run-cant-run">
 				{#each cantRun as entry (`${entry.provider}:${entry.variables}`)}<CantRunProblem {entry} title="Couldn't run:" then="the next run works" />{/each}

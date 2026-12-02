@@ -26,6 +26,9 @@ export type RunRecord = {
 	parent_run_id: string | null;
 	rerun_of_run_id: string | null;
 	status: string;
+	status_reason?: string | null;
+	/** Set only for a failed run its own nodes and checks don't explain. */
+	failure?: { phase: string; code?: string | null; message?: string | null } | null;
 	snapshot_generation: number | null;
 	queued_at: string;
 };

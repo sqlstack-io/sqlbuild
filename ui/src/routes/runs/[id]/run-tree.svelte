@@ -27,6 +27,7 @@
 	import { untrack } from 'svelte';
 	import { axisTicks, formatSpan, formatTick, memberVersionTag, rowsText, tickStep } from './utils';
 	import { formatStamp } from '$lib/format/time';
+	import { attemptFailure } from '$lib/run/failure';
 	import type { Run } from '$lib/api';
 	import { countsText, QUEUED_FOLD, visibleRows, type RowCounts, type RowState, type TreeRow, type VisibleRow } from './utils/run-tree';
 
@@ -219,7 +220,7 @@
 		// A building node's rows so far ride on its bar.
 		const rows = r.node?.status === 'running' ? rowsText(r.node) : null;
 		const time = r.end === null ? `${length} so far${rows ? ` · ${rows.replace(/ so far$/, '')}` : ''}` : length;
-		const label = r.kind === 'node' ? time : [preparing(r) && 'preparing', countsOf(r.counts), time].filter(Boolean).join(' · ');
+		const label = r.kind === 'node' ? time : [r.run && attemptFailure(r.run), preparing(r) && 'preparing', countsOf(r.counts), time].filter(Boolean).join(' · ');
 		// The words go after the bar where they fit, else before it, else on the side with more room, cut short there.
 		const after = (1 - (e - ui.v0) / span) * trackWidth - 6;
 		const ahead = ((s - ui.v0) / span) * trackWidth - 6;
@@ -342,7 +343,7 @@
 									{:else if r.kind === 'node' && attention.has(r.node!.nodeKey) && r.worst === 'waiting'}
 										<span class="note waiting">ready · waiting for a free slot</span>
 									{:else if r.kind !== 'node'}
-										<span class="note waiting">{[r.kind === 'job' && r.worst === 'running' && 'starting', countsOf(r.counts)].filter(Boolean).join(' · ')}</span>
+										<span class="note waiting">{[r.run && attemptFailure(r.run), r.kind === 'job' && r.worst === 'running' && 'starting', countsOf(r.counts)].filter(Boolean).join(' · ')}</span>
 									{/if}
 								</div>
 							{/if}

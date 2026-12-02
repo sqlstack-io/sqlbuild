@@ -424,6 +424,26 @@ def layout_orders_model(partition_by: str, order_id: int = 1) -> str:
     )
 
 
+def layout_table_model(layout: tuple[str, str], order_id: int = 1) -> str:
+    """The orders table model, partitioned and clustered by `layout`, holding only `order_id`."""
+
+    partition_by, cluster_by = layout
+    return (
+        "MODEL (description 'One row per order.',\n"
+        f"  bigquery (partition_by '{partition_by}', cluster_by [{cluster_by}]),\n"
+        ");\n\n"
+        f"SELECT {order_id} AS order_id, 7 AS customer_id, 3 AS product_id,\n"
+        "  TIMESTAMP '2026-01-05 08:00:00' AS ordered_at,\n"
+        "  TIMESTAMP '2026-01-07 08:00:00' AS shipped_at\n"
+    )
+
+
+def promotion_settings(promotion_mode: str) -> str:
+    """The project's table promotion mode, as a `[settings]` table to append."""
+
+    return f'\n[settings]\ntable_promotion_mode = "{promotion_mode}"\n'
+
+
 def bigquery_table_layout(dataset_name: str) -> tuple[tuple[str, str, object], ...]:
     """The orders table's partitioning and clustering columns from INFORMATION_SCHEMA."""
 

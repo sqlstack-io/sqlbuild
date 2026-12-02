@@ -2,6 +2,7 @@
 	import CircleXIcon from '@lucide/svelte/icons/circle-x';
 	import { formatClock, formatStamp } from '$lib/format/time';
 	import { nodeLabel } from '$lib/operate/labels';
+	import { attemptFailure } from '$lib/run/failure';
 	import { app } from '$lib/state/app.svelte';
 	import type { RootCause } from './utils/job-outcomes';
 
@@ -12,6 +13,9 @@
 
 	const SHOWN = 2;
 	const what = (c: RootCause) => {
+		// Its latest attempt failed before any node could: that attempt says why, not an earlier one's nodes.
+		const before = attemptFailure(c.run);
+		if (before) return before;
 		const [first, ...rest] = c.failedNodes;
 		// A run that stopped short says why: the node building then failed with no error of its own.
 		const why = c.stopped || !first ? c.run.statusReason : null;

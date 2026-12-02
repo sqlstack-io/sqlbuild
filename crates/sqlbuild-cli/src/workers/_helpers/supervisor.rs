@@ -123,15 +123,15 @@ impl sqlbuild_orchestration::scheduler::types::RunLauncher for Workers {
                     worker.publish_launch_failure(store, lease).await?;
                     let lost = (worker.child.is_some() && outcome == RunOutcome::Failed)
                         .then_some((&state, worker.exit));
-                    let reason = if worker.child.is_none() {
-                        "worker launch preparation failed before a child started"
+                    let reason: String = if worker.child.is_none() {
+                        "worker launch preparation failed before a child started".into()
                     } else if worker.recovered
                         && worker.stopping.is_none()
                         && state.cancel_requested_at.is_none()
                     {
-                        "the control service restarted during this run, and its worker stopped without reporting a result"
+                        "the control service restarted during this run, and its worker stopped without reporting a result".into()
                     } else {
-                        "worker stopped; physical exit or absence confirmed"
+                        unreported_exit(worker.exit)
                     };
                     publish_end(
                         (store, lease, &worker.claim),
@@ -140,7 +140,7 @@ impl sqlbuild_orchestration::scheduler::types::RunLauncher for Workers {
                             "local-exit",
                             RunChange::Finished {
                                 outcome,
-                                reason: reason.into(),
+                                reason,
                                 exit_code: worker.exit.and_then(WorkerExit::code),
                             },
                         ),
@@ -560,6 +560,16 @@ pub(in crate::workers) async fn publish_end(
     requests.push(request(event, finished));
     change_run_batch(store, (RunAuthority::Scheduler(lease), &requests), None).await?;
     Ok(())
+}
+
+/// Why a worker's run ended when the worker stopped without reporting its result.
+pub(in crate::workers) fn unreported_exit(exit: Option<WorkerExit>) -> String {
+    match exit {
+        Some(WorkerExit::Code(code)) => {
+            format!("the worker exited with code {code} without reporting a result")
+        }
+        _ => "the worker stopped without reporting a result".into(),
+    }
 }
 
 pub(in crate::workers) fn terminal(status: RunStatus) -> bool {
