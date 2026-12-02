@@ -45,7 +45,7 @@ class FingerprintWrites:
 
     @contextmanager
     def setting_up(self, *, location: FingerprintTableLocation) -> Iterator[bool]:
-        """Yield whether to set up the table; writers wait while another sets it up."""
+        """Yield whether to set up the table; only setup holds the lock, never a later insert."""
 
         with self._lock:
             ready: bool = location in self._ready
@@ -56,7 +56,10 @@ class FingerprintWrites:
         with setup_lock:
             with self._lock:
                 requested: bool = location not in self._ready
-            yield requested
+            if requested:
+                yield True
+                return
+        yield False
 
     def written(
         self, *, location: FingerprintTableLocation, requested_setup: bool, set_up: bool

@@ -58,6 +58,15 @@ class WriteFingerprintRetryExhaustionTestCase:
 
 
 @dataclass(frozen=True)
+class WriteFingerprintNonRetryableTestCase:
+    description: str
+    error_message: str
+    expected_create_attempts: int
+    expected_insert_count: int
+    expected_sleep_count: int
+
+
+@dataclass(frozen=True)
 class WriteFingerprintBatchTestCase:
     description: str
     fingerprint_count: int

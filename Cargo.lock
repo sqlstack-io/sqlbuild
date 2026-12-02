@@ -6943,6 +6943,7 @@ version = "0.0.0"
 dependencies = [
  "chrono",
  "chrono-tz",
+ "getrandom 0.4.3",
  "pyo3",
  "serde",
  "serde_json",

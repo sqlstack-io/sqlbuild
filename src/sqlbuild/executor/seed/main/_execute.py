@@ -13,8 +13,9 @@ from sqlbuild.adapter.relations.main.resolve_relation_location_qualified_name im
 )
 from sqlbuild.executor.build.models import SeedExecutionResult
 from sqlbuild.executor.run.classes.fingerprint_writes import FingerprintWrites
+from sqlbuild.executor.run.exceptions import FingerprintWriteError
 from sqlbuild.executor.scheduling.types import ExecutionStatus
-from sqlbuild.executor.seed._helpers.fingerprinting import try_write_seed_fingerprint
+from sqlbuild.executor.seed._helpers.fingerprinting import write_seed_fingerprint
 from sqlbuild.executor.seed.constants import SEED_LOAD_FAILED_CODE
 
 
@@ -52,7 +53,7 @@ def execute_seed(
             replace=True,
             statement_recorder=statement_recorder,
         )
-        warnings: tuple[str, ...] = try_write_seed_fingerprint(
+        warnings: tuple[str, ...] = write_seed_fingerprint(
             seed_entry=seed_entry,
             adapter=adapter,
             connection=connection,
@@ -66,7 +67,10 @@ def execute_seed(
             status=ExecutionStatus.FAILED,
             duration_ms=int((time.monotonic() - start) * 1000),
             lifecycle_events=statement_recorder.snapshot(),
-            error_code=SEED_LOAD_FAILED_CODE,
+            error_code=(
+                exc.code if isinstance(exc, FingerprintWriteError) else SEED_LOAD_FAILED_CODE
+            ),
+            error_help=exc.help if isinstance(exc, FingerprintWriteError) else None,
             error_message=str(exc),
         )
     return SeedExecutionResult(
