@@ -1520,7 +1520,7 @@
         ],
         "dest": "control_run_log_retention_count",
         "type": "int",
-        "help": "finished runs per location and target that keep their logs; older runs lose theirs, whichever limit comes first (default: 200)",
+        "help": "finished runs per location and target that keep their logs; older runs lose theirs, whichever limit comes first, except on a target whose location copies Recall to its own store, which keeps them by age alone (default: 200)",
         "group": 1
        },
        {

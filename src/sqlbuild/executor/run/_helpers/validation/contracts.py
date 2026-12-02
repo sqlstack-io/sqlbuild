@@ -26,8 +26,9 @@ def validate_runtime_contract(
     entry: ModelPlanEntry,
     actual_columns: tuple[ColumnInfo, ...],
     dialect: TypeDialect | str | None = None,
+    check_types: bool = True,
 ) -> None:
-    """Validate a staged relation's actual columns against an enforced contract."""
+    """Validate actual columns against an enforced contract; names only without check_types."""
 
     if not entry.contract_enforced:
         return
@@ -74,6 +75,8 @@ def validate_runtime_contract(
             f"model '{entry.name}' runtime contract has extra columns: {', '.join(extra_names)}",
             code=RUNTIME_CONTRACT_EXTRA_COLUMN_CODE,
         )
+    if not check_types:
+        return
 
     for column in extra_columns:
         matching: tuple[SchemaDynamicColumnFamily, ...] = matching_dynamic_families(

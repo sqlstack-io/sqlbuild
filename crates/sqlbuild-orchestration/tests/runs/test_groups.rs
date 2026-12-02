@@ -116,6 +116,7 @@ fn given_a_pinned_group_when_redeployed_and_cancelled_then_children_keep_scope_a
                 .expect("staging ready");
             assert_eq!(first.request.job_key.as_deref(), Some("staging"));
             assert_eq!(first.request.parent_run_id, Some(request.run_id));
+            assert_eq!(first.group_key.as_deref(), Some("daily_orders"));
             assert_eq!(first.request.write_set, ["customers".to_owned()].into());
             assert!(
                 claim_next_run(store, &lease, &limits, Some(scope))
@@ -179,14 +180,12 @@ fn given_a_pinned_group_when_redeployed_and_cancelled_then_children_keep_scope_a
             assert_eq!(second.request.snapshot_id, published.snapshot_id);
             assert_eq!(second.request.selection, ["orders".to_owned()].into());
             assert_eq!(second.request.write_set, second.request.selection);
-            assert!(
-                run_execution(store, (second.request.run_id, second.claim_id))
-                    .await
-                    .expect("execution")
-                    .expect("pinned")
-                    .skipped_nodes
-                    .is_empty()
-            );
+            let execution = run_execution(store, (second.request.run_id, second.claim_id))
+                .await
+                .expect("execution")
+                .expect("pinned");
+            assert!(execution.skipped_nodes.is_empty());
+            assert_eq!(execution.claim.group_key.as_deref(), Some("daily_orders"));
             let authority = RunAuthority::Worker {
                 run_id: second.request.run_id,
                 claim_id: second.claim_id,

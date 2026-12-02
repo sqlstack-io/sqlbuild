@@ -284,6 +284,8 @@ pub(crate) struct LocationServe {
     pub(crate) target: String,
     pub(crate) image_id: Option<String>,
     pub(crate) metadata_reconcile_seconds: u32,
+    /// Seconds before a location's first Recall delivery pass and between its passes; `None` keeps the defaults.
+    pub(crate) recall_delivery_seconds: Option<u64>,
     /// Seconds between safety syncs of an idle location; `0` turns them off.
     pub(crate) safety_sync_seconds: u64,
     /// `sqb dev` reads events on stdout and sends control lines on stdin.

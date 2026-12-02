@@ -2,8 +2,12 @@
 
 use serde_json::{Value, json};
 
+use uuid::Uuid;
+
 use crate::credentials::tests::location_helpers::create_location;
 use crate::platform::_helpers::maintenance::retention::prune_run_logs;
+use crate::platform::main::health::report_location_health::report_location_health;
+use crate::platform::models::{LocationHealth, LocationHealthReport};
 use crate::runs::models::RunLogRetention;
 use crate::runs::tests::helpers::{logged_worker, rows, seed_logged_runs, snapshot};
 use crate::runs::tests::test_types::RunLogRetentionTestCase;
@@ -18,13 +22,33 @@ fn given_finished_runs_past_age_or_count_when_logs_are_pruned_then_whole_logs_go
         RunLogRetentionTestCase {
             description: "SQLite: the shared SQL and the kept runs' own SQL stay",
             backend: Backend::Sqlite,
+            delivery_reports: &[],
+            expectations: "",
             expected_artifacts: 3,
             expected_runs: 4,
         },
         RunLogRetentionTestCase {
             description: "PostgreSQL: the shared SQL and the kept runs' own SQL stay",
             backend: Backend::Postgres,
+            delivery_reports: &[],
+            expectations: "",
             expected_artifacts: 3,
+            expected_runs: 4,
+        },
+        RunLogRetentionTestCase {
+            description: "SQLite: a target copying Recall to its own store keeps its runs by age alone",
+            backend: Backend::Sqlite,
+            delivery_reports: &[1],
+            expectations: "/delivering",
+            expected_artifacts: 4,
+            expected_runs: 4,
+        },
+        RunLogRetentionTestCase {
+            description: "PostgreSQL: a target copying Recall to its own store keeps its runs by age alone",
+            backend: Backend::Postgres,
+            delivery_reports: &[1],
+            expectations: "/delivering",
+            expected_artifacts: 4,
             expected_runs: 4,
         },
     ];
@@ -52,6 +76,28 @@ fn given_finished_runs_past_age_or_count_when_logs_are_pruned_then_whole_logs_go
                 case["ended_hours_ago"].as_array().expect("runs"),
             )
             .await;
+            for missing in test_case.delivery_reports {
+                report_location_health(
+                    store,
+                    location,
+                    &LocationHealthReport {
+                        event_id: Uuid::now_v7(),
+                        session_id: Uuid::now_v7(),
+                        target: "development".into(),
+                        health: LocationHealth::RecallDelivery {
+                            missing: *missing,
+                            oldest_missing_at: None,
+                            delivered: 0,
+                            error: None,
+                        },
+                    },
+                )
+                .await
+                .expect("report Recall delivery");
+            }
+            let expectations: &Value = case
+                .pointer(test_case.expectations)
+                .expect("case expectations");
             let nodes = "SELECT COUNT(*) AS count FROM sqb_run_nodes";
             let nodes_before = rows(store, nodes, Vec::new()).await;
             let scheduler = "SELECT COUNT(*) AS count FROM recall_events WHERE invocation_id LIKE 'scheduler/%'";
@@ -64,11 +110,11 @@ fn given_finished_runs_past_age_or_count_when_logs_are_pruned_then_whole_logs_go
 
             assert_eq!(
                 prune_run_logs(store, retention).await.expect("prune") as u64,
-                case["expected_pruned"].as_u64().expect("pruned"),
+                expectations["expected_pruned"].as_u64().expect("pruned"),
                 "{}",
                 test_case.description
             );
-            let mut expected: Vec<Value> = case["expected_logged_runs"]
+            let mut expected: Vec<Value> = expectations["expected_logged_runs"]
                 .as_array()
                 .expect("logged")
                 .iter()

@@ -52,7 +52,7 @@ const LOCATION_INSTANCES: &str = "DELETE FROM sqb_location_instances WHERE insta
     FROM sqb_location_work w WHERE w.session_id=i.instance_id) \
     ORDER BY i.last_seen_at LIMIT $2) RETURNING instance_id";
 
-/// Claims of finished runs past either limit whose worker log is still stored, oldest first. Worker invocations are `worker/<claim>` and `worker/<claim>/<session>`; the stored logs, not every run ever finished, bound the join. A finished run no longer names its worker, so the scheduler's `run_claimed` event, whose ID is the claim, links the two.
+/// Claims of finished runs past either limit whose worker log is still stored, oldest first. A target whose location reported copying Recall to its own store within the age limit keeps its runs by age alone, so a store that is down while many runs finish still receives them. Worker invocations are `worker/<claim>` and `worker/<claim>/<session>`; the stored logs, not every run ever finished, bound the join. A finished run no longer names its worker, so the scheduler's `run_claimed` event, whose ID is the claim, links the two.
 const EXPIRED_CLAIMS: &str = "WITH logged AS (\
     SELECT DISTINCT substr(invocation_id, 8, 36) AS claim FROM recall_invocations \
     WHERE invocation_id > 'worker/' AND invocation_id < 'worker0' \
@@ -62,12 +62,17 @@ const EXPIRED_CLAIMS: &str = "WITH logged AS (\
     AND (length(invocation_id) = 43 OR substr(invocation_id, 44, 1) = '/')), \
     claimed AS (SELECT DISTINCT event_id AS claim, run_id FROM recall_events \
     WHERE event_type = 'run_claimed' AND producer = 'scheduler'), \
-    ranked AS (SELECT CAST(run_id AS TEXT) AS run_id, ended_at, ROW_NUMBER() OVER (PARTITION BY location_id, target \
-    ORDER BY ended_at DESC, run_id DESC) AS newest FROM sqb_runs \
-    WHERE ended_at IS NOT NULL AND status IN ('success', 'warn', 'failed', 'cancelled', 'skipped', 'blocked')) \
+    ranked AS (SELECT CAST(run_id AS TEXT) AS run_id, CAST(location_id AS TEXT) AS location_id, target, ended_at, \
+    ROW_NUMBER() OVER (PARTITION BY location_id, target ORDER BY ended_at DESC, run_id DESC) AS newest FROM sqb_runs \
+    WHERE ended_at IS NOT NULL AND status IN ('success', 'warn', 'failed', 'cancelled', 'skipped', 'blocked')), \
+    delivering AS (SELECT DISTINCT payload->>'location_id' AS location_id, payload->'report'->>'target' AS target \
+    FROM recall_events WHERE event_type = 'location_health' AND occurred_at >= $2 \
+    AND payload->'report'->'health'->>'kind' = 'recall_delivery') \
     SELECT logged.claim FROM ranked JOIN claimed ON claimed.run_id = ranked.run_id \
     JOIN logged ON logged.claim = claimed.claim \
-    WHERE ranked.newest > $1 OR ranked.ended_at < $2 ORDER BY ranked.ended_at LIMIT $3";
+    WHERE (ranked.newest > $1 AND NOT EXISTS (SELECT 1 FROM delivering \
+    WHERE delivering.location_id = ranked.location_id AND delivering.target = ranked.target)) \
+    OR ranked.ended_at < $2 ORDER BY ranked.ended_at LIMIT $3";
 
 /// Returns how many audit rows outlive their horizon because a sink has not acknowledged them.
 pub(crate) async fn retain(

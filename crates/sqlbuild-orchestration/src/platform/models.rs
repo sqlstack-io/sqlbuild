@@ -91,6 +91,19 @@ pub enum LocationHealth {
         generation: i64,
         jobs: Vec<PoolCapWarning>,
     },
+    /// What the location's newest pass of copying finished server runs' Recall into the target's own store found; only a target with Recall enabled reports it.
+    RecallDelivery {
+        /// Invocations the server still holds that the store lacked when the pass ended.
+        missing: u64,
+        /// When the run of the oldest of those ended; the server prunes it by that time plus its run log retention.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        oldest_missing_at: Option<DateTime<Utc>>,
+        /// Invocations the pass copied.
+        delivered: u64,
+        /// Why the pass stopped early, redacted and bounded; absent when it finished.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        error: Option<String>,
+    },
     WarehouseSync {
         generation: i64,
         location: WarehouseStateLocation,
@@ -262,6 +275,8 @@ pub enum LocationFact {
     TriggerSkipped,
     /// A lifecycle event sink's newest run lost events.
     SinkFailing,
+    /// Finished server runs have waited over an hour to reach the target's Recall store.
+    RecallBacklog,
     /// A running calendar's dates run out within a day.
     CalendarLow,
     /// A republish dropped a calendar's pending times.
@@ -293,6 +308,7 @@ impl LocationFact {
             | Self::ScheduleOverdue
             | Self::TriggerSkipped
             | Self::SinkFailing
+            | Self::RecallBacklog
             | Self::CalendarLow
             | Self::CalendarTimesDropped
             | Self::SensorRechecked
@@ -993,6 +1009,9 @@ pub struct PlatformProblems {
     /// Lifecycle event sinks whose newest run lost events, until a run delivers all of its events.
     #[serde(default)]
     pub failing_sinks: Vec<FailingSink>,
+    /// Targets whose finished server runs have waited over an hour to reach their Recall store, until a pass copies them.
+    #[serde(default)]
+    pub recall_backlogs: Vec<RecallBacklog>,
     /// This server's event webhooks that can't deliver, until one delivers again.
     #[serde(default)]
     pub failing_forwarding: Vec<FailingForwarding>,
@@ -1036,6 +1055,7 @@ pub(crate) struct ScopedProblems {
     pub(crate) low_calendars: Vec<LowCalendar>,
     pub(crate) triggers: TriggerProblems,
     pub(crate) sinks: Vec<FailingSink>,
+    pub(crate) recall_backlogs: Vec<RecallBacklog>,
     pub(crate) skipped_events: Vec<SkippedEvent>,
 }
 
@@ -1050,6 +1070,10 @@ impl ScopedProblems {
                 LocationFact::TriggerSkipped,
             ),
             (!self.sinks.is_empty(), LocationFact::SinkFailing),
+            (
+                !self.recall_backlogs.is_empty(),
+                LocationFact::RecallBacklog,
+            ),
             (!self.low_calendars.is_empty(), LocationFact::CalendarLow),
             (
                 !self.triggers.dropped.is_empty(),
@@ -1271,6 +1295,26 @@ pub struct FailingSink {
     pub tier: ProblemTier,
 }
 
+/// A target whose Recall delivery needs attention: its finished server runs have waited too long for its store, or its location's passes keep failing.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct RecallBacklog {
+    pub location_id: Uuid,
+    pub location_name: String,
+    pub target: String,
+    /// Run invocations the store lacked when a pass last counted them; absent when no pass in the last day counted.
+    pub missing: Option<u64>,
+    /// When the oldest of those runs ended; the server deletes its log `run_log_days` after. Absent when none waited.
+    pub oldest_missing_at: Option<DateTime<Utc>>,
+    /// No pass has succeeded since then: the newest successful pass, or the first report of the last day when none succeeded. Absent when the newest pass succeeded.
+    pub failing_since: Option<DateTime<Utc>>,
+    /// Why the newest pass stopped, redacted; absent when it finished but runs still wait.
+    pub error: Option<String>,
+    /// When the location reported the pass.
+    pub reported_at: DateTime<Utc>,
+    /// Always `needs_attention`, by `LocationFact::problem_tier`.
+    pub tier: ProblemTier,
+}
+
 /// A run's report of its sinks' deliveries, with where the run ran.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct SinkReport {
@@ -1298,6 +1342,17 @@ pub(crate) struct SinkReportRow {
 pub(crate) struct LocationSinkRow {
     pub(crate) occurred_at: DateTime<Utc>,
     pub(crate) payload: LocationSinkPayload,
+}
+
+/// One target's Recall delivery reports within the problem window: its newest, its newest that counted the waiting runs, when a pass last succeeded, and its first.
+#[derive(Debug, Deserialize)]
+pub(crate) struct RecallDeliveryTarget {
+    pub(crate) location_id: Uuid,
+    pub(crate) target: String,
+    pub(crate) latest_id: i64,
+    pub(crate) counted_id: Option<i64>,
+    pub(crate) succeeded_at: Option<DateTime<Utc>>,
+    pub(crate) first_at: DateTime<Utc>,
 }
 
 /// A stored location health event's payload.
@@ -1368,6 +1423,7 @@ pub(crate) struct ProblemScan {
     pub(crate) failing_syncs: Vec<FailingSync>,
     pub(crate) stalled_syncs: Vec<StalledSync>,
     pub(crate) failing_sinks: Vec<FailingSink>,
+    pub(crate) recall_backlogs: Vec<RecallBacklog>,
     pub(crate) late_targets: std::collections::BTreeSet<(Uuid, String)>,
     pub(crate) low_calendars: Vec<LowCalendar>,
     pub(crate) skipped_triggers: Vec<SkippedTrigger>,

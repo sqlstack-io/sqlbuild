@@ -6,6 +6,7 @@ use uuid::Uuid;
 use crate::declarations::models::Schedule;
 use crate::platform::_helpers::health::failing_locations::failing_locations;
 use crate::platform::_helpers::health::failing_sinks::{failing_sinks, sink_reports};
+use crate::platform::_helpers::health::recall_backlogs::recall_backlogs;
 use crate::platform::_helpers::health::skipped_events::skipped_events;
 use crate::platform::constants::LOCATION_SILENCE_SECONDS;
 use std::collections::BTreeSet;
@@ -61,6 +62,7 @@ pub(crate) async fn scan_problems(store: &ControlStore) -> Result<ProblemScan, C
         failing_syncs: failing.syncs,
         stalled_syncs: failing.stalled,
         failing_sinks: scoped.sinks,
+        recall_backlogs: scoped.recall_backlogs,
         late_targets: scoped.late_targets,
     })
 }
@@ -96,6 +98,7 @@ pub(crate) async fn location_problems(
     .await?;
     let (transaction, triggers) = trigger_problems(transaction).await?;
     let (transaction, sinks) = sink_reports(transaction).await?;
+    let (transaction, backlogs) = recall_backlogs(transaction).await?;
     let (transaction, skipped) = skipped_events(transaction).await?;
     let schedules: Vec<RunningSchedule> = schedules
         .into_iter()
@@ -150,6 +153,10 @@ pub(crate) async fn location_problems(
         sinks: failing_sinks(&sinks)
             .into_iter()
             .filter(|sink| within(sink.location_id, &sink.target))
+            .collect(),
+        recall_backlogs: backlogs
+            .into_iter()
+            .filter(|backlog| within(backlog.location_id, &backlog.target))
             .collect(),
         skipped_events: skipped
             .into_iter()

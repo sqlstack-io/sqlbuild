@@ -232,7 +232,7 @@ fn invocation_facts(
     let no_connection: bool = facts.command.as_deref() == Some(DEBUG_COMMAND)
         && attribute(args, NO_CONNECTION_ATTRIBUTE)?.is_truthy()?;
     Ok(InvocationContext {
-        origin: Some(invocation_origin(external_context.is_some(), environment).to_owned()),
+        origin: Some(invocation_origin(external_context.as_deref(), environment).to_owned()),
         command_mode: command_mode(facts.command.as_deref(), no_connection).map(str::to_owned),
         command: facts.command.clone(),
         subcommand: facts.subcommand.clone(),
@@ -260,7 +260,7 @@ fn invocation_facts(
 }
 
 /// Whether a notice for `store` is due, recording it best effort; a missing marker is due.
-fn notice_due(project_dir: &Path, store: &str) -> bool {
+pub(crate) fn notice_due(project_dir: &Path, store: &str) -> bool {
     let directory: PathBuf = project_dir.join("target");
     let marker: PathBuf = directory.join(format!(
         "{DDL_NOTICE_PREFIX}{}",

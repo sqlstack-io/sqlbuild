@@ -308,3 +308,15 @@ pub(crate) const SINK_CHECK_SECONDS: u64 = 60;
 
 /// How long an interpreter may take to say what its event sinks delivered.
 pub(crate) const SINK_CHECK_TIMEOUT_SECONDS: u64 = 10;
+
+/// When a location's first Recall delivery pass runs after it starts, once its first publication has had time to settle.
+pub(crate) const RECALL_DELIVERY_FIRST_PASS: std::time::Duration =
+    std::time::Duration::from_secs(30);
+/// Time between a location's Recall delivery passes.
+pub(crate) const RECALL_DELIVERY_INTERVAL: std::time::Duration =
+    std::time::Duration::from_secs(5 * 60);
+/// The longest a delivery pass may take to reply: its copy budget, plus listing and the store's own checks.
+pub(crate) const RECALL_DELIVERY_REPLY_SECONDS: std::time::Duration =
+    std::time::Duration::from_secs(5 * 60);
+/// The largest delivery reply read; a report is a few hundred bytes.
+pub(crate) const RECALL_DELIVERY_REPLY_BYTES: u64 = 64 * 1024;

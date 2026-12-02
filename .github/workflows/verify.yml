@@ -1370,10 +1370,13 @@ jobs:
       sdist: false
       upload: true
       retention-days: 3
-      # Release Distributions builds and smoke tests the slower dist profile for every release.
-      cargo-profile: release
-      # Pull requests and merge groups build the wheel Compose installs; manual runs build every
-      # platform, and Release Distributions builds every platform for each release.
+      # Pull requests and merge groups build the quicker release profile. Nightly and manual runs
+      # build the dist profile that ships, so the size guard checks the wheels PyPI receives.
+      cargo-profile: >-
+        ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group')
+        && 'release' || 'dist' }}
+      # Pull requests and merge groups build the wheel Compose installs; nightly and manual runs
+      # build every platform, and Release Distributions builds every platform for each release.
       platforms: >-
         ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group')
         && 'linux-x86_64' || '' }}

@@ -1,5 +1,9 @@
 from dataclasses import dataclass
 
+from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_types import (
+    RecallDeliveryTestCase,
+)
+
 
 @dataclass(frozen=True)
 class ClickHouseBuildE2ETestCase:
@@ -400,3 +404,10 @@ class ClickHouseLoaderCursorBoundsE2ETestCase:
     bounds: tuple[str, ...]
     expected_calls: tuple[str, ...]
     expected_rows: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
+class ClickHouseRecallDeliveryTestCase(RecallDeliveryTestCase):
+    description: str
+    # Copies of each of the run's worker invocations in the ClickHouse store once delivery settles.
+    expected_copies: int = 1

@@ -177,3 +177,14 @@ class BigQueryContractTypesE2ETestCase:
     expected_return_code: int
     expected_output: str
     expected_downstream_tables: int
+
+
+@dataclass(frozen=True)
+class BigQueryViewContractE2ETestCase:
+    """An enforced contract on a BigQuery view, and what the build reports and creates after it."""
+
+    description: str
+    declared_columns: str
+    expected_return_code: int
+    expected_output: str
+    expected_downstream_tables: int

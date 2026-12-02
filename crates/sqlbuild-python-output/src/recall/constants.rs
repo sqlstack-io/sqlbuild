@@ -168,3 +168,12 @@ pub(crate) const INVOCATION_FAILED: &str = "invocation_failed";
 pub(crate) const STATEMENT_COMPLETED: &str = "statement_completed";
 
 pub(crate) const STATEMENT_FAILED: &str = "statement_failed";
+
+/// The invocation a location's Recall delivery pass names when it creates or upgrades the target's store.
+pub(crate) const RECALL_DELIVERY_INVOCATION: &str = "location-recall-delivery";
+
+/// Seconds one delivery pass copies for before it reports and leaves the rest to the next.
+pub(crate) const RECALL_DELIVERY_PASS_SECONDS: u64 = 60;
+
+/// Characters of a failed pass's redacted error that its health report keeps.
+pub(crate) const RECALL_DELIVERY_ERROR_CHARACTERS: usize = 500;
