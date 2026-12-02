@@ -1193,6 +1193,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/root-failures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPersonRunRootFailures"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/statements": {
         parameters: {
             query?: never;
@@ -2957,6 +2973,18 @@ export interface components {
             location_id?: string | null;
             role_key: string;
             target?: string | null;
+        };
+        /** @description One root failure of a group run: a failed member job's failed node, and what was held back because of it. */
+        GroupRootFailure: {
+            /** @description The other member jobs holding a node skipped because of it, by key. */
+            blocked_jobs: string[];
+            /** Format: int64 */
+            blocked_node_count: number;
+            /** @description The first 20 nodes skipped because of it, or left unrun in its job, by key. */
+            blocked_nodes: string[];
+            job_key: string;
+            /** @description Null when the job failed before any node, such as when its project couldn't load. */
+            node_key?: string | null;
         };
         /**
          * @description A part of the server whose health is reported.
@@ -4978,6 +5006,10 @@ export interface components {
             /** Format: uuid */
             location_id: string;
             outcome: components["schemas"]["RunOutcome"];
+            /** Format: int64 */
+            root_failure_count?: number;
+            /** @description A group run's first 20 root failures, by job and node, each with what it held back; empty for other runs. */
+            root_failures?: components["schemas"]["GroupRootFailure"][];
             /** Format: uuid */
             run_id: string;
             run_kind: components["schemas"]["RunKind"];
@@ -9855,6 +9887,52 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ApiErrorBody"];
                 };
+            };
+        };
+    };
+    listPersonRunRootFailures: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                location_id: string;
+                target: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A group run's root failures by job and node, each with the other jobs and the nodes held back because of it, as its run_failed event lists them; empty while no member has failed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupRootFailure"][];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Run not found for a person who may view the whole target */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

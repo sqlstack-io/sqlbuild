@@ -1,4 +1,4 @@
-import type { Run, RunNode, RunStatus } from '$lib/api';
+import type { GroupRootFailure, Run, RunNode, RunStatus } from '$lib/api';
 import { nodeLabel } from '$lib/operate/labels';
 import { attemptFailure } from '$lib/run/failure';
 import { latestAttempts } from './members';
@@ -27,34 +27,27 @@ export function memberOutcomes(members: readonly Run[]): Map<string, string> {
 	return out;
 }
 
-/** A member that failed on its own account, and the other jobs that skipped nodes because of it. */
-export type RootCause = { run: Run; failedNodes: RunNode[]; heldBack: number; stopped: boolean };
+/** A job that failed on its own account, its failed nodes, and how many other jobs it held back. */
+export type RootCause = { run: Run; failedNodes: string[]; heldBack: number; stopped: boolean };
 
 /**
- * A group run's root causes: each job whose latest attempt failed. A failed job failed on its own account (a
- * node failed, its run stopped before its nodes ran, or its checks failed): the server marks one held back upstream as blocked.
- * Each counts the other jobs holding a node skipped because of one of its nodes, and says whether its run
- * stopped short: a node it never reached, as when its worker stopped mid-build.
+ * A group run's root causes, from the root failures the server lists, one per job: its latest attempt, its failed
+ * nodes, and the other jobs it held back. Whether its run stopped short (a node it never reached, as when its worker
+ * stopped mid-build) is the attempt's own nodes. Most held back first, then the earliest to end.
  */
-export function rootCauses(members: readonly Run[], nodes: readonly RunNode[]): RootCause[] {
-	const outcomes = memberOutcomes(members);
-	const jobOf = new Map(members.map((m) => [m.id, m.jobKey ?? m.id]));
-	const failedOf = new Map<string, RunNode[]>();
-	const heldBy = new Map<string, Set<string>>();
-	const stopped = new Set<string>();
-	for (const n of nodes) {
-		const job = jobOf.get(n.runId);
-		if (job === undefined) continue;
-		if (n.status === 'not_run' || n.status === 'cancelled') stopped.add(job);
-		if (n.status === 'failed') (failedOf.get(job) ?? failedOf.set(job, []).get(job)!).push(n);
-		const cause = n.skippedBecauseOf && jobOf.get(n.skippedBecauseOf.runId);
-		if (n.status === 'skipped' && cause && cause !== job) (heldBy.get(cause) ?? heldBy.set(cause, new Set()).get(cause)!).add(job);
+export function rootCauses(members: readonly Run[], failures: readonly GroupRootFailure[], nodes: readonly RunNode[]): RootCause[] {
+	const latest = new Map(latestAttempts(members).map((m) => [m.jobKey ?? m.id, m]));
+	const byJob = new Map<string, { failedNodes: string[]; held: Set<string> }>();
+	for (const f of failures) {
+		const job = byJob.get(f.jobKey) ?? byJob.set(f.jobKey, { failedNodes: [], held: new Set() }).get(f.jobKey)!;
+		if (f.nodeKey) job.failedNodes.push(f.nodeKey);
+		for (const held of f.blockedJobs) job.held.add(held);
 	}
-	return latestAttempts(members)
-		.filter((m) => outcomes.get(m.id) === 'failed')
-		.map((run) => {
-			const job = run.jobKey ?? run.id;
-			return { run, failedNodes: failedOf.get(job) ?? [], heldBack: heldBy.get(job)?.size ?? 0, stopped: stopped.has(job) };
+	const stopped = new Set(nodes.filter((n) => n.status === 'not_run' || n.status === 'cancelled').map((n) => n.runId));
+	return [...byJob]
+		.flatMap(([job, { failedNodes, held }]) => {
+			const run = latest.get(job);
+			return run ? [{ run, failedNodes, heldBack: held.size, stopped: stopped.has(run.id) }] : [];
 		})
 		.sort((a, b) => b.heldBack - a.heldBack || (a.run.endedAt ?? '').localeCompare(b.run.endedAt ?? ''));
 }
@@ -70,6 +63,6 @@ export function causeLine(c: RootCause): string {
 	const [first, ...rest] = c.failedNodes;
 	// A run that stopped short says why: the node building then failed with no error of its own.
 	const why = c.stopped ? c.run.statusReason : null;
-	const failed = first ? `${nodeLabel(first.nodeKey)} failed${rest.length ? ` (+${rest.length})` : ''}` : c.stopped ? null : 'a check failed';
+	const failed = first ? `${nodeLabel(first)} failed${rest.length ? ` (+${rest.length})` : ''}` : c.stopped ? null : 'a check failed';
 	return [failed, why].filter(Boolean).join(': ') || 'failed';
 }
