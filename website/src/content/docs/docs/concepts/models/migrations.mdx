@@ -200,49 +200,20 @@ migration decisions using your current connection. It only inspects; nothing is 
 
 ## Details
 
-- **How a move runs.** The old relation is cloned or copied into a staging table named
-  `_sqb_archive__<UTC timestamp>__migration_stage__<name>`. The staging table is checked for its
-  columns, table type and, for a physical copy, row count. It is then swapped in as the destination.
-  A destination that already existed is kept as `_sqb_archive__<UTC timestamp>__migration_previous__<name>`.
-  The move is recorded, the model builds, and only then is the old relation archived as
-  `_sqb_archive__<UTC timestamp>__migration_origin__<name>`.
-- Staging and replaced tables use the [janitor](/docs/cli/janitor) archive format, so janitor
-  deletes an abandoned one after `archive_retention_days`. A staging table left by an interrupted
-  run is never reused. Don't run janitor at the same time as a build in the same schema.
-- Archiving the old relation, creating the view and copying grants commit in one transaction on
-  DuckDB, MotherDuck, PostgreSQL and SQL Server. On Snowflake, BigQuery and Databricks each step is
-  recorded after it runs, and a re-run resumes from the first unrecorded step. A failure is reported
-  as `M117`; re-run the build.
-- Column privileges are copied to the view's column of the same name, which is the old name when the
-  view aliases a renamed column. A privilege on a column the view doesn't expose is not copied.
-- After it is created, the view's own privileges are what counts. When SQLBuild redefines the view,
-  it reads its privileges first and restores them afterwards, so a privilege you revoke stays revoked
-  and one you grant is kept. This also undoes privileges that PostgreSQL `ALTER DEFAULT PRIVILEGES`
-  or Snowflake future grants would add. Ownership is never changed.
-- On Snowflake, BigQuery, Databricks, DuckDB and MotherDuck, views read tables by name, so a build
-  redefines the view only when its SQL would change. PostgreSQL views are bound to the table, so
-  SQLBuild re-points them in the same transaction whenever the table is replaced, and other views
-  that depend on the destination are re-pointed too, keeping their options, owner and grants.
-  A view whose columns no longer fit is dropped and re-created with its privileges, which fails if
-  another view depends on it. Materialized views are not re-pointed.
-- On PostgreSQL, views outside SQLBuild that read the old relation follow it into the archive and
-  keep reading its old data; the build warns with `M115` and names them. Re-create them against the
-  old name or the new relation.
-- BigQuery can't rename views, so an old view model is re-created under the archive name with its
-  IAM bindings, then dropped.
-- A recorded view that no longer exists is not re-created by a build; janitor records it as dropped.
-- Run the same SQLBuild version for `sqb janitor` as for builds. An older janitor doesn't recognise
-  compatibility views and archives them as stale relations.
-- In `sqb plan --json`, a migration that moves a renamed model has `"is_rename": true`, and the renamed
-  model's own row names its old model in `origin_model` and carries the same `old_name` object as that
-  migration, or no `old_name` when the migration has none. Other migrations have `"is_rename": false`.
-- In `sqb plan --json`, each migration has an `old_name` object with `action` (`archive_and_view`,
-  `view_only`, `live` or `none`), `view`, `reads`, `expires_at`, `column_aliases`, `grants_copied`
-  and `reason`. The top-level `old_names` list also includes steps that resume an earlier move.
-- Discovery ignores the model's own name, CTE and table alias names, comments, formatting and
-  storage-only settings. A model already moved on by a recorded migration is not a candidate, so a
-  model renamed several times matches its latest table. Relations without a stored fingerprint are
-  not matched. Renamed tables and views are recorded as `renamed` events.
-- Moves are recorded in an append-only `_sqlbuild_migrations` table in the destination schema, and
-  old-name steps in `_sqlbuild_old_name_views`. A missing record means the move may be partly done;
-  re-running recovers through the decisions above.
+- **Interrupted moves.** Staging and replaced tables use the [janitor](/docs/cli/janitor) archive
+  format, so janitor deletes abandoned ones after `archive_retention_days`. Don't run janitor at the
+  same time as a build in the same schema.
+- **Step recovery.** On DuckDB, MotherDuck, PostgreSQL and SQL Server, archiving the old relation,
+  creating the view and copying grants commit in one transaction. On Snowflake, BigQuery and
+  Databricks, an interrupted step fails with `M117`; re-run the build to resume.
+- **View privileges.** Column privileges copy to the matching column name (the old name when
+  aliased). Once created, re-runs preserve any grants you added or revoked on the view.
+- **PostgreSQL views.** SQLBuild re-points dependent views in the same transaction when a table is
+  replaced (excluding materialized views). External views that read the old relation follow it into
+  the archive; the build warns with `M115` so you can re-create them against the new name.
+- **BigQuery views.** BigQuery cannot rename views, so an old view model is re-created under the
+  archive name with its IAM bindings and dropped.
+- **Deleted compatibility views.** A compatibility view dropped manually is not re-created; janitor
+  records it as dropped.
+- **Automatic discovery.** Discovery ignores the model's name, CTE/table aliases, comments,
+  formatting, and storage-only settings, and matches only relations built by SQLBuild.
