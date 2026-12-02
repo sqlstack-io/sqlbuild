@@ -36,7 +36,9 @@ _FIRST_BUILD: dict[str, int] = {
     "CREATE TABLE IF NOT EXISTS _sqlbuild_fingerprints": 1,
     "DROP TABLE delta": 1,
     "DROP TABLE relation": 2,
-    "INFORMATION_SCHEMA COLUMNS": 1,
+    # One more per build: every build reads _sqlbuild_consumption (an existence describe, then its
+    # rows) so a node's success supersedes executions of runs that ended (approved exception).
+    "INFORMATION_SCHEMA COLUMNS": 2,
     "INFORMATION_SCHEMA TABLES": 5,
     "INSERT _sqlbuild_fingerprints": 4,
     "SELECT COUNT delta": 3,
@@ -47,7 +49,9 @@ _UNCHANGED_BUILD: dict[str, int] = {
     "DROP TABLE delta": 2,
     "DROP TABLE relation": 2,
     "DROP TABLE staging": 1,
-    "INFORMATION_SCHEMA COLUMNS": 2,
+    # One more per build: every build reads _sqlbuild_consumption (an existence describe, then its
+    # rows) so a node's success supersedes executions of runs that ended (approved exception).
+    "INFORMATION_SCHEMA COLUMNS": 3,
     "INFORMATION_SCHEMA TABLES": 3,
 }
 

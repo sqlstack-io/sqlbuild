@@ -1535,9 +1535,11 @@ def _appended_rows(project_dir: Path, warehouse: ChangedWarehouse) -> int:
 
 
 def changed_failed_build_outcome(
-    project_dir: Path, warehouse: ChangedWarehouse
+    project_dir: Path,
+    warehouse: ChangedWarehouse,
+    repair_arguments: tuple[str, ...] = ("--changed",),
 ) -> ChangedFailedBuildOutcome:
-    """Fail the append log while revising its downstream, repair it, and build twice at once."""
+    """Fail the append log while revising its downstream, repair it, then build `--changed`."""
 
     order_log: Path = project_dir / "sql/models/order_log.sql"
     totals: Path = project_dir / "sql/models/order_log_totals.sql"
@@ -1550,7 +1552,7 @@ def changed_failed_build_outcome(
     time.sleep(CHANGED_ORDER_SKEW_SECONDS)
     failed: tuple[int, frozenset[str]] = changed_build_now(project_dir, ("--changed",))
     order_log.write_text(working, encoding="utf-8")
-    repaired: tuple[int, frozenset[str]] = changed_build_now(project_dir, ("--changed",))
+    repaired: tuple[int, frozenset[str]] = changed_build_now(project_dir, repair_arguments)
     repaired_rows: int = _appended_rows(project_dir, warehouse)
     again: tuple[int, frozenset[str]] = changed_build_now(project_dir, ("--changed",))
     return ChangedFailedBuildOutcome(

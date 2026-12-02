@@ -1652,7 +1652,7 @@ class ChangedCrashE2ETestCase:
 
 
 class ChangedFailedBuildOutcome(NamedTuple):
-    """A build that fails the append log, then two `--changed` builds within the order skew."""
+    """A build failing the append log, a repair build, then a `--changed` build within the skew."""
 
     failed: tuple[int, frozenset[str]]
     repaired: tuple[int, frozenset[str]]
@@ -1673,6 +1673,7 @@ class ChangedInFlightOutcome(NamedTuple):
 class ChangedFailedBuildE2ETestCase:
     description: str
     warehouse: ChangedWarehouse
+    repair_arguments: tuple[str, ...]
     expected_outcome: ChangedFailedBuildOutcome
 
 

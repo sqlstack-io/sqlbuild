@@ -216,8 +216,9 @@ ORDER_LOG_MODELS: frozenset[str] = frozenset({"order_log", "order_log_totals"})
     "test_case",
     [
         ChangedFailedBuildE2ETestCase(
-            description=DUCKDB_CHANGED.name,
+            description=f"{DUCKDB_CHANGED.name}, repaired with --changed",
             warehouse=DUCKDB_CHANGED,
+            repair_arguments=("--changed",),
             expected_outcome=ChangedFailedBuildOutcome(
                 failed=(1, frozenset()),
                 repaired=(0, ORDER_LOG_MODELS),
@@ -242,7 +243,36 @@ ORDER_LOG_MODELS: frozenset[str] = frozenset({"order_log", "order_log_totals"})
                     ],
                 },
             ),
-        )
+        ),
+        ChangedFailedBuildE2ETestCase(
+            description=f"{DUCKDB_CHANGED.name}, repaired with a plain build",
+            warehouse=DUCKDB_CHANGED,
+            repair_arguments=(),
+            expected_outcome=ChangedFailedBuildOutcome(
+                failed=(1, frozenset()),
+                repaired=(0, EVERY_MODEL | ORDER_LOG_MODELS),
+                again=(0, frozenset()),
+                appended_rows=(2, 2),
+                phases={
+                    "order_log": [
+                        "started",
+                        "started",
+                        "started",
+                        "succeeded",
+                        "succeeded",
+                        "superseded",
+                    ],
+                    "order_log_totals": [
+                        "started",
+                        "started",
+                        "started",
+                        "succeeded",
+                        "succeeded",
+                        "superseded",
+                    ],
+                },
+            ),
+        ),
     ],
     ids=lambda case: case.description,
 )
@@ -254,7 +284,8 @@ def test_given_a_failed_build_when_changed_builds_follow_within_the_skew_then_no
 
     assert run_changed_build(project_dir, ()) == EVERY_MODEL | ORDER_LOG_MODELS
     assert (
-        changed_failed_build_outcome(project_dir, test_case.warehouse) == test_case.expected_outcome
+        changed_failed_build_outcome(project_dir, test_case.warehouse, test_case.repair_arguments)
+        == test_case.expected_outcome
     )
 
 
