@@ -1003,12 +1003,21 @@ pub(crate) struct ResumeDenialTestCase {
 }
 
 /// A request: its kind, its job, its own `warehouse` setting, and the build warehouse its version publishes.
-pub(crate) type WarehouseRequest = (crate::runs::models::RunKind, Option<&'static str>, Option<&'static str>, Option<&'static str>);
+pub(crate) type WarehouseRequest = (
+    crate::runs::models::RunKind,
+    Option<&'static str>,
+    Option<&'static str>,
+    Option<&'static str>,
+);
 
 /// Requests, each read with the connection its own version published, and the warehouses a run lists for them.
 pub(crate) struct RunWarehousesTestCase {
     pub(crate) description: &'static str,
     pub(crate) requests: &'static [WarehouseRequest],
     /// Each warehouse listed: its job, its name and what set it.
-    pub(crate) expected: &'static [(Option<&'static str>, &'static str, crate::snapshots::models::WarehouseOrigin)],
+    pub(crate) expected: &'static [(
+        Option<&'static str>,
+        &'static str,
+        crate::snapshots::models::WarehouseOrigin,
+    )],
 }

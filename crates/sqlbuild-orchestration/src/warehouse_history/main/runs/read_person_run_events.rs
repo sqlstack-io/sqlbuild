@@ -25,7 +25,10 @@ pub async fn read_person_run_events(
         async |transaction, scope| {
             let (transaction, mut events) = run_events_in(transaction, scope, page).await?;
             // A worker's start line names the warehouses it builds on, as its request and version set them.
-            if !events.iter().any(|event| event.event_type == RUN_LAUNCHED_EVENT) {
+            if !events
+                .iter()
+                .any(|event| event.event_type == RUN_LAUNCHED_EVENT)
+            {
                 return Ok((transaction, events));
             }
             let (transaction, warehouses) = launched_run_warehouses(transaction, run.2).await?;

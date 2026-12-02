@@ -5,7 +5,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use uuid::Uuid;
 
 use crate::runs::models::{RunKind, RunRequest};
-use crate::snapshots::constants::{BUILD_WAREHOUSE_GROUP, CONNECTION_DOCUMENT, JOB_WAREHOUSE_SETTING};
+use crate::snapshots::constants::{
+    BUILD_WAREHOUSE_GROUP, CONNECTION_DOCUMENT, JOB_WAREHOUSE_SETTING,
+};
 use crate::snapshots::main::reads::read_snapshots_documents::read_snapshots_documents;
 use crate::snapshots::models::{ConnectionDetails, EffectiveWarehouse, WarehouseOrigin};
 use crate::store::errors::ControlError;
@@ -126,7 +128,10 @@ pub(crate) fn launch_words(warehouses: &[EffectiveWarehouse]) -> String {
     }
     let mut names: Vec<&str> = Vec::new();
     for warehouse in warehouses {
-        let name: &str = warehouse.warehouse.as_deref().unwrap_or("the user's default warehouse");
+        let name: &str = warehouse
+            .warehouse
+            .as_deref()
+            .unwrap_or("the user's default warehouse");
         if !names.contains(&name) {
             names.push(name);
         }

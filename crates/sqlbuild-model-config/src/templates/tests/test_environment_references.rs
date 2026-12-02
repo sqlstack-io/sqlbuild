@@ -2,7 +2,8 @@ use crate::templates::main::environment_references::environment_references;
 use crate::templates::tests::test_types::EnvironmentReferencesTestCase;
 
 #[test]
-fn given_template_strings_when_listing_environment_references_then_each_named_variable_appears_once() {
+fn given_template_strings_when_listing_environment_references_then_each_named_variable_appears_once()
+ {
     let test_cases = [
         EnvironmentReferencesTestCase {
             description: "a whole-string environment template",
