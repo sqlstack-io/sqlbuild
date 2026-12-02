@@ -2611,12 +2611,15 @@ def _build_names_filter(
     *,
     names: tuple[str, ...] | None,
     column_name: str = "table_name",
+    fold_unquoted: bool = False,
 ) -> str:
-    """Build an AND clause filtering to the given relation names."""
+    """Build an AND clause filtering to the given relation names, or also their lowered forms."""
 
     if not names:
         return ""
-    quoted: str = ", ".join(_quote_sql_string(name) for name in names)
+    lowered: tuple[str, ...] = tuple(name.lower() for name in names) if fold_unquoted else ()
+    wanted: tuple[str, ...] = tuple(dict.fromkeys(names + lowered))
+    quoted: str = ", ".join(_quote_sql_string(name) for name in wanted)
     return f" AND {column_name} IN ({quoted})"
 
 
