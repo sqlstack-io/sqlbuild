@@ -1292,3 +1292,12 @@ class ManagedLoaderCatalogTestCase:
     expected_nodes: dict[str, tuple[str, list[str]]]
     # Each selector's selected keys and refusal code, as the server's selection API answers.
     expected_selections: dict[str, tuple[list[str], str | None]]
+
+
+@dataclass(frozen=True)
+class CloneJanitorJobTestCase:
+    description: str
+    # The project, scheduled job and warehouse the worker runs.
+    worker: WorkerExecutionTestCase
+    # Each run node's status and action, by node key.
+    expected_nodes: dict[str, tuple[str, str | None]]

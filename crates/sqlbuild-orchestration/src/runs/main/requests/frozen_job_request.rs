@@ -45,22 +45,7 @@ pub(crate) async fn frozen_job_request(
         .map_err(|error| ControlError::Invalid(error.to_string()))?;
     let kind: RunKind = serde_json::from_value(row["kind"].clone())
         .map_err(|error| ControlError::Invalid(error.to_string()))?;
-    let command: RunCommand = definition.work.command();
-    if command != RunCommand::Build {
-        if request.full_refresh || request.window.is_some() {
-            return Err(ControlError::Invalid(format!(
-                "a {} job has nothing to refresh or backfill; only build jobs take a full refresh or a window",
-                command.as_str()
-            )));
-        }
-        if command == RunCommand::Janitor
-            && (!request.select.is_empty() || !request.exclude.is_empty())
-        {
-            return Err(ControlError::Invalid(
-                "a janitor job covers its whole target and cannot be narrowed".into(),
-            ));
-        }
-    }
+    refuse_build_options(definition.work.command(), request)?;
     if request.full_refresh {
         definition
             .settings
@@ -122,6 +107,23 @@ pub(crate) async fn frozen_job_request(
             stale_reads: Vec::new(),
         },
     ))
+}
+
+/// Refuses a full refresh, a window or narrowing that the job's command cannot take.
+fn refuse_build_options(command: RunCommand, request: &JobRunRequest) -> Result<(), ControlError> {
+    if command != RunCommand::Build && (request.full_refresh || request.window.is_some()) {
+        return Err(ControlError::Invalid(format!(
+            "a {} job has nothing to refresh or backfill; only build jobs take a full refresh or a window",
+            command.as_str()
+        )));
+    }
+    if command == RunCommand::Janitor && (!request.select.is_empty() || !request.exclude.is_empty())
+    {
+        return Err(ControlError::Invalid(
+            "a janitor job covers its whole target and cannot be narrowed".into(),
+        ));
+    }
+    Ok(())
 }
 
 /// The job's nodes that `sqb build --select … --exclude …` also selects; never a node outside the job.

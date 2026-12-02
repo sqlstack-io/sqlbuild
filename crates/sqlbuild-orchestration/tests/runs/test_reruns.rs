@@ -15,15 +15,17 @@ use crate::runs::models::{
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store::main::migrate_store::migrate_store;
+use crate::store::models::Parameter;
 use serde_json::json;
 use uuid::Uuid;
 
 use crate::credentials::tests::location_helpers::create_location;
 use crate::runs::tests::claim_helpers::{slot_counts, succeed};
-use crate::runs::tests::helpers::selected_nodes;
 use crate::runs::tests::helpers::snapshot;
+use crate::runs::tests::helpers::{json_column, rows, selected_nodes};
 use crate::runs::tests::test_types::{
-    CancelledRerunTestCase, RerunExecutionTestCase, RunLifecycleTestCase, TransactionFault,
+    CancelledRerunTestCase, JanitorRerunTestCase, RerunExecutionTestCase, RunLifecycleTestCase,
+    TransactionFault,
 };
 use crate::store::tests::fault_helpers::{install_fault, remove_fault};
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
@@ -598,5 +600,123 @@ fn given_cancelled_nodes_when_rerunning_from_failure_then_every_unfinished_node_
                 close_test_store(fixture).await;
             });
         }
+    }
+}
+
+#[test]
+fn given_a_janitor_run_when_rerun_then_the_rerun_claims_its_whole_target_again() {
+    let whole_target: &[&str] = &["customers", "inventory", "orders", "products"];
+    let test_cases = [
+        JanitorRerunTestCase {
+            description: "SQLite",
+            backend: Backend::Sqlite,
+            expected_write_set: whole_target,
+        },
+        JanitorRerunTestCase {
+            description: "PostgreSQL",
+            backend: Backend::Postgres,
+            expected_write_set: whole_target,
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let Some(fixture) = open_test_store(test_case.backend).await else {
+                return;
+            };
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let location = create_location(store, "orders", "test-admin")
+                .await
+                .expect("location");
+            let context = AuditContext {
+                actor: "test-operator".into(),
+                granting_role: "control-store-owner".into(),
+                request_id: Uuid::now_v7(),
+                ip_address: None,
+            };
+            let mut input = snapshot(location);
+            input.documents.insert(
+                "jobs".into(),
+                json!({"tidy": {"description": "Clean up", "selection": [],
+                    "work": {"janitor": {}}}}),
+            );
+            publish_snapshot(store, &input).await.expect("publish");
+            let source_id = Uuid::now_v7();
+            request_job_run(
+                store,
+                (&context, None),
+                &JobRunRequest {
+                    run_id: source_id,
+                    location_id: location,
+                    target: "development".into(),
+                    job_key: "tidy".into(),
+                    reason: "Clean up".into(),
+                    priority: 0,
+                    window: None,
+                    full_refresh: false,
+                    select: Vec::new(),
+                    exclude: Vec::new(),
+                },
+            )
+            .await
+            .expect("request the janitor");
+            let lease = acquire_lease(store, (Uuid::now_v7(), None))
+                .await
+                .expect("elect")
+                .expect("leader");
+            let source = claim_next_run(store, &lease, &BTreeMap::new(), None)
+                .await
+                .expect("claim")
+                .expect("the janitor run");
+            for change in [
+                RunChange::Started,
+                RunChange::Finished {
+                    outcome: RunOutcome::Failed,
+                    reason: "synthetic worker exit".into(),
+                    exit_code: Some(1),
+                },
+            ] {
+                change_run(
+                    store,
+                    RunAuthority::Worker {
+                        run_id: source_id,
+                        claim_id: source.claim_id,
+                    },
+                    &RunChangeRequest {
+                        event_id: Uuid::now_v7(),
+                        run_id: source_id,
+                        claim_id: Some(source.claim_id),
+                        change,
+                    },
+                )
+                .await
+                .expect("end the janitor run");
+            }
+            let rerun = RerunRequest {
+                run_id: Uuid::now_v7(),
+                source_run_id: source_id,
+                from_failure: false,
+                reason: "Clean up again".into(),
+                priority: 0,
+                nodes: Vec::new(),
+            };
+            request_rerun(store, (&context, None), &rerun)
+                .await
+                .expect("rerun the janitor");
+            let requested = rows(
+                store,
+                "SELECT request_json FROM sqb_runs WHERE run_id=$1",
+                vec![Parameter::Id(rerun.run_id)],
+            )
+            .await;
+            let write_set = json_column(&requested[0]["request_json"])["write_set"].clone();
+            assert_eq!(
+                write_set,
+                json!(test_case.expected_write_set),
+                "{}",
+                test_case.description
+            );
+            close_test_store(fixture).await;
+        });
     }
 }

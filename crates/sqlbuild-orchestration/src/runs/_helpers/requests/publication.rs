@@ -58,7 +58,6 @@ pub(crate) async fn publish_request(
     transaction: ControlTransaction,
     request: &RunRequest,
 ) -> Result<(ControlTransaction, bool), ControlError> {
-    // A janitor run selects nothing: it finds what it cleans up as it goes, and claims every node of its target.
     let janitor: bool = request.command == RunCommand::Janitor;
     if request.requested_by.trim().is_empty()
         || request.selection.is_empty() != janitor
@@ -110,7 +109,6 @@ pub(crate) async fn publish_request(
         .iter()
         .filter_map(|row| row.get("node_key").and_then(serde_json::Value::as_str))
         .collect();
-    // The snapshot must match, so a janitor's claims must also name its nodes.
     if keys.is_empty()
         || request
             .selection

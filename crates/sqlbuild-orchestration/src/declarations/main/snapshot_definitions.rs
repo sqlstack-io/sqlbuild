@@ -16,7 +16,6 @@ pub fn snapshot_definitions(input: &SnapshotInput) -> Result<Definitions, Contro
     let definitions = decode_definitions(&input.documents).map_err(ControlError::Invalid)?;
     limits_and_reasons(&definitions, input)?;
     for (name, job) in &definitions.jobs {
-        // A janitor job cleans its whole target and selects nothing; every other job selects nodes.
         let janitor: bool = matches!(job.work, JobWork::Janitor(_));
         if name.trim().is_empty()
             || job.description.trim().is_empty()
@@ -31,11 +30,8 @@ pub fn snapshot_definitions(input: &SnapshotInput) -> Result<Definitions, Contro
                  or no selection for a janitor job"
             )));
         }
-        if !job.work.is_build() && !job.settings.is_empty() {
-            return Err(ControlError::Invalid(format!(
-                "job {name} is a {} job and takes no build settings",
-                job.work.command().as_str()
-            )));
+        if let Some(problem) = job.work_refusal() {
+            return Err(ControlError::Invalid(format!("job {name} {problem}")));
         }
     }
     for (name, group) in &definitions.groups {

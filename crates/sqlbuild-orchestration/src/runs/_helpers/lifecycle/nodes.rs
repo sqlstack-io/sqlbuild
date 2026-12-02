@@ -58,7 +58,11 @@ pub(crate) async fn project_node(
         .and_then(serde_json::Value::as_str)
     {
         Some(previous) => (transaction, previous.to_owned()),
-        None => discovered_object(transaction, request.run_id, node, &mut counts).await?,
+        None => {
+            let transaction = discovered_object(transaction, request.run_id, node).await?;
+            *counts.entry(NODE_PENDING.into()).or_default() += 1;
+            (transaction, NODE_PENDING.into())
+        }
     };
     let previous: &str = &previous;
     if previous != NODE_PENDING && (previous != NODE_RUNNING || status == NODE_RUNNING) {
@@ -97,25 +101,24 @@ pub(crate) async fn project_node(
     Ok(transaction)
 }
 
-/// A janitor finds what it cleans up as it goes, so each object it reports joins its run as a pending node;
-/// any other run reports only the nodes it froze.
+/// Adds an object a janitor found as it went as a pending node; any other run reports only the nodes it froze.
 async fn discovered_object(
     transaction: ControlTransaction,
     run_id: uuid::Uuid,
     node: &str,
-    counts: &mut BTreeMap<String, i64>,
-) -> Result<(ControlTransaction, String), ControlError> {
+) -> Result<ControlTransaction, ControlError> {
     let (transaction, runs) = query(
         transaction,
         "SELECT request_json FROM sqb_runs WHERE run_id=$1",
         vec![Parameter::Id(run_id)],
     )
     .await?;
-    let command: Option<RunCommand> = runs
-        .first()
-        .and_then(|row| serde_json::from_value::<RunRequest>(row["request_json"].clone()).ok())
-        .map(|request| request.command);
-    if command != Some(RunCommand::Janitor) {
+    let Some(run) = runs.first() else {
+        return Err(ControlError::Invalid("run does not exist".into()));
+    };
+    let frozen: RunRequest = serde_json::from_value(run["request_json"].clone())
+        .map_err(|error| ControlError::Invalid(error.to_string()))?;
+    if frozen.command != RunCommand::Janitor {
         return Err(ControlError::Invalid(
             "node is outside the frozen run selection".into(),
         ));
@@ -126,8 +129,7 @@ async fn discovered_object(
         vec![Parameter::Id(run_id), Parameter::Text(node.to_owned()), Parameter::Text(NODE_PENDING.into())],
     )
     .await?;
-    *counts.entry(NODE_PENDING.into()).or_default() += 1;
-    Ok((transaction, NODE_PENDING.into()))
+    Ok(transaction)
 }
 
 /// `value` as an integer parameter, or an integer-typed NULL.

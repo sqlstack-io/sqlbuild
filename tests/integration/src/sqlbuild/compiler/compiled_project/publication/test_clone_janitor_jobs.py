@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import sqlite3
 from pathlib import Path
 from typing import Any
 from urllib.request import Request, urlopen
@@ -12,6 +11,7 @@ import duckdb
 import pytest
 
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_types import (
+    CloneJanitorJobTestCase,
     WorkerExecutionTestCase,
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helpers import (
@@ -32,25 +32,11 @@ _TARGETS: str = (
 )
 
 
-def _production(database: Path) -> None:
-    """Production built `orders`, but `order_totals` exists there only as a view."""
-    with duckdb.connect(str(database)) as warehouse:
-        warehouse.execute("CREATE SCHEMA prod")
-        warehouse.execute("CREATE TABLE prod.orders AS SELECT 7 AS amount")
-        warehouse.execute("CREATE VIEW prod.order_totals AS SELECT 7 AS amount")
-
-
-def _leftover(database: Path) -> None:
-    """A relation in the project's schema that the project does not build."""
-    with duckdb.connect(str(database)) as warehouse:
-        warehouse.execute("CREATE TABLE main.old_orders AS SELECT 1 AS amount")
-
-
 _CLONE: WorkerExecutionTestCase = WorkerExecutionTestCase(
-    description="a clone job copies what production built and fails a view it cannot copy",
+    description="a clone job copies what production built, a view's data too where the warehouse copies",
     model_sql="SELECT 1 AS amount",
-    warehouse_query="SELECT amount FROM main.orders",
-    expected_status="failed",
+    warehouse_query="SELECT amount FROM main.order_totals",
+    expected_status="success",
     expected_rows=[(7,)],
     files={
         "sqlbuild_project.toml": _TARGETS,
@@ -65,7 +51,38 @@ _CLONE: WorkerExecutionTestCase = WorkerExecutionTestCase(
             'select = "orders order_totals"\n' + _SCHEDULE + '\n[clone]\nfrom = "production"\n'
         ),
     },
-    warehouse_setup=_production,
+    warehouse_setup=lambda path: (
+        duckdb.connect(str(path))
+        .execute(
+            "CREATE SCHEMA prod; CREATE TABLE prod.orders AS SELECT 7 AS amount; "
+            "CREATE VIEW prod.order_totals AS SELECT 7 AS amount"
+        )
+        .close()
+    ),
+)
+_CLONE_WITH_SOURCE: WorkerExecutionTestCase = WorkerExecutionTestCase(
+    description="a clone job selecting an unmanaged upstream source copies only the model",
+    model_sql='SELECT order_id AS amount FROM __source("raw_orders")',
+    warehouse_query="SELECT amount FROM main.orders",
+    expected_status="success",
+    expected_rows=[(7,)],
+    files={
+        "sqlbuild_project.toml": _TARGETS,
+        "sql/sources/raw_orders.yml": Path(
+            "benchmarks/duckshop/edge_cases/orchestration/source_orders.yml"
+        ).read_text(),
+    },
+    default_job_files={
+        "orchestration/jobs/annual_orders_job.toml": (
+            'name = "annual_orders_job"\ndescription = "Copy orders from production."\n'
+            'select = "+orders"\n' + _SCHEDULE + '\n[clone]\nfrom = "production"\n'
+        ),
+    },
+    warehouse_setup=lambda path: (
+        duckdb.connect(str(path))
+        .execute("CREATE SCHEMA prod; CREATE TABLE prod.orders AS SELECT 7 AS amount")
+        .close()
+    ),
 )
 _JANITOR: WorkerExecutionTestCase = WorkerExecutionTestCase(
     description="a janitor job archives what the project no longer builds",
@@ -91,31 +108,47 @@ _JANITOR: WorkerExecutionTestCase = WorkerExecutionTestCase(
             + "\n[janitor]\nretention_days = 0\n"
         ),
     },
-    warehouse_setup=_leftover,
+    warehouse_setup=lambda path: (
+        duckdb.connect(str(path))
+        .execute("CREATE TABLE main.old_orders AS SELECT 1 AS amount")
+        .close()
+    ),
 )
 
 
 @pytest.mark.parametrize(
-    ("test_case", "expected_nodes"),
+    "test_case",
     [
-        (
-            _CLONE,
-            {
-                "model:orders": ("success", "copied", None),
-                "model:order_totals": ("failed", "failed", "is a view in the origin target"),
+        CloneJanitorJobTestCase(
+            description="a clone job copies what production built, a view's data too where the warehouse copies",
+            worker=_CLONE,
+            expected_nodes={
+                "model:orders": ("success", "copied"),
+                "model:order_totals": ("success", "copied"),
             },
         ),
-        (_JANITOR, {"relation:main.old_orders": ("success", "archived", None)}),
+        CloneJanitorJobTestCase(
+            description="a clone job's unmanaged upstream source needs no copy",
+            worker=_CLONE_WITH_SOURCE,
+            expected_nodes={
+                "model:orders": ("success", "copied"),
+                "source:raw_orders": ("success", None),
+            },
+        ),
+        CloneJanitorJobTestCase(
+            description="a janitor job archives what the project no longer builds",
+            worker=_JANITOR,
+            expected_nodes={"relation:main.old_orders": ("success", "archived")},
+        ),
     ],
-    ids=lambda value: value.description if isinstance(value, WorkerExecutionTestCase) else "",
+    ids=lambda case: case.description,
 )
 def test_given_a_scheduled_clone_or_janitor_job_when_it_runs_then_each_object_is_a_node_with_its_action(
-    test_case: WorkerExecutionTestCase,
-    expected_nodes: dict[str, tuple[str, str, str | None]],
+    test_case: CloneJanitorJobTestCase,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    with scheduled_worker(tmp_path, monkeypatch, test_case) as worker:
+    with scheduled_worker(tmp_path, monkeypatch, test_case.worker) as worker:
         run: dict[str, Any] = wait_for_run(
             worker.api, worker.process, worker.log, job_key="annual_orders_job"
         )
@@ -129,27 +162,14 @@ def test_given_a_scheduled_clone_or_janitor_job_when_it_runs_then_each_object_is
         with urlopen(request, timeout=5) as response:
             nodes: list[dict[str, Any]] = json.load(response)
         log: str = worker.log.read_text()
-        with sqlite3.connect(worker.control_store) as control:
-            # A node's error text is in the finishing fact its row points at.
-            errors: dict[str, str] = {
-                key: payload
-                for key, payload in control.execute(
-                    "SELECT n.node_key, e.payload FROM sqb_run_nodes n "
-                    "JOIN recall_events e ON e.storage_id = n.finished_storage_id "
-                    "WHERE n.run_id = ? AND n.status = 'failed'",
-                    (run["run_id"],),
-                ).fetchall()
-            }
 
-    assert run["status"] == test_case.expected_status, log
+    assert run["status"] == test_case.worker.expected_status, f"{test_case.description}: {log}"
     listed: dict[str, tuple[str, str | None]] = {
         node["node_key"]: (node["status"], node["action"]) for node in nodes
     }
-    assert listed == {
-        key: (status, action) for key, (status, action, _) in expected_nodes.items()
-    }, log
-    for key, (_, _, fragment) in expected_nodes.items():
-        if fragment is not None:
-            assert fragment in errors.get(key, ""), f"{key}: {errors}"
+    assert listed == test_case.expected_nodes, f"{test_case.description}: {log}"
     with duckdb.connect(str(worker.project / "warehouse.duckdb"), read_only=True) as warehouse:
-        assert warehouse.execute(test_case.warehouse_query).fetchall() == test_case.expected_rows
+        assert (
+            warehouse.execute(test_case.worker.warehouse_query).fetchall()
+            == test_case.worker.expected_rows
+        ), test_case.description

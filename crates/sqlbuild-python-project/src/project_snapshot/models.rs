@@ -411,6 +411,11 @@ impl WorkerBuild {
             .collect()
     }
 
+    /// Wait until the run holds every node it froze, for a command that writes them in no order the run can follow.
+    pub fn wait_for_write_set(&self, py: Python<'_>) -> PyResult<()> {
+        self.wait_for_writes(py, &self.execution.claim.request.write_set)
+    }
+
     /// Wait until the run holds each of `nodes`, for writes the build scheduler does not order.
     pub fn wait_for_writes(&self, py: Python<'_>, nodes: &BTreeSet<String>) -> PyResult<()> {
         while !self.waiting_nodes(py)?.is_disjoint(nodes) {
@@ -656,7 +661,6 @@ impl WorkerBuild {
         {
             return Ok(());
         }
-        // Claim the key before reporting: the report releases the GIL, so the lock must not be held across it.
         if self
             .completed
             .lock()
@@ -1134,8 +1138,8 @@ impl WorkerBuild {
             self.complete(py, &key, completion)?;
         }
         let returned = self.returned.lock().map_err(|_| poisoned())?.is_some();
-        let build = self.command().is_build();
-        let source_needs_no_run = |key: &str| build && key.starts_with("source:");
+        let loads_sources = matches!(self.command(), RunCommand::Build | RunCommand::Clone);
+        let source_needs_no_run = |key: &str| loads_sources && key.starts_with("source:");
         for key in &self.execution.claim.request.selection {
             let outcome = if cancelled {
                 NodeOutcome::Cancelled

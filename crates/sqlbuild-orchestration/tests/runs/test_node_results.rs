@@ -72,6 +72,37 @@ const EXPECTED_SECRET_NODES: &[(&str, Option<&str>)] = &[
     ("products", None),
 ];
 
+const JANITOR_REPORTS: &[(&str, NodeOutcome, NodeAction)] = &[
+    (
+        "relation:analytics.old_orders",
+        NodeOutcome::Success,
+        NodeAction::Archived,
+    ),
+    (
+        "relation:analytics._sqb_archive__old_inventory",
+        NodeOutcome::Failed,
+        NodeAction::Deleted,
+    ),
+    ("state:orders", NodeOutcome::Success, NodeAction::Pruned),
+];
+const JANITOR_NODES: &[(&str, &str, Option<&str>)] = &[
+    (
+        "relation:analytics._sqb_archive__old_inventory",
+        "failed",
+        Some("deleted"),
+    ),
+    ("relation:analytics.old_orders", "success", Some("archived")),
+    ("state:orders", "success", Some("pruned")),
+];
+const CLONE_REPORTS: &[(&str, NodeOutcome, NodeAction)] = &[
+    ("customers", NodeOutcome::Success, NodeAction::Cloned),
+    ("orders", NodeOutcome::Warn, NodeAction::MissingInOrigin),
+];
+const CLONE_NODES: &[(&str, &str, Option<&str>)] = &[
+    ("customers", "success", Some("cloned")),
+    ("orders", "warn", Some("missing_in_origin")),
+];
+
 #[test]
 fn given_a_run_reporting_what_each_node_did_when_its_nodes_are_listed_then_rows_progress_no_change_and_not_run_read_back()
  {
@@ -326,86 +357,66 @@ fn given_nodes_failed_for_missing_secrets_when_listed_then_only_those_unstarted_
     }
 }
 
-const JANITOR_REPORTS: &[(&str, NodeOutcome, NodeAction)] = &[
-    (
-        "relation:analytics.old_orders",
-        NodeOutcome::Success,
-        NodeAction::Archived,
-    ),
-    (
-        "relation:analytics._sqb_archive__old_inventory",
-        NodeOutcome::Failed,
-        NodeAction::Deleted,
-    ),
-    ("state:orders", NodeOutcome::Success, NodeAction::Pruned),
-];
-const JANITOR_NODES: &[(&str, &str, Option<&str>)] = &[
-    (
-        "relation:analytics._sqb_archive__old_inventory",
-        "failed",
-        Some("deleted"),
-    ),
-    ("relation:analytics.old_orders", "success", Some("archived")),
-    ("state:orders", "success", Some("pruned")),
-];
-const CLONE_REPORTS: &[(&str, NodeOutcome, NodeAction)] = &[
-    ("customers", NodeOutcome::Success, NodeAction::Cloned),
-    ("orders", NodeOutcome::Warn, NodeAction::MissingInOrigin),
-];
-const CLONE_NODES: &[(&str, &str, Option<&str>)] = &[
-    ("customers", "success", Some("cloned")),
-    ("orders", "warn", Some("missing_in_origin")),
-];
-
 #[test]
 fn given_a_clone_or_janitor_run_reporting_what_it_did_when_its_nodes_are_listed_then_each_carries_its_action()
  {
-    let mut test_cases: Vec<(&str, NodeActionsTestCase)> = Vec::new();
-    for (backend, name) in [
-        (Backend::Sqlite, "SQLite"),
-        (Backend::Postgres, "PostgreSQL"),
-    ] {
-        test_cases.extend([
-            (
-                name,
-                NodeActionsTestCase {
-                    description: "janitor: the objects it finds join the run",
-                    backend,
-                    command: RunCommand::Janitor,
-                    selection: &[],
-                    reports: JANITOR_REPORTS,
-                    expected_nodes: JANITOR_NODES,
-                    expected_refusal: None,
-                },
-            ),
-            (
-                name,
-                NodeActionsTestCase {
-                    description: "clone: frozen nodes record what was copied",
-                    backend,
-                    command: RunCommand::Clone,
-                    selection: &["customers", "orders"],
-                    reports: CLONE_REPORTS,
-                    expected_nodes: CLONE_NODES,
-                    expected_refusal: None,
-                },
-            ),
-            (
-                name,
-                NodeActionsTestCase {
-                    description: "clone: a node outside the selection is refused",
-                    backend,
-                    command: RunCommand::Clone,
-                    selection: &["customers"],
-                    reports: &[("inventory", NodeOutcome::Success, NodeAction::Cloned)],
-                    expected_nodes: &[("customers", "pending", None)],
-                    expected_refusal: Some("node is outside the frozen run selection"),
-                },
-            ),
-        ]);
-    }
-    for (backend_name, test_case) in test_cases {
-        let description: String = format!("{backend_name}: {}", test_case.description);
+    let test_cases = [
+        NodeActionsTestCase {
+            description: "SQLite: janitor: the objects it finds join the run",
+            backend: Backend::Sqlite,
+            command: RunCommand::Janitor,
+            selection: &[],
+            reports: JANITOR_REPORTS,
+            expected_nodes: JANITOR_NODES,
+            expected_refusal: None,
+        },
+        NodeActionsTestCase {
+            description: "SQLite: clone: frozen nodes record what was copied",
+            backend: Backend::Sqlite,
+            command: RunCommand::Clone,
+            selection: &["customers", "orders"],
+            reports: CLONE_REPORTS,
+            expected_nodes: CLONE_NODES,
+            expected_refusal: None,
+        },
+        NodeActionsTestCase {
+            description: "SQLite: clone: a node outside the selection is refused",
+            backend: Backend::Sqlite,
+            command: RunCommand::Clone,
+            selection: &["customers"],
+            reports: &[("inventory", NodeOutcome::Success, NodeAction::Cloned)],
+            expected_nodes: &[("customers", "pending", None)],
+            expected_refusal: Some("node is outside the frozen run selection"),
+        },
+        NodeActionsTestCase {
+            description: "PostgreSQL: janitor: the objects it finds join the run",
+            backend: Backend::Postgres,
+            command: RunCommand::Janitor,
+            selection: &[],
+            reports: JANITOR_REPORTS,
+            expected_nodes: JANITOR_NODES,
+            expected_refusal: None,
+        },
+        NodeActionsTestCase {
+            description: "PostgreSQL: clone: frozen nodes record what was copied",
+            backend: Backend::Postgres,
+            command: RunCommand::Clone,
+            selection: &["customers", "orders"],
+            reports: CLONE_REPORTS,
+            expected_nodes: CLONE_NODES,
+            expected_refusal: None,
+        },
+        NodeActionsTestCase {
+            description: "PostgreSQL: clone: a node outside the selection is refused",
+            backend: Backend::Postgres,
+            command: RunCommand::Clone,
+            selection: &["customers"],
+            reports: &[("inventory", NodeOutcome::Success, NodeAction::Cloned)],
+            expected_nodes: &[("customers", "pending", None)],
+            expected_refusal: Some("node is outside the frozen run selection"),
+        },
+    ];
+    for test_case in test_cases {
         run(async {
             let Some(fixture) = open_test_store(test_case.backend).await else {
                 return;
@@ -465,19 +476,16 @@ fn given_a_clone_or_janitor_run_reporting_what_it_did_when_its_nodes_are_listed_
                     },
                 )
                 .await;
-                if let Err(error) = result {
-                    refusal = Some(error.to_string());
-                }
+                refusal = refusal.or(result.err().map(|error| error.to_string()));
             }
             assert_eq!(
-                refusal.is_some(),
-                test_case.expected_refusal.is_some(),
+                refusal.as_deref().map(|refusal| test_case
+                    .expected_refusal
+                    .is_some_and(|expected| refusal.contains(expected))),
+                test_case.expected_refusal.map(|_| true),
                 "{}: {refusal:?}",
-                description
+                test_case.description
             );
-            if let (Some(refusal), Some(expected)) = (&refusal, test_case.expected_refusal) {
-                assert!(refusal.contains(expected), "{}: {refusal}", description);
-            }
             let nodes: Vec<(String, String, Option<&str>)> =
                 list_run_nodes(store, claim.request.run_id)
                     .await
@@ -496,7 +504,7 @@ fn given_a_clone_or_janitor_run_reporting_what_it_did_when_its_nodes_are_listed_
                 .iter()
                 .map(|(key, status, action)| ((*key).to_owned(), (*status).to_owned(), *action))
                 .collect();
-            assert_eq!(nodes, expected, "{}", description);
+            assert_eq!(nodes, expected, "{}", test_case.description);
             close_test_store(fixture).await;
         });
     }

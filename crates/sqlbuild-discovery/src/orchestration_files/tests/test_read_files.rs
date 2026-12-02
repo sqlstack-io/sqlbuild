@@ -326,6 +326,20 @@ fn given_invalid_job_files_when_reading_then_reports_message_position_and_help()
             expected_help: Some("remove `exclude`; a [janitor] job has no selection"),
         },
         FileErrorTestCase {
+            description: "a janitor job that retries",
+            text: "name = \"a_job\"\ndescription = \"d\"\nretry = { attempts = 2 }\njanitor = {}\n",
+            expected_message: "a janitor job has no nodes to retry",
+            expected_position: at(3, 9),
+            expected_help: Some("remove [retry]; a failed janitor run is rerun as a whole"),
+        },
+        FileErrorTestCase {
+            description: "a janitor job that turns keep_in_use off",
+            text: "name = \"a_job\"\ndescription = \"d\"\n[janitor]\nkeep_in_use = false\n",
+            expected_message: "janitor.keep_in_use can only be true",
+            expected_position: at(4, 15),
+            expected_help: Some("omit it to use the project's setting"),
+        },
+        FileErrorTestCase {
             description: "a negative janitor retention",
             text: "name = \"a_job\"\ndescription = \"d\"\n[janitor]\nretention_days = -1\n",
             expected_message: "janitor.retention_days must be a whole number of 0 or more",

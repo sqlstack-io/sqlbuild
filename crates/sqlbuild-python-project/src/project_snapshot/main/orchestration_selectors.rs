@@ -1,6 +1,5 @@
 //! Refuse a compile whose job or sensor selectors would not resolve at publish, or whose clone and janitor jobs could not run, as `OrchestrationDeclarationError` (D017).
 
-use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
@@ -18,6 +17,9 @@ use sqlbuild_python_front::discovery::main::sources::orchestration_failure::orch
 
 use crate::graph::models::ProjectSelection;
 use crate::native_host::main::sensor_selection::sensor_selection;
+use crate::project_snapshot::_helpers::snapshot::job_work_failures::{
+    job_work_failures, uncloneable,
+};
 use crate::project_snapshot::_helpers::snapshot::snapshot_declarations::declared_for;
 use crate::project_snapshot::constants::EXECUTED_SUCCESSFULLY;
 use crate::project_snapshot::main::python_declarations::python_declarations;
@@ -38,7 +40,7 @@ pub fn orchestration_selectors(
         .unwrap_or_default();
     let selected = ProjectSelection::new(project, discovered_inputs)?;
     let mut failures: Vec<String> = job_failures(&inventory, &target, (graph, &selected));
-    failures.extend(work_failures(
+    failures.extend(job_work_failures(
         &inventory,
         &target,
         &configured_target_names(
@@ -82,67 +84,21 @@ fn job_failures(
         .filter_map(|(path, job)| {
             let select = job.select.as_ref()?;
             let exclude: &str = job.exclude.as_ref().map_or("", |exclude| &exclude.value);
-            let error = selected
-                .run_keys(graph, &tokens(&select.value), &tokens(exclude))
-                .err()?;
+            let problem: String =
+                match selected.run_keys(graph, &tokens(&select.value), &tokens(exclude)) {
+                    Err(error) => error,
+                    Ok(keys) if matches!(job.work, JobWorkFile::Clone { .. }) => {
+                        uncloneable(&keys)?
+                    }
+                    Ok(_) => return None,
+                };
             let FilePosition { line, column } = select.position;
             Some(format!(
-                "{path}:{line}:{column}: job {}: {error}",
+                "{path}:{line}:{column}: job {}: {problem}",
                 job.run.name.value
             ))
         })
         .collect()
-}
-
-/// `path:line:column: ...` for each clone job whose origin is unknown or its own target, and each group that lists a clone or janitor job.
-fn work_failures(
-    inventory: &OrchestrationInventory,
-    target: &str,
-    known: &BTreeSet<String>,
-) -> Vec<String> {
-    let mut failures: Vec<String> = Vec::new();
-    let mut kinds: BTreeMap<&str, &str> = BTreeMap::new();
-    for (path, job) in &inventory.jobs {
-        if !declared_for(&job.run.targets, target) {
-            continue;
-        }
-        let name: &str = &job.run.name.value;
-        let JobWorkFile::Clone { from, .. } = &job.work else {
-            if matches!(job.work, JobWorkFile::Janitor(_)) {
-                kinds.insert(name, "janitor");
-            }
-            continue;
-        };
-        kinds.insert(name, "clone");
-        let FilePosition { line, column } = from.position;
-        let problem: Option<String> = if from.value == target {
-            Some(format!(
-                "clone.from is '{target}', the target the job runs on; a clone copies from another target"
-            ))
-        } else if !known.contains(&from.value) {
-            Some(format!("clone.from names unknown target '{}'", from.value))
-        } else {
-            None
-        };
-        failures.extend(
-            problem.map(|problem| format!("{path}:{line}:{column}: job {name}: {problem}")),
-        );
-    }
-    for (path, group) in &inventory.groups {
-        if !declared_for(&group.run.targets, target) {
-            continue;
-        }
-        for member in &group.jobs {
-            if let Some(kind) = kinds.get(member.value.as_str()) {
-                let FilePosition { line, column } = member.position;
-                failures.push(format!(
-                    "{path}:{line}:{column}: job group {}: {} is a {kind} job; only build jobs run in a group",
-                    group.run.name.value, member.value
-                ));
-            }
-        }
-    }
-    failures
 }
 
 /// `path:line: sensor NAME: error` for each sensor whose condition selectors do not resolve.

@@ -68,7 +68,7 @@ pub(crate) struct RawClone {
 pub(crate) struct RawJanitor {
     pub(crate) retention_days: Option<Spanned<i64>>,
     pub(crate) direct_state_history_versions: Option<Spanned<i64>>,
-    pub(crate) keep_in_use: Option<bool>,
+    pub(crate) keep_in_use: Option<Spanned<bool>>,
 }
 
 /// The group-only fields; the shared ones are read as `RawRun` from the same text.

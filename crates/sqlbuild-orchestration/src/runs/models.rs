@@ -547,6 +547,14 @@ impl NodeOutcome {
     }
 }
 
+/// What a run of one published job executes: its command, the flags it freezes, and the nodes it writes.
+#[derive(Debug)]
+pub(crate) struct FrozenJobInputs {
+    pub(crate) command: RunCommand,
+    pub(crate) settings: BTreeMap<String, serde_json::Value>,
+    pub(crate) write_set: BTreeSet<String>,
+}
+
 /// What a clone or janitor run did to one relation, view or function, beside its outcome; build runs have none.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]

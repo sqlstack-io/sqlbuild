@@ -1,7 +1,6 @@
 //! `sqb clone`: copy or clone selected relations from an origin target into a destination target.
 
 use sqlbuild_python_base::records::main::construct::new_error::new_error;
-use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::time::Instant;
 

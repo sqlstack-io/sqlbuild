@@ -270,7 +270,6 @@ pub(crate) fn compile_declarations(
             .as_ref()
             .map(|exclude| exclude.value.clone())
             .filter(|exclude| !exclude.trim().is_empty());
-        // A janitor job has no selection: its run claims every node of the target.
         let selection: BTreeSet<String> = match &job.select {
             Some(select) => selected
                 .run_keys(

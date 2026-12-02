@@ -121,12 +121,20 @@ retention_days = 14
 | `clone.hard_copy` | `true` to copy data even where the warehouse can clone without copying |
 | `janitor.retention_days` | Overrides the project's [`retention_days`](/docs/cli/janitor) |
 | `janitor.direct_state_history_versions` | Overrides how many state-history versions are kept |
-| `janitor.keep_in_use` | `true` to keep relations read within `in_use_window` |
+| `janitor.keep_in_use` | `true` to keep relations read within `in_use_window`, even where the project does not; leave it out to use the project's setting |
 
 Each relation, view or function a run copies, and each object a janitor run archives, drops or
-prunes, is a node of the run, with what was done to it. A clone or janitor job cannot be in a job
-group, take `[settings]`, a full refresh or a backfill window, and a janitor job cannot be named
-in a selection. `sqb compile` names each job that breaks one of these rules.
+prunes, is a node of the run, with what was done to it.
+
+| Rule | Clone job | Janitor job |
+| --- | --- | --- |
+| In a job group | No | No |
+| `[settings]`, a full refresh or a backfill window | No | No |
+| `[retry]` | Yes | No |
+| Selects | Models, seeds, sources and functions | Nothing |
+| Named in a selection | Yes | No |
+
+`sqb compile` names each job that breaks one of these rules.
 
 ### Settings when a build names a job
 

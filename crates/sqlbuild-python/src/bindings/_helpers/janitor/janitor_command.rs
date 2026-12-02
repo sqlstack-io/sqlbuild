@@ -232,8 +232,11 @@ fn apply(
     (request, invocation): (&Bound<'_, PyAny>, &Bound<'_, PyAny>),
     (stream, style): (&Bound<'_, PyAny>, CliStyle),
     (compiled, connection): (&JanitorCompiled<'_>, &Bound<'_, PyAny>),
-    (planning, plan): (&Bound<'_, PyAny>, &JanitorPlanText),
-    worker: Option<&Arc<WorkerBuild>>,
+    (planning, plan, worker): (
+        &Bound<'_, PyAny>,
+        &JanitorPlanText,
+        Option<&Arc<WorkerBuild>>,
+    ),
 ) -> PyResult<i32> {
     let py: Python<'_> = stream.py();
     let progress: Bound<'_, JanitorProgressPrinter> = Bound::new(
@@ -355,8 +358,7 @@ fn clean(
         (request, invocation),
         (&stream, style),
         (compiled, connection),
-        (&planning, &plan),
-        worker,
+        (&planning, &plan, worker),
     )
 }
 

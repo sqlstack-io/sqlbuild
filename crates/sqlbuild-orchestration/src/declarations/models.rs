@@ -68,6 +68,23 @@ pub struct JobDefinition {
     pub work: JobWork,
 }
 
+impl JobDefinition {
+    /// Why the job's settings or retry don't fit what it does; `None` for every build job.
+    #[must_use]
+    pub fn work_refusal(&self) -> Option<String> {
+        if !self.work.is_build() && !self.settings.is_empty() {
+            return Some(format!(
+                "is a {} job and takes no build settings",
+                self.work.command().as_str()
+            ));
+        }
+        if matches!(self.work, JobWork::Janitor(_)) && self.on_failure.is_some() {
+            return Some("is a janitor job and has no nodes to retry".into());
+        }
+        None
+    }
+}
+
 /// What a job does: build its selection, clone it from another target, or clean up its target.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -114,7 +131,6 @@ impl JobWork {
                 }
             }
             Self::Janitor(options) => {
-                // A scheduled janitor has nobody to confirm its plan.
                 settings.insert("auto_approve".into(), serde_json::json!(true));
                 if let Some(days) = options.retention_days {
                     settings.insert("retention_days".into(), serde_json::json!(days));

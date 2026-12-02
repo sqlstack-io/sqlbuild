@@ -740,6 +740,14 @@ pub(crate) struct LaunchEventTestCase {
     pub(crate) expected_message: &'static str,
 }
 
+/// A janitor run rerun as a whole, and the nodes its rerun claims.
+pub(crate) struct JanitorRerunTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// Every node the rerun claims, in key order.
+    pub(crate) expected_write_set: &'static [&'static str],
+}
+
 pub(crate) struct CancelledRerunTestCase {
     pub(crate) description: &'static str,
     /// The outcomes of `customers`, `inventory` and `orders`, in that order.

@@ -19,7 +19,7 @@ pub(crate) fn read_job_file(text: &str) -> Result<JobFile, FileError> {
     check_keys(text, &JOB_KEYS, "job")?;
     let run: RawRun = toml::from_str(text).map_err(|error| toml_error(text, &error))?;
     let mut raw: RawJob = toml::from_str(text).map_err(|error| toml_error(text, &error))?;
-    let work: JobWorkFile = work(text, &mut raw)?;
+    let work: JobWorkFile = work(text, (raw.clone.take(), raw.janitor.take()))?;
     if let (false, Some((_, value))) = (work == JobWorkFile::Build, raw.settings.iter().next()) {
         return Err(FileError {
             help: Some("remove [settings]; they are `sqb build` flags".to_owned()),
@@ -27,6 +27,16 @@ pub(crate) fn read_job_file(text: &str) -> Result<JobFile, FileError> {
                 text,
                 value.span().start,
                 "only a build job takes [settings]".to_owned(),
+            )
+        });
+    }
+    if let (JobWorkFile::Janitor(_), Some(retry)) = (&work, &run.retry) {
+        return Err(FileError {
+            help: Some("remove [retry]; a failed janitor run is rerun as a whole".to_owned()),
+            ..error_at(
+                text,
+                retry.span().start,
+                "a janitor job has no nodes to retry".to_owned(),
             )
         });
     }
@@ -85,8 +95,11 @@ pub(crate) fn read_job_file(text: &str) -> Result<JobFile, FileError> {
 }
 
 /// The job's kind: `[clone]`, `[janitor]`, or neither for a build; never both.
-fn work(text: &str, raw: &mut RawJob) -> Result<JobWorkFile, FileError> {
-    match (raw.clone.take(), raw.janitor.take()) {
+fn work(
+    text: &str,
+    tables: (Option<Spanned<RawClone>>, Option<Spanned<RawJanitor>>),
+) -> Result<JobWorkFile, FileError> {
+    match tables {
         (None, None) => Ok(JobWorkFile::Build),
         (Some(clone), None) => {
             let RawClone { from, hard_copy } = clone.into_inner();
@@ -101,6 +114,16 @@ fn work(text: &str, raw: &mut RawJob) -> Result<JobWorkFile, FileError> {
                 direct_state_history_versions,
                 keep_in_use,
             } = janitor.into_inner();
+            if let Some(keep) = keep_in_use.as_ref().filter(|keep| !*keep.get_ref()) {
+                return Err(FileError {
+                    help: Some("omit it to use the project's setting".to_owned()),
+                    ..error_at(
+                        text,
+                        keep.span().start,
+                        format!("{JANITOR_TABLE}.keep_in_use can only be true"),
+                    )
+                });
+            }
             Ok(JobWorkFile::Janitor(JanitorFile {
                 retention_days: count(text, "retention_days", retention_days)?,
                 direct_state_history_versions: count(
@@ -108,7 +131,7 @@ fn work(text: &str, raw: &mut RawJob) -> Result<JobWorkFile, FileError> {
                     "direct_state_history_versions",
                     direct_state_history_versions,
                 )?,
-                keep_in_use,
+                keep_in_use: keep_in_use.map(Spanned::into_inner),
             }))
         }
         (Some(_), Some(janitor)) => Err(error_at(

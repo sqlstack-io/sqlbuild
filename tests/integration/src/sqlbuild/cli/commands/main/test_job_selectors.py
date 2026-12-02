@@ -8,7 +8,10 @@ import duckdb
 import pytest
 
 from sqlbuild._native import run_cli as main
-from tests.integration.src.sqlbuild.cli.commands.main._test_types import JobSelectorBuildTestCase
+from tests.integration.src.sqlbuild.cli.commands.main._test_types import (
+    InvalidWorkJobTestCase,
+    JobSelectorBuildTestCase,
+)
 
 _MODEL_FILES: dict[str, str] = {
     "sqlbuild_project.toml": (
@@ -221,45 +224,59 @@ def test_given_a_group_member_declared_for_another_target_when_building_the_grou
 
 
 @pytest.mark.parametrize(
-    ("description", "files", "expected_fragments"),
+    "test_case",
     [
-        (
-            "a clone job copying from its own target",
-            {
+        InvalidWorkJobTestCase(
+            description="a clone job copying from its own target",
+            files={
                 "orchestration/jobs/copy_job.toml": 'name = "copy_job"\ndescription = "Copy."\nselect = "orders"\nclone = { from = "dev" }\n'
             },
-            ("orchestration/jobs/copy_job.toml:4:18: job copy_job: clone.from is 'dev'",),
+            expected_fragments=(
+                "orchestration/jobs/copy_job.toml:4:18: job copy_job: clone.from is 'dev'",
+            ),
         ),
-        (
-            "a clone job copying from an unknown target",
-            {
+        InvalidWorkJobTestCase(
+            description="a clone job copying from an unknown target",
+            files={
                 "orchestration/jobs/copy_job.toml": 'name = "copy_job"\ndescription = "Copy."\nselect = "orders"\nclone = { from = "staging" }\n'
             },
-            ("job copy_job: clone.from names unknown target 'staging'",),
+            expected_fragments=("job copy_job: clone.from names unknown target 'staging'",),
         ),
-        (
-            "a group listing a janitor and a clone job",
-            {
+        InvalidWorkJobTestCase(
+            description="a clone job selecting a Python asset",
+            files={
+                "python/nodes/assets/reader/asset.py": (
+                    "from sqlbuild.assets import asset\nfrom sqlbuild.refs import model\n\n\n"
+                    '@asset(depends_on=model("customers"))\n'
+                    'def reader(ctx):\n    """Read customers."""\n'
+                ),
+                "orchestration/jobs/copy_job.toml": 'name = "copy_job"\ndescription = "Copy."\nselect = "customers+"\nclone = { from = "prod" }\n',
+            },
+            expected_fragments=(
+                "job copy_job: a clone copies models, seeds, sources and functions, not asset:reader; exclude them",
+            ),
+        ),
+        InvalidWorkJobTestCase(
+            description="a group listing a janitor and a clone job",
+            files={
                 "orchestration/jobs/copy_job.toml": 'name = "copy_job"\ndescription = "Copy."\nselect = "orders"\nclone = { from = "prod" }\n',
                 "orchestration/jobs/cleanup_job.toml": 'name = "cleanup_job"\ndescription = "Clean."\njanitor = {}\n',
                 "orchestration/job_groups/daily_job_group.toml": 'name = "daily_job_group"\ndescription = "All."\njobs = ["copy_job", "cleanup_job"]\n',
             },
-            (
+            expected_fragments=(
                 "job group daily_job_group: copy_job is a clone job; only build jobs run in a group",
                 "job group daily_job_group: cleanup_job is a janitor job; only build jobs run in a group",
             ),
         ),
     ],
-    ids=lambda value: value if isinstance(value, str) else "",
+    ids=lambda case: case.description,
 )
 def test_given_a_clone_or_janitor_job_that_cannot_run_when_compiling_then_the_compile_fails_naming_it(
-    description: str,
-    files: dict[str, str],
-    expected_fragments: tuple[str, ...],
+    test_case: InvalidWorkJobTestCase,
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    for relative_path, contents in {**_MODEL_FILES, **files}.items():
+    for relative_path, contents in {**_MODEL_FILES, **test_case.files}.items():
         destination: Path = tmp_path / relative_path
         destination.parent.mkdir(parents=True, exist_ok=True)
         destination.write_text(contents, encoding="utf-8")
@@ -267,6 +284,7 @@ def test_given_a_clone_or_janitor_job_that_cannot_run_when_compiling_then_the_co
     exit_code: int = main(["--project-dir", str(tmp_path), "--no-color", "compile"])
     captured: str = "".join(capsys.readouterr())
 
-    assert exit_code != 0, f"{description}: {captured}"
-    for fragment in expected_fragments:
-        assert fragment in captured, f"{description}: {captured}"
+    assert exit_code != 0, f"{test_case.description}: {captured}"
+    assert all(fragment in captured for fragment in test_case.expected_fragments), (
+        f"{test_case.description}: {captured}"
+    )

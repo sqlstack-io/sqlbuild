@@ -136,7 +136,6 @@ fn command_request<'py>(
         .chain(pinned.iter().flat_map(|pinned| pinned.flags.clone()))
         .map(|argument| PyString::new(py, &argument))
         .collect();
-    // A clone writes to `--to` and has no `--json`; every other command runs on `--target` and prints JSON.
     let (target_flag, machine_output): (&str, &[&str]) = match command {
         RunCommand::Clone => ("--to", &[]),
         _ => ("--target", &["--json"]),
@@ -198,8 +197,14 @@ fn run_command<'py>(
         RunCommand::Seed => run_seed(py, request, verified),
         RunCommand::Audit => run_audit(py, request, verified),
         RunCommand::Freshness => run_freshness_command(py, request, verified),
-        RunCommand::Clone => run_clone(py, request, Some(Arc::clone(worker))),
-        RunCommand::Janitor => run_janitor(py, request, Some(worker)),
+        RunCommand::Clone => {
+            worker.wait_for_write_set(py)?;
+            run_clone(py, request, Some(Arc::clone(worker)))
+        }
+        RunCommand::Janitor => {
+            worker.wait_for_write_set(py)?;
+            run_janitor(py, request, Some(worker))
+        }
     }?;
     worker.command_returned(code)?;
     Ok(code)

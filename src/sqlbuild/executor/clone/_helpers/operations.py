@@ -35,10 +35,11 @@ def clone_relation(
     )
     if (
         origin is not None
+        and not hard_copy
+        and adapter.supports_zero_copy_clone()
         and not isinstance(origin_entry, CloneSourcePlanEntry)
         and normalize_relation_type(origin.relation_type) == RelationType.VIEW
     ):
-        # A view has no data to clone; the origin must build the table before it can be copied.
         origin_relation: str = qualified_name(adapter=adapter, entry=origin_entry)
         return CloneItemResult(
             name=destination_entry.name,
