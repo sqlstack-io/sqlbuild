@@ -5,7 +5,7 @@ from __future__ import annotations
 import time
 from typing import Any
 
-from sqlbuild._native import SeedPlanEntry, error_code, error_help
+from sqlbuild._native import SeedPlanEntry
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
 from sqlbuild.adapter.relations.main.resolve_relation_location_qualified_name import (
@@ -13,6 +13,7 @@ from sqlbuild.adapter.relations.main.resolve_relation_location_qualified_name im
 )
 from sqlbuild.executor.build.models import SeedExecutionResult
 from sqlbuild.executor.run.classes.fingerprint_writes import FingerprintWrites
+from sqlbuild.executor.run.exceptions import FingerprintWriteError
 from sqlbuild.executor.scheduling.types import ExecutionStatus
 from sqlbuild.executor.seed._helpers.fingerprinting import write_seed_fingerprint
 from sqlbuild.executor.seed.constants import SEED_LOAD_FAILED_CODE
@@ -66,8 +67,10 @@ def execute_seed(
             status=ExecutionStatus.FAILED,
             duration_ms=int((time.monotonic() - start) * 1000),
             lifecycle_events=statement_recorder.snapshot(),
-            error_code=error_code(error=exc, fallback_code=SEED_LOAD_FAILED_CODE),
-            error_help=error_help(exc),
+            error_code=(
+                exc.code if isinstance(exc, FingerprintWriteError) else SEED_LOAD_FAILED_CODE
+            ),
+            error_help=exc.help if isinstance(exc, FingerprintWriteError) else None,
             error_message=str(exc),
         )
     return SeedExecutionResult(

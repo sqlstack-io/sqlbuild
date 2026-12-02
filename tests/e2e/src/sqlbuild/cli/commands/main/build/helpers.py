@@ -13,7 +13,7 @@ from datetime import date, timedelta
 from itertools import takewhile
 from pathlib import Path
 from textwrap import dedent
-from typing import Any
+from typing import Any, NamedTuple
 
 import duckdb
 
@@ -547,8 +547,17 @@ def dropped_incremental_project_files(*, incremental_strategy: str) -> dict[str,
     }
 
 
+class FingerprintFailureBuilds(NamedTuple):
+    """A build with refused fingerprint writes, the deltas it left, then two `--changed` builds."""
+
+    failed_build: subprocess.CompletedProcess[str]
+    leftover_deltas: list[tuple[Any, ...]]
+    recovery_build: subprocess.CompletedProcess[str]
+    settled_build: subprocess.CompletedProcess[str]
+
+
 def fingerprint_failure_project_files(*, version: int) -> dict[str, str]:
-    """Return a DuckDB project with a table model, its downstream model and a seed."""
+    """Return a DuckDB project with two table models, an incremental and a seed."""
 
     return {
         "sqlbuild_project.toml": (
@@ -562,6 +571,21 @@ def fingerprint_failure_project_files(*, version: int) -> dict[str, str]:
         "sql/models/order_ids.sql": (
             "MODEL (description 'Test model order_ids.', materialized table);\n\n"
             'SELECT order_id FROM __ref("orders")\n'
+        ),
+        "sql/sources/raw.yml": (
+            "sources:\n  - name: raw_orders\n    description: Test source raw_orders.\n"
+            "    schema: main\n    table: raw_orders\n"
+        ),
+        "sql/models/order_events.sql": (
+            "MODEL (description 'Test model order_events.',\n"
+            "  materialized incremental,\n"
+            "  incremental_strategy append,\n"
+            "  cursor ordered_at,\n"
+            "  cursor_type timestamp,\n"
+            "  cursor_grain day,\n"
+            "  cursor_start '2026-01-01',\n"
+            ");\n\n"
+            f'SELECT id + {version} AS event_id, ordered_at FROM __source("raw_orders")\n'
         ),
         "sql/seeds/regions.csv": f"region_id\n{version}\n",
         "sql/seeds/schema.yml": (
@@ -592,52 +616,50 @@ def accept_fingerprint_rows(*, db_path: Path) -> None:
     _recreate_fingerprint_table(db_path=db_path, constraint="")
 
 
-def run_rejected_fingerprint_builds(
-    *, project_dir: Path
-) -> tuple[
-    subprocess.CompletedProcess[str],
-    subprocess.CompletedProcess[str],
-    subprocess.CompletedProcess[str],
-]:
-    """Build with orders and regions fingerprints refused, then run two `--changed` builds."""
+def run_rejected_fingerprint_builds(*, project_dir: Path) -> FingerprintFailureBuilds:
+    """Build with three nodes' fingerprints refused, then build `--changed` twice."""
 
     db_path: Path = project_dir / "fingerprint_orders.duckdb"
-    reject_new_fingerprint_rows(db_path=db_path, node_names=("orders", "regions"))
+    reject_new_fingerprint_rows(db_path=db_path, node_names=("orders", "order_events", "regions"))
     failed_build: subprocess.CompletedProcess[str] = run_sqb(
         command=("--no-color", "build"), project_dir=project_dir
     )
+    leftover_deltas: list[tuple[Any, ...]] = query_duckdb(
+        db_path=db_path,
+        sql=(
+            "SELECT table_name FROM information_schema.tables "
+            "WHERE table_name LIKE '%\\_\\_delta' ESCAPE '\\'"
+        ),
+    )
     accept_fingerprint_rows(db_path=db_path)
-    recovery_build: subprocess.CompletedProcess[str] = run_sqb(
-        command=("--no-color", "build", "--changed"), project_dir=project_dir
+    return FingerprintFailureBuilds(
+        failed_build=failed_build,
+        leftover_deltas=leftover_deltas,
+        recovery_build=run_sqb(
+            command=("--no-color", "build", "--changed"), project_dir=project_dir
+        ),
+        settled_build=run_sqb(
+            command=("--no-color", "build", "--changed"), project_dir=project_dir
+        ),
     )
-    settled_build: subprocess.CompletedProcess[str] = run_sqb(
-        command=("--no-color", "build", "--changed"), project_dir=project_dir
-    )
-    return failed_build, recovery_build, settled_build
 
 
 def assert_fingerprint_failure_then_rerun(
-    *,
-    project_dir: Path,
-    builds: tuple[
-        subprocess.CompletedProcess[str],
-        subprocess.CompletedProcess[str],
-        subprocess.CompletedProcess[str],
-    ],
-    expected_order_ids: list[tuple[int]],
+    *, project_dir: Path, builds: FingerprintFailureBuilds, expected_order_ids: list[tuple[int]]
 ) -> None:
     """Assert R010 failures with a downstream skip, then a full rerun, then nothing to run."""
 
-    failed_build, recovery_build, settled_build = builds
-    failed_output: str = failed_build.stdout + failed_build.stderr
-    assert failed_build.returncode == 1, failed_output
+    failed_output: str = builds.failed_build.stdout + builds.failed_build.stderr
+    recovery: subprocess.CompletedProcess[str] = builds.recovery_build
+    settled: subprocess.CompletedProcess[str] = builds.settled_build
+    assert builds.failed_build.returncode == 1, failed_output
     assert "[R010] fingerprint write failed for model 'orders'" in failed_output
+    assert "[R010] fingerprint write failed for model 'order_events'" in failed_output
     assert "[R010] fingerprint write failed for seed 'regions'" in failed_output
     assert "SKIP     upstream orders failed" in failed_output
-    assert recovery_build.returncode == 0, recovery_build.stdout + recovery_build.stderr
-    assert "3 of 3 selected models and seeds run; 0 unchanged are skipped" in (
-        recovery_build.stdout
-    )
+    assert builds.leftover_deltas == []
+    assert recovery.returncode == 0, recovery.stdout + recovery.stderr
+    assert "4 of 4 selected models and seeds run; 0 unchanged are skipped" in recovery.stdout
     assert (
         query_duckdb(
             db_path=project_dir / "fingerprint_orders.duckdb",
@@ -645,8 +667,8 @@ def assert_fingerprint_failure_then_rerun(
         )
         == expected_order_ids
     )
-    assert settled_build.returncode == 0, settled_build.stdout + settled_build.stderr
-    assert "0 of 3 selected models and seeds run; 3 unchanged are skipped" in settled_build.stdout
+    assert settled.returncode == 0, settled.stdout + settled.stderr
+    assert "0 of 4 selected models and seeds run; 4 unchanged are skipped" in settled.stdout
 
 
 def _recreate_fingerprint_table(*, db_path: Path, constraint: str) -> None:

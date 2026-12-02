@@ -1971,7 +1971,7 @@ class OwnTablesJanitorE2ETestCase:
 
 @dataclass(frozen=True)
 class FingerprintWriteFailureE2ETestCase:
-    """Test case for a build whose fingerprint writes are refused for one model and one seed."""
+    """Test case for a build whose fingerprint writes are refused for two models and a seed."""
 
     description: str
     setup_command: tuple[str, ...]

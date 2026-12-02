@@ -11,11 +11,16 @@ from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
     FingerprintWriteFailureE2ETestCase,
 )
 from tests.e2e.src.sqlbuild.cli.commands.main.build.helpers import (
+    FingerprintFailureBuilds,
     assert_fingerprint_failure_then_rerun,
     fingerprint_failure_project_files,
     run_rejected_fingerprint_builds,
 )
-from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import prepare_inline_project, run_sqb
+from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
+    execute_duckdb,
+    prepare_inline_project,
+    run_sqb,
+)
 
 
 @pytest.mark.parametrize(
@@ -45,6 +50,10 @@ def test_given_refused_fingerprint_writes_when_building_then_nodes_fail_and_next
         project_name="fingerprint_orders",
         repo_files=fingerprint_failure_project_files(version=1),
     )
+    execute_duckdb(
+        db_path=project_dir / "fingerprint_orders.duckdb",
+        sql="CREATE TABLE main.raw_orders AS SELECT 1 AS id, TIMESTAMP '2026-01-02 01:00:00' AS ordered_at",
+    )
     setup: CompletedProcess[str] = run_sqb(command=test_case.setup_command, project_dir=project_dir)
     prepare_inline_project(
         tmp_path=tmp_path,
@@ -52,9 +61,7 @@ def test_given_refused_fingerprint_writes_when_building_then_nodes_fail_and_next
         repo_files=fingerprint_failure_project_files(version=test_case.failure_version),
     )
 
-    builds: tuple[CompletedProcess[str], CompletedProcess[str], CompletedProcess[str]] = (
-        run_rejected_fingerprint_builds(project_dir=project_dir)
-    )
+    builds: FingerprintFailureBuilds = run_rejected_fingerprint_builds(project_dir=project_dir)
 
     assert setup.returncode == 0, setup.stdout + setup.stderr
     assert_fingerprint_failure_then_rerun(
