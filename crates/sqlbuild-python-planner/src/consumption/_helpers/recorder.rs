@@ -13,7 +13,6 @@ use sqlbuild_state::consumption::constants::RECENT_EXECUTIONS;
 use sqlbuild_state::consumption::main::changed_run_set::changed_run_set;
 use sqlbuild_state::consumption::main::consumption_history::consumption_history;
 use sqlbuild_state::consumption::main::read_back_history::read_back_history;
-use sqlbuild_state::consumption::main::started_append::started_append;
 use sqlbuild_state::consumption::models::{
     ChangedOutcome, ChangedPolicy, ConsumptionAppend, ConsumptionHistory, ConsumptionRow, HeldBack,
     InputFact, NodeFacts, NodeKey, Reach, RelationKey, RunReason,
@@ -91,7 +90,7 @@ fn read_locations(facts: &BuildFacts, changed: bool) -> BTreeSet<Location> {
         .collect()
 }
 
-/// Read records, decide `--changed` skips, mint execution IDs and append `started` rows.
+/// Read records, decide `--changed` skips, mint execution IDs and create the tables they record in.
 pub(crate) fn prepare<'py>(
     (plan, project): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
     (adapter, connection_config): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
@@ -117,29 +116,32 @@ pub(crate) fn prepare<'py>(
         .into_iter()
         .map(|node| (node.key.clone(), node))
         .collect();
-    let mut started: BTreeMap<Location, Vec<ConsumptionAppend>> = BTreeMap::new();
-    for (key, execution_id) in &executions {
+    let superseding: HashMap<NodeKey, Vec<String>> = superseded_by_build(
+        py,
+        &connection,
+        (&nodes, &executions),
+        policy.is_some().then_some(&history),
+    );
+    let mut starting: BTreeMap<Location, Vec<&NodeKey>> = BTreeMap::new();
+    for key in executions.keys() {
         if let Some(node) = nodes.get(key) {
-            started
+            starting
                 .entry(Location::of(&node.relation))
                 .or_default()
-                .push(started_append(node, execution_id, &run_id));
+                .push(key);
         }
     }
     let mut failed_start: HashMap<NodeKey, String> = HashMap::new();
     let mut tables: BTreeSet<Location> = BTreeSet::new();
-    for (location, rows) in started {
-        let written: PyResult<()> = connection
-            .ensure_table(py, &location)
-            .and_then(|()| connection.append(py, &location, &rows));
-        match written {
+    for (location, keys) in starting {
+        match connection.ensure_table(py, &location) {
             Ok(()) => {
                 tables.insert(location);
             }
             Err(error) => {
                 let message: String = error.to_string();
-                for row in rows {
-                    failed_start.insert(row.node, message.clone());
+                for key in keys {
+                    failed_start.insert(key.clone(), message.clone());
                 }
             }
         }
@@ -151,6 +153,7 @@ pub(crate) fn prepare<'py>(
         nodes,
         history,
         executions,
+        superseding,
         failed_start,
         base_on_node_complete: NodeCompleteHook::new(&base_on_node_complete),
         recording: Mutex::new(Recording {
@@ -163,6 +166,75 @@ pub(crate) fn prepare<'py>(
         decision,
         warnings,
     })
+}
+
+/// Each node's unfinished executions whose run recorded its end, which its success marks superseded.
+fn superseded_by_build(
+    py: Python<'_>,
+    connection: &ConsumptionConnection,
+    (nodes, executions): (&HashMap<NodeKey, NodeFacts>, &HashMap<NodeKey, String>),
+    read: Option<&ConsumptionHistory>,
+) -> HashMap<NodeKey, Vec<String>> {
+    let running: Vec<&NodeFacts> = executions.keys().filter_map(|key| nodes.get(key)).collect();
+    let locations: BTreeSet<Location> = running
+        .iter()
+        .map(|node| Location::of(&node.relation))
+        .collect();
+    let owned: ConsumptionHistory;
+    let recent: &ConsumptionHistory = match read {
+        Some(history) => history,
+        None => {
+            let rows: Vec<ConsumptionRow> = locations
+                .iter()
+                .flat_map(|location| connection.read_recent(py, location).unwrap_or_default())
+                .collect();
+            owned = consumption_history(&rows, RECENT_EXECUTIONS);
+            &owned
+        }
+    };
+    let unfinished: Vec<(&NodeKey, &str, &str)> = running
+        .iter()
+        .flat_map(|node| node_unfinished(recent, node))
+        .collect();
+    let run_ids: Vec<&str> = unfinished
+        .iter()
+        .map(|(_, _, run_id)| *run_id)
+        .collect::<BTreeSet<&str>>()
+        .into_iter()
+        .collect();
+    if run_ids.is_empty() {
+        return HashMap::new();
+    }
+    let finished: BTreeSet<String> = locations
+        .iter()
+        .flat_map(|location| {
+            connection
+                .read_finished_runs(py, location, &run_ids)
+                .unwrap_or_default()
+        })
+        .collect();
+    let mut superseding: HashMap<NodeKey, Vec<String>> = HashMap::new();
+    for (key, execution_id, run_id) in unfinished {
+        if finished.contains(run_id) {
+            superseding
+                .entry(key.clone())
+                .or_default()
+                .push(execution_id.to_owned());
+        }
+    }
+    superseding
+}
+
+/// `node`'s recent unfinished executions with their run IDs.
+fn node_unfinished<'a>(
+    recent: &'a ConsumptionHistory,
+    node: &'a NodeFacts,
+) -> Vec<(&'a NodeKey, &'a str, &'a str)> {
+    recent
+        .unfinished(&node.relation)
+        .into_iter()
+        .map(|(execution_id, run_id)| (&node.key, execution_id, run_id))
+        .collect()
 }
 
 /// Recent executions the build reads, with older ones read back when deciding needs them.

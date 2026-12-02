@@ -3,6 +3,7 @@
 use crate::native_host::_helpers::consumption_io::append;
 use crate::native_host::_helpers::consumption_io::ensure_table;
 use crate::native_host::_helpers::consumption_io::read_executions;
+use crate::native_host::_helpers::consumption_io::read_finished_runs;
 use crate::native_host::_helpers::consumption_io::read_recent;
 use crate::native_host::_helpers::consumption_state::text;
 use crate::native_host::types::ConsumptionReads;
@@ -104,6 +105,21 @@ impl ConsumptionConnection {
         )
     }
 
+    /// The IDs among `run_ids` that recorded their end in `location`'s runs table.
+    pub fn read_finished_runs(
+        &self,
+        py: Python<'_>,
+        location: &Location,
+        run_ids: &[&str],
+    ) -> PyResult<std::collections::BTreeSet<String>> {
+        read_finished_runs(
+            self.adapter.bind(py),
+            &self.connected(py)?,
+            location,
+            run_ids,
+        )
+    }
+
     pub fn append(
         &self,
         py: Python<'_>,
@@ -111,6 +127,21 @@ impl ConsumptionConnection {
         rows: &[ConsumptionAppend],
     ) -> PyResult<()> {
         append(self.adapter.bind(py), &self.connected(py)?, location, rows)
+    }
+
+    /// Append `rows` to `location`'s table through `connection`, such as a node's own.
+    pub fn append_through(
+        &self,
+        connection: &Bound<'_, PyAny>,
+        location: &Location,
+        rows: &[ConsumptionAppend],
+    ) -> PyResult<()> {
+        append(
+            self.adapter.bind(connection.py()),
+            connection,
+            location,
+            rows,
+        )
     }
 
     /// Close the connection if one is open; the next operation connects again.

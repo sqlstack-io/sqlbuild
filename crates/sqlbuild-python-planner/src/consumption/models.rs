@@ -21,7 +21,10 @@ use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_front::native_host::models::ConsumptionConnection;
 use sqlbuild_python_front::native_host::models::Location;
 use sqlbuild_python_front::native_host::models::NodeCompleteHook;
+use sqlbuild_state::consumption::constants::SUPERSEDED_PHASE;
 use sqlbuild_state::consumption::main::consumed_inputs::consumed_inputs;
+use sqlbuild_state::consumption::main::marker_append::marker_append;
+use sqlbuild_state::consumption::main::started_append::started_append;
 use sqlbuild_state::consumption::main::succeeded_appends::succeeded_appends;
 use sqlbuild_state::consumption::models::ChangedPolicy;
 use sqlbuild_state::consumption::models::ConsumptionAppend;
@@ -35,7 +38,7 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::Instant;
 
-/// Appends `started` rows before a build and `succeeded` rows as its models and seeds complete.
+/// Appends `started` rows as a build's models and seeds start writing and `succeeded` rows as they complete.
 #[pyclass(module = "sqlbuild._native", frozen)]
 #[derive(Debug)]
 pub struct ConsumptionRecorder {
@@ -44,6 +47,8 @@ pub struct ConsumptionRecorder {
     pub(crate) nodes: HashMap<NodeKey, NodeFacts>,
     pub(crate) history: ConsumptionHistory,
     pub(crate) executions: HashMap<NodeKey, String>,
+    /// Unfinished executions of ended runs that each node's success marks superseded.
+    pub(crate) superseding: HashMap<NodeKey, Vec<String>>,
     pub(crate) failed_start: HashMap<NodeKey, String>,
     pub(crate) base_on_node_complete: NodeCompleteHook,
     pub(crate) recording: Mutex<Recording>,
@@ -84,10 +89,22 @@ impl ConsumptionRecorder {
             return None;
         };
         let inputs = consumed_inputs(node, (&self.nodes, &self.history), &self.executions);
-        Some((
-            Location::of(&node.relation),
-            succeeded_appends(node, (execution_id, &self.run_id), &inputs),
-        ))
+        let mut rows: Vec<ConsumptionAppend> =
+            succeeded_appends(node, (execution_id, &self.run_id), &inputs);
+        rows.extend(
+            self.superseding
+                .get(key)
+                .into_iter()
+                .flatten()
+                .map(|superseded| {
+                    marker_append(
+                        SUPERSEDED_PHASE,
+                        (node.key.clone(), node.relation.clone()),
+                        (superseded, &self.run_id),
+                    )
+                }),
+        );
+        Some((Location::of(&node.relation), rows))
     }
 
     /// The recording with `key`'s succeeded rows queued.
@@ -184,14 +201,13 @@ impl ConsumptionRecorder {
         Ok(())
     }
 
-    /// Fail a model or seed whose `started` row could not be appended, before it writes.
+    /// Append a model's or seed's `started` row through its own connection, or fail it, before it writes.
     #[pyo3(signature = (*, entry, connection))]
     pub(crate) fn before_node_write(
         &self,
         entry: Bound<'_, PyAny>,
         connection: Bound<'_, PyAny>,
     ) -> PyResult<()> {
-        let _ = connection;
         let name: String = native_field(&entry, "name")?.extract()?;
         let kind: &str = if entry.hasattr("csv_settings")? {
             SEED
@@ -202,12 +218,23 @@ impl ConsumptionRecorder {
             kind: kind.to_owned(),
             name,
         };
-        match self.failed_start.get(&key) {
-            Some(error) => Err(PyRuntimeError::new_err(format!(
+        let (Some(node), Some(execution_id)) = (self.nodes.get(&key), self.executions.get(&key))
+        else {
+            return Ok(());
+        };
+        let started: PyResult<()> = match self.failed_start.get(&key) {
+            Some(error) => Err(PyRuntimeError::new_err(error.clone())),
+            None => self.connection.append_through(
+                &connection,
+                &Location::of(&node.relation),
+                &[started_append(node, execution_id, &self.run_id)],
+            ),
+        };
+        started.map_err(|error| {
+            PyRuntimeError::new_err(format!(
                 "not written: SQLBuild could not record that this {kind} started ({error}), so a crash could not be detected later"
-            ))),
-            None => Ok(()),
-        }
+            ))
+        })
     }
 }
 

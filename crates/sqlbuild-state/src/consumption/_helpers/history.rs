@@ -2,7 +2,9 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use crate::consumption::constants::{ORDER_SKEW_MICROS, REPLACED_PHASE, SUCCEEDED_PHASE};
+use crate::consumption::constants::{
+    ORDER_SKEW_MICROS, REPLACED_PHASE, SUCCEEDED_PHASE, SUPERSEDED_PHASE,
+};
 use crate::consumption::models::{
     ConsumedInput, ConsumptionHistory, ConsumptionRow, Execution, RelationHistory, RelationKey,
 };
@@ -33,6 +35,9 @@ pub(crate) fn build_history(rows: &[ConsumptionRow], limit: usize) -> Consumptio
             (right.started_at, &right.execution_id).cmp(&(left.started_at, &left.execution_id))
         });
         history.truncated = history.executions.len() >= limit;
+        history
+            .executions
+            .retain(|execution| execution.complete || !execution.superseded);
         let newest: Option<String> = history
             .executions
             .first()
@@ -92,14 +97,18 @@ pub(crate) fn executions_of(rows: &[ConsumptionRow]) -> Vec<(RelationKey, Execut
 }
 
 fn execution(execution_id: &str, rows: &ExecutionRows<'_>) -> Execution {
-    let succeeded: Vec<&ConsumptionRow> = rows
+    let own: Vec<&ConsumptionRow> = rows
         .rows
+        .iter()
+        .copied()
+        .filter(|row| row.row.phase != SUPERSEDED_PHASE)
+        .collect();
+    let succeeded: Vec<&ConsumptionRow> = own
         .iter()
         .copied()
         .filter(|row| row.row.phase == SUCCEEDED_PHASE)
         .collect();
-    let versions: BTreeSet<&str> = rows
-        .rows
+    let versions: BTreeSet<&str> = own
         .iter()
         .map(|row| row.row.version_hash.as_str())
         .collect();
@@ -131,7 +140,11 @@ fn execution(execution_id: &str, rows: &ExecutionRows<'_>) -> Execution {
         execution_id: execution_id.to_owned(),
         started_at: rows.earliest,
         complete,
-        replaced: rows.rows.iter().all(|row| row.row.phase == REPLACED_PHASE),
+        replaced: !own.is_empty() && own.iter().all(|row| row.row.phase == REPLACED_PHASE),
+        run_id: own
+            .first()
+            .map_or_else(String::new, |row| row.row.run_id.clone()),
+        superseded: own.len() < rows.rows.len(),
         version_hash: (versions.len() == 1)
             .then(|| versions.first().map(|version| (*version).to_owned()))
             .flatten(),
@@ -189,6 +202,19 @@ impl ConsumptionHistory {
             .values()
             .flat_map(|history| history.executions.iter())
             .chain(self.referenced.values())
+    }
+
+    /// The execution and run IDs of `relation`'s recent executions that never finished.
+    pub fn unfinished(&self, relation: &RelationKey) -> Vec<(&str, &str)> {
+        let Some(history) = self.relations.get(relation) else {
+            return Vec::new();
+        };
+        history
+            .executions
+            .iter()
+            .filter(|execution| !execution.complete && !execution.replaced)
+            .map(|execution| (execution.execution_id.as_str(), execution.run_id.as_str()))
+            .collect()
     }
 
     /// The newest executions of `relation` within the skew, or None when it has none.

@@ -1650,6 +1650,38 @@ class ChangedCrashE2ETestCase:
     expected_killed_rows: list[tuple[object, ...]]
 
 
+class ChangedFailedBuildOutcome(NamedTuple):
+    """A build that fails the append log, then two `--changed` builds within the order skew."""
+
+    failed: tuple[int, frozenset[str]]
+    repaired: frozenset[str]
+    again: frozenset[str]
+    appended_rows: tuple[int, int]
+    phases: dict[str, list[str]]
+
+
+class ChangedInFlightOutcome(NamedTuple):
+    """A `--changed` build of the append log and downstream after a build killed while it wrote."""
+
+    killed: list[str]
+    ran: frozenset[str]
+    phases: list[str]
+
+
+@dataclass(frozen=True)
+class ChangedFailedBuildE2ETestCase:
+    description: str
+    warehouse: ChangedWarehouse
+    expected_outcome: ChangedFailedBuildOutcome
+
+
+@dataclass(frozen=True)
+class ChangedInFlightE2ETestCase:
+    description: str
+    warehouse: ChangedWarehouse
+    expected_outcome: ChangedInFlightOutcome
+
+
 @dataclass(frozen=True)
 class ChangedReachE2ETestCase:
     description: str
