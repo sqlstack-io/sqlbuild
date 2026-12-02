@@ -203,3 +203,10 @@ pub(crate) struct RecordingReport {
     /// Each reported key, as it arrives.
     pub(crate) arrivals: std::sync::Mutex<std::sync::mpsc::Sender<String>>,
 }
+
+pub(crate) struct OutputFollowTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// The run's last lines, read when no line is given.
+    pub(crate) expected_tail: [&'static str; 3],
+}

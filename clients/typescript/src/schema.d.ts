@@ -1017,6 +1017,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/follow": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["followPersonRun"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/ignored-audits": {
         parameters: {
             query?: never;
@@ -2917,6 +2933,22 @@ export interface components {
             schema_fingerprint: string;
             source_event_id: string;
             version_hash: string;
+        };
+        /** @description The run's output as the follow read found it. */
+        FollowedOutput: {
+            /** @enum {string} */
+            state: "not_asked";
+        } | {
+            /** @enum {string} */
+            state: "not_kept";
+        } | {
+            /** @enum {string} */
+            state: "refused";
+        } | {
+            index: components["schemas"]["RunOutputIndex"];
+            page: components["schemas"]["OutputPage"];
+            /** @enum {string} */
+            state: "read";
         };
         /** @description A role every member of an SSO group holds. */
         GroupRole: {
@@ -4967,6 +4999,14 @@ export interface components {
          * @enum {string}
          */
         RunFailurePhase: "launch" | "worker_start" | "load" | "planning" | "build";
+        /** @description What a run's page follows of one run, in one read: its events and statements since the cursors given, and its output when asked. */
+        RunFollowRecord: {
+            /** @description Event metadata oldest first, without payloads. */
+            events: components["schemas"]["RunEventRecord"][];
+            output: components["schemas"]["FollowedOutput"];
+            /** @description Statement metadata in start order, each with the cursor to read on from. */
+            statements: components["schemas"]["RunStatementRecord"][];
+        };
         /** @description One error-severity audit failure a run or one of its current members let through; never its SQL or evidence. */
         RunIgnoredAuditFailure: {
             attached_column_name?: string | null;
@@ -9073,7 +9113,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The latest estimated query cost observation of the run and of each resource and warehouse it used; empty when none was synced */
+            /** @description The latest estimated query cost observation of each resource and warehouse the run used, and its member runs for a group run, so a group run's page reads it once; empty when none was synced */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -9179,6 +9219,69 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RunEventRecord"][];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Run not found for a person who may view the whole target */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    followPersonRun: {
+        parameters: {
+            query?: {
+                /** @description Events after this storage cursor; defaults to 0, every event. */
+                events_after?: number;
+                /** @description Maximum events; defaults to 1000, capped at 5000. A full page reads on from its last `storage_id`. */
+                events_limit?: number;
+                /** @description Comma-separated event types to return; every type when empty. */
+                event_types?: string;
+                /** @description Statements with events stored after this cursor; defaults to 0, every statement. */
+                statements_after?: number;
+                /** @description Maximum statements; defaults to 1000, capped at 5000. A full page reads on from its `cursor`. */
+                statements_limit?: number;
+                /** @description Read the run's output too: its index, and its lines from `output_from` or the last of them. */
+                output?: boolean;
+                /** @description The first output line to read, from 1; the last lines when absent. */
+                output_from?: number;
+                /** @description Maximum output rows, at most 2,000. */
+                output_limit?: number;
+            };
+            header?: never;
+            path: {
+                location_id: string;
+                target: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The run's events and statements since the cursors given, and its output when asked; each part is authorized and audited as its own read is */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunFollowRecord"];
                 };
             };
             /** @description Session rejected */

@@ -1,4 +1,4 @@
-"""`sqb build --changed` runs exactly what consumed changed inputs, across crashes, on DuckDB and SQLite."""
+"""`sqb build --changed` runs exactly what consumed changed inputs, across crashes and failures."""
 
 from __future__ import annotations
 
@@ -10,12 +10,17 @@ import pytest
 from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
     ChangedBuildE2ETestCase,
     ChangedCrashE2ETestCase,
+    ChangedFailedBuildE2ETestCase,
+    ChangedFailedBuildOutcome,
+    ChangedInFlightE2ETestCase,
+    ChangedInFlightOutcome,
     ChangedReachE2ETestCase,
     ChangedTwoUpE2ETestCase,
     ChangedWarehouse,
 )
 from tests.e2e.src.sqlbuild.cli.commands.main.build.helpers import (
     CHANGED_ANY,
+    CHANGED_BUILDS_FAILED_BUILD_FIXTURE,
     CHANGED_BUILDS_REACH_FIXTURE,
     CHANGED_BUILDS_TWO_UP_FIXTURE,
     CHANGED_BUILDS_UDF_FIXTURE,
@@ -26,6 +31,8 @@ from tests.e2e.src.sqlbuild.cli.commands.main.build.helpers import (
     apply_changed_step,
     changed_build_output,
     changed_build_steps,
+    changed_failed_build_outcome,
+    changed_in_flight_outcome,
     kill_changed_build_mid_write,
     prepare_changed_project,
     run_changed_build,
@@ -200,6 +207,111 @@ def test_given_a_build_killed_mid_write_when_building_with_changed_then_every_in
     assert killed_rows == test_case.expected_killed_rows
     assert run_changed_build(project_dir, ("--changed",)) == test_case.expected_ran
     assert run_changed_build(project_dir, ("--changed",)) == frozenset()
+
+
+ORDER_LOG_MODELS: frozenset[str] = frozenset({"order_log", "order_log_totals"})
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        ChangedFailedBuildE2ETestCase(
+            description=f"{DUCKDB_CHANGED.name}, repaired with --changed",
+            warehouse=DUCKDB_CHANGED,
+            repair_arguments=("--changed",),
+            expected_outcome=ChangedFailedBuildOutcome(
+                failed=(1, frozenset()),
+                repaired=(0, ORDER_LOG_MODELS),
+                again=(0, frozenset()),
+                appended_rows=(2, 2),
+                phases={
+                    "order_log": [
+                        "started",
+                        "started",
+                        "started",
+                        "succeeded",
+                        "succeeded",
+                        "superseded",
+                    ],
+                    "order_log_totals": [
+                        "started",
+                        "started",
+                        "started",
+                        "succeeded",
+                        "succeeded",
+                        "superseded",
+                    ],
+                },
+            ),
+        ),
+        ChangedFailedBuildE2ETestCase(
+            description=f"{DUCKDB_CHANGED.name}, repaired with a plain build",
+            warehouse=DUCKDB_CHANGED,
+            repair_arguments=(),
+            expected_outcome=ChangedFailedBuildOutcome(
+                failed=(1, frozenset()),
+                repaired=(0, EVERY_MODEL | ORDER_LOG_MODELS),
+                again=(0, frozenset()),
+                appended_rows=(2, 2),
+                phases={
+                    "order_log": [
+                        "started",
+                        "started",
+                        "started",
+                        "succeeded",
+                        "succeeded",
+                        "superseded",
+                    ],
+                    "order_log_totals": [
+                        "started",
+                        "started",
+                        "started",
+                        "succeeded",
+                        "succeeded",
+                        "superseded",
+                    ],
+                },
+            ),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_failed_build_when_changed_builds_follow_within_the_skew_then_nothing_runs_twice(
+    test_case: ChangedFailedBuildE2ETestCase, tmp_path: Path
+) -> None:
+    project_dir: Path = prepare_changed_project(tmp_path=tmp_path, warehouse=test_case.warehouse)
+    add_changed_overlay(project_dir, CHANGED_BUILDS_FAILED_BUILD_FIXTURE)
+
+    assert run_changed_build(project_dir, ()) == EVERY_MODEL | ORDER_LOG_MODELS
+    assert (
+        changed_failed_build_outcome(project_dir, test_case.warehouse, test_case.repair_arguments)
+        == test_case.expected_outcome
+    )
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        ChangedInFlightE2ETestCase(
+            description=DUCKDB_CHANGED.name,
+            warehouse=DUCKDB_CHANGED,
+            expected_outcome=ChangedInFlightOutcome(
+                killed=["started", "started", "succeeded"],
+                ran=ORDER_LOG_MODELS,
+                phases=["started", "started", "started", "succeeded", "succeeded"],
+            ),
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_build_that_never_recorded_its_end_when_building_with_changed_then_its_execution_stays_unfinished(
+    test_case: ChangedInFlightE2ETestCase, tmp_path: Path
+) -> None:
+    project_dir: Path = prepare_changed_project(tmp_path=tmp_path, warehouse=test_case.warehouse)
+    add_changed_overlay(project_dir, CHANGED_BUILDS_FAILED_BUILD_FIXTURE)
+
+    assert run_changed_build(project_dir, ()) == EVERY_MODEL | ORDER_LOG_MODELS
+    assert changed_in_flight_outcome(project_dir, test_case.warehouse) == test_case.expected_outcome
 
 
 REACH_MODELS: frozenset[str] = EVERY_MODEL | {

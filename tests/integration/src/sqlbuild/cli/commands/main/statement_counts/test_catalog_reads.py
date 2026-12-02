@@ -35,9 +35,11 @@ _BUILDS: tuple[tuple[str, ...], ...] = (("build",), ("build", "--full-refresh"))
         CatalogReadTestCase(
             description="10 models among 10 tables and 100 models among 1,000 tables",
             sizes=((10, 10), (100, 1_000)),
+            # Each build also describes _sqlbuild_consumption once, so a node's success can supersede
+            # executions of runs that ended (approved exception to the fixed-read budget).
             expected_whole_catalog_reads=(
-                {"INFORMATION_SCHEMA TABLES": 4},
-                {"INFORMATION_SCHEMA COLUMNS": 1, "INFORMATION_SCHEMA TABLES": 3},
+                {"INFORMATION_SCHEMA COLUMNS": 1, "INFORMATION_SCHEMA TABLES": 4},
+                {"INFORMATION_SCHEMA COLUMNS": 2, "INFORMATION_SCHEMA TABLES": 3},
             ),
         ),
     ],

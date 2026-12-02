@@ -1,4 +1,4 @@
-//! A run's estimated query cost: the latest observation of each resource and warehouse it used.
+//! A run's estimated query cost, with its member runs' for a group run: the latest observation of each resource and warehouse each used.
 
 use uuid::Uuid;
 
@@ -30,7 +30,7 @@ pub async fn read_person_run_cost(
         vec![
             Parameter::Id(location_id),
             Parameter::Text(target.into()),
-            Parameter::Text(run_id.to_string()),
+            Parameter::Id(run_id),
         ],
     )
     .await?;

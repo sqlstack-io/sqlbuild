@@ -71,7 +71,10 @@ dynamic models are checked right after they are created or changed, by column na
 | Dynamic | Column names, right after it is created or changed. A failure leaves it in place and skips every model downstream |
 | Custom | None; compile time only |
 
-Runtime checks don't look at nulls. Add a `not_null` audit to check for nulls at runtime.
+Runtime checks accept the type synonyms and defaults that compile time accepts, such as `DATETIME`
+listed as `TIMESTAMP` or `DECIMAL` as `DECIMAL(18,3)` on DuckDB. A declared timestamp precision isn't
+checked when the warehouse lists the column without one, as PostgreSQL does. Runtime checks don't
+look at nulls. Add a `not_null` audit to check for nulls at runtime.
 
 ## Starting from an existing warehouse
 

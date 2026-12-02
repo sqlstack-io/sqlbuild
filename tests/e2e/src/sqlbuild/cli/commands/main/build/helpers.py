@@ -21,6 +21,8 @@ from sqlbuild.adapters.duckdb.classes.duckdb_adapter import DuckDbAdapter
 from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
     BlockedAssetBuild,
     ChangedBuildStep,
+    ChangedFailedBuildOutcome,
+    ChangedInFlightOutcome,
     ChangedWarehouse,
     DeferCloneBuildE2ETestCase,
     WarehouseRoundTripE2ETestCase,
@@ -1487,9 +1489,26 @@ CHANGED_BUILDS_TWO_UP_FIXTURE: Path = (
 )
 # Counts new source data too, so a build follows consumed inputs alone, whatever the defaults.
 CHANGED_ANY: str = "--changed=definition,source_data"
+CHANGED_BUILDS_FAILED_BUILD_FIXTURE: Path = (
+    REPO_ROOT / "benchmarks/duckshop/edge_cases/changed_builds_failed_build"
+)
 CHANGED_ORDER_SKEW_SECONDS: float = 5.2
 _CHANGED_PROGRESS_PATTERN: re.Pattern[str] = re.compile(
-    r"^\s+\d+/\d+\s+\S+\s+(\S+)\s+OK\b", re.MULTILINE
+    r"^\s+\d+/\d+\s+\S+\s+(\S+)(?:\s+\(\S+\))?\s+OK\b", re.MULTILINE
+)
+_CHANGED_FAILING_FILTER: str = "WHERE CAST('not a number' AS INTEGER) > 0\n"
+_CHANGED_SLOW_ORDER_LOG: str = (
+    "MODEL (\n"
+    '  description "The append log over a long synthetic scan.",\n'
+    "  materialized incremental,\n"
+    "  incremental_strategy append,\n"
+    "  cursor load_id,\n"
+    "  cursor_type integer,\n"
+    ");\n\n"
+    "WITH {scan}\n"
+    "SELECT DISTINCT o.order_id, o.customer_id, o.load_id\n"
+    'FROM __source("raw_orders") AS o\n'
+    "CROSS JOIN scan\n"
 )
 _CHANGED_SLOW_MODEL: str = (
     'MODEL (description "Order totals over a long synthetic scan.", materialized table);\n'
@@ -1525,7 +1544,7 @@ DUCKDB_CHANGED: ChangedWarehouse = ChangedWarehouse(
     consumption_table="main._sqlbuild_consumption",
     orders_table="raw.orders",
     customers_table="raw.customers",
-    slow_scan_cte="scan AS (SELECT r.i FROM range(4000000000) AS r(i))",
+    slow_scan_cte="scan AS (SELECT r.range AS i FROM range(4000000000) AS r)",
     execute=_duckdb_rows,
 )
 SQLITE_CHANGED: ChangedWarehouse = ChangedWarehouse(
@@ -1616,6 +1635,19 @@ def kill_changed_build_mid_write(
     slow_model.write_text(
         _CHANGED_SLOW_MODEL.format(scan=warehouse.slow_scan_cte), encoding="utf-8"
     )
+    output: str = _kill_build_once_started(project_dir, "order_weights")
+    slow_model.unlink()
+    rows: list[tuple[object, ...]] = warehouse.execute(
+        project_dir / warehouse.warehouse_file,
+        f"SELECT node_name, phase FROM {warehouse.consumption_table} "
+        "WHERE node_name = 'order_weights'",
+    )
+    return frozenset(_CHANGED_PROGRESS_PATTERN.findall(output)), rows
+
+
+def _kill_build_once_started(project_dir: Path, model: str) -> str:
+    """Wait out the order skew, then kill a build while `model` writes; return its output."""
+
     time.sleep(CHANGED_ORDER_SKEW_SECONDS)
     build: subprocess.Popen[str] = subprocess.Popen(
         (
@@ -1633,18 +1665,94 @@ def kill_changed_build_mid_write(
         text=True,
     )
     assert build.stdout is not None
-    output: str = "".join(takewhile(lambda line: "order_weights START" not in line, build.stdout))
+    output: str = "".join(takewhile(lambda line: f"{model} START" not in line, build.stdout))
     time.sleep(0.5)
     build.send_signal(signal.SIGKILL)
     build.wait(timeout=30)
     build.stdout.close()
-    slow_model.unlink()
+    return output
+
+
+def changed_build_now(project_dir: Path, arguments: tuple[str, ...]) -> tuple[int, frozenset[str]]:
+    """Build at once, within the order skew; return its exit code and what it wrote."""
+
+    result: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "build", *arguments), project_dir=project_dir
+    )
+    return result.returncode, frozenset(_CHANGED_PROGRESS_PATTERN.findall(result.stdout))
+
+
+def _consumption_phases(project_dir: Path, warehouse: ChangedWarehouse, node: str) -> list[str]:
     rows: list[tuple[object, ...]] = warehouse.execute(
         project_dir / warehouse.warehouse_file,
-        f"SELECT node_name, phase FROM {warehouse.consumption_table} "
-        "WHERE node_name = 'order_weights'",
+        f"SELECT phase FROM {warehouse.consumption_table} "
+        f"WHERE node_name = '{node}' ORDER BY phase",
     )
-    return frozenset(_CHANGED_PROGRESS_PATTERN.findall(output)), rows
+    return [str(row[0]) for row in rows]
+
+
+def _appended_rows(project_dir: Path, warehouse: ChangedWarehouse) -> int:
+    table: str = warehouse.consumption_table.replace("_sqlbuild_consumption", "order_log")
+    rows: list[tuple[object, ...]] = warehouse.execute(
+        project_dir / warehouse.warehouse_file, f"SELECT count(*) FROM {table}"
+    )
+    return int(str(rows[0][0]))
+
+
+def changed_failed_build_outcome(
+    project_dir: Path,
+    warehouse: ChangedWarehouse,
+    repair_arguments: tuple[str, ...] = ("--changed",),
+) -> ChangedFailedBuildOutcome:
+    """Fail the append log while revising its downstream, repair it, then build `--changed`."""
+
+    order_log: Path = project_dir / "sql/models/order_log.sql"
+    totals: Path = project_dir / "sql/models/order_log_totals.sql"
+    working: str = order_log.read_text(encoding="utf-8")
+    order_log.write_text(working + _CHANGED_FAILING_FILTER, encoding="utf-8")
+    totals.write_text(
+        totals.read_text(encoding="utf-8").replace("count(*)", "count(order_id)"),
+        encoding="utf-8",
+    )
+    time.sleep(CHANGED_ORDER_SKEW_SECONDS)
+    failed: tuple[int, frozenset[str]] = changed_build_now(project_dir, ("--changed",))
+    order_log.write_text(working, encoding="utf-8")
+    repaired: tuple[int, frozenset[str]] = changed_build_now(project_dir, repair_arguments)
+    repaired_rows: int = _appended_rows(project_dir, warehouse)
+    again: tuple[int, frozenset[str]] = changed_build_now(project_dir, ("--changed",))
+    return ChangedFailedBuildOutcome(
+        failed=failed,
+        repaired=repaired,
+        again=again,
+        appended_rows=(repaired_rows, _appended_rows(project_dir, warehouse)),
+        phases={
+            node: _consumption_phases(project_dir, warehouse, node)
+            for node in ("order_log", "order_log_totals")
+        },
+    )
+
+
+def changed_in_flight_outcome(
+    project_dir: Path, warehouse: ChangedWarehouse
+) -> ChangedInFlightOutcome:
+    """Kill a build while the append log writes, then build it and downstream with `--changed`."""
+
+    order_log: Path = project_dir / "sql/models/order_log.sql"
+    working: str = order_log.read_text(encoding="utf-8")
+    order_log.write_text(
+        _CHANGED_SLOW_ORDER_LOG.format(scan=warehouse.slow_scan_cte), encoding="utf-8"
+    )
+    _kill_build_once_started(project_dir, "order_log")
+    for sql in warehouse.after_kill_sql:
+        warehouse.execute(project_dir / warehouse.warehouse_file, sql)
+    order_log.write_text(working, encoding="utf-8")
+    killed: list[str] = _consumption_phases(project_dir, warehouse, "order_log")
+    ran: frozenset[str] = changed_build_now(project_dir, ("--changed", "--select", "order_log+"))[1]
+    return ChangedInFlightOutcome(
+        killed=killed,
+        ran=ran,
+        phases=_consumption_phases(project_dir, warehouse, "order_log"),
+    )
 
 
 def changed_build_steps(warehouse: ChangedWarehouse) -> tuple[ChangedBuildStep, ...]:

@@ -35,6 +35,13 @@ test('Rerun failed retries the failed job inside the running group run, on the v
 	});
 	await expect(page.getByTestId('rerun-menu')).toHaveText('Rerun failed', { timeout: 30_000 });
 
+	// What the held node logs with ctx.log, and what it prints, reach the page opened before it started.
+	await expect(page.locator('tr', { hasText: 'hold: waiting for the test to release it' }).first()).toBeVisible({ timeout: 30_000 });
+	await page.getByRole('tablist', { name: 'Show' }).getByRole('tab', { name: 'Output' }).click();
+	await expect(page.getByText('hold: printed while held').first()).toBeVisible({ timeout: 30_000 });
+	expect(latest(await server.members(groupRunId), 'hold_job')?.status, 'hold_job is still held').toBe('running');
+	await page.getByRole('tablist', { name: 'Show' }).getByRole('tab', { name: 'Events' }).click();
+
 	// The fix is published mid-run.
 	server.edit('python/nodes/raw_payments/loader.py', 'BROKEN = True', 'BROKEN = False');
 	await server.until('version 2 to publish', async () => (await server.generation()) === 2);
@@ -130,7 +137,7 @@ test('the timeline shows the group run and reads every schedule\'s ticks in one 
 // depends on the machine. The app shell's reads are left out: its counts and catalog reload as change
 // notices arrive and its problems and health on a wall-clock timer, so the work budgets count them
 // against a fake server instead.
-const FIRST_LOAD_READS = 38;
+const FIRST_LOAD_READS = 13;
 
 test("a group run's page shows its tree after one read of all its runs' nodes, however many jobs it has", async ({ page }) => {
 	await page.addInitScript(() => {

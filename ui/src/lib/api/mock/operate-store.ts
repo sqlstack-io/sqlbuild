@@ -404,7 +404,9 @@ export class MockOperate {
 	}
 
 	listRunCost(scope: Scope, runId: string): Promise<RunCostRow[]> {
-		return this.#ctx.reply(this.#costRows(scope, this.#require(runId), Date.now()));
+		// As the server lists it: a group run's cost carries its job runs' too.
+		const rec = this.#require(runId);
+		return this.#ctx.reply([rec, ...this.#children(rec)].flatMap((r) => this.#costRows(scope, r, Date.now())));
 	}
 
 	/** The latest cost of the builds that started in the window, grouped as the server groups them. */
