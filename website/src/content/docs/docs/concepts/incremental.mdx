@@ -290,14 +290,16 @@ A `rolling_window` microbatch model takes its window from the invocation time, s
 
 #### Inputs with no rows
 
-Empty inputs are normal: a new development or CI environment, a source in the middle of a reload, or an upstream model that is legitimately empty. When a listed input has no rows, there is no new data to process:
+When a listed input has no rows:
 
-- On an incremental run, the model succeeds without changing its destination, and the plan and build output show the reason, for example `no input rows (stg_payments.paid_at)`. The model's audits still run against the unchanged destination, and downstream models continue. The `--json` build output lists the inputs as `empty_cursor_inputs`, and `sqb plan --json` reports `"resolution_status": "no_input_rows"` with the same inputs in `empty_inputs`.
-- When only some listed inputs are empty, the window still waits for them, so the model makes no progress even though other inputs have new rows. The plan and build output show this as a warning, for example `waiting on empty input stg_refunds.refunded_at; other inputs have new rows`. The build counts it in the summary's `WARN=` total and lists it in the asset's `warnings` in `--json` output, and the JSON output adds `"waiting_on_empty_inputs": true`. The exit code and model status do not change. A watermark microbatch model with `cursor_watermark_mode any` instead progresses from the inputs that have rows.
-- On a first build, the destination is created empty so that models that reference it can build. The next build derives its window from the inputs as usual.
-- A rebuild that would replace an existing destination, such as a query change with `replay_on_change full` or a microbatch `--full-refresh`, fails instead of leaving the table empty. Load the inputs first, or set the window explicitly with `--start-cursor-ts` and `--end-cursor-ts` (or the `-int` forms).
+- **Incremental run:** the model succeeds without modifying its destination (`no input rows`), runs its audits against the existing destination, and lets downstream models continue.
+- **Partial empty inputs:** the window waits for empty inputs (`waiting on empty input ...` warning) unless `cursor_watermark_mode any` is set on a watermark microbatch model.
+- **First build:** the destination is created empty so downstream models can build.
+- **Full rebuild** (`replay_on_change full` or microbatch `--full-refresh`): fails rather than overwriting an existing table with empty data. Load the inputs first or pass `--start-cursor-ts` / `--end-cursor-ts` (or `-int`).
 
-Use [source freshness](/docs/concepts/sources) checks and source audits to catch an input that should not be empty. If SQLBuild cannot read the cursor bounds of an input at all, the plan fails with `S302`, naming the model and its inputs.
+If SQLBuild cannot read an input's cursor bounds, planning fails with `S302`. Use
+[source freshness](/docs/concepts/sources) and source audits to catch inputs that should not be
+empty.
 
 ### Cursor bounds in model SQL
 
@@ -422,9 +424,8 @@ MODEL (
 );
 ```
 
-Concurrent execution uses immutable requirement and completion facts to coordinate dependencies and
-reconcile retries. It does not update one mutable status row through planned/running/complete
-states. Increase concurrency deliberately because every active batch can consume warehouse work.
+Concurrent execution coordinates batches and reconciles retries in `_sqlbuild_microbatches`.
+Increase concurrency deliberately because every active batch runs against the warehouse in parallel.
 
 ### Watermark batch limits
 
@@ -475,9 +476,9 @@ action = "error" # or "warn"
 
 Project limits support only `error` and `warn`; they never silently cap work. When a model has a nested `microbatch_limit`, the project limit checks the full resolved range first and the model policy then applies.
 
-`--max-microbatches N` is an invocation-wide, hard `error` ceiling and an explicit one-run authorization. It takes precedence over project and model limits, applies to models without a declared limit, and never inherits `cap_from_start` or `cap_from_end`. For example, passing a value large enough for an intentional backfill authorizes the full range instead of retaining the model's ordinary-run cap.
-
-The legacy scalar `max_microbatches` model field remains supported as a fail/warn guard. New models should use the nested form when the action is part of the model's execution policy.
+`--max-microbatches N` sets a hard invocation-wide `error` ceiling that overrides project and model
+limits (and ignores `cap_from_start` / `cap_from_end`), useful for authorizing an intentional
+backfill.
 
 ### Mixed-grain chains
 

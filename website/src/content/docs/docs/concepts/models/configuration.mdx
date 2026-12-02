@@ -77,11 +77,11 @@ description, from a decorator or a docstring, is a `P027` compile error at its d
 job group, sensor or calendar with a longer description cannot publish.
 
 SQL tests, audits, macros, enums, constants, materializations and event or output sinks do not need a
-description. Descriptions do not change fingerprints, so adding or editing one does not rebuild a
-model or redeploy a function (a Python UDF docstring is part of the deployed body, so editing it
-does). `sqb format --check` also fails when a `MODEL`, `SCENARIO`, `FUNCTION` or `HOOK`
-header has no description (a `MODEL` header that uses `model_schema` is left to compile), and
-`sqb format` still moves a leading comment into an empty model description.
+description. Adding or editing a description does not rebuild a model or redeploy a function (except
+a Python UDF docstring, which is part of the deployed body). `sqb format --check` also fails when a
+`MODEL`, `SCENARIO`, `FUNCTION` or `HOOK` header has no description (a `MODEL` header that uses
+`model_schema` is left to compile), and `sqb format` moves a leading comment into an empty model
+description.
 
 ## Header strings
 
@@ -162,9 +162,7 @@ SQL analysis has project, invocation, and model gates:
 3. `MODEL (sql_analysis false)` can disable analysis for that model. If omitted, the project setting
    is used.
 
-A model cannot re-enable analysis when either broader gate disables it. The older `sql_validation`
-and `--no-sql-validation` spellings remain compatibility aliases; use `sql_analysis` for new
-configuration.
+A model cannot re-enable analysis when either broader gate disables it.
 
 ### Requiring SQL analysis
 
@@ -212,7 +210,6 @@ When the parser cannot read a model, the `P001` syntax error shows the exact MOD
 | `table_type` | Snowflake table type: `permanent`, `transient`, or `inherit` |
 | `time_travel_retention` | Managed time travel retention such as `7d`, `inherit`, or `disabled` |
 | `bigquery`, `clickhouse`, `databricks`, `snowflake` | Table layout for one warehouse; see [Table layout](#table-layout) |
-| `run_despite_unchanged` | Removed with virtual environments. It is rejected in MODEL headers, project defaults, and path defaults. |
 
 Table promotion mode is a project setting rather than a `MODEL()` field. Staged promotion is the default. Immediate promotion is incompatible with model type enforcement and exact contracts; see [Materializations](/docs/concepts/models/materializations#table).
 
@@ -302,7 +299,6 @@ Details:
 | `batch_size` | Timestamp duration string such as `1d` or `1h`; use a numeric string such as `"1000"` for an integer cursor |
 | `batch_concurrency` | Concurrent batch workers; values above `1` require `delete_insert` and the project concurrency gate |
 | `microbatch_limit` | Nested `max_batches` and `action` policy for watermark execution |
-| `max_microbatches` | Legacy scalar batch-count guard; use `microbatch_limit` for new models |
 | `unaccounted_partition_policy` | Handling for microbatch partitions with no recorded completion: `synthesize`, `recover_empty`, or `recover_all` |
 | `lookback` | Backward replay extension |
 | `append_cursor_inclusive` | Include (`true`, default) or exclude (`false`) the current append-cursor boundary |
