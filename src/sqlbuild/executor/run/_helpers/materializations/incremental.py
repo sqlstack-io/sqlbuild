@@ -13,6 +13,8 @@ from sqlbuild._native import (
     ModelPlanEntry,
     OnSchemaChange,
     TableType,
+    error_code,
+    error_help,
     fit_auxiliary_relation_name,
     future_cursor_cap_warning,
     maximum_start_cap_warning,
@@ -63,7 +65,11 @@ from sqlbuild.executor.run._helpers.validation.cursor_bounds import (
     substitute_cursor_sentinels,
 )
 from sqlbuild.executor.run._helpers.validation.type_enforcement import enforce_types_staged
-from sqlbuild.executor.run.constants import DELTA_RELATION_SUFFIX, RUN_ROWS_OUTSIDE_WINDOW_CODE
+from sqlbuild.executor.run.constants import (
+    DELTA_RELATION_SUFFIX,
+    RUN_ROWS_OUTSIDE_WINDOW_CODE,
+    RUN_STAGING_FAILED_CODE,
+)
 from sqlbuild.executor.run.exceptions import EmptyCursorInputsError
 from sqlbuild.executor.run.models import (
     BoundViewGuard,
@@ -1009,16 +1015,18 @@ def first_build_window_refusal(
         drop_error: Exception | None = _drop_refused_target(
             context=context, target_qualified=built_qualified, state=state
         )
+        failure: ExecutorInputError = ExecutorInputError(
+            _replaced_target_message(
+                refusal=exc, target_qualified=built_qualified, drop_error=drop_error
+            ),
+            code=error_code(error=exc, fallback_code=RUN_STAGING_FAILED_CODE),
+            help=error_help(exc),
+        )
+        vars(failure)["failed_sql"] = getattr(exc, "failed_sql", None)
         return build_failed_result(
             entry=context.entry,
             phase=ExecutionPhase.STAGING,
-            error=ExecutorInputError(
-                _replaced_target_message(
-                    refusal=exc, target_qualified=built_qualified, drop_error=drop_error
-                ),
-                code=getattr(exc, "code", None),
-                help=getattr(exc, "help", None),
-            ),
+            error=failure,
             promoted_relation=None if drop_error is None else built_qualified,
             warnings=state.warnings,
             audit_results=state.audit_results,
