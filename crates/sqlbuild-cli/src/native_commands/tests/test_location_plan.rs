@@ -422,6 +422,7 @@ fn given_frozen_plan_settings_when_building_the_plan_arguments_then_run_request_
         target: "development".into(),
         image_id: None,
         metadata_reconcile_seconds: 3600,
+        recall_delivery_seconds: None,
         safety_sync_seconds: 0,
         dev_events: false,
     };

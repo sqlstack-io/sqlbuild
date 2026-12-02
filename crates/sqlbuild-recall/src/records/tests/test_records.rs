@@ -283,32 +283,46 @@ fn given_context_and_environment_when_classifying_then_the_origin_is_named() {
     let test_cases = [
         OriginTestCase {
             description: "external context wins over CI",
-            has_external_context: true,
+            external_context: Some(r#"{"integration": {"name": "dagster", "job_name": "daily"}}"#),
             environment: vec![("CI", "true")],
+            expected_origin: "integration",
+        },
+        OriginTestCase {
+            description: "a run a SQLBuild server launched is orchestrated, even in CI",
+            external_context: Some(
+                r#"{"run_id": "r1", "integration": {"name": "sqlbuild", "run_id": "r1"}}"#,
+            ),
+            environment: vec![("CI", "true")],
+            expected_origin: "orchestrated",
+        },
+        OriginTestCase {
+            description: "a context without an integration name is an integration",
+            external_context: Some(r#"{"run_id": "r1"}"#),
+            environment: Vec::new(),
             expected_origin: "integration",
         },
         OriginTestCase {
             description: "a CI system's variable marks CI",
             environment: vec![("GITHUB_ACTIONS", "true")],
-            has_external_context: false,
+            external_context: None,
             expected_origin: "ci",
         },
         OriginTestCase {
             description: "a URL value marks CI",
             environment: vec![("JENKINS_URL", "https://ci.example.com/")],
-            has_external_context: false,
+            external_context: None,
             expected_origin: "ci",
         },
         OriginTestCase {
             description: "false, 0 and empty values are not CI",
             environment: vec![("CI", "false"), ("GITLAB_CI", "0"), ("BUILDKITE", " ")],
-            has_external_context: false,
+            external_context: None,
             expected_origin: "local",
         },
         OriginTestCase {
             description: "no variables is local",
             environment: Vec::new(),
-            has_external_context: false,
+            external_context: None,
             expected_origin: "local",
         },
     ];
@@ -321,7 +335,7 @@ fn given_context_and_environment_when_classifying_then_the_origin_is_named() {
                 .map(|(_, value)| (*value).to_owned())
         };
         assert_eq!(
-            invocation_origin(test_case.has_external_context, environment),
+            invocation_origin(test_case.external_context, environment),
             test_case.expected_origin,
             "{}",
             test_case.description

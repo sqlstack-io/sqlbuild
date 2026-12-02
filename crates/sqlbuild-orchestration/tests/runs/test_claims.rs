@@ -92,6 +92,7 @@ fn given_higher_priority_work_for_other_scopes_when_a_local_launcher_claims_then
             .await
             .expect("scoped claim")
             .expect("matching work");
+            assert_eq!(claim.group_key, None, "{}", test_case.description);
             assert_eq!(
                 claim.request.run_id,
                 Uuid::from_u128(test_case.expected_selected_run),

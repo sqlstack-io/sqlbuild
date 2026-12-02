@@ -1,0 +1,273 @@
+//! A location copies a finished server run's Recall into its target's store through its scoped reads, completely and repeatably.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use chrono::Utc;
+use sqlbuild_recall::records::models::RecallValue;
+use sqlbuild_recall::store::main::ensure_sqlite_schema::ensure_sqlite_schema;
+use sqlbuild_recall::store::main::open_sqlite_store::open_sqlite_store;
+use sqlbuild_recall::store::models::OpenMode;
+use sqlbuild_recall::writer::main::delivered_invocations::delivered_invocations;
+use uuid::Uuid;
+
+use crate::credentials::main::tokens::issue_token::issue_token;
+use crate::credentials::models::{AuditContext, CredentialScope};
+use crate::platform::main::work::connect_location_work::connect_location_work;
+use crate::runs::main::execution::change_run::change_run;
+use crate::runs::main::execution::claim_next_run::claim_next_run;
+use crate::runs::models::{RunAuthority, RunChange, RunChangeRequest};
+use crate::scheduler::tests::contracts::helpers::{acquire_lease, hold_lease};
+use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
+use crate::store::main::migrate_store::migrate_store;
+use crate::worker::main::connect_worker::connect_worker;
+use crate::worker::main::start_worker::start_worker;
+
+use crate::api::tests::helpers::{start_api, stop_api};
+use crate::api::tests::recall_delivery_helpers::{
+    STARTED_AT, cells, copy, count, envelope, finish, lifecycle_batch, lifecycle_payload_fields,
+    server_count, server_invocations_rows, stored_worker_invocations,
+};
+use crate::api::tests::recall_helpers::recall_contract;
+use crate::api::tests::test_types::RecallDeliveryTestCase;
+use crate::credentials::tests::location_helpers::create_location;
+use crate::runs::tests::helpers::{queue, request, snapshot};
+use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::store::tests::store_test_types::Backend;
+
+#[test]
+fn given_a_finished_server_run_when_its_location_copies_its_recall_then_the_target_store_holds_it_once()
+ {
+    let test_cases = [
+        RecallDeliveryTestCase {
+            description: "SQLite control store",
+            backend: Backend::Sqlite,
+            expected_payload_fields: (4, "E001"),
+            expected_promoted: (12.75, 9),
+        },
+        RecallDeliveryTestCase {
+            description: "PostgreSQL control store",
+            backend: Backend::Postgres,
+            expected_payload_fields: (4, "E001"),
+            expected_promoted: (12.75, 9),
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let Some(fixture) = open_test_store(test_case.backend).await else {
+                return;
+            };
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let location = create_location(store, "orders", "test-admin")
+                .await
+                .expect("location");
+            let other = create_location(store, "inventory", "test-admin")
+                .await
+                .expect("other location");
+            let baseline = snapshot(location);
+            let publication = publish_snapshot(store, &baseline).await.expect("publish");
+            queue(
+                store,
+                &request((location, publication.snapshot_id), 1, 0, &["orders"]),
+            )
+            .await;
+            let lease = acquire_lease(store, (Uuid::now_v7(), None))
+                .await
+                .expect("acquire")
+                .expect("leader");
+            let holder = hold_lease(store, &lease);
+            let claim = claim_next_run(store, &lease, &BTreeMap::new(), None)
+                .await
+                .expect("claim")
+                .expect("work");
+            let identity = (claim.request.run_id, claim.claim_id);
+            let issue = |scope| async move {
+                issue_token(
+                    store,
+                    &AuditContext {
+                        actor: "test-admin".into(),
+                        granting_role: "admin".into(),
+                        request_id: Uuid::now_v7(),
+                        ip_address: None,
+                    },
+                    scope,
+                    Utc::now() + chrono::Duration::hours(1),
+                )
+                .await
+                .expect("token")
+                .bearer
+            };
+            let worker_bearer = issue(CredentialScope::Run {
+                run_id: identity.0,
+                claim_id: identity.1,
+            })
+            .await;
+            let location_bearer = issue(CredentialScope::Location {
+                location_id: location,
+            })
+            .await;
+            let other_bearer = issue(CredentialScope::Location { location_id: other }).await;
+            let api = start_api(store).await;
+            let worker = connect_worker(&api.url, &worker_bearer, identity).expect("worker client");
+            let client = connect_location_work((&api.url, &location_bearer), location)
+                .expect("location client");
+            let foreign = connect_location_work((&api.url, &other_bearer), other)
+                .expect("other location client");
+            change_run(
+                store,
+                RunAuthority::Scheduler(&lease),
+                &RunChangeRequest {
+                    event_id: Uuid::now_v7(),
+                    run_id: identity.0,
+                    claim_id: Some(identity.1),
+                    change: RunChange::Launched { container_id: None },
+                },
+            )
+            .await
+            .expect("record process launch");
+            start_worker(&worker, &baseline)
+                .await
+                .expect("verified start");
+            recall_contract(store, &worker, identity.1).await;
+            worker
+                .publish_recall(&lifecycle_batch())
+                .await
+                .expect("publish a lifecycle event");
+            let since = Utc::now() - chrono::Duration::days(1);
+            let execution = format!("worker/{}/execution", identity.1);
+            assert!(
+                client
+                    .recall_deliveries("development", since)
+                    .await
+                    .expect("list while running")
+                    .is_empty(),
+                "{}: a running run's Recall waits until it finishes",
+                test_case.description
+            );
+            assert!(
+                client
+                    .recall_delivery_page("development", (&execution, None))
+                    .await
+                    .expect("page while running")
+                    .is_none(),
+                "{}",
+                test_case.description
+            );
+            finish(&worker).await;
+
+            let listed = client
+                .recall_deliveries("development", since)
+                .await
+                .expect("list finished run");
+            let ids: Vec<String> = listed
+                .iter()
+                .map(|invocation| invocation.invocation_id.clone())
+                .collect();
+            assert_eq!(
+                ids.iter().cloned().collect::<BTreeSet<String>>(),
+                stored_worker_invocations(store, identity.1).await,
+                "{}: every worker invocation the server holds is listed once",
+                test_case.description
+            );
+            assert!(ids.contains(&execution), "{}", test_case.description);
+            assert!(
+                listed
+                    .iter()
+                    .all(|invocation| invocation.run_id == identity.0),
+                "{}",
+                test_case.description
+            );
+            assert!(
+                client
+                    .recall_deliveries("development", Utc::now() + chrono::Duration::hours(1))
+                    .await
+                    .expect("list after the window")
+                    .is_empty(),
+                "{}: runs that ended before the window are left out",
+                test_case.description
+            );
+            for (reader, target) in [(&foreign, "development"), (&client, "validation")] {
+                assert!(
+                    reader
+                        .recall_delivery_page(target, (&execution, None))
+                        .await
+                        .expect("scoped page")
+                        .is_none(),
+                    "{}: another location or target cannot read the invocation",
+                    test_case.description
+                );
+            }
+
+            let lifecycle = format!("worker/{}/lifecycle", identity.1);
+            let page = client
+                .recall_delivery_page("development", (&lifecycle, None))
+                .await
+                .expect("lifecycle page")
+                .expect("held invocation");
+            assert_eq!(
+                lifecycle_payload_fields(&page),
+                vec![(
+                    serde_json::json!(test_case.expected_payload_fields.0),
+                    serde_json::json!(test_case.expected_payload_fields.1)
+                )],
+                "{}: a lifecycle event's payload travels whole, with the fields the server keeps only in columns",
+                test_case.description
+            );
+            let directory = tempfile::tempdir().expect("target directory");
+            let target =
+                open_sqlite_store(&directory.path().join("recall.db"), OpenMode::ReadWrite)
+                    .expect("target store");
+            ensure_sqlite_schema(&target, &envelope("setup", ""), STARTED_AT)
+                .expect("target schema");
+            let mut pages: usize = 0;
+            for invocation in &listed {
+                pages += copy(&client, &target, invocation, "one").await;
+            }
+            assert!(
+                pages > listed.len(),
+                "{}: a large invocation spans several pages",
+                test_case.description
+            );
+            assert_eq!(
+                delivered_invocations(&target, &ids).expect("delivered"),
+                server_invocations_rows(store, &ids).await,
+                "{}: the target holds the invocations row of each invocation that has one",
+                test_case.description
+            );
+            assert_eq!(
+                cells(
+                    &target,
+                    &format!(
+                        "SELECT duration_ms, row_count FROM events WHERE invocation_id='{execution}'"
+                    )
+                ),
+                vec![vec![
+                    RecallValue::Real(test_case.expected_promoted.0),
+                    RecallValue::Integer(test_case.expected_promoted.1)
+                ]],
+                "{}: promoted event fields read as the worker wrote them",
+                test_case.description
+            );
+            for table in ["output", "events", "artifacts"] {
+                assert_eq!(
+                    count(&target, table, &ids),
+                    server_count(store, table, &ids).await,
+                    "{}: every {table} row arrives",
+                    test_case.description
+                );
+            }
+            for invocation in &listed {
+                copy(&client, &target, invocation, "two").await;
+            }
+            assert_eq!(
+                count(&target, "events", &ids),
+                server_count(store, "events", &ids).await,
+                "{}: a second copy adds nothing",
+                test_case.description
+            );
+            stop_api(api).await;
+            holder.abort();
+            close_test_store(fixture).await;
+        });
+    }
+}

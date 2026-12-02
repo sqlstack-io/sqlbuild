@@ -941,6 +941,24 @@ pub(crate) fn location_options(namespace: &Namespace) -> Result<LocationServe, C
                 "SQLBUILD_METADATA_RECONCILE_SECONDS must be a positive integer".into(),
             )
         })?;
+    let recall_delivery_seconds = match std::env::var("SQLBUILD_RECALL_DELIVERY_SECONDS") {
+        Ok(value) => Some(
+            value
+                .parse::<std::num::NonZeroU64>()
+                .map(std::num::NonZeroU64::get)
+                .map_err(|_| {
+                    ControlError::Invalid(
+                        "SQLBUILD_RECALL_DELIVERY_SECONDS must be a positive integer".into(),
+                    )
+                })?,
+        ),
+        Err(std::env::VarError::NotPresent) => None,
+        Err(std::env::VarError::NotUnicode(_)) => {
+            return Err(ControlError::Invalid(
+                "SQLBUILD_RECALL_DELIVERY_SECONDS must be a positive integer".into(),
+            ));
+        }
+    };
     let environment = match std::env::var(SAFETY_SYNC_ENV) {
         Ok(value) => Some(value),
         Err(std::env::VarError::NotPresent) => None,
@@ -971,6 +989,7 @@ pub(crate) fn location_options(namespace: &Namespace) -> Result<LocationServe, C
         target,
         image_id: text(namespace, "location_image_id"),
         metadata_reconcile_seconds,
+        recall_delivery_seconds,
         dev_events: dev_events_enabled(),
     })
 }

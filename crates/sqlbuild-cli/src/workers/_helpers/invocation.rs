@@ -5,6 +5,7 @@ use sqlbuild_core::process_environment::constants::RUN_TOKEN_VARIABLE;
 use sqlbuild_orchestration::platform::constants::PLATFORM_WEBHOOK_VARIABLE;
 use sqlbuild_orchestration::runs::models::RunClaim;
 use sqlbuild_orchestration::webhooks::constants::SECURITY_AUDIT_WEBHOOK_VARIABLE;
+use sqlbuild_recall::records::constants::SQLBUILD_INTEGRATION_NAME;
 
 use crate::workers::models::LauncherScope;
 
@@ -42,11 +43,20 @@ pub(in crate::workers) fn environment(
     claim: &RunClaim,
     bearer: &str,
 ) -> [(&'static str, String); 2] {
+    let mut integration = serde_json::json!({
+        "name": SQLBUILD_INTEGRATION_NAME,
+        "run_id": claim.request.run_id,
+        "job_name": claim.request.job_key,
+    });
+    if let Some(group) = &claim.group_key {
+        integration["group_name"] = group.as_str().into();
+    }
     [
         (RUN_TOKEN_VARIABLE, bearer.into()),
-        (INVOCATION_CONTEXT_ENV, serde_json::json!({
-            "run_id": claim.request.run_id,
-            "integration": {"name": "sqlbuild", "run_id": claim.request.run_id, "job_name": claim.request.job_key},
-        }).to_string()),
+        (
+            INVOCATION_CONTEXT_ENV,
+            serde_json::json!({"run_id": claim.request.run_id, "integration": integration})
+                .to_string(),
+        ),
     ]
 }

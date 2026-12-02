@@ -8,5 +8,6 @@ pub(crate) mod failing_syncs;
 pub(crate) mod observations;
 pub(crate) mod pool_cap_warnings;
 pub(crate) mod problems;
+pub(crate) mod recall_backlogs;
 pub(crate) mod recent_health;
 pub(crate) mod skipped_events;

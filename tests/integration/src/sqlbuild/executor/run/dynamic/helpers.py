@@ -15,6 +15,7 @@ from sqlbuild._native import (
     PlanReason,
 )
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
+from sqlbuild.adapter.contract.models import ColumnInfo
 from sqlbuild.adapter.contract.types import DynamicListing
 from sqlbuild.adapters.duckdb.classes.duckdb_adapter import DuckDbAdapter
 from sqlbuild.executor.run.models import ModelMaterializationContext
@@ -78,8 +79,10 @@ def dynamic_context(
     connection: Any,
     action: PlanAction,
     refresh_warehouse: str | None,
+    contract_columns: tuple[ColumnInfo, ...] = (),
 ) -> ModelMaterializationContext:
-    """Daily totals, dynamic within an hour, planned with `action`."""
+    """Daily totals, dynamic within an hour, planned with `action`; any contract columns are
+    enforced."""
 
     entry: ModelPlanEntry = ModelPlanEntry(
         key=CompiledObjectKey(resource_type=CompiledResourceType.MODEL, name="daily_totals"),
@@ -100,6 +103,8 @@ def dynamic_context(
         target_lag="'1 hour'",
         refresh_mode="incremental",
         refresh_warehouse=refresh_warehouse,
+        contract_enforced=bool(contract_columns),
+        contract_columns=contract_columns,
     )
     return ModelMaterializationContext(
         entry=entry,

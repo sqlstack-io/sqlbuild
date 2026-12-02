@@ -1,4 +1,6 @@
 import type { Run, RunNode, RunStatus } from '$lib/api';
+import { nodeLabel } from '$lib/operate/labels';
+import { attemptFailure } from '$lib/run/failure';
 import { latestAttempts } from './members';
 
 /**
@@ -30,7 +32,7 @@ export type RootCause = { run: Run; failedNodes: RunNode[]; heldBack: number; st
 
 /**
  * A group run's root causes: each job whose latest attempt failed. A failed job failed on its own account (a
- * node failed, or its run stopped before its nodes ran): the server marks one held back upstream as blocked.
+ * node failed, its run stopped before its nodes ran, or its checks failed): the server marks one held back upstream as blocked.
  * Each counts the other jobs holding a node skipped because of one of its nodes, and says whether its run
  * stopped short: a node it never reached, as when its worker stopped mid-build.
  */
@@ -55,4 +57,19 @@ export function rootCauses(members: readonly Run[], nodes: readonly RunNode[]): 
 			return { run, failedNodes: failedOf.get(job) ?? [], heldBack: heldBy.get(job)?.size ?? 0, stopped: stopped.has(job) };
 		})
 		.sort((a, b) => b.heldBack - a.heldBack || (a.run.endedAt ?? '').localeCompare(b.run.endedAt ?? ''));
+}
+
+/**
+ * What a root cause's job failed on, for the line under a group run's title: where its latest attempt stopped
+ * before any node, else its first failed node, and why its run stopped short. A failed job with none of
+ * these failed on its checks, as the server leaves no failure of its own for them.
+ */
+export function causeLine(c: RootCause): string {
+	const before = attemptFailure(c.run);
+	if (before) return before;
+	const [first, ...rest] = c.failedNodes;
+	// A run that stopped short says why: the node building then failed with no error of its own.
+	const why = c.stopped ? c.run.statusReason : null;
+	const failed = first ? `${nodeLabel(first.nodeKey)} failed${rest.length ? ` (+${rest.length})` : ''}` : c.stopped ? null : 'a check failed';
+	return [failed, why].filter(Boolean).join(': ') || 'failed';
 }

@@ -410,7 +410,7 @@ export type SnapshotChange = {
 
 // ---- overview ----
 
-export type AttentionRun = Pick<Run, 'id' | 'jobKey' | 'kind' | 'status' | 'statusReason' | 'nodeCounts' | 'startedAt' | 'endedAt'>;
+export type AttentionRun = Pick<Run, 'id' | 'jobKey' | 'kind' | 'status' | 'statusReason' | 'failure' | 'nodeCounts' | 'startedAt' | 'endedAt'>;
 
 /** Who marked a problem run handled; everyone who can see the run sees it. */
 export type Acknowledgement = { by: string; at: Iso };

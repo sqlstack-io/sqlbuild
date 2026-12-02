@@ -806,6 +806,9 @@ pub struct NodeRunRecord {
 pub struct RunClaim {
     pub claim_id: Uuid,
     pub request: RunRequest,
+    /// The job key of the group this run is a member of; recovery listings leave it unset.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group_key: Option<String>,
 }
 
 /// Workers compile locally and compare against this immutable snapshot, not the current deploy.
@@ -1210,6 +1213,35 @@ pub struct RecallBatch {
 pub struct RecallRecord {
     pub table: sqlbuild_recall::schema::models::Table,
     pub values: BTreeMap<String, sqlbuild_recall::records::models::RecallValue>,
+}
+
+/// A finished run's worker invocation the server still holds, for its location to copy into the target's own Recall store.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RecallDeliveryInvocation {
+    pub invocation_id: String,
+    /// RFC 3339, as the invocation's rows carry it.
+    pub invocation_started_at: String,
+    pub run_id: Uuid,
+    pub run_ended_at: DateTime<Utc>,
+}
+
+/// Where the next page of an invocation's rows starts: a Recall table and how many of its rows came before.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RecallDeliveryCursor {
+    pub table: sqlbuild_recall::schema::models::Table,
+    pub offset: u64,
+}
+
+/// One page of an invocation's rows, child tables first and its invocations row last.
+#[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RecallDeliveryPage {
+    pub producer_version: String,
+    pub records: Vec<RecallRecord>,
+    /// Absent once the page holds the invocation's last row.
+    pub next: Option<RecallDeliveryCursor>,
 }
 
 #[derive(Debug, Deserialize)]

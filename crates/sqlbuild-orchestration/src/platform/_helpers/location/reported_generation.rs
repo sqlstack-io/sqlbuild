@@ -13,7 +13,9 @@ pub(crate) fn reported_generation(
         ));
     }
     let generation = match report.health {
-        LocationHealth::Heartbeat {} | LocationHealth::SinkDeliveries { .. } => None,
+        LocationHealth::Heartbeat {}
+        | LocationHealth::SinkDeliveries { .. }
+        | LocationHealth::RecallDelivery { .. } => None,
         LocationHealth::CompileFailed { generation, .. }
         | LocationHealth::Connection { generation, .. }
         | LocationHealth::ProviderSecrets { generation, .. }

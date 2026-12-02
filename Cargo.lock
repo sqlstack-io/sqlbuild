@@ -6894,6 +6894,7 @@ dependencies = [
 name = "sqlbuild-python-output"
 version = "0.0.0"
 dependencies = [
+ "chrono",
  "pyo3",
  "serde_json",
  "sqlbuild-analysis",
@@ -6908,6 +6909,8 @@ dependencies = [
  "sqlbuild-python-planner",
  "sqlbuild-python-project",
  "sqlbuild-recall",
+ "tokio",
+ "uuid",
 ]
 
 [[package]]
