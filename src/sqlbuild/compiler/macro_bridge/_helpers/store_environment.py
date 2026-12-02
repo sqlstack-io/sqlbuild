@@ -73,7 +73,11 @@ def _backing_file(module: object) -> tuple[str | None, bool]:
     if launcher is not None:
         return launcher, True
     origin: object = getattr(spec, "origin", None)
-    if getattr(spec, "has_location", False) and isinstance(origin, str):
+    loader: object = getattr(spec, "loader", None)
+    located: bool = getattr(spec, "has_location", False) or (
+        isinstance(loader, importlib.machinery.ExtensionFileLoader) and origin == loader.path
+    )
+    if located and isinstance(origin, str):
         return origin, True
     if origin in INTERPRETER_MODULE_ORIGINS:
         return None, True
