@@ -1,14 +1,18 @@
 //! One transient status line with a spinner on a terminal and plain lines elsewhere.
 
 use crate::build_progress::models::{PhaseProgress, PhaseRecorder, TransientStatusReporter};
+use std::env::VarError;
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::Duration;
 
+use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyModule, PyModuleMethods, PyResult, Python};
 
 use crate::build_progress::_helpers::terminal::tty_flag;
 
 const NO_PROGRESS_VARIABLE: &str = "SQLBUILD_NO_PROGRESS";
+/// A test run's slow-step threshold in milliseconds, replacing every step's own: unset outside tests.
+const TEST_SLOW_STEP_VARIABLE: &str = "SQLBUILD_TEST_SLOW_STEP_MS";
 const PROGRESS_DISABLED_VALUES: [&str; 4] = ["1", "on", "true", "yes"];
 pub(crate) const PREFLIGHT_COMPLETION_PREFIX: &str = "Prepared ";
 
@@ -28,6 +32,21 @@ pub(crate) struct StatusState {
 pub(crate) fn progress_spinners_disabled() -> bool {
     std::env::var(NO_PROGRESS_VARIABLE)
         .is_ok_and(|value| PROGRESS_DISABLED_VALUES.contains(&value.trim().to_lowercase().as_str()))
+}
+
+/// The slow-step threshold a test run sets, refusing a value that is not whole milliseconds.
+fn test_slow_step() -> PyResult<Option<Duration>> {
+    match std::env::var(TEST_SLOW_STEP_VARIABLE) {
+        Err(VarError::NotPresent) => Ok(None),
+        Err(error) => Err(PyValueError::new_err(format!(
+            "{TEST_SLOW_STEP_VARIABLE}: {error}"
+        ))),
+        Ok(value) => value
+            .trim()
+            .parse::<u64>()
+            .map(|millis| Some(Duration::from_millis(millis)))
+            .map_err(|error| PyValueError::new_err(format!("{TEST_SLOW_STEP_VARIABLE}: {error}"))),
+    }
 }
 
 /// A spinner reporter on stderr, or `None` when stderr is not a terminal or progress is off.
@@ -64,6 +83,7 @@ pub(crate) fn delayed_status<'py, T>(
     let Some(reporter) = stderr_reporter(py)? else {
         return body();
     };
+    let delay: Duration = test_slow_step().map(|step| step.unwrap_or(delay))?;
     let (finished, waiting) = mpsc::channel::<()>();
     let pending: Py<TransientStatusReporter> = reporter.clone_ref(py);
     let message: String = message.to_owned();
