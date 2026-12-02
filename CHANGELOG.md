@@ -1,5 +1,40 @@
 # Changelog
 
+## [0.286.2](https://github.com/sqlstack-io/sqlbuild/compare/v0.286.1...v0.286.2) (2026-12-02)
+
+
+### Performance Improvements
+
+* **ui:** Overview, folder view and Checks gestures pass over each node once ([#1801](https://github.com/sqlstack-io/sqlbuild/issues/1801)) ([97dee96](https://github.com/sqlstack-io/sqlbuild/commit/97dee96b83cd66d16a563aee29cf166cfb17a1b9))
+
+## [0.286.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.286.0...v0.286.1) (2026-12-02)
+
+
+### Bug Fixes
+
+* keep the macro call store when a compiled extension module is loaded ([#1800](https://github.com/sqlstack-io/sqlbuild/issues/1800)) ([07619f7](https://github.com/sqlstack-io/sqlbuild/commit/07619f734bf0ed316dd67bd37b824989bdafcf9a))
+
+## [0.286.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.285.0...v0.286.0) (2026-12-02)
+
+
+### ⚠ BREAKING CHANGES
+
+* Recall records origin `orchestrated` instead of `integration` for invocations a SQLBuild server launched on a location. Queries that select scheduled builds with origin = 'integration' must add 'orchestrated'.
+
+### Features
+
+* locations copy finished server runs' Recall into the target's store ([#1792](https://github.com/sqlstack-io/sqlbuild/issues/1792)) ([784786c](https://github.com/sqlstack-io/sqlbuild/commit/784786cdd5fa8fb5c752ff57cb1e5940b0adf04f))
+* runs a SQLBuild server launches record origin orchestrated ([#1782](https://github.com/sqlstack-io/sqlbuild/issues/1782)) ([327f59e](https://github.com/sqlstack-io/sqlbuild/commit/327f59ecd7838ed9e84d39c618a528951ee4a3c5))
+
+
+### Bug Fixes
+
+* a run that fails without a stated cause keeps no housekeeping end reason ([#1786](https://github.com/sqlstack-io/sqlbuild/issues/1786)) ([49f4555](https://github.com/sqlstack-io/sqlbuild/commit/49f455588446bab34a94206ad1f97dfe2aab0fc1))
+* BigQuery rebuilds a table whose partitioning or clustering changed under immediate promotion ([#1790](https://github.com/sqlstack-io/sqlbuild/issues/1790)) ([3887936](https://github.com/sqlstack-io/sqlbuild/commit/3887936b171366c1ba28cfe34acfae9f8f39d733))
+* check a view's columns against its enforced contract once it is created ([#1794](https://github.com/sqlstack-io/sqlbuild/issues/1794)) ([80c17c3](https://github.com/sqlstack-io/sqlbuild/commit/80c17c3fbcc6301e6b2834ec18df50ce1ff9a9c3))
+* **ui:** a job attempt that failed before building says where and why ([#1785](https://github.com/sqlstack-io/sqlbuild/issues/1785)) ([dbf0330](https://github.com/sqlstack-io/sqlbuild/commit/dbf0330d4f9d89e34b366b54ae2b1d875de570de))
+* **ui:** alerts and root causes say why a run failed, not the worker's end line ([#1795](https://github.com/sqlstack-io/sqlbuild/issues/1795)) ([e9fa37c](https://github.com/sqlstack-io/sqlbuild/commit/e9fa37cc800887d417e6d0498353b6f0094c758f))
+
 ## [0.285.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.284.0...v0.285.0) (2026-12-01)
 
 

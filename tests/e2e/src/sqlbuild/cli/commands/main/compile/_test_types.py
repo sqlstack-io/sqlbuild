@@ -1098,6 +1098,14 @@ class StaleMacroModuleStoreTestCase:
 
 
 @dataclass(frozen=True)
+class PreloadedModuleStoreTestCase:
+    """An in-process compile after a module with an unusual spec was imported."""
+
+    description: str
+    expected_store_saved: bool
+
+
+@dataclass(frozen=True)
 class SecondCompileStoreTestCase:
     """Two compiles in one process; the second must run its macros without the store."""
 
