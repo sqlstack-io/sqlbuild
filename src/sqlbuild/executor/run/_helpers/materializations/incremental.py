@@ -13,6 +13,8 @@ from sqlbuild._native import (
     ModelPlanEntry,
     OnSchemaChange,
     TableType,
+    error_code,
+    error_help,
     fit_auxiliary_relation_name,
     future_cursor_cap_warning,
     maximum_start_cap_warning,
@@ -63,7 +65,11 @@ from sqlbuild.executor.run._helpers.validation.cursor_bounds import (
     substitute_cursor_sentinels,
 )
 from sqlbuild.executor.run._helpers.validation.type_enforcement import enforce_types_staged
-from sqlbuild.executor.run.constants import DELTA_RELATION_SUFFIX, RUN_ROWS_OUTSIDE_WINDOW_CODE
+from sqlbuild.executor.run.constants import (
+    DELTA_RELATION_SUFFIX,
+    RUN_ROWS_OUTSIDE_WINDOW_CODE,
+    RUN_STAGING_FAILED_CODE,
+)
 from sqlbuild.executor.run.exceptions import EmptyCursorInputsError
 from sqlbuild.executor.run.models import (
     BoundViewGuard,
@@ -85,6 +91,7 @@ from sqlbuild.runtime.observability.main.canonicalize_operation_adapter import (
 )
 
 _DEFAULT_ON_SCHEMA_CHANGE: OnSchemaChange = OnSchemaChange.APPEND_NEW_COLUMNS
+_NOTHING_WRITTEN: str = "No rows from this {unit} were written"
 _SCHEMA_CHANGING_POLICIES: frozenset[OnSchemaChange] = frozenset(
     {OnSchemaChange.APPEND_NEW_COLUMNS, OnSchemaChange.SYNC_ALL_COLUMNS}
 )
@@ -971,7 +978,7 @@ def refuse_rows_outside_window(
         f"model '{entry.name}' produced rows outside the {unit} window {window}: "
         f"{'; '.join(found)}. "
         f"A {unit} replaces only rows inside its window, so later runs would duplicate or lose "
-        f"these rows. No rows from this {unit} were written",
+        f"these rows. {_NOTHING_WRITTEN.format(unit=unit)}",
         code=RUN_ROWS_OUTSIDE_WINDOW_CODE,
         help=(
             "set cursor to an output column that carries the input's cursor unchanged, or drop "
@@ -984,26 +991,84 @@ def refuse_rows_outside_window(
 def first_build_window_refusal(
     *,
     context: ModelMaterializationContext,
-    staging_qualified: str,
+    built_qualified: str,
+    promoted: bool,
     state: TableLifecycleState,
 ) -> ModelExecutionResult | None:
-    """Fail a staged first build whose rows its cursor window excludes, before promotion."""
+    """Fail a first build whose rows its cursor window excludes; drop a target it already wrote."""
 
     try:
         with diagnostics_context(sqlbuild_phase="dml", sqlbuild_action_name="check_window"):
-            _check_first_build_rows_in_window(context=context, staged_qualified=staging_qualified)
+            _check_first_build_rows_in_window(context=context, staged_qualified=built_qualified)
     except Exception as exc:
+        if not promoted:
+            return build_failed_result(
+                entry=context.entry,
+                phase=ExecutionPhase.STAGING,
+                error=exc,
+                staging_relation=built_qualified,
+                warnings=state.warnings,
+                audit_results=state.audit_results,
+                statement_recorder=state.statement_recorder,
+                hook_results=state.hook_results,
+            )
+        drop_error: Exception | None = _drop_refused_target(
+            context=context, target_qualified=built_qualified, state=state
+        )
+        failure: ExecutorInputError = ExecutorInputError(
+            _replaced_target_message(
+                refusal=exc, target_qualified=built_qualified, drop_error=drop_error
+            ),
+            code=error_code(error=exc, fallback_code=RUN_STAGING_FAILED_CODE),
+            help=error_help(exc),
+        )
+        vars(failure)["failed_sql"] = getattr(exc, "failed_sql", None)
         return build_failed_result(
             entry=context.entry,
             phase=ExecutionPhase.STAGING,
-            error=exc,
-            staging_relation=staging_qualified,
+            error=failure,
+            promoted_relation=None if drop_error is None else built_qualified,
             warnings=state.warnings,
             audit_results=state.audit_results,
             statement_recorder=state.statement_recorder,
             hook_results=state.hook_results,
         )
     return None
+
+
+def _drop_refused_target(
+    *, context: ModelMaterializationContext, target_qualified: str, state: TableLifecycleState
+) -> Exception | None:
+    """Drop a refused immediate build's target, returning the error if the drop failed."""
+
+    try:
+        with diagnostics_context(sqlbuild_phase="cleanup", sqlbuild_action_name="drop_target"):
+            context.adapter.drop_table(
+                connection=context.connection,
+                destination=target_qualified,
+                statement_recorder=state.statement_recorder,
+            )
+    except Exception as exc:
+        return exc
+    return None
+
+
+def _replaced_target_message(
+    *, refusal: Exception, target_qualified: str, drop_error: Exception | None
+) -> str:
+    """The refusal of a build that already replaced its target, ending with what became of it."""
+
+    message: str = str(refusal)
+    reason: str = message.removesuffix(_NOTHING_WRITTEN.format(unit="build"))
+    if reason == message:
+        reason = f"{message}. "
+    replaced: str = f"This build had already replaced {target_qualified}"
+    if drop_error is None:
+        return f"{reason}{replaced}, so it was dropped and the next run builds it from the start"
+    return (
+        f"{reason}{replaced}, and dropping it failed: {drop_error}. Drop {target_qualified} "
+        "before the next run, or that run starts from the refused rows' cursor"
+    )
 
 
 def _check_first_build_rows_in_window(
@@ -1096,7 +1161,7 @@ def _refuse_rows_past_window_end(
         f"{ahead} rows with {cursor_column} at or after its end, staged {cursor_column} up to "
         f"{render(value=parse(raw=row[2], cursor_type=cursor_type))}. "
         f"The next run starts from the largest {cursor_column} written, so it would skip the "
-        f"input rows before it. No rows from this {unit} were written",
+        f"input rows before it. {_NOTHING_WRITTEN.format(unit=unit)}",
         code=RUN_ROWS_OUTSIDE_WINDOW_CODE,
         help=(
             "set cursor to an output column that carries the input's cursor unchanged, or drop "

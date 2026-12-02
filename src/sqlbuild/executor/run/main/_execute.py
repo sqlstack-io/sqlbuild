@@ -301,7 +301,7 @@ def _staged_lifecycle(
 
     if (
         window_refusal := first_build_window_refusal(
-            context=context, staging_qualified=staging_qualified, state=state
+            context=context, built_qualified=staging_qualified, promoted=False, state=state
         )
     ) is not None:
         return window_refusal
@@ -437,6 +437,13 @@ def _immediate_lifecycle(
             statement_recorder=statement_recorder,
             hook_results=hook_results,
         )
+
+    if (
+        window_refusal := first_build_window_refusal(
+            context=context, built_qualified=target_qualified, promoted=True, state=state
+        )
+    ) is not None:
+        return window_refusal
 
     immediate_audit_run: FinalAuditRun = run_final_model_audits(
         relation_overrides=None,

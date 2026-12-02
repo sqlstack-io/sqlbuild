@@ -27,6 +27,10 @@ from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import run_sqb
 
 _BUILD: tuple[str, ...] = ("--no-color", "build")
 _FULL_REFRESH: tuple[str, ...] = ("--no-color", "build", "--full-refresh")
+_TARGET_DROPPED: str = (
+    "This build had already replaced main.delivery_events, so it was dropped and the next run "
+    "builds it from the start"
+)
 _FAILS_ON_FOURTH_DAY: str = (
     "CAST(CASE WHEN value = 4 THEN 'x' ELSE CAST(value AS VARCHAR) END AS INTEGER)"
 )
@@ -172,6 +176,38 @@ def test_given_cursor_rows_outside_the_replay_window_when_building_then_the_repl
                 BatchWindowStep("build over 5 deliveries", 5, _BUILD, 0, (1, 2, 3, 4, 5)),
             ),
         ),
+        FirstBuildWindowTestCase(
+            description="an immediate append first build is refused and leaves no table",
+            strategy="append",
+            cursor="delivered_on",
+            promotion_mode="immediate",
+            expected_refusal=("[R012]", _TARGET_DROPPED),
+            steps=(
+                BatchWindowStep("build over 3 deliveries", 3, _BUILD, 1, None),
+                BatchWindowStep("build over 5 deliveries", 5, _BUILD, 1, None),
+            ),
+        ),
+        FirstBuildWindowTestCase(
+            description="an immediate delete_insert first build is refused and leaves no table",
+            strategy="delete_insert",
+            cursor="delivered_on",
+            promotion_mode="immediate",
+            expected_refusal=("[R012]", _TARGET_DROPPED),
+            steps=(
+                BatchWindowStep("build over 3 deliveries", 3, _BUILD, 1, None),
+                BatchWindowStep("build over 5 deliveries", 5, _BUILD, 1, None),
+            ),
+        ),
+        FirstBuildWindowTestCase(
+            description="an immediate append cursor passed through unchanged keeps every delivery",
+            strategy="append",
+            cursor="ordered_on",
+            promotion_mode="immediate",
+            steps=(
+                BatchWindowStep("build over 3 deliveries", 3, _BUILD, 0, (1, 2, 3)),
+                BatchWindowStep("build over 5 deliveries", 5, _BUILD, 0, (1, 2, 3, 3, 4, 5)),
+            ),
+        ),
     ],
     ids=lambda case: case.description,
 )
@@ -179,7 +215,10 @@ def test_given_a_first_build_with_rows_past_its_window_when_building_then_it_is_
     test_case: FirstBuildWindowTestCase, tmp_path: Path
 ) -> None:
     project_dir: Path = prepare_delivery_window_project(
-        tmp_path=tmp_path, strategy=test_case.strategy, cursor=test_case.cursor
+        tmp_path=tmp_path,
+        strategy=test_case.strategy,
+        cursor=test_case.cursor,
+        promotion_mode=test_case.promotion_mode,
     )
 
     step: BatchWindowStep
@@ -192,9 +231,9 @@ def test_given_a_first_build_with_rows_past_its_window_when_building_then_it_is_
 
         assert delivery_window_ids(project_dir=project_dir) == step.expected_values, output
         assert result.returncode == step.expected_exit_code, output
-        assert (test_case.expected_refusal in output) == (step.expected_exit_code == 1), (
-            step.description
-        )
+        assert all(fragment in output for fragment in test_case.expected_refusal) == (
+            step.expected_exit_code == 1
+        ), (step.description, output)
 
 
 @pytest.mark.parametrize(

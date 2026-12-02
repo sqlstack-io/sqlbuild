@@ -1956,7 +1956,8 @@ class FirstBuildWindowTestCase:
     strategy: str
     cursor: str
     steps: tuple[BatchWindowStep, ...]
-    expected_refusal: str = "[R012]"
+    promotion_mode: str = "staged"
+    expected_refusal: tuple[str, ...] = ("[R012]",)
 
 
 @dataclass(frozen=True)

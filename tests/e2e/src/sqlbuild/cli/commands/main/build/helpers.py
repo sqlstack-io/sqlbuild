@@ -2327,7 +2327,11 @@ _DELIVERY_WINDOW_ROWS: tuple[str, ...] = (
 
 
 def prepare_delivery_window_project(
-    *, tmp_path: Path, strategy: str = "delete_insert", cursor: str = "delivered_on"
+    *,
+    tmp_path: Path,
+    strategy: str = "delete_insert",
+    cursor: str = "delivered_on",
+    promotion_mode: str = "staged",
 ) -> Path:
     """A cursor incremental model read by order day, by default delete_insert by delivery day."""
 
@@ -2336,7 +2340,8 @@ def prepare_delivery_window_project(
         project_name="delivery_window",
         repo_files={
             "sqlbuild_project.toml": 'name = "delivery_window"\nadapter = "duckdb"\n\n'
-            '[connection]\ndatabase = "deliveries.duckdb"\n',
+            '[connection]\ndatabase = "deliveries.duckdb"\n\n'
+            f'[settings]\ntable_promotion_mode = "{promotion_mode}"\n',
             "sql/seeds/seeds.yml": (
                 "seeds:\n- name: deliveries\n  description: Deliveries.\n  columns:\n"
                 "  - name: delivery_id\n    type: INTEGER\n  - name: ordered_on\n    type: DATE\n"
