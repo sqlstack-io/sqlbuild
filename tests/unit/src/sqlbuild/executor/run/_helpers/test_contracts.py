@@ -59,6 +59,68 @@ from tests.unit.src.sqlbuild.executor.run._helpers.helpers import build_contract
             expected_valid=True,
         ),
         RuntimeContractValidationTestCase(
+            description="allows a DuckDB DECIMAL listed with its default precision",
+            contract_enforced=True,
+            contract_columns=(ColumnInfo(name="amount", type="DECIMAL"),),
+            actual_columns=(ColumnInfo(name="amount", type="DECIMAL(18,3)"),),
+            dialect="duckdb",
+            expected_valid=True,
+        ),
+        RuntimeContractValidationTestCase(
+            description="allows a DuckDB DATETIME listed as TIMESTAMP",
+            contract_enforced=True,
+            contract_columns=(ColumnInfo(name="ordered_at", type="DATETIME"),),
+            actual_columns=(ColumnInfo(name="ordered_at", type="TIMESTAMP"),),
+            dialect="duckdb",
+            expected_valid=True,
+        ),
+        RuntimeContractValidationTestCase(
+            description="allows a DuckDB INT8 listed as BIGINT",
+            contract_enforced=True,
+            contract_columns=(ColumnInfo(name="order_id", type="INT8"),),
+            actual_columns=(ColumnInfo(name="order_id", type="BIGINT"),),
+            dialect="duckdb",
+            expected_valid=True,
+        ),
+        # Snowflake documents DOUBLE, DOUBLE PRECISION and REAL as "Synonymous with FLOAT":
+        # https://docs.snowflake.com/en/sql-reference/data-types-numeric#label-data-type-double-precision
+        RuntimeContractValidationTestCase(
+            description="allows a Snowflake DOUBLE listed as FLOAT",
+            contract_enforced=True,
+            contract_columns=(ColumnInfo(name="weight", type="DOUBLE"),),
+            actual_columns=(ColumnInfo(name="weight", type="FLOAT"),),
+            dialect="snowflake",
+            expected_valid=True,
+        ),
+        RuntimeContractValidationTestCase(
+            description="allows a PostgreSQL TIMESTAMP(3) listed without its precision",
+            contract_enforced=True,
+            contract_columns=(ColumnInfo(name="ordered_at", type="TIMESTAMP(3)"),),
+            actual_columns=(ColumnInfo(name="ordered_at", type="TIMESTAMP WITHOUT TIME ZONE"),),
+            dialect="postgres",
+            expected_valid=True,
+        ),
+        RuntimeContractValidationTestCase(
+            description="allows a dynamic family DECIMAL listed with its default precision",
+            contract_enforced=True,
+            contract_columns=(ColumnInfo(name="customer_id", type="INTEGER"),),
+            contract_dynamic_columns=(
+                SchemaDynamicColumnFamily(
+                    name="category_amounts",
+                    pivot_column="category",
+                    value_column="amount",
+                    aggregate="MAX",
+                    type="DECIMAL",
+                ),
+            ),
+            actual_columns=(
+                ColumnInfo(name="customer_id", type="INTEGER"),
+                ColumnInfo(name="books", type="DECIMAL(18,3)"),
+            ),
+            dialect="duckdb",
+            expected_valid=True,
+        ),
+        RuntimeContractValidationTestCase(
             description="allows untyped declared contract column",
             contract_enforced=True,
             contract_columns=(ColumnInfo(name="id", type=""),),
@@ -77,7 +139,9 @@ def test_given_valid_runtime_contract_when_validating_then_passes(
         contract_dynamic_columns=test_case.contract_dynamic_columns,
     )
 
-    validate_runtime_contract(entry=entry, actual_columns=test_case.actual_columns)
+    validate_runtime_contract(
+        entry=entry, actual_columns=test_case.actual_columns, dialect=test_case.dialect
+    )
 
     assert test_case.expected_valid is True
 
@@ -128,6 +192,26 @@ def test_given_valid_runtime_contract_when_validating_then_passes(
             expected_error_code="K010",
         ),
         RuntimeContractValidationTestCase(
+            description="rejects a DuckDB DECIMAL listed with a different precision",
+            contract_enforced=True,
+            contract_columns=(ColumnInfo(name="amount", type="DECIMAL"),),
+            actual_columns=(ColumnInfo(name="amount", type="DECIMAL(12,2)"),),
+            dialect="duckdb",
+            expected_valid=False,
+            expected_error_fragment=r"has type DECIMAL\(12,2\) but contract declares DECIMAL",
+            expected_error_code="K010",
+        ),
+        RuntimeContractValidationTestCase(
+            description="rejects a DuckDB INT8 listed as INTEGER",
+            contract_enforced=True,
+            contract_columns=(ColumnInfo(name="order_id", type="INT8"),),
+            actual_columns=(ColumnInfo(name="order_id", type="INTEGER"),),
+            dialect="duckdb",
+            expected_valid=False,
+            expected_error_fragment="has type INTEGER but contract declares INT8",
+            expected_error_code="K010",
+        ),
+        RuntimeContractValidationTestCase(
             description="rejects runtime dynamic column with incompatible family type",
             contract_enforced=True,
             contract_columns=(ColumnInfo(name="customer_id", type="INTEGER"),),
@@ -162,7 +246,9 @@ def test_given_invalid_runtime_contract_when_validating_then_raises(
     assert test_case.expected_error_fragment is not None
 
     with pytest.raises(ExecutorInputError, match=test_case.expected_error_fragment) as exc_info:
-        validate_runtime_contract(entry=entry, actual_columns=test_case.actual_columns)
+        validate_runtime_contract(
+            entry=entry, actual_columns=test_case.actual_columns, dialect=test_case.dialect
+        )
 
     assert test_case.expected_valid is False
     assert exc_info.value.code == test_case.expected_error_code

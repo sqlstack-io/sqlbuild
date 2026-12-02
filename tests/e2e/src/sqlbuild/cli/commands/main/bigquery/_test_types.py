@@ -168,6 +168,18 @@ class BigQueryTableLayoutRebuildE2ETestCase:
 
 
 @dataclass(frozen=True)
+class BigQueryContractTypesE2ETestCase:
+    """An enforced BigQuery contract whose declared types the catalog lists under other names."""
+
+    description: str
+    materialization: str
+    declared_columns: str
+    expected_return_code: int
+    expected_output: str
+    expected_downstream_tables: int
+
+
+@dataclass(frozen=True)
 class BigQueryViewContractE2ETestCase:
     """An enforced contract on a BigQuery view, and what the build reports and creates after it."""
 
