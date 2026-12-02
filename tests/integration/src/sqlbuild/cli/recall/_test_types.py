@@ -385,6 +385,7 @@ class TerminatedCommandTestCase:
     unfinished_output: bytes
     interrupts: signal.Handlers = signal.SIG_DFL
     program: Path = PYTHON_CLI
+    site_customize: str = ""
 
 
 @dataclass(frozen=True)

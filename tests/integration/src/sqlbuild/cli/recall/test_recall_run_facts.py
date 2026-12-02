@@ -1,4 +1,5 @@
 import json
+import os
 import signal
 import subprocess
 from pathlib import Path
@@ -43,6 +44,18 @@ COSTED_ADAPTER: str = (
     "        return CostCapability.SNOWFLAKE_QUERY_HISTORY\n\n"
     "    def collect_run_cost(self, *, usd_per_credit, rate_source, **kwargs):\n"
     "{collected}"
+)
+
+SLOW_START_RECORD: str = (
+    "from sqlbuild.adapter.contract.classes.duckdb_backed_adapter import DuckDbBackedAdapter\n\n"
+    "_execute = DuckDbBackedAdapter._execute\n"
+    "_slowed = []\n\n\n"
+    "def _slow_start_record(self, *, connection, sql):\n"
+    "    if not _slowed and sql.startswith('INSERT INTO dev._sqlbuild_consumption'):\n"
+    "        _slowed.append(sql)\n"
+    "        connection.execute('SELECT sum(range % 7) FROM range(80000000000)')\n"
+    "    return _execute(self, connection=connection, sql=sql)\n\n\n"
+    "DuckDbBackedAdapter._execute = _slow_start_record\n"
 )
 
 
@@ -134,6 +147,19 @@ def test_given_selectors_when_building_then_the_effective_selection_is_recorded(
             program=NATIVE_SQB,
         ),
         TerminatedCommandTestCase(
+            description="while the consumption start record is written",
+            orders_model=ORDERS_MODEL,
+            environment={},
+            wait_sql=(
+                "SELECT s.statement_id FROM statements s JOIN artifacts a "
+                "ON a.invocation_id = s.invocation_id AND a.digest = 'sha256:' || s.sql_digest "
+                "WHERE s.ended_at IS NULL AND a.text LIKE 'INSERT INTO dev._sqlbuild_consumption%'"
+            ),
+            expected_output=b"",
+            unfinished_output=b"Completed",
+            site_customize=SLOW_START_RECORD,
+        ),
+        TerminatedCommandTestCase(
             description="while a long warehouse statement runs",
             orders_model=(
                 'MODEL (\n  description "One row per order",\n  materialized table,\n);\n\n'
@@ -157,6 +183,9 @@ def test_given_sigterm_when_a_build_is_stopped_then_it_is_recorded_cancelled_wit
     _ = (project_dir / "sql" / "models" / "orders.sql").write_text(
         test_case.orders_model, encoding="utf-8"
     )
+    site_dir: Path = tmp_path / "site"
+    site_dir.mkdir()
+    _ = (site_dir / "sitecustomize.py").write_text(test_case.site_customize, encoding="utf-8")
 
     terminated: subprocess.CompletedProcess[bytes] = terminated_build(
         project_dir,
@@ -164,6 +193,7 @@ def test_given_sigterm_when_a_build_is_stopped_then_it_is_recorded_cancelled_wit
         interrupts=test_case.interrupts,
         program=test_case.program,
         SQLBUILD_RECALL_HEARTBEAT_SECONDS="0.5",
+        PYTHONPATH=os.pathsep.join(filter(None, [str(site_dir), os.environ.get("PYTHONPATH")])),
         **test_case.environment,
     )
     recorded: list[list[object]] = recall_rows(
