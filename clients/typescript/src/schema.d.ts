@@ -2793,7 +2793,10 @@ export interface components {
         };
         /** @description One warehouse a target's commands connect with, and where it was set. */
         EffectiveWarehouse: {
-            /** @description The environment variables the setting's value reads, such as `SNOWFLAKE_WAREHOUSE`. */
+            /**
+             * @description The environment variables the setting's value names directly with `ENV:`, such as
+             *     `SNOWFLAKE_WAREHOUSE`; one read through a var is not listed, so empty doesn't mean none.
+             */
             environment: string[];
             /** @description The command group: `build`, `query` or `sync`; a job's own warehouse is in `build`. */
             group: string;
