@@ -64,8 +64,7 @@ pub(crate) fn group_cycle_failures(
             continue;
         };
         let exclude: &str = job.exclude.as_ref().map_or("", |exclude| &exclude.value);
-        if let Ok(selection) = selected.run_keys(graph, &tokens(&select.value), &tokens(exclude))
-        {
+        if let Ok(selection) = selected.run_keys(graph, &tokens(&select.value), &tokens(exclude)) {
             jobs.insert(&job.run.name.value, selection);
         }
     }

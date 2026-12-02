@@ -12,6 +12,7 @@ use sqlbuild_python_base::orchestration_reads::main::declared_at::declared_at;
 use sqlbuild_python_base::orchestration_reads::main::imported_declarations::imported_declarations;
 use sqlbuild_python_base::orchestration_reads::models::AuthoredSensor;
 use sqlbuild_python_base::records::main::fields::field::field;
+use sqlbuild_python_front::contracts::main::configured_target_names::configured_target_names;
 use sqlbuild_python_front::discovery::main::sources::orchestration_declarations::orchestration_declarations;
 use sqlbuild_python_front::discovery::main::sources::orchestration_failure::orchestration_failure;
 
@@ -40,7 +41,10 @@ pub fn orchestration_selectors(
     failures.extend(work_failures(
         &inventory,
         &target,
-        &configured_targets(discovered_inputs)?,
+        &configured_target_names(
+            &field(discovered_inputs, "project_config")?,
+            &field(discovered_inputs, "local_config")?,
+        )?,
     ));
     if !inventory.sensors.is_empty() {
         let root: std::path::PathBuf = project_dir.extract()?;
@@ -90,17 +94,6 @@ fn job_failures(
         .collect()
 }
 
-/// Every target the project and local config declare.
-fn configured_targets(discovered_inputs: &Bound<'_, PyAny>) -> PyResult<BTreeSet<String>> {
-    let mut names: BTreeSet<String> = BTreeSet::new();
-    for config in ["project_config", "local_config"] {
-        for name in field(&field(discovered_inputs, config)?, "targets")?.try_iter()? {
-            names.insert(name?.extract()?);
-        }
-    }
-    Ok(names)
-}
-
 /// `path:line:column: ...` for each clone job whose origin is unknown or its own target, and each group that lists a clone or janitor job.
 fn work_failures(
     inventory: &OrchestrationInventory,
@@ -131,7 +124,9 @@ fn work_failures(
         } else {
             None
         };
-        failures.extend(problem.map(|problem| format!("{path}:{line}:{column}: job {name}: {problem}")));
+        failures.extend(
+            problem.map(|problem| format!("{path}:{line}:{column}: job {name}: {problem}")),
+        );
     }
     for (path, group) in &inventory.groups {
         if !declared_for(&group.run.targets, target) {

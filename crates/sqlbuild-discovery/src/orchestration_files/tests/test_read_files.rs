@@ -3,9 +3,8 @@ use std::collections::BTreeMap;
 use crate::orchestration_files::_helpers::read_group_file::read_group_file;
 use crate::orchestration_files::_helpers::read_job_file::read_job_file;
 use crate::orchestration_files::models::{
-    DependencyFailure, DependencySettings, GroupDependencies, InitialStatus, JanitorFile, JobWorkFile,
-    Overlap, RetryPolicy,
-    ScheduleFile, ScheduleSource, WaitFor,
+    DependencyFailure, DependencySettings, GroupDependencies, InitialStatus, JanitorFile,
+    JobWorkFile, Overlap, RetryPolicy, ScheduleFile, ScheduleSource, WaitFor,
 };
 use crate::orchestration_files::tests::helpers::{at, group_members, written};
 use crate::orchestration_files::tests::test_types::{

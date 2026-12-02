@@ -11,9 +11,9 @@ from sqlbuild.adapter.contract.types import RelationType
 from sqlbuild.adapter.relations.main.resolve_relation_location_qualified_name import (
     resolve_relation_location_qualified_name,
 )
+from sqlbuild.adapter.type_system.main.normalize_relation_type import normalize_relation_type
 from sqlbuild.executor.clone.main._clone_relation_operation import clone_relation_by_names
 from sqlbuild.executor.clone.main._recreate_view_operation import recreate_view_by_names
-from sqlbuild.adapter.type_system.main.normalize_relation_type import normalize_relation_type
 from sqlbuild.executor.clone.models import CloneItemResult
 from sqlbuild.executor.clone.types import CloneAction, CloneStatus
 

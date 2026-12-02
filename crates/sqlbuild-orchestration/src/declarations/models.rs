@@ -120,7 +120,10 @@ impl JobWork {
                     settings.insert("retention_days".into(), serde_json::json!(days));
                 }
                 if let Some(versions) = options.direct_state_history_versions {
-                    settings.insert("direct_state_history_versions".into(), serde_json::json!(versions));
+                    settings.insert(
+                        "direct_state_history_versions".into(),
+                        serde_json::json!(versions),
+                    );
                 }
                 if options.keep_in_use == Some(true) {
                     settings.insert("keep_in_use".into(), serde_json::json!(true));

@@ -7,8 +7,8 @@ use uuid::Uuid;
 use crate::credentials::models::AuditContext;
 use crate::declarations::models::JobDefinition;
 use crate::runs::_helpers::requests::adhoc::publication_plan;
-use crate::runs::main::requests::frozen_job_inputs::frozen_job_inputs;
 use crate::runs::constants::FULL_REFRESH_SETTING;
+use crate::runs::main::requests::frozen_job_inputs::frozen_job_inputs;
 use crate::runs::models::{
     JobRunRequest, RunCommand, RunKind, RunNarrowing, RunOrigin, RunRequest,
 };
@@ -53,7 +53,9 @@ pub(crate) async fn frozen_job_request(
                 command.as_str()
             )));
         }
-        if command == RunCommand::Janitor && (!request.select.is_empty() || !request.exclude.is_empty()) {
+        if command == RunCommand::Janitor
+            && (!request.select.is_empty() || !request.exclude.is_empty())
+        {
             return Err(ControlError::Invalid(
                 "a janitor job covers its whole target and cannot be narrowed".into(),
             ));

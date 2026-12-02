@@ -327,12 +327,24 @@ fn given_nodes_failed_for_missing_secrets_when_listed_then_only_those_unstarted_
 }
 
 const JANITOR_REPORTS: &[(&str, NodeOutcome, NodeAction)] = &[
-    ("relation:analytics.old_orders", NodeOutcome::Success, NodeAction::Archived),
-    ("relation:analytics._sqb_archive__old_inventory", NodeOutcome::Failed, NodeAction::Deleted),
+    (
+        "relation:analytics.old_orders",
+        NodeOutcome::Success,
+        NodeAction::Archived,
+    ),
+    (
+        "relation:analytics._sqb_archive__old_inventory",
+        NodeOutcome::Failed,
+        NodeAction::Deleted,
+    ),
     ("state:orders", NodeOutcome::Success, NodeAction::Pruned),
 ];
 const JANITOR_NODES: &[(&str, &str, Option<&str>)] = &[
-    ("relation:analytics._sqb_archive__old_inventory", "failed", Some("deleted")),
+    (
+        "relation:analytics._sqb_archive__old_inventory",
+        "failed",
+        Some("deleted"),
+    ),
     ("relation:analytics.old_orders", "success", Some("archived")),
     ("state:orders", "success", Some("pruned")),
 ];
@@ -349,35 +361,47 @@ const CLONE_NODES: &[(&str, &str, Option<&str>)] = &[
 fn given_a_clone_or_janitor_run_reporting_what_it_did_when_its_nodes_are_listed_then_each_carries_its_action()
  {
     let mut test_cases: Vec<(&str, NodeActionsTestCase)> = Vec::new();
-    for (backend, name) in [(Backend::Sqlite, "SQLite"), (Backend::Postgres, "PostgreSQL")] {
+    for (backend, name) in [
+        (Backend::Sqlite, "SQLite"),
+        (Backend::Postgres, "PostgreSQL"),
+    ] {
         test_cases.extend([
-            (name, NodeActionsTestCase {
-                description: "janitor: the objects it finds join the run",
-                backend,
-                command: RunCommand::Janitor,
-                selection: &[],
-                reports: JANITOR_REPORTS,
-                expected_nodes: JANITOR_NODES,
-                expected_refusal: None,
-            }),
-            (name, NodeActionsTestCase {
-                description: "clone: frozen nodes record what was copied",
-                backend,
-                command: RunCommand::Clone,
-                selection: &["customers", "orders"],
-                reports: CLONE_REPORTS,
-                expected_nodes: CLONE_NODES,
-                expected_refusal: None,
-            }),
-            (name, NodeActionsTestCase {
-                description: "clone: a node outside the selection is refused",
-                backend,
-                command: RunCommand::Clone,
-                selection: &["customers"],
-                reports: &[("inventory", NodeOutcome::Success, NodeAction::Cloned)],
-                expected_nodes: &[("customers", "pending", None)],
-                expected_refusal: Some("node is outside the frozen run selection"),
-            }),
+            (
+                name,
+                NodeActionsTestCase {
+                    description: "janitor: the objects it finds join the run",
+                    backend,
+                    command: RunCommand::Janitor,
+                    selection: &[],
+                    reports: JANITOR_REPORTS,
+                    expected_nodes: JANITOR_NODES,
+                    expected_refusal: None,
+                },
+            ),
+            (
+                name,
+                NodeActionsTestCase {
+                    description: "clone: frozen nodes record what was copied",
+                    backend,
+                    command: RunCommand::Clone,
+                    selection: &["customers", "orders"],
+                    reports: CLONE_REPORTS,
+                    expected_nodes: CLONE_NODES,
+                    expected_refusal: None,
+                },
+            ),
+            (
+                name,
+                NodeActionsTestCase {
+                    description: "clone: a node outside the selection is refused",
+                    backend,
+                    command: RunCommand::Clone,
+                    selection: &["customers"],
+                    reports: &[("inventory", NodeOutcome::Success, NodeAction::Cloned)],
+                    expected_nodes: &[("customers", "pending", None)],
+                    expected_refusal: Some("node is outside the frozen run selection"),
+                },
+            ),
         ]);
     }
     for (backend_name, test_case) in test_cases {
@@ -459,7 +483,13 @@ fn given_a_clone_or_janitor_run_reporting_what_it_did_when_its_nodes_are_listed_
                     .await
                     .expect("nodes")
                     .into_iter()
-                    .map(|node| (node.node_key, node.status, node.action.map(NodeAction::as_str)))
+                    .map(|node| {
+                        (
+                            node.node_key,
+                            node.status,
+                            node.action.map(NodeAction::as_str),
+                        )
+                    })
                     .collect();
             let expected: Vec<(String, String, Option<&str>)> = test_case
                 .expected_nodes

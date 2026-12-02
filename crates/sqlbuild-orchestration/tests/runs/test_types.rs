@@ -715,7 +715,11 @@ pub(crate) struct NodeActionsTestCase {
     /// The nodes the run froze; a janitor freezes none.
     pub(crate) selection: &'static [&'static str],
     /// Each reported node with its outcome and action.
-    pub(crate) reports: &'static [(&'static str, crate::runs::models::NodeOutcome, crate::runs::models::NodeAction)],
+    pub(crate) reports: &'static [(
+        &'static str,
+        crate::runs::models::NodeOutcome,
+        crate::runs::models::NodeAction,
+    )],
     /// Each listed node's key, status and action, in key order.
     pub(crate) expected_nodes: &'static [(&'static str, &'static str, Option<&'static str>)],
     /// The error of a report the run refuses, for a node outside a build's selection.

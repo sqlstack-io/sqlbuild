@@ -28,7 +28,9 @@ _MODEL_FILES: dict[str, str] = {
     ),
 }
 _OFF_TARGET_FIXTURE: Path = Path("benchmarks/duckshop/edge_cases/orchestration/off_target_members")
-_CLONE_JANITOR_FIXTURE: Path = Path("benchmarks/duckshop/edge_cases/orchestration/clone_janitor_jobs")
+_CLONE_JANITOR_FIXTURE: Path = Path(
+    "benchmarks/duckshop/edge_cases/orchestration/clone_janitor_jobs"
+)
 
 _PROJECT_FILES: dict[str, str] = {
     **_MODEL_FILES,
@@ -223,12 +225,16 @@ def test_given_a_group_member_declared_for_another_target_when_building_the_grou
     [
         (
             "a clone job copying from its own target",
-            {"orchestration/jobs/copy_job.toml": 'name = "copy_job"\ndescription = "Copy."\nselect = "orders"\nclone = { from = "dev" }\n'},
+            {
+                "orchestration/jobs/copy_job.toml": 'name = "copy_job"\ndescription = "Copy."\nselect = "orders"\nclone = { from = "dev" }\n'
+            },
             ("orchestration/jobs/copy_job.toml:4:18: job copy_job: clone.from is 'dev'",),
         ),
         (
             "a clone job copying from an unknown target",
-            {"orchestration/jobs/copy_job.toml": 'name = "copy_job"\ndescription = "Copy."\nselect = "orders"\nclone = { from = "staging" }\n'},
+            {
+                "orchestration/jobs/copy_job.toml": 'name = "copy_job"\ndescription = "Copy."\nselect = "orders"\nclone = { from = "staging" }\n'
+            },
             ("job copy_job: clone.from names unknown target 'staging'",),
         ),
         (

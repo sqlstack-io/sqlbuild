@@ -63,9 +63,10 @@ pub(crate) async fn publish_request(
     if request.requested_by.trim().is_empty()
         || request.selection.is_empty() != janitor
         || (!janitor
-            && request.write_set.iter().any(|key| {
-                !request.selection.contains(key) && !key.starts_with(SOURCE_KEY_PREFIX)
-            }))
+            && request
+                .write_set
+                .iter()
+                .any(|key| !request.selection.contains(key) && !key.starts_with(SOURCE_KEY_PREFIX)))
     {
         return Err(ControlError::Invalid(
             "run needs an actor, selection and a write set within it or its loaded sources; \

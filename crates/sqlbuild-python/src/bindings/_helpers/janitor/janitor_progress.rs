@@ -15,10 +15,10 @@ use sqlbuild_core::janitor_text::main::janitor_phase_start_text::janitor_phase_s
 use sqlbuild_core::janitor_text::main::render_janitor_item_line::render_janitor_item_line;
 use sqlbuild_core::janitor_text::models::{JanitorItemText, JanitorPhase, JanitorPlanText};
 
+use sqlbuild_orchestration::runs::models::{NodeAction, NodeOutcome};
 use sqlbuild_python_base::build_progress::main::terminal::tty_flag::tty_flag;
 use sqlbuild_python_base::build_progress::main::transient_status::progress_spinners_disabled::progress_spinners_disabled;
 use sqlbuild_python_base::build_progress::models::TransientStatusReporter;
-use sqlbuild_orchestration::runs::models::{NodeAction, NodeOutcome};
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_project::project_snapshot::models::WorkerBuild;
 
@@ -91,16 +91,8 @@ fn node_key(phase: JanitorPhase, name: &str) -> String {
 
 /// What a janitor item did, as a run node records it.
 fn node_action(action: &str) -> PyResult<NodeAction> {
-    match action {
-        "archived" => Ok(NodeAction::Archived),
-        "deleted" => Ok(NodeAction::Deleted),
-        "dropped" => Ok(NodeAction::Dropped),
-        "recorded" => Ok(NodeAction::Recorded),
-        "pruned" => Ok(NodeAction::Pruned),
-        other => Err(PyValueError::new_err(format!(
-            "unknown janitor action: {other}"
-        ))),
-    }
+    serde_json::from_value(serde_json::Value::from(action))
+        .map_err(|_| PyValueError::new_err(format!("unknown janitor action: {action}")))
 }
 
 fn phase(value: &str) -> PyResult<JanitorPhase> {

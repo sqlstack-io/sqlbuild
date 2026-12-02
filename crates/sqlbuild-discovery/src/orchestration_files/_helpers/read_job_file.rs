@@ -48,10 +48,16 @@ pub(crate) fn read_job_file(text: &str) -> Result<JobFile, FileError> {
         (JobWorkFile::Janitor(_), select) => {
             if let Some((key, start)) = select
                 .map(|select| ("select", select.span().start))
-                .or_else(|| raw.exclude.as_ref().map(|exclude| ("exclude", exclude.span().start)))
+                .or_else(|| {
+                    raw.exclude
+                        .as_ref()
+                        .map(|exclude| ("exclude", exclude.span().start))
+                })
             {
                 return Err(FileError {
-                    help: Some(format!("remove `{key}`; a [{JANITOR_TABLE}] job has no selection")),
+                    help: Some(format!(
+                        "remove `{key}`; a [{JANITOR_TABLE}] job has no selection"
+                    )),
                     ..error_at(
                         text,
                         start,

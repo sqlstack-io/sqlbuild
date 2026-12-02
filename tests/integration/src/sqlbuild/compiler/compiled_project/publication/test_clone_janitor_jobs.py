@@ -19,7 +19,9 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helper
     wait_for_run,
 )
 
-_SCHEDULE: str = 'schedule = { cron = "0 0 * * *", timezone = "UTC", starts_at = "2000-01-01T00:00:00Z" }\n'
+_SCHEDULE: str = (
+    'schedule = { cron = "0 0 * * *", timezone = "UTC", starts_at = "2000-01-01T00:00:00Z" }\n'
+)
 _TARGETS: str = (
     'name = "orders"\nadapter = "duckdb"\n'
     '[connections.local]\ndatabase = "warehouse.duckdb"\n'
@@ -59,7 +61,7 @@ _CLONE: WorkerExecutionTestCase = WorkerExecutionTestCase(
     },
     default_job_files={
         "orchestration/jobs/annual_orders_job.toml": (
-            'name = "annual_orders_job"\ndescription = \"Copy orders from production.\"\n'
+            'name = "annual_orders_job"\ndescription = "Copy orders from production."\n'
             'select = "orders order_totals"\n' + _SCHEDULE + '\n[clone]\nfrom = "production"\n'
         ),
     },
@@ -143,7 +145,9 @@ def test_given_a_scheduled_clone_or_janitor_job_when_it_runs_then_each_object_is
     listed: dict[str, tuple[str, str | None]] = {
         node["node_key"]: (node["status"], node["action"]) for node in nodes
     }
-    assert listed == {key: (status, action) for key, (status, action, _) in expected_nodes.items()}, log
+    assert listed == {
+        key: (status, action) for key, (status, action, _) in expected_nodes.items()
+    }, log
     for key, (_, _, fragment) in expected_nodes.items():
         if fragment is not None:
             assert fragment in errors.get(key, ""), f"{key}: {errors}"

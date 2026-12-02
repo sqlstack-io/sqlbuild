@@ -43,6 +43,7 @@ use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::ErrorId;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_compile::compile_driver::main::stages::discover_project_inputs::discover_project_inputs;
+use sqlbuild_python_front::contracts::main::configured_target_names::configured_target_names;
 use sqlbuild_python_front::contracts::main::resolve_effective_adapter_name::resolve_effective_adapter_name;
 use sqlbuild_python_front::contracts::main::resolve_target_config::resolve_target_config;
 use sqlbuild_python_front::contracts::main::resolve_target_name::resolve_target_name;
@@ -109,16 +110,6 @@ fn lifecycle<'py>(py: Python<'py>, (kind, name): (&str, &str)) -> PyResult<Bound
     )
 }
 
-fn target_names(discovered: &Bound<'_, PyAny>) -> PyResult<BTreeSet<String>> {
-    let mut names: BTreeSet<String> = BTreeSet::new();
-    for config in ["project_config", "local_config"] {
-        for name in native_field(&native_field(discovered, config)?, "targets")?.try_iter()? {
-            names.insert(name?.extract()?);
-        }
-    }
-    Ok(names)
-}
-
 fn clone_policy(discovered: &Bound<'_, PyAny>, (target, flag): (&str, &str)) -> PyResult<bool> {
     let py: Python<'_> = discovered.py();
     let config = resolve_target_config(
@@ -177,8 +168,14 @@ fn invocation<'py>(
     let destination: String = destination.extract()?;
     let origin: String = native_field(request, "origin_target_name")?.extract()?;
     let targets: (&str, &str) = (&origin, &destination);
-    validate_clone_target_names(targets, &target_names(&discovered)?)
-        .map_err(|error| target_error(py, error))?;
+    validate_clone_target_names(
+        targets,
+        &configured_target_names(
+            &native_field(&discovered, "project_config")?,
+            &native_field(&discovered, "local_config")?,
+        )?,
+    )
+    .map_err(|error| target_error(py, error))?;
     let policy: (bool, bool) = (
         clone_policy(&discovered, (&origin, "allow_as_clone_origin"))?,
         clone_policy(&discovered, (&destination, "allow_as_clone_destination"))?,

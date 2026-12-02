@@ -15,34 +15,35 @@ pub(crate) async fn project_node(
     request: &RunChangeRequest,
     counts: &BTreeMap<String, i64>,
 ) -> Result<ControlTransaction, ControlError> {
-    let (node, status, (rows, table_rows, no_change), error, skipped, action) = match &request.change {
-        RunChange::NodeStarted { node_key } => {
-            (node_key, NODE_RUNNING, (None, None, None), None, None, None)
-        }
-        RunChange::NodeFinished {
-            node_key,
-            outcome,
-            rows_affected,
-            table_rows,
-            no_change_reason,
-            error_code,
-            skipped_because_of,
-            action,
-            ..
-        } => (
-            node_key,
-            outcome.as_str(),
-            (*rows_affected, *table_rows, no_change_reason.clone()),
-            error_code.clone(),
-            skipped_because_of.clone(),
-            action.map(NodeAction::as_str),
-        ),
-        _ => {
-            return Err(ControlError::Invalid(
-                "node projection requires a node event".into(),
-            ));
-        }
-    };
+    let (node, status, (rows, table_rows, no_change), error, skipped, action) =
+        match &request.change {
+            RunChange::NodeStarted { node_key } => {
+                (node_key, NODE_RUNNING, (None, None, None), None, None, None)
+            }
+            RunChange::NodeFinished {
+                node_key,
+                outcome,
+                rows_affected,
+                table_rows,
+                no_change_reason,
+                error_code,
+                skipped_because_of,
+                action,
+                ..
+            } => (
+                node_key,
+                outcome.as_str(),
+                (*rows_affected, *table_rows, no_change_reason.clone()),
+                error_code.clone(),
+                skipped_because_of.clone(),
+                action.map(NodeAction::as_str),
+            ),
+            _ => {
+                return Err(ControlError::Invalid(
+                    "node projection requires a node event".into(),
+                ));
+            }
+        };
     let now = transaction.now;
     let (transaction, nodes) = query(
         transaction,
@@ -115,7 +116,9 @@ async fn discovered_object(
         .and_then(|row| serde_json::from_value::<RunRequest>(row["request_json"].clone()).ok())
         .map(|request| request.command);
     if command != Some(RunCommand::Janitor) {
-        return Err(ControlError::Invalid("node is outside the frozen run selection".into()));
+        return Err(ControlError::Invalid(
+            "node is outside the frozen run selection".into(),
+        ));
     }
     let (transaction, _) = query(
         transaction,
