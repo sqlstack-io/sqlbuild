@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import functools
 import re
 from collections.abc import Callable, Iterable
 
@@ -50,7 +51,8 @@ def is_edge_path(*, path: str, edge_paths: Iterable[str]) -> bool:
     return any(path == edge or path.startswith(edge.rstrip("/") + "/") for edge in edge_paths)
 
 
-def budgets_by_path(*, entries: Iterable[str]) -> dict[str, int]:
+@functools.cache
+def budgets_by_path(*, entries: tuple[str, ...]) -> dict[str, int]:
     """Parse `path=count` budget entries."""
 
     budgets: dict[str, int] = {}
