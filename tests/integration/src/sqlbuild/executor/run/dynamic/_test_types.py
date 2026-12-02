@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from sqlbuild._native import PlanAction
+from sqlbuild.adapter.contract.models import ColumnInfo
 from sqlbuild.adapter.contract.types import DynamicListing, TablePromotionMode
 
 
@@ -26,6 +27,7 @@ class DynamicFailureTestCase:
     failing_query: str | None
     expected_error_code: str
     expected_listed_types: tuple[tuple[str], ...]
+    contract_columns: tuple[ColumnInfo, ...] = ()
 
 
 @dataclass(frozen=True)

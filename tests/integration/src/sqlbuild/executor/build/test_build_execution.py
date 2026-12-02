@@ -863,6 +863,63 @@ def test_given_view_with_run_audits_false_when_executing_then_succeeds(
             ),
         ),
         BuildExecutionTestCase(
+            description="view runtime contract failure names the undeclared column",
+            project_files={
+                "sqlbuild_project.toml": _PROJECT_YML,
+                "sql/models/orders.sql": (
+                    "MODEL (description 'Test model orders.',\n"
+                    "  materialized view,\n"
+                    "  contract enforced,\n"
+                    "  columns (id (type INTEGER)),\n"
+                    ");\n\n"
+                    "SELECT * FROM raw_orders"
+                ),
+                "sql/models/order_ids.sql": (
+                    "MODEL (description 'Test model order_ids.', materialized table);\n\n"
+                    'SELECT id FROM __ref("orders")'
+                ),
+            },
+            setup_sql=("CREATE TABLE raw_orders AS SELECT 1 AS id, 'extra' AS status",),
+            expected_status=BuildStatus.FAILED,
+            expected_failure_count=1,
+            expected_skipped_count=1,
+            expected_model_statuses=(
+                ("orders", ExecutionStatus.FAILED),
+                ("order_ids", ExecutionStatus.SKIPPED),
+            ),
+            expected_model_error_fragments=(
+                ("orders", "runtime contract has extra columns: status (view already created)"),
+            ),
+            expected_model_error_codes=(("orders", "K009"),),
+            expected_missing_relations=("main.order_ids",),
+        ),
+        BuildExecutionTestCase(
+            description="view matching its enforced contract builds downstream",
+            project_files={
+                "sqlbuild_project.toml": _PROJECT_YML,
+                "sql/models/orders.sql": (
+                    "MODEL (description 'Test model orders.',\n"
+                    "  materialized view,\n"
+                    "  contract enforced,\n"
+                    "  columns (id (type INTEGER), status (type VARCHAR)),\n"
+                    ");\n\n"
+                    "SELECT * FROM raw_orders"
+                ),
+                "sql/models/order_ids.sql": (
+                    "MODEL (description 'Test model order_ids.', materialized table);\n\n"
+                    'SELECT id FROM __ref("orders")'
+                ),
+            },
+            setup_sql=("CREATE TABLE raw_orders AS SELECT 1 AS id, 'extra' AS status",),
+            expected_status=BuildStatus.SUCCESS,
+            expected_success_count=2,
+            expected_model_statuses=(
+                ("orders", ExecutionStatus.SUCCESS),
+                ("order_ids", ExecutionStatus.SUCCESS),
+            ),
+            expected_query_results=(("SELECT id FROM main.order_ids", ((1,),)),),
+        ),
+        BuildExecutionTestCase(
             description="duckdb python udf with explicit schema fails clearly",
             project_files={
                 "sqlbuild_project.toml": _PROJECT_YML,

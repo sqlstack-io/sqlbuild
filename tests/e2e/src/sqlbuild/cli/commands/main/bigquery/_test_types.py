@@ -151,3 +151,14 @@ class BigQueryLayoutChangeE2ETestCase:
     expected_rebuilt_layout: tuple[tuple[str, str, object], ...]
     expected_kept_order_ids: tuple[int, ...]
     expected_rebuilt_order_ids: tuple[int, ...]
+
+
+@dataclass(frozen=True)
+class BigQueryViewContractE2ETestCase:
+    """An enforced contract on a BigQuery view, and what the build reports and creates after it."""
+
+    description: str
+    declared_columns: str
+    expected_return_code: int
+    expected_output: str
+    expected_downstream_tables: int

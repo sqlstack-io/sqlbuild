@@ -66,8 +66,9 @@ listed column (`K006`).
 
 ### Runtime
 
-With `contract enforced`, SQLBuild also checks the built output's column names and types before it
-replaces anything:
+With `contract enforced`, SQLBuild also checks the built output's column names and types. Tables,
+incremental models and snapshots are checked before anything is replaced; views and dynamic models
+are checked right after they are created or changed:
 
 | Materialization | Runtime check |
 |-----------------|---------------|
@@ -76,7 +77,9 @@ replaces anything:
 | Incremental | On each delta, before it is written |
 | Microbatch incremental | None; compile time only |
 | Snapshot | On each delta |
-| View, custom | None; compile time only |
+| View | Right after it is created. A failure leaves the new view in place and skips every model downstream |
+| Dynamic | Right after it is created or changed. A failure leaves it in place and skips every model downstream |
+| Custom | None; compile time only |
 
 Runtime checks don't look at nulls. Add a `not_null` audit to check for nulls at runtime.
 
