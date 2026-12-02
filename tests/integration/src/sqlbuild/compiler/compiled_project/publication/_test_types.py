@@ -1323,8 +1323,8 @@ class AdhocCloneTestCase:
 @dataclass(frozen=True)
 class AdhocJanitorBoundTestCase:
     description: str
-    # The project's `[janitor]` keys besides `enabled` and `delete_tracked_only`.
-    project_janitor: str
+    # A target holding a table the project no longer builds, and the project's `[janitor]`.
+    worker: WorkerExecutionTestCase
     command: list[str]
     # The check's and the launch's refusal, or None when the janitor runs.
     expected_error: str | None

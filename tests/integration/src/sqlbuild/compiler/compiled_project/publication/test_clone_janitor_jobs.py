@@ -127,6 +127,31 @@ _JANITOR: WorkerExecutionTestCase = WorkerExecutionTestCase(
 )
 
 
+_ARCHIVED_OLD_ORDERS: str = (
+    "SELECT count(*) FROM duckdb_tables() WHERE schema_name = 'main' "
+    "AND table_name LIKE '_sqb_archive__%__old_orders'"
+)
+_JANITOR_PROJECT: str = (
+    'name = "orders"\nadapter = "duckdb"\n'
+    '[connections.local]\ndatabase = "warehouse.duckdb"\n'
+    '[targets.development]\nschema = "main"\n'
+    "[janitor]\nenabled = true\ndelete_tracked_only = false\n"
+)
+_STALE_ORDERS: WorkerExecutionTestCase = WorkerExecutionTestCase(
+    description="a target holding a table the project no longer builds",
+    model_sql="SELECT 1 AS amount",
+    warehouse_query=_ARCHIVED_OLD_ORDERS,
+    expected_status="success",
+    expected_rows=[(0,)],
+    files={"sqlbuild_project.toml": _JANITOR_PROJECT},
+    warehouse_setup=lambda path: (
+        duckdb.connect(str(path))
+        .execute("CREATE TABLE main.old_orders AS SELECT 1 AS amount")
+        .close()
+    ),
+)
+
+
 @pytest.mark.parametrize(
     "test_case",
     [
@@ -304,47 +329,15 @@ def test_given_a_clone_run_when_an_admin_reclones_it_ad_hoc_then_the_check_and_t
     ), f"{test_case.description}: {log}"
 
 
-_ARCHIVED_OLD_ORDERS: str = (
-    "SELECT count(*) FROM duckdb_tables() WHERE schema_name = 'main' "
-    "AND table_name LIKE '_sqb_archive__%__old_orders'"
-)
-
-
-def _stale_orders(project_janitor: str) -> WorkerExecutionTestCase:
-    """A target holding `old_orders`, which the project no longer builds, with `project_janitor` in its `[janitor]`."""
-    return WorkerExecutionTestCase(
-        description="a target with a table the project no longer builds",
-        model_sql="SELECT 1 AS amount",
-        warehouse_query=_ARCHIVED_OLD_ORDERS,
-        expected_status="success",
-        expected_rows=[(0,)],
-        files={
-            "sqlbuild_project.toml": (
-                'name = "orders"\nadapter = "duckdb"\n'
-                '[connections.local]\ndatabase = "warehouse.duckdb"\n'
-                '[targets.development]\nschema = "main"\n'
-                "[janitor]\nenabled = true\ndelete_tracked_only = false\n" + project_janitor
-            ),
-        },
-        warehouse_setup=lambda path: (
-            duckdb.connect(str(path))
-            .execute("CREATE TABLE main.old_orders AS SELECT 1 AS amount")
-            .close()
-        ),
-    )
-
-
-def _admin_session(tmp_path: Path, worker: Any) -> tuple[str, str]:
-    admin: dict[str, Any] = provision_person(tmp_path / "control", "create-user", "orders-admin")
-    return person_login(worker.api, admin["name"])
-
-
 @pytest.mark.parametrize(
     "test_case",
     [
         AdhocJanitorBoundTestCase(
             description="fewer retention days than the project's are refused before the warehouse is touched",
-            project_janitor="retention_days = 5\n",
+            worker=replace(
+                _STALE_ORDERS,
+                files={"sqlbuild_project.toml": _JANITOR_PROJECT + "retention_days = 5\n"},
+            ),
             command=["janitor", "--retention-days", "0"],
             expected_error=(
                 "--retention-days 0 keeps fewer days than the project's [janitor] retention_days "
@@ -355,7 +348,7 @@ def _admin_session(tmp_path: Path, worker: Any) -> tuple[str, str]:
         ),
         AdhocJanitorBoundTestCase(
             description="fewer state-history versions than the project's default are refused",
-            project_janitor="",
+            worker=_STALE_ORDERS,
             command=["janitor", "--direct-state-history-versions", "3"],
             expected_error=(
                 "--direct-state-history-versions 3 keeps fewer versions than the project's "
@@ -375,11 +368,14 @@ def test_given_an_ad_hoc_janitor_stricter_than_the_project_when_checked_and_laun
     with scheduled_worker(
         tmp_path,
         monkeypatch,
-        _stale_orders(test_case.project_janitor),
+        test_case.worker,
         server_arguments=("--password-origin", "https://control.example.com"),
     ) as worker:
         wait_for_run(worker.api, worker.process, worker.log, job_key="annual_orders_job")
-        session: tuple[str, str] = _admin_session(tmp_path, worker)
+        admin: dict[str, Any] = provision_person(
+            tmp_path / "control", "create-user", "orders-admin"
+        )
+        session: tuple[str, str] = person_login(worker.api, admin["name"])
         project: Path = worker.project
         scope: dict[str, Any] = {"location_id": worker.api.location_id, "target": "development"}
         check: dict[str, Any] = person_request(
@@ -416,14 +412,20 @@ def test_given_an_ad_hoc_janitor_stricter_than_the_project_when_checked_and_laun
     [
         AdhocJanitorBoundTestCase(
             description="the project's own retention runs and archives the stale table",
-            project_janitor="retention_days = 0\n",
+            worker=replace(
+                _STALE_ORDERS,
+                files={"sqlbuild_project.toml": _JANITOR_PROJECT + "retention_days = 0\n"},
+            ),
             command=["janitor", "--retention-days", "0"],
             expected_error=None,
             expected_archived=1,
         ),
         AdhocJanitorBoundTestCase(
             description="more retention days than the project's run and keep the stale table",
-            project_janitor="retention_days = 0\n",
+            worker=replace(
+                _STALE_ORDERS,
+                files={"sqlbuild_project.toml": _JANITOR_PROJECT + "retention_days = 0\n"},
+            ),
             command=["janitor", "--retention-days", "30"],
             expected_error=None,
             expected_archived=0,
@@ -439,11 +441,14 @@ def test_given_an_ad_hoc_janitor_as_strict_as_the_project_or_gentler_when_launch
     with scheduled_worker(
         tmp_path,
         monkeypatch,
-        _stale_orders(test_case.project_janitor),
+        test_case.worker,
         server_arguments=("--password-origin", "https://control.example.com"),
     ) as worker:
         wait_for_run(worker.api, worker.process, worker.log, job_key="annual_orders_job")
-        session: tuple[str, str] = _admin_session(tmp_path, worker)
+        admin: dict[str, Any] = provision_person(
+            tmp_path / "control", "create-user", "orders-admin"
+        )
+        session: tuple[str, str] = person_login(worker.api, admin["name"])
         project: Path = worker.project
         scope: dict[str, Any] = {"location_id": worker.api.location_id, "target": "development"}
         check: dict[str, Any] = person_request(

@@ -26,16 +26,7 @@ pub(crate) async fn janitor_beyond_project(
     snapshot_id: Uuid,
     settings: &BTreeMap<String, Value>,
 ) -> Result<(ControlTransaction, Option<String>), ControlError> {
-    let requested: Vec<(&str, &str, &str, i64)> = BOUNDS
-        .iter()
-        .filter_map(|(key, flag, less)| {
-            settings
-                .get(*key)
-                .and_then(Value::as_i64)
-                .map(|value| (*key, *flag, *less, value))
-        })
-        .collect();
-    if requested.is_empty() {
+    if !BOUNDS.iter().any(|(key, _, _)| settings.contains_key(*key)) {
         return Ok((transaction, None));
     }
     let (transaction, documents) =
@@ -49,7 +40,10 @@ pub(crate) async fn janitor_beyond_project(
             ),
         ));
     };
-    for (key, flag, less, value) in requested {
+    for (key, flag, less) in BOUNDS {
+        let Some(value) = settings.get(key).and_then(Value::as_i64) else {
+            continue;
+        };
         let configured = project[key].as_i64().ok_or_else(|| {
             ControlError::Schema(format!("published janitor setting {key} is not a number"))
         })?;

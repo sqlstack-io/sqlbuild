@@ -157,9 +157,7 @@ pub(crate) fn orchestration_snapshot<'py>(
     )?;
     let (retention_days, direct_state_history_versions) = janitor_retention(
         (None, None),
-        &discovered_inputs
-            .getattr("project_config")?
-            .getattr("janitor")?,
+        &field(&field(&discovered_inputs, "project_config")?, "janitor")?,
     )?;
     input.documents.insert(
         JANITOR_DOCUMENT.into(),
