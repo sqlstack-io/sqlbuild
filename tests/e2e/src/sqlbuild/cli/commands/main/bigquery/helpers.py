@@ -53,6 +53,42 @@ def build_bigquery_project_toml(*, project_name: str, dataset_name: str) -> str:
     )
 
 
+def build_bigquery_cursor_project_files(*, project_toml: str, dataset_name: str) -> dict[str, str]:
+    """Cursor merges keyed on `event_id`, reading `raw_events` directly and through a view."""
+
+    cursor_header: str = (
+        "MODEL (\n"
+        '  description "Events merged by update time.",\n'
+        "  materialized incremental,\n"
+        "  incremental_strategy merge,\n"
+        "  unique_key [event_id],\n"
+        "  cursor updated_at,\n"
+        "  cursor_type timestamp,\n"
+        "  cursor_grain second,\n"
+        ");\n\n"
+    )
+    return {
+        "sqlbuild_project.toml": project_toml,
+        "sql/sources/raw.yml": (
+            "sources:\n"
+            "  - name: raw_events\n"
+            "    description: Synthetic events.\n"
+            f"    schema: {dataset_name}\n"
+            "    table: raw_events\n"
+        ),
+        "sql/models/staged_events.sql": (
+            'MODEL (\n  description "Events as loaded.",\n  materialized view,\n);\n\n'
+            'SELECT event_id, updated_at FROM __source("raw_events")\n'
+        ),
+        "sql/models/events_from_source.sql": (
+            cursor_header + 'SELECT event_id, updated_at FROM __source("raw_events")\n'
+        ),
+        "sql/models/events_from_view.sql": (
+            cursor_header + 'SELECT event_id, updated_at FROM __ref("staged_events")\n'
+        ),
+    }
+
+
 def build_bigquery_source_deferral_project_toml(
     *, project_name: str, dev_dataset_name: str, prod_dataset_name: str
 ) -> str:
