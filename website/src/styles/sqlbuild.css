@@ -356,7 +356,8 @@ starlight-toc a[aria-current='true']:hover {
 	color: var(--sqb-muted);
 }
 
-.sl-markdown-content td:first-child code {
+/* Commands and names in a table stay on one line; the prose around them wraps. */
+.sl-markdown-content td code {
 	white-space: nowrap;
 }
 
