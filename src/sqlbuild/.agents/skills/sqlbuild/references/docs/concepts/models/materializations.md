@@ -29,7 +29,7 @@ SELECT id AS order_id, customer_id, status
 FROM __source("raw__orders")
 ```
 
-Views are checked at compile time only; SQLBuild doesn't add runtime casts or contract checks to a view.
+SQLBuild doesn't add runtime casts to a view. With `contract enforced`, the created view's column names are checked against the contract, and its types at compile time; see [Contracts](contracts.md#runtime).
 
 ## Table
 

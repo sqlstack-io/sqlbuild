@@ -7,6 +7,7 @@ from typing import Any
 import pytest
 
 from sqlbuild._native import PlanAction
+from sqlbuild.adapter.contract.models import ColumnInfo
 from sqlbuild.adapter.contract.types import DynamicListing
 from sqlbuild.executor.run.main._execute import execute_dynamic_entry
 from sqlbuild.executor.run.models import ModelExecutionResult
@@ -142,6 +143,16 @@ def test_given_dynamic_entry_when_executing_then_settings_reach_the_warehouse(
             expected_error_code="R002",
             expected_listed_types=(("VIEW",),),
         ),
+        DynamicFailureTestCase(
+            description="a created dynamic model missing a contract column fails in place",
+            setup_sql=(),
+            session_warehouse="SESSION_WH",
+            listed_settings=None,
+            failing_query=None,
+            contract_columns=(ColumnInfo(name="region", type="VARCHAR"),),
+            expected_error_code="K008",
+            expected_listed_types=(("BASE TABLE",),),
+        ),
     ],
     ids=lambda case: case.description,
 )
@@ -162,6 +173,7 @@ def test_given_unbuildable_dynamic_entry_when_executing_then_fails_keeping_the_r
             connection=connection,
             action=PlanAction.CREATE_DYNAMIC,
             refresh_warehouse=None,
+            contract_columns=test_case.contract_columns,
         )
     )
 

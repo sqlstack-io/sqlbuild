@@ -921,6 +921,17 @@ class SnapshotReappearingKeyBuildE2ETestCase:
 
 
 @dataclass(frozen=True)
+class ViewContractE2ETestCase:
+    """Test case for an enforced contract on a view whose columns are known only at runtime."""
+
+    description: str
+    declared_columns: str
+    expected_returncode: int
+    expected_output: str
+    expected_downstream_tables: int
+
+
+@dataclass(frozen=True)
 class DynamicColumnContractE2ETestCase:
     description: str
     expected_rows: tuple[tuple[object, ...], ...]
