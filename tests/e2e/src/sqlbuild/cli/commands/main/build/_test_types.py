@@ -1949,6 +1949,17 @@ class ReplayWindowTestCase:
 
 
 @dataclass(frozen=True)
+class FirstBuildWindowTestCase:
+    """A cursor model read by order day, written with `cursor`, built step by step from empty."""
+
+    description: str
+    strategy: str
+    cursor: str
+    steps: tuple[BatchWindowStep, ...]
+    expected_refusal: str = "[R012]"
+
+
+@dataclass(frozen=True)
 class SnapshotValidityTypeTestCase:
     """A snapshot's strategy and updated_at type, and the types its validity columns must take."""
 
