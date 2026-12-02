@@ -124,8 +124,8 @@ project and does not change it:
   `edge_running_peaks`, that a pre-hook of `int_edge_basket_running_peaks` creates
   (`sql/models/intermediate/edge_cases/_sqlbuild/_hooks/sql/`) and SQLBuild does not declare.
 
-It has 178 models (14 staging, 145 intermediate, 19 marts), 5 Python functions, a SQL table
-function, a hook-created JavaScript function, 206 unit tests and 5 scenarios, in nine groups:
+It has 179 models (14 staging, 145 intermediate, 20 marts), 5 Python functions, a SQL table
+function, a hook-created JavaScript function, 207 unit tests and 5 scenarios, in nine groups:
 
 | Group | Covers |
 |-------|--------|
@@ -142,8 +142,7 @@ function, a hook-created JavaScript function, 206 unit tests and 5 scenarios, in
 Unit-test expectations in the edge-case area are captured on Snowflake under the `edge` target's
 pinned session, rather than derived by hand; scenario expectations, and the assertions in tests
 about ties, volatile values and values Snowflake does not compute exactly, are written by hand
-from those captured values. `fct_edge_delivery_events` is disabled: it emits rows outside the window it replaces, so an
-incremental run fails with `R012`. See [RUNBOOK.md](RUNBOOK.md), step 7.
+from those captured values. `fct_edge_delivery_events` and `fct_edge_delivery_events_appended` are disabled: they emit rows outside the window they load, so a build fails with `R012`. See [RUNBOOK.md](RUNBOOK.md), step 7.
 
 Benchmarks and core measurements leave the area out:
 

@@ -56,6 +56,11 @@ FROM __source("raw_events")
 
 When `append_cursor_inclusive` is `true` (the default), the lower bound uses `>=`, which may duplicate the boundary row but avoids missing late-arriving data with the same cursor value. Set to `false` for an exclusive (`>`) lower bound if your cursor values are guaranteed unique. While the table holds no rows, such as on the first build or a rebuild, the lower bound stays inclusive.
 
+The next run starts from the table's highest cursor, so a row written with a cursor at or past the
+end of its window would make the next run skip the input rows before it. A cursor append load that
+produces such a row, including the first build of a model with `cursor_inputs`, fails with `R012` and
+writes no rows; see [Rows outside the window](#rows-outside-the-window) for the fixes.
+
 Append without a cursor is also valid. The model simply inserts all rows from the source query on every run.
 
 Append keeps every row. A `unique_key` on an append model only matches rows in
@@ -99,8 +104,9 @@ updated after its first load, replaces its earlier version instead of adding a s
 A cursor model without `unique_key` or `replace_key`, and every microbatch model, replaces only the
 rows inside the window it loads: the replay window, or each batch's window. So every row it writes
 must have its cursor inside that window. A load that produces a row outside the window, or a row
-without a cursor value, fails with `R012` and writes no rows. For a microbatch model that includes
-the first build and `--full-refresh`.
+without a cursor value, fails with `R012` and writes no rows. That includes the first build of a
+model with `cursor_inputs`, whose window ends after the inputs' latest cursor, and for a microbatch
+model it also includes `--full-refresh`.
 
 This model reads orders by `ordered_at` but writes `shipped_at` as its cursor, so an order shipped
 after its window falls outside it:
