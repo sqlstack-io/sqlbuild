@@ -85,6 +85,7 @@ from sqlbuild.runtime.observability.main.canonicalize_operation_adapter import (
 )
 
 _DEFAULT_ON_SCHEMA_CHANGE: OnSchemaChange = OnSchemaChange.APPEND_NEW_COLUMNS
+_NOTHING_WRITTEN: str = "No rows from this {unit} were written"
 _SCHEMA_CHANGING_POLICIES: frozenset[OnSchemaChange] = frozenset(
     {OnSchemaChange.APPEND_NEW_COLUMNS, OnSchemaChange.SYNC_ALL_COLUMNS}
 )
@@ -971,7 +972,7 @@ def refuse_rows_outside_window(
         f"model '{entry.name}' produced rows outside the {unit} window {window}: "
         f"{'; '.join(found)}. "
         f"A {unit} replaces only rows inside its window, so later runs would duplicate or lose "
-        f"these rows. No rows from this {unit} were written",
+        f"these rows. {_NOTHING_WRITTEN.format(unit=unit)}",
         code=RUN_ROWS_OUTSIDE_WINDOW_CODE,
         help=(
             "set cursor to an output column that carries the input's cursor unchanged, or drop "
@@ -994,24 +995,72 @@ def first_build_window_refusal(
         with diagnostics_context(sqlbuild_phase="dml", sqlbuild_action_name="check_window"):
             _check_first_build_rows_in_window(context=context, staged_qualified=built_qualified)
     except Exception as exc:
-        if promoted:
-            with diagnostics_context(sqlbuild_phase="cleanup", sqlbuild_action_name="drop_target"):
-                context.adapter.drop_table(
-                    connection=context.connection,
-                    destination=built_qualified,
-                    statement_recorder=state.statement_recorder,
-                )
+        if not promoted:
+            return build_failed_result(
+                entry=context.entry,
+                phase=ExecutionPhase.STAGING,
+                error=exc,
+                staging_relation=built_qualified,
+                warnings=state.warnings,
+                audit_results=state.audit_results,
+                statement_recorder=state.statement_recorder,
+                hook_results=state.hook_results,
+            )
+        drop_error: Exception | None = _drop_refused_target(
+            context=context, target_qualified=built_qualified, state=state
+        )
         return build_failed_result(
             entry=context.entry,
             phase=ExecutionPhase.STAGING,
-            error=exc,
-            staging_relation=None if promoted else built_qualified,
+            error=ExecutorInputError(
+                _replaced_target_message(
+                    refusal=exc, target_qualified=built_qualified, drop_error=drop_error
+                ),
+                code=getattr(exc, "code", None),
+                help=getattr(exc, "help", None),
+            ),
+            promoted_relation=None if drop_error is None else built_qualified,
             warnings=state.warnings,
             audit_results=state.audit_results,
             statement_recorder=state.statement_recorder,
             hook_results=state.hook_results,
         )
     return None
+
+
+def _drop_refused_target(
+    *, context: ModelMaterializationContext, target_qualified: str, state: TableLifecycleState
+) -> Exception | None:
+    """Drop a refused immediate build's target, returning the error if the drop failed."""
+
+    try:
+        with diagnostics_context(sqlbuild_phase="cleanup", sqlbuild_action_name="drop_target"):
+            context.adapter.drop_table(
+                connection=context.connection,
+                destination=target_qualified,
+                statement_recorder=state.statement_recorder,
+            )
+    except Exception as exc:
+        return exc
+    return None
+
+
+def _replaced_target_message(
+    *, refusal: Exception, target_qualified: str, drop_error: Exception | None
+) -> str:
+    """The refusal of a build that already replaced its target, ending with what became of it."""
+
+    message: str = str(refusal)
+    reason: str = message.removesuffix(_NOTHING_WRITTEN.format(unit="build"))
+    if reason == message:
+        reason = f"{message}. "
+    replaced: str = f"This build had already replaced {target_qualified}"
+    if drop_error is None:
+        return f"{reason}{replaced}, so it was dropped and the next run builds it from the start"
+    return (
+        f"{reason}{replaced}, and dropping it failed: {drop_error}. Drop {target_qualified} "
+        "before the next run, or that run starts from the refused rows' cursor"
+    )
 
 
 def _check_first_build_rows_in_window(
@@ -1104,7 +1153,7 @@ def _refuse_rows_past_window_end(
         f"{ahead} rows with {cursor_column} at or after its end, staged {cursor_column} up to "
         f"{render(value=parse(raw=row[2], cursor_type=cursor_type))}. "
         f"The next run starts from the largest {cursor_column} written, so it would skip the "
-        f"input rows before it. No rows from this {unit} were written",
+        f"input rows before it. {_NOTHING_WRITTEN.format(unit=unit)}",
         code=RUN_ROWS_OUTSIDE_WINDOW_CODE,
         help=(
             "set cursor to an output column that carries the input's cursor unchanged, or drop "
