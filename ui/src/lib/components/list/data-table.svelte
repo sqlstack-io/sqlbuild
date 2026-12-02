@@ -73,6 +73,8 @@
 	const shown = $derived(rows.slice(first, last));
 	$effect(() => onwindow?.({ first, last }));
 	const minWidth = $derived(tableMinWidth(columns, embedded ? 0 : undefined));
+	/** Each column's cell classes, worked out once per set of columns rather than for every cell drawn. */
+	const columnClasses = $derived(columns.map(cellClasses));
 	// A plain resource-like state for lists that load some other way.
 	const loadState = $derived<Resource<unknown>>(resource ?? { data: loading ? undefined : rows, error, loading, refresh: () => {} });
 
@@ -90,18 +92,28 @@
 		};
 		const ro = new ResizeObserver(measure);
 		ro.observe(tbody);
-		const apply = () => {
-			for (const tr of tbody.rows) {
+		const style = (rows: Iterable<HTMLTableRowElement>) => {
+			const classes = columnClasses;
+			for (const tr of rows) {
 				// A row spanning columns, such as an opened statement's SQL, styles itself.
 				if (tr.classList.contains('load-row') || tr.classList.contains('spacer') || [...tr.cells].some((td) => td.colSpan > 1)) continue;
 				[...tr.cells].forEach((td, i) => {
 					// Adding a class a cell already has still writes the attribute, so skip it.
-					for (const c of cellClasses(columns[i])) if (!td.classList.contains(c)) td.classList.add(c);
+					for (const c of classes[i] ?? []) if (!td.classList.contains(c)) td.classList.add(c);
 				});
 			}
 		};
-		apply();
-		const observer = new MutationObserver(apply);
+		style(tbody.rows);
+		// Only the rows a change added or redrew: a scrolled window swaps a few rows, not every row drawn.
+		const observer = new MutationObserver((records) => {
+			const changed = new Set<HTMLTableRowElement>();
+			for (const r of records) {
+				const tr = r.target instanceof Element ? r.target.closest('tr') : null;
+				if (tr && tr.parentElement === tbody) changed.add(tr);
+				for (const added of r.addedNodes) if (added instanceof HTMLTableRowElement && added.parentElement === tbody) changed.add(added);
+			}
+			style(changed);
+		});
 		observer.observe(tbody, { childList: true, subtree: true });
 		return () => {
 			observer.disconnect();

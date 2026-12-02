@@ -38,6 +38,7 @@
 	const catalog = useCatalogNodes();
 	/** Each top-level folder as a selection, for the folder rows' links to the catalog. */
 	const folderSelection = $derived(folderSelections(catalog.data ?? []));
+	// Replaced whole on each read, never changed in place: kept raw, so its lists of nodes aren't made reactive.
 	// Reads again when the shared listing changes, which node status changes update; until it is held
 	// the overview waits for it rather than listing every node a second time.
 	// Each read is noted with its scope and whether node state had settled (no sync running, the last one
@@ -59,7 +60,7 @@
 			lastRead = { overview: marked, readId, scopeKey: scope.locationId, nodesSettled };
 			return marked;
 		});
-	}, ['runs', 'checks', 'snapshot', 'platform_events', 'triggers']);
+	}, ['runs', 'checks', 'snapshot', 'platform_events', 'triggers'], { raw: true });
 	const data = $derived(overview.data ?? null);
 	// Null data means the person may view only part of the target, so the page offers others instead.
 	// A reload keeps the previous data, so only a settled, error-free null counts.

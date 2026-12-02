@@ -40,12 +40,24 @@ function commonDir(dirs: string[]): string {
 /**
  * Each top-level folder's selection: `path:<folder>` when that folder holds exactly the group's
  * nodes, otherwise the nodes by name (a group the catalog makes up, such as seeds, or one sharing
- * its files' folder with another group). One pass over the nodes, plus one per folder depth.
+ * its files' folder with another group). One pass over the nodes, plus one per folder depth, once per
+ * listing: a listing is replaced when its nodes change, never changed, and the Overview and the catalog
+ * both ask on every visit.
  */
 export function folderSelections(nodes: readonly CatalogNode[]): Map<string, string> {
+	let out = selections.get(nodes);
+	if (!out) selections.set(nodes, (out = selectionsOf(nodes)));
+	return out;
+}
+
+const selections = new WeakMap<readonly CatalogNode[], Map<string, string>>();
+
+function selectionsOf(nodes: readonly CatalogNode[]): Map<string, string> {
 	const groups = new Map<string, CatalogNode[]>();
+	const groupOf = new Map<CatalogNode, string>();
 	for (const n of nodes) {
 		const g = topFolder(n);
+		groupOf.set(n, g);
 		const list = groups.get(g);
 		if (list) list.push(n);
 		else groups.set(g, [n]);
@@ -62,7 +74,7 @@ export function folderSelections(nodes: readonly CatalogNode[]): Map<string, str
 	}
 	// A folder is exact only when no other group's node sits anywhere under it.
 	// Sources are left out of the folders' counts, so one under a folder makes a path select more than counted.
-	const inexact = inexactDirs(nodes, new Set(groupAt.keys()), (n, dir) => n.kind !== 'source' && groupAt.get(dir) === topFolder(n));
+	const inexact = inexactDirs(nodes, new Set(groupAt.keys()), (n, dir) => n.kind !== 'source' && groupAt.get(dir) === groupOf.get(n));
 	const out = new Map<string, string>();
 	for (const [g, list] of groups) {
 		const dir = folderOf.get(g);
