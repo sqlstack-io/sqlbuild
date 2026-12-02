@@ -2222,13 +2222,7 @@ class PostgresAdapter(
         name: str = parts[-1]
         schema_and_relation_part_count: int = 2
         schema: str | None = parts[-2] if len(parts) >= schema_and_relation_part_count else None
-        cursor: Any = connection.execute(
-            "SELECT column_name, data_type FROM information_schema.columns "
-            f"WHERE table_name = {_quote_sql_string(name)}"
-            + (f" AND table_schema = {_quote_sql_string(schema)}" if schema else "")
-            + " ORDER BY ordinal_position"
-        )
-        return tuple(ColumnInfo(name=row[0], type=row[1]) for row in cursor.fetchall())
+        return self.get_columns(connection=connection, database=None, schema=schema, name=name)
 
     def create_table_as_counts_rows(self) -> bool:
         """CREATE TABLE AS returns the command tag ``SELECT n``, psycopg's rowcount."""
