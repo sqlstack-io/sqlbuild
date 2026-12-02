@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.290.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.289.0...v0.290.0) (2026-12-02)
+
+
+### ⚠ BREAKING CHANGES
+
+* DuckDB and MotherDuck sessions run in UTC whatever the machine's time zone. Model SQL that relied on the local session time zone, such as now(), current_date, casts between TIMESTAMP and TIMESTAMPTZ, or date_trunc on TIMESTAMPTZ, now gives UTC results. To show local time, convert in SQL with AT TIME ZONE. A TimeZone key in a target's settings still replaces UTC for that session.
+* clone and janitor jobs run on the server ([#1831](https://github.com/sqlstack-io/sqlbuild/issues/1831))
+
+### Features
+
+* clone and janitor jobs run on the server ([#1831](https://github.com/sqlstack-io/sqlbuild/issues/1831)) ([485f194](https://github.com/sqlstack-io/sqlbuild/commit/485f194fbf13da1cff1b764c11d14c26255f1244))
+* run every DuckDB and MotherDuck session in UTC ([#1816](https://github.com/sqlstack-io/sqlbuild/issues/1816)) ([61105e0](https://github.com/sqlstack-io/sqlbuild/commit/61105e0462ded74900286258223b2e9d82b18d14))
+
 ## [0.289.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.288.0...v0.289.0) (2026-12-02)
 
 
