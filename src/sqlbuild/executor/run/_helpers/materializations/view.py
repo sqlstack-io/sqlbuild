@@ -267,7 +267,7 @@ def execute_in_place_entry(
 
 
 def _validate_contract(*, context: ModelMaterializationContext, failure_consequence: str) -> None:
-    """Check the created relation's columns against an enforced contract; it is already in place."""
+    """Check a created relation's column names against its enforced contract."""
 
     entry: ModelPlanEntry = context.entry
     if not entry.contract_enforced:
@@ -283,6 +283,7 @@ def _validate_contract(*, context: ModelMaterializationContext, failure_conseque
                 name=entry.destination.name,
             ),
             dialect=context.adapter.sql_analysis_dialect_name,
+            check_types=False,
         )
     except ExecutorInputError as error:
         raise ExecutorInputError(

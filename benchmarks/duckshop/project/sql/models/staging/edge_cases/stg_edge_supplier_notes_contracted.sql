@@ -1,8 +1,7 @@
 MODEL (
   description """
     Every supplier note column, cast to its declared type, as a view whose enforced contract covers
-    a source that has none: the created view's columns, with the lengths and precisions the
-    warehouse reports, are checked against the contract
+    a source that has none, so the created view's column names are checked against the contract
   """,
   tags [edge_case],
   contract enforced,

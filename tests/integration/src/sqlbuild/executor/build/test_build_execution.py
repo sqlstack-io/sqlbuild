@@ -920,6 +920,26 @@ def test_given_view_with_run_audits_false_when_executing_then_succeeds(
             expected_query_results=(("SELECT id FROM main.order_ids", ((1,),)),),
         ),
         BuildExecutionTestCase(
+            description="view declaring type synonyms its columns are listed under builds",
+            project_files={
+                "sqlbuild_project.toml": _PROJECT_YML,
+                "sql/models/orders.sql": (
+                    "MODEL (description 'Test model orders.',\n"
+                    "  materialized view,\n"
+                    "  contract enforced,\n"
+                    "  columns (amount (type DECIMAL), placed_at (type DATETIME), id (type INT8)),\n"
+                    ");\n\n"
+                    "SELECT CAST(1.5 AS DECIMAL) AS amount,\n"
+                    "  CAST('2024-01-01' AS DATETIME) AS placed_at,\n"
+                    "  CAST(7 AS INT8) AS id"
+                ),
+            },
+            expected_status=BuildStatus.SUCCESS,
+            expected_success_count=1,
+            expected_model_statuses=(("orders", ExecutionStatus.SUCCESS),),
+            expected_query_results=(("SELECT id FROM main.orders", ((7,),)),),
+        ),
+        BuildExecutionTestCase(
             description="duckdb python udf with explicit schema fails clearly",
             project_files={
                 "sqlbuild_project.toml": _PROJECT_YML,
