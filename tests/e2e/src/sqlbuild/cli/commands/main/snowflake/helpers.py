@@ -173,6 +173,20 @@ def fetch_snowflake_rows(*, schema_name: str, sql: str) -> tuple[tuple[object, .
         adapter.close(connection)
 
 
+def fetch_snowflake_schema_names(*, schema_name: str, name: str) -> tuple[str, ...]:
+    """List the schemas in the test database whose name matches `name` regardless of case."""
+
+    database_name: str = str(build_snowflake_connection_config(schema=schema_name)["database"])
+    rows: tuple[tuple[object, ...], ...] = fetch_snowflake_rows(
+        schema_name=schema_name,
+        sql=(
+            f"SELECT schema_name FROM {database_name}.information_schema.schemata "
+            f"WHERE UPPER(schema_name) = '{name.upper()}'"
+        ),
+    )
+    return tuple(str(row[0]) for row in rows)
+
+
 def list_snowflake_scenario_relation_names(*, schema_name: str) -> tuple[str, ...]:
     """Return scenario artifact relation names in a Snowflake schema."""
 
