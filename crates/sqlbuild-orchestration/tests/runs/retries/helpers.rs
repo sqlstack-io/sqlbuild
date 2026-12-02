@@ -46,6 +46,7 @@ pub(crate) fn node_finished(node_key: &str, outcome: NodeOutcome) -> RunChange {
         skipped_because_of: None,
         error_message: None,
         phase: None,
+        action: None,
     }
 }
 
@@ -260,6 +261,7 @@ pub(crate) async fn finish_as_executed(
             skipped_because_of: cause,
             error_message: None,
             phase: None,
+            action: None,
         };
         report(store, claim, change).await;
     }
@@ -349,6 +351,7 @@ pub(crate) fn skipped_because(node_key: &str, cause: &str) -> RunChange {
         skipped_because_of: Some(cause.into()),
         error_message: None,
         phase: None,
+        action: None,
     }
 }
 

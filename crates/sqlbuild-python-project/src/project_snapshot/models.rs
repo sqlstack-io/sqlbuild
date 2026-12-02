@@ -565,6 +565,7 @@ impl WorkerBuild {
                 skipped_because_of: skipped_because_of.clone(),
                 error_message: completion.error_message.as_deref().map(redact_error_text),
                 phase: completion.phase.filter(|_| outcome == NodeOutcome::Failed),
+                action: None,
             },
         )?;
         let cause = match outcome {

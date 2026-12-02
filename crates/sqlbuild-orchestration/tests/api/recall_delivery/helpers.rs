@@ -47,6 +47,7 @@ pub(crate) async fn finish(worker: &crate::worker::models::WorkerClient) {
                 skipped_because_of: None,
                 error_message: None,
                 phase: None,
+                action: None,
             },
         )
         .await

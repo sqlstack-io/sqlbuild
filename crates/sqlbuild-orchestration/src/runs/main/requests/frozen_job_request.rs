@@ -7,12 +7,12 @@ use uuid::Uuid;
 use crate::credentials::models::AuditContext;
 use crate::declarations::models::JobDefinition;
 use crate::runs::_helpers::requests::adhoc::publication_plan;
+use crate::runs::main::requests::frozen_job_inputs::frozen_job_inputs;
 use crate::runs::constants::FULL_REFRESH_SETTING;
 use crate::runs::models::{
     JobRunRequest, RunCommand, RunKind, RunNarrowing, RunOrigin, RunRequest,
 };
 use crate::runs::types::CommandPlanner;
-use crate::snapshots::main::write_sets::job_write_set::job_write_set;
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
 use crate::store::models::{ControlTransaction, Parameter};
@@ -45,6 +45,20 @@ pub(crate) async fn frozen_job_request(
         .map_err(|error| ControlError::Invalid(error.to_string()))?;
     let kind: RunKind = serde_json::from_value(row["kind"].clone())
         .map_err(|error| ControlError::Invalid(error.to_string()))?;
+    let command: RunCommand = definition.work.command();
+    if command != RunCommand::Build {
+        if request.full_refresh || request.window.is_some() {
+            return Err(ControlError::Invalid(format!(
+                "a {} job has nothing to refresh or backfill; only build jobs take a full refresh or a window",
+                command.as_str()
+            )));
+        }
+        if command == RunCommand::Janitor && (!request.select.is_empty() || !request.exclude.is_empty()) {
+            return Err(ControlError::Invalid(
+                "a janitor job covers its whole target and cannot be narrowed".into(),
+            ));
+        }
+    }
     if request.full_refresh {
         definition
             .settings
@@ -64,12 +78,7 @@ pub(crate) async fn frozen_job_request(
         )
         .await?;
     }
-    let (transaction, write_set) = job_write_set(
-        transaction,
-        snapshot_id,
-        (&definition.selection, &definition.settings),
-    )
-    .await?;
+    let (transaction, inputs) = frozen_job_inputs(transaction, snapshot_id, &definition).await?;
     Ok((
         transaction,
         RunRequest {
@@ -79,7 +88,7 @@ pub(crate) async fn frozen_job_request(
             snapshot_id,
             image_id,
             kind,
-            command: RunCommand::Build,
+            command: inputs.command,
             origin: if request.window.is_some() {
                 RunOrigin::Backfill
             } else {
@@ -97,9 +106,9 @@ pub(crate) async fn frozen_job_request(
             write_set: if kind == RunKind::Group {
                 Default::default()
             } else {
-                write_set
+                inputs.write_set
             },
-            settings: definition.settings,
+            settings: inputs.settings,
             window: request.window.clone(),
             pools: definition.pools,
             narrowing,

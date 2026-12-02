@@ -7,6 +7,7 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use crate::runs::models::RunCommand;
 use crate::sensors::models::SensorDefinition;
 use crate::store::errors::ControlError;
 
@@ -62,6 +63,84 @@ pub struct JobDefinition {
     /// The worker container's limits for this job; the launcher's `max_memory` caps memory.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub resources: Option<RunResources>,
+    /// What a run of the job does; build jobs leave it out.
+    #[serde(default, skip_serializing_if = "JobWork::is_build")]
+    pub work: JobWork,
+}
+
+/// What a job does: build its selection, clone it from another target, or clean up its target.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum JobWork {
+    #[default]
+    Build,
+    /// Copies the selection's relations, views and functions from `from` into the run's target.
+    Clone {
+        from: String,
+        /// Copies data even where the warehouse could clone without copying.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        hard_copy: bool,
+    },
+    /// Archives and drops what the target no longer builds and prunes its state history; it has no selection.
+    Janitor(JanitorOptions),
+}
+
+impl JobWork {
+    #[must_use]
+    pub fn is_build(&self) -> bool {
+        *self == Self::Build
+    }
+
+    /// The `sqb` command a run of the job executes.
+    #[must_use]
+    pub const fn command(&self) -> RunCommand {
+        match self {
+            Self::Build => RunCommand::Build,
+            Self::Clone { .. } => RunCommand::Clone,
+            Self::Janitor(_) => RunCommand::Janitor,
+        }
+    }
+
+    /// The command's flags a run freezes, by flag name; a build job's come from its settings instead.
+    #[must_use]
+    pub fn settings(&self) -> BTreeMap<String, serde_json::Value> {
+        let mut settings: BTreeMap<String, serde_json::Value> = BTreeMap::new();
+        match self {
+            Self::Build => {}
+            Self::Clone { from, hard_copy } => {
+                settings.insert("from".into(), serde_json::json!(from));
+                if *hard_copy {
+                    settings.insert("hard_copy".into(), serde_json::json!(true));
+                }
+            }
+            Self::Janitor(options) => {
+                // A scheduled janitor has nobody to confirm its plan.
+                settings.insert("auto_approve".into(), serde_json::json!(true));
+                if let Some(days) = options.retention_days {
+                    settings.insert("retention_days".into(), serde_json::json!(days));
+                }
+                if let Some(versions) = options.direct_state_history_versions {
+                    settings.insert("direct_state_history_versions".into(), serde_json::json!(versions));
+                }
+                if options.keep_in_use == Some(true) {
+                    settings.insert("keep_in_use".into(), serde_json::json!(true));
+                }
+            }
+        }
+        settings
+    }
+}
+
+/// A janitor job's overrides of the project's `janitor` settings; each unset one keeps the project's.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct JanitorOptions {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retention_days: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub direct_state_history_versions: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keep_in_use: Option<bool>,
 }
 
 /// Container limits a job asks for; each unset limit falls back to the launcher's.

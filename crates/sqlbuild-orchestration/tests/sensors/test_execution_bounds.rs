@@ -137,6 +137,7 @@ fn given_a_wide_group_when_only_the_last_node_has_not_started_then_all_chunks_mu
                         skipped_because_of: None,
                         error_message: None,
                         phase: None,
+                        action: None,
                     }))
                     .chain(std::iter::once(RunChange::Finished {
                         outcome: RunOutcome::Success,

@@ -101,6 +101,12 @@ pub(crate) const MIGRATIONS: &[StoreMigration] = &[
         postgres: include_str!("../sql/0015_blocked_member_status.postgres.sql"),
         step: None,
     },
+    StoreMigration {
+        name: "run_node_actions",
+        sqlite: include_str!("../sql/0016_run_node_actions.sqlite.sql"),
+        postgres: include_str!("../sql/0016_run_node_actions.postgres.sql"),
+        step: None,
+    },
 ];
 
 /// The schema version a store created by this build has.

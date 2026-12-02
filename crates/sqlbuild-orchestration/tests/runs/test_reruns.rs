@@ -172,6 +172,7 @@ fn given_a_failed_group_when_rerun_after_redeploy_then_only_unfinished_nodes_ret
                             .then(|| "orders".into()),
                         error_message: None,
                         phase: None,
+                        action: None,
                     });
                 }
                 changes.push(RunChange::Finished {
@@ -555,6 +556,7 @@ fn given_cancelled_nodes_when_rerunning_from_failure_then_every_unfinished_node_
                         skipped_because_of: None,
                         error_message: None,
                         phase: None,
+                        action: None,
                     };
                     change_run(store, worker(), &change(claimed, finished))
                         .await

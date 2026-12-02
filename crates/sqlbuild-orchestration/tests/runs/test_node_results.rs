@@ -133,6 +133,7 @@ fn given_a_run_reporting_what_each_node_did_when_its_nodes_are_listed_then_rows_
                         skipped_because_of: None,
                         error_message: None,
                         phase: None,
+                        action: None,
                     }
                 };
             for change in [

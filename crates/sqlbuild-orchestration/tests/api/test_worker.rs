@@ -188,6 +188,7 @@ fn given_a_claimed_run_when_a_worker_connects_then_it_verifies_before_start_and_
                     skipped_because_of: None,
                     error_message: None,
                     phase: None,
+                    action: None,
                 },
             };
             let foreign = RunChangeRequest {
@@ -518,6 +519,7 @@ fn given_an_older_server_when_a_worker_reports_error_text_then_the_refusal_asks_
                         skipped_because_of: None,
                         error_message: test_case.error_message.map(str::to_owned),
                         phase: None,
+                        action: None,
                     },
                 )
                 .await;
@@ -647,6 +649,7 @@ fn given_a_server_older_than_node_results_when_a_worker_reports_them_then_the_re
         skipped_because_of: None,
         error_message: None,
         phase: None,
+        action: None,
     };
     let test_cases = [
         PreviousServerTestCase {

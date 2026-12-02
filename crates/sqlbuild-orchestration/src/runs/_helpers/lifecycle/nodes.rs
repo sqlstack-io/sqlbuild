@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use serde_json::json;
 
 use crate::runs::constants::{NODE_PENDING, NODE_RUNNING};
-use crate::runs::models::{RunChange, RunChangeRequest};
+use crate::runs::models::{NodeAction, RunChange, RunChangeRequest, RunCommand, RunRequest};
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
 use crate::store::models::{ControlTransaction, Parameter};
@@ -15,9 +15,9 @@ pub(crate) async fn project_node(
     request: &RunChangeRequest,
     counts: &BTreeMap<String, i64>,
 ) -> Result<ControlTransaction, ControlError> {
-    let (node, status, (rows, table_rows, no_change), error, skipped) = match &request.change {
+    let (node, status, (rows, table_rows, no_change), error, skipped, action) = match &request.change {
         RunChange::NodeStarted { node_key } => {
-            (node_key, NODE_RUNNING, (None, None, None), None, None)
+            (node_key, NODE_RUNNING, (None, None, None), None, None, None)
         }
         RunChange::NodeFinished {
             node_key,
@@ -27,6 +27,7 @@ pub(crate) async fn project_node(
             no_change_reason,
             error_code,
             skipped_because_of,
+            action,
             ..
         } => (
             node_key,
@@ -34,6 +35,7 @@ pub(crate) async fn project_node(
             (*rows_affected, *table_rows, no_change_reason.clone()),
             error_code.clone(),
             skipped_because_of.clone(),
+            action.map(NodeAction::as_str),
         ),
         _ => {
             return Err(ControlError::Invalid(
@@ -48,17 +50,21 @@ pub(crate) async fn project_node(
         vec![Parameter::Id(request.run_id), Parameter::Text(node.clone())],
     )
     .await?;
-    let previous = nodes
+    let mut counts = counts.clone();
+    let (transaction, previous): (ControlTransaction, String) = match nodes
         .first()
         .and_then(|row| row.get("status"))
         .and_then(serde_json::Value::as_str)
-        .ok_or_else(|| ControlError::Invalid("node is outside the frozen run selection".into()))?;
+    {
+        Some(previous) => (transaction, previous.to_owned()),
+        None => discovered_object(transaction, request.run_id, node, &mut counts).await?,
+    };
+    let previous: &str = &previous;
     if previous != NODE_PENDING && (previous != NODE_RUNNING || status == NODE_RUNNING) {
         return Err(ControlError::Invalid(
             "node change is inconsistent with its current outcome".into(),
         ));
     }
-    let mut counts = counts.clone();
     let old = counts
         .get_mut(previous)
         .ok_or_else(|| ControlError::Invalid("node counter is missing".into()))?;
@@ -72,12 +78,12 @@ pub(crate) async fn project_node(
     *counts.entry(status.into()).or_default() += 1;
     let (transaction, _) = query(transaction,
         "UPDATE sqb_run_nodes SET status=$1, started_at=CASE WHEN $1='running' THEN $2 ELSE started_at END, \
-         ended_at=$3, rows_affected=$4, error_code=$5, skipped_because_of=$6, table_rows=$9, no_change_reason=$10 \
+         ended_at=$3, rows_affected=$4, error_code=$5, skipped_because_of=$6, table_rows=$9, no_change_reason=$10, action=$11 \
          WHERE run_id=$7 AND node_key=$8 AND kind='node'",
         vec![Parameter::Text(status.into()), Parameter::Time(now), Parameter::OptionalTime((status != NODE_RUNNING).then_some(now)),
             optional_integer(rows),
             Parameter::OptionalText(error), Parameter::OptionalText(skipped), Parameter::Id(request.run_id), Parameter::Text(node.clone()),
-            optional_integer(table_rows), Parameter::OptionalText(no_change)]).await?;
+            optional_integer(table_rows), Parameter::OptionalText(no_change), Parameter::OptionalText(action.map(str::to_owned))]).await?;
     let (transaction, _) = query(
         transaction,
         "UPDATE sqb_runs SET node_counts_json=$1 WHERE run_id=$2",
@@ -88,6 +94,37 @@ pub(crate) async fn project_node(
     )
     .await?;
     Ok(transaction)
+}
+
+/// A janitor finds what it cleans up as it goes, so each object it reports joins its run as a pending node;
+/// any other run reports only the nodes it froze.
+async fn discovered_object(
+    transaction: ControlTransaction,
+    run_id: uuid::Uuid,
+    node: &str,
+    counts: &mut BTreeMap<String, i64>,
+) -> Result<(ControlTransaction, String), ControlError> {
+    let (transaction, runs) = query(
+        transaction,
+        "SELECT request_json FROM sqb_runs WHERE run_id=$1",
+        vec![Parameter::Id(run_id)],
+    )
+    .await?;
+    let command: Option<RunCommand> = runs
+        .first()
+        .and_then(|row| serde_json::from_value::<RunRequest>(row["request_json"].clone()).ok())
+        .map(|request| request.command);
+    if command != Some(RunCommand::Janitor) {
+        return Err(ControlError::Invalid("node is outside the frozen run selection".into()));
+    }
+    let (transaction, _) = query(
+        transaction,
+        "INSERT INTO sqb_run_nodes (run_id, node_key, status, writes, kind) VALUES ($1,$2,$3,TRUE,'node')",
+        vec![Parameter::Id(run_id), Parameter::Text(node.to_owned()), Parameter::Text(NODE_PENDING.into())],
+    )
+    .await?;
+    *counts.entry(NODE_PENDING.into()).or_default() += 1;
+    Ok((transaction, NODE_PENDING.into()))
 }
 
 /// `value` as an integer parameter, or an integer-typed NULL.

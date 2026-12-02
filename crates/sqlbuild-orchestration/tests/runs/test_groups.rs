@@ -140,6 +140,7 @@ fn given_a_pinned_group_when_redeployed_and_cancelled_then_children_keep_scope_a
                     skipped_because_of: None,
                     error_message: None,
                     phase: None,
+                    action: None,
                 },
                 RunChange::Finished {
                     outcome: RunOutcome::Success,
