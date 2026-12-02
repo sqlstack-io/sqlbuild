@@ -250,11 +250,8 @@ references, then macros. A parameter can therefore be a macro argument, as in
 `@py.order_fixture(@param("source_status"))`. Parameters work in every mode and keep every expected
 model of a multi-model test.
 
-Text and JSON output show the test, the case and its typed values. Compile JSON, manifests, DAG
-checks and compiled SQL record each case's source, block and fingerprint. Changing one case changes
-only that case's fingerprint.
-
-Scenarios can't be parameterized: keep one scenario per coherent business world.
+Text and JSON output show the test, case name, and typed parameter values. Scenarios cannot be
+parameterized.
 
 ### Aggregate SQL case tables
 
@@ -389,32 +386,10 @@ warehouse reports it, and cleanup after the comparison don't count. See
 adapter enforces the limit, and [Duration limit](/docs/cli/build#duration-limit)
 for how each adapter cancels a running statement.
 
-At the limit, SQLBuild cancels the running statement, reports the test as `TIMEOUT`, and continues
-with the other tests. The report gives the elapsed time, the limit, where it was set, the
-cancellation outcome and the query IDs it saw. When the test runs real models beyond the model
-under test, it also lists them, with the same options as the real-model limit:
-
-```text
-SQL unit test 'order_scans_kept' timed out after 1.0s (limit 1s).
-  Limit set by:  TEST() timeout in tests/unit/order_scans_kept.sql
-  Cancellation:  confirmed; the running statement stopped
-
-This test inlines 1 real model beyond the model under test into one statement:
-  stg_orders
-
-Options:
-  1. Mock the inlined models closest to the model under test to cut the chain,
-     for example __ref__stg_orders AS (SELECT ...).
-  2. If this test checks behaviour across several models, consider a scenario
-     (tests/scenarios/). A unit test inlines every real model into one statement,
-     so the warehouse compiles and optimises the whole chain at once; a scenario
-     builds each model step by step, compiling each statement separately.
-  3. To allow more time, set TEST(timeout "3s") on this test, [settings] test_timeout = "3s"
-     in sqlbuild_project.toml (or sqlbuild_local.toml), or --test-timeout for one run.
-```
-
-A test that runs only the model under test reports the timeout, the limit, where it was set and how
-to change it, without the scenario advice.
+At the limit, SQLBuild cancels the running statement, reports the test as `TIMEOUT` (with elapsed
+time, limit, source, cancellation status, and query IDs), and continues with the other tests. When
+the test inlines real models beyond the model under test, the report lists them and offers the same
+options as the real-model limit above.
 
 Scenarios have their own limit, `scenario_timeout`; see
 [Scenario timeouts](/docs/concepts/project-configuration#unit-test-and-scenario-limits).
@@ -428,8 +403,8 @@ credentials.
 | Setting | Where each test runs |
 | --- | --- |
 | `auto` (default) | Locally when [SQLBabel](https://github.com/sqlstack-io/sqlbabel) converts its comparison SQL to DuckDB, otherwise on the warehouse |
-| `local` | Locally. A test SQLBabel refuses is not run (`NOT_RUN=`, `T007` in `--json`), and `sqb test` exits `2` when no test failed; it is never sent to the warehouse |
-| `warehouse` | On the warehouse, as every test ran before |
+| `local` | Locally only. A test SQLBabel refuses is not run (`NOT_RUN=`, `T007` in `--json`), and `sqb test` exits `2` when no test failed |
+| `warehouse` | Always on the warehouse |
 
 The setting comes from, in order: `--run-on`, the selected target's `test_run_on` (a target in
 `sqlbuild_local.toml` replaces the project file's), `[settings] test_run_on` in
@@ -461,14 +436,7 @@ How SQLBuild decides, at compile time, before anything runs:
   such as a datetime with a time zone in a `VARIANT`, sends the test to the warehouse (reason
   `SQLBabel guard: python_value_crossing`). Python table functions need the warehouse.
 - **Unmocked relations.** A test whose SQL still reads a relation the local database doesn't have,
-  rather than one of its fixtures, needs the warehouse (reason `warehouse relation: <name>`). In a
-  Snowflake project SQLBabel refuses names the project doesn't declare, and a declared relation the
-  converted SQL reads by name, such as a table a model names directly, is one only the warehouse has.
-- **Work per run.** Each distinct test statement is converted once, in worker processes, and the
-  test run reuses those conversions. Conversions are kept in `target/sqlbabel-cache/`, keyed by the
-  SQL, the declared relations it reads, the session and the SQLBabel version, so a later run
-  converts only the statements that changed. At the end of a run, SQLBuild deletes the conversions
-  no run has used for 7 days. Deleting the folder is always safe.
+  rather than one of its fixtures, needs the warehouse (reason `warehouse relation: <name>`).
 - **Other adapters.** SQLBabel converts Snowflake SQL only, so tests run on the warehouse (reason
   `dialect: <adapter>`).
 - **Time zone.** Local runs use a UTC session. When the target's connection sets another
@@ -535,7 +503,6 @@ Details:
   the files.
 - Allowances and overrides apply to local runs only. Warehouse tests, builds and deploys never read
   them.
-- Editing an allowance or an override converts the tests again; the conversion cache keys on both.
 - `[testing.local] allow` is for Snowflake projects. In a project on any other adapter it fails
   compile.
 

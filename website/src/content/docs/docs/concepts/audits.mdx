@@ -122,22 +122,18 @@ SQL attachments accept the same option, for example
 `valid_order_rate (condition "order_id IS NOT NULL", meta (region "emea"), ...)`.
 
 `meta` must be a mapping with string keys and JSON values; anything else is a compile error that
-names the offending value. It is never passed to the audit SQL and never affects evaluation,
-thresholds, or audit fingerprints, so changing only `meta` reruns nothing that a `description`
-change would not. It is recorded with each result in the `audit_meta_json` column of
+names the offending value. It is never passed to the audit SQL and never affects evaluation or
+thresholds. It is recorded with each result in the `audit_meta_json` column of
 `_sqlbuild_audit_results`, as `audit_meta` in the `audit_completed` lifecycle event, and as
 `audit_meta` on audit checks in JSON output.
 
 ## Result history
 
-Native warehouse adapters best-effort append confirmed audit outcomes to
-`_sqlbuild_audit_results`. Rows are immutable and use deterministic IDs, so retrying the same result
-is idempotent. Projection failure is reported separately and does not change the audit outcome or
-command exit code. A results table created before `audit_meta_json` existed gains that nullable
-column the first time a result with `meta` is recorded. A failure a build [ignored](#ignoring-audit-failures) is
-recorded with outcome `error` and `{"ignored": true}` in `metadata_json`; its `audit_completed`
-event carries `"ignored": true`. Lifecycle sinks can also consume the corresponding `audit_completed` fact, which
-is published as each audit finishes.
+Confirmed audit outcomes are appended to `_sqlbuild_audit_results`. Write failures are reported
+separately without changing the audit outcome or command exit code. A failure a build
+[ignored](#ignoring-audit-failures) is recorded with outcome `error` and `{"ignored": true}` in
+`metadata_json`; its `audit_completed` event carries `"ignored": true`. Lifecycle sinks also
+receive an `audit_completed` event as each audit finishes.
 
 ## Built-in audits
 

@@ -243,8 +243,7 @@ it:
 - a mock or `__table_fn__` fixture the test uses that reads a helper calling a reference.
 
 A malformed reference call in a helper or expected CTE, such as `__source("raw", "orders")`, is a
-`P012` error at the call. Reference calls are found outside comments and quoted text, following the
-project adapter's quoting and comment rules.
+`P012` error at the call. Reference calls inside comments and quoted strings are ignored.
 
 ### CTE syntax
 
@@ -405,22 +404,13 @@ assertion can read a table-function fixture directly. To test the table function
 
 How often the fixture's rows appear depends on the call:
 
-- A call without an `OVER` clause runs once per input row, so the fixture is joined to each row
-  before it in the `FROM` clause, as the function's result for that row.
-- A call with `OVER (PARTITION BY ...)`, such as a [Python table
-  function](functions.md#python-table-functions), stands for its whole output: write
-  exactly the rows the call returns, and the model reads each fixture row once, however many input
-  rows there are. As in a build, those rows don't belong to an input row, so the columns of the
-  relations before the call in its `FROM` clause are NULL in them, except the `PARTITION BY`
-  columns. A build gives those the partition's value; a test gives each one the value of the
-  fixture's column with the same name, for a partition column written as `p.customer_id` and a
-  fixture that names its columns. Otherwise it is NULL too.
-
-  Conditions in `WHERE`, or in an `ON` after the call, on the relations before the call therefore
-  remove the fixture rows, unless they test only `PARTITION BY` columns the fixture supplies. Joins
-  before the call only combine its inputs, so they read the inputs' own columns. With several partitioned calls
-  in one `FROM` clause, a later call's inputs include the earlier calls' rows, so their columns
-  read as NULL in the later call's rows.
+- **Without `OVER`:** the fixture is joined once per input row before it in the `FROM` clause.
+- **With `OVER (PARTITION BY ...)`** (such as a [Python table function](functions.md#python-table-functions)):
+  the fixture supplies the call's whole output, read once regardless of input row count. Columns
+  from earlier relations in the `FROM` clause read as `NULL` in those rows, except `PARTITION BY`
+  columns whose names match a column in the fixture (which take the fixture's value). Filters in
+  `WHERE` or later `ON` clauses on earlier relations therefore drop fixture rows unless they check
+  matching `PARTITION BY` columns.
 
 ```sql
 -- sql/models/smoothed_payments.sql reads:
