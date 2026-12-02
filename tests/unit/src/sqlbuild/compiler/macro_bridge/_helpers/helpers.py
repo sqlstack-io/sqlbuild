@@ -9,6 +9,7 @@ import types
 import zipfile
 import zipimport
 from dataclasses import replace
+from importlib.abc import Loader
 from importlib.machinery import EXTENSION_SUFFIXES, ExtensionFileLoader, ModuleSpec
 from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
@@ -154,6 +155,27 @@ def unlocated_extension_module(root: Path) -> object:
         "flavor", ExtensionFileLoader("flavor", str(path)), origin=str(path)
     )
     module.__file__ = str(path)
+    return module
+
+
+def mismatched_extension_module(root: Path) -> object:
+    """An extension loader reading one file under a spec that names another as its origin."""
+
+    named: Path = root / f"flavor{EXTENSION_SUFFIXES[0]}"
+    _ = named.write_bytes(b"compiled flavor")
+    loader: ExtensionFileLoader = ExtensionFileLoader("flavor", str(root / "real.so"))
+    module: types.ModuleType = types.ModuleType("flavor")
+    module.__spec__ = ModuleSpec("flavor", loader, origin=str(named))
+    return module
+
+
+def non_file_loader_module(root: Path) -> object:
+    """A module from a loader that reads no file, under a spec naming a real file."""
+
+    path: Path = root / "flavor.py"
+    _ = path.write_text("VALUE = 1\n", encoding="utf-8")
+    module: types.ModuleType = types.ModuleType("flavor")
+    module.__spec__ = ModuleSpec("flavor", Loader(), origin=str(path))
     return module
 
 
