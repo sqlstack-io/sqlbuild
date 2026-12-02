@@ -8,10 +8,11 @@ use sqlbuild_core::redaction::main::redact_error_text::redact_error_text;
 
 use crate::platform::constants::RUN_FAILURE_NODE_LIMIT;
 use crate::platform::models::{PlatformEvent, RunFailureEvent};
+use crate::runs::_helpers::groups::root_failures::root_failures;
 use crate::runs::_helpers::lifecycle::error_text::finished_failure;
 use crate::runs::models::{
-    RunChangeRequest, RunFailureCause, RunFailurePhase, RunNodeFailure, RunOrigin, RunOutcome,
-    RunTrigger, RunTriggerKind,
+    GroupRootFailure, RunChangeRequest, RunFailureCause, RunFailurePhase, RunKind, RunNodeFailure,
+    RunOrigin, RunOutcome, RunTrigger, RunTriggerKind,
 };
 use crate::snapshots::main::reads::read_snapshot_nodes::read_snapshot_nodes;
 use crate::store::errors::ControlError;
@@ -128,9 +129,16 @@ pub(crate) async fn publish_run_failure(
         (failed_node_count, run["status_reason"].as_str()),
         &recall,
     );
+    let run_kind: RunKind = serde_json::from_value(run["kind"].clone()).map_err(invalid)?;
+    let mut roots: Vec<GroupRootFailure> = Vec::new();
+    if run_kind == RunKind::Group {
+        (transaction, roots) = root_failures(transaction, request.run_id).await?;
+    }
+    let root_failure_count = i64::try_from(roots.len()).unwrap_or(i64::MAX);
+    roots.truncate(usize::try_from(RUN_FAILURE_NODE_LIMIT).unwrap_or_default());
     let platform = PlatformEvent::RunFailed(Box::new(RunFailureEvent {
         run_id: request.run_id,
-        run_kind: serde_json::from_value(run["kind"].clone()).map_err(invalid)?,
+        run_kind,
         job_key: run["job_key"].as_str().map(str::to_owned),
         location_id: serde_json::from_value(run["location_id"].clone()).map_err(invalid)?,
         target: run["target"].as_str().unwrap_or_default().to_owned(),
@@ -153,6 +161,8 @@ pub(crate) async fn publish_run_failure(
             .filter_map(|row| row["node_key"].as_str().map(str::to_owned))
             .collect(),
         skipped_node_count: counted(&["skipped"]),
+        root_failures: roots,
+        root_failure_count,
     }));
     let occurred_at = transaction.now;
     let appended;

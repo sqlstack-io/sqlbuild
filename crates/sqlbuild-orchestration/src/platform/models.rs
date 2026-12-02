@@ -6,8 +6,8 @@ use crate::declarations::models::TriggerDefinition;
 use crate::discovered_sets::models::DiscoveredSetStatus;
 use crate::platform::_helpers::health::current_instance::{CurrentInstance, current_instance};
 use crate::runs::models::{
-    RunAuditFailure, RunFailureCause, RunKind, RunLogRetention, RunNodeFailure, RunOutcome,
-    RunTrigger,
+    GroupRootFailure, RunAuditFailure, RunFailureCause, RunKind, RunLogRetention, RunNodeFailure,
+    RunOutcome, RunTrigger,
 };
 use crate::sensors::models::{SensorEvaluationRequest, SensorFunctionOutcome};
 use crate::snapshots::models::{SnapshotRecord, SnapshotRetention};
@@ -831,6 +831,11 @@ pub struct RunFailureEvent {
     /// The first skipped nodes by key.
     pub skipped_nodes: Vec<String>,
     pub skipped_node_count: i64,
+    /// A group run's first 20 root failures, by job and node, each with what it held back; empty for other runs.
+    #[serde(default)]
+    pub root_failures: Vec<GroupRootFailure>,
+    #[serde(default)]
+    pub root_failure_count: i64,
 }
 
 impl PlatformEvent {
