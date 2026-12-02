@@ -4,6 +4,7 @@ use crate::planner_phases::constants::UNBOUNDED_CURSOR_MARK;
 use crate::planner_resolution::_helpers::cursor::cursor_model::{
     compute_model_cursor_bounds, unbounded,
 };
+use crate::planner_resolution::_helpers::cursor::cursor_ranges::model_cursor_snapshot;
 use crate::planner_resolution::constants::CURSOR_START;
 use crate::planner_resolution::main::references::model_hook_entries::model_hook_entries;
 use crate::planner_resolution::models::Resolution;
@@ -30,7 +31,6 @@ use sqlbuild_python_front::model_config::main::config::config_text_object::confi
 use sqlbuild_python_front::model_config::main::config::model_values::model_values;
 use sqlbuild_python_project::compile_attachment::main::resolve_cursor_input_roles::resolve_cursor_input_roles;
 use sqlbuild_python_project::compiled_views::main::compiled_models::model_name::model_name;
-use sqlbuild_python_project::compiled_views::main::compiled_models::name_object::name_object;
 use sqlbuild_python_project::compiled_views::main::compiled_models::query_sql::query_sql;
 
 const APPEND_STRATEGY: &str = "append";
@@ -156,8 +156,7 @@ fn starts_at_target_watermark(request: &ModelSqlRequest<'_>) -> PyResult<bool> {
     if request.replaces_relation {
         return Ok(false);
     }
-    let cursor_snapshot = native_field(&request.snapshot, "cursor_snapshots")?
-        .call_method1("get", (name_object(&request.model)?,))?;
+    let cursor_snapshot = model_cursor_snapshot(&request.model, &request.snapshot)?;
     Ok(cursor_snapshot.is_none() || !native_field(&cursor_snapshot, "target_max")?.is_none())
 }
 

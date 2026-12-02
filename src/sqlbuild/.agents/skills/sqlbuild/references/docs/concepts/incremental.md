@@ -54,7 +54,7 @@ SELECT id, customer_id, created_at
 FROM __source("raw_events")
 ```
 
-When `append_cursor_inclusive` is `true` (the default), the lower bound uses `>=`, which may duplicate the boundary row but avoids missing late-arriving data with the same cursor value. Set to `false` for an exclusive (`>`) lower bound if your cursor values are guaranteed unique. A build that creates or replaces the table, such as the first build, always includes its lower bound.
+When `append_cursor_inclusive` is `true` (the default), the lower bound uses `>=`, which may duplicate the boundary row but avoids missing late-arriving data with the same cursor value. Set to `false` for an exclusive (`>`) lower bound if your cursor values are guaranteed unique. While the table holds no rows, such as on the first build or a rebuild, the lower bound stays inclusive.
 
 Append without a cursor is also valid. The model simply inserts all rows from the source query on every run.
 
