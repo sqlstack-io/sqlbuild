@@ -11,6 +11,9 @@ _STATEMENT_METHODS: frozenset[str] = frozenset(
     {"execute", "executemany", "query", "query_row_block_stream"}
 )
 _APPROVED_BOUNDARIES: dict[str, frozenset[tuple[str, str]]] = {
+    "adapter/contract/classes/duckdb_backed_adapter.py": frozenset(
+        {("DuckDbBackedAdapter._set_utc_time_zone", "execute")}
+    ),
     "adapter/contract/classes/observed_connection.py": frozenset(
         {
             ("ObservedConnection.execute", "execute"),
