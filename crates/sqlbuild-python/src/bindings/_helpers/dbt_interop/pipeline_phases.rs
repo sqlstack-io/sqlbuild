@@ -4,7 +4,9 @@ use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyModuleMethods, PyRes
 use pyo3::types::PyDict;
 use pyo3::{IntoPyObject, pyfunction, wrap_pyfunction};
 
-use crate::bindings::_helpers::build_command::completion::plan_own_tables;
+use crate::bindings::_helpers::build_command::completion::{
+    AUDIT_HISTORY_TABLES, plan_own_tables, selects_audits,
+};
 use crate::bindings::_helpers::dbt_interop::execution::render_dbt_execution_summary_footer;
 use crate::bindings::_helpers::dbt_interop::pipeline_prologue::progress;
 use crate::bindings::_helpers::dbt_interop::plan::render_dbt_interop_plan;
@@ -30,6 +32,8 @@ use sqlbuild_python_compile::compile_driver::main::setup::project_target_setting
 use sqlbuild_python_front::command_runtime::main::resolve_concurrency::resolve_concurrency;
 use sqlbuild_python_front::contracts::main::resolve_target_config::resolve_target_config;
 use sqlbuild_python_output::build_progress::models::ConnectionProgressReporter;
+use sqlbuild_python_project::planner_strategy::constants::MODEL_ATTACHMENT;
+use std::collections::HashSet;
 
 const OPTIONS: (&[&str], &[&str]) = (
     &["request", "invocation"],
@@ -298,6 +302,52 @@ fn own_tables_location<'py>(
         Some((database, schema)) => tuple(py, &[database, schema]),
         None => Ok(none(py)),
     }
+}
+
+/// S105 before dbt writes when `sqb dbt build` selects audited SQLBuild models and no own-tables place.
+pub(crate) fn require_audit_history_place<'py>(
+    request: &Bound<'py, PyAny>,
+    invocation: &Bound<'py, PyAny>,
+    compiled: &Bound<'py, PyAny>,
+    plan: &Bound<'py, PyAny>,
+) -> PyResult<()> {
+    let py: Python<'py> = request.py();
+    let build: bool = native_field(request, "command")?.eq(native_field(
+        &record_class(py, RecordId::DbtInteropCommand)?,
+        "BUILD",
+    )?)?;
+    if !build || !native_field(plan, "sqlbuild_skip_reason")?.is_none() {
+        return Ok(());
+    }
+    let mut selected: HashSet<(String, String)> = HashSet::new();
+    for name in
+        native_field(&native_field(plan, "selection")?, "sqlbuild_model_names")?.try_iter()?
+    {
+        selected.insert((MODEL_ATTACHMENT.to_owned(), name?.extract()?));
+    }
+    let project: Bound<'py, PyAny> = native_field(compiled, "project")?;
+    if !selects_audits(&project, (&selected, &HashSet::new()))? {
+        return Ok(());
+    }
+    let adapter: Bound<'py, PyAny> = native_field(compiled, "adapter")?;
+    let connection: Bound<'py, PyAny> = resolve_dbt_connection_config(
+        py,
+        Some(keywords(
+            py,
+            &[
+                ("request", request.clone()),
+                ("invocation", invocation.clone()),
+                ("compiled", compiled.clone()),
+            ],
+        )?),
+    )?;
+    project_target_settings(
+        &native_field(invocation, "discovered_inputs")?,
+        &project,
+        (&connection, &adapter),
+    )?
+    .own_tables_place(&adapter, || Ok(Some(AUDIT_HISTORY_TABLES)))?;
+    Ok(())
 }
 
 /// Execute the planned SQLBuild phase with the selected target's execution limits.

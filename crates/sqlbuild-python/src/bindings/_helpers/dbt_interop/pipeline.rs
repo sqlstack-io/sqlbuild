@@ -11,6 +11,7 @@ use std::time::Instant;
 use crate::bindings::_helpers::dbt_interop::cli::resolve_dbt_config;
 use crate::bindings::_helpers::dbt_interop::execution::build_failed_sqlbuild_model_names;
 use crate::bindings::_helpers::dbt_interop::execution::build_merged_dbt_execution_argv;
+use crate::bindings::_helpers::dbt_interop::pipeline_phases::require_audit_history_place;
 use crate::bindings::_helpers::dbt_interop::pipeline_phases::resolve_dbt_connection_config;
 use crate::bindings::_helpers::dbt_interop::pipeline_phases::run_dbt_sqlbuild_work;
 use crate::bindings::_helpers::dbt_interop::pipeline_prologue::progress;
@@ -160,6 +161,7 @@ fn execute_dbt_interop_from_project(request: &Bound<'_, PyAny>) -> PyResult<i64>
             ("merged_dbt_argv", merged.clone()),
         ],
     )?;
+    require_audit_history_place(request, &invocation, &compiled, &plan)?;
     let execution = call_with(
         &native_attr(py, NativeAttr::ExecuteDbtWithoutStateTracking)?,
         &[

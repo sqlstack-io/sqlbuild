@@ -477,10 +477,12 @@ def _matches(*, entry: AuditPlanEntry, result: AuditExecutionResult) -> bool:
 def _create_schema(
     *, adapter: BaseAdapter, connection: Any, database: str | None, schema: str
 ) -> None:
-    """Create the history schema, which SQLBuild's own-tables place may not have yet."""
+    """Create the history schema, accepting a failed create when the schema already exists."""
 
     try:
         for sql in adapter.render_create_schema(database=database, schema=schema):
             _ = adapter.execute(connection=connection, sql=sql)
     except Exception as error:
+        if adapter.schema_exists(connection=connection, database=database, schema=schema):
+            return
         raise AuditResultStorageError("failed to create the audit history schema") from error

@@ -2011,6 +2011,8 @@ class DeferClonePlacementRefusalE2ETestCase:
 
     description: str
     live_target_lines: str
+    adapter_source: str
+    order_totals_header: str
     expected_error: str
 
 

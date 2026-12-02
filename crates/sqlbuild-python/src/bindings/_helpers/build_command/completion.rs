@@ -24,6 +24,7 @@ use crate::bindings::_helpers::cost_report::degradation::finalize_build_cost as 
 use crate::bindings::_helpers::cost_report::degradation::finalize_build_cost_within as finalize_cost_within;
 use crate::bindings::_helpers::cost_report::degradation::render_build_cost;
 use crate::bindings::_helpers::cost_report::functions::cost_output_payload;
+use sqlbuild_analysis::assembly::project::types::ObjectKey;
 use sqlbuild_core::build_progress::models::PythonNodeText;
 use sqlbuild_core::check_command::models::{CheckResultText, CheckStatus};
 use sqlbuild_python_base::boundary::main::call_with::call_with;
@@ -54,8 +55,11 @@ use sqlbuild_python_output::build_progress::main::format_build_footer_with::form
 use sqlbuild_python_output::result_output::main::results::format_build_execution_json::format_build_execution_json;
 use sqlbuild_python_output::result_output::main::results::format_build_execution_json_with::format_build_execution_json_with;
 use sqlbuild_python_output::result_output::main::results::write_execution_json_output::write_execution_json_output;
+use sqlbuild_python_planner::planner_strategy::main::audit_entries::audit_is_selected::audit_is_selected;
+use sqlbuild_python_project::compiled_views::main::project::audits::audits;
 use sqlbuild_python_project::native_host::main::runs_in_own_tables::runs_in_own_tables;
 use sqlbuild_state::runs::constants::BUILD_COMMAND;
+use std::collections::HashSet;
 
 const SUCCESS_STATUS: &str = "success";
 const CHECK_KIND: &str = "check";
@@ -157,6 +161,19 @@ pub(crate) fn plan_own_tables(
         &[("plan", plan.clone()), (PAUSE_DYNAMIC, pause_dynamic)],
     )?;
     Ok((held.len()? > 0).then_some(DYNAMIC_PAUSE_TABLES))
+}
+
+/// Whether a selection runs any of the project's audits, before a plan exists.
+pub(crate) fn selects_audits(
+    project: &Bound<'_, PyAny>,
+    selected: (&HashSet<ObjectKey>, &HashSet<String>),
+) -> PyResult<bool> {
+    for audit in audits(project)?.try_iter()? {
+        if audit_is_selected(&audit?, selected)? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// A resolved own-tables place as a `Location`.

@@ -2411,7 +2411,7 @@ def prepare_preserve_own_tables_project(
     )
 
 
-_NO_DEFAULT_SCHEMA_ADAPTER: str = (
+NO_DEFAULT_SCHEMA_ADAPTER: str = (
     "from sqlbuild.adapters.duckdb.classes.duckdb_adapter import DuckDbAdapter\n\n\n"
     "class DuckDbNoDefaultSchemaAdapter(DuckDbAdapter):\n"
     '    adapter_name = "duckdb_costs"\n\n'
@@ -2437,7 +2437,7 @@ def prepare_unplaced_own_tables_project(*, tmp_path: Path) -> Path:
     project_dir: Path = prepare_preserve_own_tables_project(
         tmp_path=tmp_path,
         target_lines='schema = "preserve"\n',
-        adapter_source=_NO_DEFAULT_SCHEMA_ADAPTER,
+        adapter_source=NO_DEFAULT_SCHEMA_ADAPTER,
     )
     _ = (project_dir / "sql/models/orders.sql").write_text(_AUDITED_ORDERS, encoding="utf-8")
     (project_dir / "sql/seeds").mkdir(parents=True, exist_ok=True)
