@@ -43,9 +43,9 @@ function theme(name, type, c) {
 }
 
 export const sqlbuildDark = theme('sqlbuild-dark', 'dark', {
-	bg: '#1b1b1b',
-	fg: '#d4d4d2',
-	line: '#2a2a2a',
+	bg: '#111418',
+	fg: '#c9cdd4',
+	line: '#1f232a',
 	primary: '#3788e8',
 	keyword: '#5aa9e6',
 	string: '#79c98a',
@@ -56,9 +56,9 @@ export const sqlbuildDark = theme('sqlbuild-dark', 'dark', {
 });
 
 export const sqlbuildLight = theme('sqlbuild-light', 'light', {
-	bg: '#fafafa',
-	fg: '#27272a',
-	line: '#e7e7e7',
+	bg: '#fbfcfe',
+	fg: '#2b3038',
+	line: '#e6e8eb',
 	primary: '#2677d9',
 	keyword: '#1a56c4',
 	string: '#0a7a3f',

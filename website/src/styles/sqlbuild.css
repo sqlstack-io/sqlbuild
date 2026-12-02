@@ -14,42 +14,42 @@
 	--sl-line-height-headings: 1.25;
 
 	/* Dark (Starlight's default) */
-	--sqb-bg: #171717;
-	--sqb-panel: #1c1c1c;
-	--sqb-fg: #ededec;
-	--sqb-muted: #a3a3a1;
-	--sqb-faint: #6e6e6c;
-	--sqb-line: rgba(255, 255, 255, 0.08);
-	--sqb-line-strong: rgba(255, 255, 255, 0.14);
+	--sqb-bg: #0d0f12;
+	--sqb-panel: #171a1f;
+	--sqb-fg: #e9ebef;
+	--sqb-muted: #9ba1ac;
+	--sqb-faint: #626975;
+	--sqb-line: rgba(176, 184, 198, 0.1);
+	--sqb-line-strong: rgba(176, 184, 198, 0.18);
 	--sqb-primary: #3788e8;
 	--sqb-accent-soft: rgba(55, 136, 232, 0.12);
-	--sqb-code-bg: #1b1b1b;
+	--sqb-code-bg: #111418;
 	--sqb-warning: #f0c267;
 
 	--sl-color-accent-low: #0f2440;
 	--sl-color-accent: #3788e8;
 	--sl-color-accent-high: #a9cdf6;
-	--sl-color-white: #ededec;
-	--sl-color-gray-1: #d6d6d4;
-	--sl-color-gray-2: #b8b8b6;
-	--sl-color-gray-3: #a3a3a1;
-	--sl-color-gray-4: #6e6e6c;
-	--sl-color-gray-5: #2c2c2c;
-	--sl-color-gray-6: #1c1c1c;
-	--sl-color-black: #171717;
+	--sl-color-white: #e9ebef;
+	--sl-color-gray-1: #d4d7dd;
+	--sl-color-gray-2: #b4b9c2;
+	--sl-color-gray-3: #9ba1ac;
+	--sl-color-gray-4: #626975;
+	--sl-color-gray-5: #2a2f37;
+	--sl-color-gray-6: #171a1f;
+	--sl-color-black: #0d0f12;
 }
 
 :root[data-theme='light'] {
 	--sqb-bg: #ffffff;
 	--sqb-panel: #ffffff;
-	--sqb-fg: #1b1b1b;
-	--sqb-muted: #5c5c5a;
-	--sqb-faint: #9a9a98;
-	--sqb-line: rgba(0, 0, 0, 0.08);
-	--sqb-line-strong: rgba(0, 0, 0, 0.15);
+	--sqb-fg: #171a1f;
+	--sqb-muted: #626a76;
+	--sqb-faint: #98a0ad;
+	--sqb-line: rgba(28, 32, 38, 0.08);
+	--sqb-line-strong: rgba(28, 32, 38, 0.16);
 	--sqb-primary: #2677d9;
 	--sqb-accent-soft: rgba(38, 119, 217, 0.08);
-	--sqb-code-bg: #fafafa;
+	--sqb-code-bg: #fbfcfe;
 	--sqb-warning: #aa6c16;
 
 	--sl-color-accent-low: #e3eefb;
