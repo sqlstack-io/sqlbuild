@@ -213,7 +213,7 @@ describe('warehouseSyncOf', () => {
 			sqb_version: '1.0.0',
 			published_at: '2026-11-08T12:00:00Z',
 			changes: [],
-			connection: { adapter: 'snowflake', account: 'orders-account', user: 'orders_loader', role: 'LOADER', warehouse: 'ORDERS_WH', database: 'ORDERS', auth_method: 'key_pair' }
+			connection: { adapter: 'snowflake', account: 'orders-account', user: 'orders_loader', role: 'LOADER', warehouse: 'ORDERS_WH', database: 'ORDERS', auth_method: 'key_pair', warehouses: [{ group: 'build', job: 'nightly_orders', warehouse: 'LARGE_WH', origin: 'job' as const, setting: '[settings] warehouse', environment: [] }, { group: 'query', warehouse: 'ORDERS_WH', origin: 'connection' as const, environment: ['SNOWFLAKE_WAREHOUSE'] }] }
 		};
 		expect(toWarehouseConnection(location, [], published).details).toEqual({
 			adapter: 'snowflake',
@@ -223,7 +223,12 @@ describe('warehouseSyncOf', () => {
 			role: 'LOADER',
 			warehouse: 'ORDERS_WH',
 			database: 'ORDERS',
-			authMethod: 'key_pair'
+			authMethod: 'key_pair',
+			// A field the server leaves out reads as null, so a job's own warehouse and a group's look the same to the page.
+			warehouses: [
+				{ group: 'build', job: 'nightly_orders', warehouse: 'LARGE_WH', origin: 'job', setting: '[settings] warehouse', environment: [] },
+				{ group: 'query', job: null, warehouse: 'ORDERS_WH', origin: 'connection', setting: null, environment: ['SNOWFLAKE_WAREHOUSE'] }
+			]
 		});
 		expect(connectionDetailsOf({ ...published, connection: null })).toBeNull();
 		expect(toWarehouseConnection(location, []).details).toBeNull();

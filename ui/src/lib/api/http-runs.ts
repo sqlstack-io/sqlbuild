@@ -1,7 +1,7 @@
 import type { components } from '$control/schema.d.ts';
 import { isActiveRun, isUnfinishedNode, UNFINISHED_NODE_STATUSES } from '$lib/status';
 import type { Capability, Principal } from './types';
-import type { AdhocRunCheck, LaunchVerb, NodeCounts, NodeKind, PlanChanged, PlanDocument, PlanPage, PlanPageSection, PlanResult, PlanWarning, QueueEntry, QueueWait, Run, RunDetail, RunListQuery, RunNode, RunNodeStatus, RunRow, RunRowPage, RunRowQuery, RunTabCounts, RunEvent, RunEventCheck, RunEventLevel, RunOutputLine, RunStatement, RunStatementPage, IgnoredAuditFailure, RunCostRow, CostGroup, CostSummary, PriceSource, NodeBuildCost } from './types/operate';
+import type { AdhocRunCheck, GroupRootFailure, LaunchVerb, NodeCounts, NodeKind, PlanChanged, PlanDocument, PlanPage, PlanPageSection, PlanResult, PlanWarning, QueueEntry, QueueWait, Run, RunDetail, RunListQuery, RunNode, RunNodeStatus, RunRow, RunRowPage, RunRowQuery, RunTabCounts, RunEvent, RunEventCheck, RunEventLevel, RunOutputLine, RunStatement, RunStatementPage, IgnoredAuditFailure, RunCostRow, CostGroup, CostSummary, PriceSource, NodeBuildCost } from './types/operate';
 import { RECALL_EVENT_TYPES, SCHEDULER_FACTS } from './types/operate';
 
 type Wire = components['schemas'];
@@ -415,8 +415,13 @@ export function runDetailOf(run: Run, wire: Wire['RunRecord'], listed: Run[], no
 		waits: [],
 		rerunFromFailureNodes: nodes.filter((n) => isUnfinishedNode(n.status)).map((n) => n.nodeKey),
 		rerunOf: run.rerunOfRunId ? (byId.get(run.rerunOfRunId) ?? null) : null,
-		reruns: listed.filter((r) => r.rerunOfRunId === run.id)
+		reruns: listed.filter((r) => r.rerunOfRunId === run.id),
+		rootFailures: []
 	};
+}
+
+export function toRootFailure(wire: Wire['GroupRootFailure']): GroupRootFailure {
+	return { jobKey: wire.job_key, nodeKey: wire.node_key ?? null, blockedJobs: wire.blocked_jobs, blockedNodes: wire.blocked_nodes, blockedNodeCount: wire.blocked_node_count };
 }
 
 /**

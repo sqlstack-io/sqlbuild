@@ -47,6 +47,12 @@ const freePort = () =>
 /** Whether a child process is still running: neither exited nor killed by a signal. */
 const alive = (c: ChildProcess) => c.exitCode === null && c.signalCode === null;
 
+/**
+ * What a test adds to the served project: lines appended to `sqlbuild_project.toml`, and environment the
+ * server, the location and the workers they start all see.
+ */
+export type RealServerOptions = { projectToml?: string; env?: Record<string, string> };
+
 export class RealServer {
 	/** The project's copy; the location publishes whatever is in it, so nothing else goes there. */
 	readonly dir: string;
@@ -60,13 +66,16 @@ export class RealServer {
 	/** The control database's name on the PostgreSQL server, and its URL. */
 	private readonly database = `sqb_ui_${randomUUID().replaceAll('-', '')}`;
 	private readonly control: string;
+	private readonly env: Record<string, string>;
 
-	constructor() {
+	constructor({ projectToml = '', env = {} }: RealServerOptions = {}) {
 		if (!POSTGRES) throw new Error('SQB_TEST_CONTROL_POSTGRES_URL names no PostgreSQL server for the control database');
 		this.root = mkdtempSync(join(tmpdir(), 'sqb-real-ui-'));
 		this.dir = join(this.root, 'project');
 		this.gate = join(this.root, 'release-hold');
 		cpSync(PROJECT, this.dir, { recursive: true });
+		if (projectToml) writeFileSync(join(this.dir, 'sqlbuild_project.toml'), `${readFileSync(join(this.dir, 'sqlbuild_project.toml'), 'utf8')}\n${projectToml}`);
+		this.env = env;
 		const url = new URL(POSTGRES);
 		url.pathname = `/${this.database}`;
 		this.control = url.toString();
@@ -117,7 +126,7 @@ export class RealServer {
 			`[server]\nhost = "127.0.0.1"\nport = ${serverPort}\n\n[trusted_proxy]\norigin = "${this.uiUrl}"\n\n[trusted_proxy.identities]\n${USER} = "${person.principal_id}"\n\n` +
 				`[[launchers.local]]\nlocation = "${LOCATION}"\ntarget = "${TARGET}"\nserver_url = "${serverUrl}"\nmax_workers = 1\nproject_dir = "${this.dir}"\nexecutable = "${SQB}"\n`
 		);
-		const env = { RERUN_FIXTURE_GATE: this.gate };
+		const env = { RERUN_FIXTURE_GATE: this.gate, ...this.env };
 		this.start('server', SQB, ['server', '--config', config], this.dir, { ...env, SQLBUILD_CONTROL_DATABASE_URL: this.control });
 		this.start('location', SQB, ['location', 'serve', '--server', serverUrl, '--location-id', this.locationId, '--target', TARGET], this.dir, { ...env, SQLBUILD_LOCATION_TOKEN: token });
 		this.start('ui', 'npx', ['vite', 'preview', '--host', '127.0.0.1', '--port', String(uiPort), '--strictPort'], UI_DIR, {

@@ -45,11 +45,13 @@ use crate::run_output::models::{
     OutputPageQuery, OutputSearch, OutputSearchQuery, OutputStream, RunOutputIndex,
 };
 use crate::runs::main::listings::list_person_member_nodes::list_person_member_nodes;
+use crate::runs::main::listings::list_person_root_failures::list_person_root_failures;
 use crate::runs::main::listings::list_person_run_edges::list_person_run_edges;
 use crate::runs::main::listings::list_person_run_nodes::list_person_run_nodes;
+use crate::runs::main::listings::list_person_run_warehouses::list_person_run_warehouses;
 use crate::runs::models::{
-    NodeRunRecord, RunEdgeRecord, RunEventRecord, RunIgnoredAuditFailure, RunNodeFailure,
-    RunNodeRecord, RunNodesRecord, RunOutput, RunStatementRecord, RunStatementSql,
+    GroupRootFailure, NodeRunRecord, RunEdgeRecord, RunEventRecord, RunIgnoredAuditFailure,
+    RunNodeFailure, RunNodeRecord, RunNodesRecord, RunOutput, RunStatementRecord, RunStatementSql,
 };
 use crate::scheduler::main::list_person_target_ticks::list_person_target_ticks;
 use crate::scheduler::main::list_person_ticks::list_person_ticks;
@@ -58,7 +60,7 @@ use crate::sensors::main::read_person_sensor::read_person_sensor;
 use crate::sensors::main::read_person_sensor_events::read_person_sensor_events;
 use crate::sensors::models::{PersonSensorState, SensorEventChoice, SensorTrialEvents};
 use crate::snapshots::main::reads::list_person_snapshots::list_person_snapshots;
-use crate::snapshots::models::PublishedSnapshot;
+use crate::snapshots::models::{EffectiveWarehouse, PublishedSnapshot};
 use crate::store::models::ControlStore;
 use crate::warehouse_history::main::checks::read_person_run_ignored_audits::read_person_run_ignored_audits;
 use crate::warehouse_history::main::costs::read_person_cost_summary::read_person_cost_summary;
@@ -114,6 +116,29 @@ pub(crate) async fn run_member_nodes(
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
 ) -> Result<Json<Vec<RunNodesRecord>>, ApiError> {
     list_person_member_nodes(
+        &store,
+        (&context, principal),
+        (location_id, &target, run_id),
+        default_role,
+    )
+    .await?
+    .map(Json)
+    .ok_or_else(|| not_found("run not found"))
+}
+
+#[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/root-failures", operation_id = "listPersonRunRootFailures",
+    params(("location_id" = Uuid, Path), ("target" = String, Path), ("run_id" = Uuid, Path)),
+    responses((status = 200, body = Vec<GroupRootFailure>, description = "A group run's root failures by job and node, each with the other jobs and the nodes held back because of it, as its run_failed event lists them; empty while no member has failed"),
+        (status = 401, description = "Session rejected"), (status = 403, body = crate::api::models::ApiErrorBody),
+        (status = 404, description = "Run not found for a person who may view the whole target")),
+    security(("session" = []), ("cliSession" = [])))]
+pub(crate) async fn run_root_failures(
+    (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
+    Extension(default_role): Extension<DefaultRole>,
+    Path((location_id, target, run_id)): Path<(Uuid, String, Uuid)>,
+    Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
+) -> Result<Json<Vec<GroupRootFailure>>, ApiError> {
+    list_person_root_failures(
         &store,
         (&context, principal),
         (location_id, &target, run_id),
@@ -299,6 +324,29 @@ pub(crate) async fn run_ignored_audits(
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
 ) -> Result<Json<Vec<RunIgnoredAuditFailure>>, ApiError> {
     read_person_run_ignored_audits(
+        &store,
+        (&context, principal),
+        (location_id, &target, run_id),
+        default_role,
+    )
+    .await?
+    .map(Json)
+    .ok_or_else(|| not_found("run not found"))
+}
+
+#[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/warehouses", operation_id = "listPersonRunWarehouses",
+    params(("location_id" = Uuid, Path), ("target" = String, Path), ("run_id" = Uuid, Path)),
+    responses((status = 200, body = Vec<EffectiveWarehouse>, description = "The warehouses the run connects with and where each was set; a group run lists its current members'; empty for an adapter without session warehouses"),
+        (status = 401, description = "Session rejected"), (status = 403, body = crate::api::models::ApiErrorBody),
+        (status = 404, description = "Run not found for a person who may view the whole target")),
+    security(("session" = []), ("cliSession" = [])))]
+pub(crate) async fn run_warehouses(
+    (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
+    Extension(default_role): Extension<DefaultRole>,
+    Path((location_id, target, run_id)): Path<(Uuid, String, Uuid)>,
+    Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
+) -> Result<Json<Vec<EffectiveWarehouse>>, ApiError> {
+    list_person_run_warehouses(
         &store,
         (&context, principal),
         (location_id, &target, run_id),

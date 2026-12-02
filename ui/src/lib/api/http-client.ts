@@ -10,7 +10,7 @@ import { LIVE_OUTPUT_ROWS, SEARCH_PARTS, followedOutput, outputLive, pageQuery, 
 import { findNode, nodeDetailOf, toCatalogNodes, nodeJobsOf, toMicrobatchCoverage, toNodeRuns, toColumnLineage, toNodeStates, toNodeStatusDelta } from './http-catalog';
 import { auditMatches, toAuditEntry } from './http-audit';
 import { toSnapshotChanges } from './http-changes';
-import { manualConnectionTest, missingSecretsEventOf, snapshotOf, toLocationDetail, toLocationSummary, toWarehouseConnection, warehouseSyncOf } from './http-locations';
+import { manualConnectionTest, missingSecretsEventOf, snapshotOf, toEffectiveWarehouse, toLocationDetail, toLocationSummary, toWarehouseConnection, warehouseSyncOf } from './http-locations';
 import { toAccount, toRoleAssignments, toServerSettings } from './http-people';
 import { toIssuedKey, toServiceAccount } from './http-service-accounts';
 import { toMaintenanceHistory } from './http-maintenance';
@@ -21,14 +21,14 @@ import { toHealthDetails, toServerHealth } from './http-health';
 import { roleDetailOf, toRoleDefinition } from './http-roles';
 import { jobDetailOf, runWindowOf, toJob, toTick, toTrigger, toTriggerStateEvent, triggerDetailOf } from './http-jobs';
 import { timelineOf } from './http-timeline';
-import { RUN_WINDOW, groupRunNodes, keepUnchanged, parseRunCursor, planResultOf, queueEntriesOf, toAdhocCheck, runDetailOf, runRowPageOver, runsMatching, runTabCountsOf, toRunNode, toRuns, toRunEvent, wireEventType, toRunOutput, toRunStatements, toIgnoredAuditFailures, toRunCostRows, toCostSummary, toNodeBuildCosts } from './http-runs';
+import { RUN_WINDOW, groupRunNodes, keepUnchanged, parseRunCursor, planResultOf, queueEntriesOf, toAdhocCheck, runDetailOf, toRootFailure, runRowPageOver, runsMatching, runTabCountsOf, toRunNode, toRuns, toRunEvent, wireEventType, toRunOutput, toRunStatements, toIgnoredAuditFailures, toRunCostRows, toCostSummary, toNodeBuildCosts } from './http-runs';
 import { toSelectionEvaluation, toSelectionVocabulary } from './http-selection';
 import { costSeriesGroups, toCostSelection } from './http-cost';
 import type { ChangeSubscription, ChangedChannel, ChangedSignal, ConnectionState } from './signals';
 import type { AuthMode, Bootstrap, BuiltInRole, Capability, DiscoveredSet, Location, MemberRetryScope, NavCounts, PlatformEvent, RepublishResult, Scope, Snapshot, WarehouseSync } from './types';
-import type { Account, AuditEntry, AuditQuery, ConnectionTest, IssuedToken, KeyRotation, LocationDetail, NewPasswordAccount, NewServiceAccount, ServiceAccount, ServerSettings, WarehouseConnection, LocationSummary, PlatformEventQuery, PlatformEventRecord, PlatformHealth, ServerHealth, HealthComponentDetails, MaintenanceHistory, ProviderConnection, RoleAssignment, RoleAssignmentRequest, RoleDefinition, RoleDetail } from './types/platform';
+import type { Account, AuditEntry, AuditQuery, ConnectionTest, EffectiveWarehouse, IssuedToken, KeyRotation, LocationDetail, NewPasswordAccount, NewServiceAccount, ServiceAccount, ServerSettings, WarehouseConnection, LocationSummary, PlatformEventQuery, PlatformEventRecord, PlatformHealth, ServerHealth, HealthComponentDetails, MaintenanceHistory, ProviderConnection, RoleAssignment, RoleAssignmentRequest, RoleDefinition, RoleDetail } from './types/platform';
 import type { Acknowledgement, CatalogNode, CatalogNodeDetail, Check, CheckDetail, CheckEvidence, CheckSql, NodeStates, NodeStatusDelta, Overview, Publication, SnapshotChange, ColumnLineage, AttentionAcknowledgement, ConditionShape, AutomaticWithdrawal } from './types/build';
-import type { NodeOutputIndex, NodeOutputMatches, NodeOutputPage, NodeOutputSearch, RunNode, RunEdge, AdhocRunCheck, AdhocRunRequest, BulkRunResult, SelectionEvaluation, SelectionRequest, SelectionVocabulary, PlanDiff, PlanPage, PlanPageSection, PlanResult, QueueEntry, Timeline, Job, JobDetail, JobLaunchOptions, SnapshotNode, Run, RunDetail, RunListQuery, RunRowPage, RunRowQuery, RunTabCounts, Trigger, TriggerDetail, TriggerState, RunFollowFrom, RunFollowRead, RunNodeError, RunOutputLine, RunStatementPage, IgnoredAuditFailure, RunCostRow, CostSummary, CostSelection, CostSelectionQuery, CostSeriesGroup, NodeBuildCost, StatementSql } from './types/operate';
+import type { GroupRootFailure, NodeOutputIndex, NodeOutputMatches, NodeOutputPage, NodeOutputSearch, RunNode, RunEdge, AdhocRunCheck, AdhocRunRequest, BulkRunResult, SelectionEvaluation, SelectionRequest, SelectionVocabulary, PlanDiff, PlanPage, PlanPageSection, PlanResult, QueueEntry, Timeline, Job, JobDetail, JobLaunchOptions, SnapshotNode, Run, RunDetail, RunListQuery, RunRowPage, RunRowQuery, RunTabCounts, Trigger, TriggerDetail, TriggerState, RunFollowFrom, RunFollowRead, RunNodeError, RunOutputLine, RunStatementPage, IgnoredAuditFailure, RunCostRow, CostSummary, CostSelection, CostSelectionQuery, CostSeriesGroup, NodeBuildCost, StatementSql } from './types/operate';
 import { newRequestId } from '$lib/browser/request-id';
 
 type Wire = components['schemas'];
@@ -52,6 +52,7 @@ const SUPPORTED: ReadonlySet<string> = new Set<keyof ApiClient>([
 	'followRun',
 	'listRunIgnoredAudits',
 	'listRunCost',
+	'listRunWarehouses',
 	'getCostSummary',
 	'readCostSelection',
 	'readCostSeries',
@@ -436,6 +437,7 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, fetch: answer, 
 			}
 			const [own, ...children] = await Promise.all(owners.map((owner) => nodesAt(scope, owner, runOf(owner))));
 			const detail = runDetailOf(run, wire, listed, groupRunNodes(own, children.flat()));
+			if (detail.children.some((c) => c.status === 'failed')) detail.rootFailures = await rootFailures(scope, owners);
 			if (run.status === 'queued') detail.waits = (await queueEntries(scope)).find((q) => q.run.id === run.id)?.waits ?? [];
 			return detail;
 		},
@@ -501,6 +503,12 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, fetch: answer, 
 			if (response.status === 401) onUnauthorized();
 			if (!data) throw new ApiError(errorText(error, response), response.status);
 			return toRunCostRows(data);
+		},
+		async listRunWarehouses(scope: Scope, runId: string): Promise<EffectiveWarehouse[]> {
+			const { data, error, response } = await http.GET('/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/warehouses', { params: { path: runPath(scope, runId) } });
+			if (response.status === 401) onUnauthorized();
+			if (!data) throw new ApiError(errorText(error, response), response.status);
+			return data.map(toEffectiveWarehouse);
 		},
 		async getCostSummary(scope: Scope, days: number): Promise<CostSummary> {
 			const { locationId, target } = parseLocationKey(scope.locationId);
@@ -1611,6 +1619,7 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, fetch: answer, 
 	 * which moves the cursor, so a group run's page reads again only the job runs that moved.
 	 */
 	const nodeReads = new Map<string, { cursor: number; read: Promise<RunNode[]> }>();
+	const rootFailureReads = new Map<string, { cursor: string; read: Promise<GroupRootFailure[]> }>();
 	const NODE_READS_KEPT = 200;
 	/**
 	 * A run's nodes, read again only once its events have moved on. A new read keeps the object of each node whose
@@ -1691,6 +1700,25 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, fetch: answer, 
 	}
 
 	/** The run's node rows and each of its job runs', by run, in one request. */
+	/** A group run's root failures, read again only once one of its runs has moved: `owners` is the group run, then its member runs. */
+	function rootFailures(scope: Scope, [group, ...members]: Wire['RunRecord'][]): Promise<GroupRootFailure[]> {
+		const key = `${scope.locationId} ${group.run_id}`;
+		const cursor = [group, ...members].map((w) => w.last_event_storage_id ?? '').join(',');
+		const held = rootFailureReads.get(key);
+		if (held?.cursor === cursor) return held.read;
+		const read = (async () => {
+			const { data, error, response } = await http.GET('/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/root-failures', { params: { path: runPath(scope, group.run_id) } });
+			if (response.status === 401) onUnauthorized();
+			if (!data) throw new ApiError(errorText(error, response), response.status);
+			return data.map(toRootFailure);
+		})();
+		rootFailureReads.delete(key);
+		rootFailureReads.set(key, { cursor, read });
+		if (rootFailureReads.size > NODE_READS_KEPT) rootFailureReads.delete(rootFailureReads.keys().next().value!);
+		read.catch(() => rootFailureReads.get(key)?.read === read && rootFailureReads.delete(key));
+		return read;
+	}
+
 	async function memberNodes(scope: Scope, runId: string) {
 		const { data, error, response } = await http.GET('/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/member-nodes', { params: { path: runPath(scope, runId) } });
 		if (response.status === 401) onUnauthorized();

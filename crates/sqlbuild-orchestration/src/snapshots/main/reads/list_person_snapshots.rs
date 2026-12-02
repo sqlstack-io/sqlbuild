@@ -1,4 +1,4 @@
-//! A person browses a target's publications, with their connection settings, only with view on every current node, like its jobs.
+//! A person browses a target's publications, with their connection settings and warehouses, only with view on every current node, like its jobs.
 
 use uuid::Uuid;
 
@@ -6,9 +6,9 @@ use crate::authorization::main::decisions::authorize_listing::authorize_listing;
 use crate::authorization::main::roles::person_assigns_roles::person_assigns_roles;
 use crate::credentials::models::{AuditContext, DefaultRole};
 use crate::snapshots::_helpers::published_listing::{
-    published_changes, published_connections, published_snapshots,
+    job_warehouses, published_changes, published_connections, published_snapshots,
 };
-use crate::snapshots::constants::CONNECTION_DOCUMENT;
+use crate::snapshots::constants::{CONNECTION_DOCUMENT, JOBS_DOCUMENT};
 use crate::snapshots::models::PublishedSnapshot;
 use crate::store::errors::ControlError;
 use crate::store::main::{begin::begin, commit::commit, query::query};
@@ -48,12 +48,30 @@ pub async fn list_person_snapshots(
          ON b.document_hash=d.document_hash WHERE d.kind='{CONNECTION_DOCUMENT}' AND d.snapshot_id IN \
          (SELECT s.snapshot_id FROM sqb_snapshots s WHERE s.location_id=$1 AND s.target=$2 \
            ORDER BY s.generation DESC LIMIT $3)", body),
+        scope.clone()).await?;
+    let newest = "SELECT s.snapshot_id FROM sqb_snapshots s WHERE s.location_id=$1 AND s.target=$2 \
+         ORDER BY s.generation DESC LIMIT $3";
+    let (transaction, jobs_documents) = query(
+        transaction,
+        &format!(
+            "SELECT d.snapshot_id, d.document_hash FROM sqb_snapshot_documents d \
+         WHERE d.kind='{JOBS_DOCUMENT}' AND d.snapshot_id IN ({newest})"
+        ),
+        scope.clone(),
+    )
+    .await?;
+    let (transaction, jobs_bodies) = query(transaction,
+        &format!("SELECT b.document_hash, {body} AS body FROM sqb_documents b WHERE b.document_hash IN \
+         (SELECT d.document_hash FROM sqb_snapshot_documents d WHERE d.kind='{JOBS_DOCUMENT}' AND d.snapshot_id IN ({newest}))"),
         scope).await?;
     let (transaction, names_roles) = person_assigns_roles(transaction, credentials).await?;
     commit(transaction).await?;
     published_snapshots(
         published,
         published_changes(changed, names_roles)?,
-        published_connections(connected)?,
+        job_warehouses(
+            published_connections(connected)?,
+            (jobs_documents, jobs_bodies),
+        )?,
     )
 }

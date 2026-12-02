@@ -8,7 +8,8 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
+use pyo3::exceptions::PyException;
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult, Python};
 use sqlbuild_state::consumption::constants::RECENT_EXECUTIONS;
 use sqlbuild_state::consumption::main::changed_run_set::changed_run_set;
 use sqlbuild_state::consumption::main::consumption_history::consumption_history;
@@ -33,6 +34,15 @@ const MODEL_RESULT: &str = "model_name";
 const SEED_RESULT: &str = "seed_name";
 pub(crate) const SUCCESS: &str = "success";
 pub(crate) const ERROR_OUTCOME: &str = "error";
+
+/// `error` to report as a warning or failed start; an interrupt such as `KeyboardInterrupt` or `SystemExit` propagates instead.
+pub(crate) fn reportable(py: Python<'_>, error: PyErr) -> PyResult<PyErr> {
+    if error.is_instance_of::<PyException>(py) {
+        Ok(error)
+    } else {
+        Err(error)
+    }
+}
 
 /// The mutable side of one build's recording.
 #[derive(Debug)]
@@ -102,7 +112,7 @@ pub(crate) fn prepare<'py>(
     let facts: BuildFacts = build_facts((plan, project), (policy.is_some(), full_refresh))?;
     let connection = ConsumptionConnection::new(adapter, connection_config);
     let (history, warnings): (ConsumptionHistory, Vec<String>) =
-        read_history(py, &connection, (&facts, policy));
+        read_history(py, &connection, (&facts, policy))?;
     let decision: Option<ChangedDecision> =
         policy.map(|policy| changed_decision(&facts, &history, policy));
     let not_run: BTreeSet<&NodeKey> = decision.iter().flat_map(ChangedDecision::not_run).collect();
@@ -122,7 +132,7 @@ pub(crate) fn prepare<'py>(
         &connection,
         (&nodes, &executions),
         policy.is_some().then_some(&history),
-    );
+    )?;
     let mut started: BTreeMap<Location, Vec<ConsumptionAppend>> = BTreeMap::new();
     for (key, execution_id) in &executions {
         if let Some(node) = nodes.get(key) {
@@ -143,7 +153,7 @@ pub(crate) fn prepare<'py>(
                 tables.insert(location);
             }
             Err(error) => {
-                let message: String = error.to_string();
+                let message: String = reportable(py, error)?.to_string();
                 for row in rows {
                     failed_start.insert(row.node, message.clone());
                 }
@@ -178,7 +188,7 @@ fn superseded_by_build(
     connection: &ConsumptionConnection,
     (nodes, executions): (&HashMap<NodeKey, NodeFacts>, &HashMap<NodeKey, String>),
     read: Option<&ConsumptionHistory>,
-) -> HashMap<NodeKey, Vec<String>> {
+) -> PyResult<HashMap<NodeKey, Vec<String>>> {
     let running: Vec<&NodeFacts> = executions.keys().filter_map(|key| nodes.get(key)).collect();
     let locations: BTreeSet<Location> = running
         .iter()
@@ -188,10 +198,10 @@ fn superseded_by_build(
     let recent: &ConsumptionHistory = match read {
         Some(history) => history,
         None => {
-            let rows: Vec<ConsumptionRow> = locations
-                .iter()
-                .flat_map(|location| connection.read_recent(py, location).unwrap_or_default())
-                .collect();
+            let mut rows: Vec<ConsumptionRow> = Vec::new();
+            for location in &locations {
+                rows.extend(unread_as_empty(py, connection.read_recent(py, location))?);
+            }
             owned = consumption_history(&rows, RECENT_EXECUTIONS);
             &owned
         }
@@ -207,16 +217,15 @@ fn superseded_by_build(
         .into_iter()
         .collect();
     if run_ids.is_empty() {
-        return HashMap::new();
+        return Ok(HashMap::new());
     }
-    let finished: BTreeSet<String> = locations
-        .iter()
-        .flat_map(|location| {
-            connection
-                .read_finished_runs(py, location, &run_ids)
-                .unwrap_or_default()
-        })
-        .collect();
+    let mut finished: BTreeSet<String> = BTreeSet::new();
+    for location in &locations {
+        finished.extend(unread_as_empty(
+            py,
+            connection.read_finished_runs(py, location, &run_ids),
+        )?);
+    }
     let mut superseding: HashMap<NodeKey, Vec<String>> = HashMap::new();
     for (key, execution_id, run_id) in unfinished {
         if finished.contains(run_id) {
@@ -226,7 +235,12 @@ fn superseded_by_build(
                 .push(execution_id.to_owned());
         }
     }
-    superseding
+    Ok(superseding)
+}
+
+/// `read`'s rows, or none when the read failed; an interrupt propagates.
+fn unread_as_empty<T: Default>(py: Python<'_>, read: PyResult<T>) -> PyResult<T> {
+    read.or_else(|error| reportable(py, error).map(|_| T::default()))
 }
 
 /// `node`'s recent unfinished executions with their run IDs.
@@ -246,26 +260,27 @@ pub(crate) fn read_history<R: ConsumptionReads + ?Sized>(
     py: Python<'_>,
     connection: &R,
     (facts, policy): (&BuildFacts, Option<&ChangedPolicy>),
-) -> (ConsumptionHistory, Vec<String>) {
+) -> PyResult<(ConsumptionHistory, Vec<String>)> {
     let mut warnings: Vec<String> = Vec::new();
     let mut rows: Vec<ConsumptionRow> = Vec::new();
     for location in read_locations(facts, policy.is_some()) {
         match connection.read_recent(py, &location) {
             Ok(read) => rows.extend(read),
             Err(error) => warnings.push(format!(
-                "could not read consumed inputs in schema {}: {error}; its models and seeds count as changed",
-                location.schema
+                "could not read consumed inputs in schema {}: {}; its models and seeds count as changed",
+                location.schema,
+                reportable(py, error)?
             )),
         }
     }
     let history: ConsumptionHistory = consumption_history(&rows, RECENT_EXECUTIONS);
     if policy.is_some_and(needs_read_back) {
         let (history, read_back): (ConsumptionHistory, Vec<String>) =
-            with_read_back(py, connection, history, &facts.nodes);
+            with_read_back(py, connection, history, &facts.nodes)?;
         warnings.extend(read_back);
-        return (history, warnings);
+        return Ok((history, warnings));
     }
-    (history, warnings)
+    Ok((history, warnings))
 }
 
 /// What `--changed` does with each runnable node.
@@ -307,14 +322,28 @@ fn with_read_back<R: ConsumptionReads + ?Sized>(
     connection: &R,
     history: ConsumptionHistory,
     nodes: &[NodeFacts],
-) -> (ConsumptionHistory, Vec<String>) {
+) -> PyResult<(ConsumptionHistory, Vec<String>)> {
     let mut warnings: BTreeSet<String> = BTreeSet::new();
+    let mut interrupt: Option<PyErr> = None;
     let history: ConsumptionHistory = read_back_history(history, nodes, |references| {
-        let (rows, failures) = read_references(py, connection, references);
-        warnings.extend(failures);
-        rows
+        if interrupt.is_some() {
+            return Vec::new();
+        }
+        match read_references(py, connection, references) {
+            Ok((rows, failures)) => {
+                warnings.extend(failures);
+                rows
+            }
+            Err(error) => {
+                interrupt = Some(error);
+                Vec::new()
+            }
+        }
     });
-    (history, warnings.into_iter().collect())
+    match interrupt {
+        Some(error) => Err(error),
+        None => Ok((history, warnings.into_iter().collect())),
+    }
 }
 
 /// The rows of these executions; a schema that cannot be read leaves its rebuilds counted.
@@ -322,7 +351,7 @@ fn read_references<R: ConsumptionReads + ?Sized>(
     py: Python<'_>,
     connection: &R,
     references: &[(RelationKey, String)],
-) -> (Vec<ConsumptionRow>, Vec<String>) {
+) -> PyResult<(Vec<ConsumptionRow>, Vec<String>)> {
     let mut by_location: BTreeMap<Location, Vec<&str>> = BTreeMap::new();
     for (relation, id) in references {
         by_location
@@ -336,10 +365,11 @@ fn read_references<R: ConsumptionReads + ?Sized>(
         match connection.read_executions(py, &location, &ids) {
             Ok(read) => rows.extend(read),
             Err(error) => warnings.push(format!(
-                "could not read earlier executions in schema {}: {error}; rebuilt upstreams there count as changed",
-                location.schema
+                "could not read earlier executions in schema {}: {}; rebuilt upstreams there count as changed",
+                location.schema,
+                reportable(py, error)?
             )),
         }
     }
-    (rows, warnings)
+    Ok((rows, warnings))
 }

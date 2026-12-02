@@ -385,7 +385,7 @@ fn given_published_locations_and_scheduled_work_when_read_through_http_then_reso
             );
             let connection = json!({"adapter": "postgres", "account": null, "host": "db.example.com",
                 "user": "orders", "role": null, "warehouse": null, "database": "orders",
-                "auth_method": "password"});
+                "auth_method": "password", "warehouses": []});
             extra
                 .documents
                 .insert("connection".into(), connection.clone());

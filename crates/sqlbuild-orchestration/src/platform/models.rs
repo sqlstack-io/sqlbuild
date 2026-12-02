@@ -6,8 +6,8 @@ use crate::declarations::models::TriggerDefinition;
 use crate::discovered_sets::models::DiscoveredSetStatus;
 use crate::platform::_helpers::health::current_instance::{CurrentInstance, current_instance};
 use crate::runs::models::{
-    RunAuditFailure, RunFailureCause, RunKind, RunLogRetention, RunNodeFailure, RunOutcome,
-    RunTrigger,
+    GroupRootFailure, RunAuditFailure, RunFailureCause, RunKind, RunLogRetention, RunNodeFailure,
+    RunOutcome, RunTrigger,
 };
 use crate::sensors::models::{SensorEvaluationRequest, SensorFunctionOutcome};
 use crate::snapshots::models::{SnapshotRecord, SnapshotRetention};
@@ -831,6 +831,11 @@ pub struct RunFailureEvent {
     /// The first skipped nodes by key.
     pub skipped_nodes: Vec<String>,
     pub skipped_node_count: i64,
+    /// A group run's first 20 root failures, by job and node, each with what it held back; empty for other runs.
+    #[serde(default)]
+    pub root_failures: Vec<GroupRootFailure>,
+    #[serde(default)]
+    pub root_failure_count: i64,
 }
 
 impl PlatformEvent {
@@ -1657,6 +1662,9 @@ pub struct PlanTimings {
     /// When the plan the location kept, and answered with again, was made; `None` for a new plan.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reused_from: Option<DateTime<Utc>>,
+    /// How often each compile and planning stage ran for this plan, by stage; empty when none ran.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub work: BTreeMap<String, u64>,
 }
 
 /// One planning step and its wall time.

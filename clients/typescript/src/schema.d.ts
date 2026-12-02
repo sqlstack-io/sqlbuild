@@ -1193,6 +1193,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/root-failures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPersonRunRootFailures"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/statements": {
         parameters: {
             query?: never;
@@ -1217,6 +1233,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["readPersonRunStatementSql"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/warehouses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPersonRunWarehouses"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2550,6 +2582,8 @@ export interface components {
             role?: string | null;
             user?: string | null;
             warehouse?: string | null;
+            /** @description Each command group's effective warehouse and its source, then each job's own; empty without session warehouses. */
+            warehouses?: components["schemas"]["EffectiveWarehouse"][];
         };
         /** @description What the UI needs first: how people sign in, and what this person may see and do. */
         ControlBootstrap: {
@@ -2818,6 +2852,20 @@ export interface components {
             /** Format: uuid */
             trigger_id: string;
         };
+        /** @description One warehouse a target's commands connect with, and where it was set. */
+        EffectiveWarehouse: {
+            /** @description The environment variables the setting names directly with `ENV:`, such as `SNOWFLAKE_WAREHOUSE`; not through a var. */
+            environment: string[];
+            /** @description The command group: `build`, `query` or `sync`; a job's own warehouse is in `build`. */
+            group: string;
+            /** @description The job whose nodes run on it; null for the whole group. */
+            job?: string | null;
+            origin: components["schemas"]["WarehouseOrigin"];
+            /** @description The setting, such as `sqlbuild_project.toml [targets.prod.warehouses] build`. */
+            setting?: string | null;
+            /** @description Null when nothing sets one and the user's default warehouse applies. */
+            warehouse?: string | null;
+        };
         /** @description A control database failure as an error response names it: its case and since when it has been failing. */
         ErrorCause: {
             case: components["schemas"]["ControlCauseCase"];
@@ -2957,6 +3005,18 @@ export interface components {
             location_id?: string | null;
             role_key: string;
             target?: string | null;
+        };
+        /** @description One root failure of a group run: a failed member job's failed node, and what was held back because of it. */
+        GroupRootFailure: {
+            /** @description The other member jobs holding a node skipped because of it, by key. */
+            blocked_jobs: string[];
+            /** Format: int64 */
+            blocked_node_count: number;
+            /** @description The first 20 nodes skipped because of it, or left unrun in its job, by key. */
+            blocked_nodes: string[];
+            job_key: string;
+            /** @description Null when the job failed before any node, such as when its project couldn't load. */
+            node_key?: string | null;
         };
         /**
          * @description A part of the server whose health is reported.
@@ -4152,6 +4212,10 @@ export interface components {
             steps: components["schemas"]["PlanTimingStep"][];
             /** Format: double */
             total_seconds: number;
+            /** @description How often each compile and planning stage ran for this plan, by stage; empty when none ran. */
+            work?: {
+                [key: string]: number;
+            };
         };
         PlatformEvent: {
             /** @enum {string} */
@@ -4978,6 +5042,10 @@ export interface components {
             /** Format: uuid */
             location_id: string;
             outcome: components["schemas"]["RunOutcome"];
+            /** Format: int64 */
+            root_failure_count?: number;
+            /** @description A group run's first 20 root failures, by job and node, each with what it held back; empty for other runs. */
+            root_failures?: components["schemas"]["GroupRootFailure"][];
             /** Format: uuid */
             run_id: string;
             run_kind: components["schemas"]["RunKind"];
@@ -6260,6 +6328,11 @@ export interface components {
             state_schema: string;
             value: string;
         };
+        /**
+         * @description What set a warehouse: the target, the connection, a job, a run's `--warehouse`, or nothing (the user's default).
+         * @enum {string}
+         */
+        WarehouseOrigin: "target" | "connection" | "job" | "request" | "default";
         /** @description What went wrong reading one page, without the warehouse's message, which may name hosts or users. */
         WarehouseReadFailure: {
             /** @enum {string} */
@@ -9858,6 +9931,52 @@ export interface operations {
             };
         };
     };
+    listPersonRunRootFailures: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                location_id: string;
+                target: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A group run's root failures by job and node, each with the other jobs and the nodes held back because of it, as its run_failed event lists them; empty while no member has failed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupRootFailure"][];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Run not found for a person who may view the whole target */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     listPersonRunStatements: {
         parameters: {
             query?: {
@@ -9950,6 +10069,52 @@ export interface operations {
                 };
             };
             /** @description Run or statement not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listPersonRunWarehouses: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                location_id: string;
+                target: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The warehouses the run connects with and where each was set; a group run lists its current members'; empty for an adapter without session warehouses */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EffectiveWarehouse"][];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Run not found for a person who may view the whole target */
             404: {
                 headers: {
                     [name: string]: unknown;

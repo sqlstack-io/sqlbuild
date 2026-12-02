@@ -28,6 +28,8 @@ mod test_group_declarations;
 mod test_group_dependencies;
 #[path = "test_group_retries.rs"]
 mod test_group_retries;
+#[path = "test_group_root_failures.rs"]
+mod test_group_root_failures;
 #[path = "test_group_round_trips.rs"]
 mod test_group_round_trips;
 #[path = "test_group_versions.rs"]
@@ -80,6 +82,8 @@ mod test_run_edges;
 mod test_run_failure_event;
 #[path = "test_run_logs.rs"]
 mod test_run_logs;
+#[path = "test_run_warehouses.rs"]
+mod test_run_warehouses;
 #[path = "test_selection.rs"]
 mod test_selection;
 #[path = "test_start_message.rs"]

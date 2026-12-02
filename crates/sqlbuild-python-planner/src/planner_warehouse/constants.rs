@@ -57,3 +57,8 @@ pub const CURSOR_INPUTS: &str = "cursor inputs";
 
 /// Cursor reads one `UNION ALL` statement answers, so a plan runs few statements, each small.
 pub(crate) const CURSOR_BATCH_SIZE: usize = 50;
+
+/// Work counts of a plan over a synced copy: each catalog lookup and each fingerprint read.
+pub(crate) const SYNCED_CATALOG_LOOKUPS: &str = "synced_catalog_lookups";
+
+pub(crate) const SYNCED_FINGERPRINT_READS: &str = "synced_fingerprint_reads";

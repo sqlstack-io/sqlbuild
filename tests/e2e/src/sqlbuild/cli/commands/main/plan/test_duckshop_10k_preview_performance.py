@@ -1,16 +1,17 @@
-"""Guard that a location previews a `--changed` build of the 10K-model DuckShop project quickly.
+"""Guard the work a location does to preview a `--changed` build of the 10K-model DuckShop project.
 
 The location plans from the server's synced copy of a warehouse that built the project: about 13K
 relations, a fingerprint and `--changed` history per built model, written by
 `benchmarks/duckshop-10k/synced_state.py` with the hashes the planner computes for the project, so
-only the edited models and what reads them run. A quadratic lookup over those 10K models or 13K
-relations, in planning or in the copy it plans from, shows here first.
+only the edited models and what reads them run. The guard counts work, never time: the entries a
+warm preview builds, its catalog lookups and fingerprint reads in the synced copy, and that a kept
+plan comes back as it was. A lookup per model over those 10K models or 13K relations shows here
+first, whatever the machine's load.
 
 Each case also plans the project live, as `sqb plan` does, against an offline Snowflake warehouse
-holding the same synced catalog, a few sources carrying an undeclared column. It bounds the models
-analysed again against inspected source columns, the warehouse statements sent, cursor batching
-and the live plan's time as a multiple of the location's publish, which compiles the same
-project on the same machine.
+holding the same synced catalog, a few sources carrying an undeclared column. It bounds the entries
+built, the models analysed again against inspected source columns, the warehouse statements sent
+and cursor batching.
 
 It runs in the 10,000-model cell of the dense compile job, after the compile guards.
 """
@@ -18,7 +19,6 @@ It runs in the 10,000-model cell of the dense compile job, after the compile gua
 import json
 import subprocess
 import sys
-import time
 from pathlib import Path
 from typing import Any
 
@@ -46,6 +46,10 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.person
 
 #: Cursor reads one batched statement answers.
 _CURSOR_BATCH_SIZE: int = 50
+#: The work a plan reports in its `timings.work`, by the planner's stage names.
+_PLAN_MODEL_ENTRIES: str = "plan_model_entries"
+_SYNCED_CATALOG_LOOKUPS: str = "synced_catalog_lookups"
+_SYNCED_FINGERPRINT_READS: str = "synced_fingerprint_reads"
 
 
 @pytest.mark.performance
@@ -58,10 +62,7 @@ _CURSOR_BATCH_SIZE: int = 50
             built_share=1.0,
             expected_unbuilt=(0, 0),
             expected_definition_changes=(40, 200),
-            expected_max_warm_seconds=10.0,
-            expected_max_warm_to_publish=0.45,
-            expected_max_check_seconds=0.5,
-            expected_max_live_to_publish=1.8,
+            expected_fingerprint_reads=1,
             expected_source_rebinding=(25, 150),
             expected_max_warehouse_statements=1_150,
         ),
@@ -70,17 +71,14 @@ _CURSOR_BATCH_SIZE: int = 50
             built_share=0.95,
             expected_unbuilt=(300, 700),
             expected_definition_changes=(40, 200),
-            expected_max_warm_seconds=10.0,
-            expected_max_warm_to_publish=0.45,
-            expected_max_check_seconds=0.5,
-            expected_max_live_to_publish=1.8,
+            expected_fingerprint_reads=1,
             expected_source_rebinding=(25, 150),
             expected_max_warehouse_statements=1_150,
         ),
     ),
     ids=lambda case: case.description,
 )
-def test_given_a_synced_10k_model_warehouse_when_previewing_a_changed_build_then_the_warm_preview_is_fast(
+def test_given_a_synced_10k_model_warehouse_when_previewing_a_changed_build_then_the_warm_preview_does_bounded_work(
     test_case: PreviewPerformanceTestCase,
     duckshop_10k: tuple[Path, Path, Path],
     tmp_path: Path,
@@ -119,34 +117,28 @@ def test_given_a_synced_10k_model_warehouse_when_previewing_a_changed_build_then
             "location_id": served.api.location_id,
             "target": DUCKSHOP_10K_TARGET,
         }
-        checks: list[float] = []
-        for _ in range(5):
-            started: float = time.monotonic()
-            check: dict[str, Any] = person_request(
-                served.api,
-                "/api/control/runs/adhoc/check",
-                body=scope | {"command": ["build", "--changed"], "priority": 0},
-                session=session,
-            )
-            checks.append(time.monotonic() - started)
+        check: dict[str, Any] = person_request(
+            served.api,
+            "/api/control/runs/adhoc/check",
+            body=scope | {"command": ["build", "--changed"], "priority": 0},
+            session=session,
+        )
     live: LivePlan = live_plan(project, batches["catalog"])
     reasons: list[str] = [run["reason"] for run in document["changed"]["runs"]]
     unbuilt: int = reasons.count("relation missing")
     definition_changes: int = sum(
         reason.startswith(("definition changed", "planner change")) for reason in reasons
     )
-    check_seconds: float = sorted(checks)[len(checks) // 2]
-    warm_to_publish: float = warm / served.published_seconds
+    warm_work: dict[str, int] = document.get("timings", {}).get("work", {})
     print(
         f"duckshop 10k preview ({test_case.description}): cold={cold:.2f}s warm={warm:.2f}s "
-        f"publish={served.published_seconds:.2f}s warm_to_publish={warm_to_publish:.2f} "
-        f"reused={reused_seconds:.2f}s check_median={check_seconds * 1000:.0f}ms "
+        f"publish={served.published_seconds:.2f}s reused={reused_seconds:.2f}s "
         f"runs={len(reasons)} unbuilt={unbuilt} "
         f"definition_changes={definition_changes} models={len(document['models'])} "
-        f"live={live.seconds:.2f}s live_to_publish={live.seconds / served.published_seconds:.2f} "
-        f"live_entries={live.model_entries} rebinding={live.source_rebinding_analyses} "
+        f"live={live.seconds:.2f}s live_entries={live.model_entries} "
+        f"live_entries_built={live.entries_built} rebinding={live.source_rebinding_analyses} "
         f"cursor_relations={live.cursor_relations} cursor_statements={live.cursor_statements} "
-        f"warehouse_statements={live.warehouse_statements} "
+        f"warehouse_statements={live.warehouse_statements} warm_work={json.dumps(warm_work)} "
         f"warm_steps={json.dumps(document.get('timings', {}).get('steps'))}",
         flush=True,
     )
@@ -160,18 +152,20 @@ def test_given_a_synced_10k_model_warehouse_when_previewing_a_changed_build_then
         <= definition_changes
         <= test_case.expected_definition_changes[1]
     ), "only the edited models changed definition: the synced hashes match the planner's"
-    assert warm < test_case.expected_max_warm_seconds, (
-        "a warm preview of 10K models must stay under ten seconds"
+    assert warm_work[_PLAN_MODEL_ENTRIES] == len(document["models"]), (
+        "a warm preview builds each selected model's entry once"
     )
-    assert reused["timings"]["reused_from"] and reused["models"] == document["models"], (
-        "the same request again returns the plan the location kept"
+    assert 1 <= warm_work[_SYNCED_CATALOG_LOOKUPS] <= len(batches["catalog"]), (
+        "a warm preview reads the synced catalog, about once per relation, not once per model"
     )
-    assert reused_seconds < warm, "a kept plan comes back without planning again"
-    assert warm_to_publish < test_case.expected_max_warm_to_publish, (
-        "planning grew faster than compiling: look for a lookup over every model or relation"
+    assert warm_work[_SYNCED_FINGERPRINT_READS] == test_case.expected_fingerprint_reads, (
+        "a warm preview reads the synced fingerprints once per state schema, not per model"
     )
-    assert check_seconds < test_case.expected_max_check_seconds
+    assert reused["timings"]["reused_from"] and reused == document | {
+        "timings": document["timings"] | {"reused_from": reused["timings"]["reused_from"]}
+    }, "the same request again returns the plan the location kept, without planning again"
     assert live.model_entries >= 10_000
+    assert live.entries_built == live.model_entries, "a live plan builds each model's entry once"
     assert (
         test_case.expected_source_rebinding[0]
         <= live.source_rebinding_analyses
@@ -181,6 +175,3 @@ def test_given_a_synced_10k_model_warehouse_when_previewing_a_changed_build_then
         "cursor bounds are read in full batches"
     )
     assert live.warehouse_statements <= test_case.expected_max_warehouse_statements
-    assert live.seconds / served.published_seconds < test_case.expected_max_live_to_publish, (
-        "a live plan grew faster than compiling and publishing the same project"
-    )

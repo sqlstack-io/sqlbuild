@@ -1,3 +1,4 @@
+pub mod connection_key_source;
 pub mod default_connection_name;
 pub mod effective_concurrency;
 pub mod effective_connection;

@@ -16,7 +16,7 @@ use crate::runs::models::{
 };
 use crate::runs::tests::test_types::{AdhocCommandTestCase, AdhocPeople};
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
-use crate::snapshots::models::{SnapshotInput, SnapshotNode};
+use crate::snapshots::models::{ConnectionDetails, SnapshotInput, SnapshotNode};
 use crate::store::errors::ControlError;
 use crate::store::main::begin::begin;
 use crate::store::main::commit::commit;
@@ -754,4 +754,72 @@ pub(crate) async fn republish_customers(
     customers.raw_sql = Some(format!("select {generation} as id"));
     customers.compiled_sql = Some(format!("select {generation} as id"));
     publish_snapshot(store, input).await.expect("republish");
+}
+
+/// The orders snapshot with one job per `(job, node, upstream jobs)`, in a group whose downstream members skip when an upstream one fails.
+pub(crate) fn group_snapshot(location: Uuid, members: &[(&str, &str, &[&str])]) -> SnapshotInput {
+    let mut input = snapshot(location);
+    let node_of: BTreeMap<&str, &str> =
+        members.iter().map(|(job, node, _)| (*job, *node)).collect();
+    for (_, node, upstream) in members {
+        let deps: BTreeSet<&str> = upstream.iter().map(|job| node_of[job]).collect();
+        input.nodes.get_mut(*node).expect("node").definition["deps"] = json!(deps);
+    }
+    let jobs: serde_json::Map<String, serde_json::Value> = members
+        .iter()
+        .map(|(job, node, _)| {
+            (
+                (*job).into(),
+                json!({"description": job, "selection": [node]}),
+            )
+        })
+        .collect();
+    let waits: serde_json::Map<String, serde_json::Value> = members
+        .iter()
+        .map(|(job, _, upstream)| ((*job).into(), json!(upstream)))
+        .collect();
+    let skip: serde_json::Map<String, serde_json::Value> = members
+        .iter()
+        .filter(|(_, _, upstream)| !upstream.is_empty())
+        .map(|(job, _, _)| ((*job).into(), json!("skip")))
+        .collect();
+    let selection: BTreeSet<&str> = members.iter().map(|(_, node, _)| *node).collect();
+    input.documents.insert("jobs".into(), json!(jobs));
+    input.documents.insert(
+        "groups".into(),
+        json!({"nightly_job_group": {
+            "description": "Nightly", "selection": selection, "jobs": waits, "dependency_failure": skip
+        }}),
+    );
+    input
+}
+
+/// A request of `kind` for `job`, with its own `warehouse` setting when `own` names one.
+pub(crate) fn warehouse_request(kind: RunKind, job: Option<&str>, own: Option<&str>) -> RunRequest {
+    let run_id = Uuid::now_v7();
+    let settings: BTreeMap<String, Value> = own
+        .map(|warehouse| ("warehouse".to_owned(), json!(warehouse)))
+        .into_iter()
+        .collect();
+    serde_json::from_value(json!({
+        "run_id": run_id, "location_id": Uuid::now_v7(), "target": "production", "snapshot_id": Uuid::now_v7(),
+        "image_id": null, "kind": kind, "origin": "manual", "job_key": job, "parent_run_id": null,
+        "root_run_id": run_id, "trigger_id": null, "tick_id": null, "rerun_of_run_id": null,
+        "requested_by": "test-operator", "priority": 0, "selection": [], "write_set": [], "settings": settings,
+    }))
+    .expect("run request")
+}
+
+/// A Snowflake connection document whose `build` warehouse comes from `SNOWFLAKE_WAREHOUSE`.
+pub(crate) fn connection_document(build: &str) -> Value {
+    json!({
+        "adapter": "snowflake", "account": null, "host": null, "user": null, "role": null, "warehouse": build,
+        "database": null, "auth_method": null,
+        "warehouses": [{ "group": "build", "job": null, "warehouse": build, "origin": "connection", "setting": "warehouse", "environment": ["SNOWFLAKE_WAREHOUSE"] }],
+    })
+}
+
+/// [`connection_document`] as the connection a version published.
+pub(crate) fn published_connection(build: &str) -> ConnectionDetails {
+    serde_json::from_value(connection_document(build)).expect("connection")
 }

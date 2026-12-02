@@ -376,7 +376,7 @@ fn given_person_plans_when_requested_claimed_and_read_then_they_stay_location_wo
                 "warnings": [{"severity": "warning", "message": "connect failed: db_password=orders-pass"}],
                 "python_nodes": [{"name": "orders_export", "identity_diff": {"source_diff": ["-a", "+b"]}}],
                 "timings": {"total_seconds": 1.5, "steps": [{"name": "Reading warehouse state", "seconds": 1.0}, {"name": "Other", "seconds": 0.5}], "planned_from": "synced_state",
-                    "reused_from": test_case.reused_from},
+                    "reused_from": test_case.reused_from, "work": {"plan_model_entries": 2}},
             });
             assert!(
                 complete_location_work(
@@ -455,8 +455,9 @@ fn given_person_plans_when_requested_claimed_and_read_then_they_stay_location_wo
                     reused_from: test_case
                         .reused_from
                         .map(|at| at.parse().expect("reused_from")),
+                    work: BTreeMap::from([("plan_model_entries".to_owned(), 2)]),
                 }),
-                "{description}: typed plan timings, with when a reused plan was made",
+                "{description}: typed plan timings, with when a reused plan was made and the work it did",
                 description = test_case.description
             );
             let Some(LocationWorkOutcome::Plan {

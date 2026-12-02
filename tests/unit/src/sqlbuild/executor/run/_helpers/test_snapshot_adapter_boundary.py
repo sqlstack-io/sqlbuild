@@ -18,6 +18,7 @@ from sqlbuild._native import (
     PlanAction,
     PlanReason,
 )
+from sqlbuild.adapter.contract.models import SnapshotChangeTarget
 from sqlbuild.adapters.duckdb.classes.duckdb_adapter import DuckDbAdapter
 from sqlbuild.executor.run._helpers.materializations.snapshot import execute_snapshot_entry
 from sqlbuild.executor.run.models import ModelExecutionResult, ModelMaterializationContext
@@ -32,6 +33,7 @@ class _SnapshotRenderingAdapter(DuckDbAdapter):
         super().__init__()
         self.marker: str = marker
         self.rendered_timestamp_changes: bool = False
+        self.rendered_updated_at_type: str | None = None
         self.rendered_historical_timestamp_changes: bool = False
         self.rendered_initial_historical_timestamp_change_records: bool = False
         self.rendered_historical_timestamp_change_records: bool = False
@@ -40,30 +42,22 @@ class _SnapshotRenderingAdapter(DuckDbAdapter):
     def render_apply_timestamp_snapshot_changes(
         self,
         *,
-        destination: str,
-        origin: str,
-        unique_key: tuple[str, ...],
+        target: SnapshotChangeTarget,
         updated_at_column: str,
         observed_at_column: str | None,
-        valid_from_column: str,
-        valid_to_column: str,
         initial_valid_from: str | None,
-        output_columns: tuple[str, ...],
         invalidate_hard_deletes: bool,
+        updated_at_type: str | None = None,
     ) -> tuple[str, ...]:
         del (
-            destination,
-            origin,
-            unique_key,
+            target,
             updated_at_column,
             observed_at_column,
-            valid_from_column,
-            valid_to_column,
             initial_valid_from,
-            output_columns,
             invalidate_hard_deletes,
         )
         self.rendered_timestamp_changes = True
+        self.rendered_updated_at_type = updated_at_type
         return (f"INSERT INTO main.rendered_snapshot_sql VALUES ('{self.marker}')",)
 
     def render_apply_historical_timestamp_snapshot_changes(
@@ -162,9 +156,9 @@ def test_given_existing_snapshot_target_when_executing_then_uses_adapter_rendere
     connection.execute(
         "CREATE TABLE main.customer_snapshot AS "
         "SELECT 1 AS customer_id, 'basic' AS plan, "
-        "TIMESTAMP '2024-01-01 00:00:00' AS updated_at, "
-        "TIMESTAMP '2024-01-01 00:00:00' AS valid_from, "
-        "CAST(NULL AS TIMESTAMP) AS valid_to"
+        "DATE '2024-01-01' AS updated_at, "
+        "DATE '2024-01-01' AS valid_from, "
+        "CAST(NULL AS DATE) AS valid_to"
     )
     entry: ModelPlanEntry = ModelPlanEntry(
         key=CompiledObjectKey(
@@ -183,9 +177,7 @@ def test_given_existing_snapshot_target_when_executing_then_uses_adapter_rendere
             qualified_name="main.customer_snapshot",
         ),
         fingerprint_query_sql="SELECT 1 AS customer_id",
-        resolved_sql=(
-            "SELECT 1 AS customer_id, 'pro' AS plan, TIMESTAMP '2024-01-02 00:00:00' AS updated_at"
-        ),
+        resolved_sql=("SELECT 1 AS customer_id, 'pro' AS plan, DATE '2024-01-02' AS updated_at"),
         logical_ddl="",
         unique_key=("customer_id",),
         snapshot_strategy="timestamp",
@@ -219,6 +211,8 @@ def test_given_existing_snapshot_target_when_executing_then_uses_adapter_rendere
 
     assert result.status == ExecutionStatus.SUCCESS
     assert adapter.rendered_timestamp_changes is True
+    # The run's time is typed from the delta's live `updated_at` column, not assumed.
+    assert adapter.rendered_updated_at_type == "DATE"
     assert rendered_rows == ((test_case.expected_rendered_marker,),)
     assert lifecycle_sql == (
         f"INSERT INTO main.rendered_snapshot_sql VALUES ('{test_case.expected_rendered_marker}')",

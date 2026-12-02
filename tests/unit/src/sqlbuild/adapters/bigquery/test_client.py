@@ -17,6 +17,7 @@ from sqlbuild.adapter.contract.models import (
     RowDiffSampleCell,
     RowDiffSampleRow,
     SchemaDiffResult,
+    SnapshotChangeTarget,
     TableFreshnessMetadata,
     TableFreshnessRequest,
 )
@@ -781,15 +782,17 @@ def test_given_timestamp_snapshot_when_rendering_changes_then_bigquery_inserts_t
     adapter: BigQueryAdapter = BigQueryAdapter()
 
     statements: tuple[str, ...] = adapter.render_apply_timestamp_snapshot_changes(
-        destination="plan_days",
-        origin="plans_typed",
-        unique_key=("customer_id",),
+        target=SnapshotChangeTarget(
+            destination="plan_days",
+            origin="plans_typed",
+            unique_key=("customer_id",),
+            valid_from_column="dbt_valid_from",
+            valid_to_column="dbt_valid_to",
+            output_columns=("customer_id", "plan", "updated_on"),
+        ),
         updated_at_column="updated_on",
         observed_at_column=None,
-        valid_from_column="dbt_valid_from",
-        valid_to_column="dbt_valid_to",
         initial_valid_from=None,
-        output_columns=("customer_id", "plan", "updated_on"),
         invalidate_hard_deletes=test_case.invalidate_hard_deletes,
     )
 

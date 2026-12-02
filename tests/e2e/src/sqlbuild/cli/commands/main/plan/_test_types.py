@@ -82,13 +82,8 @@ class PreviewPerformanceTestCase:
     built_share: float
     expected_unbuilt: tuple[int, int]
     expected_definition_changes: tuple[int, int]
-    #: The warm preview's wall time, from queueing the request to the stored plan.
-    expected_max_warm_seconds: float
-    #: The warm preview's share of the location's publish, a linear 10K compile on one machine.
-    expected_max_warm_to_publish: float
-    expected_max_check_seconds: float
-    #: A live plan of the same warehouse, compile included, as a multiple of the location's publish.
-    expected_max_live_to_publish: float
+    #: Fingerprint reads the warm preview makes in the synced copy: one per state schema.
+    expected_fingerprint_reads: int
     #: Selected models analysed again against inspected source columns in the live plan.
     expected_source_rebinding: tuple[int, int]
     #: Every statement the live plan sends the warehouse, cursor batches included.

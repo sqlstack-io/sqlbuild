@@ -1,0 +1,3 @@
+name = "return_summary_job"
+description = "Summarises returns from return_feed"
+select = "return_summary"
