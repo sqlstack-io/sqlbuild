@@ -255,6 +255,16 @@ fn given_ad_hoc_commands_when_people_check_and_launch_them_then_each_gated_flag_
             expected_launch: Ok(true),
         },
         AdhocCommandTestCase {
+            description: "a janitor's retention can't be checked against a publication from before the project's janitor settings were published",
+            person: AdhocPerson::Admin,
+            command: &["janitor", "--retention-days", "30"],
+            priority: 0,
+            reason: "Clean up",
+            expected_check: json!({"selection": [], "write_set": [], "permissions": [],
+                "error": "this publication has no janitor settings to compare with; republish the location", "launchable": false}),
+            expected_launch: Err(400),
+        },
+        AdhocCommandTestCase {
             description: "Developer lacks run.janitor",
             person: AdhocPerson::Developer,
             command: &["janitor"],

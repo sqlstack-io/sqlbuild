@@ -12,6 +12,7 @@ use crate::credentials::main::audit::append_audit::append_audit;
 use crate::credentials::models::{Action, AuditContext, DefaultRole, PermissionScope};
 use crate::runs::_helpers::lifecycle::pinned_jobs::build_settings;
 use crate::runs::_helpers::lifecycle::publications::{cached_publication, current_publication};
+use crate::runs::_helpers::requests::janitor_bounds::janitor_beyond_project;
 use crate::runs::_helpers::requests::past_runs::read_past_runs;
 use crate::runs::_helpers::requests::permissions::{
     authorize_execution, beyond_rerun_denial, execution_scopes, job_denial,
@@ -82,6 +83,16 @@ pub(crate) async fn frozen_publication_request(
     let Some(command) = command else {
         let refusal = format!("workers do not run sqb {}", plan.verb);
         return Ok((transaction, Err(refusal)));
+    };
+    let transaction = if command == RunCommand::Janitor {
+        let (transaction, beyond) =
+            janitor_beyond_project(transaction, snapshot_id, &plan.settings).await?;
+        if let Some(refusal) = beyond {
+            return Ok((transaction, Err(refusal)));
+        }
+        transaction
+    } else {
+        transaction
     };
     let effective = build_settings((&plan.settings, &plan.job_settings));
     let writers = held_write_set(&publication.writers, (&plan.selection, &effective));

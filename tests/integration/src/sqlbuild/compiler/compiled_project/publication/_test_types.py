@@ -1318,3 +1318,15 @@ class AdhocCloneTestCase:
     # The run selector the clone names the scheduled run with: `run`, `failed` or `skipped`.
     selector: str = "run"
     expected_run_status: str = "success"
+
+
+@dataclass(frozen=True)
+class AdhocJanitorBoundTestCase:
+    description: str
+    # The project's `[janitor]` keys besides `enabled` and `delete_tracked_only`.
+    project_janitor: str
+    command: list[str]
+    # The check's and the launch's refusal, or None when the janitor runs.
+    expected_error: str | None
+    # How many archived copies of the stale table the target holds afterwards.
+    expected_archived: int

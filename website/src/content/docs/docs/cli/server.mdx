@@ -1307,6 +1307,13 @@ warehouse, and `note` says what that leaves out:
 | `clone --from <target>` | The models, seeds, sources and functions it copies | Relations missing from the origin show when it runs |
 | `janitor` | Empty: it covers the whole target | It finds what to clean up when it runs; `sqb janitor` on the target previews it and asks before changing anything |
 
+An ad-hoc janitor can keep more than the project's [`[janitor]` settings](/docs/cli/janitor), never
+less. A `--retention-days` lower than the project's `retention_days`, or a
+`--direct-state-history-versions` lower than its `direct_state_history_versions`, is refused, with
+the default when the project doesn't set one. To clean up sooner, change the setting in the project
+and republish. A publication from before this check can't be compared, so a janitor with either
+flag asks you to republish the location.
+
 To launch, `POST /api/control/runs/adhoc` with the same fields plus a `reason` and a new `run_id`,
 a random (version 4) or time-ordered (version 7) UUID. The response is `{"applied": true}`;
 sending the same `run_id` again returns `{"applied": false}` and starts nothing. Job runs and
