@@ -35,6 +35,13 @@ test('Rerun failed retries the failed job inside the running group run, on the v
 	});
 	await expect(page.getByTestId('rerun-menu')).toHaveText('Rerun failed', { timeout: 30_000 });
 
+	// What the held node logs with ctx.log, and what it prints, reach the page opened before it started.
+	await expect(page.locator('tr', { hasText: 'hold: waiting for the test to release it' }).first()).toBeVisible({ timeout: 30_000 });
+	await page.getByRole('tablist', { name: 'Show' }).getByRole('tab', { name: 'Output' }).click();
+	await expect(page.getByText('hold: printed while held').first()).toBeVisible({ timeout: 30_000 });
+	expect(latest(await server.members(groupRunId), 'hold_job')?.status, 'hold_job is still held').toBe('running');
+	await page.getByRole('tablist', { name: 'Show' }).getByRole('tab', { name: 'Events' }).click();
+
 	// The fix is published mid-run.
 	server.edit('python/nodes/raw_payments/loader.py', 'BROKEN = True', 'BROKEN = False');
 	await server.until('version 2 to publish', async () => (await server.generation()) === 2);
