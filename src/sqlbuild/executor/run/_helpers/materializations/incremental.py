@@ -984,20 +984,28 @@ def refuse_rows_outside_window(
 def first_build_window_refusal(
     *,
     context: ModelMaterializationContext,
-    staging_qualified: str,
+    built_qualified: str,
+    promoted: bool,
     state: TableLifecycleState,
 ) -> ModelExecutionResult | None:
-    """Fail a staged first build whose rows its cursor window excludes, before promotion."""
+    """Fail a first build whose rows its cursor window excludes; drop a target it already wrote."""
 
     try:
         with diagnostics_context(sqlbuild_phase="dml", sqlbuild_action_name="check_window"):
-            _check_first_build_rows_in_window(context=context, staged_qualified=staging_qualified)
+            _check_first_build_rows_in_window(context=context, staged_qualified=built_qualified)
     except Exception as exc:
+        if promoted:
+            with diagnostics_context(sqlbuild_phase="cleanup", sqlbuild_action_name="drop_target"):
+                context.adapter.drop_table(
+                    connection=context.connection,
+                    destination=built_qualified,
+                    statement_recorder=state.statement_recorder,
+                )
         return build_failed_result(
             entry=context.entry,
             phase=ExecutionPhase.STAGING,
             error=exc,
-            staging_relation=staging_qualified,
+            staging_relation=None if promoted else built_qualified,
             warnings=state.warnings,
             audit_results=state.audit_results,
             statement_recorder=state.statement_recorder,
