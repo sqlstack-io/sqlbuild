@@ -1082,7 +1082,7 @@ def _refuse_rows_past_window_end(
     row: Any = adapter.execute(
         connection=context.connection,
         sql=(
-            f"SELECT COUNT(*), COUNT(CASE WHEN {column} >= {end_literal} THEN 1 END), "
+            f"SELECT COUNT(*), COUNT(CASE WHEN {operand} >= {end_literal} THEN 1 END), "
             f"{adapter.render_cursor_bound(function='MAX', operand=operand)} "
             f"FROM {staged_qualified}"
         ),
