@@ -789,15 +789,10 @@ class StrictAdapter(
     def render_apply_timestamp_snapshot_changes(
         self,
         *,
-        destination: str,
-        origin: str,
-        unique_key: tuple[str, ...],
+        target: SnapshotChangeTarget,
         updated_at_column: str,
         observed_at_column: str | None,
-        valid_from_column: str,
-        valid_to_column: str,
         initial_valid_from: str | None,
-        output_columns: tuple[str, ...],
         invalidate_hard_deletes: bool,
     ) -> tuple[str, ...]:
         """Render SQL statements that apply timestamp snapshot changes."""

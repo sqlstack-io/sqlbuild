@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pytest
 
+from sqlbuild.adapter.contract.models import SnapshotChangeTarget
 from sqlbuild.adapters.bigquery.classes.bigquery_adapter import BigQueryAdapter
 from sqlbuild.adapters.databricks.classes.databricks_adapter import DatabricksAdapter
 from sqlbuild.adapters.duckdb.classes.duckdb_adapter import DuckDbAdapter
@@ -259,15 +260,17 @@ def test_given_builtin_adapter_when_rendering_snapshot_sql_then_covers_snapshot_
     )
     timestamp_hard_delete_sql: str = "\n".join(
         test_case.adapter.render_apply_timestamp_snapshot_changes(
-            destination="target_table",
-            origin="source_table",
-            unique_key=("customer_id", "region"),
+            target=SnapshotChangeTarget(
+                destination="target_table",
+                origin="source_table",
+                unique_key=("customer_id", "region"),
+                valid_from_column="effective_from",
+                valid_to_column="effective_to",
+                output_columns=("customer_id", "region", "plan", "updated_at"),
+            ),
             updated_at_column="updated_at",
             observed_at_column=None,
-            valid_from_column="effective_from",
-            valid_to_column="effective_to",
             initial_valid_from=None,
-            output_columns=("customer_id", "region", "plan", "updated_at"),
             invalidate_hard_deletes=True,
         )
     )

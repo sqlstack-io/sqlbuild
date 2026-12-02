@@ -1339,32 +1339,22 @@ class ClickHouseAdapter(
     def render_apply_timestamp_snapshot_changes(
         self,
         *,
-        destination: str,
-        origin: str,
-        unique_key: tuple[str, ...],
+        target: SnapshotChangeTarget,
         updated_at_column: str,
         observed_at_column: str | None,
-        valid_from_column: str,
-        valid_to_column: str,
         initial_valid_from: str | None,
-        output_columns: tuple[str, ...],
         invalidate_hard_deletes: bool,
     ) -> tuple[str, ...]:
         return self._staged_snapshot(
-            destination=destination,
-            valid_to_column=valid_to_column,
+            destination=target.destination,
+            valid_to_column=target.valid_to_column,
             render=lambda work: super(
                 ClickHouseAdapter, self
             ).render_apply_timestamp_snapshot_changes(
-                destination=work,
-                origin=origin,
-                unique_key=unique_key,
+                target=replace(target, destination=work),
                 updated_at_column=updated_at_column,
                 observed_at_column=observed_at_column,
-                valid_from_column=valid_from_column,
-                valid_to_column=valid_to_column,
                 initial_valid_from=initial_valid_from,
-                output_columns=output_columns,
                 invalidate_hard_deletes=invalidate_hard_deletes,
             ),
         )

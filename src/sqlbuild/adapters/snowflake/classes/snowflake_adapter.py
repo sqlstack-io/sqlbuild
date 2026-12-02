@@ -1892,26 +1892,14 @@ class SnowflakeAdapter(
     def render_apply_timestamp_snapshot_changes(
         self,
         *,
-        destination: str,
-        origin: str,
-        unique_key: tuple[str, ...],
+        target: SnapshotChangeTarget,
         updated_at_column: str,
         observed_at_column: str | None,
-        valid_from_column: str,
-        valid_to_column: str,
         initial_valid_from: str | None,
-        output_columns: tuple[str, ...],
         invalidate_hard_deletes: bool,
     ) -> tuple[str, ...]:
         return SnapshotSql(dialect=self._snapshot_sql_dialect).timestamp_changes_sql(
-            target=SnapshotChangeTarget(
-                destination=destination,
-                origin=origin,
-                unique_key=unique_key,
-                valid_from_column=valid_from_column,
-                valid_to_column=valid_to_column,
-                output_columns=output_columns,
-            ),
+            target=target,
             updated_at_column=updated_at_column,
             observed_at_column=observed_at_column,
             initial_valid_from=initial_valid_from,

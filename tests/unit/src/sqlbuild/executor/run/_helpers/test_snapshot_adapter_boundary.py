@@ -18,6 +18,7 @@ from sqlbuild._native import (
     PlanAction,
     PlanReason,
 )
+from sqlbuild.adapter.contract.models import SnapshotChangeTarget
 from sqlbuild.adapters.duckdb.classes.duckdb_adapter import DuckDbAdapter
 from sqlbuild.executor.run._helpers.materializations.snapshot import execute_snapshot_entry
 from sqlbuild.executor.run.models import ModelExecutionResult, ModelMaterializationContext
@@ -40,27 +41,17 @@ class _SnapshotRenderingAdapter(DuckDbAdapter):
     def render_apply_timestamp_snapshot_changes(
         self,
         *,
-        destination: str,
-        origin: str,
-        unique_key: tuple[str, ...],
+        target: SnapshotChangeTarget,
         updated_at_column: str,
         observed_at_column: str | None,
-        valid_from_column: str,
-        valid_to_column: str,
         initial_valid_from: str | None,
-        output_columns: tuple[str, ...],
         invalidate_hard_deletes: bool,
     ) -> tuple[str, ...]:
         del (
-            destination,
-            origin,
-            unique_key,
+            target,
             updated_at_column,
             observed_at_column,
-            valid_from_column,
-            valid_to_column,
             initial_valid_from,
-            output_columns,
             invalidate_hard_deletes,
         )
         self.rendered_timestamp_changes = True

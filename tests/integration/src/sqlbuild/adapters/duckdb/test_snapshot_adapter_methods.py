@@ -94,15 +94,17 @@ def test_given_snapshot_adapter_methods_when_executing_rendered_sql_then_updates
         "UNION ALL SELECT 2 AS customer_id, 'basic' AS plan, TIMESTAMP '2024-01-02' AS updated_at"
     )
     for statement in adapter.render_apply_timestamp_snapshot_changes(
-        destination="main.ts_target",
-        origin="main.ts_source",
-        unique_key=("customer_id",),
+        target=SnapshotChangeTarget(
+            destination="main.ts_target",
+            origin="main.ts_source",
+            unique_key=("customer_id",),
+            valid_from_column="valid_from",
+            valid_to_column="valid_to",
+            output_columns=("customer_id", "plan", "updated_at"),
+        ),
         updated_at_column="updated_at",
         observed_at_column=None,
-        valid_from_column="valid_from",
-        valid_to_column="valid_to",
         initial_valid_from=None,
-        output_columns=("customer_id", "plan", "updated_at"),
         invalidate_hard_deletes=False,
     ):
         connection.execute(statement)
@@ -129,15 +131,17 @@ def test_given_snapshot_adapter_methods_when_executing_rendered_sql_then_updates
         "TIMESTAMP '2024-01-01' AS updated_at"
     )
     for statement in adapter.render_apply_timestamp_snapshot_changes(
-        destination="main.ts_delete_target",
-        origin="main.ts_delete_source",
-        unique_key=("customer_id", "region"),
+        target=SnapshotChangeTarget(
+            destination="main.ts_delete_target",
+            origin="main.ts_delete_source",
+            unique_key=("customer_id", "region"),
+            valid_from_column="valid_from",
+            valid_to_column="valid_to",
+            output_columns=("customer_id", "region", "plan", "updated_at"),
+        ),
         updated_at_column="updated_at",
         observed_at_column=None,
-        valid_from_column="valid_from",
-        valid_to_column="valid_to",
         initial_valid_from=None,
-        output_columns=("customer_id", "region", "plan", "updated_at"),
         invalidate_hard_deletes=True,
     ):
         connection.execute(statement)
@@ -333,15 +337,17 @@ def test_given_snapshot_insert_failure_when_transaction_rolls_back_then_history_
         "SELECT 1 AS customer_id, 'pro' AS plan, TIMESTAMP '2024-01-03' AS updated_at"
     )
     statements: tuple[str, ...] = adapter.render_apply_timestamp_snapshot_changes(
-        destination="main.tx_target",
-        origin="main.tx_source",
-        unique_key=("customer_id",),
+        target=SnapshotChangeTarget(
+            destination="main.tx_target",
+            origin="main.tx_source",
+            unique_key=("customer_id",),
+            valid_from_column="valid_from",
+            valid_to_column="valid_to",
+            output_columns=("customer_id", "plan", "updated_at"),
+        ),
         updated_at_column="updated_at",
         observed_at_column=None,
-        valid_from_column="valid_from",
-        valid_to_column="valid_to",
         initial_valid_from=None,
-        output_columns=("customer_id", "plan", "updated_at"),
         invalidate_hard_deletes=False,
     )
 

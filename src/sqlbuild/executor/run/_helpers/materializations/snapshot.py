@@ -779,15 +779,17 @@ def _apply_timestamp_snapshot_changes(
                 adapter.execute(connection=connection, sql=statement)
         return
     statements: tuple[str, ...] = adapter.render_apply_timestamp_snapshot_changes(
-        destination=target_qualified,
-        origin=delta_qualified,
-        unique_key=entry.unique_key,
+        target=SnapshotChangeTarget(
+            destination=target_qualified,
+            origin=delta_qualified,
+            unique_key=entry.unique_key,
+            valid_from_column=valid_from_column,
+            valid_to_column=valid_to_column,
+            output_columns=output_columns,
+        ),
         updated_at_column=updated_at_column,
         observed_at_column=entry.observed_at_column,
-        valid_from_column=valid_from_column,
-        valid_to_column=valid_to_column,
         initial_valid_from=entry.initial_valid_from,
-        output_columns=output_columns,
         invalidate_hard_deletes=entry.invalidate_hard_deletes,
     )
     statement_recorder.record_many(statements)
