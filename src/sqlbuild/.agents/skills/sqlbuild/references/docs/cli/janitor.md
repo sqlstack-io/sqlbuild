@@ -198,7 +198,8 @@ This is separate from relation retention.
 - **Schemas with sources are protected.** A schema that holds the project's configured sources is
   skipped and listed under `Skipped schemas`, so what the project reads is never archived. In
   direct mode, when such a schema is also one SQLBuild builds into, the preview shows
-  `Janitor blocked`, lists the actions it suppressed, and the run exits `1`.
+  `Janitor blocked`, lists the actions it suppressed, and the run fails with `C504`, naming each
+  blocked schema and its sources.
 - **Run the same SQLBuild version as your builds.** An older janitor doesn't know compatibility
   views and archives them as stale relations.
 

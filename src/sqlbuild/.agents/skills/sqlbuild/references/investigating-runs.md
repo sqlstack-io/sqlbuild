@@ -66,7 +66,7 @@ what they printed. `sqb recall query` runs one read-only `SELECT` over a set of 
 | `invocations.origin` | `orchestrated` (a SQLBuild server launched it on a location), `integration` (another orchestrator such as Dagster started it), `ci` (CI environment variables were set), `local`; `NULL` on runs older SQLBuild versions recorded |
 | `invocations.command_mode` | What a diagnostic checked: `sqb debug` records `config_only` (`--no-connection`) or `config_and_connection`; `NULL` for other commands |
 | `invocations.integration`, `integration_job`, `integration_run_id`, `integration_retry` | The orchestrator, job, run and retry from `external_context`, for example `dagster` and its job name; `NULL` when there is none or an older version stored it as non-JSON |
-| `invocations.error_type`, `error_code`, `error_message` | The cause of a failed invocation, also when it failed only through its exit code (`sqb debug`: `C980` connection, `C981` query, `C982` other check) |
+| `invocations.error_type`, `error_code`, `error_message` | The cause of a failed invocation, also when it failed only through its exit code (`sqb debug`: `C980` connection, `C981` query, `C982` other check; `sqb janitor`: `C504` blocked by a schema holding sources) |
 | `statements.outcome` | `completed`, `failed`, `handled` (failed, and SQLBuild recovered, such as a timed-out cost history read retried in smaller windows), `no_terminal` |
 | `statements.purpose` | `model_build` for a model's build statements, `cost_telemetry` for cost history reads, and others; check with `SELECT DISTINCT purpose` |
 | `audit_results.outcome` | `pass`, `warn`, `error`, `insufficient`; `execution_error` is set when the audit query itself failed |
