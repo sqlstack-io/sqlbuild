@@ -109,6 +109,7 @@ _EXPECTED_QUERY_RESULTS: tuple[tuple[str, tuple[tuple[object, ...], ...]], ...] 
             "FROM tpl_demo.orders_nonzero ORDER BY id, ordered_at"
         ),
         (
+            (1, "2026-01-01 00:00:00"),
             (2, "2026-01-01 01:00:00"),
             (2, "2026-01-01 01:00:00"),
             (3, "2026-01-01 01:00:00"),

@@ -105,7 +105,7 @@ pub(crate) fn resolve_model_sql<'py>(
         bounds: bounds.clone(),
         filter_inputs: native_field(&roles, "filter_inputs")?,
         cursor_type: cursor_type.clone(),
-        lower_bound_inclusive: append_cursor_inclusive(model)?,
+        lower_bound_inclusive: request.replaces_relation || append_cursor_inclusive(model)?,
     };
     let mut sql = resolution.resolve(&query_sql(model)?.extract::<String>()?, &filtering)?;
     let (_, uses_intrinsics) = resolve_cursor_intrinsics(py, &sql, None, None)?;
@@ -137,7 +137,7 @@ pub(crate) fn resolve_model_sql<'py>(
     Ok(sql)
 }
 
-/// Effective append cursor lower-bound inclusivity.
+/// Effective append cursor lower-bound inclusivity once the target holds rows; a build that replaces the relation always includes its start.
 fn append_cursor_inclusive(model: &Bound<'_, PyAny>) -> PyResult<bool> {
     let values = model_values(model)?;
     let py: Python<'_> = model.py();
