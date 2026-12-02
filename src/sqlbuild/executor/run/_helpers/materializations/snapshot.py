@@ -628,6 +628,21 @@ def _validate_unique_snapshot_keys(
         )
 
 
+def _column_type(columns: tuple[ColumnInfo, ...], name: str | None) -> str | None:
+    """The live type of the column called `name`, or None."""
+
+    if name is None:
+        return None
+    return next(
+        (
+            column.type
+            for column in columns
+            if column_name_key(column.name) == column_name_key(name)
+        ),
+        None,
+    )
+
+
 def _create_initial_snapshot_target(
     *,
     adapter: BaseAdapter,
@@ -698,6 +713,7 @@ def _create_initial_snapshot_target(
             valid_from_column=valid_from_column,
             valid_to_column=valid_to_column,
             initial_valid_from=entry.initial_valid_from,
+            updated_at_type=_column_type(delta_columns, entry.updated_at_column),
         )
     if entry.dynamic_readers:
         statements = (*statements, *adapter.render_track_changes(destination=target_qualified))
@@ -801,14 +817,7 @@ def _apply_timestamp_snapshot_changes(
         observed_at_column=entry.observed_at_column,
         initial_valid_from=entry.initial_valid_from,
         invalidate_hard_deletes=entry.invalidate_hard_deletes,
-        updated_at_type=next(
-            (
-                column.type
-                for column in delta_columns
-                if column_name_key(column.name) == column_name_key(updated_at_column)
-            ),
-            None,
-        ),
+        updated_at_type=_column_type(delta_columns, updated_at_column),
     )
     statement_recorder.record_many(statements)
     with adapter.transaction(connection):
