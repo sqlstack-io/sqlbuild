@@ -105,17 +105,18 @@
 		"label": "Web UI",
 		"items": [
 			{
-				"label": "Overview",
+				"label": "Using the Web UI",
 				"slug": "docs/concepts/ui"
 			},
-			"docs/concepts/orchestration/ui"
+			"docs/concepts/orchestration/ui",
+			"docs/concepts/orchestration/health-and-sync"
 		]
 	},
 	{
 		"label": "Orchestration",
 		"items": [
 			{
-				"label": "Overview",
+				"label": "Architecture",
 				"slug": "docs/concepts/orchestration"
 			},
 			"docs/concepts/orchestration/jobs",

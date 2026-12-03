@@ -36,7 +36,7 @@ history, and participating jobs.
 
 **Plan** previews what a `build`, `test`, `seed`, `audit`, `freshness`, `load`, `clone`, or
 `janitor` command will do against synced warehouse metadata — without waking a suspended warehouse
-— before launching it. See [Plans, ad-hoc runs, and sync](orchestration/ui.md#plan-builds)
+— before launching it. See [Plans and ad-hoc runs](orchestration/ui.md#plan-builds)
 for permission rules, rerun shortcuts, and API endpoints.
 
 ## Run timelines and logs
@@ -46,7 +46,7 @@ and every SQL statement executed — with one-click **Rerun** for failed or skip
 
 ## Next steps
 
-    Health verdicts, plan rules, reruns, permissions, and warehouse sync.
+    Offline build previews, ad-hoc commands, reruns, and flag permissions.
+    Health verdicts, attention items, warehouse sync, and published SQL.
     Run the Web UI and scheduler locally with sqb dev.
-    Declare jobs, job groups, schedules, calendars, and sensors.
     Deploy sqb server with auth, roles, and workers.

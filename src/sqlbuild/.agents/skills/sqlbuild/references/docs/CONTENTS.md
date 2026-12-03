@@ -65,7 +65,8 @@ Bundled copies of every page on the SQLBuild documentation site, matching the in
 ## Web UI
 
 - [Web UI](concepts/ui.md) (`concepts/ui`) - Explore lineage, inspect compiled SQL and checks, preview plans, follow run timelines, and operate jobs in the browser.
-- [Plans, ad-hoc runs, and sync](concepts/orchestration/ui.md) (`concepts/orchestration/ui`) - Monitor location health, acknowledge attention items, inspect published SQL, preview plans, run ad-hoc commands, and sync warehouse history.
+- [Plans and ad-hoc runs](concepts/orchestration/ui.md) (`concepts/orchestration/ui`) - Preview build plans offline, launch ad-hoc sqb commands, rerun failed nodes, and check flag permissions in the Web UI and control API.
+- [Location health and sync](concepts/orchestration/health-and-sync.md) (`concepts/orchestration/health-and-sync`) - Monitor location health verdicts, acknowledge attention items, sync warehouse history, and inspect published SQL.
 
 ## Orchestration
 
