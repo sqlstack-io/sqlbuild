@@ -58,9 +58,11 @@ test('a first read made before the sync status arrives is taken again once it do
 	const before = server.reads.shop.answered;
 	await page.reload();
 	await expect(item(page, 'out of date')).toHaveCount(0, { timeout: 20_000 });
-	// Nothing else prompts a read: the page reads again by itself once it knows node state has settled.
+	// Nothing else prompts a read: the page reads again by itself once it knows node state has settled. Only that
+	// read can withdraw, as the first began before the sync status arrived; it may take the acknowledgements the
+	// first read listed, held until a signal changes them, so it is counted by what it sends, not what it reads.
 	await expect.poll(() => server.withdrawals().length, { timeout: 15_000 }).toBe(1);
-	await afterReads(page, server, before + 2);
+	await afterReads(page, server, before + 1);
 	expect(server.withdrawals()).toHaveLength(1);
 });
 
