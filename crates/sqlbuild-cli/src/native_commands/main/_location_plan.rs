@@ -5,7 +5,7 @@ use std::future::Future;
 
 use chrono::{DateTime, Utc};
 use serde_json::json;
-use sqlbuild_orchestration::platform::models::LocationWorkClient;
+use sqlbuild_orchestration::platform::models::{LocationWorkClient, WorkProgressPings};
 use sqlbuild_orchestration::store::errors::ControlError;
 use sqlbuild_orchestration::warehouse_metadata::models::PreviewCopyRead;
 use tokio::sync::mpsc;
@@ -17,6 +17,7 @@ use crate::native_commands::_helpers::location::plan_request::{
     given_and_changes, plan_arguments, run_plan, selected_names,
 };
 use crate::native_commands::_helpers::location::plan_reuse::{PLAN_REUSE, reused_plan};
+use crate::native_commands::constants::PLANNING_STEP;
 use crate::native_commands::models::{
     HeldCopy, LocationRuntimeRequest, LocationServe, PlanKey, PlanToKeep,
 };
@@ -27,7 +28,10 @@ use crate::native_commands::types::{PlanSelection, PlanSettings};
 pub(super) async fn plan_location(
     (options, runtime): (&LocationServe, &mpsc::Sender<LocationRuntimeRequest>),
     ((selection, jobs), (settings, given), fresh): (PlanSelection<'_>, PlanSettings<'_>, bool),
-    (client, session_id, generation): (&LocationWorkClient, Uuid, i64),
+    ((client, session_id, generation), pings): (
+        (&LocationWorkClient, Uuid, i64),
+        Option<&WorkProgressPings>,
+    ),
     stopped: impl Future<Output = Result<(), ControlError>>,
 ) -> Result<Option<(LocationPlan, Option<PlanToKeep>)>, ControlError> {
     let (argv, select) = match plan_arguments(options, settings)
@@ -95,6 +99,9 @@ pub(super) async fn plan_location(
         key,
         planned_at,
     };
+    if let Some(pings) = pings {
+        pings.set_step(PLANNING_STEP);
+    }
     Ok(run_plan(runtime, request, stopped)
         .await?
         .map(|plan| (plan, Some(keep))))

@@ -47,6 +47,9 @@ pub async fn complete_location_work(
     )
     .await?;
     if let Some(previous) = stored.record.result_json {
+        if previous.claim_id.is_nil() && previous != *result {
+            return Err(ControlError::Fenced);
+        }
         if previous != *result {
             return Err(ControlError::Invalid(
                 "location work already has a different result".into(),
@@ -61,6 +64,7 @@ pub async fn complete_location_work(
             .claimed_until
             .is_none_or(|until| until <= transaction.now)
         || stored.record.expires_at <= transaction.now
+        || stored.stalled == 1
     {
         return Err(ControlError::Fenced);
     }

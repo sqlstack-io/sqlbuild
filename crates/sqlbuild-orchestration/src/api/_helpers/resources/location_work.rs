@@ -11,8 +11,10 @@ use crate::credentials::models::TokenIdentity;
 use crate::platform::main::work::claim_location_work::claim_location_work;
 use crate::platform::main::work::complete_location_work::complete_location_work;
 use crate::platform::main::work::location_work::location_work;
+use crate::platform::main::work::report_work_progress::report_work_progress;
 use crate::platform::models::{
-    LocationWorkClaim, LocationWorkPoll, LocationWorkRecord, LocationWorkResult,
+    LocationWorkClaim, LocationWorkPoll, LocationWorkProgress, LocationWorkRecord,
+    LocationWorkResult,
 };
 use crate::store::models::ControlStore;
 
@@ -62,4 +64,21 @@ pub(crate) async fn result(
     Ok(Json(location_work(&store, request_id).await?.filter(
         |record| record.request_json.location_id == location_id,
     )))
+}
+
+#[utoipa::path(post, path = "/api/locations/{location_id}/work/{request_id}/progress",
+    params(("location_id" = Uuid, Path), ("request_id" = Uuid, Path)), request_body = LocationWorkProgress,
+    responses((status = 200, body = MutationResponse), (status = 400, body = crate::api::models::ApiErrorBody),
+        (status = 401, description = "Invalid credential"), (status = 403, description = "Location not authorized"),
+        (status = 409, description = "Work claim expired, was replaced or stalled")), security(("bearer" = [])))]
+pub(crate) async fn progress(
+    State(store): State<ControlStore>,
+    Extension(identity): Extension<TokenIdentity>,
+    Path((location_id, request_id)): Path<(Uuid, Uuid)>,
+    Json(progress): Json<LocationWorkProgress>,
+) -> Result<Json<MutationResponse>, ApiError> {
+    require_location(&identity, location_id)?;
+    Ok(Json(MutationResponse {
+        applied: report_work_progress(&store, (location_id, request_id), &progress).await?,
+    }))
 }

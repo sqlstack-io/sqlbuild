@@ -1,4 +1,4 @@
-//! Health scanning releases the writer lock between location and trigger pages.
+//! Health scanning releases the writer lock between location, stalled work and trigger pages.
 
 use chrono::TimeDelta;
 use tokio::sync::watch;
@@ -9,6 +9,8 @@ use crate::platform::_helpers::health::problems::calendar_low;
 use crate::platform::_helpers::location::liveness::{
     observe_failing_locations, scan_location_page,
 };
+use crate::platform::constants::STALLED_WORK_PAGE;
+use crate::platform::main::work::fail_stalled_work::fail_stalled_work;
 use crate::platform::models::{InstallationHealth, PlatformEvent, WatchdogTrigger};
 use crate::store::errors::ControlError;
 use crate::store::main::begin::begin;
@@ -55,6 +57,15 @@ pub(crate) async fn scan_health(
     }
     if !*shutdown.borrow() {
         observe_failing_locations(store, health.installation_id).await?;
+    }
+    while !*shutdown.borrow() {
+        let (transaction, failed) =
+            fail_stalled_work(begin(store, TransactionMode::Write).await?, None).await?;
+        commit(transaction).await?;
+        if i64::try_from(failed).unwrap_or(i64::MAX) < STALLED_WORK_PAGE {
+            break;
+        }
+        tokio::task::yield_now().await;
     }
     let mut after = None;
     while !*shutdown.borrow() {

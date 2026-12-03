@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import json
 import os
+import sqlite3
 import subprocess
 import sys
-from collections.abc import Iterable, Iterator
-from contextlib import contextmanager
+import time
+from collections.abc import Callable, Iterable, Iterator
+from contextlib import closing, contextmanager
 from datetime import UTC, datetime
 from itertools import accumulate
 from pathlib import Path
@@ -31,6 +33,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helper
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication.person.helpers import (
     person_login,
+    person_read,
     person_request,
     provision_person,
 )
@@ -364,3 +367,89 @@ def loader_warehouses(log: str, loaders: Iterable[str]) -> dict[str, str]:
         )
     )
     return {loader: ran.get(loader, "did not run") for loader in loaders}
+
+
+def changed_builds(control_store: Path) -> int:
+    """How many changed-build reports the control store holds."""
+    with closing(sqlite3.connect(control_store)) as connection:
+        return connection.execute("SELECT COUNT(*) FROM sqb_changed_builds").fetchone()[0]
+
+
+def wait_for_changed_build(control_store: Path) -> None:
+    """Wait until the location reported what changed after its first sync, its last planning."""
+    deadline: float = time.monotonic() + 60
+    while not changed_builds(control_store):
+        assert time.monotonic() < deadline, "the location never reported its changed build"
+        time.sleep(0.5)
+    time.sleep(2)
+
+
+def runtime_pid(supervisor: int) -> int:
+    """The interpreter `sqb location serve` compiles and plans in: its `location runtime` child."""
+    found: bytes = subprocess.check_output(
+        ["pgrep", "-P", str(supervisor), "-f", "location runtime"]
+    )
+    return int(found.split()[0])
+
+
+def work_path(location: JobSettingsLocation, kind: str) -> str:
+    """The person API path of `kind` work on the development target."""
+    return f"/api/control/locations/{location.api.location_id}/targets/development/{kind}"
+
+
+def ask_work(location: JobSettingsLocation, kind: str) -> str:
+    """Ask for a plan or a republish as the signed-in person; its request id."""
+    request_id: str = str(uuid4())
+    bodies: dict[str, dict[str, Any]] = {
+        "plans": {"request_id": request_id, "command": ["build"], "fresh": True},
+        "republish": {"request_id": request_id, "reason": "deploy"},
+    }
+    _ = person_request(
+        location.api, work_path(location, kind), body=bodies[kind], session=location.session
+    )
+    return request_id
+
+
+def read_work(location: JobSettingsLocation, kind: str, request_id: str) -> dict[str, Any]:
+    """A person's read of one plan summary or republish."""
+    suffixes: dict[str, str] = {"plans": f"/{request_id}/summary", "republish": f"/{request_id}"}
+    return person_read(
+        location.api, work_path(location, kind) + suffixes[kind], session=location.session
+    )
+
+
+def work_pending(location: JobSettingsLocation, kind: str, request_id: str) -> bool:
+    """Whether the work still waits for a result."""
+    read: dict[str, Any] = read_work(location, kind, request_id)
+    return {"plans": not read.get("outcome"), "republish": read.get("state") == "pending"}[kind]
+
+
+def work_failure(kind: str, finished: dict[str, Any]) -> str | None:
+    """The failure message of finished work; `None` when it succeeded."""
+    failures: dict[str, Callable[[], str | None]] = {
+        "plans": lambda: (finished["outcome"]["document"].get("error") or {}).get("message"),
+        "republish": lambda: finished.get("error"),
+    }
+    return failures[kind]()
+
+
+def wait_for_step(location: JobSettingsLocation, kind: str, step: str, request_id: str) -> None:
+    """Wait until the waiting work reports `step`."""
+    deadline: float = time.monotonic() + 60
+    read: dict[str, Any] = read_work(location, kind, request_id)
+    while (read.get("progress") or {}).get("step") != step:
+        assert location.served.poll() is None, location.log.read_text()
+        assert time.monotonic() < deadline, f"{kind} {request_id} never reported {step}: {read}"
+        time.sleep(0.5)
+        read = read_work(location, kind, request_id)
+
+
+def wait_for_finish(
+    location: JobSettingsLocation, kind: str, request_id: str, seconds: float
+) -> dict[str, Any]:
+    """Wait up to `seconds` for the work to finish; its finished read."""
+    deadline: float = time.monotonic() + seconds
+    while work_pending(location, kind, request_id):
+        assert time.monotonic() < deadline, f"{kind} {request_id} did not finish in {seconds}s"
+        time.sleep(1)
+    return read_work(location, kind, request_id)

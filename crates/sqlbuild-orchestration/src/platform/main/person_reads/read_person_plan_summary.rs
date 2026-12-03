@@ -27,6 +27,7 @@ pub async fn read_person_plan_summary(
         },
         None => None,
     };
+    let progress = record.progress;
     let outcome: Option<LocationWorkOutcome> =
         record.result_json.map(|result| match result.outcome {
             LocationWorkOutcome::Plan { document, diffs } => LocationWorkOutcome::Plan {
@@ -39,6 +40,7 @@ pub async fn read_person_plan_summary(
         expires_at: record.expires_at,
         outcome,
         timings,
+        progress,
     }))
 }
 

@@ -6,6 +6,7 @@ use std::time::Duration;
 use sqlbuild_orchestration::api::errors::ClientError;
 use sqlbuild_orchestration::platform::models::{
     LocationWork, LocationWorkClaim, LocationWorkClient, LocationWorkOutcome, LocationWorkResult,
+    WorkProgressPings,
 };
 use sqlbuild_orchestration::store::errors::ControlError;
 use tokio::sync::watch;
@@ -41,6 +42,7 @@ fn republish_outcome(load: &LoadOutcome, generation: i64) -> LocationWorkOutcome
 pub(crate) fn republish_turn(
     claim: &LocationWorkClaim,
     deadline: Instant,
+    pings: Option<WorkProgressPings>,
 ) -> Option<LocationWorkTurn> {
     let LocationWork::Republish { requested_by } = &claim.request.work else {
         return None;
@@ -60,6 +62,7 @@ pub(crate) fn republish_turn(
             request_id: claim.request.request_id,
             claim_id: claim.claim_id,
             deadline,
+            pings,
         }),
     })
 }
@@ -106,6 +109,16 @@ async fn report_republish(
         session_id,
         outcome,
     };
+    if pending
+        .pings
+        .as_ref()
+        .is_some_and(WorkProgressPings::fenced)
+    {
+        drop(write_output(&[(
+            Stream::Stderr,
+            "The server stopped waiting for this republish; its result will be discarded.\n",
+        )]));
+    }
     let retry_until: Instant = pending.deadline.min(Instant::now() + REPORT_RETRY_WINDOW);
     while Instant::now() < retry_until {
         let sent =

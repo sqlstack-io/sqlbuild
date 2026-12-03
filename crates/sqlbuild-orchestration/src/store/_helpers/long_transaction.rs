@@ -8,9 +8,10 @@ use crate::store::models::{Connection, ControlTransaction};
 pub(crate) async fn long_transaction(
     mut transaction: ControlTransaction,
 ) -> Result<ControlTransaction, ControlError> {
-    let Some(Connection::Postgres(connection)) = transaction.connection.as_mut() else {
+    let Some(Connection::Postgres(session)) = transaction.connection.as_mut() else {
         return Ok(transaction);
     };
+    let connection = session.transaction()?;
     let limit = LONG_TRANSACTION_TIMEOUT.as_millis();
     for setting in ["statement_timeout", "idle_in_transaction_session_timeout"] {
         let statement = format!("SET LOCAL {setting} = {limit}");

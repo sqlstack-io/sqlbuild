@@ -10,6 +10,7 @@ use crate::native_commands::_helpers::location::execution::{
     compile_next_generation, finish_compile,
 };
 use crate::native_commands::_helpers::location::lookup_failure::failed_lookup;
+use crate::native_commands::constants::REPUBLISH_COMPILING_STEP;
 use crate::native_commands::models::{
     DevControlState, LocationRuntimeRequest, LocationServe, LocationWatch,
 };
@@ -29,6 +30,13 @@ pub(crate) async fn compile_turn(
     ),
 ) -> Result<Option<(CompileState, Option<i64>)>, ControlError> {
     tokio::pin!(stopped);
+    if let Some(pings) = watch
+        .republish
+        .as_ref()
+        .and_then(|owed| owed.pings.as_ref())
+    {
+        pings.set_step(REPUBLISH_COMPILING_STEP);
+    }
     let Some((next_compile, metadata, compiled_inputs)) = compile_next_generation(
         (options, bearer, requests),
         (metadata, compiled_inputs, &watch.observed.0),

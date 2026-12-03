@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.294.3](https://github.com/sqlstack-io/sqlbuild/compare/v0.294.2...v0.294.3) (2026-12-03)
+
+
+### Bug Fixes
+
+* keep the server up when the control database rejects its login, and show outages at once ([#1866](https://github.com/sqlstack-io/sqlbuild/issues/1866)) ([aa8ab95](https://github.com/sqlstack-io/sqlbuild/commit/aa8ab950268cbad14486a9ae3dc36b4022bdc7a7))
+
 ## [0.294.2](https://github.com/sqlstack-io/sqlbuild/compare/v0.294.1...v0.294.2) (2026-12-03)
 
 

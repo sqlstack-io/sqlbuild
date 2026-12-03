@@ -1155,6 +1155,8 @@ export type PlanSyncedCopy = {
 
 /** The location's plan of a build command, or why it could not plan it. */
 export type PlanResult = { plan: PlanDocument; error: null; requestId?: string } | { plan: null; error: string };
+/** While a plan waits: the step its location last reported (null until one does) and the seconds since it was asked for. */
+export type PlanProgress = { step: string | null; elapsedSeconds: number };
 
 /** Cursor window for a launch, typed from the selected nodes' cursor type. */
 export type CursorWindow = {

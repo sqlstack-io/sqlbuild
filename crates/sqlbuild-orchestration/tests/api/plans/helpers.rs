@@ -1,6 +1,7 @@
 //! People, requests and counts the plan contract builds on.
 
 use crate::platform::models::LocationWorkScope;
+use futures_util::future::OptionFuture;
 use uuid::Uuid;
 
 use crate::authorization::main::roles::assign_builtin_role::assign_builtin_role;
@@ -10,8 +11,12 @@ use crate::credentials::models::{
     AuditContext, BuiltinRole, PasswordAuthority, RoleAssignmentRequest,
 };
 use crate::platform::main::health::report_location_health::report_location_health;
+use crate::platform::main::work::claim_location_work::claim_location_work;
+use crate::platform::main::work::complete_location_work::complete_location_work;
+use crate::platform::main::work::report_work_progress::report_work_progress;
 use crate::platform::models::{
-    LocationHealth, LocationHealthReport, LocationWorkPoll, PlanRequest,
+    LocationHealth, LocationHealthReport, LocationWorkClaim, LocationWorkOutcome, LocationWorkPoll,
+    LocationWorkProgress, LocationWorkResult, PlanRequest,
 };
 use crate::runs::main::requests::request_person_run::request_person_run;
 use crate::runs::models::PersonRunRequest;
@@ -19,6 +24,7 @@ use crate::runs::tests::test_types::ExactKeyPlanner;
 use crate::store::errors::ControlError;
 use crate::store::main::{begin::begin, commit::commit, query::query};
 use crate::store::models::{ControlStore, TransactionMode};
+use crate::store::tests::clock_helpers::set_database_clock;
 
 pub(crate) fn plan_request(tokens: &[&str]) -> PlanRequest {
     PlanRequest {
@@ -112,4 +118,101 @@ pub(crate) async fn run_rows(store: &ControlStore) -> i64 {
     .expect("count");
     commit(transaction).await.expect("commit");
     rows[0]["n"].as_i64().expect("count")
+}
+
+/// The location's claim on its next work when it `claims`, else none.
+pub(crate) async fn claim_when(
+    store: &ControlStore,
+    location: Uuid,
+    (poll, claims): (&LocationWorkPoll, bool),
+) -> Option<LocationWorkClaim> {
+    OptionFuture::from(claims.then(|| claim_location_work(store, location, poll)))
+        .await
+        .transpose()
+        .expect("claim")
+        .flatten()
+}
+
+/// Step the database clock every 5 seconds over `seconds` from `start`: the location reports `progress` up to `progress_until`, and its instance checks in every 30 seconds up to `check_ins_until`.
+pub(crate) async fn drive_location(
+    store: &ControlStore,
+    (location, request_id, start): (Uuid, Uuid, chrono::DateTime<chrono::Utc>),
+    (poll, progress): (&LocationWorkPoll, Option<&LocationWorkProgress>),
+    (progress_until, check_ins_until, seconds): (
+        Option<i64>,
+        Option<i64>,
+        std::ops::RangeInclusive<i64>,
+    ),
+) {
+    for second in seconds.step_by(5) {
+        set_database_clock(start + chrono::TimeDelta::seconds(second));
+        let reporting: Option<&LocationWorkProgress> =
+            progress.filter(|_| progress_until.is_some_and(|until| second <= until));
+        let reported = OptionFuture::from(
+            reporting.map(|progress| report_work_progress(store, (location, request_id), progress)),
+        )
+        .await;
+        assert!(
+            reported.is_none_or(|reported| reported.ok() == Some(true)),
+            "progress at {second}s is recorded"
+        );
+        let check_in = LocationHealthReport {
+            event_id: Uuid::now_v7(),
+            session_id: poll.session_id,
+            target: poll.target.clone(),
+            health: LocationHealth::Heartbeat {},
+        };
+        let checks_in: bool =
+            second % 30 == 0 && second > 0 && check_ins_until.is_some_and(|until| second <= until);
+        OptionFuture::from(checks_in.then(|| report_location_health(store, location, &check_in)))
+            .await
+            .transpose()
+            .expect("check in");
+    }
+}
+
+/// Whether a late result and late progress on `claim` are both fenced; `None` without a claim.
+pub(crate) async fn late_reports_fenced(
+    store: &ControlStore,
+    (location, request_id): (Uuid, Uuid),
+    (claim, progress): (Option<&LocationWorkClaim>, Option<&LocationWorkProgress>),
+) -> Option<bool> {
+    let (claim, progress) = claim.zip(progress)?;
+    let late = LocationWorkResult {
+        claim_id: claim.claim_id,
+        session_id: progress.session_id,
+        outcome: LocationWorkOutcome::Plan {
+            document: serde_json::json!({"items": []}),
+            diffs: std::collections::BTreeMap::new(),
+        },
+    };
+    let result = complete_location_work(store, (location, request_id), &late).await;
+    let ping = report_work_progress(store, (location, request_id), progress).await;
+    Some(matches!(result, Err(ControlError::Fenced)) && matches!(ping, Err(ControlError::Fenced)))
+}
+
+/// The error message of a finished plan; `None` while it waits.
+pub(crate) fn plan_failure(outcome: Option<&LocationWorkOutcome>) -> Option<String> {
+    let outcome: serde_json::Value = serde_json::to_value(outcome?).ok()?;
+    outcome
+        .pointer("/document/error/message")
+        .and_then(serde_json::Value::as_str)
+        .map(str::to_owned)
+}
+
+/// When the last long writer hold ended, as recorded in the store.
+pub(crate) async fn writer_hold_end(store: &ControlStore) -> Option<chrono::DateTime<chrono::Utc>> {
+    let transaction = begin(store, TransactionMode::Read).await.expect("begin");
+    let (transaction, rows) = query(
+        transaction,
+        "SELECT ended_at FROM sqb_writer_holds WHERE singleton=1",
+        Vec::new(),
+    )
+    .await
+    .expect("read the hold");
+    commit(transaction).await.expect("commit");
+    rows.first()
+        .and_then(|row| row["ended_at"].as_str())
+        .and_then(|ended_at| chrono::DateTime::parse_from_rfc3339(ended_at).ok())
+        .map(|ended_at| ended_at.to_utc())
 }

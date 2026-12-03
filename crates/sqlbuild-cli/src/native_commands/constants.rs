@@ -320,3 +320,12 @@ pub(crate) const RECALL_DELIVERY_REPLY_SECONDS: std::time::Duration =
     std::time::Duration::from_secs(5 * 60);
 /// The largest delivery reply read; a report is a few hundred bytes.
 pub(crate) const RECALL_DELIVERY_REPLY_BYTES: u64 = 64 * 1024;
+
+/// The progress step a claimed plan reports while it reads the synced warehouse copy.
+pub(crate) const READING_COPY_STEP: &str = "Reading the synced warehouse copy";
+/// The progress step a claimed plan reports while the project interpreter plans.
+pub(crate) const PLANNING_STEP: &str = "Planning in the project interpreter";
+/// The progress step a claimed republish reports until the next compile takes it.
+pub(crate) const REPUBLISH_WAITING_STEP: &str = "Waiting for the current compile";
+/// The progress step a claimed republish reports while it compiles and publishes.
+pub(crate) const REPUBLISH_COMPILING_STEP: &str = "Compiling and publishing";

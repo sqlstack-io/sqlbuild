@@ -17,19 +17,20 @@ pub(crate) fn run<T>(future: impl std::future::Future<Output = T>) -> T {
 pub(crate) async fn open_test_store(backend: Backend) -> Option<TestStore> {
     let Backend::Postgres = backend else {
         let directory = tempfile::tempdir().expect("create isolated SQLite directory");
-        let store = open_store(
-            directory
-                .path()
-                .join("control.sqlite3")
-                .to_str()
-                .expect("UTF-8 test path"),
-        )
-        .await
-        .expect("open isolated SQLite store");
+        let address: String = directory
+            .path()
+            .join("control.sqlite3")
+            .to_str()
+            .expect("UTF-8 test path")
+            .to_owned();
+        let store = open_store(&address)
+            .await
+            .expect("open isolated SQLite store");
         return Some(TestStore {
             store,
             directory: Some(directory),
             postgres: None,
+            address,
         });
     };
     let url = std::env::var("SQLBUILD_TEST_CONTROL_POSTGRES_URL").expect(
@@ -56,13 +57,15 @@ pub(crate) async fn open_test_store(backend: Backend) -> Option<TestStore> {
         .expect("create isolated test schema");
     setup.close().await;
     let separator = ['?', '&'][usize::from(url.contains('?'))];
-    let store = open_store(&format!("{url}{separator}options=-csearch_path%3D{schema}"))
+    let address: String = format!("{url}{separator}options=-csearch_path%3D{schema}");
+    let store = open_store(&address)
         .await
         .expect("open isolated PostgreSQL store");
     Some(TestStore {
         store,
         directory: None,
         postgres: Some((admin, schema)),
+        address,
     })
 }
 

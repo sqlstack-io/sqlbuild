@@ -83,7 +83,9 @@ fn republished(namespace: &Namespace, waits: bool) -> Result<RepublishStatus, Er
         (location, &target),
         RepublishCall::Request(&request),
     )?;
+    let mut shown: Option<String> = None;
     while waits && status.state == RepublishState::Pending {
+        shown = announce_step(&status, shown);
         let left: u64 = deadline.saturating_duration_since(Instant::now()).as_secs();
         if left == 0 {
             break;
@@ -95,4 +97,26 @@ fn republished(namespace: &Namespace, waits: bool) -> Result<RepublishStatus, Er
         status = call_as(&caller, (location, &target), read)?;
     }
     Ok(status)
+}
+
+/// Write the waiting republish's step to stderr when it differs from the one `shown` last; the step now shown.
+fn announce_step(status: &RepublishStatus, shown: Option<String>) -> Option<String> {
+    let Some(progress) = &status.progress else {
+        return shown;
+    };
+    let Some(step) = progress
+        .step
+        .as_ref()
+        .filter(|step| shown.as_ref() != Some(*step))
+    else {
+        return shown;
+    };
+    drop(write_output(&[(
+        Stream::Stderr,
+        &format!(
+            "Republish pending: {step} ({} s)…\n",
+            progress.elapsed_seconds
+        ),
+    )]));
+    Some(step.clone())
 }
