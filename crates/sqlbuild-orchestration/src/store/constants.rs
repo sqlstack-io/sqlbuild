@@ -12,6 +12,8 @@ pub(crate) const IDLE_IN_TRANSACTION_TIMEOUT: std::time::Duration =
 /// Both limits for a migration or the publication of a large snapshot.
 pub(crate) const LONG_TRANSACTION_TIMEOUT: std::time::Duration =
     std::time::Duration::from_secs(1800);
+/// The PostgreSQL advisory lock every writing transaction takes, as its two keys.
+pub(crate) const WRITER_LOCK_KEYS: (i32, i32) = (1936810572, 1);
 /// The SQLSTATE of a session PostgreSQL ended for sitting idle in a transaction.
 pub(crate) const IDLE_IN_TRANSACTION_CODE: &str = "25P03";
 /// The SQLSTATE of a statement PostgreSQL cancelled, which a statement timeout raises.

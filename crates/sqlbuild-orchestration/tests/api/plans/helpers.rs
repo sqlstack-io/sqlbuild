@@ -190,3 +190,12 @@ pub(crate) async fn late_reports_fenced(
     let ping = report_work_progress(store, (location, request_id), progress).await;
     Some(matches!(result, Err(ControlError::Fenced)) && matches!(ping, Err(ControlError::Fenced)))
 }
+
+/// The error message of a finished plan; `None` while it waits.
+pub(crate) fn plan_failure(outcome: Option<&LocationWorkOutcome>) -> Option<String> {
+    let outcome: serde_json::Value = serde_json::to_value(outcome?).ok()?;
+    outcome
+        .pointer("/document/error/message")
+        .and_then(serde_json::Value::as_str)
+        .map(str::to_owned)
+}

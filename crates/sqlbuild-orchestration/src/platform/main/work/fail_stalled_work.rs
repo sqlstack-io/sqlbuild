@@ -5,7 +5,8 @@ use serde_json::json;
 use uuid::Uuid;
 
 use crate::platform::_helpers::location::work_stall::{
-    STORED_WORK_SELECT, StalledRow, stall_parameters, stalled_result, stalled_work_sql,
+    STORED_WORK_SELECT, StalledRow, stall_parameters, stall_window, stalled_result,
+    stalled_work_sql,
 };
 use crate::platform::constants::STALLED_WORK_PAGE;
 use crate::store::errors::ControlError;
@@ -19,7 +20,8 @@ pub(crate) async fn fail_stalled_work(
     scope: Option<(Uuid, &str)>,
 ) -> Result<(ControlTransaction, usize), ControlError> {
     let now: DateTime<Utc> = transaction.now;
-    let mut parameters: Vec<Parameter> = stall_parameters(now);
+    let (transaction, window) = stall_window(transaction).await?;
+    let mut parameters: Vec<Parameter> = stall_parameters(&window);
     let scoped: &str = if let Some((location_id, target)) = scope {
         parameters.push(Parameter::Id(location_id));
         parameters.push(Parameter::Text(target.to_owned()));
@@ -34,7 +36,7 @@ pub(crate) async fn fail_stalled_work(
         &format!(
             "{STORED_WORK_SELECT}, w.request_id, 1 AS stalled FROM sqb_location_work w \
              WHERE {}{scoped} ORDER BY w.expires_at, w.request_id LIMIT ${limit}",
-            stalled_work_sql(1)
+            stalled_work_sql(1, &window)
         ),
         parameters,
     )

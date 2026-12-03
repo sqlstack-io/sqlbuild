@@ -7,12 +7,12 @@ use sqlbuild_core::plan_display::main::detach_model_diffs::detach_model_diffs;
 use uuid::Uuid;
 
 use crate::api::tests::plans_helpers::{
-    ask, claim_when, drive_location, late_reports_fenced, person, plan_request, register_instance,
-    run_rows,
+    ask, claim_when, drive_location, late_reports_fenced, person, plan_failure, plan_request,
+    register_instance, run_rows,
 };
 use crate::api::tests::test_types::{
     PlanDiffTestCase, PlanLoadFailureTestCase, PlanTestCase, PlanTimingsReadTestCase,
-    StalledPlanTestCase, StalledWatchdogTestCase,
+    StalledPlanTestCase, StalledWatchdogTestCase, WriterHoldStallTestCase,
 };
 use crate::api::tests::work_helpers::execute;
 use crate::authorization::main::people::bootstrap_user::bootstrap_user;
@@ -28,6 +28,7 @@ use crate::platform::main::person_reads::read_person_plan_summary::read_person_p
 use crate::platform::main::work::claim_location_work::claim_location_work;
 use crate::platform::main::work::complete_location_work::complete_location_work;
 use crate::platform::main::work::read_location_work::read_location_work;
+use crate::platform::main::work::report_work_progress::report_work_progress;
 use crate::platform::main::work::request_location_work::request_location_work;
 use crate::platform::models::{
     LocationHealth, LocationHealthReport, LocationWork, LocationWorkOutcome, LocationWorkProgress,
@@ -40,9 +41,10 @@ use crate::store::errors::ControlError;
 use crate::store::main::begin::begin;
 use crate::store::main::commit::commit;
 use crate::store::main::migrate_store::migrate_store;
+use crate::store::main::open_store::open_store;
 use crate::store::models::TransactionMode;
 use crate::store::tests::clock_helpers::{set_database_clock, with_database_clock};
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::store::tests::store_helpers::{close_store, close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
 
 #[test]
@@ -1293,6 +1295,177 @@ fn given_a_stalled_plan_nobody_reads_when_the_watchdog_scans_then_its_failure_is
                 "{}: a later check-in leaves the written failure as it was",
                 test_case.description
             );
+            close_test_store(fixture).await;
+        }));
+    }
+}
+
+#[test]
+fn given_a_writer_holding_the_store_past_the_limit_when_a_location_pings_through_it_then_only_a_silent_location_fails_after_it()
+ {
+    let planning = "Planning in the project interpreter";
+    let silent = "The location stopped reporting progress on this plan for over 30 seconds (last step: Planning in the project interpreter); plan again.";
+    let test_cases = [
+        WriterHoldStallTestCase {
+            description: "SQLite, a healthy location's ping waits out the hold",
+            backend: Backend::Sqlite,
+            pings: true,
+            second_server: false,
+            expected_failure: None,
+        },
+        WriterHoldStallTestCase {
+            description: "PostgreSQL, a healthy location's ping waits out the hold",
+            backend: Backend::Postgres,
+            pings: true,
+            second_server: false,
+            expected_failure: None,
+        },
+        WriterHoldStallTestCase {
+            description: "PostgreSQL, another server observes the hold and decides the stall",
+            backend: Backend::Postgres,
+            pings: true,
+            second_server: true,
+            expected_failure: None,
+        },
+        WriterHoldStallTestCase {
+            description: "SQLite, a location silent through the hold fails a limit after it",
+            backend: Backend::Sqlite,
+            pings: false,
+            second_server: false,
+            expected_failure: Some(silent),
+        },
+        WriterHoldStallTestCase {
+            description: "PostgreSQL, another server fails a location silent through the hold",
+            backend: Backend::Postgres,
+            pings: false,
+            second_server: true,
+            expected_failure: Some(silent),
+        },
+    ];
+    // Longer than the 5-second ping interval; the database clock jumps past the 30-second limit meanwhile.
+    let hold = std::time::Duration::from_millis(6500);
+    for test_case in test_cases {
+        let start = chrono::Utc::now();
+        run(with_database_clock(start, async {
+            let Some(fixture) = open_test_store(test_case.backend).await else {
+                return;
+            };
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let other = futures_util::future::OptionFuture::from(
+                test_case
+                    .second_server
+                    .then(|| open_store(&fixture.address)),
+            )
+            .await
+            .transpose()
+            .expect("a second server opens the store");
+            let server = other.as_ref().unwrap_or(store);
+            let context = AuditContext {
+                actor: "control-store-owner".into(),
+                granting_role: "control-store-owner".into(),
+                request_id: Uuid::now_v7(),
+                ip_address: None,
+            };
+            let admin = bootstrap_user(store, &context, "orders-admin")
+                .await
+                .expect("bootstrap");
+            let location = create_location(store, "orders", "test-owner")
+                .await
+                .expect("location");
+            publish_snapshot(store, &snapshot(location))
+                .await
+                .expect("publish");
+            let viewer = person(
+                store,
+                (&context, admin),
+                ("orders-viewer", location),
+                &[BuiltinRole::Viewer],
+            )
+            .await;
+            let poll = register_instance(store, location).await;
+            let asked = plan_request(&["build", "customers"]);
+            assert_eq!(
+                ask(store, (&context, viewer), location, &asked).await.ok(),
+                Some(true),
+                "{}: the plan is accepted",
+                test_case.description
+            );
+            let claim = claim_when(store, location, (&poll, true))
+                .await
+                .expect("claimed");
+            let progress = LocationWorkProgress {
+                claim_id: claim.claim_id,
+                session_id: poll.session_id,
+                step: planning.into(),
+            };
+            let pinging: Option<&LocationWorkProgress> = test_case.pings.then_some(&progress);
+            let read = |at: i64| {
+                set_database_clock(start + chrono::TimeDelta::seconds(at));
+                read_person_plan_summary(
+                    server,
+                    (&context, viewer),
+                    (location, "development", asked.request_id),
+                )
+            };
+            drive_location(
+                server,
+                (location, asked.request_id, start),
+                (&poll, Some(&progress)),
+                (Some(0), Some(100), 0..=0),
+            )
+            .await;
+            let holding = async {
+                let transaction = begin(store, TransactionMode::Publish)
+                    .await
+                    .expect("a long publication takes the writer lock");
+                tokio::time::sleep(hold).await;
+                commit(transaction).await.expect("the hold ends");
+            };
+            let during = async {
+                tokio::time::sleep(hold - std::time::Duration::from_millis(600)).await;
+                let waiting = read(40).await.expect("read").expect("plan");
+                let pinged = futures_util::future::OptionFuture::from(pinging.map(|progress| {
+                    report_work_progress(server, (location, asked.request_id), progress)
+                }))
+                .await;
+                (waiting.outcome, pinged.map(|pinged| pinged.ok()))
+            };
+            let ((), (waiting, pinged)) = tokio::join!(holding, during);
+            assert_eq!(
+                (waiting, pinged),
+                (None, test_case.pings.then_some(Some(true))),
+                "{}: 40 seconds past its last progress, mid-hold, the plan reads as waiting and the waiting ping lands",
+                test_case.description
+            );
+            drive_location(
+                server,
+                (location, asked.request_id, start),
+                (&poll, pinging),
+                (Some(100), Some(100), 45..=65),
+            )
+            .await;
+            assert_eq!(
+                read(65).await.expect("read").expect("plan").outcome,
+                None,
+                "{}: within the limit after the hold ended, the plan still waits",
+                test_case.description
+            );
+            drive_location(
+                server,
+                (location, asked.request_id, start),
+                (&poll, pinging),
+                (Some(100), Some(100), 70..=100),
+            )
+            .await;
+            let finished = read(100).await.expect("read").expect("plan");
+            assert_eq!(
+                plan_failure(finished.outcome.as_ref()),
+                test_case.expected_failure.map(str::to_owned),
+                "{}: a healthy location's plan never fails; a silent one's fails once the limit passed the hold",
+                test_case.description
+            );
+            futures_util::future::OptionFuture::from(other.map(close_store)).await;
             close_test_store(fixture).await;
         }));
     }

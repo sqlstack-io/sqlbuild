@@ -2,12 +2,14 @@
 
 use crate::health::main::note_session_cut_off::note_session_cut_off;
 use crate::store::_helpers::changes::resolve_changes;
+use crate::store::_helpers::writer_hold::record_long_hold;
 use crate::store::constants::LARGE_WAL_BYTES;
 use crate::store::errors::ControlError;
 use crate::store::models::{Connection, ControlTransaction};
 
 pub(crate) async fn commit(transaction: ControlTransaction) -> Result<(), ControlError> {
-    let (mut transaction, messages) = resolve_changes(transaction).await?;
+    let (transaction, messages) = resolve_changes(transaction).await?;
+    let mut transaction = record_long_hold(transaction).await?;
     let store = transaction.store.clone();
     match transaction
         .connection

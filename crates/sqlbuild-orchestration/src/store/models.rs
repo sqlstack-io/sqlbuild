@@ -88,7 +88,18 @@ pub(crate) struct ControlTransaction {
     pub(crate) changes: BTreeSet<Change>,
     pub(crate) notifications: Option<broadcast::Sender<ChangeMessage>>,
     /// This process's turn to write a SQLite store, held until the transaction ends.
-    pub(crate) _writer: Option<tokio::sync::OwnedMutexGuard<()>>,
+    pub(crate) _writer: Option<WriterTurn>,
+    /// When a writing transaction took the store's writer lock; `None` for a read.
+    pub(crate) writer_taken: Option<std::time::Instant>,
+    /// The longest writer hold it saw as it began: its own wait for the lock, or this process's current SQLite writer's turn.
+    pub(crate) seen_hold: std::time::Duration,
+}
+
+/// This process's turn to write one SQLite store, and the time its gate reports the turn taken until it drops.
+#[derive(Debug)]
+pub(crate) struct WriterTurn {
+    pub(crate) _turn: tokio::sync::OwnedMutexGuard<()>,
+    pub(crate) _taken: std::sync::Arc<std::time::Instant>,
 }
 
 #[derive(Debug)]

@@ -848,6 +848,18 @@ pub(crate) struct StalledPlanTestCase {
     pub(crate) expected_failure: Option<(i64, &'static str)>,
 }
 
+/// A writer holds the store past a plan's progress limit while its location pings, or has gone silent, as seen from the holding server or another one.
+pub(crate) struct WriterHoldStallTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// Whether the location keeps reporting progress through the hold and after it.
+    pub(crate) pings: bool,
+    /// Whether reads, pings and stall checks go through a second server's own store handle.
+    pub(crate) second_server: bool,
+    /// What a read at 100 seconds finds: `None` while the plan waits, else its failure message.
+    pub(crate) expected_failure: Option<&'static str>,
+}
+
 /// A stalled plan nobody reads, scanned by the watchdog within and after the silence.
 pub(crate) struct StalledWatchdogTestCase {
     pub(crate) description: &'static str,

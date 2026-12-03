@@ -352,6 +352,10 @@ CREATE TABLE sqb_location_work (
     progress_step TEXT
 );
 CREATE INDEX sqb_location_work_pending ON sqb_location_work(location_id, target, requested_at);
+CREATE TABLE sqb_writer_holds (
+    singleton BIGINT PRIMARY KEY CHECK (singleton = 1),
+    ended_at {time} NOT NULL
+);
 CREATE TABLE sqb_plan_diffs (
     request_id {uuid} NOT NULL REFERENCES sqb_location_work(request_id),
     model TEXT NOT NULL,
