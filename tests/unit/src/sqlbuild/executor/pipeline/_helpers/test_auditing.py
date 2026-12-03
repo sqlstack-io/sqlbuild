@@ -101,7 +101,11 @@ class _AuditQueueFactory:
     (
         AuditPipelineLifecycleTestCase(
             description="warning audit completes canonical attempt around callbacks",
-            expected_event_type="resource_attempt_completed",
+            expected_closing_event_types=(
+                "resource_attempt_completed",
+                "audit_completed",
+                "run_completed",
+            ),
             expected_order=(
                 "resource_attempt_started",
                 "callback_start",
@@ -169,8 +173,9 @@ def test_given_warning_audit_when_run_then_start_and_completed_terminal_wrap_cal
         prefixes=("resource_attempt_", "operation_", "statement_", "callback_"),
     )
     assert lifecycle_order == test_case.expected_order
-    assert events[-2].event_type == test_case.expected_event_type
-    assert events[-1].event_type == "run_completed"
+    assert (
+        tuple(event.event_type for event in events[-3:]) == test_case.expected_closing_event_types
+    )
     assert events[-1].payload["warn_count"] == 1
     assert all(event.run_id == "audit-run" for event in events)
     resource_events: tuple[LifecycleEvent, ...] = lifecycle_events_with_prefix(

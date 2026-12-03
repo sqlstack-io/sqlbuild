@@ -1,6 +1,6 @@
 //! Control-store failures; callers must not publish a successful state after one.
 
-use crate::store::constants::QUERY_CANCELED_CODE;
+use crate::store::constants::{CLOSED_BEFORE_SSL_ANSWER, QUERY_CANCELED_CODE};
 
 /// A rejected control-plane operation or failed durable write.
 #[derive(Debug, thiserror::Error)]
@@ -115,6 +115,7 @@ impl ControlError {
             sqlx_core::Error::Io(_)
             | sqlx_core::Error::PoolTimedOut
             | sqlx_core::Error::WorkerCrashed => true,
+            sqlx_core::Error::Protocol(message) => message.starts_with(CLOSED_BEFORE_SSL_ANSWER),
             sqlx_core::Error::Database(error) => error.code().is_some_and(|code| {
                 code.starts_with("08")
                     || code.starts_with("53")

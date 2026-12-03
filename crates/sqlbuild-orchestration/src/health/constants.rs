@@ -4,6 +4,8 @@ use std::time::Duration;
 
 /// How often each server checks its control database, and how often clients should ask again while it is down.
 pub const HEALTH_PROBE_INTERVAL: Duration = Duration::from_secs(10);
+/// How long the probe's own connection waits to learn why the pool's wait ran out.
+pub(crate) const DIAGNOSIS_CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 /// The failed requests a component keeps for administrators.
 pub(crate) const KEPT_REQUEST_IDS: usize = 5;
 

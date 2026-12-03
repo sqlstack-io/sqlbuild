@@ -2413,9 +2413,9 @@ export interface components {
         };
         /** @description The nodes the default `sqb build --changed` runs, as the location last planned it from the synced copy. */
         ChangedBuild: {
-            /** @description Nodes that run for a change of their own, as `kind:name`. */
+            /** @description Models and seeds that run for a change of their own. */
             changed: string[];
-            /** @description Nodes that run only because an upstream they read runs. */
+            /** @description Models and seeds that run only because an upstream they read runs. */
             downstream: string[];
             /** @description Why the location's plan failed or which models it couldn't plan, with the nodes it did plan; absent when every model planned. */
             failing?: string | null;
@@ -2424,6 +2424,12 @@ export interface components {
              * @description The publication generation it was planned for.
              */
             generation: number;
+            /** @description Loader and source loads and reloads. */
+            loads?: string[];
+            /** @description Models and seeds the warehouse has never built, as `kind:name`; each running node is in exactly one list, the first that applies in field order. */
+            never_built?: string[];
+            /** @description Python nodes. */
+            python_assets?: string[];
             /**
              * Format: date-time
              * @description When the server received it.
@@ -2438,6 +2444,10 @@ export interface components {
             failing?: string | null;
             /** Format: int64 */
             generation: number;
+            loads?: string[];
+            /** @description The running nodes by list, each node in one; a location older than these lists sends none of the first three, which read as empty. */
+            never_built?: string[];
+            python_assets?: string[];
             /** Format: uuid */
             session_id: string;
         };
@@ -4990,12 +5000,13 @@ export interface components {
             /** Format: int64 */
             affected_rows?: number | null;
             check_binding_key?: string | null;
+            check_column?: string | null;
             /**
              * Format: int64
              * @description How many of those rows the run kept, which `view.evidence` reads; absent when it kept none.
              */
             check_evidence_rows?: number | null;
-            /** @description For a check's result: its name as declared, its ID and this result's, and how many rows it found; never its SQL or rows. */
+            /** @description For a check's result: its name as declared, the column it is attached to, its ID and this result's, and how many rows it found; never its SQL or rows. */
             check_name?: string | null;
             check_result_id?: string | null;
             /** Format: int64 */

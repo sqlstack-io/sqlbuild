@@ -34,7 +34,7 @@ class SqlTestConcurrencyTestCase:
 @dataclass(frozen=True)
 class AuditPipelineLifecycleTestCase:
     description: str
-    expected_event_type: str
+    expected_closing_event_types: tuple[str, ...]
     expected_order: tuple[str, ...]
 
 

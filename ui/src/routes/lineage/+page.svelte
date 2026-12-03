@@ -36,7 +36,7 @@
 	import { tick, untrack } from 'svelte';
 	import { READABLE_ZOOM, anchoredViewport, absolutePosition as positionOn, viewKeeping } from '$lib/lineage/fit';
 	import { CARD_HEIGHT } from '$lib/lineage/geometry';
-	import { CHANGED_PLAN_HREF, changedBuildCounts, changedBuildLabel, neverBuiltOf, planHref } from '$lib/run/command';
+	import { CHANGED_PLAN_HREF, changedBuildCounts, changedBuildLabel, planHref } from '$lib/run/command';
 	import { page } from '$app/state';
 	import type { Viewport } from '@xyflow/svelte';
 	import type { CatalogNode } from '$lib/api';
@@ -464,8 +464,7 @@
 	/** Nodes whose own definition changed, which `sqb build --changed` starts from. */
 	const changedCount = $derived(catalogNodes.filter((c) => c.stale?.some((r) => r.reason === 'changed')).length);
 	/** The location's plan of what changed when it has one, else the definition changes with the downstream count unknown. */
-	const neverBuilt = $derived(neverBuiltOf(sharedCatalog.view.changedBuild, catalogNodes));
-	const changedCounts = $derived(changedBuildCounts(changedCount, sharedCatalog.view.changedBuild, neverBuilt));
+	const changedCounts = $derived(changedBuildCounts(changedCount, sharedCatalog.view.changedBuild));
 	const changedLabel = $derived(changedBuildLabel(changedCounts, 'bar'));
 	const outOfDateCount = $derived(catalogNodes.filter((c) => (c.stale?.length ?? 0) > 0).length);
 	/** The toolbar chip's text for what narrows the graph besides the selection, e.g. "12 out of date". */

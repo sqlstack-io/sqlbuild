@@ -381,7 +381,10 @@ export type RunEventPhase = {
 
 /** A check's result in a run: its name as declared, its outcome, the rows it found, and its identity for its evidence. */
 export type RunEventCheck = {
+	/** Its name to read: the declared name, with the column for a column's check, such as `unique (order_id)`. */
 	name: string;
+	/** The audit's declared name, which an `audit:` selector matches; null when the event recorded none. */
+	audit: string | null;
 	/** `not-run`: an end-of-build audit whose reads the target doesn't have; its event's message says which. */
 	outcome: 'passed' | 'warned' | 'failed' | 'skipped' | 'not-run';
 	rows: number | null;
