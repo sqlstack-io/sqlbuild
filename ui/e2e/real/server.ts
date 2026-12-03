@@ -89,11 +89,13 @@ class DatabaseGate {
 const alive = (c: ChildProcess) => c.exitCode === null && c.signalCode === null;
 
 /**
- * What a test adds to the served project: lines appended to `sqlbuild_project.toml`, and environment the
- * server, the location and the workers they start all see.
+ * What a test adds to the served project: lines appended to `sqlbuild_project.toml`, lines appended to the
+ * location's launcher in `server.toml` (such as its `pool_caps`), and environment the server, the location and
+ * the workers they start all see.
  */
 export type RealServerOptions = {
 	projectToml?: string;
+	launcherToml?: string;
 	env?: Record<string, string>;
 	/** The PostgreSQL server for the control database, such as a `PostgresCluster`'s; by default `SQB_TEST_CONTROL_POSTGRES_URL`'s. */
 	postgres?: string;
@@ -119,13 +121,14 @@ export class RealServer {
 	private readonly databaseGate: DatabaseGate;
 	private control = '';
 	private readonly env: Record<string, string>;
+	private readonly launcherToml: string;
 	private readonly postgres: string;
 	private serverChild: ChildProcess | null = null;
 	private locationChild: ChildProcess | null = null;
 	private serverArgs: { config: string; env: Record<string, string> } | null = null;
 	private locationArgs: { serverUrl: string; token: string; env: Record<string, string> } | null = null;
 
-	constructor({ projectToml = '', env = {}, postgres = POSTGRES }: RealServerOptions = {}) {
+	constructor({ projectToml = '', launcherToml = '', env = {}, postgres = POSTGRES }: RealServerOptions = {}) {
 		if (!postgres) throw new Error('SQB_TEST_CONTROL_POSTGRES_URL names no PostgreSQL server for the control database');
 		this.postgres = postgres;
 		this.root = mkdtempSync(join(tmpdir(), 'sqb-real-ui-'));
@@ -134,6 +137,7 @@ export class RealServer {
 		cpSync(PROJECT, this.dir, { recursive: true });
 		if (projectToml) writeFileSync(join(this.dir, 'sqlbuild_project.toml'), `${readFileSync(join(this.dir, 'sqlbuild_project.toml'), 'utf8')}\n${projectToml}`);
 		this.env = env;
+		this.launcherToml = launcherToml;
 		const server = new URL(postgres);
 		this.databaseGate = new DatabaseGate({ host: server.hostname, port: Number(server.port || 5432) });
 	}
@@ -271,7 +275,7 @@ export class RealServer {
 		writeFileSync(
 			config,
 			`[server]\nhost = "127.0.0.1"\nport = ${serverPort}\n\n[trusted_proxy]\norigin = "${this.uiUrl}"\n\n[trusted_proxy.identities]\n${USER} = "${person.principal_id}"\n\n` +
-				`[[launchers.local]]\nlocation = "${LOCATION}"\ntarget = "${TARGET}"\nserver_url = "${serverUrl}"\nmax_workers = 1\nproject_dir = "${this.dir}"\nexecutable = "${SQB}"\n`
+				`[[launchers.local]]\nlocation = "${LOCATION}"\ntarget = "${TARGET}"\nserver_url = "${serverUrl}"\nmax_workers = 1\nproject_dir = "${this.dir}"\nexecutable = "${SQB}"\n\n${this.launcherToml}`
 		);
 		const env = { RERUN_FIXTURE_GATE: this.gate, ...this.env };
 		this.serverArgs = { config, env };
@@ -375,6 +379,15 @@ export class RealServer {
 	/** The platform's `run_failed` event for a run, as notifications and webhooks receive it; empty before it is published. */
 	platformRunFailure(runId: string): string {
 		return this.psql(`SELECT payload::text FROM recall_events WHERE producer = 'platform' AND event_type = 'platform_run_failed' AND invocation_id = 'platform/${runId}'`, this.control).trim();
+	}
+
+	/** The attention acknowledgements and withdrawals the server recorded, oldest first. */
+	attentionAudit(): { action: string; key: string; reason: string | null; withdraws: string | null; event_id: string }[] {
+		const rows = this.psql(
+			`SELECT json_build_object('action', action, 'key', scope_json::json->>'key', 'reason', scope_json::json->>'reason', 'withdraws', scope_json::json->'request'->>'withdraws', 'event_id', event_id) FROM sqb_security_audit WHERE action LIKE 'attention.%' ORDER BY storage_id`,
+			this.control
+		);
+		return rows.split('\n').filter(Boolean).map((row) => JSON.parse(row));
 	}
 
 	/** Writes a new file into the project's copy, before `up` or for the location to publish. */
