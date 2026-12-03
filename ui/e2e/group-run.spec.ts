@@ -1013,7 +1013,7 @@ test('a group run that passed over a version says which and why, in its header, 
 	await fake.install(page);
 	await page.goto(`/runs/${run.id}`);
 	const note = page.getByTestId('skipped-versions');
-	await expect(note).toHaveText('1 job stayed behind · v2 removes a job', { timeout: 20_000 });
+	await expect(note).toHaveText('1 job kept v1 · v2 removes a job', { timeout: 20_000 });
 	await note.click();
 	await expect(page.getByText('Not used: removes stage_orders from the group')).toBeVisible();
 	await page.keyboard.press('Escape');
@@ -1063,7 +1063,7 @@ test('a group run whose jobs all started on a newer version than its own counts 
 	];
 	await page.reload();
 	const note = page.getByTestId('skipped-versions');
-	await expect(note).toHaveText('1 job stayed behind · v3 writes more', { timeout: 20_000 });
+	await expect(note).toHaveText('1 job kept v2 · v3 writes more', { timeout: 20_000 });
 	await expect(note).toHaveClass(/\bwarn\b/);
 
 	run.skippedVersions = [
@@ -1071,7 +1071,7 @@ test('a group run whose jobs all started on a newer version than its own counts 
 		{ generation: 3, job_key: 'stage_orders', reason_code: 'group_removed', message: 'removes the group nightly' }
 	];
 	await page.reload();
-	await expect(note).toHaveText('2 jobs stayed behind · v3 removes the group', { timeout: 20_000 });
+	await expect(note).toHaveText('2 jobs kept v2 · v3 removes the group', { timeout: 20_000 });
 	await note.click();
 	await expect(page.getByText('Not used: removes the group nightly')).toHaveCount(1);
 });
