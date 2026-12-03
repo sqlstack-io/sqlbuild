@@ -239,7 +239,7 @@ publication. These reads never write to the warehouse; what they cost depends on
 | DuckDB, SQLite | None: the warehouse is a local file |
 
 To read less often, set `[control] sync_at_least_every`, as described in
-[Sync from the warehouse now](../concepts/orchestration/ui.md#sync-from-the-warehouse-now). `"off"`
+[Sync from the warehouse now](../concepts/orchestration/health-and-sync.md#sync-from-the-warehouse-now). `"off"`
 stops the timed reads but not the read after each publication or run.
 
 ## Details
@@ -251,6 +251,6 @@ stops the timed reads but not the read after each publication or run.
   `.sqlbuild/control.sqlite3` to start again from nothing.
 - The UI is ready once the project compiles and publishes; plan previews, history and costs show
   **Syncing warehouse history** until the first sync finishes. See
-  [Follow a sync](../concepts/orchestration/ui.md#follow-a-sync).
+  [Follow a sync](../concepts/orchestration/health-and-sync.md#follow-a-sync).
 - The control store keeps the newest 5 builds of each node and results of each check; see
   [Set retention](../concepts/orchestration/server.md#set-retention).

@@ -58,7 +58,7 @@ history, and participating jobs.
 
 **Plan** previews what a `build`, `test`, `seed`, `audit`, `freshness`, `load`, `clone`, or
 `janitor` command will do against synced warehouse metadata — without waking a suspended warehouse
-— before launching it. See [Plans, ad-hoc runs, and sync](/docs/concepts/orchestration/ui#plan-builds)
+— before launching it. See [Plans and ad-hoc runs](/docs/concepts/orchestration/ui#plan-builds)
 for permission rules, rerun shortcuts, and API endpoints.
 
 <ThemedScreenshot
@@ -83,14 +83,14 @@ and every SQL statement executed — with one-click **Rerun** for failed or skip
 ## Next steps
 
 <CardGroup cols={2}>
-  <Card title="Plans, ad-hoc runs, and sync" icon="eye" href="/docs/concepts/orchestration/ui">
-    Health verdicts, plan rules, reruns, permissions, and warehouse sync.
+  <Card title="Plans and ad-hoc runs" icon="eye" href="/docs/concepts/orchestration/ui">
+    Offline build previews, ad-hoc commands, reruns, and flag permissions.
+  </Card>
+  <Card title="Location health and sync" icon="gauge-high" href="/docs/concepts/orchestration/health-and-sync">
+    Health verdicts, attention items, warehouse sync, and published SQL.
   </Card>
   <Card title="Local dev server" icon="terminal" href="/docs/cli/dev">
     Run the Web UI and scheduler locally with sqb dev.
-  </Card>
-  <Card title="Orchestration" icon="rocket" href="/docs/concepts/orchestration">
-    Declare jobs, job groups, schedules, calendars, and sensors.
   </Card>
   <Card title="Server operations" icon="sliders" href="/docs/concepts/orchestration/server">
     Deploy sqb server with auth, roles, and workers.
