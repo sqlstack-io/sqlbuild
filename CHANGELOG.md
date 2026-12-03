@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.293.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.292.0...v0.293.0) (2026-12-03)
+
+
+### ⚠ BREAKING CHANGES
+
+* on targets whose models sat outside the target schema, new audit history and pauses go to the own-tables place, and existing rows stay where they were. Upgrade while no build of the target is running.
+
+### Features
+
+* keep audit history, no-relation run records and dynamic pauses in the own-tables place ([#1846](https://github.com/sqlstack-io/sqlbuild/issues/1846)) ([a678440](https://github.com/sqlstack-io/sqlbuild/commit/a678440ebf3eb4fbdba345ebb35db6c2c2b9d59b))
+* show what clone and janitor runs did, and rerun them as their job asked ([#1844](https://github.com/sqlstack-io/sqlbuild/issues/1844)) ([9b49197](https://github.com/sqlstack-io/sqlbuild/commit/9b4919726327813dbf85d4a06cdd702c778b49f6))
+
+
+### Bug Fixes
+
+* compare a local scenario's contract types in the project dialect and report every mismatch ([#1843](https://github.com/sqlstack-io/sqlbuild/issues/1843)) ([b8a4d91](https://github.com/sqlstack-io/sqlbuild/commit/b8a4d9171769dec146c36cf1d5b97cbe09950756))
+* start a snapshot key's next version where its last one closed when initial_valid_from is set ([#1850](https://github.com/sqlstack-io/sqlbuild/issues/1850)) ([0d6400a](https://github.com/sqlstack-io/sqlbuild/commit/0d6400a2875fc81e394789229983174f0d6d5017))
+
+
+### Performance Improvements
+
+* **ui:** pages share each list read until a signal changes it, and the Overview follows a live run in a few reads ([#1848](https://github.com/sqlstack-io/sqlbuild/issues/1848)) ([26eb12d](https://github.com/sqlstack-io/sqlbuild/commit/26eb12da4f05e62599a1c5dba0e35c1eef559822))
+
 ## [0.292.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.291.0...v0.292.0) (2026-12-03)
 
 
