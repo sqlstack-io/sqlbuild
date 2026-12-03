@@ -3927,7 +3927,7 @@ def restarted_scheduler(group: BlockedGroup) -> Iterator[None]:
         group.database,
         "UPDATE sqb_scheduler_lease SET expires_at='2000-01-01T00:00:00.000000Z' RETURNING epoch",
     )
-    arguments = worker.process.args
+    arguments: object = worker.process.args
     assert isinstance(arguments, list), arguments
     with location_process(
         [str(argument) for argument in arguments],
@@ -3945,10 +3945,7 @@ def version_skip_alerts(group: BlockedGroup) -> list[dict[str, Any]]:
     """The group run's `version_skipped` platform events, oldest first, as alerts receive them."""
     rows: list[tuple[Any, ...]] = control_query(
         group.database,
-        "SELECT payload FROM recall_events WHERE event_type='platform_version_skipped' "
-        "ORDER BY storage_id",
+        "SELECT CAST(payload AS TEXT) FROM recall_events "
+        "WHERE event_type='platform_version_skipped' ORDER BY storage_id",
     )
-    payloads: list[Any] = [
-        json.loads(row[0]) if isinstance(row[0], str) else row[0] for row in rows
-    ]
-    return [payload["platform"] for payload in payloads]
+    return [json.loads(row[0])["platform"] for row in rows]

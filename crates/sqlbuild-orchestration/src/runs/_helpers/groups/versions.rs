@@ -225,7 +225,7 @@ fn nodes_text(nodes: &[&String]) -> Option<String> {
     }
 }
 
-/// On group run `parent_id`, a warning for each version member `starting` passed over, with a platform event for alerts, and, when the member starts on a newer version than the group run, an info event saying so; `generations` are the member's and the group run's.
+/// On group run `parent_id`, a warning for each version member `starting` passed over, with a platform event for alerts, and, when the member starts on a newer version than the group run, an info event saying so; `generations` are the member's and the group run's. The warning keeps the skip under `version` as servers before `job_key` read it, and alerts once per job and version in the group run, so a retry that passes over the same version again repeats none.
 async fn record_versions(
     mut transaction: ControlTransaction,
     (parent_id, starting): (Uuid, &RunRequest),
@@ -246,7 +246,6 @@ async fn record_versions(
             json!({
                 "resource_kind": "job",
                 "resource_name": job_key,
-                // The skip as servers before `job_key` read it; the job is beside it.
                 "version": {"job_key": job_key, "run_id": starting.run_id, "skipped": {
                     "generation": skip.generation, "reason_code": skip.reason_code, "message": skip.message
                 }}
@@ -264,7 +263,6 @@ async fn record_versions(
             reason_code: skip.reason_code.clone(),
             message: skip.message.clone(),
         };
-        // One alert per job and version in the group run, so a retry that passes over the same version again repeats none.
         let event_id = Uuid::new_v5(
             &parent_id,
             format!("{}/{job_key}/{}", platform.event_type(), skip.generation).as_bytes(),
@@ -434,14 +432,12 @@ pub(crate) async fn group_skipped_versions(
             skipped.entry(invocation).or_default().insert(skip);
         }
     }
-    let by_run = groups
-        .iter()
-        .filter_map(|run_id| {
-            skipped
-                .remove(&format!("scheduler/{run_id}"))
-                .map(|skips| (*run_id, skips.into_iter().collect()))
-        })
-        .collect();
+    let mut by_run: BTreeMap<Uuid, Vec<SkippedVersion>> = BTreeMap::new();
+    for run_id in groups {
+        if let Some(skips) = skipped.remove(&format!("scheduler/{run_id}")) {
+            by_run.insert(*run_id, skips.into_iter().collect());
+        }
+    }
     Ok((transaction, by_run))
 }
 
