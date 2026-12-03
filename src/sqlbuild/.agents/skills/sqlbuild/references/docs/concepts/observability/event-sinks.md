@@ -14,8 +14,8 @@ Online: https://sqlbuild.com/docs/concepts/observability/event-sinks/
 - Delivery behavior
 
 Project event sinks live in `python/event_sinks/` and are imported from `sqlbuild.event_sinks`.
-Each consumes one declared record type. Lifecycle and command-output streams remain separate
-even when they share a provider and destination.
+Each sink consumes one record type. Lifecycle and command-output streams stay separate even when
+they share a provider and destination.
 
 ## Lifecycle event sink
 
@@ -45,29 +45,27 @@ def publish_lifecycle(event: LifecycleEvent, destination_client: DestinationClie
     )
 ```
 
-Using `invocation_id` as a partition key keeps one invocation on one Kafka partition. Keep
-`event_id` in the payload as the deduplication identity. Confirm the destination topic is not
-compacted when complete lifecycle history must remain replayable.
+Use `invocation_id` as a partition key to keep one invocation on one partition, and keep
+`event_id` as the deduplication key. Use a non-compacted topic when complete lifecycle history must
+remain replayable.
 
 ### Invocation phases
 
-Before a command runs its first node, it publishes one `invocation_phase` event (kind
-`invocation`) as each step of its preparation finishes. The payload's `phase` names the step,
-`duration_ms` says how long it took, and `count`, `name` and `detail` add what the step reports:
+Before running its first node, a command emits an `invocation_phase` event (kind `invocation`) as
+each preparation step finishes:
 
-| `phase`             | When                                                    | Also carries                                                                  |
-| ------------------- | ------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| `discovered`        | the project's declarations and Python were read         | `duration_ms`                                                                 |
-| `compiled`          | the project compiled                                    | `duration_ms`, `count` (models)                                               |
-| `matched`           | a worker's compile matched its run's published snapshot | `duration_ms`                                                                 |
-| `discovered_set`    | a worker read a saved discovered set its run uses       | `name` (the set), `count` (items), `detail` (tags and when it was discovered) |
-| `connected`         | warehouse connections opened                            | `duration_ms`, `name` (adapter), `count` (connections)                        |
-| `inspected`         | the warehouse state the plan needs was read             | `duration_ms`                                                                 |
-| `planned`           | the plan was generated                                  | `duration_ms`, `count` (nodes selected), `detail` (sub-steps)                 |
-| `started_execution` | a build opened its connections and starts its nodes     | `count` (concurrency), `detail` (connections)                                 |
+| `phase` | When | Extra fields |
+| --- | --- | --- |
+| `discovered` | Declarations and Python were read | `duration_ms` |
+| `compiled` | Project compiled | `duration_ms`, `count` (models) |
+| `matched` | Worker compile matched its published snapshot | `duration_ms` |
+| `discovered_set` | Worker loaded a saved discovered set | `name`, `count`, `detail` |
+| `connected` | Warehouse connections opened | `duration_ms`, `name` (adapter), `count` |
+| `inspected` | Required warehouse state was read | `duration_ms` |
+| `planned` | Plan generated | `duration_ms`, `count` (nodes), `detail` |
+| `started_execution` | Execution begins | `count` (concurrency), `detail` |
 
-A run's page shows these steps in its events, and a "Preparing" bar before the first node on its
-timeline. A consumer that doesn't know a `phase` can ignore the event.
+Consumers should ignore unknown `phase` values.
 
 ## Command-output event sink
 
@@ -83,80 +81,50 @@ def publish_output(record: CommandOutputRecord, destination_client: DestinationC
     )
 ```
 
-Command output groups adjacent text into bounded byte chunks and flushes on elapsed time, stream
-change, size, or close. A loss record reports bounded-queue drops. This stream is useful for remote
-transcripts but is not lifecycle evidence.
+Command output groups adjacent text into bounded chunks and emits a loss record if bounded queues
+drop output. Use lifecycle facts—not command-output records—to build execution state and timelines.
 
-A sink with a parameter annotated `sqlbuild.recall.RecallWriter` is not an ordinary sink: it
-decides what [Recall](recall.md#filtering-what-recall-stores) stores for
-its stream.
+A sink taking a parameter annotated `sqlbuild.recall.RecallWriter` replaces what
+[Recall](recall.md#filtering-what-recall-stores) stores for its stream
+rather than acting as an external exporter.
 
 ## Configuration
 
-Runtime configuration can narrow declaration filters:
+Narrow declaration filters and set the exit flush budget in `sqlbuild_project.toml`:
 
 ```toml
 [event_sinks.lifecycle]
 event_kinds = ["run", "resource", "operation", "statement", "audit"]
 min_severity = "info"
+shutdown_timeout = "30s"
 
 [event_sinks.lifecycle.named.publish_lifecycle]
 event_kinds = ["resource", "statement"]
 min_severity = "warning"
 ```
 
-`shutdown_timeout` sets how long a command waits at exit for lifecycle sinks to drain queued
-events. It is a fixed duration from `"0s"` to `"10m"`, defaults to `"2s"`, and is accepted only
-under `[event_sinks.lifecycle]`, not per named sink. `"0s"` drops anything still queued at exit. The
-final quarter of the budget is reserved for run and invocation outcomes: when it begins, other
-queued events are dropped and counted so the outcomes still arrive. The setting does not change the one-second timeout for each sink call. A sink call still running when
-the budget ends gets up to that one second to return before providers are torn down; teardown
-always runs on the command's own thread. A cancel that leaves a step running skips teardown,
-as described under [Providers](../python-nodes/providers.md#lifecycle).
+`shutdown_timeout` (default `"2s"`, range `"0s"`–`"10m"`) controls how long a command waits at exit
+for lifecycle sinks to drain queued events (`"0s"` drops remaining queued events). It applies under
+`[event_sinks.lifecycle]` only, not per named sink.
 
-```toml
-[event_sinks.lifecycle]
-shutdown_timeout = "30s"
-```
-
-SQLBuild owns envelope validation, local queueing, filtering, and bounded dispatch. The project owns
-destination credentials, serialization, routes/topics, acknowledgements, retries, retention, and
-durability. SQLBuild core does not provide a Kafka or ClickHouse implementation.
+SQLBuild owns envelope validation, queueing, filtering, and bounded dispatch. Your project owns
+destination credentials, serialization, routes, retries, and durability.
 
 ## Delivery behavior
 
-- `sqb compile` sends lifecycle sinks only its invocation start and outcome, never its
-  `invocation_phase` steps or phase `operation` events, so a sink never lengthens a compile with
-  phase deliveries. Other commands send every subscribed kind.
-- Each sink receives events on its own long-lived delivery thread.
-- An invocation's `invocation_started` arrives before its other events, and `invocation_completed`
-  or `invocation_failed` after every other queued event. Events between them are prioritized:
-  failures and terminal facts first, FIFO within equal priority. For exact chronology, sort by
-  `invocation_sequence`.
-- Queue overflow can displace or drop lower-priority records and is reflected in sink accounting.
-  Run and invocation outcomes (`run_started`, `run_completed`, `run_failed`, `invocation_started`,
-  `invocation_completed`, `invocation_failed`) are always admitted and never displaced.
-- A failing or timed-out sink is isolated from command correctness.
-- Each sink call has one second to return. When a call takes longer, the command prints
-  `Warning: lifecycle sink '<name>' did not return from one call within 1s; its events are dropped until that call returns.`
-  That call counts as failed and the sink's events are dropped and counted while it runs. Run and
-  invocation outcomes are kept instead and delivered, with every later event, once the call returns.
-  Time SQLBuild itself spends waiting for Python's GIL does not count against the call.
-- `audit_completed` facts are published as each audit finishes (model audits in `sqb build` when
-  their model finishes), not in one burst at the end of the run.
-- When lifecycle events are dropped or fail, the command prints one warning to stderr with the
-  counts and affected sinks, for example
-  `Warning: command completed successfully, but lifecycle event export was incomplete: 140 of 248 events dropped, 0 failed (sink 'orders_events'). Check sink health: a sink call slower than 1s drops that sink's events until it returns; events still queued at exit need a longer event_sinks.lifecycle.shutdown_timeout.`
-  A successful command then ends with
-  `sqb audit completed successfully; only its lifecycle event export is affected.` The exit code
-  and stdout, including `--json` output, are unchanged.
-- When a sink provider's `teardown` raises, the same warning reports it with the provider and the
-  error type, for example
-  `sink provider teardown failed ('kafka' (KafkaProducer) raised KafkaException); events the provider still held may not have been delivered.`
-  The error's message is not printed, because it can carry destination details. The exit code is
-  unchanged. In a run, the warning appears with the run's output and events.
-- Provider setup and declaration errors fail before execution because the project configuration is
-  invalid.
-- Providers shared by multiple sinks are set up and torn down once per command.
-
-Use lifecycle facts—not command-output records—to build execution state and timelines.
+- **Ordered boundaries, prioritized middle:** `invocation_started` arrives first and
+  `invocation_completed` or `invocation_failed` arrives last. Between them, failures and terminal
+  events take priority over normal events; sort by `invocation_sequence` for exact order. Run and
+  invocation outcome events are always preserved.
+- **Per-call timeout:** Each sink call has one second to return. If it exceeds that, SQLBuild warns
+  on stderr and drops intermediate events for that sink until the call returns, while preserving
+  run and invocation outcomes.
+- **Isolation:** Sink failures, drops, and provider teardown errors print a summary warning to
+  stderr without changing the command's exit code or `--json` stdout. Invalid sink declarations or
+  provider setup errors fail before execution.
+- **Compile exclusion:** `sqb compile` sends only invocation start and outcome events to lifecycle
+  sinks, not per-phase events.
+- **Streaming audits:** `audit_completed` events publish as each audit finishes rather than in a
+  burst at the end of a run.
+- **Shared providers:** Providers shared by multiple sinks are set up and torn down once per
+  command; see [Providers](../python-nodes/providers.md#lifecycle).
