@@ -203,8 +203,8 @@ pub(crate) struct RecallPruneTestCase {
     pub(crate) backend: Backend,
     /// Each delivery report as runs missing, minutes since the oldest ended, and whether the pass failed; the watchdog scans after each, twice, as two replicas.
     pub(crate) reports: Vec<(u64, i64, bool)>,
-    /// Minutes before the first report that an earlier outage recorded its warning, if one did.
-    pub(crate) earlier_warning: Option<i64>,
+    /// Minutes before the first report that each earlier outage recorded its warning.
+    pub(crate) earlier_warnings: Vec<i64>,
     /// The fact the target's problem shows after the last report; `None` when it shows none.
     pub(crate) expected_fact: Option<crate::platform::models::LocationFact>,
     /// `prune_soon` events recorded and delivered to a platform sink.

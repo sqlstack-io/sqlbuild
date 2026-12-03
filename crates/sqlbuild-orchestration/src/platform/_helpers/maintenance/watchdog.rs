@@ -23,6 +23,10 @@ use crate::store::models::{
     Connection, ControlStore, ControlTransaction, Parameter, TransactionMode,
 };
 
+/// A prune warning for the target recorded after its oldest waiting run ended, with time to spare for a pass's reply. A delivery report vouches only for runs that ended `RECALL_DELIVERY_REPLY_SECONDS` before it, so while such a warning stands no pass has emptied the backlog it warned about. Only warnings are read, through the events type index.
+const OUTAGE_WARNED: &str = "SELECT 1 AS present FROM recall_events WHERE event_type='platform_recall_prune_soon' \
+    AND occurred_at>$3 AND payload->'platform'->>'location_id'=$1 AND payload->'platform'->>'target'=$2 LIMIT 1";
+
 pub(crate) async fn scan_health(
     store: &ControlStore,
     (replica_id, retention): (Uuid, RunLogRetention),
@@ -100,10 +104,6 @@ pub(crate) async fn scan_health(
     .await?;
     Ok(())
 }
-
-/// A prune warning for the target recorded after its oldest waiting run ended, with time to spare for a pass's reply. A delivery report vouches only for runs that ended `RECALL_DELIVERY_REPLY_SECONDS` before it, so while such a warning stands no pass has emptied the backlog it warned about. Only warnings are read, through the events type index.
-const OUTAGE_WARNED: &str = "SELECT 1 AS present FROM recall_events WHERE event_type='platform_recall_prune_soon' \
-    AND occurred_at>$3 AND payload->'platform'->>'location_id'=$1 AND payload->'platform'->>'target'=$2 LIMIT 1";
 
 /// Each target whose oldest run waiting for its Recall store is halfway to deletion, once per outage, so platform sinks hear of it before runs are lost. Runs that were already waiting when it warned never warn again, however pruning or a slow recovery moves the oldest; runs that end later warn once they reach halfway themselves.
 async fn observe_prunes_soon(
