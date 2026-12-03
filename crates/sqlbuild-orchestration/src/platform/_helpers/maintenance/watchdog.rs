@@ -10,7 +10,7 @@ use crate::platform::_helpers::health::recall_backlogs::recall_backlogs;
 use crate::platform::_helpers::location::liveness::{
     observe_failing_locations, scan_location_page,
 };
-use crate::platform::constants::STALLED_WORK_PAGE;
+use crate::platform::constants::{RECALL_DELIVERY_KIND, STALLED_WORK_PAGE};
 use crate::platform::main::work::fail_stalled_work::fail_stalled_work;
 use crate::platform::models::{InstallationHealth, LocationFact, PlatformEvent, WatchdogTrigger};
 use crate::runs::models::RunLogRetention;
@@ -101,7 +101,15 @@ pub(crate) async fn scan_health(
     Ok(())
 }
 
-/// Each target whose oldest run waiting for its Recall store is halfway to deletion, once per target and that run, so platform sinks hear of it before the run is lost.
+/// A prune warning for the target with no successful delivery pass reported after it. Location health reports are never pruned, so the pass that ended an outage outlives the warning before it; the time bound keeps the lookup on the health events index.
+const OUTAGE_WARNED: &str = "SELECT 1 AS present FROM recall_events w \
+    WHERE w.event_type='platform_recall_prune_soon' AND w.payload->'platform'->>'location_id'=$1 \
+    AND w.payload->'platform'->>'target'=$2 AND NOT EXISTS (SELECT 1 FROM recall_events r \
+    WHERE r.event_type='location_health' AND r.occurred_at>=w.occurred_at AND r.storage_id>w.storage_id \
+    AND r.payload->>'location_id'=$1 AND r.payload->'report'->>'target'=$2 \
+    AND r.payload->'report'->'health'->>'kind'=$3 AND r.payload->'report'->'health'->>'error' IS NULL) LIMIT 1";
+
+/// Each target whose oldest run waiting for its Recall store is halfway to deletion, once per outage, so platform sinks hear of it before runs are lost. An outage lasts until a pass succeeds again: while one goes on, pruning makes a newer run the oldest without a new warning.
 async fn observe_prunes_soon(
     transaction: ControlTransaction,
     installation_id: Uuid,
@@ -114,6 +122,20 @@ async fn observe_prunes_soon(
         else {
             continue;
         };
+        let (next, warned) = query(
+            transaction,
+            OUTAGE_WARNED,
+            vec![
+                Parameter::Text(backlog.location_id.to_string()),
+                Parameter::Text(backlog.target.clone()),
+                Parameter::Text(RECALL_DELIVERY_KIND.to_owned()),
+            ],
+        )
+        .await?;
+        transaction = next;
+        if !warned.is_empty() {
+            continue;
+        }
         let episode = (
             backlog.location_id,
             backlog.target.clone(),

@@ -201,8 +201,8 @@ pub(crate) struct RecallBacklogTestCase {
 pub(crate) struct RecallPruneTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
-    /// Each delivery report as runs missing and minutes since the oldest ended; the watchdog scans after each, twice, as two replicas.
-    pub(crate) reports: Vec<(u64, i64)>,
+    /// Each delivery report as runs missing, minutes since the oldest ended, and whether the pass failed; the watchdog scans after each, twice, as two replicas.
+    pub(crate) reports: Vec<(u64, i64, bool)>,
     /// The fact the target's problem shows after the last report; `None` when it shows none.
     pub(crate) expected_fact: Option<crate::platform::models::LocationFact>,
     /// `prune_soon` events recorded and delivered to a platform sink.

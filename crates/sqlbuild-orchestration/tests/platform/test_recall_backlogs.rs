@@ -308,56 +308,84 @@ fn given_runs_waiting_for_the_recall_store_when_the_watchdog_scans_then_the_prun
         RecallPruneTestCase {
             description: "SQLite: a run that ended half an hour ago is no problem yet",
             backend: Backend::Sqlite,
-            reports: vec![(1, 30)],
+            reports: vec![(1, 30, false)],
             expected_fact: None,
             expected_events: 0,
         },
         RecallPruneTestCase {
             description: "SQLite: after an hour the backlog shows its prune date",
             backend: Backend::Sqlite,
-            reports: vec![(1, 61)],
+            reports: vec![(1, 61, false)],
             expected_fact: Some(LocationFact::RecallBacklog),
             expected_events: 0,
         },
         RecallPruneTestCase {
             description: "SQLite: halfway to the prune date it warns once, however often replicas scan or the count changes",
             backend: Backend::Sqlite,
-            reports: vec![(3, 8 * day), (5, 8 * day)],
+            reports: vec![(3, 8 * day, false), (5, 8 * day, false)],
             expected_fact: Some(LocationFact::RecallPruneSoon),
             expected_events: 1,
         },
         RecallPruneTestCase {
-            description: "SQLite: a new oldest waiting run past halfway warns again",
+            description: "SQLite: after a pass succeeds, a new oldest waiting run past halfway warns again",
             backend: Backend::Sqlite,
-            reports: vec![(3, 9 * day), (2, 8 * day)],
+            reports: vec![(3, 9 * day, false), (2, 8 * day, false)],
+            expected_fact: Some(LocationFact::RecallPruneSoon),
+            expected_events: 2,
+        },
+        RecallPruneTestCase {
+            description: "SQLite: passes that fail for days warn once, though pruning makes a newer run the oldest",
+            backend: Backend::Sqlite,
+            reports: vec![(3, 9 * day, true), (2, 8 * day, true), (2, 8 * day - 60, true)],
+            expected_fact: Some(LocationFact::RecallPruneSoon),
+            expected_events: 1,
+        },
+        RecallPruneTestCase {
+            description: "SQLite: a pass that copies everything ends the outage, and the next outage warns again",
+            backend: Backend::Sqlite,
+            reports: vec![(3, 9 * day, true), (0, 0, false), (2, 8 * day, true)],
             expected_fact: Some(LocationFact::RecallPruneSoon),
             expected_events: 2,
         },
         RecallPruneTestCase {
             description: "PostgreSQL: a run that ended half an hour ago is no problem yet",
             backend: Backend::Postgres,
-            reports: vec![(1, 30)],
+            reports: vec![(1, 30, false)],
             expected_fact: None,
             expected_events: 0,
         },
         RecallPruneTestCase {
             description: "PostgreSQL: after an hour the backlog shows its prune date",
             backend: Backend::Postgres,
-            reports: vec![(1, 61)],
+            reports: vec![(1, 61, false)],
             expected_fact: Some(LocationFact::RecallBacklog),
             expected_events: 0,
         },
         RecallPruneTestCase {
             description: "PostgreSQL: halfway to the prune date it warns once, however often replicas scan or the count changes",
             backend: Backend::Postgres,
-            reports: vec![(3, 8 * day), (5, 8 * day)],
+            reports: vec![(3, 8 * day, false), (5, 8 * day, false)],
             expected_fact: Some(LocationFact::RecallPruneSoon),
             expected_events: 1,
         },
         RecallPruneTestCase {
-            description: "PostgreSQL: a new oldest waiting run past halfway warns again",
+            description: "PostgreSQL: after a pass succeeds, a new oldest waiting run past halfway warns again",
             backend: Backend::Postgres,
-            reports: vec![(3, 9 * day), (2, 8 * day)],
+            reports: vec![(3, 9 * day, false), (2, 8 * day, false)],
+            expected_fact: Some(LocationFact::RecallPruneSoon),
+            expected_events: 2,
+        },
+        RecallPruneTestCase {
+            description: "PostgreSQL: passes that fail for days warn once, though pruning makes a newer run the oldest",
+            backend: Backend::Postgres,
+            reports: vec![(3, 9 * day, true), (2, 8 * day, true), (2, 8 * day - 60, true)],
+            expected_fact: Some(LocationFact::RecallPruneSoon),
+            expected_events: 1,
+        },
+        RecallPruneTestCase {
+            description: "PostgreSQL: a pass that copies everything ends the outage, and the next outage warns again",
+            backend: Backend::Postgres,
+            reports: vec![(3, 9 * day, true), (0, 0, false), (2, 8 * day, true)],
             expected_fact: Some(LocationFact::RecallPruneSoon),
             expected_events: 2,
         },
@@ -376,7 +404,7 @@ fn given_runs_waiting_for_the_recall_store_when_the_watchdog_scans_then_the_prun
             let (_running, idle) = tokio::sync::watch::channel(false);
             let started = Utc::now();
             let mut oldest = started;
-            for (missing, minutes) in &test_case.reports {
+            for (missing, minutes, failed) in &test_case.reports {
                 oldest = started - TimeDelta::minutes(*minutes);
                 report_location_health(
                     store,
@@ -387,9 +415,9 @@ fn given_runs_waiting_for_the_recall_store_when_the_watchdog_scans_then_the_prun
                         target: "development".into(),
                         health: LocationHealth::RecallDelivery {
                             missing: *missing,
-                            oldest_missing_at: Some(oldest),
+                            oldest_missing_at: (*missing > 0).then_some(oldest),
                             delivered: 0,
-                            error: None,
+                            error: failed.then(|| "connection refused".to_owned()),
                         },
                     },
                 )
@@ -454,7 +482,7 @@ fn given_runs_waiting_for_the_recall_store_when_the_watchdog_scans_then_the_prun
             assert_eq!(
                 warnings(&delivered),
                 test_case.expected_events,
-                "{}: the warning reaches a platform sink once per oldest waiting run",
+                "{}: the warning reaches a platform sink once per outage",
                 test_case.description
             );
             close_test_store(fixture).await;
