@@ -13,6 +13,7 @@ import type {
 	SelectionEvaluation,
 	SelectionRequest,
 	SelectionVocabulary,
+	PlanProgress,
 	PlanResult,
 	PlanPage,
 	PlanDiff,
@@ -451,7 +452,7 @@ export class MockApiClient implements ApiClient {
 		return this.#operate.launchAdhocRun(scope, request);
 	}
 
-	async planBuild(scope: Scope, command: string[], _options: { fresh?: boolean } = {}): Promise<PlanResult> {
+	async planBuild(scope: Scope, command: string[], _options: { fresh?: boolean; onProgress?: (progress: PlanProgress) => void } = {}): Promise<PlanResult> {
 		this.#location(scope);
 		// `--changed` starts from the nodes whose own definition changed, as the catalog marks them.
 		const changed = command.some((t) => t === '--changed' || t.startsWith('--changed='))

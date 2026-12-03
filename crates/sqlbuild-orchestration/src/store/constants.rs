@@ -12,6 +12,13 @@ pub(crate) const IDLE_IN_TRANSACTION_TIMEOUT: std::time::Duration =
 /// Both limits for a migration or the publication of a large snapshot.
 pub(crate) const LONG_TRANSACTION_TIMEOUT: std::time::Duration =
     std::time::Duration::from_secs(1800);
+/// The PostgreSQL advisory lock every writing transaction takes, as its two keys.
+pub(crate) const WRITER_LOCK_KEYS: (i32, i32) = (1936810572, 1);
+/// The savepoint a writer sets right after taking the writer lock, so abandoning a long hold can undo its work and still record the hold before letting go.
+pub(crate) const WRITER_SAVEPOINT: &str = "sqb_writer";
+/// Records when the last writer hold longer than a location's progress ping interval ended.
+pub(crate) const RECORD_HOLD_SQL: &str = "INSERT INTO sqb_writer_holds (singleton, ended_at) VALUES (1, $1) \
+     ON CONFLICT (singleton) DO UPDATE SET ended_at=excluded.ended_at";
 /// The SQLSTATE of a session PostgreSQL ended for sitting idle in a transaction.
 pub(crate) const IDLE_IN_TRANSACTION_CODE: &str = "25P03";
 /// The SQLSTATE of a statement PostgreSQL cancelled, which a statement timeout raises.

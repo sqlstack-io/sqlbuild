@@ -32,6 +32,40 @@ pub struct RetentionPolicies {
     pub run_output: Option<(crate::run_output::models::OutputStore, u16)>,
 }
 
+/// Progress reports on one claimed plan or republish, sent from their own thread until dropped.
+#[derive(Debug)]
+pub struct WorkProgressPings {
+    pub(crate) step: std::sync::Arc<std::sync::Mutex<String>>,
+    pub(crate) fenced: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    pub(crate) stop: tokio::sync::watch::Sender<bool>,
+    pub(crate) thread: Option<std::thread::JoinHandle<()>>,
+}
+
+impl WorkProgressPings {
+    /// Report `step` from the next ping on.
+    pub fn set_step(&self, step: &str) {
+        let mut current = self
+            .step
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        step.clone_into(&mut current);
+    }
+
+    /// Whether the server refused a ping because the claim ended or the work stalled.
+    pub fn fenced(&self) -> bool {
+        self.fenced.load(std::sync::atomic::Ordering::Acquire)
+    }
+}
+
+impl Drop for WorkProgressPings {
+    fn drop(&mut self) {
+        let _ = self.stop.send(true);
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
+}
+
 /// One pooled outbound connection; the location never receives a store handle.
 #[derive(Clone, Debug)]
 pub struct LocationWorkClient {
@@ -672,6 +706,25 @@ pub struct LocationWorkRecord {
     pub generation: i64,
     pub result_json: Option<LocationWorkResult>,
     pub completed_at: Option<DateTime<Utc>>,
+    /// While the work waits: the step its location last reported and how long ago it was requested.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub progress: Option<WorkProgress>,
+}
+
+/// Unfinished work's last reported step, absent until its location reports one, and its age.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct WorkProgress {
+    pub step: Option<String>,
+    pub elapsed_seconds: i64,
+}
+
+/// A location's report that it is still working on a claimed plan or republish.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct LocationWorkProgress {
+    pub claim_id: Uuid,
+    pub session_id: Uuid,
+    pub step: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -681,6 +734,10 @@ pub(crate) struct StoredLocationWork {
     pub(crate) claim_id: Option<Uuid>,
     pub(crate) session_id: Option<Uuid>,
     pub(crate) claimed_until: Option<DateTime<Utc>>,
+    pub(crate) last_progress_at: Option<DateTime<Utc>>,
+    pub(crate) progress_step: Option<String>,
+    /// 1 when the work stalled at the transaction's time.
+    pub(crate) stalled: i64,
 }
 
 #[derive(
@@ -1649,6 +1706,9 @@ pub struct PlanSummaryRead {
     /// How long the location took to plan, step by step; `None` until it planned, or when planning failed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub timings: Option<PlanTimings>,
+    /// While the plan waits: the step its location last reported and how long ago it was asked for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub progress: Option<WorkProgress>,
 }
 
 /// How long one plan took: its steps in pipeline order with `Other` last, and what it read.
@@ -1706,6 +1766,9 @@ pub struct RepublishStatus {
     pub generation: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
+    /// While the republish waits: the step its location last reported and how long ago it was asked for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub progress: Option<WorkProgress>,
 }
 
 /// One discovered set of the current snapshot, as a deploy reads it back.

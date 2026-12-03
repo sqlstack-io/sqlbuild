@@ -132,6 +132,7 @@ use crate::api::_helpers::resources::{
     location_work::poll,
     location_work::complete,
     location_work::result,
+    location_work::progress,
     snapshots::publish,
     snapshots::current,
     snapshots::metadata,

@@ -8,7 +8,7 @@ use crate::api::models::MutationResponse;
 use crate::node_states::models::ChangedBuildReport;
 use crate::platform::models::{
     LocationHealthObservation, LocationHealthReport, LocationWorkClaim, LocationWorkClient,
-    LocationWorkPoll, LocationWorkResult,
+    LocationWorkPoll, LocationWorkProgress, LocationWorkResult,
 };
 use crate::runs::models::{RecallDeliveryCursor, RecallDeliveryInvocation, RecallDeliveryPage};
 use crate::warehouse_metadata::models::{
@@ -193,17 +193,32 @@ impl LocationWorkClient {
         Ok(claim)
     }
 
+    /// Report that the claim is still working on `request_id`; false once the work finished.
+    pub async fn progress(
+        &self,
+        request_id: Uuid,
+        progress: &LocationWorkProgress,
+    ) -> Result<bool, ClientError> {
+        self.mutate(&format!("{request_id}/progress"), progress)
+            .await
+    }
+
     /// Retain the same request, claim and result when retrying an uncertain acknowledgement.
     pub async fn complete(
         &self,
         request_id: Uuid,
         result: &LocationWorkResult,
     ) -> Result<bool, ClientError> {
+        self.mutate(&request_id.to_string(), result).await
+    }
+
+    /// Post `body` to `path` under the work endpoint; whether the server applied it.
+    async fn mutate(&self, path: &str, body: &impl serde::Serialize) -> Result<bool, ClientError> {
         let response: MutationResponse = client_response(
             self.connection
                 .client
-                .post(format!("{}{request_id}", self.work_url))
-                .json(result),
+                .post(format!("{}{path}", self.work_url))
+                .json(body),
         )
         .await?;
         Ok(response.applied)
