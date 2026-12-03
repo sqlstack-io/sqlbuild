@@ -143,7 +143,8 @@ function releasedText(waits: NonNullable<RunEvent['nodeWaits']>): string {
  */
 function auditSummary(e: RunEvent): string {
 	if (!e.check) return `Audit: ${e.message}`;
-	const rest = e.message.replace(new RegExp(`^${e.check.name}:\\s*`), '').trim();
+	const prefix = `${e.check.name}:`;
+	const rest = (e.message.startsWith(prefix) ? e.message.slice(prefix.length) : e.message).trim();
 	const rows = e.check.rows ? `${e.check.rows.toLocaleString('en-GB')} ${e.check.rowsAre ?? 'failing rows'}` : null;
 	return [`Audit ${e.check.name} ${e.check.outcome}`, rest || rows].filter(Boolean).join(' · ');
 }

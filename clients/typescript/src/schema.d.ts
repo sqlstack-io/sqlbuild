@@ -4990,12 +4990,13 @@ export interface components {
             /** Format: int64 */
             affected_rows?: number | null;
             check_binding_key?: string | null;
+            check_column?: string | null;
             /**
              * Format: int64
              * @description How many of those rows the run kept, which `view.evidence` reads; absent when it kept none.
              */
             check_evidence_rows?: number | null;
-            /** @description For a check's result: its name as declared, its ID and this result's, and how many rows it found; never its SQL or rows. */
+            /** @description For a check's result: its name as declared, the column it is attached to, its ID and this result's, and how many rows it found; never its SQL or rows. */
             check_name?: string | null;
             check_result_id?: string | null;
             /** Format: int64 */

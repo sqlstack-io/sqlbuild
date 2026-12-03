@@ -37,6 +37,14 @@ class NullMeasurementOutcomeCase:
 
 
 @dataclass(frozen=True)
+class UnstoredProjectionCase:
+    description: str
+    outcome: AuditOutcome
+    skip_reason: str | None
+    expected_event: tuple[str, str, str | None]
+
+
+@dataclass(frozen=True)
 class AuditExecutionCase:
     description: str
     expected_outcome: AuditOutcome
