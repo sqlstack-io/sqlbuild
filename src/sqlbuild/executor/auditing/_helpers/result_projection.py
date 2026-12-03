@@ -200,7 +200,7 @@ def project_audit_result_batch_impl(
     storage_database: str | None = None,
     storage_schema: str | None = None,
 ) -> AuditResultProjection:
-    """Publish and append non-reused audit facts without changing audit outcomes."""
+    """Publish non-reused audit facts, then store them where sqlbuild's own tables live, if any."""
 
     executed: tuple[AuditExecutionResult, ...] = tuple(
         result for result in results if not result.reused
@@ -225,16 +225,6 @@ def project_audit_result_batch_impl(
         )
         _LAST_AUDIT_RESULT_PROJECTION.set(projection)
         return projection
-    database: str | None = publisher.database
-    schema: str | None = publisher.schema
-    if schema is None:
-        _LOGGER.warning("Audit result projection skipped because target schema is unavailable")
-        projection = AuditResultProjection(
-            attempted_count=len(executed), failed_count=len(executed)
-        )
-        _LAST_AUDIT_RESULT_PROJECTION.set(projection)
-        return projection
-
     try:
         records: tuple[AuditResultRecord, ...] = publisher.records_for(executed)
     except Exception as error:
@@ -249,6 +239,16 @@ def project_audit_result_batch_impl(
         )
         _LAST_AUDIT_RESULT_PROJECTION.set(projection)
         return projection
+    database: str | None = publisher.database
+    schema: str | None = publisher.schema
+    if schema is None:
+        _LOGGER.warning("Audit result projection skipped because target schema is unavailable")
+        projection = AuditResultProjection(
+            attempted_count=len(executed), failed_count=len(executed)
+        )
+        _LAST_AUDIT_RESULT_PROJECTION.set(projection)
+        return projection
+
     unmatched_count: int = len(executed) - len(records)
     if not records:
         projection = AuditResultProjection(

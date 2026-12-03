@@ -529,6 +529,7 @@ export function checkOf(wire: Wire['RunEventRecord']): RunEventCheck {
 	const name = wire.check_name ?? wire.outcome ?? 'check';
 	return {
 		name: wire.check_column ? `${name} (${wire.check_column})` : name,
+		audit: wire.check_name ?? null,
 		outcome: CHECK_OUTCOMES[wire.outcome ?? ''] ?? 'skipped',
 		rows: wire.check_rows ?? null,
 		rowsAre: wire.check_rows_are ?? null,

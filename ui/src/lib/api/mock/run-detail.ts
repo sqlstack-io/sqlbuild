@@ -789,8 +789,8 @@ function protoExecution(record: RunRecord, nodes: RunNode[], now: number, { ev, 
 			const noun = checkRowsAre(audit, problem ? problem[1] : 0);
 			// Each check result names its kept rows by its result ID; this mock keeps every problem's.
 			const check: RunEventCheck = problem
-				? { name: audit, outcome: problem[0] === 'error' ? 'failed' : 'warned', rows: problem[1], rowsAre: noun, evidenceRows: Math.min(problem[1], AUDIT_SAMPLE_ROWS), bindingKey: `b-${audit}`, resultId: statementId }
-				: { name: audit, outcome: 'passed', rows: 0, rowsAre: noun, evidenceRows: null, bindingKey: `b-${audit}`, resultId: statementId };
+				? { name: audit, audit, outcome: problem[0] === 'error' ? 'failed' : 'warned', rows: problem[1], rowsAre: noun, evidenceRows: Math.min(problem[1], AUDIT_SAMPLE_ROWS), bindingKey: `b-${audit}`, resultId: statementId }
+				: { name: audit, audit, outcome: 'passed', rows: 0, rowsAre: noun, evidenceRows: null, bindingKey: `b-${audit}`, resultId: statementId };
 			ev('audit_completed', at, key, problem ? `${audit}: ${problem[1]} ${noun} (severity ${problem[0]})` : `${audit} passed`, statementId, check);
 			if (problem) out('stderr', at, `    ${problem[0] === 'error' ? '✗' : '!'} ${key}  check ${audit}: ${problem[1]} ${noun} (${problem[0]})`, problem[0] === 'error', key);
 		});
@@ -843,6 +843,7 @@ function workerLostMessage(run: Run, lastHeartbeat: number | null | undefined): 
 /** The check an `audit_completed` message of this mock describes, as the server reports it. */
 function mockCheck(message: string): RunEventCheck {
 	const m = message.match(/^(.*?): ([\d,]+) .*? \(severity (\w+)\)$/);
-	if (m) return { name: m[1], outcome: m[3] === 'error' ? 'failed' : 'warned', rows: Number(m[2].replace(/,/g, '')), rowsAre: checkRowsAre(m[1], Number(m[2].replace(/,/g, ''))), evidenceRows: null, bindingKey: null, resultId: null };
-	return { name: message.replace(/ passed$/, ''), outcome: 'passed', rows: null, rowsAre: null, evidenceRows: null, bindingKey: null, resultId: null };
+	if (m) return { name: m[1], audit: m[1], outcome: m[3] === 'error' ? 'failed' : 'warned', rows: Number(m[2].replace(/,/g, '')), rowsAre: checkRowsAre(m[1], Number(m[2].replace(/,/g, ''))), evidenceRows: null, bindingKey: null, resultId: null };
+	const name = message.replace(/ passed$/, '');
+	return { name, audit: name, outcome: 'passed', rows: null, rowsAre: null, evidenceRows: null, bindingKey: null, resultId: null };
 }

@@ -344,10 +344,10 @@ describe('run Recall reads', () => {
 			check('insufficient', { check_name: 'freshness' }),
 			toRunEvent(event('resource_attempt_started'), 'r1')?.check
 		]).toEqual([
-			{ name: 'unique (order_id)', outcome: 'warned', rows: 14, rowsAre: 'duplicated values', evidenceRows: 14, bindingKey: 'b-1', resultId: 'r-1' },
-			{ name: 'not_null (id)', outcome: 'failed', rows: 2, rowsAre: 'rows with a null', evidenceRows: null, bindingKey: null, resultId: null },
-			{ name: 'row_count', outcome: 'passed', rows: null, rowsAre: null, evidenceRows: null, bindingKey: null, resultId: null },
-			{ name: 'freshness', outcome: 'skipped', rows: null, rowsAre: null, evidenceRows: null, bindingKey: null, resultId: null },
+			{ name: 'unique (order_id)', audit: 'unique', outcome: 'warned', rows: 14, rowsAre: 'duplicated values', evidenceRows: 14, bindingKey: 'b-1', resultId: 'r-1' },
+			{ name: 'not_null (id)', audit: 'not_null', outcome: 'failed', rows: 2, rowsAre: 'rows with a null', evidenceRows: null, bindingKey: null, resultId: null },
+			{ name: 'row_count', audit: 'row_count', outcome: 'passed', rows: null, rowsAre: null, evidenceRows: null, bindingKey: null, resultId: null },
+			{ name: 'freshness', audit: 'freshness', outcome: 'skipped', rows: null, rowsAre: null, evidenceRows: null, bindingKey: null, resultId: null },
 			null
 		]);
 	});
