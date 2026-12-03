@@ -25,6 +25,8 @@ import { RUN_WINDOW, groupRunNodes, keepUnchanged, parseRunCursor, planResultOf,
 import { toSelectionEvaluation, toSelectionVocabulary } from './http-selection';
 import { costSeriesGroups, toCostSelection } from './http-cost';
 import type { ChangeSubscription, ChangedChannel, ChangedSignal, ConnectionState } from './signals';
+import { channelMatches } from './signals';
+import { throttled, type Throttled } from '$lib/state/throttle';
 import type { AuthMode, Bootstrap, BuiltInRole, Capability, DiscoveredSet, Location, MemberRetryScope, NavCounts, PlatformEvent, RepublishResult, Scope, Snapshot, WarehouseSync } from './types';
 import type { Account, AuditEntry, AuditQuery, ConnectionTest, EffectiveWarehouse, IssuedToken, KeyRotation, LocationDetail, NewPasswordAccount, NewServiceAccount, ServiceAccount, ServerSettings, WarehouseConnection, LocationSummary, PlatformEventQuery, PlatformEventRecord, PlatformHealth, ServerHealth, HealthComponentDetails, MaintenanceHistory, ProviderConnection, RoleAssignment, RoleAssignmentRequest, RoleDefinition, RoleDetail } from './types/platform';
 import type { Acknowledgement, CatalogNode, CatalogNodeDetail, Check, CheckDetail, CheckEvidence, CheckSql, NodeStates, NodeStatusDelta, Overview, Publication, SnapshotChange, ColumnLineage, AttentionAcknowledgement, ConditionShape, AutomaticWithdrawal } from './types/build';
@@ -138,6 +140,8 @@ const CONNECTION_TEST_WAIT_MS = 60_000;
 
 /** How often the plan page asks for the location's plan; the server expires a plan after ten minutes. */
 const PLAN_POLL_MS = 750;
+/** For what changes with time and no signal (problems, health): long enough for the pages reading together to share one read, inside the app's 30 s poll. */
+const TIMED_KEEP_MS = 10_000;
 /** Rows of each paged plan section loaded with the summary, as many as the plan report shows before "Show more". */
 
 /** The server's largest audit page, and how many the audit log reads before it stops looking. */
@@ -210,9 +214,17 @@ export async function feedAllowed(baseUrl: string, scope: Scope, onUnauthorized:
 	return response.status !== 401 && response.status !== 403;
 }
 
+/**
+ * A warehouse sync reports every page it reads, so its signals, and a location's health ones, come many a
+ * second: the feed passes each on at most this often, and always once after the last.
+ */
+const LOCATION_SIGNALS_MS = 5_000;
+
 /** The change feed of the followed location: one `EventSource`, recreated when the scope changes. */
 export class HttpChangeFeed implements ChangeSubscription {
 	#handlers = new Set<(signal: ChangedSignal) => void>();
+	/** Warehouse sync and location health signals waiting to be passed on, by channel. */
+	#coalesced = new Map<ChangedChannel, Throttled>();
 	#stateHandlers = new Set<(state: ConnectionState) => void>();
 	#state: ConnectionState = 'connecting';
 	#source: EventSource | null = null;
@@ -244,6 +256,8 @@ export class HttpChangeFeed implements ChangeSubscription {
 	#connect(scope: Scope | null) {
 		this.#source?.close();
 		this.#source = null;
+		for (const waiting of this.#coalesced.values()) waiting.cancel();
+		this.#coalesced.clear();
 		if (this.#retry) clearTimeout(this.#retry);
 		this.#retry = null;
 		if (!scope) return this.#setState('offline');
@@ -269,8 +283,15 @@ export class HttpChangeFeed implements ChangeSubscription {
 		source.addEventListener('changed', (event) => {
 			const notice = JSON.parse((event as MessageEvent<string>).data) as Wire['ChangeNotice'];
 			const channel = channelOf(notice.topic, scope);
+			if (channel.startsWith('warehouse_sync:') || channel.startsWith('location_health:')) return this.#coalesce(channel);
 			this.#emit(channel, channel.startsWith('node_status:') ? toNodeStatusDelta(notice) : null);
 		});
+	}
+
+	#coalesce(channel: ChangedChannel) {
+		let waiting = this.#coalesced.get(channel);
+		if (!waiting) this.#coalesced.set(channel, (waiting = throttled(async () => this.#emit(channel), LOCATION_SIGNALS_MS)));
+		waiting.request();
 	}
 
 	#emit(channel: ChangedChannel, nodeStatus: NodeStatusDelta | null = null) {
@@ -448,7 +469,7 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, fetch: answer, 
 			// The nodes listing goes first: a person who can't list the whole target gets one audited refusal, not five.
 			// A held listing has the count already; only a new snapshot changes it, and that reads the listing again.
 			const nodes = listings.get(scope.locationId)?.nodes ?? (await implemented.listCatalogNodes(scope));
-			const [checks, runs, triggers, events] = await Promise.all([implemented.listChecks(scope), listedRuns(scope), listedTriggers(scope), problems()]);
+			const [checks, runs, triggers, events] = await Promise.all([implemented.listChecks(scope), runStatuses(scope), listedTriggers(scope), problems()]);
 			return {
 				catalogNodes: nodes.length,
 				failingChecks: checks.filter((c) => c.latest && ['fail', 'error', 'warn'].includes(c.latest.outcome)).length,
@@ -675,6 +696,7 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, fetch: answer, 
 				body: { event_id: newRequestId(), run_id: runId, acknowledged },
 				params: { path: { location_id: locationId, target }, header: { 'x-sqb-csrf': csrfToken(document.cookie) } }
 			});
+			forgetPending();
 			if (response.status === 401) onUnauthorized();
 			if (!response.ok) throw new ApiError(errorText(error, response), response.status);
 		},
@@ -684,6 +706,7 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, fetch: answer, 
 				body: { event_id: automatic?.eventId ?? newRequestId(), key, shape, acknowledged, ...(automatic ? { reason: automatic.reason, withdraws: automatic.withdraws } : {}) },
 				params: { path: { location_id: locationId, target }, header: { 'x-sqb-csrf': csrfToken(document.cookie) } }
 			});
+			forgetPending();
 			if (response.status === 401) onUnauthorized();
 			if (!response.ok) throw new ApiError(errorText(error, response), response.status);
 		},
@@ -694,6 +717,7 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, fetch: answer, 
 					body: { event_id: newRequestId(), storage_id },
 					params: { path: { location_id: locationId, target }, header: { 'x-sqb-csrf': csrfToken(document.cookie) } }
 				});
+				forgetPending();
 				if (response.status === 401) onUnauthorized();
 				if (!response.ok) throw new ApiError(errorText(error, response), response.status);
 			}
@@ -801,12 +825,8 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, fetch: answer, 
 		planRows,
 		planDiff,
 		async listSnapshotChanges(scope: Scope, query: { limit?: number } = {}): Promise<SnapshotChange[]> {
-			const { locationId, target } = parseLocationKey(scope.locationId);
-			const [snapshots, runs] = await Promise.all([
-				http.GET('/api/control/locations/{location_id}/targets/{target}/snapshots', { params: { path: { location_id: locationId, target }, query: { limit: query.limit } } }),
-				recentRuns(scope)
-			]);
-			if (snapshots.response.status === 401) onUnauthorized();
+			// Each publication's following runs show only their status, so a run's progress reads nothing again.
+			const [snapshots, runs] = await Promise.all([snapshotsRead(scope.locationId, query.limit), runStatuses(scope).then((r) => toRuns(r, scope.locationId))]);
 			if (!snapshots.data) throw new ApiError(errorText(snapshots.error, snapshots.response), snapshots.response.status);
 			return toSnapshotChanges(snapshots.data, runs);
 		},
@@ -835,16 +855,12 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, fetch: answer, 
 			return found.slice(0, limit);
 		},
 		async getLatestSnapshot(scope: Scope): Promise<Snapshot | null> {
-			const { locationId, target } = parseLocationKey(scope.locationId);
-			const { data, error, response } = await http.GET('/api/control/locations/{location_id}/targets/{target}/snapshots', { params: { path: { location_id: locationId, target }, query: { limit: 1 } } });
-			if (response.status === 401) onUnauthorized();
+			const { data, error, response } = await snapshotsRead(scope.locationId, 1);
 			if (!data) throw new ApiError(errorText(error, response), response.status);
 			return snapshotOf(data[0] ?? null);
 		},
 		async getWarehouseSync(scope: Scope): Promise<WarehouseSync | null> {
-			const { locationId, target } = parseLocationKey(scope.locationId);
-			const { data, error, response } = await http.GET('/api/control/locations/{location_id}/targets/{target}/health', { params: { path: { location_id: locationId, target } } });
-			if (response.status === 401) onUnauthorized();
+			const { data, error, response } = await healthRead(scope.locationId);
 			if (!data) throw new ApiError(errorText(error, response), response.status);
 			return warehouseSyncOf(data.observations, data.warehouse_sync);
 		},
@@ -1134,7 +1150,7 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, fetch: answer, 
 					? null
 					: http.GET('/api/control/locations/{location_id}/targets/{target}/nodes/{node_key}/runs', { params: { path: { ...path, node_key: node.key }, query: { limit: 100 } } }),
 				// Read afresh, not through a listing already in flight, which may predate the change that just cleared these.
-				Promise.all([keptRead(`jobs ${scope.locationId}`, () => fetchJobs(scope)), keptRead(`triggers ${scope.locationId}`, () => fetchTriggers(scope))])
+				Promise.all([listedJobs(scope), listedTriggers(scope)])
 					.then(([j, t]) => nodeJobsOf(node.key, j, t))
 					.catch(() => null),
 				node.relation ? relationStatistics(scope, node.relation) : [],
@@ -1155,7 +1171,7 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, fetch: answer, 
 		async overview(scope: Scope, listing?: CatalogNode[]): Promise<Overview | null> {
 			// A week of publications for the models metric; the server returns at most 100.
 			const reads = Promise.all([
-				recentRuns(scope),
+				runStatuses(scope).then((runs) => toRuns(runs, scope.locationId)),
 				implemented.listChecks(scope),
 				listing ?? listingWithStates(scope),
 				implemented.listSnapshotChanges(scope, { limit: 100 }),
@@ -1248,7 +1264,7 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, fetch: answer, 
 
 	/**
 	 * One request per listing at a time: pages that refresh together on a change notice share it
-	 * instead of each asking the server again. A write clears it, so reads after a write see it.
+	 * instead of each asking the server again. A write clears it and the held reads, so reads after a write see it.
 	 */
 	/** Reads in flight by key, with when each began (`performance.now()`). */
 	const inFlight = new Map<string, { read: Promise<unknown>; startedAt: number }>();
@@ -1257,20 +1273,31 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, fetch: answer, 
 	function forgetPending() {
 		inFlight.clear();
 		olderWindows.clear();
+		kept.clear();
 	}
 	/**
-	 * Project-wide lists a node's detail needs only a slice of, kept between node clicks until the next
-	 * change signal, and at most a minute in case a signal was missed while the feed reconnected.
+	 * Reads every page shares, each held per scope until a change signal on one of its `topics` (or `all`,
+	 * on a reconnect) says it may be out of date, so pages and their rereads share one answer. At most a
+	 * minute, or `keepMs`, for what changes with no signal, such as a tick becoming overdue. A read that fails,
+	 * or whose answer `keeps` turns down, is not held: the next caller asks again.
 	 */
-	const kept = new Map<string, { at: number; read: Promise<unknown> }>();
+	const kept = new Map<string, { at: number; read: Promise<unknown>; topics: readonly string[] }>();
 	const KEEP_MS = 60_000;
-	function keptRead<T>(key: string, load: () => Promise<T>): Promise<T> {
+	function keptRead<T>(key: string, topics: readonly string[], load: () => Promise<T>, { keepMs = KEEP_MS, keeps = (_answer: T): boolean => true }: { keepMs?: number; keeps?: (answer: T) => boolean } = {}): Promise<T> {
 		const held = kept.get(key);
-		if (held && Date.now() - held.at < KEEP_MS) return held.read as Promise<T>;
+		if (held && Date.now() - held.at < keepMs) return held.read as Promise<T>;
 		const read = load();
-		kept.set(key, { at: Date.now(), read });
-		read.catch(() => kept.get(key)?.read === read && kept.delete(key));
+		const entry = { at: Date.now(), read: read as Promise<unknown>, topics };
+		kept.set(key, entry);
+		const drop = () => kept.get(key) === entry && kept.delete(key);
+		read.then((answer) => keeps(answer) || drop(), drop);
 		return read;
+	}
+	/** A whole response worth holding: an answer, or a refusal, which stays a refusal until the person's grants change. */
+	const settledAnswer = (read: { response: Response }) => read.response.ok || read.response.status === 403;
+	/** Drops the held reads a signal on `channel` may have changed. */
+	function forgetKept(channel: ChangedChannel) {
+		for (const [key, held] of kept) if (channelMatches(channel, held.topics)) kept.delete(key);
 	}
 
 	/** Joins the read in flight under `key`, unless it began before `notBefore`, such as a change signal, and may miss it. */
@@ -1335,7 +1362,7 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, fetch: answer, 
 		return checks;
 	}
 
-	const listedJobs = (scope: Scope) => shared(`jobs ${scope.locationId}`, () => fetchJobs(scope));
+	const listedJobs = (scope: Scope) => keptRead(`jobs ${scope.locationId}`, ['jobs', 'snapshot'], () => fetchJobs(scope));
 
 	async function fetchJobs(scope: Scope) {
 		const { locationId, target } = parseLocationKey(scope.locationId);
@@ -1345,7 +1372,7 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, fetch: answer, 
 		return data;
 	}
 
-	const listedTriggers = (scope: Scope) => shared(`triggers ${scope.locationId}`, () => fetchTriggers(scope));
+	const listedTriggers = (scope: Scope) => keptRead(`triggers ${scope.locationId}`, ['ticks', 'triggers', 'snapshot'], () => fetchTriggers(scope));
 
 	/** Published triggers, each with its newest tick. */
 	async function fetchTriggers(scope: Scope) {
@@ -1457,12 +1484,22 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, fetch: answer, 
 		return data;
 	}
 
-	async function problems() {
-		const { data, error, response } = await http.GET('/api/control/platform/problems');
-		if (response.status === 401) onUnauthorized();
-		if (!data) throw new ApiError(errorText(error, response), response.status);
-		return data;
-	}
+	/**
+	 * Problems also come from time passing (an overdue tick, a lapsed lease), so they are held only long enough
+	 * for the pages reading together to share one read. A skipped event's dismissal signals `runs`.
+	 */
+	const problems = () =>
+		keptRead(
+			'problems',
+			['platform_events', 'location_health', 'warehouse_sync', 'ticks', 'snapshot', 'runs'],
+			async () => {
+				const { data, error, response } = await http.GET('/api/control/platform/problems');
+				if (response.status === 401) onUnauthorized();
+				if (!data) throw new ApiError(errorText(error, response), response.status);
+				return data;
+			},
+			{ keepMs: TIMED_KEEP_MS }
+		);
 
 	async function bootstrapLocations() {
 		const { data, error, response } = await http.GET('/api/control/bootstrap');
@@ -1473,15 +1510,35 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, fetch: answer, 
 
 	/** The target's health read, kept whole so a refusal can be shown or left out, and its newest snapshot. */
 	async function locationHealth(locationKey: string) {
-		const { locationId, target } = parseLocationKey(locationKey);
-		const path = { location_id: locationId, target };
-		const [health, snapshots] = await Promise.all([
-			http.GET('/api/control/locations/{location_id}/targets/{target}/health', { params: { path } }),
-			http.GET('/api/control/locations/{location_id}/targets/{target}/snapshots', { params: { path, query: { limit: 1 } } })
-		]);
-		if (health.response.status === 401 || snapshots.response.status === 401) onUnauthorized();
+		const [health, snapshots] = await Promise.all([healthRead(locationKey), snapshotsRead(locationKey, 1)]);
 		return [health, snapshots.data?.[0] ?? null] as const;
 	}
+
+	/**
+	 * The target's health read, whole, held until the location reports again. A stalled sync or a location
+	 * that stopped checking in shows with no signal, so it is held no longer than problems, inside the shell's poll.
+	 */
+	const healthRead = (locationKey: string) =>
+		keptRead(
+			`health ${locationKey}`,
+			['location_health', 'warehouse_sync', 'snapshot'],
+			async () => {
+				const { locationId, target } = parseLocationKey(locationKey);
+				const read = await http.GET('/api/control/locations/{location_id}/targets/{target}/health', { params: { path: { location_id: locationId, target } } });
+				if (read.response.status === 401) onUnauthorized();
+				return read;
+			},
+			{ keepMs: TIMED_KEEP_MS, keeps: settledAnswer }
+		);
+
+	/** The newest `limit` publications, whole, held until the next one. */
+	const snapshotsRead = (locationKey: string, limit: number | undefined) =>
+		keptRead(`snapshots ${locationKey} ${limit ?? ''}`, ['snapshot'], async () => {
+			const { locationId, target } = parseLocationKey(locationKey);
+			const read = await http.GET('/api/control/locations/{location_id}/targets/{target}/snapshots', { params: { path: { location_id: locationId, target }, query: { limit } } });
+			if (read.response.status === 401) onUnauthorized();
+			return read;
+		}, { keeps: settledAnswer });
 
 	/** One check's results, newest first. */
 	async function checkResults(scope: Scope, bindingKey: string) {
@@ -1495,8 +1552,11 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, fetch: answer, 
 	}
 
 	const recentRuns = async (scope: Scope) => toRuns(await listedRuns(scope), scope.locationId);
+	/** Acknowledgements change only by a write here, which forgets them, or by someone else's, which says `runs`. */
+	const acknowledgementsOf = (scope: Scope) => keptRead(`acknowledgements ${scope.locationId}`, ['runs'], () => fetchAcknowledgementsOf(scope));
+	const attentionAcknowledgementsOf = (scope: Scope) => keptRead(`attention acknowledgements ${scope.locationId}`, ['runs'], () => fetchAttentionAcknowledgementsOf(scope));
 	/** Problem runs marked handled in the last week, by run ID. */
-	async function acknowledgementsOf(scope: Scope): Promise<Map<string, Acknowledgement>> {
+	async function fetchAcknowledgementsOf(scope: Scope): Promise<Map<string, Acknowledgement>> {
 		const { locationId, target } = parseLocationKey(scope.locationId);
 		const { data, error, response } = await http.GET('/api/control/locations/{location_id}/targets/{target}/acknowledgements', {
 			params: { path: { location_id: locationId, target } }
@@ -1507,7 +1567,7 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, fetch: answer, 
 	}
 
 	/** Conditions marked handled within two snoozes, lapsed ones included, and the snooze; none from a server or recording without them. */
-	async function attentionAcknowledgementsOf(scope: Scope): Promise<{ snoozeSeconds: number | null | undefined; acknowledgements: AttentionAcknowledgement[] }> {
+	async function fetchAttentionAcknowledgementsOf(scope: Scope): Promise<{ snoozeSeconds: number | null | undefined; acknowledgements: AttentionAcknowledgement[] }> {
 		const { locationId, target } = parseLocationKey(scope.locationId);
 		const { data, error, response } = await http.GET('/api/control/locations/{location_id}/targets/{target}/attention-acknowledgements', {
 			params: { path: { location_id: locationId, target } }
@@ -1542,7 +1602,9 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, fetch: answer, 
 		if (!response.ok) throw new ApiError(errorText(error, response), response.status);
 	}
 
-	const listedRuns = (scope: Scope) => shared(`runs ${scope.locationId}`, () => fetchRuns(scope));
+	const listedRuns = (scope: Scope) => keptRead(`runs ${scope.locationId}`, ['runs', 'run'], () => fetchRuns(scope));
+	/** The same listing for reads that use only runs' statuses, not their progress: kept while runs only progress. */
+	const runStatuses = (scope: Scope) => keptRead(`run statuses ${scope.locationId}`, ['runs'], () => listedRuns(scope));
 
 	/** The newest window of runs, only those that select `node` when given. */
 	const newestRuns = (scope: Scope, node?: string) => (node === undefined ? listedRuns(scope) : shared(`runs ${scope.locationId} node ${node}`, () => fetchRuns(scope, node)));
@@ -1748,8 +1810,8 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, fetch: answer, 
 
 	// A change makes every listing read since then out of date: a reload it asks for reads afresh rather
 	// than sharing a request that started before it, which could leave a run's last state unshown.
-	implemented.changes.subscribe(() => {
-		kept.clear();
+	implemented.changes.subscribe((signal) => {
+		forgetKept(signal.channel);
 		inFlight.clear();
 	});
 	return new Proxy(implemented, {

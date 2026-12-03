@@ -58,9 +58,11 @@ test('a first read made before the sync status arrives is taken again once it do
 	const before = server.reads.shop.answered;
 	await page.reload();
 	await expect(item(page, 'out of date')).toHaveCount(0, { timeout: 20_000 });
-	// Nothing else prompts a read: the page reads again by itself once it knows node state has settled.
+	// Nothing else prompts a read: the page reads again by itself once it knows node state has settled. Only that
+	// read can withdraw, as the first began before the sync status arrived; it may take the acknowledgements the
+	// first read listed, held until a signal changes them, so it is counted by what it sends, not what it reads.
 	await expect.poll(() => server.withdrawals().length, { timeout: 15_000 }).toBe(1);
-	await afterReads(page, server, before + 2);
+	await afterReads(page, server, before + 1);
 	expect(server.withdrawals()).toHaveLength(1);
 });
 
@@ -77,11 +79,17 @@ test('a read taken during a sync is never judged, even once the sync has settled
 	await afterReads(page, server, before + 1);
 	expect(server.withdrawals()).toEqual([]);
 
-	// The sync settles, and the nodes are out of date again. The read after it is slow: in that gap the
-	// read taken during the sync, which saw them cleared, is still the latest, and must not be judged.
+	// The sync settles, and the nodes are out of date again. The read after it is slow, and the listing read
+	// after it slower still: until it answers, the listing taken during the sync, which saw them cleared, is
+	// all the page holds, and an Overview read of it must not be judged, even once that read answers first.
 	server.targets.shop.sync = 'settled';
 	server.targets.shop.changed = ['orders'];
 	server.targets.shop.readDelayMs = 2_000;
+	await page.route(/\/targets\/dev\/nodes$/, async (route) => {
+		await page.waitForTimeout(3_000);
+		await route.fallback();
+	});
+	const listings = server.requested.filter((read) => read === 'nodes').length;
 	const settledFrom = server.reads.shop.started;
 	server.notify('all');
 	await expect.poll(() => server.reads.shop.started, { timeout: 15_000 }).toBeGreaterThan(settledFrom);
@@ -89,6 +97,10 @@ test('a read taken during a sync is never judged, even once the sync has settled
 	// so it is on the Overview's slim line rather than in the panel.
 	await expect(page.getByTestId('attention-quiet').getByRole('button', { name: /^Acknowledged \(1\)$/ })).toBeVisible({ timeout: 20_000 });
 	await afterReads(page, server, server.reads.shop.started);
+	// The Overview reads again from the new listing, from acknowledgements already held.
+	await expect.poll(() => server.requested.filter((read) => read === 'nodes').length, { timeout: 15_000 }).toBeGreaterThan(listings);
+	await afterReads(page, server, server.reads.shop.started);
+	await expect(page.getByTestId('attention-quiet').getByRole('button', { name: /^Acknowledged \(1\)$/ })).toBeVisible();
 	expect(server.withdrawals()).toEqual([]);
 });
 
