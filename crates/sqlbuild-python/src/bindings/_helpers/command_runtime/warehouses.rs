@@ -10,6 +10,7 @@ use sqlbuild_config::command_connection::constants::{
     CONFIGURED_WAREHOUSE_KEY, CONNECTION_DEFAULT_WAREHOUSE_SOURCE, CONNECTION_WAREHOUSE_KEY,
     CONNECTION_WAREHOUSE_SOURCE,
 };
+use sqlbuild_config::command_connection::errors::CommandConnectionError;
 use sqlbuild_config::command_connection::main::check_cli_warehouse::check_cli_warehouse;
 use sqlbuild_config::command_connection::main::cli_named_warehouse::cli_named_warehouse;
 use sqlbuild_config::command_connection::main::unsupported_cli_warehouse::unsupported_cli_warehouse;
@@ -32,6 +33,7 @@ use sqlbuild_python_front::compile_attachment::main::target_selection::target_se
 use sqlbuild_python_front::compile_driver::main::session_warehouse_support::session_warehouse_support;
 use sqlbuild_python_front::contracts::main::connection_setting_source::connection_setting_source;
 use sqlbuild_python_front::contracts::main::expanded_named_warehouse::expanded_named_warehouse;
+use sqlbuild_python_front::contracts::main::job_target_warehouse::job_target_warehouse;
 use sqlbuild_python_front::contracts::main::raised_connection_error::raised_connection_error;
 use sqlbuild_python_front::contracts::main::resolve_effective_adapter_name::resolve_effective_adapter_name;
 use sqlbuild_python_front::contracts::main::resolve_target_name::resolve_target_name;
@@ -201,7 +203,7 @@ fn configs<'py>(
 }
 
 /// The name of the target `inputs` select, explicitly or by default; `None` when the project has none.
-fn selected_target_name(inputs: WarehouseInputs<'_, '_>) -> PyResult<Option<String>> {
+pub(crate) fn selected_target_name(inputs: WarehouseInputs<'_, '_>) -> PyResult<Option<String>> {
     let py: Python<'_> = inputs.discovered_inputs.py();
     let (project_config, local_config) = configs(inputs)?;
     let target_name: Bound<'_, PyAny> = resolve_target_name(
@@ -237,6 +239,26 @@ fn cli_authored(
     .map_err(|error| raised_connection_error(py, error))
 }
 
+/// The warehouse job `job`'s `warehouse = "name"` means on the target `inputs` select, expanded, and what chose it; the inner error is the C261 a build raises.
+pub(crate) fn resolve_job_warehouse(
+    inputs: WarehouseInputs<'_, '_>,
+    (job, name): (&str, &str),
+    cli_vars: &Bound<'_, PyAny>,
+) -> PyResult<Result<(String, String), CommandConnectionError>> {
+    let (project_config, local_config) = configs(inputs)?;
+    let target_name: Option<String> = selected_target_name(inputs)?;
+    let authored: AuthoredWarehouse = match job_target_warehouse(
+        (&project_config, &local_config),
+        target_name.as_deref(),
+        (job, Some(name)),
+    )? {
+        Ok(authored) => authored,
+        Err(error) => return Ok(Err(error)),
+    };
+    Ok(expanded_authored(&authored, inputs, cli_vars)?
+        .map(|warehouse| (warehouse, authored.source())))
+}
+
 /// The named warehouse with `${...}` templates expanded, checked as an identifier.
 fn expand_authored(
     authored: &AuthoredWarehouse,
@@ -244,14 +266,24 @@ fn expand_authored(
     cli_vars: &Bound<'_, PyAny>,
 ) -> PyResult<String> {
     let py: Python<'_> = inputs.discovered_inputs.py();
+    expanded_authored(authored, inputs, cli_vars)?
+        .map_err(|error| raised_connection_error(py, error))
+}
+
+/// [`expand_authored`], with the inner error C261 when the result is not a warehouse identifier.
+fn expanded_authored(
+    authored: &AuthoredWarehouse,
+    inputs: WarehouseInputs<'_, '_>,
+    cli_vars: &Bound<'_, PyAny>,
+) -> PyResult<Result<String, CommandConnectionError>> {
+    let py: Python<'_> = inputs.discovered_inputs.py();
     let runtime: Bound<'_, PyAny> = build_effective_runtime_config(
         &inputs.discovered_inputs.clone(),
         Some(inputs.selected_target.clone()).filter(|value| !value.is_none()),
         Some(cli_vars.clone()).filter(|value| !value.is_none()),
     )
     .and_then(|value| pyo3::IntoPyObjectExt::into_bound_py_any(value, py))?;
-    expanded_named_warehouse(authored, runtime.get_item(1)?.cast()?)?
-        .map_err(|error| raised_connection_error(py, error))
+    expanded_named_warehouse(authored, runtime.get_item(1)?.cast()?)
 }
 
 fn connection_warehouse(connection_config: &Bound<'_, PyAny>) -> PyResult<Option<String>> {

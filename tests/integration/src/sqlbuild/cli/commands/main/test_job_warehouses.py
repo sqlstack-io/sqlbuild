@@ -209,6 +209,24 @@ def test_given_named_jobs_with_warehouses_when_building_then_each_node_runs_on_i
             extra_files={**_TYPO_JOB, "sqlbuild_local.toml": _LOCAL_DUCKDB},
         ),
         JobWarehouseOutputTestCase(
+            description="debug shows the warehouse each job's name means, flagging a bad one",
+            argv=("debug", "--no-connection"),
+            expected_exit_code=1,
+            expected_fragment=(
+                'job orders_wh_job warehouse: ORDERS_WH [OK job orders_wh_job warehouse = "orders"]'
+            ),
+        ),
+        JobWarehouseOutputTestCase(
+            description="debug shows a job's name as not applied on a DuckDB-only run",
+            argv=("debug", "--no-connection"),
+            expected_exit_code=0,
+            expected_fragment=(
+                "job orders_wh_job warehouse: not applied: duckdb has no warehouse "
+                '[SKIP job orders_wh_job warehouse = "orders"]'
+            ),
+            extra_files={"sqlbuild_local.toml": _LOCAL_DUCKDB},
+        ),
+        JobWarehouseOutputTestCase(
             description="a job's defined name on a DuckDB-only run is not applied",
             argv=("plan", *_BOTH_JOBS),
             expected_exit_code=0,
