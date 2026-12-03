@@ -95,7 +95,9 @@ export class RealServer {
 	}
 
 	private start(name: string, command: string, args: string[], cwd: string, env: Record<string, string>) {
-		const child = spawn(command, args, { cwd, env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
+		// Each child leads its own process group, so stopping it stops what it started too: `npx` leaves its
+		// `vite preview` running when only `npx` is signalled.
+		const child = spawn(command, args, { cwd, env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
 		const keep = (chunk: Buffer) => {
 			this.logs.push(...chunk.toString().split('\n').filter(Boolean).map((l) => `[${name}] ${l}`));
 			this.logs.splice(0, Math.max(0, this.logs.length - 400));
@@ -136,6 +138,8 @@ export class RealServer {
 			SQB_SERVER_USER: USER
 		});
 		await this.until('the first version to publish', async () => (await this.generation()) === 1);
+		// The location reports in a moment after it publishes, and a plan is refused until it has.
+		await this.until('the location to report in', async () => this.psql(`SELECT count(*) FROM sqb_location_instances WHERE target = '${TARGET}'`, this.control).trim() !== '0');
 		await this.until('the UI preview to answer', async () => (await fetch(this.uiUrl).catch(() => null))?.ok === true);
 	}
 
@@ -143,13 +147,21 @@ export class RealServer {
 		// A held job would otherwise wait out its own deadline after a failed test.
 		this.release();
 		const running = this.children.filter(alive);
-		for (const child of running) child.kill('SIGTERM');
+		const signal = (c: ChildProcess, name: NodeJS.Signals) => {
+			try {
+				process.kill(-c.pid!, name);
+			} catch (error) {
+				// The group has already gone.
+				if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error;
+			}
+		};
+		for (const child of this.children) signal(child, 'SIGTERM');
 		await Promise.all(
 			running.map(
 				(c) =>
 					new Promise<void>((resolve) => {
 						if (!alive(c)) return resolve();
-						const force = setTimeout(() => c.kill('SIGKILL'), 20_000);
+						const force = setTimeout(() => signal(c, 'SIGKILL'), 20_000);
 						c.once('exit', () => (clearTimeout(force), resolve()));
 					})
 			)
