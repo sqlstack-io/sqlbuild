@@ -54,11 +54,20 @@ pub(crate) fn record_abandoned_postgres(
     let (Some(hold), Some(transaction)) = (long_hold(hold), transaction) else {
         return;
     };
-    let ended_at: DateTime<Utc> = abandoned_at(hold);
-    drop(
-        tokio::runtime::Handle::try_current()
-            .map(|runtime| runtime.spawn(rollback_and_record_postgres(transaction, ended_at))),
-    );
+    let Ok(runtime) = tokio::runtime::Handle::try_current() else {
+        return;
+    };
+    let task = rollback_and_record_postgres(transaction, hold);
+    #[cfg(test)]
+    if let Some(now) = crate::store::tests::clock_helpers::database_clock() {
+        drop(
+            runtime.spawn(crate::store::tests::clock_helpers::with_database_clock(
+                now, task,
+            )),
+        );
+        return;
+    }
+    drop(runtime.spawn(task));
 }
 
 fn long_hold(hold: Option<WriterHold>) -> Option<WriterHold> {
@@ -84,9 +93,10 @@ fn rollback_and_record_sqlite(
     Ok(())
 }
 
+/// The hold ends once the rollback returns, after any statement cancelled mid-flight has drained.
 async fn rollback_and_record_postgres(
     mut transaction: sqlx_core::transaction::Transaction<'static, sqlx_postgres::Postgres>,
-    ended_at: DateTime<Utc>,
+    hold: WriterHold,
 ) -> Result<(), ControlError> {
     sqlx_core::query::query(&format!("ROLLBACK TO SAVEPOINT {WRITER_SAVEPOINT}"))
         .execute(&mut *transaction)
@@ -94,7 +104,7 @@ async fn rollback_and_record_postgres(
     postgres_query(
         &mut transaction,
         RECORD_HOLD_SQL,
-        vec![Parameter::Time(ended_at)],
+        vec![Parameter::Time(abandoned_at(hold))],
     )
     .await?;
     transaction.commit().await?;

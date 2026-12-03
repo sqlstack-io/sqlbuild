@@ -34,11 +34,6 @@ pub(crate) async fn commit(transaction: ControlTransaction) -> Result<(), Contro
             .await??;
         }
         Connection::Postgres(mut session) => {
-            session.hold = None;
-            let mut transaction = session
-                .transaction
-                .take()
-                .ok_or_else(|| ControlError::Invalid("transaction has already finished".into()))?;
             for message in messages {
                 let payload = serde_json::to_string(&message)
                     .map_err(|error| ControlError::Invalid(error.to_string()))?;
@@ -46,13 +41,18 @@ pub(crate) async fn commit(transaction: ControlTransaction) -> Result<(), Contro
                     "SELECT pg_notify('sqb_changes_' || md5(current_schema()), $1)",
                 )
                 .bind(payload)
-                .execute(&mut *transaction)
+                .execute(&mut **session.transaction()?)
                 .await
                 {
                     note_session_cut_off(&store, &error);
                     return Err(error.into());
                 }
             }
+            session.hold = None;
+            let transaction = session
+                .transaction
+                .take()
+                .ok_or_else(|| ControlError::Invalid("transaction has already finished".into()))?;
             if let Err(error) = transaction.commit().await {
                 note_session_cut_off(&store, &error);
                 return Err(error.into());
