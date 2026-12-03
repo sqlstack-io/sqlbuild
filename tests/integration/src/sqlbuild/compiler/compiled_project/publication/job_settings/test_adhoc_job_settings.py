@@ -55,13 +55,21 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.job_se
             expected_amounts=[(1,)],
         ),
         JobPreviewRunTestCase(
-            description="a job's warehouse, which DuckDB cannot select, fails the preview as the run",
+            description="a job's warehouse, which DuckDB cannot select, shows as not applied in the preview and the run builds",
             command=("build", "--select", "job:warehouse_job"),
-            expected_actions={},
-            expected_job_keys={},
-            expected_error_code="C260",
-            expected_run_status="failed",
-            expected_amounts=[(1,)],
+            expected_actions={"orders": ("incremental_append", "query_changed")},
+            expected_job_keys={
+                "job_warehouses": {
+                    "warehouse_job": {
+                        "name": "REPORTS_XS",
+                        "warehouse": None,
+                        "not_applied": "duckdb has no warehouse",
+                    }
+                }
+            },
+            expected_error_code=None,
+            expected_run_status="success",
+            expected_amounts=[(5,)],
         ),
         JobPreviewRunTestCase(
             description="a job's changed reads consumption in the preview, as --changed does",
