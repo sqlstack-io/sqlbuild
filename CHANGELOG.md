@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.291.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.290.0...v0.291.0) (2026-12-03)
+
+
+### ⚠ BREAKING CHANGES
+
+* run clone and janitor ad hoc on the server ([#1834](https://github.com/sqlstack-io/sqlbuild/issues/1834))
+
+### Features
+
+* run clone and janitor ad hoc on the server ([#1834](https://github.com/sqlstack-io/sqlbuild/issues/1834)) ([e22b96c](https://github.com/sqlstack-io/sqlbuild/commit/e22b96c331195d66c8ed738e3e7f248faaf6aa6f))
+
+
+### Bug Fixes
+
+* read and prune a preserve target's own tables where they live ([#1830](https://github.com/sqlstack-io/sqlbuild/issues/1830)) ([ea6a921](https://github.com/sqlstack-io/sqlbuild/commit/ea6a9210ef2046f97bb3f4dcb85e9834cd9563a7))
+
 ## [0.290.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.289.0...v0.290.0) (2026-12-02)
 
 
