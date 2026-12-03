@@ -13,7 +13,7 @@ use crate::semantic_checks::_helpers::metadata_checks::function_calls::{
     FunctionContext, function_errors,
 };
 use crate::semantic_checks::_helpers::metadata_checks::positions::{
-    find_code_point, text_position,
+    find_code_point, text_position, word_start,
 };
 use crate::semantic_checks::_helpers::sql_text::text::casefold;
 use crate::semantic_checks::constants::{
@@ -314,7 +314,7 @@ fn scenario_errors(
                     continue;
                 }
                 let offset: usize =
-                    find_code_point(&scenario.contents, &fixture.cte_name).unwrap_or(0);
+                    word_start(&scenario.contents, &fixture.cte_name, scenario.body_start)?;
                 let (line, column) = text_position(&scenario.contents, column_name, offset)?;
                 let width: i64 = i64::try_from(column_name.chars().count()).unwrap_or(i64::MAX);
                 let message = format!(

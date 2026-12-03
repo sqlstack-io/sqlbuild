@@ -329,6 +329,8 @@ pub struct MetadataSqlTest {
 #[derive(Clone, Debug)]
 pub struct MetadataScenario {
     pub contents: Arc<str>,
+    /// The code-point offset in `contents` where the SQL body starts, after the header.
+    pub body_start: usize,
     pub fixtures: Vec<ContractFixture>,
 }
 

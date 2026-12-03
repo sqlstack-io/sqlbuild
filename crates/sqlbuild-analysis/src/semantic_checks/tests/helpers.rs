@@ -607,8 +607,10 @@ pub(crate) fn metadata_request(test_case: &MetadataTestCase) -> MetadataRequest 
             ],
         }],
         scenarios: vec![MetadataScenario {
-            contents: "SCENARIO ();\nWITH __ref__stg AS (SELECT '1' AS order_id, 2.5 AS amount)\n"
+            contents: "SCENARIO (description 'mocks __ref__stg order_id');\nWITH __ref__stg AS \
+                       (SELECT '1' AS order_id, 2.5 AS amount)\n"
                 .into(),
+            body_start: 52,
             fixtures: vec![ContractFixture {
                 cte_name: "__ref__stg".to_owned(),
                 model: "stg".to_owned(),

@@ -352,10 +352,15 @@ fn metadata_scenarios<'py>(
                 model: name,
             });
         }
-        let contents: String =
-            native_field(&native_field(scenario, "scenario_file")?, "contents")?.extract()?;
+        let file: Bound<'py, PyAny> = native_field(scenario, "scenario_file")?;
+        let contents: String = native_field(&file, "contents")?.extract()?;
+        let body: String = native_field(&file, "sql_body")?.extract()?;
+        let body_start: usize = contents
+            .find(&body)
+            .map_or(0, |start| contents[..start].chars().count());
         metadata.push(MetadataScenario {
             contents: Arc::from(contents),
+            body_start,
             fixtures: contract_fixtures,
         });
     }
