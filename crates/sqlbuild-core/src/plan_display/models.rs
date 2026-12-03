@@ -112,3 +112,40 @@ pub struct PlanSummaryCounts {
     pub audits: usize,
     pub audits_not_run: usize,
 }
+
+/// Every node a plan runs, each once, as `kind:name`, by why it runs; a node goes in the first list that applies, in field order.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PlanRunNodes {
+    /// Models and seeds the warehouse has never built.
+    pub never_built: Vec<String>,
+    /// Loader and source loads and reloads.
+    pub loads: Vec<String>,
+    /// Python nodes.
+    pub python_assets: Vec<String>,
+    /// Models and seeds that run for a change of their own.
+    pub changed: Vec<String>,
+    /// Models and seeds that run only because an upstream they read runs.
+    pub downstream: Vec<String>,
+}
+
+/// Why the rows of a running section run, before a model's or seed's `--changed` run decides changed or downstream.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum RunGroup {
+    NeverBuilt,
+    Load,
+    PythonAsset,
+    Changed,
+}
+
+impl PlanRunNodes {
+    /// The list a node of `group` goes in.
+    pub(crate) fn list(&mut self, group: RunGroup, downstream: bool) -> &mut Vec<String> {
+        match group {
+            RunGroup::NeverBuilt => &mut self.never_built,
+            RunGroup::Load => &mut self.loads,
+            RunGroup::PythonAsset => &mut self.python_assets,
+            RunGroup::Changed if downstream => &mut self.downstream,
+            RunGroup::Changed => &mut self.changed,
+        }
+    }
+}

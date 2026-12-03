@@ -67,9 +67,18 @@ pub struct ChangedBuild {
     pub generation: i64,
     /// When the server received it.
     pub reported_at: DateTime<Utc>,
-    /// Nodes that run for a change of their own, as `kind:name`.
+    /// Models and seeds the warehouse has never built, as `kind:name`; each running node is in exactly one list, the first that applies in field order.
+    #[serde(default)]
+    pub never_built: Vec<String>,
+    /// Loader and source loads and reloads.
+    #[serde(default)]
+    pub loads: Vec<String>,
+    /// Python nodes.
+    #[serde(default)]
+    pub python_assets: Vec<String>,
+    /// Models and seeds that run for a change of their own.
     pub changed: Vec<String>,
-    /// Nodes that run only because an upstream they read runs.
+    /// Models and seeds that run only because an upstream they read runs.
     pub downstream: Vec<String>,
     /// Why the location's plan failed or which models it couldn't plan, with the nodes it did plan; absent when every model planned.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -79,6 +88,12 @@ pub struct ChangedBuild {
 /// The stored node lists of a changed build, or why its plan failed.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct ChangedBuildNodes {
+    #[serde(default)]
+    pub(crate) never_built: Vec<String>,
+    #[serde(default)]
+    pub(crate) loads: Vec<String>,
+    #[serde(default)]
+    pub(crate) python_assets: Vec<String>,
     pub(crate) changed: Vec<String>,
     pub(crate) downstream: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -91,6 +106,13 @@ pub(crate) struct ChangedBuildNodes {
 pub struct ChangedBuildReport {
     pub session_id: Uuid,
     pub generation: i64,
+    /// The running nodes by list, each node in one; a location older than these lists sends none of the first three, which read as empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub never_built: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub loads: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub python_assets: Vec<String>,
     pub changed: Vec<String>,
     pub downstream: Vec<String>,
     /// Why the plan failed (empty lists) or which models it couldn't plan (the lists of the rest).
