@@ -1159,7 +1159,8 @@ describe('listWarehouseConnections', () => {
 		expect((await client.listWarehouseConnections()).map((c) => c.target)).toEqual(['development']);
 		expect((await client.listWarehouseConnections()).map((c) => c.target)).toEqual(['development']);
 		expect(health.filter((p) => p.includes('/preview/'))).toHaveLength(1);
-		expect(health.filter((p) => p.includes('/development/'))).toHaveLength(2);
+		// The readable target's health is held until it reports again, so the second listing reads nothing.
+		expect(health.filter((p) => p.includes('/development/'))).toHaveLength(1);
 	});
 });
 

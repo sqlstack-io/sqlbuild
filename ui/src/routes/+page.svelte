@@ -28,7 +28,8 @@
 	import { formatAgo, formatStamp } from '$lib/format/time';
 	import { runStatusLabel } from '$lib/status';
 	import { attentionViews, type AttentionTone } from '$lib/build-area/attention';
-	import type { AttentionItem, Overview } from '$lib/api';
+	import type { AttentionItem, CatalogNode, Overview } from '$lib/api';
+	import { throttled } from '$lib/state/throttle';
 	import { CLEARED_REASON, acknowledgementOf, clearedWithdrawalId, judgedRead, snoozeWords, withdrawalsDue, type JudgedRead } from '$lib/build-area/attention-conditions';
 	import { nodeChangeLine, summarizeChange } from '$lib/build-area/changes';
 	import { cappedFolders, quietDeployLine, recentDeployRows } from '$lib/build-area/overview-panels';
@@ -38,17 +39,32 @@
 	const catalog = useCatalogNodes();
 	/** Each top-level folder as a selection, for the folder rows' links to the catalog. */
 	const folderSelection = $derived(folderSelections(catalog.data ?? []));
+	// Node states change with every build, many a second in a large run, so the overview takes the shared
+	// listing at once when it first arrives or its target changes, and after that at most every 3 s: a burst of
+	// changes is one read of the overview, and the reads behind it are held until their own signals.
+	type TakenNodes = { nodes: CatalogNode[] | undefined; error: string | null; scopeKey: string | null };
+	const takenNow = (): TakenNodes => ({ nodes: catalog.data, error: catalog.error, scopeKey: catalogNodes.view.scopeKey ?? null });
+	let taken = $state.raw<TakenNodes>(untrack(takenNow));
+	const takeLater = throttled(async () => void (taken = untrack(takenNow)), 3_000);
+	$effect(() => {
+		const now = takenNow();
+		untrack(() => {
+			if (!taken.nodes || taken.scopeKey !== now.scopeKey || now.error !== taken.error) taken = now;
+			else if (now.nodes !== taken.nodes) takeLater.request();
+		});
+	});
+	$effect(() => () => takeLater.cancel());
 	// Replaced whole on each read, never changed in place: kept raw, so its lists of nodes aren't made reactive.
-	// Reads again when the shared listing changes, which node status changes update; until it is held
-	// the overview waits for it rather than listing every node a second time.
+	// Reads again when the taken listing changes; until it is held the overview waits for it rather than
+	// listing every node a second time.
 	// Each read is noted with its scope and whether node state had settled (no sync running, the last one
 	// succeeded) when it began, so cleared acknowledgements are judged only from a read that can show them.
 	let lastRead = $state.raw<JudgedRead<Overview> | null>(null);
 	const overview = createResource((client, scope) => {
-		const nodes = catalog.data;
-		if (!nodes && !catalog.error) return new Promise<never>(() => {});
+		const { nodes, error, scopeKey } = taken;
+		if (!nodes && !error) return new Promise<never>(() => {});
 		// The shared listing can still hold the previous target's nodes for a moment after a switch.
-		if (nodes && catalogNodes.view.scopeKey !== scope.locationId) return new Promise<never>(() => {});
+		if (nodes && scopeKey !== scope.locationId) return new Promise<never>(() => {});
 		const nodesSettled = untrack(() => {
 			const sync = app.warehouseSync;
 			return !client.supports('getWarehouseSync') || (sync !== null && !sync.syncing && !sync.lastError);
