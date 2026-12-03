@@ -9,8 +9,9 @@ import { fileURLToPath } from 'node:url';
 // A real `sqb server` with a local location on a copy of ./project, and this checkout's built UI in front
 // of it, signed in as one admin through the preview's proxy. `SQB` names the sqb executable (default: the
 // one on PATH). The control database is a new PostgreSQL database on the server `SQB_TEST_CONTROL_POSTGRES_URL`
-// names, dropped afterwards; `psql` creates it. Every wait here watches the server's state; none sleeps for a
-// fixed time.
+// names, owned by a new role of its own that the server and location log in as through a local TCP gate; `psql`
+// creates both as that URL's user, which needs CREATEROLE and CREATEDB, and drops both afterwards. Every wait
+// here watches the server's state; none sleeps for a fixed time.
 
 const PROJECT = fileURLToPath(new URL('./project', import.meta.url));
 const UI_DIR = fileURLToPath(new URL('../..', import.meta.url));
@@ -44,6 +45,43 @@ const freePort = () =>
 		});
 	});
 
+/**
+ * A TCP gate between the server and PostgreSQL, in its own process so a blocking `spawnSync` here can't stall
+ * it: open, it passes every connection through; shut, it is stopped, which refuses new connections and cuts
+ * the ones it held, as a network that stops reaching the database would.
+ */
+class DatabaseGate {
+	port = 0;
+	private process: ChildProcess | null = null;
+	constructor(private readonly target: { host: string; port: number }) {}
+
+	async open(): Promise<void> {
+		if (!this.port) this.port = await freePort();
+		const script = `const net = require('node:net');
+			net.createServer((client) => {
+				const upstream = net.connect(${this.target.port}, ${JSON.stringify(this.target.host)});
+				const cut = () => (client.destroy(), upstream.destroy());
+				client.on('error', cut); upstream.on('error', cut); client.on('close', cut); upstream.on('close', cut);
+				client.pipe(upstream).pipe(client);
+			}).listen(${this.port}, '127.0.0.1', () => console.log('open'));`;
+		const gate = spawn(process.execPath, ['-e', script], { stdio: ['ignore', 'pipe', 'inherit'] });
+		await new Promise<void>((resolve, reject) => {
+			gate.stdout!.once('data', () => resolve());
+			gate.once('exit', (code) => reject(new Error(`the database gate exited (${code}) before it opened`)));
+		});
+		this.process = gate;
+	}
+
+	async shut(): Promise<void> {
+		const gate = this.process;
+		this.process = null;
+		if (!gate || !alive(gate)) return;
+		const exited = new Promise<void>((resolve) => gate.once('exit', () => resolve()));
+		gate.kill('SIGKILL');
+		await exited;
+	}
+}
+
 /** Whether a child process is still running: neither exited nor killed by a signal. */
 const alive = (c: ChildProcess) => c.exitCode === null && c.signalCode === null;
 
@@ -63,10 +101,20 @@ export class RealServer {
 	private locationId = '';
 	private children: ChildProcess[] = [];
 	private logs: string[] = [];
-	/** The control database's name on the PostgreSQL server, and its URL. */
+	/**
+	 * The control database's name on the PostgreSQL server, and the role that owns it and that the server and
+	 * location log in as. The server reaches it through `gate`; `control` is its URL through the gate.
+	 */
 	private readonly database = `sqb_ui_${randomUUID().replaceAll('-', '')}`;
-	private readonly control: string;
+	private readonly role = this.database;
+	private readonly password = randomUUID();
+	private readonly databaseGate: DatabaseGate;
+	private control = '';
 	private readonly env: Record<string, string>;
+	private serverChild: ChildProcess | null = null;
+	private locationChild: ChildProcess | null = null;
+	private serverArgs: { config: string; env: Record<string, string> } | null = null;
+	private locationArgs: { serverUrl: string; token: string; env: Record<string, string> } | null = null;
 
 	constructor({ projectToml = '', env = {} }: RealServerOptions = {}) {
 		if (!POSTGRES) throw new Error('SQB_TEST_CONTROL_POSTGRES_URL names no PostgreSQL server for the control database');
@@ -76,9 +124,20 @@ export class RealServer {
 		cpSync(PROJECT, this.dir, { recursive: true });
 		if (projectToml) writeFileSync(join(this.dir, 'sqlbuild_project.toml'), `${readFileSync(join(this.dir, 'sqlbuild_project.toml'), 'utf8')}\n${projectToml}`);
 		this.env = env;
-		const url = new URL(POSTGRES);
+		const postgres = new URL(POSTGRES);
+		this.databaseGate = new DatabaseGate({ host: postgres.hostname, port: Number(postgres.port || 5432) });
+	}
+
+	/** The control database's URL as its own role, through the gate. */
+	private controlUrl(): string {
+		const url = new URL(POSTGRES!);
+		url.username = this.role;
+		url.password = this.password;
+		// The gate listens on this host only, whatever host the PostgreSQL server is on.
+		url.hostname = '127.0.0.1';
+		url.port = String(this.databaseGate.port);
 		url.pathname = `/${this.database}`;
-		this.control = url.toString();
+		return url.toString();
 	}
 
 	/** Runs `sql` on the PostgreSQL server, or on the database `url` names, and returns its rows unaligned. */
@@ -94,7 +153,7 @@ export class RealServer {
 		return JSON.parse(result.stdout);
 	}
 
-	private start(name: string, command: string, args: string[], cwd: string, env: Record<string, string>) {
+	private start(name: string, command: string, args: string[], cwd: string, env: Record<string, string>): ChildProcess {
 		const child = spawn(command, args, { cwd, env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
 		const keep = (chunk: Buffer) => {
 			this.logs.push(...chunk.toString().split('\n').filter(Boolean).map((l) => `[${name}] ${l}`));
@@ -103,6 +162,74 @@ export class RealServer {
 		child.stdout!.on('data', keep);
 		child.stderr!.on('data', keep);
 		this.children.push(child);
+		return child;
+	}
+
+	/** Stops one child and forgets it, so waits no longer fail on its having stopped. */
+	private async stop(child: ChildProcess | null): Promise<void> {
+		if (!child) return;
+		this.children = this.children.filter((c) => c !== child);
+		if (!alive(child)) return;
+		const exited = new Promise<void>((resolve) => child.once('exit', () => resolve()));
+		child.kill('SIGTERM');
+		const force = setTimeout(() => child.kill('SIGKILL'), 20_000);
+		await exited;
+		clearTimeout(force);
+	}
+
+	private startServer(): void {
+		const { config, env } = this.serverArgs!;
+		this.serverChild = this.start('server', SQB, ['server', '--config', config], this.dir, { ...env, SQLBUILD_CONTROL_DATABASE_URL: this.control });
+	}
+
+	private startLocation(): void {
+		const { serverUrl, token, env } = this.locationArgs!;
+		this.locationChild = this.start('location', SQB, ['location', 'serve', '--server', serverUrl, '--location-id', this.locationId, '--target', TARGET], this.dir, {
+			...env,
+			SQLBUILD_LOCATION_TOKEN: token
+		});
+	}
+
+	/** Stops `sqb location serve`, as a crashed or switched-off location host would. */
+	async stopLocation(): Promise<void> {
+		await this.stop(this.locationChild);
+		this.locationChild = null;
+	}
+
+	/** Starts `sqb location serve` again with the same token. */
+	resumeLocation(): void {
+		this.startLocation();
+	}
+
+	/** Stops `sqb server` alone; `startServerAgain` brings it back. */
+	async stopServer(): Promise<void> {
+		await this.stop(this.serverChild);
+		this.serverChild = null;
+	}
+
+	/** Whether `sqb server` is still running. */
+	serverRunning(): boolean {
+		return this.serverChild !== null && alive(this.serverChild);
+	}
+
+	startServerAgain(): void {
+		this.startServer();
+	}
+
+	/**
+	 * Breaks the control database for the server the way it breaks in production, then mends it: `network`
+	 * shuts the gate so the database can't be reached, and `login` changes the role's password. Connections the
+	 * server already holds are cut in each case.
+	 */
+	async breakControlDatabase(how: 'network' | 'login'): Promise<void> {
+		if (how === 'network') return this.databaseGate.shut();
+		this.psql(`ALTER ROLE ${this.role} PASSWORD '${randomUUID()}'`);
+		this.psql(`SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename = '${this.role}'`);
+	}
+
+	async mendControlDatabase(how: 'network' | 'login'): Promise<void> {
+		if (how === 'network') return this.databaseGate.open();
+		this.psql(`ALTER ROLE ${this.role} PASSWORD '${this.password}'`);
 	}
 
 	/** The last lines the server, location and preview printed, for a failure's report. */
@@ -115,7 +242,10 @@ export class RealServer {
 		this.uiUrl = `http://127.0.0.1:${uiPort}`;
 		const serverUrl = `http://127.0.0.1:${serverPort}`;
 		this.apiBase = serverUrl;
-		this.psql(`CREATE DATABASE ${this.database}`);
+		await this.databaseGate.open();
+		this.control = this.controlUrl();
+		this.psql(`CREATE ROLE ${this.role} LOGIN PASSWORD '${this.password}'`);
+		this.psql(`CREATE DATABASE ${this.database} OWNER ${this.role}`);
 		const person = this.admin('create-user', USER);
 		this.locationId = this.admin('create-location', LOCATION).location_id;
 		const expiry = new Date(Date.now() + 86_400_000).toISOString().replace(/\.\d+Z$/, '+00:00');
@@ -128,8 +258,10 @@ export class RealServer {
 				`[[launchers.local]]\nlocation = "${LOCATION}"\ntarget = "${TARGET}"\nserver_url = "${serverUrl}"\nmax_workers = 1\nproject_dir = "${this.dir}"\nexecutable = "${SQB}"\n`
 		);
 		const env = { RERUN_FIXTURE_GATE: this.gate, ...this.env };
-		this.start('server', SQB, ['server', '--config', config], this.dir, { ...env, SQLBUILD_CONTROL_DATABASE_URL: this.control });
-		this.start('location', SQB, ['location', 'serve', '--server', serverUrl, '--location-id', this.locationId, '--target', TARGET], this.dir, { ...env, SQLBUILD_LOCATION_TOKEN: token });
+		this.serverArgs = { config, env };
+		this.locationArgs = { serverUrl, token, env };
+		this.startServer();
+		this.startLocation();
 		// Vite itself, not through `npx`, which leaves its `vite preview` running when it is stopped.
 		this.start('ui', join(UI_DIR, 'node_modules', '.bin', 'vite'), ['preview', '--host', '127.0.0.1', '--port', String(uiPort), '--strictPort'], UI_DIR, {
 			SQB_SERVER_URL: serverUrl,
@@ -157,8 +289,14 @@ export class RealServer {
 					})
 			)
 		);
+		await this.databaseGate.shut();
 		rmSync(this.root, { recursive: true, force: true });
-		this.psql(`DROP DATABASE IF EXISTS ${this.database} WITH (FORCE)`);
+		// Roles belong to the whole PostgreSQL server, so the role goes even if its database couldn't.
+		try {
+			this.psql(`DROP DATABASE IF EXISTS ${this.database} WITH (FORCE)`);
+		} finally {
+			this.psql(`DROP ROLE IF EXISTS ${this.role}`);
+		}
 	}
 
 	/** Polls `check` until it holds. A child that stops fails the wait at once, with its output. */

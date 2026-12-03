@@ -25,6 +25,7 @@ use crate::credentials::models::{
     Action, AuditContext, AuthenticatedPerson, CredentialScope, DefaultRole, SessionAccess,
     TokenIdentity,
 };
+use crate::health::main::control_outage::control_outage;
 use crate::node_states::main::watch_node_states::watch_node_states;
 use crate::node_states::models::NodeStateCache;
 use crate::store::errors::ControlError;
@@ -281,9 +282,7 @@ pub(crate) async fn relay(
                     let _ = sender.send(ChangeMessage::Resync);
                     Some(listener)
                 }
-                Err(ControlError::Database(error)) if ControlError::transient_database(&error) => {
-                    continue;
-                }
+                Err(error) if control_outage(&error) => continue,
                 Err(error) => return Err(error),
             };
         }
@@ -294,11 +293,14 @@ pub(crate) async fn relay(
             Ok(Some(notification)) => serde_json::from_str(notification.payload())
                 .map_err(|error| ControlError::Invalid(error.to_string()))?,
             Ok(None) => ChangeMessage::Resync,
-            Err(error) if ControlError::transient_database(&error) => {
+            Err(error) => {
+                let error = ControlError::Database(error);
+                if !control_outage(&error) {
+                    return Err(error);
+                }
                 listener = None;
                 continue;
             }
-            Err(error) => return Err(error.into()),
         };
         let _ = sender.send(message);
     }

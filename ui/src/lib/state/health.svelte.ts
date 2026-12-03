@@ -26,6 +26,7 @@ class HealthState {
 	#timer: ReturnType<typeof setTimeout> | null = null;
 	#recovered: (() => void)[] = [];
 	#admin = false;
+	#reading = false;
 
 	/** Read health now and keep reading it. */
 	start(client: ApiClient): void {
@@ -45,17 +46,25 @@ class HealthState {
 		this.#recovered.push(listener);
 	}
 
+	/** A request failed as if the server can't serve: read health now rather than at the next poll, unless a read is under way or the outage already shows. */
+	suspect(): void {
+		if (!this.#reading && this.outage === null) void this.refresh();
+	}
+
 	async refresh(): Promise<void> {
 		const client = this.#client;
 		if (!client) return;
 		if (this.#timer) clearTimeout(this.#timer);
 		const blocked = this.outage !== null;
+		this.#reading = true;
 		try {
 			this.report = await client.readHealth();
 			this.unreachable = null;
 		} catch (error) {
 			if (isUnsupported(error)) return;
 			this.unreachable ??= { reason: SERVER_UNREACHABLE, since: new Date().toISOString() };
+		} finally {
+			this.#reading = false;
 		}
 		if (blocked && this.outage === null) for (const listener of this.#recovered) listener();
 		if (this.#admin && this.status !== 'live') void this.#loadDetails();
