@@ -181,12 +181,13 @@ pub(crate) struct LocationWorkTurn {
     pub(crate) republish: Option<PendingRepublish>,
 }
 
-/// A claimed republish: its result is reported after the next compile, before its lease ends.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// A claimed republish: its result is reported after the next compile, before its lease ends; progress is reported until then.
+#[derive(Debug)]
 pub(crate) struct PendingRepublish {
     pub(crate) request_id: uuid::Uuid,
     pub(crate) claim_id: uuid::Uuid,
     pub(crate) deadline: tokio::time::Instant,
+    pub(crate) pings: Option<sqlbuild_orchestration::platform::models::WorkProgressPings>,
 }
 
 /// What `sqb skills` installs.

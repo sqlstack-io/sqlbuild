@@ -9,3 +9,4 @@ pub(crate) mod reported_generation;
 pub(crate) mod republish_status;
 pub(crate) mod rule_findings;
 pub(crate) mod work_client;
+pub(crate) mod work_stall;

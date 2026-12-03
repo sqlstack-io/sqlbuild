@@ -6,8 +6,10 @@ use std::time::Duration;
 
 use chrono::Utc;
 use sqlbuild_orchestration::api::errors::ClientError;
+use sqlbuild_orchestration::platform::main::work::start_work_progress::start_work_progress;
 use sqlbuild_orchestration::platform::models::{
-    LocationWork, LocationWorkClient, LocationWorkOutcome, LocationWorkPoll, LocationWorkResult,
+    LocationWork, LocationWorkClaim, LocationWorkClient, LocationWorkOutcome, LocationWorkPoll,
+    LocationWorkResult, WorkProgressPings,
 };
 use sqlbuild_orchestration::store::errors::ControlError;
 use tokio::sync::mpsc;
@@ -22,6 +24,7 @@ use crate::native_commands::_helpers::location::plan_reuse::keep_plan;
 use crate::native_commands::_helpers::location::republish::republish_turn;
 use crate::native_commands::_helpers::location::sensor_function::run_sensor_function;
 use crate::native_commands::_helpers::location::work::work_error;
+use crate::native_commands::constants::{READING_COPY_STEP, REPUBLISH_WAITING_STEP};
 use crate::native_commands::main::_location_plan::plan_location;
 use crate::native_commands::models::{
     LocationRuntimeRequest, LocationServe, LocationWatch, LocationWorkTurn, PlanToKeep,
@@ -54,8 +57,9 @@ pub(super) async fn run_location_work(
         + (claim.lease_expires_at - Utc::now())
             .to_std()
             .unwrap_or_default();
-    if let Some(turn) = republish_turn(&claim, deadline) {
-        return Ok(Some(turn));
+    let pings: Option<WorkProgressPings> = work_progress(client, &claim, poll.session_id);
+    if matches!(claim.request.work, LocationWork::Republish { .. }) {
+        return Ok(republish_turn(&claim, deadline, pings));
     }
     let mut files: Vec<PathBuf> = Vec::new();
     let outcome = if generation == Some(claim.generation)
@@ -72,7 +76,7 @@ pub(super) async fn run_location_work(
                 () = tokio::time::sleep_until(deadline) => Ok(()),
             }
         };
-        let copy = (client, poll.session_id, claim.generation);
+        let copy = (client, poll.session_id, claim.generation, pings.as_ref());
         let checked = perform_work(
             (options, script, (runtime, connected)),
             claim.request.work,
@@ -121,6 +125,12 @@ pub(super) async fn run_location_work(
         session_id: poll.session_id,
         outcome,
     };
+    if pings.as_ref().is_some_and(WorkProgressPings::fenced) {
+        drop(write_output(&[(
+            Stream::Stderr,
+            "The server stopped waiting for this plan; its result will be discarded.\n",
+        )]));
+    }
     while Instant::now() < deadline {
         let completed = tokio::select! {
             result = &mut stopped => { result?; return Ok(None); },
@@ -164,6 +174,33 @@ pub(super) async fn run_location_work(
     }))
 }
 
+/// Progress reports on a claimed plan or republish; `None` for other work or when they could not start.
+fn work_progress(
+    client: &LocationWorkClient,
+    claim: &LocationWorkClaim,
+    session_id: Uuid,
+) -> Option<WorkProgressPings> {
+    let step: &str = match &claim.request.work {
+        LocationWork::Plan { .. } => READING_COPY_STEP,
+        LocationWork::Republish { .. } => REPUBLISH_WAITING_STEP,
+        _ => return None,
+    };
+    match start_work_progress(
+        client,
+        (claim.request.request_id, claim.claim_id, session_id),
+        step,
+    ) {
+        Ok(pings) => Some(pings),
+        Err(error) => {
+            drop(write_output(&[(
+                Stream::Stderr,
+                &format!("Progress reports could not start: {error}\n"),
+            )]));
+            None
+        }
+    }
+}
+
 /// One named operation and a plan to keep once checked; `None` when it stopped at shutdown or its lease ended.
 async fn perform_work(
     (options, script, (runtime, connected)): (
@@ -172,7 +209,7 @@ async fn perform_work(
         (&mpsc::Sender<LocationRuntimeRequest>, bool),
     ),
     work: LocationWork,
-    copy: (&LocationWorkClient, Uuid, i64),
+    copy: (&LocationWorkClient, Uuid, i64, Option<&WorkProgressPings>),
     expires: impl Future<Output = Result<(), ControlError>>,
 ) -> Result<Option<(LocationWorkOutcome, Vec<PathBuf>, Option<PlanToKeep>)>, ControlError> {
     let message = match &work {

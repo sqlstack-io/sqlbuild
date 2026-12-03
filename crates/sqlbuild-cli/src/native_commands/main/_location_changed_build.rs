@@ -63,7 +63,7 @@ pub(super) async fn report_changed_build(
             (&settings, &BTreeSet::new()),
             false,
         ),
-        (client, session_id, generation),
+        (client, session_id, generation, None),
         stopped,
     )
     .await?

@@ -8,7 +8,7 @@ use crate::api::models::MutationResponse;
 use crate::node_states::models::ChangedBuildReport;
 use crate::platform::models::{
     LocationHealthObservation, LocationHealthReport, LocationWorkClaim, LocationWorkClient,
-    LocationWorkPoll, LocationWorkResult,
+    LocationWorkPoll, LocationWorkProgress, LocationWorkResult,
 };
 use crate::runs::models::{RecallDeliveryCursor, RecallDeliveryInvocation, RecallDeliveryPage};
 use crate::warehouse_metadata::models::{
@@ -191,6 +191,22 @@ impl LocationWorkClient {
             ));
         }
         Ok(claim)
+    }
+
+    /// Report that the claim is still working on `request_id`; false once the work finished.
+    pub async fn progress(
+        &self,
+        request_id: Uuid,
+        progress: &LocationWorkProgress,
+    ) -> Result<bool, ClientError> {
+        let response: MutationResponse = client_response(
+            self.connection
+                .client
+                .post(format!("{}{request_id}/progress", self.work_url))
+                .json(progress),
+        )
+        .await?;
+        Ok(response.applied)
     }
 
     /// Retain the same request, claim and result when retrying an uncertain acknowledgement.

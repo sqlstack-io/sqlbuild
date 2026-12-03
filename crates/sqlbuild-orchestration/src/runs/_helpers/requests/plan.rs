@@ -6,6 +6,7 @@ use uuid::Uuid;
 use crate::authorization::main::decisions::authorize_listing::authorize_listing;
 use crate::authorization::main::decisions::authorize_person::authorize_person;
 use crate::credentials::models::{Action, AuditContext, DefaultRole, PermissionScope};
+use crate::platform::_helpers::location::work_stall::fail_stalled_work;
 use crate::platform::constants::{LOCATION_SILENCE_SECONDS, PLAN_EXPIRY_SECONDS, PLAN_QUEUE_LIMIT};
 use crate::platform::main::health::load_failure_refusal::load_failure_refusal;
 use crate::platform::main::work::enqueue_location_work::enqueue_location_work;
@@ -86,6 +87,7 @@ pub(in crate::runs) async fn request_plan_in(
     } else {
         (transaction, context)
     };
+    let (transaction, _) = fail_stalled_work(transaction, Some((location_id, target))).await?;
     let now = transaction.now;
     let (transaction, rows) = query(transaction,
             "SELECT \

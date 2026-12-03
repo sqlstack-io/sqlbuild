@@ -1,8 +1,9 @@
-//! A heartbeat replaces one instance's liveness, never appending an execution fact; a new one reaches the pages people watch.
+//! A heartbeat replaces one instance's liveness, never appending an execution fact; a new one reaches the pages people watch, after failing work its target's silence stalled.
 
 use serde_json::json;
 use uuid::Uuid;
 
+use crate::platform::_helpers::location::work_stall::fail_stalled_work;
 use crate::platform::models::LocationHealthReport;
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
@@ -40,6 +41,8 @@ pub(crate) async fn location_heartbeat(
             ));
         }
     }
+    let (transaction, _) =
+        fail_stalled_work(transaction, Some((location_id, &report.target))).await?;
     let now = transaction.now;
     let (mut transaction, _) = query(transaction,
         "INSERT INTO sqb_location_instances (instance_id, location_id, target, last_seen_at, health_json) \

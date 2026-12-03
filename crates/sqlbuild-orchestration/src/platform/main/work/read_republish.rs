@@ -2,7 +2,6 @@
 
 use std::time::Duration;
 
-use chrono::Utc;
 use uuid::Uuid;
 
 use crate::authorization::main::decisions::authorize_person::authorize_person;
@@ -35,11 +34,12 @@ pub async fn read_republish(
             )
             .await?;
         }
+        let now = transaction.now;
         let (transaction, record) =
             read_target_work(transaction, (location_id, target, request_id)).await?;
         commit(transaction).await?;
         let status: Option<RepublishStatus> =
-            record.and_then(|record| republish_status(&record, Utc::now()));
+            record.and_then(|record| republish_status(&record, now));
         let pending: bool = status
             .as_ref()
             .is_some_and(|status| status.state == RepublishState::Pending);

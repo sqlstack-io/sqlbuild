@@ -49,6 +49,21 @@ pub(crate) const RECENT_HEALTH_LIMIT: usize = 100;
 
 /// A location instance unseen for longer than this cannot take a plan; locations report every 30 seconds.
 pub(crate) const LOCATION_SILENCE_SECONDS: i64 = 90;
+/// A claimed plan fails once its location has reported no progress on it for this long.
+pub(crate) const PLAN_PROGRESS_SILENCE_SECONDS: i64 = 30;
+/// A claimed republish fails once its location has reported no progress on it for this long.
+pub(crate) const REPUBLISH_PROGRESS_SILENCE_SECONDS: i64 = 60;
+/// How often a location reports progress on a claimed plan or republish.
+pub const WORK_PROGRESS_INTERVAL: std::time::Duration = std::time::Duration::from_secs(5);
+/// The longest a single progress report may take before the location sends the next one.
+pub(crate) const WORK_PROGRESS_REQUEST_TIMEOUT: std::time::Duration =
+    std::time::Duration::from_secs(4);
+/// The longest progress step the server keeps, in characters.
+pub(crate) const MAX_PROGRESS_STEP_CHARS: usize = 200;
+/// The plan error code of work whose location stopped reporting.
+pub(crate) const LOCATION_SILENT_CODE: &str = "location_silent";
+/// Stalled requests failed per write.
+pub(crate) const STALLED_WORK_PAGE: i64 = 100;
 
 /// A SQLite WAL reset waits this long for readers while holding the write lock, then retries later.
 pub(crate) const CHECKPOINT_READER_WAIT_MS: u64 = 200;

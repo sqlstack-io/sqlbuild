@@ -347,7 +347,9 @@ CREATE TABLE sqb_location_work (
     session_id {uuid} REFERENCES sqb_location_instances(instance_id),
     claimed_until {time},
     result_json {json},
-    completed_at {time}
+    completed_at {time},
+    last_progress_at {time},
+    progress_step TEXT
 );
 CREATE INDEX sqb_location_work_pending ON sqb_location_work(location_id, target, requested_at);
 CREATE TABLE sqb_plan_diffs (

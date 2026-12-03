@@ -28,6 +28,10 @@ pub(crate) fn router(store: &ControlStore, feed: ChangeFeed) -> Router<ControlSt
             get(location_work::result).post(location_work::complete),
         )
         .route(
+            "/api/locations/{location_id}/work/{request_id}/progress",
+            post(location_work::progress),
+        )
+        .route(
             "/api/locations/{location_id}/health",
             get(location_health::recent).post(location_health::report),
         )

@@ -113,6 +113,12 @@ pub(crate) const MIGRATIONS: &[StoreMigration] = &[
         postgres: include_str!("../sql/0017_janitor_document.postgres.sql"),
         step: None,
     },
+    StoreMigration {
+        name: "location_work_progress",
+        sqlite: include_str!("../sql/0018_location_work_progress.sqlite.sql"),
+        postgres: include_str!("../sql/0018_location_work_progress.postgres.sql"),
+        step: None,
+    },
 ];
 
 /// The schema version a store created by this build has.

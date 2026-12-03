@@ -7,5 +7,7 @@ pub(crate) mod enqueue_location_work;
 pub mod location_work;
 pub(crate) mod read_location_work;
 pub mod read_republish;
+pub mod report_work_progress;
 pub mod request_location_work;
 pub mod request_republish;
+pub mod start_work_progress;
