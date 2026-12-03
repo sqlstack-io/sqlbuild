@@ -40,7 +40,10 @@ pub async fn report_work_progress(
         ),
     )
     .await?;
-    if stored.record.result_json.is_some() {
+    if let Some(previous) = &stored.record.result_json {
+        if previous.claim_id.is_nil() {
+            return Err(ControlError::Fenced);
+        }
         commit(transaction).await?;
         return Ok(false);
     }

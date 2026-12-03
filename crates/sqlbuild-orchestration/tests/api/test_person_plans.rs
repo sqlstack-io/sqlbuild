@@ -1158,6 +1158,17 @@ fn given_a_plan_whose_location_stops_reporting_when_read_then_it_fails_at_its_li
                 test_case.description
             );
             assert_eq!(
+                late_reports_fenced(
+                    store,
+                    (location, asked.request_id),
+                    (claim.as_ref(), progress.as_ref())
+                )
+                .await,
+                test_case.claimed.then_some(true),
+                "{}: once the failure is written, a late result and late progress are still fenced",
+                test_case.description
+            );
+            assert_eq!(
                 claim_location_work(store, location, &returned)
                     .await
                     .expect("claim"),
