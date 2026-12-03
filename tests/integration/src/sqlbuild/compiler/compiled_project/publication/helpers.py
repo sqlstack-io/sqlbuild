@@ -3927,8 +3927,10 @@ def restarted_scheduler(group: BlockedGroup) -> Iterator[None]:
         group.database,
         "UPDATE sqb_scheduler_lease SET expires_at='2000-01-01T00:00:00.000000Z' RETURNING epoch",
     )
+    arguments = worker.process.args
+    assert isinstance(arguments, list), arguments
     with location_process(
-        [str(argument) for argument in worker.process.args],
+        [str(argument) for argument in arguments],
         worker.log,
         worker.log.with_name("scheduler.stdout"),
     ):
