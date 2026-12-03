@@ -29,11 +29,7 @@ def validate_runtime_contract(
     declared_dialect: str | None = None,
     check_types: bool = True,
 ) -> None:
-    """Validate actual columns against an enforced contract; names only without check_types.
-
-    A contract declared in another dialect than the listing one, as in a local replay, matches a
-    column whose types are the same in either dialect.
-    """
+    """Validate actual columns against an enforced contract; types match in either dialect."""
 
     if not entry.contract_enforced:
         return
