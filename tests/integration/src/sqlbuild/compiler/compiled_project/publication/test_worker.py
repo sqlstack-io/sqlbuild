@@ -197,17 +197,12 @@ FAILING_TEARDOWN_FILES: dict[str, str] = {
             },
         ),
         GroupExecutionTestCase(
-            "critical node stops the group under the default policy",
+            "a failed critical node stops nothing beyond the default policy",
             "WITH source(value) AS (VALUES ('invalid')) SELECT CAST(value AS INTEGER) AS amount FROM source",
-            "SELECT count(*) FROM information_schema.tables WHERE table_name IN ('orders','totals')",
+            "SELECT amount FROM orders",
             "failed",
-            [(0,)],
-            expected_child_statuses={
-                "staging_job": ("failed", "cancelled"),
-                "marts_job": ("cancelled",),
-            },
-            expected_totals=("cancelled", None),
-            expected_marts_started=False,
+            [(11,)],
+            expected_child_statuses={"staging_job": ("failed",), "marts_job": ("blocked",)},
             files={
                 "sql/models/broken_orders.sql": (
                     "MODEL (description 'Critical orders.', materialized table, critical true);\n"

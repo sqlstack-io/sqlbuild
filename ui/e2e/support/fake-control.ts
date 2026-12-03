@@ -302,7 +302,7 @@ export class FakeControl {
 		const job = rest.startsWith('jobs/') ? target.jobs.find((j) => `jobs/${j.key}` === rest) : undefined;
 		// A group's members are the target's jobs, all starting together.
 		const members = job?.kind === 'group' ? target.jobs.filter((j) => j.kind === 'job').map((j) => ({ job_key: j.key, waits_for: [], reasons: [] })) : [];
-		if (job) return json(route, { ...this.#job(job), critical_nodes: [], member_of: [], members, settings: job.concurrency === null ? {} : { concurrency: job.concurrency }, targets: [] });
+		if (job) return json(route, { ...this.#job(job), member_of: [], members, settings: job.concurrency === null ? {} : { concurrency: job.concurrency }, targets: [] });
 		if (rest === 'triggers' || rest === 'checks' || rest === 'acknowledgements') return json(route, []);
 		if (rest.startsWith('cost')) return json(route, { since: '2026-11-01T00:00:00Z', credits: 0, usd: null, runs: 0, incomplete_runs: 0, by_job: [], by_warehouse_size: [], by_node: [] });
 		// The Overview's own reads: answered as things stood when the request arrived, then slowed or

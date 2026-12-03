@@ -154,10 +154,10 @@ describe('job mapping', () => {
 		expect(job.resolvedConcurrency).toEqual({ limit: 4 });
 		expect(toJob({ ...wire, resolved_concurrency: null }, triggers, []).resolvedConcurrency).toBeNull();
 		expect(toJob({ ...wire, concurrency: null }, triggers, []).concurrency).toBeNull();
-		const detail = jobDetailOf(job, { ...wire, settings: { vars: '[REDACTED]', concurrency: 4, empty_ok: true, models: ['a', 'b'] }, members: [], member_of: ['nightly'], critical_nodes: ['model:orders'], exclude: ' stg_orders  audit_orders', targets: ['production'], cursor_type: 'integer' });
+		const detail = jobDetailOf(job, { ...wire, settings: { vars: '[REDACTED]', concurrency: 4, empty_ok: true, models: ['a', 'b'] }, members: [], member_of: ['nightly'], exclude: ' stg_orders  audit_orders', targets: ['production'], cursor_type: 'integer' });
 		expect(detail.resolvedNodes).toEqual(['model:customers', 'model:orders']);
 		expect(detail.settings).toEqual({ vars: '[REDACTED]', concurrency: '4', empty_ok: true, models: '["a","b"]' });
-		expect([detail.groupMembers, detail.members, detail.memberOf, detail.criticalNodes]).toEqual([null, null, ['nightly'], ['model:orders']]);
+		expect([detail.groupMembers, detail.members, detail.memberOf]).toEqual([null, null, ['nightly']]);
 		expect([detail.exclude, detail.targets, detail.cursorType]).toEqual([['stg_orders', 'audit_orders'], ['production'], 'integer']);
 		expect([detail.poolHolders, detail.declaration]).toEqual([null, null]);
 		expect(toJob({ ...wire, job_key: 'nightly', kind: 'group' }, triggers, []).kind).toBe('group');
@@ -173,7 +173,6 @@ describe('job mapping', () => {
 			snapshot_id: SNAPSHOT,
 			settings: {},
 			member_of: [],
-			critical_nodes: [],
 			select: null,
 			exclude: null,
 			targets: [],

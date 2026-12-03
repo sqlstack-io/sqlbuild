@@ -119,17 +119,11 @@ fn given_published_jobs_when_people_read_and_launch_them_then_listing_view_and_r
                 .expect("administrator")
                 .expect("published job");
             assert_eq!(
-                (
-                    json!(job.settings),
-                    json!(job.critical_nodes),
-                    json!(job.member_of),
-                    job.members.len()
-                ),
+                (json!(job.settings), json!(job.member_of), job.members.len()),
                 (
                     json!({"concurrency": 4, "vars": "[REDACTED]", "defer_to": "[REDACTED]",
                         "defer_sources_to": "production",
                         "warehouse": "postgres://orders:[REDACTED]@warehouse.example.test/orders"}),
-                    json!(["orders"]),
                     json!(["orders_group"]),
                     0
                 ),

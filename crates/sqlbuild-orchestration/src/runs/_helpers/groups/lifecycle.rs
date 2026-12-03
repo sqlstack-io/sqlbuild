@@ -72,8 +72,7 @@ pub(crate) async fn advance_group(
     if parent.state.status.is_terminal() {
         return Ok(transaction);
     }
-    let stopped = group.stopped();
-    if parent.state.cancel_requested_at.is_some() || stopped {
+    if parent.state.cancel_requested_at.is_some() {
         for child in children {
             if !child.state.status.is_terminal() && child.state.cancel_requested_at.is_none() {
                 transaction = group_change(
@@ -82,12 +81,7 @@ pub(crate) async fn advance_group(
                         child.request_json.run_id,
                         RunChange::CancelRequested {
                             actor: "system:group".into(),
-                            reason: if stopped {
-                                "group stopped after a child failure"
-                            } else {
-                                "parent group cancellation requested"
-                            }
-                            .into(),
+                            reason: "parent group cancellation requested".into(),
                         },
                     ),
                     origin,
@@ -132,7 +126,7 @@ pub(crate) async fn advance_group(
             .iter()
             .all(|child| child.state.status.is_terminal())
     {
-        transaction = finish_group(transaction, (&group, stopped), origin).await?;
+        transaction = finish_group(transaction, &group, origin).await?;
     }
     Ok(transaction)
 }
@@ -229,7 +223,7 @@ async fn skip_blocked_members(
 /// A failed member fails the group, as does a cancelled one that failed earlier in the group run; otherwise a cancelled member, and what it held back, ends it cancelled, naming each cancel and who asked.
 async fn finish_group(
     transaction: ControlTransaction,
-    (group, stopped): (&GroupContext, bool),
+    group: &GroupContext,
     origin: Option<&str>,
 ) -> Result<ControlTransaction, ControlError> {
     let parent = &group.parent;
@@ -310,7 +304,7 @@ async fn finish_group(
     let mut reason = "all group children have durable terminal outcomes".to_owned();
     let outcome = if parent.state.cancel_requested_at.is_some() {
         RunOutcome::Cancelled
-    } else if stopped || (bad && (failed || cancelled.is_empty())) {
+    } else if bad && (failed || cancelled.is_empty()) {
         RunOutcome::Failed
     } else if bad {
         let ids: Vec<Uuid> = cancelled

@@ -1289,7 +1289,6 @@ pub(crate) struct GroupContext {
     pub(crate) parent: GroupRun,
     pub(crate) children: Vec<GroupRun>,
     pub(crate) definitions: crate::declarations::models::Definitions,
-    pub(crate) critical_failed: bool,
 }
 
 /// Differing retries retain conflict evidence while preserving the first output bytes.

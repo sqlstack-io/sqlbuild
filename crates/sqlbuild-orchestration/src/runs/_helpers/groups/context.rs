@@ -1,13 +1,10 @@
 //! Group membership and failure policy from the parent's publication; a retried member counts once.
 
-use std::collections::BTreeSet;
-
 use uuid::Uuid;
 
 use crate::declarations::main::frozen_definitions::frozen_definitions;
 use crate::runs::constants::SUPERSEDED_CHILD;
 use crate::runs::models::{GroupContext, GroupRun};
-use crate::snapshots::main::reads::read_snapshot_nodes::read_snapshot_nodes;
 use crate::store::errors::ControlError;
 use crate::store::main::{decode_row::decode_row, query::query};
 use crate::store::models::{ControlTransaction, Parameter};
@@ -34,35 +31,12 @@ pub(crate) async fn load_group(
         frozen_definitions(transaction, [parent.request_json.snapshot_id]).await?;
     let definitions = frozen.take(parent.request_json.snapshot_id);
     let definitions = definitions?;
-    let (transaction, failures) = query(
-        transaction,
-        &format!("SELECT n.node_key FROM sqb_run_nodes n JOIN sqb_runs r ON r.run_id=n.run_id \
-         WHERE r.parent_run_id=$1 AND n.kind='node' AND n.status='failed' AND NOT {SUPERSEDED_CHILD}"),
-        vec![Parameter::Id(parent_id)],
-    )
-    .await?;
-    let failures: BTreeSet<String> = failures
-        .iter()
-        .filter_map(|row| row["node_key"].as_str().map(str::to_owned))
-        .collect();
-    let (transaction, nodes) =
-        read_snapshot_nodes(transaction, parent.request_json.snapshot_id, &failures).await?;
-    let critical_failed = nodes
-        .values()
-        .any(|node| node.definition["config"]["critical"].as_bool() == Some(true));
     Ok((
         transaction,
         GroupContext {
             parent,
             children,
             definitions,
-            critical_failed,
         },
     ))
-}
-
-impl GroupContext {
-    pub(crate) const fn stopped(&self) -> bool {
-        self.critical_failed
-    }
 }

@@ -255,7 +255,6 @@ export function jobDetailOf(job: Job, wire: Wire['JobDetailRecord']): JobDetail 
 		poolHolders: null,
 		targets: wire.targets.length ? wire.targets : null,
 		groupMembers: wire.kind === 'group' ? groupMembersOf(wire.members) : null,
-		criticalNodes: wire.critical_nodes,
 		memberOf: wire.member_of,
 		cursorType: wire.cursor_type === 'integer' || wire.cursor_type === 'timestamp' ? wire.cursor_type : null
 	};

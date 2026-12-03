@@ -60,7 +60,6 @@ export type RunScript = {
 	fail: string[];
 	warn: string[];
 	errors: Record<string, string>;
-	critical: string[];
 	plannedMs: number;
 	/** How the run ends, once terminal. */
 	end: RunEnd;
@@ -149,8 +148,7 @@ export function computeNodes(record: RunRecord, siblings: RunRecord[], now: numb
 		errorMessage: null,
 		errorLocation: null,
 		errorDetail: null,
-		skippedBecauseOf: null,
-		critical: script.critical.includes(key)
+		skippedBecauseOf: null
 	});
 	if (started == null) {
 		const status: RunNodeStatus = terminal ? (run.status === 'cancelled' ? 'cancelled' : 'not_run') : 'pending';

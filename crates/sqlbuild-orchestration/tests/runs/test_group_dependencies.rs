@@ -27,6 +27,7 @@ fn given_a_failed_member_when_its_dependents_react_then_each_dependency_policy_a
             description: "SQLite: partial by default skips only downstream nodes",
             backend: Backend::Sqlite,
             dependency_failure: json!({}),
+            failed_config: json!({}),
             expected_marts: MemberReaction::Runs(vec![("orders", "customers")]),
             expected_inventory: MemberReaction::Runs(vec![("inventory", "customers")]),
         },
@@ -34,6 +35,7 @@ fn given_a_failed_member_when_its_dependents_react_then_each_dependency_policy_a
             description: "SQLite: skip ends dependents without running them",
             backend: Backend::Sqlite,
             dependency_failure: json!({"marts_job": "skip", "inventory_job": "skip"}),
+            failed_config: json!({}),
             expected_marts: MemberReaction::Skipped,
             expected_inventory: MemberReaction::Skipped,
         },
@@ -41,6 +43,7 @@ fn given_a_failed_member_when_its_dependents_react_then_each_dependency_policy_a
             description: "SQLite: run builds every node regardless",
             backend: Backend::Sqlite,
             dependency_failure: json!({"marts_job": "run", "inventory_job": "run"}),
+            failed_config: json!({}),
             expected_marts: MemberReaction::Runs(Vec::new()),
             expected_inventory: MemberReaction::Runs(Vec::new()),
         },
@@ -48,13 +51,23 @@ fn given_a_failed_member_when_its_dependents_react_then_each_dependency_policy_a
             description: "SQLite: a member override differs from the group default",
             backend: Backend::Sqlite,
             dependency_failure: json!({"inventory_job": "skip"}),
+            failed_config: json!({}),
             expected_marts: MemberReaction::Runs(vec![("orders", "customers")]),
             expected_inventory: MemberReaction::Skipped,
+        },
+        GroupDependencyTestCase {
+            description: "SQLite: a failed critical node stops nothing beyond its own dependency policy",
+            backend: Backend::Sqlite,
+            dependency_failure: json!({}),
+            failed_config: json!({"critical": true}),
+            expected_marts: MemberReaction::Runs(vec![("orders", "customers")]),
+            expected_inventory: MemberReaction::Runs(vec![("inventory", "customers")]),
         },
         GroupDependencyTestCase {
             description: "PostgreSQL: partial by default skips only downstream nodes",
             backend: Backend::Postgres,
             dependency_failure: json!({}),
+            failed_config: json!({}),
             expected_marts: MemberReaction::Runs(vec![("orders", "customers")]),
             expected_inventory: MemberReaction::Runs(vec![("inventory", "customers")]),
         },
@@ -62,6 +75,7 @@ fn given_a_failed_member_when_its_dependents_react_then_each_dependency_policy_a
             description: "PostgreSQL: skip ends dependents without running them",
             backend: Backend::Postgres,
             dependency_failure: json!({"marts_job": "skip", "inventory_job": "skip"}),
+            failed_config: json!({}),
             expected_marts: MemberReaction::Skipped,
             expected_inventory: MemberReaction::Skipped,
         },
@@ -69,6 +83,7 @@ fn given_a_failed_member_when_its_dependents_react_then_each_dependency_policy_a
             description: "PostgreSQL: run builds every node regardless",
             backend: Backend::Postgres,
             dependency_failure: json!({"marts_job": "run", "inventory_job": "run"}),
+            failed_config: json!({}),
             expected_marts: MemberReaction::Runs(Vec::new()),
             expected_inventory: MemberReaction::Runs(Vec::new()),
         },
@@ -76,8 +91,17 @@ fn given_a_failed_member_when_its_dependents_react_then_each_dependency_policy_a
             description: "PostgreSQL: a member override differs from the group default",
             backend: Backend::Postgres,
             dependency_failure: json!({"inventory_job": "skip"}),
+            failed_config: json!({}),
             expected_marts: MemberReaction::Runs(vec![("orders", "customers")]),
             expected_inventory: MemberReaction::Skipped,
+        },
+        GroupDependencyTestCase {
+            description: "PostgreSQL: a failed critical node stops nothing beyond its own dependency policy",
+            backend: Backend::Postgres,
+            dependency_failure: json!({}),
+            failed_config: json!({"critical": true}),
+            expected_marts: MemberReaction::Runs(vec![("orders", "customers")]),
+            expected_inventory: MemberReaction::Runs(vec![("inventory", "customers")]),
         },
     ];
     for test_case in test_cases {
@@ -90,7 +114,12 @@ fn given_a_failed_member_when_its_dependents_react_then_each_dependency_policy_a
             let location = create_location(store, "orders", "test-admin")
                 .await
                 .expect("location");
-            publish_dependency_group(store, location, &test_case.dependency_failure).await;
+            publish_dependency_group(
+                store,
+                location,
+                (&test_case.dependency_failure, &test_case.failed_config),
+            )
+            .await;
             let context = AuditContext {
                 actor: "test-operator".into(),
                 granting_role: "control-store-owner".into(),
