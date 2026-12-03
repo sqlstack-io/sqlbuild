@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.292.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.291.0...v0.292.0) (2026-12-03)
+
+
+### Features
+
+* **ui:** the Overview's attention panel takes its worst item's tone on its edge ([#1841](https://github.com/sqlstack-io/sqlbuild/issues/1841)) ([993f95e](https://github.com/sqlstack-io/sqlbuild/commit/993f95e07ab63b5d2de930ee51c56b25bea22e07))
+
+
+### Bug Fixes
+
+* give BigQuery DATE snapshots one validity type with any initial_valid_from ([#1838](https://github.com/sqlstack-io/sqlbuild/issues/1838)) ([5b4f73f](https://github.com/sqlstack-io/sqlbuild/commit/5b4f73fadff31b2ba9ecbdeaa6cee9ea80342f8e))
+* keep the previous generation when a Snowflake or ClickHouse full refresh stops after its swap ([#1840](https://github.com/sqlstack-io/sqlbuild/issues/1840)) ([46116d8](https://github.com/sqlstack-io/sqlbuild/commit/46116d83162cbf3024bec8a06bd8a59177d8c77b))
+
 ## [0.291.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.290.0...v0.291.0) (2026-12-03)
 
 
