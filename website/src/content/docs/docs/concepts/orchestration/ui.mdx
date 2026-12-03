@@ -1,11 +1,13 @@
 ---
-title: "Web UI and ad-hoc runs"
+title: "Plans, ad-hoc runs, and sync"
 description: "Monitor location health, acknowledge attention items, inspect published SQL, preview plans, run ad-hoc commands, and sync warehouse history."
 ---
 
-The SQLBuild Web UI connects to a [`sqb server`](/docs/concepts/orchestration/server) or local
-[`sqb dev`](/docs/cli/dev) instance to browse published models, follow runs, inspect health, preview
-plans, and launch ad-hoc builds or reruns.
+import ThemedScreenshot from '../../../../../components/ThemedScreenshot.astro';
+
+Operational reference for the [SQLBuild Web UI](/docs/concepts/ui) and control API: location health
+verdicts, attention acknowledgements, published SQL inspection, offline plan previews, ad-hoc runs,
+and warehouse history syncing.
 
 ## Health and attention items
 
@@ -62,6 +64,13 @@ be exact (no selectors). Every read is recorded in the security audit log withou
 
 Anyone with `view` on every node of a target can preview a `build` command on the Web UI's **Plan**
 page (or via `POST /api/control/locations/{location_id}/targets/{target}/plans`).
+
+<ThemedScreenshot
+  dark="/assets/ui/plan-dark.webp"
+  light="/assets/ui/plan-light.webp"
+  alt="SQLBuild Web UI Plan page previewing a build with nodes that will run, sources to load, unchanged nodes, and checks"
+  caption="Previewing a build on the Plan page before running it."
+/>
 
 Plans evaluate against the server's synced copy of warehouse metadata rather than connecting to the
 warehouse, so previewing never wakes a suspended warehouse. Items that require a live warehouse check

@@ -49,5 +49,5 @@ sqb dev
     Cron schedules and Python business calendars.
     Trigger runs on events, freshness, or polls.
     Workers, write claims, overlap, and pools.
-    Plan builds, monitor runs, and trigger reruns.
+    Browse lineage, SQL, plans, runs, and health.
     Auth, roles, webhooks, retention, and upgrades.

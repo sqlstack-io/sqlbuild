@@ -1,6 +1,6 @@
 <!-- generated-by: sqlbuild skills -->
 
-# Web UI and ad-hoc runs
+# Plans, ad-hoc runs, and sync
 
 > Monitor location health, acknowledge attention items, inspect published SQL, preview plans, run ad-hoc commands, and sync warehouse history.
 
@@ -14,9 +14,9 @@ Online: https://sqlbuild.com/docs/concepts/orchestration/ui/
 - Run ad-hoc commands
 - Sync from the warehouse now
 
-The SQLBuild Web UI connects to a [`sqb server`](server.md) or local
-[`sqb dev`](../../cli/dev.md) instance to browse published models, follow runs, inspect health, preview
-plans, and launch ad-hoc builds or reruns.
+Operational reference for the [SQLBuild Web UI](../ui.md) and control API: location health
+verdicts, attention acknowledgements, published SQL inspection, offline plan previews, ad-hoc runs,
+and warehouse history syncing.
 
 ## Health and attention items
 

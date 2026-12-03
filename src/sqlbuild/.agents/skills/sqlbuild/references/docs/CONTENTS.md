@@ -62,7 +62,12 @@ Bundled copies of every page on the SQLBuild documentation site, matching the in
 - [Selection and staleness](concepts/planning/selection-and-staleness.md) (`concepts/planning/selection-and-staleness`) - How selection interacts with --changed, stale upstreams, and missing dependencies.
 - [Column Lineage](concepts/column-lineage.md) (`concepts/column-lineage`) - Trace individual columns through your SQL pipeline offline at compile time.
 
-## Orchestration & UI
+## Web UI
+
+- [Web UI](concepts/ui.md) (`concepts/ui`) - Explore lineage, inspect compiled SQL and checks, preview plans, follow run timelines, and operate jobs in the browser.
+- [Plans, ad-hoc runs, and sync](concepts/orchestration/ui.md) (`concepts/orchestration/ui`) - Monitor location health, acknowledge attention items, inspect published SQL, preview plans, run ad-hoc commands, and sync warehouse history.
+
+## Orchestration
 
 - [Orchestration](concepts/orchestration.md) (`concepts/orchestration`) - Declare jobs, job groups, schedules, calendars and sensors, and run them with the SQLBuild server and Web UI.
 - [Jobs](concepts/orchestration/jobs.md) (`concepts/orchestration/jobs`) - Declare build, clone, and janitor jobs, per-job settings, overlap, retries, and worker resources.
@@ -70,7 +75,6 @@ Bundled copies of every page on the SQLBuild documentation site, matching the in
 - [Schedules and calendars](concepts/orchestration/schedules-and-calendars.md) (`concepts/orchestration/schedules-and-calendars`) - Run jobs and job groups on cron schedules or dynamic Python calendars.
 - [Sensors](concepts/orchestration/sensors.md) (`concepts/orchestration/sensors`) - React to runs, nodes, checks, source freshness, platform events, or external polls.
 - [Concurrency](concepts/concurrency.md) (`concepts/concurrency`) - Choose how many models and runs SQLBuild works on at once: concurrency, max_workers, write claims, overlap and pools.
-- [Web UI and ad-hoc runs](concepts/orchestration/ui.md) (`concepts/orchestration/ui`) - Monitor location health, acknowledge attention items, inspect published SQL, preview plans, run ad-hoc commands, and sync warehouse history.
 - [Server operations](concepts/orchestration/server.md) (`concepts/orchestration/server`) - Configure the SQLBuild control server: authentication, project roles, worker limits, pools, health, webhooks, retention, run output, backup, and upgrades.
 
 ## Refactor
