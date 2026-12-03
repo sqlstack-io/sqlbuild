@@ -92,28 +92,3 @@ async fn progress_loop(
         }
     }
 }
-
-impl WorkProgressPings {
-    /// Report `step` from the next ping on.
-    pub fn set_step(&self, step: &str) {
-        let mut current = self
-            .step
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        step.clone_into(&mut current);
-    }
-
-    /// Whether the server refused a ping because the claim ended or the work stalled.
-    pub fn fenced(&self) -> bool {
-        self.fenced.load(Ordering::Acquire)
-    }
-}
-
-impl Drop for WorkProgressPings {
-    fn drop(&mut self) {
-        let _ = self.stop.send(true);
-        if let Some(thread) = self.thread.take() {
-            let _ = thread.join();
-        }
-    }
-}

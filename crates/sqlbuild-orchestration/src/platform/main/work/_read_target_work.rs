@@ -4,13 +4,11 @@ use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
 use crate::platform::_helpers::location::work_stall::stalled_result;
+use crate::platform::constants::UNCLAIMED_STEP;
 use crate::platform::main::work::read_location_work::read_location_work;
 use crate::platform::models::{LocationWorkRecord, StoredLocationWork, WorkProgress};
 use crate::store::errors::ControlError;
 use crate::store::models::ControlTransaction;
-
-/// The step unclaimed work reports.
-const UNCLAIMED_STEP: &str = "Waiting for the location to take it";
 
 pub(in crate::platform) async fn read_target_work(
     transaction: ControlTransaction,

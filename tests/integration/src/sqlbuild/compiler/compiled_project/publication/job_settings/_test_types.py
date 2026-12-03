@@ -30,3 +30,12 @@ class LoaderWarehouseTestCase:
     description: str
     command: tuple[str, ...]
     expected_warehouses: dict[str, str]
+
+
+@dataclass(frozen=True)
+class StalledWorkTestCase:
+    description: str
+    kind: str
+    expected_step: str
+    limit_seconds: int
+    expected_failure: str

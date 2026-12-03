@@ -6,15 +6,20 @@ use serde_json::json;
 use sqlbuild_core::plan_display::main::detach_model_diffs::detach_model_diffs;
 use uuid::Uuid;
 
-use crate::api::tests::plans_helpers::{ask, person, plan_request, register_instance, run_rows};
+use crate::api::tests::plans_helpers::{
+    ask, claim_when, drive_location, late_reports_fenced, person, plan_request, register_instance,
+    run_rows,
+};
 use crate::api::tests::test_types::{
     PlanDiffTestCase, PlanLoadFailureTestCase, PlanTestCase, PlanTimingsReadTestCase,
+    StalledPlanTestCase, StalledWatchdogTestCase,
 };
 use crate::api::tests::work_helpers::execute;
 use crate::authorization::main::people::bootstrap_user::bootstrap_user;
 use crate::credentials::models::{AuditContext, BuiltinRole};
 use crate::credentials::tests::location_helpers::create_location;
 use crate::platform::_helpers::maintenance::retention::retain;
+use crate::platform::_helpers::maintenance::watchdog::scan_health;
 use crate::platform::main::health::report_location_health::report_location_health;
 use crate::platform::main::person_reads::read_person_plan::read_person_plan;
 use crate::platform::main::person_reads::read_person_plan_diff::read_person_plan_diff;
@@ -22,16 +27,21 @@ use crate::platform::main::person_reads::read_person_plan_rows::read_person_plan
 use crate::platform::main::person_reads::read_person_plan_summary::read_person_plan_summary;
 use crate::platform::main::work::claim_location_work::claim_location_work;
 use crate::platform::main::work::complete_location_work::complete_location_work;
+use crate::platform::main::work::read_location_work::read_location_work;
 use crate::platform::main::work::request_location_work::request_location_work;
 use crate::platform::models::{
-    LocationHealth, LocationHealthReport, LocationWork, LocationWorkOutcome, LocationWorkRequest,
-    LocationWorkResult, PlanModelDiff, PlanRequest, PlanRowSection, PlanRowsQuery, PlanTimingStep,
-    PlanTimings,
+    LocationHealth, LocationHealthReport, LocationWork, LocationWorkOutcome, LocationWorkProgress,
+    LocationWorkRequest, LocationWorkResult, PlanModelDiff, PlanRequest, PlanRowSection,
+    PlanRowsQuery, PlanTimingStep, PlanTimings, WorkProgress,
 };
 use crate::runs::tests::helpers::snapshot;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store::errors::ControlError;
+use crate::store::main::begin::begin;
+use crate::store::main::commit::commit;
 use crate::store::main::migrate_store::migrate_store;
+use crate::store::models::TransactionMode;
+use crate::store::tests::clock_helpers::{set_database_clock, with_database_clock};
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
 
@@ -943,5 +953,336 @@ fn given_a_location_whose_load_fails_when_planning_then_waiting_and_new_plans_fa
             );
             close_test_store(fixture).await;
         });
+    }
+}
+
+#[test]
+fn given_a_plan_whose_location_stops_reporting_when_read_then_it_fails_at_its_limit_and_frees_the_queue()
+ {
+    let planning = "Planning in the project interpreter";
+    let test_cases = [
+        StalledPlanTestCase {
+            description: "SQLite, progress stops while check-ins continue",
+            backend: Backend::Sqlite,
+            claimed: true,
+            progress_until: Some(0),
+            check_ins_until: Some(60),
+            pending_at: 25,
+            expected_step: Some(planning),
+            expected_failure: Some((
+                35,
+                "The location stopped reporting progress on this plan for over 30 seconds (last step: Planning in the project interpreter); plan again.",
+            )),
+        },
+        StalledPlanTestCase {
+            description: "PostgreSQL, progress stops while check-ins continue",
+            backend: Backend::Postgres,
+            claimed: true,
+            progress_until: Some(0),
+            check_ins_until: Some(60),
+            pending_at: 25,
+            expected_step: Some(planning),
+            expected_failure: Some((
+                35,
+                "The location stopped reporting progress on this plan for over 30 seconds (last step: Planning in the project interpreter); plan again.",
+            )),
+        },
+        StalledPlanTestCase {
+            description: "SQLite, a location that never reports progress falls silent",
+            backend: Backend::Sqlite,
+            claimed: true,
+            progress_until: None,
+            check_ins_until: Some(0),
+            pending_at: 85,
+            expected_step: None,
+            expected_failure: Some((
+                95,
+                "The location that took this plan has not checked in for over 90 seconds; plan again.",
+            )),
+        },
+        StalledPlanTestCase {
+            description: "SQLite, nobody claims it and every instance falls silent",
+            backend: Backend::Sqlite,
+            claimed: false,
+            progress_until: None,
+            check_ins_until: Some(0),
+            pending_at: 85,
+            expected_step: Some("Waiting for the location to take it"),
+            expected_failure: Some((
+                95,
+                "No sqb location serve has checked in for over 90 seconds, so nothing took this plan; start it and plan again.",
+            )),
+        },
+        StalledPlanTestCase {
+            description: "SQLite, healthy progress and 30-second check-ins never fail",
+            backend: Backend::Sqlite,
+            claimed: true,
+            progress_until: Some(240),
+            check_ins_until: Some(240),
+            pending_at: 240,
+            expected_step: Some(planning),
+            expected_failure: None,
+        },
+        StalledPlanTestCase {
+            description: "SQLite, a location that never reports progress but keeps checking in",
+            backend: Backend::Sqlite,
+            claimed: true,
+            progress_until: None,
+            check_ins_until: Some(240),
+            pending_at: 240,
+            expected_step: None,
+            expected_failure: None,
+        },
+    ];
+    for test_case in test_cases {
+        let start = chrono::Utc::now();
+        run(with_database_clock(start, async {
+            let Some(fixture) = open_test_store(test_case.backend).await else {
+                return;
+            };
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let context = AuditContext {
+                actor: "control-store-owner".into(),
+                granting_role: "control-store-owner".into(),
+                request_id: Uuid::now_v7(),
+                ip_address: None,
+            };
+            let admin = bootstrap_user(store, &context, "orders-admin")
+                .await
+                .expect("bootstrap");
+            let location = create_location(store, "orders", "test-owner")
+                .await
+                .expect("location");
+            publish_snapshot(store, &snapshot(location))
+                .await
+                .expect("publish");
+            let viewer = person(
+                store,
+                (&context, admin),
+                ("orders-viewer", location),
+                &[BuiltinRole::Viewer],
+            )
+            .await;
+            let poll = register_instance(store, location).await;
+            let asked = plan_request(&["build", "customers"]);
+            assert_eq!(
+                ask(store, (&context, viewer), location, &asked).await.ok(),
+                Some(true),
+                "{}: the plan is accepted",
+                test_case.description
+            );
+            let claim = claim_when(store, location, (&poll, test_case.claimed)).await;
+            let progress = claim.as_ref().map(|claim| LocationWorkProgress {
+                claim_id: claim.claim_id,
+                session_id: poll.session_id,
+                step: planning.into(),
+            });
+            let read = |at: i64| {
+                set_database_clock(start + chrono::TimeDelta::seconds(at));
+                read_person_plan_summary(
+                    store,
+                    (&context, viewer),
+                    (location, "development", asked.request_id),
+                )
+            };
+            let last: i64 = test_case
+                .expected_failure
+                .map_or(test_case.pending_at, |(at, _)| at);
+            let schedule = (test_case.progress_until, test_case.check_ins_until);
+            drive_location(
+                store,
+                (location, asked.request_id, start),
+                (&poll, progress.as_ref()),
+                (schedule.0, schedule.1, 0..=test_case.pending_at),
+            )
+            .await;
+            let waiting = read(test_case.pending_at)
+                .await
+                .expect("read")
+                .expect("plan");
+            assert_eq!(
+                (waiting.outcome, waiting.progress),
+                (
+                    None,
+                    Some(WorkProgress {
+                        step: test_case.expected_step.map(str::to_owned),
+                        elapsed_seconds: test_case.pending_at,
+                    })
+                ),
+                "{}: the plan still waits at {}s and reports its step and age",
+                test_case.description,
+                test_case.pending_at
+            );
+            drive_location(
+                store,
+                (location, asked.request_id, start),
+                (&poll, progress.as_ref()),
+                (schedule.0, schedule.1, test_case.pending_at + 5..=last),
+            )
+            .await;
+            let Some((at, expected_message)) = test_case.expected_failure else {
+                close_test_store(fixture).await;
+                return;
+            };
+            let failed = read(at).await.expect("read").expect("plan");
+            let Some(LocationWorkOutcome::Plan { document, .. }) = failed.outcome else {
+                panic!("{}: the plan failed at {at}s", test_case.description);
+            };
+            assert_eq!(
+                (&document["error"]["code"], &document["error"]["message"]),
+                (&json!("location_silent"), &json!(expected_message)),
+                "{}: the failure names why",
+                test_case.description
+            );
+            assert_eq!(
+                late_reports_fenced(
+                    store,
+                    (location, asked.request_id),
+                    (claim.as_ref(), progress.as_ref())
+                )
+                .await,
+                test_case.claimed.then_some(true),
+                "{}: a late result and late progress are fenced",
+                test_case.description
+            );
+            let returned = register_instance(store, location).await;
+            assert!(
+                read(at)
+                    .await
+                    .expect("read")
+                    .expect("plan")
+                    .outcome
+                    .is_some(),
+                "{}: a check-in after the silence leaves the plan failed",
+                test_case.description
+            );
+            assert_eq!(
+                claim_location_work(store, location, &returned)
+                    .await
+                    .expect("claim"),
+                None,
+                "{}: nothing is left to take",
+                test_case.description
+            );
+            assert_eq!(
+                ask(
+                    store,
+                    (&context, viewer),
+                    location,
+                    &plan_request(&["build", "orders"])
+                )
+                .await
+                .ok(),
+                Some(true),
+                "{}: the same person may plan again at once",
+                test_case.description
+            );
+            close_test_store(fixture).await;
+        }));
+    }
+}
+
+#[test]
+fn given_a_stalled_plan_nobody_reads_when_the_watchdog_scans_then_its_failure_is_written_and_a_check_in_keeps_it()
+ {
+    let test_cases = [
+        StalledWatchdogTestCase {
+            description: "SQLite, a plan nobody reads",
+            backend: Backend::Sqlite,
+            expected_code: "location_silent",
+        },
+        StalledWatchdogTestCase {
+            description: "PostgreSQL, a plan nobody reads",
+            backend: Backend::Postgres,
+            expected_code: "location_silent",
+        },
+    ];
+    for test_case in test_cases {
+        let start = chrono::Utc::now();
+        run(with_database_clock(start, async {
+            let Some(fixture) = open_test_store(test_case.backend).await else {
+                return;
+            };
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let context = AuditContext {
+                actor: "control-store-owner".into(),
+                granting_role: "control-store-owner".into(),
+                request_id: Uuid::now_v7(),
+                ip_address: None,
+            };
+            let admin = bootstrap_user(store, &context, "orders-admin")
+                .await
+                .expect("bootstrap");
+            let location = create_location(store, "orders", "test-owner")
+                .await
+                .expect("location");
+            publish_snapshot(store, &snapshot(location))
+                .await
+                .expect("publish");
+            let viewer = person(
+                store,
+                (&context, admin),
+                ("orders-viewer", location),
+                &[BuiltinRole::Viewer],
+            )
+            .await;
+            register_instance(store, location).await;
+            let asked = plan_request(&["build", "customers"]);
+            assert_eq!(
+                ask(store, (&context, viewer), location, &asked).await.ok(),
+                Some(true),
+                "{}: the plan is accepted",
+                test_case.description
+            );
+            let stored = || async {
+                let transaction = begin(store, TransactionMode::Read).await.expect("begin");
+                let (transaction, work) = read_location_work(transaction, asked.request_id)
+                    .await
+                    .expect("work");
+                commit(transaction).await.expect("commit");
+                let work = work.expect("stored work");
+                (work.record.completed_at, work.record.result_json)
+            };
+            let (_running, idle) = tokio::sync::watch::channel(false);
+            set_database_clock(start + chrono::TimeDelta::seconds(85));
+            scan_health(store, Uuid::now_v7(), &idle)
+                .await
+                .expect("scan while a location may still take it");
+            assert_eq!(
+                stored().await,
+                (None, None),
+                "{}: within the silence the plan waits",
+                test_case.description
+            );
+            set_database_clock(start + chrono::TimeDelta::seconds(95));
+            scan_health(store, Uuid::now_v7(), &idle)
+                .await
+                .expect("scan after the silence");
+            let failed = stored().await;
+            let Some(LocationWorkOutcome::Plan { document, .. }) =
+                failed.1.as_ref().map(|result| &result.outcome)
+            else {
+                panic!(
+                    "{}: the watchdog wrote a failed plan, got {failed:?}",
+                    test_case.description
+                );
+            };
+            assert_eq!(
+                (failed.0.is_some(), &document["error"]["code"]),
+                (true, &serde_json::json!(test_case.expected_code)),
+                "{}: the watchdog wrote the failure",
+                test_case.description
+            );
+            register_instance(store, location).await;
+            assert_eq!(
+                stored().await,
+                failed,
+                "{}: a later check-in leaves the written failure as it was",
+                test_case.description
+            );
+            close_test_store(fixture).await;
+        }));
     }
 }

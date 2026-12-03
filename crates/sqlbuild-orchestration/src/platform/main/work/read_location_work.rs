@@ -3,7 +3,7 @@
 use uuid::Uuid;
 
 use crate::platform::_helpers::location::work_stall::{
-    STORED_WORK_COLUMNS, stall_parameters, stalled_work_sql,
+    STORED_WORK_SELECT, stall_parameters, stalled_work_sql,
 };
 use crate::platform::models::StoredLocationWork;
 use crate::store::errors::ControlError;
@@ -19,7 +19,7 @@ pub(crate) async fn read_location_work(
     let (transaction, records) = query_records(
         transaction,
         &format!(
-            "SELECT {STORED_WORK_COLUMNS}, CASE WHEN {} THEN 1 ELSE 0 END AS stalled \
+            "{STORED_WORK_SELECT}, CASE WHEN {} THEN 1 ELSE 0 END AS stalled \
              FROM sqb_location_work w WHERE w.request_id=$1",
             stalled_work_sql(2)
         ),

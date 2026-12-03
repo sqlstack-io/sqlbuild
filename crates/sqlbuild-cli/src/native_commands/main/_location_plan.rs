@@ -28,10 +28,8 @@ use crate::native_commands::types::{PlanSelection, PlanSettings};
 pub(super) async fn plan_location(
     (options, runtime): (&LocationServe, &mpsc::Sender<LocationRuntimeRequest>),
     ((selection, jobs), (settings, given), fresh): (PlanSelection<'_>, PlanSettings<'_>, bool),
-    (client, session_id, generation, pings): (
-        &LocationWorkClient,
-        Uuid,
-        i64,
+    ((client, session_id, generation), pings): (
+        (&LocationWorkClient, Uuid, i64),
         Option<&WorkProgressPings>,
     ),
     stopped: impl Future<Output = Result<(), ControlError>>,

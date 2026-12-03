@@ -1,13 +1,12 @@
 //! Serialized leases fence results from replaced location instances and uncertain poll retries; plans go last, and a plan or republish never moves to another instance.
 
-use chrono::Duration;
 use uuid::Uuid;
 
-use crate::platform::_helpers::location::work_stall::fail_stalled_work;
-use crate::platform::constants::{PLAN_LEASE_SECONDS, REPUBLISH_LEASE_SECONDS, WORK_LEASE_SECONDS};
+use crate::platform::_helpers::location::work_lease::claim_lease;
 use crate::platform::main::installation::require_instance::require_instance;
+use crate::platform::main::work::fail_stalled_work::fail_stalled_work;
 use crate::platform::main::work::read_location_work::read_location_work;
-use crate::platform::models::{LocationWork, LocationWorkClaim, LocationWorkPoll};
+use crate::platform::models::{LocationWorkClaim, LocationWorkPoll};
 use crate::store::errors::ControlError;
 use crate::store::main::begin::begin;
 use crate::store::main::commit::commit;
@@ -52,27 +51,7 @@ pub async fn claim_location_work(
         .map_err(|error| ControlError::Invalid(format!("invalid work identity: {error}")))?;
     let (transaction, stored) = read_location_work(transaction, request_id).await?;
     let stored = stored.ok_or_else(|| ControlError::Invalid("location work disappeared".into()))?;
-    let lease = match &stored.record.request_json.work {
-        LocationWork::Plan { .. } => PLAN_LEASE_SECONDS,
-        LocationWork::Republish { .. } => REPUBLISH_LEASE_SECONDS,
-        LocationWork::EvaluateSensor { evaluation } => {
-            (2 * i64::from(evaluation.definition.timeout_seconds.get())).max(WORK_LEASE_SECONDS)
-        }
-        _ => WORK_LEASE_SECONDS,
-    };
-    let retained = stored.session_id == Some(poll.session_id)
-        && stored.claimed_until.is_some_and(|until| until > now);
-    let (claim_id, lease_expires_at) = if retained {
-        (
-            stored.claim_id.ok_or(ControlError::Fenced)?,
-            stored.claimed_until.ok_or(ControlError::Fenced)?,
-        )
-    } else {
-        (
-            Uuid::now_v7(),
-            (now + Duration::seconds(lease)).min(stored.record.expires_at),
-        )
-    };
+    let (claim_id, lease_expires_at) = claim_lease(&stored, poll.session_id, now)?;
     let (transaction, _) = query(
         transaction,
         "UPDATE sqb_location_work SET claim_id=$1, session_id=$2, claimed_until=$3, \

@@ -115,3 +115,6 @@ pub(crate) const RECALL_BACKLOG_GRACE_MINUTES: i64 = 60;
 
 /// A running run-history sync with no progress report for this long has stalled.
 pub const SYNC_STALL_SECONDS: i64 = 600;
+
+/// The step unclaimed work reports.
+pub(crate) const UNCLAIMED_STEP: &str = "Waiting for the location to take it";

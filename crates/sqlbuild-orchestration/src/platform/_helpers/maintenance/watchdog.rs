@@ -9,8 +9,8 @@ use crate::platform::_helpers::health::problems::calendar_low;
 use crate::platform::_helpers::location::liveness::{
     observe_failing_locations, scan_location_page,
 };
-use crate::platform::_helpers::location::work_stall::fail_stalled_work;
 use crate::platform::constants::STALLED_WORK_PAGE;
+use crate::platform::main::work::fail_stalled_work::fail_stalled_work;
 use crate::platform::models::{InstallationHealth, PlatformEvent, WatchdogTrigger};
 use crate::store::errors::ControlError;
 use crate::store::main::begin::begin;

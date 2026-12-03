@@ -1253,4 +1253,26 @@ describe('planning a build', () => {
 		expect(plan?.timings).toEqual(timings);
 		expect(timingTitle(plan!.timings!, Date.parse('2026-01-02T03:10:05Z'))).toBe('Reused plan from 6m ago');
 	});
+
+	it("passes each waiting summary's step on, then returns the location's stall as the plan's error", async () => {
+		const summaries = [
+			{ expires_at: '2999-01-01T00:00:00Z', progress: { step: 'Waiting for the location to take it', elapsed_seconds: 1 } },
+			{ expires_at: '2999-01-01T00:00:00Z', progress: { step: 'Planning in the project interpreter', elapsed_seconds: 2 } },
+			{ expires_at: '2999-01-01T00:00:00Z', outcome: { kind: 'plan', document: { error: { code: 'location_silent', message: 'The location stopped reporting progress on this plan for over 30 seconds; plan again.' } } } }
+		];
+		vi.stubGlobal('document', { cookie: '' });
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async (request: Request) => (request.method === 'POST' ? Response.json({ applied: true }) : Response.json(summaries.shift())))
+		);
+		const client = createHttpClient({ baseUrl: 'http://ui.test', onUnauthorized: () => {} });
+		const heard: unknown[] = [];
+		const planned = client.planBuild(ORDERS, ['build', '--changed'], { onProgress: (progress) => heard.push(progress) });
+		await vi.advanceTimersByTimeAsync(5000);
+		expect(heard).toEqual([
+			{ step: 'Waiting for the location to take it', elapsedSeconds: 1 },
+			{ step: 'Planning in the project interpreter', elapsedSeconds: 2 }
+		]);
+		expect((await planned).error).toBe('location_silent: The location stopped reporting progress on this plan for over 30 seconds; plan again.');
+	});
 });

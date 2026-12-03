@@ -41,6 +41,31 @@ pub struct WorkProgressPings {
     pub(crate) thread: Option<std::thread::JoinHandle<()>>,
 }
 
+impl WorkProgressPings {
+    /// Report `step` from the next ping on.
+    pub fn set_step(&self, step: &str) {
+        let mut current = self
+            .step
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        step.clone_into(&mut current);
+    }
+
+    /// Whether the server refused a ping because the claim ended or the work stalled.
+    pub fn fenced(&self) -> bool {
+        self.fenced.load(std::sync::atomic::Ordering::Acquire)
+    }
+}
+
+impl Drop for WorkProgressPings {
+    fn drop(&mut self) {
+        let _ = self.stop.send(true);
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
+}
+
 /// One pooled outbound connection; the location never receives a store handle.
 #[derive(Clone, Debug)]
 pub struct LocationWorkClient {
@@ -686,7 +711,7 @@ pub struct LocationWorkRecord {
     pub progress: Option<WorkProgress>,
 }
 
-/// Unfinished work's last reported step, `None` until its location reports one, and its age.
+/// Unfinished work's last reported step, absent until its location reports one, and its age.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct WorkProgress {
     pub step: Option<String>,

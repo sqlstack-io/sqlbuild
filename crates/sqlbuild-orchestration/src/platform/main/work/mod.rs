@@ -4,6 +4,7 @@ pub mod claim_location_work;
 pub mod complete_location_work;
 pub mod connect_location_work;
 pub(crate) mod enqueue_location_work;
+pub(crate) mod fail_stalled_work;
 pub mod location_work;
 pub(crate) mod read_location_work;
 pub mod read_republish;

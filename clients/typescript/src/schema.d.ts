@@ -1993,6 +1993,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/locations/{location_id}/work/{request_id}/progress": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["progress"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/runs/{run_id}/events": {
         parameters: {
             query?: never;
@@ -3449,6 +3465,14 @@ export interface components {
             session_id: string;
             target: string;
         };
+        /** @description A location's report that it is still working on a claimed plan or republish. */
+        LocationWorkProgress: {
+            /** Format: uuid */
+            claim_id: string;
+            /** Format: uuid */
+            session_id: string;
+            step: string;
+        };
         /** @description Expiry is derived from the deadline; only requests, leases and completed results are stored. */
         LocationWorkRecord: {
             /** Format: date-time */
@@ -3457,6 +3481,7 @@ export interface components {
             expires_at: string;
             /** Format: int64 */
             generation: number;
+            progress?: null | components["schemas"]["WorkProgress"];
             request_json: components["schemas"]["LocationWorkRequest"];
             /** Format: date-time */
             requested_at: string;
@@ -4199,6 +4224,7 @@ export interface components {
             /** Format: date-time */
             expires_at: string;
             outcome?: null | components["schemas"]["LocationWorkOutcome"];
+            progress?: null | components["schemas"]["WorkProgress"];
             timings?: null | components["schemas"]["PlanTimings"];
         };
         /** @description One planning step and its wall time. */
@@ -4687,6 +4713,7 @@ export interface components {
             generation?: number | null;
             /** Format: uuid */
             location_id: string;
+            progress?: null | components["schemas"]["WorkProgress"];
             reason: string;
             /** Format: uuid */
             request_id: string;
@@ -6501,6 +6528,12 @@ export interface components {
             location: components["schemas"]["WarehouseStateLocation"];
             /** Format: uuid */
             session_id: string;
+        };
+        /** @description Unfinished work's last reported step, `None` until its location reports one, and its age. */
+        WorkProgress: {
+            /** Format: int64 */
+            elapsed_seconds: number;
+            step?: string | null;
         };
     };
     responses: never;
@@ -12398,6 +12431,61 @@ export interface operations {
                 content?: never;
             };
             /** @description Work claim expired or was replaced */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    progress: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                location_id: string;
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LocationWorkProgress"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MutationResponse"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Invalid credential */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Location not authorized */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Work claim expired, was replaced or stalled */
             409: {
                 headers: {
                     [name: string]: unknown;

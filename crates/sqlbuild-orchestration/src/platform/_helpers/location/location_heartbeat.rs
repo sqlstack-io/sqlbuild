@@ -3,7 +3,7 @@
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::platform::_helpers::location::work_stall::fail_stalled_work;
+use crate::platform::main::work::fail_stalled_work::fail_stalled_work;
 use crate::platform::models::LocationHealthReport;
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;

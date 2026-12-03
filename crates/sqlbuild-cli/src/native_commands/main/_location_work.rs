@@ -76,7 +76,7 @@ pub(super) async fn run_location_work(
                 () = tokio::time::sleep_until(deadline) => Ok(()),
             }
         };
-        let copy = (client, poll.session_id, claim.generation, pings.as_ref());
+        let copy = ((client, poll.session_id, claim.generation), pings.as_ref());
         let checked = perform_work(
             (options, script, (runtime, connected)),
             claim.request.work,
@@ -125,12 +125,6 @@ pub(super) async fn run_location_work(
         session_id: poll.session_id,
         outcome,
     };
-    if pings.as_ref().is_some_and(WorkProgressPings::fenced) {
-        drop(write_output(&[(
-            Stream::Stderr,
-            "The server stopped waiting for this plan; its result will be discarded.\n",
-        )]));
-    }
     while Instant::now() < deadline {
         let completed = tokio::select! {
             result = &mut stopped => { result?; return Ok(None); },
@@ -209,7 +203,7 @@ async fn perform_work(
         (&mpsc::Sender<LocationRuntimeRequest>, bool),
     ),
     work: LocationWork,
-    copy: (&LocationWorkClient, Uuid, i64, Option<&WorkProgressPings>),
+    copy: ((&LocationWorkClient, Uuid, i64), Option<&WorkProgressPings>),
     expires: impl Future<Output = Result<(), ControlError>>,
 ) -> Result<Option<(LocationWorkOutcome, Vec<PathBuf>, Option<PlanToKeep>)>, ControlError> {
     let message = match &work {
@@ -252,19 +246,27 @@ async fn perform_work(
             jobs,
             given,
             ..
-        } => plan_location(
-            (options, runtime),
-            ((&selection, &jobs), (&settings, &given), fresh),
-            copy,
-            expires,
-        )
-        .await?
-        .map(|((document, diffs), keep)| {
-            (
-                LocationWorkOutcome::Plan { document, diffs },
-                Vec::new(),
-                keep,
+        } => {
+            let planned = plan_location(
+                (options, runtime),
+                ((&selection, &jobs), (&settings, &given), fresh),
+                copy,
+                expires,
             )
-        }),
+            .await?;
+            if copy.1.is_some_and(WorkProgressPings::fenced) {
+                drop(write_output(&[(
+                    Stream::Stderr,
+                    "The server stopped waiting for this plan; its result will be discarded.\n",
+                )]));
+            }
+            planned.map(|((document, diffs), keep)| {
+                (
+                    LocationWorkOutcome::Plan { document, diffs },
+                    Vec::new(),
+                    keep,
+                )
+            })
+        }
     })
 }

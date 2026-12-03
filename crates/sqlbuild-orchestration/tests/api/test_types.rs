@@ -829,3 +829,36 @@ pub(crate) struct DriftedWorkerTestCase {
     pub(crate) expected_status: crate::runs::models::RunStatus,
     pub(crate) expected_reason: Option<&'static str>,
 }
+
+/// A plan's location stops reporting at some point; time steps in 5-second increments from its request.
+pub(crate) struct StalledPlanTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// Whether the location claims the plan when it is asked for.
+    pub(crate) claimed: bool,
+    /// The location reports progress every 5 seconds up to this second; `None` never reports any.
+    pub(crate) progress_until: Option<i64>,
+    /// The location instance checks in every 30 seconds up to this second; `None` never again.
+    pub(crate) check_ins_until: Option<i64>,
+    /// A read at this second still finds the plan waiting.
+    pub(crate) pending_at: i64,
+    /// The step that waiting read reports.
+    pub(crate) expected_step: Option<&'static str>,
+    /// A read at this second finds it failed with this message; `None` when it never fails.
+    pub(crate) expected_failure: Option<(i64, &'static str)>,
+}
+
+/// A stalled plan nobody reads, scanned by the watchdog within and after the silence.
+pub(crate) struct StalledWatchdogTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) expected_code: &'static str,
+}
+
+/// A claimed republish whose location reports progress once and then stops.
+pub(crate) struct StalledRepublishTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) expected_step: &'static str,
+    pub(crate) expected_error: &'static str,
+}
