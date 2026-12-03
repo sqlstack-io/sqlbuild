@@ -8,8 +8,11 @@ from tests.integration.src.sqlbuild.adapters.snapshot_sql_rendering._test_types 
     SnapshotExecutionTestCase,
 )
 from tests.integration.src.sqlbuild.adapters.snapshot_sql_rendering.helpers import (
+    CURRENT_CHECK_FROM_UPDATED_AT,
+    CURRENT_CHECK_FROM_UPDATED_AT_HARD_DELETES,
     CURRENT_CHECK_HARD_DELETES,
     CURRENT_TIMESTAMP,
+    CURRENT_TIMESTAMP_FROM_RUN_TIME,
     CURRENT_TIMESTAMP_HARD_DELETES,
     FIRST_CLOCK_DAY,
     HISTORICAL_CHECK,
@@ -304,6 +307,44 @@ _CURRENT_STATE_SCENARIOS: tuple[SnapshotExecutionScenario, ...] = (
             (1, "basic", 1, None),
             (2, "pro", 1, FIRST_CLOCK_DAY + 1),
             (2, "team", FIRST_CLOCK_DAY + 2, None),
+        ),
+    ),
+    SnapshotExecutionScenario(
+        description="current timestamp from run time starts a changed key's next version at updated_at",
+        kind=CURRENT_TIMESTAMP_FROM_RUN_TIME,
+        builds=(
+            ((1, "basic", 1),),
+            ((1, "basic", 1),),
+            ((1, "pro", FIRST_CLOCK_DAY + 1), (2, "basic", 1)),
+        ),
+        expected_history=(
+            (1, "basic", FIRST_CLOCK_DAY, FIRST_CLOCK_DAY + 1),
+            (1, "pro", FIRST_CLOCK_DAY + 1, None),
+            (2, "basic", FIRST_CLOCK_DAY + 2, None),
+        ),
+    ),
+    SnapshotExecutionScenario(
+        description="current check from updated_at starts a changed key's next version at run time",
+        kind=CURRENT_CHECK_FROM_UPDATED_AT,
+        builds=(((1, "active", 1),), ((1, "paused", 5), (2, "active", 3))),
+        expected_history=(
+            (1, "active", 1, FIRST_CLOCK_DAY + 1),
+            (1, "paused", FIRST_CLOCK_DAY + 1, None),
+            (2, "active", 3, None),
+        ),
+    ),
+    SnapshotExecutionScenario(
+        description="current check from updated_at reopens a returning key at run time",
+        kind=CURRENT_CHECK_FROM_UPDATED_AT_HARD_DELETES,
+        builds=(
+            ((1, "active", 1), (2, "active", 1)),
+            ((1, "active", 1),),
+            ((1, "active", 1), (2, "active", 2)),
+        ),
+        expected_history=(
+            (1, "active", 1, None),
+            (2, "active", 1, FIRST_CLOCK_DAY + 1),
+            (2, "active", FIRST_CLOCK_DAY + 2, None),
         ),
     ),
 )

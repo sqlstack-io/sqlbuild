@@ -13,7 +13,7 @@ from dataclasses import dataclass
 
 import duckdb
 
-from sqlbuild._native import TableType
+from sqlbuild._native import InitialValidFrom, TableType
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.models import SnapshotChangeTarget
 from sqlbuild.adapters.bigquery.classes.bigquery_adapter import BigQueryAdapter
@@ -97,6 +97,12 @@ def _current_timestamp_row_sql(row: tuple[object, ...]) -> str:
     return f"SELECT {row[0]} AS customer_id, '{row[1]}' AS plan, {_timestamp(row[2])} AS updated_at"
 
 
+def _current_dated_check_row_sql(row: tuple[object, ...]) -> str:
+    return (
+        f"SELECT {row[0]} AS customer_id, '{row[1]}' AS status, {_timestamp(row[2])} AS updated_at"
+    )
+
+
 def _historical_check_initial(adapter: BaseAdapter, hard_deletes: bool) -> tuple[str, ...]:
     return adapter.render_create_initial_historical_check_snapshot_destination(
         table_type=TableType.PERMANENT,
@@ -156,7 +162,10 @@ def _historical_timestamp_apply(adapter: BaseAdapter, hard_deletes: bool) -> tup
 
 
 def _current_initial(
-    adapter: BaseAdapter, strategy: str, updated_at_column: str | None
+    adapter: BaseAdapter,
+    strategy: str,
+    updated_at_column: str | None,
+    initial_valid_from: str | None = None,
 ) -> tuple[str, ...]:
     return adapter.render_create_initial_snapshot_destination(
         table_type=TableType.PERMANENT,
@@ -167,11 +176,13 @@ def _current_initial(
         observed_at_column=None,
         valid_from_column="valid_from",
         valid_to_column="valid_to",
-        initial_valid_from=None,
+        initial_valid_from=initial_valid_from,
     )
 
 
-def _current_timestamp_apply(adapter: BaseAdapter, hard_deletes: bool) -> tuple[str, ...]:
+def _current_timestamp_apply(
+    adapter: BaseAdapter, hard_deletes: bool, initial_valid_from: str | None = None
+) -> tuple[str, ...]:
     return adapter.render_apply_timestamp_snapshot_changes(
         target=SnapshotChangeTarget(
             destination=_TARGET,
@@ -183,12 +194,15 @@ def _current_timestamp_apply(adapter: BaseAdapter, hard_deletes: bool) -> tuple[
         ),
         updated_at_column="updated_at",
         observed_at_column=None,
-        initial_valid_from=None,
+        initial_valid_from=initial_valid_from,
         invalidate_hard_deletes=hard_deletes,
     )
 
 
-def _current_check_apply(adapter: BaseAdapter, hard_deletes: bool) -> tuple[str, ...]:
+def _current_check_apply(
+    adapter: BaseAdapter, hard_deletes: bool, initial_valid_from: str | None = None
+) -> tuple[str, ...]:
+    dated: bool = initial_valid_from == InitialValidFrom.UPDATED_AT
     return adapter.render_apply_check_snapshot_changes(
         target=SnapshotChangeTarget(
             destination=_TARGET,
@@ -196,12 +210,14 @@ def _current_check_apply(adapter: BaseAdapter, hard_deletes: bool) -> tuple[str,
             unique_key=_KEY,
             valid_from_column="valid_from",
             valid_to_column="valid_to",
-            output_columns=("customer_id", "status"),
+            output_columns=("customer_id", "status", "updated_at")
+            if dated
+            else ("customer_id", "status"),
         ),
         check_columns=("status",),
-        updated_at_column=None,
+        updated_at_column="updated_at" if dated else None,
         observed_at_column=None,
-        initial_valid_from=None,
+        initial_valid_from=initial_valid_from,
         invalidate_hard_deletes=hard_deletes,
     )
 
@@ -261,6 +277,32 @@ CURRENT_CHECK_HARD_DELETES: SnapshotExecutionKind = SnapshotExecutionKind(
     source_select_sql=_current_check_row_sql,
     render_initial=lambda adapter: _current_initial(adapter, "check", None),
     render_apply=lambda adapter: _current_check_apply(adapter, True),
+    history_sql=_history_sql("status"),
+)
+CURRENT_TIMESTAMP_FROM_RUN_TIME: SnapshotExecutionKind = SnapshotExecutionKind(
+    source_select_sql=_current_timestamp_row_sql,
+    render_initial=lambda adapter: _current_initial(
+        adapter, "timestamp", "updated_at", InitialValidFrom.EXECUTION_TIME
+    ),
+    render_apply=lambda adapter: _current_timestamp_apply(
+        adapter, False, InitialValidFrom.EXECUTION_TIME
+    ),
+    history_sql=_history_sql("plan"),
+)
+CURRENT_CHECK_FROM_UPDATED_AT: SnapshotExecutionKind = SnapshotExecutionKind(
+    source_select_sql=_current_dated_check_row_sql,
+    render_initial=lambda adapter: _current_initial(
+        adapter, "check", "updated_at", InitialValidFrom.UPDATED_AT
+    ),
+    render_apply=lambda adapter: _current_check_apply(adapter, False, InitialValidFrom.UPDATED_AT),
+    history_sql=_history_sql("status"),
+)
+CURRENT_CHECK_FROM_UPDATED_AT_HARD_DELETES: SnapshotExecutionKind = SnapshotExecutionKind(
+    source_select_sql=_current_dated_check_row_sql,
+    render_initial=lambda adapter: _current_initial(
+        adapter, "check", "updated_at", InitialValidFrom.UPDATED_AT
+    ),
+    render_apply=lambda adapter: _current_check_apply(adapter, True, InitialValidFrom.UPDATED_AT),
     history_sql=_history_sql("status"),
 )
 
