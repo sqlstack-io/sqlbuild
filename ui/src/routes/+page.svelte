@@ -40,25 +40,35 @@
 	/** Each top-level folder as a selection, for the folder rows' links to the catalog. */
 	const folderSelection = $derived(folderSelections(catalog.data ?? []));
 	// Node states change with every build, many a second in a large run, so the overview takes the shared
-	// listing at once when it first arrives or its target changes, and after that at most every 3 s: a burst of
-	// changes is one read of the overview, and the reads behind it are held until their own signals.
+	// listing at once when it first arrives, is read again or its target changes, and node state changes at most
+	// every 3 s: a burst of them is one read of the overview, and the reads behind it are held until their own signals.
 	type TakenNodes = { nodes: CatalogNode[] | undefined; error: string | null; scopeKey: string | null };
 	const takenNow = (): TakenNodes => ({ nodes: catalog.data, error: catalog.error, scopeKey: catalogNodes.view.scopeKey ?? null });
 	let taken = $state.raw<TakenNodes>(untrack(takenNow));
 	const takeLater = throttled(async () => void (taken = untrack(takenNow)), 3_000);
+	let listing = false;
 	$effect(() => {
 		const now = takenNow();
+		const loading = catalog.loading;
 		untrack(() => {
-			if (!taken.nodes || taken.scopeKey !== now.scopeKey || now.error !== taken.error) taken = now;
-			else if (now.nodes !== taken.nodes) takeLater.request();
+			const listed = listing && !loading;
+			listing = loading;
+			if (!taken.nodes || taken.scopeKey !== now.scopeKey || now.error !== taken.error || (listed && now.nodes !== taken.nodes)) {
+				takeLater.cancel();
+				taken = now;
+			} else if (now.nodes !== taken.nodes) takeLater.request();
 		});
 	});
 	$effect(() => () => takeLater.cancel());
+	// Whether a read now would show the nodes as listed: the taken listing is the shared one, and no listing read is
+	// under way. A read from an older listing, such as one taken during a sync, can't show a condition cleared.
+	const nodesCurrent = $derived(taken.nodes === catalog.data && !catalog.loading);
 	// Replaced whole on each read, never changed in place: kept raw, so its lists of nodes aren't made reactive.
 	// Reads again when the taken listing changes; until it is held the overview waits for it rather than
 	// listing every node a second time.
 	// Each read is noted with its scope and whether node state had settled (no sync running, the last one
-	// succeeded) when it began, so cleared acknowledgements are judged only from a read that can show them.
+	// succeeded, and its nodes the current listing) when it began, so cleared acknowledgements are judged only
+	// from a read that can show them.
 	let lastRead = $state.raw<JudgedRead<Overview> | null>(null);
 	const overview = createResource((client, scope) => {
 		const { nodes, error, scopeKey } = taken;
@@ -67,7 +77,7 @@
 		if (nodes && scopeKey !== scope.locationId) return new Promise<never>(() => {});
 		const nodesSettled = untrack(() => {
 			const sync = app.warehouseSync;
-			return !client.supports('getWarehouseSync') || (sync !== null && !sync.syncing && !sync.lastError);
+			return nodesCurrent && (!client.supports('getWarehouseSync') || (sync !== null && !sync.syncing && !sync.lastError));
 		});
 		return client.overview(scope, nodes).then((read) => {
 			if (!read) return read;
@@ -158,13 +168,14 @@
 	// syncing or its last sync failed, when nodes out of date may just not be known yet. Every viewer sends
 	// the same event, which the server applies once; runs are acknowledged for good and never withdrawn.
 	// The first read on opening the page usually begins before the sync status arrives, so it can't be
-	// judged for nodes out of date; once node state is known to have settled, that read is taken again once.
+	// judged for nodes out of date; once node state is known to have settled, and the Overview holds the current
+	// listing, that read is taken again once.
 	const reread = new WeakSet<object>();
 	$effect(() => {
 		const read = lastRead;
 		const sync = app.warehouseSync;
 		if (!read || read.nodesSettled || read.scopeKey !== app.scope?.locationId) return;
-		if (!sync || sync.syncing || sync.lastError || reread.has(read)) return;
+		if (!sync || sync.syncing || sync.lastError || !nodesCurrent || reread.has(read)) return;
 		reread.add(read);
 		untrack(() => overview.refresh());
 	});
