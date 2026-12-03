@@ -48,15 +48,18 @@ function apiReads(page: Page) {
 }
 const runReads = (reads: Record<string, number>) => Object.keys(reads).filter((k) => k.startsWith('runs'));
 
-/** Holds the change feed shut until the returned function opens it, so a first load counts only the page's own reads. */
-async function holdFeed(page: Page): Promise<() => void> {
-	let open = () => {};
-	const held = new Promise<void>((resolve) => (open = resolve));
-	await page.route(/\/targets\/[^/]+\/changes$/, async (route) => {
-		await held;
-		await route.continue();
-	});
-	return open;
+/** Holds the change feed shut for the rest of the test, so a first load counts only the page's own reads. */
+async function holdFeed(page: Page): Promise<void> {
+	await page.route(/\/targets\/[^/]+\/changes$/, () => new Promise<void>(() => {}));
+}
+
+/** Waits until the page has made no read for 1.5 s, so a first load is over before a stretch is measured. */
+async function quiet(page: Page, reads: { count: () => number }): Promise<void> {
+	await expect.poll(async () => {
+		const seen = reads.count();
+		await page.waitForTimeout(1500);
+		return reads.count() === seen;
+	}, { timeout: 30_000 }).toBe(true);
 }
 
 test('a cold open of a group run page reads each run once, and its cost once for the whole group', async ({ page }) => {
@@ -64,11 +67,7 @@ test('a cold open of a group run page reads each run once, and its cost once for
 	await holdFeed(page);
 	await page.goto(`${server.uiUrl}/runs/${group}`);
 	await expect(page.getByText('hold_job').first()).toBeVisible({ timeout: 30_000 });
-	await expect.poll(async () => {
-		const seen = reads.count();
-		await page.waitForTimeout(1500);
-		return reads.count() === seen;
-	}, { timeout: 30_000 }).toBe(true);
+	await quiet(page, reads);
 	const first = reads.since(0);
 	const runs = ['group', 'load_job', 'stage_job', 'hold_job'];
 	expect(Object.fromEntries(runs.map((run) => [run, first[`runs/<${run}>/follow`] ?? 0])), JSON.stringify(first)).toEqual(Object.fromEntries(runs.map((run) => [run, 1])));
@@ -81,7 +80,7 @@ test('a group page with its run under way reads no run, job or runs listing whil
 	const reads = apiReads(page);
 	await page.goto(`${server.uiUrl}/jobs/nightly_job_group`);
 	await expect(page.getByRole('link', { name: /Latest run: Running/ })).toBeVisible({ timeout: 30_000 });
-	await page.waitForTimeout(6000);
+	await quiet(page, reads);
 	const from = reads.count();
 	await page.waitForTimeout(12_000);
 	const idle = reads.since(from);
@@ -94,10 +93,10 @@ test('a group run page reads only its running job run while it is held, then onl
 	const reads = apiReads(page);
 	await page.goto(`${server.uiUrl}/runs/${group}`);
 	await expect(page.getByText('hold_job').first()).toBeVisible({ timeout: 30_000 });
-	await page.waitForTimeout(6000);
+	await quiet(page, reads);
 
-	// Held: the finished jobs and the runs listings are not read again. The held worker delivers its log and output
-	// on a timer, each a progress signal for its own run, so that run and the group are read at most once a delivery.
+	// Held: the finished jobs and the runs listings are not read again. The held job run still signals progress now
+	// and then (one read of it and of the group in 12 s, each time this was measured), so those two are bounded.
 	let from = reads.count();
 	await page.waitForTimeout(12_000);
 	const idle = reads.since(from);

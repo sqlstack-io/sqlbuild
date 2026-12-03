@@ -5,7 +5,7 @@ import { RealServer } from './server';
 
 // A real location whose warehouse file can't be opened: its run-history sync reports that it can't reach the
 // warehouse, the top bar and the Overview name it while the location page updates in place, and all of it clears
-// once a run ends with the file readable again.
+// once the file is readable again and the location's own retry, every 30 to 60 s, reads it.
 test.use({ viewport: { width: 1920, height: 1000 } });
 
 let server: RealServer;
@@ -19,8 +19,11 @@ test.beforeAll(async () => {
 });
 
 test.afterAll(async () => {
-	chmodSync(warehouse, 0o644);
-	await server?.down();
+	try {
+		if (warehouse) chmodSync(warehouse, 0o644);
+	} finally {
+		await server?.down();
+	}
 });
 
 /** Runs load_job to its end; a run ending is what starts the location's sync. */
@@ -45,6 +48,8 @@ test('a sync that can’t reach the warehouse is named in the banner and needs a
 	await expect(line).toContainText('failing', { timeout: 60_000 });
 	const banner = page.getByTestId('platform-banner');
 	await expect(banner).toContainText('shop: warehouse sync failing');
+	// The reason is listed once, on the location's page, not in the top bar.
+	await expect(banner).not.toContainText("can't reach the warehouse");
 	await expect(banner).not.toHaveClass(/critical/);
 	await expect(banner.getByRole('link', { name: 'View' })).toHaveAttribute('href', /\/locations\/.*#problems/);
 	expect(await page.evaluate(() => (window as unknown as { stillLoaded?: boolean }).stillLoaded)).toBe(true);
@@ -55,9 +60,9 @@ test('a sync that can’t reach the warehouse is named in the banner and needs a
 	await expect(issue).toHaveCount(1, { timeout: 30_000 });
 	await expect(page.getByTestId('platform-banner')).toHaveCount(0);
 
+	// The failing sync retries on its own timer, up to 60 s apart, so recovery waits for that retry, not for a run.
 	chmodSync(warehouse, 0o644);
-	await runToEnd();
-	await expect(issue).toHaveCount(0, { timeout: 60_000 });
+	await expect(issue).toHaveCount(0, { timeout: 150_000 });
 	await page.goto(`${server.uiUrl}/locations`);
 	await expect(page.getByText('Location processes')).toBeVisible({ timeout: 30_000 });
 	await expect(page.getByTestId('platform-banner')).toHaveCount(0);

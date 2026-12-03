@@ -6,7 +6,7 @@ import { FakeControl, LOCATIONS, type FakeGroupRun } from './support/fake-contro
 // show the group run read that job run again and nothing about the others, and nothing listing runs.
 // Each measured stretch ends well inside the app shell's 30 s poll, which reads the run listing.
 // A cold open, a page with nothing moving and one job run ending run on a real server in e2e/real/live-reads.spec.ts;
-// these stay faked because they drive the page's clock or need many job runs moving at once.
+// these stay faked because they drive the page's clock, or move one job run while the others of a running group stay still.
 
 const JOBS = ['load_orders', 'stage_orders', 'orders_mart', 'customers_mart'];
 const GROUP = 'nightly';
@@ -25,6 +25,37 @@ async function readsAfter(page: Page, fake: FakeControl, from: number, endpoint:
 	await page.waitForTimeout(3500);
 	return fake.readsSince(from);
 }
+
+const without = (reads: Record<string, number>, ...endpoints: string[]) => Object.fromEntries(Object.entries(reads).filter(([k]) => !endpoints.includes(k)));
+
+test('a group run page reads again only the job run that moved, and nothing when nothing moves', async ({ page }) => {
+	const { fake, run } = server();
+	await fake.install(page);
+	await page.goto(`/runs/${run.id}`);
+	await expect(page.getByText(run.members[0].jobKey).first()).toBeVisible({ timeout: 20_000 });
+	await page.waitForTimeout(4000);
+
+	// Idle: no change, no reads.
+	const idleFrom = fake.requested.length;
+	await page.waitForTimeout(5000);
+	expect(fake.readsSince(idleFrom)).toEqual({});
+
+	// One job run moves on twice: its nodes and what the page follows of it are read again, and the run
+	// with its job runs; no other job run, and no listing of runs.
+	const moving = run.members[2];
+	const from = fake.requested.length;
+	fake.advance(moving);
+	fake.advance(moving);
+	const reads = await readsAfter(page, fake, from, `runs/<${moving.jobKey}>/follow`);
+	const others = run.members.filter((m) => m !== moving).map((m) => `<${m.jobKey}>`);
+	expect(Object.keys(reads).filter((k) => others.some((o) => k.includes(o)))).toEqual([]);
+	expect(Object.keys(reads).filter((k) => k.startsWith('runs?') && !k.startsWith('runs?run='))).toEqual([]);
+	expect(reads[`runs/<${moving.jobKey}>/nodes`]).toBeGreaterThanOrEqual(1);
+	// The group run itself has no news, so its own reads stay as they were.
+	expect(Object.keys(reads).filter((k) => k.startsWith(`runs/<${GROUP}>/`))).toEqual([]);
+	// A burst of signals is one reload of each read, not one per signal.
+	expect(Math.max(...Object.values(without(reads)))).toBeLessThanOrEqual(2);
+});
 
 // The page's clock is driven in 3 s ticks of three 1 s steps, so what is counted is reads per tick of its throttles,
 // not per second of however long the machine took: a read that skips its throttle reloads after each step's burst of
@@ -124,6 +155,27 @@ test('a read that answered slowly is not asked again until as long again has pas
 	await expect.poll(() => asked).toBe(before + 2);
 	await page.waitForTimeout(1500);
 	expect(asked).toBe(before + 2);
+});
+
+test('a group page with its run under way reads only that run as a job run moves, not the jobs or runs listings', async ({ page }) => {
+	const { fake, run } = server();
+	await fake.install(page);
+	await page.goto(`/jobs/${GROUP}`);
+	await expect(page.getByText(run.members[0].jobKey).first()).toBeVisible({ timeout: 20_000 });
+	await page.waitForTimeout(4000);
+
+	const idleFrom = fake.requested.length;
+	await page.waitForTimeout(5000);
+	expect(fake.readsSince(idleFrom)).toEqual({});
+
+	const moving = run.members[1];
+	const from = fake.requested.length;
+	fake.advance(moving);
+	fake.advance(moving);
+	const reads = await readsAfter(page, fake, from, `runs/<${moving.jobKey}>/nodes`);
+	// The run with its job runs, and the nodes of the one that moved; its cursor tells the others apart.
+	expect(reads).toEqual({ [`runs?run=<${GROUP}>`]: reads[`runs?run=<${GROUP}>`], [`runs/<${moving.jobKey}>/nodes`]: reads[`runs/<${moving.jobKey}>/nodes`] });
+	expect(reads[`runs?run=<${GROUP}>`]).toBeLessThanOrEqual(2);
 });
 
 test('the runs list refreshes a shown run under way as it moves, and not for a job run it does not show', async ({ page }) => {
