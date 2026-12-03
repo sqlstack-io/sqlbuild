@@ -1,6 +1,6 @@
-//! A target's authored command-group warehouse.
+//! A named warehouse as a setting or `--warehouse` chose it.
 
-/// One target's authored, unexpanded warehouse for a command group: the name `<group>_warehouse` gives and the warehouse `[targets.<target>.warehouses]` maps it to, with the file setting each.
+/// The warehouse a name means on one target, unexpanded, with where the name was chosen and the file defining it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AuthoredWarehouse {
     /// The warehouse the name maps to, before `${...}` expansion.
@@ -8,22 +8,17 @@ pub struct AuthoredWarehouse {
     /// The warehouse name, a key of `[targets.<target>.warehouses]`.
     pub name: String,
     pub target_name: String,
-    /// The `WarehouseGroup` value, `build`, `query` or `sync`.
-    pub group: String,
-    /// The file that sets `<group>_warehouse`.
-    pub file_name: String,
     /// The file whose `[targets.<target>.warehouses]` defines the name.
     pub warehouse_file: String,
+    /// What chose the name, such as `sqlbuild_project.toml [targets.dev] build_warehouse = "large"` or `--warehouse large`.
+    pub source: String,
 }
 
 impl AuthoredWarehouse {
-    /// `<file> [targets.<target>] <group>_warehouse = "<name>"`.
+    /// What chose the name.
     #[must_use]
     pub fn source(&self) -> String {
-        format!(
-            "{} [targets.{}] {}_warehouse = \"{}\"",
-            self.file_name, self.target_name, self.group, self.name
-        )
+        self.source.clone()
     }
 
     /// The template label of the warehouse the name maps to.

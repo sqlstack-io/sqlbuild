@@ -14,3 +14,4 @@ pub mod resolve_target_config;
 pub mod resolve_target_name;
 pub mod target_connection_problem;
 pub mod target_group_warehouse;
+pub mod target_warehouse_names;

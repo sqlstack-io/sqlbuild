@@ -29,6 +29,11 @@ _RAW_QUERY_DIFF_ARGS: tuple[str, ...] = (
     "--key",
     "order_id",
 )
+_CLI_NAMES: str = (
+    'build_warehouse = "build"\nquery_warehouse = "query"\n\n'
+    '[targets.dev.warehouses]\nbuild = "BUILD_WH"\nquery = "ADHOC_WH"\n'
+    'cli = "CLI_WH"\nquoted = \'"Adhoc WH"\'\n'
+)
 _LOCAL_QUERY_OVERRIDE: str = '[targets.dev]\nquery_warehouse = "query"\n\n[targets.dev.warehouses]\nquery = "LOCAL_ADHOC_WH"\n'
 _LOCAL_DUCKDB_OVERRIDE: str = (
     'adapter = "duckdb"\n\n'
@@ -66,12 +71,14 @@ _MISSING_ENV_QUERY_GROUP: str = 'build_warehouse = "build"\nquery_warehouse = "q
         ),
         CommandWarehouseCliTestCase(
             description="cli warehouse overrides the build group",
-            argv=("build", "--warehouse", "CLI_WH"),
+            argv=("build", "--warehouse", "cli"),
+            warehouses_section=_CLI_NAMES,
             expected_warehouse="CLI_WH",
         ),
         CommandWarehouseCliTestCase(
             description="cli warehouse overrides the query group",
-            argv=("query", "SELECT 1", "--warehouse", "CLI_WH"),
+            argv=("query", "SELECT 1", "--warehouse", "cli"),
+            warehouses_section=_CLI_NAMES,
             expected_warehouse="CLI_WH",
         ),
         CommandWarehouseCliTestCase(
@@ -87,8 +94,9 @@ _MISSING_ENV_QUERY_GROUP: str = 'build_warehouse = "build"\nquery_warehouse = "q
             expected_warehouse="BUILD_WH",
         ),
         CommandWarehouseCliTestCase(
-            description="quoted cli warehouse is passed through",
-            argv=("query", "SELECT 1", "--warehouse", '"Adhoc WH"'),
+            description="a cli name mapping to a quoted warehouse passes it through",
+            argv=("query", "SELECT 1", "--warehouse", "quoted"),
+            warehouses_section=_CLI_NAMES,
             expected_warehouse='"Adhoc WH"',
         ),
         CommandWarehouseCliTestCase(
@@ -212,10 +220,10 @@ def test_given_warehouse_groups_when_running_cli_then_output_reports_warehouse_s
         ),
         CommandWarehouseDebugJsonTestCase(
             description="cli warehouse reports the flag for both groups",
-            argv=("debug", "--json", "--no-connection", "--warehouse", "CLI_WH"),
+            argv=("debug", "--json", "--no-connection", "--warehouse", "cli"),
             expected_lines=(
-                ("build warehouse", "CLI_WH", "--warehouse"),
-                ("query warehouse", "CLI_WH", "--warehouse"),
+                ("build warehouse", "CLI_WH", "--warehouse cli"),
+                ("query warehouse", "CLI_WH", "--warehouse cli"),
                 ("warehouse", "CLI_WH", ""),
             ),
         ),
@@ -229,7 +237,7 @@ def test_given_warehouse_groups_when_running_debug_json_then_each_group_reports_
 ) -> None:
     write_snowflake_warehouse_project(
         project_dir=tmp_path,
-        warehouses_section='build_warehouse = "build"\nquery_warehouse = "query"\n\n[targets.dev.warehouses]\nbuild = "BUILD_WH"\nquery = "ADHOC_WH"\n',
+        warehouses_section=_CLI_NAMES,
         local_config="",
     )
 
@@ -286,6 +294,16 @@ def test_given_warehouse_groups_when_running_debug_json_then_each_group_reports_
             argv=("plan", "--warehouse", "  "),
             expected_exit_code=1,
             expected_fragments=("error[C261]: --warehouse requires a warehouse name",),
+        ),
+        CommandWarehouseExitTestCase(
+            description="a cli name the target does not define is rejected before connecting",
+            argv=("build", "--warehouse", "CLI_WH"),
+            expected_exit_code=1,
+            expected_fragments=(
+                "error[C261]: --warehouse names warehouse 'CLI_WH', which target dev does not define",
+                "use a name target dev defines (build, query), or add CLI_WH under "
+                "[targets.dev.warehouses]",
+            ),
         ),
         CommandWarehouseExitTestCase(
             description="injected cli warehouse is rejected before connecting",

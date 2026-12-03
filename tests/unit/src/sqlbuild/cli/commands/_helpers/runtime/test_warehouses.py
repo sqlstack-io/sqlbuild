@@ -121,12 +121,15 @@ _LOCAL_QUERY_OVERRIDE: dict[str, LocalTargetConfig] = {
             expected_source="connection warehouse",
         ),
         CommandWarehouseResolutionTestCase(
-            description="cli warehouse overrides the group",
+            description="a cli name overrides the group with the warehouse it names",
             command="build",
-            project_target=_PROJECT_GROUPS,
-            cli_warehouse="CLI_WH",
+            project_target={
+                **_PROJECT_GROUPS,
+                "warehouses": {"build": "BUILD_WH", "query": "ADHOC_WH", "cli": "CLI_WH"},
+            },
+            cli_warehouse="cli",
             expected_warehouse="CLI_WH",
-            expected_source="--warehouse",
+            expected_source="--warehouse cli",
         ),
         CommandWarehouseResolutionTestCase(
             description="unset group falls back to the connection warehouse",

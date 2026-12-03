@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::command_connection::_helpers::unknown_warehouse_name::unknown_warehouse_name;
+use crate::command_connection::_helpers::named_warehouse::named_warehouse;
 use crate::command_connection::constants::LOCAL_CONFIG_FILENAME;
 use crate::command_connection::errors::CommandConnectionError;
 use crate::command_connection::models::AuthoredWarehouse;
@@ -19,20 +19,7 @@ pub fn authored_warehouse(
         (None, Some(project)) => (project, PROJECT_CONFIG_FILENAME),
         (None, None) => return Ok(None),
     };
-    let Some((warehouse, warehouse_file)) = warehouses.get(&name) else {
-        let defined: Vec<&str> = warehouses.keys().map(String::as_str).collect();
-        return Err(unknown_warehouse_name(
-            &format!("{file_name} [targets.{target_name}] {group}_warehouse"),
-            target_name,
-            (&name, &defined),
-        ));
-    };
-    Ok(Some(AuthoredWarehouse {
-        warehouse: warehouse.clone(),
-        name,
-        target_name: target_name.to_owned(),
-        group: group.to_owned(),
-        file_name: file_name.to_owned(),
-        warehouse_file: (*warehouse_file).to_owned(),
-    }))
+    let subject: String = format!("{file_name} [targets.{target_name}] {group}_warehouse");
+    let source: String = format!("{subject} = \"{name}\"");
+    named_warehouse((&subject, source), (target_name, name), warehouses).map(Some)
 }

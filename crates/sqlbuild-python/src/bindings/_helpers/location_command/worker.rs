@@ -32,7 +32,7 @@ use crate::bindings::_helpers::cli::dispatch::command_facts;
 use crate::bindings::_helpers::cli::dispatch::warehouse_scope;
 use crate::bindings::_helpers::clone::clone_command::run_clone;
 use crate::bindings::_helpers::command_runtime::warehouses::WarehouseInputs;
-use crate::bindings::_helpers::command_runtime::warehouses::configured_warehouses;
+use crate::bindings::_helpers::command_runtime::warehouses::defines_warehouse_name;
 use crate::bindings::_helpers::compile_driver::rules_at_load::RulesAtLoadScope;
 use crate::bindings::_helpers::cost_report::deferred::collect_deferred_cost_after_finish;
 use crate::bindings::_helpers::freshness::freshness_command::run_freshness_command;
@@ -49,7 +49,6 @@ use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry as entry;
 use sqlbuild_python_base::records::main::fields::field::field;
 use sqlbuild_python_base::records::main::fields::replaced::replaced;
-use sqlbuild_python_front::compile_attachment::main::build_effective_connection_config::build_effective_connection_config;
 use sqlbuild_python_output::recall::main::write_stderr::write_stderr;
 use sqlbuild_python_output::recall::models::InvocationRecall;
 use sqlbuild_python_output::result_output::main::results::discard_reports::discard_reports;
@@ -210,7 +209,7 @@ fn run_command<'py>(
     Ok(code)
 }
 
-/// Why an ad-hoc run's `--warehouse` is refused; published jobs keep their authored warehouse.
+/// Why an ad-hoc run's `--warehouse` is refused: it names no warehouse the target defines. Published jobs keep their authored warehouse.
 fn unconfigured_warehouse(
     discovered: &Bound<'_, PyAny>,
     frozen: &RunRequest,
@@ -226,13 +225,11 @@ fn unconfigured_warehouse(
         .ok_or_else(|| PyValueError::new_err("frozen run warehouse must be text"))?;
     let selected_target: Bound<'_, PyAny> =
         PyString::new(discovered.py(), &frozen.target).into_any();
-    let connection: Bound<'_, PyAny> =
-        build_effective_connection_config(discovered, Some(selected_target.clone()), None, false)?;
     let inputs = WarehouseInputs {
         discovered_inputs: discovered,
         selected_target: &selected_target,
     };
-    if configured_warehouses(inputs, &connection)?.contains(warehouse) {
+    if defines_warehouse_name(inputs, warehouse)? {
         return Ok(None);
     }
     Ok(Some(
