@@ -130,12 +130,15 @@ export class RealServer {
 		const env = { RERUN_FIXTURE_GATE: this.gate, ...this.env };
 		this.start('server', SQB, ['server', '--config', config], this.dir, { ...env, SQLBUILD_CONTROL_DATABASE_URL: this.control });
 		this.start('location', SQB, ['location', 'serve', '--server', serverUrl, '--location-id', this.locationId, '--target', TARGET], this.dir, { ...env, SQLBUILD_LOCATION_TOKEN: token });
-		this.start('ui', 'npx', ['vite', 'preview', '--host', '127.0.0.1', '--port', String(uiPort), '--strictPort'], UI_DIR, {
+		// Vite itself, not through `npx`, which leaves its `vite preview` running when it is stopped.
+		this.start('ui', join(UI_DIR, 'node_modules', '.bin', 'vite'), ['preview', '--host', '127.0.0.1', '--port', String(uiPort), '--strictPort'], UI_DIR, {
 			SQB_SERVER_URL: serverUrl,
 			SQB_SERVER_ORIGIN: this.uiUrl,
 			SQB_SERVER_USER: USER
 		});
 		await this.until('the first version to publish', async () => (await this.generation()) === 1);
+		// The location reports in a moment after it publishes, and a plan is refused until it has.
+		await this.until('the location to report in', async () => this.psql(`SELECT count(*) FROM sqb_location_instances WHERE target = '${TARGET}'`, this.control).trim() !== '0');
 		await this.until('the UI preview to answer', async () => (await fetch(this.uiUrl).catch(() => null))?.ok === true);
 	}
 

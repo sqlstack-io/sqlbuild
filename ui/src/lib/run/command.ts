@@ -118,32 +118,55 @@ export function jobSelectionHref(job: string, selection: { select: string; exclu
 /** The plan of `sqb build --changed`: what changed, what runs downstream of it, and what waits for its job. */
 export const CHANGED_PLAN_HREF = planHref([], 'build', { flags: { '--changed': true } });
 
+/** What the "Build N changed" button counts: changed and never-built nodes, the downstream nodes they reach, and why its plan fails. */
+export type ChangedBuildCounts = { changed: number; neverBuilt: number; downstream: number | null; failing: string | null };
+
 /**
  * The counts the "Build N changed" button shows: the location's plan of `CHANGED_PLAN_HREF` when it
- * names a change (a plan with models it couldn't plan still names the rest), else the nodes whose
- * definitions changed, with the downstream count unknown, and why that plan is failing, if it is.
+ * names a change (a plan with models it couldn't plan still names the rest), split into the nodes that
+ * changed and those never built, which the plan also builds; else the nodes whose definitions changed,
+ * with the downstream count unknown. `failing` is why that plan is failing, if it is.
  */
-export function changedBuildCounts(definitionChanged: number, build: ChangedBuild | null): { changed: number; downstream: number | null; failing: string | null } {
+export function changedBuildCounts(definitionChanged: number, build: ChangedBuild | null, neverBuilt: ReadonlySet<string> = NONE): ChangedBuildCounts {
 	const failing = build?.failing ?? null;
-	return build?.changed.length ? { changed: build.changed.length, downstream: build.downstream.length, failing } : { changed: definitionChanged, downstream: null, failing };
+	if (!build?.changed.length) return { changed: definitionChanged, neverBuilt: 0, downstream: null, failing };
+	let fresh = 0;
+	for (const key of build.changed) if (neverBuilt.has(key)) fresh++;
+	return { changed: build.changed.length - fresh, neverBuilt: fresh, downstream: build.downstream.length, failing };
 }
 
-/** The "Build N changed" button's main label, its lighter bracketed part (null without one), and its tooltip. */
+const NONE: ReadonlySet<string> = new Set();
+
+/**
+ * The keys of the plan's nodes that have never been built. A plain loop, and none at all without a plan:
+ * the catalog can hold tens of thousands of nodes, and the plan names a few.
+ */
+export function neverBuiltOf(build: ChangedBuild | null, nodes: readonly { key: string; status: string | null }[] | undefined): Set<string> {
+	const neverBuilt = new Set<string>();
+	if (!build?.changed.length || !nodes) return neverBuilt;
+	const planned = new Set(build.changed);
+	for (const node of nodes) if (node.status === 'not_built' && planned.has(node.key)) neverBuilt.add(node.key);
+	return neverBuilt;
+}
+
+/** The button's main label, its lighter bracketed part (null without one), and its tooltip. */
 export type ChangedBuildLabel = { label: string; extra: string | null; tooltip: string };
 
 /**
  * The label of the button that opens `CHANGED_PLAN_HREF`: `Build 30 changed (+65)` in a top bar,
- * `Build 30 changed (+65 downstream)` in the overview banner. `downstream` is how many more nodes the
- * plan runs beyond the changed ones; the brackets are left out at 0 and when it is unknown (null).
- * While the location's plan is failing, the tooltip gives its reason instead.
+ * `Build 30 changed (+65 downstream)` in the overview banner, and `Build 32` once never-built nodes are
+ * among them. `downstream` is how many more nodes the plan runs beyond those; the brackets are left out
+ * at 0 and when it is unknown (null). While the location's plan is failing, the tooltip gives its reason instead.
  */
-export function changedBuildLabel(changed: number, downstream: number | null, place: 'bar' | 'banner', failing: string | null = null): ChangedBuildLabel {
-	if (failing) return { label: `Build ${changed} changed`, extra: null, tooltip: `Plan failing: ${failing}` };
-	const nodes = changed === 1 ? '1 changed node' : `${changed} changed nodes`;
-	const reaches = changed === 1 ? 'it reaches' : 'they reach';
+export function changedBuildLabel({ changed, neverBuilt, downstream, failing }: ChangedBuildCounts, place: 'bar' | 'banner'): ChangedBuildLabel {
+	const label = neverBuilt ? `Build ${changed + neverBuilt}` : `Build ${changed} changed`;
+	if (failing) return { label, extra: null, tooltip: `Plan failing: ${failing}` };
+	const reaches = changed + neverBuilt === 1 ? 'it reaches' : 'they reach';
 	const reach = downstream === null ? ` and the downstream nodes ${reaches}` : downstream === 0 ? '' : ` and the ${plural(downstream, 'downstream node')} ${reaches}`;
+	// One "and" per sentence: "the 1 changed node, 2 never-built nodes and the 3 downstream nodes they reach".
+	const nodes = [changed ? plural(changed, 'changed node') : '', neverBuilt ? plural(neverBuilt, 'never-built node') : ''].filter(Boolean).join(reach ? ', ' : ' and ');
 	return {
-		label: `Build ${changed} changed`,
+		label,
 		extra: downstream ? (place === 'bar' ? ` (+${downstream})` : ` (+${downstream} downstream)`) : null,
 		tooltip: `Plan a build of the ${nodes}${reach}. You review the plan before anything runs.`
 	};
