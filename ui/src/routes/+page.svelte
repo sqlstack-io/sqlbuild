@@ -178,9 +178,16 @@
 	const staleListed = $derived(issues.some(({ item }) => item.kind === 'stale_models'));
 	// Until the first read settles there is nothing to judge, so no attention panel or line shows.
 	const loaded = $derived(data !== null);
-	// The panel shows only while something needs attention; its edge takes the worst item's tone.
+	// The panel shows only while something needs attention; its edge takes the worst item's tone, and stays
+	// muted, as the rows' icons are, when only notes are open.
 	const healthTone = $derived(
-		issues.some((i) => i.view.tone === 'error') ? 'var(--sb-error)' : issues.some((i) => i.view.tone === 'warning') ? 'var(--sb-warning)' : 'var(--sb-stale)'
+		issues.some((i) => i.view.tone === 'error')
+			? 'var(--sb-error)'
+			: issues.some((i) => i.view.tone === 'warning')
+				? 'var(--sb-warning)'
+				: issues.some((i) => i.view.tone === 'stale')
+					? 'var(--sb-stale)'
+					: 'var(--muted-foreground)'
 	);
 	const latest = $derived(data?.latestRun ?? null);
 	const latestText = $derived(latest ? `Last run ${runStatusLabel[latest.status].toLowerCase()} ${formatAgo(latest.endedAt, app.now)}` : 'No runs yet');
@@ -479,8 +486,8 @@
 
 <style>
 	.health, .metric-strip, .surface-panel { box-shadow: var(--panel-shadow); border: 1px solid var(--panel-border); border-radius: 2px; background: var(--card); }
-	/* A list, not an alarm: the panel keeps the usual border, and only the icons carry each item's tone. */
-	.health { overflow: hidden; }
+	/* The panel's edge and border take its worst item's tone, so how bad it is reads before any word does. */
+	.health { overflow: hidden; border-color: color-mix(in srgb, var(--tone) 45%, var(--panel-border)); border-left: 3px solid var(--tone); }
 	.health-head { display: flex; min-height: 49px; align-items: center; padding: 8px 13px; }
 	.issues { border-top: 1px solid var(--inner-line); }
 	/* Rows share the columns, so times, Acknowledge and links line up down the list. */
