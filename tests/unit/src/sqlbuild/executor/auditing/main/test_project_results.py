@@ -35,6 +35,9 @@ from tests.unit.src.sqlbuild.executor.auditing.main._test_types import (
 from tests.unit.src.sqlbuild.executor.auditing.main.helpers import (
     build_projection_entry,
     build_projection_result,
+    schema_found,
+    schema_lookup_fails,
+    schema_missing,
     writer_adapter,
 )
 
@@ -422,19 +425,19 @@ def test_given_publication_scope_when_audits_complete_then_events_precede_batch_
     [
         RefusedSchemaCreateCase(
             description="an existing schema still gets its history",
-            schema_exists=True,
+            schema_exists=schema_found,
             expected_written_count=1,
             expected_degraded=False,
         ),
         RefusedSchemaCreateCase(
             description="a missing schema degrades the history write",
-            schema_exists=False,
+            schema_exists=schema_missing,
             expected_written_count=0,
             expected_degraded=True,
         ),
         RefusedSchemaCreateCase(
             description="a failing schema lookup degrades the history write",
-            schema_exists=None,
+            schema_exists=schema_lookup_fails,
             expected_written_count=0,
             expected_degraded=True,
         ),
@@ -454,12 +457,6 @@ def test_given_refused_schema_create_when_projected_then_history_needs_only_an_e
         del connection
         raise PermissionError(f"permission denied: {sql}")
 
-    def schema_exists(**kwargs: object) -> bool:
-        del kwargs
-        if test_case.schema_exists is None:
-            raise ConnectionError("connection lost")
-        return test_case.schema_exists
-
     adapter: Any = cast(
         Any,
         SimpleNamespace(
@@ -467,7 +464,7 @@ def test_given_refused_schema_create_when_projected_then_history_needs_only_an_e
                 **vars(writer_adapter()),
                 "execute": refuse,
                 "render_create_schema": lambda **kwargs: ("CREATE SCHEMA IF NOT EXISTS analytics",),
-                "schema_exists": schema_exists,
+                "schema_exists": test_case.schema_exists,
             }
         ),
     )

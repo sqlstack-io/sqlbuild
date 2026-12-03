@@ -162,3 +162,18 @@ def execute_entry_reporting_errors(
         run_scope_phase=AuditRunScope.FINAL,
         quality_scope="source",
     )
+
+
+def schema_found(**kwargs: object) -> bool:
+    del kwargs
+    return True
+
+
+def schema_missing(**kwargs: object) -> bool:
+    del kwargs
+    return False
+
+
+def schema_lookup_fails(**kwargs: object) -> bool:
+    del kwargs
+    raise ConnectionError("connection lost")
