@@ -5310,6 +5310,8 @@ export interface components {
             /** @description Each node a claimed run waits to write while another run holds it; empty when it waits for none. */
             waiting_for?: components["schemas"]["NodeWait"][];
             window?: null | components["schemas"]["RunWindow"];
+            /** @description What the run does: a build, or a clone or janitor that copies or cleans up each object as a node. */
+            work?: components["schemas"]["RunWork"];
         };
         /** @description The authorized selection and pinned execution inputs are immutable once requested. */
         RunRequest: {
@@ -5449,6 +5451,16 @@ export interface components {
             kind: "integer";
             /** Format: int64 */
             start: number;
+        };
+        /** @description What a run does, read from its frozen request; a request without a command builds. */
+        RunWork: {
+            /**
+             * @description The target a clone run copies from; null for every other run.
+             * @default null
+             */
+            clone_from: string | null;
+            /** @default build */
+            command: components["schemas"]["RunCommand"];
         };
         /** @description The sync running now: when it started, when it last moved forward, and how far it has got. */
         RunningSync: {

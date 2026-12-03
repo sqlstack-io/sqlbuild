@@ -43,6 +43,7 @@ from tests.integration.src.sqlbuild.executor.dynamic_pauses.helpers import (
     PausingDuckDbAdapter,
     build_lease_project,
     lease_project_case,
+    lease_runtime,
     pause_events,
     pause_table_names,
     plan_lease_project,
@@ -96,7 +97,7 @@ def test_given_first_build_when_creating_dynamic_model_then_pauses_it_until_the_
         adapter=adapter,
         connection=connection,
         case=lease_project_case(orders_query=_ORDERS, report_locations={}, refresh_on_build=False),
-        runtime=BuildRuntimeParams(run_id="first_run", pause_dynamic=test_case.pause_dynamic),
+        runtime=lease_runtime(run_id="first_run", pause_dynamic=test_case.pause_dynamic),
         database_path=database_path,
     )
 
@@ -200,7 +201,7 @@ def test_given_built_dynamic_model_when_building_again_then_pauses_only_what_it_
             report_locations=test_case.report_locations,
             refresh_on_build=test_case.refresh_on_build,
         ),
-        runtime=BuildRuntimeParams(run_id="first_run"),
+        runtime=lease_runtime(run_id="first_run"),
         database_path=database_path,
     )
     adapter.operations.clear()
@@ -215,7 +216,7 @@ def test_given_built_dynamic_model_when_building_again_then_pauses_only_what_it_
             refresh_on_build=test_case.refresh_on_build,
             totals_query=test_case.second_totals_query,
         ),
-        runtime=BuildRuntimeParams(run_id="second_run"),
+        runtime=lease_runtime(run_id="second_run"),
         database_path=database_path,
         select=test_case.second_select,
     )
@@ -243,7 +244,7 @@ def test_given_pause_dynamic_target_when_building_then_models_stay_suspended_and
     connection: Any,
     database_path: Path,
 ) -> None:
-    paused: BuildRuntimeParams = BuildRuntimeParams(
+    paused: BuildRuntimeParams = lease_runtime(
         run_id="first_run", pause_dynamic=test_case.pause_dynamic
     )
     _ = build_lease_project(
@@ -305,7 +306,7 @@ def test_given_hold_of_a_stopped_build_when_building_then_takes_it_over_and_resu
         adapter=adapter,
         connection=connection,
         case=lease_project_case(orders_query=_ORDERS, report_locations={}, refresh_on_build=False),
-        runtime=BuildRuntimeParams(run_id="first_run"),
+        runtime=lease_runtime(run_id="first_run"),
         database_path=database_path,
     )
     changed: LeaseProject = lease_project_case(
@@ -314,7 +315,7 @@ def test_given_hold_of_a_stopped_build_when_building_then_takes_it_over_and_resu
     dead: DynamicHold | None = hold_dynamic_models(
         plan=plan_lease_project(adapter=adapter, connection=connection, case=changed),
         adapter=adapter,
-        runtime=BuildRuntimeParams(run_id="dead_run"),
+        runtime=lease_runtime(run_id="dead_run"),
         connection_config={"database": str(database_path)},
     )
     assert dead is not None
@@ -325,7 +326,7 @@ def test_given_hold_of_a_stopped_build_when_building_then_takes_it_over_and_resu
         adapter=adapter,
         connection=connection,
         case=changed,
-        runtime=BuildRuntimeParams(
+        runtime=lease_runtime(
             run_id="second_run",
             dynamic_heartbeat_grace_seconds=test_case.grace_seconds,
             ignore_dynamic_grace=test_case.ignore_grace,
@@ -372,7 +373,7 @@ def test_given_live_hold_when_building_then_stops_before_any_change(
         adapter=adapter,
         connection=connection,
         case=lease_project_case(orders_query=_ORDERS, report_locations={}, refresh_on_build=False),
-        runtime=BuildRuntimeParams(run_id="first_run"),
+        runtime=lease_runtime(run_id="first_run"),
         database_path=database_path,
     )
     changed: LeaseProject = lease_project_case(
@@ -381,7 +382,7 @@ def test_given_live_hold_when_building_then_stops_before_any_change(
     dead: DynamicHold | None = hold_dynamic_models(
         plan=plan_lease_project(adapter=adapter, connection=connection, case=changed),
         adapter=adapter,
-        runtime=BuildRuntimeParams(run_id="dead_run"),
+        runtime=lease_runtime(run_id="dead_run"),
         connection_config={"database": str(database_path)},
     )
     assert dead is not None
@@ -393,7 +394,7 @@ def test_given_live_hold_when_building_then_stops_before_any_change(
             adapter=adapter,
             connection=connection,
             case=changed,
-            runtime=BuildRuntimeParams(
+            runtime=lease_runtime(
                 run_id="second_run",
                 dynamic_heartbeat_grace_seconds=test_case.grace_seconds,
                 ignore_dynamic_grace=test_case.ignore_grace,
@@ -436,7 +437,7 @@ def test_given_held_models_when_build_runs_then_heartbeat_writes_on_its_own_conn
         adapter=adapter,
         connection=connection,
         case=lease_project_case(orders_query=_ORDERS, report_locations={}, refresh_on_build=False),
-        runtime=BuildRuntimeParams(run_id="first_run"),
+        runtime=lease_runtime(run_id="first_run"),
         database_path=database_path,
     )
     changed: LeaseProject = lease_project_case(
@@ -445,7 +446,7 @@ def test_given_held_models_when_build_runs_then_heartbeat_writes_on_its_own_conn
     hold: DynamicHold | None = hold_dynamic_models(
         plan=plan_lease_project(adapter=adapter, connection=connection, case=changed),
         adapter=adapter,
-        runtime=BuildRuntimeParams(run_id="beating_run"),
+        runtime=lease_runtime(run_id="beating_run"),
         connection_config={"database": str(database_path)},
         heartbeat_seconds=test_case.heartbeat_seconds,
     )
@@ -485,7 +486,7 @@ def test_given_build_output_when_hold_reports_then_line_reaches_the_lifecycle_wr
         adapter=adapter,
         connection=connection,
         case=lease_project_case(orders_query=_ORDERS, report_locations={}, refresh_on_build=False),
-        runtime=BuildRuntimeParams(run_id="first_run"),
+        runtime=lease_runtime(run_id="first_run"),
         database_path=database_path,
     )
     adapter.states.update(test_case.states_before_second)
@@ -497,7 +498,7 @@ def test_given_build_output_when_hold_reports_then_line_reaches_the_lifecycle_wr
         case=lease_project_case(
             orders_query=_MORE_ORDERS, report_locations={}, refresh_on_build=False
         ),
-        runtime=BuildRuntimeParams(run_id="second_run"),
+        runtime=lease_runtime(run_id="second_run"),
         database_path=database_path,
         callbacks=BuildCallbacks(on_lifecycle_progress=lines.append),
     )
@@ -534,7 +535,7 @@ def test_given_hold_taken_over_when_first_build_releases_then_it_resumes_nothing
         adapter=adapter,
         connection=connection,
         case=lease_project_case(orders_query=_ORDERS, report_locations={}, refresh_on_build=False),
-        runtime=BuildRuntimeParams(run_id="first_run"),
+        runtime=lease_runtime(run_id="first_run"),
         database_path=database_path,
     )
     changed: LeaseProject = lease_project_case(
@@ -543,8 +544,8 @@ def test_given_hold_taken_over_when_first_build_releases_then_it_resumes_nothing
     plan: PlanOutput = plan_lease_project(adapter=adapter, connection=connection, case=changed)
     holds: list[DynamicHold] = []
     for runtime in (
-        BuildRuntimeParams(run_id="slow_run"),
-        BuildRuntimeParams(
+        lease_runtime(run_id="slow_run"),
+        lease_runtime(
             run_id="second_run",
             ignore_dynamic_grace=True,
             allow_ignore_dynamic_grace=True,
@@ -598,7 +599,7 @@ def test_given_two_builds_pausing_together_when_both_record_a_pause_then_only_th
         adapter=adapter,
         connection=connection,
         case=lease_project_case(orders_query=_ORDERS, report_locations={}, refresh_on_build=False),
-        runtime=BuildRuntimeParams(run_id="first_run"),
+        runtime=lease_runtime(run_id="first_run"),
         database_path=database_path,
     )
     plan: PlanOutput = plan_lease_project(
@@ -611,13 +612,13 @@ def test_given_two_builds_pausing_together_when_both_record_a_pause_then_only_th
     early: DynamicHold | None = hold_dynamic_models(
         plan=plan,
         adapter=adapter,
-        runtime=BuildRuntimeParams(run_id="early_run"),
+        runtime=lease_runtime(run_id="early_run"),
         connection_config={"database": str(database_path)},
     )
     late: DynamicHold | None = hold_dynamic_models(
         plan=plan,
         adapter=adapter,
-        runtime=BuildRuntimeParams(run_id="late_run"),
+        runtime=lease_runtime(run_id="late_run"),
         connection_config={"database": str(database_path)},
     )
     assert early is not None
@@ -708,7 +709,7 @@ def test_given_two_builds_creating_a_model_when_both_pause_it_then_only_the_earl
         hold: DynamicHold | None = hold_dynamic_models(
             plan=plan,
             adapter=adapter,
-            runtime=BuildRuntimeParams(run_id=run_id),
+            runtime=lease_runtime(run_id=run_id),
             connection_config={"database": str(database_path)},
         )
         assert hold is not None
@@ -780,7 +781,7 @@ def test_given_pause_committing_late_when_rival_paused_meanwhile_then_the_late_o
         adapter=adapter,
         connection=connection,
         case=lease_project_case(orders_query=_ORDERS, report_locations={}, refresh_on_build=False),
-        runtime=BuildRuntimeParams(run_id="first_run"),
+        runtime=lease_runtime(run_id="first_run"),
         database_path=database_path,
     )
     plan: PlanOutput = plan_lease_project(
@@ -795,7 +796,7 @@ def test_given_pause_committing_late_when_rival_paused_meanwhile_then_the_late_o
         hold: DynamicHold | None = hold_dynamic_models(
             plan=plan,
             adapter=adapter,
-            runtime=BuildRuntimeParams(run_id=run_id),
+            runtime=lease_runtime(run_id=run_id),
             connection_config={"database": str(database_path)},
         )
         assert hold is not None
@@ -866,7 +867,7 @@ def test_given_pause_taken_over_before_read_back_when_acquiring_then_the_build_b
         adapter=adapter,
         connection=connection,
         case=lease_project_case(orders_query=_ORDERS, report_locations={}, refresh_on_build=False),
-        runtime=BuildRuntimeParams(run_id="first_run"),
+        runtime=lease_runtime(run_id="first_run"),
         database_path=database_path,
     )
     plan: PlanOutput = plan_lease_project(
@@ -878,8 +879,8 @@ def test_given_pause_taken_over_before_read_back_when_acquiring_then_the_build_b
     )
     holds: dict[str, DynamicHold] = {}
     for runtime in (
-        BuildRuntimeParams(run_id="early_run"),
-        BuildRuntimeParams(
+        lease_runtime(run_id="early_run"),
+        lease_runtime(
             run_id="taker_run", ignore_dynamic_grace=True, allow_ignore_dynamic_grace=True
         ),
     ):

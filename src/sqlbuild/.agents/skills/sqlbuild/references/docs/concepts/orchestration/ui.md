@@ -1,73 +1,13 @@
 <!-- generated-by: sqlbuild skills -->
 
-# Plans, ad-hoc runs, and sync
+# Plans and ad-hoc runs
 
-> Monitor location health, acknowledge attention items, inspect published SQL, preview plans, run ad-hoc commands, and sync warehouse history.
+> Preview build plans offline, launch ad-hoc sqb commands, rerun failed nodes, and check flag permissions in the Web UI and control API.
 
 Online: https://sqlbuild.com/docs/concepts/orchestration/ui/
 
-## Contents
-
-- Health and attention items
-- Inspect published SQL
-- Plan builds
-- Run ad-hoc commands
-- Sync from the warehouse now
-
-Operational reference for the [SQLBuild Web UI](../ui.md) and control API: location health
-verdicts, attention acknowledgements, published SQL inspection, offline plan previews, ad-hoc runs,
-and warehouse history syncing.
-
-## Health and attention items
-
-### Location health verdicts
-
-The **Locations** page and each location's page show one verdict per target naming its worst open
-problem:
-
-- **Healthy** (green): no open problems.
-- **Red (stops runs):** **Not checking in** (silent over 90s), **Can't connect** (warehouse check
-  failed), or **Deploy failed** (load failed with no earlier snapshot).
-- **Amber (needs attention):** runs continue, but something needs action — for example **Running
-  previous version**, **Sync failing**, **Sync stalled**, **Not tested**, an overdue schedule, a
-  low calendar horizon, a failing sensor, or a lossy event sink.
-
-Open problems also appear as a single banner line across every page except Overview and in the
-server API (`/api/control/locations/{location_id}/targets/{target}/health` and
-`/api/control/platform/problems`).
-
-### Lost lifecycle events
-
-Workers and code locations count delivered, failed, and dropped events for project
-[event sinks](../observability/event-sinks.md). A sink that loses events appears on the
-target's attention list (for up to 7 days) until a subsequent run or report delivers all events.
-
-### Acknowledge attention items
-
-Anyone with access to a target's runs can acknowledge an item on the Overview's attention list to
-hide it for everyone viewing the target (recorded in the security audit log):
-
-- A problem run stays acknowledged until undone.
-- An ongoing condition stays acknowledged until it worsens, clears (which automatically withdraws
-  the acknowledgement), or exceeds `[server] attention_snooze` (default `"24h"`, `"0"` for no time
-  limit).
-
-## Inspect published SQL
-
-Inspect a single node's raw and compiled SQL from the current publication without a local checkout
-or warehouse connection (requires Developer, Admin, or a [project role](server.md#define-project-roles)
-with `view.sql`):
-
-```bash
-sqb control sql model:orders \
-  --server https://control.example.com \
-  --location-id "$LOCATION_ID" \
-  --target development
-```
-
-The equivalent API endpoint is
-`GET /api/control/locations/{location_id}/targets/{target}/nodes/{node_key}/sql`. The node key must
-be exact (no selectors). Every read is recorded in the security audit log without copying SQL text.
+Preview builds against the server's synced warehouse metadata without waking a warehouse, launch
+ad-hoc `sqb` commands, and rerun failed nodes from the [Web UI](../ui.md) or control API.
 
 ## Plan builds
 
@@ -114,7 +54,7 @@ Allowed verbs: `build`, `test`, `audit`, `seed`, `freshness`, `load`, `clone`, a
   than the project's [`[janitor]`](../../cli/janitor.md) settings (or defaults), never less. To clean
   up sooner, update the project and republish.
 
-### Rerun past runs
+## Rerun past runs
 
 A `build` whose selectors only reference past runs (`run:`, `failed:`, or `skipped:`) and stays
 within their nodes requires only `run.rerun` (granted to Operator) instead of `run.adhoc`:
@@ -133,7 +73,7 @@ within their nodes requires only `run.rerun` (granted to Operator) instead of `r
 - Adding options such as `--full-refresh`, selecting nodes outside the named runs, targeting an
   ad-hoc, `clone`, or `janitor` run, or using a verb other than `build` requires `run.adhoc`.
 
-### Permissions for flags and job settings
+## Permissions for flags and job settings
 
 A `build` naming a job freezes and applies that job's `[settings]` (requiring `job.run`, plus
 `run.rewrite_history` or `run.load` if the job's settings rewrite history or load sources; ad-hoc
@@ -156,56 +96,3 @@ Flags that read another target (`--defer-*`), drop safety checks (`--allow-missi
 `--no-sql-analysis`, `--no-cache`), drop views early (`--drop-old-name-view`), print SQL (`--debug`),
 read local files/Git (`--since`, `--explain`, `--select-file`), or override target/project/output
 flags (`--target`, `--to`, `--as`, `--project-dir`, `--dbt-*`, `--json`, `--manifest`) are refused.
-
-## Sync from the warehouse now
-
-A code location syncs build history, checks, and freshness from the warehouse on start, after each
-server-started run, and on a timer (`sync_at_least_every`, default `30m`).
-
-To trigger a sync automatically after local `sqb build` runs, configure `[control]` in
-`sqlbuild_project.toml` and sign in with [`sqb login`](../../cli/login.md):
-
-```toml
-[control]
-server = "https://control.example.com"
-location = "orders-warehouse"
-```
-
-You can also click **Sync now** on the location's page or run `sqb control sync` (requires
-Developer or Admin):
-
-```bash
-sqb control sync \
-  --server https://control.example.com \
-  --location-id "$LOCATION_ID" \
-  --target development
-```
-
-| Setting | Environment variable | Default | Meaning |
-| --- | --- | --- | --- |
-| `[control] server` | `SQLBUILD_CONTROL_SERVER` | None | HTTPS server origin |
-| `[control] location` | `SQLBUILD_CONTROL_LOCATION` | None | Location name notified by signed-in `sqb build` |
-| `[control] sync_at_least_every` | `SQLBUILD_CONTROL_SYNC_AT_LEAST_EVERY` | `"30m"` | Max time between automatic syncs (`"0"` or `"off"` disables; min `"1m"`). Ignored on Databricks, ClickHouse, and MotherDuck |
-| — | `SQLBUILD_CONTROL_CA_CERT` | None | Extra trusted PEM CA certificate |
-
-### Warehouse cost of an always-on location
-
-| Adapter | Reads needing running compute | Idle interval sync |
-| --- | --- | --- |
-| Snowflake | Only state tables changed since last sync; catalog, stats, and checks use cloud services | Every 30m (no warehouse resume if unchanged) |
-| BigQuery | Every sync queries each state table (billed for bytes scanned) | Every 30m |
-| Databricks | Every read runs on the SQL warehouse | Off |
-| ClickHouse, MotherDuck | Every read wakes/uses compute | Off |
-| PostgreSQL, SQL Server | Always-on (set `sync_at_least_every = "off"` for auto-pausing serverless) | Every 30m |
-| DuckDB, SQLite | Local file only | Every 30m |
-
-### Follow a sync
-
-A location is ready to serve lineage, jobs, and code as soon as it compiles and publishes. Plan
-previews, history, and costs show **Syncing warehouse history** until the first sync finishes.
-
-- A running sync with no progress for 10 minutes is flagged **Sync stalled**.
-- Transient connection errors retry automatically without stopping the sync; 5 consecutive query or
-  permission failures pause syncing until the next run, publish, or **Resume** click on Overview.
-- On Snowflake, a completed sync also resumes [dynamic models](../models/dynamic.md#when-a-build-dies)
-  whose pausing build has been silent past `[dynamic] heartbeat_grace`.

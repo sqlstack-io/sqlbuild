@@ -122,7 +122,8 @@ On warn/fail, violation audits keep failing rows and measurement audits run `EVI
 
 - **Audit factories:** Generate cases from Python with `@audit_factory` returning `AuditCase(...)`
   lists and attach via `MODEL (audit_factories [order_quality])`.
-- **Result history:** Outcomes append to `_sqlbuild_audit_results` and emit `audit_completed`
+- **Result history:** Outcomes append to `_sqlbuild_audit_results` in the schema of
+  [SQLBuild's own tables](/docs/concepts/project-configuration#sqlbuilds-own-tables-without-a-target-schema) and emit `audit_completed`
   events as each audit finishes; state write failures never change audit outcomes or exit codes.
 
 ## Audits that read other resources

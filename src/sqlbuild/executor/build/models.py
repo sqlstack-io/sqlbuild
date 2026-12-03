@@ -84,6 +84,7 @@ class BuildRuntimeParams:
     end_cursor_int: int | None = None
     target: str = ""
     target_config: TargetSettings | None = None
+    own_tables_location: tuple[str | None, str] | None = None
     default_database: str | None = None
     default_schema: str | None = None
     effective_vars: dict[str, object] | None = None

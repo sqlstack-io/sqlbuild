@@ -3,7 +3,7 @@
 use serde::{Deserialize, Deserializer};
 use serde_json::Value;
 
-use crate::runs::models::{RunNarrowing, RunWindow, StaleRead};
+use crate::runs::models::{RunCommand, RunNarrowing, RunWindow, RunWork, StaleRead};
 
 /// The narrowing of a stored frozen request, which reruns copy, or of an already projected record.
 pub(crate) fn frozen_narrowing<'de, D: Deserializer<'de>>(
@@ -80,6 +80,26 @@ pub(crate) fn authored_command<'de, D: Deserializer<'de>>(
             .map(|token| token.as_str().map(str::to_owned))
             .collect()
     }))
+}
+
+/// What a stored frozen request does, from its command and a clone's origin, or an already projected record's; a request without a command builds.
+pub(crate) fn frozen_work<'de, D: Deserializer<'de>>(deserializer: D) -> Result<RunWork, D::Error> {
+    let value: Value = frozen(deserializer)?;
+    if value.get("run_id").is_none() {
+        return serde_json::from_value(value).map_err(serde::de::Error::custom);
+    }
+    let command: RunCommand = match value.get("command") {
+        Some(command) => {
+            serde_json::from_value(command.clone()).map_err(serde::de::Error::custom)?
+        }
+        None => RunCommand::Build,
+    };
+    Ok(RunWork {
+        command,
+        clone_from: (command == RunCommand::Clone)
+            .then(|| value["settings"]["from_target"].as_str().map(str::to_owned))
+            .flatten(),
+    })
 }
 
 /// One field of a stored frozen request, or the whole value when it is an already projected record without that field.

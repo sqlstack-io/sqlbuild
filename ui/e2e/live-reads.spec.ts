@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { FakeControl, type FakeGroupRun } from './support/fake-control';
+import { FakeControl, LOCATIONS, type FakeGroupRun } from './support/fake-control';
 
 // What an open page reads while a group run moves on: counted per endpoint, never timed. Progress inside
 // one job run (a node starting or finishing) names only that run on the change feed, so the pages that
@@ -212,4 +212,86 @@ test('the runs list refreshes a shown run under way as it moves, and not for a j
 	for (let i = 0; i < 5; i++) fake.notify(`run:${run.id}`);
 	const reads = await readsAfter(page, fake, shown, 'runs?limit=1000');
 	expect(reads['runs?limit=1000']).toBeLessThanOrEqual(2);
+});
+
+// The Overview while a group run is under way. Every API read the page makes is counted, the shell's included,
+// never timed. Measured when the shared reads were first held between signals: 15 on a first load (34 before)
+// and 103 in a live minute (766 before). The change feed delivers in real time, so the budgets leave a read or
+// four for when a signal lands; they only go down.
+const OVERVIEW_FIRST_LOAD_READS = 16;
+const OVERVIEW_LIVE_MINUTE_READS = 108;
+/** Sync signals passed on at most every 5 s, and the shell's 30 s poll: at most 12 + 2 reads. */
+const LIVE_MINUTE_HEALTH = 14;
+/** As health, and once for each `runs` signal, which a skipped event's dismissal also sends: at most 12 + 2 + 6. */
+const LIVE_MINUTE_PROBLEMS = 21;
+
+/** Every API read the page makes from now on, the change feed apart, by endpoint. */
+function apiReads(page: Page): { count: () => number; since: (from: number) => Record<string, number> } {
+	const reads: string[] = [];
+	page.on('request', (request) => {
+		const path = new URL(request.url()).pathname;
+		if (!path.startsWith('/api/') || path.endsWith('/changes')) return;
+		reads.push(path.replace(/^\/api\/control\/locations\/[^/]+\/targets\/[^/]+\//, '').replace(/^\/api\/control\//, ''));
+	});
+	return {
+		count: () => reads.length,
+		since: (from) => reads.slice(from).reduce<Record<string, number>>((by, read) => ({ ...by, [read]: (by[read] ?? 0) + 1 }), {})
+	};
+}
+const total = (reads: Record<string, number>) => Object.values(reads).reduce((a, b) => a + b, 0);
+
+/** Waits until the page has made no read for a while. */
+async function quiet(page: Page, reads: { count: () => number }) {
+	await expect.poll(async () => {
+		const seen = reads.count();
+		await page.waitForTimeout(1000);
+		return reads.count() === seen;
+	}, { timeout: 30_000 }).toBe(true);
+}
+
+test("the Overview's first load stays within its read budget, however many parts of the page and the shell show its lists", async ({ page }) => {
+	const { fake } = server();
+	const reads = apiReads(page);
+	await fake.install(page);
+	await page.goto('/');
+	await expect(page.locator('.metric-strip')).toBeVisible({ timeout: 20_000 });
+	await quiet(page, reads);
+	const first = reads.since(0);
+	expect(total(first), `first load: ${JSON.stringify(first)}`).toBeLessThanOrEqual(OVERVIEW_FIRST_LOAD_READS);
+});
+
+// A minute of the page's clock in 1 s steps. Each second, job runs move on, their nodes' states change, and the
+// location reports a page of a warehouse sync; every 10 s a job run ends. Those are the signals a large live run sends the Overview most often.
+test('a minute of a live run reads only what its signals changed, each list at most once per burst', async ({ page }) => {
+	const { fake, run } = server();
+	const reads = apiReads(page);
+	await page.clock.install();
+	await fake.install(page);
+	await page.goto('/');
+	await expect(page.locator('.metric-strip')).toBeVisible({ timeout: 20_000 });
+	await page.clock.pauseAt(Date.now() + 1000);
+	await page.clock.runFor(4000);
+	await quiet(page, reads);
+
+	const from = reads.count();
+	for (let second = 1; second <= 60; second++) {
+		// A node finishing signals its job run and the target's node states, as the server does.
+		for (let i = 0; i < 4; i++) fake.advance(run.members[(second + i) % run.members.length]);
+		fake.nodeStatusChanged();
+		fake.notify(`warehouse_sync:${LOCATIONS.shop}`);
+		if (second % 10 === 0) fake.notify('runs');
+		// The feed delivers the signals in real time while the page's clock stands still; then a second passes.
+		await page.waitForTimeout(300);
+		await page.clock.runFor(1000);
+	}
+	await page.waitForTimeout(500);
+	await quiet(page, reads);
+	const minute = reads.since(from);
+	expect(total(minute), `a live minute: ${JSON.stringify(minute)}`).toBeLessThanOrEqual(OVERVIEW_LIVE_MINUTE_READS);
+	// Problems and the sync's health follow a stream of sync signals at most every 5 s, not once per signal.
+	expect(minute['platform/problems'] ?? 0, 'problems').toBeLessThanOrEqual(LIVE_MINUTE_PROBLEMS);
+	expect(minute.health ?? 0, 'health').toBeLessThanOrEqual(LIVE_MINUTE_HEALTH);
+	// It did keep up: the run listing was read again for the runs that ended, and so were problems.
+	expect(minute.runs ?? 0).toBeGreaterThanOrEqual(1);
+	expect(minute['platform/problems'] ?? 0).toBeGreaterThanOrEqual(1);
 });

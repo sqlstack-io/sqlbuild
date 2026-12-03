@@ -18,12 +18,16 @@ from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
     PreservedTargetOwnTablesE2ETestCase,
     PreservedTargetOwnTablesRefusalE2ETestCase,
     SnowflakePreservedTargetRefusalE2ETestCase,
+    UnplacedOwnTablesRefusalE2ETestCase,
+    UnplacedOwnTablesRunE2ETestCase,
 )
 from tests.e2e.src.sqlbuild.cli.commands.main.build.helpers import (
+    NO_DEFAULT_SCHEMA_ADAPTER,
     duckdb_relations,
     duckdb_schema_names,
     duckdb_table_schemas,
     prepare_preserve_own_tables_project,
+    prepare_unplaced_own_tables_project,
     recalled_listing_schemas,
     recalled_statement_text,
 )
@@ -187,13 +191,94 @@ def test_given_preserve_target_without_own_table_schema_when_building_then_s105_
 @pytest.mark.parametrize(
     "test_case",
     [
+        UnplacedOwnTablesRefusalE2ETestCase(
+            description="a build that records audit history",
+            command=("build",),
+            expected_refused_tables="audit history",
+        ),
+        UnplacedOwnTablesRefusalE2ETestCase(
+            description="a standalone audit",
+            command=("audit",),
+            expected_refused_tables="audit history",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_preserve_target_without_own_table_schema_when_a_run_writes_own_tables_then_s105_refuses_it(
+    tmp_path: Path,
+    test_case: UnplacedOwnTablesRefusalE2ETestCase,
+) -> None:
+    project_dir: Path = prepare_unplaced_own_tables_project(tmp_path=tmp_path)
+    db_path: Path = project_dir / "warehouse.duckdb"
+
+    result: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", *test_case.command), project_dir=project_dir
+    )
+
+    output: str = result.stdout + result.stderr
+    assert result.returncode != 0, output
+    assert (
+        "error[S105]: Target 'live' sets schema = 'preserve', so each model keeps its own "
+        "schema, and the duckdb_costs adapter has no default schema"
+    ) in output, output
+    assert test_case.expected_refused_tables in output, output
+    assert not db_path.exists() or not duckdb_table_schemas(db_path, "_sqlbuild_audit_results")
+    assert not db_path.exists() or not duckdb_table_schemas(db_path, "orders")
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        UnplacedOwnTablesRunE2ETestCase(
+            description="a build without audits",
+            command=("build", "--no-audits"),
+            expected_exit_code=0,
+        ),
+        UnplacedOwnTablesRunE2ETestCase(
+            description="a seed load",
+            command=("seed",),
+            expected_exit_code=0,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_preserve_target_without_own_table_schema_when_a_run_writes_none_of_them_then_it_runs(
+    tmp_path: Path,
+    test_case: UnplacedOwnTablesRunE2ETestCase,
+) -> None:
+    project_dir: Path = prepare_unplaced_own_tables_project(tmp_path=tmp_path)
+
+    result: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", *test_case.command), project_dir=project_dir
+    )
+
+    output: str = result.stdout + result.stderr
+    assert result.returncode == test_case.expected_exit_code, output
+    assert "error[S105]" not in output, output
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
         DeferClonePlacementRefusalE2ETestCase(
             description="a preserve target without a schema for own tables",
             live_target_lines='schema = "preserve"\n',
+            adapter_source=_NO_DEFAULT_SCHEMA_COST_ADAPTER,
+            order_totals_header='MODEL (description "Order totals.");',
             expected_error=(
                 "error[S105]: Target 'live' sets schema = 'preserve', so each model keeps its own "
                 "schema, and the duckdb_costs adapter has no default schema"
             ),
+        ),
+        DeferClonePlacementRefusalE2ETestCase(
+            description="audits without cost history still refuse before cloning",
+            live_target_lines='schema = "preserve"\n',
+            adapter_source=NO_DEFAULT_SCHEMA_ADAPTER,
+            order_totals_header=(
+                'MODEL (description "Order totals.",\n'
+                "  columns (amount_cents (audits [not_null])),\n);"
+            ),
+            expected_error="so SQLBuild has no schema for its audit history",
         ),
     ],
     ids=lambda case: case.description,
@@ -219,10 +304,10 @@ def test_given_no_place_for_own_tables_when_building_with_defer_clone_then_s105_
                 'MODEL (description "Orders.");\n\nSELECT 1 AS order_id, 100 AS amount_cents\n'
             ),
             "sql/models/order_totals.sql": (
-                'MODEL (description "Order totals.");\n\n'
+                f"{test_case.order_totals_header}\n\n"
                 'SELECT SUM(amount_cents) AS amount_cents FROM __ref("orders")\n'
             ),
-            "python/adapters/duckdb_costs.py": _NO_DEFAULT_SCHEMA_COST_ADAPTER,
+            "python/adapters/duckdb_costs.py": test_case.adapter_source,
         },
     )
     db_path: Path = project_dir / "warehouse.duckdb"

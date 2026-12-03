@@ -174,16 +174,18 @@ collision).
 
 ### SQLBuild's own tables without a target schema
 
-When a target sets `schema = "preserve"` or a per-model schema template (`"${CTX:model.schema}"`),
-SQLBuild's own tables (`_sqlbuild_resource_costs`, `sqb diff` scratch tables, `sqb review` markers)
-resolve to:
+A target with a single schema keeps SQLBuild's own tables there: audit history
+(`_sqlbuild_audit_results`), the [run records](../cli/build.md#run-records) of a run that writes no
+relation, Snowflake resource costs (`_sqlbuild_resource_costs`), dynamic model pauses, `sqb diff`
+scratch tables and `sqb review` markers. When a target sets `schema = "preserve"` or a per-model
+schema template (`"${CTX:model.schema}"`), they resolve to:
 
 | Target configuration | Schema used |
 | --- | --- |
 | `schema = "preserve"` with `loader_schema` | `loader_schema` |
 | Adapter with a default schema (`duckdb` `main`, `postgres` `public`, etc.) | Adapter default schema |
 | Adapter without a default schema (`snowflake`, `bigquery`, `databricks`) with `loader_schema` | `loader_schema` |
-| Otherwise | Fails with `S105` — set `loader_schema` on the target |
+| Otherwise | A command that would write one, such as a build or `sqb audit` recording audit results, fails with `S105` before running; a build with `--no-audits` that writes relations still runs. Set `loader_schema` on the target |
 
 When `database` is unset or `preserve`, SQLBuild's own tables use the session's current database
 (connection `project`/`catalog`/`database`, or the warehouse default).

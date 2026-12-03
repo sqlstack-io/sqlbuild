@@ -1,5 +1,6 @@
 """Measurement audit execution test cases."""
 
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from sqlbuild.compiler.auditing.types import AuditOutcome, AuditSeverity
@@ -62,3 +63,13 @@ class IgnoredFailureProjectionCase:
     ignored: bool
     expected_metadata_json: str | None
     expected_payload_ignored: bool | None
+
+
+@dataclass(frozen=True)
+class RefusedSchemaCreateCase:
+    """A history write whose `CREATE SCHEMA` the role is refused, with or without the schema."""
+
+    description: str
+    schema_exists: Callable[..., bool]
+    expected_written_count: int
+    expected_degraded: bool

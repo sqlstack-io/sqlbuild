@@ -4,6 +4,7 @@ pub mod compile_sensors;
 pub mod register_runs_state;
 pub mod report_synced_catalog;
 pub mod run_recorder;
+pub mod runs_in_own_tables;
 pub mod sensor_declaration;
 pub(crate) mod sensor_selection;
 pub mod target_location;

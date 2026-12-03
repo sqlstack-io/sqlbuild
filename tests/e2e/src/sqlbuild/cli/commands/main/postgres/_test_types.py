@@ -299,3 +299,12 @@ class PostgresChangedFailedBuildE2ETestCase:
 class PostgresChangedInFlightE2ETestCase:
     description: str
     expected_outcome: ChangedInFlightOutcome
+
+
+@dataclass(frozen=True)
+class PostgresSnapshotNextVersionE2ETestCase:
+    """A snapshot whose first version starts away from the default, after a key changes."""
+
+    description: str
+    model: str
+    expected_versions: tuple[object, ...]

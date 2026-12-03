@@ -6,7 +6,6 @@ from sqlbuild._native import (
     DYNAMIC_RESUME_SECONDS,
     CompiledRelationLocation,
     PlanOutput,
-    TargetSettings,
 )
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.exceptions import AdapterUserError
@@ -21,7 +20,6 @@ from sqlbuild.executor.dynamic_pauses.constants import (
     HEARTBEAT_SECONDS,
     IGNORE_GRACE_REFUSED_CODE,
 )
-from sqlbuild.executor.dynamic_pauses.types import StateLocation
 
 
 def hold_dynamic_models(
@@ -50,7 +48,7 @@ def hold_dynamic_models(
         adapter=adapter,
         held=held,
         refreshed=refreshed,
-        state_location=_state_location(runtime=runtime, held=held) if held else None,
+        state_location=runtime.own_tables_location if held else None,
         settings=(
             runtime.run_id,
             runtime.pause_dynamic,
@@ -65,15 +63,3 @@ def hold_dynamic_models(
         ),
         claim_wait=claim_wait,
     )
-
-
-def _state_location(
-    *, runtime: BuildRuntimeParams, held: dict[str, CompiledRelationLocation]
-) -> StateLocation:
-    """The target's schema, next to the runs table; the first held model's for a preserve schema."""
-
-    target: TargetSettings | None = runtime.target_config
-    if target is not None and target.schema is not None and not target.schema_preserved:
-        return (target.database, target.schema)
-    first: CompiledRelationLocation = next(iter(held.values()))
-    return (first.database, str(first.schema))

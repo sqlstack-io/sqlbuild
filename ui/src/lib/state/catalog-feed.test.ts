@@ -173,6 +173,20 @@ describe('CatalogFeed', () => {
 		expect(s.reads).toEqual({ listing: 2, states: 2 });
 	});
 
+	it('is loading from when a listing read is due, through its pause, until it answers', async () => {
+		const s = server();
+		const { feed } = feedOver(s.client);
+		feed.ensure(SCOPE);
+		await settle();
+		expect(feed.view.loading).toBe(false);
+		feed.handle(signal('all'));
+		expect(feed.view.loading).toBe(true);
+		await vi.advanceTimersByTimeAsync(100);
+		expect([s.reads.listing, feed.view.loading]).toEqual([1, true]);
+		await vi.advanceTimersByTimeAsync(300);
+		expect([s.reads.listing, feed.view.loading]).toEqual([2, false]);
+	});
+
 	it('keeps the held states applied when a reconnect lists the nodes before the states answer', async () => {
 		const s = server();
 		s.set({ states: { 'model:orders': failed('r2') } });

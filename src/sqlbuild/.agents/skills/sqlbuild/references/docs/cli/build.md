@@ -171,6 +171,7 @@ When limits nest, the earliest deadline wins.
 ### Run records
 
 Builds and `sqb seed` append `started` and `finished` rows to `_sqlbuild_runs` in every schema
-they write to (or the target default schema for Python-only runs), recording command, target,
+they write to (or, for a run that writes no relation, the schema of
+[SQLBuild's own tables](../concepts/project-configuration.md#sqlbuilds-own-tables-without-a-target-schema)), recording command, target,
 selection, user, SQLBuild version, Git commit, and `--vars` names (never values; disable hostname
 with `[settings] record_run_host = false`). Recording failures warn without failing the build.

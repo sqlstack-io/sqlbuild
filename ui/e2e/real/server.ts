@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 // A real `sqb server` with a local location on a copy of ./project, and this checkout's built UI in front
@@ -32,7 +32,7 @@ export type RunRecord = {
 	snapshot_generation: number | null;
 	queued_at: string;
 };
-export type NodeRecord = { node_key: string; status: string; skipped_because_of: string | null };
+export type NodeRecord = { node_key: string; status: string; skipped_because_of: string | null; action?: string | null };
 
 const freePort = () =>
 	new Promise<number>((resolve, reject) => {
@@ -81,10 +81,11 @@ export class RealServer {
 		this.control = url.toString();
 	}
 
-	/** Runs `sql` on the PostgreSQL server, or on the database `url` names. */
-	private psql(sql: string, url = POSTGRES!): void {
-		const result = spawnSync('psql', [url, '-v', 'ON_ERROR_STOP=1', '-c', sql], { encoding: 'utf8' });
+	/** Runs `sql` on the PostgreSQL server, or on the database `url` names, and returns its rows unaligned. */
+	private psql(sql: string, url = POSTGRES!): string {
+		const result = spawnSync('psql', [url, '-v', 'ON_ERROR_STOP=1', '-At', '-c', sql], { encoding: 'utf8' });
 		if (result.status !== 0) throw new Error(`psql failed: ${result.stderr || result.error}`);
+		return result.stdout;
 	}
 
 	private admin(...args: string[]): Record<string, string> {
@@ -202,6 +203,27 @@ export class RealServer {
 		const runId = randomUUID();
 		this.admin('request-run', this.locationId, group, '--target', TARGET, '--run-id', runId, '--reason', 'Real-server UI test');
 		return runId;
+	}
+
+	/**
+	 * Runs `sql` on the project's DuckDB warehouse before `up`, while nothing else holds it, through the Python
+	 * of the virtual environment `SQB` is installed in.
+	 */
+	warehouse(sql: string): void {
+		const python = join(dirname(SQB), 'python');
+		const result = spawnSync(python, ['-c', 'import sys, duckdb; duckdb.connect(sys.argv[1]).execute(sys.argv[2]).close()', join(this.dir, 'warehouse.duckdb'), sql], { encoding: 'utf8' });
+		if (result.status !== 0) throw new Error(`${python} couldn't run warehouse SQL: ${result.stderr || result.error}`);
+	}
+
+	/** The platform's `run_failed` event for a run, as notifications and webhooks receive it; empty before it is published. */
+	platformRunFailure(runId: string): string {
+		return this.psql(`SELECT payload::text FROM recall_events WHERE producer = 'platform' AND event_type = 'platform_run_failed' AND invocation_id = 'platform/${runId}'`, this.control).trim();
+	}
+
+	/** Writes a new file into the project's copy, before `up` or for the location to publish. */
+	write(path: string, text: string): void {
+		mkdirSync(dirname(join(this.dir, path)), { recursive: true });
+		writeFileSync(join(this.dir, path), text);
 	}
 
 	/** Rewrites a project file in place; the location notices and publishes the next version. */

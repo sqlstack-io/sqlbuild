@@ -2009,11 +2009,31 @@ class PreservedTargetOwnTablesRefusalE2ETestCase:
 
 
 @dataclass(frozen=True)
+class UnplacedOwnTablesRefusalE2ETestCase:
+    """A command writing SQLBuild's own tables on a target with no place for them."""
+
+    description: str
+    command: tuple[str, ...]
+    expected_refused_tables: str
+
+
+@dataclass(frozen=True)
+class UnplacedOwnTablesRunE2ETestCase:
+    """A command writing none of SQLBuild's own tables on a target with no place for them."""
+
+    description: str
+    command: tuple[str, ...]
+    expected_exit_code: int
+
+
+@dataclass(frozen=True)
 class DeferClonePlacementRefusalE2ETestCase:
     """A defer-clone build into a target with no place for SQLBuild's own tables."""
 
     description: str
     live_target_lines: str
+    adapter_source: str
+    order_totals_header: str
     expected_error: str
 
 
@@ -2078,3 +2098,12 @@ class TableContractTypesE2ETestCase:
     expected_returncode: int
     expected_output: str
     expected_downstream_tables: int
+
+
+@dataclass(frozen=True)
+class SnapshotNextVersionTestCase:
+    """A snapshot whose first version starts away from the default, after a key changes."""
+
+    description: str
+    model: str
+    expected_versions: tuple[object, ...]

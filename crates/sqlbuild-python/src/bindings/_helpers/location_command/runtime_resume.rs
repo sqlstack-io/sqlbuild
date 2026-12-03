@@ -91,27 +91,26 @@ pub(super) fn runtime_resume(
     })
 }
 
-/// Where builds keep the pause table: the target's schema, unless it is `preserve` or unset.
+/// Where builds keep the pause table: the target's own-tables place, or None when it has none.
 fn pause_location<'py>(
     (discovered, target): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
     adapter_name: &str,
     (config, adapter): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
 ) -> PyResult<Option<WarehouseStateLocation>> {
-    let py: Python<'py> = adapter.py();
     let vars: Bound<'py, PyAny> = build_effective_runtime_config(
         discovered,
         Some(target.clone()).filter(|target| !target.is_none()),
         None,
     )?
     .get_item(1)?;
-    let settings: Bound<'py, PyAny> =
+    let Ok((database, schema)) =
         selected_target_settings((discovered, target), adapter_name, (config, &vars, adapter))?
-            .record(py)?;
-    if field(&settings, "schema_preserved")?.extract::<bool>()? {
+            .own_table_locations_or_refusal(adapter, "dynamic model pauses")?
+    else {
         return Ok(None);
-    }
-    let database: Option<String> = field(&settings, "database")?.extract()?;
-    Ok(field(&settings, "schema")?
-        .extract::<Option<String>>()?
-        .map(|schema| WarehouseStateLocation { database, schema }))
+    };
+    Ok(Some(WarehouseStateLocation {
+        database: database.extract()?,
+        schema: schema.extract()?,
+    }))
 }

@@ -400,6 +400,7 @@ _TARGETS: dict[str, tuple[str, str]] = {
         "sqlbuild.executor.dynamic_pauses.main.resume_expired_holds",
         "resume_expired_holds",
     ),
+    "held_names": ("sqlbuild.executor.dynamic_pauses._helpers.scope", "held_names"),
     "FullDiffSizeGuardError": ("sqlbuild.executor.diff.exceptions", "FullDiffSizeGuardError"),
     "execute_query_diff": ("sqlbuild.executor.diff.main._execute_query", "execute_query_diff"),
     "execute_diff": ("sqlbuild.executor.diff.main.execute", "execute_diff"),

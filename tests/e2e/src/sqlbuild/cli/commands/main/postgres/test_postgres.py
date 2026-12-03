@@ -20,6 +20,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.postgres._test_types import (
     PostgresSnapshotApplyE2ETestCase,
     PostgresSnapshotE2ETestCase,
     PostgresSnapshotLeftoverRebuildE2ETestCase,
+    PostgresSnapshotNextVersionE2ETestCase,
     PostgresSourceDeferralE2ETestCase,
     PostgresSourceLoaderDagE2ETestCase,
     PostgresSourceLoaderStrategiesE2ETestCase,
@@ -54,6 +55,8 @@ from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
     prepare_dbt_profile_workspace,
     prepare_inline_project,
     run_sqb,
+    snapshot_next_version_model_files,
+    snapshot_versions_sql,
     stringify_warehouse_rows,
     write_dbt_profile_orders_model,
 )
@@ -1331,5 +1334,66 @@ def test_given_a_rebuild_left_by_a_failed_snapshot_full_refresh_when_refreshing_
             ),
             fetch_postgres_rows(sql=live_and_rebuild_sql, config=postgres_e2e_config),
         ) == (test_case.expected_rows_after_recovery, (("customer_snapshot",),))
+    finally:
+        cleanup_postgres_schema(schema_name=schema_name, config=postgres_e2e_config)
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        PostgresSnapshotNextVersionE2ETestCase(
+            description="timestamp snapshot from the run time closes and opens at updated_at",
+            model="plans_from_run_time",
+            expected_versions=("2", "1", "1", "2026-01-02"),
+        ),
+        PostgresSnapshotNextVersionE2ETestCase(
+            description="check snapshot from updated_at closes and opens at the run time",
+            model="plans_checked",
+            expected_versions=("2", "1", "1", "2026-01-01"),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_snapshot_starting_away_from_default_when_a_key_changes_on_postgres_then_next_version_follows_on(
+    tmp_path: Path,
+    test_case: PostgresSnapshotNextVersionE2ETestCase,
+    postgres_e2e_config: dict[str, object],
+) -> None:
+    schema_name: str = build_unique_schema_name(prefix="sqb_snapshot_next")
+    project_dir: Path = prepare_inline_project(
+        tmp_path=tmp_path,
+        project_name="plans_project",
+        repo_files={
+            "sqlbuild_project.toml": build_postgres_project_toml(
+                project_name="plans_project", schema_name=schema_name, config=postgres_e2e_config
+            ),
+            **snapshot_next_version_model_files(plan="basic", updated_at="2026-01-01 00:00:00"),
+        },
+    )
+    ensure_postgres_schema_ready(schema_name=schema_name, config=postgres_e2e_config)
+
+    try:
+        first: subprocess.CompletedProcess[str] = run_sqb(
+            command=("--no-color", "build"), project_dir=project_dir
+        )
+        (project_dir / "sql" / "models" / "plans.sql").write_text(
+            snapshot_next_version_model_files(plan="pro", updated_at="2026-01-02 00:00:00")[
+                "sql/models/plans.sql"
+            ],
+            encoding="utf-8",
+        )
+        second: subprocess.CompletedProcess[str] = run_sqb(
+            command=("--no-color", "build"), project_dir=project_dir
+        )
+
+        assert (first.returncode, second.returncode) == (0, 0), (
+            first.stdout + first.stderr + second.stdout + second.stderr
+        )
+        assert stringify_warehouse_rows(
+            fetch_postgres_rows(
+                sql=snapshot_versions_sql(f"{schema_name}.{test_case.model}"),
+                config=postgres_e2e_config,
+            )
+        ) == (test_case.expected_versions,)
     finally:
         cleanup_postgres_schema(schema_name=schema_name, config=postgres_e2e_config)

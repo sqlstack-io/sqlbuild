@@ -62,9 +62,8 @@ class _AuditResultPublisher:
     ) -> None:
         self.plan: PlanOutput = plan
         self.identity: ExecutionIdentity | None = current_execution_identity()
-        self.database, self.schema = _storage_location(
-            plan=plan, database=storage_database, schema=storage_schema
-        )
+        self.database: str | None = storage_database
+        self.schema: str | None = storage_schema
         self._context: Context = copy_context()
         self._lock: threading.Lock = threading.Lock()
         self._occurrence: defaultdict[tuple[str, str], int] = defaultdict(int)
@@ -262,6 +261,7 @@ def project_audit_result_batch_impl(
         _LAST_AUDIT_RESULT_PROJECTION.set(projection)
         return projection
     try:
+        _create_schema(adapter=adapter, connection=connection, database=database, schema=schema)
         write_audit_result_records(
             connection=connection,
             execute=adapter.execute,
@@ -474,13 +474,21 @@ def _matches(*, entry: AuditPlanEntry, result: AuditExecutionResult) -> bool:
     )
 
 
-def _storage_location(
-    *, plan: PlanOutput, database: str | None, schema: str | None
-) -> tuple[str | None, str | None]:
-    if schema is not None:
-        return database, schema
-    location: CompiledRelationLocation
-    for location in (*plan.model_locations.values(), *plan.seed_locations.values()):
-        if location.schema is not None:
-            return database if database is not None else location.database, location.schema
-    return database, None
+def _create_schema(
+    *, adapter: BaseAdapter, connection: Any, database: str | None, schema: str
+) -> None:
+    """Create the history schema, accepting a failed create when the schema already exists."""
+
+    try:
+        for sql in adapter.render_create_schema(database=database, schema=schema):
+            _ = adapter.execute(connection=connection, sql=sql)
+    except Exception as error:
+        try:
+            exists: bool = adapter.schema_exists(
+                connection=connection, database=database, schema=schema
+            )
+        except Exception:
+            exists = False
+        if exists:
+            return
+        raise AuditResultStorageError("failed to create the audit history schema") from error

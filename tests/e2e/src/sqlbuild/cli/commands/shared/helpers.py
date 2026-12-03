@@ -840,3 +840,43 @@ def plan_warning_codes(plan_stdout: str) -> tuple[str, ...]:
     warnings: list[dict[str, object]] = json.loads(plan_stdout)["warnings"]
     codes: list[object] = [row.get("code") for row in warnings]
     return tuple(sorted(map(str, filter(None, codes))))
+
+
+def snapshot_next_version_model_files(*, plan: str, updated_at: str) -> dict[str, str]:
+    """One customer's plan and two snapshots of it whose first versions start away from the default.
+
+    `plans_from_run_time` is a timestamp snapshot whose first versions start at the run time, and
+    `plans_checked` a check snapshot whose first versions start at `updated_at`.
+    """
+
+    snapshot_header: str = (
+        "MODEL (\n  description 'Plan history.',\n  materialized snapshot,\n"
+        "  unique_key [customer_id],\n  updated_at updated_at,\n"
+    )
+    snapshot_body: str = ');\n\nSELECT customer_id, plan, updated_at FROM __ref("plans")\n'
+    return {
+        "sql/models/plans.sql": (
+            "MODEL (description 'Customer plans.', materialized table);\n\n"
+            f"SELECT 1 AS customer_id, '{plan}' AS plan, "
+            f"CAST('{updated_at}' AS TIMESTAMP) AS updated_at\n"
+        ),
+        "sql/models/plans_from_run_time.sql": (
+            f"{snapshot_header}  snapshot_strategy timestamp,\n"
+            f"  initial_valid_from execution_time,\n{snapshot_body}"
+        ),
+        "sql/models/plans_checked.sql": (
+            f"{snapshot_header}  snapshot_strategy check,\n  check_columns [plan],\n"
+            f"  initial_valid_from updated_at,\n{snapshot_body}"
+        ),
+    }
+
+
+def snapshot_versions_sql(relation: str) -> str:
+    """A snapshot's versions, open versions, versions starting where another closed, first day."""
+
+    return (
+        "SELECT COUNT(*), SUM(CASE WHEN valid_to IS NULL THEN 1 ELSE 0 END), "
+        f"(SELECT COUNT(*) FROM {relation} AS later JOIN {relation} AS earlier "
+        "ON later.customer_id = earlier.customer_id AND later.valid_from = earlier.valid_to), "
+        f"CAST(CAST(MIN(valid_from) AS DATE) AS VARCHAR) FROM {relation}"
+    )

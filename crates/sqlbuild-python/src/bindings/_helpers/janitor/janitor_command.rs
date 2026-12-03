@@ -29,6 +29,7 @@ use std::time::Instant;
 
 use sqlbuild_python_project::project_snapshot::models::WorkerBuild;
 
+use crate::bindings::_helpers::cli::failure_cause::{FailureCause, report_failure_cause};
 use crate::bindings::_helpers::cli::machine_output::report_machine_output_written;
 use crate::bindings::_helpers::cli::machine_output::take_machine_output_written;
 use crate::bindings::_helpers::command_runtime::preview_target::validate_preview_target;
@@ -61,6 +62,25 @@ const CONFIRMATION_REFUSAL: &str =
     "janitor cleanup requires confirmation, but stdin is not a terminal";
 const CONFIRMATION_HELP: &str = "Run sqb janitor in a terminal to confirm, or pass --auto-approve.";
 const LINE_ENDINGS: [char; 2] = ['\n', '\r'];
+/// The code of a janitor that refuses to clean up a target schema holding active configured sources.
+const BLOCKED_CODE: &str = "C504";
+
+/// Why a blocked janitor cleaned up nothing, for its invocation's failure: each blocked schema and its sources.
+fn blocked_cause(plan: &JanitorPlanText) -> FailureCause {
+    let schemas: Vec<String> = plan
+        .blocked_schemas
+        .iter()
+        .map(|schema| format!("{} ({})", schema.name, schema.source_names.join(", ")))
+        .collect();
+    FailureCause {
+        error_type: "JanitorBlockedError".to_owned(),
+        error_code: BLOCKED_CODE.to_owned(),
+        message: format!(
+            "target schemas hold active configured sources, so nothing was cleaned up: {}",
+            schemas.join("; ")
+        ),
+    }
+}
 
 fn imported<'py>(py: Python<'py>, module: &str, name: &str) -> PyResult<Bound<'py, PyAny>> {
     py.import(module)?.getattr(name)
@@ -311,6 +331,9 @@ fn clean(
     let verbose: bool = native_field(request, "verbose")?.extract()?;
     write(&stream, &render_janitor_plan(&plan, verbose, style))?;
     let blocked: i32 = i32::from(!plan.blocked_schemas.is_empty());
+    if blocked != 0 {
+        report_failure_cause(blocked_cause(&plan));
+    }
     let as_target: Option<String> = native_field(invocation, "as_target")?.extract()?;
     if let Some(as_target) = as_target {
         let active: Option<String> = native_field(invocation, "active_target_name")?.extract()?;

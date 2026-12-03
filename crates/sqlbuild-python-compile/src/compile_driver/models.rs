@@ -156,6 +156,21 @@ impl TargetSettingsValues {
             })
     }
 
+    /// Where SQLBuild keeps its own tables; with no place, S105 naming the tables `written` says the run writes, else None.
+    pub fn own_tables_place<'py>(
+        &self,
+        adapter: &Bound<'py, PyAny>,
+        written: impl FnOnce() -> PyResult<Option<&'static str>>,
+    ) -> PyResult<Option<OwnTableLocation<'py>>> {
+        if let Ok(location) = self.own_table_locations_or_refusal(adapter, "own tables")? {
+            return Ok(Some(location));
+        }
+        match written()? {
+            Some(tables) => self.own_table_locations(adapter, tables).map(Some),
+            None => Ok(None),
+        }
+    }
+
     /// `own_table_locations`, with its S105 refusal returned as values for callers that report it themselves.
     pub fn own_table_locations_or_refusal<'py>(
         &self,

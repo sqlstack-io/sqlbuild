@@ -1,4 +1,4 @@
-"""A rebuilt snapshot does not report its own validity columns as schema changes."""
+"""A snapshot's validity columns across builds: names, schema changes and version intervals."""
 
 from __future__ import annotations
 
@@ -9,12 +9,16 @@ from typing import Any
 import pytest
 
 from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
+    SnapshotNextVersionTestCase,
     SnapshotValidityColumnsTestCase,
 )
 from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
     prepare_inline_project,
     query_duckdb,
     run_sqb,
+    snapshot_next_version_model_files,
+    snapshot_versions_sql,
+    stringify_warehouse_rows,
 )
 
 _PROJECT_TOML: str = (
@@ -87,6 +91,62 @@ def test_given_built_snapshot_when_building_again_then_validity_columns_are_not_
     assert tuple(row[0] for row in built_columns) == test_case.expected_columns, (
         test_case.description
     )
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        SnapshotNextVersionTestCase(
+            description="timestamp snapshot from the run time closes and opens at updated_at",
+            model="plans_from_run_time",
+            expected_versions=("2", "1", "1", "2026-01-02"),
+        ),
+        SnapshotNextVersionTestCase(
+            description="check snapshot from updated_at closes and opens at the run time",
+            model="plans_checked",
+            expected_versions=("2", "1", "1", "2026-01-01"),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_snapshot_starting_away_from_default_when_a_key_changes_then_next_version_follows_on(
+    test_case: SnapshotNextVersionTestCase,
+    tmp_path: Path,
+) -> None:
+    project_dir: Path = prepare_inline_project(
+        tmp_path=tmp_path,
+        project_name="plans_project",
+        repo_files={
+            "sqlbuild_project.toml": _PROJECT_TOML,
+            **snapshot_next_version_model_files(plan="basic", updated_at="2026-01-01 00:00:00"),
+        },
+    )
+
+    first: subprocess.CompletedProcess[str] = run_sqb(
+        project_dir=project_dir, command=("--no-color", "build")
+    )
+    (project_dir / "sql" / "models" / "plans.sql").write_text(
+        snapshot_next_version_model_files(plan="pro", updated_at="2026-01-02 00:00:00")[
+            "sql/models/plans.sql"
+        ],
+        encoding="utf-8",
+    )
+    second: subprocess.CompletedProcess[str] = run_sqb(
+        project_dir=project_dir, command=("--no-color", "build")
+    )
+
+    assert (first.returncode, second.returncode) == (0, 0), (
+        first.stdout + first.stderr + second.stdout + second.stderr
+    )
+    assert stringify_warehouse_rows(
+        tuple(
+            tuple(row)
+            for row in query_duckdb(
+                db_path=project_dir / "customers.duckdb",
+                sql=snapshot_versions_sql(test_case.model),
+            )
+        )
+    ) == (test_case.expected_versions,)
 
 
 if __name__ == "__main__":

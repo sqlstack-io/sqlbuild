@@ -76,7 +76,7 @@ whether it succeeds or fails.
   2 minutes, then pauses the model again if the sync resumed it. A model it fails to resume, for example for a missing privilege, keeps its hold and is retried
   on the next sync. See
   [Dynamic](../project-configuration.md#dynamic) and
-  [location syncs](../orchestration/ui.md#sync-from-the-warehouse-now).
+  [location syncs](../orchestration/health-and-sync.md#sync-from-the-warehouse-now).
 - **Or the next build does.** Without a served location, the next build that pauses dynamic
   models on the target resumes them after the same grace.
 - **Taking over at once.** Run `sqb build --ignore-dynamic-grace` to take the models over
@@ -87,4 +87,3 @@ whether it succeeds or fails.
 
 - A resume that takes longer than its 2-minute claim can still start a model a build has just paused: the last `ALTER` of a sync killed at the limit, or a build's resume of another model on a queued warehouse.
 - Unit tests and scenarios treat a dynamic model as a table.
-- On a target with `schema = "preserve"`, builds see each other's pauses only when their dynamic models share a schema.

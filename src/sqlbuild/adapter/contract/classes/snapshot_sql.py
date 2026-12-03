@@ -143,17 +143,16 @@ class SnapshotSql:
             valid_to_sql=f"__source.{updated_at_column}",
             changed_sql=f"__source.{updated_at_column} > __target.{updated_at_column}",
         )
-        version_valid_from_expr: str = (
-            f"CASE WHEN __active.{first_key} IS NULL THEN {initial_valid_from_expr} "
-            f"ELSE __source.{updated_at_column} END"
-        )
-        history_join_sql: str = ""
+        version_valid_from_expr: str
+        history_join_sql: str
         insert_guard_sql: str | None = None
-        if invalidate_hard_deletes:
-            key_sql: str = ", ".join(target.unique_key)
-            history_condition: str = self.key_condition(
-                left_alias="__history", right_alias="__source", unique_key=target.unique_key
+        if not invalidate_hard_deletes:
+            version_valid_from_expr, history_join_sql = self._version_valid_from(
+                target=target,
+                first_version_sql=initial_valid_from_expr,
+                later_version_sql=f"__source.{updated_at_column}",
             )
+        else:
             comparable: str = self.dialect.comparable_timestamp
             reopens_later_sql: str = (
                 f"{comparable.format(f'__source.{updated_at_column}')} "
@@ -168,11 +167,7 @@ class SnapshotSql:
                 f"WHEN __active.{first_key} IS NULL THEN {initial_valid_from_expr} "
                 f"ELSE __source.{updated_at_column} END"
             )
-            history_join_sql = (
-                f"LEFT JOIN (SELECT {key_sql}, MAX({target.valid_to_column}) AS __closed_at "
-                f"FROM {target.destination} GROUP BY {key_sql}) AS __history "
-                f"ON {history_condition} "
-            )
+            history_join_sql = self._history_join_sql(target)
             inserted_key_condition: str = self.key_condition(
                 left_alias="__inserted", right_alias="__source", unique_key=target.unique_key
             )
@@ -235,13 +230,17 @@ class SnapshotSql:
             self.dialect.distinct_condition(left=f"__source.{column}", right=f"__active.{column}")
             for column in check_columns
         )
+        valid_from_sql: str
+        history_join_sql: str
+        valid_from_sql, history_join_sql = self._version_valid_from(
+            target=target,
+            first_version_sql=initial_valid_from_expr,
+            later_version_sql=current_timestamp,
+        )
         insert_sql: str = self._insert_sql(
             target=target,
-            valid_from_sql=(
-                f"CASE WHEN __active.{target.unique_key[0]} IS NULL "
-                f"THEN {initial_valid_from_expr} ELSE {current_timestamp} END"
-            ),
-            joins_sql="",
+            valid_from_sql=valid_from_sql,
+            joins_sql=history_join_sql,
             changed_sql=f"({active_change_condition})",
             valid_to_sql=self._open_valid_to(None),
         )
@@ -250,6 +249,37 @@ class SnapshotSql:
             target=target,
             invalidate_hard_deletes=invalidate_hard_deletes,
             current_timestamp=current_timestamp,
+        )
+
+    def _version_valid_from(
+        self, *, target: SnapshotChangeTarget, first_version_sql: str, later_version_sql: str
+    ) -> tuple[str, str]:
+        """The valid-from of a version a close-then-insert change adds, and the join it reads."""
+
+        first_key: str = target.unique_key[0]
+        if first_version_sql == later_version_sql:
+            return (
+                f"CASE WHEN __active.{first_key} IS NULL THEN {first_version_sql} "
+                f"ELSE {later_version_sql} END",
+                "",
+            )
+        return (
+            f"CASE WHEN __history.{first_key} IS NULL THEN {first_version_sql} "
+            f"ELSE {later_version_sql} END",
+            self._history_join_sql(target),
+        )
+
+    def _history_join_sql(self, target: SnapshotChangeTarget) -> str:
+        """Join each source key to its history in the destination and when it last closed."""
+
+        key_sql: str = ", ".join(target.unique_key)
+        history_condition: str = self.key_condition(
+            left_alias="__history", right_alias="__source", unique_key=target.unique_key
+        )
+        return (
+            f"LEFT JOIN (SELECT {key_sql}, MAX({target.valid_to_column}) AS __closed_at "
+            f"FROM {target.destination} GROUP BY {key_sql}) AS __history "
+            f"ON {history_condition} "
         )
 
     def _keyed_close_sql(

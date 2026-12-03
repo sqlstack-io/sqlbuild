@@ -969,6 +969,7 @@ export function createOperateFixtures(now: number): OperateFixtures {
 						...(exclude.length ? ['--exclude', ...exclude] : []),
 						...Object.entries(flags).flatMap(([flag, value]) => (value === true ? [flag] : [flag, value]))
 					],
+			work: { command: 'build', cloneFrom: null },
 			window: null,
 			requestedBy: seed.by,
 			priority: seed.priority ?? job?.priority ?? 0,

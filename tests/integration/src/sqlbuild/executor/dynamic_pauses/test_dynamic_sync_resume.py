@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 
 from sqlbuild._native import PlanOutput
-from sqlbuild.executor.build.models import BuildExecutionResult, BuildRuntimeParams
+from sqlbuild.executor.build.models import BuildExecutionResult
 from sqlbuild.executor.build.types import BuildStatus
 from sqlbuild.executor.dynamic_pauses._helpers.resume import claim_and_resume
 from sqlbuild.executor.dynamic_pauses._helpers.sql import (
@@ -52,6 +52,7 @@ from tests.integration.src.sqlbuild.executor.dynamic_pauses.helpers import (
     heartbeat_count,
     held_by_dead_run,
     lease_project_case,
+    lease_runtime,
     other_model_hold,
     pause_event_ids,
     pause_events,
@@ -326,7 +327,7 @@ def test_given_a_sync_resuming_mid_takeover_when_the_build_holds_then_it_pauses_
         adapter=adapter,
         connection=connection,
         case=case,
-        runtime=BuildRuntimeParams(run_id="first_run"),
+        runtime=lease_runtime(run_id="first_run"),
         database_path=database_path,
     )
     changed: LeaseProject = lease_project_case(
@@ -337,7 +338,7 @@ def test_given_a_sync_resuming_mid_takeover_when_the_build_holds_then_it_pauses_
     dead: DynamicHold | None = hold_dynamic_models(
         plan=plan_lease_project(adapter=adapter, connection=connection, case=changed),
         adapter=adapter,
-        runtime=BuildRuntimeParams(run_id="dead_run"),
+        runtime=lease_runtime(run_id="dead_run"),
         connection_config={"database": str(database_path)},
     )
     assert dead is not None
@@ -348,7 +349,7 @@ def test_given_a_sync_resuming_mid_takeover_when_the_build_holds_then_it_pauses_
         adapter=adapter,
         connection=connection,
         case=changed,
-        runtime=BuildRuntimeParams(run_id="second_run", dynamic_heartbeat_grace_seconds=0),
+        runtime=lease_runtime(run_id="second_run", dynamic_heartbeat_grace_seconds=0),
         database_path=database_path,
     )
 
@@ -427,7 +428,7 @@ def test_given_a_sync_resuming_after_the_takeover_state_check_when_the_build_hol
         adapter=adapter,
         connection=connection,
         case=case,
-        runtime=BuildRuntimeParams(run_id="first_run"),
+        runtime=lease_runtime(run_id="first_run"),
         database_path=database_path,
     )
     plan: PlanOutput = plan_lease_project(
@@ -442,7 +443,7 @@ def test_given_a_sync_resuming_after_the_takeover_state_check_when_the_build_hol
     dead: DynamicHold | None = hold_dynamic_models(
         plan=plan,
         adapter=adapter,
-        runtime=BuildRuntimeParams(run_id="dead_run"),
+        runtime=lease_runtime(run_id="dead_run"),
         connection_config={"database": str(database_path)},
     )
     assert dead is not None
@@ -453,7 +454,7 @@ def test_given_a_sync_resuming_after_the_takeover_state_check_when_the_build_hol
     taking_over: DynamicHold | None = hold_dynamic_models(
         plan=plan,
         adapter=adapter,
-        runtime=BuildRuntimeParams(run_id="second_run", dynamic_heartbeat_grace_seconds=0),
+        runtime=lease_runtime(run_id="second_run", dynamic_heartbeat_grace_seconds=0),
         connection_config={"database": str(database_path)},
         heartbeat_seconds=0.05,
     )
@@ -570,7 +571,7 @@ def test_given_an_open_resume_claim_when_a_build_takes_the_model_over_then_it_wa
     building: DynamicHold | None = hold_dynamic_models(
         plan=plan,
         adapter=adapter,
-        runtime=BuildRuntimeParams(run_id="second_run", dynamic_heartbeat_grace_seconds=0),
+        runtime=lease_runtime(run_id="second_run", dynamic_heartbeat_grace_seconds=0),
         connection_config={"database": str(database_path)},
         claim_wait=(60.0, 0.01),
     )
@@ -629,7 +630,7 @@ def test_given_an_abandoned_resume_claim_when_a_build_takes_the_model_over_then_
     building: DynamicHold | None = hold_dynamic_models(
         plan=plan,
         adapter=adapter,
-        runtime=BuildRuntimeParams(run_id="second_run", dynamic_heartbeat_grace_seconds=0),
+        runtime=lease_runtime(run_id="second_run", dynamic_heartbeat_grace_seconds=0),
         connection_config={"database": str(database_path)},
         claim_wait=(test_case.limit_seconds, 0.02),
     )
@@ -745,7 +746,7 @@ def test_given_two_builds_taking_over_one_expired_hold_when_one_holds_the_model_
     holder: DynamicHold | None = hold_dynamic_models(
         plan=plan,
         adapter=adapter,
-        runtime=BuildRuntimeParams(run_id="second_run"),
+        runtime=lease_runtime(run_id="second_run"),
         connection_config={"database": str(database_path)},
     )
     assert holder is not None
@@ -806,7 +807,7 @@ def test_given_a_build_waiting_on_a_claim_past_its_grace_when_another_sync_passe
     building: DynamicHold | None = hold_dynamic_models(
         plan=plan,
         adapter=adapter,
-        runtime=BuildRuntimeParams(
+        runtime=lease_runtime(
             run_id="second_run", dynamic_heartbeat_grace_seconds=test_case.grace_seconds
         ),
         connection_config={"database": str(database_path)},

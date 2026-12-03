@@ -17,8 +17,9 @@ sqb server --config server.toml
 See [Server operations](../concepts/orchestration/server.md) for full `server.toml` configuration,
 authentication (passwords, reverse proxy, OIDC, service accounts, project roles), health endpoints,
 webhooks, retention, run output, backups, and upgrades. See
-[Web UI and ad-hoc runs](../concepts/orchestration/ui.md) for UI workflows, plan previews, ad-hoc
-commands, and warehouse syncing.
+[Plans and ad-hoc runs](../concepts/orchestration/ui.md) for offline plan previews and ad-hoc
+commands, and [Location health and sync](../concepts/orchestration/health-and-sync.md) for health
+verdicts, published SQL, and warehouse syncing.
 
 ## Server and scheduler commands
 
@@ -62,5 +63,5 @@ session (pass `--ca-cert PATH` for a private CA):
 
 | Command | Purpose |
 | --- | --- |
-| `sqb control sql NODE_KEY --server URL --location-id UUID --target TARGET` | Print raw and compiled SQL as JSON for one exact node (`view.sql` required); see [Inspect published SQL](../concepts/orchestration/ui.md#inspect-published-sql) |
-| `sqb control sync --server URL --location-id UUID --target TARGET` | Queue an immediate warehouse history sync (`Developer` or `Admin` required); see [Sync from the warehouse now](../concepts/orchestration/ui.md#sync-from-the-warehouse-now) |
+| `sqb control sql NODE_KEY --server URL --location-id UUID --target TARGET` | Print raw and compiled SQL as JSON for one exact node (`view.sql` required); see [Inspect published SQL](../concepts/orchestration/health-and-sync.md#inspect-published-sql) |
+| `sqb control sync --server URL --location-id UUID --target TARGET` | Queue an immediate warehouse history sync (`Developer` or `Admin` required); see [Sync from the warehouse now](../concepts/orchestration/health-and-sync.md#sync-from-the-warehouse-now) |

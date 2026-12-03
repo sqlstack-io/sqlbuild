@@ -4,6 +4,7 @@ import starlightLlmsTxt from 'starlight-llms-txt';
 import { pluginLineNumbers } from '@expressive-code/plugin-line-numbers';
 import { sqlbuildDark, sqlbuildLight } from './src/code-themes.mjs';
 import { redirects, sidebar } from './src/navigation.mjs';
+import fingerprintAssets from './src/fingerprint-assets.mjs';
 
 export default defineConfig({
 	site: 'https://sqlbuild.com',
@@ -91,5 +92,6 @@ export default defineConfig({
 				}),
 			],
 		}),
+		fingerprintAssets(),
 	],
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { RunFailure } from './run-failures';
-import { presetText, rerunRows } from './rerun-rows';
+import { cloneRerunRows, presetText, rerunRows } from './rerun-rows';
 
 const check: RunFailure = { id: 'e1', kind: 'check', name: 'orders_match_payments', where: 'after the build', code: '42S02', message: '', cause: null, statementId: 's', nodeKey: null, checkId: 'chk', logQuery: '' };
 const node: RunFailure = { ...check, id: 'r/fct_orders', kind: 'node', name: 'fct_orders', where: null, nodeKey: 'fct_orders', checkId: null };
@@ -32,5 +32,13 @@ describe('the Rerun menu', () => {
 	it('reruns a run that failed only audits as its failures alone, since nothing depends on an audit', () => {
 		const rows = rerunRows({ failures: [check], unfinished: [], total: 93, jobKey: 'load_reference' });
 		expect(presetText(rows[0], 'run-1')).toBe('failed:run-1');
+	});
+
+	it('offers a clone what didn’t copy from its origin, then every object, and only the whole clone once all copied', () => {
+		expect(cloneRerunRows('prod', 2, 1200).map((r) => [r.label, r.description, r.count, r.mode])).toEqual([
+			["Rerun what didn't copy", 'Failed and skipped objects, from prod', '2 objects', 'from_failure'],
+			['Rerun the whole clone', 'Every object, from prod', '1,200 objects', 'all']
+		]);
+		expect(cloneRerunRows('prod', 0, 3).map((r) => r.mode)).toEqual(['all']);
 	});
 });
