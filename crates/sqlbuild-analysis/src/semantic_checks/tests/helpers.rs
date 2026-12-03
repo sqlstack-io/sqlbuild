@@ -610,7 +610,7 @@ pub(crate) fn metadata_request(test_case: &MetadataTestCase) -> MetadataRequest 
             ],
         }],
         scenarios: vec![MetadataScenario {
-            contents: format!("SCENARIO (description 'mocks __ref__stg with abc');\nWITH __ref__stg AS ({FIXTURE_SQL})\n").into(),
+            contents: format!("SCENARIO (description 'mocks __ref__stg with abc');\nWITH __ref__other AS ({FIXTURE_SQL}),\n__ref__stg AS ({FIXTURE_SQL})\n").into(),
             body_start: 52,
             fixtures: vec![ContractFixture {
                 cte_name: "__ref__stg".to_owned(),
@@ -731,10 +731,10 @@ pub(crate) fn expected_checked_outcome() -> MetadataOutcome {
                     "B303",
                     "ref fixture '__ref__stg' gives column 'ordered_on' the value 'abc', which \
                      can't convert to DATE, the type model 'stg' enforces in its contract",
-                    2,
-                    45,
+                    3,
+                    40,
                 ),
-                50,
+                45,
             ),
             (
                 0,
@@ -742,10 +742,10 @@ pub(crate) fn expected_checked_outcome() -> MetadataOutcome {
                     "B303",
                     "ref fixture '__ref__stg' gives column 'amount' the value 'x1', which can't \
                      convert to BIGINT, the type model 'stg' enforces in its contract",
-                    2,
-                    94,
+                    3,
+                    89,
                 ),
-                98,
+                93,
             ),
             (
                 0,
@@ -753,10 +753,10 @@ pub(crate) fn expected_checked_outcome() -> MetadataOutcome {
                     "B303",
                     "ref fixture '__ref__stg' gives column 'returned_on' the value '2023-02-29', \
                      which can't convert to DATE, the type model 'stg' enforces in its contract",
-                    2,
-                    138,
+                    3,
+                    133,
                 ),
-                150,
+                145,
             ),
             (
                 0,
@@ -765,10 +765,10 @@ pub(crate) fn expected_checked_outcome() -> MetadataOutcome {
                     "ref fixture '__ref__stg' gives column 'refunded_at' the value '2024-01-05 \
                      24:30:00', which can't convert to TIMESTAMP, the type model 'stg' enforces in \
                      its contract",
-                    2,
-                    167,
+                    3,
+                    162,
                 ),
-                188,
+                183,
             ),
         ],
         fallback_types: Vec::new(),

@@ -335,26 +335,31 @@ fn scenario_errors(
                      can't convert to {contract_type}, the type model '{}' enforces in its contract",
                     fixture.cte_name, fixture.model
                 );
-                let (line, column, end_column) =
-                    match locate_literal((&scenario.contents, &fixture.sql), &value, dialect) {
-                        Some(location) => (
-                            i64::try_from(location.line).unwrap_or(i64::MAX),
-                            i64::try_from(location.column).unwrap_or(i64::MAX),
-                            i64::try_from(location.end_column).unwrap_or(i64::MAX),
-                        ),
-                        None => {
-                            let offset: usize = word_start(
-                                &scenario.contents,
-                                &fixture.cte_name,
-                                scenario.body_start,
-                            )?;
-                            let (line, column) =
-                                text_position(&scenario.contents, column_name, offset)?;
-                            let width: i64 =
-                                i64::try_from(column_name.chars().count()).unwrap_or(i64::MAX);
-                            (line, column, column + width)
-                        }
-                    };
+                let offset: usize =
+                    word_start(&scenario.contents, &fixture.cte_name, scenario.body_start)?;
+                let byte_offset: usize = scenario
+                    .contents
+                    .char_indices()
+                    .nth(offset)
+                    .map_or(scenario.contents.len(), |(index, _)| index);
+                let (line, column, end_column) = match locate_literal(
+                    (&scenario.contents, byte_offset, &fixture.sql),
+                    &value,
+                    dialect,
+                ) {
+                    Some(location) => (
+                        i64::try_from(location.line).unwrap_or(i64::MAX),
+                        i64::try_from(location.column).unwrap_or(i64::MAX),
+                        i64::try_from(location.end_column).unwrap_or(i64::MAX),
+                    ),
+                    None => {
+                        let (line, column) =
+                            text_position(&scenario.contents, column_name, offset)?;
+                        let width: i64 =
+                            i64::try_from(column_name.chars().count()).unwrap_or(i64::MAX);
+                        (line, column, column + width)
+                    }
+                };
                 errors.push((
                     index,
                     MetadataFinding {
