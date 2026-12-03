@@ -3,7 +3,9 @@
 use crate::health::main::control_cause::control_cause;
 use crate::health::models::ControlCauseCase;
 use crate::health::tests::helpers::target;
-use crate::health::tests::test_types::{ForeignErrorTestCase, PoolTimeoutTestCase};
+use crate::health::tests::test_types::{
+    ForeignErrorTestCase, PoolTimeoutTestCase, ProtocolErrorTestCase,
+};
 use crate::store::errors::ControlError;
 
 #[test]
@@ -42,6 +44,36 @@ fn given_a_pool_timeout_when_described_then_a_full_pool_is_busy_and_a_pool_with_
                 message.to_owned(),
                 transient
             )),
+            "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_a_protocol_error_when_described_then_only_a_connection_closed_before_the_ssl_answer_is_waited_out()
+ {
+    let test_cases = [
+        ProtocolErrorTestCase {
+            description: "a proxy closed the connection before the database answered its SSL request",
+            message: "unexpected response from SSLRequest: 0x00 (sqlx_postgres::connection::tls:95)",
+            expected_cause: (ControlCauseCase::Unreachable, true),
+        },
+        ProtocolErrorTestCase {
+            description: "the database sent an error to the SSL request",
+            message: "unexpected response from SSLRequest: 0x45 (sqlx_postgres::connection::tls:95)",
+            expected_cause: (ControlCauseCase::Other, false),
+        },
+    ];
+    for test_case in test_cases {
+        let described = control_cause(
+            &ControlError::Database(sqlx_core::Error::Protocol(test_case.message.into())),
+            (&target(), false),
+        )
+        .map(|cause| (cause.case, cause.unavailable()));
+        assert_eq!(
+            described,
+            Some(test_case.expected_cause),
             "{}",
             test_case.description
         );

@@ -12,6 +12,8 @@ pub(crate) const IDLE_IN_TRANSACTION_TIMEOUT: std::time::Duration =
 /// Both limits for a migration or the publication of a large snapshot.
 pub(crate) const LONG_TRANSACTION_TIMEOUT: std::time::Duration =
     std::time::Duration::from_secs(1800);
+/// What sqlx 0.8 reports when a connection closes before the server answers its SSL request, as a proxy in front of a database that is down or restarting closes it: it reads no byte and reports its empty buffer as the answer, followed by where in sqlx it did.
+pub(crate) const CLOSED_BEFORE_SSL_ANSWER: &str = "unexpected response from SSLRequest: 0x00";
 /// The SQLSTATE of a session PostgreSQL ended for sitting idle in a transaction.
 pub(crate) const IDLE_IN_TRANSACTION_CODE: &str = "25P03";
 /// The SQLSTATE of a statement PostgreSQL cancelled, which a statement timeout raises.

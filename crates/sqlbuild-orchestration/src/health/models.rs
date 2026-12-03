@@ -159,6 +159,8 @@ pub(crate) struct HealthState {
     pub(crate) forwarding: BTreeMap<String, ComponentState>,
     /// `None` when this server's scheduler launches no workers.
     pub(crate) launcher: Option<ComponentState>,
+    /// What refused the probe's own connection after the pool's wait ran out with room to spare; cleared once the database answers.
+    pub(crate) pool_wait_cause: Option<ControlCause>,
 }
 
 /// One server's in-memory health, shared by its API, scheduler and control database probe.
@@ -306,7 +308,7 @@ impl ServerHealth {
         state.store = Some(store.clone());
     }
 
-    /// `cause` at this server's control database.
+    /// `cause` at this server's control database. A pool wait that ran out reads as the reason the probe last learned by connecting itself, when the database refused it; otherwise as a full pool or an unreachable database.
     #[must_use]
     pub fn locate(&self, cause: ControlCause) -> ControlCause {
         let state = self.state();
@@ -314,11 +316,24 @@ impl ServerHealth {
             .store
             .as_ref()
             .is_some_and(crate::health::_helpers::pool::pool_full);
-        cause.at(&state.target, pool_full)
+        let cause = cause.at(&state.target, pool_full);
+        match &state.pool_wait_cause {
+            Some(learned) if cause.waited_for_pool => learned.clone(),
+            _ => cause,
+        }
+    }
+
+    /// Record what refused the probe's own connection, or that nothing did: once the probe gets a connection, an earlier refusal no longer explains a pool wait.
+    pub(crate) fn note_pool_wait(&self, cause: Option<ControlCause>) {
+        let mut state = self.state();
+        let target = state.target.clone();
+        state.pool_wait_cause = cause.map(|cause| cause.at(&target, false));
     }
 
     pub fn control_succeeded(&self, at: DateTime<Utc>) {
-        self.state().control_database.succeed(at);
+        let mut state = self.state();
+        state.pool_wait_cause = None;
+        state.control_database.succeed(at);
     }
 
     /// Record a control database failure, from `request_id` when a request met it; returns since when it has been failing.
