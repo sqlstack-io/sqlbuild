@@ -25,9 +25,9 @@
 		live: 'var(--sb-running)',
 		problems: 'var(--sb-warning)'
 	};
-	/** The Locations badge's tone, by the banner's rule: red only when a problem stops runs. */
 	/** Open problems as the banner counts them, from what the shell already holds. */
 	const problemCount = $derived(openProblems(app.platformEvents, () => true).count);
+	/** The Locations badge's tone, by the banner's rule: red only when a problem stops runs. */
 	const problemsTone = $derived(app.platformEvents.some((e) => e.active && stopsRuns(e)) ? 'var(--sb-error)' : 'var(--sb-warning)');
 
 	const initials = $derived(

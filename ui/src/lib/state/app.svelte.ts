@@ -162,8 +162,9 @@ class AppState {
 		if (!this.#polling) {
 			this.#polling = true;
 			// Problems and sync reports come from time passing and location reports, so no change notice announces them.
+			// The poll's reload is spaced with the signals' reloads, so it never adds a read to a burst of them.
 			setInterval(() => {
-				void this.#loadPlatformEvents();
+				this.#platformEvents.request();
 				void this.#loadWarehouseSync();
 			}, POLL_MS);
 		}
