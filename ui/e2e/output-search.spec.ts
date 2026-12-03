@@ -1,8 +1,10 @@
 import { expect, test } from '@playwright/test';
 import { FakeControl } from './support/fake-control';
 
-// A large node output against a faked control server, through the real server client: the server finds
-// one match at a time without a count, so the viewer counts the matches alongside, a bounded part per read.
+// A very large node output against a faked control server, through the real server client: the server finds
+// one match at a time without a count, so the viewer counts the matches alongside, a bounded part per read. A
+// real server does this only past 64 stored chunks, over two minutes of printing, so this stays faked; the
+// path real outputs take is in `real/output-search.spec.ts`.
 test.use({ viewport: { width: 1440, height: 900 } });
 
 const TOTAL = 20_000;

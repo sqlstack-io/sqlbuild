@@ -2,8 +2,9 @@ import { expect, test, type Page } from '@playwright/test';
 import { FakeControl, type TargetName } from './support/fake-control';
 
 // The real Overview and its server client, against a control server faked by the test: an acknowledged
-// condition that clears is withdrawn once, naming that acknowledgement, and never on a read that can't
-// show it cleared: another target's, one taken during a sync, a failed one, or one already superseded.
+// condition is never withdrawn on a read that can't show it cleared: another target's, one taken during a sync,
+// a failed one, or one already superseded. These need a read held mid-flight, so they stay faked; the withdrawal
+// itself runs on a real server in e2e/real/attention-auto-withdraw.spec.ts.
 test.use({ viewport: { width: 1600, height: 1000 } });
 
 const health = (page: Page) => page.locator('section.health');
@@ -23,30 +24,6 @@ async function acknowledge(page: Page, text: string | RegExp) {
 	await item(page, text).getByRole('button', { name: 'Acknowledge' }).click();
 	await expect(item(page, text)).toHaveCount(0);
 }
-
-test('a cleared condition is withdrawn once, naming its acknowledgement, and comes back as new', async ({ page }) => {
-	const server = new FakeControl({ shop: { changed: ['orders', 'order_items', 'customers'] } });
-	await server.install(page);
-	await page.goto('/');
-	await acknowledge(page, '3 nodes out of date');
-	const [ack] = server.targets.shop.acks;
-	expect(ack.key).toBe('stale_models');
-
-	server.targets.shop.changed = [];
-	await page.reload();
-	await expect.poll(() => server.withdrawals().length, { timeout: 15_000 }).toBe(1);
-	const [withdrawal] = server.withdrawals();
-	expect(withdrawal).toMatchObject({ target: 'shop', body: { key: 'stale_models', acknowledged: false, withdraws: ack.event_id, reason: 'automatic: the condition cleared' } });
-	expect(server.targets.shop.acks).toEqual([]);
-
-	server.targets.shop.changed = ['orders'];
-	const before = server.reads.shop.answered;
-	await page.reload();
-	await expect(item(page, '1 node out of date').getByRole('button', { name: 'Acknowledge' })).toBeVisible({ timeout: 20_000 });
-	await expect(health(page).getByRole('button', { name: /^Acknowledged/ })).toHaveCount(0);
-	await afterReads(page, server, before + 1);
-	expect(server.withdrawals()).toHaveLength(1);
-});
 
 test('a first read made before the sync status arrives is taken again once it does, and then withdraws', async ({ page }) => {
 	const server = new FakeControl({ shop: { changed: ['orders', 'order_items'] } });
