@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -100,6 +101,8 @@ _TYPE_REASON_CATEGORY: str = "fixture type"
 _FIXTURE_REASON_CATEGORY: str = "fixture"
 _MEMORY_DATABASE: str = ":memory:"
 _CAST_ATTEMPTS: int = 4
+_ENFORCED_ALIAS: str = "__sqb_type_enforced"
+_CLOSING_SEMICOLON: re.Pattern[str] = re.compile(r";(?:\s|--[^\n]*|/\*.*?\*/)*\Z", re.DOTALL)
 _CAST_MATERIALIZATIONS: frozenset[MaterializationType] = frozenset(
     {MaterializationType.TABLE, MaterializationType.INCREMENTAL}
 )
@@ -634,10 +637,11 @@ def _type_enforced_sql(
         key: str = column_name_key(name)
         identifier: str = _quoted_identifier(name=spellings.get(key, name), dialect=dialect)
         column_type: str | None = declared.get(key)
+        column: str = f"{_ENFORCED_ALIAS}.{identifier}"
         item: str = (
-            identifier
+            f"{column} AS {identifier}"
             if column_type is None
-            else f"CAST({identifier} AS {column_type}) AS {identifier}"
+            else f"CAST({column} AS {column_type}) AS {identifier}"
         )
         if column_type is not None:
             casts[key] = (offset, offset + len(item))
@@ -645,7 +649,7 @@ def _type_enforced_sql(
         offset += len(item) + len(", ")
     return (
         f"{prefix}{', '.join(projection)}\nFROM (\n"
-        f"{entry.resolved_sql.strip().removesuffix(';').strip()}\n) AS __sqb_type_enforced",
+        f"{_CLOSING_SEMICOLON.sub('', entry.resolved_sql.strip())}\n) AS {_ENFORCED_ALIAS}",
         casts,
     )
 

@@ -1758,6 +1758,7 @@ def test_given_local_scenario_when_running_then_writes_local_runtime_artifacts(
                 "CAST(k AS VARCHAR(16777216)) AS k, CAST(n AS NUMBER(18, 0)) AS n, "
                 'CAST(n AS NUMBER(18, 0)) AS "order" FROM s'
             ),
+            extra_column='"order"',
             project_toml=build_offline_snowflake_project_toml(),
             materialized="view",
             expected_returncode=0,
@@ -1770,6 +1771,7 @@ def test_given_local_scenario_when_running_then_writes_local_runtime_artifacts(
                 "CAST(k AS VARCHAR(100)) AS k, CAST(n AS NUMBER(18, 0)) AS n, "
                 'CAST(n AS NUMBER(18, 0)) AS "order" FROM s'
             ),
+            extra_column='"order"',
             project_toml=build_offline_snowflake_project_toml(),
             materialized="view",
             expected_returncode=0,
@@ -1779,6 +1781,7 @@ def test_given_local_scenario_when_running_then_writes_local_runtime_artifacts(
             description="every column whose type differs and cannot be cast locally is reported",
             columns='k (type BINARY), n (type NUMBER(18,0)), "order" (type GEOGRAPHY)',
             select='k, n, CAST(n AS NUMBER(18, 0)) AS "order" FROM s',
+            extra_column='"order"',
             project_toml=build_offline_snowflake_project_toml(),
             materialized="table",
             expected_returncode=1,
@@ -1791,6 +1794,7 @@ def test_given_local_scenario_when_running_then_writes_local_runtime_artifacts(
             description="a table's uncast literals are cast to their declared types",
             columns='k (type VARCHAR), n (type NUMBER(18,0)), "order" (type INT)',
             select='k, n, 2 AS "order" FROM s',
+            extra_column='"order"',
             project_toml=build_offline_snowflake_project_toml(),
             materialized="table",
             expected_returncode=0,
@@ -1800,16 +1804,28 @@ def test_given_local_scenario_when_running_then_writes_local_runtime_artifacts(
             description="a table column the declared cast rejects still fails",
             columns='k (type NUMBER(18,0)), n (type NUMBER(18,0)), "order" (type INT)',
             select='k, n, 2 AS "order" FROM s',
+            extra_column='"order"',
             project_toml=build_offline_snowflake_project_toml(),
             materialized="table",
             expected_returncode=1,
             expected_fragments=("Numeric value is not recognized",),
         ),
         LocalContractTypesTestCase(
-            description="a DuckDB table with a reserved-word column and a closing semicolon",
+            description="a DuckDB table with a reserved-word column and a closing semicolon and comment",
             columns='k (type VARCHAR), n (type BIGINT), "order" (type INT)',
-            select='k, n, 2 AS "order" FROM s;',
+            select='k, n, 2 AS "order" FROM s; -- trailing note',
+            extra_column='"order"',
             project_toml=DUCKDB_CONTRACT_PROJECT_TOML,
+            materialized="table",
+            expected_returncode=0,
+            expected_fragments=("PASS=1  FAIL=0  TOTAL=1",),
+        ),
+        LocalContractTypesTestCase(
+            description="a Snowflake column named like a function keeps its own values",
+            columns='k (type VARCHAR), n (type NUMBER(18,0)), "current_date" (type INT)',
+            select='k, n, 2 AS "current_date" FROM s',
+            extra_column='"current_date"',
+            project_toml=build_offline_snowflake_project_toml(),
             materialized="table",
             expected_returncode=0,
             expected_fragments=("PASS=1  FAIL=0  TOTAL=1",),
@@ -1828,6 +1844,7 @@ def test_given_enforced_contract_when_replaying_locally_then_types_compare_by_me
             columns=test_case.columns,
             select=test_case.select,
             materialized=test_case.materialized,
+            extra_column=test_case.extra_column,
         ),
     )
 

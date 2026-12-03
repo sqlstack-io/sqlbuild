@@ -375,6 +375,7 @@ class LocalContractTypesTestCase:
     description: str
     columns: str
     select: str
+    extra_column: str
     project_toml: str
     materialized: str
     expected_returncode: int

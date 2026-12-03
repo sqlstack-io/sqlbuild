@@ -1000,7 +1000,7 @@ DUCKDB_CONTRACT_PROJECT_TOML: str = (
 
 
 def build_contract_scenario_project_files(
-    *, project_toml: str, columns: str, select: str, materialized: str
+    *, project_toml: str, columns: str, select: str, materialized: str, extra_column: str
 ) -> dict[str, str]:
     """Build a project whose enforced-contract model replays in a local scenario."""
 
@@ -1024,7 +1024,7 @@ def build_contract_scenario_project_files(
             "SCENARIO (description 'One key with two distinct values.');\n"
             "WITH\n"
             "__source__raw_values AS (SELECT 'a' AS k, 'x' AS v UNION ALL SELECT 'a', 'y'),\n"
-            "__expected__value_counts AS (SELECT 'a' AS k, 2 AS n, 2 AS \"order\")\n"
+            f"__expected__value_counts AS (SELECT 'a' AS k, 2 AS n, 2 AS {extra_column})\n"
             "SELECT 1\n"
         ),
     }
