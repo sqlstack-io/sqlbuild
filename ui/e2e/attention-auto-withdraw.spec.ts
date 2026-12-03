@@ -79,11 +79,17 @@ test('a read taken during a sync is never judged, even once the sync has settled
 	await afterReads(page, server, before + 1);
 	expect(server.withdrawals()).toEqual([]);
 
-	// The sync settles, and the nodes are out of date again. The read after it is slow: in that gap the
-	// read taken during the sync, which saw them cleared, is still the latest, and must not be judged.
+	// The sync settles, and the nodes are out of date again. The read after it is slow, and the listing read
+	// after it slower still: until it answers, the listing taken during the sync, which saw them cleared, is
+	// all the page holds, and an Overview read of it must not be judged, even once that read answers first.
 	server.targets.shop.sync = 'settled';
 	server.targets.shop.changed = ['orders'];
 	server.targets.shop.readDelayMs = 2_000;
+	await page.route(/\/targets\/dev\/nodes$/, async (route) => {
+		await page.waitForTimeout(3_000);
+		await route.fallback();
+	});
+	const listings = server.requested.filter((read) => read === 'nodes').length;
 	const settledFrom = server.reads.shop.started;
 	server.notify('all');
 	await expect.poll(() => server.reads.shop.started, { timeout: 15_000 }).toBeGreaterThan(settledFrom);
@@ -91,6 +97,10 @@ test('a read taken during a sync is never judged, even once the sync has settled
 	// so it is on the Overview's slim line rather than in the panel.
 	await expect(page.getByTestId('attention-quiet').getByRole('button', { name: /^Acknowledged \(1\)$/ })).toBeVisible({ timeout: 20_000 });
 	await afterReads(page, server, server.reads.shop.started);
+	// The Overview reads again from the new listing, from acknowledgements already held.
+	await expect.poll(() => server.requested.filter((read) => read === 'nodes').length, { timeout: 15_000 }).toBeGreaterThan(listings);
+	await afterReads(page, server, server.reads.shop.started);
+	await expect(page.getByTestId('attention-quiet').getByRole('button', { name: /^Acknowledged \(1\)$/ })).toBeVisible();
 	expect(server.withdrawals()).toEqual([]);
 });
 

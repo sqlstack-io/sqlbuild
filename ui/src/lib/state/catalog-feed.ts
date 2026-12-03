@@ -6,7 +6,8 @@ import { applyNodeStates, deltaAction } from '$lib/api/node-states';
 const SIGNAL_PAUSE_MS = 300;
 
 /** `changedBuild` comes with the node states; null until they are read, or when the server has none. */
-/** `scopeKey` is the location key the view holds nodes for, so a reader can tell them from another target's. */
+/** `scopeKey` is the location key the view holds nodes for, so a reader can tell them from another target's.
+ *  `loading` is true from when a listing read is due, including its pause, until it answers. */
 export type CatalogView = { nodes: CatalogNode[] | undefined; error: string | null; loading: boolean; changedBuild: ChangedBuild | null; scopeKey?: string | null };
 
 const message = (reason: unknown) => (reason instanceof Error ? reason.message : String(reason));
@@ -103,6 +104,8 @@ export class CatalogFeed {
 
 	#schedule(listing: boolean, states: boolean) {
 		this.#want = { listing: this.#want.listing || listing, states: this.#want.states || states };
+		// A listing read waiting out the pause is under way: the held nodes are already known to be out of date.
+		if (listing && !this.#view.loading) this.#set({ loading: true });
 		if (this.#pause) return;
 		this.#pause = setTimeout(() => {
 			this.#pause = null;
