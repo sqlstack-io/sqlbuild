@@ -28,7 +28,7 @@
 		catalogNodes: readonly CatalogNode[];
 		catalogByKey: ReadonlyMap<string, CatalogNode>;
 		selection: ReturnType<typeof createSelection>;
-		/** The folders the selection holds whole. */
+		/** The folders the selection is made of; none when it holds nodes outside them. */
 		scopeFolders: readonly string[];
 		/** The cards selected on the graph. */
 		selectedIds: ReadonlySet<string>;

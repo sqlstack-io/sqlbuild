@@ -27,8 +27,10 @@ describe('folders and the selection', () => {
 		expect(coveredFolders(tree, keysIn('marts'))).toEqual(['marts']);
 		// Half of `staging`: only the subfolder it holds whole.
 		expect(coveredFolders(tree, keysIn('staging/shop'))).toEqual(['staging/shop']);
-		// One of inventory's two nodes covers no folder.
-		expect(coveredFolders(tree, new Set([...keysIn('marts'), 'model:inventory']))).toEqual(['marts']);
+		// One of inventory's two nodes covers no folder, so the selection isn't made of folders: none.
+		expect(coveredFolders(tree, new Set([...keysIn('marts'), 'model:inventory']))).toEqual([]);
+		// A key the catalog doesn't list, such as an audit's, is never drawn and leaves the scope alone.
+		expect(coveredFolders(tree, new Set([...keysIn('marts'), 'audit:orders_have_totals']))).toEqual(['marts']);
 		expect(coveredFolders(tree, new Set(nodes.map((n) => n.key)))).toEqual([]);
 	});
 
