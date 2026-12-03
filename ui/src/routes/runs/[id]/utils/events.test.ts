@@ -193,7 +193,6 @@ describe('a live log', () => {
 		errorLocation: null,
 		errorDetail: null,
 		skippedBecauseOf: null,
-		critical: false,
 		...extra
 	});
 	const lineOf = (entries: ReturnType<typeof logEntries>, key: string) => entries.find((e) => e.nodeKey === key && e.category === 'nodes');

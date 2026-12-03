@@ -270,7 +270,7 @@
 								aria-label="Select {n.nodeKey}"
 								title="Add to the selection, or take it out"
 							/>
-							<span class="name" class:excluded={excluded.includes(n.nodeKey)}>{nodeLabel(n.nodeKey)}</span>{#if tag(n)}<span class="mtag">{tag(n)}</span>{/if}{#if n.critical}<em title="Marked critical: if it fails, the whole group stops">critical</em>{/if}
+							<span class="name" class:excluded={excluded.includes(n.nodeKey)}>{nodeLabel(n.nodeKey)}</span>{#if tag(n)}<span class="mtag">{tag(n)}</span>{/if}
 						</span>
 						<span class="track">
 							{#if s == null || e == null}
@@ -470,15 +470,6 @@
 		font-size: 12px;
 		text-overflow: ellipsis;
 		white-space: nowrap;
-	}
-	.cell em {
-		padding: 0 4px;
-		border-radius: 2px;
-		background: color-mix(in srgb, var(--sb-warning) 14%, transparent);
-		color: var(--sb-warning);
-		font-family: var(--font-sans);
-		font-size: 10.5px;
-		font-style: normal;
 	}
 	.sel-bar {
 		position: absolute;

@@ -249,9 +249,14 @@ pub(crate) async fn claim_exactly(
 pub(crate) async fn publish_dependency_group(
     store: &ControlStore,
     location: uuid::Uuid,
-    dependency_failure: &serde_json::Value,
+    (dependency_failure, failed_config): (&serde_json::Value, &serde_json::Value),
 ) {
     let mut input = crate::runs::tests::helpers::snapshot(location);
+    input
+        .nodes
+        .get_mut("customers")
+        .expect("customers node")
+        .definition["config"] = failed_config.clone();
     for node in ["orders", "inventory"] {
         input.nodes.get_mut(node).expect("node").definition["deps"] =
             serde_json::json!(["customers"]);

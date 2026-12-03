@@ -3093,8 +3093,6 @@ export interface components {
              * @description The job's own `concurrency` setting, models building at once in a run; absent uses the project's.
              */
             concurrency?: number | null;
-            /** @description Selected nodes whose failure stops a group. */
-            critical_nodes: string[];
             /** @description The cursor type every selected cursor node shares; absent when none has a cursor or types differ. */
             cursor_type?: string | null;
             declared_at?: null | components["schemas"]["DeclaredAt"];

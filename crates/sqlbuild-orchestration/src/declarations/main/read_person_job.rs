@@ -5,7 +5,7 @@ use uuid::Uuid;
 use crate::authorization::main::decisions::authorize_listing::authorize_listing;
 use crate::credentials::models::{AuditContext, DefaultRole};
 use crate::declarations::_helpers::job_detail::{
-    critical_nodes, cursor_type, declared_job, declared_settings, snapshot_relations,
+    cursor_type, declared_job, declared_settings, snapshot_relations,
 };
 use crate::declarations::main::frozen_definitions::frozen_definitions;
 use crate::declarations::main::published_job::published_job;
@@ -52,7 +52,6 @@ pub async fn read_person_job(
         settings,
         members,
         member_of,
-        critical_nodes: critical_nodes(&nodes),
         cursor_type: cursor_type(&nodes),
         selection: job.selection,
         pools,

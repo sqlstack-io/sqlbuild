@@ -216,11 +216,6 @@
 					<i style:background={runStatusTone[latest.status]}></i>Latest run: {runStatusLabel[latest.status]} · {formatAgo(latest.startedAt ?? latest.queuedAt, app.now)}
 				</a>
 			{/if}
-			{#if def.criticalNodes.length}
-				<span class="chip" title="If one of these fails, the whole group stops">
-					Critical: {#each def.criticalNodes as n, i (n)}{i ? ', ' : ''}<a href={to(`/catalog/${n}`)} class="mono">{n}</a>{/each}
-				</span>
-			{/if}
 		{/if}
 	</div>
 	{#if job.error}
