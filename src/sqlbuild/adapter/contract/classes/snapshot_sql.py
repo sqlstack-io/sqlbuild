@@ -68,12 +68,16 @@ class SnapshotSql:
             observed_at_column=observed_at_column,
             initial_valid_from=initial_valid_from,
             source_alias=None,
-            current_timestamp=self._typed_like_updated_at(current_timestamp, updated_at_type)
+            current_timestamp=self._typed_like_updated_at(
+                current_timestamp=current_timestamp, updated_at_type=updated_at_type
+            )
             if typed_by_updated_at
             else self.run_timestamp(current_timestamp),
         )
         if not typed_by_updated_at:
-            valid_from_expr = self._check_valid_from(valid_from_expr, initial_valid_from)
+            valid_from_expr = self._check_valid_from(
+                valid_from_sql=valid_from_expr, initial_valid_from=initial_valid_from
+            )
         valid_to_expr: str = self._open_valid_to(updated_at_column if typed_by_updated_at else None)
         return (
             f"SELECT *, {valid_from_expr} AS {valid_from_column}, "
@@ -87,14 +91,14 @@ class SnapshotSql:
             return f"CASE WHEN 1 = 0 THEN {updated_at_sql} END"
         return f"CAST(NULL AS {self.dialect.timestamp_type})"
 
-    def _typed_like_updated_at(self, current_timestamp: str, updated_at_type: str | None) -> str:
+    def _typed_like_updated_at(self, *, current_timestamp: str, updated_at_type: str | None) -> str:
         """The run's time cast to `updated_at`'s type where the dialect needs matching types."""
 
         if updated_at_type is not None and self.dialect.run_time_typed_like_updated_at:
             return f"CAST({current_timestamp} AS {updated_at_type})"
         return current_timestamp
 
-    def _check_valid_from(self, valid_from_sql: str, initial_valid_from: str | None) -> str:
+    def _check_valid_from(self, *, valid_from_sql: str, initial_valid_from: str | None) -> str:
         """A check snapshot's first `updated_at` valid-from as the timestamp its run times use."""
 
         if (
@@ -122,7 +126,9 @@ class SnapshotSql:
     ) -> tuple[str, ...]:
         """Render changes, inserting before closing when hard deletes need active-row evidence."""
 
-        current_timestamp = self._typed_like_updated_at(current_timestamp, updated_at_type)
+        current_timestamp = self._typed_like_updated_at(
+            current_timestamp=current_timestamp, updated_at_type=updated_at_type
+        )
         initial_valid_from_expr: str = self.initial_valid_from_expr(
             snapshot_strategy="timestamp",
             updated_at_column=updated_at_column,
@@ -208,7 +214,7 @@ class SnapshotSql:
 
         current_timestamp = self.run_timestamp(current_timestamp)
         initial_valid_from_expr: str = self._check_valid_from(
-            self.initial_valid_from_expr(
+            valid_from_sql=self.initial_valid_from_expr(
                 snapshot_strategy="check",
                 updated_at_column=updated_at_column,
                 observed_at_column=observed_at_column,
@@ -216,7 +222,7 @@ class SnapshotSql:
                 source_alias="__source",
                 current_timestamp=current_timestamp,
             ),
-            initial_valid_from,
+            initial_valid_from=initial_valid_from,
         )
         change_condition: str = " OR ".join(
             self.dialect.distinct_condition(left=f"__source.{column}", right=f"__target.{column}")

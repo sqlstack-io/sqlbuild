@@ -295,12 +295,7 @@ class SnapshotChangeTarget:
 
 @dataclass(frozen=True)
 class SnapshotSqlDialect:
-    """Dialect differences in snapshot SQL, such as typed NULLs and run-time typing.
-
-    `run_time_typed_like_updated_at` marks a dialect whose validity values must share one type:
-    a timestamp snapshot's run time takes `updated_at`'s type, and a check snapshot's
-    `updated_at` valid-from takes the timestamp type its run times use.
-    """
+    """Dialect differences in snapshot SQL, such as typed NULLs and run-time typing."""
 
     timestamp_type: str
     distinct_condition: Callable[..., str]
