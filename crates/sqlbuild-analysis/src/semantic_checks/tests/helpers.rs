@@ -11,11 +11,12 @@ use crate::semantic_checks::main::complete_semantic_diagnostics::complete_semant
 use crate::semantic_checks::main::finish_type_recovery::finish_type_recovery;
 use crate::semantic_checks::main::plan_type_recovery::plan_type_recovery;
 use crate::semantic_checks::models::{
-    AuditSqlInput, CompletedDiagnostic, CompletionModel, CompletionRequest, DiagnosticOwner,
-    FinalDiagnostic, HookModelInput, LineageOutput, MetadataFinding, MetadataFunction,
-    MetadataModel, MetadataOutcome, MetadataRequest, MetadataSource, MetadataSqlTest, ModelBinding,
-    ModelMetadataFindings, RawBinding, RecoveryModel, ResourceSqlRequest, SemanticDiagnostic,
-    SemanticFailure, SemanticLocation, TypeRecoveryPlan, TypeRecoveryRequest, TypeRecoveryStep,
+    AuditSqlInput, CompletedDiagnostic, CompletionModel, CompletionRequest, ContractFixture,
+    DiagnosticOwner, FinalDiagnostic, HookModelInput, LineageOutput, MetadataFinding,
+    MetadataFunction, MetadataModel, MetadataOutcome, MetadataRequest, MetadataScenario,
+    MetadataSource, MetadataSqlTest, ModelBinding, ModelMetadataFindings, RawBinding,
+    RecoveryModel, ResourceSqlRequest, SemanticDiagnostic, SemanticFailure, SemanticLocation,
+    TypeRecoveryPlan, TypeRecoveryRequest, TypeRecoveryStep,
 };
 use crate::semantic_checks::tests::test_types::{
     CompletionTestCase, DescribedDiagnostic, MetadataTestCase, OperandTypeTestCase,
@@ -554,6 +555,9 @@ fn metadata_model(name: &str, query_sql: &str, checked: bool) -> MetadataModel {
     }
 }
 
+/// A ref fixture with strings that convert to their contract types and two that don't.
+const FIXTURE_SQL: &str = "SELECT '1' AS order_id, 'abc' AS ordered_on, '2024-02-29' AS shipped_on, 'x1' AS amount, 'off' AS paid, 7 AS status, '2023-02-29' AS returned_on, '2024-01-05 24:30:00' AS refunded_at, '2000-02-29 24:00:00' AS closed_at";
+
 /// A mart calling declared functions badly, with config, source and SQL test metadata.
 pub(crate) fn metadata_request(test_case: &MetadataTestCase) -> MetadataRequest {
     let query_sql = "SELECT __udf(\"scaled_amount\")(o.amount, 2) AS scaled,\n  \
@@ -604,6 +608,26 @@ pub(crate) fn metadata_request(test_case: &MetadataTestCase) -> MetadataRequest 
                 ("__expected__mart".to_owned(), strings(&["scaled", "LABEL"])),
                 ("helper".to_owned(), strings(&["zzz"])),
             ],
+        }],
+        scenarios: vec![MetadataScenario {
+            contents: format!("SCENARIO (description 'mocks __ref__stg with abc');\nWITH __ref__other AS ({FIXTURE_SQL}),\n__ref__stg AS ({FIXTURE_SQL})\n").into(),
+            body_start: 52,
+            fixtures: vec![ContractFixture {
+                cte_name: "__ref__stg".to_owned(),
+                model: "stg".to_owned(),
+                sql: FIXTURE_SQL.to_owned(),
+                contract: shape(&[
+                    ("ORDER_ID", "INTEGER"),
+                    ("ordered_on", "DATE"),
+                    ("shipped_on", "DATE"),
+                    ("amount", "BIGINT"),
+                    ("paid", "BOOLEAN"),
+                    ("status", "VARCHAR"),
+                    ("returned_on", "DATE"),
+                    ("refunded_at", "TIMESTAMP"),
+                    ("closed_at", "TIMESTAMP"),
+                ]),
+            }],
         }],
     }
 }
@@ -700,6 +724,53 @@ pub(crate) fn expected_checked_outcome() -> MetadataOutcome {
             ),
             54,
         )],
+        scenarios: vec![
+            (
+                0,
+                metadata_finding(
+                    "B303",
+                    "ref fixture '__ref__stg' gives column 'ordered_on' the value 'abc', which \
+                     can't convert to DATE, the type model 'stg' enforces in its contract",
+                    3,
+                    40,
+                ),
+                45,
+            ),
+            (
+                0,
+                metadata_finding(
+                    "B303",
+                    "ref fixture '__ref__stg' gives column 'amount' the value 'x1', which can't \
+                     convert to BIGINT, the type model 'stg' enforces in its contract",
+                    3,
+                    89,
+                ),
+                93,
+            ),
+            (
+                0,
+                metadata_finding(
+                    "B303",
+                    "ref fixture '__ref__stg' gives column 'returned_on' the value '2023-02-29', \
+                     which can't convert to DATE, the type model 'stg' enforces in its contract",
+                    3,
+                    133,
+                ),
+                145,
+            ),
+            (
+                0,
+                metadata_finding(
+                    "B303",
+                    "ref fixture '__ref__stg' gives column 'refunded_at' the value '2024-01-05 \
+                     24:30:00', which can't convert to TIMESTAMP, the type model 'stg' enforces in \
+                     its contract",
+                    3,
+                    162,
+                ),
+                183,
+            ),
+        ],
         fallback_types: Vec::new(),
     }
 }

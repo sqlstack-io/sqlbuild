@@ -67,6 +67,7 @@ warehouse.
 | Unknown or ambiguous columns | `o.qty` when the input has `quantity` | B002, B003 |
 | Columns named in configuration | `unique_key`, `cursor`, audit columns, SQL-test fixture columns | B300, B302 |
 | Types of configured columns | A timestamp `cursor` on a VARCHAR column | B301 |
+| Values in scenario ref fixtures | `'abc'` for a column whose enforced contract declares DATE; `'2024-01-05'` converts and passes | B303 |
 | Types that the warehouse rejects | `ordered_at > 5` on a TIMESTAMP in DuckDB | B210–B219 |
 | Implicit conversions that can fail at runtime | `order_id = customer_code` (INTEGER and VARCHAR) in Snowflake | B211–B218 |
 | Function names and spellings | `STARTS_WITH` in Snowflake, which only accepts `STARTSWITH` | B101 |
@@ -173,4 +174,5 @@ To allow those opt-outs only for SQL the parser can't read, set
 | B300 | Unknown column in metadata or an audit |
 | B301 | Incompatible declared metadata, audit or UDF argument type |
 | B302 | Unknown SQL-test fixture or expected column |
+| B303 | Scenario ref fixture value that can't convert to the type the model's enforced contract declares |
 | P001 | SQL the parser can't read, including in audits and tests |

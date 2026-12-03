@@ -36,6 +36,7 @@ from tests.unit.scripts.compiler_differential._helpers.corpus._test_types import
                     "B300",
                     "B301",
                     "B302",
+                    "B303",
                     *(f"K00{number}" for number in range(1, 7)),
                     "K011",
                     "P001",
