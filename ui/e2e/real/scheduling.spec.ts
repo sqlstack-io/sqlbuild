@@ -4,7 +4,8 @@ import { RealServer } from './server';
 // Schedules and sensors on a real server, driven from the Triggers page. A job published with a paused
 // every-minute schedule is turned on in the UI, fires a real tick that starts a real run, and is reset to its
 // code default. A sensor that fails until the test's gate file exists shows its failed tick, has its event
-// skipped from the UI, and starts over once it works. Both exist only in this test's copy of the project, so the
+// skipped from the UI, and starts over once it works. A schedule turned on in the UI stays on when the job's code is
+// republished, and Reset to code then pauses it. All of them exist only in this test's copy of the project, so the
 // other real tests never see them.
 
 let server: RealServer;
@@ -15,6 +16,11 @@ test.beforeAll(async () => {
 	server.write(
 		'orchestration/jobs/tick_job.toml',
 		`name = "tick_job"\ndescription = "Ready orders every minute"\nselect = "orders_ready"\nschedule = { cron = "* * * * *", timezone = "UTC", default_status = "paused" }\n`
+	);
+	// A nightly schedule, paused in code, that never fires during a test: the override test turns it on and republishes.
+	server.write(
+		'orchestration/jobs/overnight_orders_job.toml',
+		`name = "overnight_orders_job"\ndescription = "Ready orders nightly"\nselect = "orders_ready"\nschedule = { cron = "0 3 * * *", timezone = "UTC", default_status = "paused" }\n`
 	);
 	// raw_payments' loader fails until a test publishes its fix, so pay_job's runs fail.
 	server.write('orchestration/jobs/pay_job.toml', `name = "pay_job"\ndescription = "Load payments"\nselect = "raw_payments"\n`);
@@ -77,6 +83,41 @@ test('turning a schedule on in the UI fires a real run, and resetting it to code
 	await expect(state).toHaveText('paused');
 	await expect(head).not.toContainText('Set in UI');
 	await expect(page.locator('aside.rail')).toContainText('Paused.');
+});
+
+test('a schedule turned on in the UI stays on across a republish of its job, and Reset to code still pauses it', async ({ page }) => {
+	test.setTimeout(240_000);
+	await page.goto(`${server.uiUrl}/triggers`);
+	const row = page.getByRole('row').filter({ hasText: 'overnight_orders_job' });
+	await expect(row.getByRole('cell', { name: 'Paused', exact: true })).toBeVisible({ timeout: 30_000 });
+	await row.getByRole('link', { name: 'overnight_orders_job' }).first().click();
+	await page.getByLabel('Reason for the change').fill('On until the backfill is done');
+	await page.getByRole('button', { name: 'Turn on' }).click();
+	const head = page.locator('.head');
+	const state = head.locator('.sb-status');
+	await expect(state).toHaveText('on');
+	await expect(head).toContainText('Set in UI');
+
+	// The job's code changes and the location publishes it: the override is the server's, so it stays.
+	const before = await server.generation();
+	server.edit('orchestration/jobs/overnight_orders_job.toml', 'Ready orders nightly', 'Ready orders nightly, after the backfill');
+	await server.until('the change to publish', async () => (await server.generation()) === before + 1);
+	await page.reload();
+	await expect(state).toHaveText('on', { timeout: 30_000 });
+	await expect(head).toContainText('Set in UI');
+	await expect(page.locator('aside.rail')).toContainText('On until the backfill is done');
+	await page.goto(`${server.uiUrl}/triggers`);
+	await expect(row.getByText('On', { exact: true })).toBeVisible({ timeout: 30_000 });
+	await expect(row.getByRole('button', { name: 'Set in UI: overnight_orders_job' })).toBeVisible();
+
+	// Reset to code after the republish returns it to the code's default, paused.
+	await row.getByRole('link', { name: 'overnight_orders_job' }).first().click();
+	await page.getByRole('button', { name: /Reset to code/ }).click();
+	await expect(state).toHaveText('paused');
+	await expect(head).not.toContainText('Set in UI');
+	await page.reload();
+	await expect(state).toHaveText('paused', { timeout: 30_000 });
+	expect((await server.runs()).some((r) => r.job_key === 'overnight_orders_job')).toBe(false);
 });
 
 test('a failing sensor shows its error, has its event skipped from the UI, and starts over once it works', async ({ page }) => {
