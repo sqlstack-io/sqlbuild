@@ -9,6 +9,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.clickhouse._test_types import (
     ClickHouseBuildE2ETestCase,
     ClickHouseSnapshotApplyE2ETestCase,
     ClickHouseSnapshotE2ETestCase,
+    ClickHouseSnapshotFullRefreshE2ETestCase,
 )
 from tests.e2e.src.sqlbuild.cli.commands.main.clickhouse.helpers import (
     build_clickhouse_project_toml,
@@ -18,6 +19,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.clickhouse.helpers import (
     create_clickhouse_schema,
     execute_clickhouse_sql,
     fetch_clickhouse_rows,
+    plans_model_sql,
 )
 from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
     build_current_check_customers_model_sql,
@@ -392,5 +394,80 @@ def test_given_existing_snapshot_targets_when_building_on_clickhouse_then_change
             "AND name LIKE '%__sqb_snap%'",
         )
         assert leftovers == ()
+    finally:
+        cleanup_clickhouse_schema(config=config, schema_name=schema_name)
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        ClickHouseSnapshotFullRefreshE2ETestCase(
+            description="the swapped-out generation is kept as prev and no rebuild is left",
+            expected_live_plans=(("pro",),),
+            expected_previous_plans=(("basic",),),
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_snapshot_full_refresh_on_clickhouse_when_promoted_then_previous_generation_is_kept(
+    tmp_path: Path,
+    test_case: ClickHouseSnapshotFullRefreshE2ETestCase,
+    clickhouse_e2e_config: dict[str, object],
+) -> None:
+    schema_name: str = build_unique_schema_name(prefix="sqb_snapshot_refresh")
+    config: dict[str, object] = clickhouse_e2e_config
+    project_dir: Path = prepare_inline_project(
+        tmp_path=tmp_path,
+        project_name="clickhouse_snapshot_refresh",
+        repo_files={
+            "sqlbuild_project.toml": build_clickhouse_project_toml(
+                project_name="clickhouse_snapshot_refresh",
+                schema_name=schema_name,
+                config=config,
+                extra='[snapshots]\ncurrent_state_full_refresh = "allow"\n',
+            ),
+            "sql/models/plans.sql": plans_model_sql(plan="basic", updated_at="2026-01-01 00:00:00"),
+            "sql/models/plan_history.sql": (
+                "MODEL (\n  description 'Plan history.',\n  materialized snapshot,\n"
+                "  unique_key [customer_id],\n  snapshot_strategy timestamp,\n"
+                "  updated_at updated_at,\n);\n\n"
+                'SELECT customer_id, plan, updated_at FROM __ref("plans")\n'
+            ),
+        },
+    )
+    create_clickhouse_schema(config=config, schema_name=schema_name)
+    try:
+        first: subprocess.CompletedProcess[str] = run_sqb(
+            command=("--no-color", "build"), project_dir=project_dir
+        )
+        (project_dir / "sql" / "models" / "plans.sql").write_text(
+            plans_model_sql(plan="pro", updated_at="2026-01-02 00:00:00"), encoding="utf-8"
+        )
+        refreshed: subprocess.CompletedProcess[str] = run_sqb(
+            command=("--no-color", "build", "--full-refresh"), project_dir=project_dir
+        )
+
+        assert (first.returncode, refreshed.returncode) == (0, 0), (
+            first.stdout + first.stderr + refreshed.stdout + refreshed.stderr
+        )
+        assert (
+            stringify_warehouse_rows(
+                fetch_clickhouse_rows(
+                    config=config, sql=f"SELECT plan FROM {schema_name}.plan_history"
+                )
+            ),
+            stringify_warehouse_rows(
+                fetch_clickhouse_rows(
+                    config=config, sql=f"SELECT plan FROM {schema_name}.__sqb_prev__plan_history"
+                )
+            ),
+            fetch_clickhouse_rows(
+                config=config,
+                sql=(
+                    f"SELECT name FROM system.tables WHERE database = '{schema_name}' "
+                    "AND startsWith(name, '__sqb_rebuild__')"
+                ),
+            ),
+        ) == (test_case.expected_live_plans, test_case.expected_previous_plans, ())
     finally:
         cleanup_clickhouse_schema(config=config, schema_name=schema_name)
