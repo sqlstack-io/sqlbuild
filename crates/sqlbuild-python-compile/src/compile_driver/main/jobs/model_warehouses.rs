@@ -6,6 +6,7 @@ use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
 use pyo3::types::PyDict;
 use sqlbuild_analysis::assembly::project::types::ObjectKey;
 use sqlbuild_config::command_connection::main::setting_named_warehouse::setting_named_warehouse;
+use sqlbuild_core::cli_text::models::WarehousePlacement;
 use sqlbuild_model_config::model_validation::constants::MODEL_WAREHOUSE_KEY;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_front::compile_driver::main::session_warehouse_support::session_warehouse_support;
@@ -16,11 +17,10 @@ use sqlbuild_python_front::contracts::main::target_warehouse_names::target_wareh
 use sqlbuild_python_project::graph::main::nodes::native_key::native_key;
 use sqlbuild_python_project::planner_phases::main::config_str::config_str;
 
-/// Each model's own `warehouse` by key: its name looked up in the build target's `[targets.<target>.warehouses]` and expanded (`C261` for a name the target does not define); none when the adapter has no session warehouse.
-pub fn model_warehouses(
-    (project, discovered): (&Bound<'_, PyAny>, &Bound<'_, PyAny>),
-) -> PyResult<BTreeMap<ObjectKey, String>> {
-    let py = project.py();
+use crate::compile_driver::types::NamedWarehouse;
+
+/// Each model that names its own warehouse, with the name.
+fn named_models(project: &Bound<'_, PyAny>) -> PyResult<Vec<(ObjectKey, String)>> {
     let mut named: Vec<(ObjectKey, String)> = Vec::new();
     for model in native_field(project, "models")?.try_iter()? {
         let model: Bound<'_, PyAny> = model?;
@@ -28,7 +28,16 @@ pub fn model_warehouses(
             named.push((native_key(&native_field(&model, "key")?)?, name));
         }
     }
-    let mut warehouses: BTreeMap<ObjectKey, String> = BTreeMap::new();
+    Ok(named)
+}
+
+/// Each model's own `warehouse` by key: its name, and the warehouse it means on the build target's `[targets.<target>.warehouses]`, expanded (`C261` for a name the target does not define), or why it is not applied when the adapter has no session warehouse.
+pub fn model_warehouses(
+    (project, discovered): (&Bound<'_, PyAny>, &Bound<'_, PyAny>),
+) -> PyResult<BTreeMap<ObjectKey, NamedWarehouse>> {
+    let py = project.py();
+    let named: Vec<(ObjectKey, String)> = named_models(project)?;
+    let mut warehouses: BTreeMap<ObjectKey, NamedWarehouse> = BTreeMap::new();
     if named.is_empty() {
         return Ok(warehouses);
     }
@@ -43,7 +52,11 @@ pub fn model_warehouses(
         return Ok(warehouses);
     };
     if !session_warehouse_support(py, &adapter_name, &project_dir)? {
-        return Ok(warehouses);
+        let reason: String = format!("{} has no warehouse", adapter_name.str()?);
+        return Ok(named
+            .into_iter()
+            .map(|(key, name)| (key, (name, WarehousePlacement::NotApplied(reason.clone()))))
+            .collect());
     }
     let names = target_warehouse_names(configs, &target)?;
     let variables: Bound<'_, PyDict> = native_field(project, "effective_vars")?.cast_into()?;
@@ -53,7 +66,7 @@ pub fn model_warehouses(
                 .map_err(|error| raised_connection_error(py, error))?;
         let warehouse: String = expanded_named_warehouse(&authored, &variables)?
             .map_err(|error| raised_connection_error(py, error))?;
-        warehouses.insert(key, warehouse);
+        warehouses.insert(key, (name, WarehousePlacement::Applied(warehouse)));
     }
     Ok(warehouses)
 }

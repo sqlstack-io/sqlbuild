@@ -20,6 +20,7 @@ use sqlbuild_python_compile::compile_driver::main::jobs::job_override_fields::jo
 use sqlbuild_python_compile::compile_driver::main::jobs::job_plan_fields::job_plan_fields;
 use sqlbuild_python_compile::compile_driver::main::jobs::planned_job_settings::planned_job_settings;
 use sqlbuild_python_compile::compile_driver::models::PlannedJobSettings;
+use sqlbuild_python_compile::compile_driver::types::NamedWarehouse;
 use sqlbuild_analysis::planner_scope::constants::SOURCE;
 use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
@@ -205,7 +206,7 @@ pub(crate) fn pipeline_result<'py>(
     } else {
         cli_warehouse
     };
-    let models: BTreeMap<ObjectKey, String> = if user_warehouse {
+    let models: BTreeMap<ObjectKey, NamedWarehouse> = if user_warehouse {
         BTreeMap::new()
     } else {
         model_warehouses((project, discovered))?

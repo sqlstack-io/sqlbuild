@@ -1,6 +1,7 @@
 //! Plain plan facts, gates and outputs of the build command.
 
 use crate::build_command::errors::BuildCommandError;
+use crate::cli_text::models::NamedWarehouseText;
 
 /// One planned model migration, as the safety gates read it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -191,8 +192,8 @@ pub struct RunContextFacts {
     pub full_refresh: bool,
     /// The named jobs whose own models the build rebuilds from scratch.
     pub full_refresh_jobs: Vec<String>,
-    /// Each named job whose nodes run on its own warehouse, and that warehouse.
-    pub job_warehouses: Vec<(String, String)>,
+    /// Each named job whose nodes run on the warehouse it names.
+    pub job_warehouses: Vec<NamedWarehouseText>,
     pub selected_count: usize,
     pub total_count: usize,
     /// Valid ISO `start_date` and `end_date` variables.

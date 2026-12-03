@@ -33,6 +33,10 @@ _DUCKDB_PROJECT: str = (
     'name = "demo"\nadapter = "duckdb"\ndefault_target = "dev"\n\n'
     '[connection]\ndatabase = "demo.duckdb"\n\n[targets.dev]\nschema = "main"\n'
 )
+_LOCAL_DUCKDB: str = (
+    'adapter = "duckdb"\n\n[connections.local]\ndatabase = "dev.duckdb"\n\n'
+    '[targets.dev]\nconnection = "local"\ndatabase = "dev"\n'
+)
 _VIEW_HEADER: str = 'MODEL (description "Orders.", materialized view'
 
 
@@ -99,6 +103,32 @@ def test_given_a_model_naming_its_own_warehouse_when_building_then_its_node_runs
     "test_case",
     [
         JobWarehouseOutputTestCase(
+            description="a plan names a model's own warehouse",
+            argv=("plan",),
+            expected_exit_code=0,
+            expected_fragment="Model orders runs on warehouse LARGE_WH (large)",
+            extra_files=_LARGE_ORDERS,
+        ),
+        JobWarehouseOutputTestCase(
+            description="plan JSON maps a model to its warehouse",
+            argv=("plan", "--json"),
+            expected_exit_code=0,
+            expected_fragment=(
+                '"model_warehouses": {\n    "orders": {\n      "name": "large",\n'
+                '      "warehouse": "LARGE_WH"\n    }\n  }'
+            ),
+            extra_files=_LARGE_ORDERS,
+        ),
+        JobWarehouseOutputTestCase(
+            description="a plan says a model's own warehouse is not applied on a DuckDB-only run",
+            argv=("plan",),
+            expected_exit_code=0,
+            expected_fragment=(
+                "Warehouse large of model orders is not applied: duckdb has no warehouse"
+            ),
+            extra_files={**_LARGE_ORDERS, "sqlbuild_local.toml": _LOCAL_DUCKDB},
+        ),
+        JobWarehouseOutputTestCase(
             description="a model naming a warehouse its target does not define fails compile",
             argv=("plan",),
             expected_exit_code=1,
@@ -116,7 +146,7 @@ def test_given_a_model_naming_its_own_warehouse_when_building_then_its_node_runs
     ],
     ids=lambda case: case.description,
 )
-def test_given_a_model_naming_an_undefined_warehouse_when_compiling_then_it_fails(
+def test_given_a_model_naming_a_warehouse_when_planning_then_output_names_it(
     test_case: JobWarehouseOutputTestCase,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

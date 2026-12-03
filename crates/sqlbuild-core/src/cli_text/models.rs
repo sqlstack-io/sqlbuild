@@ -457,8 +457,10 @@ pub struct PlanTextReport {
     pub ignore_audit_failures: bool,
     /// The named jobs whose own audit failures hold nothing back.
     pub ignore_audit_failure_jobs: Vec<String>,
-    /// Each named job whose nodes run on its own warehouse, and that warehouse.
-    pub job_warehouses: Vec<(String, String)>,
+    /// Each named job whose nodes run on the warehouse it names.
+    pub job_warehouses: Vec<NamedWarehouseText>,
+    /// Each model that names its own warehouse.
+    pub model_warehouses: Vec<NamedWarehouseText>,
     /// Audits selected by name, with `audit:` or as a past run's failed audits, sorted.
     pub audits: Vec<String>,
     /// End-of-build audits that won't run, each with the reads that don't exist in the target, sorted.
@@ -722,4 +724,33 @@ pub struct PreBuildWorkText {
     pub table_types: Vec<TableTypeText>,
     pub retention: Vec<RetentionText>,
     pub display: DisplayLimit,
+}
+
+/// A named job's or model's own `warehouse`: the name it gives and the warehouse it runs on, or why that name is not applied, such as `duckdb has no warehouse`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NamedWarehouseText {
+    /// The job or model naming the warehouse.
+    pub owner: String,
+    pub name: String,
+    pub placement: WarehousePlacement,
+}
+
+/// Where a named warehouse's owner runs.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum WarehousePlacement {
+    /// On this warehouse.
+    Applied(String),
+    /// Not on the name's warehouse, for this reason, such as `duckdb has no warehouse`.
+    NotApplied(String),
+}
+
+impl WarehousePlacement {
+    /// The warehouse, when the name applies.
+    #[must_use]
+    pub fn applied(&self) -> Option<&str> {
+        match self {
+            Self::Applied(warehouse) => Some(warehouse),
+            Self::NotApplied(_) => None,
+        }
+    }
 }

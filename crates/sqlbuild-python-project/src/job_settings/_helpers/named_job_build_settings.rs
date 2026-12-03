@@ -23,7 +23,7 @@ use crate::job_settings::main::job_selector_error::job_selector_error;
 use crate::job_settings::main::job_setting_conflict::job_setting_conflict;
 use crate::job_settings::main::with_job_scope::with_job_scope;
 
-/// Whether whole-run `name` = `value` suits a whole build: a warehouse name the build target defines, on an adapter with a session warehouse. Any other value is left to each node's check, which reports it (`C261`, `C260`) where the command, or a location's run, can report it.
+/// Whether whole-run `name` = `value` suits a whole build: a warehouse name the build target defines, on an adapter with a session warehouse. Any other value is left to each node's check, which reports an unknown name (`C261`), or shows the name not applied on an adapter without a warehouse, where the command, or a location's run, can report it.
 fn applies_to_whole_run(
     py: Python<'_>,
     (name, value): (&str, &Value),

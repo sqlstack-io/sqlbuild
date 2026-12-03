@@ -8,4 +8,3 @@ pub mod missing_connection_error;
 pub mod setting_named_warehouse;
 pub mod snowflake_key_warning;
 pub mod unsupported_cli_warehouse;
-pub mod unsupported_job_warehouse;

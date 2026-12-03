@@ -465,14 +465,22 @@ def test_given_a_job_concurrency_when_building_then_its_nodes_never_exceed_it(
             expected_absent=(),
         ),
         JobOutputTestCase(
-            description="a job warehouse on an adapter without one fails, naming the job",
-            command_args=("build", "--select", "job:warehouse_job"),
-            expected_exit_code=1,
+            description="a job warehouse on an adapter without one builds, not applied",
+            command_args=("build", "--verbose", "--select", "job:warehouse_job"),
+            expected_exit_code=0,
             expected_present=(
-                "error[C260]: job warehouse_job sets warehouse ORDERS_WH, but the 'duckdb' "
-                "adapter has no warehouse to select",
+                "warehouse ORDERS_WH of job warehouse_job not applied: duckdb has no warehouse",
             ),
-            expected_absent=(),
+            expected_absent=("C260",),
+        ),
+        JobOutputTestCase(
+            description="a plan says a job warehouse is not applied on such an adapter",
+            command_args=("plan", "--select", "job:warehouse_job"),
+            expected_exit_code=0,
+            expected_present=(
+                "Warehouse ORDERS_WH of job warehouse_job is not applied: duckdb has no warehouse",
+            ),
+            expected_absent=("C260",),
         ),
         JobOutputTestCase(
             description="--no-job-settings leaves a job warehouse out on such an adapter",

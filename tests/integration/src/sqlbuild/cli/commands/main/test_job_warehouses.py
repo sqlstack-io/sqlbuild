@@ -133,15 +133,15 @@ def test_given_named_jobs_with_warehouses_when_building_then_each_node_runs_on_i
             description="a plan names each job's warehouse",
             argv=("plan", *_BOTH_JOBS),
             expected_exit_code=0,
-            expected_fragment="Nodes of job orders_wh_job run on warehouse ORDERS_WH",
+            expected_fragment="Nodes of job orders_wh_job run on warehouse ORDERS_WH (orders)",
         ),
         JobWarehouseOutputTestCase(
             description="plan JSON maps each job to its warehouse",
             argv=("plan", "--json", *_BOTH_JOBS),
             expected_exit_code=0,
             expected_fragment=(
-                '"job_warehouses": {\n    "orders_wh_job": "ORDERS_WH",\n'
-                '    "refunds_wh_job": "REFUNDS_WH"\n  }'
+                '"job_warehouses": {\n    "orders_wh_job": {\n      "name": "orders",\n'
+                '      "warehouse": "ORDERS_WH"\n    },'
             ),
         ),
         JobWarehouseOutputTestCase(
@@ -150,8 +150,8 @@ def test_given_named_jobs_with_warehouses_when_building_then_each_node_runs_on_i
             expected_exit_code=0,
             expected_fragment=(
                 'warehouse    BUILD_WH (sqlbuild_project.toml [targets.dev] build_warehouse = "build"); '
-                "nodes of job orders_wh_job on ORDERS_WH; nodes of job refunds_wh_job on "
-                "REFUNDS_WH"
+                "nodes of job orders_wh_job on ORDERS_WH (orders); nodes of job refunds_wh_job on "
+                "REFUNDS_WH (refunds)"
             ),
         ),
         JobWarehouseOutputTestCase(
@@ -197,6 +197,25 @@ def test_given_named_jobs_with_warehouses_when_building_then_each_node_runs_on_i
             expected_exit_code=1,
             expected_fragment=_TYPO_MESSAGE,
             extra_files={**_TYPO_JOB, "sqlbuild_local.toml": _LOCAL_DUCKDB},
+        ),
+        JobWarehouseOutputTestCase(
+            description="a job's defined name on a DuckDB-only run is not applied",
+            argv=("plan", *_BOTH_JOBS),
+            expected_exit_code=0,
+            expected_fragment=(
+                "Warehouse orders of job orders_wh_job is not applied: duckdb has no warehouse"
+            ),
+            extra_files={"sqlbuild_local.toml": _LOCAL_DUCKDB},
+        ),
+        JobWarehouseOutputTestCase(
+            description="plan JSON says why a job's name is not applied on a DuckDB-only run",
+            argv=("plan", "--json", *_BOTH_JOBS),
+            expected_exit_code=0,
+            expected_fragment=(
+                '"orders_wh_job": {\n      "name": "orders",\n      "warehouse": null,\n'
+                '      "not_applied": "duckdb has no warehouse"\n    }'
+            ),
+            extra_files={"sqlbuild_local.toml": _LOCAL_DUCKDB},
         ),
         JobWarehouseOutputTestCase(
             description="a job running only on a target that defines no names is not checked",
