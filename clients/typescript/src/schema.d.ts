@@ -6527,7 +6527,7 @@ export interface components {
             /** Format: uuid */
             session_id: string;
         };
-        /** @description Unfinished work's last reported step, `None` until its location reports one, and its age. */
+        /** @description Unfinished work's last reported step, absent until its location reports one, and its age. */
         WorkProgress: {
             /** Format: int64 */
             elapsed_seconds: number;
