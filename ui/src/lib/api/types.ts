@@ -148,6 +148,9 @@ export type PlatformEventKind =
 	| 'warehouse_sync_failed'
 	| 'event_sink_failed'
 	| 'event_forwarding_failed'
+	| 'recall_backlog'
+	| 'recall_prune_soon'
+	| 'recall_run_lost'
 	| 'unreadable_event'
 	| 'heartbeat';
 export type PlatformEventSeverity = 'info' | 'warning' | 'critical';

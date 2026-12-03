@@ -4,14 +4,16 @@ use chrono::TimeDelta;
 use tokio::sync::watch;
 use uuid::Uuid;
 
-use crate::platform::_helpers::health::observations::observe;
+use crate::platform::_helpers::health::observations::{observe, observe_episode};
 use crate::platform::_helpers::health::problems::calendar_low;
+use crate::platform::_helpers::health::recall_backlogs::recall_backlogs;
 use crate::platform::_helpers::location::liveness::{
     observe_failing_locations, scan_location_page,
 };
 use crate::platform::constants::STALLED_WORK_PAGE;
 use crate::platform::main::work::fail_stalled_work::fail_stalled_work;
-use crate::platform::models::{InstallationHealth, PlatformEvent, WatchdogTrigger};
+use crate::platform::models::{InstallationHealth, LocationFact, PlatformEvent, WatchdogTrigger};
+use crate::runs::models::RunLogRetention;
 use crate::store::errors::ControlError;
 use crate::store::main::begin::begin;
 use crate::store::main::commit::commit;
@@ -23,7 +25,7 @@ use crate::store::models::{
 
 pub(crate) async fn scan_health(
     store: &ControlStore,
-    replica_id: Uuid,
+    (replica_id, retention): (Uuid, RunLogRetention),
     shutdown: &watch::Receiver<bool>,
 ) -> Result<(), ControlError> {
     let transaction = begin(store, TransactionMode::Write).await?;
@@ -79,6 +81,7 @@ pub(crate) async fn scan_health(
         return Ok(());
     }
     let transaction = begin(store, TransactionMode::Write).await?;
+    let transaction = observe_prunes_soon(transaction, health.installation_id, retention).await?;
     let (transaction, store_bytes) = store_bytes(transaction).await?;
     commit(
         observe(
@@ -96,6 +99,37 @@ pub(crate) async fn scan_health(
     )
     .await?;
     Ok(())
+}
+
+/// Each target whose oldest run waiting for its Recall store is halfway to deletion, once per target and that run, so platform sinks hear of it before the run is lost.
+async fn observe_prunes_soon(
+    transaction: ControlTransaction,
+    installation_id: Uuid,
+    retention: RunLogRetention,
+) -> Result<ControlTransaction, ControlError> {
+    let (mut transaction, backlogs) = recall_backlogs(transaction, retention).await?;
+    for backlog in backlogs {
+        let (LocationFact::RecallPruneSoon, Some(oldest_missing_at), Some(prunes_at)) =
+            (backlog.fact, backlog.oldest_missing_at, backlog.prunes_at)
+        else {
+            continue;
+        };
+        let episode = (
+            backlog.location_id,
+            backlog.target.clone(),
+            oldest_missing_at,
+        );
+        let soon = PlatformEvent::RecallPruneSoon {
+            location_id: backlog.location_id,
+            target: backlog.target,
+            missing: backlog.missing,
+            oldest_missing_at,
+            prunes_at,
+        };
+        transaction =
+            observe_episode(transaction, installation_id, (soon, Some(episode), None)).await?;
+    }
+    Ok(transaction)
 }
 
 async fn scan_trigger_page(

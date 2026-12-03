@@ -5,9 +5,14 @@ use uuid::Uuid;
 
 use crate::credentials::tests::location_helpers::create_location;
 use crate::platform::_helpers::health::problems::location_problems;
+use crate::platform::_helpers::maintenance::watchdog::scan_health;
 use crate::platform::main::health::report_location_health::report_location_health;
-use crate::platform::models::{LocationFact, LocationHealth, LocationHealthReport};
-use crate::platform::tests::test_types::RecallBacklogTestCase;
+use crate::platform::models::{
+    LocationFact, LocationHealth, LocationHealthReport, PlatformEvent, PlatformEventEnvelope,
+};
+use crate::platform::tests::helpers::deliver_all;
+use crate::platform::tests::test_types::{RecallBacklogTestCase, RecallPruneTestCase};
+use crate::runs::models::RunLogRetention;
 use crate::store::main::begin::begin;
 use crate::store::main::commit::commit;
 use crate::store::main::migrate_store::migrate_store;
@@ -241,10 +246,13 @@ fn given_recall_delivery_reports_when_problems_are_read_then_only_a_backlog_olde
             }
             let transaction = begin(store, TransactionMode::Read).await.expect("read");
             let read_at = transaction.now;
-            let (transaction, problems) =
-                location_problems(transaction, Some((location, "development")))
-                    .await
-                    .expect("problems");
+            let (transaction, problems) = location_problems(
+                transaction,
+                Some((location, "development")),
+                RunLogRetention::default(),
+            )
+            .await
+            .expect("problems");
             commit(transaction).await.expect("commit");
             assert_eq!(
                 problems
@@ -277,6 +285,7 @@ fn given_recall_delivery_reports_when_problems_are_read_then_only_a_backlog_olde
             let (transaction, other) = location_problems(
                 begin(store, TransactionMode::Read).await.expect("read"),
                 Some((location, "validation")),
+                RunLogRetention::default(),
             )
             .await
             .expect("other target");
@@ -284,6 +293,168 @@ fn given_recall_delivery_reports_when_problems_are_read_then_only_a_backlog_olde
             assert!(
                 other.recall_backlogs.is_empty(),
                 "{}: another target's verdict is its own",
+                test_case.description
+            );
+            close_test_store(fixture).await;
+        });
+    }
+}
+
+#[test]
+fn given_runs_waiting_for_the_recall_store_when_the_watchdog_scans_then_the_prune_warning_comes_at_halfway_and_reaches_sinks_once()
+ {
+    let day = 24 * 60;
+    let test_cases = [
+        RecallPruneTestCase {
+            description: "SQLite: a run that ended half an hour ago is no problem yet",
+            backend: Backend::Sqlite,
+            reports: vec![(1, 30)],
+            expected_fact: None,
+            expected_events: 0,
+        },
+        RecallPruneTestCase {
+            description: "SQLite: after an hour the backlog shows its prune date",
+            backend: Backend::Sqlite,
+            reports: vec![(1, 61)],
+            expected_fact: Some(LocationFact::RecallBacklog),
+            expected_events: 0,
+        },
+        RecallPruneTestCase {
+            description: "SQLite: halfway to the prune date it warns once, however often replicas scan or the count changes",
+            backend: Backend::Sqlite,
+            reports: vec![(3, 8 * day), (5, 8 * day)],
+            expected_fact: Some(LocationFact::RecallPruneSoon),
+            expected_events: 1,
+        },
+        RecallPruneTestCase {
+            description: "SQLite: a new oldest waiting run past halfway warns again",
+            backend: Backend::Sqlite,
+            reports: vec![(3, 9 * day), (2, 8 * day)],
+            expected_fact: Some(LocationFact::RecallPruneSoon),
+            expected_events: 2,
+        },
+        RecallPruneTestCase {
+            description: "PostgreSQL: a run that ended half an hour ago is no problem yet",
+            backend: Backend::Postgres,
+            reports: vec![(1, 30)],
+            expected_fact: None,
+            expected_events: 0,
+        },
+        RecallPruneTestCase {
+            description: "PostgreSQL: after an hour the backlog shows its prune date",
+            backend: Backend::Postgres,
+            reports: vec![(1, 61)],
+            expected_fact: Some(LocationFact::RecallBacklog),
+            expected_events: 0,
+        },
+        RecallPruneTestCase {
+            description: "PostgreSQL: halfway to the prune date it warns once, however often replicas scan or the count changes",
+            backend: Backend::Postgres,
+            reports: vec![(3, 8 * day), (5, 8 * day)],
+            expected_fact: Some(LocationFact::RecallPruneSoon),
+            expected_events: 1,
+        },
+        RecallPruneTestCase {
+            description: "PostgreSQL: a new oldest waiting run past halfway warns again",
+            backend: Backend::Postgres,
+            reports: vec![(3, 9 * day), (2, 8 * day)],
+            expected_fact: Some(LocationFact::RecallPruneSoon),
+            expected_events: 2,
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let Some(fixture) = open_test_store(test_case.backend).await else {
+                return;
+            };
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let location = create_location(store, "orders", "test-admin")
+                .await
+                .expect("location");
+            let retention = RunLogRetention::default();
+            let (_running, idle) = tokio::sync::watch::channel(false);
+            let started = Utc::now();
+            let mut oldest = started;
+            for (missing, minutes) in &test_case.reports {
+                oldest = started - TimeDelta::minutes(*minutes);
+                report_location_health(
+                    store,
+                    location,
+                    &LocationHealthReport {
+                        event_id: Uuid::now_v7(),
+                        session_id: Uuid::now_v7(),
+                        target: "development".into(),
+                        health: LocationHealth::RecallDelivery {
+                            missing: *missing,
+                            oldest_missing_at: Some(oldest),
+                            delivered: 0,
+                            error: None,
+                        },
+                    },
+                )
+                .await
+                .expect("report delivery pass");
+                for _ in 0..2 {
+                    scan_health(store, (Uuid::now_v7(), retention), &idle)
+                        .await
+                        .expect("watchdog scan");
+                }
+            }
+            let (transaction, problems) = location_problems(
+                begin(store, TransactionMode::Read).await.expect("read"),
+                Some((location, "development")),
+                retention,
+            )
+            .await
+            .expect("problems");
+            commit(transaction).await.expect("commit");
+            let recall_facts: Vec<LocationFact> = problems
+                .facts()
+                .into_iter()
+                .filter(|fact| {
+                    matches!(
+                        fact,
+                        LocationFact::RecallBacklog | LocationFact::RecallPruneSoon
+                    )
+                })
+                .collect();
+            assert_eq!(
+                recall_facts,
+                test_case.expected_fact.into_iter().collect::<Vec<_>>(),
+                "{}",
+                test_case.description
+            );
+            assert_eq!(
+                problems
+                    .recall_backlogs
+                    .iter()
+                    .map(|backlog| backlog.prunes_at.map(|at| (at - oldest).num_days()))
+                    .collect::<Vec<_>>(),
+                test_case
+                    .expected_fact
+                    .map(|_| Some(i64::from(retention.days())))
+                    .into_iter()
+                    .collect::<Vec<_>>(),
+                "{}: the backlog names the date the oldest waiting run's log goes",
+                test_case.description
+            );
+            let warnings = |events: &[PlatformEventEnvelope]| {
+                events
+                    .iter()
+                    .filter(|event| {
+                        matches!(
+                            event.payload.platform,
+                            PlatformEvent::RecallPruneSoon { .. }
+                        )
+                    })
+                    .count()
+            };
+            let delivered = deliver_all(store).await;
+            assert_eq!(
+                warnings(&delivered),
+                test_case.expected_events,
+                "{}: the warning reaches a platform sink once per oldest waiting run",
                 test_case.description
             );
             close_test_store(fixture).await;

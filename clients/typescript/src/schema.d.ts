@@ -3216,7 +3216,7 @@ export interface components {
          * @description A location target's open fact, worst first: its health names the worst wherever it is shown.
          * @enum {string}
          */
-        LocationFact: "not_checking_in" | "cant_connect" | "deploy_failed" | "deploy_failed_on_previous" | "sync_failing" | "sync_stalled" | "missing_secrets" | "change_plan_failed" | "discovery_failed" | "schedule_overdue" | "trigger_skipped" | "sink_failing" | "recall_backlog" | "calendar_low" | "calendar_times_dropped" | "sensor_rechecked" | "event_skipped" | "starting" | "not_tested" | "healthy";
+        LocationFact: "not_checking_in" | "cant_connect" | "deploy_failed" | "deploy_failed_on_previous" | "sync_failing" | "sync_stalled" | "missing_secrets" | "change_plan_failed" | "discovery_failed" | "schedule_overdue" | "trigger_skipped" | "sink_failing" | "recall_prune_soon" | "recall_runs_lost" | "recall_backlog" | "calendar_low" | "calendar_times_dropped" | "sensor_rechecked" | "event_skipped" | "starting" | "not_tested" | "healthy";
         /** @description Locations report bounded facts, never connection strings; a failed warehouse read carries only its redacted error text. */
         LocationHealth: {
             /** @enum {string} */
@@ -4358,9 +4358,35 @@ export interface components {
             idle: boolean;
             /** @enum {string} */
             kind: "control_session_cut_off";
+        } | {
+            /** Format: date-time */
+            ended_at: string;
+            job_key?: string | null;
+            /** @enum {string} */
+            kind: "recall_run_lost";
+            /** Format: uuid */
+            location_id: string;
+            /** Format: uuid */
+            run_id: string;
+            target: string;
+        } | {
+            /** @enum {string} */
+            kind: "recall_prune_soon";
+            /** Format: uuid */
+            location_id: string;
+            /**
+             * Format: int64
+             * @description Run invocations the store lacked when a pass last counted them.
+             */
+            missing?: number | null;
+            /** Format: date-time */
+            oldest_missing_at: string;
+            /** Format: date-time */
+            prunes_at: string;
+            target: string;
         };
         /** @enum {string} */
-        PlatformEventKind: "heartbeat" | "scheduler_no_leader" | "tick_overdue" | "calendar_horizon_low" | "location_broken" | "location_failing" | "launch_failed" | "run_failed" | "trigger_skipped" | "sensor_rechecked" | "calendar_times_dropped" | "unreadable_event_skipped" | "control_session_cut_off";
+        PlatformEventKind: "heartbeat" | "scheduler_no_leader" | "tick_overdue" | "calendar_horizon_low" | "location_broken" | "location_failing" | "launch_failed" | "run_failed" | "trigger_skipped" | "sensor_rechecked" | "calendar_times_dropped" | "unreadable_event_skipped" | "control_session_cut_off" | "recall_run_lost" | "recall_prune_soon";
         /** @description Problems derived from live state when read; nothing here is stored. */
         PlatformProblems: {
             broken_locations: components["schemas"]["BrokenLocation"][];
@@ -4377,8 +4403,10 @@ export interface components {
             /** @description Running calendar schedules whose dates run out within a day. */
             low_calendars?: components["schemas"]["LowCalendar"][];
             overdue_ticks: components["schemas"]["OverdueTick"][];
-            /** @description Targets whose finished server runs have waited over an hour to reach their Recall store, until a pass copies them. */
+            /** @description Targets whose finished server runs have waited over an hour to reach their Recall store, until a pass copies them; each says when the oldest is deleted, and turns `recall_prune_soon` halfway there. */
             recall_backlogs?: components["schemas"]["RecallBacklog"][];
+            /** @description Targets with finished runs the server deleted before their Recall store held them, while the server keeps the record of each. */
+            recall_losses?: components["schemas"]["RecallLoss"][];
             /** @description Sensors checked again from scratch because their last check can't be read, until a check completes. */
             rechecked_sensors?: components["schemas"]["RecheckedSensor"][];
             scheduler_leader: boolean;
@@ -4598,6 +4626,8 @@ export interface components {
         RecallBacklog: {
             /** @description Why the newest pass stopped, redacted; absent when it finished but runs still wait. */
             error?: string | null;
+            /** @description `recall_prune_soon` once the oldest waiting run is halfway to `prunes_at`, else `recall_backlog`. */
+            fact: components["schemas"]["LocationFact"];
             /**
              * Format: date-time
              * @description No pass has succeeded since then: the newest successful pass, or the first report of the last day when none succeeded. Absent when the newest pass succeeded.
@@ -4616,6 +4646,11 @@ export interface components {
              * @description When the oldest of those runs ended; the server deletes its log `run_log_days` after. Absent when none waited.
              */
             oldest_missing_at?: string | null;
+            /**
+             * Format: date-time
+             * @description When the server deletes the oldest waiting run's log, `run_log_days` after it ended; absent when none waited.
+             */
+            prunes_at?: string | null;
             /**
              * Format: date-time
              * @description When the location reported the pass.
@@ -4651,6 +4686,25 @@ export interface components {
             next?: null | components["schemas"]["RecallDeliveryCursor"];
             producer_version: string;
             records: components["schemas"]["RecallRecord"][];
+        };
+        /** @description A target's finished runs the server deleted before its Recall store held them, counted from the record of each kept by the server. */
+        RecallLoss: {
+            /**
+             * Format: date-time
+             * @description When the newest of them ended.
+             */
+            latest_ended_at: string;
+            /** Format: uuid */
+            location_id: string;
+            location_name: string;
+            /**
+             * Format: int64
+             * @description How many runs were lost.
+             */
+            runs: number;
+            target: string;
+            /** @description Always `needs_attention`, by `LocationFact::problem_tier`. */
+            tier: components["schemas"]["ProblemTier"];
         };
         RecallRecord: {
             table: components["schemas"]["Table"];

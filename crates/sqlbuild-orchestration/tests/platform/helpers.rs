@@ -578,3 +578,41 @@ pub(crate) fn sync_now(
         failing,
     }
 }
+
+/// Every platform event a sink receives from the store, through webhook delivery.
+pub(crate) async fn deliver_all(store: &ControlStore) -> Vec<PlatformEventEnvelope> {
+    let state = std::sync::Arc::new(std::sync::Mutex::new(
+        crate::platform::tests::test_types::WebhookState {
+            status: 204,
+            requests: Vec::new(),
+        },
+    ));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("webhook listener");
+    let endpoint = format!("http://{}/events", listener.local_addr().expect("address"));
+    let receiver = WebhookReceiver {
+        state: state.clone(),
+        delivered: tokio::sync::watch::channel(0).0,
+    };
+    let app = axum::Router::new()
+        .route("/events", axum::routing::post(receive_webhook))
+        .with_state(receiver);
+    let (stop, stopped) = tokio::sync::oneshot::channel();
+    let server = tokio::spawn(async move {
+        axum::serve(listener, app)
+            .with_graceful_shutdown(async {
+                drop(stopped.await);
+            })
+            .await
+    });
+    let sink = crate::webhooks::main::connect_webhook::connect_webhook(
+        &endpoint,
+        crate::webhooks::models::WebhookSource::Platform,
+    )
+    .expect("configure webhook");
+    drain_webhook(store, &sink).await;
+    stop.send(()).expect("stop receiver");
+    server.await.expect("server task").expect("server stopped");
+    state.lock().expect("receiver").requests.clone()
+}

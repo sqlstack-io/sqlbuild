@@ -74,6 +74,25 @@ describe('toPlatformEvents', () => {
 		]);
 	});
 
+	it('makes a Recall backlog a problem naming when its oldest run is deleted, a warning once halfway there, and lost runs a count', () => {
+		const backlog = (fact: 'recall_backlog' | 'recall_prune_soon', missing: number | null, error: string | null) => ({
+			location_id: 'l1', location_name: 'orders', target: 'production', missing, oldest_missing_at: missing ? '2026-11-01T02:00:00Z' : null,
+			failing_since: error ? '2026-11-08T10:00:00Z' : null, error, reported_at: '2026-11-08T11:55:00Z',
+			prunes_at: missing ? '2026-11-15T02:00:00Z' : null, fact, tier: 'needs_attention' as const
+		});
+		const loss = { location_id: 'l2', location_name: 'inventory', target: 'production', runs: 3, latest_ended_at: '2026-10-25T02:00:00Z', tier: 'needs_attention' as const };
+		const events = toPlatformEvents(
+			{ scheduler_leader: true, broken_locations: [], overdue_ticks: [], recall_backlogs: [backlog('recall_prune_soon', 4, null), backlog('recall_backlog', null, 'permission denied for SELECT on invocations')], recall_losses: [loss] },
+			NOW
+		);
+		const deleted = formatClock('2026-11-15T02:00:00Z', NOW);
+		expect(events.map((e) => [e.kind, e.severity, e.occurredAt, e.message])).toEqual([
+			['recall_prune_soon', 'warning', '2026-11-01T02:00:00Z', `orders · production: 4 finished runs wait for its Recall store; the oldest is deleted ${deleted}.`],
+			['recall_backlog', 'warning', '2026-11-08T10:00:00Z', 'orders · production: copying to its Recall store is failing. Last pass: permission denied for SELECT on invocations.'],
+			['recall_run_lost', 'warning', '2026-10-25T02:00:00Z', 'inventory · production: 3 runs were deleted before reaching its Recall store.']
+		]);
+	});
+
 	it('reports nothing while the scheduler leads and nothing is late', () => {
 		expect(toPlatformEvents({ scheduler_leader: true, scheduler_lease_expires_at: '2026-11-08T12:00:10Z', broken_locations: [], overdue_ticks: [] }, NOW)).toEqual([]);
 	});
@@ -290,6 +309,21 @@ describe('toPlatformEventRecords', () => {
 			message: 'A stored platform_run_failed event in orders · development couldn’t be read, so webhooks and platform sensors skipped it: missing field `trigger`.',
 			links: [{ kind: 'location', id: 'l1:development' }]
 		});
+	});
+
+	it('lists a run lost before Recall with a link to it, and a prune warning with its dates', () => {
+		const records = toPlatformEventRecords(
+			[],
+			[
+				{ storage_id: 5, event_id: 'e5', occurred_at: '2026-11-08T11:00:00Z', location_id: 'l1', target: 'development', event: { kind: 'recall_run_lost', location_id: 'l1', target: 'development', run_id: 'r1', job_key: 'orders_job', ended_at: '2026-10-25T02:00:00Z' } },
+				{ storage_id: 4, event_id: 'e4', occurred_at: '2026-11-08T10:00:00Z', location_id: 'l1', target: 'development', event: { kind: 'recall_prune_soon', location_id: 'l1', target: 'development', missing: 2, oldest_missing_at: '2026-11-01T02:00:00Z', prunes_at: '2026-11-15T02:00:00Z' } }
+			],
+			new Map([['l1:development', 'orders']])
+		);
+		expect(records.map((r) => [r.kind, r.message, r.links, r.payload])).toEqual([
+			['recall_run_lost', 'A run in orders · development was deleted before reaching its Recall store.', [{ kind: 'run', id: 'r1', locationId: 'l1:development' }], { ended_at: '2026-10-25T02:00:00Z', job_key: 'orders_job' }],
+			['recall_prune_soon', 'Runs in orders · development waiting for its Recall store were halfway to deletion.', [{ kind: 'location', id: 'l1:development' }], { oldest_missing_at: '2026-11-01T02:00:00Z', prunes_at: '2026-11-15T02:00:00Z' }]
+		]);
 	});
 
 	it('lists an open problem nothing was stored for first', () => {

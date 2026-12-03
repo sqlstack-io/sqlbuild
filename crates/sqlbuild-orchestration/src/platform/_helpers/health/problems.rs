@@ -6,7 +6,7 @@ use uuid::Uuid;
 use crate::declarations::models::Schedule;
 use crate::platform::_helpers::health::failing_locations::failing_locations;
 use crate::platform::_helpers::health::failing_sinks::{failing_sinks, sink_reports};
-use crate::platform::_helpers::health::recall_backlogs::recall_backlogs;
+use crate::platform::_helpers::health::recall_backlogs::{recall_backlogs, recall_losses};
 use crate::platform::_helpers::health::skipped_events::skipped_events;
 use crate::platform::constants::LOCATION_SILENCE_SECONDS;
 use std::collections::BTreeSet;
@@ -17,6 +17,7 @@ use crate::platform::models::{
     PlatformEventEnvelope, ProblemScan, PublishedTrigger, RecheckedSensor, RunningSchedule,
     ScopedProblems, SkippedTrigger, TriggerProblems,
 };
+use crate::runs::models::RunLogRetention;
 use crate::store::errors::ControlError;
 use crate::store::main::decode_row::decode_row;
 use crate::store::main::query::query;
@@ -25,7 +26,10 @@ use crate::store::main::{begin::begin, commit::commit};
 use crate::store::models::{ControlStore, ControlTransaction, Parameter, TransactionMode};
 use crate::store::types::Row;
 
-pub(crate) async fn scan_problems(store: &ControlStore) -> Result<ProblemScan, ControlError> {
+pub(crate) async fn scan_problems(
+    store: &ControlStore,
+    retention: RunLogRetention,
+) -> Result<ProblemScan, ControlError> {
     let transaction = begin(store, TransactionMode::Read).await?;
     let now = transaction.now;
     let (transaction, leases) = query(
@@ -44,7 +48,7 @@ pub(crate) async fn scan_problems(store: &ControlStore) -> Result<ProblemScan, C
     )
     .await?;
     let (transaction, failing) = failing_locations(transaction).await?;
-    let (transaction, scoped) = location_problems(transaction, None).await?;
+    let (transaction, scoped) = location_problems(transaction, None, retention).await?;
     commit(transaction).await?;
     Ok(ProblemScan {
         low_calendars: scoped.low_calendars,
@@ -63,6 +67,7 @@ pub(crate) async fn scan_problems(store: &ControlStore) -> Result<ProblemScan, C
         stalled_syncs: failing.stalled,
         failing_sinks: scoped.sinks,
         recall_backlogs: scoped.recall_backlogs,
+        recall_losses: scoped.recall_losses,
         late_targets: scoped.late_targets,
     })
 }
@@ -71,6 +76,7 @@ pub(crate) async fn scan_problems(store: &ControlStore) -> Result<ProblemScan, C
 pub(crate) async fn location_problems(
     transaction: ControlTransaction,
     scope: Option<(Uuid, &str)>,
+    retention: RunLogRetention,
 ) -> Result<(ControlTransaction, ScopedProblems), ControlError> {
     let now = transaction.now;
     let within = |location_id: Uuid, target: &str| {
@@ -98,7 +104,8 @@ pub(crate) async fn location_problems(
     .await?;
     let (transaction, triggers) = trigger_problems(transaction).await?;
     let (transaction, sinks) = sink_reports(transaction).await?;
-    let (transaction, backlogs) = recall_backlogs(transaction).await?;
+    let (transaction, backlogs) = recall_backlogs(transaction, retention).await?;
+    let (transaction, losses) = recall_losses(transaction).await?;
     let (transaction, skipped) = skipped_events(transaction).await?;
     let schedules: Vec<RunningSchedule> = schedules
         .into_iter()
@@ -157,6 +164,10 @@ pub(crate) async fn location_problems(
         recall_backlogs: backlogs
             .into_iter()
             .filter(|backlog| within(backlog.location_id, &backlog.target))
+            .collect(),
+        recall_losses: losses
+            .into_iter()
+            .filter(|loss| within(loss.location_id, &loss.target))
             .collect(),
         skipped_events: skipped
             .into_iter()

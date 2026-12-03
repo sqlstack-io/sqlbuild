@@ -127,6 +127,37 @@ export function toPlatformEvents(problems: Wire['PlatformProblems'], now: number
 			message: `${place}: event sink ${sink.sink} losing events since ${formatClock(sink.since, now)}: ${sink.reason}.`
 		});
 	}
+	for (const backlog of problems.recall_backlogs ?? []) {
+		const place = placeOf(backlog.location_name, backlog.target);
+		const since = backlog.oldest_missing_at ?? backlog.failing_since ?? backlog.reported_at;
+		events.push({
+			id: `recall:${keyOf(backlog.location_id, backlog.target)}`,
+			kind: backlog.fact === 'recall_prune_soon' ? 'recall_prune_soon' : 'recall_backlog',
+			...tierOf(backlog.tier),
+			occurredAt: since,
+			// The oldest waiting run, or the first failing pass, tells one backlog from the next.
+			occurrence: since,
+			active: true,
+			locationId: keyOf(backlog.location_id, backlog.target),
+			subject: place,
+			message: recallMessage(place, backlog, now)
+		});
+	}
+	for (const loss of problems.recall_losses ?? []) {
+		const place = placeOf(loss.location_name, loss.target);
+		events.push({
+			id: `recall-lost:${keyOf(loss.location_id, loss.target)}`,
+			kind: 'recall_run_lost',
+			...tierOf(loss.tier),
+			occurredAt: loss.latest_ended_at,
+			// Each newly lost run makes it worse.
+			occurrence: `${loss.runs}`,
+			active: true,
+			locationId: keyOf(loss.location_id, loss.target),
+			subject: place,
+			message: `${place}: ${loss.runs} ${loss.runs === 1 ? 'run was' : 'runs were'} deleted before reaching its Recall store.`
+		});
+	}
 	for (const forwarding of problems.failing_forwarding ?? []) {
 		events.push({
 			id: `forwarding:${forwarding.name}`,
@@ -404,11 +435,37 @@ function storedRecord(wire: Wire['PersonPlatformEvent'], names: Map<string, stri
 				links: [],
 				payload: { cut_at: event.cut_at }
 			};
+		case 'recall_run_lost':
+			return {
+				...base,
+				kind: event.kind,
+				severity: 'warning',
+				message: `A run in ${place ?? 'a location'} was deleted before reaching its Recall store.`,
+				links: key ? [{ kind: 'run', id: event.run_id, locationId: key }] : [],
+				payload: { ended_at: event.ended_at, ...(event.job_key ? { job_key: event.job_key } : {}) }
+			};
+		case 'recall_prune_soon':
+			return {
+				...base,
+				kind: event.kind,
+				severity: 'warning',
+				message: `Runs in ${place ?? 'a location'} waiting for its Recall store were halfway to deletion.`,
+				links: key ? [{ kind: 'location', id: key }] : [],
+				payload: { oldest_missing_at: event.oldest_missing_at, prunes_at: event.prunes_at }
+			};
 		case 'run_failed':
 			return null;
 		default:
 			return undefined;
 	}
+}
+
+/** A Recall backlog in words: how many runs wait and when the oldest is deleted, and why copying stopped. */
+function recallMessage(place: string, backlog: Wire['RecallBacklog'], now: number): string {
+	const waiting = backlog.missing ? `${backlog.missing} finished ${backlog.missing === 1 ? 'run waits' : 'runs wait'} for its Recall store` : 'copying to its Recall store is failing';
+	const deleted = backlog.prunes_at ? `; the oldest is deleted ${formatClock(backlog.prunes_at, now)}` : '';
+	const error = backlog.error ? `. Last pass: ${backlog.error}` : '';
+	return `${place}: ${waiting}${deleted}${error}.`;
 }
 
 /** A failing run-history sync in words: what stands, since when, why, and how it retries. */

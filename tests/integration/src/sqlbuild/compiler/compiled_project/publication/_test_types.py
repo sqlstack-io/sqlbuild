@@ -206,6 +206,10 @@ class RecallDeliveryTestCase(WorkerExecutionTestCase):
     description: str
     # Copies of each of the run's worker invocations in the target's store once delivery settles.
     expected_copies: int = 1
+    # The store file's mode while delivery is blocked: 0o444 refuses writes, 0o000 reads too.
+    blocked_mode: int = 0o444
+    # The group's member jobs, each of whose runs the store receives.
+    expected_members: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)

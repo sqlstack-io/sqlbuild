@@ -3767,6 +3767,44 @@ def target_recall_events(project: Path, invocations: set[str]) -> int:
     return int(events[0]["events"])
 
 
+RECALL_INVOCATION_TABLES: tuple[str, ...] = (
+    "recall_invocations",
+    "recall_output",
+    "recall_events",
+    "recall_diagnostics",
+    "recall_artifact_refs",
+    "recall_heartbeats",
+    "recall_delivery",
+)
+
+
+def recall_table_rows(database: Path, invocations: set[str]) -> dict[str, int]:
+    """How many rows each Recall table holds for the invocations in a SQLite Recall or control
+    store, artifacts counted by the references to them."""
+    marks: str = ", ".join("?" for _ in invocations)
+    listed: list[str] = sorted(invocations)
+    with closing(sqlite3.connect(f"file:{database}?mode=ro", uri=True)) as store:
+        counts: dict[str, int] = {
+            table: store.execute(
+                f"SELECT count(*) FROM {table} WHERE invocation_id IN ({marks})", listed
+            ).fetchone()[0]
+            for table in RECALL_INVOCATION_TABLES
+        }
+        counts["recall_artifacts"] = store.execute(
+            "SELECT count(*) FROM recall_artifacts WHERE digest IN (SELECT digest "
+            f"FROM recall_artifact_refs WHERE invocation_id IN ({marks}))",
+            listed,
+        ).fetchone()[0]
+    return counts
+
+
+def recall_view_rows(database: Path, sql: str, invocations: set[str]) -> list[tuple[Any, ...]]:
+    """Rows of a Recall view query over the invocations, `?` standing for their list, sorted."""
+    marks: str = ", ".join("?" for _ in invocations)
+    with closing(sqlite3.connect(f"file:{database}?mode=ro", uri=True)) as store:
+        return sorted(store.execute(sql.replace("?", marks), sorted(invocations)).fetchall())
+
+
 def cost_adapter_source(base: str) -> str:
     """A project adapter named `<base>_costs` that records one resource's cost on every build."""
     module: str = {
@@ -3853,3 +3891,26 @@ def wait_for_mirrored_rows(
         with closing(sqlite3.connect(control)) as database:
             rows = database.execute(f"SELECT record_json FROM {table}").fetchall()
     return [json.loads(row) for (row,) in rows]
+
+
+def stop_before_invocations_rows(warehouse: Path) -> None:
+    """Create the target's store with a local compile, then make it refuse invocations rows, as a
+    pass killed between a page's other rows and its invocations row leaves it."""
+    compiled: subprocess.CompletedProcess[str] = subprocess.run(
+        [
+            str(Path(sys.executable).with_name("sqb")),
+            "--project-dir",
+            str(warehouse.parent),
+            "compile",
+        ],
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
+    assert compiled.returncode == 0, compiled.stderr
+    with closing(sqlite3.connect(warehouse.parent.parent / "recall.sqlite3")) as writer, writer:
+        _ = writer.execute(
+            "CREATE TRIGGER stop_before_invocations BEFORE INSERT ON recall_invocations "
+            "BEGIN SELECT RAISE(ABORT, 'stopped before the invocations row'); END"
+        )
