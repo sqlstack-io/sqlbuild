@@ -95,8 +95,9 @@ test('a group run page reads only its running job run while it is held, then onl
 	await expect(page.getByText('hold_job').first()).toBeVisible({ timeout: 30_000 });
 	await quiet(page, reads);
 
-	// Held: the finished jobs and the runs listings are not read again. The held job run still signals progress now
-	// and then (one read of it and of the group in 12 s, each time this was measured), so those two are bounded.
+	// Held: the finished jobs and the runs listings are not read again. This page has been seen to read the held run
+	// and the group once more in this window; the group page above reads neither over the same held run, so this is
+	// no repeating signal, and those two reads are bounded rather than barred.
 	let from = reads.count();
 	await page.waitForTimeout(12_000);
 	const idle = reads.since(from);
