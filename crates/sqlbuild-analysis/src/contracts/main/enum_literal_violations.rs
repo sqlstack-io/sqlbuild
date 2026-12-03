@@ -51,7 +51,7 @@ fn violation(
             members.join(", ")
         ),
         location: literal_location(
-            (model.authored_sql, model.authored_query_sql),
+            (model.authored_sql, 0, model.authored_query_sql),
             value,
             model.dialect,
         ),

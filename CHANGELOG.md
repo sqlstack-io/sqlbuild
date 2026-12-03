@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.294.2](https://github.com/sqlstack-io/sqlbuild/compare/v0.294.1...v0.294.2) (2026-12-03)
+
+
+### Bug Fixes
+
+* **ui:** count never-built nodes apart on the Overview, with real-server UI tests ([#1861](https://github.com/sqlstack-io/sqlbuild/issues/1861)) ([02b3e22](https://github.com/sqlstack-io/sqlbuild/commit/02b3e2278c0da49649e4bf649e147412afdb98c5))
+
+## [0.294.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.294.0...v0.294.1) (2026-12-03)
+
+
+### Bug Fixes
+
+* cast a local scenario's models and ref fixtures to their declared types ([#1857](https://github.com/sqlstack-io/sqlbuild/issues/1857)) ([59ce936](https://github.com/sqlstack-io/sqlbuild/commit/59ce936e90f2a2e50ad86a8a0ad976058cd6dd2b))
+
 ## [0.294.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.293.0...v0.294.0) (2026-12-03)
 
 

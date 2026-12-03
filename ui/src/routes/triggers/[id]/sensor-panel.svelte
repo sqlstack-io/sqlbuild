@@ -89,7 +89,7 @@
 	{#if sensor.failing}
 		<p class="warn" title="A failed tick leaves its event undelivered; it is retried after the minimum interval and later events wait">
 			<!-- copy-allow: consequence of a failing sensor -->
-			Stuck{#if sensor.failing.eventId} on <code>{sensor.failing.eventId}</code>{/if} since {formatAgo(sensor.failing.since, app.now)} · {plural(sensor.failing.failedTicks, 'failed tick')}{#if sensor.failing.reason} · {sensor.failing.reason}{/if}
+			Stuck{#if sensor.failing.eventId}{' '}on <code>{sensor.failing.eventId}</code>{/if} since {formatAgo(sensor.failing.since, app.now)} · {plural(sensor.failing.failedTicks, 'failed tick')}{#if sensor.failing.reason}{' '}· {sensor.failing.reason}{/if}
 		</p>
 	{/if}
 	{#if changed}

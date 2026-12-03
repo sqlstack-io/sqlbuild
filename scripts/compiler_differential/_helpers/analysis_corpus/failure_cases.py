@@ -337,6 +337,30 @@ def _contract_cases() -> tuple[FailureCase, ...]:
             ),
         ),
         failure_case(
+            name="contract-scenario-fixture-type",
+            expected_code="B303",
+            expected_message=(
+                "ref fixture '__ref__stg_orders' gives column 'amount' the value 'abc', which "
+                "can't convert to DOUBLE"
+            ),
+            files={
+                **staging_files(
+                    f"MODEL (\n{contract_header}"
+                    "  columns (\n    order_id (type INTEGER),\n    customer_id (type INTEGER),\n"
+                    "    amount (type DOUBLE),\n    status (type VARCHAR),\n  ),\n);\n\n"
+                    f"{query}"
+                ),
+                "tests/scenarios/customer_totals__text_amount.sql": (
+                    "SCENARIO (description 'Text amounts reach the totals.');\n"
+                    "WITH\n__ref__stg_orders AS (\n"
+                    "  SELECT 1 AS order_id, 10 AS customer_id, 'abc' AS amount,"
+                    " 'placed' AS status\n),\n"
+                    "__expected__customer_totals AS (SELECT 10 AS customer_id, 0 AS total_amount)\n"
+                    "SELECT 1\n"
+                ),
+            },
+        ),
+        failure_case(
             name="contract-without-columns",
             expected_code="K006",
             expected_message="model 'stg_orders' has contract enforced but declares no columns",

@@ -78,9 +78,9 @@ pub(crate) fn parsed_query(sql: &str, dialect: &str) -> Option<Expression> {
     (statements.len() == 1).then(|| statements.pop()).flatten()
 }
 
-/// The first string literal with text `value` in `query`, located in `authored`, the whole file.
+/// The first string literal with text `value` in `query`, located in `authored`, the whole file, at the first copy of `query` from byte `from`.
 pub(crate) fn literal_location(
-    (authored, query): (&str, &str),
+    (authored, from, query): (&str, usize, &str),
     value: &str,
     dialect: &str,
 ) -> Option<LiteralLocation> {
@@ -98,7 +98,7 @@ pub(crate) fn literal_location(
         .find(|index| select_item(&tokens, *index))
         .or_else(|| (0..tokens.len()).find(matches))?;
     let token = &tokens[index];
-    let query_start: usize = authored.find(query)?;
+    let query_start: usize = authored.get(from..)?.find(query)? + from;
     let offset: usize = authored[..query_start].chars().count();
     let (line, column) = line_column(authored, offset + token.span.start);
     let (end_line, end_column) = line_column(authored, offset + token.span.end);

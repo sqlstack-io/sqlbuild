@@ -1,0 +1,106 @@
+import { expect, test } from '@playwright/test';
+import { RealServer } from './server';
+
+// Schedules and sensors on a real server, driven from the Triggers page. A job published with a paused
+// every-minute schedule is turned on in the UI, fires a real tick that starts a real run, and is reset to its
+// code default. A sensor that fails until the test's gate file exists shows its failed tick, has its event
+// skipped from the UI, and starts over once it works. Both exist only in this test's copy of the project, so the
+// other real tests never see them.
+
+let server: RealServer;
+
+test.beforeAll(async () => {
+	test.setTimeout(300_000);
+	server = new RealServer();
+	server.write(
+		'orchestration/jobs/tick_job.toml',
+		`name = "tick_job"\ndescription = "Ready orders every minute"\nselect = "orders_ready"\nschedule = { cron = "* * * * *", timezone = "UTC", default_status = "paused" }\n`
+	);
+	// raw_payments' loader fails until a test publishes its fix, so pay_job's runs fail.
+	server.write('orchestration/jobs/pay_job.toml', `name = "pay_job"\ndescription = "Load payments"\nselect = "raw_payments"\n`);
+	server.write(
+		'orchestration/sensors/platform/gated_sensor.py',
+		`import os
+from pathlib import Path
+
+from sqlbuild.orchestration import PlatformEvent, PlatformEventKind, SensorContext, platform_event, sensor
+
+
+@sensor(description="Fails until the test's gate file exists", when=platform_event(kinds=[PlatformEventKind.RUN_FAILED]))
+def gated_sensor(ctx: SensorContext[PlatformEvent]):
+    if not Path(os.environ["RERUN_FIXTURE_GATE"]).exists():
+        raise RuntimeError("the gate is still closed")
+`
+	);
+	await server.up();
+});
+
+test.afterAll(async () => {
+	await server?.down();
+});
+
+test('turning a schedule on in the UI fires a real run, and resetting it to code pauses it', async ({ page }) => {
+	test.setTimeout(300_000);
+	await page.goto(`${server.uiUrl}/triggers`);
+	const row = page.getByRole('row').filter({ hasText: 'tick_job' });
+	await expect(row.getByRole('cell', { name: 'Paused', exact: true })).toBeVisible({ timeout: 30_000 });
+	await row.getByRole('link', { name: 'tick_job' }).first().click();
+
+	await page.getByLabel('Reason for the change').fill('Real-server schedule test');
+	await page.getByRole('button', { name: 'Turn on' }).click();
+	const head = page.locator('.head');
+	const state = head.locator('.sb-status');
+	await expect(state).toHaveText('on');
+	await expect(head).toContainText('Set in UI');
+	await expect(page.locator('aside.rail')).toContainText('Real-server schedule test');
+
+	// The next whole minute's tick starts a run of tick_job, which the tick log links to.
+	await server.until(
+		'the schedule to start a run of tick_job',
+		async () => (await server.runs()).some((r) => r.job_key === 'tick_job'),
+		150_000
+	);
+	const runId = (await server.runs()).find((r) => r.job_key === 'tick_job')!.run_id;
+	const tickRun = page.locator('table').getByRole('link', { name: runId.slice(0, 8) });
+	await expect(tickRun).toBeVisible({ timeout: 30_000 });
+
+	await server.until('the scheduled run to end', async () => !['queued', 'launched', 'running'].includes((await server.status(runId)) ?? 'queued'));
+	const ended = (await server.runs()).find((r) => r.run_id === runId)!;
+	expect(ended.status, JSON.stringify({ failure: ended.failure, nodes: await server.nodes(runId), events: await server.events(runId) })).toBe('success');
+	await tickRun.click();
+	await expect(page).toHaveURL(new RegExp(`/runs/${runId}`));
+	await expect(page.getByText('tick_job').first()).toBeVisible();
+	await expect(page.getByText('orders_ready').first()).toBeVisible({ timeout: 30_000 });
+
+	await page.goBack();
+	await page.getByRole('button', { name: /Reset to code/ }).click();
+	await expect(state).toHaveText('paused');
+	await expect(head).not.toContainText('Set in UI');
+	await expect(page.locator('aside.rail')).toContainText('Paused.');
+});
+
+test('a failing sensor shows its error, has its event skipped from the UI, and starts over once it works', async ({ page }) => {
+	test.setTimeout(300_000);
+	const runId = server.startGroupRun('pay_job');
+	await server.until('pay_job to fail', async () => (await server.status(runId)) === 'failed');
+
+	await page.goto(`${server.uiUrl}/triggers`);
+	await page.getByRole('row').filter({ hasText: 'gated_sensor' }).getByRole('link', { name: 'gated_sensor' }).click();
+	const ticks = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Recent ticks' }) }).getByRole('row');
+	const failed = ticks.filter({ hasText: 'Failed' }).first();
+	await expect(failed).toContainText('RuntimeError: the gate is still closed', { timeout: 60_000 });
+	await expect(page.locator('p.warn')).toContainText(/^Stuck on platform:\S+ since/);
+
+	await failed.getByRole('button', { name: 'Skip this event' }).click();
+	await page.getByPlaceholder('Why? (required, saved in the history)').fill('Known payment outage');
+	await page.locator('.confirm').getByRole('button', { name: 'Skip this event' }).click();
+	await expect(ticks.filter({ hasText: 'Skipped by' }).first()).toContainText('Known payment outage');
+	await expect(page.locator('p.warn')).toHaveCount(0);
+
+	// Once the sensor works, starting over delivers the skipped event again, and this time it is handled.
+	server.release();
+	await page.getByRole('button', { name: 'Start over' }).click();
+	await page.locator('.confirm').getByPlaceholder('Why? (saved in the history)').fill('Gate open now');
+	await page.locator('.confirm').getByRole('button', { name: 'Start over' }).click();
+	await expect(ticks.filter({ hasText: 'Handled' }).first()).toBeVisible({ timeout: 60_000 });
+});

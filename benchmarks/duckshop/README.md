@@ -184,12 +184,10 @@ Last verified on Snowflake with SQLBuild 0.175.0 at `data_scale = "1"`:
 | `sqb scenario test` | 8 of 8 pass |
 
 `sqb scenario test --run-on local`, run without Snowflake on the core and edge-case scenarios (13):
-3 pass, 2 fail and 8 can't run locally. The two failures are columns a model passes through without
-a cast: a local run does not cast a model's columns to their declared types as a warehouse build does,
-so the contract check sees the DuckDB type of a literal (`DECIMAL(1,0)` against `INT`). The
-scenarios that can't run locally are SQLQuack tool gaps (`UNPIVOT`, `IS_DOUBLE`, three guards), two
-constructs to rewrite (`TO_VARCHAR` and `PERCENTILE_CONT` over types SQLQuack does not cover) and one
-known difference to allow (`source_variant_json`).
+5 pass and 8 can't run locally. The scenarios that can't run locally are SQLQuack tool gaps
+(`UNPIVOT`, `IS_DOUBLE`, three guards), two constructs to rewrite (`TO_VARCHAR` and
+`PERCENTILE_CONT` over types SQLQuack does not cover) and one known difference to allow
+(`source_variant_json`).
 
 The project no longer sets `QUOTED_IDENTIFIERS_IGNORE_CASE = true` on its connection. With SQLBuild
 0.184.0, a core build without it passes with the same results as with it: every core model holds
