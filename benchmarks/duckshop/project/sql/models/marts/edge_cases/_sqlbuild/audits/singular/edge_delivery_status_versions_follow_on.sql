@@ -4,8 +4,11 @@ AUDIT (
 );
 
 -- The two delivery status snapshots whose first versions start away from the default: once a
--- shipment's version closes, its next version starts exactly where it closed, with no gap or
--- overlap. Neither snapshot invalidates hard deletes, so every closed version has a successor.
+-- shipment's version closes, its next version starts where it closed. The run-dated snapshot
+-- closes and reopens on the same load day. The checked snapshot stamps the run time in two
+-- statements, which Snowflake evaluates apart, so its next version starts within the same build
+-- rather than at the same instant; a start on a load day is far outside that. Neither snapshot
+-- invalidates hard deletes, so every closed version has a successor.
 WITH run_dated AS (
   SELECT
     r.shipment_id,
@@ -44,7 +47,10 @@ final AS (
     AND NOT EXISTS (
       SELECT 1
       FROM checked AS later
-      WHERE later.shipment_id = closed.shipment_id AND later.valid_from = closed.valid_to
+      WHERE
+        later.shipment_id = closed.shipment_id
+        AND later.valid_from >= closed.valid_to
+        AND later.valid_from < DATEADD(HOUR, 1, closed.valid_to)
     )
 )
 

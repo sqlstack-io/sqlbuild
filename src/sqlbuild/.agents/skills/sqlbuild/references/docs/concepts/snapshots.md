@@ -220,7 +220,7 @@ Renaming a column in the snapshot query, such as `amount` becoming `amount AS re
 | Check, no `observed_at` | `execution_time` |
 | Check, with `observed_at` | `observed_at` |
 
-`initial_valid_from` sets only a key's first version. Each later version starts where the version before it closed: at the new `updated_at` for a timestamp snapshot, and at the run time for a check snapshot.
+`initial_valid_from` sets only a key's first version. Later versions start at the new `updated_at` for a timestamp snapshot, at the run time for a check snapshot without `observed_at`, and at `observed_at` for a check snapshot with it.
 
 ## Full refresh safety
 
