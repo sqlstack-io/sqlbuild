@@ -934,23 +934,9 @@ test("a group run's page shows its jobs while its lineage can't be read, says so
 	await expect(page.getByRole('alert').filter({ hasText: 'lineage' })).toHaveCount(0, { timeout: 20_000 });
 });
 
-test('a group run whose jobs started on different versions names them, and tags only the jobs that differ', async ({ page }) => {
-	const { fake, run } = server(['load_orders', 'stage_orders', 'orders_mart']);
-	run.members[1].generation = 2;
-	run.members[2].generation = 2;
-	await fake.install(page);
-	await page.goto(`/runs/${run.id}`);
-	const tree = page.getByTestId('run-tree');
-	const row = (job: string) => tree.getByRole('treeitem', { name: new RegExp(job) }).first();
-	await expect(row('load_orders')).toBeVisible({ timeout: 20_000 });
-	await expect(page.getByTestId('version-chip')).toHaveText('v1 → v2');
-	await expect(row('stage_orders').locator('.version')).toHaveText('v2');
-	await expect(row('orders_mart').locator('.version')).toHaveText('v2');
-	await expect(row('load_orders').locator('.version')).toHaveCount(0);
-	// When v2 was published, read once the run is known to be mixed.
-	await expect(row('stage_orders').locator('.version')).toHaveAttribute('title', /^Started on v2, published .*; the run started on v1$/);
-});
-
+// Group-run versions on a real server are in e2e/real/group-versions.faults.spec.ts and group-rerun.spec.ts. These
+// three stay faked: they count which version reads the page makes, hold its node reads mid-flight, or need a skipped
+// version after every job already moved to a newer one, which a real run can't be steered into reliably.
 test('a group run whose jobs all started on its version shows no version', async ({ page }) => {
 	const { fake, run } = server(['load_orders', 'stage_orders']);
 	await fake.install(page);
@@ -962,18 +948,6 @@ test('a group run whose jobs all started on its version shows no version', async
 	await expect(page.getByTestId('publish-marker')).toHaveCount(0);
 	// Only the topbar's latest version: the run reads no version history when its jobs agree.
 	expect(fake.requested.filter((r) => r.startsWith('snapshots'))).toEqual(['snapshots?limit=1']);
-});
-
-test("a retried job's panel lists its attempts with the version each started on", async ({ page }) => {
-	const { fake, run } = server(['load_orders', 'stage_orders']);
-	const first = run.members[1];
-	// The group retried stage_orders after v2 was published, so the retry started on v2.
-	run.members.push({ id: `${first.id.slice(0, -3)}999`, jobKey: 'stage_orders', cursor: 1, nodes: { ...first.nodes }, generation: 2, retry: { of: first.id, attempt: 2 } });
-	await fake.install(page);
-	await page.goto(`/runs/${run.id}`);
-	const retry = page.getByTestId('run-tree').getByRole('treeitem', { name: /stage_orders v2/ });
-	await retry.getByRole('button', { name: 'stage_orders', exact: true }).click({ timeout: 20_000 });
-	await expect(page.getByTestId('job-attempts').getByRole('listitem')).toHaveText([/Attempt 1\s*running\s*v1/, /Attempt 2\s*running\s*v2/]);
 });
 
 test('a group run taking the newest version says when a newer one is out, and a pinned one says it is pinned', async ({ page }) => {
@@ -1002,47 +976,6 @@ test('a group run taking the newest version says when a newer one is out, and a 
 	await page.reload();
 	await expect(page.getByText('pinned to v1', { exact: true })).toBeVisible({ timeout: 20_000 });
 	await expect(page.getByTestId('version-chip')).toHaveCount(0);
-});
-
-test('a group run that passed over a version says which and why, in its header, its log and the runs list', async ({ page }) => {
-	const { fake, run } = server(['load_orders', 'stage_orders']);
-	run.skippedVersions = [{ generation: 2, reason_code: 'member_removed', message: 'removes stage_orders from the group' }];
-	const at = new Date(Date.now() - 30_000).toISOString();
-	// The scheduler's fact names the job it is about, not a node.
-	fake.runEvents[run.id] = [{ storage_id: 1, event_id: 'skip-1', invocation_id: `scheduler/${run.id}`, occurred_at: at, event_type: 'run_version_skipped', severity: 'warning', producer: 'sqlbuild', resource_kind: 'job', resource_name: 'load_orders', resource_id: null, message: 'load_orders skipped version 2, which removes stage_orders from the group' }];
-	await fake.install(page);
-	await page.goto(`/runs/${run.id}`);
-	const note = page.getByTestId('skipped-versions');
-	await expect(note).toHaveText('v2 not used', { timeout: 20_000 });
-	await note.click();
-	await expect(page.getByText('Not used: removes stage_orders from the group')).toBeVisible();
-	await expect(page.getByText('Jobs stay on v1 until a newer version fits.')).toBeVisible();
-	await page.keyboard.press('Escape');
-
-	const line = page.locator('.log tbody tr').filter({ hasText: 'skipped version 2' });
-	await expect(line).toHaveCount(1);
-	await expect(line.locator('.jobcell')).toHaveText('load_orders');
-	await page.getByPlaceholder(/^Filter/).fill('job:load_orders');
-	await expect(line).toHaveCount(1);
-
-	await page.goto('/runs');
-	await expect(page.getByTestId('skipped-mark')).toHaveAttribute('title', 'v2 not used · removes stage_orders from the group', { timeout: 20_000 });
-});
-
-test('a job that read a node built on an older version and changed since is marked, and its panel names the node', async ({ page }) => {
-	const { fake, run } = server(['load_orders', 'stage_orders']);
-	const [loaded, staged] = run.members;
-	staged.generation = 2;
-	staged.staleReads = [{ node_key: 'model:orders', built_on_generation: 1, changed_in_generation: 2, built_by_run_id: loaded.id }];
-	await fake.install(page);
-	await page.goto(`/runs/${run.id}`);
-	const tree = page.getByTestId('run-tree');
-	const row = (job: string) => tree.getByRole('treeitem', { name: new RegExp(job) }).first();
-	await expect(row('stage_orders').getByTestId('stale-mark')).toBeVisible({ timeout: 20_000 });
-	await expect(row('load_orders').getByTestId('stale-mark')).toHaveCount(0);
-	await row('stage_orders').getByRole('button', { name: 'stage_orders', exact: true }).click();
-	await expect(page.getByTestId('job-stale-reads')).toContainText('Read a node built on an older version:');
-	await expect(page.getByTestId('job-stale-reads').getByRole('listitem')).toHaveText(/orders\s+v1 by load_orders, changed v2/);
 });
 
 test('a group run whose jobs all started on a newer version than its own counts that version as in use', async ({ page }) => {

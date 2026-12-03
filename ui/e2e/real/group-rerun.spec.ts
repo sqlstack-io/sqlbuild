@@ -80,6 +80,9 @@ test('Rerun failed retries the failed job inside the running group run, on the v
 	await expect(page.getByTestId('run-summary')).toContainText('3 jobs');
 	for (const job of ['load_job', 'stage_job', 'hold_job']) await expect(jobRows(page, job)).toHaveCount(1);
 	await expect(jobRows(page, 'load_job')).not.toContainText('failed');
+	// load_job's panel lists both attempts, each with the version it started on.
+	await jobRows(page, 'load_job').getByRole('button', { name: 'load_job', exact: true }).click();
+	await expect(page.getByTestId('job-attempts').getByRole('listitem')).toHaveText([/^Attempt 1\s*failed\s*v1\b/, /^Attempt 2\s*succeeded\s*v2\b/]);
 	// Opened again once it has ended, the run still marks when the version it moved to was published.
 	await page.reload();
 	await expect(page.getByTestId('publish-marker')).toHaveText('v2', { timeout: 30_000 });
