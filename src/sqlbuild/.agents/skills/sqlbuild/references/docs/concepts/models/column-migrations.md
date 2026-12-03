@@ -151,28 +151,14 @@ An automatically detected rename on such a table is skipped with a warning (`M11
 
 ## Details
 
-- Expressions are compared ignoring formatting, comments, and the case of keywords and unquoted
-  identifiers. Detection compares the query the table was last built from with the current query,
-  so it applies to the build that makes the change.
-- "The only change" means the same CTEs, `FROM`, joins, filters, grouping and other columns. Output
-  columns may be reordered, unless the query groups, orders or uses `DISTINCT ON` by position.
-- A new name used in `ORDER BY` or `QUALIFY` counts as the old name only when SQLBuild can prove it
-  refers to the output column: every input relation's columns are known, the new name isn't an
-  input column, and the old name either isn't one or passes through unchanged.
-- A rename that is the whole change is not a query change, whether declared or detected. It doesn't
-  trigger `replay_on_change` and doesn't replay downstream models. Downstream models you edit to use
-  the new name follow their own `replay_on_change`.
-- If the renamed column is the model's cursor, the next delta starts from the watermark stored under
-  the old name.
-- Renames run after [model migrations](migrations.md) and before any model
-  builds, one model at a time. SQLBuild reads the table's columns again first, so a column is never
-  renamed twice. On PostgreSQL, SQL Server, DuckDB and MotherDuck, a model's renames and their
-  records commit together; elsewhere an interrupted run recovers through `already renamed, record`.
-- After the rename, other differences follow `on_schema_change`: `append_new_columns` adds new
-  columns, `sync_all_columns` also drops removed ones and changes types, and `fail` fails only when
-  a difference other than the rename remains.
-- Renames are recorded in a `_sqlbuild_column_migrations` table in the model's schema. Janitor
-  never archives it.
+- Automatic detection ignores formatting, comments, keyword case, and column reordering (unless
+  `GROUP BY`, `ORDER BY`, or `DISTINCT ON` uses column positions).
+- A pure column rename is not a query change: it does not trigger `replay_on_change` or replay
+  downstream models.
+- If the renamed column is the model's cursor, the next delta resumes from the watermark under the
+  old name.
+- Column renames run after [model migrations](migrations.md) and before model
+  builds; any remaining column differences follow `on_schema_change`.
 - On PostgreSQL, views that select the renamed column keep working with their own output names, and
   the new name is created in lower case. On SQL Server, `sp_rename` warns that renaming can break
   scripts and stored procedures that use the old name.

@@ -1,88 +1,34 @@
 ---
 title: "Column Lineage"
-description: "Trace individual columns through your SQL pipeline - understand where data comes from and where it goes."
+description: "Trace individual columns through your SQL pipeline offline at compile time."
 ---
 
-## Why column lineage matters
-
-**Impact analysis** - Before changing a source column, see exactly which downstream models and columns are affected. A rename or type change in `raw__orders.id` can be traced through every model that consumes it, even indirectly.
-
-**Debugging data issues** - When a column has unexpected values, trace it upstream to find where the data originates and what transformations it passes through. Instead of reading SQL files and mentally joining dependencies, ask SQLBuild to show the path.
-
-**Documentation** - Column lineage provides machine-readable metadata about your pipeline. The JSON output can feed data catalogs, governance tools, or custom dashboards.
-
-## How it works
-
-SQLBuild analyzes column lineage statically at compile time. No warehouse connection is needed. The analyzer parses each model's SQL, resolves `__ref()` and `__source()` calls, and traces columns through `SELECT` lists, CTEs, JOINs, subqueries, and expressions.
-
-Column lineage requires SQL analysis to be enabled in project settings (it is by default).
-
-## Transform types
-
-Each lineage edge is classified by how the column is transformed:
-
-| Transform | Description | Example |
-|-----------|-------------|---------|
-| `direct` | Column passes through unchanged | `SELECT order_id FROM ...` |
-| `cast` | Column is explicitly cast to a different type | `SELECT CAST(id AS BIGINT)` |
-| `expression` | Column is used in a computed expression | `SELECT amount * 100 AS amount_cents` |
-| `aggregation` | Column is used inside an aggregate function | `SELECT SUM(amount) AS total` |
-| `star` | Column is included via `SELECT *` | `SELECT * FROM ...` |
-| `constant` | Output column is a literal value with no upstream dependency | `SELECT 'active' AS status` |
-
-Transform classification helps you understand the nature of each dependency. A `direct` edge means the column is a simple passthrough - safe to rename if you rename the source. An `expression` or `aggregation` edge means the column is computed - the upstream value is an input to a calculation, not a 1:1 mapping.
-
-## Confidence levels
-
-Each edge also carries a confidence level indicating how certain the analyzer is about the traced dependency:
-
-| Confidence | Meaning |
-|------------|---------|
-| `high` | The lineage path is fully resolved through known SQL constructs |
-| `medium` | The path is likely correct but involves constructs the analyzer handles with heuristics |
-| `low` | The path is best-effort - complex SQL patterns or unsupported constructs may reduce accuracy |
-
-## Analysis modes
-
-Column lineage supports two analysis modes that trade off speed against depth of analysis.
-
-**Rich mode** uses the SQL analysis optimizer to resolve columns through CTEs, subqueries, and multi-level nesting with full transform classification. Thorough, but slower because the optimizer runs per column per model.
-
-**Fast mode** parses the SQL AST directly to extract column mappings, resolve CTE references, and classify transforms. It handles the same SQL patterns that most column lineage tools support and is fast enough to run on every compile.
-
-`sqb compile` defaults to fast mode because it runs frequently and analyzes the entire project. `sqb lineage` defaults to rich mode because it targets a specific column in a scoped slice of the DAG, where the deeper analysis is worth the cost. Both are overridable:
-
-```bash
-sqb compile --lineage-mode rich
-sqb lineage fact_orders.payment_amount_cents --mode fast
-```
-
-## Using column lineage
-
-### Interactive tracing with `sqb lineage`
-
-The target syntax is `model_name.column_name`. Trace a column upstream to see where its values come from:
+SQLBuild traces column- and model-level lineage offline at compile time, with no warehouse
+connection. Use it to check impact before changing a column or to trace unexpected values back to
+their source:
 
 ```bash
 sqb lineage daily_revenue.total_revenue_cents
 ```
 
-```
+```text
 Column trace  daily_revenue.total_revenue_cents  upstream
 
 └── stg_payments.amount_cents (aggregation)
     └── raw__payments.amount_cents (direct)
 ```
 
-Each hop is annotated with how the value was derived. Here `total_revenue_cents` is an aggregation of `stg_payments.amount_cents`, which is a direct passthrough from the source.
+Column lineage requires SQL analysis (enabled by default).
 
-Use `--direction downstream` to trace the other way - every column derived from this one:
+## Tracing columns and models
+
+Pass `model.column` to trace a column (`upstream` by default, or `--direction downstream`):
 
 ```bash
 sqb lineage stg_payments.amount_cents --direction downstream
 ```
 
-```
+```text
 Column trace  stg_payments.amount_cents  downstream
 
 ├── daily_revenue.avg_order_value_cents (aggregation)
@@ -92,86 +38,57 @@ Column trace  stg_payments.amount_cents  downstream
 └── fact_orders.payment_amount_cents (direct)
 ```
 
-Column lineage supports `upstream` (default) and `downstream` directions (not `both` - model lineage supports `both`).
-
-### Model lineage
-
-`sqb lineage` also traces model-level dependencies when the target has no column (no dot):
+Omit the column to trace model dependencies (`upstream`, `downstream`, or `both`):
 
 ```bash
-sqb lineage fact_orders
+sqb lineage fact_orders --direction both
 ```
 
-```
-Lineage  model  fact_orders  sql/models/marts/fact_orders.sql  upstream
+See [`sqb lineage`](/docs/cli/lineage) for `--depth`, `--format` (`tree`, `list`, `json`), and
+`--mode`.
 
-├── model  stg_orders  models/staging/stg_orders.sql
-│   └── source  raw__orders  sources/raw.yml
-├── model  stg_payments  models/staging/stg_payments.sql
-│   └── source  raw__payments  sources/raw.yml
-├── seed  waffle_types  seeds/waffle_types.csv
-└── udf  udf__is_completed_order
-```
+## Transform types and confidence
 
-Each node is tagged with its resource type (`model`, `source`, `seed`, `udf`) and file path. Use `--direction both` to show upstream and downstream together:
+Each column edge records how the column was derived and how certain the trace is:
+
+| Transform | Meaning | Example |
+|-----------|---------|---------|
+| `direct` | Passed through unchanged | `SELECT order_id FROM ...` |
+| `cast` | Explicitly cast to another type | `SELECT CAST(id AS BIGINT)` |
+| `expression` | Used in a computed expression | `SELECT amount * 100 AS amount_cents` |
+| `aggregation` | Used inside an aggregate function | `SELECT SUM(amount) AS total` |
+| `star` | Included through `SELECT *` | `SELECT * FROM ...` |
+| `constant` | Literal value with no upstream column | `SELECT 'active' AS status` |
+
+| Confidence | Meaning |
+|------------|---------|
+| `high` | Resolved through standard SQL constructs |
+| `medium` | Resolved using heuristics |
+| `low` | Best-effort across complex or unsupported constructs |
+
+## Analysis modes
+
+| Mode | Default for | Tradeoff |
+|------|-------------|----------|
+| `fast` | `sqb compile` | Covers common SQL patterns quickly across the whole project |
+| `rich` | `sqb lineage` | Deeper resolution through nested CTEs and subqueries |
+| `none` | — | Skips column lineage during `sqb compile --lineage-mode none` |
+
+Override either default per invocation:
 
 ```bash
-sqb lineage daily_revenue --direction both
+sqb compile --lineage-mode rich
+sqb lineage fact_orders.payment_amount_cents --mode fast
 ```
 
-```
-Lineage  model  daily_revenue  sql/models/marts/daily_revenue.sql  both
-
-upstream
-├── model  stg_orders  models/staging/stg_orders.sql
-│   └── source  raw__orders  sources/raw.yml
-└── model  stg_payments  models/staging/stg_payments.sql
-    └── source  raw__payments  sources/raw.yml
-downstream
-```
-
-### Options
-
-| Flag            | Description                                                                       |
-| --------------- | --------------------------------------------------------------------------------- |
-| `--direction`   | `upstream` (default), `downstream`, or `both`. `both` is model lineage only.      |
-| `--depth`       | How many hops to traverse: an integer or `all` (default `all`).                   |
-| `--format`      | `tree` (default), `list` (an edge list of `a -> b` pairs), or `json`.             |
-| `--mode`        | Column lineage mode: `rich` (default) or `fast`.                                  |
-
-See the [lineage CLI reference](/docs/cli/lineage) for full flag documentation and output format examples.
-
-### Batch analysis with `sqb compile`
-
-Every compile run computes column lineage for analysis and reports a summary:
-
-```bash
-# Default: fast column lineage
-sqb compile
-
-# Skip column lineage
-sqb compile --lineage-mode none
-
-# JSON report includes per-model lineage summary
-sqb compile --json
-```
-
-In the JSON compile report, each model includes a `lineage` field with `column_count`, `edge_count`, and `has_star` metadata. It does not contain the full edge graph; use `sqb lineage <model>[.<column>] --format json` when you need structured lineage details.
-
-See the [compile CLI reference](/docs/cli/compile) for details on the compile report format.
-
-### Integration with contract validation
-
-Column lineage feeds into compile-time contract validation. When a model declares columns in its `MODEL()` header, the compiler uses inferred column information to check that:
-
-- Every declared column exists in the query output
-- Column types match the declared types (when `type_enforcement` is enabled)
-
-These checks run automatically during `sqb compile` and report diagnostics with source-annotated error messages.
+`sqb compile --json` includes per-model lineage counts (`column_count`, `edge_count`, `has_star`);
+use `sqb lineage <target> --format json` for the full edge graph. See
+[`sqb compile`](/docs/cli/compile#column-lineage-modes).
 
 ## Limitations
 
-- Column lineage requires SQL analysis to be enabled (`sql_analysis = true` in settings, which is the default)
-- Complex SQL patterns (deeply nested correlated subqueries, dynamic SQL, adapter-specific functions) may reduce accuracy or confidence
-- `SELECT *` is tracked as a `star` transform - the analyzer knows the column passes through but the mapping is less precise than explicit column references
-- Column lineage is computed statically from SQL text. Runtime-only column additions (e.g. from dynamic UDFs) are not tracked
+- Requires SQL analysis (`sql_analysis = true`, the default).
+- Deeply nested correlated subqueries, dynamic SQL, and adapter-specific syntax can lower
+  confidence.
+- `SELECT *` tracks as a `star` edge rather than a per-column mapping when inputs are open.
+- Runtime-only columns (such as from dynamic UDFs) are not traced statically.

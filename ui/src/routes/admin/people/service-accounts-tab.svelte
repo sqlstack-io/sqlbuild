@@ -19,7 +19,7 @@
 
 	let { sa }: { sa: ServiceAccountsState } = $props();
 
-	const SERVICE_ACCOUNT_DOCS = 'https://sqlbuild.com/docs/cli/server/#call-the-server-from-scripts-with-service-accounts';
+	const SERVICE_ACCOUNT_DOCS = 'https://sqlbuild.com/docs/concepts/orchestration/server/#service-accounts';
 
 	const canAdd = $derived(app.can('user.manage') && app.can('role.assign'));
 	let query = $state('');

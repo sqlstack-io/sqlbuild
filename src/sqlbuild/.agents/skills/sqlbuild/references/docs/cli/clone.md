@@ -6,7 +6,7 @@
 
 Online: https://sqlbuild.com/docs/cli/clone/
 
-Copies selected relations from one target to another. It uses adapter-native cloning where supported and physical copies where required; `--hard-copy` forces a physical copy on adapters that support both. To clone on a schedule through `sqb server`, declare a [clone job](../concepts/orchestration.md#clone-and-janitor-jobs).
+Copies selected relations from one target to another. It uses adapter-native cloning where supported and physical copies where required; `--hard-copy` forces a physical copy on adapters that support both. To clone on a schedule through `sqb server`, declare a [clone job](../concepts/orchestration/jobs.md#clone-and-janitor-jobs).
 
 No `manifest.json` generation or artifact management is required. Clone works directly against live targets.
 

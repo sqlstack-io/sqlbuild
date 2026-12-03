@@ -278,10 +278,9 @@ sources:
 | `sql` | Runs a custom query that returns a single scalar value. | `query`, `type` |
 
 `strategy` is optional. Without it, SQLBuild infers the strategy from the keys you set: `column`
-means `column`, `query` means `sql`, and neither means `adapter`, so `freshness: {}` observes
-warehouse metadata. Setting both `column` and `query` without a `strategy` is an error, as is
-setting `type` or `filter` without either. An explicit `strategy` keeps working and must agree
-with the keys present.
+means `column`, `query` means `sql`, and neither means `adapter` (so `freshness: {}` observes
+warehouse metadata). Setting both `column` and `query` without a `strategy` is an error, as is
+setting `type` or `filter` without either. An explicit `strategy` must agree with the keys present.
 
 #### adapter
 
@@ -414,10 +413,6 @@ Plain values are typed by the core schema:
 
 Quote a value to keep it as text, for example `'2024-01-31'` or `'on'`.
 
-Invalid YAML fails discovery with `D006` (sources) or `D005` (seed declarations and `schema.yml`),
-naming the file, line and column. The following also fail with the same codes and a hint to
-rewrite the value in plain YAML:
-
-- tags other than the core schema's, such as `!!set` or `!custom`
-- recursive aliases, and aliases that expand beyond SQLBuild's size limit
-- nesting deeper than 256 levels, and integers longer than 4300 digits
+Invalid YAML, unsupported custom tags (such as `!!set`), and recursive or oversized aliases fail
+discovery with `D006` (sources) or `D005` (seed declarations and `schema.yml`), naming the file,
+line, and column.

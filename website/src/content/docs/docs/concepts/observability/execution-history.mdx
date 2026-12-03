@@ -3,52 +3,40 @@ title: "Execution history"
 description: "Store and query lifecycle events and run history from Python, with SQLite locally or PostgreSQL when deployed."
 ---
 
-Execution history is a Python API for building your own run history: store SQLBuild's lifecycle
-events in SQLite or PostgreSQL and read runs back, for example to show run status in an internal
-tool. Everything is exported from `sqlbuild.execution_history`.
+Execution history is a Python API (`sqlbuild.execution_history`) for storing SQLBuild lifecycle
+events in SQLite or PostgreSQL and querying run state from your own application.
 
-To look into what past runs did, you don't need this API: use
-[Recall](/docs/concepts/observability/recall), which records every command automatically and is
-queried with [`sqb recall`](/docs/cli/recall).
+To inspect past CLI runs, use [Recall](/docs/concepts/observability/recall) and
+[`sqb recall`](/docs/cli/recall) instead—it is enabled automatically and requires no code.
 
-`LifecycleEventLogStorage` stores events as they arrive and never changes them. `RunStorage` serves
-the current state of each run, rebuilt from those events. Neither stores logs or command output.
+`LifecycleEventLogStorage` stores immutable lifecycle events as they arrive. `RunStorage` serves
+run state projected from those events. Neither stores logs or command output.
 
 ## Public contracts
 
-`LifecycleEventLogStorage` provides `append_event`, `append_events`, `get_events`, `get_schema_version`,
-`upgrade_schema`, `close`, `dispose`, and context management. `RunStorage` provides `get_run`,
-`get_runs`, `project`, `rebuild_from_events`, the schema/lifecycle methods, and context management.
-The concrete SQLite and PostgreSQL classes additionally provide transactional
-`append_and_project`, `reconcile`, and `check_health` operations.
+- **`LifecycleEventLogStorage`** provides `append_event`, `append_events`, `get_events`, schema
+  methods (`get_schema_version`, `upgrade_schema`), `close`, `dispose`, and context management.
+- **`RunStorage`** provides `get_run`, `get_runs`, `project`, `rebuild_from_events`, schema and
+  lifecycle methods, and context management.
+- The concrete SQLite and PostgreSQL backends also provide transactional `append_and_project`,
+  `reconcile`, and `check_health`.
 
-Events are stored in the `lifecycle_event_log` table in SQLite and `sqlbuild_lifecycle_event_log`
-in PostgreSQL.
+Each stored event gets a strictly increasing `storage_order`, an opaque `cursor`, and UTC
+`received_at`. Pages return in ascending `storage_order` (default limit `100`, max `1000`). Treat
+cursors as opaque tokens; they stay valid across filter changes.
 
-Each newly stored event receives a positive, increasing `storage_order`, opaque stable `cursor`,
-and UTC `received_at`. Pages ascend in storage order. `after_cursor` is exclusive,
-`next_cursor` identifies the last returned record and is `None` for an empty page, and `has_more`
-states whether another page exists. Limits default to 100 and cannot exceed 1000. Cursors are
-backend- and storage-instance-owned; persist them verbatim and never parse them. They identify a
-global position and remain valid if a later call changes filters.
+`EventFilter` filters by invocation ID, run ID, `event_types` or `EventFamily` (mutually
+exclusive), producer, and inclusive time bounds. `RunFilter` filters by invocation, status, and
+inclusive creation bounds.
 
-`EventFilter` supports invocation ID, run ID, event types, event family, producer, and inclusive
-event-time bounds. Event types and family are mutually exclusive. `EventFamily` contains
-invocation, run, resource-attempt, operation, and statement; select retry facts with
-`EventFilter(event_types=("retry_scheduled",))`. `RunFilter` supports invocation, status, and
-inclusive projection-creation bounds. A run cursor identifies the global
-`(created_at, run_id)` order and is also filter-independent.
-
-Projection applies durable facts in `storage_order`, never `occurred_at` order. `created_at` is the
-first run fact's `received_at`; start/end times retain event time. A run with no terminal is
-`RunStatus.UNKNOWN` and `is_complete=False`. The last durable terminal wins if conflicting terminal
-facts exist. Incremental projection and a full rebuild produce the same result, and one projection
-call publishes all changes or none.
+Run projection applies events in `storage_order`. A run with no terminal event has
+`RunStatus.UNKNOWN` and `is_complete=False`; if multiple terminal events exist, the last stored
+terminal wins. Incremental projection and `rebuild_from_events` produce identical results.
 
 ## Local SQLite
 
-The CLI does not open local history implicitly. Construct and subscribe this backend only when an
-application has a concrete durable-history consumer.
+The CLI does not open this backend automatically; construct it explicitly when your application
+needs local storage:
 
 ```python
 from pathlib import Path
@@ -75,23 +63,16 @@ with SQLiteExecutionHistory(project_dir=Path(".")) as history:
         print(run.run_id, run.status, run.is_complete)
 ```
 
-With no arguments, `SQLiteExecutionHistory()` uses the current directory. Passing `project_dir`
-uses `<project_dir>/.sqlbuild/history.sqlite3`; passing `path` selects an exact file, and `path` may
-be `":memory:"`. Do not pass both. Startup creates/migrates schema version 1 and reconciles the run
-projection from all event facts.
+Pass `project_dir` to use `<project_dir>/.sqlbuild/history.sqlite3` (default: current directory),
+or `path` for an exact file or `":memory:"` (do not pass both). Startup creates or upgrades the
+schema and reconciles run projections; it refuses unknown future schema versions.
 
-Schema v1 has `execution_history_metadata`, append-only `lifecycle_event_log`, and disposable
-`run_projection` tables plus run, invocation, type, and created-time indexes. SQLite uses WAL mode,
-foreign keys, a configurable 5000 ms default busy timeout, a process-local reentrant lock, and
-transactions for append/projection publication. Multiple processes may use SQLite subject to normal
-SQLite/WAL host-filesystem constraints and busy timeout; it is a host-local backend, not a deployed
-coordination service. Startup refuses unknown future schema versions and never resets or downgrades
-data.
+SQLite is a host-local backend, not a shared deployment coordination service.
 
 ## Deployed PostgreSQL
 
-Install `sqlbuild[postgres]` only in deployed processes and construct the backend explicitly. The
-CLI never selects PostgreSQL implicitly. Neither backend is selected by ordinary CLI commands.
+Install `sqlbuild[postgres]` in deployed processes and construct `PostgresExecutionHistory`
+explicitly with a DSN resolved from a secret:
 
 ```python
 import os
@@ -122,7 +103,7 @@ with PostgresExecutionHistory(os.environ["SQLBUILD_HISTORY_DSN"]) as history:
     )
     checkpoint = page.next_cursor
 
-# Persist checkpoint securely. A later process resumes after that exact global position.
+# Resume in a later process after that exact global position.
 with PostgresExecutionHistory(os.environ["SQLBUILD_HISTORY_DSN"]) as history:
     later = history.get_events(
         event_filter=EventFilter(run_id="run-20260902-1015"),
@@ -130,30 +111,16 @@ with PostgresExecutionHistory(os.environ["SQLBUILD_HISTORY_DSN"]) as history:
     )
 ```
 
-The DSN must be resolved from a secret before construction. SQLBuild neither retains it for
-diagnostics nor includes it in exceptions or `repr`. PostgreSQL schema v1 uses
-`sqlbuild_storage_migrations`, authoritative `sqlbuild_lifecycle_event_log`, and disposable
-`sqlbuild_run_projection`. Startup takes a transaction-scoped advisory migration lock, performs
-forward-only migrations, and reconciles projection. All instances should run the same SQLBuild
-version during rollout.
+**Operational notes:**
 
-Append and projection serialize under a history advisory lock. Only serialization failures and
-deadlocks (`40001`, `40P01`) are retried internally, up to three retries by default. If connection
-loss makes commit acknowledgement uncertain, discard the backend, reconnect, and retry the exact
-same deterministic event ID and content. Equal content returns the existing stored fact; different
-content raises `IntegrityConflictError`. This is storage idempotency, not exporter exactly-once
-delivery.
+- **Secrets:** SQLBuild never logs or includes the DSN in exceptions or `repr`.
+- **Idempotency:** Retrying an event with the same deterministic `event_id` and identical content
+  returns the existing record; different content with the same ID raises `IntegrityConflictError`.
+  If a connection drops mid-commit, reconnect and retry with the same event ID and content.
+- **Migrations and backups:** Startup runs forward-only schema migrations and reconciles
+  projections. Keep all deployed instances on the same SQLBuild version during rollout. Back up
+  `sqlbuild_lifecycle_event_log` and `sqlbuild_storage_migrations`; `sqlbuild_run_projection` can
+  be rebuilt with `reconcile()`. PostgreSQL performs no automatic retention or archival.
 
-Grant deployed application roles only the required schema/table privileges and reserve migration,
-backup, retention, and destructive privileges for operators. Back up `sqlbuild_lifecycle_event_log` and
-`sqlbuild_storage_migrations`, preserving event IDs, canonical JSON, identity sequence values, and
-storage namespace. `sqlbuild_run_projection` can be rebuilt with `reconcile()`. PostgreSQL performs
-no automatic retention, partitioning, or archival.
-
-These are selected operational examples rather than an exhaustive API reference. The public
-`sqlbuild.execution_history` facade also exports canonical content/ID helpers, page-limit
-validation, projection helpers, schema and paging constants, storage protocols, models, filters,
-statuses, and typed storage/cursor/schema errors.
-
-See [Observability](/docs/concepts/observability) for the lifecycle event envelope, correlation, and
-failure behavior.
+See [Observability](/docs/concepts/observability) for the lifecycle event envelope, correlation,
+and failure semantics.

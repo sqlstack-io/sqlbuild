@@ -781,6 +781,7 @@ class StrictAdapter(
         valid_from_column: str,
         valid_to_column: str,
         initial_valid_from: str | None,
+        updated_at_type: str | None = None,
     ) -> tuple[str, ...]:
         """Render SQL statements that create the initial snapshot target."""
         ...

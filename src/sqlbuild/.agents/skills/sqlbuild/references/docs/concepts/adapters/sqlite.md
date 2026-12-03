@@ -6,19 +6,8 @@
 
 Online: https://sqlbuild.com/docs/concepts/adapters/sqlite/
 
-## Contents
-
-- Connection config
-- Schemas
-- Concurrency
-- Types
-- Capabilities
-- Scenarios
-- Limits
-- Recall store
-
-SQLite uses the `sqlite3` module that ships with Python. No extra installation is needed.
-SQLBuild requires SQLite 3.44 or newer; Python builds installed by `uv` bundle a recent version.
+SQLite uses Python's built-in `sqlite3` module (no extra packages required). SQLBuild requires
+SQLite 3.44+.
 
 ## Connection config
 
@@ -35,109 +24,48 @@ schema = "analytics"
 ```
 
 | Field | Description |
-|-------|-------------|
-| `path` | Path to the database file, relative to the project directory. Use `:memory:` for an in-memory database. The file and its parent directory are created when missing. |
-| `busy_timeout` | Seconds a writer waits for another process to release the file before failing. Default `5`. |
-| `read_only` | Open the file read-only. Default `false`. |
+| --- | --- |
+| `path` | Database file path relative to the project root, or `:memory:` (parent dirs created automatically) |
+| `busy_timeout` | Seconds to wait on another process's write lock before failing with `A702` (default `5`) |
+| `read_only` | Open read-only (default `false`) |
 
-On connect SQLBuild turns on write-ahead logging (`journal_mode=WAL`), sets the busy timeout,
-enables foreign keys and sets `legacy_alter_table=ON` so that renames keep views bound by name.
-WAL needs a local filesystem; do not put the file on a network share.
+SQLBuild enables WAL mode and foreign keys on connect—keep SQLite files on a local filesystem, not
+a network share.
 
-## Schemas
+## Schemas and concurrency
 
-A SQLite connection is one file. SQLBuild stores each schema's relations in that file under
-`<schema>__<name>`; the `main` schema keeps bare names. For example, model `orders` in schema
-`analytics` is the table `analytics__orders`. Schemas are recorded in `_sqlbuild_schemas`, and
-every schema relation SQLBuild creates is recorded with its schema and name in
-`_sqlbuild_relations`. Listings read that record rather than splitting names, so a table SQLBuild
-did not create belongs to `main` even when its name starts with a schema prefix.
+SQLBuild stores non-`main` schemas inside the single SQLite file as `<schema>__<name>` (`main`
+keeps bare names). Schema names cannot contain `__` or end with `_` (`A704`), targets/models
+cannot set `database` (`A703`), and collisions between `<schema>__<name>` and a `main` table fail
+compilation with `A706`.
 
-Two relations that would share one table name, such as `orders` in schema `staging` and
-`staging__orders` in `main`, fail compilation with error `A706` before anything is written.
-
-- Targets and models must not set a `database`.
-- Schema names cannot contain `__` or end with `_`.
-- Attached databases are not used, because a SQLite view cannot reference another attached file.
-
-## Concurrency
-
-Readers run alongside one writer. Within one `sqb` process, writers to the same file queue for
-each other, so a long model build does not make others time out. A writer in another process waits
-up to `busy_timeout` and then fails with error `A702`, naming the file. Every write that spans
-statements, such as a promotion, a merge or a seed load, runs in one `BEGIN IMMEDIATE` transaction
-and is all or nothing.
+Readers run concurrently with one writer. Within one `sqb` process, writes serialize cleanly in
+atomic transactions; cross-process contention waits up to `busy_timeout`.
 
 ## Types
 
-SQLite stores values by type affinity, so SQLBuild keeps column types explicitly:
+- **Explicit column types:** Tables use declared or compile-time inferred column types.
+- **Dates and timestamps:** Stored as ISO-8601 text. Avoid `CAST(x AS TIMESTAMP)` /
+  `CAST(x AS DATE)` (SQLite truncates to the leading year integer; compile warns `B104`). Cursor
+  windows compare timestamps as normalized UTC text (`cursor_type timestamp` accepts text columns
+  on SQLite).
+- **Booleans & JSON:** Booleans store as `0`/`1`; JSON, arrays, and objects store as JSON text.
+- **Decimals:** Contract- or type-enforced `DECIMAL(p, s)` / `NUMERIC(p, s)` columns store as
+  fixed-scale canonical text (cast to `REAL` for numeric comparisons); unenforced decimals use
+  SQLite numeric affinity.
 
-- Tables are created with explicit column definitions. A column copied from another relation keeps
-  its declared type; a computed column gets the type SQLBuild infers at compile time.
-- Timestamps and dates are ISO-8601 text. `CAST(x AS TIMESTAMP)` and `CAST(x AS DATE)` do not
-  produce timestamps in SQLite (they keep only the leading number), so write timestamps as text
-  literals or use SQLite date functions. Compile warns with `B104` at each such cast in model SQL. SQLBuild never applies such a cast itself: source,
-  contract and type-change casts to a date or time type keep the stored text.
-- Cursor windows, watermarks and window deletes compare timestamp cursors as UTC text in the
-  form `YYYY-MM-DD HH:MM:SS[.ffffff]`, so values written with a `T` separator, fractional seconds
-  or a UTC offset fall in the right window. A value with an offset belongs to the window of its UTC
-  time; DuckDB's `TIMESTAMP` instead drops the offset. Comparisons you write yourself against
-  `__cursor_start()` and `__cursor_end()` compare the stored text as is.
-- A `cursor_type timestamp` column may be text, such as
-  `strftime('%Y-%m-%d 00:00:00', ordered_at)`, because SQLite stores timestamps as text. Other
-  adapters reject a text timestamp cursor with `B301`.
-- Booleans are stored as `0` and `1`.
-- JSON, arrays and objects are stored as JSON text.
-- `DECIMAL(p, s)` means exact canonical text. A column whose `DECIMAL(p, s)` or `NUMERIC(p, s)`
-  type SQLBuild enforces, through a contract or type enforcement, is stored as fixed-scale text
-  (for example `12.50`), declared `TEXT DECIMAL(p,s)` and reported as `DECIMAL(p,s)`, whether the
-  table is created, rebuilt, retyped or gains the column. Every other decimal, including a
-  numeric source column passed through, an inferred one and a bare `DECIMAL`, is a SQLite number
-  reported as `NUMERIC`;
-  numbers are binary floating point above 15 significant digits. Text decimals compare as text, so
-  cast them, for example `CAST(amount AS REAL) > 10`, before comparing with numbers.
-
-## Capabilities
+## Capabilities and limits
 
 | Feature | Support |
-|---------|---------|
-| Tables, views, seeds, unit tests, audits | Supported |
-| Incremental `append`, `merge`, `delete_insert`, cursor windows | Supported, each in one transaction |
-| Microbatch | Sequential batches; `batch_concurrency` greater than 1 is refused |
-| Snapshots (timestamp, check, historical) | Supported |
-| Schema changes | Add, drop and rename columns in place; type changes rebuild the table and its indexes in one transaction |
-| `sqb diff`, `sqb clone` | Supported; clones are physical copies |
-| Scenarios | Supported on SQLite; see below |
-| Statement time limits | Connection interrupt |
-| Loads and `@loader` | Not supported: SQLLoad can't write to SQLite, so compile refuses a project that declares either |
+| --- | --- |
+| Tables, views, seeds, unit tests, audits, snapshots, `sqb diff`, `sqb clone` | Supported (clones are physical copies) |
+| Incremental `append`, `merge`, `delete_insert`, cursor windows | Supported (transactional) |
+| Microbatch | Sequential only (`batch_concurrency > 1` refused) |
+| Schema changes | Add/drop/rename in place; type changes rebuild transactionally |
+| Scenarios | Runs on SQLite (`--run-on local` refused); `--retain` keeps temp tables |
+| Loads and `@loader` | Unsupported (compile error) |
+| SQL/table functions | Unsupported (`A705`) |
+| Grants | Ignored (SQLite has no privileges) |
 
-## Scenarios
-
-Scenario fixtures and models are tables in the same file, named
-`<schema>____sqb_<run>__<kind>__<name>`, and are dropped when the scenario finishes unless you
-pass `--retain`. Concurrent scenarios queue for the file's single writer.
-
-Scenarios run on the SQLite file. Local runs convert Snowflake SQL only, so with
-`--run-on auto` SQLite scenarios run on SQLite (reason `dialect: sqlite`), and `--run-on local`
-refuses them.
-
-## Limits
-
-| Limit | Error |
-|-------|-------|
-| SQL functions and table functions: SQLite has no `CREATE FUNCTION` | `A705` |
-| Grants: SQLite has no privileges; grant settings are ignored | none |
-| A `database` on a target or model | `A703` |
-| Unknown connection keys | `A703` |
-| Ambiguous schema names (`__`, trailing `_`) | `A704` |
-| Two relations stored under one table name | `A706`, at compile time |
-| SQLite older than 3.44 | `A701` |
-| Another process holds the write lock beyond `busy_timeout` | `A702` |
-| Concurrent microbatch writes: one file has one writer | refused at plan time |
-
-## Recall store
-
-[Recall](../observability/recall.md) keeps its local history in a SQLite file,
-`logs/recall.sqlite3`, for every project, whichever adapter it builds with. Point
-`[recall] write_connection` and `read_connection` at a `sqlite` connection to put the file somewhere
-else.
+[Recall](../observability/recall.md) also stores local command history in SQLite
+(`logs/recall.sqlite3` by default, configurable via `[recall] write_connection`).

@@ -188,15 +188,19 @@ tables, load the first load only, build, then load everything and build again:
 sqb query --target edge "DROP TABLE IF EXISTS <database>.<schema>.int_edge_delivery_status"
 sqb query --target edge "DROP TABLE IF EXISTS <database>.<schema>.int_edge_delivery_status_replaced"
 sqb query --target edge "DROP TABLE IF EXISTS <database>.<schema>.snap_edge_delivery_status_dates"
+sqb query --target edge "DROP TABLE IF EXISTS <database>.<schema>.snap_edge_delivery_status_run_dated"
+sqb query --target edge "DROP TABLE IF EXISTS <database>.<schema>.snap_edge_delivery_status_checked"
 sqb query --target edge "DROP TABLE IF EXISTS <database>.<schema>.edge_delivery_versions_log"
 sqb load --target edge --select edge__delivery_updates --vars '{"edge_delivery_batch": "1"}'
 sqb build --target edge --no-load \
   --select int_edge_delivery_update_versions int_edge_delivery_status int_edge_delivery_status_rebuilt \
-  int_edge_delivery_status_replaced snap_edge_delivery_status_dates int_edge_delivery_versions_appended
+  int_edge_delivery_status_replaced snap_edge_delivery_status_dates int_edge_delivery_versions_appended \
+  snap_edge_delivery_status_run_dated snap_edge_delivery_status_checked
 sqb load --target edge --select edge__delivery_updates
 sqb build --target edge --no-load \
   --select int_edge_delivery_update_versions int_edge_delivery_status int_edge_delivery_status_rebuilt \
-  int_edge_delivery_status_replaced snap_edge_delivery_status_dates int_edge_delivery_versions_appended
+  int_edge_delivery_status_replaced snap_edge_delivery_status_dates int_edge_delivery_versions_appended \
+  snap_edge_delivery_status_run_dated snap_edge_delivery_status_checked
 ```
 
 The second build plans `int_edge_delivery_status` as a `merge` over the second load, which carries
@@ -206,6 +210,10 @@ shipment by key, and its audits pass.
 `snap_edge_delivery_status_dates` closes each changed shipment's first version on the second
 load's day; its validity columns stay `DATE`, the type of its `updated_at`, and so does the run
 time it would stamp on a shipment that vanished.
+`snap_edge_delivery_status_run_dated` starts each first version on the run's day and
+`snap_edge_delivery_status_checked` on the load day; each closes a changed shipment's first
+version on the second build. On a warehouse that needs one validity type, such as BigQuery, the
+first keeps `DATE` throughout and the second stamps timestamps throughout.
 `int_edge_delivery_versions_appended` appends the log with an exclusive cursor into a table named
 by its alias, `edge_delivery_versions_log`: the first build keeps the first load's versions, which
 all share its earliest load time, and the second starts at that table's watermark and appends only
