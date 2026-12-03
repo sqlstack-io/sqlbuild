@@ -7,7 +7,7 @@ use crate::credentials::models::AuditContext;
 use crate::runs::main::listings::list_runs::list_runs;
 use crate::runs::main::requests::check_adhoc_run::check_adhoc_run;
 use crate::runs::main::requests::request_person_run::request_person_run;
-use crate::runs::models::PersonRunRequest;
+use crate::runs::models::{PersonRunRequest, RunCommand, RunWork};
 use crate::runs::tests::helpers::{
     adhoc_check, adhoc_fixture, adhoc_launch, check_projection, json_column, launch_outcome, rows,
 };
@@ -245,6 +245,16 @@ fn given_ad_hoc_commands_when_people_check_and_launch_them_then_each_gated_flag_
             expected_launch: Err(403),
         },
         AdhocCommandTestCase {
+            description: "Admin clones the nodes it copies",
+            person: AdhocPerson::Admin,
+            command: &["clone", "--from", "production", "model:orders"],
+            priority: 0,
+            reason: "Copy orders",
+            expected_check: json!({"selection": ["model:orders"], "write_set": ["model:orders"],
+                "permissions": [["run.adhoc", true], ["run.clone", true]], "error": null, "launchable": true}),
+            expected_launch: Ok(true),
+        },
+        AdhocCommandTestCase {
             description: "Admin cleans up the target, claiming every node it writes",
             person: AdhocPerson::Admin,
             command: &["janitor"],
@@ -421,6 +431,32 @@ fn given_ad_hoc_commands_when_people_check_and_launch_them_then_each_gated_flag_
                 ],
                 "{backend:?}: an ad-hoc run's record carries its command as the person typed it"
             );
+            let works = [
+                run_ids[0],
+                run_ids[position("clone")],
+                run_ids[position("janitor")],
+            ]
+            .map(|run_id| {
+                listed
+                    .iter()
+                    .find(|run| run.run_id == run_id)
+                    .map(|run| run.work.clone())
+            });
+            assert_eq!(
+                works,
+                [
+                    Some(RunWork::default()),
+                    Some(RunWork {
+                        command: RunCommand::Clone,
+                        clone_from: Some("production".into()),
+                    }),
+                    Some(RunWork {
+                        command: RunCommand::Janitor,
+                        clone_from: None,
+                    }),
+                ],
+                "{backend:?}: a run's record says what it does, read from its frozen request"
+            );
             let audit = rows(
                 store,
                 "SELECT after_json FROM sqb_security_audit WHERE action='run.adhoc_requested' \
@@ -447,6 +483,7 @@ fn given_ad_hoc_commands_when_people_check_and_launch_them_then_each_gated_flag_
                     json!(["load", {"reload": true, "run_audits": false, "run_tests": false, "vars": {"day": 1}}, "Reload customers for one day"]),
                     json!(["build", {"full_refresh": true, "warehouse": "BUILD_XS"}, "Rebuild orders now"]),
                     json!(["test", {}, "Check orders"]),
+                    json!(["clone", {"from_target": "production"}, "Copy orders"]),
                     json!(["janitor", {}, "Clean up"]),
                 ],
                 "{backend:?}: each launch is audited once with its command, reason and warehouse"

@@ -107,8 +107,8 @@ ownership marker are dropped automatically; active reviews and unmarked schemas 
 - **Strict matching:** Only exact `_SQB_ARCHIVE__...` names in project schemas are deleted, and
   unusual/colliding identifiers are skipped.
 - **Pending `migrate_from` origins** are preserved until the new model builds.
-- **Source schemas** are skipped (and block direct-mode janitor with exit `1` if mixed with build
-  schemas).
+- **Source schemas** are skipped. In direct mode, a source schema that is also a build schema
+  blocks the janitor, which fails with `C504` naming each blocked schema and its sources.
 - **Version match:** Run the same SQLBuild version as your builds so compatibility views are
   recognized.
 

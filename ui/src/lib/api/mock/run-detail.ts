@@ -136,6 +136,7 @@ export function computeNodes(record: RunRecord, siblings: RunRecord[], now: numb
 	const terminal = isTerminal(run.status);
 	const base = (key: string, status: RunNodeStatus): RunNode => ({
 		nodeKey: key,
+		action: null,
 		kind: snapshotNode(key)?.kind ?? 'table',
 		runId: run.id,
 		jobKey: run.jobKey,

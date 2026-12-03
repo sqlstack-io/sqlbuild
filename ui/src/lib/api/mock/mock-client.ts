@@ -395,6 +395,11 @@ export class MockApiClient implements ApiClient {
 		return this.#operate.retryGroupMember(scope, groupRunId, jobKey, retry);
 	}
 
+	async rerunRun(scope: Scope, sourceRunId: string, fromFailure: boolean): Promise<string> {
+		this.#location(scope);
+		return this.#operate.rerunRun(scope, sourceRunId, fromFailure);
+	}
+
 	async acknowledgeRun(scope: Scope, runId: string, acknowledged: boolean): Promise<void> {
 		this.#location(scope);
 		this.#operate.acknowledgeRun(runId, acknowledged, 'you');

@@ -31,6 +31,15 @@ export function presetText(row: RerunRow, runId: string): string {
 
 const count = (n: number, one: string, many: string) => `${n.toLocaleString('en-GB')} ${n === 1 ? one : many}`;
 
+/** A clone run's Rerun menu: what didn't copy, then the whole clone, each the run's own request again so its job's settings hold. */
+export function cloneRerunRows(cloneFrom: string | null, unfinished: number, total: number): RerunRow[] {
+	const from = cloneFrom ? `, from ${cloneFrom}` : '';
+	const rows: RerunRow[] = [];
+	if (unfinished) rows.push({ key: 'unfinished', label: "Rerun what didn't copy", description: `Failed and skipped objects${from}`, count: count(unfinished, 'object', 'objects'), mode: 'from_failure', nodes: [] });
+	rows.push({ key: 'all', label: 'Rerun the whole clone', description: `Every object${from}`, count: count(total, 'object', 'objects'), mode: 'all', nodes: [] });
+	return rows;
+}
+
 export function rerunRows({ failures, unfinished, total, jobKey }: { failures: readonly RunFailure[]; unfinished: readonly string[]; total: number; jobKey: string | null }): RerunRow[] {
 	const checks = failures.filter((f) => f.kind === 'check');
 	const failedNodes = failures.filter((f) => f.kind === 'node');

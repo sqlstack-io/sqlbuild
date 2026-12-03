@@ -176,6 +176,7 @@ describe('run log', () => {
 describe('a live log', () => {
 	const node = (key: string, extra: Partial<RunNode> = {}): RunNode => ({
 		nodeKey: key,
+		action: null,
 		kind: 'table',
 		runId: 'staging',
 		jobKey: 'staging_job',

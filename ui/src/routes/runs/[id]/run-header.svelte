@@ -43,6 +43,11 @@
 		if (!run) return [];
 		const out: (Fact | null)[] = [
 			{ text: runKindLabel[run.kind].toLowerCase() },
+			run.work.command === 'clone'
+				? { text: `clone from ${run.work.cloneFrom}`, title: `Copies what ${run.work.cloneFrom} built into ${run.target}` }
+				: run.work.command === 'janitor'
+					? { text: 'janitor', title: `Cleans up what ${run.target} no longer builds` }
+					: null,
 			run.parentRunId ? { text: `in group ${shortRunId(run.parentRunId)}`, href: `/runs/${run.parentRunId}`, title: 'Open the group run this job ran in' } : null,
 			run.triggerId
 				? { text: `${runOriginLabel[run.origin].toLowerCase()}${run.triggerName ? `: ${run.triggerName}` : ''}`, href: `/triggers/${run.triggerId}`, title: 'Open what started this run' }

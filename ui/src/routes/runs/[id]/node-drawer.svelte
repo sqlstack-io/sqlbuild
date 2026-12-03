@@ -13,7 +13,7 @@
 	import { useCatalogNodes } from '$lib/state/catalog.svelte';
 	import { nodeOutcomeTone } from '$lib/status';
 	import { relationName } from '$lib/build-area/labels';
-	import { nodeLabel, nodeStatusTone, shortRunId } from '$lib/operate/labels';
+	import { nodeActionLabel, nodeLabel, nodeStatusTone, shortRunId } from '$lib/operate/labels';
 	import type { RunDetailState } from './state.svelte';
 	import CheckList from './check-list.svelte';
 	import QueryPanel from './query-panel.svelte';
@@ -119,6 +119,7 @@
 					</p>
 				{/if}
 				<dl class="kv">
+					{#if n.action && nodeActionLabel[n.action]}<div><dt>Did</dt><dd>{nodeActionLabel[n.action]}</dd></div>{/if}
 					{#if n.startedAt}<div><dt>Started</dt><dd class="mono">{fullStamp(n.startedAt)}</dd></div>{/if}
 					{#if running?.queryId}
 						<div>

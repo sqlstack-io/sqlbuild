@@ -6,7 +6,7 @@
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import { onMount, tick, untrack } from 'svelte';
 	import type { RunNode } from '$lib/api';
-	import { nodeLabel, nodeStatusTone } from '$lib/operate/labels';
+	import { nodeActionLabel, nodeLabel, nodeStatusTone } from '$lib/operate/labels';
 	import { axisTicks as ticksFor, formatSpan, formatTick, rowsText, tickStep as stepFor } from './utils';
 	import type { PreparingSpan } from './utils/preparing';
 
@@ -158,6 +158,9 @@
 		});
 	});
 
+	/** What a clone or janitor run did to the node, where its status doesn't already say it. */
+	const actionOf = (n: RunNode) => (n.action ? nodeActionLabel[n.action] : null);
+
 	function skipText(n: RunNode): string {
 		const cause = causeOf(n.nodeKey);
 		if (cause) return cause;
@@ -168,11 +171,11 @@
 		if (n.status === 'pending') return active ? 'Waiting' : 'Not run';
 		if (n.status === 'not_run') return 'Not run';
 		if (n.status === 'cancelled') return 'Cancelled';
-		return n.status;
+		return actionOf(n) ?? n.status;
 	}
 </script>
 
-<div class="gantt">
+<div class="gantt" data-testid="run-gantt">
 <div class="gantt-head">
 	<div class="zoom">
 		<Button variant="ghost" size="icon-sm" onclick={() => zoomBy(1 / 1.5)} disabled={zoom <= ZOOM_MIN} title="Zoom out" aria-label="Zoom out"><MinusIcon /></Button>
@@ -275,7 +278,7 @@
 							{:else}
 								<span class="bar" class:live={n.status === 'running'} style:--s={s} style:--e={e} style:background={nodeStatusTone[n.status]}></span>
 								<!-- A building node's live progress, on its bar. -->
-								{@const dur = `${formatSpan(e - s)}${n.status === 'running' ? ` so far${rowsText(n) ? ` · ${rowsText(n)?.replace(/ so far$/, '')}` : ''}` : ''}`}
+								{@const dur = `${actionOf(n) ? `${actionOf(n)} · ` : ''}${formatSpan(e - s)}${n.status === 'running' ? ` so far${rowsText(n) ? ` · ${rowsText(n)?.replace(/ so far$/, '')}` : ''}` : ''}`}
 								<span class="dur" style:--s={s} style:--e={e} class:flip={durFlips(dur, s, e)}>{dur}</span>
 							{/if}
 						</span>

@@ -180,6 +180,11 @@ export interface ApiClient extends PlatformApi {
 	 * the group's jobs start on. Resolves to the attempt's run ID. The job's latest attempt must have ended.
 	 */
 	retryGroupMember(scope: Scope, groupRunId: string, jobKey: string, retry: MemberRetryScope): Promise<string>;
+	/**
+	 * Runs an ended run's frozen request again, with its job's settings: every node, or from the failure only what didn't
+	 * succeed. Resolves to the new run's ID. How a clone or janitor run is rerun; a build's reruns are selections on the plan page.
+	 */
+	rerunRun(scope: Scope, sourceRunId: string, fromFailure: boolean): Promise<string>;
 
 	listSnapshotNodes(scope: Scope): Promise<SnapshotNode[]>;
 	/** Resolves a selection exactly as `sqb build` would; a refused selection is a result with its error, not a throw. */
