@@ -7,7 +7,6 @@ use sqlbuild_orchestration::store::errors::ControlError;
 use sqlbuild_orchestration::store::models::ControlStore;
 use tokio::sync::watch;
 use tokio::task::JoinSet;
-use uuid::Uuid;
 
 use crate::argv::models::{Namespace, Stream};
 use crate::native_commands::_helpers::command::decision::{
@@ -83,7 +82,7 @@ fn start_scheduler(
     tasks.spawn(async move {
         run_scheduler(
             &store,
-            SchedulerState::new(Uuid::now_v7())
+            SchedulerState::new(health.server_id())
                 .with_origin(origin)
                 .with_health(health),
             shutdown,

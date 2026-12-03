@@ -152,6 +152,7 @@ pub(crate) async fn wait_for_scans(
                 let PlatformEvent::Heartbeat {
                     replica_id,
                     store_bytes,
+                    ..
                 } = row.payload.platform
                 else {
                     return None;

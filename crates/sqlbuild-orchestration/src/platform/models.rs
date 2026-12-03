@@ -785,9 +785,16 @@ impl PlatformEventKind {
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum PlatformEvent {
     Heartbeat {
+        /// This server's ID, which it also holds the scheduler lease under.
         replica_id: Uuid,
         /// The control store's database size on disk when the replica checked in.
         store_bytes: i64,
+        /// Whether this server runs a scheduler; absent from servers that predate it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        scheduler: Option<bool>,
+        /// The server's SQLBuild version; absent from servers that predate it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        version: Option<String>,
     },
     SchedulerNoLeader,
     TickOverdue {
@@ -1058,6 +1065,15 @@ pub struct PlatformProblems {
     pub scheduler_leader: bool,
     /// When the last scheduler lease ran out, or will run out; absent until a server first leads.
     pub scheduler_lease_expires_at: Option<DateTime<Utc>>,
+    /// The server that holds, or last held, the scheduler lease; absent until a server first leads.
+    #[serde(default)]
+    pub scheduler_lease_holder: Option<Uuid>,
+    /// How many times a server has taken the lease; absent until a server first leads.
+    #[serde(default)]
+    pub scheduler_lease_epoch: Option<i64>,
+    /// Servers that checked in within the last few minutes, newest first.
+    #[serde(default)]
+    pub servers: Vec<ServerCheckIn>,
     pub broken_locations: Vec<BrokenLocation>,
     /// Checking-in locations whose latest load, plan of what changed, discovery or connection check failed.
     #[serde(default)]
@@ -1466,7 +1482,23 @@ pub struct OverdueTick {
 
 #[derive(Debug, Deserialize)]
 pub(crate) struct SchedulerLease {
+    pub(crate) holder: Uuid,
+    pub(crate) epoch: i64,
     pub(crate) expires_at: DateTime<Utc>,
+}
+
+/// A server as its newest heartbeat describes it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct ServerCheckIn {
+    /// The ID it checks in and holds the scheduler lease under.
+    pub server_id: Uuid,
+    pub last_seen_at: DateTime<Utc>,
+    /// Whether it runs a scheduler; absent for servers that predate reporting it.
+    #[serde(default)]
+    pub scheduler: Option<bool>,
+    /// Its SQLBuild version; absent for servers that predate reporting it.
+    #[serde(default)]
+    pub version: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -1480,6 +1512,7 @@ pub(crate) struct LateTarget {
 pub(crate) struct ProblemScan {
     pub(crate) now: DateTime<Utc>,
     pub(crate) lease: Option<SchedulerLease>,
+    pub(crate) servers: Vec<ServerCheckIn>,
     pub(crate) broken: Vec<BrokenLocation>,
     pub(crate) failing: Vec<FailingLocation>,
     pub(crate) failing_syncs: Vec<FailingSync>,

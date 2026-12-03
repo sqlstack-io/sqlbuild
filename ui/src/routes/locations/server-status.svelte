@@ -3,10 +3,10 @@
 	import Button from '$lib/components/ui/button/button.svelte';
 	import HelpTip from '$lib/components/help-tip.svelte';
 	import ProblemList from '$lib/components/platform/problem-list.svelte';
-	import { formatAgo, formatDuration, formatIn, formatStamp } from '$lib/format/time';
+	import { formatAgo } from '$lib/format/time';
 	import { app } from '$lib/state/app.svelte';
 	import { createResource } from '$lib/state/resource.svelte';
-	import { heartbeatLate, openRecord, replicaLive, schedulerWords, sinkWords } from './utils';
+	import { heartbeatLate, openRecord, replicaLive, schedulerWords, serverRole, shortServerId, sinkWords } from './utils';
 
 	const health = createResource((client) => client.platformHealth(), ['platform_events', 'warehouse_sync', 'location_health']);
 	// Without recorded history, the open server problems are the ones the problems read derives now.
@@ -59,28 +59,23 @@
 {#if open && h}
 	{@const lease = h.scheduler.lease}
 	<div class="details">
-		{#if h.scheduler.instances || h.heartbeat || h.sink !== undefined}
+		{#if h.scheduler.instances.length || h.heartbeat || h.sink !== undefined}
 			<div class="cols">
-				{#if h.scheduler.instances}
+				{#if h.scheduler.instances.length}
 					<div>
 						<h4>Servers</h4>
 						<ul>
 							{#each h.scheduler.instances as i (i.instanceId)}
-								<li title="Started {formatStamp(i.startedAt)} · version {i.version}">
-									<i style:background={replicaLive(i.lastSeenAt, app.now) ? 'var(--sb-success)' : 'var(--sb-error)'}></i>
-									<code>{i.instanceId}</code>
-									<span class="muted">
-										<span title={!i.schedulerEnabled ? 'Serves the web UI and API only' : lease?.holder === i.instanceId ? 'Running the scheduler' : 'Standing by to take over the scheduler'}>{!i.schedulerEnabled ? 'Web only' : lease?.holder === i.instanceId ? 'Scheduler' : 'Standby'}</span>
-									</span>
+								{@const live = replicaLive(i.lastSeenAt, app.now)}
+								{@const role = live ? serverRole(i, lease?.holder ?? null) : null}
+								<li data-server={i.instanceId} title={i.version ? `${i.instanceId} · version ${i.version}` : i.instanceId}>
+									<i style:background={live ? 'var(--sb-success)' : 'var(--sb-error)'}></i>
+									<code>{shortServerId(i.instanceId)}</code>
+									{#if role}<span class="muted" title={role.title}>{role.text}</span>{/if}
 									<span class="faint">seen {formatAgo(i.lastSeenAt, app.now)}</span>
 								</li>
 							{/each}
 						</ul>
-						{#if lease?.holder && lease.acquiredAt && lease.renewedAt}
-							<p class="faint">
-								Leader lease held by <code>{lease.holder}</code> for {formatDuration(lease.acquiredAt, null, app.now)}; renewed {formatAgo(lease.renewedAt, app.now)}, expires {formatIn(lease.expiresAt, app.now)}.
-							</p>
-						{/if}
 					</div>
 				{/if}
 				{#if h.heartbeat}
