@@ -199,14 +199,8 @@ impl LocationWorkClient {
         request_id: Uuid,
         progress: &LocationWorkProgress,
     ) -> Result<bool, ClientError> {
-        let response: MutationResponse = client_response(
-            self.connection
-                .client
-                .post(format!("{}{request_id}/progress", self.work_url))
-                .json(progress),
-        )
-        .await?;
-        Ok(response.applied)
+        self.mutate(&format!("{request_id}/progress"), progress)
+            .await
     }
 
     /// Retain the same request, claim and result when retrying an uncertain acknowledgement.
@@ -215,11 +209,16 @@ impl LocationWorkClient {
         request_id: Uuid,
         result: &LocationWorkResult,
     ) -> Result<bool, ClientError> {
+        self.mutate(&request_id.to_string(), result).await
+    }
+
+    /// Post `body` to `path` under the work endpoint; whether the server applied it.
+    async fn mutate(&self, path: &str, body: &impl serde::Serialize) -> Result<bool, ClientError> {
         let response: MutationResponse = client_response(
             self.connection
                 .client
-                .post(format!("{}{request_id}", self.work_url))
-                .json(result),
+                .post(format!("{}{path}", self.work_url))
+                .json(body),
         )
         .await?;
         Ok(response.applied)
