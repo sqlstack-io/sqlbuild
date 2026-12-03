@@ -95,9 +95,7 @@ export class RealServer {
 	}
 
 	private start(name: string, command: string, args: string[], cwd: string, env: Record<string, string>) {
-		// Each child leads its own process group, so stopping it stops what it started too: `npx` leaves its
-		// `vite preview` running when only `npx` is signalled.
-		const child = spawn(command, args, { cwd, env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
+		const child = spawn(command, args, { cwd, env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
 		const keep = (chunk: Buffer) => {
 			this.logs.push(...chunk.toString().split('\n').filter(Boolean).map((l) => `[${name}] ${l}`));
 			this.logs.splice(0, Math.max(0, this.logs.length - 400));
@@ -132,7 +130,8 @@ export class RealServer {
 		const env = { RERUN_FIXTURE_GATE: this.gate, ...this.env };
 		this.start('server', SQB, ['server', '--config', config], this.dir, { ...env, SQLBUILD_CONTROL_DATABASE_URL: this.control });
 		this.start('location', SQB, ['location', 'serve', '--server', serverUrl, '--location-id', this.locationId, '--target', TARGET], this.dir, { ...env, SQLBUILD_LOCATION_TOKEN: token });
-		this.start('ui', 'npx', ['vite', 'preview', '--host', '127.0.0.1', '--port', String(uiPort), '--strictPort'], UI_DIR, {
+		// Vite itself, not through `npx`, which leaves its `vite preview` running when it is stopped.
+		this.start('ui', join(UI_DIR, 'node_modules', '.bin', 'vite'), ['preview', '--host', '127.0.0.1', '--port', String(uiPort), '--strictPort'], UI_DIR, {
 			SQB_SERVER_URL: serverUrl,
 			SQB_SERVER_ORIGIN: this.uiUrl,
 			SQB_SERVER_USER: USER
@@ -147,21 +146,13 @@ export class RealServer {
 		// A held job would otherwise wait out its own deadline after a failed test.
 		this.release();
 		const running = this.children.filter(alive);
-		const signal = (c: ChildProcess, name: NodeJS.Signals) => {
-			try {
-				process.kill(-c.pid!, name);
-			} catch (error) {
-				// The group has already gone.
-				if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error;
-			}
-		};
-		for (const child of this.children) signal(child, 'SIGTERM');
+		for (const child of running) child.kill('SIGTERM');
 		await Promise.all(
 			running.map(
 				(c) =>
 					new Promise<void>((resolve) => {
 						if (!alive(c)) return resolve();
-						const force = setTimeout(() => signal(c, 'SIGKILL'), 20_000);
+						const force = setTimeout(() => c.kill('SIGKILL'), 20_000);
 						c.once('exit', () => (clearTimeout(force), resolve()));
 					})
 			)

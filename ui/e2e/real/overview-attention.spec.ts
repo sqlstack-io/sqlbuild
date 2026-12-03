@@ -21,7 +21,8 @@ test.afterAll(async () => {
 test('a failed run needs attention on the Overview until it is acknowledged, and undoing brings it back', async ({ page }) => {
 	test.setTimeout(240_000);
 	await page.goto(server.uiUrl);
-	await expect(page.locator('.metric-strip')).toBeVisible({ timeout: 30_000 });
+	// The metric strip's counts come from the Overview's first read; until then there is nothing to judge.
+	await expect(page.locator('.metric-strip')).toContainText('deployed', { timeout: 30_000 });
 	const panel = page.locator('section.health');
 	await expect(panel).toHaveCount(0);
 
