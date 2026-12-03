@@ -99,7 +99,10 @@ fn given_two_server_replicas_when_scheduling_is_stalled_then_health_facts_are_du
                     .expect("leader");
             }
             let second = second_store(store).await;
-            let servers = [ServerHealth::new("test", false), ServerHealth::new("test", true)];
+            let servers = [
+                ServerHealth::new("test", false),
+                ServerHealth::new("test", true),
+            ];
             let replicas: BTreeSet<Uuid> = servers.iter().map(ServerHealth::server_id).collect();
             let expected_servers: BTreeSet<(Uuid, Option<bool>, Option<String>)> = servers
                 .iter()
@@ -125,13 +128,14 @@ fn given_two_server_replicas_when_scheduling_is_stalled_then_health_facts_are_du
                 })
                 .collect();
             let observations = wait_for_scans(store, &replicas, &tasks).await;
-            let listed: BTreeSet<_> = read_person_problems(store, Uuid::now_v7(), DefaultRole::None)
-                .await
-                .expect("problems")
-                .servers
-                .into_iter()
-                .map(|server| (server.server_id, server.scheduler, server.version))
-                .collect();
+            let listed: BTreeSet<_> =
+                read_person_problems(store, Uuid::now_v7(), DefaultRole::None)
+                    .await
+                    .expect("problems")
+                    .servers
+                    .into_iter()
+                    .map(|server| (server.server_id, server.scheduler, server.version))
+                    .collect();
             assert_eq!(
                 listed, expected_servers,
                 "{}: each server is listed once, under the ID it checks in with, with its scheduler role and version",
@@ -347,7 +351,10 @@ fn given_stale_location_sessions_when_watchdogs_scan_then_latest_target_liveness
             .expect("two missed heartbeats");
             commit(transaction).await.expect("commit successor time");
             let second = second_store(store).await;
-            let servers = [ServerHealth::new("test", false), ServerHealth::new("test", true)];
+            let servers = [
+                ServerHealth::new("test", false),
+                ServerHealth::new("test", true),
+            ];
             let replicas: BTreeSet<Uuid> = servers.iter().map(ServerHealth::server_id).collect();
             let (stop, shutdown) = tokio::sync::watch::channel(false);
             let tasks: Vec<_> = [store.clone(), second.clone()]

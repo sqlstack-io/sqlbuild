@@ -228,9 +228,10 @@ pub(crate) async fn publish_platform_impostor(store: &ControlStore, identity: (U
         .await
         .expect("claim")
         .expect("work");
-    let batch = RecallBatch {
-        invocation_id: "platform/impostor".into(),
-        records: vec![RecallRecord {
+    let batch =
+        RecallBatch {
+            invocation_id: "platform/impostor".into(),
+            records: vec![RecallRecord {
             table: Table::Events,
             values: BTreeMap::from([
                 (
@@ -257,7 +258,7 @@ pub(crate) async fn publish_platform_impostor(store: &ControlStore, identity: (U
                 ),
             ]),
         }],
-    };
+        };
     let result = publish_run_recall(store, (claim.request.run_id, claim.claim_id), &batch)
         .await
         .expect("publish untrusted producer");
