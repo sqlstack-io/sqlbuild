@@ -17,10 +17,11 @@ test.beforeAll(async () => {
 		'orchestration/jobs/tick_job.toml',
 		`name = "tick_job"\ndescription = "Ready orders every minute"\nselect = "orders_ready"\nschedule = { cron = "* * * * *", timezone = "UTC", default_status = "paused" }\n`
 	);
-	// A nightly schedule, paused in code, that never fires during a test: the override test turns it on and republishes.
+	// A nightly schedule, paused in code, whose first tick is far in the future, so it never fires during a test: the
+	// override test turns it on and republishes it with another time.
 	server.write(
 		'orchestration/jobs/overnight_orders_job.toml',
-		`name = "overnight_orders_job"\ndescription = "Ready orders nightly"\nselect = "orders_ready"\nschedule = { cron = "0 3 * * *", timezone = "UTC", default_status = "paused" }\n`
+		`name = "overnight_orders_job"\ndescription = "Ready orders nightly"\nselect = "orders_ready"\nschedule = { cron = "0 3 * * *", timezone = "UTC", starts_at = "2100-01-01T00:00:00Z", default_status = "paused" }\n`
 	);
 	// raw_payments' loader fails until a test publishes its fix, so pay_job's runs fail.
 	server.write('orchestration/jobs/pay_job.toml', `name = "pay_job"\ndescription = "Load payments"\nselect = "raw_payments"\n`);
@@ -98,12 +99,13 @@ test('a schedule turned on in the UI stays on across a republish of its job, and
 	await expect(state).toHaveText('on');
 	await expect(head).toContainText('Set in UI');
 
-	// The job's code changes and the location publishes it: the override is the server's, so it stays.
+	// The schedule's time changes in code and the location publishes it: the override is the server's, so it stays.
 	const before = await server.generation();
-	server.edit('orchestration/jobs/overnight_orders_job.toml', 'Ready orders nightly', 'Ready orders nightly, after the backfill');
-	await server.until('the change to publish', async () => (await server.generation()) === before + 1);
+	server.edit('orchestration/jobs/overnight_orders_job.toml', 'cron = "0 3 * * *"', 'cron = "0 4 * * *"');
+	await server.until('the change to publish', async () => (await server.generation()) > before);
 	await page.reload();
-	await expect(state).toHaveText('on', { timeout: 30_000 });
+	await expect(page.locator('aside.rail')).toContainText('0 4 * * *', { timeout: 30_000 });
+	await expect(state).toHaveText('on');
 	await expect(head).toContainText('Set in UI');
 	await expect(page.locator('aside.rail')).toContainText('On until the backfill is done');
 	await page.goto(`${server.uiUrl}/triggers`);
@@ -115,6 +117,8 @@ test('a schedule turned on in the UI stays on across a republish of its job, and
 	await page.getByRole('button', { name: /Reset to code/ }).click();
 	await expect(state).toHaveText('paused');
 	await expect(head).not.toContainText('Set in UI');
+	// The history names the reset, so this is Reset to code and not a pause set in the UI.
+	await expect(page.locator('aside.rail')).toContainText('Reset to code');
 	await page.reload();
 	await expect(state).toHaveText('paused', { timeout: 30_000 });
 	expect((await server.runs()).some((r) => r.job_key === 'overnight_orders_job')).toBe(false);
