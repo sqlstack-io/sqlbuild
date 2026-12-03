@@ -33,6 +33,8 @@ export type RunRecord = {
 	snapshot_generation: number | null;
 	queued_at: string;
 };
+/** The scheduler's lease while a server holds it: which server process, and which term. */
+export type Lease = { holder: string; epoch: number };
 export type NodeRecord = { node_key: string; status: string; skipped_because_of: string | null; action?: string | null };
 
 export const freePort = () =>
@@ -127,6 +129,13 @@ export class RealServer {
 	private locationChild: ChildProcess | null = null;
 	private serverArgs: { config: string; env: Record<string, string> } | null = null;
 	private locationArgs: { serverUrl: string; token: string; env: Record<string, string> } | null = null;
+	/** The URL of the `sqb server` the UI, location and this harness use; with a standby, the scheduler's leader. */
+	private serverUrl = '';
+	private uiPort = 0;
+	private uiChild: ChildProcess | null = null;
+	private personId = '';
+	/** A second `sqb server` on the same control database, standing by to take over the scheduler; see `addStandby`. */
+	private standby: { config: string; url: string; child: ChildProcess | null } | null = null;
 
 	constructor({ projectToml = '', launcherToml = '', env = {}, postgres = POSTGRES }: RealServerOptions = {}) {
 		if (!postgres) throw new Error('SQB_TEST_CONTROL_POSTGRES_URL names no PostgreSQL server for the control database');
@@ -196,6 +205,95 @@ export class RealServer {
 		this.serverChild = this.start('server', SQB, ['server', '--config', config], this.dir, { ...env, SQLBUILD_CONTROL_DATABASE_URL: this.control });
 	}
 
+	/** A server's config: it serves the UI's origin and launches runs that report back to its own URL. */
+	private serverToml(port: number, url: string): string {
+		return (
+			`[server]\nhost = "127.0.0.1"\nport = ${port}\n\n[trusted_proxy]\norigin = "${this.uiUrl}"\n\n[trusted_proxy.identities]\n${USER} = "${this.personId}"\n\n` +
+			`[[launchers.local]]\nlocation = "${LOCATION}"\ntarget = "${TARGET}"\nserver_url = "${url}"\nmax_workers = 1\nproject_dir = "${this.dir}"\nexecutable = "${SQB}"\n\n${this.launcherToml}`
+		);
+	}
+
+	/** `vite preview` of the built UI in front of the server at `serverUrl`, on the same port each time. */
+	private startUi(serverUrl: string): void {
+		// Vite itself, not through `npx`, which leaves its `vite preview` running when it is stopped.
+		this.uiChild = this.start('ui', join(UI_DIR, 'node_modules', '.bin', 'vite'), ['preview', '--host', '127.0.0.1', '--port', String(this.uiPort), '--strictPort'], UI_DIR, {
+			SQB_SERVER_URL: serverUrl,
+			SQB_SERVER_ORIGIN: this.uiUrl,
+			SQB_SERVER_USER: USER
+		});
+	}
+
+	/** Runs `sql` on the control database and returns its rows unaligned, one per line, columns split by `|`. */
+	query(sql: string): string {
+		return this.psql(sql, this.control);
+	}
+
+	/** The scheduler's lease, or null while no server holds one. */
+	lease(): Lease | null {
+		const row = this.psql(`SELECT holder, epoch FROM sqb_scheduler_lease WHERE name = 'scheduler' AND expires_at > now()`, this.control).trim();
+		if (!row) return null;
+		const [holder, epoch] = row.split('|');
+		return { holder, epoch: Number(epoch) };
+	}
+
+	/** Starts a second `sqb server` on the same control database once the first holds the scheduler's lease; it stands by. */
+	async addStandby(): Promise<void> {
+		await this.until("the first server to take the scheduler's lease", async () => this.lease() !== null);
+		const port = await freePort();
+		const url = `http://127.0.0.1:${port}`;
+		const config = join(this.dir, '.sqlbuild', 'standby.toml');
+		writeFileSync(config, this.serverToml(port, url));
+		this.standby = { config, url, child: null };
+		await this.startStandby();
+	}
+
+	private async startStandby(): Promise<void> {
+		const standby = this.standby!;
+		standby.child = this.start('standby', SQB, ['server', '--config', standby.config], this.dir, { ...this.serverArgs!.env, SQLBUILD_CONTROL_DATABASE_URL: this.control });
+		await this.until('the standby server to answer', async () => (await fetch(`${standby.url}/api/health`).catch(() => null)) !== null);
+	}
+
+	/**
+	 * Kills the scheduler's leader outright, as a crash would, and returns the lease before and after the standby
+	 * takes it over. First every run ends, since a worker reports to the server that launched it, and the location,
+	 * the UI and this harness move to the standby. `beforeKill` picks the moment, such as a point in the minute. The
+	 * killed server then starts again as the new standby.
+	 */
+	async killLeader(beforeKill?: () => Promise<void>): Promise<{ before: Lease; after: Lease }> {
+		const standby = this.standby;
+		if (!standby) throw new Error('killLeader needs addStandby first');
+		await this.until('every run to end', async () => (await this.runs()).every((r) => !['queued', 'launched', 'running', 'unresponsive'].includes(r.status)));
+
+		const moved = this.psql('SELECT now()', this.control).trim();
+		this.apiBase = standby.url;
+		await this.stopLocation();
+		this.locationArgs!.serverUrl = standby.url;
+		this.startLocation();
+		await this.stop(this.uiChild);
+		this.startUi(standby.url);
+		await this.until('the location to report in to the standby', async () => this.psql(`SELECT count(*) FROM sqb_location_instances WHERE target = '${TARGET}' AND last_seen_at > '${moved}'`, this.control).trim() !== '0');
+		await this.until('the UI preview to answer', async () => (await fetch(this.uiUrl).catch(() => null))?.ok === true);
+		await beforeKill?.();
+		const before = this.lease();
+		if (!before) throw new Error('no server holds the scheduler lease to kill');
+
+		const leader = this.serverChild!;
+		this.children = this.children.filter((c) => c !== leader);
+		const exited = new Promise<void>((resolve) => leader.once('exit', () => resolve()));
+		leader.kill('SIGKILL');
+		await exited;
+		await this.until("the standby to take the scheduler's lease", async () => (this.lease()?.epoch ?? 0) > before.epoch, 120_000);
+		const after = this.lease()!;
+
+		const killed = { config: this.serverArgs!.config, url: this.serverUrl };
+		this.serverChild = standby.child;
+		this.serverArgs!.config = standby.config;
+		this.serverUrl = standby.url;
+		this.standby = { ...killed, child: null };
+		await this.startStandby();
+		return { before, after };
+	}
+
 	private startLocation(): void {
 		const { serverUrl, token, env } = this.locationArgs!;
 		this.locationChild = this.start('location', SQB, ['location', 'serve', '--server', serverUrl, '--location-id', this.locationId, '--target', TARGET], this.dir, {
@@ -258,36 +356,29 @@ export class RealServer {
 	}
 
 	async up(): Promise<void> {
-		const [serverPort, uiPort] = [await freePort(), await freePort()];
-		this.uiUrl = `http://127.0.0.1:${uiPort}`;
+		const serverPort = await freePort();
+		this.uiPort = await freePort();
+		this.uiUrl = `http://127.0.0.1:${this.uiPort}`;
 		const serverUrl = `http://127.0.0.1:${serverPort}`;
+		this.serverUrl = serverUrl;
 		this.apiBase = serverUrl;
 		await this.databaseGate.open();
 		this.control = this.controlUrl();
 		this.psql(`CREATE ROLE ${this.role} LOGIN PASSWORD '${this.password}'`);
 		this.psql(`CREATE DATABASE ${this.database} OWNER ${this.role}`);
-		const person = this.admin('create-user', USER);
+		this.personId = this.admin('create-user', USER).principal_id;
 		this.locationId = this.admin('create-location', LOCATION).location_id;
 		const expiry = new Date(Date.now() + 86_400_000).toISOString().replace(/\.\d+Z$/, '+00:00');
 		const token = this.admin('issue-location-token', this.locationId, '--expires-at', expiry).bearer;
 		mkdirSync(join(this.dir, '.sqlbuild'), { recursive: true });
 		const config = join(this.dir, '.sqlbuild', 'server.toml');
-		writeFileSync(
-			config,
-			`[server]\nhost = "127.0.0.1"\nport = ${serverPort}\n\n[trusted_proxy]\norigin = "${this.uiUrl}"\n\n[trusted_proxy.identities]\n${USER} = "${person.principal_id}"\n\n` +
-				`[[launchers.local]]\nlocation = "${LOCATION}"\ntarget = "${TARGET}"\nserver_url = "${serverUrl}"\nmax_workers = 1\nproject_dir = "${this.dir}"\nexecutable = "${SQB}"\n\n${this.launcherToml}`
-		);
+		writeFileSync(config, this.serverToml(serverPort, serverUrl));
 		const env = { RERUN_FIXTURE_GATE: this.gate, ...this.env };
 		this.serverArgs = { config, env };
 		this.locationArgs = { serverUrl, token, env };
 		this.startServer();
 		this.startLocation();
-		// Vite itself, not through `npx`, which leaves its `vite preview` running when it is stopped.
-		this.start('ui', join(UI_DIR, 'node_modules', '.bin', 'vite'), ['preview', '--host', '127.0.0.1', '--port', String(uiPort), '--strictPort'], UI_DIR, {
-			SQB_SERVER_URL: serverUrl,
-			SQB_SERVER_ORIGIN: this.uiUrl,
-			SQB_SERVER_USER: USER
-		});
+		this.startUi(serverUrl);
 		await this.until('the first version to publish', async () => (await this.generation()) === 1);
 		// The location reports in a moment after it publishes, and a plan is refused until it has.
 		await this.until('the location to report in', async () => this.psql(`SELECT count(*) FROM sqb_location_instances WHERE target = '${TARGET}'`, this.control).trim() !== '0');

@@ -29,7 +29,6 @@
 	import { axisTicks, formatSpan, formatTick, memberVersionTag, rowsText, tickStep } from './utils';
 	import { formatStamp } from '$lib/format/time';
 	import { attemptFailure } from '$lib/run/failure';
-	import type { Run } from '$lib/api';
 	import { countsText, QUEUED_FOLD, visibleRows, type RowCounts, type RowState, type TreeRow, type VisibleRow } from './utils/run-tree';
 
 	let {
@@ -48,7 +47,7 @@
 		onopenjob,
 		onreset,
 		focus = null,
-		group = null,
+		baseVersion = null,
 		publishedAt = () => null,
 		marks = []
 	}: {
@@ -74,8 +73,8 @@
 		onreset?: () => void;
 		/** The row open in a drawer, highlighted. */
 		focus?: string | null;
-		/** The group run, whose version a job's tag is compared with. */
-		group?: Run | null;
+		/** The version a group run's jobs started from, which a job's tag is compared with. */
+		baseVersion?: number | null;
 		/** When a version was published, once read. */
 		publishedAt?: (generation: number | null) => string | null;
 		/** Moments to mark on the timeline, in ms since the epoch: a version published while the run went. */
@@ -331,9 +330,9 @@
 											if (!showing && !line.open) toggleOpen(r.id, false);
 											onopenjob(r.runId, !showing);
 										}}>{r.label}</button>
-									{@const version = r.kind === 'job' && r.run ? memberVersionTag(r.run, group) : null}
+									{@const version = r.kind === 'job' && r.run ? memberVersionTag(r.run, baseVersion) : null}
 									{#if r.kind === 'job' && r.run?.staleReads.length}{@const s = r.run.staleReads}<span class="stale" data-testid="stale-mark" title="Read {s.length === 1 ? 'a node' : `${s.length} nodes`} built earlier in this run on an older version and changed since; open the job for which"><TriangleAlertIcon size={12} /></span>{/if}
-									{#if version}{@const at = publishedAt(r.run!.snapshotGeneration)}<span class="version" title="Started on {version}{at ? `, published ${formatStamp(at)}` : ''}; the run started on v{group!.snapshotGeneration}">{version}</span>{/if}
+									{#if version}{@const at = publishedAt(r.run!.snapshotGeneration)}<span class="version" title="Started on {version}{at ? `, published ${formatStamp(at)}` : ''}; the run's jobs started on v{baseVersion}">{version}</span>{/if}
 								{/if}
 								{#if r.kind !== 'node'}<span class="counts">{#if r.counts.failed}<b>{r.counts.failed} failed</b>{/if}<span class="total">{r.counts.total.toLocaleString('en')}</span></span>{/if}
 							</div>
