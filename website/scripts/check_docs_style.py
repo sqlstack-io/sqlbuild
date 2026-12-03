@@ -75,7 +75,8 @@ def check_file(docs_root: Path, path: Path) -> list[str]:
 
 
 def main() -> int:
-    docs_root = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("src/content/docs/docs")
+    default_root = Path(__file__).resolve().parent.parent / "src/content/docs/docs"
+    docs_root = Path(sys.argv[1]) if len(sys.argv) > 1 else default_root
     if not docs_root.is_dir():
         print(f"error: docs directory not found: {docs_root}", file=sys.stderr)
         return 2
