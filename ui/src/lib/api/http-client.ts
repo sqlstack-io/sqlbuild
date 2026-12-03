@@ -26,6 +26,7 @@ import { toSelectionEvaluation, toSelectionVocabulary } from './http-selection';
 import { costSeriesGroups, toCostSelection } from './http-cost';
 import type { ChangeSubscription, ChangedChannel, ChangedSignal, ConnectionState } from './signals';
 import { channelMatches } from './signals';
+import { throttled, type Throttled } from '$lib/state/throttle';
 import type { AuthMode, Bootstrap, BuiltInRole, Capability, DiscoveredSet, Location, MemberRetryScope, NavCounts, PlatformEvent, RepublishResult, Scope, Snapshot, WarehouseSync } from './types';
 import type { Account, AuditEntry, AuditQuery, ConnectionTest, EffectiveWarehouse, IssuedToken, KeyRotation, LocationDetail, NewPasswordAccount, NewServiceAccount, ServiceAccount, ServerSettings, WarehouseConnection, LocationSummary, PlatformEventQuery, PlatformEventRecord, PlatformHealth, ServerHealth, HealthComponentDetails, MaintenanceHistory, ProviderConnection, RoleAssignment, RoleAssignmentRequest, RoleDefinition, RoleDetail } from './types/platform';
 import type { Acknowledgement, CatalogNode, CatalogNodeDetail, Check, CheckDetail, CheckEvidence, CheckSql, NodeStates, NodeStatusDelta, Overview, Publication, SnapshotChange, ColumnLineage, AttentionAcknowledgement, ConditionShape, AutomaticWithdrawal } from './types/build';
@@ -138,8 +139,8 @@ const CONNECTION_TEST_WAIT_MS = 60_000;
 
 /** How often the plan page asks for the location's plan; the server expires a plan after ten minutes. */
 const PLAN_POLL_MS = 750;
-/** Long enough for the pages that read problems together to share one read; the app polls them every 30 s. */
-const PROBLEMS_KEEP_MS = 10_000;
+/** For what changes with time and no signal (problems, health): long enough for the pages reading together to share one read, inside the app's 30 s poll. */
+const TIMED_KEEP_MS = 10_000;
 /** Rows of each paged plan section loaded with the summary, as many as the plan report shows before "Show more". */
 
 /** The server's largest audit page, and how many the audit log reads before it stops looking. */
@@ -212,9 +213,17 @@ export async function feedAllowed(baseUrl: string, scope: Scope, onUnauthorized:
 	return response.status !== 401 && response.status !== 403;
 }
 
+/**
+ * A warehouse sync reports every page it reads, so its signals, and a location's health ones, come many a
+ * second: the feed passes each on at most this often, and always once after the last.
+ */
+const LOCATION_SIGNALS_MS = 5_000;
+
 /** The change feed of the followed location: one `EventSource`, recreated when the scope changes. */
 export class HttpChangeFeed implements ChangeSubscription {
 	#handlers = new Set<(signal: ChangedSignal) => void>();
+	/** Warehouse sync and location health signals waiting to be passed on, by channel. */
+	#coalesced = new Map<ChangedChannel, Throttled>();
 	#stateHandlers = new Set<(state: ConnectionState) => void>();
 	#state: ConnectionState = 'connecting';
 	#source: EventSource | null = null;
@@ -246,6 +255,8 @@ export class HttpChangeFeed implements ChangeSubscription {
 	#connect(scope: Scope | null) {
 		this.#source?.close();
 		this.#source = null;
+		for (const waiting of this.#coalesced.values()) waiting.cancel();
+		this.#coalesced.clear();
 		if (this.#retry) clearTimeout(this.#retry);
 		this.#retry = null;
 		if (!scope) return this.#setState('offline');
@@ -271,8 +282,15 @@ export class HttpChangeFeed implements ChangeSubscription {
 		source.addEventListener('changed', (event) => {
 			const notice = JSON.parse((event as MessageEvent<string>).data) as Wire['ChangeNotice'];
 			const channel = channelOf(notice.topic, scope);
+			if (channel.startsWith('warehouse_sync:') || channel.startsWith('location_health:')) return this.#coalesce(channel);
 			this.#emit(channel, channel.startsWith('node_status:') ? toNodeStatusDelta(notice) : null);
 		});
+	}
+
+	#coalesce(channel: ChangedChannel) {
+		let waiting = this.#coalesced.get(channel);
+		if (!waiting) this.#coalesced.set(channel, (waiting = throttled(async () => this.#emit(channel), LOCATION_SIGNALS_MS)));
+		waiting.request();
 	}
 
 	#emit(channel: ChangedChannel, nodeStatus: NodeStatusDelta | null = null) {
@@ -689,6 +707,7 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, fetch: answer, 
 					body: { event_id: newRequestId(), storage_id },
 					params: { path: { location_id: locationId, target }, header: { 'x-sqb-csrf': csrfToken(document.cookie) } }
 				});
+				forgetPending();
 				if (response.status === 401) onUnauthorized();
 				if (!response.ok) throw new ApiError(errorText(error, response), response.status);
 			}
@@ -1249,18 +1268,23 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, fetch: answer, 
 	/**
 	 * Reads every page shares, each held per scope until a change signal on one of its `topics` (or `all`,
 	 * on a reconnect) says it may be out of date, so pages and their rereads share one answer. At most a
-	 * minute, or `keepMs`, for what changes with no signal, such as a tick becoming overdue.
+	 * minute, or `keepMs`, for what changes with no signal, such as a tick becoming overdue. A read that fails,
+	 * or whose answer `keeps` turns down, is not held: the next caller asks again.
 	 */
 	const kept = new Map<string, { at: number; read: Promise<unknown>; topics: readonly string[] }>();
 	const KEEP_MS = 60_000;
-	function keptRead<T>(key: string, topics: readonly string[], load: () => Promise<T>, keepMs = KEEP_MS): Promise<T> {
+	function keptRead<T>(key: string, topics: readonly string[], load: () => Promise<T>, { keepMs = KEEP_MS, keeps = (_answer: T): boolean => true }: { keepMs?: number; keeps?: (answer: T) => boolean } = {}): Promise<T> {
 		const held = kept.get(key);
 		if (held && Date.now() - held.at < keepMs) return held.read as Promise<T>;
-		const entry = { at: Date.now(), read: load() as Promise<unknown>, topics };
+		const read = load();
+		const entry = { at: Date.now(), read: read as Promise<unknown>, topics };
 		kept.set(key, entry);
-		entry.read.catch(() => kept.get(key) === entry && kept.delete(key));
-		return entry.read as Promise<T>;
+		const drop = () => kept.get(key) === entry && kept.delete(key);
+		read.then((answer) => keeps(answer) || drop(), drop);
+		return read;
 	}
+	/** A whole response worth holding: an answer, or a refusal, which stays a refusal until the person's grants change. */
+	const settledAnswer = (read: { response: Response }) => read.response.ok || read.response.status === 403;
 	/** Drops the held reads a signal on `channel` may have changed. */
 	function forgetKept(channel: ChangedChannel) {
 		for (const [key, held] of kept) if (channelMatches(channel, held.topics)) kept.delete(key);
@@ -1450,18 +1474,21 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, fetch: answer, 
 		return data;
 	}
 
-	/** Problems also come from time passing (an overdue tick, a lapsed lease), so they are held only long enough for the pages reading together to share one read. */
+	/**
+	 * Problems also come from time passing (an overdue tick, a lapsed lease), so they are held only long enough
+	 * for the pages reading together to share one read. A skipped event's dismissal signals `runs`.
+	 */
 	const problems = () =>
 		keptRead(
 			'problems',
-			['platform_events', 'location_health', 'warehouse_sync', 'ticks', 'snapshot'],
+			['platform_events', 'location_health', 'warehouse_sync', 'ticks', 'snapshot', 'runs'],
 			async () => {
 				const { data, error, response } = await http.GET('/api/control/platform/problems');
 				if (response.status === 401) onUnauthorized();
 				if (!data) throw new ApiError(errorText(error, response), response.status);
 				return data;
 			},
-			PROBLEMS_KEEP_MS
+			{ keepMs: TIMED_KEEP_MS }
 		);
 
 	async function bootstrapLocations() {
@@ -1477,14 +1504,22 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, fetch: answer, 
 		return [health, snapshots.data?.[0] ?? null] as const;
 	}
 
-	/** The target's health read, whole, held until the location reports again. */
+	/**
+	 * The target's health read, whole, held until the location reports again. A stalled sync or a location
+	 * that stopped checking in shows with no signal, so it is held no longer than problems, inside the shell's poll.
+	 */
 	const healthRead = (locationKey: string) =>
-		keptRead(`health ${locationKey}`, ['location_health', 'warehouse_sync', 'snapshot'], async () => {
-			const { locationId, target } = parseLocationKey(locationKey);
-			const read = await http.GET('/api/control/locations/{location_id}/targets/{target}/health', { params: { path: { location_id: locationId, target } } });
-			if (read.response.status === 401) onUnauthorized();
-			return read;
-		});
+		keptRead(
+			`health ${locationKey}`,
+			['location_health', 'warehouse_sync', 'snapshot'],
+			async () => {
+				const { locationId, target } = parseLocationKey(locationKey);
+				const read = await http.GET('/api/control/locations/{location_id}/targets/{target}/health', { params: { path: { location_id: locationId, target } } });
+				if (read.response.status === 401) onUnauthorized();
+				return read;
+			},
+			{ keepMs: TIMED_KEEP_MS, keeps: settledAnswer }
+		);
 
 	/** The newest `limit` publications, whole, held until the next one. */
 	const snapshotsRead = (locationKey: string, limit: number | undefined) =>
@@ -1493,7 +1528,7 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, fetch: answer, 
 			const read = await http.GET('/api/control/locations/{location_id}/targets/{target}/snapshots', { params: { path: { location_id: locationId, target }, query: { limit } } });
 			if (read.response.status === 401) onUnauthorized();
 			return read;
-		});
+		}, { keeps: settledAnswer });
 
 	/** One check's results, newest first. */
 	async function checkResults(scope: Scope, bindingKey: string) {

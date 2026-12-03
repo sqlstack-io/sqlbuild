@@ -98,7 +98,7 @@ export class FakeControl {
 	readonly writes: Write[] = [];
 	/** Overview reads per target, counted by their acknowledgement listing: begun, and answered. */
 	readonly reads: Record<TargetName, { started: number; answered: number }> = { shop: { started: 0, answered: 0 }, returns: { started: 0, answered: 0 } };
-	#notices: string[] = [];
+	#notices: Record<string, unknown>[] = [];
 	/** Feed reads held open until there is a notice to send (`holdFeed`). */
 	#feedWaiting: (() => void)[] = [];
 	/**
@@ -146,7 +146,18 @@ export class FakeControl {
 
 	/** Tells the page something changed, as the server's change feed does, so it reads again; e.g. `warehouse_sync:<location id>`. */
 	notify(topic: string = 'runs') {
-		this.#notices.push(topic);
+		this.#send({ topic });
+	}
+
+	/** A node's state on `name` changes, as a build moving on changes it: the notice carries it, numbered after the last, as the server's does. */
+	nodeStatusChanged(name: TargetName = 'shop') {
+		const previous = this.#states[name].version;
+		this.#states[name] = { ...this.#states[name], version: previous + 1 };
+		this.#send({ topic: `node_status:${LOCATIONS[name]}`, previous_version: previous, version: previous + 1, states: { [`model:${MODELS[0]}`]: this.#node(this.targets[name], MODELS[0]) } });
+	}
+
+	#send(notice: Record<string, unknown>) {
+		this.#notices.push(notice);
 		for (const send of this.#feedWaiting.splice(0)) send();
 	}
 
@@ -249,7 +260,7 @@ export class FakeControl {
 		const rest = scoped[2];
 		if (rest === 'changes') {
 			if (this.holdFeed && !this.#notices.length) await new Promise<void>((send) => this.#feedWaiting.push(send));
-			const events = this.#notices.splice(0).map((topic) => `event: changed\ndata: ${JSON.stringify({ topic })}\n\n`);
+			const events = this.#notices.splice(0).map((notice) => `event: changed\ndata: ${JSON.stringify(notice)}\n\n`);
 			return route.fulfill({ status: 200, contentType: 'text/event-stream', body: `retry: 200\n\n${events.join('')}` });
 		}
 		if (request.method() === 'POST') return this.#write(route, name, rest, request.postDataJSON() as Record<string, unknown>);

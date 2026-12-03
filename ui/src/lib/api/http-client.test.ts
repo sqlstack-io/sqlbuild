@@ -192,6 +192,30 @@ describe('HttpChangeFeed', () => {
 		]);
 	});
 
+	it('passes on a stream of warehouse sync and health signals at most every 5 s, and once after the last', async () => {
+		const { changes } = feed(async () => true);
+		const signals: ChangedSignal['channel'][] = [];
+		changes.subscribe((signal) => signals.push(signal.channel));
+		changes.follow(ORDERS);
+		const send = (topic: string) => latest().listeners.get('changed')!(new MessageEvent('changed', { data: JSON.stringify({ topic }) }));
+		const sync = `warehouse_sync:${ORDERS.locationId}` as const;
+		const health = `location_health:${ORDERS.locationId}` as const;
+		// A sync's pages, one a second for 7 s, with a run's progress and a health report among them.
+		for (let second = 0; second < 7; second++) {
+			send('warehouse_sync:0191f0aa-orders');
+			if (second === 2) send('runs');
+			if (second === 3) send('location_health:0191f0aa-orders');
+			await vi.advanceTimersByTimeAsync(1000);
+		}
+		// The first at once, the run's at once, then one at 5 s; the health signal at once, as the first of its channel.
+		expect(signals).toEqual([sync, 'runs', health, sync]);
+		// The last page, at 6 s, is passed on 5 s after the one before it: nothing is dropped.
+		await vi.advanceTimersByTimeAsync(5000);
+		expect(signals).toEqual([sync, 'runs', health, sync, sync]);
+		await vi.advanceTimersByTimeAsync(30_000);
+		expect(signals).toHaveLength(5);
+	});
+
 	it('passes on the node states a node_status notice carries, and none for one without', () => {
 		const { changes } = feed(async () => true);
 		const signals: ChangedSignal[] = [];
@@ -622,6 +646,26 @@ describe('locations', () => {
 		const { paths, client } = server();
 		expect(await client.getLocation('0191f0aa-orders:production')).toBeNull();
 		expect(paths.some((p) => p.endsWith('/health'))).toBe(false);
+	});
+
+	it('asks again for health that failed, rather than showing the failure until the location reports', async () => {
+		const { client } = server();
+		const fetch = vi.mocked(globalThis.fetch);
+		const answer = fetch.getMockImplementation()!;
+		fetch.mockImplementation(async (request, init) =>
+			new URL((request as Request).url).pathname.endsWith('/development/health') ? Response.json({ error: 'bad gateway' }, { status: 502 }) : answer(request, init)
+		);
+		await expect(client.getLocation('0191f0aa-orders:development')).rejects.toMatchObject({ status: 502 });
+		fetch.mockImplementation(answer);
+		expect((await client.getLocation('0191f0aa-orders:development'))?.instances).toHaveLength(2);
+	});
+
+	it('reads problems again after a skipped event is dismissed, though they were read a moment before', async () => {
+		const { paths, client } = server();
+		await client.listPlatformEvents({ activeOnly: true });
+		await client.dismissSkippedEvents(ORDERS, [7]);
+		await client.listPlatformEvents({ activeOnly: true });
+		expect(paths.filter((p) => p.endsWith('/platform/problems'))).toHaveLength(2);
 	});
 
 	it("counts open problems per location target, with the server's state of each", async () => {

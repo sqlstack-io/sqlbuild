@@ -216,12 +216,14 @@ test('the runs list refreshes a shown run under way as it moves, and not for a j
 
 // The Overview while a group run is under way. Every API read the page makes is counted, the shell's included,
 // never timed. Measured when the shared reads were first held between signals: 15 on a first load (34 before)
-// and 76 in a live minute (226 before). The change feed delivers in real time, so the budgets leave a read or
+// and 103 in a live minute (766 before). The change feed delivers in real time, so the budgets leave a read or
 // four for when a signal lands; they only go down.
 const OVERVIEW_FIRST_LOAD_READS = 16;
-const OVERVIEW_LIVE_MINUTE_READS = 80;
-/** A sync signal every second, a 5 s throttle and the shell's 30 s poll: at most 12 + 2 reads each. */
-const LIVE_MINUTE_PROBLEMS_OR_HEALTH = 14;
+const OVERVIEW_LIVE_MINUTE_READS = 108;
+/** Sync signals passed on at most every 5 s, and the shell's 30 s poll: at most 12 + 2 reads. */
+const LIVE_MINUTE_HEALTH = 14;
+/** As health, and once for each `runs` signal, which a skipped event's dismissal also sends: at most 12 + 2 + 6. */
+const LIVE_MINUTE_PROBLEMS = 21;
 
 /** Every API read the page makes from now on, the change feed apart, by endpoint. */
 function apiReads(page: Page): { count: () => number; since: (from: number) => Record<string, number> } {
@@ -247,7 +249,7 @@ async function quiet(page: Page, reads: { count: () => number }) {
 	}, { timeout: 30_000 }).toBe(true);
 }
 
-test("the Overview's first load reads each list once, however many parts of the page and the shell show it", async ({ page }) => {
+test("the Overview's first load stays within its read budget, however many parts of the page and the shell show its lists", async ({ page }) => {
 	const { fake } = server();
 	const reads = apiReads(page);
 	await fake.install(page);
@@ -258,8 +260,8 @@ test("the Overview's first load reads each list once, however many parts of the 
 	expect(total(first), `first load: ${JSON.stringify(first)}`).toBeLessThanOrEqual(OVERVIEW_FIRST_LOAD_READS);
 });
 
-// A minute of the page's clock in 1 s steps. Each second, job runs move on and the location reports a page of a
-// warehouse sync; every 10 s a job run ends. Those are the signals a large live run sends the Overview most often.
+// A minute of the page's clock in 1 s steps. Each second, job runs move on, their nodes' states change, and the
+// location reports a page of a warehouse sync; every 10 s a job run ends. Those are the signals a large live run sends the Overview most often.
 test('a minute of a live run reads only what its signals changed, each list at most once per burst', async ({ page }) => {
 	const { fake, run } = server();
 	const reads = apiReads(page);
@@ -273,7 +275,9 @@ test('a minute of a live run reads only what its signals changed, each list at m
 
 	const from = reads.count();
 	for (let second = 1; second <= 60; second++) {
+		// A node finishing signals its job run and the target's node states, as the server does.
 		for (let i = 0; i < 4; i++) fake.advance(run.members[(second + i) % run.members.length]);
+		fake.nodeStatusChanged();
 		fake.notify(`warehouse_sync:${LOCATIONS.shop}`);
 		if (second % 10 === 0) fake.notify('runs');
 		// The feed delivers the signals in real time while the page's clock stands still; then a second passes.
@@ -285,8 +289,8 @@ test('a minute of a live run reads only what its signals changed, each list at m
 	const minute = reads.since(from);
 	expect(total(minute), `a live minute: ${JSON.stringify(minute)}`).toBeLessThanOrEqual(OVERVIEW_LIVE_MINUTE_READS);
 	// Problems and the sync's health follow a stream of sync signals at most every 5 s, not once per signal.
-	expect(minute['platform/problems'] ?? 0, 'problems').toBeLessThanOrEqual(LIVE_MINUTE_PROBLEMS_OR_HEALTH);
-	expect(minute.health ?? 0, 'health').toBeLessThanOrEqual(LIVE_MINUTE_PROBLEMS_OR_HEALTH);
+	expect(minute['platform/problems'] ?? 0, 'problems').toBeLessThanOrEqual(LIVE_MINUTE_PROBLEMS);
+	expect(minute.health ?? 0, 'health').toBeLessThanOrEqual(LIVE_MINUTE_HEALTH);
 	// It did keep up: the run listing was read again for the runs that ended, and so were problems.
 	expect(minute.runs ?? 0).toBeGreaterThanOrEqual(1);
 	expect(minute['platform/problems'] ?? 0).toBeGreaterThanOrEqual(1);
