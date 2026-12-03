@@ -90,9 +90,16 @@ fn given_a_location_whose_latest_load_failed_when_problems_are_read_then_it_is_a
                 .await
                 .expect("report");
             }
-            let problems = read_person_problems(store, admin, DefaultRole::None)
-                .await
-                .expect("problems");
+            let problems = read_person_problems(
+                store,
+                admin,
+                (
+                    DefaultRole::None,
+                    crate::runs::models::RunLogRetention::default(),
+                ),
+            )
+            .await
+            .expect("problems");
             let failing: Vec<(LocationState, Option<String>, Option<i64>)> = problems
                 .failing_locations
                 .iter()

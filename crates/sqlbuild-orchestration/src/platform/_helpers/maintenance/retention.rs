@@ -9,17 +9,20 @@ use sqlbuild_recall::schema::constants::INVOCATION_TABLES;
 use sqlbuild_recall::schema::main::table_spec::table_spec;
 
 use crate::credentials::main::audit::prune_audit::prune_audit;
+use crate::platform::_helpers::maintenance::lost_runs::record_lost_runs;
 use crate::platform::constants::{
     CHECKPOINT_READER_WAIT_MS, HEARTBEAT_PAGE, HEARTBEAT_RETENTION_DAYS, LOCATION_RETENTION_DAYS,
     PLATFORM_ALERT_RETENTION_DAYS, SENSOR_EVALUATION_RETENTION_DAYS,
 };
-use crate::platform::models::RetentionPolicies;
+use crate::platform::models::{ExpiredClaim, RetentionPolicies};
 use crate::run_output::main::prune_run_output::prune_run_output;
 use crate::runs::constants::{RUN_LOG_DIGEST_CHUNK, RUN_LOG_RETENTION_BATCH};
 use crate::runs::models::RunLogRetention;
 use crate::snapshots::main::publication::prune_snapshots::prune_snapshots;
 use crate::store::errors::ControlError;
-use crate::store::main::{begin::begin, commit::commit, query::query, write::write};
+use crate::store::main::{
+    begin::begin, commit::commit, decode_row::decode_row, query::query, write::write,
+};
 use crate::store::models::{ControlStore, ControlTransaction, Parameter, TransactionMode};
 use crate::warehouse_metadata::constants::{
     MAX_HISTORY_RECORDS, SQLITE_AUTO_VACUUM_INCREMENTAL, SQLITE_RECLAIM_FREE_SHARE,
@@ -52,7 +55,7 @@ const LOCATION_INSTANCES: &str = "DELETE FROM sqb_location_instances WHERE insta
     FROM sqb_location_work w WHERE w.session_id=i.instance_id) \
     ORDER BY i.last_seen_at LIMIT $2) RETURNING instance_id";
 
-/// Claims of finished runs past either limit whose worker log is still stored, oldest first. A target whose location reported copying Recall to its own store within the age limit keeps its runs by age alone, so a store that is down while many runs finish still receives them. Worker invocations are `worker/<claim>` and `worker/<claim>/<session>`; the stored logs, not every run ever finished, bound the join. A finished run no longer names its worker, so the scheduler's `run_claimed` event, whose ID is the claim, links the two.
+/// Claims of finished runs past either limit whose worker log is still stored, oldest first, each with its run and whether its target copies Recall to a store of its own. A target whose location reported copying Recall to its own store within the age limit keeps its runs by age alone, so a store that is down while many runs finish still receives them. Worker invocations are `worker/<claim>` and `worker/<claim>/<session>`; the stored logs, not every run ever finished, bound the join. A finished run no longer names its worker, so the scheduler's `run_claimed` event, whose ID is the claim, links the two.
 const EXPIRED_CLAIMS: &str = "WITH logged AS (\
     SELECT DISTINCT substr(invocation_id, 8, 36) AS claim FROM recall_invocations \
     WHERE invocation_id > 'worker/' AND invocation_id < 'worker0' \
@@ -62,13 +65,16 @@ const EXPIRED_CLAIMS: &str = "WITH logged AS (\
     AND (length(invocation_id) = 43 OR substr(invocation_id, 44, 1) = '/')), \
     claimed AS (SELECT DISTINCT event_id AS claim, run_id FROM recall_events \
     WHERE event_type = 'run_claimed' AND producer = 'scheduler'), \
-    ranked AS (SELECT CAST(run_id AS TEXT) AS run_id, CAST(location_id AS TEXT) AS location_id, target, ended_at, \
+    ranked AS (SELECT CAST(run_id AS TEXT) AS run_id, CAST(location_id AS TEXT) AS location_id, target, job_key, ended_at, \
     ROW_NUMBER() OVER (PARTITION BY location_id, target ORDER BY ended_at DESC, run_id DESC) AS newest FROM sqb_runs \
     WHERE ended_at IS NOT NULL AND status IN ('success', 'warn', 'failed', 'cancelled', 'skipped', 'blocked')), \
     delivering AS (SELECT DISTINCT payload->>'location_id' AS location_id, payload->'report'->>'target' AS target \
     FROM recall_events WHERE event_type = 'location_health' AND occurred_at >= $2 \
     AND payload->'report'->'health'->>'kind' = 'recall_delivery') \
-    SELECT logged.claim FROM ranked JOIN claimed ON claimed.run_id = ranked.run_id \
+    SELECT logged.claim, ranked.run_id, ranked.location_id, ranked.target, ranked.job_key, ranked.ended_at, \
+    CASE WHEN EXISTS (SELECT 1 FROM delivering WHERE delivering.location_id = ranked.location_id \
+    AND delivering.target = ranked.target) THEN 1 ELSE 0 END AS delivering \
+    FROM ranked JOIN claimed ON claimed.run_id = ranked.run_id \
     JOIN logged ON logged.claim = claimed.claim \
     WHERE (ranked.newest > $1 AND NOT EXISTS (SELECT 1 FROM delivering \
     WHERE delivering.location_id = ranked.location_id AND delivering.target = ranked.target)) \
@@ -164,10 +170,10 @@ pub(crate) async fn prune_run_logs(
             ],
         )
         .await?;
-        let claims: Vec<String> = rows
-            .iter()
-            .filter_map(|row| row["claim"].as_str().map(str::to_owned))
-            .collect();
+        let expired: Vec<ExpiredClaim> =
+            rows.into_iter().map(decode_row).collect::<Result<_, _>>()?;
+        let transaction = record_lost_runs(transaction, &expired).await?;
+        let claims: Vec<String> = expired.into_iter().map(|expired| expired.claim).collect();
         let transaction = delete_logs(transaction, &claims).await?;
         commit(transaction).await?;
         deleted += claims.len();

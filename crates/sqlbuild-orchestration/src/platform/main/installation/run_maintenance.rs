@@ -29,7 +29,7 @@ pub async fn run_maintenance(
     let mut reported = 0;
     let mut retained_at: Option<Instant> = None;
     while !*shutdown.borrow() {
-        match scan_health(store, replica_id, &shutdown).await {
+        match scan_health(store, (replica_id, retention.run_logs), &shutdown).await {
             Ok(()) => {}
             Err(error) if control_outage(&error) => {}
             Err(error) => return Err(error),

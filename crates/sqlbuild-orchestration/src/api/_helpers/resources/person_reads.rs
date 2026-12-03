@@ -27,7 +27,6 @@ use crate::declarations::models::{
     JobDetailRecord, JobRecord, PersonTriggerChange, PersonTriggerRecord, ProvidersRead,
 };
 use crate::health::main::failing_forwarding::failing_forwarding;
-use crate::health::models::ServerHealth;
 use crate::node_states::main::list_person_catalog_nodes::list_person_catalog_nodes;
 use crate::node_states::main::read_person_node_states::read_person_node_states;
 use crate::node_states::models::{NodeStateCache, NodeStatesRecord};
@@ -1037,7 +1036,7 @@ pub(crate) async fn health(
             &store,
             (&context, principal),
             (location_id, &target),
-            (default_role, &facts.pool_caps),
+            (default_role, &facts.pool_caps, facts.run_logs),
         )
         .await?,
     ))
@@ -1048,12 +1047,12 @@ pub(crate) async fn health(
         (status = 401, description = "Session rejected")), security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn problems(
     State(store): State<ControlStore>,
-    (Extension(default_role), Extension(health)): (Extension<DefaultRole>, Extension<ServerHealth>),
+    (Extension(default_role), Extension(facts)): (Extension<DefaultRole>, Extension<ServerFacts>),
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
 ) -> Result<Json<PlatformProblems>, ApiError> {
     Ok(Json(PlatformProblems {
-        failing_forwarding: failing_forwarding(&health),
-        ..read_person_problems(&store, principal, default_role).await?
+        failing_forwarding: failing_forwarding(&facts.health),
+        ..read_person_problems(&store, principal, (default_role, facts.run_logs)).await?
     }))
 }
 

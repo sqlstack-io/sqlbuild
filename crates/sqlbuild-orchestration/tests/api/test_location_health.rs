@@ -198,7 +198,11 @@ fn given_scoped_location_observations_when_retried_or_read_then_history_and_auth
                     store,
                     (&audit, administrator),
                     (location_id, target),
-                    (DefaultRole::None, &no_caps),
+                    (
+                        DefaultRole::None,
+                        &no_caps,
+                        crate::runs::models::RunLogRetention::default(),
+                    ),
                 )
             };
             let read = person_read("preview #1").await.expect("person health");
@@ -407,7 +411,11 @@ fn given_pool_amounts_above_this_servers_caps_when_reading_health_then_a_pool_ca
                 store,
                 (&audit, administrator),
                 (location_id, "development"),
-                (DefaultRole::None, &caps),
+                (
+                    DefaultRole::None,
+                    &caps,
+                    crate::runs::models::RunLogRetention::default(),
+                ),
             )
             .await
             .expect("health")

@@ -335,7 +335,10 @@ pub(crate) async fn problems(
     crate::platform::main::person_reads::read_person_problems::read_person_problems(
         store,
         principal_id,
-        crate::credentials::models::DefaultRole::None,
+        (
+            crate::credentials::models::DefaultRole::None,
+            crate::runs::models::RunLogRetention::default(),
+        ),
     )
     .await
     .expect("problems")

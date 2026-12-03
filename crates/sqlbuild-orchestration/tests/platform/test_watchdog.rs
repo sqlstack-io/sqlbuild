@@ -203,9 +203,16 @@ fn given_two_server_replicas_when_scheduling_is_stalled_then_health_facts_are_du
                 test_case.description
             );
             let (_running, idle) = tokio::sync::watch::channel(false);
-            scan_health(store, Uuid::now_v7(), &idle)
-                .await
-                .expect("later window scan");
+            scan_health(
+                store,
+                (
+                    Uuid::now_v7(),
+                    crate::runs::models::RunLogRetention::default(),
+                ),
+                &idle,
+            )
+            .await
+            .expect("later window scan");
             let rescanned = retained_platform_facts(store).await;
             let alert_count = |facts: &[Observation]| {
                 facts

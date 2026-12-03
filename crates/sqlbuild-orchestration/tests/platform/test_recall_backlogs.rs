@@ -241,10 +241,13 @@ fn given_recall_delivery_reports_when_problems_are_read_then_only_a_backlog_olde
             }
             let transaction = begin(store, TransactionMode::Read).await.expect("read");
             let read_at = transaction.now;
-            let (transaction, problems) =
-                location_problems(transaction, Some((location, "development")))
-                    .await
-                    .expect("problems");
+            let (transaction, problems) = location_problems(
+                transaction,
+                Some((location, "development")),
+                crate::runs::models::RunLogRetention::default(),
+            )
+            .await
+            .expect("problems");
             commit(transaction).await.expect("commit");
             assert_eq!(
                 problems
@@ -277,6 +280,7 @@ fn given_recall_delivery_reports_when_problems_are_read_then_only_a_backlog_olde
             let (transaction, other) = location_problems(
                 begin(store, TransactionMode::Read).await.expect("read"),
                 Some((location, "validation")),
+                crate::runs::models::RunLogRetention::default(),
             )
             .await
             .expect("other target");
