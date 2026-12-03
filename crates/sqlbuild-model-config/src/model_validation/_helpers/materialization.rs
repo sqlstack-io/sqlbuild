@@ -542,6 +542,7 @@ fn unknown_form<N: AuthoredNode>(config: &ConfigView<'_, N>, forms: &[String]) -
 pub(crate) fn check_model_warehouse<N: AuthoredNode>(
     config: &ConfigView<'_, N>,
     project: &ProjectValidationFacts,
+    facts: &ModelValidationFacts<'_>,
 ) -> Check {
     let Some(name) = config.string(MODEL_WAREHOUSE_KEY)? else {
         return Ok(());
@@ -557,7 +558,7 @@ pub(crate) fn check_model_warehouse<N: AuthoredNode>(
         ));
     }
     for (target, names) in &project.warehouse_names {
-        if names.contains(&name) {
+        if names.contains(&name) || (names.is_empty() && !facts.unnamed_warehouse_targets) {
             continue;
         }
         let section: String = format!("targets.{target}.warehouses");

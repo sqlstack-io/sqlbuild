@@ -27,7 +27,7 @@ pub fn validate_model_config<N: AuthoredNode>(
     check_project_capability(&config, project)?;
     check_contract(&config)?;
     check_execution_limit(&config)?;
-    check_model_warehouse(&config, project)?;
+    check_model_warehouse(&config, project, facts)?;
     check_review_marker(&config)?;
     check_non_incremental(&config)?;
     check_snapshot(&config, facts)?;

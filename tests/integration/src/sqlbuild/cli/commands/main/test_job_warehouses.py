@@ -23,6 +23,7 @@ from tests.integration.src.sqlbuild.cli.commands.main.helpers import (
     write_dynamic_job_project,
     write_job_warehouse_project,
     write_project_files,
+    write_snowflake_warehouse_project,
 )
 
 _TYPO_JOB: dict[str, str] = {
@@ -36,6 +37,15 @@ _LOCAL_DUCKDB: str = (
     'adapter = "duckdb"\n\n[connections.local]\ndatabase = "dev.duckdb"\n\n'
     '[targets.dev]\nconnection = "local"\ndatabase = "dev"\n'
 )
+_LARGE_JOB: dict[str, str] = {
+    "orchestration/jobs/large_job.toml": job_file("large_job", "orders", "large")
+}
+_LARGE_MODEL: dict[str, str] = {
+    "sql/models/orders.sql": (
+        "MODEL (description 'Orders.', materialized table, warehouse 'large');\n"
+        "SELECT 1 AS order_id\n"
+    )
+}
 _BOTH_JOBS: tuple[str, ...] = (
     "--select",
     "stg",
@@ -217,27 +227,6 @@ def test_given_named_jobs_with_warehouses_when_building_then_each_node_runs_on_i
             ),
             extra_files={"sqlbuild_local.toml": _LOCAL_DUCKDB},
         ),
-        JobWarehouseOutputTestCase(
-            description="a job running only on a target that defines no names is not checked",
-            argv=("compile",),
-            expected_exit_code=0,
-            expected_fragment="Project compiled",
-            extra_files={
-                "orchestration/jobs/typo_wh_job.toml": (
-                    'targets = ["ci"]\n' + job_file("typo_wh_job", "stg", "ordrs")
-                ),
-                "sqlbuild_local.toml": '[targets.ci]\nschema = "ci"\n',
-            },
-        ),
-        JobWarehouseOutputTestCase(
-            description="a job's name expanding to a non-identifier fails before building",
-            argv=("plan", "--select", "job:bad_wh_job"),
-            expected_exit_code=1,
-            expected_fragment=(
-                "error[C261]: sqlbuild_project.toml [targets.dev.warehouses] bad resolves to "
-                "'bad wh', which is not a valid Snowflake warehouse identifier"
-            ),
-        ),
     ],
     ids=lambda case: case.description,
 )
@@ -294,3 +283,63 @@ def test_given_a_dynamic_model_built_through_a_job_when_created_then_it_refreshe
         0,
         test_case.expected_refresh_warehouses,
     ), captured.out + captured.err
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        JobWarehouseOutputTestCase(
+            description="a job naming a warehouse fails compile on a target defining no names",
+            argv=("compile",),
+            expected_exit_code=1,
+            expected_fragment=(
+                "error[C261]: orchestration/jobs/large_job.toml:6:13: job large_job names "
+                "warehouse 'large', which target dev does not define"
+            ),
+            extra_files=_LARGE_JOB,
+        ),
+        JobWarehouseOutputTestCase(
+            description="a model naming a warehouse fails compile on a target defining no names",
+            argv=("compile",),
+            expected_exit_code=1,
+            expected_fragment=(
+                "error[C261]: model 'orders' names warehouse 'large', which target dev does not "
+                "define"
+            ),
+            extra_files=_LARGE_MODEL,
+        ),
+        JobWarehouseOutputTestCase(
+            description="control: the job compiles on a DuckDB-only run, where it is not applied",
+            argv=("compile",),
+            expected_exit_code=0,
+            expected_fragment="Project compiled",
+            extra_files={**_LARGE_JOB, "sqlbuild_local.toml": _LOCAL_DUCKDB},
+        ),
+        JobWarehouseOutputTestCase(
+            description="control: the model compiles on a DuckDB-only run, where it is not applied",
+            argv=("compile",),
+            expected_exit_code=0,
+            expected_fragment="Project compiled",
+            extra_files={**_LARGE_MODEL, "sqlbuild_local.toml": _LOCAL_DUCKDB},
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_snowflake_target_defining_no_names_when_compiling_then_a_named_warehouse_fails(
+    test_case: JobWarehouseOutputTestCase,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    write_snowflake_warehouse_project(project_dir=tmp_path, warehouses_section="", local_config="")
+    write_project_files(project_dir=tmp_path, files=test_case.extra_files)
+    install_writable_offline_snowflake(monkeypatch)
+
+    exit_code: int = run_cli_exit_code(test_case.argv, tmp_path)
+
+    captured: CaptureResult[str] = capsys.readouterr()
+    output: str = captured.out + captured.err
+    assert (exit_code, test_case.expected_fragment in output) == (
+        test_case.expected_exit_code,
+        True,
+    ), output

@@ -35,6 +35,7 @@ pub(super) fn validation_outcome(
         query_sql,
         retention_unmanaged: true,
         table_type_declared: false,
+        unnamed_warehouse_targets: true,
     };
     let entries: Vec<(Value, Value)> = config
         .into_iter()
