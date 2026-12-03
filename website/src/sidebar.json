@@ -164,7 +164,10 @@
 				"label": "Custom Rules",
 				"collapsed": true,
 				"items": [
-					"docs/concepts/rules/custom-rules/overview",
+					{
+						"label": "Overview",
+						"slug": "docs/concepts/rules/custom-rules/overview"
+					},
 					"docs/concepts/rules/custom-rules/rule-context",
 					"docs/concepts/rules/custom-rules/testing-and-determinism",
 					"docs/concepts/rules/published-layer-rules"
@@ -174,7 +177,10 @@
 				"label": "Python nodes",
 				"collapsed": true,
 				"items": [
-					"docs/concepts/python-nodes/overview",
+					{
+						"label": "Overview",
+						"slug": "docs/concepts/python-nodes/overview"
+					},
 					"docs/concepts/python-nodes/loaders",
 					"docs/concepts/python-nodes/assets",
 					"docs/concepts/python-nodes/checks",
@@ -214,7 +220,10 @@
 				"label": "Dagster",
 				"collapsed": true,
 				"items": [
-					"docs/integrations/dagster",
+					{
+						"label": "Overview",
+						"slug": "docs/integrations/dagster"
+					},
 					"docs/integrations/dagster-reference"
 				]
 			},
