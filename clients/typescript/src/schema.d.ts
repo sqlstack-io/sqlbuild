@@ -5452,10 +5452,14 @@ export interface components {
             /** Format: int64 */
             start: number;
         };
-        /** @description What a run does, read from its frozen request. */
+        /** @description What a run does, read from its frozen request; a request without a command builds. */
         RunWork: {
-            /** @description The target a clone run copies from; null for every other run. */
-            clone_from?: string | null;
+            /**
+             * @description The target a clone run copies from; null for every other run.
+             * @default null
+             */
+            clone_from: string | null;
+            /** @default build */
             command: components["schemas"]["RunCommand"];
         };
         /** @description The sync running now: when it started, when it last moved forward, and how far it has got. */

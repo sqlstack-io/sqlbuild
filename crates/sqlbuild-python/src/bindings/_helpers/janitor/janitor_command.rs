@@ -73,7 +73,7 @@ fn blocked_cause(plan: &JanitorPlanText) -> FailureCause {
         .map(|schema| format!("{} ({})", schema.name, schema.source_names.join(", ")))
         .collect();
     FailureCause {
-        error_type: "JanitorBlocked".to_owned(),
+        error_type: "JanitorBlockedError".to_owned(),
         error_code: BLOCKED_CODE.to_owned(),
         message: format!(
             "target schemas hold active configured sources, so nothing was cleaned up: {}",

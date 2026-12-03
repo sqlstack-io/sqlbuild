@@ -103,13 +103,13 @@ test('a janitor run reruns whole, as its job asked', async ({ page }) => {
 	// notifications and webhooks send, names each blocked schema and the sources that hold it. A run listing
 	// never carries an invocation's own words, which can quote warehouse data.
 	const run = (await server.runs()).find((r) => r.run_id === runId)!;
-	expect([run.status, run.failure?.code, (await server.nodes(runId)).length], server.tail()).toEqual(['failed', 'JanitorBlocked', 0]);
+	expect([run.status, run.failure?.code, (await server.nodes(runId)).length], server.tail()).toEqual(['failed', 'JanitorBlockedError', 0]);
 	await server.until('the run_failed event', async () => server.platformRunFailure(runId) !== '');
 	expect(server.platformRunFailure(runId)).toContain('target schemas hold active configured sources, so nothing was cleaned up: shop (raw_orders, raw_payments)');
 
 	await page.goto(`${server.uiUrl}/runs/${runId}`);
 	await expect(page.locator('.head .meta')).toContainText('janitor', { timeout: 30_000 });
-	await expect(page.getByRole('status').filter({ hasText: "The run couldn't plan." })).toContainText('JanitorBlocked');
+	await expect(page.getByRole('status').filter({ hasText: "The run couldn't plan." })).toContainText('JanitorBlockedError');
 	await expect(page.getByTestId('rerun-menu')).toHaveText('Rerun');
 	await page.screenshot({ path: test.info().outputPath('janitor-run.png') });
 	await page.getByTestId('rerun-menu').click();
