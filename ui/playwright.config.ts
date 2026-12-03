@@ -16,7 +16,10 @@ export default defineConfig({
 		{ name: 'perf', testMatch: /perf\.spec\.ts/, dependencies: ['layout'] },
 		// A real `sqb server` and location (`SQB`, default the one on PATH) behind the built UI; CI runs it
 		// with the wheel it builds from the same commit.
-		{ name: 'real', testMatch: /\/real\/.*\.spec\.ts/ }
+		{ name: 'real', testMatch: /\/real\/.*\.spec\.ts/, testIgnore: /\.faults\.spec\.ts/ },
+		// Real outages on the same harness: minutes of waiting each, so CI runs them beside `real`, nightly and when
+		// the code they cover changes.
+		{ name: 'faults', testMatch: /\/real\/.*\.faults\.spec\.ts/ }
 	],
 	use: {
 		baseURL: process.env.UI_URL || 'http://127.0.0.1:4175',

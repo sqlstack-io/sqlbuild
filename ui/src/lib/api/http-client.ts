@@ -320,6 +320,8 @@ export type HttpClientOptions = {
 	baseUrl?: string;
 	/** Called when the session is missing or rejected, before the request fails. */
 	onUnauthorized: () => void;
+	/** Called when the server, or a proxy in front of it, answers that it can't serve, or nothing answers at all. */
+	onUnavailable?: () => void;
 	/** Answers the requests instead of the network; the static demo replays a recording through it. */
 	fetch?: (request: Request) => Promise<Response>;
 	/** The change feed; by default the server's, followed with `EventSource`. */
@@ -330,8 +332,18 @@ export type HttpClientOptions = {
  * The server-backed client. Methods without an endpoint throw, and `supports`
  * reports them so the shell never shows a page it cannot load.
  */
-export function createHttpClient({ baseUrl = '', onUnauthorized, fetch: answer, changes }: HttpClientOptions): ApiClient {
+export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, fetch: answer, changes }: HttpClientOptions): ApiClient {
 	const http = createFetch<paths>({ baseUrl, credentials: 'same-origin', fetch: answer });
+	if (onUnavailable)
+		http.use({
+			onResponse: ({ response }) => {
+				if ([502, 503, 504].includes(response.status)) onUnavailable();
+			},
+			onError: ({ error }) => {
+				// A read the page abandoned says nothing about the server.
+				if (!(error instanceof DOMException && error.name === 'AbortError')) onUnavailable();
+			}
+		});
 	// Locations whose bootstrap actions include view.sql, which may hold on only some nodes, and the
 	// nodes there whose SQL was refused; each refused read is audited, so neither is asked again until reload.
 	let sqlLocations = new Set<string>();
