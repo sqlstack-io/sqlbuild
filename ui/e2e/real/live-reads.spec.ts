@@ -1,0 +1,119 @@
+import { expect, test, type Page } from '@playwright/test';
+import { RealServer } from './server';
+
+// What an open page reads while a real group run is under way, counted per endpoint and never timed. The run is held
+// on hold_job's node, so the server keeps sending what a live run sends while nothing else moves; releasing it is the
+// one job run that moves. The bounds only go down. Exact per-tick throttles stay on the fake in e2e/live-reads.spec.ts,
+// which drives the page's clock.
+
+test.describe.configure({ mode: 'serial' });
+
+let server: RealServer;
+let group: string;
+/** Run IDs by the job they run, so reads are counted by name. */
+const names = new Map<string, string>();
+
+test.beforeAll(async () => {
+	test.setTimeout(300_000);
+	server = new RealServer();
+	await server.up();
+	group = server.startGroupRun('nightly_job_group');
+	await server.until('hold_job to build its held node', async () => {
+		const hold = (await server.members(group)).find((r) => r.job_key === 'hold_job');
+		return !!hold && (await server.nodes(hold.run_id)).some((n) => n.status === 'running');
+	});
+	names.set(group, 'group');
+	for (const member of await server.members(group)) names.set(member.run_id, member.job_key);
+});
+
+test.afterAll(async () => {
+	await server?.down();
+});
+
+/** Every API read the page makes from now on, the change feed apart, by endpoint, with run IDs as `<job>`. */
+function apiReads(page: Page) {
+	const reads: string[] = [];
+	page.on('request', (request) => {
+		const url = new URL(request.url());
+		if (!url.pathname.startsWith('/api/') || url.pathname.endsWith('/changes')) return;
+		let path = url.pathname.replace(/^\/api\/control\/locations\/[^/]+\/targets\/[^/]+\//, '').replace(/^\/api\/control\//, '');
+		if (path === 'runs') path += `?${[...url.searchParams.keys()][0] ?? ''}`;
+		for (const [id, name] of names) path = path.replaceAll(id, `<${name}>`);
+		reads.push(path);
+	});
+	return {
+		count: () => reads.length,
+		since: (from: number) => reads.slice(from).reduce<Record<string, number>>((by, read) => ({ ...by, [read]: (by[read] ?? 0) + 1 }), {})
+	};
+}
+const runReads = (reads: Record<string, number>) => Object.keys(reads).filter((k) => k.startsWith('runs'));
+
+/** Holds the change feed shut until the returned function opens it, so a first load counts only the page's own reads. */
+async function holdFeed(page: Page): Promise<() => void> {
+	let open = () => {};
+	const held = new Promise<void>((resolve) => (open = resolve));
+	await page.route(/\/targets\/[^/]+\/changes$/, async (route) => {
+		await held;
+		await route.continue();
+	});
+	return open;
+}
+
+test('a cold open of a group run page reads each run once, and its cost once for the whole group', async ({ page }) => {
+	const reads = apiReads(page);
+	await holdFeed(page);
+	await page.goto(`${server.uiUrl}/runs/${group}`);
+	await expect(page.getByText('hold_job').first()).toBeVisible({ timeout: 30_000 });
+	await expect.poll(async () => {
+		const seen = reads.count();
+		await page.waitForTimeout(1500);
+		return reads.count() === seen;
+	}, { timeout: 30_000 }).toBe(true);
+	const first = reads.since(0);
+	const runs = ['group', 'load_job', 'stage_job', 'hold_job'];
+	expect(Object.fromEntries(runs.map((run) => [run, first[`runs/<${run}>/follow`] ?? 0])), JSON.stringify(first)).toEqual(Object.fromEntries(runs.map((run) => [run, 1])));
+	expect(Object.fromEntries(runs.map((run) => [run, first[`runs/<${run}>/cost`] ?? 0]))).toEqual({ group: 1, load_job: 0, stage_job: 0, hold_job: 0 });
+	expect(Object.keys(first).filter((k) => /\/(events|statements|output\/index|output\/lines)\b/.test(k)), 'no run part is read on its own').toEqual([]);
+	expect(Math.max(...Object.values(first)), JSON.stringify(first)).toBe(1);
+});
+
+test('a group page with its run under way reads no run, job or runs listing while nothing moves', async ({ page }) => {
+	const reads = apiReads(page);
+	await page.goto(`${server.uiUrl}/jobs/nightly_job_group`);
+	await expect(page.getByRole('link', { name: /Latest run: Running/ })).toBeVisible({ timeout: 30_000 });
+	await page.waitForTimeout(6000);
+	const from = reads.count();
+	await page.waitForTimeout(12_000);
+	const idle = reads.since(from);
+	expect(runReads(idle), JSON.stringify(idle)).toEqual([]);
+	expect(idle.jobs ?? 0).toBe(0);
+});
+
+test('a group run page reads only its running job run while it is held, then only the job run that ends and the group', async ({ page }) => {
+	test.setTimeout(240_000);
+	const reads = apiReads(page);
+	await page.goto(`${server.uiUrl}/runs/${group}`);
+	await expect(page.getByText('hold_job').first()).toBeVisible({ timeout: 30_000 });
+	await page.waitForTimeout(6000);
+
+	// Held: the finished jobs and the runs listings are not read again. The held worker delivers its log and output
+	// on a timer, each a progress signal for its own run, so that run and the group are read at most once a delivery.
+	let from = reads.count();
+	await page.waitForTimeout(12_000);
+	const idle = reads.since(from);
+	expect(runReads(idle).filter((k) => !['runs?run', 'runs/<hold_job>/follow'].includes(k)), JSON.stringify(idle)).toEqual([]);
+	expect(Math.max(0, ...Object.values(idle)), JSON.stringify(idle)).toBeLessThanOrEqual(2);
+
+	// hold_job is released and ends, which ends the group: those two are read again, the finished jobs are not.
+	from = reads.count();
+	server.release();
+	await server.until('the group run to end', async () => !['queued', 'running'].includes((await server.status(group)) ?? 'queued'));
+	await expect.poll(() => reads.since(from)['runs/<hold_job>/follow'] ?? 0, { timeout: 30_000 }).toBeGreaterThanOrEqual(1);
+	await page.waitForTimeout(4000);
+	const moved = reads.since(from);
+	expect(Object.keys(moved).filter((k) => /<(load_job|stage_job)>/.test(k)), JSON.stringify(moved)).toEqual([]);
+	// The group ending is a top-level run ending, which the runs listing shows: read once for it.
+	expect(moved['runs?limit'] ?? 0, JSON.stringify(moved)).toBeLessThanOrEqual(1);
+	// A burst of signals is one reload of each read, not one per signal.
+	expect(Math.max(...Object.values(moved)), JSON.stringify(moved)).toBeLessThanOrEqual(2);
+});
