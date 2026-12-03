@@ -10,6 +10,7 @@ use uuid::Uuid;
 
 use crate::declarations::main::frozen_definitions::frozen_definitions;
 use crate::declarations::models::{Definitions, GroupDefinition};
+use crate::platform::models::PlatformEvent;
 use crate::runs::_helpers::lifecycle::events::append_run_event;
 use crate::runs::_helpers::lifecycle::queued::{record_stale_reads, refreeze_queued_run};
 use crate::runs::_helpers::requests::permissions::rewrites_history;
@@ -21,8 +22,9 @@ use crate::snapshots::main::reads::read_snapshot_nodes::read_snapshot_nodes;
 use crate::snapshots::main::write_sets::job_write_set::job_write_set;
 use crate::snapshots::main::write_sets::needed_functions::needed_functions;
 use crate::store::errors::ControlError;
+use crate::store::main::append_control_event::append_control_event;
 use crate::store::main::query::query;
-use crate::store::models::{ControlTransaction, Parameter};
+use crate::store::models::{ControlEvent, ControlTransaction, Parameter};
 use crate::store::types::Row;
 
 /// The request `request` starts with: a member of a group whose version policy is `newest` moves to the newest published version, from the location's current snapshot down to its own, that can still serve it, and keeps the inputs it reads that are stale. On its group run it records each newer version it passed over and, when it starts on a newer version than the group, that it does. Every other run starts as queued.
@@ -222,7 +224,7 @@ fn nodes_text(nodes: &[&String]) -> Option<String> {
     }
 }
 
-/// On group run `parent_id`, a warning for each version member `starting` passed over and, when the member starts on a newer version than the group run, an info event saying so; `generations` are the member's and the group run's.
+/// On group run `parent_id`, a warning for each version member `starting` passed over, with a platform event for alerts, and, when the member starts on a newer version than the group run, an info event saying so; `generations` are the member's and the group run's.
 async fn record_versions(
     mut transaction: ControlTransaction,
     (parent_id, starting): (Uuid, &RunRequest),
@@ -247,6 +249,52 @@ async fn record_versions(
             }),
         )
         .await?;
+        let platform = PlatformEvent::VersionSkipped {
+            location_id: starting.location_id,
+            target: starting.target.clone(),
+            group_run_id: parent_id,
+            run_id: starting.run_id,
+            job_key: job_key.clone(),
+            skipped_generation: skip.generation,
+            started_generation: generation,
+            reason_code: skip.reason_code.clone(),
+            message: skip.message.clone(),
+        };
+        // One alert per job and version in the group run, so a retry that passes over the same version again repeats none.
+        let event_id = Uuid::new_v5(
+            &parent_id,
+            format!("{}/{job_key}/{}", platform.event_type(), skip.generation).as_bytes(),
+        );
+        let recorded;
+        (transaction, recorded) = query(
+            transaction,
+            "SELECT 1 AS recorded FROM recall_events WHERE event_id=$1 LIMIT 1",
+            vec![Parameter::Text(event_id.to_string())],
+        )
+        .await?;
+        if !recorded.is_empty() {
+            continue;
+        }
+        let occurred_at = transaction.now;
+        let appended;
+        (transaction, appended) = append_control_event(
+            transaction,
+            ControlEvent {
+                event_id,
+                invocation_id: format!("platform/{parent_id}"),
+                event_type: platform.event_type(),
+                producer: "platform",
+                occurred_at,
+                run_id: Some(parent_id),
+                payload: json!({"platform": platform}),
+            },
+        )
+        .await?;
+        if appended.conflict.is_some() {
+            return Err(ControlError::Invalid(
+                "a skipped version conflicts with a durable fact".into(),
+            ));
+        }
     }
     if generation > group_generation {
         (transaction, _) = append_run_event(
@@ -327,13 +375,29 @@ pub(crate) async fn version_policies(
 
 /// Each listed group run's skipped versions, from the warnings its members recorded as they started: by generation, each distinct skip once.
 pub(crate) async fn skipped_versions(
-    mut transaction: ControlTransaction,
+    transaction: ControlTransaction,
     runs: &mut [RunRecord],
 ) -> Result<ControlTransaction, ControlError> {
-    let invocations: Vec<String> = runs
+    let groups: Vec<Uuid> = runs
         .iter()
         .filter(|run| run.kind == RunKind::Group)
-        .map(|run| format!("scheduler/{}", run.run_id))
+        .map(|run| run.run_id)
+        .collect();
+    let (transaction, mut skipped) = group_skipped_versions(transaction, &groups).await?;
+    for run in runs.iter_mut() {
+        run.skipped_versions = skipped.remove(&run.run_id).unwrap_or_default();
+    }
+    Ok(transaction)
+}
+
+/// The skipped versions of each of the group runs `groups`, by generation, each distinct skip once; a run whose members skipped none is absent.
+pub(crate) async fn group_skipped_versions(
+    mut transaction: ControlTransaction,
+    groups: &[Uuid],
+) -> Result<(ControlTransaction, BTreeMap<Uuid, Vec<SkippedVersion>>), ControlError> {
+    let invocations: Vec<String> = groups
+        .iter()
+        .map(|run_id| format!("scheduler/{run_id}"))
         .collect();
     let mut skipped: BTreeMap<String, BTreeSet<SkippedVersion>> = BTreeMap::new();
     for chunk in invocations.chunks(NODES_PER_STATEMENT) {
@@ -362,14 +426,15 @@ pub(crate) async fn skipped_versions(
             skipped.entry(invocation).or_default().insert(skip);
         }
     }
-    for run in runs.iter_mut() {
-        run.skipped_versions = skipped
-            .remove(&format!("scheduler/{}", run.run_id))
-            .unwrap_or_default()
-            .into_iter()
-            .collect();
-    }
-    Ok(transaction)
+    let by_run = groups
+        .iter()
+        .filter_map(|run_id| {
+            skipped
+                .remove(&format!("scheduler/{run_id}"))
+                .map(|skips| (*run_id, skips.into_iter().collect()))
+        })
+        .collect();
+    Ok((transaction, by_run))
 }
 
 /// What a group's `pin_version` declares.

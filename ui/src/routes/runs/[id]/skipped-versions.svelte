@@ -1,6 +1,6 @@
 <script lang="ts">
-	// The header's note when a group run's jobs passed over a newer version. The newest skip shows amber
-	// until a later version is taken up; a click opens what was skipped, when, why, and a link to its changes.
+	// The header's note when a group run's jobs passed over a newer version. The newest skip shows amber,
+	// as how many jobs stayed on which version and why, until a later version is taken up; a click opens what was skipped, when, why, and a link to its changes.
 	import * as Popover from '$lib/components/ui/popover';
 	import { to } from '$lib/paths';
 	import { formatAgo, formatStamp } from '$lib/format/time';
@@ -13,13 +13,30 @@
 	/** The newest version any job started on: a skip older than it is history, not a warning. */
 	const newestUsed = $derived(view.newestStarted);
 	const current = $derived(skipped.find((s) => s.generation > newestUsed) ?? null);
+	/** Why a version can't serve a job, as a few words after its number. */
+	const why: Record<string, string> = {
+		writes_more: 'writes more',
+		rewrites_history: 'rewrites history',
+		member_removed: 'removes a job',
+		group_removed: 'removes the group',
+		selection_removed: 'removes nodes',
+		unreadable: 'couldn’t be read'
+	};
+	/** The newest skip as one line: how many jobs stayed, on which version, and why; each skip names one job. */
+	const summary = $derived.by(() => {
+		if (!current) return null;
+		const skips = skipped.filter((s) => s.generation === current.generation);
+		const reasons = new Set(skips.map((s) => s.reason));
+		const reason = reasons.size === 1 ? (why[current.reason] ?? 'can’t serve them') : 'can’t serve them';
+		return `${skips.length === 1 ? '1 job' : `${skips.length} jobs`} stayed on v${newestUsed} · v${current.generation} ${reason}`;
+	});
 </script>
 
 {#if skipped.length}
 	<Popover.Root>
 		<!-- raw-button: the header's version note, drawn as amber text beside the version rather than as an action -->
 		<Popover.Trigger class="skip-trigger {current ? 'warn' : ''}" data-testid="skipped-versions">
-			{current ? `v${current.generation} not used` : `${skipped.length === 1 ? '1 version' : `${skipped.length} versions`} skipped`}
+			{summary ?? `${skipped.length === 1 ? '1 version' : `${skipped.length} versions`} skipped`}
 		</Popover.Trigger>
 		<Popover.Content class="skip-pop" side="bottom" align="start">
 			{#each skipped as s (s.generation)}

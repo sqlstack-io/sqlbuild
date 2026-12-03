@@ -248,6 +248,7 @@ retries every 5s and marks webhook forwarding degraded). Set
 | `control_session_cut_off` | Control DB terminated an overdue/idle session | `idle`, `cut_at`, `error` |
 | `recall_prune_soon` | Oldest run waiting for a target's Recall store is halfway to deletion | `location_id`, `target`, `missing`, `oldest_missing_at`, `prunes_at` |
 | `recall_run_lost` | A run's log was deleted before the target's Recall store held it | `location_id`, `target`, `run_id`, `job_key`, `ended_at` |
+| `version_skipped` | A group member started on an older snapshot than one published since | `location_id`, `target`, `group_run_id`, `run_id`, `job_key`, `skipped_generation`, `started_generation`, `reason_code`, `message` |
 
 #### Fields of `run_failed`
 
@@ -266,6 +267,7 @@ and [`platform_event` sensors](/docs/concepts/orchestration/sensors).
 | `failed_audits`, `failed_audit_count` | First 20 blocking audit failures (`name`, `node_key`, `sqlstate`, `message`, `failing_rows`) and total count |
 | `succeeded_node_count`, `skipped_node_count`, `skipped_nodes` | Counts and first 20 skipped node keys |
 | `root_failures`, `root_failure_count` | Group runs only: first 20 root failures (`job_key`, `node_key`, `blocked_jobs`, `blocked_nodes`, `blocked_node_count`) |
+| `skipped_versions` | Group runs only: snapshots members passed over (`generation`, `reason_code`, `message`) |
 
 Messages are redacted and truncated to 2,000 characters.
 
