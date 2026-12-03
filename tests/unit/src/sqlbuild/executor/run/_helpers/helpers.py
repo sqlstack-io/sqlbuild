@@ -311,13 +311,21 @@ class PromotionStoppedError(Exception):
     """A warehouse operation that never ran because the run stopped before it."""
 
 
-class InterruptibleSwapAdapter(SnowflakeAdapter):
-    """A swap adapter over named generations that stops before its `stop_at`-th operation."""
+class SwapRefusedError(Exception):
+    """The warehouse refused a swap, as ClickHouse does outside an Atomic database."""
 
-    def __init__(self, *, generations: dict[str, str], stop_at: int) -> None:
+
+class InterruptibleSwapAdapter(SnowflakeAdapter):
+    """A swap adapter over named generations that stops before its `stop_at`-th operation, and
+    refuses every swap when `refuse_swap` is set."""
+
+    def __init__(
+        self, *, generations: dict[str, str], stop_at: int, refuse_swap: bool = False
+    ) -> None:
         super().__init__()
         self.generations: dict[str, str] = generations
         self._operations_left: int = stop_at
+        self._refuse_swap: bool = refuse_swap
 
     def _step(self) -> None:
         if self._operations_left == 0:
@@ -335,6 +343,8 @@ class InterruptibleSwapAdapter(SnowflakeAdapter):
 
     def swap(self, *, connection: Any, left: str, right: str, **_: Any) -> None:
         self._step()
+        if self._refuse_swap:
+            raise SwapRefusedError
         self.generations[left], self.generations[right] = (
             self.generations[right],
             self.generations[left],

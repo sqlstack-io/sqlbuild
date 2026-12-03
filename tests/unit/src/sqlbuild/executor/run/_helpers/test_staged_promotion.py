@@ -23,6 +23,7 @@ from tests.unit.src.sqlbuild.executor.run._helpers.helpers import (
     InterruptibleSwapAdapter,
     PromotionStoppedError,
     RecordingConnection,
+    SwapRefusedError,
     build_recording_adapter,
 )
 
@@ -194,3 +195,33 @@ def test_given_swap_promotion_stopped_at_any_step_when_the_next_full_refresh_dro
         adapter.generations[relations.target_qualified],
         adapter.generations.get(relations.previous_qualified, ""),
     ) == (test_case.expected_live, test_case.expected_previous)
+
+
+def test_given_refused_swap_when_promoting_then_the_rebuild_keeps_its_name_and_live_is_unchanged() -> (
+    None
+):
+    """The failure names the rebuild as the relation kept for inspection, so it must be there."""
+
+    adapter: InterruptibleSwapAdapter = InterruptibleSwapAdapter(
+        generations={
+            "main.orders": "old",
+            "main.__sqb_rebuild__orders": "new",
+            "main.__sqb_prev__orders": "older",
+        },
+        stop_at=10,
+        refuse_swap=True,
+    )
+    relations: FullRefreshRelations = resolve_full_refresh_relations(
+        adapter=adapter, database=None, schema="main", target_name="orders"
+    )
+
+    with pytest.raises(SwapRefusedError):
+        promote_full_refresh_rebuild(
+            adapter=adapter,
+            connection=RecordingConnection(),
+            relations=relations,
+            target_exists=True,
+            statement_recorder=StatementRecorder(),
+        )
+
+    assert adapter.generations == {"main.orders": "old", "main.__sqb_rebuild__orders": "new"}

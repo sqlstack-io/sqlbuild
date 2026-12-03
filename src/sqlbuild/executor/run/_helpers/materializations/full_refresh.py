@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 from typing import Any
 
@@ -192,7 +193,9 @@ def _swap_through_previous(
     statement_recorder: StatementRecorder,
 ) -> None:
     """Name the rebuild as prev, then swap it live, so the old generation never sits under the
-    rebuild name, which the next full refresh drops as a leftover."""
+    rebuild name, which the next full refresh drops as a leftover. A refused swap names the
+    rebuild back where it can, so the failure reports where it is kept; the swap's error is the
+    one raised."""
 
     adapter.rename(
         connection=connection,
@@ -200,12 +203,22 @@ def _swap_through_previous(
         destination=relations.previous_qualified,
         statement_recorder=statement_recorder,
     )
-    adapter.swap(
-        connection=connection,
-        left=relations.target_qualified,
-        right=relations.previous_qualified,
-        statement_recorder=statement_recorder,
-    )
+    try:
+        adapter.swap(
+            connection=connection,
+            left=relations.target_qualified,
+            right=relations.previous_qualified,
+            statement_recorder=statement_recorder,
+        )
+    except Exception:
+        with contextlib.suppress(Exception):
+            adapter.rename(
+                connection=connection,
+                origin=relations.previous_qualified,
+                destination=relations.rebuild_qualified,
+                statement_recorder=statement_recorder,
+            )
+        raise
 
 
 def promote_staged_relation(
