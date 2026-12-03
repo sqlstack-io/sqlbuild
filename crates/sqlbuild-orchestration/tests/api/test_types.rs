@@ -856,6 +856,8 @@ pub(crate) struct WriterHoldStallTestCase {
     pub(crate) pings: bool,
     /// Whether reads, pings and stall checks go through a second server's own store handle.
     pub(crate) second_server: bool,
+    /// Whether the hold ends in a commit; otherwise it is abandoned and rolls back.
+    pub(crate) commits: bool,
     /// What a read at 100 seconds finds: `None` while the plan waits, else its failure message.
     pub(crate) expected_failure: Option<&'static str>,
 }

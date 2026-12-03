@@ -16,13 +16,15 @@ pub(crate) async fn commit(transaction: ControlTransaction) -> Result<(), Contro
         .take()
         .ok_or_else(|| ControlError::Invalid("transaction has already finished".into()))?
     {
-        Connection::Sqlite(connection) => {
+        Connection::Sqlite(mut connection) => {
+            connection.hold = None;
+            let notifications = transaction.notifications.take();
             tokio::task::spawn_blocking(move || {
                 connection.execute_batch("COMMIT")?;
-                if transaction.notifications.is_some() {
+                if notifications.is_some() {
                     drop(truncate_large_wal(&connection));
                 }
-                if let Some(sender) = transaction.notifications {
+                if let Some(sender) = notifications {
                     for message in messages {
                         let _ = sender.send(message);
                     }
@@ -31,7 +33,12 @@ pub(crate) async fn commit(transaction: ControlTransaction) -> Result<(), Contro
             })
             .await??;
         }
-        Connection::Postgres(mut transaction) => {
+        Connection::Postgres(mut session) => {
+            session.hold = None;
+            let mut transaction = session
+                .transaction
+                .take()
+                .ok_or_else(|| ControlError::Invalid("transaction has already finished".into()))?;
             for message in messages {
                 let payload = serde_json::to_string(&message)
                     .map_err(|error| ControlError::Invalid(error.to_string()))?;

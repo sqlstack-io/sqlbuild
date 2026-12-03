@@ -8,7 +8,7 @@ use uuid::Uuid;
 
 use crate::api::tests::plans_helpers::{
     ask, claim_when, drive_location, late_reports_fenced, person, plan_failure, plan_request,
-    register_instance, run_rows,
+    register_instance, run_rows, writer_hold_end,
 };
 use crate::api::tests::test_types::{
     PlanDiffTestCase, PlanLoadFailureTestCase, PlanTestCase, PlanTimingsReadTestCase,
@@ -1311,6 +1311,7 @@ fn given_a_writer_holding_the_store_past_the_limit_when_a_location_pings_through
             backend: Backend::Sqlite,
             pings: true,
             second_server: false,
+            commits: true,
             expected_failure: None,
         },
         WriterHoldStallTestCase {
@@ -1318,6 +1319,7 @@ fn given_a_writer_holding_the_store_past_the_limit_when_a_location_pings_through
             backend: Backend::Postgres,
             pings: true,
             second_server: false,
+            commits: true,
             expected_failure: None,
         },
         WriterHoldStallTestCase {
@@ -1325,6 +1327,7 @@ fn given_a_writer_holding_the_store_past_the_limit_when_a_location_pings_through
             backend: Backend::Postgres,
             pings: true,
             second_server: true,
+            commits: true,
             expected_failure: None,
         },
         WriterHoldStallTestCase {
@@ -1332,6 +1335,7 @@ fn given_a_writer_holding_the_store_past_the_limit_when_a_location_pings_through
             backend: Backend::Sqlite,
             pings: false,
             second_server: false,
+            commits: true,
             expected_failure: Some(silent),
         },
         WriterHoldStallTestCase {
@@ -1339,7 +1343,24 @@ fn given_a_writer_holding_the_store_past_the_limit_when_a_location_pings_through
             backend: Backend::Postgres,
             pings: false,
             second_server: true,
+            commits: true,
             expected_failure: Some(silent),
+        },
+        WriterHoldStallTestCase {
+            description: "SQLite, a healthy location's ping waits out a hold that rolls back",
+            backend: Backend::Sqlite,
+            pings: true,
+            second_server: false,
+            commits: false,
+            expected_failure: None,
+        },
+        WriterHoldStallTestCase {
+            description: "PostgreSQL, a healthy location's ping waits out a hold that rolls back",
+            backend: Backend::Postgres,
+            pings: true,
+            second_server: false,
+            commits: false,
+            expected_failure: None,
         },
     ];
     // Longer than the 5-second ping interval; the database clock jumps past the 30-second limit meanwhile.
@@ -1420,7 +1441,16 @@ fn given_a_writer_holding_the_store_past_the_limit_when_a_location_pings_through
                     .await
                     .expect("a long publication takes the writer lock");
                 tokio::time::sleep(hold).await;
-                commit(transaction).await.expect("the hold ends");
+                // An abandoned hold is dropped uncommitted, as a cancelled request drops it.
+                let ended = futures_util::future::OptionFuture::from(
+                    test_case.commits.then(|| commit(transaction)),
+                )
+                .await;
+                assert!(
+                    ended.is_none_or(|ended| ended.is_ok()),
+                    "{}: the hold ends",
+                    test_case.description
+                );
             };
             let during = async {
                 tokio::time::sleep(hold - std::time::Duration::from_millis(600)).await;
@@ -1436,6 +1466,14 @@ fn given_a_writer_holding_the_store_past_the_limit_when_a_location_pings_through
                 (waiting, pinged),
                 (None, test_case.pings.then_some(Some(true))),
                 "{}: 40 seconds past its last progress, mid-hold, the plan reads as waiting and the waiting ping lands",
+                test_case.description
+            );
+            assert_eq!(
+                writer_hold_end(server).await.map(|ended_at| (ended_at
+                    - (start + chrono::TimeDelta::seconds(40)))
+                .num_milliseconds()),
+                Some(0),
+                "{}: the hold's end is recorded on the database clock, read through the deciding server's handle",
                 test_case.description
             );
             drive_location(

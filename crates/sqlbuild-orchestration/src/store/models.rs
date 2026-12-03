@@ -11,6 +11,9 @@ use sqlbuild_recall::store::models::ConflictEvidence;
 use tokio::sync::broadcast;
 use uuid::Uuid;
 
+use crate::store::_helpers::writer_hold::{record_abandoned_postgres, record_abandoned_sqlite};
+use crate::store::errors::ControlError;
+
 /// An installation's control store. Workers and locations never receive this handle.
 #[derive(Clone, Debug)]
 pub enum ControlStore {
@@ -87,10 +90,6 @@ pub(crate) struct ControlTransaction {
     pub(crate) mode: TransactionMode,
     pub(crate) changes: BTreeSet<Change>,
     pub(crate) notifications: Option<broadcast::Sender<ChangeMessage>>,
-    /// This process's turn to write a SQLite store, held until the transaction ends.
-    pub(crate) _writer: Option<WriterTurn>,
-    /// When a writing transaction took the store's writer lock; `None` for a read.
-    pub(crate) writer_taken: Option<std::time::Instant>,
     /// The longest writer hold it saw as it began: its own wait for the lock, or this process's current SQLite writer's turn.
     pub(crate) seen_hold: std::time::Duration,
 }
@@ -104,8 +103,78 @@ pub(crate) struct WriterTurn {
 
 #[derive(Debug)]
 pub(crate) enum Connection {
-    Sqlite(rusqlite::Connection),
-    Postgres(sqlx_core::transaction::Transaction<'static, sqlx_postgres::Postgres>),
+    Sqlite(SqliteSession),
+    Postgres(PostgresSession),
+}
+
+/// When a writing transaction took the store's writer lock, on the database clock and on this process's.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct WriterHold {
+    pub(crate) now: DateTime<Utc>,
+    pub(crate) taken: std::time::Instant,
+}
+
+/// A SQLite transaction's connection and, for a writer, its turn on this process's gate; dropped uncommitted after a long hold, it records the hold's end before the turn ends.
+#[derive(Debug)]
+pub(crate) struct SqliteSession {
+    pub(crate) connection: rusqlite::Connection,
+    /// Set while a writer may still commit or abandon its hold.
+    pub(crate) hold: Option<WriterHold>,
+    pub(crate) _turn: Option<WriterTurn>,
+}
+
+/// A PostgreSQL transaction; dropped uncommitted after a long hold, it records the hold's end before the lock is let go.
+#[derive(Debug)]
+pub(crate) struct PostgresSession {
+    /// `None` only once it has finished.
+    pub(crate) transaction:
+        Option<sqlx_core::transaction::Transaction<'static, sqlx_postgres::Postgres>>,
+    /// Set while a writer may still commit or abandon its hold.
+    pub(crate) hold: Option<WriterHold>,
+}
+
+impl std::ops::Deref for SqliteSession {
+    type Target = rusqlite::Connection;
+
+    fn deref(&self) -> &rusqlite::Connection {
+        &self.connection
+    }
+}
+
+impl Drop for SqliteSession {
+    fn drop(&mut self) {
+        record_abandoned_sqlite(&self.connection, self.hold.take());
+    }
+}
+
+impl PostgresSession {
+    /// The open transaction.
+    pub(crate) fn transaction(
+        &mut self,
+    ) -> Result<
+        &mut sqlx_core::transaction::Transaction<'static, sqlx_postgres::Postgres>,
+        ControlError,
+    > {
+        self.transaction
+            .as_mut()
+            .ok_or_else(|| ControlError::Invalid("transaction has already finished".into()))
+    }
+}
+
+impl Drop for PostgresSession {
+    fn drop(&mut self) {
+        record_abandoned_postgres(self.hold.take(), self.transaction.take());
+    }
+}
+
+impl Connection {
+    /// The writer hold this transaction has not yet committed or abandoned.
+    pub(crate) fn hold(&self) -> Option<WriterHold> {
+        match self {
+            Connection::Sqlite(session) => session.hold,
+            Connection::Postgres(session) => session.hold,
+        }
+    }
 }
 
 impl ControlStore {

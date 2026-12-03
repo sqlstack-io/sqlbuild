@@ -199,3 +199,20 @@ pub(crate) fn plan_failure(outcome: Option<&LocationWorkOutcome>) -> Option<Stri
         .and_then(serde_json::Value::as_str)
         .map(str::to_owned)
 }
+
+/// When the last long writer hold ended, as recorded in the store.
+pub(crate) async fn writer_hold_end(store: &ControlStore) -> Option<chrono::DateTime<chrono::Utc>> {
+    let transaction = begin(store, TransactionMode::Read).await.expect("begin");
+    let (transaction, rows) = query(
+        transaction,
+        "SELECT ended_at FROM sqb_writer_holds WHERE singleton=1",
+        Vec::new(),
+    )
+    .await
+    .expect("read the hold");
+    commit(transaction).await.expect("commit");
+    rows.first()
+        .and_then(|row| row["ended_at"].as_str())
+        .and_then(|ended_at| chrono::DateTime::parse_from_rfc3339(ended_at).ok())
+        .map(|ended_at| ended_at.to_utc())
+}
