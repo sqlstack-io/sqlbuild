@@ -152,8 +152,8 @@ permissions = ["view.evidence"]
 - Selectors follow job `select` grammar; administrative permissions (`user.manage`, `role.assign`,
   `audit.view`) are rejected.
 - `job.run`, `run.rerun`, `run.rewrite_history`, and ad-hoc commands require the permission on every
-  affected node. Catalog, statistics, provider, and run-list pages require `view` on every node of
-  the publication.
+  affected node (or every node of the target for `janitor`). Catalog, statistics, provider, and
+  run-list pages require `view` on every node of the publication.
 - `trigger.toggle` and `sensor.reset_cursor` require permission on every node the schedule's job
   writes (or every node of the target for sensors). `location.republish` covers republishing.
 - Assign a project role via `POST /api/admin/roles` using the role key. Grants add up across roles.

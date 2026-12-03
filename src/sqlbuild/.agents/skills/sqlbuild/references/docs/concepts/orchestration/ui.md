@@ -104,8 +104,15 @@ People with `run.adhoc` can run `sqb` commands against the current publication f
 }
 ```
 
-Allowed verbs: `build`, `test`, `audit`, `seed`, `freshness`, and `load` (only `build`, `seed`, and
-`load` acquire write claims).
+Allowed verbs: `build`, `test`, `audit`, `seed`, `freshness`, `load`, `clone`, and `janitor`
+(only `build`, `seed`, `load`, and `clone` acquire per-node write claims).
+
+- **`clone` and `janitor` dry runs** plan from the published version without reading the warehouse
+  and return a `note` stating what is deferred until runtime (missing origin relations for `clone`;
+  whole-target cleanup discovery for `janitor`).
+- **Ad-hoc janitor floor:** `--retention-days` and `--direct-state-history-versions` can keep more
+  than the project's [`[janitor]`](../../cli/janitor.md) settings (or defaults), never less. To clean
+  up sooner, update the project and republish.
 
 ### Rerun past runs
 
@@ -118,10 +125,13 @@ within their nodes requires only `run.rerun` (granted to Operator) instead of `r
 
 - In the Web UI, **Rerun** opens the Plan page prefilled with `failed:<id>+,run:<id>` (or
   `failed:<id>` if only audits failed).
+- For a failed `clone`, retry failed items with
+  `["clone", "--from", "production", "--select", "failed:<id>"]`. A `janitor` run's objects aren't
+  project nodes, so rerun the whole janitor instead.
 - You can target a run that is still executing; the server snapshots the currently failed or blocked
   nodes and queues the rerun until write claims release.
 - Adding options such as `--full-refresh`, selecting nodes outside the named runs, targeting an
-  ad-hoc run, or using a verb other than `build` requires `run.adhoc`.
+  ad-hoc, `clone`, or `janitor` run, or using a verb other than `build` requires `run.adhoc`.
 
 ### Permissions for flags and job settings
 
@@ -136,13 +146,16 @@ runs never auto-retry).
 | `--warehouse` | All | `run.warehouse` (must be configured for the target on the location) |
 | `--vars` | All | `run.vars` |
 | `--load`, `--reload`, `load` verb | `build`, `load` | `run.load` |
+| `clone` verb (`--from`, `--hard-copy`) | `clone` | `run.clone` on written nodes |
+| `janitor` verb (`--retention-days`, `--direct-state-history-versions`, `--keep-in-use`) | `janitor` | `run.janitor` on every node of the target |
 | `--max-microbatches`, `--no-load`, `--no-tests`, `--no-audits`, `--no-python`, `--fail-fast`, `--selection-diagnostics`, `--verbose` | `build` | `run.adhoc` |
 | `--concurrency`, `--test-timeout`, `--case`, `--inspect`, `--state`, `--fail-on-error`, `--fail-on-stale` | Matching verbs | `run.adhoc` |
 | `priority > 0` | All | `run.prioritise` |
 
 Flags that read another target (`--defer-*`), drop safety checks (`--allow-missing-migration-origin`,
-`--no-sql-analysis`, `--no-cache`), print SQL (`--debug`), read local files/Git (`--since`,
-`--explain`, `--select-file`), or override target/output flags are refused.
+`--no-sql-analysis`, `--no-cache`), drop views early (`--drop-old-name-view`), print SQL (`--debug`),
+read local files/Git (`--since`, `--explain`, `--select-file`), or override target/project/output
+flags (`--target`, `--to`, `--as`, `--project-dir`, `--dbt-*`, `--json`, `--manifest`) are refused.
 
 ## Sync from the warehouse now
 
