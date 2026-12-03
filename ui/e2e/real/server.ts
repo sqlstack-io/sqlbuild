@@ -364,6 +364,15 @@ export class RealServer {
 		return this.psql(`SELECT payload::text FROM recall_events WHERE producer = 'platform' AND event_type = 'platform_run_failed' AND invocation_id = 'platform/${runId}'`, this.control).trim();
 	}
 
+	/** The attention acknowledgements and withdrawals the server recorded, oldest first. */
+	attentionAudit(): { action: string; key: string; reason: string | null; withdraws: string | null; event_id: string }[] {
+		const rows = this.psql(
+			`SELECT json_build_object('action', action, 'key', scope_json::json->>'key', 'reason', scope_json::json->>'reason', 'withdraws', scope_json::json->'request'->>'withdraws', 'event_id', event_id) FROM sqb_security_audit WHERE action LIKE 'attention.%' ORDER BY storage_id`,
+			this.control
+		);
+		return rows.split('\n').filter(Boolean).map((row) => JSON.parse(row));
+	}
+
 	/** Writes a new file into the project's copy, before `up` or for the location to publish. */
 	write(path: string, text: string): void {
 		mkdirSync(dirname(join(this.dir, path)), { recursive: true });
