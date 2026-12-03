@@ -35,7 +35,7 @@ export type RunRecord = {
 };
 export type NodeRecord = { node_key: string; status: string; skipped_because_of: string | null; action?: string | null };
 
-const freePort = () =>
+export const freePort = () =>
 	new Promise<number>((resolve, reject) => {
 		const probe = createServer();
 		probe.once('error', reject);
@@ -55,10 +55,13 @@ class DatabaseGate {
 	private process: ChildProcess | null = null;
 	constructor(private readonly target: { host: string; port: number }) {}
 
-	async open(): Promise<void> {
+	/** Open the gate; `closing`, it accepts each connection and closes it at once, as a proxy in front of a database that is down does. */
+	async open(closing = false): Promise<void> {
 		if (!this.port) this.port = await freePort();
 		const script = `const net = require('node:net');
 			net.createServer((client) => {
+				// It hears the client's first message, as a proxy does before it tries the database, then closes.
+				if (${closing}) return void client.once('data', () => client.destroy()).on('error', () => {});
 				const upstream = net.connect(${this.target.port}, ${JSON.stringify(this.target.host)});
 				const cut = () => (client.destroy(), upstream.destroy());
 				client.on('error', cut); upstream.on('error', cut); client.on('close', cut); upstream.on('close', cut);
@@ -89,7 +92,12 @@ const alive = (c: ChildProcess) => c.exitCode === null && c.signalCode === null;
  * What a test adds to the served project: lines appended to `sqlbuild_project.toml`, and environment the
  * server, the location and the workers they start all see.
  */
-export type RealServerOptions = { projectToml?: string; env?: Record<string, string> };
+export type RealServerOptions = {
+	projectToml?: string;
+	env?: Record<string, string>;
+	/** The PostgreSQL server for the control database, such as a `PostgresCluster`'s; by default `SQB_TEST_CONTROL_POSTGRES_URL`'s. */
+	postgres?: string;
+};
 
 export class RealServer {
 	/** The project's copy; the location publishes whatever is in it, so nothing else goes there. */
@@ -111,26 +119,28 @@ export class RealServer {
 	private readonly databaseGate: DatabaseGate;
 	private control = '';
 	private readonly env: Record<string, string>;
+	private readonly postgres: string;
 	private serverChild: ChildProcess | null = null;
 	private locationChild: ChildProcess | null = null;
 	private serverArgs: { config: string; env: Record<string, string> } | null = null;
 	private locationArgs: { serverUrl: string; token: string; env: Record<string, string> } | null = null;
 
-	constructor({ projectToml = '', env = {} }: RealServerOptions = {}) {
-		if (!POSTGRES) throw new Error('SQB_TEST_CONTROL_POSTGRES_URL names no PostgreSQL server for the control database');
+	constructor({ projectToml = '', env = {}, postgres = POSTGRES }: RealServerOptions = {}) {
+		if (!postgres) throw new Error('SQB_TEST_CONTROL_POSTGRES_URL names no PostgreSQL server for the control database');
+		this.postgres = postgres;
 		this.root = mkdtempSync(join(tmpdir(), 'sqb-real-ui-'));
 		this.dir = join(this.root, 'project');
 		this.gate = join(this.root, 'release-hold');
 		cpSync(PROJECT, this.dir, { recursive: true });
 		if (projectToml) writeFileSync(join(this.dir, 'sqlbuild_project.toml'), `${readFileSync(join(this.dir, 'sqlbuild_project.toml'), 'utf8')}\n${projectToml}`);
 		this.env = env;
-		const postgres = new URL(POSTGRES);
-		this.databaseGate = new DatabaseGate({ host: postgres.hostname, port: Number(postgres.port || 5432) });
+		const server = new URL(postgres);
+		this.databaseGate = new DatabaseGate({ host: server.hostname, port: Number(server.port || 5432) });
 	}
 
 	/** The control database's URL as its own role, through the gate. */
 	private controlUrl(): string {
-		const url = new URL(POSTGRES!);
+		const url = new URL(this.postgres);
 		url.username = this.role;
 		url.password = this.password;
 		// The gate listens on this host only, whatever host the PostgreSQL server is on.
@@ -141,7 +151,7 @@ export class RealServer {
 	}
 
 	/** Runs `sql` on the PostgreSQL server, or on the database `url` names, and returns its rows unaligned. */
-	private psql(sql: string, url = POSTGRES!): string {
+	private psql(sql: string, url = this.postgres): string {
 		const result = spawnSync('psql', [url, '-v', 'ON_ERROR_STOP=1', '-At', '-c', sql], { encoding: 'utf8' });
 		if (result.status !== 0) throw new Error(`psql failed: ${result.stderr || result.error}`);
 		return result.stdout;
@@ -218,18 +228,24 @@ export class RealServer {
 
 	/**
 	 * Breaks the control database for the server the way it breaks in production, then mends it: `network`
-	 * shuts the gate so the database can't be reached, and `login` changes the role's password. Connections the
-	 * server already holds are cut in each case.
+	 * shuts the gate so the database can't be reached, `proxy` has the gate accept and close each connection as a
+	 * proxy in front of a database that is down does, `login` changes the role's password, and `connections` gives
+	 * the role no connections. Connections the server already holds are cut in each case.
 	 */
-	async breakControlDatabase(how: 'network' | 'login'): Promise<void> {
+	async breakControlDatabase(how: 'network' | 'proxy' | 'login' | 'connections'): Promise<void> {
 		if (how === 'network') return this.databaseGate.shut();
-		this.psql(`ALTER ROLE ${this.role} PASSWORD '${randomUUID()}'`);
+		if (how === 'proxy') {
+			await this.databaseGate.shut();
+			return this.databaseGate.open(true);
+		}
+		this.psql(how === 'login' ? `ALTER ROLE ${this.role} PASSWORD '${randomUUID()}'` : `ALTER ROLE ${this.role} CONNECTION LIMIT 0`);
 		this.psql(`SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename = '${this.role}'`);
 	}
 
-	async mendControlDatabase(how: 'network' | 'login'): Promise<void> {
-		if (how === 'network') return this.databaseGate.open();
-		this.psql(`ALTER ROLE ${this.role} PASSWORD '${this.password}'`);
+	async mendControlDatabase(how: 'network' | 'proxy' | 'login' | 'connections'): Promise<void> {
+		if (how === 'proxy') await this.databaseGate.shut();
+		if (how === 'network' || how === 'proxy') return this.databaseGate.open();
+		this.psql(how === 'login' ? `ALTER ROLE ${this.role} PASSWORD '${this.password}'` : `ALTER ROLE ${this.role} CONNECTION LIMIT -1`);
 	}
 
 	/** The last lines the server, location and preview printed, for a failure's report. */

@@ -6,9 +6,10 @@ use tokio::sync::watch;
 
 use crate::health::constants::HEALTH_PROBE_INTERVAL;
 use crate::health::main::control_cause::control_cause;
+use crate::health::main::diagnose_pool_wait::diagnose_pool_wait;
 use crate::health::main::log_cause::log_cause;
 use crate::health::main::note_session_cut_off::note_session_cut_off;
-use crate::health::models::{ServerHealth, StoredLocationReport};
+use crate::health::models::{ControlCause, ServerHealth, StoredLocationReport};
 use crate::store::errors::ControlError;
 use crate::store::main::query_records::query_records;
 use crate::store::main::{begin::begin, commit::commit};
@@ -23,17 +24,20 @@ pub async fn probe_control_database(
     health.attach_store(&store);
     let mut failing = false;
     while !*stopped.borrow() {
+        let mut diagnosed = false;
         let cut_off = match report_session_cut_offs(&store, &health).await {
             Ok(cut_off) => cut_off,
             Err(error) => {
                 if let Some(cause) = control_cause(&error, (&Default::default(), false)) {
-                    log_cause(None, &health.locate(cause));
+                    log_cause(None, &located(&store, &health, cause, &mut diagnosed).await);
                 }
                 true
             }
         };
         match active_locations(&store).await {
             Ok(locations) => {
+                // The probe got a connection, so a refusal it learned earlier no longer explains a pool wait.
+                health.note_pool_wait(None);
                 if !cut_off {
                     health.control_succeeded(Utc::now());
                 }
@@ -42,7 +46,7 @@ pub async fn probe_control_database(
             }
             Err(error) => {
                 if let Some(cause) = control_cause(&error, (&Default::default(), false)) {
-                    let cause = health.locate(cause);
+                    let cause = located(&store, &health, cause, &mut diagnosed).await;
                     if cause.unavailable() {
                         health.control_failed(&cause, (Utc::now(), None));
                     }
@@ -58,6 +62,20 @@ pub async fn probe_control_database(
             changed = stopped.changed() => if changed.is_err() { break },
         }
     }
+}
+
+/// `cause` at this server's control database. The first pool wait in a round that ran out asks the database why with a connection of the probe's own: a pool whose slots are all connections being refused looks as full as one whose connections are all busy.
+async fn located(
+    store: &ControlStore,
+    health: &ServerHealth,
+    cause: ControlCause,
+    diagnosed: &mut bool,
+) -> ControlCause {
+    if !*diagnosed && cause.waited_for_pool {
+        *diagnosed = true;
+        diagnose_pool_wait(store, health).await;
+    }
+    health.locate(cause)
 }
 
 /// Every active location with its instances' newest report. Unlike a page's read, the probe's own small read stopped at the statement limit says the database is struggling, so it is kept as a cut-off session for the next round to report.

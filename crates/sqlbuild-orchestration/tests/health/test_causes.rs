@@ -49,6 +49,34 @@ fn given_a_pool_timeout_when_described_then_a_full_pool_is_busy_and_a_pool_with_
 }
 
 #[test]
+fn given_a_connection_closed_before_the_ssl_answer_when_described_then_it_is_unreachable_and_waited_out()
+ {
+    let described = control_cause(
+        &ControlError::Database(sqlx_core::Error::Protocol(
+            "unexpected response from SSLRequest: 0x00 (sqlx_postgres::connection::tls:95)".into(),
+        )),
+        (&target(), false),
+    )
+    .map(|cause| (cause.case, cause.message.clone(), cause.unavailable()));
+    assert_eq!(
+        described,
+        Some((
+            ControlCauseCase::Unreachable,
+            "Can't reach the control database at db.internal:5432".to_owned(),
+            true
+        ))
+    );
+    let other = control_cause(
+        &ControlError::Database(sqlx_core::Error::Protocol(
+            "unexpected response from SSLRequest: 0x45 (sqlx_postgres::connection::tls:95)".into(),
+        )),
+        (&target(), false),
+    )
+    .map(|cause| (cause.case, cause.unavailable()));
+    assert_eq!(other, Some((ControlCauseCase::Other, false)));
+}
+
+#[test]
 fn given_an_error_that_is_not_the_databases_when_described_then_it_has_no_cause() {
     let test_cases = [ForeignErrorTestCase {
         description: "a refused request",

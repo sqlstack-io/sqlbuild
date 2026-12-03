@@ -1,6 +1,7 @@
 pub mod control_cause;
 pub mod control_outage;
 pub mod control_target;
+pub(crate) mod diagnose_pool_wait;
 pub mod failing_forwarding;
 pub mod health_report;
 pub mod log_cause;
