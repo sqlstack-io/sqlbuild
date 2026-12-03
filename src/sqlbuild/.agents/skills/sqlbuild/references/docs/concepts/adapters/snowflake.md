@@ -57,47 +57,103 @@ re-enable detection.
 
 ## Command-group warehouses
 
-Assign separate Snowflake warehouses to build, ad-hoc query, and location-sync commands per target:
+Name each target's Snowflake warehouses, then choose one name for build, ad-hoc query, and
+location-sync commands. Jobs, models, and `--warehouse` pick a warehouse by the same names:
 
 ```toml
 [connections.warehouse]
 account = "my_org-my_account"
 warehouse = "ANALYTICS_WH"   # fallback for all commands
 
-[targets.dev]
+[targets.prod]
 connection = "warehouse"
 database = "ANALYTICS"
-schema = "DEV"
+schema = "PROD"
+build_warehouse = "transform"
+query_warehouse = "adhoc"
+sync_warehouse = "small"
 
-[targets.dev.warehouses]
-build = "BUILD_WH"
-query = "ADHOC_WH"
-sync = "TINY_WH"
+[targets.prod.warehouses]
+transform = "TRANSFORM_WH"
+adhoc = "ADHOC_WH"
+small = "TINY_WH"
+large = "LARGE_WH"
 ```
 
-| Group | Commands |
+| Target key | Commands |
 | --- | --- |
-| `build` | `audit`, `build`, `check`, `clone`, `dbt` (SQLBuild work), `load`, `plan`, `seed` |
-| `query` | `contract`, `cost`, `debug`, `diff`, `freshness`, `janitor`, `query`, `scenario`, `test` |
-| `sync` | `location` warehouse metadata syncs (falls back to `query`, then connection `warehouse`) |
+| `build_warehouse` | `audit`, `build`, `check`, `clone`, `dbt` (SQLBuild work), `load`, `plan`, `seed` |
+| `query_warehouse` | `contract`, `cost`, `debug`, `diff`, `freshness`, `janitor`, `query`, `scenario`, `test` |
+| `sync_warehouse` | `location` warehouse metadata syncs (falls back to `query_warehouse`, then the connection `warehouse`, then `build_warehouse`) |
 
-Precedence (highest first): `--warehouse <name>` -> job `warehouse` (`sqb build` only) -> target
-group warehouse -> connection `warehouse` -> Snowflake user default. Override any group locally in
-`sqlbuild_local.toml`; values support `${ENV:...}` and `${var}` templates and must be valid
-Snowflake identifiers (unquoted or double-quoted). Run `sqb debug` to verify effective warehouses.
+Precedence (highest first): `--warehouse <name>` -> model `warehouse` -> job `warehouse` -> target
+`build_warehouse`, `query_warehouse`, or `sync_warehouse` -> connection `warehouse` -> Snowflake
+user default. Model and job warehouses apply to builds only. Run `sqb debug` to verify effective
+warehouses.
+
+- **Names:** each key under `[targets.<target>.warehouses]` is a name, and its value is the
+  warehouse. Values support `${ENV:...}` and `${var}` templates and must be valid Snowflake
+  identifiers (unquoted or double-quoted).
+- **Choosing a name:** `build_warehouse`, `query_warehouse`, `sync_warehouse`, `--warehouse`, a
+  job's `warehouse`, and a model's `warehouse` each name a warehouse of the target. A name the
+  target doesn't define fails with `C261`, listing the names it does define.
+- **Local overrides:** `sqlbuild_local.toml` can set the same keys for a target. Its names and
+  choices override the project's.
 
 ### A job's own warehouse
 
-Set `[settings] warehouse = "ORDERS_WH"` in a job TOML file to run that job's nodes (including its
-audits, covered SQL tests, microbatches, loads, and Python nodes) on its own warehouse. When all
-selected jobs share one warehouse—or on a server job run—the entire build runs on that warehouse.
-When a build mixes jobs with different warehouses, each job's nodes run on its own warehouse while
-other nodes and bookkeeping use the `build` warehouse.
+Set `[settings] warehouse = "large"` in a job TOML file to run that job's nodes (including its
+audits, covered SQL tests, microbatches, loads, and Python nodes) on the warehouse `large` means in
+the build target. When all selected jobs share one warehouse—or on a server job run—the entire
+build runs on that warehouse. When a build mixes jobs with different warehouses, each job's nodes
+run on its own warehouse while other nodes and bookkeeping use the `build_warehouse`.
+
+Compile checks the name against every target the job may run in: its `targets`, or every target
+when it lists none. A target that doesn't define the name fails at the setting:
+
+```text
+error[C261]: orchestration/jobs/nightly_orders.toml:6:13: job nightly_orders names warehouse 'ordrs', which target prod does not define
+```
 
 `--warehouse` overrides all job warehouses for that invocation. Two named jobs giving the same
 node different warehouses fail with `S027`
 ([Settings when a build names a job](../orchestration/jobs.md#settings-when-a-build-names-a-job)).
-Requires the Snowflake adapter (`C260`) and a valid identifier (`C261`).
+
+### A model's own warehouse
+
+Set `warehouse` in a SQL model's header to run that model's node on the warehouse the name means in
+the build target:
+
+```sql
+MODEL (description 'Orders.', materialized table, warehouse 'large');
+```
+
+The model's warehouse wins over the warehouse of the job that selects it, and `--warehouse`
+overrides both. Compile checks the name against every target. A target that doesn't define it
+fails, including a target that defines no names:
+
+```text
+error[C261]: model 'orders' names warehouse 'larg', which target prod does not define
+```
+
+Setting a model's `warehouse` doesn't plan a rebuild of the model.
+
+### Warehouse names on other adapters
+
+| Adapter | Target `warehouses` and `*_warehouse` keys | Job and model `warehouse` | `--warehouse` |
+| --- | --- | --- | --- |
+| Snowflake, and adapters extending it | Applied | Applied; `C261` when a target defines no names | Applied |
+| DuckDB and other adapters without session warehouses | Rejected | Not applied; plans and `sqb debug` say why | Fails with `C260` |
+
+On an adapter without session warehouses, a plan shows each name it doesn't apply:
+
+```text
+Warehouse large of job nightly_orders is not applied: duckdb has no warehouse
+```
+
+- A Snowflake project that switches to DuckDB in `sqlbuild_local.toml` keeps its target warehouse
+  keys. They are not applied.
+- Job and model names are still checked against the targets that define names.
 
 ## Case-sensitive column names
 
