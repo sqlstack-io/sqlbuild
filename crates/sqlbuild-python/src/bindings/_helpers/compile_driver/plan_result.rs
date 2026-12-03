@@ -4,6 +4,11 @@ use sqlbuild_host::entries::models::UserCodeHost;
 use sqlbuild_python_base::native_host::models::Dialect;
 use sqlbuild_python_planner::planner_warehouse::models::PlannerReads;
 
+use std::collections::BTreeMap;
+use sqlbuild_analysis::assembly::project::types::ObjectKey;
+use sqlbuild_analysis::job_settings::constants::WAREHOUSE_SETTING;
+use sqlbuild_python_project::job_settings::main::given_settings::given_settings;
+use sqlbuild_python_compile::compile_driver::main::jobs::model_warehouses::model_warehouses;
 use sqlbuild_python_compile::compile_driver::main::stages::build_deferred_locations::build_deferred_locations;
 use sqlbuild_python_compile::compile_driver::main::stages::gather_deferred_relations::gather_deferred_relations;
 use sqlbuild_python_compile::compile_driver::main::stages::resolve_deferred_target_config::resolve_deferred_target_config;
@@ -195,6 +200,16 @@ pub(crate) fn pipeline_result<'py>(
     let cli_warehouse: bool = command_scope(py)?.cli_warehouse.is_some();
     let job_settings: Option<PlannedJobSettings> =
         planned_job_settings((project, discovered), (options, cli_warehouse))?;
+    let user_warehouse: bool = if native_field(options, "job_settings")?.is_truthy()? {
+        given_settings().contains(WAREHOUSE_SETTING)
+    } else {
+        cli_warehouse
+    };
+    let models: BTreeMap<ObjectKey, String> = if user_warehouse {
+        BTreeMap::new()
+    } else {
+        model_warehouses((project, discovered))?
+    };
     let mut override_fields: Vec<(&str, Bound<'py, PyAny>)> = option_fields(
         options,
         &[
@@ -261,7 +276,8 @@ pub(crate) fn pipeline_result<'py>(
             ],
         )?),
     )?;
-    let (plan_output, job_fields) = job_plan_fields(job_settings.as_ref(), plan_output, options)?;
+    let (plan_output, job_fields) =
+        job_plan_fields((job_settings.as_ref(), &models), plan_output, options)?;
     let custom_materializations: Bound<'py, PyAny> =
         host_entry(py, UserCodeHost::LoadCustomMaterializations)?
             .call1((native_field(discovered, "materialization_files")?,))?;

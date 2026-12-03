@@ -330,7 +330,7 @@ impl PlannedJobSettings {
     }
 
     /// The warehouse a node's named job names, when one applies to it.
-    fn warehouse(&self, key: &ObjectKey) -> Option<&str> {
+    pub(crate) fn warehouse(&self, key: &ObjectKey) -> Option<&str> {
         self.value(key, node_setting(NodeConsumer::NodeWarehouses))?;
         self.settings
             .node_jobs
@@ -338,44 +338,6 @@ impl PlannedJobSettings {
             .iter()
             .find_map(|job| self.job_warehouses.get(job))
             .map(String::as_str)
-    }
-
-    /// Each SQL node's job warehouse, a test's only if all its nodes share it, and Python nodes'.
-    pub(crate) fn node_warehouses<'py>(
-        &self,
-        plan: &Bound<'py, PyAny>,
-    ) -> PyResult<(Bound<'py, PyDict>, Bound<'py, PyDict>)> {
-        let py: Python<'py> = plan.py();
-        let nodes: Bound<'py, PyDict> = PyDict::new(py);
-        let python: Bound<'py, PyDict> = PyDict::new(py);
-        if self.job_warehouses.is_empty() {
-            return Ok((nodes, python));
-        }
-        for key in native_field(plan, "execution_order")?.try_iter()? {
-            let key: Bound<'py, PyAny> = key?;
-            if let Some(warehouse) = self.warehouse(&native_key(&key)?) {
-                nodes.set_item(key, warehouse)?;
-            }
-        }
-        for entry in native_field(plan, "test_entries")?.try_iter()? {
-            let entry: Bound<'py, PyAny> = entry?;
-            let mut covered: BTreeSet<Option<&str>> = BTreeSet::new();
-            for dep in native_field(&entry, "scope_deps")?.try_iter()? {
-                covered.insert(self.warehouse(&native_key(&dep?)?));
-            }
-            let key: Bound<'py, PyAny> = native_field(&entry, "key")?;
-            match covered.into_iter().collect::<Vec<_>>().as_slice() {
-                [Some(warehouse)] => nodes.set_item(key, *warehouse)?,
-                _ if nodes.contains(&key)? => nodes.del_item(key)?,
-                _ => {}
-            }
-        }
-        for key in self.settings.values.keys().filter(|key| is_python(key)) {
-            if let Some(warehouse) = self.warehouse(key) {
-                python.set_item(&key.1, warehouse)?;
-            }
-        }
-        Ok((nodes, python))
     }
 
     /// The plan with its jobs' `run_tests` and, unless the command line decided, audit failures.
@@ -551,4 +513,51 @@ impl PlannedJobSettings {
             .value(&key, node_setting(NodeConsumer::AuditEntries))
             .and_then(Value::as_bool))
     }
+}
+
+/// Each SQL node's warehouse (its model's own `warehouse` over its job's), a test's only if all its nodes share one, and Python nodes' job warehouses.
+pub(crate) fn node_warehouses<'py>(
+    plan: &Bound<'py, PyAny>,
+    job_settings: Option<&PlannedJobSettings>,
+    models: &BTreeMap<ObjectKey, String>,
+) -> PyResult<(Bound<'py, PyDict>, Bound<'py, PyDict>)> {
+    let py: Python<'py> = plan.py();
+    let nodes: Bound<'py, PyDict> = PyDict::new(py);
+    let python: Bound<'py, PyDict> = PyDict::new(py);
+    let warehouse = |key: &ObjectKey| -> Option<&str> {
+        models
+            .get(key)
+            .map(String::as_str)
+            .or_else(|| job_settings.and_then(|settings| settings.warehouse(key)))
+    };
+    if models.is_empty() && job_settings.is_none_or(|settings| settings.job_warehouses.is_empty()) {
+        return Ok((nodes, python));
+    }
+    for key in native_field(plan, "execution_order")?.try_iter()? {
+        let key: Bound<'py, PyAny> = key?;
+        if let Some(warehouse) = warehouse(&native_key(&key)?) {
+            nodes.set_item(key, warehouse)?;
+        }
+    }
+    for entry in native_field(plan, "test_entries")?.try_iter()? {
+        let entry: Bound<'py, PyAny> = entry?;
+        let mut covered: BTreeSet<Option<&str>> = BTreeSet::new();
+        for dep in native_field(&entry, "scope_deps")?.try_iter()? {
+            covered.insert(warehouse(&native_key(&dep?)?));
+        }
+        let key: Bound<'py, PyAny> = native_field(&entry, "key")?;
+        match covered.into_iter().collect::<Vec<_>>().as_slice() {
+            [Some(warehouse)] => nodes.set_item(key, *warehouse)?,
+            _ if nodes.contains(&key)? => nodes.del_item(key)?,
+            _ => {}
+        }
+    }
+    if let Some(settings) = job_settings {
+        for key in settings.settings.values.keys().filter(|key| is_python(key)) {
+            if let Some(warehouse) = settings.warehouse(key) {
+                python.set_item(&key.1, warehouse)?;
+            }
+        }
+    }
+    Ok((nodes, python))
 }

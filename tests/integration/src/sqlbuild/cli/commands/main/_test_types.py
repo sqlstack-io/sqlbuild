@@ -1578,6 +1578,15 @@ class JobWarehouseOutputTestCase:
 
 
 @dataclass(frozen=True)
+class ModelWarehouseChangeTestCase:
+    """A built DuckDB view whose header changes, and the reason the next plan gives it."""
+
+    description: str
+    edited_header: str
+    expected_reason: str
+
+
+@dataclass(frozen=True)
 class JobFlagParityTestCase:
     """A single named job's run, and the global flags its node settings used to be."""
 

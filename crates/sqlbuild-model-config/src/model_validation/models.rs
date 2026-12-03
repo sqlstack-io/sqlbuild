@@ -1,6 +1,6 @@
 //! What the model validators read besides the effective config values.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use crate::errors::ConfigError;
 
@@ -23,6 +23,8 @@ pub struct ProjectValidationFacts {
     pub table_functions: HashSet<String>,
     /// The effective adapter name, when the project names one.
     pub adapter: Option<String>,
+    /// Each target defining warehouse names, with its names; a model's `warehouse` must be one of each.
+    pub warehouse_names: BTreeMap<String, BTreeSet<String>>,
 }
 
 /// One extracted SQL reference: its `SqlReferenceKind` value and name.

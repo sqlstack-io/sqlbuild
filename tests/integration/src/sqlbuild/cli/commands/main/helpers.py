@@ -1797,6 +1797,7 @@ alt = "ALT_WH"
 tasks = "TASKS_WH"
 dynamic = "DYNAMIC_WH"
 cli = "CLI_WH"
+large = "LARGE_WH"
 bad = "${ENV:SQB_EXAMPLE_BAD_JOB_WH}"
 """
 

@@ -84,6 +84,7 @@ LOADER_PROJECT_FILES: dict[str, str] = {
         'name = "orders"\nadapter = "duckdb"\n'
         '[connections.local]\ndatabase = "warehouse.duckdb"\n'
         '[targets.development]\nschema = "main"\n'
+        '[targets.development.warehouses]\nloads = "LOADS_WH"\nstage = "STAGE_WH"\n'
         "[settings]\nconcurrency = 1\n"
     ),
     "sql/sources/loaded.yml": (
@@ -155,12 +156,12 @@ LOADER_PROJECT_FILES: dict[str, str] = {
     "orchestration/jobs/loads_job.toml": (
         'name = "loads_job"\ndescription = "Inventory loads on their own warehouse."\n'
         'select = "source:raw_inventory"\n'
-        '[settings]\nwarehouse = "LOADS_WH"\n'
+        '[settings]\nwarehouse = "loads"\n'
     ),
     "orchestration/jobs/stage_job.toml": (
         'name = "stage_job"\ndescription = "Staged inventory on its own warehouse."\n'
         'select = "loader:stage_inventory"\n'
-        '[settings]\nwarehouse = "STAGE_WH"\n'
+        '[settings]\nwarehouse = "stage"\n'
     ),
     "orchestration/jobs/customers_job.toml": (
         'name = "customers_job"\ndescription = "Customers."\nselect = "customers"\n'

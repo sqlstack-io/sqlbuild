@@ -132,7 +132,7 @@ pub(crate) const DEFAULTS_KEYS: [&str; 34] = [
     "unaccounted_partition_policy",
 ];
 /// The MODEL header keys, which `[path_defaults]` entries may set.
-pub(crate) const MODEL_HEADER_KEYS: [&str; 73] = [
+pub(crate) const MODEL_HEADER_KEYS: [&str; 74] = [
     "alias",
     "append_cursor_inclusive",
     "audit_factories",
@@ -206,6 +206,7 @@ pub(crate) const MODEL_HEADER_KEYS: [&str; 73] = [
     "updated_at",
     "valid_from_column",
     "valid_to_column",
+    "warehouse",
 ];
 /// `[pools]`: each pool's limit, the most slots its runs may hold at once.
 pub(crate) const POOLS_KEY: &str = "pools";

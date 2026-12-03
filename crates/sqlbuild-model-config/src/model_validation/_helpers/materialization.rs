@@ -28,6 +28,7 @@ use crate::model_validation::constants::{
     MATERIALIZED_VIEW_ADAPTER_CODE, MATERIALIZED_VIEW_MATERIALIZATION, SNAPSHOT_DISALLOWED_KEYS,
     SNOWFLAKE_ADAPTER, SNOWFLAKE_MIN_LAG_SECONDS,
 };
+use crate::model_validation::constants::{MODEL_WAREHOUSE_KEY, WAREHOUSE_NAME_ERROR_CODE};
 use crate::model_validation::models::{
     ModelValidationFacts, ProjectValidationFacts, ValidationStop,
 };
@@ -535,4 +536,51 @@ fn unknown_form<N: AuthoredNode>(config: &ConfigView<'_, N>, forms: &[String]) -
         "{REFRESH_KEY} takes exactly one form, such as refresh (lag 1h); got: {}",
         forms.join(", ")
     ))
+}
+
+/// Check that `warehouse` is a name every target defining warehouse names defines (`C261`).
+pub(crate) fn check_model_warehouse<N: AuthoredNode>(
+    config: &ConfigView<'_, N>,
+    project: &ProjectValidationFacts,
+) -> Check {
+    let Some(name) = config.string(MODEL_WAREHOUSE_KEY)? else {
+        return Ok(());
+    };
+    if name.trim().is_empty() {
+        return Err(ValidationStop::Error(
+            config
+                .config_error(format!(
+                    "{MODEL_WAREHOUSE_KEY} must name a warehouse from a target's \
+                     [targets.<target>.warehouses]"
+                ))
+                .with_code(WAREHOUSE_NAME_ERROR_CODE),
+        ));
+    }
+    for (target, names) in &project.warehouse_names {
+        if names.contains(&name) {
+            continue;
+        }
+        let section: String = format!("targets.{target}.warehouses");
+        let help: String = if names.is_empty() {
+            format!("target {target} defines no warehouse names; add {name} under [{section}]")
+        } else {
+            format!(
+                "use a name target {target} defines ({}), or add {name} under [{section}]",
+                names
+                    .iter()
+                    .map(String::as_str)
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            )
+        };
+        return Err(ValidationStop::Error(
+            ConfigError::compile(format!(
+                "model '{}' names warehouse '{name}', which target {target} does not define",
+                config.model_name
+            ))
+            .with_code(WAREHOUSE_NAME_ERROR_CODE)
+            .with_help(help),
+        ));
+    }
+    Ok(())
 }

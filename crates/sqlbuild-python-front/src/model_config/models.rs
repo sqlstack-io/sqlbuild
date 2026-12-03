@@ -3,7 +3,9 @@
 use crate::attachments::main::argument_pairs::argument_pairs;
 use crate::attachments::main::config_argument_value::config_argument_value;
 use crate::authored_values::main::project_var_text::project_var_text;
+use crate::contracts::main::configured_target_names::configured_target_names;
 use crate::contracts::main::resolve_effective_adapter_name::resolve_effective_adapter_name;
+use crate::contracts::main::target_warehouse_names::target_warehouse_names;
 use crate::discovery::main::project::each::each;
 use crate::discovery::models::NativeModelFile;
 use crate::model_config::_helpers::config::config_classes::built_config;
@@ -120,7 +122,7 @@ use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_base::result_output::main::json_value::json_value;
 use std::cell::RefCell;
-use std::collections::HashSet;
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::sync::Arc;
 use std::sync::Mutex;
 
@@ -1357,17 +1359,29 @@ impl NativeModelValidator {
             })?
             .into_iter()
             .collect();
-        let adapter: Option<String> = resolve_effective_adapter_name(
+        let configs = (
             &native_field(&inputs, "project_config")?,
             &native_field(&inputs, "local_config")?,
-        )?
-        .extract()?;
-        Self::new(
+        );
+        let adapter: Option<String> =
+            resolve_effective_adapter_name(configs.0, configs.1)?.extract()?;
+        let mut warehouse_names: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+        for target in configured_target_names(configs.0, configs.1)? {
+            let names: BTreeSet<String> = target_warehouse_names(configs, &target)?
+                .into_keys()
+                .collect();
+            if !names.is_empty() {
+                warehouse_names.insert(target, names);
+            }
+        }
+        let mut validator: Self = Self::new(
             names,
             custom_materializations,
             microbatch_concurrency,
             adapter,
-        )
+        )?;
+        validator.project.warehouse_names = warehouse_names;
+        Ok(validator)
     }
 
     /// The discovered model names references resolve against.
@@ -1400,6 +1414,7 @@ impl NativeModelValidator {
                 functions,
                 table_functions,
                 adapter,
+                warehouse_names: BTreeMap::new(),
             },
         })
     }

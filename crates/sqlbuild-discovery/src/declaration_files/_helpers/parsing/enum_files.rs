@@ -2,12 +2,13 @@
 
 use crate::declaration_files::_helpers::checks::identities::validate_public_identity;
 use crate::declaration_files::_helpers::checks::python_values::{
-    PythonType, WordRules, failure, get, is_identifier, python_str, python_type, unknown_keys,
+    PythonType, WordRules, failure, get, python_str, python_type, unknown_keys,
 };
 use crate::declaration_files::_helpers::checks::stops::ParseStop;
 use crate::declaration_files::_helpers::parsing::declaration_headers::declaration_headers;
 use crate::declaration_files::models::{EnumDeclaration, EnumFile};
 use crate::models::FailureKind;
+use sqlbuild_core::identifier_text::main::is_ascii_identifier::is_ascii_identifier;
 use sqlbuild_sqltext::compiler::models::AuthoredValue;
 
 const ENUM_KEYS: [&str; 2] = ["name", "members"];
@@ -93,7 +94,7 @@ pub(crate) fn declaration_name(
         Some(value) => python_str(value, WordRules { file_path })?,
         None => None,
     };
-    let Some(name) = name.filter(|name| is_identifier(name)) else {
+    let Some(name) = name.filter(|name| is_ascii_identifier(name)) else {
         return Err(declaration(format!(
             "{file_path} {kind} name must be a SQL identifier"
         )));
@@ -110,7 +111,7 @@ fn shorthand_members(
     let mut members: Vec<(String, AuthoredValue)> = Vec::with_capacity(items.len());
     for item in items {
         let Some(member) =
-            python_str(item, WordRules { file_path })?.filter(|member| is_identifier(member))
+            python_str(item, WordRules { file_path })?.filter(|member| is_ascii_identifier(member))
         else {
             return Err(declaration(format!(
                 "{file_path} enum '{enum_name}' shorthand members must be identifiers"
@@ -133,7 +134,7 @@ fn explicit_members(
 ) -> Result<Vec<(String, AuthoredValue)>, ParseStop> {
     let mut members: Vec<(String, AuthoredValue)> = Vec::with_capacity(items.len());
     for (member, value) in items {
-        if !is_identifier(member) {
+        if !is_ascii_identifier(member) {
             return Err(declaration(format!(
                 "{file_path} enum '{enum_name}' member name must be a SQL identifier"
             )));

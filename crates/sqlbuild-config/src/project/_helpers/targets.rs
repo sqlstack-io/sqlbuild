@@ -25,6 +25,7 @@ use crate::project::models::{Built, ConfigFile};
 use crate::project::types::{Entries, Fields, Loaded};
 use crate::recall::constants::RECALL_SECTION;
 use crate::recall::main::recall_section::recall_section;
+use sqlbuild_core::identifier_text::main::is_ascii_identifier::is_ascii_identifier;
 
 /// Policy fields of a target, with the enum each projects to.
 const TARGET_POLICIES: [(&str, &str); 3] = [
@@ -326,7 +327,7 @@ fn target_warehouses(payload: Option<&ConfigValue>, target: TargetPlace<'_>) -> 
         .iter()
         .map(|(key, value)| {
             let name = key_name(key);
-            if !is_warehouse_name(name) {
+            if !is_ascii_identifier(name) {
                 return Err(ConfigFailure::at(
                     target.file,
                     format!("{label} names {name:?}; a warehouse name is a letter or underscore followed by letters, digits or underscores"),
@@ -347,22 +348,13 @@ fn target_warehouses(payload: Option<&ConfigValue>, target: TargetPlace<'_>) -> 
         .map(Built::Dict)
 }
 
-/// Whether `name` can name a warehouse in `[targets.<t>.warehouses]`: an identifier, so it is never mistaken for a warehouse itself.
-fn is_warehouse_name(name: &str) -> bool {
-    let mut characters = name.chars();
-    characters
-        .next()
-        .is_some_and(|first| first.is_ascii_alphabetic() || first == '_')
-        && characters.all(|character| character.is_ascii_alphanumeric() || character == '_')
-}
-
 /// The target's `build_warehouse`, `query_warehouse` and `sync_warehouse`: names from its `warehouses`, never templates, so compile can check them.
 fn group_warehouses(mapping: &Entries, target: TargetPlace<'_>) -> Loaded<Fields> {
     WAREHOUSE_GROUP_KEYS
         .into_iter()
         .map(|key| match get(mapping, key) {
             None => Ok((key, none())),
-            Some(ConfigValue::String(text)) if is_warehouse_name(str::trim(text)) => Ok((
+            Some(ConfigValue::String(text)) if is_ascii_identifier(str::trim(text)) => Ok((
                 key,
                 Built::Value(ConfigValue::String(str::trim(text).to_owned())),
             )),

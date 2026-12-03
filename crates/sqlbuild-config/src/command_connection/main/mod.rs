@@ -5,6 +5,7 @@ pub mod check_preview_target;
 pub mod cli_named_warehouse;
 pub mod job_named_warehouse;
 pub mod missing_connection_error;
+pub mod model_named_warehouse;
 pub mod snowflake_key_warning;
 pub mod unsupported_cli_warehouse;
 pub mod unsupported_job_warehouse;
