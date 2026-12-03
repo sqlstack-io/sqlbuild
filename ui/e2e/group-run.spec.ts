@@ -1006,17 +1006,16 @@ test('a group run taking the newest version says when a newer one is out, and a 
 
 test('a group run that passed over a version says which and why, in its header, its log and the runs list', async ({ page }) => {
 	const { fake, run } = server(['load_orders', 'stage_orders']);
-	run.skippedVersions = [{ generation: 2, reason_code: 'member_removed', message: 'removes stage_orders from the group' }];
+	run.skippedVersions = [{ generation: 2, job_key: 'stage_orders', reason_code: 'member_removed', message: 'removes stage_orders from the group' }];
 	const at = new Date(Date.now() - 30_000).toISOString();
 	// The scheduler's fact names the job it is about, not a node.
 	fake.runEvents[run.id] = [{ storage_id: 1, event_id: 'skip-1', invocation_id: `scheduler/${run.id}`, occurred_at: at, event_type: 'run_version_skipped', severity: 'warning', producer: 'sqlbuild', resource_kind: 'job', resource_name: 'load_orders', resource_id: null, message: 'load_orders skipped version 2, which removes stage_orders from the group' }];
 	await fake.install(page);
 	await page.goto(`/runs/${run.id}`);
 	const note = page.getByTestId('skipped-versions');
-	await expect(note).toHaveText('1 job stayed on v1 · v2 removes a job', { timeout: 20_000 });
+	await expect(note).toHaveText('1 job stayed behind · v2 removes a job', { timeout: 20_000 });
 	await note.click();
 	await expect(page.getByText('Not used: removes stage_orders from the group')).toBeVisible();
-	await expect(page.getByText('Jobs stay on v1 until a newer version fits.')).toBeVisible();
 	await page.keyboard.press('Escape');
 
 	const line = page.locator('.log tbody tr').filter({ hasText: 'skipped version 2' });
@@ -1056,10 +1055,23 @@ test('a group run whose jobs all started on a newer version than its own counts 
 	await expect(page.getByTestId('version-chip')).toHaveCount(0);
 
 	// Then v3 was passed over: the jobs stay on v2, not on the run's own v1.
-	run.skippedVersions = [{ generation: 3, reason_code: 'writes_more', message: 'writes 2 more nodes in stage_orders' }];
+	// A job's retry with a narrower selection passes over v3 for a different reason: still one job. Two jobs
+	// that skip v3 for the same reason show it once in the popover.
+	run.skippedVersions = [
+		{ generation: 3, job_key: 'stage_orders', reason_code: 'writes_more', message: 'makes stage_orders also write orders_daily and 1 more' },
+		{ generation: 3, job_key: 'stage_orders', reason_code: 'writes_more', message: 'makes stage_orders also write orders_daily' }
+	];
 	await page.reload();
 	const note = page.getByTestId('skipped-versions');
-	await expect(note).toHaveText('1 job stayed on v2 · v3 writes more', { timeout: 20_000 });
+	await expect(note).toHaveText('1 job stayed behind · v3 writes more', { timeout: 20_000 });
+	await expect(note).toHaveClass(/\bwarn\b/);
+
+	run.skippedVersions = [
+		{ generation: 3, job_key: 'load_orders', reason_code: 'group_removed', message: 'removes the group nightly' },
+		{ generation: 3, job_key: 'stage_orders', reason_code: 'group_removed', message: 'removes the group nightly' }
+	];
+	await page.reload();
+	await expect(note).toHaveText('2 jobs stayed behind · v3 removes the group', { timeout: 20_000 });
 	await note.click();
-	await expect(page.getByText('Jobs stay on v2 until a newer version fits.')).toBeVisible();
+	await expect(page.getByText('Not used: removes the group nightly')).toHaveCount(1);
 });

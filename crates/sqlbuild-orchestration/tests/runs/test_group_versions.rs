@@ -245,6 +245,14 @@ fn given_a_version_that_cant_serve_a_member_when_that_member_starts_then_it_runs
                 "{}: marts passes over version 3, which can't serve it, and runs version 2; the group records the skip",
                 test_case.description
             );
+            assert!(
+                record(group)
+                    .skipped_versions
+                    .iter()
+                    .all(|skip| skip.job_key == "marts_job"),
+                "{}: each skip names the job that passed over it",
+                test_case.description
+            );
             let context = AuditContext {
                 actor: "test-operator".into(),
                 granting_role: "control-store-owner".into(),

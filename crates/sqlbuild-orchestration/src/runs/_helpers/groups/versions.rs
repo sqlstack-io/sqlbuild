@@ -85,6 +85,7 @@ pub(crate) async fn member_on_newest(
                 generation,
                 reason_code: reason_code.into(),
                 message,
+                job_key: request.job_key.clone().unwrap_or_default(),
             }),
         }
     }
@@ -419,9 +420,16 @@ pub(crate) async fn group_skipped_versions(
                     .map_err(|error| ControlError::Invalid(error.to_string()))?,
                 other => other.clone(),
             };
-            let skip: SkippedVersion =
+            let mut skip: SkippedVersion =
                 serde_json::from_value(payload["version"]["skipped"].clone())
                     .map_err(|error| ControlError::Invalid(error.to_string()))?;
+            // Skips recorded before they named their job still have it beside them.
+            if skip.job_key.is_empty() {
+                payload["version"]["job_key"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .clone_into(&mut skip.job_key);
+            }
             let invocation: String = row["invocation_id"].as_str().unwrap_or_default().to_owned();
             skipped.entry(invocation).or_default().insert(skip);
         }

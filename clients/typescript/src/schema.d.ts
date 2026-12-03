@@ -6072,6 +6072,8 @@ export interface components {
         SkippedVersion: {
             /** Format: int64 */
             generation: number;
+            /** @description The member job that passed over the version. */
+            job_key?: string;
             /** @description The reason as one plain sentence, such as `removes support_job from the group`. */
             message: string;
             /** @description Why: `group_removed`, `member_removed`, `selection_removed`, `writes_more`, `rewrites_history` or `unreadable`. */

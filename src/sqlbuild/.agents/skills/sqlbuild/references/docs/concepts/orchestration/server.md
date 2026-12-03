@@ -279,7 +279,7 @@ and [`platform_event` sensors](sensors.md).
 | `failed_audits`, `failed_audit_count` | First 20 blocking audit failures (`name`, `node_key`, `sqlstate`, `message`, `failing_rows`) and total count |
 | `succeeded_node_count`, `skipped_node_count`, `skipped_nodes` | Counts and first 20 skipped node keys |
 | `root_failures`, `root_failure_count` | Group runs only: first 20 root failures (`job_key`, `node_key`, `blocked_jobs`, `blocked_nodes`, `blocked_node_count`) |
-| `skipped_versions` | Group runs only: snapshots members passed over (`generation`, `reason_code`, `message`) |
+| `skipped_versions` | Group runs only: snapshots members passed over (`generation`, `job_key`, `reason_code`, `message`) |
 
 Messages are redacted and truncated to 2,000 characters.
 

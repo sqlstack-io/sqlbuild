@@ -1,6 +1,6 @@
 <script lang="ts">
 	// The header's note when a group run's jobs passed over a newer version. The newest skip shows amber,
-	// as how many jobs stayed on which version and why, until a later version is taken up; a click opens what was skipped, when, why, and a link to its changes.
+	// as how many jobs stayed behind and why, until a later version is taken up; a click opens what was skipped, when, why, and a link to its changes.
 	import * as Popover from '$lib/components/ui/popover';
 	import { to } from '$lib/paths';
 	import { formatAgo, formatStamp } from '$lib/format/time';
@@ -22,13 +22,25 @@
 		selection_removed: 'removes nodes',
 		unreadable: 'couldn’t be read'
 	};
-	/** The newest skip as one line: how many jobs stayed, on which version, and why; each skip names one job. */
+	/** The newest skip as one line: how many jobs passed over it, and why. */
 	const summary = $derived.by(() => {
 		if (!current) return null;
 		const skips = skipped.filter((s) => s.generation === current.generation);
+		const jobs = new Set(skips.map((s) => s.job)).size;
 		const reasons = new Set(skips.map((s) => s.reason));
 		const reason = reasons.size === 1 ? (why[current.reason] ?? 'can’t serve them') : 'can’t serve them';
-		return `${skips.length === 1 ? '1 job' : `${skips.length} jobs`} stayed on v${newestUsed} · v${current.generation} ${reason}`;
+		return `${jobs === 1 ? '1 job' : `${jobs} jobs`} stayed behind · v${current.generation} ${reason}`;
+	});
+	/** Each skipped version once, newest first, with its distinct reasons; a few show, the rest as a count. */
+	const SHOWN = 3;
+	const versions = $derived.by(() => {
+		const by = new Map<number, string[]>();
+		for (const s of skipped) {
+			const messages = by.get(s.generation) ?? [];
+			if (!messages.includes(s.message)) messages.push(s.message);
+			by.set(s.generation, messages);
+		}
+		return [...by].map(([generation, messages]) => ({ generation, messages }));
 	});
 </script>
 
@@ -39,16 +51,16 @@
 			{summary ?? `${skipped.length === 1 ? '1 version' : `${skipped.length} versions`} skipped`}
 		</Popover.Trigger>
 		<Popover.Content class="skip-pop" side="bottom" align="start">
-			{#each skipped as s (s.generation)}
-				{@const pub = view.publication(s.generation)}
-				<div class="item" class:past={s !== current}>
+			{#each versions as v (v.generation)}
+				{@const pub = view.publication(v.generation)}
+				<div class="item" class:past={v.generation !== current?.generation}>
 					<div class="line1">
-						<b>v{s.generation}</b>
+						<b>v{v.generation}</b>
 						{#if pub}<span class="faint" title={formatStamp(pub.publishedAt)}>published {formatAgo(pub.publishedAt, app.now)}{pub.publishedBy ? ` by ${pub.publishedBy.displayName}` : ''}</span>{/if}
 					</div>
-					<div>Not used: {s.message}</div>
-					{#if s === current}<div class="faint">Jobs stay on v{newestUsed} until a newer version fits.</div>{/if}
-					<a href={to(`/changes#gen-${s.generation}`)}>View v{s.generation} changes →</a>
+					{#each v.messages.slice(0, SHOWN) as message (message)}<div>Not used: {message}</div>{/each}
+					{#if v.messages.length > SHOWN}<div class="faint">and {v.messages.length - SHOWN} more</div>{/if}
+					<a href={to(`/changes#gen-${v.generation}`)}>View v{v.generation} changes →</a>
 				</div>
 			{/each}
 		</Popover.Content>

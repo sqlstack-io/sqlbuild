@@ -101,10 +101,10 @@ pin_version = true
 
 - A running member finishes on its snapshot; a retry starts on the newest compatible snapshot.
 - A member skips a newer snapshot that removes the group or member, drops a queued node, or widens
-  what the job writes or replays. The member and its retries stay on the newest snapshot that fits,
-  so a fix in the skipped snapshot is not in this group run. To get it, start a new run of the
-  group or job.
-- A skip shows in the group run's header (for example `2 jobs stayed on v20 · v21 writes more`), in
+  what the job writes or replays, and starts on the newest snapshot that fits. A retry starts on the
+  newest snapshot that fits it, which can be one the member skipped. When none fits, start a new run
+  of the group or job to get the fix.
+- A skip shows in the group run's header (for example `2 jobs stayed behind · v21 writes more`), in
   its log, and as a `version_skipped` [platform event](/docs/concepts/orchestration/server#receive-platform-events)
   for webhooks and `platform_event` sensors, sent once per job and snapshot as the member starts.
 - If a later member reads a node an earlier member built on an older snapshot that has since
