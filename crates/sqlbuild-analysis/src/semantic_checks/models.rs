@@ -325,6 +325,22 @@ pub struct MetadataSqlTest {
     pub ctes: Vec<(String, Vec<String>)>,
 }
 
+/// One scenario's file text and its ref fixtures of models with an enforced contract.
+#[derive(Clone, Debug)]
+pub struct MetadataScenario {
+    pub contents: Arc<str>,
+    pub fixtures: Vec<ContractFixture>,
+}
+
+/// One ref fixture's typed inferred columns and the enforced contract columns of its model.
+#[derive(Clone, Debug)]
+pub struct ContractFixture {
+    pub cte_name: String,
+    pub model: String,
+    pub columns: Vec<(String, String)>,
+    pub contract: Vec<(String, String)>,
+}
+
 /// Python's `get_semantic_metadata_diagnostics` inputs, apart from resource SQL.
 #[derive(Clone, Debug)]
 pub struct MetadataRequest {
@@ -339,6 +355,7 @@ pub struct MetadataRequest {
     pub models: Vec<MetadataModel>,
     pub sources: Vec<MetadataSource>,
     pub sql_tests: Vec<MetadataSqlTest>,
+    pub scenarios: Vec<MetadataScenario>,
 }
 
 /// One metadata error located in its resource's text.
@@ -367,6 +384,8 @@ pub struct MetadataOutcome {
     pub sources: Vec<(usize, MetadataFinding)>,
     /// `(SQL test index, error, end column)`.
     pub sql_tests: Vec<(usize, MetadataFinding, i64)>,
+    /// `(scenario index, error, end column)`.
+    pub scenarios: Vec<(usize, MetadataFinding, i64)>,
     pub fallback_types: Vec<String>,
 }
 

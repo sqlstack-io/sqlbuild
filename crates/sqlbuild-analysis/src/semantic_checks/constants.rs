@@ -3,6 +3,7 @@
 pub(crate) const UNKNOWN_COLUMN_CODE: &str = "B002";
 pub(crate) const COMPARISON_CODE: &str = "B217";
 pub(crate) const SQL_TEST_COLUMN_CODE: &str = "B302";
+pub(crate) const SCENARIO_FIXTURE_TYPE_CODE: &str = "B303";
 pub(crate) const SEMANTIC_CODE_PREFIX: &str = "B";
 pub(crate) const MODEL_RESOURCE_TYPE: &str = "model";
 pub(crate) const GENERIC_DIALECT: &str = "generic";

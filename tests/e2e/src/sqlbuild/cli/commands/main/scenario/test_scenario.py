@@ -1868,10 +1868,10 @@ def test_given_enforced_contract_when_replaying_locally_then_types_compare_by_me
             expected_fragment="PASS=1  FAIL=0  TOTAL=1",
         ),
         LocalFixtureTypeTestCase(
-            description="a text fixture for a numeric contract column is typed as text",
+            description="a text fixture for a numeric contract column fails compile",
             fixture_type="VARCHAR",
-            expected_returncode=2,
-            expected_fragment="SQLBabel can't convert + for these types",
+            expected_returncode=1,
+            expected_fragment="[B303] tests/scenarios/down__no_years.sql:4:69:",
         ),
     ],
     ids=lambda case: case.description,
@@ -1893,4 +1893,6 @@ def test_given_ref_fixture_type_when_replaying_locally_then_comparisons_bind(
     )
 
     assert replayed.returncode == test_case.expected_returncode, replayed.stdout + replayed.stderr
-    assert test_case.expected_fragment in replayed.stdout, replayed.stdout + replayed.stderr
+    assert test_case.expected_fragment in replayed.stdout + replayed.stderr, (
+        replayed.stdout + replayed.stderr
+    )

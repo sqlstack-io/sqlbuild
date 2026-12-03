@@ -11,11 +11,12 @@ use crate::semantic_checks::main::complete_semantic_diagnostics::complete_semant
 use crate::semantic_checks::main::finish_type_recovery::finish_type_recovery;
 use crate::semantic_checks::main::plan_type_recovery::plan_type_recovery;
 use crate::semantic_checks::models::{
-    AuditSqlInput, CompletedDiagnostic, CompletionModel, CompletionRequest, DiagnosticOwner,
-    FinalDiagnostic, HookModelInput, LineageOutput, MetadataFinding, MetadataFunction,
-    MetadataModel, MetadataOutcome, MetadataRequest, MetadataSource, MetadataSqlTest, ModelBinding,
-    ModelMetadataFindings, RawBinding, RecoveryModel, ResourceSqlRequest, SemanticDiagnostic,
-    SemanticFailure, SemanticLocation, TypeRecoveryPlan, TypeRecoveryRequest, TypeRecoveryStep,
+    AuditSqlInput, CompletedDiagnostic, CompletionModel, CompletionRequest, ContractFixture,
+    DiagnosticOwner, FinalDiagnostic, HookModelInput, LineageOutput, MetadataFinding,
+    MetadataFunction, MetadataModel, MetadataOutcome, MetadataRequest, MetadataScenario,
+    MetadataSource, MetadataSqlTest, ModelBinding, ModelMetadataFindings, RawBinding,
+    RecoveryModel, ResourceSqlRequest, SemanticDiagnostic, SemanticFailure, SemanticLocation,
+    TypeRecoveryPlan, TypeRecoveryRequest, TypeRecoveryStep,
 };
 use crate::semantic_checks::tests::test_types::{
     CompletionTestCase, DescribedDiagnostic, MetadataTestCase, OperandTypeTestCase,
@@ -605,6 +606,16 @@ pub(crate) fn metadata_request(test_case: &MetadataTestCase) -> MetadataRequest 
                 ("helper".to_owned(), strings(&["zzz"])),
             ],
         }],
+        scenarios: vec![MetadataScenario {
+            contents: "SCENARIO ();\nWITH __ref__stg AS (SELECT '1' AS order_id, 2.5 AS amount)\n"
+                .into(),
+            fixtures: vec![ContractFixture {
+                cte_name: "__ref__stg".to_owned(),
+                model: "stg".to_owned(),
+                columns: shape(&[("order_id", "VARCHAR"), ("amount", "DECIMAL(2,1)")]),
+                contract: shape(&[("ORDER_ID", "INTEGER"), ("amount", "BIGINT")]),
+            }],
+        }],
     }
 }
 
@@ -699,6 +710,17 @@ pub(crate) fn expected_checked_outcome() -> MetadataOutcome {
                 48,
             ),
             54,
+        )],
+        scenarios: vec![(
+            0,
+            metadata_finding(
+                "B303",
+                "ref fixture '__ref__stg' column 'order_id' has type VARCHAR, but model 'stg' \
+                 enforces INTEGER in its contract",
+                2,
+                35,
+            ),
+            43,
         )],
         fallback_types: Vec::new(),
     }

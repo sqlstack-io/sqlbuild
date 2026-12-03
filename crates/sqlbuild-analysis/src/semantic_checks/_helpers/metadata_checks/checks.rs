@@ -17,12 +17,12 @@ use crate::semantic_checks::_helpers::metadata_checks::positions::{
 };
 use crate::semantic_checks::_helpers::sql_text::text::casefold;
 use crate::semantic_checks::constants::{
-    CURSOR_INPUTS_KEY, SQL_TEST_COLUMN_CODE, SQL_TEST_CTE_PATTERN, TYPE_MISMATCH_CODE,
-    UNKNOWN_COLUMN_REFERENCE_CODE, UNKNOWN_TYPE,
+    CURSOR_INPUTS_KEY, SCENARIO_FIXTURE_TYPE_CODE, SQL_TEST_COLUMN_CODE, SQL_TEST_CTE_PATTERN,
+    TYPE_MISMATCH_CODE, UNKNOWN_COLUMN_REFERENCE_CODE, UNKNOWN_TYPE,
 };
 use crate::semantic_checks::models::{
     MetadataFinding, MetadataFunction, MetadataModel, MetadataOutcome, MetadataRequest,
-    MetadataSource, MetadataSqlTest, ModelMetadataFindings, SemanticFailure,
+    MetadataScenario, MetadataSource, MetadataSqlTest, ModelMetadataFindings, SemanticFailure,
 };
 use crate::semantic_validation::models::ProjectCatalog;
 use crate::type_system::models::TypeFamily;
@@ -79,10 +79,12 @@ pub(crate) fn check_metadata(
     }
     let sources = source_errors(&request.sources, &shapes)?;
     let sql_tests = sql_test_errors(&request.sql_tests, &shapes)?;
+    let scenarios = scenario_errors(&request.scenarios, &families)?;
     Ok(MetadataOutcome {
         models,
         sources,
         sql_tests,
+        scenarios,
         fallback_types: families.fallback_types(),
     })
 }
@@ -279,6 +281,51 @@ fn sql_test_errors(
                     index,
                     MetadataFinding {
                         code: SQL_TEST_COLUMN_CODE,
+                        message,
+                        line,
+                        column,
+                    },
+                    column + width,
+                ));
+            }
+        }
+    }
+    Ok(errors)
+}
+
+/// B303 for ref fixture columns whose type contradicts the mocked model's enforced contract.
+fn scenario_errors(
+    scenarios: &[MetadataScenario],
+    families: &Families,
+) -> Result<Vec<(usize, MetadataFinding, i64)>, SemanticFailure> {
+    let mut errors: Vec<(usize, MetadataFinding, i64)> = Vec::new();
+    for (index, scenario) in scenarios.iter().enumerate() {
+        for fixture in &scenario.fixtures {
+            let contract: HashMap<String, &str> = fixture
+                .contract
+                .iter()
+                .map(|(name, column_type)| (column_name_key(name), column_type.as_str()))
+                .collect();
+            for (column_name, fixture_type) in &fixture.columns {
+                let Some(contract_type) = contract.get(&column_name_key(column_name)) else {
+                    continue;
+                };
+                if !families.different(contract_type, fixture_type)? {
+                    continue;
+                }
+                let offset: usize =
+                    find_code_point(&scenario.contents, &fixture.cte_name).unwrap_or(0);
+                let (line, column) = text_position(&scenario.contents, column_name, offset)?;
+                let width: i64 = i64::try_from(column_name.chars().count()).unwrap_or(i64::MAX);
+                let message = format!(
+                    "ref fixture '{}' column '{column_name}' has type {fixture_type}, but model \
+                     '{}' enforces {contract_type} in its contract",
+                    fixture.cte_name, fixture.model
+                );
+                errors.push((
+                    index,
+                    MetadataFinding {
+                        code: SCENARIO_FIXTURE_TYPE_CODE,
                         message,
                         line,
                         column,
