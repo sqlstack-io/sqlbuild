@@ -1032,7 +1032,14 @@ class CommandWarehouseCliTestCase:
     description: str
     argv: tuple[str, ...]
     expected_warehouse: str
-    warehouses_section: str = 'build_warehouse = "build"\nquery_warehouse = "query"\n\n[targets.dev.warehouses]\nbuild = "BUILD_WH"\nquery = "ADHOC_WH"\n'
+    warehouses_section: str = (
+        'build_warehouse = "build"\n'
+        'query_warehouse = "query"\n'
+        "\n"
+        "[targets.dev.warehouses]\n"
+        'build = "BUILD_WH"\n'
+        'query = "ADHOC_WH"\n'
+    )
     local_config: str = ""
 
 
@@ -1043,7 +1050,14 @@ class CommandWarehouseOutputTestCase:
     description: str
     argv: tuple[str, ...]
     expected_fragments: tuple[str, ...]
-    warehouses_section: str = 'build_warehouse = "build"\nquery_warehouse = "query"\n\n[targets.dev.warehouses]\nbuild = "BUILD_WH"\nquery = "ADHOC_WH"\n'
+    warehouses_section: str = (
+        'build_warehouse = "build"\n'
+        'query_warehouse = "query"\n'
+        "\n"
+        "[targets.dev.warehouses]\n"
+        'build = "BUILD_WH"\n'
+        'query = "ADHOC_WH"\n'
+    )
     local_config: str = ""
     environment: tuple[tuple[str, str], ...] = ()
 
@@ -1066,7 +1080,14 @@ class CommandWarehouseExitTestCase:
     expected_exit_code: int
     expected_fragments: tuple[str, ...]
     expected_connect_calls: int = 0
-    warehouses_section: str = 'build_warehouse = "build"\nquery_warehouse = "query"\n\n[targets.dev.warehouses]\nbuild = "BUILD_WH"\nquery = "ADHOC_WH"\n'
+    warehouses_section: str = (
+        'build_warehouse = "build"\n'
+        'query_warehouse = "query"\n'
+        "\n"
+        "[targets.dev.warehouses]\n"
+        'build = "BUILD_WH"\n'
+        'query = "ADHOC_WH"\n'
+    )
     local_config: str = ""
 
 
@@ -1553,6 +1574,7 @@ class JobWarehouseOutputTestCase:
     argv: tuple[str, ...]
     expected_exit_code: int
     expected_fragment: str
+    extra_files: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)

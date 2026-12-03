@@ -16,6 +16,7 @@ from tests.integration.src.sqlbuild.cli.commands.main.helpers import (
     CONCURRENCY_VARIABLE,
     dynamic_refresh_warehouses,
     install_writable_offline_snowflake,
+    job_file,
     run_cli_exit_code,
     unit_test_sql,
     warehouse_switches,
@@ -24,6 +25,9 @@ from tests.integration.src.sqlbuild.cli.commands.main.helpers import (
     write_project_files,
 )
 
+_TYPO_JOB: dict[str, str] = {
+    "orchestration/jobs/typo_wh_job.toml": job_file("typo_wh_job", "stg", "ordrs")
+}
 _BOTH_JOBS: tuple[str, ...] = (
     "--select",
     "stg",
@@ -56,7 +60,7 @@ _BOTH_JOBS: tuple[str, ...] = (
         ),
         JobWarehouseSwitchTestCase(
             description="--warehouse wins over every named job, even ones that would conflict",
-            argv=("build", "--warehouse", "CLI_WH", *_BOTH_JOBS, "job:refunds_alt_job"),
+            argv=("build", "--warehouse", "cli", *_BOTH_JOBS, "job:refunds_alt_job"),
             expected_connect_warehouses=frozenset({"CLI_WH"}),
             expected_switches=(),
         ),
@@ -148,16 +152,43 @@ def test_given_named_jobs_with_warehouses_when_building_then_each_node_runs_on_i
             expected_exit_code=1,
             expected_fragment=(
                 "error[S027]: model:refunds is selected through jobs refunds_wh_job and "
-                'refunds_alt_job, which set warehouse differently ("REFUNDS_WH" and "ALT_WH")'
+                'refunds_alt_job, which set warehouse differently ("refunds" and "alt")'
             ),
         ),
         JobWarehouseOutputTestCase(
-            description="a job warehouse that is not an identifier fails before building",
+            description="a job naming a warehouse its target does not define fails before planning",
+            argv=("plan", *_BOTH_JOBS, "job:typo_wh_job"),
+            expected_exit_code=1,
+            expected_fragment=(
+                "error[C261]: job typo_wh_job names warehouse 'ordrs', which target dev does not "
+                "define"
+            ),
+            extra_files=_TYPO_JOB,
+        ),
+        JobWarehouseOutputTestCase(
+            description="a single job's unknown warehouse name fails the whole build, not dropped",
+            argv=("build", "--select", "job:typo_wh_job"),
+            expected_exit_code=1,
+            expected_fragment=(
+                "error[C261]: job typo_wh_job names warehouse 'ordrs', which target dev does not "
+                "define"
+            ),
+            extra_files=_TYPO_JOB,
+        ),
+        JobWarehouseOutputTestCase(
+            description="a job's unknown warehouse name offers building without job settings",
+            argv=("build", "--select", "job:typo_wh_job"),
+            expected_exit_code=1,
+            expected_fragment="or build with --no-job-settings",
+            extra_files=_TYPO_JOB,
+        ),
+        JobWarehouseOutputTestCase(
+            description="a job's name expanding to a non-identifier fails before building",
             argv=("plan", "--select", "job:bad_wh_job"),
             expected_exit_code=1,
             expected_fragment=(
-                "error[C261]: job bad_wh_job sets warehouse 'bad wh', which is not a valid "
-                "Snowflake warehouse identifier"
+                "error[C261]: sqlbuild_project.toml [targets.dev.warehouses] bad resolves to "
+                "'bad wh', which is not a valid Snowflake warehouse identifier"
             ),
         ),
     ],
@@ -170,6 +201,8 @@ def test_given_named_jobs_with_warehouses_when_planning_or_building_then_output_
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     write_job_warehouse_project(project_dir=tmp_path)
+    write_project_files(project_dir=tmp_path, files=test_case.extra_files)
+    monkeypatch.setenv("SQB_EXAMPLE_BAD_JOB_WH", "bad wh")
     install_writable_offline_snowflake(monkeypatch)
 
     exit_code: int = run_cli_exit_code(test_case.argv, tmp_path)

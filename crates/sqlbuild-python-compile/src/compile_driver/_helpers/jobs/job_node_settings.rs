@@ -3,7 +3,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use pyo3::IntoPyObject;
-use pyo3::PyErr;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::{PyBool, PyDict, PyDictMethods, PyFrozenSet, PyTuple};
 use serde_json::Value;
@@ -20,11 +19,7 @@ use sqlbuild_analysis::job_settings::models::SettingScope;
 use sqlbuild_analysis::job_settings::models::{
     DeclaredRun, NodeConsumer, NodeJobSettings, ResolvedJobSettings,
 };
-use sqlbuild_config::command_connection::errors::CommandConnectionError;
-use sqlbuild_config::command_connection::main::check_job_warehouse::check_job_warehouse;
 use sqlbuild_config::command_connection::main::unsupported_job_warehouse::unsupported_job_warehouse;
-use sqlbuild_python_base::records::main::construct::new_error::new_error;
-use sqlbuild_python_base::records::types::ErrorId;
 use sqlbuild_python_project::job_settings::main::given_settings::given_settings;
 
 use crate::compile_driver::main::setup::project_graph::project_graph;
@@ -33,6 +28,9 @@ use sqlbuild_python_base::boundary::main::compiler_guard::compiler_guard;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::replaced::replaced;
 use sqlbuild_python_front::compile_driver::main::session_warehouse_support::session_warehouse_support;
+use sqlbuild_python_front::contracts::main::expanded_named_warehouse::expanded_named_warehouse;
+use sqlbuild_python_front::contracts::main::job_target_warehouse::job_target_warehouse;
+use sqlbuild_python_front::contracts::main::raised_connection_error::raised_connection_error;
 use sqlbuild_python_front::contracts::main::resolve_effective_adapter_name::resolve_effective_adapter_name;
 use sqlbuild_python_project::compiled_project::constants::{
     JOB_CONCURRENCY_KEY, JOB_FULL_REFRESH_KEY, JOB_IGNORED_AUDIT_FAILURES_KEY, JOB_WAREHOUSES_KEY,
@@ -60,27 +58,18 @@ pub(crate) fn node_setting(consumer: NodeConsumer) -> &'static str {
     consumed_setting(consumer).unwrap_or_default()
 }
 
-/// The `CliUserError` of a job warehouse that cannot be used.
-fn cli_error(py: Python<'_>, error: &CommandConnectionError) -> PyErr {
-    let (code, help) = match error {
-        CommandConnectionError::User { code, help, .. } => (*code, help.as_deref()),
-        CommandConnectionError::ProjectConfig(_) => (None, None),
-    };
-    new_error(py, ErrorId::CliUser, error.message(), (code, help))
-}
-
 fn is_python(key: &ObjectKey) -> bool {
     PYTHON_NODE_KINDS.contains(&key.0.as_str())
 }
 
-/// The jobs whose `warehouse` a node runs on, checked like `--warehouse` (`C261`, `C260`).
+/// The warehouse each job a node runs on names: its `warehouse` setting, a name from the build target's `[targets.<target>.warehouses]`, resolved and expanded like `--warehouse` (`C261`, `C260`).
 fn job_warehouses(
     (project, discovered): (&Bound<'_, PyAny>, &Bound<'_, PyAny>),
     settings: &NodeJobSettings,
     declared: &BTreeMap<String, DeclaredRun>,
 ) -> PyResult<BTreeMap<String, String>> {
     let py: Python<'_> = project.py();
-    let mut warehouses: BTreeMap<String, String> = BTreeMap::new();
+    let mut named: BTreeMap<String, Option<String>> = BTreeMap::new();
     for (key, jobs) in &settings.node_jobs {
         if !settings
             .values
@@ -90,32 +79,39 @@ fn job_warehouses(
             continue;
         }
         for job in jobs {
-            if warehouses.contains_key(job) {
-                continue;
-            }
             if let Some(DeclaredRun::Job { settings, .. }) = declared.get(job)
                 && let Some(value) = settings.get(node_setting(NodeConsumer::NodeWarehouses))
             {
-                let name: String = check_job_warehouse(job, value.as_str())
-                    .map_err(|error| cli_error(py, &error))?;
-                warehouses.insert(job.clone(), name);
+                named.insert(job.clone(), value.as_str().map(str::to_owned));
             }
         }
     }
-    let Some((job, warehouse)) = warehouses.iter().next() else {
-        return Ok(warehouses);
+    let Some((job, name)) = named.iter().next() else {
+        return Ok(BTreeMap::new());
     };
-    let adapter_name: Bound<'_, PyAny> = resolve_effective_adapter_name(
+    let configs = (
         &native_field(discovered, "project_config")?,
         &native_field(discovered, "local_config")?,
-    )?;
+    );
+    let adapter_name: Bound<'_, PyAny> = resolve_effective_adapter_name(configs.0, configs.1)?;
     let project_dir: Bound<'_, PyAny> = job_scope_project_dir().into_pyobject(py)?.into_any();
     if !session_warehouse_support(py, &adapter_name, &project_dir)? {
         let adapter: String = adapter_name.str()?.extract()?;
-        return Err(cli_error(
+        return Err(raised_connection_error(
             py,
-            &unsupported_job_warehouse(job, warehouse, &adapter),
+            unsupported_job_warehouse(job, name.as_deref().unwrap_or_default(), &adapter),
         ));
+    }
+    let target_name: Option<String> = native_field(project, "effective_target_name")?.extract()?;
+    let variables: Bound<'_, PyDict> = native_field(project, "effective_vars")?.cast_into()?;
+    let mut warehouses: BTreeMap<String, String> = BTreeMap::new();
+    for (job, name) in &named {
+        let authored =
+            job_target_warehouse(configs, target_name.as_deref(), (job, name.as_deref()))?
+                .map_err(|error| raised_connection_error(py, error))?;
+        let warehouse: String = expanded_named_warehouse(&authored, &variables)?
+            .map_err(|error| raised_connection_error(py, error))?;
+        warehouses.insert(job.clone(), warehouse);
     }
     Ok(warehouses)
 }
@@ -333,13 +329,15 @@ impl PlannedJobSettings {
         Ok((limits, node_jobs))
     }
 
-    /// The warehouse of a node's named job, when one applies to it.
+    /// The warehouse a node's named job names, when one applies to it.
     fn warehouse(&self, key: &ObjectKey) -> Option<&str> {
-        if self.job_warehouses.is_empty() {
-            return None;
-        }
-        self.value(key, node_setting(NodeConsumer::NodeWarehouses))
-            .and_then(Value::as_str)
+        self.value(key, node_setting(NodeConsumer::NodeWarehouses))?;
+        self.settings
+            .node_jobs
+            .get(key)?
+            .iter()
+            .find_map(|job| self.job_warehouses.get(job))
+            .map(String::as_str)
     }
 
     /// Each SQL node's job warehouse, a test's only if all its nodes share it, and Python nodes'.

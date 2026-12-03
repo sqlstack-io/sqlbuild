@@ -1,18 +1,17 @@
 //! The authored warehouse a target sets for a command group.
 
-use std::collections::BTreeMap;
-
 use crate::command_connection::_helpers::named_warehouse::named_warehouse;
 use crate::command_connection::constants::LOCAL_CONFIG_FILENAME;
 use crate::command_connection::errors::CommandConnectionError;
 use crate::command_connection::models::AuthoredWarehouse;
+use crate::command_connection::types::WarehouseNames;
 use sqlbuild_core::constants::PROJECT_CONFIG_FILENAME;
 
 /// The warehouse `group` uses on `target_name`: the local target's `<group>_warehouse` name, else the project target's, resolved through `warehouses` (each name's warehouse and the file defining it, local over project); `None` when neither sets one, and C261 when the name is one the target does not define.
 pub fn authored_warehouse(
     (target_name, group): (&str, &str),
     (local_name, project_name): (Option<String>, Option<String>),
-    warehouses: &BTreeMap<String, (String, &'static str)>,
+    warehouses: &WarehouseNames,
 ) -> Result<Option<AuthoredWarehouse>, CommandConnectionError> {
     let (name, file_name) = match (local_name, project_name) {
         (Some(local), _) => (local, LOCAL_CONFIG_FILENAME),

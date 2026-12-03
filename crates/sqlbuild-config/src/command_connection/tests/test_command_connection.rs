@@ -2,12 +2,13 @@ use crate::command_connection::errors::CommandConnectionError;
 use crate::command_connection::main::authored_warehouse::authored_warehouse;
 use crate::command_connection::main::check_cli_warehouse::check_cli_warehouse;
 use crate::command_connection::main::check_expanded_warehouse::check_expanded_warehouse;
-use crate::command_connection::main::check_job_warehouse::check_job_warehouse;
+use crate::command_connection::main::job_named_warehouse::job_named_warehouse;
 use crate::command_connection::main::snowflake_key_warning::snowflake_key_warning;
 use crate::command_connection::tests::helpers::message;
 use crate::command_connection::tests::test_types::{
     CliWarehouseTestCase, ExpandedWarehouseTestCase, JobWarehouseTestCase, SnowflakeKeyTestCase,
 };
+use crate::command_connection::types::WarehouseNames;
 
 #[test]
 fn given_cli_warehouse_when_checking_then_matches_python_identifier_rules() {
@@ -70,7 +71,7 @@ fn given_cli_warehouse_when_checking_then_matches_python_identifier_rules() {
 #[test]
 fn given_group_warehouse_name_when_resolving_then_it_maps_through_the_target_and_errors_name_the_setting()
  {
-    let warehouses: std::collections::BTreeMap<String, (String, &'static str)> = [
+    let warehouses: WarehouseNames = [
         (
             "large".to_owned(),
             ("${wh}".to_owned(), "sqlbuild_project.toml"),
@@ -174,43 +175,67 @@ fn given_connection_keys_when_warning_then_only_duckdb_snowflake_keys_are_listed
 }
 
 #[test]
-fn given_a_job_warehouse_when_checking_then_it_names_the_job_and_follows_identifier_rules() {
+fn given_a_job_warehouse_name_when_resolving_then_it_maps_through_the_target_and_errors_name_the_job()
+ {
+    let warehouses: WarehouseNames = [(
+        "large".to_owned(),
+        ("PROD_WH__LARGE".to_owned(), "sqlbuild_project.toml"),
+    )]
+    .into_iter()
+    .collect();
     let test_cases = [
         JobWarehouseTestCase {
-            description: "unquoted identifier",
-            value: Some("ORDERS_WH"),
-            expected_name: Some("ORDERS_WH"),
+            description: "a name the target defines maps to its warehouse",
+            value: Some("large"),
+            target: Some("prod"),
+            expected_warehouse: Some("PROD_WH__LARGE"),
             expected_message: None,
+        },
+        JobWarehouseTestCase {
+            description: "a raw warehouse is not a name the target defines",
+            value: Some("PROD_WH__LARGE"),
+            target: Some("prod"),
+            expected_warehouse: None,
+            expected_message: Some(
+                "job orders_job names warehouse 'PROD_WH__LARGE', which target prod does not define",
+            ),
         },
         JobWarehouseTestCase {
             description: "blank value",
             value: Some(" "),
-            expected_name: None,
+            target: Some("prod"),
+            expected_warehouse: None,
             expected_message: Some("job orders_job sets an empty warehouse name"),
-        },
-        JobWarehouseTestCase {
-            description: "not an identifier",
-            value: Some("bad wh"),
-            expected_name: None,
-            expected_message: Some(
-                "job orders_job sets warehouse 'bad wh', which is not a valid Snowflake warehouse identifier",
-            ),
         },
         JobWarehouseTestCase {
             description: "not text",
             value: None,
-            expected_name: None,
+            target: Some("prod"),
+            expected_warehouse: None,
             expected_message: Some("job orders_job sets a warehouse that is not text"),
+        },
+        JobWarehouseTestCase {
+            description: "no selected target",
+            value: Some("large"),
+            target: None,
+            expected_warehouse: None,
+            expected_message: Some(
+                "job orders_job sets a warehouse name, but no target is selected to look it up in",
+            ),
         },
     ];
 
     for test_case in test_cases {
-        let result = check_job_warehouse("orders_job", test_case.value);
-        let name: Option<&str> = result.as_deref().ok();
+        let result = job_named_warehouse(
+            "orders_job",
+            test_case.value,
+            test_case.target.map(|target| (target, &warehouses)),
+        );
+        let warehouse: Option<&str> = result.as_ref().ok().map(|found| found.warehouse.as_str());
         let message: Option<&str> = result.as_ref().err().map(|error| error.message());
         assert_eq!(
-            (name, message),
-            (test_case.expected_name, test_case.expected_message),
+            (warehouse, message),
+            (test_case.expected_warehouse, test_case.expected_message),
             "{}",
             test_case.description
         );
