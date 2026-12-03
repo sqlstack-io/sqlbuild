@@ -86,10 +86,11 @@ class DatabaseGate {
 const alive = (c: ChildProcess) => c.exitCode === null && c.signalCode === null;
 
 /**
- * What a test adds to the served project: lines appended to `sqlbuild_project.toml`, and environment the
- * server, the location and the workers they start all see.
+ * What a test adds to the served project: lines appended to `sqlbuild_project.toml`, lines appended to the
+ * location's launcher in `server.toml` (such as its `pool_caps`), and environment the server, the location and
+ * the workers they start all see.
  */
-export type RealServerOptions = { projectToml?: string; env?: Record<string, string> };
+export type RealServerOptions = { projectToml?: string; launcherToml?: string; env?: Record<string, string> };
 
 export class RealServer {
 	/** The project's copy; the location publishes whatever is in it, so nothing else goes there. */
@@ -111,12 +112,13 @@ export class RealServer {
 	private readonly databaseGate: DatabaseGate;
 	private control = '';
 	private readonly env: Record<string, string>;
+	private readonly launcherToml: string;
 	private serverChild: ChildProcess | null = null;
 	private locationChild: ChildProcess | null = null;
 	private serverArgs: { config: string; env: Record<string, string> } | null = null;
 	private locationArgs: { serverUrl: string; token: string; env: Record<string, string> } | null = null;
 
-	constructor({ projectToml = '', env = {} }: RealServerOptions = {}) {
+	constructor({ projectToml = '', launcherToml = '', env = {} }: RealServerOptions = {}) {
 		if (!POSTGRES) throw new Error('SQB_TEST_CONTROL_POSTGRES_URL names no PostgreSQL server for the control database');
 		this.root = mkdtempSync(join(tmpdir(), 'sqb-real-ui-'));
 		this.dir = join(this.root, 'project');
@@ -124,6 +126,7 @@ export class RealServer {
 		cpSync(PROJECT, this.dir, { recursive: true });
 		if (projectToml) writeFileSync(join(this.dir, 'sqlbuild_project.toml'), `${readFileSync(join(this.dir, 'sqlbuild_project.toml'), 'utf8')}\n${projectToml}`);
 		this.env = env;
+		this.launcherToml = launcherToml;
 		const postgres = new URL(POSTGRES);
 		this.databaseGate = new DatabaseGate({ host: postgres.hostname, port: Number(postgres.port || 5432) });
 	}
@@ -255,7 +258,7 @@ export class RealServer {
 		writeFileSync(
 			config,
 			`[server]\nhost = "127.0.0.1"\nport = ${serverPort}\n\n[trusted_proxy]\norigin = "${this.uiUrl}"\n\n[trusted_proxy.identities]\n${USER} = "${person.principal_id}"\n\n` +
-				`[[launchers.local]]\nlocation = "${LOCATION}"\ntarget = "${TARGET}"\nserver_url = "${serverUrl}"\nmax_workers = 1\nproject_dir = "${this.dir}"\nexecutable = "${SQB}"\n`
+				`[[launchers.local]]\nlocation = "${LOCATION}"\ntarget = "${TARGET}"\nserver_url = "${serverUrl}"\nmax_workers = 1\nproject_dir = "${this.dir}"\nexecutable = "${SQB}"\n\n${this.launcherToml}`
 		);
 		const env = { RERUN_FIXTURE_GATE: this.gate, ...this.env };
 		this.serverArgs = { config, env };
