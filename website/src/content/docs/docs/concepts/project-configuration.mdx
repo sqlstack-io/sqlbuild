@@ -492,6 +492,18 @@ critical_tags = ["critical"]
 
 `against` (or `--against`) is required.
 
+## Changes
+
+Project defaults for `sqb build --changed` and `sqb plan --changed`:
+
+```toml
+[changes]
+counts = ["definition"]   # "definition", "source_data", or both
+reach = "job"             # "job" (stop at other triggered jobs) or "all"
+```
+
+See [Building only what changed](/docs/cli/build#building-only-what-changed).
+
 ## Pools
 
 ```toml

@@ -26,6 +26,7 @@ Online: https://sqlbuild.com/docs/concepts/project-configuration/
 - Testing
 - Git
 - Review
+- Changes
 - Pools
 - dbt
 - Skills
@@ -520,6 +521,18 @@ critical_tags = ["critical"]
 ```
 
 `against` (or `--against`) is required.
+
+## Changes
+
+Project defaults for `sqb build --changed` and `sqb plan --changed`:
+
+```toml
+[changes]
+counts = ["definition"]   # "definition", "source_data", or both
+reach = "job"             # "job" (stop at other triggered jobs) or "all"
+```
+
+See [Building only what changed](../cli/build.md#building-only-what-changed).
 
 ## Pools
 

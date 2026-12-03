@@ -13,12 +13,13 @@ Planning and selection are separate concerns:
 - **Selection** determines which resources are in scope. By default, that is the whole project; use
   `--select` and `--exclude` to choose a smaller scope.
 - **Change detection** compares compiled resources with recorded warehouse state. It explains why a
-  resource needs work, chooses the correct action for incremental models, propagates upstream
-  changes, and warns when a partial selection would be incoherent.
+  resource needs work, chooses the correct action for incremental models, powers `--changed`
+  selective builds, and warns when a partial selection would read stale upstreams.
 
-A build runs its selected scope. Change detection still matters: the plan can show query and
-configuration differences, calculate replay or full-refresh actions, and identify stale upstreams.
-It does not filter a build to stale models.
+By default, `sqb build` runs its entire selected scope. Pass `--changed` to skip unchanged models
+and seeds and run only what changed and what it reaches downstream (preview with
+`sqb plan --changed`; see
+[Selection and staleness](/docs/concepts/planning/selection-and-staleness)).
 
 ## Reading a plan
 
@@ -86,8 +87,8 @@ The plan assigns reasons to explain detected work:
 | Function changed | A function the model calls directly has a different definition |
 | Renamed | The model's relation moves from an old name through a [model migration](/docs/concepts/models/migrations) |
 
-These reasons explain the plan; they are not a promise that a build will skip entries labelled
-current. Builds execute the selected scope.
+By default, builds execute the full selected scope regardless of these reasons; pass `--changed`
+to skip unchanged models and seeds.
 
 ## Replay and incremental actions
 

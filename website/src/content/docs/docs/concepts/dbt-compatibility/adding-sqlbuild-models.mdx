@@ -5,7 +5,7 @@ description: "Grow into SQLBuild's own models, tests, audits, and scenarios down
 
 The dbt compatibility bridge does not require SQLBuild models. You can optionally add SQLBuild models, tests, audits, and scenarios downstream of dbt outputs.
 
-This is purely additive. Your dbt models stay in dbt, and the layout gains a `models/` directory in the SQLBuild project.
+This is purely additive. Your dbt models stay in dbt, and the layout gains a `sql/` directory in the SQLBuild project.
 
 ```
 my-workspace/
@@ -16,10 +16,11 @@ my-workspace/
       manifest.json
   sqlbuild_project/           # created by SQLBuild
     sqlbuild_project.toml
-    models/
-      marts/downstream_orders.sql   # references dbt models via __dbt_ref
-    tests/
-      unit/test_downstream_orders.sql
+    sql/
+      models/
+        marts/downstream_orders.sql   # references dbt models via __dbt_ref
+      tests/
+        unit/test_downstream_orders.sql
 ```
 
 ## Referencing dbt models
