@@ -1,0 +1,8 @@
+sources:
+  - name: raw_rates
+    description: Shipping rates a loader fills.
+    managed: true
+    table: raw_rates
+    columns:
+      - name: rate
+        type: BIGINT

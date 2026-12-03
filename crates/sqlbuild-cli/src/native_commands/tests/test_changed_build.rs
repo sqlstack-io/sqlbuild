@@ -73,26 +73,31 @@ fn given_a_changed_plan_document_when_read_then_runs_split_into_changed_and_down
         },
     ];
     for test_case in test_cases {
-        let actual = changed_build_nodes(&test_case.document).map(|nodes| {
-            [
-                nodes.never_built,
-                nodes.loads,
-                nodes.python_assets,
-                nodes.changed,
-                nodes.downstream,
-            ]
-        });
-        let expected = test_case
-            .expected_nodes
-            .map(|lists| {
-                lists.map(|keys| {
-                    keys.iter()
-                        .map(|key| (*key).to_owned())
-                        .collect::<Vec<String>>()
-                })
-            })
-            .map_err(str::to_owned);
-        assert_eq!(actual, expected, "{}", test_case.description);
+        let actual = changed_build_nodes(&test_case.document);
+        let lists: [Vec<String>; 5] = actual.clone().map_or_else(
+            |_| Default::default(),
+            |nodes| {
+                [
+                    nodes.never_built,
+                    nodes.loads,
+                    nodes.python_assets,
+                    nodes.changed,
+                    nodes.downstream,
+                ]
+            },
+        );
+        assert_eq!(
+            lists,
+            test_case.expected_nodes.unwrap_or_default(),
+            "{}",
+            test_case.description
+        );
+        assert_eq!(
+            actual.err(),
+            test_case.expected_nodes.err().map(str::to_owned),
+            "{}",
+            test_case.description
+        );
     }
 }
 

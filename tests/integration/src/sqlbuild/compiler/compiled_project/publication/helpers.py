@@ -2397,16 +2397,58 @@ def changed_runs(plan: dict[str, Any]) -> tuple[str, ...]:
 
 
 def changed_build_report(plan: dict[str, Any]) -> dict[str, list[str]]:
-    """What a changed build of `plan` reports: the nodes it runs, split by why they run."""
-    runs: list[dict[str, Any]] = plan["changed"]["runs"]
+    """What a changed build of `plan` reports, sorted: each node it runs once, in its first list.
+
+    Never built, then loads, then Python nodes; the rest of its changed runs are changed or
+    downstream by whether an upstream run carries them.
+    """
+    first_models: list[dict[str, Any]] = list(
+        filter(lambda row: row["reason"] == "first_run", plan["models"])
+    )
+    first_seeds: list[dict[str, Any]] = list(
+        filter(lambda row: row["reason"] == "first_run", plan["seeds"])
+    )
+    never_built: list[str] = [
+        *(f"model:{row['name']}" for row in first_models),
+        *(f"seed:{row['name']}" for row in first_seeds),
+    ]
+    loads: list[str] = [f"{load['kind']}:{load['name']}" for load in plan["source_loads"]]
+    python_assets: list[str] = [f"{node['kind']}:{node['name']}" for node in plan["python_nodes"]]
+    listed: set[str] = {*never_built, *loads, *python_assets}
+    runs: list[dict[str, Any]] = list(
+        filter(lambda run: run["node"] not in listed, plan["changed"]["runs"])
+    )
     changed: list[dict[str, Any]] = list(filter(lambda run: run["downstream_of"] is None, runs))
     downstream: list[dict[str, Any]] = list(
         filter(lambda run: run["downstream_of"] is not None, runs)
     )
     return {
-        "changed": [run["node"] for run in changed],
-        "downstream": [run["node"] for run in downstream],
+        "never_built": sorted(never_built),
+        "loads": sorted(loads),
+        "python_assets": sorted(python_assets),
+        "changed": sorted(run["node"] for run in changed),
+        "downstream": sorted(run["node"] for run in downstream),
     }
+
+
+def will_run_count(plan: dict[str, Any]) -> int:
+    """How many nodes `plan` runs, from its rows: models and seeds with an action, loads, Python."""
+    rows: list[dict[str, Any]] = [*plan["models"], *plan["seeds"]]
+    running: list[dict[str, Any]] = list(
+        filter(lambda row: row.get("action") not in (None, "skip"), rows)
+    )
+    return len(running) + len(plan["source_loads"]) + len(plan["python_nodes"])
+
+
+EVERY_REASON_FIXTURE: Path = Path("benchmarks/duckshop/edge_cases/changed_builds_every_reason")
+
+
+def every_reason_files(project_toml: str) -> dict[str, str]:
+    """The DuckShop edge case running a node for each changed-build reason, plus `project_toml`."""
+    return {
+        path.relative_to(EVERY_REASON_FIXTURE).as_posix(): path.read_text()
+        for path in sorted(EVERY_REASON_FIXTURE.rglob("*.*"))
+    } | {"sqlbuild_project.toml": project_toml}
 
 
 def failed_load(tmp_path: Path, project: Path) -> tuple[dict[str, Any], int, str]:

@@ -14,14 +14,13 @@ pub fn plan_run_nodes(document: &Value) -> PlanRunNodes {
     let mut seen: HashSet<String> = HashSet::new();
     let mut nodes: PlanRunNodes = PlanRunNodes::default();
     for (group, sections) in RUN_SECTIONS {
-        for (section, row) in sections
-            .iter()
-            .flat_map(|section| plan.rows(*section).into_iter().map(|row| (*section, row)))
-        {
-            let key: String = row_node_key(section, row);
-            if seen.insert(key.clone()) {
-                let downstream: bool = plan.runs_downstream(&key);
-                nodes.list(group, downstream).push(key);
+        for section in sections {
+            for row in plan.rows(*section) {
+                let key: String = row_node_key(*section, row);
+                if seen.insert(key.clone()) {
+                    let downstream: bool = plan.runs_downstream(&key);
+                    nodes.list(group, downstream).push(key);
+                }
             }
         }
     }
