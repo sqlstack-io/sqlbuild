@@ -223,6 +223,8 @@ A key that reappears gets a new active version. With the timestamp strategy on c
 | Check, no `observed_at` | `execution_time` |
 | Check, with `observed_at` | `observed_at` |
 
+`initial_valid_from` sets only a key's first version. Later versions start at the new `updated_at` for a timestamp snapshot, at the run time for a check snapshot without `observed_at`, and at `observed_at` for a check snapshot with it.
+
 ## Full refresh safety
 
 Snapshot full refresh can permanently discard history that cannot be reconstructed from the source. SQLBuild guards against this with configurable safety policies.
