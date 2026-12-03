@@ -1758,6 +1758,16 @@ def test_given_local_scenario_when_running_then_writes_local_runtime_artifacts(
             expected_fragments=("PASS=1  FAIL=0  TOTAL=1",),
         ),
         LocalContractTypesTestCase(
+            description="a VARCHAR with a length matches DuckDB's VARCHAR, which drops it",
+            columns="k (type VARCHAR(100)), n (type NUMBER(18,0)), n_again (type NUMBER(18,0))",
+            select=(
+                "CAST(k AS VARCHAR(100)) AS k, CAST(n AS NUMBER(18, 0)) AS n, "
+                "CAST(n AS NUMBER(18, 0)) AS n_again"
+            ),
+            expected_returncode=0,
+            expected_fragments=("PASS=1  FAIL=0  TOTAL=1",),
+        ),
+        LocalContractTypesTestCase(
             description="every column whose type really differs is reported",
             columns="k (type NUMBER(18,0)), n (type NUMBER(18,0)), n_again (type VARCHAR)",
             select="k, CAST(n AS NUMBER(18, 0)) AS n, CAST(n AS NUMBER(18, 0)) AS n_again",
