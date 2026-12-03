@@ -3,8 +3,17 @@ title: "Jobs"
 description: "Declare build, clone, and janitor jobs, per-job settings, overlap, retries, and worker resources."
 ---
 
+import ThemedScreenshot from '../../../../../components/ThemedScreenshot.astro';
+
 A job names the nodes a server builds, clones, or cleans up together. Write one `.toml` file per job
 under `orchestration/jobs/`, with a name ending in `_job`.
+
+<ThemedScreenshot
+  dark="/assets/ui/jobs-dark.webp"
+  light="/assets/ui/jobs-light.webp"
+  alt="SQLBuild Web UI Jobs list showing declared jobs, job groups, selectors, node counts, triggers, and latest runs"
+  caption="Jobs and job groups in the Web UI, with selectors, node counts, and latest run status."
+/>
 
 ## Declare a job
 

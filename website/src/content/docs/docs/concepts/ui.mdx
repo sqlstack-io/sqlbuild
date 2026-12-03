@@ -1,0 +1,98 @@
+---
+title: "Web UI"
+description: "Explore lineage, inspect compiled SQL and checks, preview plans, follow run timelines, and operate jobs in the browser."
+---
+
+import Card from '../../../../components/mintlify/Card.astro';
+import CardGroup from '../../../../components/mintlify/CardGroup.astro';
+import ThemedScreenshot from '../../../../components/ThemedScreenshot.astro';
+
+The SQLBuild Web UI gives you a browser workspace over your project — locally with
+[`sqb dev`](/docs/cli/dev) (no sign-in or setup) or shared across your team with
+[`sqb server`](/docs/concepts/orchestration/server). You can also click through a hosted
+read-only [live demo](https://sqlbuild.com/demo/) built from DuckShop.
+
+```bash
+sqb dev
+```
+
+## Overview and health
+
+**Overview** summarizes target health, attention items (such as stale downstream models or failing
+checks), build status by folder, recent deploys, and upcoming job activity.
+
+<ThemedScreenshot
+  dark="/assets/ui/overview-dark.webp"
+  light="/assets/ui/overview-light.webp"
+  alt="SQLBuild Web UI Overview showing target health, stale nodes, build status by folder, recent deploys, and activity timeline"
+  caption="Overview: target health, stale-node actions, folder build status, and recent deploys."
+/>
+
+## Interactive lineage
+
+**Lineage** renders the project DAG with live node status. Filter with the same
+[selector syntax](/docs/concepts/selectors) as the CLI (such as `+fct_campaign_spend+`), inspect
+upstream and downstream impact, copy the equivalent `sqb build` command, or launch a build directly.
+
+<ThemedScreenshot
+  dark="/assets/ui/lineage-dark.webp"
+  light="/assets/ui/lineage-light.webp"
+  alt="SQLBuild Web UI Lineage graph filtered to +fct_campaign_spend+ showing sources, views, tables, and functions"
+  caption="Lineage: filter by selector syntax, inspect status across layers, or launch a build for the selection."
+/>
+
+## Catalog and SQL inspection
+
+**Catalog** lists every model, source, seed, function, and check. Opening a model shows its row
+count, build duration, audit pass rate, raw and compiled SQL, column schema, column lineage, run
+history, and participating jobs.
+
+<ThemedScreenshot
+  dark="/assets/ui/catalog-dark.webp"
+  light="/assets/ui/catalog-light.webp"
+  alt="SQLBuild Web UI Catalog detail for fct_orders showing row count, build duration, checks, raw and compiled SQL, and jobs"
+  caption="Catalog: inspect raw and compiled SQL, check results, build history, and job membership."
+/>
+
+## Plan previews and ad-hoc runs
+
+**Plan** previews what a `build`, `test`, `seed`, `audit`, `freshness`, `load`, `clone`, or
+`janitor` command will do against synced warehouse metadata — without waking a suspended warehouse
+— before launching it. See [Plans, ad-hoc runs, and sync](/docs/concepts/orchestration/ui#plan-builds)
+for permission rules, rerun shortcuts, and API endpoints.
+
+<ThemedScreenshot
+  dark="/assets/ui/plan-dark.webp"
+  light="/assets/ui/plan-light.webp"
+  alt="SQLBuild Web UI Plan page previewing a build with nodes that will run, sources to load, unchanged nodes, and checks"
+  caption="Plan: dry-run commands against synced metadata, inspect affected nodes and checks, then run."
+/>
+
+## Run timelines and logs
+
+Opening any run in **Runs** shows a per-node waterfall timeline, graph view, structured event log,
+and every SQL statement executed — with one-click **Rerun** for failed or skipped nodes.
+
+<ThemedScreenshot
+  dark="/assets/ui/run-detail-dark.webp"
+  light="/assets/ui/run-detail-light.webp"
+  alt="SQLBuild Web UI Run detail for marts_build_job showing a waterfall timeline and structured event log"
+  caption="Runs: per-node execution timeline, structured event logs, executed statements, and one-click reruns."
+/>
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Plans, ad-hoc runs, and sync" icon="eye" href="/docs/concepts/orchestration/ui">
+    Health verdicts, plan rules, reruns, permissions, and warehouse sync.
+  </Card>
+  <Card title="Local dev server" icon="terminal" href="/docs/cli/dev">
+    Run the Web UI and scheduler locally with sqb dev.
+  </Card>
+  <Card title="Orchestration" icon="rocket" href="/docs/concepts/orchestration">
+    Declare jobs, job groups, schedules, calendars, and sensors.
+  </Card>
+  <Card title="Server operations" icon="sliders" href="/docs/concepts/orchestration/server">
+    Deploy sqb server with auth, roles, and workers.
+  </Card>
+</CardGroup>

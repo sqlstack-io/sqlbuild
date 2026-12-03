@@ -44,6 +44,12 @@ history, and the old name keeps working as a view. Columns can be renamed the sa
 audit results and everything it printed. Agents and people query that history with SQL through
 [`sqb recall`](cli/recall.md), then check live state in the warehouse with the same command.
 
+## Operate in the Web UI
+
+Run [`sqb dev`](cli/dev.md) locally or deploy [`sqb server`](concepts/orchestration/server.md)
+for the built-in [Web UI](concepts/ui.md): live health, interactive lineage, catalog and compiled
+SQL inspection, plan previews, run timelines, and scheduled jobs.
+
 ## How it fits together
 
 | Step | Command | What it does |
@@ -55,6 +61,7 @@ audit results and everything it printed. Agents and people query that history wi
 | Compare | [`sqb diff`](cli/diff.md) | Compares schemas and rows between two targets |
 | Review | [`sqb review`](cli/review.md) | Builds a branch's changes in a temporary schema, tests them and compares them with a target |
 | Investigate | [`sqb recall`](cli/recall.md) | Queries the history of past runs, then live warehouse state |
+| Explore & run | [`sqb dev`](cli/dev.md) | Opens the local Web UI with lineage, catalog, plans, runs, and triggers |
 
 SQLBuild works with Snowflake, DuckDB, MotherDuck and PostgreSQL. BigQuery, Databricks, SQL Server,
 ClickHouse and SQLite are in beta. DuckDB runs locally, so you can try everything without warehouse credentials. See

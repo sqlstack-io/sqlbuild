@@ -5,6 +5,7 @@ description: "The warehouse that keeps up. SQL and Python pipelines that change 
 
 import Card from '../../../components/mintlify/Card.astro';
 import CardGroup from '../../../components/mintlify/CardGroup.astro';
+import ThemedScreenshot from '../../../components/ThemedScreenshot.astro';
 
 SQLBuild is a free, open-source framework for SQL and Python data pipelines. It brings compile-time
 checks, end-to-end tests and safe renames to your warehouse, so you can change it as often as you
@@ -44,6 +45,18 @@ history, and the old name keeps working as a view. Columns can be renamed the sa
 audit results and everything it printed. Agents and people query that history with SQL through
 [`sqb recall`](/docs/cli/recall), then check live state in the warehouse with the same command.
 
+## Operate in the Web UI
+
+Run [`sqb dev`](/docs/cli/dev) locally or deploy [`sqb server`](/docs/concepts/orchestration/server)
+for the built-in [Web UI](/docs/concepts/ui): live health, interactive lineage, catalog and compiled
+SQL inspection, plan previews, run timelines, and scheduled jobs.
+
+<ThemedScreenshot
+  dark="/assets/ui/overview-dark.webp"
+  light="/assets/ui/overview-light.webp"
+  alt="SQLBuild Web UI Overview showing deployed models, recent runs, check pass rate, folder status, and activity timeline"
+/>
+
 ## How it fits together
 
 | Step | Command | What it does |
@@ -55,6 +68,7 @@ audit results and everything it printed. Agents and people query that history wi
 | Compare | [`sqb diff`](/docs/cli/diff) | Compares schemas and rows between two targets |
 | Review | [`sqb review`](/docs/cli/review) | Builds a branch's changes in a temporary schema, tests them and compares them with a target |
 | Investigate | [`sqb recall`](/docs/cli/recall) | Queries the history of past runs, then live warehouse state |
+| Explore & run | [`sqb dev`](/docs/cli/dev) | Opens the local Web UI with lineage, catalog, plans, runs, and triggers |
 
 SQLBuild works with Snowflake, DuckDB, MotherDuck and PostgreSQL. BigQuery, Databricks, SQL Server,
 ClickHouse and SQLite are in beta. DuckDB runs locally, so you can try everything without warehouse credentials. See

@@ -3,9 +3,18 @@ title: "Schedules and calendars"
 description: "Run jobs and job groups on cron schedules or dynamic Python calendars."
 ---
 
+import ThemedScreenshot from '../../../../../components/ThemedScreenshot.astro';
+
 Attach a `schedule` to any [job](/docs/concepts/orchestration/jobs) or
 [job group](/docs/concepts/orchestration/job-groups) using either a cron expression or a Python
 calendar. Every schedule requires an IANA `timezone`.
+
+<ThemedScreenshot
+  dark="/assets/ui/triggers-dark.webp"
+  light="/assets/ui/triggers-light.webp"
+  alt="SQLBuild Web UI Triggers view showing cron schedules and event sensors with status toggles and run history"
+  caption="Schedules and sensors on the Triggers page, with per-trigger pause toggles and tick history."
+/>
 
 ## Cron schedules
 

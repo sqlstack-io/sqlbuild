@@ -102,7 +102,17 @@
 		]
 	},
 	{
-		"label": "Orchestration & UI",
+		"label": "Web UI",
+		"items": [
+			{
+				"label": "Overview",
+				"slug": "docs/concepts/ui"
+			},
+			"docs/concepts/orchestration/ui"
+		]
+	},
+	{
+		"label": "Orchestration",
 		"items": [
 			{
 				"label": "Overview",
@@ -113,7 +123,6 @@
 			"docs/concepts/orchestration/schedules-and-calendars",
 			"docs/concepts/orchestration/sensors",
 			"docs/concepts/concurrency",
-			"docs/concepts/orchestration/ui",
 			"docs/concepts/orchestration/server"
 		]
 	},

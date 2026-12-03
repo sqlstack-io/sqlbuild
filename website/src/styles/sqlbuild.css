@@ -476,6 +476,25 @@ site-search dialog {
 .sqb-frame img {
 	display: block;
 	width: 100%;
+	height: auto;
+}
+
+.sqb-themed-shot .sqb-shot-light,
+:root[data-theme='light'] .sqb-themed-shot .sqb-shot-dark {
+	display: none;
+}
+
+:root[data-theme='light'] .sqb-themed-shot .sqb-shot-light {
+	display: block;
+}
+
+.sqb-shot-caption {
+	padding: 0.55rem 0.85rem;
+	border-top: 1px solid var(--sqb-line);
+	background: var(--sqb-panel);
+	color: var(--sqb-muted);
+	font-size: 0.85rem;
+	line-height: 1.45;
 }
 
 /* Mobile controls */
