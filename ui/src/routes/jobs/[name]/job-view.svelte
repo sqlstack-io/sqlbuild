@@ -165,7 +165,7 @@
 	const runColumns = $derived<TableColumn[]>([
 		{ id: 'status', label: 'Status', width: '140px' },
 		{ id: 'run', label: 'Run', width: '150px' },
-		{ id: 'by', label: 'Started by', minWidth: 200 },
+		{ id: 'by', label: 'Started by', minWidth: 140 },
 		{ id: 'nodes', label: 'Nodes', width: '22%' },
 		{ id: 'took', label: 'Took', width: '90px' },
 		{ id: 'started', label: 'Started', width: '120px' },

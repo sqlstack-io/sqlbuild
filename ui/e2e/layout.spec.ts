@@ -272,8 +272,8 @@ for (const width of WIDTHS) {
 			});
 		}
 
-		// The two long lists fit their box at desktop widths: no sideways scrollbar for a few pixels of columns.
-		for (const path of ['/catalog', '/checks']) {
+		// The long lists fit their box at desktop widths: no sideways scrollbar for a few pixels of columns.
+		for (const path of ['/catalog', '/checks', '/jobs', '/triggers']) {
 			test(`${path}'s list does not scroll sideways`, async ({ page }) => {
 				await page.goto(awkward(path));
 				await settle(page);
