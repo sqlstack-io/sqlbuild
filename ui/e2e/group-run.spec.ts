@@ -987,6 +987,8 @@ test('a group run whose jobs all started on a newer version than its own counts 
 	await page.goto(`/runs/${run.id}`);
 	await expect(page.getByTestId('run-tree').getByRole('treeitem', { name: /load_orders/ }).first()).toBeVisible({ timeout: 20_000 });
 	await expect(page.getByTestId('version-chip')).toHaveCount(0);
+	// Nor is any job tagged as on another version: they all started on the version the run's jobs started from.
+	await expect(page.getByTestId('run-tree').locator('.version')).toHaveCount(0);
 
 	// Then v3 was passed over: the jobs stay on v2, not on the run's own v1.
 	run.skippedVersions = [{ generation: 3, reason_code: 'writes_more', message: 'writes 2 more nodes in stage_orders' }];

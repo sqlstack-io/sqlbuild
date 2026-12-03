@@ -332,7 +332,7 @@
 										}}>{r.label}</button>
 									{@const version = r.kind === 'job' && r.run ? memberVersionTag(r.run, baseVersion) : null}
 									{#if r.kind === 'job' && r.run?.staleReads.length}{@const s = r.run.staleReads}<span class="stale" data-testid="stale-mark" title="Read {s.length === 1 ? 'a node' : `${s.length} nodes`} built earlier in this run on an older version and changed since; open the job for which"><TriangleAlertIcon size={12} /></span>{/if}
-									{#if version}{@const at = publishedAt(r.run!.snapshotGeneration)}<span class="version" title="Started on {version}{at ? `, published ${formatStamp(at)}` : ''}; the run started on v{baseVersion}">{version}</span>{/if}
+									{#if version}{@const at = publishedAt(r.run!.snapshotGeneration)}<span class="version" title="Started on {version}{at ? `, published ${formatStamp(at)}` : ''}; the run's jobs started on v{baseVersion}">{version}</span>{/if}
 								{/if}
 								{#if r.kind !== 'node'}<span class="counts">{#if r.counts.failed}<b>{r.counts.failed} failed</b>{/if}<span class="total">{r.counts.total.toLocaleString('en')}</span></span>{/if}
 							</div>

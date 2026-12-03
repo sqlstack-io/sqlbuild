@@ -4,7 +4,7 @@ import { RealServer } from './server';
 
 // Group runs on a real server while new versions are published under them: a publish mid-run is announced, a
 // job that read a node changed since is marked, a pinned run stays on its version, a version that drops a member
-// is passed over and named, and a run whose jobs all started on a newer version reads as on that version. Rerun
+// is passed over and named, and a run whose jobs all started on a newer version shows no version change. Rerun
 // failed inside the running group run is in group-rerun.spec.ts. Each test publishes the next version, so they run
 // in order on one server; every wait watches the server's state, never a clock.
 
@@ -91,10 +91,12 @@ test('a version published mid-run is announced, and the job that read a node cha
 	// Only the job that started on the new version is tagged, and marked: it read orders_ready, which stage_job
 	// built on v1 and v2 changed.
 	await expect(row(page, 'after_hold_job').locator('.version')).toHaveText(`v${v2}`, { timeout: 30_000 });
+	await expect(row(page, 'after_hold_job').locator('.version')).toHaveAttribute('title', new RegExp(`^Started on v${v2}, published .*; the run's jobs started on v1$`));
 	await expect(page.getByTestId('run-tree').locator('.version')).toHaveCount(1);
 	await expect(page.getByTestId('run-tree').getByTestId('stale-mark')).toHaveCount(1);
 	await expect(row(page, 'after_hold_job').getByTestId('stale-mark')).toBeVisible();
 	await row(page, 'after_hold_job').getByRole('button', { name: 'after_hold_job', exact: true }).click();
+	await expect(page.getByTestId('job-stale-reads')).toContainText('Read a node built on an older version:');
 	await expect(page.getByTestId('job-stale-reads').getByRole('listitem')).toHaveText(new RegExp(`orders_ready\\s+v1 by stage_job, changed v${v2}`));
 });
 
@@ -105,7 +107,9 @@ test('a pinned run stays on its version while a newer one is published, and says
 	await page.goto(`${server.uiUrl}/runs/${runId}`);
 	await expect(row(page, 'hold_job')).toBeVisible({ timeout: 30_000 });
 
-	await publish('python/nodes/orders_ready/asset.py', '{"ready": True, "checked": True}', '{"ready": True}');
+	const newer = await publish('python/nodes/orders_ready/asset.py', '{"ready": True, "checked": True}', '{"ready": True}');
+	// The page has seen the newer version before it is checked for not moving to it.
+	await expect(page.locator('.app-topbar').getByText(`v${newer} ·`)).toBeVisible({ timeout: 60_000 });
 	await expect(page.getByText(`pinned to v${pinnedOn}`, { exact: true })).toBeVisible({ timeout: 30_000 });
 	await expect(page.getByTestId('version-chip')).toHaveCount(0);
 	await expect(page.getByTestId('publish-marker')).toHaveCount(0);
@@ -148,7 +152,7 @@ test('a version that drops a member is passed over and named in the header, its 
 	await publish('orchestration/job_groups/versions_job_group.toml', '"hold_job"]', '"hold_job", "after_hold_job"]');
 });
 
-test('a run whose jobs all started on a newer version than it was queued on reads as on that version', async ({ page }) => {
+test('a run whose jobs all started on a newer version than it was queued on shows no version change', async ({ page }) => {
 	test.setTimeout(300_000);
 	const first = await heldRun('versions_job_group');
 	// Queued behind the held run on the current version; it starts only once that run ends.
@@ -159,7 +163,8 @@ test('a run whose jobs all started on a newer version than it was queued on read
 	server.release();
 	await server.until('the queued run to end', async () => !['queued', 'running'].includes((await server.status(queued)) ?? 'queued'), 240_000);
 	expect(await server.status(queued), server.tail()).toBe('success');
-	expect(queuedOn).toBeLessThan(newer);
+	// The run itself stays on the version it was queued on; only its jobs started on the newer one.
+	expect((await server.runs()).find((r) => r.run_id === queued)?.snapshot_generation).toBe(queuedOn);
 	expect(Object.values(await generations(queued))).toEqual([newer, newer, newer, newer]);
 
 	// Every job is on the same version, so nothing calls it mixed: no chip, and no job tagged as different.
