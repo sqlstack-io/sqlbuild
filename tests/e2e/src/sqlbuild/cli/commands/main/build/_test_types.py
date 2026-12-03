@@ -2056,3 +2056,12 @@ class TableContractTypesE2ETestCase:
     expected_returncode: int
     expected_output: str
     expected_downstream_tables: int
+
+
+@dataclass(frozen=True)
+class SnapshotNextVersionTestCase:
+    """A snapshot whose first version starts away from the default, after a key changes."""
+
+    description: str
+    model: str
+    expected_versions: tuple[object, ...]

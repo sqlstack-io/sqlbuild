@@ -220,6 +220,8 @@ Renaming a column in the snapshot query, such as `amount` becoming `amount AS re
 | Check, no `observed_at` | `execution_time` |
 | Check, with `observed_at` | `observed_at` |
 
+`initial_valid_from` sets only a key's first version. Each later version starts where the version before it closed: at the new `updated_at` for a timestamp snapshot, and at the run time for a check snapshot.
+
 ## Full refresh safety
 
 Snapshot full refresh can permanently discard history that cannot be reconstructed from the source. SQLBuild guards against this with configurable safety policies.
