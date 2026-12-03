@@ -44,10 +44,10 @@ sqb dev
 
 ## Guides
 
-    Build, clone, and janitor jobs, per-job settings, overlap, retries, and worker resources.
-    Run dependent jobs together, configure failure handling, and pin snapshot versions.
-    Cron schedules and Python calendars for dynamic run times.
-    React to runs, nodes, checks, source freshness, platform events, or external polls.
-    Control parallelism with concurrency, max_workers, write claims, overlap, and pools.
-    Monitor health, plan builds, run ad-hoc commands and reruns, and sync warehouse history.
-    Configure authentication, project roles, webhooks, retention, run output, and upgrades.
+    Build, clone, and janitor jobs with retries and resources.
+    Coordinate dependent jobs in one build.
+    Cron schedules and Python business calendars.
+    Trigger runs on events, freshness, or polls.
+    Workers, write claims, overlap, and pools.
+    Plan builds, monitor runs, and trigger reruns.
+    Auth, roles, webhooks, retention, and upgrades.

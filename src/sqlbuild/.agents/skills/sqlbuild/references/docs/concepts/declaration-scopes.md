@@ -66,9 +66,9 @@ SQLBuild enforces tightest-owner placement: every declaration must live in the n
 that contains all of its consumers. A top-level declaration is valid only when its consumers span
 unrelated folders or resource trees (such as models and tests).
 
-    See which declarations a model, test, hook, or function can use.
-    Choose the narrowest folder that contains every real use.
-    Ask SQLBuild what a file can use and preview how moving it would change that answer.
+    Which declarations a SQL file can use.
+    Pick the narrowest folder for every use.
+    Inspect visibility and preview file moves.
 
 See [Variables and placeholders](interpolation.md) for project, environment, and
 runtime context values, which are separate from declarations.

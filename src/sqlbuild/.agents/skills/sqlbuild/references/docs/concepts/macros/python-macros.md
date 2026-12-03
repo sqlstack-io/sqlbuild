@@ -235,5 +235,5 @@ return a stale result.
 
 ## Next steps
 
-    Compose Python macros through imports, and use adapter, target, constants and enums.
-    Write typed, logic-free SQL fragments the compiler checks and sees inside.
+    Import macros and read adapter, target, and vars.
+    Typed, logic-free SQL fragments.

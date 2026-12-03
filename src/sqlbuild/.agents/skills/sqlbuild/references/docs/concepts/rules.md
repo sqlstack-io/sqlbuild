@@ -253,10 +253,10 @@ Rules add about 14% to a cold compile and nothing to a warm one. See
 
 ## Continue
 
-    Select exact Rules or families and configure project-owned options.
-    Understand diagnostics, exact exceptions, path ignores, and stale checks.
-    Check the project's Python for annotations, imports, function shape and the layout of `python/nodes/`.
-    Keep each domain's published layer free of consumer-specific variants.
-    Catch Snowflake JSON payloads copied onto every row of a finer grain.
-    Learn evaluation order, focused execution, and dependency-aware reuse.
-    List, inspect, run, and generate guidance for configured Rules.
+    Select Rules or families and set options.
+    Diagnostics, inline exceptions, and ignores.
+    Annotations, imports, and `python/nodes/` layout.
+    Keep published layers free of consumer variants.
+    Catch expensive JSON fan-out on Snowflake.
+    Evaluation order and dependency-aware caching.
+    List, inspect, and run configured Rules.

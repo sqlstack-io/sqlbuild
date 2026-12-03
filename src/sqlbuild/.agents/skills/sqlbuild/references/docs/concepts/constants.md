@@ -78,8 +78,8 @@ constant, and macro names use separate namespaces, so an enum and a constant may
 
 ## More constant features
 
-    Define lists, sets, and objects, then choose value-list or native-array rendering.
-    Keep a constant inside one model when no other resource should use it.
+    Lists, sets, objects, and native array rendering.
+    Keep a constant private to one model.
 
 To limit a constant to one folder, or to that folder and its child folders, see
 [Declarations and Scopes](declaration-scopes.md).
