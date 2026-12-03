@@ -32,7 +32,12 @@ SQLBuild adds two generated columns to the target table:
 
 A point-in-time query uses the interval `valid_from <= point_in_time < valid_to`.
 
-With the default `initial_valid_from`, a current-state timestamp snapshot gives both columns the type of its `updated_at` column, such as `DATE` or `TIMESTAMP WITH TIME ZONE`, and a check snapshot stamps both with the run time as a plain timestamp. On BigQuery this holds with any `initial_valid_from`: a timestamp snapshot stamps the run's time in its `updated_at` type, and a check snapshot stamps a first version's `updated_at` as a plain timestamp.
+The type of both columns on a current-state snapshot:
+
+| Adapter | Timestamp snapshot | Check snapshot |
+|---------|--------------------|----------------|
+| BigQuery | The type of its `updated_at` column, such as `DATE`, with any `initial_valid_from` | A plain timestamp, with any `initial_valid_from` |
+| Other adapters | The type of its `updated_at` column, such as `DATE` or `TIMESTAMP WITH TIME ZONE`, with the default `initial_valid_from` | A plain timestamp, with the default `initial_valid_from` |
 
 ## Change detection strategies
 
