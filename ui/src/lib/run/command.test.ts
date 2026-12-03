@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SnapshotNode } from '$lib/api';
-import { changedBuildCounts, changedBuildLabel, commandJob, commandTokens, jobBuildTokens, jobRunProblem, parseCommand, planHref, settledJobCommand, suggest, windowOf, withFullRefresh, withVerb, withWindow } from './command';
+import { changedBuildCounts, changedBuildLabel, neverBuiltOf, commandJob, commandTokens, jobBuildTokens, jobRunProblem, parseCommand, planHref, settledJobCommand, suggest, windowOf, withFullRefresh, withVerb, withWindow } from './command';
 
 const node = (key: string, kind: SnapshotNode['kind'], path: string, tags: string[] = []): SnapshotNode => ({ key, kind, group: '', tags, path, cursor: null, upstream: [] });
 
@@ -127,8 +127,18 @@ describe('changed build label', () => {
 });
 
 describe('changed build counts', () => {
+	it('finds the never-built nodes among the plan\'s, and reads no catalog without a plan', () => {
+		const nodes = [
+			{ key: 'model:orders', status: 'changed' },
+			{ key: 'model:payments', status: 'not_built' },
+			{ key: 'model:unplanned', status: 'not_built' }
+		];
+		expect([...neverBuiltOf({ generation: 2, changed: ['model:orders', 'model:payments'], downstream: [], failing: null }, nodes)]).toEqual(['model:payments']);
+		expect(neverBuiltOf(null, nodes).size).toBe(0);
+	});
+
 	it('counts never-built nodes in the plan apart from the changed ones, and labels the button with both', () => {
-		const counts = changedBuildCounts(1, { generation: 2, changed: ['model:orders', 'model:payments', 'model:refunds'], downstream: [], failing: null }, (key) => key !== 'model:orders');
+		const counts = changedBuildCounts(1, { generation: 2, changed: ['model:orders', 'model:payments', 'model:refunds'], downstream: [], failing: null }, new Set(['model:payments', 'model:refunds']));
 		expect(counts).toEqual({ changed: 1, neverBuilt: 2, downstream: 0, failing: null });
 		expect(changedBuildLabel(counts, 'banner')).toEqual({
 			label: 'Build 3',

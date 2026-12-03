@@ -24,6 +24,7 @@
 	import { app } from '$lib/state/app.svelte';
 	import { createResource } from '$lib/state/resource.svelte';
 	import { catalogNodes, useCatalogNodes } from '$lib/state/catalog.svelte';
+	import { neverBuiltOf } from '$lib/run/command';
 	import { folderCatalogHref, folderSelections } from '$lib/selection/folders';
 	import { formatAgo, formatStamp } from '$lib/format/time';
 	import { runStatusLabel } from '$lib/status';
@@ -99,8 +100,8 @@
 		stale: HistoryIcon,
 		info: InfoIcon
 	};
-	const neverBuilt = $derived(new Set((catalogNodes.view.nodes ?? []).filter((n) => n.status === 'not_built').map((n) => n.key)));
-	const viewed = $derived(attentionViews(data?.attention ?? [], app.now, catalogNodes.view.changedBuild, (key) => neverBuilt.has(key)));
+	const neverBuilt = $derived(neverBuiltOf(catalogNodes.view.changedBuild, catalogNodes.view.nodes));
+	const viewed = $derived(attentionViews(data?.attention ?? [], app.now, catalogNodes.view.changedBuild, neverBuilt));
 	// A run is acknowledged for good; an ongoing condition until it changes (see attention-conditions).
 	const conditionFor = (item: AttentionItem) => ('condition' in item ? (item.condition ?? null) : null);
 	// The server's snooze: 24 hours unless it says otherwise; null when acknowledgements have no time limit.

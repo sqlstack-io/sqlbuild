@@ -68,9 +68,9 @@ export function staleSentence(changed: string[], behind: string[], neverBuilt: s
 
 /**
  * `changedBuild` is what the location planned `sqb build --changed` to run, when it has; `neverBuilt` tells
- * which of its nodes have never been built, which that build counts apart from the changed ones.
+ * holds those of its nodes never built, which that build counts apart from the changed ones.
  */
-export function attentionView(item: AttentionItem, now: number, changedBuild: ChangedBuild | null = null, neverBuilt: (key: string) => boolean = () => false): AttentionView {
+export function attentionView(item: AttentionItem, now: number, changedBuild: ChangedBuild | null = null, neverBuilt: ReadonlySet<string> = new Set()): AttentionView {
 	switch (item.kind) {
 		case 'run_problem':
 			return {
@@ -106,8 +106,10 @@ export function attentionView(item: AttentionItem, now: number, changedBuild: Ch
 		case 'stale_models': {
 			// The sentence counts what the build button runs: the location's plan of what changed, when it has one.
 			const planned = item.changed.length ? (changedBuild?.changed ?? []) : [];
-			const changed = planned.length ? planned.filter((key) => !neverBuilt(key)) : item.changed;
-			const fresh = planned.filter(neverBuilt);
+			const fresh: string[] = [];
+			const plannedChanged: string[] = [];
+			for (const key of planned) (neverBuilt.has(key) ? fresh : plannedChanged).push(key);
+			const changed = planned.length ? plannedChanged : item.changed;
 			// The title counts what the catalog's out-of-date filter lists, which leaves never-built nodes out.
 			const all = [...new Set([...item.changed, ...item.behind])];
 			return {
@@ -235,7 +237,7 @@ export function attentionViews(
 	items: AttentionItem[],
 	now: number,
 	changedBuild: ChangedBuild | null = null,
-	neverBuilt: (key: string) => boolean = () => false
+	neverBuilt: ReadonlySet<string> = new Set()
 ): { item: AttentionItem; view: AttentionView }[] {
 	const viewed = items.map((item) => ({ item, view: attentionView(item, now, changedBuild, neverBuilt) }));
 	const byKey = new Map(viewed.map((v) => [v.view.key, v]));

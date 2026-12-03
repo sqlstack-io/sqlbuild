@@ -107,14 +107,14 @@ describe('overview alerts', () => {
 	it('counts in its sentence what the build runs, with never-built nodes apart', () => {
 		// The location's plan builds a changed node and two never built; the catalog knows only the change.
 		const build = { generation: 2, changed: ['model:orders', 'model:payments', 'model:refunds'], downstream: [], failing: null };
-		const [{ view }] = attentionViews([{ kind: 'stale_models', changed: ['model:orders'], behind: [] }], now, build, (key) => key !== 'model:orders');
+		const [{ view }] = attentionViews([{ kind: 'stale_models', changed: ['model:orders'], behind: [] }], now, build, new Set(['model:payments', 'model:refunds']));
 		expect([view.title, view.detail, view.build?.label]).toEqual(['1 node out of date', '1 changed since its last build, and 2 never built: orders, payments and refunds.', 'Build 3']);
 	});
 
 	it('takes its counts from the plan even when the plan names only never-built nodes, and keeps the title on the catalog', () => {
 		// The plan couldn't plan orders, which the catalog marks changed, and names two never-built nodes.
 		const build = { generation: 2, changed: ['model:payments', 'model:refunds'], downstream: [], failing: "Can't plan 1 model: orders" };
-		const [{ view }] = attentionViews([{ kind: 'stale_models', changed: ['model:orders'], behind: ['model:totals'] }], now, build, (key) => key !== 'model:orders');
+		const [{ view }] = attentionViews([{ kind: 'stale_models', changed: ['model:orders'], behind: ['model:totals'] }], now, build, new Set(['model:payments', 'model:refunds']));
 		expect([view.title, view.detail, view.build?.label]).toEqual(['2 nodes out of date', '2 never built, and 1 more is behind an upstream rebuild: payments, refunds and totals.', 'Build 2']);
 	});
 

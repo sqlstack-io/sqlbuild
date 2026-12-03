@@ -127,11 +127,26 @@ export type ChangedBuildCounts = { changed: number; neverBuilt: number; downstre
  * changed and those never built, which the plan also builds; else the nodes whose definitions changed,
  * with the downstream count unknown. `failing` is why that plan is failing, if it is.
  */
-export function changedBuildCounts(definitionChanged: number, build: ChangedBuild | null, neverBuilt: (key: string) => boolean = () => false): ChangedBuildCounts {
+export function changedBuildCounts(definitionChanged: number, build: ChangedBuild | null, neverBuilt: ReadonlySet<string> = NONE): ChangedBuildCounts {
 	const failing = build?.failing ?? null;
 	if (!build?.changed.length) return { changed: definitionChanged, neverBuilt: 0, downstream: null, failing };
-	const fresh = build.changed.filter(neverBuilt).length;
+	let fresh = 0;
+	for (const key of build.changed) if (neverBuilt.has(key)) fresh++;
 	return { changed: build.changed.length - fresh, neverBuilt: fresh, downstream: build.downstream.length, failing };
+}
+
+const NONE: ReadonlySet<string> = new Set();
+
+/**
+ * The keys of the plan's nodes that have never been built. A plain loop, and none at all without a plan:
+ * the catalog can hold tens of thousands of nodes, and the plan names a few.
+ */
+export function neverBuiltOf(build: ChangedBuild | null, nodes: readonly { key: string; status: string | null }[] | undefined): Set<string> {
+	const neverBuilt = new Set<string>();
+	if (!build?.changed.length || !nodes) return neverBuilt;
+	const planned = new Set(build.changed);
+	for (const node of nodes) if (node.status === 'not_built' && planned.has(node.key)) neverBuilt.add(node.key);
+	return neverBuilt;
 }
 
 /** The button's main label, its lighter bracketed part (null without one), and its tooltip. */
