@@ -1,5 +1,53 @@
 # Changelog
 
+## [0.290.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.289.0...v0.290.0) (2026-12-02)
+
+
+### ⚠ BREAKING CHANGES
+
+* DuckDB and MotherDuck sessions run in UTC whatever the machine's time zone. Model SQL that relied on the local session time zone, such as now(), current_date, casts between TIMESTAMP and TIMESTAMPTZ, or date_trunc on TIMESTAMPTZ, now gives UTC results. To show local time, convert in SQL with AT TIME ZONE. A TimeZone key in a target's settings still replaces UTC for that session.
+* clone and janitor jobs run on the server ([#1831](https://github.com/sqlstack-io/sqlbuild/issues/1831))
+
+### Features
+
+* clone and janitor jobs run on the server ([#1831](https://github.com/sqlstack-io/sqlbuild/issues/1831)) ([485f194](https://github.com/sqlstack-io/sqlbuild/commit/485f194fbf13da1cff1b764c11d14c26255f1244))
+* run every DuckDB and MotherDuck session in UTC ([#1816](https://github.com/sqlstack-io/sqlbuild/issues/1816)) ([61105e0](https://github.com/sqlstack-io/sqlbuild/commit/61105e0462ded74900286258223b2e9d82b18d14))
+
+## [0.289.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.288.0...v0.289.0) (2026-12-02)
+
+
+### ⚠ BREAKING CHANGES
+
+* a cursor append model, or a cursor delete_insert model without unique_key or replace_key, whose first build with cursor_inputs writes rows outside the window it loads now fails with R012 instead of losing input rows on the next run. An append model's incremental run that writes a row at or past its window end fails the same way. Fix it by writing the input's cursor unchanged as the model's cursor (keep the other time as a column), or by also filtering the output to the window:
+
+### Features
+
+* refuse immediate-mode cursor first builds with rows outside the window ([#1826](https://github.com/sqlstack-io/sqlbuild/issues/1826)) ([8277ced](https://github.com/sqlstack-io/sqlbuild/commit/8277ced51d492f61f2bf8d39380c6505e5419234))
+
+
+### Bug Fixes
+
+* find a mixed-case Postgres alias's table on the next build ([#1828](https://github.com/sqlstack-io/sqlbuild/issues/1828)) ([3e40ff4](https://github.com/sqlstack-io/sqlbuild/commit/3e40ff44d351b11f0d73c41d36925679467f9326))
+
+## [0.288.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.287.0...v0.288.0) (2026-12-02)
+
+
+### ⚠ BREAKING CHANGES
+
+* a cursor append model, or a cursor delete_insert model without unique_key or replace_key, whose first build with cursor_inputs writes rows outside the window it loads now fails with R012 instead of losing input rows on the next run. An append model's incremental run that writes a row at or past its window end fails the same way. Fix it by writing the input's cursor unchanged as the model's cursor (keep the other time as a column), or by also filtering the output to the window:
+
+### Features
+
+* refuse cursor append and delete_insert first builds with rows outside the window ([#1823](https://github.com/sqlstack-io/sqlbuild/issues/1823)) ([b91c8cd](https://github.com/sqlstack-io/sqlbuild/commit/b91c8cdab210bd114572478e6bed3d27a06254ef))
+* **server:** a group run's run_failed names its root failures and what each held back ([#1809](https://github.com/sqlstack-io/sqlbuild/issues/1809)) ([dd71a79](https://github.com/sqlstack-io/sqlbuild/commit/dd71a79432479c978746d00089ac9a0859823a14))
+* show the effective warehouse and where it came from on locations, connections and runs ([#1798](https://github.com/sqlstack-io/sqlbuild/issues/1798)) ([b22fdaf](https://github.com/sqlstack-io/sqlbuild/commit/b22fdafd917fee115cee13b42dbaa9d8f744d5b3))
+
+
+### Bug Fixes
+
+* stop a build sent SIGTERM while it records consumed inputs ([#1815](https://github.com/sqlstack-io/sqlbuild/issues/1815)) ([38c1b39](https://github.com/sqlstack-io/sqlbuild/commit/38c1b397f731d630afb24e19cf618bc90a6638c7))
+* type a BigQuery timestamp snapshot's run time like its updated_at ([#1813](https://github.com/sqlstack-io/sqlbuild/issues/1813)) ([d32b205](https://github.com/sqlstack-io/sqlbuild/commit/d32b205d99dff0ebeab68b0675ae9d3bf33570b3))
+
 ## [0.287.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.286.4...v0.287.0) (2026-12-02)
 
 

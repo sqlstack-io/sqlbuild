@@ -7,7 +7,6 @@ use pyo3::prelude::{
 };
 use pyo3::types::{PyDict, PyDictMethods};
 use pyo3::{pyfunction, wrap_pyfunction};
-use sqlbuild_analysis::janitor_planning::main::resolve_retention_days::resolve_retention_days;
 use sqlbuild_cli::diff_report::errors::DiffUserError;
 use sqlbuild_core::cli_text::models::CliStyle;
 use sqlbuild_core::janitor_text::errors::JanitorSettingsError;
@@ -25,7 +24,10 @@ use sqlbuild_core::janitor_text::main::render_janitor_plan::render_janitor_plan;
 use sqlbuild_core::janitor_text::main::validate_janitor_settings::validate_janitor_settings;
 use sqlbuild_core::janitor_text::models::{JanitorOutcome, JanitorPlanText, JanitorRunText};
 use sqlbuild_python_base::records::main::construct::new_error::new_error;
+use std::sync::Arc;
 use std::time::Instant;
+
+use sqlbuild_python_project::project_snapshot::models::WorkerBuild;
 
 use crate::bindings::_helpers::cli::machine_output::report_machine_output_written;
 use crate::bindings::_helpers::cli::machine_output::take_machine_output_written;
@@ -41,6 +43,7 @@ use crate::bindings::_helpers::janitor::janitor_phases::output_stream;
 use crate::bindings::_helpers::janitor::janitor_plan::janitor_plan_text;
 use crate::bindings::_helpers::janitor::janitor_plan::janitor_result_counts;
 use crate::bindings::_helpers::janitor::janitor_progress::JanitorProgressPrinter;
+use crate::bindings::_helpers::janitor::janitor_retention::janitor_retention;
 use crate::bindings::_helpers::scenario_command::setup::stream_isatty;
 use sqlbuild_python_base::presentation_text::main::stdout_supports_color::stdout_supports_color;
 use sqlbuild_python_base::records::main::construct::new_record::new_record;
@@ -158,21 +161,17 @@ fn settings<'py>(
     request: &Bound<'py, PyAny>,
     janitor: &Bound<'py, PyAny>,
 ) -> PyResult<Bound<'py, PyAny>> {
-    let retention_days: Bound<'py, PyAny> = resolve_retention_days(
-        native_field(request, "retention_days")?.extract()?,
-        native_field(janitor, "retention_days")?.extract()?,
-    )
-    .into_pyobject(py)?
-    .into_any();
-    validate_janitor_settings(retention_days.extract()?, 0)
+    let (retention_days, history_versions) = janitor_retention(
+        (
+            native_field(request, "retention_days")?.extract()?,
+            native_field(request, "direct_state_history_versions")?.extract()?,
+        ),
+        janitor,
+    )?;
+    validate_janitor_settings(retention_days, history_versions)
         .map_err(|error| settings_error(py, error))?;
-    let requested: Bound<'py, PyAny> = native_field(request, "direct_state_history_versions")?;
-    let history: Bound<'py, PyAny> = if requested.is_none() {
-        native_field(janitor, "direct_state_history_versions")?
-    } else {
-        requested
-    };
-    validate_janitor_settings(0, history.extract()?).map_err(|error| settings_error(py, error))?;
+    let retention_days: Bound<'py, PyAny> = retention_days.into_pyobject(py)?.into_any();
+    let history: Bound<'py, PyAny> = history_versions.into_pyobject(py)?.into_any();
     let options: Bound<'py, PyDict> = keywords(
         py,
         &[
@@ -229,12 +228,16 @@ fn apply(
     (request, invocation): (&Bound<'_, PyAny>, &Bound<'_, PyAny>),
     (stream, style): (&Bound<'_, PyAny>, CliStyle),
     (compiled, connection): (&JanitorCompiled<'_>, &Bound<'_, PyAny>),
-    (planning, plan): (&Bound<'_, PyAny>, &JanitorPlanText),
+    (planning, plan, worker): (
+        &Bound<'_, PyAny>,
+        &JanitorPlanText,
+        Option<&Arc<WorkerBuild>>,
+    ),
 ) -> PyResult<i32> {
     let py: Python<'_> = stream.py();
     let progress: Bound<'_, JanitorProgressPrinter> = Bound::new(
         py,
-        JanitorProgressPrinter::new(stream, style, plan.clone())?,
+        JanitorProgressPrinter::new(stream, style, (plan.clone(), worker.cloned()))?,
     )?;
     let started: Instant = Instant::now();
     let executed: PyResult<Bound<'_, PyAny>> = execute_janitor_cleanup(
@@ -296,6 +299,7 @@ fn clean(
     request: &Bound<'_, PyAny>,
     (invocation, settings): (&Bound<'_, PyAny>, &Bound<'_, PyAny>),
     (compiled, connection): (&JanitorCompiled<'_>, &Bound<'_, PyAny>),
+    worker: Option<&Arc<WorkerBuild>>,
 ) -> PyResult<i32> {
     let style: CliStyle = CliStyle {
         use_color: native_field(invocation, "use_color")?.extract()?,
@@ -350,7 +354,7 @@ fn clean(
         (request, invocation),
         (&stream, style),
         (compiled, connection),
-        (&planning, &plan),
+        (&planning, &plan, worker),
     )
 }
 
@@ -358,6 +362,15 @@ fn clean(
 #[pyfunction]
 #[pyo3(signature = (*, request))]
 pub(crate) fn run_janitor_command(py: Python<'_>, request: &Bound<'_, PyAny>) -> PyResult<i32> {
+    run_janitor(py, request, None)
+}
+
+/// Run one janitor request; a server run's `worker` records each action as a run node.
+pub(crate) fn run_janitor(
+    py: Python<'_>,
+    request: &Bound<'_, PyAny>,
+    worker: Option<&Arc<WorkerBuild>>,
+) -> PyResult<i32> {
     let _ = take_machine_output_written();
     let invocation: Bound<'_, PyAny> = invocation(py, request)?;
     let style: CliStyle = CliStyle {
@@ -383,7 +396,12 @@ pub(crate) fn run_janitor_command(py: Python<'_>, request: &Bound<'_, PyAny>) ->
     }
     let compiled: JanitorCompiled<'_> = compile_janitor_project(&invocation)?;
     let connection: Bound<'_, PyAny> = connect_janitor_warehouse(&invocation, &compiled)?;
-    let outcome: PyResult<i32> = clean(request, (&invocation, &settings), (&compiled, &connection));
+    let outcome: PyResult<i32> = clean(
+        request,
+        (&invocation, &settings),
+        (&compiled, &connection),
+        worker,
+    );
     let closed: PyResult<()> = close_janitor_warehouse(&compiled, &connection);
     let code: i32 = outcome?;
     closed?;

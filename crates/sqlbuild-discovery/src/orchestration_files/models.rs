@@ -112,11 +112,35 @@ pub struct RunFile {
     pub retry: Option<RetryPolicy>,
 }
 
+/// What a job's runs do: build its selection, clone it from another target, or clean up the target.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum JobWorkFile {
+    #[default]
+    Build,
+    /// `[clone]`: copy the selection from the `from` target into the run's target.
+    Clone {
+        from: Positioned<String>,
+        hard_copy: bool,
+    },
+    /// `[janitor]`: archive and drop what the target no longer builds; the job has no selection.
+    Janitor(JanitorFile),
+}
+
+/// A `[janitor]` table; each unset value falls back to the project's `[janitor]` settings.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct JanitorFile {
+    pub retention_days: Option<u32>,
+    pub direct_state_history_versions: Option<u32>,
+    pub keep_in_use: Option<bool>,
+}
+
 /// One `orchestration/jobs/**.toml` file.
 #[derive(Clone, Debug, PartialEq)]
 pub struct JobFile {
     pub run: RunFile,
-    pub select: Positioned<String>,
+    pub work: JobWorkFile,
+    /// The job's selection; `None` only for a janitor job, which cleans its whole target.
+    pub select: Option<Positioned<String>>,
     pub exclude: Option<Positioned<String>>,
     /// Worker container limits as written; compile checks their values.
     pub resources: Option<Positioned<serde_json::Map<String, serde_json::Value>>>,

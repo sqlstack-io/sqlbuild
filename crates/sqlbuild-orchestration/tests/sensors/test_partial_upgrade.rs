@@ -87,17 +87,18 @@ fn given_a_store_with_partial_runs_and_sensors_when_upgraded_then_they_are_faile
             migrate_with(store, &MIGRATIONS[..before_0012])
                 .await
                 .expect("a store from before 0012");
-            // This build finishes the fixture's run and clears its write-claim waits, a table 0013
-            // adds: lend the old store that table here and drop it before the upgrade creates it.
-            let waits = MIGRATIONS
-                .iter()
-                .find(|migration| migration.name == "write_claim_waits")
-                .expect("migration 0013");
+            // This build finishes the fixture's run, records each node's action and clears its
+            // write-claim waits, which 0016 and 0013 add: lend the old store that column and table
+            // here and drop them before the upgrade creates them.
             let mut transaction = begin(store, TransactionMode::Write).await.expect("lend");
-            for statement in statements(&migration_sql(store, waits)) {
-                (transaction, _) = query(transaction, statement, Vec::new())
-                    .await
-                    .expect("lend the waits table");
+            for lent in MIGRATIONS.iter().filter(|migration| {
+                ["write_claim_waits", "run_node_actions"].contains(&migration.name)
+            }) {
+                for statement in statements(&migration_sql(store, lent)) {
+                    (transaction, _) = query(transaction, statement, Vec::new())
+                        .await
+                        .expect("lend what this build writes");
+                }
             }
             commit(transaction).await.expect("commit");
             let location = create_location(store, "partial_upgrade", "test-admin")
@@ -139,9 +140,14 @@ fn given_a_store_with_partial_runs_and_sensors_when_upgraded_then_they_are_faile
             )
             .await;
             let mut transaction = begin(store, TransactionMode::Write).await.expect("mark");
-            (transaction, _) = query(transaction, "DROP TABLE sqb_write_claim_waits", Vec::new())
-                .await
-                .expect("return the waits table");
+            for statement in [
+                "DROP TABLE sqb_write_claim_waits",
+                "ALTER TABLE sqb_run_nodes DROP COLUMN action",
+            ] {
+                (transaction, _) = query(transaction, statement, Vec::new())
+                    .await
+                    .expect("return what was lent");
+            }
             for statement in test_case.mark_partial.split(';') {
                 (transaction, _) = query(transaction, statement, Vec::new())
                     .await

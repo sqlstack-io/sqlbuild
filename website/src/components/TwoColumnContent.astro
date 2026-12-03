@@ -1,5 +1,9 @@
 ---
-const { toc } = Astro.locals.starlightRoute;
+import CopyIcon from '@lucide/astro/icons/copy';
+
+const { toc, entry } = Astro.locals.starlightRoute;
+// The page's own source, without MDX imports, for "Copy as markdown".
+const markdown = `# ${entry.data.title}\n\n${(entry.body ?? '').replace(/^import .*\n/gm, '').trim()}\n`;
 ---
 
 <div class:list={['columns', { 'has-toc': toc }]}>
@@ -8,6 +12,11 @@ const { toc } = Astro.locals.starlightRoute;
 		toc && (
 			<aside class="right-sidebar-container print:hidden">
 				<div class="right-sidebar">
+					<button type="button" class="copy-markdown" data-copy-markdown>
+						<CopyIcon size={14} stroke-width={2} aria-hidden="true" />
+						<span>Copy as markdown</span>
+					</button>
+					<template data-page-markdown set:text={markdown} />
 					<slot name="right-sidebar" />
 				</div>
 			</aside>
@@ -15,11 +24,28 @@ const { toc } = Astro.locals.starlightRoute;
 	}
 </div>
 
+<script>
+	const button = document.querySelector<HTMLButtonElement>('[data-copy-markdown]');
+	const source = document.querySelector<HTMLTemplateElement>('[data-page-markdown]');
+	button?.addEventListener('click', async () => {
+		const label = button.querySelector('span');
+		await navigator.clipboard.writeText(source?.content.textContent ?? '');
+		if (label) {
+			label.textContent = 'Copied';
+			setTimeout(() => (label.textContent = 'Copy as markdown'), 1500);
+		}
+	});
+</script>
+
 <style>
+	.copy-markdown {
+		display: none;
+	}
+
 	.main-pane {
 		isolation: isolate;
 		min-width: 0;
-		--sl-content-margin-inline: 0;
+		--sl-content-margin-inline: auto;
 	}
 
 	@media (min-width: 72rem) {
@@ -30,6 +56,24 @@ const { toc } = Astro.locals.starlightRoute;
 		.columns.has-toc {
 			display: grid;
 			grid-template-columns: minmax(0, 1fr) var(--sqb-toc-width);
+		}
+
+		.copy-markdown {
+			display: flex;
+			align-items: center;
+			gap: 0.5rem;
+			margin: 2.5rem 0 0 var(--sl-sidebar-pad-x);
+			padding: 0;
+			border: 0;
+			background: none;
+			color: var(--sqb-muted);
+			font: inherit;
+			font-size: 13px;
+			cursor: pointer;
+		}
+
+		.copy-markdown:hover {
+			color: var(--sqb-fg);
 		}
 
 		.right-sidebar {

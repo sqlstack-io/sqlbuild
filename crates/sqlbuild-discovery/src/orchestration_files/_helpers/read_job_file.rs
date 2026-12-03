@@ -4,19 +4,42 @@ use std::collections::BTreeMap;
 
 use toml::Spanned;
 
-use crate::orchestration_files::_helpers::raw::{RawJob, RawRun};
+use crate::orchestration_files::_helpers::raw::{RawClone, RawJanitor, RawJob, RawRun};
 use crate::orchestration_files::_helpers::reading::{
     check_keys, error_at, nonblank, position, positioned, run_file, toml_error,
 };
-use crate::orchestration_files::constants::JOB_KEYS;
+use crate::orchestration_files::constants::{CLONE_TABLE, JANITOR_TABLE, JOB_KEYS};
 use crate::orchestration_files::errors::FileError;
-use crate::orchestration_files::models::{FilePosition, JobFile, Positioned};
+use crate::orchestration_files::models::{
+    FilePosition, JanitorFile, JobFile, JobWorkFile, Positioned,
+};
 
 /// The job `text` declares, or the first problem with it and where it is.
 pub(crate) fn read_job_file(text: &str) -> Result<JobFile, FileError> {
     check_keys(text, &JOB_KEYS, "job")?;
     let run: RawRun = toml::from_str(text).map_err(|error| toml_error(text, &error))?;
-    let raw: RawJob = toml::from_str(text).map_err(|error| toml_error(text, &error))?;
+    let mut raw: RawJob = toml::from_str(text).map_err(|error| toml_error(text, &error))?;
+    let work: JobWorkFile = work(text, (raw.clone.take(), raw.janitor.take()))?;
+    if let (false, Some((_, value))) = (work == JobWorkFile::Build, raw.settings.iter().next()) {
+        return Err(FileError {
+            help: Some("remove [settings]; they are `sqb build` flags".to_owned()),
+            ..error_at(
+                text,
+                value.span().start,
+                "only a build job takes [settings]".to_owned(),
+            )
+        });
+    }
+    if let (JobWorkFile::Janitor(_), Some(retry)) = (&work, &run.retry) {
+        return Err(FileError {
+            help: Some("remove [retry]; a failed janitor run is rerun as a whole".to_owned()),
+            ..error_at(
+                text,
+                retry.span().start,
+                "a janitor job has no nodes to retry".to_owned(),
+            )
+        });
+    }
     let resources: Option<Positioned<serde_json::Map<String, serde_json::Value>>> = raw
         .resources
         .map(|resources| json_table(text, resources))
@@ -31,9 +54,36 @@ pub(crate) fn read_job_file(text: &str) -> Result<JobFile, FileError> {
         );
         setting_positions.insert(key, value.position);
     }
+    let select: Option<Positioned<String>> = match (&work, raw.select) {
+        (JobWorkFile::Janitor(_), select) => {
+            if let Some((key, start)) = select
+                .map(|select| ("select", select.span().start))
+                .or_else(|| {
+                    raw.exclude
+                        .as_ref()
+                        .map(|exclude| ("exclude", exclude.span().start))
+                })
+            {
+                return Err(FileError {
+                    help: Some(format!(
+                        "remove `{key}`; a [{JANITOR_TABLE}] job has no selection"
+                    )),
+                    ..error_at(
+                        text,
+                        start,
+                        "a janitor job cleans up its whole target".to_owned(),
+                    )
+                });
+            }
+            None
+        }
+        (_, Some(select)) => Some(nonblank(text, select, "select")?),
+        (_, None) => return Err(error_at(text, 0, "missing field `select`".to_owned())),
+    };
     Ok(JobFile {
         run: run_file(text, run)?,
-        select: nonblank(text, raw.select, "select")?,
+        work,
+        select,
         exclude: raw
             .exclude
             .filter(|exclude| !exclude.get_ref().trim().is_empty())
@@ -42,6 +92,69 @@ pub(crate) fn read_job_file(text: &str) -> Result<JobFile, FileError> {
         settings,
         setting_positions,
     })
+}
+
+/// The job's kind: `[clone]`, `[janitor]`, or neither for a build; never both.
+fn work(
+    text: &str,
+    tables: (Option<Spanned<RawClone>>, Option<Spanned<RawJanitor>>),
+) -> Result<JobWorkFile, FileError> {
+    match tables {
+        (None, None) => Ok(JobWorkFile::Build),
+        (Some(clone), None) => {
+            let RawClone { from, hard_copy } = clone.into_inner();
+            Ok(JobWorkFile::Clone {
+                from: nonblank(text, from, "clone.from")?,
+                hard_copy,
+            })
+        }
+        (None, Some(janitor)) => {
+            let RawJanitor {
+                retention_days,
+                direct_state_history_versions,
+                keep_in_use,
+            } = janitor.into_inner();
+            if let Some(keep) = keep_in_use.as_ref().filter(|keep| !*keep.get_ref()) {
+                return Err(FileError {
+                    help: Some("omit it to use the project's setting".to_owned()),
+                    ..error_at(
+                        text,
+                        keep.span().start,
+                        format!("{JANITOR_TABLE}.keep_in_use can only be true"),
+                    )
+                });
+            }
+            Ok(JobWorkFile::Janitor(JanitorFile {
+                retention_days: count(text, "retention_days", retention_days)?,
+                direct_state_history_versions: count(
+                    text,
+                    "direct_state_history_versions",
+                    direct_state_history_versions,
+                )?,
+                keep_in_use: keep_in_use.map(Spanned::into_inner),
+            }))
+        }
+        (Some(_), Some(janitor)) => Err(error_at(
+            text,
+            janitor.span().start,
+            format!("a job is a build, a [{CLONE_TABLE}] or a [{JANITOR_TABLE}] job, not both"),
+        )),
+    }
+}
+
+/// A `[janitor]` count, which may be zero.
+fn count(text: &str, key: &str, value: Option<Spanned<i64>>) -> Result<Option<u32>, FileError> {
+    value
+        .map(|value| {
+            u32::try_from(*value.get_ref()).map_err(|_| {
+                error_at(
+                    text,
+                    value.span().start,
+                    format!("{JANITOR_TABLE}.{key} must be a whole number of 0 or more"),
+                )
+            })
+        })
+        .transpose()
 }
 
 /// A TOML table as JSON, positioned where it is written.

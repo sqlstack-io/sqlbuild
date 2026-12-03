@@ -1,24 +1,30 @@
-//! Refuse a compile whose job or sensor selectors would not resolve at publish, as `OrchestrationDeclarationError` (D017).
+//! Refuse a compile whose job or sensor selectors would not resolve at publish, or whose clone and janitor jobs could not run, as `OrchestrationDeclarationError` (D017).
 
 use std::path::Path;
 
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use sqlbuild_analysis::graph::models::ProjectGraph;
-use sqlbuild_discovery::orchestration_files::models::{FilePosition, OrchestrationInventory};
+use sqlbuild_discovery::orchestration_files::models::{
+    FilePosition, JobWorkFile, OrchestrationInventory,
+};
 use sqlbuild_python_base::orchestration_reads::main::declared_at::declared_at;
 use sqlbuild_python_base::orchestration_reads::main::imported_declarations::imported_declarations;
 use sqlbuild_python_base::orchestration_reads::models::AuthoredSensor;
 use sqlbuild_python_base::records::main::fields::field::field;
+use sqlbuild_python_front::contracts::main::configured_target_names::configured_target_names;
 use sqlbuild_python_front::discovery::main::sources::orchestration_declarations::orchestration_declarations;
 use sqlbuild_python_front::discovery::main::sources::orchestration_failure::orchestration_failure;
 
 use crate::graph::models::ProjectSelection;
 use crate::native_host::main::sensor_selection::sensor_selection;
+use crate::project_snapshot::_helpers::snapshot::job_work_failures::{
+    job_work_failures, uncloneable,
+};
 use crate::project_snapshot::_helpers::snapshot::snapshot_declarations::declared_for;
 use crate::project_snapshot::constants::EXECUTED_SUCCESSFULLY;
 use crate::project_snapshot::main::python_declarations::python_declarations;
 
-/// Every job and sensor selector declared for the project's target, resolved as publication resolves them; one error names each that fails.
+/// Every job and sensor selector declared for the project's target, resolved as publication resolves them, and every clone origin and group member checked; one error names each that fails.
 pub fn orchestration_selectors(
     project_dir: &Bound<'_, PyAny>,
     (project, discovered_inputs): (&Bound<'_, PyAny>, &Bound<'_, PyAny>),
@@ -34,6 +40,14 @@ pub fn orchestration_selectors(
         .unwrap_or_default();
     let selected = ProjectSelection::new(project, discovered_inputs)?;
     let mut failures: Vec<String> = job_failures(&inventory, &target, (graph, &selected));
+    failures.extend(job_work_failures(
+        &inventory,
+        &target,
+        &configured_target_names(
+            &field(discovered_inputs, "project_config")?,
+            &field(discovered_inputs, "local_config")?,
+        )?,
+    ));
     if !inventory.sensors.is_empty() {
         let root: std::path::PathBuf = project_dir.extract()?;
         let declarations = python_declarations(py, &root, &inventory)?;
@@ -68,13 +82,19 @@ fn job_failures(
         .iter()
         .filter(|(_, job)| declared_for(&job.run.targets, target))
         .filter_map(|(path, job)| {
+            let select = job.select.as_ref()?;
             let exclude: &str = job.exclude.as_ref().map_or("", |exclude| &exclude.value);
-            let error = selected
-                .run_keys(graph, &tokens(&job.select.value), &tokens(exclude))
-                .err()?;
-            let FilePosition { line, column } = job.select.position;
+            let problem: String =
+                match selected.run_keys(graph, &tokens(&select.value), &tokens(exclude)) {
+                    Err(error) => error,
+                    Ok(keys) if matches!(job.work, JobWorkFile::Clone { .. }) => {
+                        uncloneable(&keys)?
+                    }
+                    Ok(_) => return None,
+                };
+            let FilePosition { line, column } = select.position;
             Some(format!(
-                "{path}:{line}:{column}: job {}: {error}",
+                "{path}:{line}:{column}: job {}: {problem}",
                 job.run.name.value
             ))
         })

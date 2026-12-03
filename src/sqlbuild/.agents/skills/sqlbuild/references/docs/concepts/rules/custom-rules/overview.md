@@ -1,6 +1,6 @@
 <!-- generated-by: sqlbuild skills -->
 
-# Overview
+# Custom Rules
 
 > Define repository-owned checks with one typed Python API.
 

@@ -1,0 +1,5 @@
+name = "cleanup_job"
+description = "Archive what the project no longer builds; a janitor job has no selection."
+
+[janitor]
+retention_days = 3

@@ -49,6 +49,9 @@ from sqlbuild.executor.run._helpers.materializations.dynamic import (
 from sqlbuild.executor.run._helpers.materializations.incremental import (
     execute_incremental_entry as execute_incremental_entry,
 )
+from sqlbuild.executor.run._helpers.materializations.incremental import (
+    first_build_window_refusal,
+)
 from sqlbuild.executor.run._helpers.materializations.microbatch import (
     execute_microbatch_entry as execute_microbatch_entry,
 )
@@ -296,6 +299,13 @@ def _staged_lifecycle(
             hook_results=hook_results,
         )
 
+    if (
+        window_refusal := first_build_window_refusal(
+            context=context, built_qualified=staging_qualified, promoted=False, state=state
+        )
+    ) is not None:
+        return window_refusal
+
     final_audit_run: FinalAuditRun = run_final_model_audits(
         relation_overrides={entry.name: staging_qualified},
         model_audits=context.model_audits,
@@ -427,6 +437,13 @@ def _immediate_lifecycle(
             statement_recorder=statement_recorder,
             hook_results=hook_results,
         )
+
+    if (
+        window_refusal := first_build_window_refusal(
+            context=context, built_qualified=target_qualified, promoted=True, state=state
+        )
+    ) is not None:
+        return window_refusal
 
     immediate_audit_run: FinalAuditRun = run_final_model_audits(
         relation_overrides=None,

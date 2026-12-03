@@ -18,7 +18,7 @@ const table = (name: string, minutesAgo: number | null, mirroredTotal: number | 
 	mirroredTotal
 });
 
-const details: ConnectionDetails = { adapter: 'snowflake', account: 'example-account', host: null, user: 'SQB_BUILDER', role: 'TRANSFORMER', warehouse: 'ORDERS_WH', database: 'ORDERS', authMethod: 'key_pair' };
+const details: ConnectionDetails = { adapter: 'snowflake', account: 'example-account', host: null, user: 'SQB_BUILDER', role: 'TRANSFORMER', warehouse: 'ORDERS_WH', database: 'ORDERS', authMethod: 'key_pair', warehouses: [] };
 
 const connection = (id: string, d: ConnectionDetails | null): WarehouseConnection => ({ id, location: 'Orders', target: id, details: d, stateLocation: null, lastTest: null, nextSyncAt: null, halted: false, tables: [] });
 

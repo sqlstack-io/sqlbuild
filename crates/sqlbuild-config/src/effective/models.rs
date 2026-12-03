@@ -62,6 +62,21 @@ pub struct ConnectionLayers<K, V> {
     pub local: Entries<K, V>,
 }
 
+/// The connection layer a merged connection key comes from; a named connection carries its name.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ConnectionSource<K> {
+    /// The project file's `[connection]`.
+    Project,
+    /// The project file's `[connections.<name>]`.
+    ProjectNamed(K),
+    /// The local file's `[connections.<name>]`.
+    LocalNamed(K),
+    /// The selected target's own `connection` table.
+    Target,
+    /// The local file's `[connection]`.
+    Local,
+}
+
 /// Where a target's connection comes from, for the only-named-connection default.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ConnectionChoice<K> {

@@ -394,6 +394,7 @@ pub(crate) fn execute_clone_plan<'py>(
             relation_width: relation_width(pipeline)?,
             event_writer: event_writer.clone().unbind(),
             resource_types: resource_types_by_name(pipeline)?,
+            worker: invocation.worker.clone(),
         },
     )?;
     let executed: PyResult<Bound<'py, PyAny>> = (|| {

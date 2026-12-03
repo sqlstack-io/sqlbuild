@@ -26,7 +26,9 @@ const VERB_DESCRIPTIONS = {
 	seed: 'Load seed files',
 	audit: 'Evaluate audits against what is already built',
 	freshness: 'Check source freshness',
-	load: 'Run the loaders of managed sources'
+	load: 'Run the loaders of managed sources',
+	clone: 'Copy what another target built into this one',
+	janitor: 'Clean up what this target no longer builds'
 };
 
 /** Descriptions for flags the table leaves undocumented. */

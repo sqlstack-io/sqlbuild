@@ -1,6 +1,6 @@
 //! Streamed janitor phase and action lines, as the executor's progress callbacks.
 
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
 use pyo3::exceptions::PyValueError;
@@ -15,10 +15,12 @@ use sqlbuild_core::janitor_text::main::janitor_phase_start_text::janitor_phase_s
 use sqlbuild_core::janitor_text::main::render_janitor_item_line::render_janitor_item_line;
 use sqlbuild_core::janitor_text::models::{JanitorItemText, JanitorPhase, JanitorPlanText};
 
+use sqlbuild_orchestration::runs::models::{NodeAction, NodeOutcome};
 use sqlbuild_python_base::build_progress::main::terminal::tty_flag::tty_flag;
 use sqlbuild_python_base::build_progress::main::transient_status::progress_spinners_disabled::progress_spinners_disabled;
 use sqlbuild_python_base::build_progress::models::TransientStatusReporter;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
+use sqlbuild_python_project::project_snapshot::models::WorkerBuild;
 
 /// The running phase's start text, size, finished count, column width and start time.
 struct ActivePhase {
@@ -43,13 +45,15 @@ pub(crate) struct JanitorProgressPrinter {
     live: bool,
     plan: JanitorPlanText,
     state: Mutex<ProgressState>,
+    /// A server run's worker, which records each finished action as a run node.
+    worker: Option<Arc<WorkerBuild>>,
 }
 
 impl JanitorProgressPrinter {
     pub(crate) fn new(
         stream: &Bound<'_, PyAny>,
         style: CliStyle,
-        plan: JanitorPlanText,
+        (plan, worker): (JanitorPlanText, Option<Arc<WorkerBuild>>),
     ) -> PyResult<Self> {
         let py: Python<'_> = stream.py();
         Ok(Self {
@@ -61,6 +65,7 @@ impl JanitorProgressPrinter {
             live: tty_flag(stream)? && !progress_spinners_disabled(),
             plan,
             state: Mutex::new(ProgressState::default()),
+            worker,
         })
     }
 
@@ -72,6 +77,22 @@ impl JanitorProgressPrinter {
     pub(crate) fn items(&self) -> Vec<JanitorItemText> {
         self.state().items.clone()
     }
+}
+
+/// The run node a janitor item is: the state identity it pruned, the schema it dropped, or the relation it archived, deleted or dropped.
+fn node_key(phase: JanitorPhase, name: &str) -> String {
+    let kind: &str = match phase {
+        JanitorPhase::PruneDirectState => "state",
+        JanitorPhase::DropReviewSchemas => "schema",
+        _ => "relation",
+    };
+    format!("{kind}:{name}")
+}
+
+/// What a janitor item did, as a run node records it.
+fn node_action(action: &str) -> PyResult<NodeAction> {
+    serde_json::from_value(serde_json::Value::from(action))
+        .map_err(|_| PyValueError::new_err(format!("unknown janitor action: {action}")))
 }
 
 fn phase(value: &str) -> PyResult<JanitorPhase> {
@@ -106,6 +127,22 @@ impl JanitorProgressPrinter {
             error: native_field(item, "error")?.extract()?,
             duration_seconds: Some(native_field(item, "duration_seconds")?.extract()?),
         };
+        let report = match &self.worker {
+            Some(worker) => Some((
+                worker,
+                (
+                    node_key(item.phase, &item.name),
+                    if item.error.is_some() {
+                        NodeOutcome::Failed
+                    } else {
+                        NodeOutcome::Success
+                    },
+                    node_action(&item.action)?,
+                    item.error.clone(),
+                ),
+            )),
+            None => None,
+        };
         let (line, progress) = {
             let mut state = self.state();
             let (index, total, width, message) = match state.active.as_mut() {
@@ -124,6 +161,9 @@ impl JanitorProgressPrinter {
             state.items.push(item);
             (line, format!("{message} {index}/{total}"))
         };
+        if let Some((worker, (key, outcome, action, error))) = &report {
+            worker.finish_action(py, key, (*outcome, *action), error.as_deref())?;
+        }
         let status: &TransientStatusReporter = self.status.get();
         status.write_persistent(py, &format!("{line}\n"))?;
         if self.live {

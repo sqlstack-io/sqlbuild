@@ -123,3 +123,14 @@ class PostgresRebuiltRowsTestCase:
     promotion_mode: TablePromotionMode
     declared_columns: tuple[tuple[str, str], ...]
     expected_table_rows: int | None
+
+
+@dataclass(frozen=True)
+class PostgresAliasCaseTestCase:
+    """A model's materialization and alias, a table created first, and the tables left after."""
+
+    description: str
+    materialization: str
+    alias: str
+    expected_table: str
+    existing_tables: tuple[str, ...] = ()

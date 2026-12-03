@@ -1,5 +1,6 @@
 //! Location publication assembles catalog data and planner-owned local identities.
 
+use crate::bindings::_helpers::janitor::janitor_retention::janitor_retention;
 use crate::bindings::_helpers::location_command::snapshot_lineage::column_lineage_document;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyRef, PyResult};
@@ -13,6 +14,7 @@ use sqlbuild_discovery::project_validation::main::validate_orchestration_names::
 use sqlbuild_orchestration::discovered_sets::constants::{
     DISCOVERED_ASSETS_DOCUMENT, DISCOVERED_DOCUMENT,
 };
+use sqlbuild_orchestration::snapshots::constants::JANITOR_DOCUMENT;
 use sqlbuild_orchestration::snapshots::models::{SnapshotInput, SnapshotNode};
 use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::orchestration_reads::main::environment_hash::environment_hash;
@@ -153,6 +155,14 @@ pub(crate) fn orchestration_snapshot<'py>(
         input,
         (&project_dir, graph.bind(py).get().graph(), &selected),
     )?;
+    let (retention_days, direct_state_history_versions) = janitor_retention(
+        (None, None),
+        &field(&field(&discovered_inputs, "project_config")?, "janitor")?,
+    )?;
+    input.documents.insert(
+        JANITOR_DOCUMENT.into(),
+        json!({"retention_days": retention_days, "direct_state_history_versions": direct_state_history_versions}),
+    );
     let project = project.into_pyobject(py)?;
     if let Some(lineage) = column_lineage_document(project.as_any())? {
         input.documents.insert("lineage".into(), lineage);

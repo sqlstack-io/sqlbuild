@@ -316,6 +316,15 @@
 					"description": "Per-test timeout for this run, such as '30s' or '2m', or 'disabled'; overrides TEST() and project settings"
 				},
 				{
+					"flag": "--verbose",
+					"aliases": [],
+					"type": "bool",
+					"choices": null,
+					"repeatable": false,
+					"requires": null,
+					"description": "Print every refusal that keeps a test off DuckDB in full"
+				},
+				{
 					"flag": "--case",
 					"aliases": [],
 					"type": "string",
@@ -654,6 +663,141 @@
 					"repeatable": false,
 					"requires": "run.vars",
 					"description": "Project variables as a JSON object, e.g. {\"day\": \"7\"}"
+				},
+				{
+					"flag": "--warehouse",
+					"aliases": [],
+					"type": "string",
+					"choices": null,
+					"repeatable": false,
+					"requires": "run.warehouse",
+					"description": "warehouse for this invocation; overrides the target's command-group warehouse and the connection warehouse"
+				}
+			]
+		},
+		{
+			"name": "clone",
+			"description": "Copy what another target built into this one",
+			"flags": [
+				{
+					"flag": "--from",
+					"aliases": [],
+					"type": "string",
+					"choices": null,
+					"repeatable": false,
+					"requires": null,
+					"description": ""
+				},
+				{
+					"flag": "--hard-copy",
+					"aliases": [],
+					"type": "bool",
+					"choices": null,
+					"repeatable": false,
+					"requires": null,
+					"description": ""
+				},
+				{
+					"flag": "--verbose",
+					"aliases": [
+						"-v"
+					],
+					"type": "bool",
+					"choices": null,
+					"repeatable": false,
+					"requires": null,
+					"description": "More detailed output"
+				},
+				{
+					"flag": "--select",
+					"aliases": [
+						"-s"
+					],
+					"type": "selector",
+					"choices": null,
+					"repeatable": true,
+					"requires": null,
+					"description": "Selector expression, e.g. +fact_orders, tag:finance, path:models/marts/"
+				},
+				{
+					"flag": "--exclude",
+					"aliases": [],
+					"type": "selector",
+					"choices": null,
+					"repeatable": true,
+					"requires": null,
+					"description": "Selector expression to leave out"
+				},
+				{
+					"flag": "--vars",
+					"aliases": [],
+					"type": "string",
+					"choices": null,
+					"repeatable": false,
+					"requires": "run.vars",
+					"description": "Project variables as a JSON object, e.g. {\"day\": \"7\"}"
+				},
+				{
+					"flag": "--warehouse",
+					"aliases": [],
+					"type": "string",
+					"choices": null,
+					"repeatable": false,
+					"requires": "run.warehouse",
+					"description": "warehouse for this invocation; overrides the target's command-group warehouse and the connection warehouse"
+				}
+			]
+		},
+		{
+			"name": "janitor",
+			"description": "Clean up what this target no longer builds",
+			"flags": [
+				{
+					"flag": "--auto-approve",
+					"aliases": [],
+					"type": "bool",
+					"choices": null,
+					"repeatable": false,
+					"requires": null,
+					"description": "skip the confirmation prompt and run the planned archives, deletes and prunes"
+				},
+				{
+					"flag": "--retention-days",
+					"aliases": [],
+					"type": "string",
+					"choices": null,
+					"repeatable": false,
+					"requires": null,
+					"description": "days a stale relation must be unchanged before it is archived (overrides janitor.retention_days)"
+				},
+				{
+					"flag": "--direct-state-history-versions",
+					"aliases": [],
+					"type": "string",
+					"choices": null,
+					"repeatable": false,
+					"requires": null,
+					"description": "state history rows to keep per identity when pruning direct state tables (overrides janitor.direct_state_history_versions)"
+				},
+				{
+					"flag": "--keep-in-use",
+					"aliases": [],
+					"type": "bool",
+					"choices": null,
+					"repeatable": false,
+					"requires": null,
+					"description": "keep relations other queries read within janitor.in_use_window instead of archiving them (overrides janitor.keep_in_use)"
+				},
+				{
+					"flag": "--verbose",
+					"aliases": [
+						"-v"
+					],
+					"type": "bool",
+					"choices": null,
+					"repeatable": false,
+					"requires": null,
+					"description": "list every entry of each preview section and every skipped object"
 				},
 				{
 					"flag": "--warehouse",

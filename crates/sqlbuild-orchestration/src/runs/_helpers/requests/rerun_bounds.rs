@@ -1,6 +1,6 @@
 //! Whether an ad-hoc build reruns within the runs its selectors name, so `run.rerun` authorizes it in place of `run.adhoc`.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use uuid::Uuid;
 
@@ -23,7 +23,7 @@ const LISTED_NODES: usize = 10;
 pub(crate) fn rerun_fit(
     command: &[String],
     (request, past): (&RunRequest, &PastRuns),
-    adhoc: &BTreeSet<Uuid>,
+    beyond: &BTreeMap<Uuid, &'static str>,
 ) -> RerunFit {
     let mut tokens = command.iter().map(String::as_str);
     let verb = tokens.next().unwrap_or_default();
@@ -51,15 +51,20 @@ pub(crate) fn rerun_fit(
     if named.is_empty() {
         return RerunFit::NotRerun;
     }
-    let named_adhoc: Vec<&str> = named
-        .iter()
-        .filter(|(_, run)| adhoc.contains(&run.run_id))
-        .map(|(written, _)| written.as_str())
-        .collect();
-    if !named_adhoc.is_empty() {
+    let mut named_beyond: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+    for (written, run) in &named {
+        if let Some(why) = beyond.get(&run.run_id) {
+            named_beyond.entry(why).or_default().push(written.as_str());
+        }
+    }
+    if !named_beyond.is_empty() {
+        let runs: Vec<String> = named_beyond
+            .iter()
+            .map(|(why, written)| format!("run {} was {why}", written.join(", ")))
+            .collect();
         return RerunFit::Beyond(format!(
-            "run {} was an ad-hoc run, and rerunning one needs run.adhoc",
-            named_adhoc.join(", ")
+            "{}, and rerunning one needs run.adhoc",
+            runs.join(", ")
         ));
     }
     if verb != RERUN_VERB {

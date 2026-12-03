@@ -44,11 +44,31 @@ pub(crate) struct RawRun {
 /// The job-only fields; the shared ones are read as `RawRun` from the same text.
 #[derive(Deserialize)]
 pub(crate) struct RawJob {
-    pub(crate) select: Spanned<String>,
+    pub(crate) select: Option<Spanned<String>>,
     pub(crate) exclude: Option<Spanned<String>>,
     pub(crate) resources: Option<Spanned<toml::Table>>,
     #[serde(default)]
     pub(crate) settings: BTreeMap<String, Spanned<toml::Value>>,
+    pub(crate) clone: Option<Spanned<RawClone>>,
+    pub(crate) janitor: Option<Spanned<RawJanitor>>,
+}
+
+/// `[clone]`.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct RawClone {
+    pub(crate) from: Spanned<String>,
+    #[serde(default)]
+    pub(crate) hard_copy: bool,
+}
+
+/// `[janitor]`.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct RawJanitor {
+    pub(crate) retention_days: Option<Spanned<i64>>,
+    pub(crate) direct_state_history_versions: Option<Spanned<i64>>,
+    pub(crate) keep_in_use: Option<Spanned<bool>>,
 }
 
 /// The group-only fields; the shared ones are read as `RawRun` from the same text.

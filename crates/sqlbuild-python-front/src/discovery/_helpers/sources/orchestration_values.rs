@@ -43,7 +43,7 @@ pub(crate) fn check_orchestration_values(
         schedule_values(run).map_err(|error| failure(path, error))?;
     }
     for (path, job) in &inventory.jobs {
-        for selector in std::iter::once(&job.select).chain(&job.exclude) {
+        for selector in job.select.iter().chain(&job.exclude) {
             selector_syntax(selector).map_err(|error| failure(path, error))?;
         }
         let mut settings: BTreeMap<String, Value> = BTreeMap::new();

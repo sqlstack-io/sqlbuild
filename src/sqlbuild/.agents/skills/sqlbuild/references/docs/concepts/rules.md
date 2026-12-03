@@ -1,6 +1,6 @@
 <!-- generated-by: sqlbuild skills -->
 
-# Overview
+# Rules
 
 > Turn repeated SQL and project review decisions into compiler-enforced requirements.
 

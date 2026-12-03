@@ -261,6 +261,7 @@ pub(crate) async fn report_run(
                 skipped_because_of: None,
                 error_message: None,
                 phase: None,
+                action: None,
             }),
     );
     changes.push(RunChange::Finished {

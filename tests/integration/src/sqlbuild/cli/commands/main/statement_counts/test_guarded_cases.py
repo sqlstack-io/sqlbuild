@@ -28,7 +28,14 @@ from tests.integration.src.sqlbuild.cli.commands.main.statement_counts.helpers i
 
 _FINGERPRINT_SETUP: str = "CREATE TABLE IF NOT EXISTS _sqlbuild_fingerprints"
 _FINGERPRINT_INSERT: str = "INSERT _sqlbuild_fingerprints"
-_ALL_MODELS: tuple[str, ...] = ("orders_daily", "orders_merge", "orders_table", "orders_view")
+_ALL_MODELS: tuple[str, ...] = (
+    "orders_appended",
+    "orders_daily",
+    "orders_merge",
+    "orders_replaced",
+    "orders_table",
+    "orders_view",
+)
 _RETAINED: tuple[tuple[str, str], ...] = (
     ("orders_table", "BASE TABLE"),
     ("orders_view", "VIEW"),

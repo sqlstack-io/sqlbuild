@@ -6,13 +6,16 @@ from typing import Any
 
 from sqlbuild._native import CloneSourcePlanEntry, ModelPlanEntry, SeedPlanEntry
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
-from sqlbuild.adapter.contract.models import RelationLookup
+from sqlbuild.adapter.contract.models import RelationInfo, RelationLookup
+from sqlbuild.adapter.contract.types import RelationType
 from sqlbuild.adapter.relations.main.resolve_relation_location_qualified_name import (
     resolve_relation_location_qualified_name,
 )
+from sqlbuild.adapter.type_system.main.normalize_relation_type import normalize_relation_type
 from sqlbuild.executor.clone.main._clone_relation_operation import clone_relation_by_names
 from sqlbuild.executor.clone.main._recreate_view_operation import recreate_view_by_names
 from sqlbuild.executor.clone.models import CloneItemResult
+from sqlbuild.executor.clone.types import CloneAction, CloneStatus
 
 
 def clone_relation(
@@ -25,6 +28,30 @@ def clone_relation(
     origin_lookup: RelationLookup,
     destination_is_transient: bool = False,
 ) -> CloneItemResult:
+    origin: RelationInfo | None = origin_lookup.get(
+        database=origin_entry.destination.database,
+        schema=origin_entry.destination.schema,
+        name=origin_entry.destination.name,
+    )
+    if (
+        origin is not None
+        and not hard_copy
+        and adapter.supports_zero_copy_clone()
+        and not isinstance(origin_entry, CloneSourcePlanEntry)
+        and normalize_relation_type(origin.relation_type) == RelationType.VIEW
+    ):
+        origin_relation: str = qualified_name(adapter=adapter, entry=origin_entry)
+        return CloneItemResult(
+            name=destination_entry.name,
+            action=CloneAction.FAILED,
+            status=CloneStatus.FAILED,
+            message=(
+                f"{origin_relation} is a view in the origin target, but the project builds "
+                f"{destination_entry.name} as a table; build it in the origin target first"
+            ),
+            origin_relation=origin_relation,
+            destination_relation=qualified_name(adapter=adapter, entry=destination_entry),
+        )
     clone_as_transient: bool = destination_is_transient or origin_lookup.is_transient(
         database=origin_entry.destination.database,
         schema=origin_entry.destination.schema,

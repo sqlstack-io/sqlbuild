@@ -56,7 +56,7 @@ CREATE TABLE sqb_snapshot_sources (
 );
 CREATE TABLE sqb_snapshot_documents (
     snapshot_id {uuid} NOT NULL REFERENCES sqb_snapshots(snapshot_id),
-    kind TEXT NOT NULL CHECK (kind IN ('jobs', 'groups', 'triggers', 'roles', 'lineage', 'columns', 'providers', 'connection', 'discovered', 'discovered_assets')),
+    kind TEXT NOT NULL CHECK (kind IN ('jobs', 'groups', 'triggers', 'roles', 'lineage', 'columns', 'providers', 'connection', 'discovered', 'discovered_assets', 'janitor')),
     document_hash TEXT NOT NULL REFERENCES sqb_documents(document_hash),
     PRIMARY KEY (snapshot_id, kind)
 );
@@ -191,6 +191,7 @@ CREATE TABLE sqb_run_nodes (
     rows_so_far BIGINT,
     no_change_reason TEXT,
     materialization TEXT,
+    action TEXT,
     PRIMARY KEY (run_id, node_key)
 );
 CREATE INDEX sqb_run_nodes_node ON sqb_run_nodes(node_key, run_id);

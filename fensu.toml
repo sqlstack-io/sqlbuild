@@ -1193,7 +1193,7 @@ max_positional_args = 1
 [[targets.python.threshold_overrides]]
 paths = ["src/sqlbuild/__init__.py"]
 thresholds = { max_crate_code_lines = 100000 }
-reason = "The runtime package is above Fensu's default code-line limit. Kevin set 100,000 on 16 Nov to avoid per-PR raises while the crate split and UI work land; reducing it is parked (backlog)."
+reason = "The runtime package is above Fensu's default code-line limit. The cap is set at 100,000 so that the crate split and UI work can land without raising it in every pull request; lowering it is deferred."
 
 [targets.python.rule_options.XSB074]
 pending_budgets = [
@@ -1449,6 +1449,10 @@ paths = ["crates/sqlbuild-host/src/models.rs", "crates/sqlbuild-orchestration/sr
 reason = "ExecutionPhase::value and PlatformEventKind::as_str each name their own enum's variants, one arm per variant, in crates that don't depend on each other; only the twelve-arm variant-to-string match shape is alike."
 
 [[dupes.allowlist]]
+paths = ["crates/sqlbuild-host/src/models.rs", "crates/sqlbuild-orchestration/src/runs/models.rs"]
+reason = "ExecutionPhase::value and NodeAction::as_str each name their own enum's stored strings, one arm per variant, in crates that don't depend on each other; only the variant-to-string match shape is alike."
+
+[[dupes.allowlist]]
 paths = ["crates/sqlbuild-cli/src/person_login/main/read_past_runs.rs", "crates/sqlbuild-cli/src/person_login/main/read_sensor_events.rs", "crates/sqlbuild-cli/src/person_login/main/request_warehouse_sync.rs"]
 reason = "Each is the public entry for one request a saved `sqb login` session makes: it opens the session and calls its own transport request, which stays private to person_login. Only the open-session-then-call shape is alike; the requests, arguments and results differ."
 
@@ -1638,7 +1642,7 @@ reason = "Bare @asset is evaluated by Python as asset(function), requiring posit
 rule = "FFS010"
 path = "src/sqlbuild/assets.py"
 symbols = ["asset"]
-reason = "@asset's keywords are its public authoring API; for_each (CHI-1621) is the eleventh, and grouping them would change every project."
+reason = "@asset's keywords are its public authoring API; for_each is the eleventh, and grouping them would change every project."
 [[targets.python.rule_exceptions]]
 rule = "FFS010"
 path = "src/sqlbuild/python_nodes/main/apply_asset.py"
@@ -1809,7 +1813,7 @@ select = [
 [[targets.rust.threshold_overrides]]
 paths = ["crates/sqlbuild-python/Cargo.toml"]
 thresholds = { max_crate_code_lines = 52395 }
-reason = "The Python bindings crate is above the code-line limit; this caps it near its current size until it is split into crates by area. The location and plan bindings of the large-project server work and #1560 grew it to 51,122; moving them out would need new cross-crate imports or a policy exception. The dbt event stream moved to sqlbuild-python-output, and the location sync's dynamic-model resume came in (50,945). The CHI-1589 stop handling and dev error fields plus the CHI-1595/CHI-1593 env-file merge took it to 51,210 when combined. The CHI-1443 project layout's exported path constants and its event_sinks and extra_paths keys took it to 51,305, and CHI-1650's older-table read of the two cost price columns to 51,311. CHI-1666's build refusal of models that can't be planned added 8 lines, and CHI-1663's local test placement (local, warehouse and unplaced batches, run-on rows, census and JSON) took it to 51,911. CHI-1699's test and scenario output (the row reporter wiring, failure entries, the refusal report and the scenario run on the shared renderers) took it to 52,395 after its pure renderers, header and step logic moved to sqlbuild-core. The cap stays near its current size; lower it as code moves out."
+reason = "The Python bindings crate is above the code-line limit; this caps it near its current size until it is split into crates by area. The location and plan bindings of the large-project server work and #1560 grew it to 51,122; moving them out would need new cross-crate imports or a policy exception. The dbt event stream moved to sqlbuild-python-output, and the location sync's dynamic-model resume came in (50,945). sqb dev's stop handling and error fields and the env-file merge took it to 51,210. The project layout's exported path constants and its event_sinks and extra_paths keys took it to 51,305, and the older-table read of the two cost price columns to 51,311. The build refusal of models that can't be planned added 8 lines, and local test placement (local, warehouse and unplaced batches, run-on rows, census and JSON) took it to 51,911. Test and scenario output (the row reporter wiring, failure entries, the refusal report and the scenario run on the shared renderers) took it to 52,395 after its pure renderers, header and step logic moved to sqlbuild-core. The cap stays near its current size; lower it as code moves out."
 
 [[targets.rust.threshold_overrides]]
 paths = ["crates/sqlbuild-python/src/bindings/_helpers"]

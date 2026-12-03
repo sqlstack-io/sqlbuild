@@ -1331,6 +1331,21 @@ command selects (`selection`), the nodes it writes (`write_set`), the options th
 command that can't run whatever your permissions, and `launchable` is `true` when the launch
 would be accepted. A dry run queues nothing and records no audit entry.
 
+For `clone` and `janitor`, the dry run is planned from the published version without reading the
+warehouse, and `note` says what that leaves out:
+
+| Verb | `selection` | `note` |
+| --- | --- | --- |
+| `clone --from <target>` | The models, seeds, sources and functions it copies | Relations missing from the origin show when it runs |
+| `janitor` | Empty: it covers the whole target | It finds what to clean up when it runs; `sqb janitor` on the target previews it and asks before changing anything |
+
+An ad-hoc janitor can keep more than the project's [`[janitor]` settings](janitor.md), never
+less. A `--retention-days` lower than the project's `retention_days`, or a
+`--direct-state-history-versions` lower than its `direct_state_history_versions`, is refused, with
+the default when the project doesn't set one. To clean up sooner, change the setting in the project
+and republish. A publication from before this check can't be compared, so a janitor with either
+flag asks you to republish the location.
+
 To launch, `POST /api/control/runs/adhoc` with the same fields plus a `reason` and a new `run_id`,
 a random (version 4) or time-ordered (version 7) UUID. The response is `{"applied": true}`;
 sending the same `run_id` again returns `{"applied": false}` and starts nothing. Job runs and
@@ -1374,6 +1389,11 @@ what failed:
 `failed:<id>+,run:<id>` selects what didn't succeed and what depends on it, within the run. Without
 `,run:<id>` it also selects downstream nodes other jobs build, which needs `run.adhoc`.
 
+To copy again what a clone run failed to copy, name it in a clone:
+`["clone", "--from", "production", "--select", "failed:<id>"]`. A janitor run's objects aren't
+nodes of the project, so `failed:` selects none of them; rerun the janitor run to run the whole
+janitor again.
+
 A selection can name a run that is still running, such as a group run whose other jobs carry on.
 `failed:<id>` takes the nodes that had failed when you start the build. `skipped:<id>` takes the
 nodes those failures block: skipped already, or still to run but never to be built because of them,
@@ -1385,7 +1405,7 @@ the running run releases the nodes it writes.
 | --- | --- |
 | Every selector names a run with `run:`, `failed:` or `skipped:`, alone, with `+` or intersected (`run:<id>,orders`), and every node it selects was selected, failed or skipped in those runs | `run.rerun` or `run.adhoc` on every node |
 | A selector names no run, a node it selects is outside the named runs, or it has any option, such as `--full-refresh` | `run.adhoc`, and the option's permission |
-| A named run was an ad-hoc run, or the verb isn't `build` | `run.adhoc` |
+| A named run was an ad-hoc, clone or janitor run, or the verb isn't `build` | `run.adhoc` |
 
 A refusal says how the build goes beyond the runs it names, such as
 `missing run.adhoc permission for this target: run.rerun covers only a build of the runs it names,
@@ -1436,6 +1456,8 @@ job's settings, and refuses a plan of it.
 | `--warehouse` | All | `run.warehouse`, and the warehouse configured for the target on the location |
 | `--vars` | All | `run.vars`, also to preview a plan with them |
 | `--load`, `--reload`, and the `load` verb | `build`, `load` | `run.load` on the sources the run loads |
+| The `clone` verb, with `--from` and `--hard-copy` | `clone` | `run.clone` on the nodes it writes |
+| The `janitor` verb, with `--retention-days`, `--direct-state-history-versions` and `--keep-in-use` | `janitor` | `run.janitor` on every node of the target |
 | `--max-microbatches`, `--no-load`, `--no-tests`, `--no-audits`, `--no-python`, `--fail-fast`, `--selection-diagnostics`, `--verbose` | `build` | `run.adhoc` |
 | `--concurrency` | `build`, `test`, `seed`, `audit` | `run.adhoc` |
 | `--test-timeout` | `build`, `test` | `run.adhoc` |
@@ -1443,8 +1465,8 @@ job's settings, and refuses a plan of it.
 | `--state`, `--fail-on-error`, `--fail-on-stale` | `freshness` | `run.adhoc` |
 
 A priority above 0 also needs `run.prioritise`. Among built-in roles only Admin grants
-`run.rewrite_history`, `run.warehouse`, `run.vars`, `run.load` and `run.prioritise`. Every other
-flag is refused with its reason:
+`run.rewrite_history`, `run.warehouse`, `run.vars`, `run.load`, `run.clone`, `run.janitor` and
+`run.prioritise`. Every other flag is refused with its reason:
 
 | Refused flags | Reason |
 | --- | --- |
@@ -1454,7 +1476,9 @@ flag is refused with its reason:
 | `--debug` | It prints executed SQL |
 | `--since`, `--explain` | They need the worker's Git checkout |
 | `--select-file` | It reads a file on the worker |
-| `--target`, `--project-dir` and the `--dbt-*` paths | Workers run the published project for the request's target |
+| `--target`, `--to`, `--as` | The run's target is the one you are viewing |
+| `--project-dir` and the `--dbt-*` paths | Workers run the published project |
+| `--drop-old-name-view` | It drops a live view early; run `sqb janitor` yourself for that |
 | `--json`, `--json-output`, `--event-output`, `--manifest`, `--no-color` | Workers own the run's output |
 
 For an ad-hoc run, the worker checks `--warehouse` against the warehouses the location
@@ -1552,7 +1576,7 @@ permissions = ["view.evidence"]
 | Selectors | Same grammar as a job's `select`; an unknown tag or name fails publication |
 | No matching nodes | Publication succeeds with a warning; the grant gives nothing |
 | Permissions | Any non-administrative action; `user.manage`, `role.assign` and `audit.view` are rejected |
-| Runs | `job.run`, `run.rerun` and `run.rewrite_history` need the permission on every node the run writes; an [ad-hoc command](#run-ad-hoc-commands) needs `run.adhoc` and its flags' permissions on every node it selects, or `run.rerun` when it only [reruns past runs](#rerun-past-runs); a priority above 0 also needs `run.prioritise` |
+| Runs | `job.run`, `run.rerun` and `run.rewrite_history` need the permission on every node the run writes; an [ad-hoc command](#run-ad-hoc-commands) needs `run.adhoc` and its flags' permissions on every node it selects (a janitor, on every node of the target), or `run.rerun` when it only [reruns past runs](#rerun-past-runs); a priority above 0 also needs `run.prioritise` |
 | Republish a location | `location.republish` on the location and target; reading its discovered sets back needs `view` |
 | Triggers | `trigger.toggle` (on, off) and `sensor.reset_cursor` (start over, skip an event) need the permission on every node a schedule's job writes. A sensor needs it on every node of the target, as does pausing or resuming a schedule whose job can't be read |
 | Listings | The catalog, statistics, providers and run list need `view` on every node of the current publication; partial coverage is denied, not filtered |

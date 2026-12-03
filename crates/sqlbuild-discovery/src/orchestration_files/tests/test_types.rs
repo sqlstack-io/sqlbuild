@@ -1,14 +1,15 @@
 use std::collections::BTreeMap;
 
 use crate::orchestration_files::models::{
-    FilePosition, GroupDependencies, Overlap, Positioned, RetryPolicy, ScheduleFile,
+    FilePosition, GroupDependencies, JobWorkFile, Overlap, Positioned, RetryPolicy, ScheduleFile,
 };
 
 pub(super) struct JobReadTestCase {
     pub(super) description: &'static str,
     pub(super) text: &'static str,
     pub(super) expected_name: Positioned<String>,
-    pub(super) expected_select: Positioned<String>,
+    pub(super) expected_work: JobWorkFile,
+    pub(super) expected_select: Option<Positioned<String>>,
     pub(super) expected_exclude: Option<&'static str>,
     pub(super) expected_overlap: Overlap,
     pub(super) expected_pools: &'static [(&'static str, u32)],

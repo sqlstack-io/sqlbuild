@@ -12,6 +12,7 @@
 	import { app } from '$lib/state/app.svelte';
 	import { runStatusLabel, runStatusTone } from '$lib/status';
 	import RunDrawer from './run-drawer.svelte';
+	import RunWarehouses from './run-warehouses.svelte';
 	import type { RunDetailState } from './state.svelte';
 	import { attemptLabel, costSummary } from './utils';
 
@@ -74,6 +75,7 @@
 		<InspectorSection title="Where">
 			<dl>
 				{#if d.run.lastHeartbeatAt}<dt>Worker</dt><dd>Last heartbeat {formatAgo(d.run.lastHeartbeatAt, app.now)}</dd>{/if}
+				<RunWarehouses runId={d.run.id} members={d.children.map((c) => c.id).join(',')} />
 				{#if p}<dt>{p.imageId ? 'Image' : 'sqb'}</dt><dd>{#if p.imageId}{@render copyable(p.imageId, 'Copy image', shortImage(p.imageId))}<div class="muted">sqb {p.sqbVersion}</div>{:else}{p.sqbVersion}{/if}</dd>{/if}
 				{#if d.invocations.length === 1}
 					{@const inv = d.invocations[0]}

@@ -1,3 +1,5 @@
+#[path = "tests/test_connection_key_source.rs"]
+mod connection_key_source;
 #[path = "tests/test_effective.rs"]
 mod effective;
 #[path = "tests/helpers.rs"]
