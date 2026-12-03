@@ -7,7 +7,6 @@ use std::sync::Arc;
 use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyModule, PyModuleMethods, PyResult, Python};
 use pyo3::types::{PyDict, PyDictMethods, PyInt, PyString};
 use pyo3::{pyclass, pyfunction, pymethods, wrap_pyfunction};
-use sqlbuild_analysis::assembly::target_checks::constants::PRESERVE_TARGET_VALUE;
 use sqlbuild_core::audit_command::main::audit_exit_code::audit_exit_code;
 use sqlbuild_core::audit_command::main::render_audit_header::render_audit_header;
 use sqlbuild_core::audit_command::main::render_audit_summary::render_audit_summary;
@@ -16,6 +15,7 @@ use sqlbuild_core::cli_text::models::CliStyle;
 use sqlbuild_host::entries::models::ExecutorHost;
 use sqlbuild_host::models::{AuditExecutionResult, AuditOutcome};
 
+use crate::bindings::_helpers::build_command::completion::AUDIT_HISTORY_TABLES;
 use crate::bindings::_helpers::command_runtime::invocation::resolve_reported_command_invocation;
 use crate::bindings::_helpers::compile_driver::static_context::compile_static_command_context;
 use crate::bindings::_helpers::dbt_interop::reference_resolver::resolve_external_sql_reference_resolver;
@@ -30,6 +30,8 @@ use sqlbuild_python_base::records::main::construct::record_class::record_class;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_compile::compile_driver::main::setup::build_static_pipeline_result::build_static_pipeline_result;
+use sqlbuild_python_compile::compile_driver::main::setup::project_target_settings::project_target_settings;
+use sqlbuild_python_compile::compile_driver::types::OwnTableLocation;
 use sqlbuild_python_front::command_runtime::main::resolve_concurrency::resolve_concurrency;
 use sqlbuild_python_front::cost_context::models::CostContext;
 use sqlbuild_python_output::build_progress::main::write_execution_header::write_execution_header;
@@ -51,13 +53,23 @@ fn text<'py>(py: Python<'py>, value: &str) -> Bound<'py, PyAny> {
     PyString::new(py, value).into_any()
 }
 
-/// A target database or schema as a storage location: `preserve` names no location, so audit history is stored beside the models, as a build stores it.
-fn literal_location<'py>(value: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
-    let py: Python<'py> = value.py();
-    if !value.is_none() && value.extract::<String>()? == PRESERVE_TARGET_VALUE {
-        return Ok(py.None().into_bound(py));
-    }
-    Ok(value.clone())
+/// Where `sqb audit` stores audit history; S105 before running audits when the target has no place for it.
+fn own_tables_place<'py>(
+    invocation: &Bound<'py, PyAny>,
+    pipeline: &Bound<'py, PyAny>,
+) -> PyResult<Option<OwnTableLocation<'py>>> {
+    let adapter: Bound<'py, PyAny> = native_field(invocation, "adapter")?;
+    project_target_settings(
+        &native_field(invocation, "discovered_inputs")?,
+        &native_field(pipeline, "project")?,
+        (&native_field(invocation, "connection_config")?, &adapter),
+    )?
+    .own_tables_place(&adapter, || {
+        Ok(
+            (native_field(&native_field(pipeline, "plan_output")?, "audit_entries")?.len()? > 0)
+                .then_some(AUDIT_HISTORY_TABLES),
+        )
+    })
 }
 
 /// Forward audit results to the event writer and connection timing to its reporter.
@@ -304,8 +316,11 @@ fn execute<'py>(
     invocation: &Bound<'py, PyAny>,
     pipeline: &Bound<'py, PyAny>,
     (run, worker): (&AuditRun<'py>, Option<Arc<WorkerBuild>>),
+    storage: Option<OwnTableLocation<'py>>,
 ) -> PyResult<Vec<AuditExecutionResult<Bound<'py, PyAny>>>> {
     let py: Python<'py> = invocation.py();
+    let (storage_database, storage_schema) =
+        storage.unwrap_or_else(|| (py.None().into_bound(py), py.None().into_bound(py)));
     let plan: Bound<'py, PyAny> = native_field(pipeline, "plan_output")?;
     if let Some(worker) = &worker {
         for entry in native_field(&plan, "audit_entries")?.try_iter()? {
@@ -414,14 +429,8 @@ fn execute<'py>(
                     ),
                     ("callbacks", callbacks),
                     ("run_id", run_id.clone()),
-                    (
-                        "storage_database",
-                        literal_location(&native_field(&project, "effective_target_database")?)?,
-                    ),
-                    (
-                        "storage_schema",
-                        literal_location(&native_field(&project, "effective_target_schema")?)?,
-                    ),
+                    ("storage_database", storage_database.clone()),
+                    ("storage_schema", storage_schema.clone()),
                 ],
             )?
             .try_iter()?
@@ -545,9 +554,10 @@ pub(crate) fn run_audit<'py>(
         (true, discovered),
     )?;
     let pipeline: Bound<'_, PyAny> = compile_audits(request, &invocation)?;
+    let storage: Option<OwnTableLocation<'_>> = own_tables_place(&invocation, &pipeline)?;
     let run: AuditRun<'_> = prepare_run(request, &invocation, &pipeline)?;
     write_headers(&invocation, &pipeline, run.concurrency)?;
-    let results = execute(&invocation, &pipeline, (&run, worker))?;
+    let results = execute(&invocation, &pipeline, (&run, worker), storage)?;
     complete(request, &invocation, &results, &run)
 }
 

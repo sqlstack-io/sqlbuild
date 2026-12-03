@@ -13,11 +13,13 @@ from tests.e2e.src.sqlbuild.cli.commands.main.dbt._test_types import (
     DbtExecutionQueryAssertion,
     DbtMissingOriginE2ETestCase,
     DbtTargetConcurrencyE2ETestCase,
+    DbtUnplacedOwnTablesE2ETestCase,
 )
 from tests.e2e.src.sqlbuild.cli.commands.main.dbt.helpers import (
     break_dbt_interop_fact_orders_model,
     declare_missing_origin_requiring_confirmation,
     declare_sqlbuild_main_target,
+    declare_unplaced_own_tables_target,
     load_json_stdout,
     prepare_dbt_interop_project,
     skip_unless_dbt_is_runnable,
@@ -609,3 +611,34 @@ def test_given_target_concurrency_when_running_dbt_interop_then_sqlbuild_work_us
     output: str = result.stdout + result.stderr
     assert result.returncode == 0, output
     assert test_case.expected_fragment in output
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        DbtUnplacedOwnTablesE2ETestCase(
+            description="dbt build with audited SQLBuild models refuses before dbt runs",
+            command=("--no-color", "dbt", "build", "--select", "+downstream_orders"),
+            expected_error="so SQLBuild has no schema for its audit history",
+            expected_unbuilt_relations=("stg_orders", "fact_orders", "downstream_orders"),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_no_own_tables_place_when_dbt_build_has_audits_then_refuses_before_dbt_writes(
+    test_case: DbtUnplacedOwnTablesE2ETestCase, tmp_path: Path
+) -> None:
+    skip_unless_dbt_is_runnable()
+    project_dir: Path = prepare_dbt_interop_project(tmp_path=tmp_path)
+    declare_unplaced_own_tables_target(project_dir=project_dir)
+
+    result: subprocess.CompletedProcess[str] = run_sqb(
+        command=test_case.command, project_dir=project_dir
+    )
+
+    assert result.returncode != 0, result.stdout + result.stderr
+    assert "error[S105]" in result.stdout + result.stderr, result.stdout + result.stderr
+    assert test_case.expected_error in result.stdout + result.stderr, result.stdout + result.stderr
+    db_path: Path = project_dir / "dbt_interop.duckdb"
+    for relation in test_case.expected_unbuilt_relations:
+        assert not table_exists(db_path=db_path, table_name=relation), relation

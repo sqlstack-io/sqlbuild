@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from types import SimpleNamespace
 from typing import Any, cast
 from unittest.mock import Mock
 
@@ -29,10 +30,14 @@ from sqlbuild.runtime.observability.models import ExecutionIdentity, LifecycleEv
 from tests.unit.src.sqlbuild.executor.auditing.main._test_types import (
     AuditExecutionCase,
     IgnoredFailureProjectionCase,
+    RefusedSchemaCreateCase,
 )
 from tests.unit.src.sqlbuild.executor.auditing.main.helpers import (
     build_projection_entry,
     build_projection_result,
+    schema_found,
+    schema_lookup_fails,
+    schema_missing,
     writer_adapter,
 )
 
@@ -75,6 +80,7 @@ def test_given_executed_measurement_when_projected_then_builds_record_and_lifecy
             results=(build_projection_result(),),
             adapter=adapter,
             connection=object(),
+            storage_schema="analytics",
         )
 
     assert projection.written_count == 1
@@ -153,6 +159,7 @@ def test_given_failed_audit_when_projected_then_history_and_event_say_whether_it
             ),
             adapter=adapter,
             connection=object(),
+            storage_schema="analytics",
         )
 
     assert [(record.outcome, record.metadata_json) for record in records] == [
@@ -235,6 +242,7 @@ def test_given_history_storage_failure_when_projected_then_reports_degradation_w
             results=(build_projection_result(),),
             adapter=adapter,
             connection=object(),
+            storage_schema="analytics",
         )
 
     assert projection.degraded is True
@@ -410,6 +418,70 @@ def test_given_publication_scope_when_audits_complete_then_events_precede_batch_
     assert records[0].result_id != records[1].result_id
     assert projection.written_count == 2
     assert early.outcome == test_case.expected_outcome
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        RefusedSchemaCreateCase(
+            description="an existing schema still gets its history",
+            schema_exists=schema_found,
+            expected_written_count=1,
+            expected_degraded=False,
+        ),
+        RefusedSchemaCreateCase(
+            description="a missing schema degrades the history write",
+            schema_exists=schema_missing,
+            expected_written_count=0,
+            expected_degraded=True,
+        ),
+        RefusedSchemaCreateCase(
+            description="a failing schema lookup degrades the history write",
+            schema_exists=schema_lookup_fails,
+            expected_written_count=0,
+            expected_degraded=True,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_refused_schema_create_when_projected_then_history_needs_only_an_existing_schema(
+    test_case: RefusedSchemaCreateCase,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    writes: list[object] = []
+    monkeypatch.setattr(
+        projection_module, "write_audit_result_records", lambda **kwargs: writes.append(kwargs)
+    )
+
+    def refuse(*, connection: object, sql: str) -> None:
+        del connection
+        raise PermissionError(f"permission denied: {sql}")
+
+    adapter: Any = cast(
+        Any,
+        SimpleNamespace(
+            **{
+                **vars(writer_adapter()),
+                "execute": refuse,
+                "render_create_schema": lambda **kwargs: ("CREATE SCHEMA IF NOT EXISTS analytics",),
+                "schema_exists": test_case.schema_exists,
+            }
+        ),
+    )
+    plan: PlanOutput = PlanOutput(audit_entries=(build_projection_entry(),))
+
+    with identity_scope(ExecutionIdentity(invocation_id="invocation", run_id="run")):
+        projection: Any = project_audit_result_batch(
+            plan=plan,
+            results=(build_projection_result(),),
+            adapter=adapter,
+            connection=object(),
+            storage_schema="analytics",
+        )
+
+    assert projection.written_count == test_case.expected_written_count
+    assert projection.degraded is test_case.expected_degraded
+    assert len(writes) == test_case.expected_written_count
 
 
 if __name__ == "__main__":

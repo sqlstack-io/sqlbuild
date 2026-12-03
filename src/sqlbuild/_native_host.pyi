@@ -263,6 +263,7 @@ from sqlbuild.executor.diff.models import DiffExecutionOptions as DiffExecutionO
 from sqlbuild.executor.diff.models import DiffExecutionResult as DiffExecutionResult
 from sqlbuild.executor.diff.models import FullDiffSizeLimits as FullDiffSizeLimits
 from sqlbuild.executor.diff.models import RowDiffSamplingOverride as RowDiffSamplingOverride
+from sqlbuild.executor.dynamic_pauses._helpers.scope import held_names as held_names
 from sqlbuild.executor.dynamic_pauses.main.resume_expired_holds import (
     resume_expired_holds as resume_expired_holds,
 )

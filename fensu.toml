@@ -483,6 +483,11 @@ symbols = ["resume_expired_holds"]
 reason = "Native code resolves these through the sqlbuild._native_host name table."
 
 [[targets.python.dead_code.roots]]
+modules = ["sqlbuild.executor.dynamic_pauses._helpers.scope"]
+symbols = ["held_names"]
+reason = "Native code resolves these through the sqlbuild._native_host name table."
+
+[[targets.python.dead_code.roots]]
 modules = ["sqlbuild.executor.loads.main.plan_loads"]
 symbols = ["plan_loads"]
 reason = "Native code resolves these through the sqlbuild._native_host name table."

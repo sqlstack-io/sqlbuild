@@ -16,7 +16,9 @@ use sqlbuild_core::graph_walk::models::ClonePolicy;
 use sqlbuild_core::build_command::errors::BuildCommandError;
 use sqlbuild_host::entries::models::ExecutorHost;
 
-use crate::bindings::_helpers::build_command::completion::require_cost_history_place;
+use crate::bindings::_helpers::build_command::completion::{
+    AUDIT_HISTORY_TABLES, require_cost_history_place, selects_audits,
+};
 use crate::bindings::_helpers::build_command::invocation::BuildContext;
 use crate::bindings::_helpers::build_command::policies::build_command_error;
 use crate::bindings::_helpers::build_command::policies::enforce_model_execution_limit_binding;
@@ -32,6 +34,7 @@ use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::replaced::replaced;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_compile::compile_driver::main::setup::build_compiled_project::build_compiled_project;
+use sqlbuild_python_compile::compile_driver::main::setup::project_target_settings::project_target_settings;
 use sqlbuild_python_front::contracts::main::resolve_target_config::resolve_target_config;
 use sqlbuild_python_project::planner_scope::main::build_planner_scope::build_planner_scope;
 use sqlbuild_python_project::planner_scope::main::scope_data::scope_data;
@@ -185,6 +188,8 @@ struct Prephase<'py> {
     select: Vec<String>,
     caused_by: Bound<'py, PyAny>,
     project_dir: Bound<'py, PyAny>,
+    /// Whether the build runs audits the selection selects, so writes audit history.
+    audited: bool,
 }
 
 fn progress(on_progress: &Bound<'_, PyAny>, message: &str) -> PyResult<()> {
@@ -516,6 +521,17 @@ fn run_prephase(
         ));
     }
     require_cost_history_place(context, project)?;
+    if prephase.audited {
+        project_target_settings(
+            &prephase.discovered,
+            project,
+            (
+                &native_field(&context.invocation, "connection_config")?,
+                &prephase.adapter,
+            ),
+        )?
+        .own_table_locations(&prephase.adapter, AUDIT_HISTORY_TABLES)?;
+    }
     progress(
         &native_field(&context.invocation, "planning_progress")?.getattr("on_progress")?,
         "Preparing defer clone plan...",
@@ -614,6 +630,10 @@ pub(crate) fn run_defer_clone_boundary_prephase(
         )?),
     )
     .and_then(|value| pyo3::IntoPyObjectExt::into_bound_py_any(value, py))?;
+    let audited: bool = native_field(request, "run_audits")?.extract::<bool>()? && {
+        let data = scope_data(&scope)?;
+        selects_audits(&project, (&data.selected, &data.audits))?
+    };
     let mut select: Vec<String> = boundary;
     select.extend(view_chain);
     run_prephase(
@@ -626,6 +646,7 @@ pub(crate) fn run_defer_clone_boundary_prephase(
             select,
             caused_by: native_field(&split, "select")?,
             project_dir,
+            audited,
         },
         &project,
     )

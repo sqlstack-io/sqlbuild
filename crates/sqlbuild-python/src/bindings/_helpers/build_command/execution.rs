@@ -3,7 +3,7 @@
 use pyo3::IntoPyObject;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
-use pyo3::types::{PyDict, PyDictMethods};
+use pyo3::types::{PyDict, PyDictMethods, PyTuple};
 use sqlbuild_config::effective::models::EffectiveConcurrency;
 use sqlbuild_core::build_command::main::render_run_context::render_run_context;
 use sqlbuild_core::build_command::models::{RunContextFacts, SelectorFileFact};
@@ -381,6 +381,13 @@ pub(crate) fn execute_build_plan<'py>(
                 ),
                 ("loader_is_reload", request("reload_sources")?),
                 ("target_config", target_config.record(py)?),
+                (
+                    "own_tables_location",
+                    match target_config.own_table_locations_or_refusal(&adapter, "own tables")? {
+                        Ok((database, schema)) => PyTuple::new(py, [database, schema])?.into_any(),
+                        Err(_) => py.None().into_bound(py),
+                    },
+                ),
                 (
                     "load_projects",
                     planned_load_projects(

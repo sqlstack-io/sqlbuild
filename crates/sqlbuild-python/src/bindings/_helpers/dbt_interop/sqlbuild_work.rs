@@ -39,6 +39,7 @@ use sqlbuild_python_output::build_progress::models::ConnectionProgressReporter;
 const WORK_OPTIONS: (&[&str], &[&str]) = (
     &[
         "context",
+        "own_tables_location",
         "command",
         "project",
         "project_dir",
@@ -190,6 +191,7 @@ pub(crate) fn execute_dbt_sqlbuild_work<'py>(
             ("run_id", native_field(&project, "run_id")?),
             ("run_tests", boolean(py, build)),
             ("run_audits", boolean(py, build)),
+            ("own_tables_location", args.value("own_tables_location")?),
             ("fail_fast", args.value("fail_fast")?),
             ("max_concurrency", concurrency),
             ("use_color", color.clone()),

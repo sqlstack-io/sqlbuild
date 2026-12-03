@@ -74,6 +74,7 @@ def writer_adapter() -> Any:
             render_framework_type=lambda *args, **kwargs: "",
             render_create_audit_result_table_sql=lambda *args, **kwargs: "",
             render_create_audit_result_index_sqls=lambda *args, **kwargs: (),
+            render_create_schema=lambda *args, **kwargs: (),
             get_columns=lambda *args, **kwargs: (),
             render_add_columns=lambda *args, **kwargs: (),
         ),
@@ -161,3 +162,18 @@ def execute_entry_reporting_errors(
         run_scope_phase=AuditRunScope.FINAL,
         quality_scope="source",
     )
+
+
+def schema_found(**kwargs: object) -> bool:
+    del kwargs
+    return True
+
+
+def schema_missing(**kwargs: object) -> bool:
+    del kwargs
+    return False
+
+
+def schema_lookup_fails(**kwargs: object) -> bool:
+    del kwargs
+    raise ConnectionError("connection lost")

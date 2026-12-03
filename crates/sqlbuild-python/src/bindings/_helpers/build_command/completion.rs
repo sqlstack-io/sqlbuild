@@ -24,6 +24,7 @@ use crate::bindings::_helpers::cost_report::degradation::finalize_build_cost as 
 use crate::bindings::_helpers::cost_report::degradation::finalize_build_cost_within as finalize_cost_within;
 use crate::bindings::_helpers::cost_report::degradation::render_build_cost;
 use crate::bindings::_helpers::cost_report::functions::cost_output_payload;
+use sqlbuild_analysis::assembly::project::types::ObjectKey;
 use sqlbuild_core::build_progress::models::PythonNodeText;
 use sqlbuild_core::check_command::models::{CheckResultText, CheckStatus};
 use sqlbuild_python_base::boundary::main::call_with::call_with;
@@ -41,21 +42,33 @@ use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_compile::compile_driver::main::setup::plan_has_executable_work::plan_has_executable_work;
 use sqlbuild_python_compile::compile_driver::main::setup::project_target_settings::project_target_settings;
 use sqlbuild_python_compile::compile_driver::models::TargetSettingsValues;
+use sqlbuild_python_compile::compile_driver::types::OwnTableLocation;
 use sqlbuild_python_compile::compile_outputs::main::write_python_check_runtime_target::write_python_check_runtime_target;
 use sqlbuild_python_compile::compile_outputs::main::write_runtime_target::write_runtime_target;
 use sqlbuild_python_front::cost_context::main::cost_aware::cost_aware;
+use sqlbuild_python_front::discovery::constants::PAUSE_DYNAMIC;
+use sqlbuild_python_front::discovery::main::project::configured_dynamic::configured_dynamic;
 use sqlbuild_python_front::native_host::main::reports_cost_capability::reports_cost_capability;
+use sqlbuild_python_front::native_host::models::Location;
 use sqlbuild_python_output::build_progress::main::build_result_text::build_result_text;
 use sqlbuild_python_output::build_progress::main::format_build_footer_with::format_build_footer_with;
 use sqlbuild_python_output::result_output::main::results::format_build_execution_json::format_build_execution_json;
 use sqlbuild_python_output::result_output::main::results::format_build_execution_json_with::format_build_execution_json_with;
 use sqlbuild_python_output::result_output::main::results::write_execution_json_output::write_execution_json_output;
+use sqlbuild_python_planner::planner_strategy::main::audit_entries::audit_is_selected::audit_is_selected;
+use sqlbuild_python_project::compiled_views::main::project::audits::audits;
+use sqlbuild_python_project::native_host::main::runs_in_own_tables::runs_in_own_tables;
+use sqlbuild_state::runs::constants::BUILD_COMMAND;
+use std::collections::HashSet;
 
 const SUCCESS_STATUS: &str = "success";
 const CHECK_KIND: &str = "check";
 const CHECK_WARNED: &str = "check warned";
 const PENDING_MESSAGE: &str = "Build cost collection has not completed.";
 const COST_HISTORY_TABLES: &str = "resource cost history";
+pub(crate) const RUN_HISTORY_TABLES: &str = "run history";
+pub(crate) const AUDIT_HISTORY_TABLES: &str = "audit history";
+const DYNAMIC_PAUSE_TABLES: &str = "dynamic model pauses";
 const INTERRUPTED_MESSAGE: &str = "Build was interrupted before cost collection completed.";
 const DEFERRED_MESSAGE: &str = "Warehouse costs are collected after the run finishes.";
 const COLLECTING_LINE: &str = "Collecting warehouse costs...\n";
@@ -95,6 +108,84 @@ pub(crate) fn require_cost_history_place(
     )?
     .own_table_locations(&adapter, COST_HISTORY_TABLES)
     .map(|_| ())
+}
+
+/// Where a build keeps SQLBuild's own tables; with no place, S105 before any warehouse write when it writes one of them.
+pub(crate) fn require_own_tables_place(
+    context: &BuildContext<'_>,
+    pipeline: &Bound<'_, PyAny>,
+) -> PyResult<Option<Location>> {
+    let py: Python<'_> = context.py();
+    let adapter: Bound<'_, PyAny> = context.get("adapter")?;
+    let discovered: Bound<'_, PyAny> = context.get("discovered_inputs")?;
+    let project: Bound<'_, PyAny> = native_field(pipeline, "project")?;
+    let written = || -> PyResult<Option<&'static str>> {
+        if runs_in_own_tables(BUILD_COMMAND, (&adapter, pipeline))? {
+            return Ok(Some(RUN_HISTORY_TABLES));
+        }
+        let pause_dynamic: Bound<'_, PyAny> = configured_dynamic(
+            &discovered,
+            &context.request,
+            &context.get("effective_project_dir")?,
+        )?
+        .into_iter()
+        .find_map(|(name, value)| (name == PAUSE_DYNAMIC).then_some(value))
+        .unwrap_or_else(|| boolean(py, false));
+        plan_own_tables(
+            &native_field(pipeline, "plan_output")?,
+            native_field(&context.request, "run_audits")?.extract::<bool>()?,
+            pause_dynamic,
+        )
+    };
+    located(
+        project_target_settings(
+            &discovered,
+            &project,
+            (&context.get("connection_config")?, &adapter),
+        )?
+        .own_tables_place(&adapter, written)?,
+    )
+}
+
+/// The audit history or dynamic pause tables a run of `plan` writes, if any.
+pub(crate) fn plan_own_tables(
+    plan: &Bound<'_, PyAny>,
+    run_audits: bool,
+    pause_dynamic: Bound<'_, PyAny>,
+) -> PyResult<Option<&'static str>> {
+    if run_audits && native_field(plan, "audit_entries")?.len()? > 0 {
+        return Ok(Some(AUDIT_HISTORY_TABLES));
+    }
+    let held: Bound<'_, PyAny> = call_with(
+        &host_entry(plan.py(), ExecutorHost::HeldDynamicNames)?,
+        &[("plan", plan.clone()), (PAUSE_DYNAMIC, pause_dynamic)],
+    )?;
+    Ok((held.len()? > 0).then_some(DYNAMIC_PAUSE_TABLES))
+}
+
+/// Whether a selection runs any of the project's audits, before a plan exists.
+pub(crate) fn selects_audits(
+    project: &Bound<'_, PyAny>,
+    selected: (&HashSet<ObjectKey>, &HashSet<String>),
+) -> PyResult<bool> {
+    for audit in audits(project)?.try_iter()? {
+        if audit_is_selected(&audit?, selected)? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// A resolved own-tables place as a `Location`.
+pub(crate) fn located(place: Option<OwnTableLocation<'_>>) -> PyResult<Option<Location>> {
+    place
+        .map(|(database, schema)| {
+            Ok(Location {
+                database: database.extract()?,
+                schema: schema.extract()?,
+            })
+        })
+        .transpose()
 }
 
 /// The `BuildCostFinalization` of one cost request.

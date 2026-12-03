@@ -140,3 +140,13 @@ class DbtJsonOptionE2ETestCase:
     command: tuple[str, ...]
     expected_returncode: int
     expected_stderr_fragment: str
+
+
+@dataclass(frozen=True)
+class DbtUnplacedOwnTablesE2ETestCase:
+    """A `sqb dbt build` whose audits need an own-tables place the target lacks."""
+
+    description: str
+    command: tuple[str, ...]
+    expected_error: str
+    expected_unbuilt_relations: tuple[str, ...]

@@ -1,6 +1,6 @@
 //! One run's recorder of the runs table, the same for the CLI and a worker.
 
-use crate::native_host::_helpers::run_locations::{build_write_locations, seed_write_locations};
+use crate::native_host::_helpers::run_locations::write_locations;
 use crate::native_host::_helpers::runs_state::run_identity;
 use crate::native_host::models::{RunCommandScope, RunIdentity, RunRecorder};
 use pyo3::exceptions::PyException;
@@ -8,7 +8,7 @@ use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
 use sqlbuild_core::constants::RUNS_TABLE_NAME;
 use sqlbuild_python_base::native_host::main::write_console::write_console;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
-use sqlbuild_state::runs::constants::SEED_COMMAND;
+use sqlbuild_python_front::native_host::models::Location;
 use sqlbuild_state::runs::models::ServerRun;
 use std::path::PathBuf;
 
@@ -16,7 +16,7 @@ use std::path::PathBuf;
 pub fn run_recorder<'py>(
     (command, sqlbuild_version): (&'static str, &'static str),
     (request, invocation, pipeline): (&Bound<'py, PyAny>, &Bound<'py, PyAny>, &Bound<'py, PyAny>),
-    server: Option<ServerRun>,
+    (server, own_tables): (Option<ServerRun>, Option<Location>),
 ) -> PyResult<Option<RunRecorder<'py>>> {
     let opened = || -> PyResult<Option<RunRecorder<'py>>> {
         let project: &Bound<'py, PyAny> = &native_field(pipeline, "project")?;
@@ -48,11 +48,7 @@ pub fn run_recorder<'py>(
                 &native_field(invocation, "adapter")?,
                 &native_field(invocation, "connection_config")?,
             ),
-            if command == SEED_COMMAND {
-                seed_write_locations(pipeline)?
-            } else {
-                build_write_locations(pipeline)?
-            },
+            write_locations(command, pipeline, own_tables)?,
             identity,
         )
     };

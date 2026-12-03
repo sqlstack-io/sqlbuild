@@ -7,6 +7,9 @@ use crate::discovery::models::NativeModelFile;
 use sqlbuild_python_base::records::main::registry::class_of::class_of;
 use sqlbuild_python_base::records::models::GetterEntry;
 
+/// The `BuildRuntimeParams` field and target setting that pause dynamic models for a whole build.
+pub const PAUSE_DYNAMIC: &str = "pause_dynamic";
+
 /// The fields a SQL hook entry reports, in output order.
 pub const SQL_HOOK_OUTPUT_FIELDS: [&str; 6] = [
     "statement",

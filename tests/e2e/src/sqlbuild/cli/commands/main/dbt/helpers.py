@@ -245,6 +245,30 @@ def declare_sqlbuild_main_target(*, project_dir: Path, target_settings: str) -> 
     )
 
 
+def declare_unplaced_own_tables_target(*, project_dir: Path) -> None:
+    """Use a `preserve` target on a DuckDB adapter without a default schema or `loader_schema`."""
+
+    config_path: Path = project_dir / "sqlbuild_project.toml"
+    config_path.write_text(
+        config_path.read_text(encoding="utf-8").replace(
+            'adapter = "duckdb"\n',
+            'adapter = "duckdb_unplaced"\ndefault_target = "main"\n',
+        )
+        + '\n[defaults]\nschema = "main"\n\n[targets.main]\nschema = "preserve"\n',
+        encoding="utf-8",
+    )
+    adapter_path: Path = project_dir / "python" / "adapters" / "duckdb_unplaced.py"
+    adapter_path.parent.mkdir(parents=True, exist_ok=True)
+    adapter_path.write_text(
+        "from sqlbuild.adapters.duckdb.classes.duckdb_adapter import DuckDbAdapter\n\n\n"
+        "class DuckDbUnplacedAdapter(DuckDbAdapter):\n"
+        '    adapter_name = "duckdb_unplaced"\n\n'
+        "    def default_schema(self):\n"
+        "        return None\n",
+        encoding="utf-8",
+    )
+
+
 def write_sqlbuild_order_status_snapshot(*, project_dir: Path) -> None:
     """Add a current-state SQLBuild snapshot whose full refresh needs confirmation."""
 

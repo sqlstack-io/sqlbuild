@@ -337,6 +337,7 @@ def run_build_for_project(
         runtime=BuildRuntimeParams(
             promotion_mode=promotion_mode,
             run_id="test_run",
+            own_tables_location=(None, adapter.default_schema()),
             query_change_tracking=test_case.query_change_tracking,
             snapshots=discovered.project_config.snapshots,
             allow_snapshot_schema_change=test_case.allow_snapshot_schema_change,

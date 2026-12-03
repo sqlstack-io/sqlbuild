@@ -6,6 +6,7 @@ use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
 use sqlbuild_analysis::analysis_route::main::same_unquoted_name::same_unquoted_name;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_front::native_host::models::Location;
+use sqlbuild_state::runs::constants::SEED_COMMAND;
 use sqlbuild_state::runs::main::distinct_run_schemas::distinct_run_schemas;
 use sqlbuild_state::runs::models::RunSchema;
 use std::collections::BTreeSet;
@@ -23,38 +24,13 @@ fn written_schema(destination: &Bound<'_, PyAny>) -> PyResult<Option<Location>> 
         .transpose()
 }
 
-/// Where a run writing no relation records, as audits do: the target's schema, else the first node's.
-fn default_location(
-    plan: &Bound<'_, PyAny>,
-    project: &Bound<'_, PyAny>,
-) -> PyResult<Option<Location>> {
-    let database: Option<String> = target_location(project, "effective_target_database")?;
-    if let Some(schema) = target_location(project, "effective_target_schema")? {
-        return Ok(Some(Location { database, schema }));
-    }
-    for locations in ["model_locations", "seed_locations"] {
-        for location in native_field(plan, locations)?
-            .call_method0("values")?
-            .try_iter()?
-        {
-            if let Some(found) = written_schema(&location?)? {
-                return Ok(Some(Location {
-                    database: database.or(found.database),
-                    schema: found.schema,
-                }));
-            }
-        }
-    }
-    Ok(None)
-}
-
-/// Each physical schema of `schemas` once, as the dialect resolves names; else the default location.
+/// Each physical schema of `schemas` once, as the dialect resolves names; else SQLBuild's own-tables location.
 fn run_locations(
     schemas: BTreeSet<Location>,
-    (plan, project): (&Bound<'_, PyAny>, &Bound<'_, PyAny>),
+    (own_tables, project): (Option<Location>, &Bound<'_, PyAny>),
 ) -> PyResult<Vec<Location>> {
     if schemas.is_empty() {
-        return Ok(default_location(plan, project)?.into_iter().collect());
+        return Ok(own_tables.into_iter().collect());
     }
     let dialect: Option<String> = native_field(project, "sql_analysis_dialect")?.extract()?;
     let target_database: Option<String> = target_location(project, "effective_target_database")?;
@@ -78,10 +54,18 @@ fn run_locations(
     .collect())
 }
 
-/// Where a build records: its models' and seeds' schemas that run, its functions', its sources'.
-pub(crate) fn build_write_locations(pipeline: &Bound<'_, PyAny>) -> PyResult<Vec<Location>> {
-    let plan: &Bound<'_, PyAny> = &native_field(pipeline, "plan_output")?;
-    let project: &Bound<'_, PyAny> = &native_field(pipeline, "project")?;
+/// The schemas `command`'s plan writes: `sqb seed`'s seeds'; a build's models' and seeds' that run, its functions', its sources'.
+pub(crate) fn written_schemas(
+    command: &str,
+    plan: &Bound<'_, PyAny>,
+) -> PyResult<BTreeSet<Location>> {
+    if command == SEED_COMMAND {
+        return native_field(plan, "seed_entries")?
+            .try_iter()?
+            .map(|entry| written_schema(&native_field(&entry?, "destination")?))
+            .filter_map(Result::transpose)
+            .collect();
+    }
     let mut schemas: BTreeSet<Location> = BTreeSet::new();
     for entries in ["model_entries", "seed_entries"] {
         for entry in native_field(plan, entries)?.try_iter()? {
@@ -103,16 +87,15 @@ pub(crate) fn build_write_locations(pipeline: &Bound<'_, PyAny>) -> PyResult<Vec
             schemas.extend(written_schema(&source)?);
         }
     }
-    run_locations(schemas, (plan, project))
+    Ok(schemas)
 }
 
-/// Where `sqb seed` records: the schemas of every seed it loads.
-pub(crate) fn seed_write_locations(pipeline: &Bound<'_, PyAny>) -> PyResult<Vec<Location>> {
-    let plan: &Bound<'_, PyAny> = &native_field(pipeline, "plan_output")?;
-    let project: &Bound<'_, PyAny> = &native_field(pipeline, "project")?;
-    let mut schemas: BTreeSet<Location> = BTreeSet::new();
-    for entry in native_field(plan, "seed_entries")?.try_iter()? {
-        schemas.extend(written_schema(&native_field(&entry?, "destination")?)?);
-    }
-    run_locations(schemas, (plan, project))
+/// Where `command` records: the schemas it writes, else SQLBuild's own-tables location.
+pub(crate) fn write_locations(
+    command: &str,
+    pipeline: &Bound<'_, PyAny>,
+    own_tables: Option<Location>,
+) -> PyResult<Vec<Location>> {
+    let schemas = written_schemas(command, &native_field(pipeline, "plan_output")?)?;
+    run_locations(schemas, (own_tables, &native_field(pipeline, "project")?))
 }

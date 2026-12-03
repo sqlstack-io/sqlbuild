@@ -40,6 +40,13 @@ from tests.integration.src.sqlbuild.compiler.planner.main.helpers import (
 
 type LeaseProject = BuildExecutionPlanTestCase
 
+
+def lease_runtime(**fields: Any) -> BuildRuntimeParams:
+    """Runtime settings that keep SQLBuild's own tables in `staging`, beside the models."""
+
+    return BuildRuntimeParams(own_tables_location=(None, "staging"), **fields)
+
+
 _DYNAMIC: dict[str, object] = {
     "materialized": "dynamic",
     "refresh": {"lag": "1h"},
@@ -346,7 +353,7 @@ def held_by_dead_run(
         case=lease_project_case(
             orders_query="SELECT 1 AS order_id", report_locations={}, refresh_on_build=False
         ),
-        runtime=BuildRuntimeParams(run_id="first_run"),
+        runtime=lease_runtime(run_id="first_run"),
         database_path=database_path,
     )
     plan: PlanOutput = plan_lease_project(
@@ -361,7 +368,7 @@ def held_by_dead_run(
     dead: DynamicHold | None = hold_dynamic_models(
         plan=plan,
         adapter=adapter,
-        runtime=BuildRuntimeParams(run_id="dead_run"),
+        runtime=lease_runtime(run_id="dead_run"),
         connection_config={"database": str(database_path)},
     )
     assert dead is not None
@@ -380,7 +387,7 @@ def expired_hold_plan(
         case=lease_project_case(
             orders_query="SELECT 1 AS order_id", report_locations={}, refresh_on_build=False
         ),
-        runtime=BuildRuntimeParams(run_id="first_run"),
+        runtime=lease_runtime(run_id="first_run"),
         database_path=database_path,
     )
     plan: PlanOutput = plan_lease_project(
