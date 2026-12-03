@@ -307,6 +307,40 @@ class RecordingSnowflakeAdapter(SnowflakeAdapter):
         return connection.execute(sql)
 
 
+class PromotionStoppedError(Exception):
+    """A warehouse operation that never ran because the run stopped before it."""
+
+
+class InterruptibleSwapAdapter(SnowflakeAdapter):
+    """A swap adapter over named generations that stops before its `stop_at`-th operation."""
+
+    def __init__(self, *, generations: dict[str, str], stop_at: int) -> None:
+        super().__init__()
+        self.generations: dict[str, str] = generations
+        self._operations_left: int = stop_at
+
+    def _step(self) -> None:
+        if self._operations_left == 0:
+            raise PromotionStoppedError
+        self._operations_left -= 1
+
+    def drop(self, *, connection: Any, destination: str, **_: Any) -> None:
+        self._step()
+        self.generations.pop(destination, None)
+
+    def rename(self, *, connection: Any, origin: str, destination: str, **_: Any) -> None:
+        self._step()
+        assert destination not in self.generations, destination
+        self.generations[destination] = self.generations.pop(origin)
+
+    def swap(self, *, connection: Any, left: str, right: str, **_: Any) -> None:
+        self._step()
+        self.generations[left], self.generations[right] = (
+            self.generations[right],
+            self.generations[left],
+        )
+
+
 class RecordingPostgresAdapter(PostgresAdapter):
     def _execute(self, *, connection: Any, sql: str) -> Any:
         return connection.execute(sql)

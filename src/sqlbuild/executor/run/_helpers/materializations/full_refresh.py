@@ -27,6 +27,7 @@ _TABLE_RENAME_MOVES_VIEWS: frozenset[str] = frozenset(
     {BuiltinAdapter.DUCKDB, BuiltinAdapter.MOTHERDUCK}
 )
 _REBUILD_PREFIX: str = "__sqb_rebuild__"
+_SWAP_ADAPTERS: frozenset[str] = frozenset({BuiltinAdapter.SNOWFLAKE, BuiltinAdapter.CLICKHOUSE})
 
 
 def resolve_full_refresh_relations(
@@ -124,6 +125,13 @@ def promote_full_refresh_rebuild(
                     relations=relations,
                     statement_recorder=statement_recorder,
                 )
+            elif target_exists and adapter.adapter_name in _SWAP_ADAPTERS:
+                _swap_through_previous(
+                    adapter=adapter,
+                    connection=connection,
+                    relations=relations,
+                    statement_recorder=statement_recorder,
+                )
             else:
                 promote_staged_relation(
                     adapter=adapter,
@@ -176,6 +184,30 @@ def _replace_live_view(
     )
 
 
+def _swap_through_previous(
+    *,
+    adapter: BaseAdapter,
+    connection: Any,
+    relations: FullRefreshRelations,
+    statement_recorder: StatementRecorder,
+) -> None:
+    """Name the rebuild as prev, then swap it live, so the old generation never sits under the
+    rebuild name, which the next full refresh drops as a leftover."""
+
+    adapter.rename(
+        connection=connection,
+        origin=relations.rebuild_qualified,
+        destination=relations.previous_qualified,
+        statement_recorder=statement_recorder,
+    )
+    adapter.swap(
+        connection=connection,
+        left=relations.target_qualified,
+        right=relations.previous_qualified,
+        statement_recorder=statement_recorder,
+    )
+
+
 def promote_staged_relation(
     *,
     adapter: BaseAdapter,
@@ -196,7 +228,7 @@ def promote_staged_relation(
             statement_recorder=statement_recorder,
         )
         return
-    if adapter.adapter_name in (BuiltinAdapter.SNOWFLAKE, BuiltinAdapter.CLICKHOUSE):
+    if adapter.adapter_name in _SWAP_ADAPTERS:
         adapter.swap(
             connection=connection,
             left=target_qualified,
