@@ -30,6 +30,7 @@
 			"docs/concepts/sources",
 			"docs/concepts/seeds",
 			"docs/concepts/incremental",
+			"docs/concepts/microbatch",
 			"docs/concepts/snapshots",
 			"docs/concepts/models/dynamic",
 			"docs/concepts/functions",
@@ -264,6 +265,7 @@
 		"items": [
 			{
 				"label": "Set up",
+				"collapsed": true,
 				"items": [
 					"docs/cli/init",
 					"docs/cli/playground",
@@ -273,6 +275,7 @@
 			},
 			{
 				"label": "Develop",
+				"collapsed": true,
 				"items": [
 					"docs/cli/compile",
 					"docs/cli/format",
@@ -287,6 +290,7 @@
 			},
 			{
 				"label": "Build",
+				"collapsed": true,
 				"items": [
 					"docs/cli/plan",
 					"docs/cli/build",
@@ -299,6 +303,7 @@
 			},
 			{
 				"label": "Compare and ship",
+				"collapsed": true,
 				"items": [
 					"docs/cli/diff",
 					"docs/cli/review",
@@ -307,6 +312,7 @@
 			},
 			{
 				"label": "Operate",
+				"collapsed": true,
 				"items": [
 					"docs/cli/janitor",
 					"docs/cli/recall",
@@ -318,6 +324,7 @@
 			},
 			{
 				"label": "Server",
+				"collapsed": true,
 				"items": [
 					"docs/cli/server",
 					"docs/cli/location",
