@@ -30,10 +30,16 @@ export function spanVersions(run: Run | null, children: readonly Run[], newest: 
 	return versions.length > 1 ? versions : [];
 }
 
-/** A started member's version for its row, `v42`, only when it differs from the version its group run started on. */
-export function memberVersionTag(member: Run, group: Run | null): string | null {
-	if (!group || !member.startedAt || member.snapshotGeneration === null || group.snapshotGeneration === null) return null;
-	return member.snapshotGeneration === group.snapshotGeneration ? null : `v${member.snapshotGeneration}`;
+/** The version a group run's jobs started from: the oldest any started job ran on, or the run's own until one starts. */
+export function baseVersion(run: Run | null, children: readonly Run[]): number | null {
+	const started = children.flatMap((child) => (child.startedAt && child.snapshotGeneration !== null ? [child.snapshotGeneration] : []));
+	return started.length ? Math.min(...started) : (run?.snapshotGeneration ?? null);
+}
+
+/** A started member's version for its row, `v42`, only when it differs from `base`, the version its group's jobs started from. */
+export function memberVersionTag(member: Run, base: number | null): string | null {
+	if (base === null || !member.startedAt || member.snapshotGeneration === null) return null;
+	return member.snapshotGeneration === base ? null : `v${member.snapshotGeneration}`;
 }
 
 /**
