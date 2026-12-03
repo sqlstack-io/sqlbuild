@@ -506,9 +506,13 @@ def bigquery_order_ids(dataset_name: str) -> tuple[int, ...]:
 
 
 def build_bigquery_date_snapshot_project_files(
-    *, project_toml: str, dataset_name: str, snapshot_config: str = ""
+    *,
+    project_toml: str,
+    dataset_name: str,
+    snapshot_config: str = "",
+    strategy_lines: str = "  snapshot_strategy timestamp,\n",
 ) -> dict[str, str]:
-    """A timestamp snapshot whose `updated_at` is a DATE, read through a view over `raw_plans`."""
+    """A snapshot whose `updated_at` is a DATE, read through a view over `raw_plans`."""
 
     return {
         "sqlbuild_project.toml": project_toml,
@@ -529,7 +533,7 @@ def build_bigquery_date_snapshot_project_files(
             '  description "Plan history by day.",\n'
             "  materialized snapshot,\n"
             "  unique_key [customer_id],\n"
-            "  snapshot_strategy timestamp,\n"
+            f"{strategy_lines}"
             "  updated_at updated_on,\n"
             f"{snapshot_config}"
             ");\n\n"
