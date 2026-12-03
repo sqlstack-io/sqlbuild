@@ -1087,10 +1087,13 @@ pub(crate) type WarehouseRequest = (
 pub(crate) struct RunWarehousesTestCase {
     pub(crate) description: &'static str,
     pub(crate) requests: &'static [WarehouseRequest],
-    /// Each warehouse listed: its job, its name and what set it.
+    /// Whether the versions' adapter has session warehouses; one without publishes none.
+    pub(crate) session_warehouses: bool,
+    /// Each warehouse listed: its job, the warehouse, the target's name for it and what set it.
     pub(crate) expected_warehouses: &'static [(
         Option<&'static str>,
         &'static str,
+        Option<&'static str>,
         crate::snapshots::models::WarehouseOrigin,
     )],
 }

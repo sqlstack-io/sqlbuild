@@ -283,8 +283,10 @@ export type EffectiveWarehouse = {
 	job: string | null;
 	/** Null when nothing sets one, so the user's default warehouse applies. */
 	warehouse: string | null;
+	/** The target's name for it, e.g. `large`; null when the connection sets it. */
+	name: string | null;
 	origin: 'target' | 'connection' | 'job' | 'request' | 'default';
-	/** e.g. `sqlbuild_project.toml [targets.prod.warehouses] build`. */
+	/** e.g. `sqlbuild_project.toml [targets.prod] build_warehouse = "large"`. */
 	setting: string | null;
 	/** The environment variables the setting names directly with `ENV:`, e.g. `SNOWFLAKE_WAREHOUSE`; not through a var. */
 	environment: string[];

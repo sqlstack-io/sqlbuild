@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { EffectiveWarehouse } from '$lib/api';
-import { environmentBuild, originWords, warehouseFor } from './warehouses';
+import { environmentBuild, originWords, warehouseFor, warehouseWords } from './warehouses';
 
-const wh = (w: Partial<EffectiveWarehouse>): EffectiveWarehouse => ({ group: 'build', job: null, warehouse: 'TRANSFORM_WH', origin: 'connection', setting: null, environment: [], ...w });
+const wh = (w: Partial<EffectiveWarehouse>): EffectiveWarehouse => ({ group: 'build', job: null, warehouse: 'TRANSFORM_WH', name: null, origin: 'connection', setting: null, environment: [], ...w });
 
 describe('effective warehouses in words', () => {
 	it('names what each is for and where it was set, including the environment variables it reads', () => {
@@ -17,6 +17,10 @@ describe('effective warehouses in words', () => {
 			['Job nightly_orders', 'the job'],
 			['Build', '--warehouse on the run']
 		]);
+	});
+
+	it('shows the target’s name after the warehouse it means, and a connection’s warehouse alone', () => {
+		expect([warehouseWords(wh({ warehouse: 'LARGE_WH', name: 'large', origin: 'job', job: 'nightly_orders' })), warehouseWords(wh({})), warehouseWords(wh({ warehouse: null, origin: 'default' }))]).toEqual(['LARGE_WH (large)', 'TRANSFORM_WH', null]);
 	});
 
 	it("notes the whole target's build warehouse only when an environment variable sets it, not a job's or another group's", () => {

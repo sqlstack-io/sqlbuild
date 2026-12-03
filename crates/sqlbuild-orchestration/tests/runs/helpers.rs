@@ -816,6 +816,7 @@ pub(crate) fn connection_document(build: &str) -> Value {
         "adapter": "snowflake", "account": null, "host": null, "user": null, "role": null, "warehouse": build,
         "database": null, "auth_method": null,
         "warehouses": [{ "group": "build", "job": null, "warehouse": build, "origin": "connection", "setting": "warehouse", "environment": ["SNOWFLAKE_WAREHOUSE"] }],
+        "names": { "large": "LARGE_WH" },
     })
 }
 

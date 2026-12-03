@@ -1,5 +1,7 @@
 //! Command-group warehouse selection for CLI warehouse connections.
 
+use std::collections::BTreeMap;
+
 use pyo3::prelude::{
     Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyModuleMethods, PyResult, Python,
 };
@@ -349,6 +351,7 @@ pub(crate) fn effective_warehouses(
                     group: group_name.to_owned(),
                     job: None,
                     warehouse: Some(expand_authored(&found, inputs, &none)?),
+                    name: Some(found.name.clone()),
                     origin: WarehouseOrigin::Target,
                     setting: Some(found.source()),
                     environment: environment_references(&found.warehouse),
@@ -360,6 +363,7 @@ pub(crate) fn effective_warehouses(
                             group: group_name.to_owned(),
                             job: None,
                             warehouse: Some(warehouse),
+                            name: None,
                             origin: WarehouseOrigin::Connection,
                             setting,
                             environment,
@@ -369,6 +373,7 @@ pub(crate) fn effective_warehouses(
                         group: group_name.to_owned(),
                         job: None,
                         warehouse: None,
+                        name: None,
                         origin: WarehouseOrigin::Default,
                         setting: None,
                         environment: Vec::new(),
@@ -378,6 +383,28 @@ pub(crate) fn effective_warehouses(
         warehouses.push(warehouse);
     }
     Ok(warehouses)
+}
+
+/// Each warehouse name the target `inputs` select defines and the warehouse it means, expanded; a name whose value cannot expand here is left out.
+pub(crate) fn published_warehouse_names(
+    inputs: WarehouseInputs<'_, '_>,
+) -> PyResult<BTreeMap<String, String>> {
+    let py: Python<'_> = inputs.discovered_inputs.py();
+    let mut published: BTreeMap<String, String> = BTreeMap::new();
+    let Some(target_name) = selected_target_name(inputs)? else {
+        return Ok(published);
+    };
+    let (project_config, local_config) = configs(inputs)?;
+    let names: WarehouseNames =
+        target_warehouse_names((&project_config, &local_config), &target_name)?;
+    for name in names.keys() {
+        let authored: AuthoredWarehouse = cli_named_warehouse(name, Some((&target_name, &names)))
+            .map_err(|error| raised_connection_error(py, error))?;
+        if let Ok(warehouse) = expanded_authored(&authored, inputs, &none(py))? {
+            published.insert(name.clone(), warehouse);
+        }
+    }
+    Ok(published)
 }
 
 /// The setting the writer connection takes `warehouse` from, and the environment variables it names.

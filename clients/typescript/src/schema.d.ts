@@ -2607,6 +2607,10 @@ export interface components {
             database?: string | null;
             /** @description The server host, or for a file database its path. */
             host?: string | null;
+            /** @description The target's warehouse names and the warehouse each means, such as `large` for `LARGE_WH`; empty without session warehouses. */
+            names?: {
+                [key: string]: string;
+            };
             role?: string | null;
             user?: string | null;
             warehouse?: string | null;
@@ -2888,8 +2892,10 @@ export interface components {
             group: string;
             /** @description The job whose nodes run on it; null for the whole group. */
             job?: string | null;
+            /** @description The target's name for it, such as `large`; null when the connection sets it or a publication predates names. */
+            name?: string | null;
             origin: components["schemas"]["WarehouseOrigin"];
-            /** @description The setting, such as `sqlbuild_project.toml [targets.prod.warehouses] build`. */
+            /** @description The setting, such as `sqlbuild_project.toml [targets.prod] build_warehouse = "transform"`. */
             setting?: string | null;
             /** @description Null when nothing sets one and the user's default warehouse applies. */
             warehouse?: string | null;

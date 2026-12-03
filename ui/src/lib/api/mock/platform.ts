@@ -87,7 +87,7 @@ function mockConnectionDetails(c: MockWarehouse): ConnectionDetails {
 		database: value('database') ?? value('dbname'),
 		authMethod: secret === 'private_key' ? 'key_pair' : secret === 'password' ? 'password' : 'none',
 		// Snowflake connects with session warehouses; these fixtures' connections read theirs from the environment.
-		warehouses: c.adapter === 'snowflake' ? [{ group: 'build', job: null, warehouse: value('warehouse'), origin: 'connection', setting: `${c.sourceFile} warehouse`, environment: ['SNOWFLAKE_WAREHOUSE'] }] : []
+		warehouses: c.adapter === 'snowflake' ? [{ group: 'build', job: null, warehouse: value('warehouse'), name: null, origin: 'connection', setting: `${c.sourceFile} warehouse`, environment: ['SNOWFLAKE_WAREHOUSE'] }] : []
 	};
 }
 import {

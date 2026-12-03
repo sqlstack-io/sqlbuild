@@ -13,7 +13,7 @@ use crate::bindings::_helpers::command_runtime::connection::{
 };
 use crate::bindings::_helpers::command_runtime::warehouse_scope::command_warehouse_scope;
 use crate::bindings::_helpers::command_runtime::warehouses::{
-    WarehouseInputs, effective_warehouses,
+    WarehouseInputs, effective_warehouses, published_warehouse_names,
 };
 use crate::bindings::_helpers::query_command::project::ProjectAdapter;
 use sqlbuild_python_base::boundary::main::within::within;
@@ -87,6 +87,7 @@ pub(super) fn add_connection(
             selected_target,
         };
         details.warehouses = effective_warehouses(inputs, config.as_any())?;
+        details.names = published_warehouse_names(inputs)?;
     }
     let details = serde_json::to_value(details)
         .map_err(|error| pyo3::exceptions::PyValueError::new_err(error.to_string()))?;

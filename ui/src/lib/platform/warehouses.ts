@@ -7,6 +7,9 @@ const GROUP_LABEL: Record<string, string> = { build: 'Build', query: 'Query', sy
 /** e.g. "Build", "Sync", or "Job nightly_orders" for a job's own warehouse. */
 export const warehouseFor = (w: EffectiveWarehouse) => (w.job ? `Job ${w.job}` : (GROUP_LABEL[w.group] ?? w.group));
 
+/** e.g. "LARGE_WH (large)", "TRANSFORM_WH", or null when nothing sets one. */
+export const warehouseWords = (w: EffectiveWarehouse) => (w.warehouse && w.name ? `${w.warehouse} (${w.name})` : w.warehouse);
+
 const variables = (w: EffectiveWarehouse) => w.environment.map((v) => `$${v}`).join(', ');
 
 /** Where it was set, e.g. "$SNOWFLAKE_WAREHOUSE in the connection" or "the target's build setting". */
