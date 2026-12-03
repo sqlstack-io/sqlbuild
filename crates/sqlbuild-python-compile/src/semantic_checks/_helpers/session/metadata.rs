@@ -304,21 +304,19 @@ fn file_index(files: &Bound<'_, PyDict>, file: &Bound<'_, PyAny>) -> PyResult<us
         .extract()
 }
 
-/// Each scenario's ref fixtures of models with an enforced contract, with their SQL.
+/// Each scenario's ref fixtures of models with an enforced contract, reading a contract only when a fixture uses it.
 fn metadata_scenarios<'py>(
     scenarios: &[Bound<'py, PyAny>],
     models: &[Bound<'py, PyAny>],
 ) -> PyResult<Vec<MetadataScenario>> {
-    let mut contracts: HashMap<String, Vec<(String, String)>> = HashMap::new();
+    let mut enforced: HashMap<String, &Bound<'py, PyAny>> = HashMap::new();
     for model in models {
         let values: Bound<'py, PyAny> = native_field(&native_field(model, "config")?, "values")?;
         if mapping_get(&values, "contract")?.eq(ENFORCED_CONTRACT)? {
-            contracts.insert(
-                native_field(model, "name")?.extract()?,
-                contract_columns(model)?,
-            );
+            enforced.insert(native_field(model, "name")?.extract()?, model);
         }
     }
+    let mut contracts: HashMap<String, Vec<(String, String)>> = HashMap::new();
     let mut metadata: Vec<MetadataScenario> = Vec::with_capacity(scenarios.len());
     for scenario in scenarios {
         let mut fixtures: Vec<ContractFixture> = Vec::new();
@@ -328,14 +326,18 @@ fn metadata_scenarios<'py>(
         )?;
         for (name, sql) in ctes.iter() {
             let name: String = name.extract()?;
-            if let Some(contract) = contracts.get(&name) {
-                fixtures.push(ContractFixture {
-                    cte_name: format!("{REF_FIXTURE_PREFIX}{name}"),
-                    sql: sql.extract()?,
-                    contract: contract.clone(),
-                    model: name,
-                });
+            let Some(model) = enforced.get(&name) else {
+                continue;
+            };
+            if !contracts.contains_key(&name) {
+                contracts.insert(name.clone(), contract_columns(model)?);
             }
+            fixtures.push(ContractFixture {
+                cte_name: format!("{REF_FIXTURE_PREFIX}{name}"),
+                sql: sql.extract()?,
+                contract: contracts[&name].clone(),
+                model: name,
+            });
         }
         let file: Bound<'py, PyAny> = native_field(scenario, "scenario_file")?;
         let contents: String = native_field(&file, "contents")?.extract()?;
