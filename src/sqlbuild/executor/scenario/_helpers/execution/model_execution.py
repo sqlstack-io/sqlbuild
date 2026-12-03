@@ -26,6 +26,7 @@ def execute_scenario_models(
     promotion_mode: TablePromotionMode,
     schema_prepared: bool = False,
     stop_requested: threading.Event | None = None,
+    contract_dialect: str | None = None,
 ) -> tuple[ModelExecutionResult, ...]:
     """Execute scenario model entries in planned dependency order."""
 
@@ -48,6 +49,7 @@ def execute_scenario_models(
                 run_id=run_id,
                 promotion_mode=promotion_mode,
                 schema_prepared=schema_prepared,
+                contract_dialect=contract_dialect,
             )
             if result.status == ExecutionStatus.FAILED:
                 lifecycle.failed(error_code=result.error_code)

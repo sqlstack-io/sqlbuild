@@ -341,6 +341,9 @@ class ModelMaterializationContext:
     fingerprint_writes: FingerprintWrites | None = None
     dynamic_hold: DynamicHold | None = None
     build_warehouse: Callable[[Any], str | None] | None = None
+    # The dialect the contract's types are declared in when it is not the adapter's, as in a
+    # local scenario replay of a project written for another warehouse.
+    contract_dialect: str | None = None
 
 
 @dataclass(frozen=True, kw_only=True, init=False)

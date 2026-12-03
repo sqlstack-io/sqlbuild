@@ -214,6 +214,7 @@ def _run_local_scenario(
         connection=connection,
         run_id=f"local-{scenario_plan.name}",
         promotion_mode=promotion_mode,
+        source_dialect=source_dialect,
         duckdb_path=duckdb_path,
         fixture_results=inputs.fixture_results,
     )
@@ -554,6 +555,7 @@ def _execute_local_plan(
     connection: Any,
     run_id: str,
     promotion_mode: TablePromotionMode,
+    source_dialect: str | None,
     duckdb_path: Path,
     fixture_results: tuple[ScenarioFixtureExecutionResult, ...],
 ) -> ScenarioRunResult:
@@ -583,6 +585,7 @@ def _execute_local_plan(
         connection=connection,
         run_id=run_id,
         promotion_mode=promotion_mode,
+        contract_dialect=source_dialect,
     )
     if _has_failed(model_results):
         local_model_results: tuple[ModelExecutionResult, ...] = _with_local_model_error_codes(

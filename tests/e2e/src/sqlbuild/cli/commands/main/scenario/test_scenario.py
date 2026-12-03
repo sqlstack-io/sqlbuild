@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 from tests.e2e.src.sqlbuild.cli.commands.main.scenario._test_types import (
+    LocalContractTypesTestCase,
     ScenarioCliE2ETestCase,
     ScenarioLocalRetainE2ETestCase,
     ScenarioLocalRuntimeArtifactTestCase,
@@ -23,6 +24,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.scenario.helpers import (
     build_scenario_dependency_chain_project_files,
     build_scenario_project_files,
     build_scenario_python_hooks_project_files,
+    build_snowflake_contract_scenario_project_files,
     list_scenario_relation_names,
     scenario_relation_name_by_suffix,
     scenario_relation_row_count,
@@ -1738,3 +1740,52 @@ def test_given_local_scenario_when_running_then_writes_local_runtime_artifacts(
         relative_path=test_case.artifact_relative_path,
         expected_fragments=test_case.expected_artifact_fragments,
     )
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        LocalContractTypesTestCase(
+            description="Snowflake NUMBER and VARCHAR declarations match DuckDB's listed types",
+            columns=(
+                "k (type VARCHAR(16777216)), n (type NUMBER(18,0)), n_again (type NUMBER(18,0))"
+            ),
+            select=(
+                "CAST(k AS VARCHAR(16777216)) AS k, CAST(n AS NUMBER(18, 0)) AS n, "
+                "CAST(n AS NUMBER(18, 0)) AS n_again"
+            ),
+            expected_returncode=0,
+            expected_fragments=("PASS=1  FAIL=0  TOTAL=1",),
+        ),
+        LocalContractTypesTestCase(
+            description="every column whose type really differs is reported",
+            columns="k (type NUMBER(18,0)), n (type NUMBER(18,0)), n_again (type VARCHAR)",
+            select="k, CAST(n AS NUMBER(18, 0)) AS n, CAST(n AS NUMBER(18, 0)) AS n_again",
+            expected_returncode=1,
+            expected_fragments=(
+                "column 'k' has type VARCHAR but contract declares NUMBER(18,0)",
+                "column 'n_again' has type DECIMAL(18,0) but contract declares VARCHAR",
+            ),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_snowflake_contract_when_replaying_locally_then_types_compare_by_meaning(
+    test_case: LocalContractTypesTestCase, tmp_path: Path
+) -> None:
+    project_dir: Path = prepare_inline_project(
+        tmp_path=tmp_path,
+        project_name="snowflake_contract",
+        repo_files=build_snowflake_contract_scenario_project_files(
+            columns=test_case.columns, select=test_case.select
+        ),
+    )
+
+    replayed: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "scenario", "test", "--run-on", "local", "value_counts__per_key"),
+        project_dir=project_dir,
+    )
+
+    assert replayed.returncode == test_case.expected_returncode, replayed.stdout + replayed.stderr
+    for fragment in test_case.expected_fragments:
+        assert fragment in replayed.stdout + replayed.stderr, replayed.stdout + replayed.stderr

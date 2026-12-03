@@ -285,7 +285,7 @@ def _staged_lifecycle(
             validate_runtime_contract(
                 entry=entry,
                 actual_columns=staging_columns,
-                dialect=adapter.sql_analysis_dialect_name,
+                dialect=context.contract_dialect or adapter.sql_analysis_dialect_name,
             )
     except Exception as exc:
         return build_failed_result(

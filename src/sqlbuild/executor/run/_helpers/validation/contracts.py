@@ -78,6 +78,7 @@ def validate_runtime_contract(
     if not check_types:
         return
 
+    mismatches: list[str] = []
     for column in extra_columns:
         matching: tuple[SchemaDynamicColumnFamily, ...] = matching_dynamic_families(
             families=entry.contract_dynamic_columns,
@@ -87,10 +88,9 @@ def validate_runtime_contract(
             continue
         family: SchemaDynamicColumnFamily = matching[0]
         if not _same_type(declared=family.type, listed=column.type, dialect=dialect):
-            raise ExecutorInputError(
-                f"model '{entry.name}' runtime dynamic column '{column.name}' has type "
-                f"{column.type} but family '{family.name}' declares {family.type}",
-                code=RUNTIME_CONTRACT_TYPE_MISMATCH_CODE,
+            mismatches.append(
+                f"runtime dynamic column '{column.name}' has type "
+                f"{column.type} but family '{family.name}' declares {family.type}"
             )
 
     actual_column: ColumnInfo
@@ -104,9 +104,13 @@ def validate_runtime_contract(
             continue
         if _same_type(declared=declared_column.type, listed=actual_column.type, dialect=dialect):
             continue
+        mismatches.append(
+            f"runtime contract column '{declared_column.name}' "
+            f"has type {actual_column.type} but contract declares {declared_column.type}"
+        )
+    if mismatches:
         raise ExecutorInputError(
-            f"model '{entry.name}' runtime contract column '{declared_column.name}' "
-            f"has type {actual_column.type} but contract declares {declared_column.type}",
+            f"model '{entry.name}' {'; '.join(mismatches)}",
             code=RUNTIME_CONTRACT_TYPE_MISMATCH_CODE,
         )
 

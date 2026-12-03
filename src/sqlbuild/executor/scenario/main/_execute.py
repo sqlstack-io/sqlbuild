@@ -23,6 +23,7 @@ def execute_scenario_model(
     run_id: str,
     promotion_mode: TablePromotionMode,
     schema_prepared: bool = False,
+    contract_dialect: str | None = None,
 ) -> ModelExecutionResult:
     """Execute one scenario model entry against scenario-scoped relations."""
 
@@ -83,6 +84,7 @@ def execute_scenario_model(
                 query_change_tracking=False,
                 hook_functions=scenario_plan.hook_functions,
                 schema_prepared=schema_prepared,
+                contract_dialect=contract_dialect,
             ),
             declared_columns=entry.declared_columns,
             promotion_mode=promotion_mode,
