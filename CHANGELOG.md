@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.295.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.294.5...v0.295.0) (2026-12-03)
+
+
+### Features
+
+* list every node a changed build runs, by why it runs ([#1868](https://github.com/sqlstack-io/sqlbuild/issues/1868)) ([735cc9a](https://github.com/sqlstack-io/sqlbuild/commit/735cc9a549a90b1ceb738510a7f59a1a8323ef86))
+
+
+### Bug Fixes
+
+* **server:** name why the control database refused connections, and ride out a proxy that closes them ([#1871](https://github.com/sqlstack-io/sqlbuild/issues/1871)) ([8c78bda](https://github.com/sqlstack-io/sqlbuild/commit/8c78bdafdffd7d670f11467a564192f362dc223f))
+
 ## [0.294.5](https://github.com/sqlstack-io/sqlbuild/compare/v0.294.4...v0.294.5) (2026-12-03)
 
 
