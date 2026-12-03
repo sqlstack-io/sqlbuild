@@ -26,52 +26,60 @@ test("something open shows the panel, never a healthy one", async ({
   await expect(page.getByTestId("attention-quiet")).toHaveCount(0);
 });
 
-test("the panel's edge takes its worst open item's tone: error, then warning, then changes", async ({
+test("the panel's edge takes its worst open item's tone: error, then warning, then changes, and stays muted for notes", async ({
   page,
 }) => {
   await page.goto("/?mock");
   const panel = page.locator("section.health");
   await expect(panel).toContainText("needs attention", { timeout: 20_000 });
-  const RANK = ["error", "warning", "stale"] as const;
-  // The colour a tone token resolves to on this page, read through a probe so the test doesn't restate the palette.
-  const colourOf = (tone: string) =>
+  // Each row tone, worst first, with the colour token the edge takes for it.
+  const TONES = [
+    ["error", "--sb-error"],
+    ["warning", "--sb-warning"],
+    ["stale", "--sb-stale"],
+    ["info", "--muted-foreground"],
+  ] as const;
+  // The colour a token resolves to on this page, read through a probe so the test doesn't restate the palette.
+  const colourOf = (token: string) =>
     panel.evaluate((el, t) => {
       const probe = document.createElement("i");
-      probe.style.color = `var(--sb-${t})`;
+      probe.style.color = `var(${t})`;
       el.append(probe);
       const colour = getComputedStyle(probe).color;
       probe.remove();
       return colour;
-    }, tone);
+    }, token);
   const edge = () =>
     panel.evaluate((el) => {
       const s = getComputedStyle(el);
       return { width: s.borderLeftWidth, colour: s.borderLeftColor };
     });
   const worstOpen = async () => {
-    const tones = await panel
+    const classes = await panel
       .locator(".issues .issue-icon")
-      .evaluateAll((els) => els.map((el) => el.className));
-    return RANK.find((t) => tones.some((c) => c.split(/\s+/).includes(t)))!;
+      .evaluateAll((els) => els.map((el) => el.className.split(/\s+/)));
+    const worst = TONES.find(([tone]) => classes.some((c) => c.includes(tone)));
+    if (!worst) throw new Error(`no open row has a known tone: ${JSON.stringify(classes)}`);
+    return worst;
   };
-  const seen = new Set<string>();
+  const seen: string[] = [];
   for (;;) {
-    const worst = await worstOpen();
-    seen.add(worst);
-    await expect.poll(edge).toEqual({ width: "3px", colour: await colourOf(worst) });
+    const [tone, token] = await worstOpen();
+    seen.push(tone);
+    await expect.poll(edge, `edge while ${tone} is the worst open`).toEqual({ width: "3px", colour: await colourOf(token) });
     // Acknowledge the worst tone's rows, so the next tone down takes the edge.
     const ack = panel
-      .locator(".issues .issue", { has: page.locator(`.issue-icon.${worst}`) })
+      .locator(".issues .issue", { has: page.locator(`.issue-icon.${tone}`) })
       .getByRole("button", { name: "Acknowledge" });
-    if (!(await ack.count()) || worst === "stale") break;
+    if (!(await ack.count())) break;
     while ((await ack.count()) > 0) {
       await ack.first().click();
       await page.waitForTimeout(150);
     }
     if (!(await panel.count())) break;
   }
-  // The mock holds more than one tone, so the edge was seen to change.
-  expect(seen.size).toBeGreaterThan(1);
+  // The mock holds every tone, so the edge was seen to take each in turn.
+  expect(seen).toEqual(TONES.map(([tone]) => tone));
 });
 
 test("nothing open but some acknowledged shows a slim line that opens them, with undo", async ({

@@ -178,9 +178,16 @@
 	const staleListed = $derived(issues.some(({ item }) => item.kind === 'stale_models'));
 	// Until the first read settles there is nothing to judge, so no attention panel or line shows.
 	const loaded = $derived(data !== null);
-	// The panel shows only while something needs attention; its edge takes the worst item's tone.
+	// The panel shows only while something needs attention; its edge takes the worst item's tone, and stays
+	// muted, as the rows' icons are, when only notes are open.
 	const healthTone = $derived(
-		issues.some((i) => i.view.tone === 'error') ? 'var(--sb-error)' : issues.some((i) => i.view.tone === 'warning') ? 'var(--sb-warning)' : 'var(--sb-stale)'
+		issues.some((i) => i.view.tone === 'error')
+			? 'var(--sb-error)'
+			: issues.some((i) => i.view.tone === 'warning')
+				? 'var(--sb-warning)'
+				: issues.some((i) => i.view.tone === 'stale')
+					? 'var(--sb-stale)'
+					: 'var(--muted-foreground)'
 	);
 	const latest = $derived(data?.latestRun ?? null);
 	const latestText = $derived(latest ? `Last run ${runStatusLabel[latest.status].toLowerCase()} ${formatAgo(latest.endedAt, app.now)}` : 'No runs yet');
