@@ -1295,6 +1295,18 @@ class ManagedLoaderCatalogTestCase:
 
 
 @dataclass(frozen=True)
+class PreservedOwnTablesServerTestCase:
+    """A warehouse a `preserve` target builds in, and the adapter its cost-recording one extends."""
+
+    description: str
+    base_adapter: str
+    warehouse_connection: Callable[[], AbstractContextManager[str]]
+    expected_state_schema: str
+    # More model files, such as a model in the own-tables schema of another database.
+    extra_models: dict[str, str] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
 class CloneJanitorJobTestCase:
     description: str
     # The project, scheduled job and warehouse the worker runs.
