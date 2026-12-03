@@ -95,8 +95,8 @@ for node in sql.ast().walk():
 
 `ast()` returns a `document` node whose children are the statements. Every `SqlTreeNode` has a
 `kind`, a `line` and `column` where it starts, `children`, and `walk()`, which yields the node and
-its descendants in pre-order. Kinds are SQLBabel's snake_case names, such as `select`, `subquery`,
-`star`, `join`, `cte`, `alias`, `column`, `table`, `literal`, `function` and `window_function`.
+its descendants in pre-order. Kinds are snake_case names such as `select`, `subquery`, `star`,
+`join`, `cte`, `alias`, `column`, `table`, `literal`, `function` and `window_function`.
 
 A statement's clauses are nodes too, each owning the expressions written in it, so a rule can look
 at one clause only:
@@ -152,20 +152,11 @@ Nodes also have these attributes, which are `None` on nodes they don't apply to:
 A relation marker, such as `__ref("orders")`, reads as a `table` node whose `name` and `span` are
 the marker call as written.
 
-Parsing is lazy. A path or contract Rule does not pay for SQL parsing merely because syntax tree
-access exists elsewhere.
+Parsing is lazy: a Rule pays for parsing only if it inspects SQL structure or `ast()`.
 
-The tree comes from the SQLBabel parser SQLBuild uses for the project's dialect:
-
-| Dialect | Syntax tree |
-| --- | --- |
-| PostgreSQL | Native PostgreSQL parser |
-| DuckDB, MotherDuck, Snowflake, SQLite | SQLBabel's shared parser |
-| Other dialects | Unavailable |
-
-A node without a source span has no end: `end_line`, `end_column` and `span` are `None`, and it
-reports its parent's start. Literals have no span. Under the shared parser, neither does the query
-inside a subquery.
+Syntax trees are available for PostgreSQL, DuckDB, MotherDuck, Snowflake, and SQLite; other
+dialects raise `RuleUsageError`. A node without a source span (such as a literal) has `None` for
+`end_line`, `end_column`, and `span`, and reports its parent's start.
 
 Reading the tree, or any common structure, raises `RuleUsageError` when:
 

@@ -85,8 +85,8 @@ Invalid declarations, unknown enums, and unknown members fail compilation.
 
 ## More enum features
 
-    Use an enum as a portable model-column domain and generate accepted-value validation.
-    Keep an enum inside one model when no other resource should use it.
+    Use enums as typed column domains and audits.
+    Keep an enum private to one model.
 
 To limit an enum to one folder, or to that folder and its child folders, see
 [Declarations and Scopes](declaration-scopes.md).

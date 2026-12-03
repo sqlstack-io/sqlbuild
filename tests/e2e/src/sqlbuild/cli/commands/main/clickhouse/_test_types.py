@@ -411,3 +411,12 @@ class ClickHouseRecallDeliveryTestCase(RecallDeliveryTestCase):
     description: str
     # Copies of each of the run's worker invocations in the ClickHouse store once delivery settles.
     expected_copies: int = 1
+
+
+@dataclass(frozen=True)
+class ClickHouseSnapshotFullRefreshE2ETestCase:
+    """A snapshot full refresh promoted by swap, and the generations it leaves."""
+
+    description: str
+    expected_live_plans: tuple[tuple[object, ...], ...]
+    expected_previous_plans: tuple[tuple[object, ...], ...]

@@ -1173,3 +1173,11 @@ def stale_relation_names(*, config: dict[str, object], schema: str) -> tuple[str
             "AND startsWith(name, 'old_') ORDER BY name",
         )
     )
+
+
+def plans_model_sql(*, plan: str, updated_at: str) -> str:
+    return (
+        "MODEL (description 'Customer plans.', materialized table);\n\n"
+        f"SELECT 1 AS customer_id, '{plan}' AS plan, "
+        f"CAST('{updated_at}' AS TIMESTAMP) AS updated_at\n"
+    )

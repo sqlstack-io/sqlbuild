@@ -44,7 +44,7 @@ def main(order_status: str | None) -> bool:
 
 The function docstring is its description; `@udf(description="...")` overrides it. One of them is required, or compilation fails with `P010`. The docstring is deployed with the function body, so editing it redeploys the function; a `description=` value does not.
 
-Python UDFs are deployed as warehouse-native functions (Snowflake Python UDFs, BigQuery remote functions, etc.). The `@udf` decorator is used for static discovery only - SQLBuild parses the AST without importing your code.
+Python UDFs are deployed as warehouse-native functions (Snowflake Python UDFs, BigQuery remote functions, and so on). SQLBuild discovers `@udf` definitions statically without importing the module.
 
 ### Using scalar UDFs
 
@@ -188,7 +188,7 @@ function folder or to that folder and its children.
 
 ## Change propagation
 
-Functions participate in fingerprint-based change detection. Their identity includes dependencies and declared return contracts in addition to the function body and runtime metadata. If a function changes, SQLBuild redeploys it.
+If a function's body, dependencies, return contract, or runtime metadata changes, SQLBuild redeploys it.
 
 A model that calls a changed function directly plans as `Function changed`, with `cause: function <name> changed`. The function change counts as a change to that model's own query, so the model's own `replay_on_change` decides how much history it reprocesses (forward-only by default). Models further downstream are not affected by the function change and continue forward. Functions have no replay setting of their own; to reprocess history when a function changes, set `replay_on_change` on the models that call it. See [Replay decisions](/docs/concepts/planning/replay-decisions).
 

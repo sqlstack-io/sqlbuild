@@ -62,7 +62,7 @@ Seeds (1)
 ✓ Plan complete  15 selected, 2 sources to load
 ```
 
-`raw__customers` and `raw__orders` are loaded by a Python loader (`python/nodes/loaders/waffle_sources.py`) at the start of the build; `raw__payments` is an inline expression in `sql/sources/raw.yml`. Incremental models also list their cursor and window under their row; they are left out here.
+`raw__customers` and `raw__orders` are loaded by a Python loader (`python/nodes/loaders/waffle_sources/loaders.py`) at the start of the build; `raw__payments` is an inline expression in `sql/sources/raw.yml`. Incremental models also list their cursor and window under their row; they are omitted here.
 
 ## 3. Build
 
@@ -139,7 +139,7 @@ Seeds (1)
 ✓ Plan complete  15 selected, 2 sources to load
 ```
 
-The models and functions are no longer listed as first run, and the seed is current. The two loader-managed sources load on every build.
+The models and functions are in place, and the seed is current. The two loader-managed sources load on every build.
 
 ## 5. Change a model
 
@@ -234,55 +234,49 @@ See [Incremental](/docs/concepts/incremental) for details on cursor-based strate
 
 ```
 waffle-shop/
-  sqlbuild_project.toml         # project config
-  sources/
-    raw.yml                     # source declarations (loader-managed and expression-backed)
+  sqlbuild_project.toml
+  sql/
+    sources/raw.yml
+    seeds/
+      waffle_types.csv
+      lookups.yml
+    functions/sql/
+      udf__is_completed_order.sql
+      table_fn__customer_orders.sql
+    macros/python/currency.py
+    models/
+      staging/
+        stg_customers.sql
+        stg_orders.sql
+        stg_payments.sql
+      intermediate/
+        customer_status_snapshot.sql
+        order_status_index.sql
+      marts/
+        fact_orders.sql
+        dim_customers.sql
+        daily_revenue.sql
+        daily_order_partitioned.sql
+        hourly_order_activity.sql
+        hourly_activity_with_daily_context.sql
+        daily_activity_rollup.sql
+        _sqlbuild/
+          _audits/generic/expression_is_true.sql
+          _macros/python/
+            currency.py
+            datetime.py
   python/
-    loaders/
-      waffle_sources.py         # Python loaders for raw__customers and raw__orders
-  seeds/
-    waffle_types.csv            # seed data
-    lookups.yml                 # seed declarations
-  functions/
-    sql/
-      udf__is_completed_order.sql    # scalar SQL UDF
-      table_fn__customer_orders.sql  # table function
-  models/
-    staging/
-      stg_customers.sql         # view (audits declared in MODEL() header)
-      stg_orders.sql            # view
-      stg_payments.sql          # view
-    marts/
-      fact_orders.sql           # table
-      dim_customers.sql         # table
-      daily_revenue.sql         # table
-      daily_order_partitioned.sql # custom materialization
-      hourly_order_activity.sql # microbatch incremental
-      hourly_activity_with_daily_context.sql # microbatch incremental
-      daily_activity_rollup.sql # microbatch incremental
-      _sqlbuild/
-        _audits/
-          generic/
-            expression_is_true.sql # custom generic audit
-        _macros/                # visible only to models directly in marts/
-          currency.py           # cents_to_dollars macro
-          datetime.py           # adapter-portable timestamp_trunc
-    intermediate/
-      customer_status_snapshot.sql  # merge incremental
-      order_status_index.sql       # integer cursor incremental
+    nodes/loaders/waffle_sources/loaders.py
+    materializations/partition_tracked.py
   tests/
     unit/
-      test_stg_orders.sql              # model unit test
-      test_fact_orders.sql             # multi-model test
-      test_daily_revenue_chain.sql     # multi-model test
-      test_line_total_cents_macro.sql  # macro test
+      test_stg_orders.sql
+      test_fact_orders.sql
+      test_daily_revenue_chain.sql
+      test_line_total_cents_macro.sql
     scenarios/
-      daily_revenue_minimal.sql   # E2E scenario test
-      daily_revenue_multi_order.sql # E2E scenario test
-  macros/
-    currency.py                 # project-wide line_total_cents macro
-  materializations/
-    partition_tracked.py        # custom materialization
+      daily_revenue_minimal.sql
+      daily_revenue_multi_order.sql
 ```
 
 ## Next steps

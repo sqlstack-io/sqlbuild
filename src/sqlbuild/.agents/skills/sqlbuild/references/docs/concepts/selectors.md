@@ -121,7 +121,7 @@ sqb build --select "job:nightly_orders_job,tag:finance"
 
 A job selects its own `select` minus its own `exclude`. A job group selects the union of its jobs.
 Naming a job also applies its settings to its nodes; see
-[Settings when a build names a job](orchestration.md#settings-when-a-build-names-a-job).
+[Settings when a build names a job](orchestration/jobs.md#settings-when-a-build-names-a-job).
 A job or job group declared with `targets` is selectable only when the command's target is one of
 them, as on the server.
 Job selectors compose with `+`, `,` and `--exclude` like any other selector. A job's own selection
@@ -283,39 +283,15 @@ sqb plan failed:0192c1a4+ --server https://control.example.com --location-id <uu
 
 ## Error handling
 
-Unknown resource names, name patterns with no matches, empty paths, and malformed selectors produce
-clear error messages:
+Unknown names, empty paths, malformed selectors, and unsupported selector types fail before
+planning with the relevant error code and suggestion:
 
-```
-error[S007]: unknown selector name 'nonexistent_model'
-error[S007]: unknown selector name 'missing_*'
-error[S009]: no models found under path 'sql/models/nonexistent'.
-error[S000]: no SQL resources or Python nodes found with tag 'nonexistent_tag'
-error[S007]: unknown node kind 'modle'
-error[S003]: path selector 'fact_orders~' requires names on both sides of '~'
-error[S013]: selector 'order_status_rules' selects a unit test; only `sqb test` and `sqb build` accept unit-test selectors
-error[S007]: unknown audit name 'orders_match_payment'
-error[S010]: selector 'failed:20261125T1426' selects from a past run; only plan, build, test, audit and check read past runs
-```
-
-A run ID that is too short, names no run, or starts more than one is refused before anything is
-planned:
-
-```
-error[S000]: run ID '2026112' is too short: give the full ID or at least 8 characters of it
-error[S000]: no run '20261124' in the local Recall history
-error[S000]: run ID '20261125' is ambiguous: it starts 20261125T142600Z_1732548e8aea, 20261125T153329Z_746e30e62302; give more of the ID
-```
-
-Unknown names suggest the closest selectable names, including unit tests:
-
-```
-error[S007]: unknown selector name 'order_status_rule'
-  = help: did you mean 'order_status_rules'?
-```
-
-If a path selector omits the root directory, SQLBuild asks for the explicit form:
-
-```
-error[S012]: path selectors require an explicit root: use 'sql/models/' or 'python/nodes/'
-```
+| Code | Cause |
+|------|-------|
+| `S000` | Unknown tag, or short, missing, or ambiguous run ID |
+| `S003` | Malformed path-between (`~`) selector |
+| `S007` | Unknown resource, kind, or audit name (suggests the closest match), or `loader:` on a managed source |
+| `S009` | Path selector matches no nodes |
+| `S010` | `audit:` or run selector passed to a command that does not accept it |
+| `S012` | Path selector missing its `sql/models/` or `python/nodes/` root |
+| `S013` | Unit-test selector passed to a command other than `sqb test` or `sqb build` |
