@@ -18,7 +18,7 @@ Bundled copies of every page on the SQLBuild documentation site, matching the in
 
 ## Build models
 
-- [Overview](concepts/models.md) (`concepts/models`) - SQL model anatomy, references, dependencies, and the model documentation guide.
+- [Models](concepts/models.md) (`concepts/models`) - SQL model anatomy, references, dependencies, and the model documentation guide.
 - [Materializations](concepts/models/materializations.md) (`concepts/models/materializations`) - Choose how SQLBuild persists model output.
 - [Sources](concepts/sources.md) (`concepts/sources`) - Declare external data inputs for your pipeline.
 - [Seeds](concepts/seeds.md) (`concepts/seeds`) - Load static CSV data into your pipeline as tables.
@@ -46,7 +46,7 @@ Bundled copies of every page on the SQLBuild documentation site, matching the in
 - [Contracts](concepts/models/contracts.md) (`concepts/models/contracts`) - Say which columns a model promises to output, and when SQLBuild checks them.
 - [Type Enforcement](concepts/models/type-enforcement.md) (`concepts/models/type-enforcement`) - Understand declared model types, static checks, and runtime casting.
 - [Reusable column schemas](concepts/models/schemas.md) (`concepts/models/schemas`) - Declare a model's columns in its header, or once in a SCHEMA() that many models share.
-- [Overview](concepts/rules.md) (`concepts/rules`) - Turn repeated SQL and project review decisions into compiler-enforced requirements.
+- [Rules](concepts/rules.md) (`concepts/rules`) - Turn repeated SQL and project review decisions into compiler-enforced requirements.
 - [Configuration and selection](concepts/rules/configuration-and-selection.md) (`concepts/rules/configuration-and-selection`) - Select built-in and custom Rules by exact code or family prefix.
 - [Findings and exceptions](concepts/rules/findings-and-exceptions.md) (`concepts/rules/findings-and-exceptions`) - Understand Rule diagnostics and record intentional exceptions safely.
 - [Python Rules](concepts/rules/python-rules.md) (`concepts/rules/python-rules`) - Check the project's Python for annotations, imports, function shape and the layout of python/nodes/.
@@ -59,10 +59,23 @@ Bundled copies of every page on the SQLBuild documentation site, matching the in
 - [Planning and change detection](concepts/planning.md) (`concepts/planning`) - How SQLBuild explains build work, detects changes, and chooses safe model actions.
 - [Replay decisions](concepts/planning/replay-decisions.md) (`concepts/planning/replay-decisions`) - How much history each model reprocesses: decided by its own change and its own replay_on_change, never inherited from upstream.
 - [Source freshness](concepts/planning/source-freshness.md) (`concepts/planning/source-freshness`) - Observe external source changes and propagate them through planning.
-- [Selection and staleness](concepts/planning/selection-and-staleness.md) (`concepts/planning/selection-and-staleness`) - How selection interacts with change detection, and the stale warnings that stop silent partial rebuilds.
-- [Column Lineage](concepts/column-lineage.md) (`concepts/column-lineage`) - Trace individual columns through your SQL pipeline - understand where data comes from and where it goes.
-- [Orchestration](concepts/orchestration.md) (`concepts/orchestration`) - Declare jobs, job groups and schedules in TOML, and calendars and sensors in Python, for a SQLBuild server to run.
+- [Selection and staleness](concepts/planning/selection-and-staleness.md) (`concepts/planning/selection-and-staleness`) - How selection interacts with --changed, stale upstreams, and missing dependencies.
+- [Column Lineage](concepts/column-lineage.md) (`concepts/column-lineage`) - Trace individual columns through your SQL pipeline offline at compile time.
+
+## Web UI
+
+- [Web UI](concepts/ui.md) (`concepts/ui`) - Explore lineage, inspect compiled SQL and checks, preview plans, follow run timelines, and operate jobs in the browser.
+- [Plans, ad-hoc runs, and sync](concepts/orchestration/ui.md) (`concepts/orchestration/ui`) - Monitor location health, acknowledge attention items, inspect published SQL, preview plans, run ad-hoc commands, and sync warehouse history.
+
+## Orchestration
+
+- [Orchestration](concepts/orchestration.md) (`concepts/orchestration`) - Declare jobs, job groups, schedules, calendars and sensors, and run them with the SQLBuild server and Web UI.
+- [Jobs](concepts/orchestration/jobs.md) (`concepts/orchestration/jobs`) - Declare build, clone, and janitor jobs, per-job settings, overlap, retries, and worker resources.
+- [Job groups](concepts/orchestration/job-groups.md) (`concepts/orchestration/job-groups`) - Run dependent jobs as one coordinated run with failure policies and version pinning.
+- [Schedules and calendars](concepts/orchestration/schedules-and-calendars.md) (`concepts/orchestration/schedules-and-calendars`) - Run jobs and job groups on cron schedules or dynamic Python calendars.
+- [Sensors](concepts/orchestration/sensors.md) (`concepts/orchestration/sensors`) - React to runs, nodes, checks, source freshness, platform events, or external polls.
 - [Concurrency](concepts/concurrency.md) (`concepts/concurrency`) - Choose how many models and runs SQLBuild works on at once: concurrency, max_workers, write claims, overlap and pools.
+- [Server operations](concepts/orchestration/server.md) (`concepts/orchestration/server`) - Configure the SQLBuild control server: authentication, project roles, worker limits, pools, health, webhooks, retention, run output, backup, and upgrades.
 
 ## Refactor
 
@@ -79,7 +92,7 @@ Bundled copies of every page on the SQLBuild documentation site, matching the in
 
 ## Advanced
 
-- [Overview](concepts/declaration-scopes.md) (`concepts/declaration-scopes`) - Limit enums, constants, macros, audits, schemas, and named hooks to the parts of a project that use them.
+- [Declaration scopes](concepts/declaration-scopes.md) (`concepts/declaration-scopes`) - Limit enums, constants, macros, audits, schemas, and named hooks to the parts of a project that use them.
 - [How Visibility Works](concepts/declaration-scopes/visibility.md) (`concepts/declaration-scopes/visibility`) - See which enums, constants, and macros are available to each SQL file.
 - [Where to Put Declarations](concepts/declaration-scopes/placement.md) (`concepts/declaration-scopes/placement`) - Choose the narrowest folder that contains every real use.
 - [Scope Explorer](concepts/declaration-scopes/explorer.md) (`concepts/declaration-scopes/explorer`) - Inspect visibility, explain resolution, browse declarations, and preview moves offline.
@@ -92,11 +105,11 @@ Bundled copies of every page on the SQLBuild documentation site, matching the in
 - [Hooks](concepts/models/hooks.md) (`concepts/models/hooks`) - Run SQL or Python lifecycle hooks around model materialization.
 - [SQL Hooks](concepts/models/hooks/sql.md) (`concepts/models/hooks/sql`) - Define, parameterize, compile, and invoke reusable or inline SQL lifecycle hooks.
 - [Python Hooks](concepts/models/hooks/python.md) (`concepts/models/hooks/python`) - Define Python lifecycle hooks with runtime context, providers, SQL access, and skips.
-- [Overview](concepts/rules/custom-rules/overview.md) (`concepts/rules/custom-rules/overview`) - Define repository-owned checks with one typed Python API.
+- [Custom Rules](concepts/rules/custom-rules/overview.md) (`concepts/rules/custom-rules/overview`) - Define repository-owned checks with one typed Python API.
 - [RuleContext and compiler facts](concepts/rules/custom-rules/rule-context.md) (`concepts/rules/custom-rules/rule-context`) - Inspect stable compiler-owned facts and opt into lazy SQL AST access.
 - [Testing and deterministic Rules](concepts/rules/custom-rules/testing-and-determinism.md) (`concepts/rules/custom-rules/testing-and-determinism`) - Test custom findings and keep implementations safe for dependency-aware caching.
 - [Published-layer Rules](concepts/rules/published-layer-rules.md) (`concepts/rules/published-layer-rules`) - Keep each domain's published layer free of consumer-specific variants.
-- [Overview](concepts/python-nodes/overview.md) (`concepts/python-nodes/overview`) - Loaders, assets, and checks as first-class nodes in the SQLBuild graph.
+- [Python nodes](concepts/python-nodes/overview.md) (`concepts/python-nodes/overview`) - Loaders, assets, and checks as first-class nodes in the SQLBuild graph.
 - [Loaders](concepts/python-nodes/loaders.md) (`concepts/python-nodes/loaders`) - Load external data into source tables with Python functions.
 - [Assets](concepts/python-nodes/assets.md) (`concepts/python-nodes/assets`) - Run Python computation, side effects and external artifacts as nodes in the SQLBuild graph.
 - [Checks](concepts/python-nodes/checks.md) (`concepts/python-nodes/checks`) - Validate assets, loaders, and SQL relations with Python checks.
@@ -109,7 +122,7 @@ Bundled copies of every page on the SQLBuild documentation site, matching the in
 
 ## Adapters
 
-- [Overview](concepts/adapters.md) (`concepts/adapters`) - Supported database engines and their connection configuration.
+- [Adapters](concepts/adapters.md) (`concepts/adapters`) - Supported database engines and their connection configuration.
 - [Snowflake](concepts/adapters/snowflake.md) (`concepts/adapters/snowflake`) - Snowflake adapter configuration for SQLBuild.
 - [DuckDB](concepts/adapters/duckdb.md) (`concepts/adapters/duckdb`) - DuckDB adapter configuration for SQLBuild.
 - [MotherDuck](concepts/adapters/motherduck.md) (`concepts/adapters/motherduck`) - MotherDuck adapter configuration for SQLBuild.
@@ -122,7 +135,7 @@ Bundled copies of every page on the SQLBuild documentation site, matching the in
 
 ## Integrations
 
-- [Overview](integrations/dagster.md) (`integrations/dagster`) - Orchestrate SQLBuild pipelines with Dagster scheduling, retries, and asset UI.
+- [Dagster](integrations/dagster.md) (`integrations/dagster`) - Orchestrate SQLBuild pipelines with Dagster scheduling, retries, and asset UI.
 - [API Reference](integrations/dagster-reference.md) (`integrations/dagster-reference`) - Dagster integration classes, decorators, and translator hooks.
 - [Rivers](integrations/rivers.md) (`integrations/rivers`) - Orchestrate SQLBuild pipelines with Rivers scheduling, jobs, and asset tracking.
 
@@ -164,7 +177,7 @@ Bundled copies of every page on the SQLBuild documentation site, matching the in
 - [sqb clean](cli/clean.md) (`cli/clean`) - Remove compiled artifacts from the target directory.
 - [sqb dag](cli/dag.md) (`cli/dag`) - Generate the static DAG artifact for Dagster and other integrations.
 - [sqb dbt](cli/dbt.md) (`cli/dbt`) - Coordinate dbt and SQLBuild projects.
-- [sqb server](cli/server.md) (`cli/server`) - Run the control service and scheduler.
+- [sqb server](cli/server.md) (`cli/server`) - Run the control server, scheduler, and direct control-database administration commands.
 - [sqb location](cli/location.md) (`cli/location`) - Run a code location that publishes a project to the server, and check its health.
 - [sqb dev](cli/dev.md) (`cli/dev`) - Run the server, scheduler and a reloading code location for one project on your machine.
 - [sqb login and logout](cli/login.md) (`cli/login`) - Authorize a bounded CLI session through your server's browser sign-in.

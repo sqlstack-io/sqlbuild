@@ -1,6 +1,6 @@
 SHELL := /bin/bash
 
-.PHONY: verify verify-quick verify-pg coverage cli-preview rust-check check-native-layering check-parse-guard check-dupes-new check-native-stub check-build-features check-sqlload-release check-sqlbabel-pin check-python-boundary check-release-gate check-docs-skill check-control-client \
+.PHONY: verify verify-quick verify-pg coverage cli-preview rust-check check-config-hygiene check-native-layering check-parse-guard check-dupes-new check-native-stub check-build-features check-sqlload-release check-sqlbabel-pin check-python-boundary check-release-gate check-docs-skill check-control-client \
 	check-e2e-shards check-test-shards test-shard-core test-shard-publication test-shard-history \
 	test-e2e-duckdb test-e2e-duckdb-build-core \
 	test-e2e-duckdb-build-incremental \
@@ -764,7 +764,7 @@ verify-quick:
 	exit $$status
 
 
-check-ci: check-dupes-new check-e2e-shards check-test-shards check-native-layering check-parse-guard check-native-stub check-build-features check-sqlload-release check-sqlbabel-pin check-python-boundary check-release-gate check-docs-skill check-control-client rust-lint
+check-ci: check-config-hygiene check-dupes-new check-e2e-shards check-test-shards check-native-layering check-parse-guard check-native-stub check-build-features check-sqlload-release check-sqlbabel-pin check-python-boundary check-release-gate check-docs-skill check-control-client rust-lint
 	uv run ruff format --check .
 	uv run ruff check .
 	uv run ty check src tests
@@ -798,6 +798,11 @@ check-build-features:
 # SQLBabel's Rust crates build from the release tag of the Python package's pinned version.
 check-sqlbabel-pin:
 	uv run python -m scripts.check_sqlbabel_pin
+
+
+# Configuration CI prints, such as fensu.toml reasons, must cite no issue-tracker identifiers.
+check-config-hygiene:
+	uv run python -m scripts.check_config_hygiene
 
 
 # A release links SQLLoad from crates.io only; a git pin is for unreleased work on a branch.

@@ -27,31 +27,12 @@ own.
 
 ## Dependency-aware caching
 
-Rules cache under `target/rules-cache-native-v1`. A cache identity includes the Rule code, implementation and
-imported helpers, options, invocation subject, accessed compiler facts, dialect, tracked project
-observations, and compatibility versions. The SQLBuild version in that identity also carries a hash of
-the native engine's source, so a local development build never reuses results from a different build
-of the same version.
+Rules cache their results per subject (per model for model-subject Rules, per file for Python Rules,
+and once for project-subject Rules), so editing one file re-checks only what it affects. `SQBRPYTHON305`
+and `SQBRPYTHON306` inspect the whole Python tree, so any Python edit re-checks them.
 
-Model-subject Rules support fine-grained reuse. Editing one model invalidates affected model
-subjects rather than every Rule invocation. Project-subject Rules run once and are appropriate for
-genuinely project-wide invariants, with correspondingly broader invalidation.
-
-Python Rules are cached per file. Editing a Python file re-checks that file and the files whose
-findings read it, such as an importer checked against the module it imports. `SQBRPYTHON305` and
-`SQBRPYTHON306` read every Python file, so any Python edit re-checks them.
-
-Positive and negative project-tree observations are dependencies. If a Rule observes that a glob
-has no matches, adding a matching file invalidates that result.
-
-`--no-cache` on `sqb compile`, `sqb plan`, and `sqb build` turns the Rules cache off for that
-invocation: every built-in and custom Rule evaluates again, and stored results are neither read nor
-written. Use it when a Rule finding looks stale.
-
-## Built-in-only execution
-
-When no custom Rule is selected, SQLBuild does not initialize the custom Python host. When every
-custom result is cached, the host is not launched for evaluation.
+Pass `--no-cache` to `sqb compile`, `sqb plan`, or `sqb build` to evaluate every built-in and
+custom Rule fresh without reading or writing cached results.
 
 ## Agent guidance
 

@@ -55,10 +55,16 @@ These rules apply to every page under `website/src/content/docs/`. Pages that fo
 
 ## Changing a page
 
+- **Keep concept and CLI pages distinct:** Concept pages own mental models, workflows, and
+  behavior; `cli/*.mdx` owns command usage, flags, exit codes, and `--json` shape. Link between
+  them instead of repeating explanations.
+- **Split long pages:** Keep pages under ~400 lines (and keep `<Card>` descriptions to one short
+  phrase). When a page covers two distinct workflows or crosses ~400 lines, split it into sibling
+  pages instead of bolting on another section.
 - When a feature changes a page, edit the page into shape: put the new fact in the section it
   belongs to, update tables and examples, and remove what is no longer true. Don't append a
   paragraph to the end of a section or page.
 - Don't repeat a rule that another page owns. Link to it instead, for example to
   `concepts/testing-reference#time-limits` for unit test timeout precedence.
-- After editing a page, regenerate the skill reference copies with `scripts.generate_docs_skill` and
-  commit them with the page.
+- After editing a page, regenerate the skill reference copies with `scripts.generate_docs_skill`,
+  run `python3 website/scripts/check_docs_style.py`, and commit the regenerated files with the page.

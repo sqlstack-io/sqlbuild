@@ -1,6 +1,6 @@
 <!-- generated-by: sqlbuild skills -->
 
-# Overview
+# Dagster
 
 > Orchestrate SQLBuild pipelines with Dagster scheduling, retries, and asset UI.
 

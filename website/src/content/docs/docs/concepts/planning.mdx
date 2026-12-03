@@ -13,12 +13,13 @@ Planning and selection are separate concerns:
 - **Selection** determines which resources are in scope. By default, that is the whole project; use
   `--select` and `--exclude` to choose a smaller scope.
 - **Change detection** compares compiled resources with recorded warehouse state. It explains why a
-  resource needs work, chooses the correct action for incremental models, propagates upstream
-  changes, and warns when a partial selection would be incoherent.
+  resource needs work, chooses the correct action for incremental models, powers `--changed`
+  selective builds, and warns when a partial selection would read stale upstreams.
 
-A build runs its selected scope. Change detection still matters: the plan can show query and
-configuration differences, calculate replay or full-refresh actions, and identify stale upstreams.
-It does not filter a build to stale models.
+By default, `sqb build` runs its entire selected scope. Pass `--changed` to skip unchanged models
+and seeds and run only what changed and what it reaches downstream (preview with
+`sqb plan --changed`; see
+[Selection and staleness](/docs/concepts/planning/selection-and-staleness)).
 
 ## Reading a plan
 
@@ -55,8 +56,8 @@ A function change therefore appears on the function itself and on dependent mode
 
 ### Seeds
 
-Seeds use a content hash plus load-affecting configuration. SQLBuild can distinguish an unchanged
-seed from one whose file or loading behavior changed.
+SQLBuild tracks each seed's CSV content and load settings, distinguishing an unchanged seed from
+one whose file or loading behavior changed.
 
 ### Python nodes
 
@@ -86,8 +87,8 @@ The plan assigns reasons to explain detected work:
 | Function changed | A function the model calls directly has a different definition |
 | Renamed | The model's relation moves from an old name through a [model migration](/docs/concepts/models/migrations) |
 
-These reasons explain the plan; they are not a promise that a build will skip entries labelled
-current. Builds execute the selected scope.
+By default, builds execute the full selected scope regardless of these reasons; pass `--changed`
+to skip unchanged models and seeds.
 
 ## Replay and incremental actions
 
@@ -114,17 +115,10 @@ stale-upstream handling.
 
 ## Recorded state
 
-SQLBuild records append-only planning evidence in the warehouse:
-
-- `_sqlbuild_fingerprints` stores resource identities;
-- `_sqlbuild_source_freshness` stores source observations; and
-- `_sqlbuild_node_results` stores Python node outcomes.
-
-The planner reads the latest applicable facts and appends new facts after successful work.
-
-On Snowflake, SQLBuild creates its state tables as permanent tables with the maximum time travel:
-90 days, or 1 day on editions that allow only 1. The retention is set when SQLBuild creates the
-table. See [Snowflake state tables](/docs/concepts/adapters/snowflake#state-tables).
+SQLBuild records append-only planning state in the warehouse after each successful run (resource
+versions, source freshness observations, and Python node outcomes). On Snowflake, SQLBuild creates
+its state tables as permanent tables with the maximum time travel (90 days, or 1 day on editions
+that allow only 1); see [Snowflake state tables](/docs/concepts/adapters/snowflake#state-tables).
 
 ## Related topics
 

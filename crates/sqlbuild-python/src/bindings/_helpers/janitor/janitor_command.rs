@@ -7,7 +7,6 @@ use pyo3::prelude::{
 };
 use pyo3::types::{PyDict, PyDictMethods};
 use pyo3::{pyfunction, wrap_pyfunction};
-use sqlbuild_analysis::janitor_planning::main::resolve_retention_days::resolve_retention_days;
 use sqlbuild_cli::diff_report::errors::DiffUserError;
 use sqlbuild_core::cli_text::models::CliStyle;
 use sqlbuild_core::janitor_text::errors::JanitorSettingsError;
@@ -44,6 +43,7 @@ use crate::bindings::_helpers::janitor::janitor_phases::output_stream;
 use crate::bindings::_helpers::janitor::janitor_plan::janitor_plan_text;
 use crate::bindings::_helpers::janitor::janitor_plan::janitor_result_counts;
 use crate::bindings::_helpers::janitor::janitor_progress::JanitorProgressPrinter;
+use crate::bindings::_helpers::janitor::janitor_retention::janitor_retention;
 use crate::bindings::_helpers::scenario_command::setup::stream_isatty;
 use sqlbuild_python_base::presentation_text::main::stdout_supports_color::stdout_supports_color;
 use sqlbuild_python_base::records::main::construct::new_record::new_record;
@@ -161,21 +161,17 @@ fn settings<'py>(
     request: &Bound<'py, PyAny>,
     janitor: &Bound<'py, PyAny>,
 ) -> PyResult<Bound<'py, PyAny>> {
-    let retention_days: Bound<'py, PyAny> = resolve_retention_days(
-        native_field(request, "retention_days")?.extract()?,
-        native_field(janitor, "retention_days")?.extract()?,
-    )
-    .into_pyobject(py)?
-    .into_any();
-    validate_janitor_settings(retention_days.extract()?, 0)
+    let (retention_days, history_versions) = janitor_retention(
+        (
+            native_field(request, "retention_days")?.extract()?,
+            native_field(request, "direct_state_history_versions")?.extract()?,
+        ),
+        janitor,
+    )?;
+    validate_janitor_settings(retention_days, history_versions)
         .map_err(|error| settings_error(py, error))?;
-    let requested: Bound<'py, PyAny> = native_field(request, "direct_state_history_versions")?;
-    let history: Bound<'py, PyAny> = if requested.is_none() {
-        native_field(janitor, "direct_state_history_versions")?
-    } else {
-        requested
-    };
-    validate_janitor_settings(0, history.extract()?).map_err(|error| settings_error(py, error))?;
+    let retention_days: Bound<'py, PyAny> = retention_days.into_pyobject(py)?.into_any();
+    let history: Bound<'py, PyAny> = history_versions.into_pyobject(py)?.into_any();
     let options: Bound<'py, PyDict> = keywords(
         py,
         &[

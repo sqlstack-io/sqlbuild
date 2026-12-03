@@ -48,13 +48,8 @@ concurrency = 2
 `--concurrency` on the command line wins over all of them; see
 [Target concurrency](project-configuration.md#target-concurrency) for the full order.
 A job's `concurrency` limits how many of that job's nodes build at once in a build that names the
-job. Without `--concurrency`, the build may run as many nodes at once as the larger of the
-configured limit and the named jobs' limits added together; jobs without a `concurrency` add
-nothing. With a project limit of 1 and a job limit of 4, the build runs up to 4 nodes at once; with
-a project limit of 16, the build allows 16 and the job's nodes still run at most 4 at once. When
-one job is at its limit, a ready node of another job starts instead. Microbatch sub-work counts
-against the job too. A server runs a job the same way. `--concurrency` on the command line sets
-the build's limit and turns the per-job limits off; see [Settings when a build names a job](orchestration.md#settings-when-a-build-names-a-job). The job's page shows the value its runs use on the target and where it came from.
+job; see [Settings when a build names a job](orchestration/jobs.md#settings-when-a-build-names-a-job).
+The job's page shows the value its runs use on the target and where it came from.
 
 ## Runs at once on a server: `max_workers`
 
@@ -73,7 +68,7 @@ executable = "/usr/local/bin/sqb"
 ```
 
 The server's total is the sum of its launchers' `max_workers`. See
-[Configure the server](../cli/server.md#configure-the-server).
+[Configure the server](orchestration/server.md#configure-the-server).
 
 ## Runs writing the same tables: write claims
 
@@ -100,7 +95,7 @@ overlap = "skip"
 With `queue` (the default), a schedule tick or sensor request that arrives while the job is queued
 or running queues another run, which starts after the first. With `skip`, it starts no run. Runs
 people start, reruns and backfills always queue. See
-[Skip overlapping runs](../cli/server.md#skip-overlapping-runs-and-retry-failures).
+[Overlap and retries](orchestration/jobs.md#overlap-and-retries).
 
 ## Jobs sharing something else: pools
 
@@ -185,9 +180,7 @@ Details:
 - A job group takes every pool its members take, each at the largest amount, when it starts. Its
   members then use the group's slots, one member per pool at a time.
 - The server can lower a limit for one launcher with `pool_caps`, never raise it; see
-  [Cap pools](../cli/server.md#cap-pools). A job whose amount is above the cap takes the whole
-  capped pool, and the location's health shows a warning naming it, such as `job
-  backfill_prices_job takes 2 of pool supplier_api; this server caps it at 1, so it runs alone in
-  that pool`.
+  [Cap pools](orchestration/server.md#cap-pools). A job whose amount is above the cap takes the whole
+  capped pool, and the location's health shows a warning naming it.
 - The job's page shows each pool it takes, its limit and the other jobs taking it. A queued run's
   wait names the full pool and the runs holding it.

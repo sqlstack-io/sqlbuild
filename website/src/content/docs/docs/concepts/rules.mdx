@@ -1,5 +1,5 @@
 ---
-title: "Overview"
+title: "Rules"
 description: "Turn repeated SQL and project review decisions into compiler-enforced requirements."
 ---
 
@@ -170,8 +170,7 @@ select = [
 ```
 
 <Card title="Author custom Rules" icon="code" href="/docs/concepts/rules/custom-rules/overview">
-  Define typed model or project checks over compiler-owned facts with `@rule`, `RuleContext`, and
-  `Finding`.
+  Write custom checks with `@rule`, `RuleContext`, and `Finding`.
 </Card>
 
 ## Dialect support
@@ -244,24 +243,24 @@ Rules add about 14% to a cold compile and nothing to a warm one. See
 
 <CardGroup cols={2}>
   <Card title="Configuration and selection" icon="sliders" href="/docs/concepts/rules/configuration-and-selection">
-    Select exact Rules or families and configure project-owned options.
+    Select Rules or families and set options.
   </Card>
   <Card title="Findings and exceptions" icon="triangle-exclamation" href="/docs/concepts/rules/findings-and-exceptions">
-    Understand diagnostics, exact exceptions, path ignores, and stale checks.
+    Diagnostics, inline exceptions, and ignores.
   </Card>
   <Card title="Python Rules" icon="code" href="/docs/concepts/rules/python-rules">
-    Check the project's Python for annotations, imports, function shape and the layout of `python/nodes/`.
+    Annotations, imports, and `python/nodes/` layout.
   </Card>
   <Card title="Published-layer Rules" icon="layer-group" href="/docs/concepts/rules/published-layer-rules">
-    Keep each domain's published layer free of consumer-specific variants.
+    Keep published layers free of consumer variants.
   </Card>
   <Card title="Performance Rules" icon="rocket" href="/docs/concepts/rules/performance-rules">
-    Catch Snowflake JSON payloads copied onto every row of a finer grain.
+    Catch expensive JSON fan-out on Snowflake.
   </Card>
   <Card title="Execution and caching" icon="gauge-high" href="/docs/concepts/rules/execution-and-caching">
-    Learn evaluation order, focused execution, and dependency-aware reuse.
+    Evaluation order and dependency-aware caching.
   </Card>
   <Card title="Rules CLI" icon="terminal" href="/docs/cli/rules">
-    List, inspect, run, and generate guidance for configured Rules.
+    List, inspect, and run configured Rules.
   </Card>
 </CardGroup>

@@ -5,130 +5,93 @@ sidebar:
   label: "dbt"
 ---
 
-Orchestrate dbt and SQLBuild together. Each subcommand runs dbt first, then SQLBuild, with selection logic across both project graphs. dbt remains responsible for dbt-owned models; SQLBuild validates and executes SQLBuild-owned models downstream. See [Using SQLBuild with dbt](/docs/concepts/dbt-compatibility/overview) for scope and selection behavior.
+Orchestrate dbt and SQLBuild together. Each subcommand runs dbt first, then SQLBuild, with
+selection logic across both graphs. dbt remains responsible for dbt-owned models; SQLBuild
+validates and executes SQLBuild-owned models downstream. See
+[Using SQLBuild with dbt](/docs/concepts/dbt-compatibility/overview) for setup and
+[Selection](/docs/concepts/dbt-compatibility/selection) for cross-graph selectors.
 
-## sqb dbt plan
+## Subcommands
 
-Preview combined dbt and SQLBuild work without executing.
+### `sqb dbt plan`
+
+Preview combined dbt and SQLBuild work without executing:
 
 ```bash
 sqb dbt plan [--select <selector>...] [--exclude <selector>...] [--json] [--verbose]
 ```
 
-Shows which dbt models will run, which SQLBuild models will run, and the dbt/SQLBuild commands that would be executed.
+### `sqb dbt run`
 
-## sqb dbt run
-
-Run dbt models first, then SQLBuild models.
+Run dbt models first, then SQLBuild models:
 
 ```bash
 sqb dbt run [--select <selector>...] [--exclude <selector>...]
 ```
 
-## sqb dbt build
+### `sqb dbt build`
 
-Build dbt models first (including dbt tests), then SQLBuild models with audits.
+Build dbt models first (including dbt tests), then SQLBuild models with audits:
 
 ```bash
 sqb dbt build [--select <selector>...] [--exclude <selector>...]
 ```
 
-`sqb dbt run` and `sqb dbt build` have no JSON output: they reject `--json` with `C238` before
-dbt starts. Use `sqb dbt plan --json` for a machine-readable preview of the combined work.
+`sqb dbt run` and `sqb dbt build` reject `--json` with `C238` before dbt starts; use
+`sqb dbt plan --json` for machine-readable output.
 
-### Plan safety policies
+### `sqb dbt debug`
 
-After dbt finishes, `sqb dbt run` and `sqb dbt build` apply the same plan safety policies as
-[`sqb build`](/docs/cli/build) before any SQLBuild model executes: blocked model and column
-migrations, compatibility-view conflicts, the target's `execution_limits.max_models`, the
-snapshot full-refresh policy, `table_type_downgrade`, `time_travel_retention_decrease`, and
-`missing_migration_origin`. `sqb dbt` has no `--allow-*` flags. A policy that requires
-confirmation asks for the typed confirmation on an interactive terminal and refuses otherwise;
-build the affected models with `sqb build` and its allow flag instead, or relax the policy. A
-refusal at this point leaves completed dbt work in place and builds no SQLBuild models.
-
-## Flags
-
-`sqb dbt plan/run/build` declare the common flags directly. Anything declared goes **before** a `--` separator; any other raw dbt flag goes **after** it and is forwarded verbatim. A flag placed on the wrong side errors rather than silently reaching dbt.
-
-```bash
-sqb dbt build --select path:models/marts --full-refresh
-```
-
-Declared flags are routed to the right place automatically:
-
-| Flag | Routed to | Notes |
-| ---- | --------- | ----- |
-| `--select` / `--exclude` | dbt | dbt resolves selection (see [Selection](/docs/concepts/dbt-compatibility/selection)). |
-| `--vars` | dbt **and** SQLBuild | The same vars feed dbt's compile and SQLBuild's own variable resolution, so both sides see identical values. |
-| `--full-refresh` | dbt **and** SQLBuild | Requests a full rebuild on both sides. dbt and native SQLBuild models independently apply their model-level `full_refresh` setting, including `false` opt-outs. |
-| `--threads` | dbt (`--threads`) and SQLBuild (`--concurrency`) | |
-| `--target` / `--project-dir` / `--profiles-dir` / `--profile` / `--target-path` | dbt | Standard dbt locators. |
-
-### `--vars`
-
-`--vars` accepts the same JSON object dbt accepts, and SQLBuild passes it to **both** the underlying `dbt` invocation and its own variable resolution. That means a value referenced as `@@my_var` in SQLBuild model SQL (see [Variables and placeholders](/docs/concepts/interpolation)) and as `{{ var('my_var') }}` in a dbt model both resolve to the value you passed. CLI vars take precedence over project and local config vars. You do not need to declare vars twice.
-
-```bash
-sqb dbt build --select path:models/marts --vars '{"my_var": 1}'
-```
-
-### Forwarding other dbt flags
-
-For any native dbt flag SQLBuild does not declare, put it after `--` and it is passed straight to the `dbt` invocation untouched:
-
-```bash
-sqb dbt build -- --log-level debug
-```
-
-## sqb dbt debug
-
-Run dbt diagnostics followed by SQLBuild diagnostics.
+Run `dbt debug` followed by `sqb debug`:
 
 ```bash
 sqb dbt debug [--no-connection]
 ```
 
-## Selectors
+### `sqb dbt init`
 
-All `sqb dbt` commands accept `--select` and `--exclude`. Selectors work across both dbt and SQLBuild:
+Create (or preview) a SQLBuild twin project pointing at an existing dbt project:
 
 ```bash
-# SQLBuild model with dbt dependencies
-sqb dbt build --select downstream_orders
-
-# Full upstream chain including dbt
-sqb dbt build --select +downstream_orders
-
-# Downstream of modified dbt models
-sqb dbt build --select state:modified+
-
-# SQLBuild models by tag
-sqb dbt build --select tag:nightly
-
-# SQLBuild models by path
-sqb dbt build --select path:models/marts
-
-# Exclude by tag
-sqb dbt build --select fact_orders+ --exclude tag:nightly
+sqb dbt init [--project-dir <path>] [--profiles-dir <path>] [--profile <name>] \
+  [--target <name>] [--sqb-output-dir <path>] [--dry-run] [--overwrite] [--skip-dbt-debug]
 ```
 
-See [Selection](/docs/concepts/dbt-compatibility/selection) for full details on how selectors route work between dbt and SQLBuild.
+## Plan safety policies
 
-## Configuration
+After dbt finishes, `sqb dbt run` and `sqb dbt build` apply the same plan safety policies as
+[`sqb build`](/docs/cli/build) before any SQLBuild model runs (migrations, compatibility views,
+`execution_limits.max_models`, snapshot full-refresh policy, `table_type_downgrade`,
+`time_travel_retention_decrease`, and `missing_migration_origin`). `sqb dbt` has no `--allow-*`
+flags: confirmation policies prompt on a terminal and refuse non-interactively (leaving completed
+dbt work in place and running no SQLBuild models). Build the affected SQLBuild models with
+`sqb build` and its allow flag, or adjust the target policy.
 
-Configure the dbt project location in `sqlbuild_project.toml`:
+## Flags
 
-```toml
-[dbt]
-project_dir = "../dbt_project"
-profiles_dir = "../profiles"
-target_path = "../dbt_project/target"
+Place declared flags **before** `--`; any other raw dbt flag goes **after** `--` and is forwarded
+verbatim to `dbt` (placing a flag on the wrong side errors):
+
+```bash
+sqb dbt build --select path:models/marts --full-refresh -- --log-level debug
 ```
 
-See [Using SQLBuild with dbt](/docs/concepts/dbt-compatibility/overview#configuration) for all fields.
+| Flag | Routed to | Notes |
+| --- | --- | --- |
+| `--select`, `-s`, `--exclude` | dbt + SQLBuild | Cross-graph resolution ([Selection](/docs/concepts/dbt-compatibility/selection)) |
+| `--vars` | dbt **and** SQLBuild | JSON object shared by `{{ var('k') }}` in dbt and `@@k` in SQLBuild; overrides config vars |
+| `--full-refresh` | dbt **and** SQLBuild | Each side applies its own model-level `full_refresh false` opt-outs |
+| `--threads` | dbt (`--threads`) and SQLBuild (`--concurrency`) | |
+| `--event-time-start`, `--event-time-end` | dbt and SQLBuild (`--start-cursor-ts` / `--end-cursor-ts`) | Must be passed together; cannot combine with `--start-cursor-ts` / `--end-cursor-ts` |
+| `--target`, `--project-dir`, `--profiles-dir`, `--profile`, `--target-path`, `--state`, `--indirect-selection`, `--defer` | dbt | Standard dbt options |
+| `--start-cursor-ts`, `--end-cursor-ts`, `--start-cursor-int`, `--end-cursor-int`, `--defer-to` | SQLBuild | `plan`, `run`, and `build` |
+| `--fail-fast` | SQLBuild | `run` and `build` only |
 
-SQLBuild-owned work in `sqb dbt plan`, `run` and `build` connects with the target's `build`
-[warehouse group](/docs/concepts/adapters/snowflake#command-group-warehouses). dbt itself
-keeps using the warehouse from its profile. These commands do not accept `--warehouse`, because
-their remaining arguments pass through to dbt.
+## Configuration and warehouses
+
+Configure `[dbt]` in `sqlbuild_project.toml` — see
+[Using SQLBuild with dbt](/docs/concepts/dbt-compatibility/overview#configuration).
+
+SQLBuild-owned work in `sqb dbt plan`, `run`, and `build` uses the target's `build`
+[warehouse group](/docs/concepts/adapters/snowflake#command-group-warehouses); dbt uses the
+warehouse from its profile. `sqb dbt` does not accept `--warehouse`.

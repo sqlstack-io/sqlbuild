@@ -203,3 +203,13 @@ class BigQueryCursorReadE2ETestCase:
 class BigQueryDateSnapshotE2ETestCase:
     description: str
     expected_rows: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
+class BigQueryDateSnapshotValidityE2ETestCase:
+    """A DATE `updated_at` snapshot whose strategy or first valid-from is not the default."""
+
+    description: str
+    strategy_lines: str
+    snapshot_config: str
+    expected_rows: tuple[tuple[object, ...], ...]

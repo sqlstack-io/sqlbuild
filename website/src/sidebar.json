@@ -98,9 +98,32 @@
 				"label": "Review a branch",
 				"link": "/docs/cli/review/"
 			},
-			"docs/concepts/column-lineage",
-			"docs/concepts/orchestration",
-			"docs/concepts/concurrency"
+			"docs/concepts/column-lineage"
+		]
+	},
+	{
+		"label": "Web UI",
+		"items": [
+			{
+				"label": "Overview",
+				"slug": "docs/concepts/ui"
+			},
+			"docs/concepts/orchestration/ui"
+		]
+	},
+	{
+		"label": "Orchestration",
+		"items": [
+			{
+				"label": "Overview",
+				"slug": "docs/concepts/orchestration"
+			},
+			"docs/concepts/orchestration/jobs",
+			"docs/concepts/orchestration/job-groups",
+			"docs/concepts/orchestration/schedules-and-calendars",
+			"docs/concepts/orchestration/sensors",
+			"docs/concepts/concurrency",
+			"docs/concepts/orchestration/server"
 		]
 	},
 	{
@@ -164,7 +187,10 @@
 				"label": "Custom Rules",
 				"collapsed": true,
 				"items": [
-					"docs/concepts/rules/custom-rules/overview",
+					{
+						"label": "Overview",
+						"slug": "docs/concepts/rules/custom-rules/overview"
+					},
 					"docs/concepts/rules/custom-rules/rule-context",
 					"docs/concepts/rules/custom-rules/testing-and-determinism",
 					"docs/concepts/rules/published-layer-rules"
@@ -174,7 +200,10 @@
 				"label": "Python nodes",
 				"collapsed": true,
 				"items": [
-					"docs/concepts/python-nodes/overview",
+					{
+						"label": "Overview",
+						"slug": "docs/concepts/python-nodes/overview"
+					},
 					"docs/concepts/python-nodes/loaders",
 					"docs/concepts/python-nodes/assets",
 					"docs/concepts/python-nodes/checks",
@@ -214,7 +243,10 @@
 				"label": "Dagster",
 				"collapsed": true,
 				"items": [
-					"docs/integrations/dagster",
+					{
+						"label": "Overview",
+						"slug": "docs/integrations/dagster"
+					},
 					"docs/integrations/dagster-reference"
 				]
 			},
@@ -241,6 +273,7 @@
 		"items": [
 			{
 				"label": "Set up",
+				"collapsed": true,
 				"items": [
 					"docs/cli/init",
 					"docs/cli/playground",
@@ -250,6 +283,7 @@
 			},
 			{
 				"label": "Develop",
+				"collapsed": true,
 				"items": [
 					"docs/cli/compile",
 					"docs/cli/format",
@@ -264,6 +298,7 @@
 			},
 			{
 				"label": "Build",
+				"collapsed": true,
 				"items": [
 					"docs/cli/plan",
 					"docs/cli/build",
@@ -276,6 +311,7 @@
 			},
 			{
 				"label": "Compare and ship",
+				"collapsed": true,
 				"items": [
 					"docs/cli/diff",
 					"docs/cli/review",
@@ -284,6 +320,7 @@
 			},
 			{
 				"label": "Operate",
+				"collapsed": true,
 				"items": [
 					"docs/cli/janitor",
 					"docs/cli/recall",
@@ -295,6 +332,7 @@
 			},
 			{
 				"label": "Server",
+				"collapsed": true,
 				"items": [
 					"docs/cli/server",
 					"docs/cli/location",

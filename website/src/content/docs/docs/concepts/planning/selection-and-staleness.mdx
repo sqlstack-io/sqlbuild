@@ -1,23 +1,50 @@
 ---
 title: "Selection and staleness"
-description: "How selection interacts with change detection, and the stale warnings that stop silent partial rebuilds."
+description: "How selection interacts with --changed, stale upstreams, and missing dependencies."
 ---
 
-When you select part of the project with `--select`, SQLBuild runs only what you selected, but it
-still checks the whole graph. The case it watches for: a selected model whose upstream changed but
-isn't selected, so the model would build on stale input.
+When you select part of the project with `--select`, SQLBuild runs only what you selected—it does
+not silently pull unselected upstreams into the build.
 
-## Only selected resources appear in the plan
+## Default builds vs. `--changed`
 
-The plan lists only the selected resources, not the upstreams they read. SQLBuild still looks at
-those upstreams: a selected model runs when an upstream changed. `--full-refresh` also applies only
-to the selected models.
+By default, `sqb build` runs every selected resource even when its definition is unchanged.
+`--full-refresh` also applies only to the selected models.
 
-## Stale upstreams
+Pass `--changed` to run only selected models and seeds that changed since their last recorded run,
+plus their downstream dependents:
 
-`sqb plan` and `sqb build` run every selected model, even when an unselected upstream changed. Pass
-`--selection-diagnostics` to list those stale upstreams. After changing `stg_orders`,
-`sqb plan --select fact_orders --selection-diagnostics` shows:
+```bash
+sqb plan --changed                         # preview what --changed would run
+sqb build --changed                        # default: definition changes, reach=job
+sqb build --changed=definition,source_data # also run when source freshness changed
+sqb build --changed --reach all            # propagate past other scheduled jobs
+```
+
+- **What counts as changed:** `definition` (SQL, config, hooks, contract, or a called function) is
+  the CLI default; add `source_data` to react to
+  [source freshness](/docs/concepts/planning/source-freshness) changes (scheduled jobs with
+  `settings = { changed = true }` include `source_data` by default). Configure project defaults in
+  `[changes]` in [`sqlbuild_project.toml`](/docs/concepts/project-configuration#changes).
+- **What `--reach` controls:** `--reach job` (default) stops propagating downstream at a model
+  owned by another triggered job (schedule, calendar, or sensor). `--reach all` builds every
+  downstream model in the selection.
+- **Unselected changed upstreams:** `--changed` checks the ancestry of your selection. If an
+  unselected upstream has an unbuilt definition change, or was rebuilt with a new definition since
+  the selected model last ran, the selected model runs. If an upstream was rebuilt with new data
+  only (no definition change), downstream models stay skipped unless `source_data` is counted.
+
+See [`sqb build --changed`](/docs/cli/build#building-only-what-changed) for the full list of
+always-run conditions and limitations.
+
+## Stale upstreams outside the selection
+
+A scoped selection does not add unselected upstreams to the plan. Pass `--selection-diagnostics` to
+warn when a selected model would build on an unselected model or seed whose definition changed:
+
+```bash
+sqb plan --select fact_orders --selection-diagnostics
+```
 
 ```
 Warnings (1)
@@ -27,52 +54,12 @@ Warnings (1)
     └──     rebuild the closure to refresh them: --select +fact_orders
 ```
 
-To include the changed upstreams, select the closure: `--select +fact_orders` builds `stg_orders`
-and everything between it and `fact_orders`.
+Select the closure (`--select +fact_orders`) to rebuild `stg_orders` and everything between it and
+`fact_orders`.
 
-A changed seed outside the selection is treated the same way as a changed model.
+## Missing upstreams
 
-## With dbt
-
-`sqb dbt plan`, `run` and `build` are stricter. A selected model whose upstream changed outside the
-selection is not rebuilt: it stays current, and the plan warns, naming the changed upstreams.
-
-```bash
-sqb dbt plan --select agg_daily_revenue
-```
-
-```
-Plan ready (1 selected resources)
-
-dbt (1 selected resources)
-  planned models: 0 run, 1 current, 0 blocked
-
-  Model plan
-    Current (1)
-      model.jaffle_analytics.agg_daily_revenue  no change
-
-Warnings (1)
-  - selected dbt model 'agg_daily_revenue' is stale: upstream stg_orders changed
-    but will not be rebuilt or is stale; rebuild with a closure selector
-    (e.g. +model) to incorporate it
-```
-
-Select the closure to pull in the changed upstreams and rebuild:
-
-```bash
-sqb dbt plan --select +agg_daily_revenue
-```
-
-```
-Plan ready (8 selected resources)
-  planned models: 5 run, 1 current, 0 blocked
-
-  Model plan
-    Checksum changed (1)
-      model.jaffle_analytics.stg_orders         checksum changed
-    Upstream changed (4)
-      model.jaffle_analytics.agg_daily_revenue  upstream changed
-      model.jaffle_analytics.fct_orders         upstream changed
-      model.jaffle_analytics.int_order_payments upstream changed
-      model.jaffle_analytics.stg_order_statuses upstream changed
-```
+If a selected model reads an upstream model or seed that does not exist in the target yet, planning
+fails with `S301` and offers concrete fixes: defer to another target with `--defer-to`, copy it
+with `sqb clone`, or include upstreams with `+`. See
+[`sqb plan`](/docs/cli/plan#missing-upstream-dependencies).

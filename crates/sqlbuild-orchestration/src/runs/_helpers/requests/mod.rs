@@ -1,5 +1,6 @@
 pub(in crate::runs) mod adhoc;
 pub(in crate::runs) mod cancel;
+pub(in crate::runs) mod janitor_bounds;
 pub(in crate::runs) mod job;
 pub(in crate::runs) mod manual_job;
 pub(in crate::runs) mod manual_rerun;

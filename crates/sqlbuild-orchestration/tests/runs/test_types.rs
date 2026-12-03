@@ -334,6 +334,23 @@ impl crate::runs::types::PreparedPublication for ExactKeyPublication {
                     plan.settings.insert("vars".into(), vars);
                     continue;
                 }
+                "--from" => {
+                    let origin = tokens.next().ok_or("--from needs a target")?;
+                    plan.settings
+                        .insert("from_target".into(), serde_json::json!(origin));
+                    continue;
+                }
+                "--retention-days" | "--direct-state-history-versions" => {
+                    let count: i64 = tokens
+                        .next()
+                        .and_then(|text| text.parse().ok())
+                        .ok_or("a janitor count needs a whole number")?;
+                    plan.settings.insert(
+                        token.trim_start_matches("--").replace('-', "_"),
+                        serde_json::json!(count),
+                    );
+                    continue;
+                }
                 "--warehouse" => {
                     let name = tokens.next().ok_or("--warehouse needs a name")?;
                     plan.settings

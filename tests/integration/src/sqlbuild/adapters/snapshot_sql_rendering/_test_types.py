@@ -49,3 +49,14 @@ class SqlServerSnapshotRenderingTestCase:
     unexpected_fragments: tuple[str, ...]
     expected_changes_apply_prefix: str
     expected_changes_apply_fragments: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class DateUpdatedAtSnapshotRenderingTestCase:
+    """A DATE `updated_at` snapshot's first build and check apply on one adapter."""
+
+    description: str
+    adapter: BaseAdapter
+    expected_timestamp_initial_fragment: str
+    expected_check_initial_fragment: str
+    expected_check_apply_fragment: str

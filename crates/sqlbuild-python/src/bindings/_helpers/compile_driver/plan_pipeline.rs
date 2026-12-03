@@ -349,14 +349,18 @@ fn planned<'py>(
     let result: PyResult<Bound<'py, PyAny>> = (|| {
         let connection_config: Bound<'py, PyAny> = native_field(compiled, "connection_config")?;
         let project: Bound<'py, PyAny> = native_field(compiled, "project")?;
+        let target = project_target_settings(discovered, &project, (&connection_config, adapter))?;
         let node_results_location: Option<(Option<String>, Option<String>)> =
             if python_node_count(discovered)? == 0 {
                 None
             } else {
-                let (database, schema) =
-                    project_target_settings(discovered, &project, (&connection_config, adapter))?
-                        .node_locations(adapter)?;
+                let (database, schema) = target.node_locations(adapter)?;
                 Some((database.extract()?, schema.extract()?))
+            };
+        let own_tables_location: Option<(Option<String>, Option<String>)> =
+            match target.own_table_locations_or_refusal(adapter, "own tables")? {
+                Ok((database, schema)) => Some((database.extract()?, schema.extract()?)),
+                Err(_) => None,
             };
         let (opened, reads): (Bound<'py, PyAny>, Bound<'py, PlannerReads>) = match planned_through {
             Some(through) => {
@@ -387,6 +391,7 @@ fn planned<'py>(
                 reads: &reads,
                 plan_use,
                 node_results_location,
+                own_tables_location,
             },
             &project,
             options,

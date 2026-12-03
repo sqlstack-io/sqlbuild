@@ -117,6 +117,8 @@ const PLAIN: Record<Capability, string> = {
 	'run.warehouse': 'choose the warehouse a run uses',
 	'run.vars': 'set variables for a run',
 	'run.load': 'load sources on request',
+	'run.clone': 'clone from another target on request',
+	'run.janitor': 'clean up a target on request',
 	'trigger.toggle': 'pause and resume schedules and sensors',
 	'sensor.reset_cursor': 'reset where a sensor is up to',
 	'run.adhoc': 'run sqb commands on any selection of nodes',

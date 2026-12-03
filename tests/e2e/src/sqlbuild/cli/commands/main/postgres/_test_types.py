@@ -280,6 +280,16 @@ class PostgresPreservedOwnTablesE2ETestCase:
 
 
 @dataclass(frozen=True)
+class PostgresPreservedOwnTablesPruneE2ETestCase:
+    """A `preserve` target keeping cost history in its loader schema, and what a janitor keeps."""
+
+    description: str
+    target_lines_template: str
+    older_observation_sql_template: str
+    expected_observations: int
+
+
+@dataclass(frozen=True)
 class PostgresChangedFailedBuildE2ETestCase:
     description: str
     expected_outcome: ChangedFailedBuildOutcome

@@ -56,27 +56,9 @@ run Rule tests with pytest.
 
 ## Parallel evaluation
 
-On large projects, SQLBuild splits custom Rule evaluation across several host processes, at most
-one per available CPU and never more than eight. Each process evaluates a share of the subjects,
-and SQLBuild merges the findings back into the order a single process reports them.
-
-A Rule that changes module-level state while it runs, for example by adding each model to a set of
-already-seen names, could report different findings when its subjects are split. SQLBuild detects
-the state change and evaluates that Rule again in one process over all of its subjects, so its
-findings and cache entries match a single-process run. The result stays correct, but the Rule no
-longer runs in parallel and costs an extra host process. Keep each subject's findings independent
-of the others so Rules can run in parallel.
-
-SQLBuild compares module state once per model, after every selected Rule has evaluated it, and
-after each project-subject Rule invocation. A change still present then is reported against each
-Rule whose module, or helper module it imports, holds the changed value, the same Rules a check after
-every invocation would name. All of one model's Rules run in the same process, so a change undone
-before the model's last Rule finishes, such as a scratch list one Rule fills and another empties for
-the same model, is not detected and cannot change findings. Project Rules can run in different
-processes, so they are still checked after each invocation. The same check decides which Rules the cache can track by the
-facts they read: a Rule whose module state changed is cached against every project fact instead, so
-any edit evaluates it again. `compile_timings` reports the time this check takes as
-`custom_rules_monitor_cpu_ms`; see [`sqb compile`](/docs/cli/compile#json-output).
+On large projects, SQLBuild evaluates custom Rules in parallel across worker processes and merges
+findings into deterministic order. Keep each subject's findings independent of module-level state:
+a Rule that mutates module state falls back to serial evaluation and loses fine-grained caching.
 
 ## Helpers
 
@@ -135,8 +117,6 @@ path invalidates the cached result.
 
 ## Cache granularity
 
-Cache identity incorporates the whole Rule source file, imported helper closure, configured
-options, subject, accessed compiler facts, tracked project observations, dialect, and
-compatibility versions. Editing any statement in a Rule file invalidates cached results for every
-Rule defined in that file, so keep unrelated Rules in separate files. Prefer model subjects for independent per-model checks and project subjects for genuine
-cross-project invariants.
+Editing a Rule file or any helper it imports invalidates every Rule in that file, so keep unrelated
+Rules in separate files. Prefer model subjects for per-model checks and project subjects only for
+project-wide invariants.

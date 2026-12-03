@@ -221,29 +221,19 @@ A macro must return the same result whenever it is called with the same argument
 context. Avoid module-level state such as counters, random values, the current time, and reads of
 files or environment variables that the call does not receive.
 
-SQLBuild relies on this contract to reuse macro results:
+SQLBuild relies on this contract to reuse macro results across and within compiles:
 
 - [Compile reuse](../../cli/compile.md) replays an unchanged compile without running macros again.
-- A compile may run each distinct macro call once and reuse its result for identical calls
-  elsewhere in the project.
-- A compile that fails stops at its first error. It does not run the project's macros a second
-  time to report that error.
-- Macro call results are kept between compiles under `target/cache/` by default, so editing a
-  model does not run its unchanged macro calls again. They are recomputed when
-  macro or other Python files, configuration, declarations, seeds, sources, variables, the target,
-  the adapter, the installed packages, or the SQLBuild version change. Editing only model SQL keeps
-  them, and a changed call is always run again. Only the first compile in a process uses and saves
-  them: later compiles in the same process, such as in a notebook or a long-running server, run their
-  macros again. A compile that has loaded Python code it cannot read from a plain file, such as a
-  module imported from a zip archive, neither uses nor saves them.
+- Identical macro calls in a project may be evaluated once and reused.
+- Macro call results are cached between compiles under `target/cache/` and recomputed when macros,
+  Python files, configuration, declarations, variables, or the target change.
 
-Pass configuration through what SQLBuild compares: macro arguments (including `@@ENV:NAME` and
-`@@var` values written in the calling SQL), `ctx.vars`, `ctx.target_name`, `ctx.adapter_name`,
-and visible constants and enums. Environment variables a macro reads directly, for example with
-`os.environ`, are compared only when their names start with `SQLBUILD_` or `SQB_`, the same set
-compile reuse tracks. A macro whose result changes for any other reason may return a stale result.
+Pass every input a macro depends on through its arguments (including `@@ENV:NAME` and `@@var`),
+`ctx.vars`, `ctx.target_name`, `ctx.adapter_name`, visible constants and enums, or environment
+variables starting with `SQLBUILD_` or `SQB_`. A macro whose output depends on anything else may
+return a stale result.
 
 ## Next steps
 
-    Compose Python macros through imports, and use adapter, target, constants and enums.
-    Write typed, logic-free SQL fragments the compiler checks and sees inside.
+    Import macros and read adapter, target, and vars.
+    Typed, logic-free SQL fragments.

@@ -28,6 +28,8 @@ export const PERMISSIONS: Record<Capability, PermissionInfo> = {
 	'run.warehouse': { label: 'Choose a run’s warehouse', description: 'Start an ad-hoc run on another warehouse configured for the target, which can change cost and speed.', risk: 'operate' },
 	'run.vars': { label: 'Set variables for a run', description: 'Start an ad-hoc run with --vars, which compiles different SQL than the published project.', risk: 'changes_data' },
 	'run.load': { label: 'Load sources on request', description: 'Start an ad-hoc load, or a build with --load or --reload, which runs source loaders against the warehouse.', risk: 'changes_data' },
+	'run.clone': { label: 'Clone from another target on request', description: 'Start an ad-hoc clone, which replaces relations in this target with copies from another target.', risk: 'changes_data' },
+	'run.janitor': { label: 'Clean up a target on request', description: 'Start an ad-hoc janitor run, which archives and drops relations the project no longer builds across the whole target.', risk: 'changes_data' },
 	'trigger.toggle': { label: 'Pause and resume schedules and sensors', description: 'Stop or restart automatic runs.', risk: 'operate' },
 	'sensor.reset_cursor': { label: 'Reset where a sensor is up to', description: 'Move a sensor’s position so it looks at events again.', risk: 'operate' },
 	'run.adhoc': { label: 'Run ad-hoc commands', description: 'Run sqb build and other commands on any selection of nodes outside a declared job, writing to the warehouse.', risk: 'changes_data' },

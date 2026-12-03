@@ -1,0 +1,16 @@
+---
+interface Props {
+	dark: string;
+	light: string;
+	alt: string;
+	caption?: string;
+}
+
+const { dark, light, alt, caption } = Astro.props;
+---
+
+<figure class="sqb-frame sqb-themed-shot">
+	<img class="sqb-shot-dark" src={dark} alt={alt} loading="lazy" decoding="async" />
+	<img class="sqb-shot-light" src={light} alt={alt} loading="lazy" decoding="async" />
+	{caption && <figcaption class="sqb-shot-caption">{caption}</figcaption>}
+</figure>

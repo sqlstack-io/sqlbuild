@@ -1,0 +1,350 @@
+---
+// Additions to Starlight's search dialog: places to start and recent searches before you type,
+// where each result sits in the docs, and arrow keys to move through the list.
+const { sidebar } = Astro.locals.starlightRoute;
+
+type Entry = (typeof sidebar)[number];
+
+// Page path -> the sidebar groups above it, such as ["Advanced", "Python nodes"].
+const trails: Record<string, string[]> = {};
+function walk(entries: Entry[], trail: string[]) {
+	for (const entry of entries) {
+		if (entry.type === 'link') trails[entry.href.replace(/\/?$/, '/')] = trail;
+		else walk(entry.entries, [...trail, entry.label]);
+	}
+}
+walk(sidebar, []);
+
+const starts = [
+	{ label: 'Quickstart', href: '/docs/quickstart/' },
+	{ label: 'sqb compile', href: '/docs/cli/compile/' },
+	{ label: 'Rules', href: '/docs/concepts/rules/' },
+	{ label: 'Python nodes', href: '/docs/concepts/python-nodes/overview/' },
+	{ label: 'Incremental models', href: '/docs/concepts/incremental/' },
+	{ label: 'Audits', href: '/docs/concepts/audits/' },
+];
+---
+
+<template data-search-panel data-trails={JSON.stringify(trails)}>
+	<div class="search-start">
+		<div class="search-recent" hidden>
+			<p class="search-label">Recent</p>
+			<ul></ul>
+		</div>
+		<p class="search-label">Start here</p>
+		<ul>
+			{
+				starts.map((page) => (
+					<li>
+						<a class="search-item" href={page.href}>
+							<span>{page.label}</span>
+							{trails[page.href] && <small>{trails[page.href].join(' › ')}</small>}
+						</a>
+					</li>
+				))
+			}
+		</ul>
+	</div>
+	<p class="search-keys" aria-hidden="true"><kbd>↑</kbd><kbd>↓</kbd> move <kbd>↵</kbd> open <kbd>Esc</kbd> close</p>
+</template>
+
+<script>
+	const KEY = 'sqlbuild-recent-searches';
+	const template = document.querySelector<HTMLTemplateElement>('[data-search-panel]');
+	const dialog = document.querySelector<HTMLDialogElement>('site-search dialog');
+	const frame = dialog?.querySelector('.dialog-frame');
+	if (template && dialog && frame) {
+		const trails: Record<string, string[]> = JSON.parse(template.dataset.trails || '{}');
+		frame.append(template.content.cloneNode(true));
+		const start = frame.querySelector<HTMLElement>('.search-start')!;
+		const recent = frame.querySelector<HTMLElement>('.search-recent')!;
+		const input = () => dialog.querySelector<HTMLInputElement>('.pagefind-ui__search-input');
+
+		const readRecent = (): string[] => {
+			try {
+				return JSON.parse(localStorage.getItem(KEY) || '[]');
+			} catch {
+				return [];
+			}
+		};
+		const remember = (query: string) => {
+			const q = query.trim();
+			if (!q) return;
+			try {
+				localStorage.setItem(KEY, JSON.stringify([q, ...readRecent().filter((r) => r !== q)].slice(0, 4)));
+			} catch {
+				// Recent searches are a convenience; without storage there are none.
+			}
+		};
+		const showRecent = () => {
+			const list = recent.querySelector('ul')!;
+			const queries = readRecent();
+			recent.hidden = queries.length === 0;
+			list.replaceChildren(
+				...queries.map((q) => {
+					const li = document.createElement('li');
+					const button = document.createElement('button');
+					button.type = 'button';
+					button.className = 'search-item';
+					button.textContent = q;
+					button.addEventListener('click', () => {
+						const field = input();
+						if (!field) return;
+						field.value = q;
+						field.dispatchEvent(new Event('input', { bubbles: true }));
+						field.focus();
+					});
+					li.append(button);
+					return li;
+				}),
+			);
+		};
+		// The start list shows only while the field is empty.
+		const update = () => {
+			start.hidden = Boolean(input()?.value.trim());
+		};
+
+		// Each result names the sidebar groups it sits under.
+		const label = (root: ParentNode) => {
+			for (const link of root.querySelectorAll<HTMLAnchorElement>('.pagefind-ui__result-title > .pagefind-ui__result-link')) {
+				const title = link.parentElement!;
+				// Only the page itself; its sections below share its trail.
+				if (title.closest('.pagefind-ui__result-nested')) continue;
+				if (title.querySelector('.search-trail')) continue;
+				const trail = trails[new URL(link.href).pathname.replace(/\/?$/, '/')];
+				if (!trail?.length) continue;
+				const small = document.createElement('small');
+				small.className = 'search-trail';
+				small.textContent = trail.join(' › ');
+				title.prepend(small);
+			}
+		};
+		new MutationObserver(() => {
+			label(dialog);
+			update();
+		}).observe(dialog, { childList: true, subtree: true });
+
+		dialog.addEventListener('input', update);
+		// Opening a result remembers what was typed.
+		dialog.addEventListener('click', (event) => {
+			if ((event.target as Element).closest('.pagefind-ui__result-link')) remember(input()?.value || '');
+		});
+		new MutationObserver(() => {
+			if (dialog.open) {
+				showRecent();
+				update();
+			}
+		}).observe(dialog, { attributes: true, attributeFilter: ['open'] });
+
+		// Up and down move between the field and whatever list is showing.
+		dialog.addEventListener('keydown', (event) => {
+			if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+			const field = input();
+			const items = [
+				...dialog.querySelectorAll<HTMLElement>(
+					'.search-start:not([hidden]) .search-recent:not([hidden]) .search-item, .search-start:not([hidden]) > ul .search-item, .pagefind-ui__result-link',
+				),
+			].filter((el) => el.offsetParent !== null);
+			if (!items.length) return;
+			event.preventDefault();
+			const at = items.indexOf(document.activeElement as HTMLElement);
+			const next = event.key === 'ArrowDown' ? at + 1 : at - 1;
+			if (next < 0) field?.focus();
+			else (items[Math.min(next, items.length - 1)]).focus();
+			if (next >= 0) items[Math.min(next, items.length - 1)].scrollIntoView({ block: 'nearest' });
+		});
+		dialog.addEventListener('keydown', (event) => {
+			if (event.key === 'Enter' && (event.target as Element).matches('.pagefind-ui__result-link')) remember(input()?.value || '');
+		});
+	}
+</script>
+
+<style is:global>
+	/* The dialog, set like the rest of the docs: square, thin lines, no bright ring. */
+	site-search dialog {
+		border-color: var(--sqb-line-strong);
+		background: var(--sqb-bg);
+		box-shadow: 0 24px 64px rgba(0, 0, 0, 0.35);
+	}
+
+	site-search dialog::backdrop {
+		background: rgba(0, 0, 0, 0.45);
+		backdrop-filter: blur(2px);
+	}
+
+	@media (min-width: 50rem) {
+		/* It opens just under the search box in the header. */
+		site-search dialog {
+			margin-top: calc(var(--sl-nav-height) - 0.75rem);
+			border-radius: 0;
+			max-width: 38rem;
+			min-height: 0;
+		}
+
+		site-search .dialog-frame {
+			padding: 1rem 1rem 0.75rem;
+		}
+	}
+
+	#starlight__search {
+		--pagefind-ui-scale: 0.75;
+		--pagefind-ui-border-radius: 0;
+		--pagefind-ui-border: var(--sqb-line-strong);
+		--pagefind-ui-background: var(--sqb-panel);
+		--pagefind-ui-primary: var(--sqb-fg);
+		--pagefind-ui-text: var(--sqb-muted);
+		--sl-search-corners: 0;
+	}
+
+	#starlight__search .pagefind-ui__search-input {
+		font-size: 16px;
+	}
+
+	#starlight__search input:focus {
+		--pagefind-ui-border: var(--sqb-faint);
+		outline: none;
+	}
+
+	#starlight__search .pagefind-ui__search-clear::before {
+		background-color: var(--sqb-faint);
+	}
+
+	#starlight__search .pagefind-ui__message {
+		color: var(--sqb-faint);
+		font-size: 13px;
+	}
+
+	#starlight__search .pagefind-ui__result-title:not(:where(.pagefind-ui__result-nested *)),
+	#starlight__search .pagefind-ui__result-nested {
+		background: var(--sqb-panel);
+	}
+
+	#starlight__search .pagefind-ui__result-title:not(:where(.pagefind-ui__result-nested *)):hover,
+	#starlight__search .pagefind-ui__result-title:not(:where(.pagefind-ui__result-nested *)):focus-within,
+	#starlight__search .pagefind-ui__result-nested:hover,
+	#starlight__search .pagefind-ui__result-nested:focus-within {
+		outline: 1px solid var(--sqb-line-strong);
+	}
+
+	#starlight__search .pagefind-ui__result-title:not(:where(.pagefind-ui__result-nested *)):focus-within,
+	#starlight__search .pagefind-ui__result-nested:focus-within {
+		outline-color: var(--sqb-primary);
+		background: var(--sqb-accent-soft);
+	}
+
+	#starlight__search .pagefind-ui__result-link {
+		color: var(--sqb-fg);
+		outline: none;
+	}
+
+	#starlight__search .pagefind-ui__result-excerpt {
+		color: var(--sqb-muted);
+		font-size: 13px;
+	}
+
+	#starlight__search mark {
+		background: none;
+		color: var(--sqb-primary);
+		font-weight: 500;
+	}
+
+	#starlight__search .search-trail {
+		display: block;
+		margin-bottom: 2px;
+		color: var(--sqb-faint);
+		font-family: var(--sl-font-mono);
+		font-size: 11px;
+		font-weight: 400;
+		letter-spacing: 0.04em;
+	}
+
+	/* Before anything is typed. */
+	.search-start {
+		display: grid;
+		gap: 0.35rem;
+	}
+
+	.search-start[hidden] {
+		display: none;
+	}
+
+	.search-start ul {
+		margin: 0 0 0.75rem;
+		padding: 0;
+		list-style: none;
+	}
+
+	.search-label {
+		margin: 0.25rem 0 0.25rem;
+		color: var(--sqb-faint);
+		font-family: var(--sl-font-mono);
+		font-size: 11px;
+		letter-spacing: 0.12em;
+		text-transform: uppercase;
+	}
+
+	.search-item {
+		display: flex;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: 1rem;
+		width: 100%;
+		padding: 0.5rem 0.75rem;
+		border: 0;
+		border-inline-start: 1px solid transparent;
+		background: none;
+		color: var(--sqb-fg);
+		font: inherit;
+		font-size: 14px;
+		text-align: start;
+		text-decoration: none;
+		cursor: pointer;
+	}
+
+	.search-item small {
+		color: var(--sqb-faint);
+		font-family: var(--sl-font-mono);
+		font-size: 11px;
+	}
+
+	.search-item:hover,
+	.search-item:focus-visible {
+		border-inline-start-color: var(--sqb-primary);
+		background: var(--sqb-accent-soft);
+		outline: none;
+	}
+
+	.search-keys {
+		display: none;
+	}
+
+	@media (min-width: 50rem) {
+		.search-keys {
+			display: flex;
+			align-items: center;
+			gap: 0.4rem;
+			margin: 0.25rem -1rem 0;
+			padding: 0.6rem 1rem 0;
+			border-top: 1px solid var(--sqb-line);
+			color: var(--sqb-faint);
+			font-size: 12px;
+		}
+
+		.search-keys kbd {
+			min-width: 1.4em;
+			padding: 0 0.3em;
+			border: 1px solid var(--sqb-line-strong);
+			font-family: var(--sl-font-mono);
+			font-size: 11px;
+			text-align: center;
+		}
+
+		.search-keys kbd + kbd {
+			margin-inline-start: -0.15rem;
+		}
+
+		.search-keys kbd:not(:first-child):not(kbd + kbd) {
+			margin-inline-start: 0.6rem;
+		}
+	}
+</style>

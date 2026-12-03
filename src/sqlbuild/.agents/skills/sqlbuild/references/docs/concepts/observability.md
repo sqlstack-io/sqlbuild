@@ -70,13 +70,9 @@ Events use lifecycle schema version 2:
 }
 ```
 
-`event_id` is the immutable deduplication identity. `invocation_sequence` is unique and increasing
-in synchronous publication order within one invocation, including concurrent workers. A sink may
-prioritize delivery, so consumers reconstruct invocation chronology by sorting this field rather
-than relying on arrival timestamps.
-
-Schema-version-1 events remain readable. Unknown event names and future schema versions are retained
-as opaque envelopes instead of being assigned invented semantics.
+`event_id` is the immutable deduplication identity. `invocation_sequence` increases strictly in
+publication order within one invocation; sort by it to reconstruct chronology across concurrent
+workers. Unknown event names and future schema versions are retained as opaque envelopes.
 
 ## Correlation and privacy
 

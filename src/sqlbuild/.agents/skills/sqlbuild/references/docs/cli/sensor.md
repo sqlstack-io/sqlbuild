@@ -6,7 +6,7 @@
 
 Online: https://sqlbuild.com/docs/cli/sensor/
 
-Try a [sensor](../concepts/orchestration.md#react-with-a-sensor) while you write it: list the
+Try a [sensor](../concepts/orchestration/sensors.md) while you write it: list the
 events it reacts to, then call its function from your local code with one of them.
 
 ```bash

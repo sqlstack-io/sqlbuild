@@ -1,6 +1,6 @@
 <!-- generated-by: sqlbuild skills -->
 
-# Overview
+# Custom Rules
 
 > Define repository-owned checks with one typed Python API.
 
@@ -80,5 +80,5 @@ Unknown codes, option names, or invalid values fail configuration.
 
 ## Continue
 
-    Inspect SQL, graph, contracts, tests, audits, declarations, and project structure.
-    Test findings and keep helper and project observations cacheable.
+    Inspect SQL, graph, contracts, tests, and structure.
+    Test findings and keep Rules cacheable.
