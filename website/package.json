@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@astrojs/starlight": "^0.42.4",
+    "@expressive-code/plugin-line-numbers": "^0.44.2",
     "@lucide/astro": "^1.48.0",
     "astro": "^7.3.5",
     "sharp": "^0.35.4",

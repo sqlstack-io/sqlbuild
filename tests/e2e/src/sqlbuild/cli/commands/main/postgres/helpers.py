@@ -1012,3 +1012,37 @@ def postgres_table_schemas(*, name: str, config: dict[str, object]) -> set[str]:
         config=config,
     )
     return {str(row[0]) for row in rows}
+
+
+def prepare_postgres_preserve_project(
+    *,
+    tmp_path: Path,
+    config: dict[str, object],
+    target_lines: str,
+    model_schema: str,
+    adapter_source: str,
+) -> Path:
+    """An inline Postgres project with a `preserve` target and a cost-recording adapter."""
+
+    return prepare_inline_project(
+        tmp_path=tmp_path,
+        project_name="postgres_preserve_own_tables",
+        repo_files={
+            "sqlbuild_project.toml": (
+                'name = "postgres_preserve_own_tables"\nadapter = "postgres_costs"\n'
+                'default_target = "live"\n\n[connection]\n'
+                f'host = "{config["host"]}"\nport = {config["port"]}\n'
+                f'dbname = "{config["dbname"]}"\nuser = "{config["user"]}"\n'
+                f'password = "{config["password"]}"\n\n'
+                f'[targets.live]\nschema = "preserve"\n{target_lines}\n'
+                f'[defaults]\nmaterialized = "table"\nschema = "{model_schema}"\n\n'
+                "[rules]\nselect = []\n"
+            ),
+            "sql/models/orders.sql": (
+                'MODEL (description "Orders.");\n\n'
+                "SELECT 1 AS order_id, 100 AS amount_cents\n"
+                "UNION ALL\nSELECT 2 AS order_id, 200 AS amount_cents\n"
+            ),
+            "python/adapters/postgres_costs.py": adapter_source,
+        },
+    )

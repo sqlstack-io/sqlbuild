@@ -98,6 +98,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_
     WorkerExecutionTestCase,
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication.catalog.helpers import (
+    record_finished_run,
     request_plan,
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication.docker.helpers import (
@@ -3764,3 +3765,91 @@ def target_recall_events(project: Path, invocations: set[str]) -> int:
         project, f"SELECT count(*) AS events FROM events WHERE invocation_id IN ({listed})"
     )
     return int(events[0]["events"])
+
+
+def cost_adapter_source(base: str) -> str:
+    """A project adapter named `<base>_costs` that records one resource's cost on every build."""
+    module: str = {
+        "duckdb": "duckdb.classes.duckdb_adapter",
+        "postgres": "postgres.classes.postgres_adapter",
+    }[base]
+    parent: str = {"duckdb": "DuckDbAdapter", "postgres": "PostgresAdapter"}[base]
+    return (
+        "from decimal import Decimal\n\n"
+        "from sqlbuild._native import ResourceCost\n"
+        "from sqlbuild.adapter.contract.classes.resource_costs import ResourceCostsMixin\n"
+        f"from sqlbuild.adapters.{module} import {parent}\n"
+        "from sqlbuild.cost.models import RunCostSummary\n"
+        "from sqlbuild.cost.types import CostCapability, CostStatus\n\n\n"
+        f"class CostAdapter(ResourceCostsMixin, {parent}):\n"
+        f'    adapter_name = "{base}_costs"\n\n'
+        "    def cost_capability(self):\n"
+        "        return CostCapability.SNOWFLAKE_QUERY_HISTORY\n\n"
+        "    def collect_run_cost(self, **kwargs):\n"
+        "        resource = ResourceCost(\n"
+        '            resource_type="model", resource_name="orders", warehouse_name="WH",\n'
+        '            warehouse_size="Small", warehouse_type="STANDARD", cluster_number=1,\n'
+        "            query_count=1, attributed_seconds=Decimal(1), bytes_scanned=1,\n"
+        "            estimated_compute_credits=Decimal(1), estimated_usd=Decimal(1),\n"
+        "        )\n"
+        "        return RunCostSummary(\n"
+        "            status=CostStatus.COMPLETE,\n"
+        '            usd_per_credit=kwargs["usd_per_credit"],\n'
+        '            rate_source=kwargs["rate_source"],\n'
+        "            resources=(resource,),\n"
+        "        )\n"
+    )
+
+
+def preserve_project_toml(adapter: str, connection_lines: str) -> str:
+    """A project whose `development` target is `preserve`, with own tables in `sqlbuild_state`."""
+    return (
+        f'name = "orders"\nadapter = "{adapter}"\ndefault_target = "development"\n'
+        f"[connections.local]\n{connection_lines}"
+        '[targets.development]\nschema = "preserve"\nloader_schema = "sqlbuild_state"\n'
+        '[defaults]\nmaterialized = "table"\nschema = "marts"\n'
+        "[rules]\nselect = []\n"
+    )
+
+
+@contextmanager
+def duckdb_warehouse_connection() -> Iterator[str]:
+    """The `[connections.local]` lines of a DuckDB file in the project directory."""
+    yield 'database = "warehouse.duckdb"\n'
+
+
+@contextmanager
+def duckdb_attached_warehouse_connection() -> Iterator[str]:
+    """The `[connections.local]` lines of a DuckDB file that attaches a second one as `other`."""
+    yield (
+        'database = "warehouse.duckdb"\n'
+        '[[connections.local.attach]]\npath = "other.duckdb"\nalias = "other"\n'
+    )
+
+
+@contextmanager
+def postgres_warehouse_connection() -> Iterator[str]:
+    """The `[connections.local]` lines of a throwaway PostgreSQL warehouse."""
+    with PostgresContainer(POSTGRES_IMAGE, driver=None) as postgres:
+        yield (
+            f'host = "{postgres.get_container_host_ip()}"\n'
+            f"port = {postgres.get_exposed_port(5432)}\n"
+            f'dbname = "{postgres.dbname}"\nuser = "{postgres.username}"\n'
+            f'password = "{postgres.password}"\n'
+        )
+
+
+def wait_for_mirrored_rows(
+    control: Path, table: str, count: int, process: subprocess.Popen[bytes], log: Path
+) -> list[dict[str, Any]]:
+    """The control store's mirror of a warehouse state table once it holds `count` rows."""
+    deadline: float = time.monotonic() + 45
+    rows: list[tuple[str]] = []
+    while len(rows) < count:
+        assert process.poll() is None, log.read_text()
+        assert time.monotonic() < deadline, (rows, log.read_text())
+        record_finished_run(control)
+        time.sleep(0.5)
+        with closing(sqlite3.connect(control)) as database:
+            rows = database.execute(f"SELECT record_json FROM {table}").fetchall()
+    return [json.loads(row) for (row,) in rows]

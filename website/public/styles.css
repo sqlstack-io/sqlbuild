@@ -1558,12 +1558,10 @@ b.uil-stale {
 		align-items: start;
 	}
 
+	/* The list scrolls with the step beside it; pinned, it slid past the end of the shorter steps. */
 	.step-nav {
 		display: grid;
 		gap: 2px;
-		position: sticky;
-		/* Clear the sticky site header (81px). */
-		top: 105px;
 	}
 
 	.step-nav-group {

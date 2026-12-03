@@ -71,7 +71,8 @@ pub(crate) async fn close_test_store(test_store: TestStore) {
     let Some((admin, schema)) = test_store.postgres else {
         return;
     };
-    sqlx_core::query::query(&format!("DROP DATABASE {schema}"))
+    // A stopped API's change listener can still hold a session; FORCE ends it instead of failing.
+    sqlx_core::query::query(&format!("DROP DATABASE {schema} WITH (FORCE)"))
         .execute(&admin)
         .await
         .expect("remove isolated test database");
