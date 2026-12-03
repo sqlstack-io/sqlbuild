@@ -164,6 +164,7 @@
 		display: flex;
 		flex-direction: column;
 		gap: 3px;
+		max-width: 420px;
 	}
 	li {
 		display: flex;

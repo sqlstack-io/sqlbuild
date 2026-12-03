@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { RealServer } from './server';
 
 // Two `sqb server` processes on one PostgreSQL control database: the first leads the scheduler, the second stands
@@ -44,15 +44,46 @@ test.afterAll(async () => {
 const ACTIVE = `'queued', 'launched', 'running', 'unresponsive'`;
 const ended = (status: string | undefined) => status !== undefined && !['queued', 'launched', 'running', 'unresponsive'].includes(status);
 
+/** Each server that checked in within the last 90 seconds, with whether its heartbeat says it runs a scheduler. */
+const checkedIn = () =>
+	new Map(
+		sql(
+			`SELECT DISTINCT payload->'platform'->>'replica_id', payload->'platform'->>'scheduler' FROM recall_events WHERE event_type = 'platform_heartbeat' AND occurred_at > now() - interval '90 seconds'`
+		)
+			.split('\n')
+			.filter(Boolean)
+			.map((row) => row.split('|') as [string, string])
+	);
+
+/** A server's row in the Locations page's server list. */
+const serverRow = (page: Page, id: string) => page.locator(`#server ~ .details li[data-server="${id}"]`);
+
 test('killing the leader moves the lease to the standby, which launches the next run', async ({ page }) => {
 	test.setTimeout(300_000);
-	const { before, after } = await server.killLeader();
-	// A new holder, one term later: the killed server can't write with the old term.
+	let standbyId = '';
+	const { before, after } = await server.killLeader(async () => {
+		// Each server holds the lease under the ID it checks in with: the holder is one of the two, and both run a scheduler.
+		await server.until('both servers to check in', async () => checkedIn().size === 2);
+		const servers = checkedIn();
+		const holder = server.lease()!.holder;
+		expect([...servers.keys()]).toContain(holder);
+		expect([...servers.values()]).toEqual(['true', 'true']);
+		standbyId = [...servers.keys()].find((id) => id !== holder)!;
+
+		await page.goto(`${server.uiUrl}/locations`);
+		await page.getByRole('region', { name: 'Server status' }).getByRole('button', { name: 'Details' }).click();
+		await expect(serverRow(page, holder)).toContainText('Scheduler', { timeout: 30_000 });
+		await expect(serverRow(page, standbyId)).toContainText('Standby');
+	});
+	// A new holder, one term later: the killed server can't write with the old term. It is the standby, by the ID it checked in with.
 	expect(after.holder).not.toBe(before.holder);
 	expect(after.epoch).toBe(before.epoch + 1);
+	expect(after.holder).toBe(standbyId);
 
 	await page.goto(`${server.uiUrl}/locations`);
-	await expect(page.getByRole('region', { name: 'Server status' })).toContainText('Scheduler running', { timeout: 30_000 });
+	await expect(page.getByRole('region', { name: 'Server status' })).toContainText(`Scheduler running (${after.holder.slice(-8)})`, { timeout: 30_000 });
+	await page.getByRole('region', { name: 'Server status' }).getByRole('button', { name: 'Details' }).click();
+	await expect(serverRow(page, after.holder)).toContainText('Scheduler', { timeout: 30_000 });
 
 	// Runs launch from the leader's launcher, so a run that ends proves the new leader launches work.
 	const runId = server.startGroupRun('ready_job');
