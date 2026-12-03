@@ -1,6 +1,6 @@
 <!-- generated-by: sqlbuild skills -->
 
-# Overview
+# Declaration scopes
 
 > Limit enums, constants, macros, audits, schemas, and named hooks to the parts of a project that use them.
 
