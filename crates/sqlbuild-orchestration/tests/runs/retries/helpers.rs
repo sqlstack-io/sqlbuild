@@ -16,8 +16,7 @@ use crate::store::main::{begin::begin, commit::commit};
 use crate::store::models::{ControlStore, Parameter, TransactionMode};
 use crate::warehouse_history::main::runs::read_person_run_events::read_person_run_events;
 
-/// The worker of `claim` reports `change`. The change is boxed because tests await many reports in one future, and
-/// each inline copy of the change future would sit in that future's debug-build poll frame.
+/// The worker of `claim` reports `change`, boxed so a test awaiting many reports keeps a small debug stack frame.
 pub(crate) async fn report(store: &ControlStore, claim: &RunClaim, change: RunChange) {
     Box::pin(change_run(
         store,
