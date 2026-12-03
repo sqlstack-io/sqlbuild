@@ -341,6 +341,7 @@ class ModelMaterializationContext:
     fingerprint_writes: FingerprintWrites | None = None
     dynamic_hold: DynamicHold | None = None
     build_warehouse: Callable[[Any], str | None] | None = None
+    contract_dialect: str | None = None
 
 
 @dataclass(frozen=True, kw_only=True, init=False)

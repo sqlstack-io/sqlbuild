@@ -366,3 +366,14 @@ class LeftoverSnapshotsTestCase:
     description: str
     command: tuple[str, ...]
     expected_fragments: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class LocalContractTypesTestCase:
+    """A Snowflake model's enforced contract checked against the types its local replay lists."""
+
+    description: str
+    columns: str
+    select: str
+    expected_returncode: int
+    expected_fragments: tuple[str, ...]

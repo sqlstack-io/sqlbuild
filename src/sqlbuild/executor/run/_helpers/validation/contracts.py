@@ -26,9 +26,10 @@ def validate_runtime_contract(
     entry: ModelPlanEntry,
     actual_columns: tuple[ColumnInfo, ...],
     dialect: TypeDialect | str | None = None,
+    declared_dialect: str | None = None,
     check_types: bool = True,
 ) -> None:
-    """Validate actual columns against an enforced contract; names only without check_types."""
+    """Validate actual columns against an enforced contract; types match in either dialect."""
 
     if not entry.contract_enforced:
         return
@@ -78,6 +79,10 @@ def validate_runtime_contract(
     if not check_types:
         return
 
+    dialects: tuple[TypeDialect | str | None, ...] = (
+        (dialect,) if declared_dialect is None else (dialect, declared_dialect)
+    )
+    mismatches: list[str] = []
     for column in extra_columns:
         matching: tuple[SchemaDynamicColumnFamily, ...] = matching_dynamic_families(
             families=entry.contract_dynamic_columns,
@@ -86,11 +91,10 @@ def validate_runtime_contract(
         if len(matching) != 1:
             continue
         family: SchemaDynamicColumnFamily = matching[0]
-        if not _same_type(declared=family.type, listed=column.type, dialect=dialect):
-            raise ExecutorInputError(
-                f"model '{entry.name}' runtime dynamic column '{column.name}' has type "
-                f"{column.type} but family '{family.name}' declares {family.type}",
-                code=RUNTIME_CONTRACT_TYPE_MISMATCH_CODE,
+        if not _same_type(declared=family.type, listed=column.type, dialects=dialects):
+            mismatches.append(
+                f"runtime dynamic column '{column.name}' has type "
+                f"{column.type} but family '{family.name}' declares {family.type}"
             )
 
     actual_column: ColumnInfo
@@ -102,18 +106,30 @@ def validate_runtime_contract(
             continue
         if not declared_column.type or not actual_column.type:
             continue
-        if _same_type(declared=declared_column.type, listed=actual_column.type, dialect=dialect):
+        if _same_type(
+            declared=declared_column.type,
+            listed=actual_column.type,
+            dialects=dialects,
+        ):
             continue
+        mismatches.append(
+            f"runtime contract column '{declared_column.name}' "
+            f"has type {actual_column.type} but contract declares {declared_column.type}"
+        )
+    if mismatches:
         raise ExecutorInputError(
-            f"model '{entry.name}' runtime contract column '{declared_column.name}' "
-            f"has type {actual_column.type} but contract declares {declared_column.type}",
+            f"model '{entry.name}' {'; '.join(mismatches)}",
             code=RUNTIME_CONTRACT_TYPE_MISMATCH_CODE,
         )
 
 
-def _same_type(*, declared: str, listed: str, dialect: TypeDialect | str | None) -> bool:
-    """Whether the listed type is the declared one, as compile-time type checks see them."""
+def _same_type(
+    *, declared: str, listed: str, dialects: tuple[TypeDialect | str | None, ...]
+) -> bool:
+    """Whether the listed type is the declared one in any of the dialects, as compiles see them."""
 
-    return types_equal(left=listed, right=declared, dialect=dialect) or same_listed_column_type(
-        None if dialect is None else str(dialect), declared, listed
+    return any(
+        types_equal(left=listed, right=declared, dialect=dialect)
+        or same_listed_column_type(None if dialect is None else str(dialect), declared, listed)
+        for dialect in dialects
     )

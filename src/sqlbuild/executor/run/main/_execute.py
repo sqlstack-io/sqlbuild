@@ -286,6 +286,7 @@ def _staged_lifecycle(
                 entry=entry,
                 actual_columns=staging_columns,
                 dialect=adapter.sql_analysis_dialect_name,
+                declared_dialect=context.contract_dialect,
             )
     except Exception as exc:
         return build_failed_result(
