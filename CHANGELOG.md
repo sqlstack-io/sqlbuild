@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.294.5](https://github.com/sqlstack-io/sqlbuild/compare/v0.294.4...v0.294.5) (2026-12-03)
+
+
+### Bug Fixes
+
+* show a run's check results on a real server ([#1870](https://github.com/sqlstack-io/sqlbuild/issues/1870)) ([a4bd114](https://github.com/sqlstack-io/sqlbuild/commit/a4bd114951fa56145944731a836fa9000a89e825))
+
 ## [0.294.4](https://github.com/sqlstack-io/sqlbuild/compare/v0.294.3...v0.294.4) (2026-12-03)
 
 
