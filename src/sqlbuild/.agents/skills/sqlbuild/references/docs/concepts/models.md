@@ -1,6 +1,6 @@
 <!-- generated-by: sqlbuild skills -->
 
-# Overview
+# Models
 
 > SQL model anatomy, references, dependencies, and the model documentation guide.
 

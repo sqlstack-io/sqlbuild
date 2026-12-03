@@ -1,6 +1,6 @@
 <!-- generated-by: sqlbuild skills -->
 
-# Overview
+# Python nodes
 
 > Loaders, assets, and checks as first-class nodes in the SQLBuild graph.
 

@@ -29,6 +29,7 @@ impl PlannerRuntime {
                     "on_progress",
                     "invocation_time",
                     "node_results_location",
+                    "own_tables_location",
                 ],
             ),
         )?;
@@ -46,6 +47,7 @@ impl PlannerRuntime {
             on_progress: args.value("on_progress")?.unbind(),
             invocation_time: invocation_time.unbind(),
             node_results_location: args.value("node_results_location")?.extract()?,
+            own_tables_location: args.value("own_tables_location")?.extract()?,
         })
     }
 }

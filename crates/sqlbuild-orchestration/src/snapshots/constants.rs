@@ -22,9 +22,12 @@ pub(crate) const PUBLISH_TIMEOUT_SECONDS: u64 = 300;
 pub const CONNECTION_DOCUMENT: &str = "connection";
 /// Each published job's definition, by name.
 pub(crate) const JOBS_DOCUMENT: &str = "jobs";
+/// The janitor's retention days and state-history versions as the project sets them, after defaults.
+pub const JANITOR_DOCUMENT: &str = "janitor";
 /// Snapshot document kinds: per-snapshot metadata that never changes a node hash or node change.
-pub(crate) const SNAPSHOT_DOCUMENT_KINDS: [&str; 10] = [
+pub(crate) const SNAPSHOT_DOCUMENT_KINDS: [&str; 11] = [
     JOBS_DOCUMENT,
+    JANITOR_DOCUMENT,
     "groups",
     "triggers",
     "roles",

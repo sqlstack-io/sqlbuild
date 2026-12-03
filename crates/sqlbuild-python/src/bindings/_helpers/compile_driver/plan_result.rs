@@ -64,6 +64,8 @@ pub(crate) struct PlanningInputs<'a, 'py> {
     pub(crate) plan_use: PlanUse,
     /// Python nodes' `(database, schema)` under the active target.
     pub(crate) node_results_location: Option<(Option<String>, Option<String>)>,
+    /// Where SQLBuild keeps its own tables under the active target; `None` when the target places them nowhere.
+    pub(crate) own_tables_location: Option<(Option<String>, Option<String>)>,
 }
 
 /// The selected Python nodes and SQL keys when loading is off: loaders out, their sources in.
@@ -251,6 +253,10 @@ pub(crate) fn pipeline_result<'py>(
                 (
                     "node_results_location",
                     inputs.node_results_location.clone().into_bound_py_any(py)?,
+                ),
+                (
+                    "own_tables_location",
+                    inputs.own_tables_location.clone().into_bound_py_any(py)?,
                 ),
             ],
         )?),

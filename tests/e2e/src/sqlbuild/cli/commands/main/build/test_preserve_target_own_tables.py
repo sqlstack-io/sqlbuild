@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import shutil
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -12,6 +13,8 @@ import pytest
 from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
     DeferClonePlacementRefusalE2ETestCase,
     OwnTablesJanitorE2ETestCase,
+    OwnTablesPlanFallbackE2ETestCase,
+    OwnTablesPruneE2ETestCase,
     PreservedTargetOwnTablesE2ETestCase,
     PreservedTargetOwnTablesRefusalE2ETestCase,
     SnowflakePreservedTargetRefusalE2ETestCase,
@@ -21,8 +24,11 @@ from tests.e2e.src.sqlbuild.cli.commands.main.build.helpers import (
     duckdb_schema_names,
     duckdb_table_schemas,
     prepare_preserve_own_tables_project,
+    recalled_listing_schemas,
+    recalled_statement_text,
 )
 from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
+    execute_duckdb,
     prepare_inline_project,
     query_duckdb,
     run_sqb,
@@ -334,3 +340,106 @@ def test_given_own_tables_in_the_loader_schema_when_running_the_janitor_then_it_
     assert janitor.returncode == 0, janitor.stdout + janitor.stderr
     scanned: str = rf"schemas scanned\s+{test_case.expected_schemas_scanned}\n"
     assert re.search(scanned, janitor.stdout), janitor.stdout + janitor.stderr
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        OwnTablesPruneE2ETestCase(
+            description="an older observation of the run is pruned from the loader schema",
+            target_lines=(
+                'schema = "preserve"\nloader_schema = "sqlbuild_state"\n'
+                "\n[janitor]\nenabled = true\ndirect_state_history_versions = 1\n"
+            ),
+            older_observations_sql=(
+                "INSERT INTO sqlbuild_state._sqlbuild_resource_costs "
+                "SELECT * REPLACE ('older-' || observation_id AS observation_id, "
+                "observed_at - INTERVAL 1 HOUR AS observed_at) "
+                "FROM sqlbuild_state._sqlbuild_resource_costs"
+            ),
+            expected_observations=1,
+        ),
+        OwnTablesPruneE2ETestCase(
+            description="a project left without models still prunes the loader schema",
+            target_lines=(
+                'schema = "preserve"\nloader_schema = "sqlbuild_state"\n'
+                "\n[janitor]\nenabled = true\ndirect_state_history_versions = 1\n"
+            ),
+            older_observations_sql=(
+                "INSERT INTO sqlbuild_state._sqlbuild_resource_costs "
+                "SELECT * REPLACE ('older-' || observation_id AS observation_id, "
+                "observed_at - INTERVAL 1 HOUR AS observed_at) "
+                "FROM sqlbuild_state._sqlbuild_resource_costs"
+            ),
+            expected_observations=1,
+            removed_after_build="sql/models",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_cost_history_in_the_loader_schema_when_running_the_janitor_then_it_prunes_there(
+    tmp_path: Path, test_case: OwnTablesPruneE2ETestCase
+) -> None:
+    project_dir: Path = prepare_preserve_own_tables_project(
+        tmp_path=tmp_path,
+        target_lines=test_case.target_lines,
+        adapter_source=_NO_DEFAULT_SCHEMA_COST_ADAPTER,
+    )
+    warehouse: Path = project_dir / "warehouse.duckdb"
+
+    build: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "build"), project_dir=project_dir
+    )
+    shutil.rmtree(project_dir / test_case.removed_after_build, ignore_errors=True)
+    execute_duckdb(db_path=warehouse, sql=test_case.older_observations_sql)
+    before: list[tuple[Any, ...]] = query_duckdb(
+        db_path=warehouse, sql="SELECT count(*) FROM sqlbuild_state._sqlbuild_resource_costs"
+    )
+    janitor: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "janitor", "--auto-approve"), project_dir=project_dir
+    )
+    after: list[tuple[Any, ...]] = query_duckdb(
+        db_path=warehouse,
+        sql="SELECT count(*), count(*) FILTER (WHERE observation_id LIKE 'older-%') "
+        "FROM sqlbuild_state._sqlbuild_resource_costs",
+    )
+
+    assert build.returncode == 0, build.stdout + build.stderr
+    assert before == [(2 * test_case.expected_observations,)]
+    assert janitor.returncode == 0, janitor.stdout + janitor.stderr
+    assert after == [(test_case.expected_observations, 0)], janitor.stdout + janitor.stderr
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        OwnTablesPlanFallbackE2ETestCase(
+            description="a source-only plan reads state from the loader schema",
+            target_lines='schema = "preserve"\nloader_schema = "sqlbuild_state"\n',
+            selection="source:raw_orders",
+            expected_listed_schemas=frozenset({"main", "sqlbuild_state"}),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_preserve_target_when_planning_no_model_then_state_is_never_read_from_preserve(
+    tmp_path: Path, test_case: OwnTablesPlanFallbackE2ETestCase
+) -> None:
+    project_dir: Path = prepare_preserve_own_tables_project(
+        tmp_path=tmp_path,
+        target_lines=test_case.target_lines,
+        adapter_source=_NO_DEFAULT_SCHEMA_COST_ADAPTER,
+    )
+    (project_dir / "sql" / "sources").mkdir(parents=True)
+    (project_dir / "sql" / "sources" / "raw.yml").write_text(
+        "sources:\n  - name: raw_orders\n    description: Raw orders.\n"
+        "    schema: main\n    table: raw_orders\n"
+    )
+
+    plan: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "plan", "--select", test_case.selection), project_dir=project_dir
+    )
+
+    assert plan.returncode == 0, plan.stdout + plan.stderr
+    assert recalled_listing_schemas(project_dir=project_dir) == test_case.expected_listed_schemas
+    assert "'preserve'" not in recalled_statement_text(project_dir=project_dir)

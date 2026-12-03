@@ -1,6 +1,6 @@
 <!-- generated-by: sqlbuild skills -->
 
-# Overview
+# Adapters
 
 > Supported database engines and their connection configuration.
 

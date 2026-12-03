@@ -178,6 +178,10 @@ pub enum Action {
     RunVars,
     #[serde(rename = "run.load")]
     RunLoad,
+    #[serde(rename = "run.clone")]
+    RunClone,
+    #[serde(rename = "run.janitor")]
+    RunJanitor,
     #[serde(rename = "trigger.toggle")]
     TriggerToggle,
     #[serde(rename = "sensor.reset_cursor")]
