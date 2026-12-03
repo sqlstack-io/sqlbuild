@@ -246,7 +246,10 @@ async fn record_versions(
             json!({
                 "resource_kind": "job",
                 "resource_name": job_key,
-                "version": {"job_key": job_key, "run_id": starting.run_id, "skipped": skip}
+                // The skip as servers before `job_key` read it; the job is beside it.
+                "version": {"job_key": job_key, "run_id": starting.run_id, "skipped": {
+                    "generation": skip.generation, "reason_code": skip.reason_code, "message": skip.message
+                }}
             }),
         )
         .await?;
@@ -423,13 +426,10 @@ pub(crate) async fn group_skipped_versions(
             let mut skip: SkippedVersion =
                 serde_json::from_value(payload["version"]["skipped"].clone())
                     .map_err(|error| ControlError::Invalid(error.to_string()))?;
-            // Skips recorded before they named their job still have it beside them.
-            if skip.job_key.is_empty() {
-                payload["version"]["job_key"]
-                    .as_str()
-                    .unwrap_or_default()
-                    .clone_into(&mut skip.job_key);
-            }
+            payload["version"]["job_key"]
+                .as_str()
+                .unwrap_or_default()
+                .clone_into(&mut skip.job_key);
             let invocation: String = row["invocation_id"].as_str().unwrap_or_default().to_owned();
             skipped.entry(invocation).or_default().insert(skip);
         }
