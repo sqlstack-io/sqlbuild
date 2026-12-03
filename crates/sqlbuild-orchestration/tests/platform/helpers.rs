@@ -215,6 +215,7 @@ pub(crate) async fn wait_for_webhook(
     );
 }
 
+/// A worker-written `platform_heartbeat` that no server wrote, stamped now, whose payload a server's can't be.
 pub(crate) async fn publish_platform_impostor(store: &ControlStore, identity: (Uuid, Uuid)) {
     let mut requested = request(identity, 42, 0, &["orders"]);
     requested.image_id = None;
@@ -243,10 +244,8 @@ pub(crate) async fn publish_platform_impostor(store: &ControlStore, identity: (U
                 ("event_schema_version".into(), RecallValue::Integer(1)),
                 ("event_kind".into(), RecallValue::Text("runtime".into())),
                 ("severity".into(), RecallValue::Text("info".into())),
-                (
-                    "occurred_at".into(),
-                    RecallValue::Text("2026-01-01T00:00:00Z".into()),
-                ),
+                // Now, so it falls inside every window a platform reader looks at.
+                ("occurred_at".into(), RecallValue::Text(Utc::now().to_rfc3339())),
                 ("producer".into(), RecallValue::Text("platform".into())),
                 ("invocation_sequence".into(), RecallValue::Integer(0)),
                 (

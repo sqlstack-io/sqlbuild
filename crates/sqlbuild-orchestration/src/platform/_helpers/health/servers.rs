@@ -12,7 +12,8 @@ use crate::store::errors::ControlError;
 use crate::store::main::query_records::query_records;
 use crate::store::models::{ControlTransaction, Parameter};
 
-/// Newest first; a server drops off once it has not checked in for `SERVER_LISTED_SECONDS`.
+/// Newest first; a server drops off once it has not checked in for `SERVER_LISTED_SECONDS`. Only heartbeats the
+/// servers wrote count: a run's worker can store events of any type, but never under a `platform/` invocation.
 pub(crate) async fn recent_servers(
     transaction: ControlTransaction,
 ) -> Result<(ControlTransaction, Vec<ServerCheckIn>), ControlError> {
@@ -20,7 +21,8 @@ pub(crate) async fn recent_servers(
     let (transaction, rows): (ControlTransaction, Vec<StoredPlatformEvent>) = query_records(
         transaction,
         "SELECT storage_id,event_id,occurred_at,event_type,payload FROM recall_events \
-         WHERE event_type='platform_heartbeat' AND occurred_at>=$1 ORDER BY occurred_at DESC, storage_id DESC",
+         WHERE producer='platform' AND invocation_id LIKE 'platform/%' AND event_type='platform_heartbeat' \
+         AND occurred_at>=$1 ORDER BY occurred_at DESC, storage_id DESC",
         vec![Parameter::Time(since)],
     )
     .await?;

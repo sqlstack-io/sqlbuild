@@ -5,7 +5,10 @@ use std::time::Duration;
 use axum::Router;
 use axum::routing::post;
 
+use crate::credentials::models::DefaultRole;
 use crate::health::models::ServerHealth;
+use crate::platform::main::person_reads::read_person_problems::read_person_problems;
+use uuid::Uuid;
 use crate::platform::main::installation::run_maintenance::run_maintenance;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store::main::migrate_store::migrate_store;
@@ -81,6 +84,14 @@ fn given_a_location_outage_when_webhook_delivery_retries_then_all_health_facts_s
                 test_case.description
             );
             publish_platform_impostor(store, (location, published.snapshot_id)).await;
+            let listed: Vec<_> = read_person_problems(store, Uuid::now_v7(), DefaultRole::None)
+                .await
+                .expect("a heartbeat a worker wrote leaves the problems read working")
+                .servers
+                .into_iter()
+                .map(|server| server.server_id)
+                .collect();
+            assert_eq!(listed, [replica_id], "only servers are listed as servers");
 
             let state = Arc::new(Mutex::new(WebhookState {
                 status: test_case.initial_status,
