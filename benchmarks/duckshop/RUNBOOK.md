@@ -215,8 +215,8 @@ time it would stamp on a shipment that vanished.
 version on the second build. On a warehouse that needs one validity type, such as BigQuery, the
 first keeps `DATE` throughout and the second stamps timestamps throughout. Their
 `edge_delivery_status_versions_follow_on` audit fails if a changed shipment's next version does
-not start where its first version closed: on the same load day for the first, and within the
-second build's run for the second.
+not start where its first version closed: on the same load day for the first, and on the
+second build's run day for the second, whose `valid_from` is a `DATE`.
 `int_edge_delivery_versions_appended` appends the log with an exclusive cursor into a table named
 by its alias, `edge_delivery_versions_log`: the first build keeps the first load's versions, which
 all share its earliest load time, and the second starts at that table's watermark and appends only
