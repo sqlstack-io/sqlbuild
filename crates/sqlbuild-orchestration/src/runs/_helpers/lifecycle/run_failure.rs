@@ -131,7 +131,7 @@ pub(crate) async fn publish_run_failure(
     );
     let run_kind: RunKind = serde_json::from_value(run["kind"].clone()).map_err(invalid)?;
     let mut roots: Vec<GroupRootFailure> = Vec::new();
-    if run_kind == RunKind::Group {
+    if run_kind == RunKind::JobGroup {
         (transaction, roots) = root_failures(transaction, request.run_id).await?;
     }
     let root_failure_count = i64::try_from(roots.len()).unwrap_or(i64::MAX);

@@ -55,7 +55,7 @@ async fn claim_rows(store: &ControlStore, sql: &str) -> Vec<(String, u128)> {
 }
 
 pub(crate) async fn slot_counts(store: &ControlStore) -> BTreeMap<String, i64> {
-    let sql = "SELECT group_key, count(*) FROM sqb_concurrency_slots GROUP BY group_key";
+    let sql = "SELECT pool_key, count(*) FROM sqb_pool_slots GROUP BY pool_key";
     let ControlStore::Postgres(pool) = store else {
         let ControlStore::Sqlite(path) = store else {
             unreachable!()
@@ -269,7 +269,7 @@ pub(crate) async fn publish_dependency_group(
             "inventory_job": {"description": "Build inventory", "selection": ["inventory"]}
         }),
     );
-    input.documents.insert("groups".into(), serde_json::json!({"nightly_job_group": {
+    input.documents.insert("job_groups".into(), serde_json::json!({"nightly_job_group": {
         "description": "Stage, then build orders and inventory",
         "selection": ["customers", "inventory", "orders"],
         "jobs": {"staging_job": [], "marts_job": ["staging_job"], "inventory_job": ["staging_job"]},

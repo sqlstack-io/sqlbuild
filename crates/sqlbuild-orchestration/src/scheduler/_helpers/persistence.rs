@@ -56,7 +56,7 @@ pub(crate) async fn persist_ticks(
                 requested_by: "system:scheduler".into(),
                 priority: 0,
                 selection: trigger.job_json.selection.clone(),
-                write_set: if trigger.run_kind == RunKind::Group {
+                write_set: if trigger.run_kind == RunKind::JobGroup {
                     Default::default()
                 } else {
                     inputs.write_set.clone()

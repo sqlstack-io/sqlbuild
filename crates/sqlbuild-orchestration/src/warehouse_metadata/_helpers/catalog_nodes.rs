@@ -115,7 +115,7 @@ pub(crate) async fn latest_attempts(
     transaction: ControlTransaction,
     (location_id, target): (Uuid, &str),
 ) -> Result<(ControlTransaction, HashMap<String, CatalogNodeOutcome>), ControlError> {
-    let newest = "SELECT run_id, status, queued_at FROM sqb_runs WHERE location_id=$1 AND target=$2 AND kind<>'group' \
+    let newest = "SELECT run_id, status, queued_at FROM sqb_runs WHERE location_id=$1 AND target=$2 AND kind<>'job_group' \
         ORDER BY queued_at DESC, run_id DESC";
     let (transaction, attempts): (_, Vec<Attempt>) = query_records(transaction,
         &format!("SELECT n.node_key,n.run_id,n.status,n.ended_at,n.finished_storage_id FROM (\

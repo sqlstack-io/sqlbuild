@@ -15,7 +15,7 @@ pub(crate) async fn queue_run(
     request: &RunRequest,
 ) -> Result<ControlTransaction, ControlError> {
     let mut transaction = queue_one(transaction, request).await?;
-    if request.kind == RunKind::Group {
+    if request.kind == RunKind::JobGroup {
         let children;
         (transaction, children) = frozen_group_children(transaction, request).await?;
         for child in children {

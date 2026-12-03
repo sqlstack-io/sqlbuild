@@ -114,7 +114,7 @@ fn given_a_published_job_when_a_run_narrows_it_then_only_the_jobs_own_selected_n
                 "customer_sync": {"description": "Customers", "selection": ["customers"]},
             }));
             input.documents.insert(
-                "groups".into(),
+                "job_groups".into(),
                 json!({"nightly": {
                 "description": "Both jobs", "selection": ["customers", "inventory", "orders"],
                 "jobs": {"customer_sync": ["daily_orders"], "daily_orders": []}}}),

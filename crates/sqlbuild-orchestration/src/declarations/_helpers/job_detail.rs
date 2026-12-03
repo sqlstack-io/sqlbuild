@@ -28,7 +28,7 @@ pub(crate) fn declared_job(
         definitions.groups.get(job_key),
     ) {
         (Some(job), _) => Ok((RunKind::Job, job.clone(), Vec::new())),
-        (None, Some(group)) => Ok((RunKind::Group, group.job.clone(), members_in_order(group))),
+        (None, Some(group)) => Ok((RunKind::JobGroup, group.job.clone(), members_in_order(group))),
         (None, None) => Err(ControlError::Invalid(
             "published job is absent from its snapshot".into(),
         )),

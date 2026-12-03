@@ -92,7 +92,7 @@ fn given_a_member_with_retry_when_it_fails_in_a_group_then_it_retries_inside_the
                 "marts_job": {"description": "Build orders", "selection": ["orders"]}
             }));
             input.documents.insert(
-                "groups".into(),
+                "job_groups".into(),
                 json!({"nightly_job_group": {
                     "description": "Stage then build orders", "selection": ["customers", "orders"],
                     "jobs": {"staging_job": [], "marts_job": ["staging_job"]}

@@ -154,7 +154,7 @@ pub(crate) async fn publish_change(
             vec![Parameter::Id(request.run_id)],
         )
         .await?;
-        cancel_unstarted = rows.first().and_then(|row| row["kind"].as_str()) != Some("group");
+        cancel_unstarted = rows.first().and_then(|row| row["kind"].as_str()) != Some(RunKind::JobGroup.as_str());
     }
     if cancel_unstarted {
         let terminal = RunChangeRequest {

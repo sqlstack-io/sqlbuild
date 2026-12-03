@@ -86,7 +86,7 @@ fn given_a_failed_group_when_rerun_after_redeploy_then_only_unfinished_nodes_ret
                 "marts": {"description": "Build inventory", "selection": ["inventory"], "pools": {"inventory_limit": {"amount": 1, "limit": 100}}},
                 "completed": {"description": "Build products and shipments", "selection": ["products", "shipments"]}
             }));
-            input.documents.insert("groups".into(), json!({"daily_orders": {
+            input.documents.insert("job_groups".into(), json!({"daily_orders": {
                 "description": "Build daily orders", "selection": ["customers", "orders", "inventory", "products", "shipments"],
                 "pools": {"warehouse": {"amount": 1, "limit": 100}}, "jobs": {"staging": [], "marts": ["completed"], "completed": ["staging"]},
                 "pin_version": true

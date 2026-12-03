@@ -34,14 +34,14 @@ pub(crate) async fn queue_states(
         .collect();
     let (transaction, rows) = query(
         transaction,
-        "SELECT group_key AS held, run_id FROM sqb_concurrency_slots",
+        "SELECT pool_key AS held, run_id FROM sqb_pool_slots",
         vec![],
     )
     .await?;
     let slots: Vec<QueueHolder> = decoded(rows)?;
     let (mut transaction, rows) = query(transaction,
         "SELECT r.run_id, r.job_key FROM sqb_runs r WHERE r.location_id=$1 AND r.target=$2 AND r.job_key IS NOT NULL \
-         AND (r.worker_instance IS NOT NULL OR (r.kind='group' AND r.status='running'))",
+         AND (r.worker_instance IS NOT NULL OR (r.kind='job_group' AND r.status='running'))",
         scope).await?;
     let running: Vec<RunningJob> = decoded(rows)?;
     let mut groups: BTreeMap<Uuid, GroupContext> = BTreeMap::new();

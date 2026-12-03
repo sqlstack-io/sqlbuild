@@ -27,4 +27,4 @@ pub(crate) const CONCURRENCY_SETTING: &str = "concurrency";
 pub(crate) const IGNORE_AUDIT_FAILURES_SETTING: &str = "ignore_audit_failures";
 
 /// The snapshot documents that declare jobs, groups and triggers.
-pub(crate) const DEFINITION_DOCUMENTS: [&str; 3] = ["jobs", "groups", "triggers"];
+pub(crate) const DEFINITION_DOCUMENTS: [&str; 3] = ["jobs", "job_groups", "triggers"];

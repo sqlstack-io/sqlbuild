@@ -182,7 +182,7 @@ const VERSION_1_LIVE_WORK: &str = "ALTER TABLE sqb_schema_version ADD COLUMN ver
     '018f0000-0000-7000-8000-000000000002', 'job', 'manual', 'daily_orders', \
     '018f0000-0000-7000-8000-000000000007', '018f0000-0000-7000-8000-000000000007', 'admin', '[]', \
     '{}', 'digest-3', 'running', '2026-11-01T11:00:00Z', '{}', 14); \
-    INSERT INTO sqb_concurrency_slots (group_key, slot, run_id) VALUES \
+    INSERT INTO sqb_pool_slots (pool_key, slot, run_id) VALUES \
     ('orders', 1, '018f0000-0000-7000-8000-000000000009'); \
     INSERT INTO sqb_documents (document_hash, body) VALUES ('document-1', ''); \
     INSERT INTO sqb_snapshot_documents (snapshot_id, kind, document_hash) VALUES \
@@ -192,7 +192,7 @@ const VERSION_1_LIVE_WORK: &str = "ALTER TABLE sqb_schema_version ADD COLUMN ver
     '018f0000-0000-7000-8000-000000000001', 'prod', '2026-11-01T10:03:00Z', 'analytics', \
     'orders_present', 'error', '{}', '2026-11-01T10:04:00Z')";
 /// Writes version 2 allows: a skipped run, a second slot for one run and a connection document.
-const VERSION_2_WRITES: &str = "INSERT INTO sqb_concurrency_slots (group_key, slot, run_id) VALUES \
+const VERSION_2_WRITES: &str = "INSERT INTO sqb_pool_slots (pool_key, slot, run_id) VALUES \
     ('orders', 2, '018f0000-0000-7000-8000-000000000009'); \
     INSERT INTO sqb_snapshot_documents (snapshot_id, kind, document_hash) VALUES \
     ('018f0000-0000-7000-8000-000000000002', 'connection', 'document-1')";
@@ -203,7 +203,7 @@ const AUDITS_AFTER_UPGRADE: &str = "SELECT audit_name || CASE WHEN ignored THEN 
     FROM audit_results";
 const JOINED_REFERENCES: &str = "SELECT 'run nodes ' || CAST(COUNT(*) AS TEXT) AS item FROM sqb_run_nodes \
     JOIN sqb_runs USING (run_id) UNION ALL SELECT 'slots ' || CAST(COUNT(*) AS TEXT) \
-    FROM sqb_concurrency_slots JOIN sqb_runs USING (run_id) UNION ALL SELECT 'child runs ' \
+    FROM sqb_pool_slots JOIN sqb_runs USING (run_id) UNION ALL SELECT 'child runs ' \
     || CAST(COUNT(*) AS TEXT) FROM sqb_runs child JOIN sqb_runs parent ON parent.run_id = child.parent_run_id \
     UNION ALL SELECT 'documents ' || CAST(COUNT(*) AS TEXT) FROM sqb_snapshot_documents \
     JOIN sqb_documents USING (document_hash) UNION ALL SELECT 'runs ' || CAST(COUNT(*) AS TEXT) FROM sqb_runs";

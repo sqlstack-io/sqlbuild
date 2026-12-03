@@ -26,7 +26,7 @@ pub(crate) fn decode_definitions(
 ) -> Result<Definitions, String> {
     let mut definitions = Definitions {
         jobs: document(documents, "jobs")?,
-        groups: document(documents, "groups")?,
+        groups: document(documents, "job_groups")?,
         roles: documents.get("roles").cloned(),
         ..Definitions::default()
     };

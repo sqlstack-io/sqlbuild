@@ -145,7 +145,7 @@ pub(crate) async fn start_group_case(
     input.documents.insert("jobs".into(), case["jobs"].clone());
     input
         .documents
-        .insert("groups".into(), case["groups"].clone());
+        .insert("job_groups".into(), case["groups"].clone());
     input.documents.insert(
         "roles".into(),
         json!({SUPPORT_ROLE: {"description": "Answer order questions", "grants": support_grants}}),

@@ -226,7 +226,7 @@ pub(crate) fn upgrade_snapshot(
             "resolved_concurrency": {"limit": 4}}}),
     );
     input.documents.insert(
-        "groups".into(),
+        "job_groups".into(),
         serde_json::json!({"nightly_group": {"description": "Everything nightly",
             "selection": ["orders"], "jobs": {"orders": []}, "resolved_concurrency": {"limit": 4}}}),
     );
@@ -524,7 +524,7 @@ pub(crate) fn group_snapshot(location: uuid::Uuid) -> crate::snapshots::models::
         }),
     );
     input.documents.insert(
-        "groups".into(),
+        "job_groups".into(),
         serde_json::json!({"nightly_job_group": {
             "description": "Stage then build orders", "selection": ["customers", "orders"],
             "jobs": {"staging_job": [], "marts_job": ["staging_job"]}

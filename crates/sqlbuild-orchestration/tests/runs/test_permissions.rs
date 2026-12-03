@@ -130,7 +130,7 @@ fn given_scoped_person_roles_when_jobs_request_sensitive_settings_then_only_admi
                     "daily_orders": {"description":"Build orders", "selection":["orders"], "settings":inputs["job_settings"][settings_index]},
                     "customers": {"description":"Build customers", "selection":["customers"], "settings":inputs["job_settings"][0]}
                 }));
-                    input.documents.insert("groups".into(), json!({"orders_group": {"description":"Build both jobs", "selection":["customers","orders"], "jobs":{"daily_orders":[],"customers":[]}}}));
+                    input.documents.insert("job_groups".into(), json!({"orders_group": {"description":"Build both jobs", "selection":["customers","orders"], "jobs":{"daily_orders":[],"customers":[]}}}));
                     let published = publish_snapshot(store, &input)
                         .await
                         .expect("publish immutable job");

@@ -281,7 +281,7 @@ async fn group_policy(
     let Some(job_key) = group
         .job_key
         .as_ref()
-        .filter(|_| group.kind == RunKind::Group)
+        .filter(|_| group.kind == RunKind::JobGroup)
     else {
         return Ok((transaction, None));
     };
@@ -301,7 +301,7 @@ pub(crate) async fn version_policies(
 ) -> Result<ControlTransaction, ControlError> {
     let pinned: BTreeSet<Uuid> = runs
         .iter()
-        .filter(|run| run.kind == RunKind::Group)
+        .filter(|run| run.kind == RunKind::JobGroup)
         .map(|run| run.snapshot_id)
         .collect();
     let (transaction, mut frozen) = frozen_definitions(transaction, pinned.iter().copied()).await?;
@@ -315,7 +315,7 @@ pub(crate) async fn version_policies(
             Err(error) => return Err(error),
         }
     }
-    for run in runs.iter_mut().filter(|run| run.kind == RunKind::Group) {
+    for run in runs.iter_mut().filter(|run| run.kind == RunKind::JobGroup) {
         run.version_policy = run
             .job_key
             .as_ref()
@@ -332,7 +332,7 @@ pub(crate) async fn skipped_versions(
 ) -> Result<ControlTransaction, ControlError> {
     let invocations: Vec<String> = runs
         .iter()
-        .filter(|run| run.kind == RunKind::Group)
+        .filter(|run| run.kind == RunKind::JobGroup)
         .map(|run| format!("scheduler/{}", run.run_id))
         .collect();
     let mut skipped: BTreeMap<String, BTreeSet<SkippedVersion>> = BTreeMap::new();

@@ -28,7 +28,7 @@ pub const JANITOR_DOCUMENT: &str = "janitor";
 pub(crate) const SNAPSHOT_DOCUMENT_KINDS: [&str; 11] = [
     JOBS_DOCUMENT,
     JANITOR_DOCUMENT,
-    "groups",
+    "job_groups",
     "triggers",
     "roles",
     "lineage",

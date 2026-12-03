@@ -66,7 +66,7 @@ fn given_a_wide_group_when_only_the_last_node_has_not_started_then_all_chunks_mu
                     "destination": {"description": "Destination", "selection": ["orders"]}
                 }),
             );
-            input.documents.insert("groups".into(), json!({
+            input.documents.insert("job_groups".into(), json!({
                 "wide_orders": {"description": "Wide group", "selection": selection, "jobs": {"source": []}}
             }));
             input.documents.insert("triggers".into(), json!({

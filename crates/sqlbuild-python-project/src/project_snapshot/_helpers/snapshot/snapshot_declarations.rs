@@ -190,7 +190,7 @@ pub(crate) fn compile_declarations(
     if inventory.is_empty() && declarations.is_empty() {
         return Ok(input);
     }
-    if ["jobs", "groups", "triggers"]
+    if ["jobs", "job_groups", "triggers"]
         .iter()
         .any(|key| input.documents.contains_key(*key))
     {
@@ -398,7 +398,7 @@ pub(crate) fn compile_declarations(
         .collect();
     for (key, document) in [
         ("jobs", serde_json::to_value(jobs)),
-        ("groups", serde_json::to_value(groups)),
+        ("job_groups", serde_json::to_value(groups)),
         ("triggers", serde_json::to_value(triggers)),
     ] {
         input.documents.insert(

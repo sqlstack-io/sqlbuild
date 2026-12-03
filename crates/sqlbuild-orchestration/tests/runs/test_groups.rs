@@ -71,7 +71,7 @@ fn given_a_pinned_group_when_redeployed_and_cancelled_then_children_keep_scope_a
                 "staging": {"description": "Stage customers", "selection": ["customers"], "pools": {"warehouse": {"amount": 1, "limit": 100}}},
                 "marts": {"description": "Build orders", "selection": ["orders"], "pools": {"warehouse": {"amount": 1, "limit": 100}}}
             }));
-            input.documents.insert("groups".into(), json!({"daily_orders": {
+            input.documents.insert("job_groups".into(), json!({"daily_orders": {
                 "description": "Stage then build orders", "selection": ["customers", "orders"],
                 "pools": {"warehouse": {"amount": 1, "limit": 100}}, "jobs": {"staging": [], "marts": ["staging"]}
             }}));
@@ -169,7 +169,7 @@ fn given_a_pinned_group_when_redeployed_and_cancelled_then_children_keep_scope_a
                 .get_mut("inventory")
                 .expect("inventory")
                 .definition["deps"] = json!(["customers"]);
-            input.documents.get_mut("groups").expect("groups")["daily_orders"]["selection"] =
+            input.documents.get_mut("job_groups").expect("job groups")["daily_orders"]["selection"] =
                 json!(["customers", "inventory"]);
             publish_snapshot(store, &input)
                 .await
@@ -353,7 +353,7 @@ fn given_opposing_parent_and_child_limits_when_advancing_groups_then_both_groups
                 "orders_job": {"description": "Build orders", "selection": ["orders"], "pools": {"inventory_limit": {"amount": 1, "limit": 100}}},
                 "inventory_job": {"description": "Build inventory", "selection": ["customers"], "pools": {"orders_limit": {"amount": 1, "limit": 100}}}
             }));
-            input.documents.insert("groups".into(), json!({
+            input.documents.insert("job_groups".into(), json!({
                 "orders_group": {"description": "Orders group", "selection": ["orders"], "pools": {"orders_limit": {"amount": 1, "limit": 100}}, "jobs": {"orders_job": []}},
                 "inventory_group": {"description": "Inventory group", "selection": ["customers"], "pools": {"inventory_limit": {"amount": 1, "limit": 100}}, "jobs": {"inventory_job": []}}
             }));
@@ -495,7 +495,7 @@ fn given_group_members_with_different_audit_settings_when_run_then_each_keeps_it
                 }),
             );
             input.documents.insert(
-                "groups".into(),
+                "job_groups".into(),
                 json!({"daily_orders": {
                     "description": "Both members at once", "selection": ["customers", "orders"],
                     "jobs": {first_job: [], second_job: []}

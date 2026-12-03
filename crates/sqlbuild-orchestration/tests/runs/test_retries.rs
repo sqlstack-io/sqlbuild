@@ -830,7 +830,7 @@ fn given_a_claimed_retry_a_failed_input_or_a_group_retry_when_more_fails_or_a_pe
                 json!({"staging": {"description": "Stage customers", "selection": ["customers"]}}),
             );
             input.documents.insert(
-                "groups".into(),
+                "job_groups".into(),
                 json!({"nightly": {"description": "Build nightly", "selection": ["customers"],
                     "jobs": {"staging": []},
                     "on_failure": {"retries": 1, "retry_delay_seconds": 3600}}}),

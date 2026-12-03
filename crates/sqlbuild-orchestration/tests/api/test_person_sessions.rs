@@ -98,7 +98,7 @@ fn given_browser_session_roles_when_work_is_requested_then_scope_revocation_and_
             input.documents.get_mut("jobs").expect("jobs")["orders"]["pools"] =
                 json!({"warehouse_heavy": {"amount": 2, "limit": 3}});
             input.documents.insert(
-                "groups".into(),
+                "job_groups".into(),
                 json!({"nightly": {"description": "Nightly orders", "selection": ["orders"], "jobs": {"orders": []}}}),
             );
             let sql_input: Value = serde_json::from_str(

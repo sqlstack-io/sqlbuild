@@ -696,7 +696,7 @@ pub(crate) async fn group_after_staging(
     let mut groups: Value = case["groups"].clone();
     groups["nightly_job_group"]["pin_version"] = json!(pin_version);
     input.documents.insert("jobs".into(), case["jobs"].clone());
-    input.documents.insert("groups".into(), groups);
+    input.documents.insert("job_groups".into(), groups);
     publish_snapshot(store, &input).await.expect("publish");
     let context = AuditContext {
         actor: "test-operator".into(),
@@ -786,7 +786,7 @@ pub(crate) fn group_snapshot(location: Uuid, members: &[(&str, &str, &[&str])]) 
     let selection: BTreeSet<&str> = members.iter().map(|(_, node, _)| *node).collect();
     input.documents.insert("jobs".into(), json!(jobs));
     input.documents.insert(
-        "groups".into(),
+        "job_groups".into(),
         json!({"nightly_job_group": {
             "description": "Nightly", "selection": selection, "jobs": waits, "dependency_failure": skip
         }}),

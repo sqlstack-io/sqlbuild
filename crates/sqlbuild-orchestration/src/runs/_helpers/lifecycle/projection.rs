@@ -45,7 +45,7 @@ pub(crate) async fn project_change(
     if matches!(request.change, RunChange::Finished { .. }) {
         transaction = release_nodes(transaction, request.run_id, None).await?;
         for statement in [
-            "DELETE FROM sqb_concurrency_slots WHERE run_id=$1",
+            "DELETE FROM sqb_pool_slots WHERE run_id=$1",
             "UPDATE sqb_runs SET worker_instance=NULL, container_id=NULL, claimed_at=NULL, \
              last_heartbeat_at=NULL WHERE run_id=$1",
         ] {

@@ -54,7 +54,7 @@ fn given_a_snapshot_with_an_old_form_sensor_when_the_store_upgrades_then_its_job
                 "orders": {"description": "Refresh orders", "selection": ["customers", "orders"],
                     "on_failure": {"retries": 1, "retry_delay_seconds": 0}}
             }));
-            input.documents.insert("groups".into(), json!({
+            input.documents.insert("job_groups".into(), json!({
                 "nightly": {"description": "Orders nightly", "selection": ["customers", "orders"],
                     "jobs": {"orders": []}}
             }));

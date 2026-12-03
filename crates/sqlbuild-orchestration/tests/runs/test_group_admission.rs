@@ -71,7 +71,7 @@ fn given_mixed_physical_and_parent_waiters_when_admitting_then_priority_and_queu
                     "jobs".into(),
                     json!({"stage": {"description": "Build orders", "selection": ["orders"]}}),
                 );
-                input.documents.insert("groups".into(), json!({"daily": {"description": "Group orders", "selection": ["orders"], "pools": {"warehouse": {"amount": 1, "limit": 100}}, "jobs": {"stage": []}}}));
+                input.documents.insert("job_groups".into(), json!({"daily": {"description": "Group orders", "selection": ["orders"], "pools": {"warehouse": {"amount": 1, "limit": 100}}, "jobs": {"stage": []}}}));
                 let published = publish_snapshot(store, &input).await.expect("publish");
                 let mut physical = request(
                     (location, published.snapshot_id),
@@ -183,7 +183,7 @@ fn given_group_children_sharing_a_limit_of_one_when_claiming_then_they_run_one_a
             input.documents.insert("jobs".into(), case["jobs"].clone());
             input
                 .documents
-                .insert("groups".into(), case["groups"].clone());
+                .insert("job_groups".into(), case["groups"].clone());
             publish_snapshot(store, &input).await.expect("publish");
             request_job_run(
                 store,
@@ -287,7 +287,7 @@ fn given_an_unserved_queued_group_when_dispatching_an_eligible_scope_then_unknow
             for location in [unserved, served] {
                 let mut input = snapshot(location);
                 input.documents.insert("jobs".into(), json!({"stage": {"description": "Build orders", "selection": ["orders"], "pools": if location == unserved {one_slot_each(&["inventory_limit"])} else {json!({})}}}));
-                input.documents.insert("groups".into(), json!({"daily": {"description": "Group orders", "selection": ["orders"], "jobs": {"stage": []}}}));
+                input.documents.insert("job_groups".into(), json!({"daily": {"description": "Group orders", "selection": ["orders"], "jobs": {"stage": []}}}));
                 publish_snapshot(store, &input).await.expect("publish");
                 request_job_run(
                     store,
@@ -513,7 +513,7 @@ fn given_capacity_and_multistage_cycles_when_replicas_admit_and_resume_groups_th
                     groups.insert(format!("orders_group_{index}"), json!({"description": "Complete a synthetic group", "selection": selection, "pools": one_slot_each(parent.holds), "jobs": members}));
                 }
                 input.documents.insert("jobs".into(), json!(jobs));
-                input.documents.insert("groups".into(), json!(groups));
+                input.documents.insert("job_groups".into(), json!(groups));
                 publish_snapshot(store, &input)
                     .await
                     .expect("publish groups");
@@ -661,7 +661,7 @@ fn given_an_older_blocked_allow_group_when_an_independent_generation_is_queued_t
                 "jobs".into(),
                 json!({"stage": {"description": "Build a pinned stage", "selection": ["orders"]}}),
             );
-            input.documents.insert("groups".into(), json!({"daily": {"description": "Allow independent generations", "selection": ["orders"], "pools": {"orders_limit": {"amount": 1, "limit": 100}}, "jobs": {"stage": []}}}));
+            input.documents.insert("job_groups".into(), json!({"daily": {"description": "Allow independent generations", "selection": ["orders"], "pools": {"orders_limit": {"amount": 1, "limit": 100}}, "jobs": {"stage": []}}}));
             let first = publish_snapshot(store, &input)
                 .await
                 .expect("first snapshot");
@@ -683,9 +683,9 @@ fn given_an_older_blocked_allow_group_when_an_independent_generation_is_queued_t
             input.generation = 2;
             input.documents.get_mut("jobs").expect("jobs")["stage"]["selection"] =
                 json!(["inventory"]);
-            input.documents.get_mut("groups").expect("groups")["daily"]["selection"] =
+            input.documents.get_mut("job_groups").expect("job groups")["daily"]["selection"] =
                 json!(["inventory"]);
-            input.documents.get_mut("groups").expect("groups")["daily"]["pools"] =
+            input.documents.get_mut("job_groups").expect("job groups")["daily"]["pools"] =
                 one_slot_each(&["inventory_limit"]);
             publish_snapshot(store, &input)
                 .await
@@ -819,7 +819,7 @@ fn given_a_large_healthy_project_with_blocked_groups_when_claiming_then_unrelate
             let jobs = (0..test_case.group_count).map(|index| (format!("job_{index}"), json!({"description": "Build orders", "selection": ["orders"], "pools": {"warehouse": {"amount": 1, "limit": 100}}}))).collect::<serde_json::Map<_, _>>();
             let groups = (0..test_case.group_count).map(|index| (format!("group_{index}"), json!({"description": "Independent order group", "selection": ["orders"], "jobs": {format!("job_{index}"): []}}))).collect::<serde_json::Map<_, _>>();
             input.documents.insert("jobs".into(), json!(jobs));
-            input.documents.insert("groups".into(), json!(groups));
+            input.documents.insert("job_groups".into(), json!(groups));
             input.documents.insert(
                 "columns".into(),
                 json!({"orders": "unused display metadata ".repeat(100000)}),

@@ -91,7 +91,7 @@ fn given_invalid_limits_or_reasons_when_publishing_then_the_snapshot_is_refused(
     for test_case in test_cases {
         let mut input = snapshot(Uuid::nil());
         input.documents.insert("jobs".into(), test_case.jobs);
-        input.documents.insert("groups".into(), test_case.groups);
+        input.documents.insert("job_groups".into(), test_case.groups);
         let refused = snapshot_definitions(&input).map(|_| ());
         assert!(
             matches!(&refused, Err(ControlError::Invalid(message)) if message == test_case.expected_error),

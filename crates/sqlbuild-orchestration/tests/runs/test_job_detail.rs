@@ -77,7 +77,7 @@ fn given_published_jobs_when_people_read_and_launch_them_then_listing_view_and_r
                 "customers": {"description": "Build customers", "selection": ["customers"]},
             }));
             input.documents.insert(
-                "groups".into(),
+                "job_groups".into(),
                 json!({"orders_group": {
                 "description": "Orders, then customers", "selection": ["customers", "orders"],
                 "pools": {"warehouse": {"amount": 1, "limit": 4}},

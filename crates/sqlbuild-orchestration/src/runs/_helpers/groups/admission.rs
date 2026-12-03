@@ -78,7 +78,7 @@ pub(crate) async fn limit_waiters(
     let (transaction, rows) = query(
         transaction,
         "SELECT c.request_json FROM sqb_runs c JOIN sqb_runs p ON p.run_id=c.parent_run_id \
-         WHERE p.kind='group' AND p.status='queued' AND p.cancel_requested_at IS NULL",
+         WHERE p.kind='job_group' AND p.status='queued' AND p.cancel_requested_at IS NULL",
         vec![],
     )
     .await?;
@@ -94,7 +94,7 @@ pub(crate) async fn limit_waiters(
         .into_iter()
         .map(|run| {
             let request = &run.request_json;
-            let members = if request.kind == RunKind::Group {
+            let members = if request.kind == RunKind::JobGroup {
                 children
                     .get(&request.run_id)
                     .map(Vec::as_slice)

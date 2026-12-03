@@ -28,7 +28,7 @@ pub async fn advance_groups<'a>(
     loop {
         let transaction = begin(store, TransactionMode::Read).await?;
         let (transaction, rows) = query(transaction,
-            "SELECT run_id FROM sqb_runs WHERE kind='group' AND status IN ('queued','running') \
+            "SELECT run_id FROM sqb_runs WHERE kind='job_group' AND status IN ('queued','running') \
              AND location_id=$1 AND target=$2 AND ($3 IS NULL OR run_id>$3) ORDER BY run_id LIMIT 100",
             vec![Parameter::Id(scope.0), Parameter::Text(scope.1.into()), Parameter::OptionalId(after)]).await?;
         commit(transaction).await?;

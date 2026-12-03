@@ -370,7 +370,7 @@ fn given_pool_amounts_above_this_servers_caps_when_reading_health_then_a_pool_ca
                 }),
             );
             input.documents.insert(
-                "groups".into(),
+                "job_groups".into(),
                 json!({"nightly_group": {"description": "Everything nightly",
                     "selection": ["customers", "orders"],
                     "pools": {"supplier_api": {"amount": 2, "limit": 2}},

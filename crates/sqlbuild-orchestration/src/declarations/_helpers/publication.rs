@@ -110,7 +110,7 @@ pub(crate) async fn publish_jobs(
             definitions
                 .groups
                 .iter()
-                .map(|(name, group)| (name, "group", &group.job)),
+                .map(|(name, group)| (name, "job_group", &group.job)),
         );
     for (name, kind, job) in jobs {
         let definition =

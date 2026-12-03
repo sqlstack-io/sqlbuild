@@ -31,7 +31,7 @@ pub(crate) async fn matching_transition(
         transaction,
         "SELECT n.status FROM sqb_run_nodes n JOIN sqb_runs r ON r.run_id=n.run_id \
          WHERE n.node_key=$1 AND n.finished_storage_id<$2 AND n.status IN ('success','failed') \
-         AND n.started_at IS NOT NULL AND r.location_id=$3 AND r.target=$4 AND r.kind<>'group' \
+         AND n.started_at IS NOT NULL AND r.location_id=$3 AND r.target=$4 AND r.kind<>'job_group' \
          ORDER BY n.finished_storage_id DESC LIMIT 1",
         vec![
             Parameter::Text(node.node_key.clone()),

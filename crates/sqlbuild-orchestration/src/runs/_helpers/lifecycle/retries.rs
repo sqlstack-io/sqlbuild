@@ -87,7 +87,7 @@ pub(crate) async fn queue_retry(
     let Some(policy) = policy else {
         return Ok((transaction, QueuedRetry::None));
     };
-    if source.kind == RunKind::Group {
+    if source.kind == RunKind::JobGroup {
         return queue_group_retry(transaction, &source, policy).await;
     }
     let (transaction, rows) = query(
@@ -195,7 +195,7 @@ pub(crate) async fn queue_node_retry(
     let Some(job_key) = source.job_key.clone().filter(|_| {
         row["cancel_requested_at"].is_null()
             && source.parent_run_id.is_none()
-            && source.kind != RunKind::Group
+            && source.kind != RunKind::JobGroup
     }) else {
         return Ok(transaction);
     };
@@ -477,7 +477,7 @@ pub(crate) async fn replace_queued_retries(
     let (mut transaction, rows) = query(
         transaction,
         "SELECT request_json FROM sqb_runs WHERE requested_by=$1 AND status='queued' AND worker_instance IS NULL \
-         AND parent_run_id IS NULL AND kind<>'group' AND cancel_requested_at IS NULL AND location_id=$2 AND target=$3 \
+         AND parent_run_id IS NULL AND kind<>'job_group' AND cancel_requested_at IS NULL AND location_id=$2 AND target=$3 \
          AND run_id<>$4 ORDER BY run_id",
         vec![
             Parameter::Text(RETRY_ACTOR.into()),

@@ -102,7 +102,7 @@ fn given_a_round_trip_split_across_jobs_when_the_group_runs_then_members_follow_
                 }),
             );
             input.documents.insert(
-                "groups".into(),
+                "job_groups".into(),
                 json!({"scoring_job_group": {
                     "description": "Score orders through the partner and report on them",
                     "selection": [

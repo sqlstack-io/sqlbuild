@@ -90,7 +90,7 @@ pub(crate) async fn frozen_job_request(
             requested_by: context.actor.clone(),
             priority: request.priority,
             selection: definition.selection,
-            write_set: if kind == RunKind::Group {
+            write_set: if kind == RunKind::JobGroup {
                 Default::default()
             } else {
                 inputs.write_set
@@ -133,7 +133,7 @@ async fn narrowed(
     (request, selection): (&JobRunRequest, BTreeSet<String>),
 ) -> Result<(ControlTransaction, BTreeSet<String>), ControlError> {
     let invalid = |message: &str| Err(ControlError::Invalid(message.into()));
-    if kind == RunKind::Group {
+    if kind == RunKind::JobGroup {
         return invalid("a job group cannot be narrowed; narrow one of its jobs");
     }
     let Some(planner) = planner else {

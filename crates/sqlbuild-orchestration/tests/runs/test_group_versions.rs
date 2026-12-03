@@ -157,7 +157,7 @@ fn given_a_version_that_cant_serve_a_member_when_that_member_starts_then_it_runs
         SkippedVersionTestCase {
             description: "SQLite, version 3 drops marts_job from the group",
             backend: Backend::Sqlite,
-            version_three: ("groups", "groups_without_marts"),
+            version_three: ("job_groups", "groups_without_marts"),
             expected_generation: 2,
             expected_skipped: MEMBER_REMOVED,
             expected_log: MEMBER_REMOVED_LOG,
@@ -173,7 +173,7 @@ fn given_a_version_that_cant_serve_a_member_when_that_member_starts_then_it_runs
         SkippedVersionTestCase {
             description: "PostgreSQL, version 3 drops marts_job from the group",
             backend: Backend::Postgres,
-            version_three: ("groups", "groups_without_marts"),
+            version_three: ("job_groups", "groups_without_marts"),
             expected_generation: 2,
             expected_skipped: MEMBER_REMOVED,
             expected_log: MEMBER_REMOVED_LOG,

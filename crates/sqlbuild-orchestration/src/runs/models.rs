@@ -52,7 +52,7 @@ pub struct SkippedVersion {
 #[serde(rename_all = "snake_case")]
 pub enum RunKind {
     Job,
-    Group,
+    JobGroup,
     Adhoc,
 }
 
@@ -61,7 +61,7 @@ impl RunKind {
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Job => "job",
-            Self::Group => "group",
+            Self::JobGroup => "job_group",
             Self::Adhoc => "adhoc",
         }
     }

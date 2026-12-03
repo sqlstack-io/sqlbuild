@@ -65,7 +65,7 @@ fn given_terminal_jobs_and_groups_when_selectors_retry_then_outcomes_scope_and_r
                 "orders": {"description": "Source orders", "selection": ["orders", "customers"]},
                 "inventory": {"description": "Sensor destination", "selection": ["orders", "customers"]}
             }));
-            input.documents.insert("groups".into(), json!({
+            input.documents.insert("job_groups".into(), json!({
                 "daily_orders": {"description": "Source group", "selection": ["orders", "customers"], "jobs": {"orders": []}}
             }));
             let selectors = ["completed", "success", "warn", "failed", "cancelled"];
@@ -386,7 +386,7 @@ fn given_terminal_jobs_and_groups_when_selectors_retry_then_outcomes_scope_and_r
                     rerun.requester_name.as_deref(),
                 ),
                 (
-                    RunKind::Group,
+                    RunKind::JobGroup,
                     RunOrigin::Rerun,
                     Some(retry.source_run_id),
                     10,

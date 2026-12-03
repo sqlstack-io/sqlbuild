@@ -420,7 +420,7 @@ pub(crate) fn wide_input(location: Uuid) -> SnapshotInput {
         .collect();
     input.documents.insert("jobs".into(), Value::Object(jobs));
     input.documents.insert(
-        "groups".into(),
+        "job_groups".into(),
         json!({"nightly": {"description": "Every slice",
         "selection": names, "jobs": members}}),
     );

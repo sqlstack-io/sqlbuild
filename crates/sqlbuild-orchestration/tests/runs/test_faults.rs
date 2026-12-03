@@ -73,7 +73,7 @@ fn given_failures_during_claim_publication_when_retried_then_claims_slots_livene
                 .expect("queued projection");
             for (table, operation) in [
                 ("sqb_write_claims", "INSERT"),
-                ("sqb_concurrency_slots", "INSERT"),
+                ("sqb_pool_slots", "INSERT"),
                 ("recall_events", "INSERT"),
                 ("sqb_runs", "UPDATE"),
             ] {

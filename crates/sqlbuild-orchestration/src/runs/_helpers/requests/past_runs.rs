@@ -155,7 +155,7 @@ async fn run_results(
     let snapshot_id: Uuid = serde_json::from_value(run["snapshot_id"].clone())
         .map_err(|error| ControlError::Schema(format!("stored snapshot ID: {error}")))?;
     let under_way_group =
-        !status.is_terminal() && run["kind"].as_str() == Some(RunKind::Group.as_str());
+        !status.is_terminal() && run["kind"].as_str() == Some(RunKind::JobGroup.as_str());
     let (transaction, rows) = query(
         transaction,
         "SELECT node_key, status, kind FROM sqb_run_nodes WHERE run_id=$1",

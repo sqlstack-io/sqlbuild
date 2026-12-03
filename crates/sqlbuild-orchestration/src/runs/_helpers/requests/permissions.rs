@@ -43,7 +43,7 @@ pub(crate) async fn authorize_execution(
     (request, action): (&RunRequest, Action),
 ) -> Result<(ControlTransaction, AuditContext), ControlError> {
     let mut executions = vec![request.clone()];
-    if request.kind == RunKind::Group {
+    if request.kind == RunKind::JobGroup {
         (transaction, executions) = frozen_group_children(transaction, request).await?;
     }
     let mut context = context.clone();

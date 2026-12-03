@@ -89,7 +89,7 @@ fn given_a_member_job_watched_by_a_sensor_when_its_group_runs_then_the_member_ou
                 }),
             );
             input.documents.insert(
-                "groups".into(),
+                "job_groups".into(),
                 json!({"nightly_job_group": {
                     "description": "Stage then build orders", "selection": ["customers", "orders"],
                     "jobs": {"staging_job": [], "marts_job": ["staging_job"]}
@@ -256,7 +256,7 @@ fn given_a_member_retried_inside_its_group_when_sensors_watch_it_then_only_its_f
                 "report_job": {"description": "Report on inventory", "selection": ["inventory"]}
             }));
             input.documents.insert(
-                "groups".into(),
+                "job_groups".into(),
                 json!({"nightly_job_group": {
                     "description": "Stage", "selection": ["customers", "products"],
                     "jobs": {"staging_job": []}
@@ -461,7 +461,7 @@ fn given_a_member_the_group_skips_when_sensors_and_alerts_watch_it_then_it_is_sk
                 }),
             );
             input.documents.insert(
-                "groups".into(),
+                "job_groups".into(),
                 json!({"nightly_job_group": {
                     "description": "Stage then build orders", "selection": ["customers", "orders"],
                     "jobs": {"staging_job": [], "marts_job": ["staging_job"]},
@@ -661,7 +661,7 @@ fn given_a_member_that_skipped_nodes_because_another_failed_when_it_ends_then_it
                 }),
             );
             input.documents.insert(
-                "groups".into(),
+                "job_groups".into(),
                 json!({"nightly_job_group": {
                     "description": "Stage then build marts", "selection": ["customers", "inventory", "orders"],
                     "jobs": {"staging_job": [], "marts_job": ["staging_job"]}

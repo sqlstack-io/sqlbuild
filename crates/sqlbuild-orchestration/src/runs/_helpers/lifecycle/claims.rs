@@ -32,7 +32,7 @@ pub(crate) async fn reserve_claims(
             transaction,
             "SELECT r.run_id FROM sqb_runs r \
              WHERE r.location_id=$1 AND r.target=$2 AND r.job_key=$3 \
-             AND (r.worker_instance IS NOT NULL OR (r.kind='group' AND r.status='running')) LIMIT 1",
+             AND (r.worker_instance IS NOT NULL OR (r.kind='job_group' AND r.status='running')) LIMIT 1",
             vec![
                 Parameter::Id(request.location_id),
                 Parameter::Text(request.target.clone()),
@@ -65,7 +65,7 @@ pub(crate) async fn reserve_claims(
             let inherited;
             (transaction, inherited) = query(
                 transaction,
-                "SELECT slot FROM sqb_concurrency_slots WHERE group_key=$1 AND run_id=$2",
+                "SELECT slot FROM sqb_pool_slots WHERE pool_key=$1 AND run_id=$2",
                 vec![Parameter::Text(key.clone()), Parameter::Id(parent_id)],
             )
             .await?;
@@ -79,7 +79,7 @@ pub(crate) async fn reserve_claims(
         let occupied;
         (transaction, occupied) = query(
             transaction,
-            "SELECT slot FROM sqb_concurrency_slots WHERE group_key=$1 ORDER BY slot",
+            "SELECT slot FROM sqb_pool_slots WHERE pool_key=$1 ORDER BY slot",
             vec![Parameter::Text(key.clone())],
         )
         .await?;
@@ -90,8 +90,8 @@ pub(crate) async fn reserve_claims(
             let inserted;
             (transaction, inserted) = query(
                 transaction,
-                "INSERT INTO sqb_concurrency_slots (group_key, slot, run_id) VALUES ($1,$2,$3) \
-                 ON CONFLICT (group_key, slot) DO NOTHING RETURNING slot",
+                "INSERT INTO sqb_pool_slots (pool_key, slot, run_id) VALUES ($1,$2,$3) \
+                 ON CONFLICT (pool_key, slot) DO NOTHING RETURNING slot",
                 vec![
                     Parameter::Text(key.clone()),
                     Parameter::Integer(slot),
@@ -139,7 +139,7 @@ pub(crate) async fn group_key(
     };
     let (transaction, rows) = query(
         transaction,
-        "SELECT job_key FROM sqb_runs WHERE run_id=$1 AND kind='group'",
+        "SELECT job_key FROM sqb_runs WHERE run_id=$1 AND kind='job_group'",
         vec![Parameter::Id(parent)],
     )
     .await?;

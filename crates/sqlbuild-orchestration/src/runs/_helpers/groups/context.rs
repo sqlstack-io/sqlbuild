@@ -15,7 +15,7 @@ pub(crate) async fn load_group(
 ) -> Result<(ControlTransaction, GroupContext), ControlError> {
     let (transaction, rows) = query(transaction,
         "SELECT r.request_json, r.queued_at, r.status, r.cancel_requested_at, r.node_counts_json, r.ignored_audit_failures, r.worker_instance FROM sqb_runs r \
-         WHERE r.run_id=$1 AND r.kind='group'",
+         WHERE r.run_id=$1 AND r.kind='job_group'",
         vec![Parameter::Id(parent_id)]).await?;
     let parent: GroupRun = decode_row(
         rows.into_iter()
