@@ -116,18 +116,14 @@ sqb diff prod:dev --bounded 14d --sample-rows 50000 --sample-seed 7 --select ord
 sqb diff prod:dev --bounded 14d --exhaustive --select order_lines
 ```
 
-SQLBuild applies the complete cursor bound first. It then selects the lowest deterministic hashes
-from the union of unique keys found on either side and uses that same key set for both relations.
-This avoids false side-only rows caused by independently sampling each side. Composite keys are
-encoded with component lengths before hashing, and key columns break hash ties deterministically.
+SQLBuild applies the cursor bound first, then selects the same deterministic subset of keys from
+the union of both sides so sampling never creates false side-only rows. Schema comparison, bounded
+row counts, cursor min/max values, and null/duplicate key checks remain exhaustive; only the
+column-by-column comparison is sampled. If the bounded union has no more keys than the limit, the
+comparison is reported as exhaustive.
 
-Schema comparison, bounded row counts, cursor minimum/maximum values, and null/duplicate key checks
-remain exhaustive. Only the wide column-by-column comparison is sampled. If the bounded union has
-no more keys than the configured limit, SQLBuild reports the comparison as exhaustive.
-
-Sampled success means that no differences were found in the sampled keys; it is never reported as
-complete table equality. The output shows the bounded key population, compared key count, seed, and
-percentage evaluated.
+Sampled success means no differences were found in the sampled keys, not complete table equality.
+The output reports the bounded key population, compared key count, seed, and percentage evaluated.
 
 ## Cursor coverage
 
@@ -254,7 +250,7 @@ observed schema for each model before starting its row comparison.
 
 ## Selectors
 
-Diff requires `--select` in the current version. You can use any selector syntax:
+Diff requires `--select` and accepts any selector syntax:
 
 ```bash
 # Diff a single model
@@ -289,16 +285,12 @@ sqb diff \
   --key order_id
 ```
 
-Raw inputs must contain exactly one read-only `SELECT`, `WITH`, or `VALUES` expression. SQLBuild
-does not expand `ref()` or other SQLBuild templates in these inputs. The active target connection
-executes both sides; use `--target NAME` to select another configured connection.
+Raw inputs must contain one read-only `SELECT`, `WITH`, or `VALUES` query. SQLBuild does not
+expand `__ref()` or macros in raw queries. Both sides run on the active target connection (override
+with `--target`).
 
-Query mode performs a full comparison when no comparison mode flag is present. `--schema-only` is
-also available. `--bounded` is model-specific; filter both raw queries directly when a bounded
-query comparison is needed.
-
-Raw-query discovery loads only project configuration, target configuration, and the selected
-adapter. It does not import unrelated project sinks, hooks, loaders, or providers.
+Query mode defaults to a full comparison and also supports `--schema-only`. `--bounded` is
+model-only; filter raw queries directly when you want a bounded window.
 
 ### Sampling, tolerances, and exclusions
 
@@ -356,52 +348,31 @@ stable digest so an operator can still identify them without flooding terminal o
 
 ### Stable query results and cleanup
 
-SQLBuild materializes each raw query once in the selected target's schema before comparing it; a
-target whose schema names no single schema uses the schema of
-[SQLBuild's own tables](project-configuration.md#sqlbuilds-own-tables-without-a-target-schema). Artifacts use a reserved run-owned name and are dropped immediately when the command finishes,
-including after comparison errors.
+SQLBuild materializes each raw query once into a temporary relation in the target schema (or the
+schema of [SQLBuild's own tables](project-configuration.md#sqlbuilds-own-tables-without-a-target-schema)
+when the target has no single schema) and drops it when the command finishes, including after
+comparison errors.
 
-Each successfully created artifact publishes an immutable `query_diff_artifact` fingerprint. The
-fingerprint is ownership evidence for crash recovery only: running and comparing the queries never
-reads historical fingerprints, and fingerprints do not represent planned, running, complete, or
-cleaned workflow states.
-
-If a process stops before immediate cleanup, the next query diff and `sqb janitor` can remove an
-expired artifact only when its exact physical identity and reserved name match its ownership
-fingerprint. A matching name without ownership evidence is reported for manual investigation and
-is not deleted automatically.
-
-The recovery TTL defaults to 24 hours and accepts SQLBuild fixed-duration syntax:
+If a process stops before cleanup, `sqb janitor` or a subsequent query diff removes expired
+artifacts once they pass `[diff] query_artifact_ttl` (default `"24h"`):
 
 ```toml
 [diff]
 query_artifact_ttl = "24h"
 ```
 
-The TTL is a crash-recovery backstop, not the normal cleanup path. Historical ownership inspection
-problems are reported but do not prevent the current queries from running. Failure to publish
-ownership for a newly created artifact, or failure to remove a current-run artifact, is an execution
-error.
-
 ### Query output and exit codes
 
-Use `--json-output PATH`, or `--json` to emit one JSON document to stdout while all
-lifecycle progress remains on stderr. Query results include `input_kind = "query"`, named left and
-right inputs, `query_comparisons`, sparse nonzero `column_mismatches`, lifecycle timings, and
-explicit example truncation metadata. Existing `models` output remains available for compatibility.
-
-Raw-query automation distinguishes complete findings from incomplete evidence and execution
-failure:
+Use `--json-output PATH`, or `--json` to print one JSON document to stdout while progress goes to
+stderr. Query results include `input_kind = "query"`, `query_comparisons`, nonzero
+`column_mismatches`, and example truncation metadata.
 
 | Exit | Outcome |
 |---:|---|
 | `0` | Complete comparison with no differences |
 | `1` | Complete comparison with findings |
 | `2` | Safety, schema, or key preflight prevented complete value evidence |
-| `3` | Setup, connection, materialization, comparison execution, ownership, or cleanup failed |
-
-Human output and JSON use the same outcome. Lifecycle messages include elapsed connection,
-reconciliation, inspection, materialization, comparison, cleanup, and total durations.
+| `3` | Setup, connection, materialization, comparison, or cleanup failed |
 
 ## Exit codes
 

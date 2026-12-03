@@ -30,10 +30,9 @@ A SQL macro is one of three forms, decided by how its body starts:
 | `WITH` | CTE list | between the CTEs of a `WITH` list |
 | `SELECT` | column list | as an item of a select list |
 
-Bodies are read by SQLBuild's native parser for the adapter's SQL analysis dialect. On an adapter
-whose dialect has no native parser, including a custom adapter without
-`sql_analysis_dialect_name`, every call fails with `P015`, which says SQL macros are unavailable for
-that dialect.
+Bodies are read by SQLBuild's SQL parser for the adapter's dialect. On an adapter without SQL
+analysis support, including a custom adapter without `sql_analysis_dialect_name`, every call fails
+with `P015`.
 
 ## Create a SQL macro
 
@@ -225,7 +224,7 @@ against, and it cannot be a `LIST` or `SET` element type.
 Families take a `DEFAULT` but not `CONST`, and are not `LIST` or `SET` element types.
 
 Leave `CONST` off unless the body needs a literal. `CONST` is part of the macro's contract: callers
-can no longer pass a column.
+cannot pass a column.
 
 ## Parameters in the body
 

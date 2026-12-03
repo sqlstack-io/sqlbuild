@@ -27,9 +27,9 @@ The Rule is selected with `SQBR` or `SQBRORCHESTRATION`, and with its exact code
 
 ## What counts as a named node
 
-The Rule reads the `select` of every [job](/docs/concepts/orchestration#declare-a-job) and the
+The Rule reads the `select` of every [job](/docs/concepts/orchestration/jobs#declare-a-job) and the
 `select` of each `node_event`, `check_event`, `source_new_data` and `source_stale` condition of a
-[sensor](/docs/concepts/orchestration#react-with-a-sensor). It counts the distinct
+[sensor](/docs/concepts/orchestration/sensors). It counts the distinct
 [selector](/docs/concepts/selectors) atoms that each name one node.
 
 | Atom | Counts |

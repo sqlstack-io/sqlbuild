@@ -81,8 +81,8 @@ Read the group through its alias there. A group read in a CTE, or in a derived t
 reads that query's own relations and is not checked.
 
 `alias.@weekly.name` naming no slot, or `alias.@weekly` naming none at all, fails with `P022`.
-`@weekly.name` without an alias may still read a column the type does not declare, through the
-passed relation, as before.
+`@weekly.name` without an alias may read a column the type does not declare, through the passed
+relation.
 
 ## Mapping slots at the call
 

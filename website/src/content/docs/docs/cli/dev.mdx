@@ -165,38 +165,16 @@ A `curl` request to the [republish endpoint](/docs/cli/location#republish) needs
 
 ## Stop
 
-`q`, Ctrl+C, SIGINT, SIGTERM and SIGHUP stop `sqb dev` at any point, including while it reads the
-configuration, opens the control store, compiles, connects or waits for a sign-in. A stop before
-`sqb dev` is ready ends with `sqb dev stopped (interrupted) before it was ready`.
-
-When no run is in flight, each service stops with one line, and anything still running after
-about a second is killed, the code location included. When runs are in flight, `sqb dev` cancels
-them first, also when a service fails after it was ready: each worker cancels its running
-statements, records the run as cancelled and releases its claims, as it does for a cancel from
-the UI. This takes up to 30 seconds, then whatever is left is killed. Ctrl+C again, or Ctrl+\\,
-stops at once:
-
-```text
-· Cancelling run orders_job… 2 running nodes (Ctrl+C again to force)
-· Cancelled run orders_job  2 running nodes cancelled   1.2s
-· Stopped scheduler       0.0s
-· Stopped UI server       0.1s
-· Stopped code location   0.3s
-· sqb dev stopped (interrupted)  ran 42m 10s   1.6s
-```
-
-Each local worker runs in its own process group, which is stopped as a whole, so nothing a worker
-started is left running. The terminal is put back as it was, and the last line says how the
-session ended.
+`q`, Ctrl+C, `SIGINT`, `SIGTERM`, and `SIGHUP` stop `sqb dev` cleanly, cancelling any in-flight
+runs (up to 30 seconds) before exiting. Press Ctrl+C a second time (or Ctrl+\\) to force immediate
+exit.
 
 | Exit status | Meaning |
 | --- | --- |
 | `0` | Stopped with `q` |
 | `1` | A service failed after `sqb dev` was ready |
-| `2` | `sqb dev` did not start, for example because the configuration is invalid or the first warehouse connection failed; the screen says why |
-| `129` | SIGHUP, or the terminal closed |
-| `130` | Ctrl+C or SIGINT |
-| `143` | SIGTERM |
+| `2` | `sqb dev` could not start (invalid configuration or failed warehouse connection) |
+| `129` / `130` / `143` | `SIGHUP` / `SIGINT` / `SIGTERM` |
 
 ## Plain output
 
@@ -246,8 +224,8 @@ publication. These reads never write to the warehouse; what they cost depends on
 | DuckDB, SQLite | None: the warehouse is a local file |
 
 To read less often, set `[control] sync_at_least_every`, as described in
-[Sync from the warehouse now](/docs/cli/server/#sync-from-the-warehouse-now). `"off"` stops the
-timed reads but not the read after each publication or run.
+[Sync from the warehouse now](/docs/concepts/orchestration/ui#sync-from-the-warehouse-now). `"off"`
+stops the timed reads but not the read after each publication or run.
 
 ## Details
 
@@ -256,15 +234,8 @@ timed reads but not the read after each publication or run.
   server other people or machines connect to.
 - The control store keeps runs, trigger changes and history between sessions. Delete
   `.sqlbuild/control.sqlite3` to start again from nothing.
-- The location is named after the project, the `name` in `sqlbuild_project.toml`. When the
-  control store already has a location with that name, for example from another target of the
-  same project, it gets ` (2)`, then ` (3)`, and so on.
-- The UI is ready once the project compiles and publishes. The location then reads SQLBuild's
-  history from the warehouse; plan previews, history and costs show
-  **Syncing warehouse history** until that first sync completes. See
-  [Follow a sync](/docs/cli/server#follow-a-sync).
-- The control store keeps the newest 5 builds of each node and results of each check that it copies
-  from the warehouse; older ones are deleted and the file shrinks. See
-  [retention](/docs/cli/server#set-retention).
-- When a service fails without an explanation on screen, `sqb dev` prints the last log lines
-  above its result line.
+- The UI is ready once the project compiles and publishes; plan previews, history and costs show
+  **Syncing warehouse history** until the first sync finishes. See
+  [Follow a sync](/docs/concepts/orchestration/ui#follow-a-sync).
+- The control store keeps the newest 5 builds of each node and results of each check; see
+  [Set retention](/docs/concepts/orchestration/server#set-retention).

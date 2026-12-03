@@ -94,7 +94,7 @@ allowed_qualifiers = [
 ```
 
 An entry with both `qualifier` and `paths` leaves out only the models that match both. Published
-models that match no entry are checked as before.
+models that match no entry are checked normally.
 
 ## Published layers
 
