@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
@@ -10,6 +10,7 @@ from typing import Any
 from sqlbuild._native import (
     CompiledRelationLocation,
     FunctionPlanEntry,
+    MaterializationType,
     ModelPlanEntry,
     ScenarioArtifactKind,
     ScenarioAssertionExpectationPlan,
@@ -25,13 +26,18 @@ from sqlbuild._native import (
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.classes.duckdb_backed_adapter import DuckDbBackedAdapter
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
+from sqlbuild.adapter.contract.main.column_name_key import column_name_key
+from sqlbuild.adapter.contract.main.is_quoted_identifier import is_quoted_identifier
+from sqlbuild.adapter.contract.models import ColumnInfo
 from sqlbuild.adapter.contract.types import TablePromotionMode
+from sqlbuild.adapter.type_system.main.normalize_type import normalize_type
 from sqlbuild.compiler.compile.types import FunctionLanguage
 from sqlbuild.errors.contracts.exceptions import LocalRunRefusedError
 from sqlbuild.executor.build.models import FunctionExecutionResult
 from sqlbuild.executor.functions.main._execute import execute_function
 from sqlbuild.executor.local.constants import (
     CANNOT_RUN_LOCALLY_CODE,
+    CONVERTED_DIALECT,
     RELATION_REASON_CATEGORY,
     UTC_TIME_ZONE,
 )
@@ -93,6 +99,12 @@ _FIXTURE_RESOURCE_KIND: str = "fixture"
 _TYPE_REASON_CATEGORY: str = "fixture type"
 _FIXTURE_REASON_CATEGORY: str = "fixture"
 _MEMORY_DATABASE: str = ":memory:"
+_CAST_ATTEMPTS: int = 4
+_CAST_MATERIALIZATIONS: frozenset[MaterializationType] = frozenset(
+    {MaterializationType.TABLE, MaterializationType.INCREMENTAL}
+)
+_VARIANT_TYPE: str = "VARIANT"
+_SEMI_STRUCTURED_TYPES: frozenset[str] = frozenset({"ARRAY", "OBJECT"})
 
 
 @dataclass(frozen=True)
@@ -385,6 +397,18 @@ def _converted_fixture(
         ) from refused
 
 
+def _fixture_column_type(*, declared: str | None, listed: str | None) -> str | None:
+    """The declared type if it holds the same kind of value as the fixture column, else its own."""
+
+    if declared is None or listed is None:
+        return declared or listed
+    same_family: bool = (
+        normalize_type(type_sql=declared, dialect=CONVERTED_DIALECT).family
+        == normalize_type(type_sql=listed, dialect=CONVERTED_DIALECT).family
+    )
+    return declared if same_family else listed
+
+
 def _fixture_columns(
     *,
     adapter: BaseAdapter,
@@ -402,7 +426,9 @@ def _fixture_columns(
     for row in rows:
         name: str = str(row[0])
         local_type: str = str(row[1])
-        column_type: str | None = declared.get(name.upper()) or snowflake_type(local_type)
+        column_type: str | None = _fixture_column_type(
+            declared=declared.get(name.upper()), listed=snowflake_type(local_type)
+        )
         if column_type is None:
             reason: str = (
                 f"fixture `{fixture_name}` column {name} has DuckDB type {local_type}, "
@@ -476,9 +502,7 @@ def _build_local_execution_plan(
     model_entries: list[ModelPlanEntry] = []
     entry: ModelPlanEntry
     for entry in scenario_plan.model_entries:
-        model_local: LocalSql = convert(
-            sql=entry.resolved_sql, resource_kind=MODEL_RESOURCE_KIND, resource_name=entry.name
-        )
+        model_local, cast = _converted_model(entry=entry, convert=convert, dialect=source_dialect)
         macros.extend(model_local.macros)
         model_entries.append(
             replace(
@@ -488,6 +512,7 @@ def _build_local_execution_plan(
                 pre_hooks=None,
                 post_hooks=None,
                 type_enforcement=False,
+                contract_columns=_local_contract_columns(columns=entry.contract_columns, cast=cast),
             )
         )
 
@@ -530,6 +555,125 @@ def _build_local_execution_plan(
         assertion_expectations=tuple(assertion_expectations),
     )
     return local_plan, tuple(dict.fromkeys(macros))
+
+
+def _converted_model(
+    *, entry: ModelPlanEntry, convert: Callable[..., LocalSql], dialect: str | None
+) -> tuple[LocalSql, frozenset[str]]:
+    """The model's DuckDB SQL cast to its declared types where SQLBabel can, and which it cast."""
+
+    declared: dict[str, str] = _enforced_types(entry)
+    for _attempt in range(_CAST_ATTEMPTS):
+        if not declared:
+            break
+        enforced_sql, casts = _type_enforced_sql(entry=entry, declared=declared, dialect=dialect)
+        try:
+            return convert(
+                sql=enforced_sql, resource_kind=MODEL_RESOURCE_KIND, resource_name=entry.name
+            ), frozenset(casts)
+        except LocalSqlRefusedError as refused:
+            refused_keys: set[str] = _refused_casts(casts=casts, refusals=refused.refusals)
+            declared = (
+                {key: value for key, value in declared.items() if key not in refused_keys}
+                if refused_keys
+                else {}
+            )
+    return convert(
+        sql=entry.resolved_sql, resource_kind=MODEL_RESOURCE_KIND, resource_name=entry.name
+    ), frozenset()
+
+
+def _refused_casts(
+    *, casts: Mapping[str, tuple[int, int]], refusals: tuple[Mapping[str, Any], ...]
+) -> set[str]:
+    """The columns whose cast holds the start of one of SQLBabel's refusals."""
+
+    starts: list[int] = [int((refusal.get("span") or {}).get("start", -1)) for refusal in refusals]
+    refused: set[str] = set()
+    key: str
+    span: tuple[int, int]
+    for key, span in casts.items():
+        start: int
+        for start in starts:
+            if span[0] <= start < span[1]:
+                refused.add(key)
+    return refused
+
+
+def _enforced_types(entry: ModelPlanEntry) -> dict[str, str]:
+    """Each declared column type a warehouse build of the model casts its output to."""
+
+    if (
+        not entry.type_enforcement
+        or entry.materialization_type not in _CAST_MATERIALIZATIONS
+        or entry.expected_output_columns is None
+    ):
+        return {}
+    return {
+        column_name_key(column.name): column.type
+        for column in entry.declared_columns
+        if column.type
+    }
+
+
+def _type_enforced_sql(
+    *, entry: ModelPlanEntry, declared: Mapping[str, str], dialect: str | None
+) -> tuple[str, dict[str, tuple[int, int]]]:
+    """The model's SQL with `declared` output columns cast, and where each cast is in it."""
+
+    prefix: str = "SELECT "
+    projection: list[str] = []
+    casts: dict[str, tuple[int, int]] = {}
+    offset: int = len(prefix)
+    spellings: dict[str, str] = {
+        column_name_key(column.name): column.name
+        for column in (*entry.contract_columns, *entry.declared_columns)
+    }
+    name: str
+    for name in entry.expected_output_columns or ():
+        key: str = column_name_key(name)
+        identifier: str = _quoted_identifier(name=spellings.get(key, name), dialect=dialect)
+        column_type: str | None = declared.get(key)
+        item: str = (
+            identifier
+            if column_type is None
+            else f"CAST({identifier} AS {column_type}) AS {identifier}"
+        )
+        if column_type is not None:
+            casts[key] = (offset, offset + len(item))
+        projection.append(item)
+        offset += len(item) + len(", ")
+    return (
+        f"{prefix}{', '.join(projection)}\nFROM (\n"
+        f"{entry.resolved_sql.strip().removesuffix(';').strip()}\n) AS __sqb_type_enforced",
+        casts,
+    )
+
+
+def _quoted_identifier(*, name: str, dialect: str | None) -> str:
+    """A column name quoted as the project's dialect resolves it, so any name projects safely."""
+
+    if is_quoted_identifier(name):
+        return name
+    resolved: str = name.upper() if dialect == CONVERTED_DIALECT else name
+    return '"' + resolved.replace('"', '""') + '"'
+
+
+def _local_contract_columns(
+    *, columns: tuple[ColumnInfo, ...], cast: frozenset[str]
+) -> tuple[ColumnInfo, ...]:
+    """Contract columns as local DuckDB holds them; a column cast to its type skips type checks."""
+
+    return tuple(
+        replace(column, type="")
+        if column_name_key(column.name) in cast
+        else replace(column, type=_VARIANT_TYPE)
+        if column.type
+        and normalize_type(type_sql=column.type, dialect=CONVERTED_DIALECT).normalized_name
+        in _SEMI_STRUCTURED_TYPES
+        else column
+        for column in columns
+    )
 
 
 def _model_relations(

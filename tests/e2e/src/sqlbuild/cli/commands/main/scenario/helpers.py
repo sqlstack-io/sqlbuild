@@ -993,11 +993,19 @@ def build_snowflake_variant_scenario_project_files(
     }
 
 
-def build_snowflake_contract_scenario_project_files(*, columns: str, select: str) -> dict[str, str]:
-    """Build an offline Snowflake project whose enforced-contract model replays in a scenario."""
+DUCKDB_CONTRACT_PROJECT_TOML: str = (
+    'name = "scenario_demo"\nadapter = "duckdb"\n\n[connection]\n'
+    'database = "scenario_demo.duckdb"\n\n[defaults]\nmaterialized = "table"\n'
+)
+
+
+def build_contract_scenario_project_files(
+    *, project_toml: str, columns: str, select: str, materialized: str
+) -> dict[str, str]:
+    """Build a project whose enforced-contract model replays in a local scenario."""
 
     return {
-        "sqlbuild_project.toml": build_offline_snowflake_project_toml(),
+        "sqlbuild_project.toml": project_toml,
         "sql/sources/raw.yml": (
             "sources:\n  - name: raw_values\n    description: Raw values.\n"
             "    schema: main\n    table: raw_values\n    columns:\n"
@@ -1006,17 +1014,51 @@ def build_snowflake_contract_scenario_project_files(*, columns: str, select: str
         ),
         "sql/models/value_counts.sql": (
             "MODEL (\n  description 'Distinct values per key.',\n  contract enforced,\n"
-            f"  columns ({columns}),\n);\n\n"
+            f"  materialized {materialized},\n  columns ({columns}),\n);\n\n"
             "WITH s AS (\n"
             '  SELECT k, COUNT(DISTINCT v) AS n FROM __source("raw_values") GROUP BY k\n'
             ")\n"
-            f"SELECT {select} FROM s\n"
+            f"SELECT {select}\n"
         ),
         "tests/scenarios/value_counts__per_key.sql": (
             "SCENARIO (description 'One key with two distinct values.');\n"
             "WITH\n"
             "__source__raw_values AS (SELECT 'a' AS k, 'x' AS v UNION ALL SELECT 'a', 'y'),\n"
-            "__expected__value_counts AS (SELECT 'a' AS k, 2 AS n, 2 AS n_again)\n"
+            "__expected__value_counts AS (SELECT 'a' AS k, 2 AS n, 2 AS \"order\")\n"
+            "SELECT 1\n"
+        ),
+    }
+
+
+def build_snowflake_ref_fixture_type_project_files(*, fixture_type: str) -> dict[str, str]:
+    """Build an offline Snowflake project whose ref fixture types a contract column as given."""
+
+    return {
+        "sqlbuild_project.toml": build_offline_snowflake_project_toml(),
+        "sql/sources/raw.yml": (
+            "sources:\n  - name: raw_years\n    description: Raw years.\n"
+            "    schema: main\n    table: raw_years\n    columns:\n"
+            "      - {name: k, type: VARCHAR}\n"
+            '      - {name: y, type: "NUMBER(4,0)"}\n'
+        ),
+        "sql/models/up.sql": (
+            "MODEL (\n  description 'Years per key.',\n  contract enforced,\n"
+            "  columns (k (type VARCHAR), y (type NUMBER(4,0))),\n);\n\n"
+            'SELECT k, y FROM __source("raw_years")\n'
+        ),
+        "sql/models/down.sql": (
+            "MODEL (description 'Keys whose years overlap another key.');\n\n"
+            'WITH p AS (SELECT k, MIN(y) AS lo, MAX(y) AS hi FROM __ref("up") GROUP BY k)\n'
+            "SELECT a.k FROM p AS a JOIN p AS b ON a.k <> b.k AND a.lo <= b.hi + 3\n"
+        ),
+        "tests/scenarios/down__no_years.sql": (
+            "SCENARIO (description 'Keys without years overlap nothing.');\n"
+            "WITH\n"
+            "__ref__up AS (\n"
+            f"  SELECT CAST(column1 AS VARCHAR) AS k, CAST(column2 AS {fixture_type}) AS y\n"
+            "  FROM VALUES ('a', NULL), ('b', NULL)\n"
+            "),\n"
+            "__expected__down AS (SELECT k FROM (SELECT 'x' AS k) WHERE FALSE)\n"
             "SELECT 1\n"
         ),
     }

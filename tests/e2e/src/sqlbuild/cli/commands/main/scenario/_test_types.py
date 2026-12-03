@@ -370,10 +370,22 @@ class LeftoverSnapshotsTestCase:
 
 @dataclass(frozen=True)
 class LocalContractTypesTestCase:
-    """A Snowflake model's enforced contract checked against the types its local replay lists."""
+    """A model's enforced contract checked against the types its local replay lists."""
 
     description: str
     columns: str
     select: str
+    project_toml: str
+    materialized: str
     expected_returncode: int
     expected_fragments: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class LocalFixtureTypeTestCase:
+    """A ref fixture whose column type may contradict the mocked model's contract."""
+
+    description: str
+    fixture_type: str
+    expected_returncode: int
+    expected_fragment: str

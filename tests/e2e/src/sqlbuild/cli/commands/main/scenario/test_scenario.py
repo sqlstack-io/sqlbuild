@@ -10,6 +10,7 @@ import pytest
 
 from tests.e2e.src.sqlbuild.cli.commands.main.scenario._test_types import (
     LocalContractTypesTestCase,
+    LocalFixtureTypeTestCase,
     ScenarioCliE2ETestCase,
     ScenarioLocalRetainE2ETestCase,
     ScenarioLocalRuntimeArtifactTestCase,
@@ -18,13 +19,16 @@ from tests.e2e.src.sqlbuild.cli.commands.main.scenario._test_types import (
     ScenarioRuntimeArtifactTestCase,
 )
 from tests.e2e.src.sqlbuild.cli.commands.main.scenario.helpers import (
+    DUCKDB_CONTRACT_PROJECT_TOML,
     assert_local_duckdb_state,
     assert_runtime_artifact_contains,
+    build_contract_scenario_project_files,
+    build_offline_snowflake_project_toml,
     build_partial_fixture_scenario_project_files,
     build_scenario_dependency_chain_project_files,
     build_scenario_project_files,
     build_scenario_python_hooks_project_files,
-    build_snowflake_contract_scenario_project_files,
+    build_snowflake_ref_fixture_type_project_files,
     list_scenario_relation_names,
     scenario_relation_name_by_suffix,
     scenario_relation_row_count,
@@ -1748,46 +1752,82 @@ def test_given_local_scenario_when_running_then_writes_local_runtime_artifacts(
         LocalContractTypesTestCase(
             description="Snowflake NUMBER and VARCHAR declarations match DuckDB's listed types",
             columns=(
-                "k (type VARCHAR(16777216)), n (type NUMBER(18,0)), n_again (type NUMBER(18,0))"
+                'k (type VARCHAR(16777216)), n (type NUMBER(18,0)), "order" (type NUMBER(18,0))'
             ),
             select=(
                 "CAST(k AS VARCHAR(16777216)) AS k, CAST(n AS NUMBER(18, 0)) AS n, "
-                "CAST(n AS NUMBER(18, 0)) AS n_again"
+                'CAST(n AS NUMBER(18, 0)) AS "order" FROM s'
             ),
+            project_toml=build_offline_snowflake_project_toml(),
+            materialized="view",
             expected_returncode=0,
             expected_fragments=("PASS=1  FAIL=0  TOTAL=1",),
         ),
         LocalContractTypesTestCase(
             description="a VARCHAR with a length matches DuckDB's VARCHAR, which drops it",
-            columns="k (type VARCHAR(100)), n (type NUMBER(18,0)), n_again (type NUMBER(18,0))",
+            columns='k (type VARCHAR(100)), n (type NUMBER(18,0)), "order" (type NUMBER(18,0))',
             select=(
                 "CAST(k AS VARCHAR(100)) AS k, CAST(n AS NUMBER(18, 0)) AS n, "
-                "CAST(n AS NUMBER(18, 0)) AS n_again"
+                'CAST(n AS NUMBER(18, 0)) AS "order" FROM s'
             ),
+            project_toml=build_offline_snowflake_project_toml(),
+            materialized="view",
             expected_returncode=0,
             expected_fragments=("PASS=1  FAIL=0  TOTAL=1",),
         ),
         LocalContractTypesTestCase(
-            description="every column whose type really differs is reported",
-            columns="k (type NUMBER(18,0)), n (type NUMBER(18,0)), n_again (type VARCHAR)",
-            select="k, CAST(n AS NUMBER(18, 0)) AS n, CAST(n AS NUMBER(18, 0)) AS n_again",
+            description="every column whose type differs and cannot be cast locally is reported",
+            columns='k (type BINARY), n (type NUMBER(18,0)), "order" (type GEOGRAPHY)',
+            select='k, n, CAST(n AS NUMBER(18, 0)) AS "order" FROM s',
+            project_toml=build_offline_snowflake_project_toml(),
+            materialized="table",
             expected_returncode=1,
             expected_fragments=(
-                "column 'k' has type VARCHAR but contract declares NUMBER(18,0)",
-                "column 'n_again' has type DECIMAL(18,0) but contract declares VARCHAR",
+                "column 'k' has type VARCHAR but contract declares BINARY",
+                "column '\"order\"' has type DECIMAL(18,0) but contract declares GEOGRAPHY",
             ),
+        ),
+        LocalContractTypesTestCase(
+            description="a table's uncast literals are cast to their declared types",
+            columns='k (type VARCHAR), n (type NUMBER(18,0)), "order" (type INT)',
+            select='k, n, 2 AS "order" FROM s',
+            project_toml=build_offline_snowflake_project_toml(),
+            materialized="table",
+            expected_returncode=0,
+            expected_fragments=("PASS=1  FAIL=0  TOTAL=1",),
+        ),
+        LocalContractTypesTestCase(
+            description="a table column the declared cast rejects still fails",
+            columns='k (type NUMBER(18,0)), n (type NUMBER(18,0)), "order" (type INT)',
+            select='k, n, 2 AS "order" FROM s',
+            project_toml=build_offline_snowflake_project_toml(),
+            materialized="table",
+            expected_returncode=1,
+            expected_fragments=("Numeric value is not recognized",),
+        ),
+        LocalContractTypesTestCase(
+            description="a DuckDB table with a reserved-word column and a closing semicolon",
+            columns='k (type VARCHAR), n (type BIGINT), "order" (type INT)',
+            select='k, n, 2 AS "order" FROM s;',
+            project_toml=DUCKDB_CONTRACT_PROJECT_TOML,
+            materialized="table",
+            expected_returncode=0,
+            expected_fragments=("PASS=1  FAIL=0  TOTAL=1",),
         ),
     ],
     ids=lambda case: case.description,
 )
-def test_given_snowflake_contract_when_replaying_locally_then_types_compare_by_meaning(
+def test_given_enforced_contract_when_replaying_locally_then_types_compare_by_meaning(
     test_case: LocalContractTypesTestCase, tmp_path: Path
 ) -> None:
     project_dir: Path = prepare_inline_project(
         tmp_path=tmp_path,
         project_name="snowflake_contract",
-        repo_files=build_snowflake_contract_scenario_project_files(
-            columns=test_case.columns, select=test_case.select
+        repo_files=build_contract_scenario_project_files(
+            project_toml=test_case.project_toml,
+            columns=test_case.columns,
+            select=test_case.select,
+            materialized=test_case.materialized,
         ),
     )
 
@@ -1799,3 +1839,41 @@ def test_given_snowflake_contract_when_replaying_locally_then_types_compare_by_m
     assert replayed.returncode == test_case.expected_returncode, replayed.stdout + replayed.stderr
     for fragment in test_case.expected_fragments:
         assert fragment in replayed.stdout + replayed.stderr, replayed.stdout + replayed.stderr
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        LocalFixtureTypeTestCase(
+            description="a fixture typed as its contract declares runs",
+            fixture_type="NUMBER(4,0)",
+            expected_returncode=0,
+            expected_fragment="PASS=1  FAIL=0  TOTAL=1",
+        ),
+        LocalFixtureTypeTestCase(
+            description="a text fixture for a numeric contract column is typed as text",
+            fixture_type="VARCHAR",
+            expected_returncode=2,
+            expected_fragment="SQLBabel can't convert + for these types",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_ref_fixture_type_when_replaying_locally_then_comparisons_bind(
+    test_case: LocalFixtureTypeTestCase, tmp_path: Path
+) -> None:
+    project_dir: Path = prepare_inline_project(
+        tmp_path=tmp_path,
+        project_name="snowflake_fixture_type",
+        repo_files=build_snowflake_ref_fixture_type_project_files(
+            fixture_type=test_case.fixture_type
+        ),
+    )
+
+    replayed: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "scenario", "test", "--run-on", "local", "down__no_years"),
+        project_dir=project_dir,
+    )
+
+    assert replayed.returncode == test_case.expected_returncode, replayed.stdout + replayed.stderr
+    assert test_case.expected_fragment in replayed.stdout, replayed.stdout + replayed.stderr
