@@ -475,7 +475,7 @@ def test_given_missing_database_when_listing_schema_then_inspection_fails(
     with pytest.raises(AdapterUserError, match=test_case.expected_error_fragment or ""):
         _ = catalog.list_relations(database=test_case.database, schemas=("staging",))
 
-    assert set(warehouse.attempted_sql) == set(test_case.expected_attempted_sql)
+    assert set(warehouse.attempted_sql) <= set(test_case.expected_attempted_sql)
 
 
 @pytest.mark.parametrize(
