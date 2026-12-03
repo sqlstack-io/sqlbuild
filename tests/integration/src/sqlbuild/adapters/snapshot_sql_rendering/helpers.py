@@ -199,10 +199,27 @@ def _current_timestamp_apply(
     )
 
 
-def _current_check_apply(
-    adapter: BaseAdapter, hard_deletes: bool, initial_valid_from: str | None = None
+def _current_check_apply(adapter: BaseAdapter, hard_deletes: bool) -> tuple[str, ...]:
+    return _check_apply(adapter, hard_deletes, ("customer_id", "status"), None, None)
+
+
+def _current_dated_check_apply(adapter: BaseAdapter, hard_deletes: bool) -> tuple[str, ...]:
+    return _check_apply(
+        adapter,
+        hard_deletes,
+        ("customer_id", "status", "updated_at"),
+        "updated_at",
+        InitialValidFrom.UPDATED_AT,
+    )
+
+
+def _check_apply(
+    adapter: BaseAdapter,
+    hard_deletes: bool,
+    output_columns: tuple[str, ...],
+    updated_at_column: str | None,
+    initial_valid_from: str | None,
 ) -> tuple[str, ...]:
-    dated: bool = initial_valid_from == InitialValidFrom.UPDATED_AT
     return adapter.render_apply_check_snapshot_changes(
         target=SnapshotChangeTarget(
             destination=_TARGET,
@@ -210,12 +227,10 @@ def _current_check_apply(
             unique_key=_KEY,
             valid_from_column="valid_from",
             valid_to_column="valid_to",
-            output_columns=("customer_id", "status", "updated_at")
-            if dated
-            else ("customer_id", "status"),
+            output_columns=output_columns,
         ),
         check_columns=("status",),
-        updated_at_column="updated_at" if dated else None,
+        updated_at_column=updated_at_column,
         observed_at_column=None,
         initial_valid_from=initial_valid_from,
         invalidate_hard_deletes=hard_deletes,
@@ -294,7 +309,7 @@ CURRENT_CHECK_FROM_UPDATED_AT: SnapshotExecutionKind = SnapshotExecutionKind(
     render_initial=lambda adapter: _current_initial(
         adapter, "check", "updated_at", InitialValidFrom.UPDATED_AT
     ),
-    render_apply=lambda adapter: _current_check_apply(adapter, False, InitialValidFrom.UPDATED_AT),
+    render_apply=lambda adapter: _current_dated_check_apply(adapter, False),
     history_sql=_history_sql("status"),
 )
 CURRENT_CHECK_FROM_UPDATED_AT_HARD_DELETES: SnapshotExecutionKind = SnapshotExecutionKind(
@@ -302,7 +317,7 @@ CURRENT_CHECK_FROM_UPDATED_AT_HARD_DELETES: SnapshotExecutionKind = SnapshotExec
     render_initial=lambda adapter: _current_initial(
         adapter, "check", "updated_at", InitialValidFrom.UPDATED_AT
     ),
-    render_apply=lambda adapter: _current_check_apply(adapter, True, InitialValidFrom.UPDATED_AT),
+    render_apply=lambda adapter: _current_dated_check_apply(adapter, True),
     history_sql=_history_sql("status"),
 )
 

@@ -254,12 +254,7 @@ class SnapshotSql:
     def _version_valid_from(
         self, *, target: SnapshotChangeTarget, first_version_sql: str, later_version_sql: str
     ) -> tuple[str, str]:
-        """An inserted version's valid-from, and the join it reads, for close-then-insert changes.
-
-        A key is on its first version only when the destination holds no row for it: by the
-        insert, the close has already ended a changed key's active row. When both starts render
-        the same, the active row is enough and the destination is not read again.
-        """
+        """The valid-from of a version a close-then-insert change adds, and the join it reads."""
 
         first_key: str = target.unique_key[0]
         if first_version_sql == later_version_sql:
