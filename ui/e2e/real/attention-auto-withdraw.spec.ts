@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { RealServer } from './server';
 
-// The Overview on a real server: an acknowledged \"out of date\" condition that clears once its nodes are rebuilt is
+// The Overview on a real server: an acknowledged "out of date" condition that clears once its nodes are rebuilt is
 // withdrawn once, naming that acknowledgement, and the same condition coming back later needs attention again.
 // The read-ordering races stay on the fake in e2e/attention-auto-withdraw.spec.ts: they need a read held mid-flight.
 test.use({ viewport: { width: 1600, height: 1000 } });
