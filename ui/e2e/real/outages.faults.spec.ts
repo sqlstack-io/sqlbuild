@@ -1,9 +1,10 @@
 import { expect, test } from '@playwright/test';
 import { RealServer } from './server';
 
-// Real outages, caused for real and mended for real: the control database out of reach, or refusing the
-// server's login for a while or for good; a location that stops reporting; the server itself stopped and started
-// again. Each time the open page keeps its URL, says why, and comes back by itself once the fault is mended.
+// Real outages, caused for real and mended for real: the control database out of reach directly or behind a
+// proxy, refusing the server's login for a while or for good, or out of connections for it (restarts.faults.spec.ts
+// has it shutting down and starting again); a location that stops reporting; the server itself stopped and
+// started again. Each time the open page keeps its URL, says why, and comes back by itself once it is mended.
 
 test.describe.configure({ mode: 'serial' });
 
@@ -25,9 +26,12 @@ test.afterAll(async () => {
 
 for (const [how, reason] of [
 	['network', /Can't reach the control database/],
-	['login', /rejected the login/]
+	['proxy', /Can't reach the control database/],
+	['login', /rejected the login/],
+	['connections', /no free connections/]
 ] as const) {
-	test(`a control database that ${how === 'network' ? "can't be reached" : 'rejects a rotated login'} keeps the page, says why and recovers by itself`, async ({ page }) => {
+	const what = { network: "can't be reached", proxy: 'is down behind a proxy that closes each connection', login: 'rejects a rotated login', connections: 'has no connections left for the server' }[how];
+	test(`a control database that ${what} keeps the page, says why and recovers by itself`, async ({ page }) => {
 		test.setTimeout(180_000);
 		await page.goto(`${server.uiUrl}/runs`);
 		await expect(page.locator('.app-topbar h1')).toHaveText('Runs', { timeout: 30_000 });
@@ -37,7 +41,8 @@ for (const [how, reason] of [
 		const outage = page.getByTestId('outage');
 		// The server says so once a read has waited out the pool (30 s); the shell then shows it without waiting for its next poll.
 		await expect(outage.locator('h1')).toHaveText("Runs isn't available", { timeout: 45_000 });
-		await expect(page.getByTestId('outage-reason')).toHaveText(reason);
+		// A refusal behind the pool's wait is named once the server's own probe has asked the database why.
+		await expect(page.getByTestId('outage-reason')).toHaveText(reason, { timeout: 60_000 });
 		await expect(outage.locator('tr[data-component="control_database"]')).toContainText('Unavailable');
 		await expect(page.getByTestId('server-indicator')).toContainText('Unavailable');
 		await expect(page.locator('aside a', { hasText: 'Runs' })).toHaveAttribute('aria-disabled', 'true');

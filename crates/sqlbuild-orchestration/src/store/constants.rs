@@ -12,6 +12,8 @@ pub(crate) const IDLE_IN_TRANSACTION_TIMEOUT: std::time::Duration =
 /// Both limits for a migration or the publication of a large snapshot.
 pub(crate) const LONG_TRANSACTION_TIMEOUT: std::time::Duration =
     std::time::Duration::from_secs(1800);
+/// What sqlx 0.8 reports when a connection closes before the server answers its SSL request, as a proxy in front of a database that is down or restarting closes it: it reads no byte and reports its empty buffer as the answer, followed by where in sqlx it did.
+pub(crate) const CLOSED_BEFORE_SSL_ANSWER: &str = "unexpected response from SSLRequest: 0x00";
 /// The PostgreSQL advisory lock every writing transaction takes, as its two keys.
 pub(crate) const WRITER_LOCK_KEYS: (i32, i32) = (1936810572, 1);
 /// The savepoint a writer sets right after taking the writer lock, so abandoning a long hold can undo its work and still record the hold before letting go.
