@@ -455,6 +455,15 @@ class FullRefreshInterruptionTestCase:
 
 
 @dataclass(frozen=True)
+class RefusedSwapTestCase:
+    """A swap promotion whose swap the warehouse refuses."""
+
+    description: str
+    generations: dict[str, str]
+    expected_generations: dict[str, str]
+
+
+@dataclass(frozen=True)
 class ReusedFinalAuditResultsTestCase:
     description: str
     reads_outside_target_lineage: bool

@@ -1,4 +1,4 @@
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 from unittest.mock import Mock
@@ -315,22 +315,23 @@ class SwapRefusedError(Exception):
     """The warehouse refused a swap, as ClickHouse does outside an Atomic database."""
 
 
-class InterruptibleSwapAdapter(SnowflakeAdapter):
-    """A swap adapter over named generations that stops before its `stop_at`-th operation, and
-    refuses every swap when `refuse_swap` is set."""
+def _operation_permits(count: int) -> Iterator[None]:
+    """One permit per operation the run allows, then the stop."""
 
-    def __init__(
-        self, *, generations: dict[str, str], stop_at: int, refuse_swap: bool = False
-    ) -> None:
+    yield from (None for _ in range(count))
+    raise PromotionStoppedError
+
+
+class InterruptibleSwapAdapter(SnowflakeAdapter):
+    """A swap adapter over named generations that stops before its `stop_at`-th operation."""
+
+    def __init__(self, *, generations: dict[str, str], stop_at: int) -> None:
         super().__init__()
         self.generations: dict[str, str] = generations
-        self._operations_left: int = stop_at
-        self._refuse_swap: bool = refuse_swap
+        self._permits: Iterator[None] = _operation_permits(stop_at)
 
     def _step(self) -> None:
-        if self._operations_left == 0:
-            raise PromotionStoppedError
-        self._operations_left -= 1
+        next(self._permits)
 
     def drop(self, *, connection: Any, destination: str, **_: Any) -> None:
         self._step()
@@ -343,12 +344,18 @@ class InterruptibleSwapAdapter(SnowflakeAdapter):
 
     def swap(self, *, connection: Any, left: str, right: str, **_: Any) -> None:
         self._step()
-        if self._refuse_swap:
-            raise SwapRefusedError
         self.generations[left], self.generations[right] = (
             self.generations[right],
             self.generations[left],
         )
+
+
+class SwapRefusingAdapter(InterruptibleSwapAdapter):
+    """A swap adapter over named generations that refuses every swap."""
+
+    def swap(self, *, connection: Any, left: str, right: str, **_: Any) -> None:
+        self._step()
+        raise SwapRefusedError
 
 
 class RecordingPostgresAdapter(PostgresAdapter):

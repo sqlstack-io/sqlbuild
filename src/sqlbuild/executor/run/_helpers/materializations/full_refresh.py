@@ -192,10 +192,7 @@ def _swap_through_previous(
     relations: FullRefreshRelations,
     statement_recorder: StatementRecorder,
 ) -> None:
-    """Name the rebuild as prev, then swap it live, so the old generation never sits under the
-    rebuild name, which the next full refresh drops as a leftover. A refused swap names the
-    rebuild back where it can, so the failure reports where it is kept; the swap's error is the
-    one raised."""
+    """Swap the rebuild live through the prev name, and name it back if the swap is refused."""
 
     adapter.rename(
         connection=connection,

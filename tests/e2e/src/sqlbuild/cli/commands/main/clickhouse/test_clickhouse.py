@@ -19,6 +19,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.clickhouse.helpers import (
     create_clickhouse_schema,
     execute_clickhouse_sql,
     fetch_clickhouse_rows,
+    plans_model_sql,
 )
 from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
     build_current_check_customers_model_sql,
@@ -397,14 +398,6 @@ def test_given_existing_snapshot_targets_when_building_on_clickhouse_then_change
         cleanup_clickhouse_schema(config=config, schema_name=schema_name)
 
 
-def _plans_model_sql(*, plan: str, updated_at: str) -> str:
-    return (
-        "MODEL (description 'Customer plans.', materialized table);\n\n"
-        f"SELECT 1 AS customer_id, '{plan}' AS plan, "
-        f"CAST('{updated_at}' AS TIMESTAMP) AS updated_at\n"
-    )
-
-
 @pytest.mark.parametrize(
     "test_case",
     [
@@ -433,9 +426,7 @@ def test_given_snapshot_full_refresh_on_clickhouse_when_promoted_then_previous_g
                 config=config,
                 extra='[snapshots]\ncurrent_state_full_refresh = "allow"\n',
             ),
-            "sql/models/plans.sql": _plans_model_sql(
-                plan="basic", updated_at="2026-01-01 00:00:00"
-            ),
+            "sql/models/plans.sql": plans_model_sql(plan="basic", updated_at="2026-01-01 00:00:00"),
             "sql/models/plan_history.sql": (
                 "MODEL (\n  description 'Plan history.',\n  materialized snapshot,\n"
                 "  unique_key [customer_id],\n  snapshot_strategy timestamp,\n"
@@ -450,7 +441,7 @@ def test_given_snapshot_full_refresh_on_clickhouse_when_promoted_then_previous_g
             command=("--no-color", "build"), project_dir=project_dir
         )
         (project_dir / "sql" / "models" / "plans.sql").write_text(
-            _plans_model_sql(plan="pro", updated_at="2026-01-02 00:00:00"), encoding="utf-8"
+            plans_model_sql(plan="pro", updated_at="2026-01-02 00:00:00"), encoding="utf-8"
         )
         refreshed: subprocess.CompletedProcess[str] = run_sqb(
             command=("--no-color", "build", "--full-refresh"), project_dir=project_dir

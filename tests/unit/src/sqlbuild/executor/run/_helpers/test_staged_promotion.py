@@ -17,6 +17,7 @@ from sqlbuild.executor.run.models import FullRefreshRelations
 from tests.unit.src.sqlbuild.executor.run._helpers._test_types import (
     FullRefreshInterruptionTestCase,
     FullRefreshPromotionTestCase,
+    RefusedSwapTestCase,
     StagedPromotionTestCase,
 )
 from tests.unit.src.sqlbuild.executor.run._helpers.helpers import (
@@ -24,6 +25,7 @@ from tests.unit.src.sqlbuild.executor.run._helpers.helpers import (
     PromotionStoppedError,
     RecordingConnection,
     SwapRefusedError,
+    SwapRefusingAdapter,
     build_recording_adapter,
 )
 
@@ -197,19 +199,28 @@ def test_given_swap_promotion_stopped_at_any_step_when_the_next_full_refresh_dro
     ) == (test_case.expected_live, test_case.expected_previous)
 
 
-def test_given_refused_swap_when_promoting_then_the_rebuild_keeps_its_name_and_live_is_unchanged() -> (
-    None
-):
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        RefusedSwapTestCase(
+            description="the old prev is dropped and the rebuild is named back",
+            generations={
+                "main.orders": "old",
+                "main.__sqb_rebuild__orders": "new",
+                "main.__sqb_prev__orders": "older",
+            },
+            expected_generations={"main.orders": "old", "main.__sqb_rebuild__orders": "new"},
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_refused_swap_when_promoting_then_the_rebuild_keeps_its_name_and_live_is_unchanged(
+    test_case: RefusedSwapTestCase,
+) -> None:
     """The failure names the rebuild as the relation kept for inspection, so it must be there."""
 
-    adapter: InterruptibleSwapAdapter = InterruptibleSwapAdapter(
-        generations={
-            "main.orders": "old",
-            "main.__sqb_rebuild__orders": "new",
-            "main.__sqb_prev__orders": "older",
-        },
-        stop_at=10,
-        refuse_swap=True,
+    adapter: SwapRefusingAdapter = SwapRefusingAdapter(
+        generations=dict(test_case.generations), stop_at=10
     )
     relations: FullRefreshRelations = resolve_full_refresh_relations(
         adapter=adapter, database=None, schema="main", target_name="orders"
@@ -224,4 +235,4 @@ def test_given_refused_swap_when_promoting_then_the_rebuild_keeps_its_name_and_l
             statement_recorder=StatementRecorder(),
         )
 
-    assert adapter.generations == {"main.orders": "old", "main.__sqb_rebuild__orders": "new"}
+    assert adapter.generations == test_case.expected_generations
