@@ -72,11 +72,7 @@ class _AuditResultPublisher:
 
     @property
     def available(self) -> bool:
-        return (
-            self.identity is not None
-            and self.identity.run_id is not None
-            and self.schema is not None
-        )
+        return self.identity is not None and self.identity.run_id is not None
 
     def publish(self, results: tuple[AuditExecutionResult, ...]) -> None:
         """Build and publish records for newly confirmed, non-reused results."""
@@ -116,7 +112,7 @@ class _AuditResultPublisher:
         return tuple(records)
 
     def _build(self, result: AuditExecutionResult) -> AuditResultRecord | None:
-        if self.build_error is not None or self.identity is None or self.schema is None:
+        if self.build_error is not None or self.identity is None:
             return None
         try:
             entry: AuditPlanEntry | None = next(
@@ -307,7 +303,7 @@ def _build_record(  # noqa: PLR0913
     plan: PlanOutput,
     identity: ExecutionIdentity,
     storage_database: str | None,
-    storage_schema: str,
+    storage_schema: str | None,
 ) -> AuditResultRecord:
     attempt_key: str = f"{result.run_scope_phase.value}:{ordinal}"
     result_id: str = build_audit_result_id(
