@@ -18,8 +18,10 @@ import WrenchIcon from '@lucide/svelte/icons/wrench';
 import type { Component } from 'svelte';
 import { ADMIN_CAPABILITIES, hasAnyCapability, type ApiClient, type Capability, type NavCounts } from '$lib/api';
 
+/** The sidebar's counts with the open problems the shell already holds, so they aren't read twice. */
+export type BadgeCounts = NavCounts & { openProblems: number };
 /** `problems` is red while an open problem stops a location's runs, amber otherwise, as the banner is. */
-export type NavBadge = { value: (counts: NavCounts) => number; tone: 'muted' | 'warning' | 'error' | 'live' | 'problems' };
+export type NavBadge = { value: (counts: BadgeCounts) => number; tone: 'muted' | 'warning' | 'error' | 'live' | 'problems' };
 /**
  * `loads` is the client method the page cannot work without; the entry hides when the server lacks it.
  * `wholeTarget` pages list the selected target, which needs view on every node in it.
@@ -51,7 +53,7 @@ export const NAV: readonly NavGroup[] = [
 	{
 		section: 'Platform',
 		items: [
-			{ label: 'Locations', href: '/locations', icon: MapPinIcon, loads: 'listLocations', badge: { value: (c) => c.activePlatformEvents, tone: 'problems' } },
+			{ label: 'Locations', href: '/locations', icon: MapPinIcon, loads: 'listLocations', badge: { value: (c) => c.openProblems, tone: 'problems' } },
 			{ label: 'Connections', href: '/connections', icon: PlugIcon, loads: 'listWarehouseConnections' },
 			{ label: 'Providers', href: '/providers', icon: PuzzleIcon, loads: 'listProviders' },
 			{ label: 'Maintenance', href: '/maintenance', icon: WrenchIcon, loads: 'maintenanceHistory', wholeTarget: true }

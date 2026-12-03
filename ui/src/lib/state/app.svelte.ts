@@ -27,6 +27,8 @@ const SCOPE_KEY = 'sb-scope';
 const POLL_MS = 30_000;
 /** The least time between reloads of the sidebar's counts while changes stream in. */
 const NAV_COUNTS_MS = 10_000;
+/** The least time between reloads of live problems while signals that may change them stream in. */
+const PROBLEMS_MS = 5_000;
 
 /**
  * App-wide state: the bootstrap, the selected location, and the
@@ -122,7 +124,7 @@ class AppState {
 			this.connection = state;
 		});
 		this.client.changes.subscribe((signal) => {
-			if (channelMatches(signal.channel, ['platform_events', 'warehouse_sync', 'location_health'])) void this.#loadPlatformEvents();
+			if (channelMatches(signal.channel, ['platform_events', 'warehouse_sync', 'location_health'])) this.#platformEvents.request();
 			if (channelMatches(signal.channel, ['warehouse_sync'])) void this.#loadWarehouseSync();
 			if (channelMatches(signal.channel, ['snapshot'])) void this.#loadSnapshot();
 			if (channelMatches(signal.channel, ['runs', 'triggers', 'checks'])) this.#navCounts.request();
@@ -209,6 +211,9 @@ class AppState {
 	 * stream of changes reloads them at most every `NAV_COUNTS_MS`, and once more after the last change.
 	 */
 	#navCounts = throttled(() => this.#loadNavCounts(), NAV_COUNTS_MS);
+
+	/** Live problems, reloaded at once on a signal and then at most every `PROBLEMS_MS`, once more after the last. */
+	#platformEvents = throttled(() => this.#loadPlatformEvents(), PROBLEMS_MS);
 
 	#loadScoped() {
 		void this.#loadNavCounts();
