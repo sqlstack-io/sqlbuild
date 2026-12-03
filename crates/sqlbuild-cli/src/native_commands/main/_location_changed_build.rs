@@ -83,7 +83,7 @@ pub(super) async fn report_changed_build(
             reported && document["error"]["code"].as_str() != Some("plan_failed"),
         ));
     }
-    let (changed, downstream) = match changed_build_nodes(&document) {
+    let nodes = match changed_build_nodes(&document) {
         Ok(nodes) => nodes,
         Err(error) => {
             report(&format!("Could not plan what changed: {error}\n"));
@@ -97,7 +97,14 @@ pub(super) async fn report_changed_build(
             ));
         }
     };
-    let counts = format!("{} changed, {} downstream", changed.len(), downstream.len());
+    let counts = format!(
+        "{} never built, {} loads, {} Python, {} changed, {} downstream",
+        nodes.never_built.len(),
+        nodes.loads.len(),
+        nodes.python_assets.len(),
+        nodes.changed.len(),
+        nodes.downstream.len()
+    );
     let failing: Option<String> = model_errors(&document);
     if let Some(reason) = &failing {
         report(&format!("Planned what changed with errors: {reason}\n"));
@@ -105,8 +112,11 @@ pub(super) async fn report_changed_build(
     let request = ChangedBuildReport {
         session_id,
         generation,
-        changed,
-        downstream,
+        never_built: nodes.never_built,
+        loads: nodes.loads,
+        python_assets: nodes.python_assets,
+        changed: nodes.changed,
+        downstream: nodes.downstream,
         failing: failing.map(|reason| reason.chars().take(MAX_FAILING_REASON_CHARS).collect()),
     };
     Ok(Some(
@@ -132,6 +142,9 @@ async fn report_failed_plan(
     let request = ChangedBuildReport {
         session_id,
         generation,
+        never_built: Vec::new(),
+        loads: Vec::new(),
+        python_assets: Vec::new(),
         changed: Vec::new(),
         downstream: Vec::new(),
         failing: Some(reason.chars().take(MAX_FAILING_REASON_CHARS).collect()),

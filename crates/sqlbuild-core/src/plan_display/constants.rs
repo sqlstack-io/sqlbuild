@@ -98,3 +98,42 @@ pub(crate) const QUOTE_CHARACTERS: [char; 3] = ['\'', '`', '"'];
 pub(crate) const WARNING_GROUPS_FIELD: &str = "warning_groups";
 /// The most warning groups a summary lists, the largest first; warnings past them page as the rest.
 pub(crate) const MAX_WARNING_GROUPS: usize = 50;
+
+/// The sections whose rows a build runs, the same ones a plan's Will run counts, grouped by why in the order a node's list is decided.
+pub(crate) const RUN_SECTIONS: [(
+    crate::plan_display::models::RunGroup,
+    &[crate::plan_display::models::PlanPageSection],
+); 4] = {
+    use crate::plan_display::models::PlanPageSection as Section;
+    use crate::plan_display::models::RunGroup as Group;
+    [
+        (
+            Group::NeverBuilt,
+            &[Section::FirstRun, Section::FirstRunSeeds],
+        ),
+        (
+            Group::Load,
+            &[
+                Section::LoaderReloads,
+                Section::LoaderLoads,
+                Section::SourceReloads,
+                Section::SourceLoads,
+            ],
+        ),
+        (Group::PythonAsset, &[Section::PythonNodes]),
+        (
+            Group::Changed,
+            &[
+                Section::FullRefresh,
+                Section::QueryChanged,
+                Section::FunctionChanged,
+                Section::ConfigChanged,
+                Section::SchemaChanged,
+                Section::Renamed,
+                Section::RoutineModels,
+                Section::ChangedSeeds,
+                Section::UnchangedSeeds,
+            ],
+        ),
+    ]
+};

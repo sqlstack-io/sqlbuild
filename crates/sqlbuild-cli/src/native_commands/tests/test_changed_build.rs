@@ -32,21 +32,34 @@ fn given_build_changed_when_frozen_like_the_server_then_only_the_changed_flag_is
 fn given_a_changed_plan_document_when_read_then_runs_split_into_changed_and_downstream() {
     let test_cases = [
         ChangedBuildNodesTestCase {
-            description: "own changes and runs downstream of them",
-            document: json!({"changed": {"counts": ["definition"], "reach": "job", "runs": [
-                {"node": "model:orders", "reason": "definition changed", "downstream_of": null},
-                {"node": "model:customers", "reason": "reads orders", "downstream_of": "model:orders"},
-                {"node": "seed:inventory", "reason": "no record", "downstream_of": null},
-            ], "held_back": [], "unchanged": ["model:products"]}}),
-            expected_nodes: Ok((
-                vec!["model:orders", "seed:inventory"],
-                vec!["model:customers"],
-            )),
+            description: "each running node once: never built, loads, Python, own changes and downstream",
+            document: json!({
+                "models": [
+                    {"name": "orders", "action": "create_table", "reason": "query_changed"},
+                    {"name": "customers", "action": "create_view", "reason": "no_change"},
+                    {"name": "products", "action": "create_view", "reason": "no_change"},
+                ],
+                "seeds": [{"name": "inventory", "reason": "first_run"}],
+                "source_loads": [{"name": "raw_orders", "kind": "loader", "is_reload": false}],
+                "python_nodes": [{"name": "score_orders", "kind": "asset"}],
+                "changed": {"counts": ["definition"], "reach": "job", "runs": [
+                    {"node": "model:orders", "reason": "definition changed", "downstream_of": null},
+                    {"node": "model:customers", "reason": "reads orders", "downstream_of": "model:orders"},
+                    {"node": "seed:inventory", "reason": "no record", "downstream_of": null},
+                ], "held_back": [], "unchanged": ["model:products"]},
+            }),
+            expected_nodes: Ok([
+                &["seed:inventory"],
+                &["loader:raw_orders"],
+                &["asset:score_orders"],
+                &["model:orders"],
+                &["model:customers"],
+            ]),
         },
         ChangedBuildNodesTestCase {
             description: "nothing runs",
             document: json!({"changed": {"runs": [], "held_back": [], "unchanged": []}}),
-            expected_nodes: Ok((vec![], vec![])),
+            expected_nodes: Ok([&[], &[], &[], &[], &[]]),
         },
         ChangedBuildNodesTestCase {
             description: "a failed plan reports its message",
@@ -60,21 +73,26 @@ fn given_a_changed_plan_document_when_read_then_runs_split_into_changed_and_down
         },
     ];
     for test_case in test_cases {
-        let actual = changed_build_nodes(&test_case.document);
-        let actual = actual
-            .as_ref()
-            .map(|(changed, downstream)| {
-                (
-                    changed.iter().map(String::as_str).collect::<Vec<_>>(),
-                    downstream.iter().map(String::as_str).collect::<Vec<_>>(),
-                )
+        let actual = changed_build_nodes(&test_case.document).map(|nodes| {
+            [
+                nodes.never_built,
+                nodes.loads,
+                nodes.python_assets,
+                nodes.changed,
+                nodes.downstream,
+            ]
+        });
+        let expected = test_case
+            .expected_nodes
+            .map(|lists| {
+                lists.map(|keys| {
+                    keys.iter()
+                        .map(|key| (*key).to_owned())
+                        .collect::<Vec<String>>()
+                })
             })
-            .map_err(String::as_str);
-        assert_eq!(
-            actual, test_case.expected_nodes,
-            "{}",
-            test_case.description
-        );
+            .map_err(str::to_owned);
+        assert_eq!(actual, expected, "{}", test_case.description);
     }
 }
 
