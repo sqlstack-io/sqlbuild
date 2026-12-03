@@ -182,8 +182,7 @@ select = [
 ]
 ```
 
-  Define typed model or project checks over compiler-owned facts with `@rule`, `RuleContext`, and
-  `Finding`.
+  Write custom checks with `@rule`, `RuleContext`, and `Finding`.
 
 ## Dialect support
 

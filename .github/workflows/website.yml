@@ -53,6 +53,9 @@ jobs:
           SQB_UI_BASE=/demo VITE_SQB_DEMO=1 npm run build
           node scripts/demo-pages.mjs build demo/recording.json.gz ../website/dist/demo
 
+      - name: Check docs style
+        run: python3 scripts/check_docs_style.py src/content/docs/docs
+
       - name: Check links
         run: python3 scripts/check_links.py dist
 
