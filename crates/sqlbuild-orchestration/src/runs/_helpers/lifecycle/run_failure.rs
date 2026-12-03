@@ -9,10 +9,11 @@ use sqlbuild_core::redaction::main::redact_error_text::redact_error_text;
 use crate::platform::constants::RUN_FAILURE_NODE_LIMIT;
 use crate::platform::models::{PlatformEvent, RunFailureEvent};
 use crate::runs::_helpers::groups::root_failures::root_failures;
+use crate::runs::_helpers::groups::versions::group_skipped_versions;
 use crate::runs::_helpers::lifecycle::error_text::finished_failure;
 use crate::runs::models::{
     GroupRootFailure, RunChangeRequest, RunFailureCause, RunFailurePhase, RunKind, RunNodeFailure,
-    RunOrigin, RunOutcome, RunTrigger, RunTriggerKind,
+    RunOrigin, RunOutcome, RunTrigger, RunTriggerKind, SkippedVersion,
 };
 use crate::snapshots::main::reads::read_snapshot_nodes::read_snapshot_nodes;
 use crate::store::errors::ControlError;
@@ -131,8 +132,12 @@ pub(crate) async fn publish_run_failure(
     );
     let run_kind: RunKind = serde_json::from_value(run["kind"].clone()).map_err(invalid)?;
     let mut roots: Vec<GroupRootFailure> = Vec::new();
+    let mut skipped_versions: Vec<SkippedVersion> = Vec::new();
     if run_kind == RunKind::Group {
         (transaction, roots) = root_failures(transaction, request.run_id).await?;
+        let mut skips;
+        (transaction, skips) = group_skipped_versions(transaction, &[request.run_id]).await?;
+        skipped_versions = skips.remove(&request.run_id).unwrap_or_default();
     }
     let root_failure_count = i64::try_from(roots.len()).unwrap_or(i64::MAX);
     roots.truncate(usize::try_from(RUN_FAILURE_NODE_LIMIT).unwrap_or_default());
@@ -163,6 +168,7 @@ pub(crate) async fn publish_run_failure(
         skipped_node_count: counted(&["skipped"]),
         root_failures: roots,
         root_failure_count,
+        skipped_versions,
     }));
     let occurred_at = transaction.now;
     let appended;
