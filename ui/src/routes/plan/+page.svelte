@@ -20,7 +20,7 @@
 	import RotateCwIcon from '@lucide/svelte/icons/rotate-cw';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import SegmentedFilter from '$lib/components/list/segmented-filter.svelte';
-	import { mergePlanPage, type AdhocRunCheck, type AdhocRunRequest, type LaunchVerb, type PlanDocument, type PlanPageSection, type PlatformEvent } from '$lib/api';
+	import { mergePlanPage, type AdhocRunCheck, type AdhocRunRequest, type LaunchVerb, type PlanDocument, type PlanPageSection, type PlanProgress, type PlatformEvent } from '$lib/api';
 	import AppTopbar from '$lib/components/app-topbar.svelte';
 	import SyncingNote from '$lib/components/platform/syncing-note.svelte';
 	import GatedButton from '$lib/components/operate/gated-button.svelte';
@@ -131,6 +131,8 @@
 	let planRequestId = $state<string | null>(null);
 	let plannedKey = $state('');
 	let planning = $state(false);
+	/** The location's step while the plan waits, and how long ago it was asked for. */
+	let planProgress = $state<PlanProgress | null>(null);
 	let planError = $state<{ key: string; message: string } | null>(null);
 	/** Set by "Plan again": the next plan skips the plan the location kept for the same command. */
 	let planFresh = false;
@@ -144,7 +146,11 @@
 			try {
 				const replanned = planFresh;
 				planFresh = false;
-				const result = await app.client.planBuild(scope, request.command, { fresh: replanned });
+				planProgress = null;
+				const result = await app.client.planBuild(scope, request.command, {
+					fresh: replanned,
+					onProgress: (progress) => (planProgress = progress)
+				});
 				if (result.plan) {
 					plan = result.plan;
 					planRequestId = result.requestId ?? null;
@@ -155,6 +161,7 @@
 				planError = { key, message: e instanceof Error ? e.message : String(e) };
 			} finally {
 				planning = false;
+				planProgress = null;
 			}
 		}, 400);
 		return () => clearTimeout(timer);
@@ -555,6 +562,9 @@
 					<RotateCwIcon size={16} class="animate-spin" />
 					<div>
 						<div>{waiting === 'plan' ? 'Planning on the location…' : 'Checking the command…'}</div>
+						{#if waiting === 'plan' && planProgress}
+							<div class="progress-step" data-testid="plan-progress">{planProgress.step ?? 'Waiting for the location'} · {planProgress.elapsedSeconds}s</div>
+						{/if}
 					</div>
 				</div>
 			</div>
@@ -677,6 +687,11 @@
 		display: grid;
 		place-items: center;
 		background: color-mix(in srgb, var(--background) 72%, transparent);
+	}
+	.progress-step {
+		margin-top: 2px;
+		color: var(--muted-foreground);
+		font-size: 11.5px;
 	}
 	.spinner-card {
 		display: flex;

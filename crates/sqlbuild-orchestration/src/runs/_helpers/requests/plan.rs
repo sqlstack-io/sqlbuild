@@ -9,6 +9,7 @@ use crate::credentials::models::{Action, AuditContext, DefaultRole, PermissionSc
 use crate::platform::constants::{LOCATION_SILENCE_SECONDS, PLAN_EXPIRY_SECONDS, PLAN_QUEUE_LIMIT};
 use crate::platform::main::health::load_failure_refusal::load_failure_refusal;
 use crate::platform::main::work::enqueue_location_work::enqueue_location_work;
+use crate::platform::main::work::fail_stalled_work::fail_stalled_work;
 use crate::platform::main::work::read_location_work::read_location_work;
 use crate::platform::models::{LocationWork, LocationWorkRequest, PlanRequest};
 use crate::runs::_helpers::requests::adhoc::frozen_adhoc_request;
@@ -86,6 +87,7 @@ pub(in crate::runs) async fn request_plan_in(
     } else {
         (transaction, context)
     };
+    let (transaction, _) = fail_stalled_work(transaction, Some((location_id, target))).await?;
     let now = transaction.now;
     let (transaction, rows) = query(transaction,
             "SELECT \

@@ -31,6 +31,7 @@ pub(crate) fn republish_status(
         snapshot_id: None,
         generation: None,
         error: None,
+        progress: record.progress.clone(),
     };
     match record.result_json.as_ref().map(|result| &result.outcome) {
         Some(LocationWorkOutcome::Published {

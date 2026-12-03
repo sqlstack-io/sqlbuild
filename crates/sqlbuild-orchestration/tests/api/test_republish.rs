@@ -7,19 +7,22 @@ use serde_json::json;
 use uuid::Uuid;
 
 use crate::api::tests::plans_helpers::{person, register_instance};
-use crate::api::tests::test_types::{RepublishTestCase, republish_failed, republish_published};
+use crate::api::tests::test_types::{
+    RepublishTestCase, StalledRepublishTestCase, republish_failed, republish_published,
+};
 use crate::authorization::main::people::bootstrap_user::bootstrap_user;
 use crate::credentials::models::{AuditContext, BuiltinRole, DefaultRole};
 use crate::credentials::tests::location_helpers::create_location;
 use crate::platform::main::person_reads::read_person_discovered::read_person_discovered;
 use crate::platform::main::work::{
     claim_location_work::claim_location_work, complete_location_work::complete_location_work,
-    read_republish::read_republish, request_location_work::request_location_work,
-    request_republish::request_republish,
+    read_republish::read_republish, report_work_progress::report_work_progress,
+    request_location_work::request_location_work, request_republish::request_republish,
 };
 use crate::platform::models::{
-    DiscoveredNodeReadback, LocationWork, LocationWorkOutcome, LocationWorkRequest,
-    LocationWorkResult, LocationWorkScope, PersonWorkRequest, RepublishState,
+    DiscoveredNodeReadback, LocationWork, LocationWorkOutcome, LocationWorkProgress,
+    LocationWorkRequest, LocationWorkResult, LocationWorkScope, PersonWorkRequest, RepublishState,
+    WorkProgress,
 };
 use crate::runs::tests::helpers::snapshot;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
@@ -28,6 +31,7 @@ use crate::store::main::{
     begin::begin, commit::commit, migrate_store::migrate_store, query::query,
 };
 use crate::store::models::TransactionMode;
+use crate::store::tests::clock_helpers::{set_database_clock, with_database_clock};
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
 
@@ -297,5 +301,126 @@ fn given_a_republish_when_requested_claimed_and_completed_then_it_is_authorized_
             );
             close_test_store(fixture).await;
         });
+    }
+}
+
+#[test]
+fn given_a_claimed_republish_whose_location_stops_reporting_when_read_then_it_fails_after_a_minute()
+{
+    let test_cases = [
+        StalledRepublishTestCase {
+            description: "SQLite, a claimed republish",
+            backend: Backend::Sqlite,
+            expected_step: "Compiling and publishing",
+            expected_error: "The location stopped reporting progress on this republish for over 60 seconds (last step: Compiling and publishing); republish again.",
+        },
+        StalledRepublishTestCase {
+            description: "PostgreSQL, a claimed republish",
+            backend: Backend::Postgres,
+            expected_step: "Compiling and publishing",
+            expected_error: "The location stopped reporting progress on this republish for over 60 seconds (last step: Compiling and publishing); republish again.",
+        },
+    ];
+    for test_case in test_cases {
+        let start = chrono::Utc::now();
+        run(with_database_clock(start, async {
+            let Some(fixture) = open_test_store(test_case.backend).await else {
+                return;
+            };
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let context = AuditContext {
+                actor: "control-store-owner".into(),
+                granting_role: "control-store-owner".into(),
+                request_id: Uuid::now_v7(),
+                ip_address: None,
+            };
+            let admin = bootstrap_user(store, &context, "orders-admin")
+                .await
+                .expect("admin");
+            let location = create_location(store, "orders", "test-owner")
+                .await
+                .expect("location");
+            publish_snapshot(store, &snapshot(location))
+                .await
+                .expect("publish");
+            let operator = person(
+                store,
+                (&context, admin),
+                ("orders-deploy", location),
+                &[BuiltinRole::Operator],
+            )
+            .await;
+            let poll = register_instance(store, location).await;
+            let asked = PersonWorkRequest {
+                request_id: Uuid::now_v7(),
+                reason: "deploy 0.58.0".into(),
+            };
+            let ids = (location, "development", asked.request_id);
+            assert!(
+                request_republish(
+                    store,
+                    (&context, Some(operator)),
+                    (location, "development"),
+                    &asked
+                )
+                .await
+                .expect("request"),
+                "{}: the republish is accepted",
+                test_case.description
+            );
+            let claim = claim_location_work(store, location, &poll)
+                .await
+                .expect("claim")
+                .expect("the republish is claimed");
+            let progress = LocationWorkProgress {
+                claim_id: claim.claim_id,
+                session_id: poll.session_id,
+                step: test_case.expected_step.into(),
+            };
+            assert_eq!(
+                report_work_progress(store, (location, asked.request_id), &progress)
+                    .await
+                    .ok(),
+                Some(true),
+                "{}: progress is recorded",
+                test_case.description
+            );
+            set_database_clock(start + chrono::TimeDelta::seconds(59));
+            let waiting = read_republish(store, (&context, Some(operator)), ids, 0)
+                .await
+                .expect("read")
+                .expect("republish");
+            assert_eq!(
+                (waiting.state, waiting.progress),
+                (
+                    RepublishState::Pending,
+                    Some(WorkProgress {
+                        step: Some(test_case.expected_step.into()),
+                        elapsed_seconds: 59,
+                    })
+                ),
+                "{}: within a minute of its last progress the republish waits",
+                test_case.description
+            );
+            set_database_clock(start + chrono::TimeDelta::seconds(65));
+            let asked_at = std::time::Instant::now();
+            let failed = read_republish(store, (&context, Some(operator)), ids, 5)
+                .await
+                .expect("read")
+                .expect("republish");
+            assert_eq!(
+                (failed.state, failed.error.as_deref(), failed.progress),
+                (RepublishState::Failed, Some(test_case.expected_error), None),
+                "{}: past a minute it fails",
+                test_case.description
+            );
+            assert!(
+                asked_at.elapsed() < std::time::Duration::from_secs(1),
+                "{}: a waiting read returns the failure without waiting out its wait",
+                test_case.description
+            );
+            close_test_store(fixture).await;
+        }));
     }
 }

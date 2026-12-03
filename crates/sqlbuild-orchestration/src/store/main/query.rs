@@ -30,7 +30,7 @@ pub(crate) async fn query(
             result?
         }
         Connection::Postgres(mut connection) => {
-            let result = match postgres_query(&mut connection, sql, parameters).await {
+            let result = match postgres_query(connection.transaction()?, sql, parameters).await {
                 Err(ControlError::Database(error))
                     if transaction.mode == TransactionMode::Read
                         && ControlError::statement_timed_out(&error) =>
