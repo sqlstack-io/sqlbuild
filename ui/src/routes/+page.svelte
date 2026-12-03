@@ -99,7 +99,8 @@
 		stale: HistoryIcon,
 		info: InfoIcon
 	};
-	const viewed = $derived(attentionViews(data?.attention ?? [], app.now, catalogNodes.view.changedBuild));
+	const neverBuilt = $derived(new Set((catalogNodes.view.nodes ?? []).filter((n) => n.status === 'not_built').map((n) => n.key)));
+	const viewed = $derived(attentionViews(data?.attention ?? [], app.now, catalogNodes.view.changedBuild, (key) => neverBuilt.has(key)));
 	// A run is acknowledged for good; an ongoing condition until it changes (see attention-conditions).
 	const conditionFor = (item: AttentionItem) => ('condition' in item ? (item.condition ?? null) : null);
 	// The server's snooze: 24 hours unless it says otherwise; null when acknowledgements have no time limit.
