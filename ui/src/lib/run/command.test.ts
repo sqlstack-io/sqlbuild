@@ -131,6 +131,8 @@ describe('changed build counts', () => {
 		expect(changedBuildCounts(4, { generation: 3, neverBuilt: [], loads: [], pythonAssets: [], changed: ['model:orders', 'model:customers'], downstream: ['model:revenue'], failing: null })).toEqual({ changed: 2, downstream: 1, failing: null });
 		expect(changedBuildCounts(4, { generation: 3, neverBuilt: [], loads: [], pythonAssets: [], changed: [], downstream: [], failing: null })).toEqual({ changed: 4, downstream: null, failing: null });
 		expect(changedBuildCounts(4, null)).toEqual({ changed: 4, downstream: null, failing: null });
+		expect(changedBuildCounts(4, { generation: 3, neverBuilt: ['model:regions'], loads: [], pythonAssets: [], changed: ['model:orders'], downstream: ['model:revenue'], failing: null })).toEqual({ changed: 2, downstream: 1, failing: null });
+		expect(changedBuildCounts(4, { generation: 3, neverBuilt: ['model:regions'], loads: [], pythonAssets: [], changed: [], downstream: [], failing: null })).toEqual({ changed: 1, downstream: 0, failing: null });
 	});
 
 	it('keeps the planned count of a plan with models it couldn\'t plan, with them as the tooltip', () => {

@@ -107,11 +107,11 @@ pub struct ChangedBuildReport {
     pub session_id: Uuid,
     pub generation: i64,
     /// The running nodes by list, each node in one; a location older than these lists sends none of the first three, which read as empty.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub never_built: Vec<String>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub loads: Vec<String>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub python_assets: Vec<String>,
     pub changed: Vec<String>,
     pub downstream: Vec<String>,

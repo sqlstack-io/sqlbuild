@@ -2432,12 +2432,8 @@ def changed_build_report(plan: dict[str, Any]) -> dict[str, list[str]]:
 
 
 def will_run_count(plan: dict[str, Any]) -> int:
-    """How many nodes `plan` runs, from its rows: models and seeds with an action, loads, Python."""
-    rows: list[dict[str, Any]] = [*plan["models"], *plan["seeds"]]
-    running: list[dict[str, Any]] = list(
-        filter(lambda row: row.get("action") not in (None, "skip"), rows)
-    )
-    return len(running) + len(plan["source_loads"]) + len(plan["python_nodes"])
+    """How many nodes `plan` runs: its `--changed` runs, its loads and its Python nodes."""
+    return len(plan["changed"]["runs"]) + len(plan["source_loads"]) + len(plan["python_nodes"])
 
 
 EVERY_REASON_FIXTURE: Path = Path("benchmarks/duckshop/edge_cases/changed_builds_every_reason")
