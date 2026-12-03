@@ -1030,8 +1030,10 @@ def build_contract_scenario_project_files(
     }
 
 
-def build_snowflake_ref_fixture_type_project_files(*, fixture_type: str) -> dict[str, str]:
-    """Build an offline Snowflake project whose ref fixture types a contract column as given."""
+def build_snowflake_ref_fixture_type_project_files(
+    *, contract_type: str, values: tuple[str, str]
+) -> dict[str, str]:
+    """Build an offline Snowflake project whose ref fixture fills a typed contract column."""
 
     return {
         "sqlbuild_project.toml": build_offline_snowflake_project_toml(),
@@ -1039,24 +1041,24 @@ def build_snowflake_ref_fixture_type_project_files(*, fixture_type: str) -> dict
             "sources:\n  - name: raw_years\n    description: Raw years.\n"
             "    schema: main\n    table: raw_years\n    columns:\n"
             "      - {name: k, type: VARCHAR}\n"
-            '      - {name: y, type: "NUMBER(4,0)"}\n'
+            f'      - {{name: y, type: "{contract_type}"}}\n'
         ),
         "sql/models/up.sql": (
             "MODEL (\n  description 'Years per key.',\n  contract enforced,\n"
-            "  columns (k (type VARCHAR), y (type NUMBER(4,0))),\n);\n\n"
+            f"  columns (k (type VARCHAR), y (type {contract_type})),\n);\n\n"
             'SELECT k, y FROM __source("raw_years")\n'
         ),
         "sql/models/down.sql": (
             "MODEL (description 'Keys whose years overlap another key.');\n\n"
             'WITH p AS (SELECT k, MIN(y) AS lo, MAX(y) AS hi FROM __ref("up") GROUP BY k)\n'
-            "SELECT a.k FROM p AS a JOIN p AS b ON a.k <> b.k AND a.lo <= b.hi + 3\n"
+            "SELECT a.k FROM p AS a JOIN p AS b ON a.k <> b.k AND a.lo = b.hi + 3\n"
         ),
         "tests/scenarios/down__no_years.sql": (
             "SCENARIO (description 'Keys without years overlap nothing.');\n"
             "WITH\n"
             "__ref__up AS (\n"
-            f"  SELECT CAST(column1 AS VARCHAR) AS k, CAST(column2 AS {fixture_type}) AS y\n"
-            "  FROM VALUES ('a', NULL), ('b', NULL)\n"
+            f"  SELECT 'a' AS k, {values[0]} AS y\n"
+            f"  UNION ALL SELECT 'b', {values[1]}\n"
             "),\n"
             "__expected__down AS (SELECT k FROM (SELECT 'x' AS k) WHERE FALSE)\n"
             "SELECT 1\n"

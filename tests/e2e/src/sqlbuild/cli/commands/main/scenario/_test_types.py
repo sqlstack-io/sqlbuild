@@ -384,9 +384,10 @@ class LocalContractTypesTestCase:
 
 @dataclass(frozen=True)
 class LocalFixtureTypeTestCase:
-    """A ref fixture whose column type may contradict the mocked model's contract."""
+    """A ref fixture whose values may or may not convert to the mocked model's contract type."""
 
     description: str
-    fixture_type: str
+    contract_type: str
+    values: tuple[str, str]
     expected_returncode: int
     expected_fragment: str

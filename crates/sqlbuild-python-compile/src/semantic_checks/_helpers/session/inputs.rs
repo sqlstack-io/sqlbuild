@@ -54,25 +54,6 @@ pub(crate) fn sql_test_columns<'py>(
         }
     }
     let columns: Bound<'py, PyDict> = PyDict::new(py);
-    for (sql, inferred) in query_columns(profile, &bodies)?.iter() {
-        let mut names: Vec<Bound<'py, PyAny>> = Vec::new();
-        if !inferred.is_none() {
-            for column in inferred.try_iter()? {
-                names.push(native_field(&column?, "name")?);
-            }
-        }
-        columns.set_item(sql, PyTuple::new(py, names)?)?;
-    }
-    Ok(columns)
-}
-
-/// Each body's inferred output columns, or `None` where inference failed, by body.
-pub(crate) fn query_columns<'py>(
-    profile: &Bound<'py, PyAny>,
-    bodies: &Bound<'py, PyDict>,
-) -> PyResult<Bound<'py, PyDict>> {
-    let py: Python<'py> = profile.py();
-    let columns: Bound<'py, PyDict> = PyDict::new(py);
     if bodies.is_empty() {
         return Ok(columns);
     }
@@ -94,7 +75,15 @@ pub(crate) fn query_columns<'py>(
     arguments.set_item("profile", profile)?;
     let analyses: Bound<'py, PyAny> = infer_native_query_columns(Some(&arguments))?.into_any();
     for (sql, analysis) in bodies.keys().iter().zip(analyses.try_iter()?) {
-        columns.set_item(sql, native_field(&analysis?, "columns")?)?;
+        let analysis: Bound<'py, PyAny> = analysis?;
+        let mut names: Vec<Bound<'py, PyAny>> = Vec::new();
+        let inferred: Bound<'py, PyAny> = native_field(&analysis, "columns")?;
+        if !inferred.is_none() {
+            for column in inferred.try_iter()? {
+                names.push(native_field(&column?, "name")?);
+            }
+        }
+        columns.set_item(sql, PyTuple::new(py, names)?)?;
     }
     Ok(columns)
 }

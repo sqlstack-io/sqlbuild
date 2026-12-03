@@ -555,6 +555,9 @@ fn metadata_model(name: &str, query_sql: &str, checked: bool) -> MetadataModel {
     }
 }
 
+/// A ref fixture with strings that convert to their contract types and two that don't.
+const FIXTURE_SQL: &str = "SELECT '1' AS order_id, 'abc' AS ordered_on, '2024-02-29' AS shipped_on, 'x1' AS amount, 'yes' AS paid, 7 AS status, '2023-02-29' AS returned_on, '2024-01-05 24:30:00' AS refunded_at, '2000-02-29 24:00:00' AS closed_at";
+
 /// A mart calling declared functions badly, with config, source and SQL test metadata.
 pub(crate) fn metadata_request(test_case: &MetadataTestCase) -> MetadataRequest {
     let query_sql = "SELECT __udf(\"scaled_amount\")(o.amount, 2) AS scaled,\n  \
@@ -607,15 +610,23 @@ pub(crate) fn metadata_request(test_case: &MetadataTestCase) -> MetadataRequest 
             ],
         }],
         scenarios: vec![MetadataScenario {
-            contents: "SCENARIO (description 'mocks __ref__stg order_id');\nWITH __ref__stg AS \
-                       (SELECT '1' AS order_id, 2.5 AS amount)\n"
-                .into(),
+            contents: format!("SCENARIO (description 'mocks __ref__stg with abc');\nWITH __ref__stg AS ({FIXTURE_SQL})\n").into(),
             body_start: 52,
             fixtures: vec![ContractFixture {
                 cte_name: "__ref__stg".to_owned(),
                 model: "stg".to_owned(),
-                columns: shape(&[("order_id", "VARCHAR"), ("amount", "DECIMAL(2,1)")]),
-                contract: shape(&[("ORDER_ID", "INTEGER"), ("amount", "BIGINT")]),
+                sql: FIXTURE_SQL.to_owned(),
+                contract: shape(&[
+                    ("ORDER_ID", "INTEGER"),
+                    ("ordered_on", "DATE"),
+                    ("shipped_on", "DATE"),
+                    ("amount", "BIGINT"),
+                    ("paid", "BOOLEAN"),
+                    ("status", "VARCHAR"),
+                    ("returned_on", "DATE"),
+                    ("refunded_at", "TIMESTAMP"),
+                    ("closed_at", "TIMESTAMP"),
+                ]),
             }],
         }],
     }
@@ -713,17 +724,53 @@ pub(crate) fn expected_checked_outcome() -> MetadataOutcome {
             ),
             54,
         )],
-        scenarios: vec![(
-            0,
-            metadata_finding(
-                "B303",
-                "ref fixture '__ref__stg' column 'order_id' has type VARCHAR, but model 'stg' \
-                 enforces INTEGER in its contract",
-                2,
-                35,
+        scenarios: vec![
+            (
+                0,
+                metadata_finding(
+                    "B303",
+                    "ref fixture '__ref__stg' gives column 'ordered_on' the value 'abc', which \
+                     can't convert to DATE, the type model 'stg' enforces in its contract",
+                    2,
+                    45,
+                ),
+                50,
             ),
-            43,
-        )],
+            (
+                0,
+                metadata_finding(
+                    "B303",
+                    "ref fixture '__ref__stg' gives column 'amount' the value 'x1', which can't \
+                     convert to BIGINT, the type model 'stg' enforces in its contract",
+                    2,
+                    94,
+                ),
+                98,
+            ),
+            (
+                0,
+                metadata_finding(
+                    "B303",
+                    "ref fixture '__ref__stg' gives column 'returned_on' the value '2023-02-29', \
+                     which can't convert to DATE, the type model 'stg' enforces in its contract",
+                    2,
+                    138,
+                ),
+                150,
+            ),
+            (
+                0,
+                metadata_finding(
+                    "B303",
+                    "ref fixture '__ref__stg' gives column 'refunded_at' the value '2024-01-05 \
+                     24:30:00', which can't convert to TIMESTAMP, the type model 'stg' enforces in \
+                     its contract",
+                    2,
+                    167,
+                ),
+                188,
+            ),
+        ],
         fallback_types: Vec::new(),
     }
 }

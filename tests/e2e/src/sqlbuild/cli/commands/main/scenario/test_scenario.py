@@ -1862,16 +1862,39 @@ def test_given_enforced_contract_when_replaying_locally_then_types_compare_by_me
     "test_case",
     [
         LocalFixtureTypeTestCase(
-            description="a fixture typed as its contract declares runs",
-            fixture_type="NUMBER(4,0)",
+            description="numbers for a numeric contract run",
+            contract_type="NUMBER(4,0)",
+            values=("1990", "2001"),
             expected_returncode=0,
             expected_fragment="PASS=1  FAIL=0  TOTAL=1",
         ),
         LocalFixtureTypeTestCase(
-            description="a text fixture for a numeric contract column fails compile",
-            fixture_type="VARCHAR",
+            description="numeric text for a numeric contract converts and runs",
+            contract_type="NUMBER(4,0)",
+            values=("'1990'", "'2001'"),
+            expected_returncode=0,
+            expected_fragment="PASS=1  FAIL=0  TOTAL=1",
+        ),
+        LocalFixtureTypeTestCase(
+            description="date text for a date contract converts and runs",
+            contract_type="DATE",
+            values=("'2024-01-05'", "'2024-03-01'"),
+            expected_returncode=0,
+            expected_fragment="PASS=1  FAIL=0  TOTAL=1",
+        ),
+        LocalFixtureTypeTestCase(
+            description="text that is no number fails compile",
+            contract_type="NUMBER(4,0)",
+            values=("'x1'", "'2001'"),
             expected_returncode=1,
-            expected_fragment="[B303] tests/scenarios/down__no_years.sql:4:69:",
+            expected_fragment="[B303] tests/scenarios/down__no_years.sql:4:20:",
+        ),
+        LocalFixtureTypeTestCase(
+            description="text that is no date fails compile",
+            contract_type="DATE",
+            values=("'abc'", "'2024-03-01'"),
+            expected_returncode=1,
+            expected_fragment="[B303] tests/scenarios/down__no_years.sql:4:20:",
         ),
     ],
     ids=lambda case: case.description,
@@ -1883,7 +1906,7 @@ def test_given_ref_fixture_type_when_replaying_locally_then_comparisons_bind(
         tmp_path=tmp_path,
         project_name="snowflake_fixture_type",
         repo_files=build_snowflake_ref_fixture_type_project_files(
-            fixture_type=test_case.fixture_type
+            contract_type=test_case.contract_type, values=test_case.values
         ),
     )
 

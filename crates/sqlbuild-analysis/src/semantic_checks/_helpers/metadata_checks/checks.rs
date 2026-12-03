@@ -6,9 +6,12 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
+use crate::contracts::main::locate_literal::locate_literal;
+use crate::contracts::main::query_output_literals::query_output_literals;
 use crate::semantic_checks::_helpers::explanation::messages::{compiled, pattern};
 use crate::semantic_checks::_helpers::metadata_checks::audits::{AuditContext, audit_errors};
 use crate::semantic_checks::_helpers::metadata_checks::families::Families;
+use crate::semantic_checks::_helpers::metadata_checks::fixture_literals::unconvertible;
 use crate::semantic_checks::_helpers::metadata_checks::function_calls::{
     FunctionContext, function_errors,
 };
@@ -17,8 +20,8 @@ use crate::semantic_checks::_helpers::metadata_checks::positions::{
 };
 use crate::semantic_checks::_helpers::sql_text::text::casefold;
 use crate::semantic_checks::constants::{
-    CURSOR_INPUTS_KEY, SCENARIO_FIXTURE_TYPE_CODE, SQL_TEST_COLUMN_CODE, SQL_TEST_CTE_PATTERN,
-    TYPE_MISMATCH_CODE, UNKNOWN_COLUMN_REFERENCE_CODE, UNKNOWN_TYPE,
+    CURSOR_INPUTS_KEY, GENERIC_DIALECT, SCENARIO_FIXTURE_TYPE_CODE, SQL_TEST_COLUMN_CODE,
+    SQL_TEST_CTE_PATTERN, TYPE_MISMATCH_CODE, UNKNOWN_COLUMN_REFERENCE_CODE, UNKNOWN_TYPE,
 };
 use crate::semantic_checks::models::{
     MetadataFinding, MetadataFunction, MetadataModel, MetadataOutcome, MetadataRequest,
@@ -79,7 +82,13 @@ pub(crate) fn check_metadata(
     }
     let sources = source_errors(&request.sources, &shapes)?;
     let sql_tests = sql_test_errors(&request.sql_tests, &shapes)?;
-    let scenarios = scenario_errors(&request.scenarios, &families)?;
+    let scenarios = scenario_errors(
+        &request.scenarios,
+        (
+            &families,
+            request.dialect.as_deref().unwrap_or(GENERIC_DIALECT),
+        ),
+    )?;
     Ok(MetadataOutcome {
         models,
         sources,
@@ -293,35 +302,59 @@ fn sql_test_errors(
     Ok(errors)
 }
 
-/// B303 for ref fixture columns whose type contradicts the mocked model's enforced contract.
+/// B303 for a ref fixture string the mocked model's enforced contract type can't take.
 fn scenario_errors(
     scenarios: &[MetadataScenario],
-    families: &Families,
+    (families, dialect): (&Families, &str),
 ) -> Result<Vec<(usize, MetadataFinding, i64)>, SemanticFailure> {
     let mut errors: Vec<(usize, MetadataFinding, i64)> = Vec::new();
     for (index, scenario) in scenarios.iter().enumerate() {
         for fixture in &scenario.fixtures {
-            let contract: HashMap<String, &str> = fixture
+            let columns: Vec<&str> = fixture
                 .contract
                 .iter()
-                .map(|(name, column_type)| (column_name_key(name), column_type.as_str()))
+                .map(|(column_name, _)| column_name.as_str())
                 .collect();
-            for (column_name, fixture_type) in &fixture.columns {
-                let Some(contract_type) = contract.get(&column_name_key(column_name)) else {
+            let Some(literals) = query_output_literals(&fixture.sql, dialect, &columns) else {
+                continue;
+            };
+            for ((column_name, contract_type), values) in fixture.contract.iter().zip(literals) {
+                let family: TypeFamily = families.family(contract_type)?;
+                let mut rejected: Option<String> = None;
+                for value in values {
+                    if unconvertible(&value, family)? {
+                        rejected = Some(value);
+                        break;
+                    }
+                }
+                let Some(value) = rejected else {
                     continue;
                 };
-                if !families.different(contract_type, fixture_type)? {
-                    continue;
-                }
-                let offset: usize =
-                    word_start(&scenario.contents, &fixture.cte_name, scenario.body_start)?;
-                let (line, column) = text_position(&scenario.contents, column_name, offset)?;
-                let width: i64 = i64::try_from(column_name.chars().count()).unwrap_or(i64::MAX);
                 let message = format!(
-                    "ref fixture '{}' column '{column_name}' has type {fixture_type}, but model \
-                     '{}' enforces {contract_type} in its contract",
+                    "ref fixture '{}' gives column '{column_name}' the value '{value}', which \
+                     can't convert to {contract_type}, the type model '{}' enforces in its contract",
                     fixture.cte_name, fixture.model
                 );
+                let (line, column, end_column) =
+                    match locate_literal((&scenario.contents, &fixture.sql), &value, dialect) {
+                        Some(location) => (
+                            i64::try_from(location.line).unwrap_or(i64::MAX),
+                            i64::try_from(location.column).unwrap_or(i64::MAX),
+                            i64::try_from(location.end_column).unwrap_or(i64::MAX),
+                        ),
+                        None => {
+                            let offset: usize = word_start(
+                                &scenario.contents,
+                                &fixture.cte_name,
+                                scenario.body_start,
+                            )?;
+                            let (line, column) =
+                                text_position(&scenario.contents, column_name, offset)?;
+                            let width: i64 =
+                                i64::try_from(column_name.chars().count()).unwrap_or(i64::MAX);
+                            (line, column, column + width)
+                        }
+                    };
                 errors.push((
                     index,
                     MetadataFinding {
@@ -330,7 +363,7 @@ fn scenario_errors(
                         line,
                         column,
                     },
-                    column + width,
+                    end_column,
                 ));
             }
         }

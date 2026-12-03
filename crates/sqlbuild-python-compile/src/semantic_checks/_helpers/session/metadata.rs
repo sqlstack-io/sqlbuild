@@ -17,7 +17,6 @@ use sqlbuild_model_config::header_metadata::constants::ACCEPTED_VALUES_ARGUMENT;
 use crate::semantic_checks::_helpers::recovery::failures::semantic_error;
 use crate::semantic_checks::_helpers::recovery::type_recovery::items;
 use crate::semantic_checks::_helpers::session::inputs::column_names;
-use crate::semantic_checks::_helpers::session::inputs::query_columns;
 use crate::semantic_checks::_helpers::session::inputs::resource_sql_diagnostics;
 use crate::semantic_checks::_helpers::session::inputs::sql_test_columns;
 use crate::semantic_checks::_helpers::session::stage_objects::StageClasses;
@@ -161,8 +160,7 @@ fn metadata_request<'py>(
     let (files, contents) = file_contents(classes.py(), &sources, &tests)?;
     let models: Vec<Bound<'py, PyAny>> = items(&native_field(project, "models")?)?;
     let scenarios: Vec<Bound<'py, PyAny>> = items(&native_field(project, "sql_scenarios")?)?;
-    let metadata_scenarios: Vec<MetadataScenario> =
-        metadata_scenarios(&scenarios, &models, profile)?;
+    let metadata_scenarios: Vec<MetadataScenario> = metadata_scenarios(&scenarios, &models)?;
     let mut metadata_models: Vec<MetadataModel> = Vec::with_capacity(models.len());
     for model in &models {
         metadata_models.push(metadata_model(classes, model)?);
@@ -306,13 +304,11 @@ fn file_index(files: &Bound<'_, PyDict>, file: &Bound<'_, PyAny>) -> PyResult<us
         .extract()
 }
 
-/// Each scenario's ref fixtures of models with an enforced contract, with their typed columns.
+/// Each scenario's ref fixtures of models with an enforced contract, with their SQL.
 fn metadata_scenarios<'py>(
     scenarios: &[Bound<'py, PyAny>],
     models: &[Bound<'py, PyAny>],
-    profile: &Bound<'py, PyAny>,
 ) -> PyResult<Vec<MetadataScenario>> {
-    let py: Python<'py> = profile.py();
     let mut contracts: HashMap<String, Vec<(String, String)>> = HashMap::new();
     for model in models {
         let values: Bound<'py, PyAny> = native_field(&native_field(model, "config")?, "values")?;
@@ -323,34 +319,23 @@ fn metadata_scenarios<'py>(
             );
         }
     }
-    let bodies: Bound<'py, PyDict> = PyDict::new(py);
-    let mut fixtures: Vec<Vec<(String, Bound<'py, PyAny>)>> = Vec::with_capacity(scenarios.len());
+    let mut metadata: Vec<MetadataScenario> = Vec::with_capacity(scenarios.len());
     for scenario in scenarios {
-        let mut found: Vec<(String, Bound<'py, PyAny>)> = Vec::new();
+        let mut fixtures: Vec<ContractFixture> = Vec::new();
         let ctes: Bound<'py, PyDict> = prefixed_ctes(
             &native_field(scenario, "authored_ctes")?,
             REF_FIXTURE_PREFIX,
         )?;
         for (name, sql) in ctes.iter() {
             let name: String = name.extract()?;
-            if contracts.contains_key(&name) {
-                bodies.set_item(&sql, py.None())?;
-                found.push((name, sql));
+            if let Some(contract) = contracts.get(&name) {
+                fixtures.push(ContractFixture {
+                    cte_name: format!("{REF_FIXTURE_PREFIX}{name}"),
+                    sql: sql.extract()?,
+                    contract: contract.clone(),
+                    model: name,
+                });
             }
-        }
-        fixtures.push(found);
-    }
-    let columns: Bound<'py, PyDict> = query_columns(profile, &bodies)?;
-    let mut metadata: Vec<MetadataScenario> = Vec::with_capacity(scenarios.len());
-    for (scenario, found) in scenarios.iter().zip(fixtures) {
-        let mut contract_fixtures: Vec<ContractFixture> = Vec::with_capacity(found.len());
-        for (name, sql) in found {
-            contract_fixtures.push(ContractFixture {
-                cte_name: format!("{REF_FIXTURE_PREFIX}{name}"),
-                columns: typed_columns(&columns.as_any().get_item(&sql)?)?,
-                contract: contracts.get(&name).cloned().unwrap_or_default(),
-                model: name,
-            });
         }
         let file: Bound<'py, PyAny> = native_field(scenario, "scenario_file")?;
         let contents: String = native_field(&file, "contents")?.extract()?;
@@ -361,7 +346,7 @@ fn metadata_scenarios<'py>(
         metadata.push(MetadataScenario {
             contents: Arc::from(contents),
             body_start,
-            fixtures: contract_fixtures,
+            fixtures,
         });
     }
     Ok(metadata)
@@ -375,21 +360,6 @@ fn contract_columns(model: &Bound<'_, PyAny>) -> PyResult<Vec<(String, String)>>
     }
     let mut columns: Vec<(String, String)> = Vec::new();
     for column in native_field(&entry, "columns")?.try_iter()? {
-        let column: Bound<'_, PyAny> = column?;
-        if let Some(column_type) = text(&native_field(&column, "type")?)? {
-            columns.push((native_field(&column, "name")?.extract()?, column_type));
-        }
-    }
-    Ok(columns)
-}
-
-/// Inferred columns that have a type, as `(name, type)`; none when inference failed.
-fn typed_columns(inferred: &Bound<'_, PyAny>) -> PyResult<Vec<(String, String)>> {
-    let mut columns: Vec<(String, String)> = Vec::new();
-    if inferred.is_none() {
-        return Ok(columns);
-    }
-    for column in inferred.try_iter()? {
         let column: Bound<'_, PyAny> = column?;
         if let Some(column_type) = text(&native_field(&column, "type")?)? {
             columns.push((native_field(&column, "name")?.extract()?, column_type));

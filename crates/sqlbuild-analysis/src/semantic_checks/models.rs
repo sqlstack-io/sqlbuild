@@ -334,12 +334,12 @@ pub struct MetadataScenario {
     pub fixtures: Vec<ContractFixture>,
 }
 
-/// One ref fixture's typed inferred columns and the enforced contract columns of its model.
+/// One ref fixture's SQL and the enforced contract columns of the model it mocks.
 #[derive(Clone, Debug)]
 pub struct ContractFixture {
     pub cte_name: String,
     pub model: String,
-    pub columns: Vec<(String, String)>,
+    pub sql: String,
     pub contract: Vec<(String, String)>,
 }
 

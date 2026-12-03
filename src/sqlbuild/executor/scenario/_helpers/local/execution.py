@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -102,6 +103,7 @@ _FIXTURE_REASON_CATEGORY: str = "fixture"
 _MEMORY_DATABASE: str = ":memory:"
 _CAST_ATTEMPTS: int = 4
 _ENFORCED_ALIAS: str = "__sqb_type_enforced"
+_CAST_TABLE_SUFFIX: str = "__sqb_cast"
 _CLOSING_SEMICOLON: re.Pattern[str] = re.compile(r";(?:\s|--[^\n]*|/\*.*?\*/)*\Z", re.DOTALL)
 _CAST_MATERIALIZATIONS: frozenset[MaterializationType] = frozenset(
     {MaterializationType.TABLE, MaterializationType.INCREMENTAL}
@@ -358,14 +360,27 @@ def _create_local_fixtures(
         results.append(result)
         if result.status == ExecutionStatus.FAILED:
             break
+        declared: Mapping[str, str] = conversion.relation_columns.get(
+            (fixture_plan.kind, fixture_plan.logical_name), {}
+        )
+        _cast_to_declared_types(
+            adapter=adapter,
+            connection=connection,
+            table=table,
+            declared=declared,
+            convert=partial(
+                convert_sql_for_local_duckdb,
+                source_dialect=source_dialect,
+                time_zone=conversion.time_zone,
+                resource=(scenario_plan.name, _FIXTURE_RESOURCE_KIND, fixture_name),
+            ),
+        )
         relations[table.upper()] = _fixture_columns(
             adapter=adapter,
             connection=connection,
             table=table,
             fixture_name=fixture_name,
-            declared=conversion.relation_columns.get(
-                (fixture_plan.kind, fixture_plan.logical_name), {}
-            ),
+            declared=declared,
         )
     return _LocalInputs(fixture_results=tuple(results), relations=relations)
 
@@ -398,6 +413,53 @@ def _converted_fixture(
                 for refusal in refused.refusals
             ),
         ) from refused
+
+
+def _cast_to_declared_types(
+    *,
+    adapter: BaseAdapter,
+    connection: Any,
+    table: str,
+    declared: Mapping[str, str],
+    convert: Callable[..., LocalSql],
+) -> None:
+    """Cast other-kind columns to their declared types; a value that won't convert stays as is."""
+
+    import duckdb
+
+    listed: list[list[str]] = [
+        [str(row[0]).upper(), snowflake_type(str(row[1])) or ""]
+        for row in adapter.execute(connection=connection, sql=f'DESCRIBE "{table}"').fetchall()
+    ]
+    projection: list[str] = []
+    cast: bool = False
+    name: str
+    own: str
+    for name, own in listed:
+        target: str | None = declared.get(name)
+        identifier: str = '"' + name.replace('"', '""') + '"'
+        if target and own and _fixture_column_type(declared=target, listed=own) != target:
+            projection.append(f"CAST({identifier} AS {target}) AS {identifier}")
+            cast = True
+        else:
+            projection.append(f"{identifier} AS {identifier}")
+    if not cast:
+        return
+    staged: str = f"{table}{_CAST_TABLE_SUFFIX}"
+    try:
+        local_sql: LocalSql = convert(
+            sql=f'SELECT {", ".join(projection)} FROM "{table.upper()}"',
+            schema={"relations": {table.upper(): listed}},
+        )
+        for macro in local_sql.macros:
+            _ = adapter.execute(connection=connection, sql=macro)
+        _ = adapter.execute(
+            connection=connection, sql=f'CREATE TABLE "{staged}" AS {local_sql.sql}'
+        )
+    except (LocalSqlRefusedError, duckdb.Error):
+        return
+    _ = adapter.execute(connection=connection, sql=f'DROP TABLE "{table}"')
+    _ = adapter.execute(connection=connection, sql=f'ALTER TABLE "{staged}" RENAME TO "{table}"')
 
 
 def _fixture_column_type(*, declared: str | None, listed: str | None) -> str | None:

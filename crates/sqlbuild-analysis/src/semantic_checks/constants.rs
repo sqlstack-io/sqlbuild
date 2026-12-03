@@ -38,6 +38,13 @@ pub(crate) const STRING_LITERAL_TYPE: &str = "VARCHAR";
 pub(crate) const NUMBER_LITERAL_TYPE: &str = "DOUBLE";
 pub(crate) const CURSOR_INPUTS_KEY: &str = "cursor_inputs";
 pub(crate) const SQL_TEST_CTE_PATTERN: &str = r"\A__(?:expected|ref|source|seed)__(.+)\z";
+/// An ISO date at the start of a text, capturing the time of day that may follow it.
+pub(crate) const ISO_DATE_TIME_SHAPE_PATTERN: &str =
+    r"\A\d{4}-\d{2}-\d{2}(?:[T ](\d{2}:\d{2}:\d{2}))?";
+/// An ISO date at the start of a text that exists in the calendar, leap days included.
+pub(crate) const CALENDAR_DATE_PATTERN: &str = r"\A(?:\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|02-(?:0[1-9]|1\d|2[0-8]))|(?:\d{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29)";
+/// A time of day that exists, with midnight also written as 24:00:00.
+pub(crate) const CLOCK_TIME_PATTERN: &str = r"\A(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d|24:00:00)\z";
 pub(crate) const BOOLEAN_RESULT_KINDS: [&str; 18] = [
     "boolean",
     "and",
