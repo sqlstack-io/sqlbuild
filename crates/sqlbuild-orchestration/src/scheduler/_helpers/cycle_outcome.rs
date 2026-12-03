@@ -6,12 +6,13 @@ use tokio::time::Instant;
 
 use crate::health::constants::WAITING_FOR_DATABASE;
 use crate::health::main::control_cause::control_cause;
+use crate::health::main::control_outage::control_outage;
 use crate::health::models::{ControlTarget, ServerHealth};
 use crate::scheduler::constants::{LAUNCHER_BACKOFF_DOUBLINGS, LAUNCHER_RETRY_CEILING};
 use crate::scheduler::types::RunLauncher;
 use crate::store::errors::ControlError;
 
-/// Record `polled` in the server's health and say when the next cycle runs: when it is due, at most a second away; after a failing worker launcher, a wait that doubles; after a transient failure or a lost lease, a second away. A failure retrying can't fix ends the scheduler.
+/// Record `polled` in the server's health and say when the next cycle runs: when it is due, at most a second away; after a failing worker launcher, a wait that doubles; after the control database being unavailable, which includes a refused login, or a lost lease, a second away. A failure retrying can't fix ends the scheduler.
 pub(crate) fn next_cycle(
     health: Option<&ServerHealth>,
     polled: Result<Instant, ControlError>,
@@ -29,7 +30,7 @@ pub(crate) fn next_cycle(
             launcher.retrying(&error);
             Ok(Instant::now() + launcher_backoff(*launcher_failures))
         }
-        Err(error) if error.transient() || matches!(error, ControlError::Fenced) => {
+        Err(error) if control_outage(&error) || matches!(error, ControlError::Fenced) => {
             launcher.retrying(&error);
             Ok(retry)
         }
