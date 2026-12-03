@@ -30,7 +30,6 @@
 			"docs/concepts/sources",
 			"docs/concepts/seeds",
 			"docs/concepts/incremental",
-			"docs/concepts/microbatch",
 			"docs/concepts/snapshots",
 			"docs/concepts/models/dynamic",
 			"docs/concepts/functions",
