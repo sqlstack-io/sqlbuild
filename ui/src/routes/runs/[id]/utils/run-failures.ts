@@ -9,6 +9,8 @@ export type RunFailure = {
 	kind: 'check' | 'node';
 	/** The audit's or the node's name. */
 	name: string;
+	/** An audit's declared name, which an `audit:` selector matches; null for a node, or an audit whose event recorded none. */
+	audit: string | null;
 	/** Where it ran: a node's name, or `after the build` for an end-of-build audit. */
 	where: string | null;
 	/** The warehouse's SQLSTATE, such as `42S02`, else the node's own error code. */
@@ -70,6 +72,7 @@ export function runFailures(nodes: readonly RunNode[], events: readonly RunEvent
 				at: e.occurredAt,
 				kind: 'check',
 				name: e.check!.name,
+				audit: e.check!.audit,
 				where: e.nodeKey ?? 'after the build',
 				code,
 				message,
@@ -91,6 +94,7 @@ export function runFailures(nodes: readonly RunNode[], events: readonly RunEvent
 				at: n.endedAt ?? '',
 				kind: 'node',
 				name: n.nodeKey,
+				audit: null,
 				where: null,
 				code,
 				message,

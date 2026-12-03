@@ -391,6 +391,11 @@ export class RealServer {
 		writeFileSync(file, text.replace(from, to));
 	}
 
+	/** Deletes a project file; the location notices and publishes the next version. */
+	remove(path: string): void {
+		rmSync(join(this.dir, path));
+	}
+
 	release(): void {
 		writeFileSync(this.gate, '');
 	}
