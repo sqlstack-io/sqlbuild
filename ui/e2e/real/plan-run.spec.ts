@@ -1,0 +1,71 @@
+import { expect, test } from '@playwright/test';
+import { RealServer } from './server';
+
+// The Plan page on a real server: a typed selection is planned by the location, run from the page, and builds
+// what the plan said. Then a published change makes that model out of date, the Overview says so, and building
+// it from there goes through the plan again and clears it.
+
+test.describe.configure({ mode: 'serial' });
+
+let server: RealServer;
+
+test.beforeAll(async () => {
+	test.setTimeout(300_000);
+	server = new RealServer();
+	await server.up();
+});
+
+test.afterAll(async () => {
+	await server?.down();
+});
+
+/** Runs the plan on the page, and returns the run it starts once that run has ended. */
+async function runPlan(page: import('@playwright/test').Page): Promise<string> {
+	await page.getByRole('button', { name: 'Run', exact: true }).click();
+	await expect(page).toHaveURL(/\/runs\/[0-9a-f-]{36}/, { timeout: 30_000 });
+	const runId = page.url().match(/\/runs\/([0-9a-f-]{36})/)![1];
+	await server.until('the run to end', async () => !['queued', 'launched', 'running'].includes((await server.status(runId)) ?? 'queued'));
+	return runId;
+}
+
+test('a selection typed on the Plan page builds what it planned', async ({ page }) => {
+	test.setTimeout(240_000);
+	await page.goto(`${server.uiUrl}/plan?cmd=${encodeURIComponent('sqb build --select +stg_orders')}`);
+	await expect(page.getByTestId('index-will-run')).toBeVisible({ timeout: 60_000 });
+	await expect(page.getByTestId('index-will-run')).toHaveText('Will run2');
+	await expect(page.getByRole('link', { name: 'stg_orders' })).toBeVisible();
+	await page.getByRole('button', { name: 'Sources to load 1' }).click();
+	await expect(page.getByText('raw_orders').first()).toBeVisible();
+	await expect(page.getByText('stg_payments')).toHaveCount(0);
+
+	const runId = await runPlan(page);
+	expect(await server.status(runId)).toBe('success');
+	expect((await server.nodes(runId)).map((n) => [n.node_key, n.status]).sort()).toEqual([
+		['model:stg_orders', 'success'],
+		['source:raw_orders', 'success']
+	]);
+});
+
+test('a published change puts the model on the Overview as out of date, and building it clears it', async ({ page }) => {
+	test.setTimeout(240_000);
+	server.edit('sql/models/staging/stg_orders.sql', 'SELECT order_id,', 'SELECT order_id AS order_id,');
+	await server.until('the change to publish', async () => (await server.generation()) === 2);
+
+	await page.goto(server.uiUrl);
+	// The project's other models have never been built: the sentence counts them apart, and the button counts
+	// both, as the location's plan of `sqb build --changed` does.
+	const stale = page.locator('section.health .issue').filter({ hasText: 'since' });
+	await expect(stale.locator('.issue-detail')).toHaveText('1 changed since its last build, and 2 never built: stg_orders, order_payments and stg_payments.', { timeout: 60_000 });
+	await expect(stale.getByRole('button', { name: 'Build 3' })).toBeVisible();
+	await stale.getByRole('button', { name: 'Build 3' }).click();
+	await expect(page.getByRole('textbox', { name: 'Command' })).toHaveValue('sqb build --changed');
+
+	await page.goto(`${server.uiUrl}/plan?cmd=${encodeURIComponent('sqb build --select stg_orders')}`);
+	await expect(page.getByTestId('index-will-run')).toHaveText('Will run2', { timeout: 60_000 });
+	const runId = await runPlan(page);
+	expect(await server.status(runId)).toBe('success');
+
+	await page.goto(server.uiUrl);
+	await expect(page.locator('.metric-strip')).toContainText('deployed', { timeout: 30_000 });
+	await expect(page.locator('section.health .issue').filter({ hasText: 'stg_orders' })).toHaveCount(0, { timeout: 60_000 });
+});

@@ -283,8 +283,6 @@ export type RunNode = {
 	/** Full error text (warehouse message, statement, trace); `errorMessage` is its first line. */
 	errorDetail: string | null;
 	skippedBecauseOf: SkippedBecauseOf | null;
-	/** Node failure stops the whole group (`critical = true`). */
-	critical: boolean;
 	/** What a clone or janitor run did to it; null for a build's nodes. */
 	action: NodeAction | null;
 };
@@ -1264,7 +1262,6 @@ export type JobDetail = Job & {
 	/** Null when the job applies to every target. */
 	targets: string[] | null;
 	groupMembers: JobGroupMember[] | null;
-	criticalNodes: string[];
 	/** Groups this job belongs to. */
 	memberOf: string[] | null;
 	/** Nodes with a cursor, so a cursor window applies. */

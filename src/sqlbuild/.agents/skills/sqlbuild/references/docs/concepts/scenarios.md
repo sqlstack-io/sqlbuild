@@ -198,6 +198,9 @@ __source__raw_orders AS (
   formatting.
 - In local runs, models read by other models need typed declared columns so conversion can resolve
   column names; otherwise the scenario runs on the warehouse.
+- In local runs, a ref fixture column takes the type the model's enforced contract declares, so
+  `'2024-01-05'` for a DATE column compares as a date. A value that can't convert, such as `'abc'`
+  for a DATE column, fails compile with `B303`.
 - Reference calls (`__ref`, `__source`, `__seed`, `__dbt_ref`) inside comments or quoted strings
   are ignored. A reference to a relation the scenario does not provide, or an unclosed string or
   comment, fails planning with `S511`.

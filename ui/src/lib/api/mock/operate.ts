@@ -79,7 +79,6 @@ export const JOB_DEFS: JobDef[] = [
 		settings: {},
 		targets: null,
 		owner: 'ingest',
-		criticalNodes: [],
 		declaration: decl(
 			'orchestration/jobs.py',
 			14,
@@ -107,7 +106,6 @@ export const JOB_DEFS: JobDef[] = [
 		settings: { '--concurrency': '8' },
 		targets: null,
 		owner: 'data-platform',
-		criticalNodes: ['fact_orders'],
 		ignoreAuditFailures: true,
 		declaration: decl(
 			'orchestration/jobs.py',
@@ -141,7 +139,6 @@ export const JOB_DEFS: JobDef[] = [
 		settings: {},
 		targets: null,
 		owner: 'data-platform',
-		criticalNodes: [],
 		declaration: decl(
 			'orchestration/jobs.py',
 			40,
@@ -168,7 +165,6 @@ export const JOB_DEFS: JobDef[] = [
 		settings: { '--concurrency': '8' },
 		targets: null,
 		owner: 'data-platform',
-		criticalNodes: [],
 		declaration: decl(
 			'orchestration/jobs.py',
 			31,
@@ -195,7 +191,6 @@ export const JOB_DEFS: JobDef[] = [
 		settings: {},
 		targets: ['prod', 'staging'],
 		owner: 'analytics',
-		criticalNodes: [],
 		declaration: decl(
 			'orchestration/jobs.py',
 			37,
@@ -223,7 +218,6 @@ export const JOB_DEFS: JobDef[] = [
 		settings: { '--max-microbatches': '4' },
 		targets: null,
 		owner: 'analytics',
-		criticalNodes: [],
 		declaration: decl(
 			'orchestration/activity.py',
 			8,
@@ -253,7 +247,6 @@ export const JOB_DEFS: JobDef[] = [
 		settings: { '--fail-fast': true },
 		targets: ['prod'],
 		owner: 'finance-data',
-		criticalNodes: [],
 		declaration: decl(
 			'orchestration/finance.py',
 			11,
@@ -283,7 +276,6 @@ export const JOB_DEFS: JobDef[] = [
 		settings: {},
 		targets: null,
 		owner: 'analytics',
-		criticalNodes: [],
 		declaration: decl(
 			'orchestration/finance.py',
 			23,
@@ -310,7 +302,6 @@ export const JOB_DEFS: JobDef[] = [
 		settings: {},
 		targets: ['prod'],
 		owner: 'analytics',
-		criticalNodes: [],
 		declaration: decl(
 			'orchestration/reporting.py',
 			6,
@@ -339,7 +330,6 @@ export const JOB_DEFS: JobDef[] = [
 		settings: {},
 		targets: ['prod'],
 		owner: 'data-platform',
-		criticalNodes: ['fact_orders'],
 		declaration: decl(
 			'orchestration/groups.py',
 			5,
@@ -347,7 +337,6 @@ export const JOB_DEFS: JobDef[] = [
     "nightly_all",
     description="Sources, the core build, activity models, then reporting",
     jobs=[load_sources, core_build, activity_microbatch, reporting_exports],
-    critical=["fact_orders"],
     targets=["prod"],
     schedule=schedule(cron="{cron:nightly_all}", timezone="UTC"),
 )`
@@ -368,7 +357,6 @@ export const JOB_DEFS: JobDef[] = [
 		settings: {},
 		targets: ['prod'],
 		owner: 'finance-data',
-		criticalNodes: ['daily_revenue'],
 		declaration: decl(
 			'orchestration/groups.py',
 			16,
@@ -377,7 +365,6 @@ export const JOB_DEFS: JobDef[] = [
     description="Revenue first, then activity and customer segments",
     jobs=[revenue_refresh, activity_microbatch, customer_segments],
     on_failure=on_failure(retries=1, retry_delay_seconds=900),
-    critical=["daily_revenue"],
     pools={"warehouse_heavy": 1},
     priority=20,
     targets=["prod"],
@@ -405,7 +392,6 @@ JOB_DEFS.push(
 			settings: {},
 			targets: null,
 			owner: 'data-platform',
-			criticalNodes: [],
 			declaration: decl(bigGroupFile(key), 1, `${key} = job("${key}", select="${bigGroupSelect(key)}")`)
 		})
 	),
@@ -424,7 +410,6 @@ JOB_DEFS.push(
 		settings: {},
 		targets: null,
 		owner: 'data-platform',
-		criticalNodes: [],
 		declaration: decl('orchestration/warehouse.py', 60, `${BIG_GROUP} = job_group("${BIG_GROUP}", jobs=[...])`)
 	}
 );
@@ -447,7 +432,6 @@ JOB_DEFS.push(
 			settings: {},
 			targets: null,
 			owner: 'forecasting',
-			criticalNodes: [],
 			declaration: decl(`src/forecast_pipelines/definitions/models/regions/${p.region.toLowerCase()}/jobs.py`, 12, `${p.job} = job("${p.job}", select="tag:forecast_${p.region.toLowerCase()}")`)
 		})
 	)
@@ -928,7 +912,6 @@ export function createOperateFixtures(now: number): OperateFixtures {
 			fail: seed.fail ?? [],
 			warn: seed.warn ?? [],
 			errors: seed.errors ?? {},
-			critical: job?.criticalNodes ?? [],
 			plannedMs,
 			end: seed.end ?? 'complete',
 			crashError: seed.crashError,

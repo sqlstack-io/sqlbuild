@@ -36,7 +36,7 @@
 	import { tick, untrack } from 'svelte';
 	import { READABLE_ZOOM, anchoredViewport, absolutePosition as positionOn, viewKeeping } from '$lib/lineage/fit';
 	import { CARD_HEIGHT } from '$lib/lineage/geometry';
-	import { CHANGED_PLAN_HREF, changedBuildCounts, changedBuildLabel, planHref } from '$lib/run/command';
+	import { CHANGED_PLAN_HREF, changedBuildCounts, changedBuildLabel, neverBuiltOf, planHref } from '$lib/run/command';
 	import { page } from '$app/state';
 	import type { Viewport } from '@xyflow/svelte';
 	import type { CatalogNode } from '$lib/api';
@@ -107,7 +107,7 @@
 		const keys = selection.keys;
 		return selection.active && keys ? data.filter((n) => keys.has(n.key)) : data;
 	};
-	/** The folders the selection holds whole, drawn as boxes as a folder picked in the tree is. */
+	/** The folders the selection is made of, drawn as boxes as a folder picked in the tree is; none when it holds nodes outside them. */
 	const scopeFolders = $derived(selection.active && selection.keys ? coveredFolders(tree, selection.keys) : []);
 	const graphOf = (all: CatalogNode[]) => {
 		const data = selectionNodes(all);
@@ -464,8 +464,9 @@
 	/** Nodes whose own definition changed, which `sqb build --changed` starts from. */
 	const changedCount = $derived(catalogNodes.filter((c) => c.stale?.some((r) => r.reason === 'changed')).length);
 	/** The location's plan of what changed when it has one, else the definition changes with the downstream count unknown. */
-	const changedCounts = $derived(changedBuildCounts(changedCount, sharedCatalog.view.changedBuild));
-	const changedLabel = $derived(changedBuildLabel(changedCounts.changed, changedCounts.downstream, 'bar', changedCounts.failing));
+	const neverBuilt = $derived(neverBuiltOf(sharedCatalog.view.changedBuild, catalogNodes));
+	const changedCounts = $derived(changedBuildCounts(changedCount, sharedCatalog.view.changedBuild, neverBuilt));
+	const changedLabel = $derived(changedBuildLabel(changedCounts, 'bar'));
 	const outOfDateCount = $derived(catalogNodes.filter((c) => (c.stale?.length ?? 0) > 0).length);
 	/** The toolbar chip's text for what narrows the graph besides the selection, e.g. "12 out of date". */
 	const selectionLabel = $derived(pickedNodes.length ? plural(pickedNodes.length, 'picked node') : staleOnly ? `${outOfDateCount.toLocaleString('en')} out of date` : '');
@@ -672,7 +673,7 @@
 <AppTopbar title="Lineage">
 	<RefreshButton onclick={() => catalog.refresh()} />
 	{#if app.client.supports('launchAdhocRun')}
-		{#if changedCounts.changed}<GatedButton size="bar" requires="run.adhoc" variant="stale" hint={changedLabel.tooltip} onclick={() => goto(to(CHANGED_PLAN_HREF))}
+		{#if changedCounts.changed + changedCounts.neverBuilt}<GatedButton size="bar" requires="run.adhoc" variant="stale" hint={changedLabel.tooltip} onclick={() => goto(to(CHANGED_PLAN_HREF))}
 				><HammerIcon /><span>{changedLabel.label}{#if changedLabel.extra}<span class="label-extra">{changedLabel.extra}</span>{/if}</span></GatedButton
 			>{/if}
 		<GatedButton size="bar" requires="run.adhoc" variant="default" onclick={() => goto(to(planHref(runSelection)))}><PlayIcon class="size-3.5 fill-current stroke-none" />Execute{runSelection.length ? ` ${runSelection.length}` : ''}</GatedButton>

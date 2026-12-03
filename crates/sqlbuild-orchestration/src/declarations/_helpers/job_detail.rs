@@ -189,15 +189,6 @@ fn groups_running(definitions: &Definitions, job_key: &str) -> BTreeSet<String> 
         .collect()
 }
 
-/// Selected nodes marked critical, whose failure stops a group.
-pub(crate) fn critical_nodes(nodes: &BTreeMap<String, SnapshotNode>) -> BTreeSet<String> {
-    nodes
-        .iter()
-        .filter(|(_, node)| node.definition["config"]["critical"] == Value::Bool(true))
-        .map(|(key, _)| key.clone())
-        .collect()
-}
-
 /// The one cursor type of the selected nodes that have a cursor, so a backfill window can be typed.
 pub(crate) fn cursor_type(nodes: &BTreeMap<String, SnapshotNode>) -> Option<String> {
     let types: BTreeSet<&str> = nodes

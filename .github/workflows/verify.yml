@@ -54,6 +54,7 @@ jobs:
       ui: ${{ steps.scope.outputs.ui }}
       podman: ${{ steps.scope.outputs.podman }}
       ui_real: ${{ steps.scope.outputs.ui_real }}
+      ui_faults: ${{ steps.scope.outputs.ui_faults }}
       cold_models: ${{ steps.tiers.outputs.cold_models }}
       dense_models: ${{ steps.tiers.outputs.dense_models }}
       cache_models: ${{ steps.tiers.outputs.cache_models }}
@@ -85,11 +86,12 @@ jobs:
               echo "ui=${11}"
               echo "podman=${12}"
               echo "ui_real=${13}"
+              echo "ui_faults=${14}"
             } >> "${GITHUB_OUTPUT}"
           }
 
           if [[ "${EVENT_NAME}" != "pull_request" && "${EVENT_NAME}" != "merge_group" ]]; then
-            write_scope true true true true true true true true true true true true true
+            write_scope true true true true true true true true true true true true true true
             exit 0
           fi
 
@@ -101,7 +103,7 @@ jobs:
           if [[ -z "${BASE_SHA}" || -z "${HEAD_SHA}" ]] || \
              ! git diff --name-only -z "${BASE_SHA}...${HEAD_SHA}" > "${changed_paths}"; then
             echo "Could not diff ${BASE_SHA:-<none>}...${HEAD_SHA:-<none>}; running every suite" >&2
-            write_scope true true true true true true true true true true true true true
+            write_scope true true true true true true true true true true true true true true
             exit 0
           fi
 
@@ -166,6 +168,7 @@ jobs:
           ui=false
           podman=false
           ui_real=false
+          ui_faults=false
           broad=false
           changed=false
           # A change that only touches the website, root-level Markdown, the README demo GIFs or the
@@ -216,12 +219,22 @@ jobs:
                 ;;
             esac
             case "${path}" in
-              # The UI's flows on a real server (ui/e2e/real/): the UI, and the server code a group
-              # run's Rerun and a stopped worker go through: group runs and retries, the run, retry,
-              # snapshot and change handlers, publication, the control store and the worker
-              # supervisor. Every crate path here also selects the wheels the job installs.
-              ui/*|.github/workflows/verify.yml|crates/sqlbuild-cli/src/workers/*|crates/sqlbuild-orchestration/src/runs/*|crates/sqlbuild-orchestration/src/snapshots/*|crates/sqlbuild-orchestration/src/store/*|crates/sqlbuild-orchestration/src/store_migrations/*|crates/sqlbuild-orchestration/src/api/_helpers/resources/runs.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/run_reads.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/person_operations.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/snapshots.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/changes.rs)
+              # The UI's flows on a real server (ui/e2e/real/): the UI, and the server code its pages
+              # and runs go through: group runs and retries, the run, retry, snapshot and change
+              # handlers, publication, the control store and the worker supervisor; the scheduler and
+              # sensors; location and server health; and the selection, plan and trigger reads. Every
+              # crate path here also selects the wheels the job installs.
+              ui/*|.github/workflows/verify.yml|crates/sqlbuild-cli/src/workers/*|crates/sqlbuild-orchestration/src/runs/*|crates/sqlbuild-orchestration/src/snapshots/*|crates/sqlbuild-orchestration/src/store/*|crates/sqlbuild-orchestration/src/store_migrations/*|crates/sqlbuild-orchestration/src/scheduler/*|crates/sqlbuild-orchestration/src/sensors/*|crates/sqlbuild-orchestration/src/health/*|crates/sqlbuild-orchestration/src/api/_helpers/resources/runs.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/run_reads.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/person_operations.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/snapshots.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/changes.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/person_selection.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/person_plans.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/trigger_reads.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/location_health.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/server_health.rs)
                 ui_real=true
+                ;;
+            esac
+            case "${path}" in
+              # The real outages (ui/e2e/real/*.faults.spec.ts): the harness and those specs, the shell's
+              # health and outage page, the server's health, and the roles that ride an outage out:
+              # the change relay, platform maintenance, the scheduler cycle, webhooks and the role
+              # supervisor. Slow, so they run nightly and on the changes that can break them.
+              .github/workflows/verify.yml|ui/e2e/real/server.ts|ui/e2e/real/*.faults.spec.ts|ui/playwright.config.ts|ui/e2e/real/project/*|ui/src/lib/state/health.svelte.ts|ui/src/lib/state/app.svelte.ts|ui/src/lib/api/http-client.ts|ui/src/lib/api/index.ts|ui/src/lib/platform/health.ts|ui/src/lib/components/shell/*|ui/src/lib/components/app-topbar.svelte|ui/src/lib/components/app-sidebar.svelte|ui/src/routes/+layout.svelte|crates/sqlbuild-orchestration/src/health/*|crates/sqlbuild-orchestration/src/store/errors.rs|crates/sqlbuild-orchestration/src/store/main/open_store.rs|crates/sqlbuild-orchestration/src/api/errors.rs|crates/sqlbuild-orchestration/src/api/main/serve_api.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/changes.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/server_health.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/location_health.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/request_ids.rs|crates/sqlbuild-orchestration/src/store/main/listen_changes.rs|crates/sqlbuild-orchestration/src/scheduler/main/run_scheduler.rs|crates/sqlbuild-orchestration/src/platform/main/installation/run_maintenance.rs|crates/sqlbuild-orchestration/src/scheduler/_helpers/cycle_outcome.rs|crates/sqlbuild-orchestration/src/webhooks/main/run_webhook.rs|crates/sqlbuild-cli/src/native_commands/main/_run_control.rs|crates/sqlbuild-cli/src/native_commands/_helpers/location/shutdown.rs|crates/sqlbuild-cli/src/native_commands/_helpers/location/api_start.rs|crates/sqlbuild-cli/src/native_commands/_helpers/location/api_standby.rs)
+                ui_faults=true
                 ;;
             esac
             case "${path}" in
@@ -303,7 +316,7 @@ jobs:
           done < "${changed_paths}"
 
           if [[ "${changed}" != "true" ]]; then
-            write_scope true true true true true true true true true true true true true
+            write_scope true true true true true true true true true true true true true true
             exit 0
           fi
 
@@ -332,7 +345,8 @@ jobs:
             "${recovery}" \
             "${ui}" \
             "${podman}" \
-            "${ui_real}"
+            "${ui_real}" \
+            "${ui_faults}"
 
       # Pull requests and merge groups run the 3k-model compile jobs and the 1k dense job; the
       # nightly run and manual runs add 5k and 10k. Budgets and ratio gates are the same in both.
@@ -1454,6 +1468,53 @@ jobs:
           SQB_TEST_CONTROL_POSTGRES_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
         run: SQB="${GITHUB_WORKSPACE}/.venv/bin/sqb" npx playwright test --project=real --reporter=line
 
+
+  ui_faults:
+    # Real outages against a real `sqb server`, location and PostgreSQL, using the wheel built from
+    # this commit: the control database unreachable or refusing the login, a location that stops
+    # reporting, the server stopped and started. Minutes of waiting each, so beside ui_real rather
+    # than in it, nightly and when the code they cover changes.
+    name: UI through real outages
+    needs: [changes, lockfile, wheels]
+    if: needs.changes.outputs.ui_faults == 'true' && needs.changes.outputs.wheels == 'true' && needs.changes.outputs.full == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-uv
+        with:
+          version: "0.12.3"
+          enable-cache: true
+      - name: Install Python dependencies without rebuilding the packages
+        run: |
+          uv python install 3.12
+          uv sync --locked --no-install-package sqlbuild --no-install-package sqlbuild-cli
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist-wheel-linux-x86_64
+          path: dist
+      - name: Install the wheel built from this commit
+        run: uv pip install --no-deps dist/*.whl
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - name: Build the UI
+        working-directory: ui
+        run: |
+          npm ci
+          npm run build
+          npx playwright install --with-deps chromium
+      - name: Start a PostgreSQL server for the control databases
+        run: |
+          sudo systemctl start postgresql.service
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -c "ALTER USER postgres PASSWORD 'postgres'"
+      - name: Control database, location and server outages on a real server
+        working-directory: ui
+        env:
+          SQB_TEST_CONTROL_POSTGRES_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
+        run: SQB="${GITHUB_WORKSPACE}/.venv/bin/sqb" npx playwright test --project=faults --reporter=line
   podman:
     name: Packaged Compose lifecycle on Podman
     needs: [changes, lockfile, wheels]
@@ -1677,6 +1738,7 @@ jobs:
         podman,
         ui,
         ui_real,
+        ui_faults,
       ]
     runs-on: ubuntu-24.04
     steps:
@@ -1710,6 +1772,7 @@ jobs:
           UI_SELECTED: ${{ needs.changes.outputs.ui }}
           UI_RESULT: ${{ needs.ui.result }}
           UI_REAL_RESULT: ${{ needs.ui_real.result }}
+          UI_FAULTS_RESULT: ${{ needs.ui_faults.result }}
           LABEL_ONLY: ${{ (github.event.action == 'labeled' || github.event.action == 'unlabeled') && github.event.label.name != 'full-verify' }}
           CARRIED: ${{ needs.carry_verify.outputs.verified }}
           PARTIAL: ${{ needs.changes.outputs.partial }}
@@ -1723,6 +1786,7 @@ jobs:
           WHEELS_SELECTED: ${{ needs.changes.outputs.wheels }}
           PODMAN_SELECTED: ${{ needs.changes.outputs.podman }}
           UI_REAL_SELECTED: ${{ needs.changes.outputs.ui_real }}
+          UI_FAULTS_SELECTED: ${{ needs.changes.outputs.ui_faults }}
         run: |
           if [[ "${LABEL_ONLY}" == "true" ]]; then
             if [[ "${CARRIED}" == "true" ]]; then
@@ -1771,6 +1835,7 @@ jobs:
             "${WHEELS_RESULT}" \
             "${COMPOSE_RESULT}" \
             "${UI_REAL_RESULT}" \
+            "${UI_FAULTS_RESULT}" \
             "${PODMAN_RESULT}"; do
             if [[ "${result}" != "success" && "${result}" != "skipped" ]]; then
               echo "A selected verification suite did not pass: ${result}" >&2
@@ -1786,6 +1851,10 @@ jobs:
           if [[ "${PARTIAL}" != "true" ]]; then
             if [[ "${UI_REAL_SELECTED}" == "true" && "${WHEELS_SELECTED}" == "true" && "${UI_REAL_RESULT}" != "success" ]]; then
               echo "The UI's real-server flows did not run to success: ${UI_REAL_RESULT}" >&2
+              exit 1
+            fi
+            if [[ "${UI_FAULTS_SELECTED}" == "true" && "${WHEELS_SELECTED}" == "true" && "${UI_FAULTS_RESULT}" != "success" ]]; then
+              echo "The UI's real outages did not run to success: ${UI_FAULTS_RESULT}" >&2
               exit 1
             fi
             for pair in \

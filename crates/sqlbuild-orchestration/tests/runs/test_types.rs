@@ -555,6 +555,8 @@ pub(crate) struct GroupDependencyTestCase {
     pub(crate) backend: Backend,
     /// The group's `dependency_failure` document: each member whose policy is not `partial`.
     pub(crate) dependency_failure: serde_json::Value,
+    /// The failing staging node's model config; `critical` only marks it for `sqb review`.
+    pub(crate) failed_config: serde_json::Value,
     pub(crate) expected_marts: MemberReaction,
     pub(crate) expected_inventory: MemberReaction,
 }

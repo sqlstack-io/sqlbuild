@@ -452,8 +452,6 @@ pub struct JobDetailRecord {
     pub members: Vec<JobMember>,
     /// The groups this job belongs to.
     pub member_of: BTreeSet<String>,
-    /// Selected nodes whose failure stops a group.
-    pub critical_nodes: BTreeSet<String>,
     pub select: Option<String>,
     pub exclude: Option<String>,
     /// Empty when the declaration applies to every target.

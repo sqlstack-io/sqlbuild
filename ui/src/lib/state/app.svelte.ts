@@ -67,7 +67,13 @@ class AppState {
 	#syncRefused = new Set<string>();
 
 	constructor() {
-		this.client = withPrefetch(createClient(new URLSearchParams(browser ? window.location.search : ''), () => this.#signIn()));
+		this.client = withPrefetch(
+			createClient(
+				new URLSearchParams(browser ? window.location.search : ''),
+				() => this.#signIn(),
+				() => health.suspect()
+			)
+		);
 		this.signOut = this.client instanceof MockApiClient ? null : async () => {
 			await logout();
 			this.#signIn();

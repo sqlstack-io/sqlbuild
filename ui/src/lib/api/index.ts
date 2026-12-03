@@ -72,6 +72,7 @@ async function loadRecording(): Promise<Recording> {
 export function createClient(
   search: URLSearchParams,
   onUnauthorized: () => void = () => {},
+  onUnavailable?: () => void,
 ): ApiClient {
   if (DEMO)
     return createHttpClient({
@@ -80,7 +81,7 @@ export function createClient(
       changes: new LocalChangeBus(),
     });
   if (!search.has("mock") && import.meta.env.VITE_SQB_MOCK !== "1")
-    return createHttpClient({ onUnauthorized });
+    return createHttpClient({ onUnauthorized, onUnavailable });
   const role = search.get("as");
   const events = search.get("events");
   const live = search.get("live");

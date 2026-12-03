@@ -53,7 +53,6 @@ pub(crate) fn group_child_waits(
     let dependencies = upstream_jobs(&declaration.jobs, name);
     if group.parent.state.status != RunStatus::Running
         || group.parent.state.cancel_requested_at.is_some()
-        || group.stopped()
         || (declaration.member_dependency_failure(name) == DependencyFailure::Skip
             && failed_upstream(group, &dependencies).is_some())
     {

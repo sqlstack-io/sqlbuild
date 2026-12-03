@@ -5,6 +5,7 @@ use std::time::{Duration, Instant};
 use tokio::sync::watch;
 use uuid::Uuid;
 
+use crate::health::main::control_outage::control_outage;
 use crate::platform::_helpers::maintenance::retention::{
     reclaim_sqlite_space, retain, wal_checkpoint,
 };
@@ -30,7 +31,7 @@ pub async fn run_maintenance(
     while !*shutdown.borrow() {
         match scan_health(store, replica_id, &shutdown).await {
             Ok(()) => {}
-            Err(error) if error.transient() => {}
+            Err(error) if control_outage(&error) => {}
             Err(error) => return Err(error),
         }
         if retained_at.is_none_or(|at| at.elapsed() >= Duration::from_secs(60)) {
@@ -41,19 +42,19 @@ pub async fn run_maintenance(
                     }
                     reported = retained;
                 }
-                Err(error) if error.transient() => {}
+                Err(error) if control_outage(&error) => {}
                 Err(error) => return Err(error),
             }
             match reclaim_sqlite_space(store).await {
                 Ok(_) => {}
-                Err(error) if error.transient() => {}
+                Err(error) if control_outage(&error) => {}
                 Err(error) => return Err(error),
             }
             retained_at = Some(Instant::now());
         }
         match wal_checkpoint(store).await {
             Ok(()) => {}
-            Err(error) if error.transient() => {}
+            Err(error) if control_outage(&error) => {}
             Err(error) => return Err(error),
         }
         tokio::select! {

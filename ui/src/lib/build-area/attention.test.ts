@@ -104,6 +104,20 @@ describe('overview alerts', () => {
 		expect([view.build?.label, view.build?.extra]).toEqual(['Build 2 changed', ' (+1 downstream)']);
 	});
 
+	it('counts in its sentence what the build runs, with never-built nodes apart', () => {
+		// The location's plan builds a changed node and two never built; the catalog knows only the change.
+		const build = { generation: 2, changed: ['model:orders', 'model:payments', 'model:refunds'], downstream: [], failing: null };
+		const [{ view }] = attentionViews([{ kind: 'stale_models', changed: ['model:orders'], behind: [] }], now, build, new Set(['model:payments', 'model:refunds']));
+		expect([view.title, view.detail, view.build?.label]).toEqual(['1 node out of date', '1 changed since its last build, and 2 never built: orders, payments and refunds.', 'Build 3']);
+	});
+
+	it('takes its counts from the plan even when the plan names only never-built nodes, and keeps the title on the catalog', () => {
+		// The plan couldn't plan orders, which the catalog marks changed, and names two never-built nodes.
+		const build = { generation: 2, changed: ['model:payments', 'model:refunds'], downstream: [], failing: "Can't plan 1 model: orders" };
+		const [{ view }] = attentionViews([{ kind: 'stale_models', changed: ['model:orders'], behind: ['model:totals'] }], now, build, new Set(['model:payments', 'model:refunds']));
+		expect([view.title, view.detail, view.build?.label]).toEqual(['2 nodes out of date', '2 never built, and 1 more is behind an upstream rebuild: payments, refunds and totals.', 'Build 2']);
+	});
+
 	it('states how many nodes are out of date, counting a node both changed and behind once', () => {
 		const view = (changed: string[], behind: string[]) => attentionViews([{ kind: 'stale_models', changed, behind }], now)[0].view;
 		expect(view(['model:a', 'model:b'], ['model:b']).title).toBe('2 nodes out of date');
@@ -140,6 +154,12 @@ describe('the out-of-date sentence', () => {
 		expect(staleSentence([], ['model:inventory'])).toBe('1 is behind an upstream rebuild: inventory.');
 		expect(staleSentence([], ['model:inventory', 'model:orders', 'model:customers'])).toBe('3 are behind an upstream rebuild: inventory, orders and customers.');
 		expect(staleSentence([], keys('inventory_', 4))).toBe('4 are behind an upstream rebuild. Including inventory_1, inventory_2, inventory_3 and 1 more.');
+	});
+
+	it('counts never-built nodes on their own, between the changed and the behind', () => {
+		expect(staleSentence(['model:orders'], ['model:customers'], ['model:payments', 'model:refunds'])).toBe(
+			'1 changed since its last build, 2 never built, and 1 more is behind an upstream rebuild. Including orders, payments, refunds and 1 more.'
+		);
 	});
 	it("names why a sensor fails when its location didn't answer, before the stuck event and the count", () => {
 		const failing = { reason: "the location didn't answer within 60s", since: ago(30), failedTicks: 2, eventId: 'run:r-1', eventSummary: null };

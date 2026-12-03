@@ -8,8 +8,8 @@ use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult, Python};
 use pyo3::types::{PyBool, PyDict, PyDictMethods, PyFloat, PyInt, PyList, PyString, PyTuple};
 use sqlbuild_analysis::semantic_checks::main::check_semantic_metadata::check_semantic_metadata;
 use sqlbuild_analysis::semantic_checks::models::{
-    AuditValue, MetadataAudit, MetadataFinding, MetadataFunction, MetadataModel, MetadataRequest,
-    MetadataSource, MetadataSqlTest, ModelMetadataFindings,
+    AuditValue, ContractFixture, MetadataAudit, MetadataFinding, MetadataFunction, MetadataModel,
+    MetadataRequest, MetadataScenario, MetadataSource, MetadataSqlTest, ModelMetadataFindings,
 };
 use sqlbuild_analysis::semantic_validation::models as validation;
 use sqlbuild_model_config::header_metadata::constants::ACCEPTED_VALUES_ARGUMENT;
@@ -23,15 +23,19 @@ use crate::semantic_checks::_helpers::session::stage_objects::StageClasses;
 use sqlbuild_model_config::config_values::models::ConfigNode;
 use sqlbuild_project::models::ModelMetadataTexts;
 use sqlbuild_python_base::boundary::main::compiler_error::compiler_error;
+use sqlbuild_python_base::records::main::construct::record_class::record_class;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::mapping_get::mapping_get;
 use sqlbuild_python_base::records::main::fields::mapping_items::mapping_items;
+use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_base::types::CompilerDetach;
 use sqlbuild_python_front::model_config::models::AuditInstance;
 use sqlbuild_python_front::model_config::types::HeaderValue;
 use sqlbuild_python_front::model_config::types::PyConfigNode;
+use sqlbuild_python_front::sql_test_glue::main::prefixed_ctes::prefixed_ctes;
 use sqlbuild_python_project::compiled_views::main::compiled_models::binding_validated::binding_validated;
 use sqlbuild_python_project::compiled_views::models::NativeCompiledModel;
+use sqlbuild_python_project::resource_views::main::resource_reads::schema_entry::schema_entry;
 use sqlbuild_python_project::semantic_shapes::main::project_shapes::project_shapes;
 
 /// `SqlReferenceKind.UDF` and `SqlReferenceKind.TABLE_FUNCTION` values.
@@ -43,6 +47,8 @@ const METADATA_CONFIG_KEYS: [&str; 5] = [
     "partition_column",
     "row_diff_exclude_columns",
 ];
+const ENFORCED_CONTRACT: &str = "enforced";
+const REF_FIXTURE_PREFIX: &str = "__ref__";
 
 /// `[(relation, [(column, value)])]` in Python's order.
 pub(crate) type ShapeRows = Vec<(String, Vec<(String, String)>)>;
@@ -102,9 +108,26 @@ pub(crate) fn metadata_diagnostics<'py>(
         )?);
     }
     for (index, finding, end_column) in outcome.sql_tests {
-        diagnostics.push(sql_test_diagnostic(
+        diagnostics.push(located_diagnostic(
             classes,
-            &inputs.tests[index],
+            (
+                &classes.sql_test_resource,
+                &inputs.tests[index],
+                "test_file",
+            ),
+            finding,
+            end_column,
+        )?);
+    }
+    let scenarios: Vec<Bound<'py, PyAny>> = items(&native_field(project, "sql_scenarios")?)?;
+    let scenario_resource: Bound<'py, PyAny> = native_field(
+        &record_class(py, RecordId::CompiledResourceType)?,
+        "SQL_SCENARIO",
+    )?;
+    for (index, finding, end_column) in outcome.scenarios {
+        diagnostics.push(located_diagnostic(
+            classes,
+            (&scenario_resource, &scenarios[index], "scenario_file"),
             finding,
             end_column,
         )?);
@@ -136,6 +159,8 @@ fn metadata_request<'py>(
     let sources: Vec<Bound<'py, PyAny>> = items(&native_field(project, "sources")?)?;
     let (files, contents) = file_contents(classes.py(), &sources, &tests)?;
     let models: Vec<Bound<'py, PyAny>> = items(&native_field(project, "models")?)?;
+    let scenarios: Vec<Bound<'py, PyAny>> = items(&native_field(project, "sql_scenarios")?)?;
+    let metadata_scenarios: Vec<MetadataScenario> = metadata_scenarios(&scenarios, &models)?;
     let mut metadata_models: Vec<MetadataModel> = Vec::with_capacity(models.len());
     for model in &models {
         metadata_models.push(metadata_model(classes, model)?);
@@ -177,6 +202,7 @@ fn metadata_request<'py>(
         models: metadata_models,
         sources: metadata_sources,
         sql_tests: metadata_tests,
+        scenarios: metadata_scenarios,
     };
     let inputs = MetadataInputs {
         shapes,
@@ -278,6 +304,72 @@ fn file_index(files: &Bound<'_, PyDict>, file: &Bound<'_, PyAny>) -> PyResult<us
         .extract()
 }
 
+/// Each scenario's ref fixtures of models with an enforced contract, reading a contract only when a fixture uses it.
+fn metadata_scenarios<'py>(
+    scenarios: &[Bound<'py, PyAny>],
+    models: &[Bound<'py, PyAny>],
+) -> PyResult<Vec<MetadataScenario>> {
+    let mut enforced: HashMap<String, &Bound<'py, PyAny>> = HashMap::new();
+    for model in models {
+        let values: Bound<'py, PyAny> = native_field(&native_field(model, "config")?, "values")?;
+        if mapping_get(&values, "contract")?.eq(ENFORCED_CONTRACT)? {
+            enforced.insert(native_field(model, "name")?.extract()?, model);
+        }
+    }
+    let mut contracts: HashMap<String, Vec<(String, String)>> = HashMap::new();
+    let mut metadata: Vec<MetadataScenario> = Vec::with_capacity(scenarios.len());
+    for scenario in scenarios {
+        let mut fixtures: Vec<ContractFixture> = Vec::new();
+        let ctes: Bound<'py, PyDict> = prefixed_ctes(
+            &native_field(scenario, "authored_ctes")?,
+            REF_FIXTURE_PREFIX,
+        )?;
+        for (name, sql) in ctes.iter() {
+            let name: String = name.extract()?;
+            let Some(model) = enforced.get(&name) else {
+                continue;
+            };
+            if !contracts.contains_key(&name) {
+                contracts.insert(name.clone(), contract_columns(model)?);
+            }
+            fixtures.push(ContractFixture {
+                cte_name: format!("{REF_FIXTURE_PREFIX}{name}"),
+                sql: sql.extract()?,
+                contract: contracts[&name].clone(),
+                model: name,
+            });
+        }
+        let file: Bound<'py, PyAny> = native_field(scenario, "scenario_file")?;
+        let contents: String = native_field(&file, "contents")?.extract()?;
+        let body: String = native_field(&file, "sql_body")?.extract()?;
+        let body_start: usize = contents
+            .find(&body)
+            .map_or(0, |start| contents[..start].chars().count());
+        metadata.push(MetadataScenario {
+            contents: Arc::from(contents),
+            body_start,
+            fixtures,
+        });
+    }
+    Ok(metadata)
+}
+
+/// A model's declared schema columns that have a type, as `(name, type)`.
+fn contract_columns(model: &Bound<'_, PyAny>) -> PyResult<Vec<(String, String)>> {
+    let entry: Bound<'_, PyAny> = schema_entry(model)?;
+    if entry.is_none() {
+        return Ok(Vec::new());
+    }
+    let mut columns: Vec<(String, String)> = Vec::new();
+    for column in native_field(&entry, "columns")?.try_iter()? {
+        let column: Bound<'_, PyAny> = column?;
+        if let Some(column_type) = text(&native_field(&column, "type")?)? {
+            columns.push((native_field(&column, "name")?.extract()?, column_type));
+        }
+    }
+    Ok(columns)
+}
+
 /// Each authored and expected CTE's name with the columns its body infers.
 fn test_ctes(
     payload: &Bound<'_, PyAny>,
@@ -341,14 +433,15 @@ fn model_diagnostics<'py>(
     Ok(diagnostics)
 }
 
-fn sql_test_diagnostic<'py>(
+fn located_diagnostic<'py>(
     classes: &StageClasses<'py>,
-    test: &Bound<'py, PyAny>,
+    (resource_type, resource, file_field): (&Bound<'py, PyAny>, &Bound<'py, PyAny>, &str),
     finding: MetadataFinding,
     end_column: i64,
 ) -> PyResult<Bound<'py, PyAny>> {
     let py: Python<'py> = classes.py();
-    let path: Bound<'py, PyAny> = native_field(&native_field(test, "test_file")?, "relative_path")?;
+    let path: Bound<'py, PyAny> =
+        native_field(&native_field(resource, file_field)?, "relative_path")?;
     let location: Bound<'py, PyAny> = classes.call(
         &classes.location,
         &[
@@ -362,7 +455,7 @@ fn sql_test_diagnostic<'py>(
     diagnostic(
         classes,
         finding,
-        (&classes.sql_test_resource, &native_field(test, "name")?),
+        (resource_type, &native_field(resource, "name")?),
         (&path, Some(&location)),
     )
 }

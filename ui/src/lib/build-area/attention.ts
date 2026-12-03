@@ -45,26 +45,32 @@ export const STALE_NAMES_SHOWN = 3;
 const andList = (parts: string[]) => (parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`);
 
 /**
- * The out-of-date alert's sentence, e.g. "30 changed since their last build, and 82 more are behind an upstream
- * rebuild. Including a, b, c and 109 more." A node both changed and behind counts once, as changed, so the two
- * counts add up to the alert's total. Up to three names; a complete list follows a colon instead.
+ * The out-of-date alert's sentence, e.g. "30 changed since their last build, 2 never built, and 82 more are behind
+ * an upstream rebuild. Including a, b, c and 111 more." A node counts once: as changed, else never built, else
+ * behind. Up to three names; a complete list follows a colon instead.
  */
-export function staleSentence(changed: string[], behind: string[]): string {
+export function staleSentence(changed: string[], behind: string[], neverBuilt: string[] = []): string {
 	const changedSet = new Set(changed);
 	const changedCount = changedSet.size;
-	const onlyBehind = new Set(behind.filter((key) => !changedSet.has(key))).size;
-	const all = [...new Set([...changed, ...behind])].map(shortName);
-	const behindText = (n: number, more: string) => `${n}${more} ${n === 1 ? 'is' : 'are'} behind an upstream rebuild`;
-	const counts = changedCount
-		? `${changedCount} changed since ${changedCount === 1 ? 'its' : 'their'} last build${onlyBehind ? `, and ${behindText(onlyBehind, ' more')}` : ''}`
-		: behindText(onlyBehind, '');
+	const fresh = new Set(neverBuilt.filter((key) => !changedSet.has(key)));
+	const onlyBehind = new Set(behind.filter((key) => !changedSet.has(key) && !fresh.has(key))).size;
+	const all = [...new Set([...changed, ...fresh, ...behind])].map(shortName);
+	const parts = [
+		changedCount ? `${changedCount} changed since ${changedCount === 1 ? 'its' : 'their'} last build` : '',
+		fresh.size ? `${fresh.size} never built` : '',
+		onlyBehind ? `${onlyBehind}${changedCount || fresh.size ? ' more' : ''} ${onlyBehind === 1 ? 'is' : 'are'} behind an upstream rebuild` : ''
+	].filter(Boolean);
+	const counts = parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')}, and ${parts[parts.length - 1]}`;
 	if (all.length === 0) return `${counts}.`;
 	if (all.length <= STALE_NAMES_SHOWN) return `${counts}: ${andList(all)}.`;
 	return `${counts}. Including ${all.slice(0, STALE_NAMES_SHOWN).join(', ')} and ${all.length - STALE_NAMES_SHOWN} more.`;
 }
 
-/** `changedBuild` is what the location planned `sqb build --changed` to run, when it has. */
-export function attentionView(item: AttentionItem, now: number, changedBuild: ChangedBuild | null = null): AttentionView {
+/**
+ * `changedBuild` is what the location planned `sqb build --changed` to run, when it has; `neverBuilt` tells
+ * holds those of its nodes never built, which that build counts apart from the changed ones.
+ */
+export function attentionView(item: AttentionItem, now: number, changedBuild: ChangedBuild | null = null, neverBuilt: ReadonlySet<string> = new Set()): AttentionView {
 	switch (item.kind) {
 		case 'run_problem':
 			return {
@@ -98,21 +104,25 @@ export function attentionView(item: AttentionItem, now: number, changedBuild: Ch
 			};
 		}
 		case 'stale_models': {
+			// The sentence counts what the build button runs: the location's plan of what changed, when it has one.
+			const planned = item.changed.length ? (changedBuild?.changed ?? []) : [];
+			const fresh: string[] = [];
+			const plannedChanged: string[] = [];
+			for (const key of planned) (neverBuilt.has(key) ? fresh : plannedChanged).push(key);
+			const changed = planned.length ? plannedChanged : item.changed;
+			// The title counts what the catalog's out-of-date filter lists, which leaves never-built nodes out.
 			const all = [...new Set([...item.changed, ...item.behind])];
 			return {
 				key: 'stale',
 				tone: 'stale',
 				title: `${plural(all.length, 'node')} out of date`,
-				detail: staleSentence(item.changed, item.behind),
+				detail: staleSentence(changed, item.behind, fresh),
 				since: '',
 				href: '/catalog?stale=1',
 				action: 'View in catalog',
 				consequences: [],
 				build: item.changed.length
-					? (() => {
-							const counts = changedBuildCounts(new Set(item.changed).size, changedBuild);
-							return { ...changedBuildLabel(counts.changed, counts.downstream, 'banner', counts.failing), href: CHANGED_PLAN_HREF, variant: 'stale' as const };
-						})()
+					? { ...changedBuildLabel(changedBuildCounts(new Set(item.changed).size, changedBuild, neverBuilt), 'banner'), href: CHANGED_PLAN_HREF, variant: 'stale' as const }
 					: { label: `Rebuild ${all.length}`, extra: null, tooltip: null, href: planHref(all), variant: 'stale-outline' }
 			};
 		}
@@ -223,8 +233,13 @@ function consequenceOf(item: AttentionItem, view: AttentionView): Consequence {
 }
 
 /** The items as alerts, errors first: an item that follows from another alert's cause is listed under it, not on its own. */
-export function attentionViews(items: AttentionItem[], now: number, changedBuild: ChangedBuild | null = null): { item: AttentionItem; view: AttentionView }[] {
-	const viewed = items.map((item) => ({ item, view: attentionView(item, now, changedBuild) }));
+export function attentionViews(
+	items: AttentionItem[],
+	now: number,
+	changedBuild: ChangedBuild | null = null,
+	neverBuilt: ReadonlySet<string> = new Set()
+): { item: AttentionItem; view: AttentionView }[] {
+	const viewed = items.map((item) => ({ item, view: attentionView(item, now, changedBuild, neverBuilt) }));
 	const byKey = new Map(viewed.map((v) => [v.view.key, v]));
 	const shown = viewed.filter(({ item, view }) => {
 		const cause = byKey.get(causeOf(item, items) ?? '');

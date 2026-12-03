@@ -1310,7 +1310,6 @@ export class MockOperate {
 				fail: [],
 				warn: [],
 				errors: {},
-				critical: job?.criticalNodes ?? [],
 				plannedMs: Math.max(12_000, spec.nodes.length * 2500),
 				end: 'complete',
 				cancel: null,

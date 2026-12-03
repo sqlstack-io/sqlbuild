@@ -76,10 +76,7 @@ pub(crate) async fn member_retry_in(
     if replayed {
         return Ok((transaction, false));
     }
-    if group.parent.state.status.is_terminal()
-        || group.parent.state.cancel_requested_at.is_some()
-        || group.stopped()
-    {
+    if group.parent.state.status.is_terminal() || group.parent.state.cancel_requested_at.is_some() {
         return Err(ControlError::Invalid(
             "group run has ended; start a new run instead".into(),
         ));
@@ -386,7 +383,6 @@ pub(crate) async fn resume_held(
     if !own.is_empty()
         || group.parent.state.status.is_terminal()
         || group.parent.state.cancel_requested_at.is_some()
-        || group.stopped()
     {
         return Ok(transaction);
     }

@@ -21,8 +21,9 @@ export function parseNodes(param: string | null, known: ReadonlySet<string>): st
 export const lineageNodesHref = (keys: readonly string[]): string => `/lineage?${NODES_PARAM}=${keys.map(encodeURIComponent).join(',')}`;
 
 /**
- * The folders a selection holds whole, outermost only: they draw as boxes, as a folder picked in the
- * side tree does. None when it holds every folder, which draws as the default view does.
+ * The folders a selection is made of, outermost only: they draw as boxes, as a folder picked in the
+ * side tree does. None when it holds every folder, which draws as the default view does, or when it
+ * holds nodes outside the folders it holds whole, which draws its own folders from the top.
  */
 export function coveredFolders(tree: FolderTree, keys: ReadonlySet<string>): string[] {
 	const whole = new Map<string, boolean>();
@@ -36,7 +37,8 @@ export function coveredFolders(tree: FolderTree, keys: ReadonlySet<string>): str
 	const out: string[] = [];
 	const visit = (id: string) => (whole.get(id) ? out.push(id) : tree.folders.get(id)!.folders.forEach(visit));
 	tree.roots.forEach(visit);
-	return out;
+	// Keys the catalog doesn't list, such as an audit's, are never drawn, so they leave the scope alone.
+	return [...keys].every((key) => !tree.chains.has(key) || inSelection(tree, key, out)) ? out : [];
 }
 
 /**
