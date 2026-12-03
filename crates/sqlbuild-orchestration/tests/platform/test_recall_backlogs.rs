@@ -4,6 +4,7 @@ use chrono::{TimeDelta, Utc};
 use uuid::Uuid;
 
 use crate::credentials::tests::location_helpers::create_location;
+use crate::platform::_helpers::health::observations::observe;
 use crate::platform::_helpers::health::problems::location_problems;
 use crate::platform::_helpers::maintenance::watchdog::scan_health;
 use crate::platform::main::health::report_location_health::report_location_health;
@@ -309,6 +310,7 @@ fn given_runs_waiting_for_the_recall_store_when_the_watchdog_scans_then_the_prun
             description: "SQLite: a run that ended half an hour ago is no problem yet",
             backend: Backend::Sqlite,
             reports: vec![(1, 30, false)],
+            earlier_warning: None,
             expected_fact: None,
             expected_events: 0,
         },
@@ -316,6 +318,7 @@ fn given_runs_waiting_for_the_recall_store_when_the_watchdog_scans_then_the_prun
             description: "SQLite: after an hour the backlog shows its prune date",
             backend: Backend::Sqlite,
             reports: vec![(1, 61, false)],
+            earlier_warning: None,
             expected_fact: Some(LocationFact::RecallBacklog),
             expected_events: 0,
         },
@@ -323,34 +326,59 @@ fn given_runs_waiting_for_the_recall_store_when_the_watchdog_scans_then_the_prun
             description: "SQLite: halfway to the prune date it warns once, however often replicas scan or the count changes",
             backend: Backend::Sqlite,
             reports: vec![(3, 8 * day, false), (5, 8 * day, false)],
+            earlier_warning: None,
             expected_fact: Some(LocationFact::RecallPruneSoon),
             expected_events: 1,
         },
         RecallPruneTestCase {
-            description: "SQLite: after a pass succeeds, a new oldest waiting run past halfway warns again",
+            description: "SQLite: a recovery that copies the oldest runs a pass at a time warns once",
             backend: Backend::Sqlite,
             reports: vec![(3, 9 * day, false), (2, 8 * day, false)],
+            earlier_warning: None,
             expected_fact: Some(LocationFact::RecallPruneSoon),
-            expected_events: 2,
+            expected_events: 1,
         },
         RecallPruneTestCase {
             description: "SQLite: passes that fail for days warn once, though pruning makes a newer run the oldest",
             backend: Backend::Sqlite,
-            reports: vec![(3, 9 * day, true), (2, 8 * day, true), (2, 8 * day - 60, true)],
+            reports: vec![
+                (3, 9 * day, true),
+                (2, 8 * day, true),
+                (2, 8 * day - 60, true),
+            ],
+            earlier_warning: None,
             expected_fact: Some(LocationFact::RecallPruneSoon),
             expected_events: 1,
         },
         RecallPruneTestCase {
-            description: "SQLite: a pass that copies everything ends the outage, and the next outage warns again",
+            description: "SQLite: a warning from an earlier outage, before these runs ended, holds back no new one",
             backend: Backend::Sqlite,
-            reports: vec![(3, 9 * day, true), (0, 0, false), (2, 8 * day, true)],
+            reports: vec![(2, 8 * day, true)],
+            earlier_warning: Some(9 * day),
             expected_fact: Some(LocationFact::RecallPruneSoon),
             expected_events: 2,
+        },
+        RecallPruneTestCase {
+            description: "SQLite: a warning within a pass's reply time of the oldest run ending holds back no new one",
+            backend: Backend::Sqlite,
+            reports: vec![(2, 8 * day, true)],
+            earlier_warning: Some(8 * day - 4),
+            expected_fact: Some(LocationFact::RecallPruneSoon),
+            expected_events: 2,
+        },
+        RecallPruneTestCase {
+            description: "SQLite: a warning recorded after the oldest waiting run ended holds back another",
+            backend: Backend::Sqlite,
+            reports: vec![(2, 8 * day, true)],
+            earlier_warning: Some(8 * day - 6),
+            expected_fact: Some(LocationFact::RecallPruneSoon),
+            expected_events: 1,
         },
         RecallPruneTestCase {
             description: "PostgreSQL: a run that ended half an hour ago is no problem yet",
             backend: Backend::Postgres,
             reports: vec![(1, 30, false)],
+            earlier_warning: None,
             expected_fact: None,
             expected_events: 0,
         },
@@ -358,6 +386,7 @@ fn given_runs_waiting_for_the_recall_store_when_the_watchdog_scans_then_the_prun
             description: "PostgreSQL: after an hour the backlog shows its prune date",
             backend: Backend::Postgres,
             reports: vec![(1, 61, false)],
+            earlier_warning: None,
             expected_fact: Some(LocationFact::RecallBacklog),
             expected_events: 0,
         },
@@ -365,29 +394,53 @@ fn given_runs_waiting_for_the_recall_store_when_the_watchdog_scans_then_the_prun
             description: "PostgreSQL: halfway to the prune date it warns once, however often replicas scan or the count changes",
             backend: Backend::Postgres,
             reports: vec![(3, 8 * day, false), (5, 8 * day, false)],
+            earlier_warning: None,
             expected_fact: Some(LocationFact::RecallPruneSoon),
             expected_events: 1,
         },
         RecallPruneTestCase {
-            description: "PostgreSQL: after a pass succeeds, a new oldest waiting run past halfway warns again",
+            description: "PostgreSQL: a recovery that copies the oldest runs a pass at a time warns once",
             backend: Backend::Postgres,
             reports: vec![(3, 9 * day, false), (2, 8 * day, false)],
+            earlier_warning: None,
             expected_fact: Some(LocationFact::RecallPruneSoon),
-            expected_events: 2,
+            expected_events: 1,
         },
         RecallPruneTestCase {
             description: "PostgreSQL: passes that fail for days warn once, though pruning makes a newer run the oldest",
             backend: Backend::Postgres,
-            reports: vec![(3, 9 * day, true), (2, 8 * day, true), (2, 8 * day - 60, true)],
+            reports: vec![
+                (3, 9 * day, true),
+                (2, 8 * day, true),
+                (2, 8 * day - 60, true),
+            ],
+            earlier_warning: None,
             expected_fact: Some(LocationFact::RecallPruneSoon),
             expected_events: 1,
         },
         RecallPruneTestCase {
-            description: "PostgreSQL: a pass that copies everything ends the outage, and the next outage warns again",
+            description: "PostgreSQL: a warning from an earlier outage, before these runs ended, holds back no new one",
             backend: Backend::Postgres,
-            reports: vec![(3, 9 * day, true), (0, 0, false), (2, 8 * day, true)],
+            reports: vec![(2, 8 * day, true)],
+            earlier_warning: Some(9 * day),
             expected_fact: Some(LocationFact::RecallPruneSoon),
             expected_events: 2,
+        },
+        RecallPruneTestCase {
+            description: "PostgreSQL: a warning within a pass's reply time of the oldest run ending holds back no new one",
+            backend: Backend::Postgres,
+            reports: vec![(2, 8 * day, true)],
+            earlier_warning: Some(8 * day - 4),
+            expected_fact: Some(LocationFact::RecallPruneSoon),
+            expected_events: 2,
+        },
+        RecallPruneTestCase {
+            description: "PostgreSQL: a warning recorded after the oldest waiting run ended holds back another",
+            backend: Backend::Postgres,
+            reports: vec![(2, 8 * day, true)],
+            earlier_warning: Some(8 * day - 6),
+            expected_fact: Some(LocationFact::RecallPruneSoon),
+            expected_events: 1,
         },
     ];
     for test_case in test_cases {
@@ -404,6 +457,25 @@ fn given_runs_waiting_for_the_recall_store_when_the_watchdog_scans_then_the_prun
             let (_running, idle) = tokio::sync::watch::channel(false);
             let started = Utc::now();
             let mut oldest = started;
+            if let Some(minutes) = test_case.earlier_warning {
+                let mut transaction = begin(store, TransactionMode::Write).await.expect("write");
+                transaction.now = started - TimeDelta::minutes(minutes);
+                let warned_at = transaction.now;
+                let earlier = PlatformEvent::RecallPruneSoon {
+                    location_id: location,
+                    target: "development".into(),
+                    missing: Some(1),
+                    oldest_missing_at: warned_at - TimeDelta::days(8),
+                    prunes_at: warned_at + TimeDelta::days(6),
+                };
+                commit(
+                    observe(transaction, Uuid::now_v7(), (earlier, None))
+                        .await
+                        .expect("earlier warning"),
+                )
+                .await
+                .expect("commit");
+            }
             for (missing, minutes, failed) in &test_case.reports {
                 oldest = started - TimeDelta::minutes(*minutes);
                 report_location_health(
