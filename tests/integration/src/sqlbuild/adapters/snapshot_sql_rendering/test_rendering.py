@@ -13,6 +13,7 @@ from sqlbuild.adapters.postgres.classes.postgres_adapter import PostgresAdapter
 from sqlbuild.adapters.snowflake.classes.snowflake_adapter import SnowflakeAdapter
 from sqlbuild.adapters.sqlserver.classes.sqlserver_adapter import SqlServerAdapter
 from tests.integration.src.sqlbuild.adapters.snapshot_sql_rendering._test_types import (
+    DateUpdatedAtSnapshotRenderingTestCase,
     SnapshotReappearanceRenderingTestCase,
     SnapshotSqlRenderingAdapterTestCase,
     SqlServerSnapshotRenderingTestCase,
@@ -523,3 +524,81 @@ def test_given_sqlserver_when_rendering_snapshot_matrix_then_sql_is_tsql_compati
     expected_fragment: str
     for expected_fragment in test_case.expected_changes_apply_fragments:
         assert expected_fragment in changes_apply_sql
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        DateUpdatedAtSnapshotRenderingTestCase(
+            description="bigquery types every validity value alike",
+            adapter=BigQueryAdapter(),
+            expected_timestamp_initial_fragment="SELECT *, CAST(CURRENT_TIMESTAMP AS DATE) AS valid_from",
+            expected_check_initial_fragment="SELECT *, CAST(updated_at AS TIMESTAMP) AS valid_from",
+            expected_check_apply_fragment=(
+                "THEN CAST(__source.updated_at AS TIMESTAMP) ELSE CAST(CURRENT_TIMESTAMP AS TIMESTAMP)"
+            ),
+        ),
+        DateUpdatedAtSnapshotRenderingTestCase(
+            description="duckdb converts implicitly and renders as before",
+            adapter=DuckDbAdapter(),
+            expected_timestamp_initial_fragment="SELECT *, CURRENT_TIMESTAMP AS valid_from",
+            expected_check_initial_fragment="SELECT *, updated_at AS valid_from",
+            expected_check_apply_fragment=(
+                "THEN __source.updated_at ELSE CAST(CURRENT_TIMESTAMP AS TIMESTAMP)"
+            ),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_date_updated_at_when_rendering_first_build_and_check_apply_then_validity_types_match(
+    test_case: DateUpdatedAtSnapshotRenderingTestCase,
+) -> None:
+    timestamp_initial: str = "\n".join(
+        test_case.adapter.render_create_initial_snapshot_destination(
+            table_type="table",
+            destination="target_table",
+            origin="source_table",
+            snapshot_strategy="timestamp",
+            updated_at_column="updated_at",
+            observed_at_column=None,
+            valid_from_column="valid_from",
+            valid_to_column="valid_to",
+            initial_valid_from="execution_time",
+            updated_at_type="DATE",
+        )
+    )
+    check_initial: str = "\n".join(
+        test_case.adapter.render_create_initial_snapshot_destination(
+            table_type="table",
+            destination="target_table",
+            origin="source_table",
+            snapshot_strategy="check",
+            updated_at_column="updated_at",
+            observed_at_column=None,
+            valid_from_column="valid_from",
+            valid_to_column="valid_to",
+            initial_valid_from="updated_at",
+            updated_at_type="DATE",
+        )
+    )
+    check_apply: str = "\n".join(
+        test_case.adapter.render_apply_check_snapshot_changes(
+            target=SnapshotChangeTarget(
+                destination="target_table",
+                origin="source_table",
+                unique_key=("customer_id",),
+                valid_from_column="valid_from",
+                valid_to_column="valid_to",
+                output_columns=("customer_id", "plan", "updated_at"),
+            ),
+            check_columns=("plan",),
+            updated_at_column="updated_at",
+            observed_at_column=None,
+            initial_valid_from="updated_at",
+            invalidate_hard_deletes=False,
+        )
+    )
+
+    assert test_case.expected_timestamp_initial_fragment in timestamp_initial
+    assert test_case.expected_check_initial_fragment in check_initial
+    assert test_case.expected_check_apply_fragment in check_apply

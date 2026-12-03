@@ -201,10 +201,12 @@ jobs:
                 ;;
             esac
             case "${path}" in
-              ui/*|clients/typescript/*|.github/workflows/verify.yml|website/src/assets/logo-light.png|website/src/assets/logo-dark.png|website/public/favicon.png)
+              ui/*|clients/typescript/*|.github/workflows/verify.yml|website/src/assets/logo-light.png|website/src/assets/logo-dark.png|website/public/favicon.png|crates/sqlbuild-cli/src/argv/command_table.json|crates/sqlbuild-cli/src/adhoc/constants.rs|crates/sqlbuild-orchestration/src/runs/_helpers/requests/permissions.rs)
                 # The web UI's own checks and unit tests; the wheels embed its build. It compiles
                 # against the generated control client, so client changes run them too, and it
-                # imports the website's logos and favicon, so moving them fails its build.
+                # imports the website's logos and favicon, so moving them fails its build. Its
+                # command table is generated from the CLI's parsers, the ad-hoc allowlist and the
+                # permission gates, so changing those checks the table is current.
                 ui=true
                 ;;
             esac
@@ -1509,6 +1511,8 @@ jobs:
           cache-dependency-path: ui/package-lock.json
       - name: Install dependencies
         run: npm ci
+      - name: Command table matches the CLI and the ad-hoc allowlist
+        run: npm run check:command-table
       - name: Type-check
         run: npm run check
       - name: Unit tests

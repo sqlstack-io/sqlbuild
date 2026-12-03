@@ -1240,6 +1240,7 @@ class BigQueryAdapter(
         valid_from_column: str,
         valid_to_column: str,
         initial_valid_from: str | None,
+        updated_at_type: str | None = None,
     ) -> tuple[str, ...]:
         return self.render_create_table_as(
             destination=destination,
@@ -1251,6 +1252,7 @@ class BigQueryAdapter(
                 valid_from_column=valid_from_column,
                 valid_to_column=valid_to_column,
                 initial_valid_from=initial_valid_from,
+                updated_at_type=updated_at_type,
                 current_timestamp=self.render_current_timestamp(),
             ),
         )

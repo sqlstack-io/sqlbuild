@@ -12,7 +12,7 @@ use crate::store::main::query::query;
 use crate::store::models::{ControlTransaction, Parameter};
 use crate::store::types::Row;
 
-const ACTIONS: [Action; 19] = [
+const ACTIONS: [Action; 21] = [
     Action::View,
     Action::ViewSql,
     Action::ViewEvidence,
@@ -24,6 +24,8 @@ const ACTIONS: [Action; 19] = [
     Action::RunWarehouse,
     Action::RunVars,
     Action::RunLoad,
+    Action::RunClone,
+    Action::RunJanitor,
     Action::TriggerToggle,
     Action::SensorResetCursor,
     Action::RunAdhoc,

@@ -8,7 +8,9 @@ use crate::credentials::models::AuditContext;
 use crate::runs::_helpers::requests::rerun_bounds::rerun_fit;
 use crate::runs::main::requests::check_adhoc_run::check_adhoc_run;
 use crate::runs::main::requests::request_person_run::request_person_run;
-use crate::runs::models::{AdhocRunRequest, PastRunResults, PersonRunRequest, RerunFit, RunKind};
+use crate::runs::models::{
+    AdhocRunRequest, PastRunResults, PersonRunRequest, RerunFit, RunCommand, RunKind,
+};
 use crate::runs::tests::helpers::{
     adhoc_check, adhoc_fixture, adhoc_snapshot, beyond_rerun, check_projection, json_column, queue,
     request, rows, set_node_status,
@@ -37,6 +39,8 @@ const UNDER_WAY: u128 = 0x01a1_e000_0000_7000_8000_0000_0000_0004;
 const GROUP_UNDER_WAY: u128 = 0x01a1_e000_0000_7000_8000_0000_0000_0005;
 /// The same group under way, whose marts member runs whether or not the load failed.
 const GROUP_REGARDLESS: u128 = 0x01a1_e000_0000_7000_8000_0000_0000_0006;
+/// A clone job's run that copied orders.
+const CLONED: u128 = 0x01a1_e000_0000_7000_8000_0000_0000_0007;
 
 const CUSTOMERS_WRITES: [&str; 3] = [
     "model:customers",
@@ -171,6 +175,22 @@ fn given_past_runs_when_people_build_selections_that_name_them_then_run_rerun_co
                 ),
             )),
         },
+        RerunScopeTestCase {
+            description: "an Operator is refused a build of a clone run's nodes, which a build doesn't repeat",
+            person: AdhocPerson::Operator,
+            command: &["build", "run:01a1e000-0000-7000-8000-000000000007"],
+            expected_check: json!({"selection": ["model:orders"], "write_set": ["model:orders"],
+                "permissions": [["run.adhoc", false]], "error": null, "launchable": false}),
+            expected_beyond: Some(
+                "run 01a1e000-0000-7000-8000-000000000007 was a clone run, and rerunning one needs run.adhoc",
+            ),
+            expected_launch: Err((
+                403,
+                Some(
+                    "run 01a1e000-0000-7000-8000-000000000007 was a clone run, and rerunning one needs run.adhoc",
+                ),
+            )),
+        },
     ];
     for backend in [Backend::Sqlite, Backend::Postgres] {
         run(async {
@@ -187,17 +207,30 @@ fn given_past_runs_when_people_build_selections_that_name_them_then_run_rerun_co
             };
             let (location_id, snapshot_id, people) = adhoc_fixture(store, &context).await;
             let place = (location_id, snapshot_id);
-            for (id, kind, nodes) in [
+            for (id, (kind, command), nodes) in [
                 (
                     BOTH,
-                    RunKind::Job,
+                    (RunKind::Job, RunCommand::Build),
                     &["source:shop.customers", "model:customers"][..],
                 ),
-                (SOURCE_ONLY, RunKind::Job, &["source:shop.customers"][..]),
-                (ADHOC, RunKind::Adhoc, &["model:orders"][..]),
+                (
+                    SOURCE_ONLY,
+                    (RunKind::Job, RunCommand::Build),
+                    &["source:shop.customers"][..],
+                ),
+                (
+                    ADHOC,
+                    (RunKind::Adhoc, RunCommand::Build),
+                    &["model:orders"][..],
+                ),
+                (
+                    CLONED,
+                    (RunKind::Job, RunCommand::Clone),
+                    &["model:orders"][..],
+                ),
             ] {
                 let mut past = request(place, id, 0, nodes);
-                past.kind = kind;
+                (past.kind, past.command) = (kind, command);
                 queue(store, &past).await;
             }
             set_node_status(

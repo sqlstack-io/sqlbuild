@@ -367,6 +367,8 @@ pub struct SnapshotRequest<'py> {
     pub(crate) cursor_scope: Bound<'py, PyAny>,
     /// Python nodes' `(database, schema)`; their fingerprints are read there too. `None` when unknown.
     pub(crate) node_results_location: Option<(Option<String>, Option<String>)>,
+    /// Where SQLBuild keeps its own tables; the state fallback on a `preserve` target. `None` when unknown.
+    pub(crate) own_tables_location: Option<(Option<String>, Option<String>)>,
 }
 
 /// One warehouse read's answer: what the warehouse holds, or the item a plan reports as unknown.

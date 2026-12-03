@@ -121,6 +121,11 @@ pub(crate) fn gather_planner_warehouse_state<'py>(
             .get()
             .node_results_location
             .clone(),
+        own_tables_location: runtime
+            .cast::<PlannerRuntime>()?
+            .get()
+            .own_tables_location
+            .clone(),
     })?;
     let phase = MigrationPhase {
         runtime: runtime.clone(),

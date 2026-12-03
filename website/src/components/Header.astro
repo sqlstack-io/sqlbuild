@@ -1,5 +1,6 @@
 ---
 import Search from '@astrojs/starlight/components/Search.astro';
+import SearchPanel from './SearchPanel.astro';
 import SiteTitle from './SiteTitle.astro';
 import SocialIcons from '@astrojs/starlight/components/SocialIcons.astro';
 import ThemeSelect from './ThemeSelect.astro';
@@ -7,7 +8,7 @@ import ThemeSelect from './ThemeSelect.astro';
 
 <div class="header">
 	<SiteTitle />
-	<div class="search print:hidden"><Search /></div>
+	<div class="search print:hidden"><Search /><SearchPanel /></div>
 	<div class="right-group sl-hidden md:sl-flex print:hidden">
 		<div class="sl-flex social-icons"><SocialIcons /></div>
 		<ThemeSelect />
@@ -51,14 +52,37 @@ import ThemeSelect from './ThemeSelect.astro';
 			gap: 0;
 		}
 
+		/* Search sits at the top, in line with the start of the text. */
 		.search {
 			justify-content: flex-start;
 			padding-inline-start: var(--sl-content-pad-x);
 		}
 
-		/* The sidebar shows the search field; the dialog stays here and opens from there. */
 		.search :global(button[data-open-modal]) {
-			visibility: hidden;
+			width: 22rem;
+			max-width: 100%;
+		}
+	}
+
+	/* Beside the on-this-page column, the right-hand cell is as wide as it, so the middle cell
+	   lines up with the text. */
+	@media (min-width: 72rem) {
+		.header {
+			grid-template-columns: calc(var(--sl-sidebar-width) - var(--sl-nav-pad-x)) minmax(0, 1fr) calc(var(--sqb-toc-width) - var(--sl-nav-pad-x));
+		}
+
+		.right-group {
+			justify-content: flex-end;
+		}
+
+		/* With on-this-page beside the text, the text is centred, and so is search over it. */
+		.search {
+			justify-content: center;
+			padding-inline: var(--sl-content-pad-x);
+		}
+
+		.search :global(button[data-open-modal]) {
+			width: 26rem;
 		}
 	}
 </style>

@@ -14,6 +14,7 @@ use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::pyfunction;
 use pyo3::types::PyDict as KeywordDict;
 use pyo3::types::{PyDict, PyDictMethods, PyFrozenSet, PyTuple};
+use sqlbuild_analysis::assembly::target_checks::constants::PRESERVE_TARGET_VALUE;
 use sqlbuild_analysis::fingerprint_storage::constants::NODE_TYPE_MODEL;
 use sqlbuild_analysis::fingerprint_storage::constants::NODE_TYPE_SEED;
 use sqlbuild_analysis::graph::main::reachable_keys::reachable_keys;
@@ -37,6 +38,7 @@ use sqlbuild_python_project::compiled_views::main::project::compiled_models::com
 use sqlbuild_python_project::fingerprints::main::select_latest_fingerprints::select_latest_fingerprints;
 use sqlbuild_python_project::graph::main::nodes::native_key::native_key;
 use sqlbuild_python_project::graph::models::KeyCache;
+use sqlbuild_python_project::native_host::main::target_location::target_location;
 use sqlbuild_python_project::planner_identity::main::execution_deps::execution_deps;
 use sqlbuild_python_project::planner_phases::main::by_name::by_name;
 use sqlbuild_python_project::planner_phases::main::frozenset::frozenset;
@@ -142,10 +144,10 @@ fn relevant_state_keys<'py>(
 
 /// State-table database: the first selected node's own, else the target's.
 fn state_database(
-    project: &Bound<'_, PyAny>,
+    request: &SnapshotRequest<'_>,
     selected: &Bound<'_, PyAny>,
 ) -> PyResult<Option<String>> {
-    for node in destination_nodes(project)? {
+    for node in destination_nodes(&request.project)? {
         if !selected_node(selected, &node)? {
             continue;
         }
@@ -154,18 +156,37 @@ fn state_database(
             return Ok(database);
         }
     }
-    native_field(project, "effective_target_database")?.extract()
+    Ok(fallback_location(request)?.0)
+}
+
+/// A `preserve` target that names no place for SQLBuild's own tables has no state to read.
+fn unplaced_state(request: &SnapshotRequest<'_>) -> PyResult<bool> {
+    Ok(request.own_tables_location.is_none()
+        && native_field(&request.project, "effective_target_schema")?
+            .extract::<Option<String>>()?
+            .as_deref()
+            == Some(PRESERVE_TARGET_VALUE))
+}
+
+/// Where SQLBuild's own state lives when no selected node names a location: the target's own, or on a `preserve` target where its own tables go.
+fn fallback_location(request: &SnapshotRequest<'_>) -> PyResult<(Option<String>, Option<String>)> {
+    let target: (Option<String>, Option<String>) = (
+        target_location(&request.project, "effective_target_database")?,
+        target_location(&request.project, "effective_target_schema")?,
+    );
+    if target.1.is_some() {
+        return Ok(target);
+    }
+    Ok(request.own_tables_location.clone().unwrap_or(target))
 }
 
 /// The selection's destination schemas by each node's own database; `None` is the current one.
 fn target_locations(
-    project: &Bound<'_, PyAny>,
+    request: &SnapshotRequest<'_>,
     selected: &Bound<'_, PyAny>,
 ) -> PyResult<Vec<DatabaseSchemas>> {
-    let target_database: Option<String> =
-        native_field(project, "effective_target_database")?.extract()?;
     let mut by_database: BTreeMap<Option<String>, BTreeSet<String>> = BTreeMap::new();
-    for node in destination_nodes(project)? {
+    for node in destination_nodes(&request.project)? {
         if !selected_node(selected, &node)? {
             continue;
         }
@@ -178,12 +199,8 @@ fn target_locations(
         by_database.entry(database).or_default().insert(schema);
     }
     if by_database.is_empty() {
-        let fallback: Option<String> =
-            native_field(project, "effective_target_schema")?.extract()?;
-        by_database
-            .entry(target_database)
-            .or_default()
-            .extend(fallback);
+        let (database, schema) = fallback_location(request)?;
+        by_database.entry(database).or_default().extend(schema);
     }
     Ok(by_database
         .into_iter()
@@ -810,13 +827,13 @@ pub(crate) fn warehouse_snapshot<'py>(
     let py = request.project.py();
     let project = &request.project;
     let relevant = relevant_state_keys(project, &request.selected_keys)?;
-    let locations = target_locations(project, &relevant)?;
+    let locations = target_locations(request, &relevant)?;
     let metadata_names = metadata_name_filter(project, &relevant)?;
     let listed_schemas: BTreeSet<String> = locations
         .iter()
         .flat_map(|location| location.schemas.iter().cloned())
         .collect();
-    if listed_schemas.is_empty() && metadata_names.is_none() {
+    if listed_schemas.is_empty() && (metadata_names.is_none() || unplaced_state(request)?) {
         return native(py, RecordId::WarehouseSnapshot, &[]);
     }
     prefetch_schemas(request, &locations, &relevant)?;
@@ -826,7 +843,7 @@ pub(crate) fn warehouse_snapshot<'py>(
         .iter()
         .position(|location| location.database == target_database)
         .unwrap_or(0);
-    let state_database = state_database(project, &relevant)?;
+    let state_database = state_database(request, &relevant)?;
     let relations = PyDict::new(py);
     let mut states: Option<StateSchemas> = None;
     let mut database_fingerprints: Vec<(Bound<'py, PyAny>, bool)> = Vec::new();
@@ -990,6 +1007,7 @@ pub(crate) fn gather_warehouse_snapshot<'py>(
         deferred_locations: deferred_locations.clone(),
         cursor_scope: cursor_scope.clone(),
         node_results_location: None,
+        own_tables_location: None,
     })
 }
 
@@ -1044,6 +1062,7 @@ pub(crate) fn gather_redirected_cursor_snapshots<'py>(
         deferred_locations: deferred_locations.clone(),
         cursor_scope: cursor_scope.clone(),
         node_results_location: None,
+        own_tables_location: None,
     };
     let (snapshots, _) = cursor_snapshots(
         &request,
