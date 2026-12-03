@@ -137,6 +137,9 @@ describe('a layout given nodes it cannot place', () => {
 	it('names a node whose parent is not drawn, rather than leaving it at the origin', () => {
 		expect(() => layoutFolderGraph([card('a'), card('b', 'folderbox:gone')], [])).toThrow('b is inside folderbox:gone, which is not drawn');
 	});
+	it('names an edge to a node it does not draw, rather than failing inside dagre', () => {
+		expect(() => layoutFolderGraph([card('a'), card('b')], [{ id: 'a-c', source: 'a', target: 'c' }])).toThrow('a → c links c, which is not drawn');
+	});
 	it('names a node drawn before its parent', () => {
 		expect(() => layoutFolderGraph([card('b', 'box'), { ...card('box'), type: 'folderBox' }], [])).toThrow('b is drawn before its parent box');
 	});

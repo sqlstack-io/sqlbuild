@@ -105,14 +105,14 @@
 		return formatIn(t.nextDueAt, app.now);
 	}
 	const tableColumns = $derived<TableColumn[]>([
-		{ id: 'sel', label: '', width: '44px', title: canToggle ? undefined : "You don't have permission to pause or turn on schedules and sensors (trigger.toggle)" },
+		{ id: 'sel', label: '', width: '44px', class: 'check-col', truncate: false, title: canToggle ? undefined : "You don't have permission to pause or turn on schedules and sensors (trigger.toggle)" },
 		{ id: 'name', label: 'Name', minWidth: 220, truncate: false },
 		{ id: 'kind', label: 'Kind', width: '150px' },
-		{ id: 'runs', label: 'Runs', width: '18%' },
-		{ id: 'status', label: 'Status', width: '130px' },
-		{ id: 'next', label: 'Next run', width: '190px' },
-		{ id: 'tick', label: 'Last tick', width: '170px', title: 'What happened the last time it was due (its last tick)' },
-		{ id: 'last', label: 'Last run', width: '170px' }
+		{ id: 'runs', label: 'Runs', width: '170px' },
+		{ id: 'status', label: 'Status', width: '120px' },
+		{ id: 'next', label: 'Next run', width: '170px' },
+		{ id: 'tick', label: 'Last tick', width: '160px', title: 'What happened the last time it was due (its last tick)' },
+		{ id: 'last', label: 'Last run', width: '160px' }
 	]);
 </script>
 
@@ -224,7 +224,7 @@
 							{#if t.lastTick.coveredByRunId}into run <a class="link code" href={to(`/runs/${t.lastTick.coveredByRunId}`)}>{shortRunId(t.lastTick.coveredByRunId)}</a>{/if}
 							<div class="cell-desc">{formatAgo(t.lastTick.scheduledFor, app.now)}</div>
 						{:else}
-							{t.type === 'sensor' ? '—' : 'Not due yet'}
+							{t.type === 'sensor' || t.state === 'paused' ? '—' : 'Not due yet'}
 						{/if}
 					</td>
 					<td>
@@ -255,6 +255,11 @@
 	}
 	.next-col {
 		white-space: nowrap;
+	}
+	/* Room for the checkbox itself in a narrow column, as the runs list has. */
+	:global(.sb-table .check-col) {
+		padding-left: 14px !important;
+		padding-right: 4px !important;
 	}
 	.type-cell {
 		display: inline-flex;

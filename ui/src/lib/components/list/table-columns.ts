@@ -27,13 +27,18 @@ export const WINDOW_ABOVE = 200;
 /** A column without a fixed width or a minimum keeps at least this much room. */
 const FLEX_MIN = 120;
 
-/** The table's minimum width: the shared minimum, or what its columns need when that is more. */
+/**
+ * The table's minimum width: the shared minimum, or what its columns need when that is more. A share such
+ * as `30%` takes that share of the whole table, so the other columns' widths and minimums need the rest.
+ */
 export function tableMinWidth(columns: readonly TableColumn[], base = TABLE_MIN_WIDTH): number {
-	const need = columns.reduce((sum, c) => {
-		const px = c.width?.endsWith('px') ? Number.parseFloat(c.width) : null;
-		return sum + (px ?? c.minWidth ?? FLEX_MIN);
-	}, 0);
-	return Math.max(base, Math.ceil(need));
+	let rest = 0;
+	let shares = 0;
+	for (const c of columns) {
+		if (c.width?.endsWith('%')) shares += Number.parseFloat(c.width) / 100;
+		else rest += c.width?.endsWith('px') ? Number.parseFloat(c.width) : (c.minWidth ?? FLEX_MIN);
+	}
+	return Math.max(base, Math.ceil(rest / Math.max(1 - shares, 0.05)));
 }
 
 /** Whether a list of this many rows is windowed. */

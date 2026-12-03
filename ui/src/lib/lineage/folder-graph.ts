@@ -338,6 +338,10 @@ export function layoutFolderGraph(nodes: Node[], edges: Edge[]): Node[] {
 	if (!nodes.length) return [];
 	assertLayoutInput(nodes);
 	const parentOf = new Map(nodes.map((n) => [n.id, n.parentId ?? null]));
+	for (const e of edges) {
+		const missing = [e.source, e.target].find((id) => !parentOf.has(id));
+		if (missing) throw new Error(`${e.source} → ${e.target} links ${missing}, which is not drawn`);
+	}
 	const children = Map.groupBy(nodes, (n) => n.parentId ?? '');
 	const sizes = new Map<string, { width: number; height: number }>();
 	const rects = new Map<string, { x: number; y: number }>();

@@ -62,13 +62,13 @@
 	const showOwner = $derived(all.some((j) => j.owner !== null));
 	const showSelection = $derived(all.some((j) => j.select !== null || j.members !== null));
 	const jobColumns = $derived<TableColumn[]>([
-		{ id: 'job', label: 'Job', minWidth: 240, truncate: false },
-		...(showSelection ? [{ id: 'selection', label: 'Selection', width: '26%', truncate: false }] : []),
+		{ id: 'job', label: 'Job', minWidth: 200, truncate: false },
+		...(showSelection ? [{ id: 'selection', label: 'Selection', width: '24%', truncate: false }] : []),
 		{ id: 'nodes', label: 'Nodes', width: '80px', align: 'right' as const },
-		...(showPolicy ? [{ id: 'policy', label: 'Policy', width: '170px', title: 'Whether scheduled requests skip while a run is active, and whether failed runs retry' }] : []),
-		{ id: 'starts', label: 'Started by', width: '220px', truncate: false },
-		...(showOwner ? [{ id: 'owner', label: 'Owner', width: '170px' }] : []),
-		{ id: 'last', label: 'Last run', width: '170px' }
+		...(showPolicy ? [{ id: 'policy', label: 'Policy', width: '150px', title: 'Whether scheduled requests skip while a run is active, and whether failed runs retry' }] : []),
+		{ id: 'starts', label: 'Started by', width: '150px', truncate: false },
+		...(showOwner ? [{ id: 'owner', label: 'Owner', width: '150px' }] : []),
+		{ id: 'last', label: 'Last run', width: '180px' }
 	]);
 	const failingCount = $derived(all.filter((j) => j.lastRun && isProblemRun(j.lastRun.status)).length);
 </script>

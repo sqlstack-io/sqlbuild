@@ -84,14 +84,18 @@ export function largeProject(client: ApiClient, { summary = false }: { summary?:
 					return planModelDiff(doc, model);
 				};
 			}
-			// Folder links select `path:<folder>`, which the large project answers from its own nodes.
+			// Folder links select `path:<folder>`, and a bare name selects its node: the large project answers
+			// both from its own nodes, so a selection can hold whole folders and nodes outside them.
 			if (prop === 'evaluateSelection') {
 				return async (...[scope, request]: Parameters<ApiClient['evaluateSelection']>) => {
-					const paths = request.select.split(/\s+/).filter((t) => t.startsWith('path:')).map((t) => t.slice(5).replace(/\/$/, ''));
-					if (!paths.length || request.select.split(/\s+/).some((t) => t && !t.startsWith('path:')) || request.exclude.trim()) return target.evaluateSelection(scope, request);
 					const real = await target.listCatalogNodes(scope);
 					const template = real.find((n) => n.kind === 'table') ?? real[0];
-					const keys = largeProjectNodes(template).filter((n) => paths.some((p) => n.path.startsWith(`${p}/`))).map((n) => n.key).sort();
+					const large = largeProjectNodes(template);
+					const terms = request.select.split(/\s+/).filter(Boolean);
+					const paths = terms.filter((t) => t.startsWith('path:')).map((t) => t.slice(5).replace(/\/$/, ''));
+					const names = new Set(terms.filter((t) => !t.startsWith('path:')));
+					if (!terms.length || request.exclude.trim() || [...names].some((name) => !large.some((n) => n.key === name))) return target.evaluateSelection(scope, request);
+					const keys = large.filter((n) => names.has(n.key) || paths.some((p) => n.path.startsWith(`${p}/`))).map((n) => n.key).sort();
 					return { snapshotId: null, count: keys.length, audits: 0, keys, nextOffset: null, error: null };
 				};
 			}

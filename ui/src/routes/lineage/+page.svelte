@@ -107,7 +107,7 @@
 		const keys = selection.keys;
 		return selection.active && keys ? data.filter((n) => keys.has(n.key)) : data;
 	};
-	/** The folders the selection holds whole, drawn as boxes as a folder picked in the tree is. */
+	/** The folders the selection is made of, drawn as boxes as a folder picked in the tree is; none when it holds nodes outside them. */
 	const scopeFolders = $derived(selection.active && selection.keys ? coveredFolders(tree, selection.keys) : []);
 	const graphOf = (all: CatalogNode[]) => {
 		const data = selectionNodes(all);

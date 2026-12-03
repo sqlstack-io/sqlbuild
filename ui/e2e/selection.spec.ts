@@ -128,6 +128,21 @@ test('a selection draws exactly its nodes; the tree and path: are one state; Sho
 	await expect(page.getByRole('button', { name: 'Show all' })).toHaveCount(0);
 });
 
+test('a selection of whole folders and a node outside them draws all of it, by folder when large', async ({ page }) => {
+	// Six of the large project's folders whole (180 nodes, more than Lineage draws one by one) and one node
+	// from a seventh that reads one of them: the graph draws each by folder, the outside node's folder too,
+	// with the edge into it.
+	const folders = ['orders', 'customers', 'inventory', 'payments', 'shipping', 'returns'];
+	const select = [...folders.map((f) => `path:sql/models/${f}`), 'finance__stg__events'].join(' ');
+	await openLineage(page, `&large&select=${encodeURIComponent(select)}`);
+	await expect.poll(() => counted(page)).toBe(181);
+	await expect(page.locator('.svelte-flow__node[data-id^="group:finance"]')).toBeVisible();
+	await expect(page.getByTestId('graph-failed')).toHaveCount(0);
+	for (const folder of folders) await expect(page.locator(`.svelte-flow__node[data-id="group:${folder}"]`)).toBeVisible();
+	await expect(page.locator('.svelte-flow__edge[data-id^="group:orders-group:finance"]')).toHaveCount(1);
+	await shot(page, 'folders-and-a-node');
+});
+
 test('+ and ~ typed after a picked chip apply to it, and operators alone never become a chip', async ({ page }) => {
 	await openLineage(page);
 	const suggestions = page.getByRole('listbox', { name: 'Selection suggestions' });

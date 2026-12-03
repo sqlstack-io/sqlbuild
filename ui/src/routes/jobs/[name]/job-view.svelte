@@ -165,7 +165,7 @@
 	const runColumns = $derived<TableColumn[]>([
 		{ id: 'status', label: 'Status', width: '140px' },
 		{ id: 'run', label: 'Run', width: '150px' },
-		{ id: 'by', label: 'Started by', minWidth: 200 },
+		{ id: 'by', label: 'Started by', minWidth: 140 },
 		{ id: 'nodes', label: 'Nodes', width: '22%' },
 		{ id: 'took', label: 'Took', width: '90px' },
 		{ id: 'started', label: 'Started', width: '120px' },
@@ -213,7 +213,7 @@
 			{/each}
 			{#if latest}
 				<a class="chip" href={to(`/runs/${latest.id}`)} title={formatStamp(latest.queuedAt)}>
-					<i style:background={runStatusTone[latest.status]}></i>Latest run: {runStatusLabel[latest.status]} · {formatAgo(latest.startedAt ?? latest.queuedAt, app.now)}
+					<i class="dot" style:background={runStatusTone[latest.status]}></i>Latest run: {runStatusLabel[latest.status]} · {formatAgo(latest.startedAt ?? latest.queuedAt, app.now)}
 				</a>
 			{/if}
 		{/if}
@@ -295,7 +295,7 @@
 							{#if memberFacts?.lastRun}
 								{@const r = memberFacts.lastRun}
 								<dl>
-									<div><dt>Status</dt><dd><a href={to(`/runs/${r.id}`)}><i style:background={runStatusTone[r.status]}></i>{runStatusLabel[r.status]}{r.startedAt ? ` · ${formatAgo(r.startedAt, app.now)}` : ''}</a></dd></div>
+									<div><dt>Status</dt><dd><a href={to(`/runs/${r.id}`)}><i class="dot" style:background={runStatusTone[r.status]}></i>{runStatusLabel[r.status]}{r.startedAt ? ` · ${formatAgo(r.startedAt, app.now)}` : ''}</a></dd></div>
 								</dl>
 							{:else}
 								<p class="faint">No runs yet.</p>
@@ -309,7 +309,7 @@
 						<a class="open" href={to(`/catalog/${n.key}`)}>Open in Catalog ↗</a>
 						{#if n.description}<p class="desc">{n.description}</p>{/if}
 						<dl>
-							{#if n.lastOutcome || n.lastBuild}<div><dt>Last build</dt><dd><i style:background={nodeOutcomeTone[n.lastOutcome ?? 'success']}></i>{n.lastOutcome ? nodeOutcomeLabel[n.lastOutcome] : 'Built'}{n.lastBuild ? ` · ${formatAgo(n.lastBuild.builtAt, app.now)}` : ''}</dd></div>{/if}
+							{#if n.lastOutcome || n.lastBuild}<div><dt>Last build</dt><dd><i class="dot" style:background={nodeOutcomeTone[n.lastOutcome ?? 'success']}></i>{n.lastOutcome ? nodeOutcomeLabel[n.lastOutcome] : 'Built'}{n.lastBuild ? ` · ${formatAgo(n.lastBuild.builtAt, app.now)}` : ''}</dd></div>{/if}
 							{#if n.relation}<div><dt>Writes</dt><dd class="mono">{[n.relation.database, n.relation.schema, n.relation.name].filter(Boolean).join('.')}</dd></div>{/if}
 							{#if n.path}<div><dt>Defined in</dt><dd class="path"><PathTail path={n.path} /></dd></div>{/if}
 						</dl>
@@ -338,7 +338,7 @@
 								<dl class="spaced">
 									<div><dt>Succeeded</dt><dd>{succeeded} of {finished.length}</dd></div>
 									{#if typicalMs !== null}<div><dt>Typically takes</dt><dd>{formatMs(typicalMs)}</dd></div>{/if}
-									{#if latest}<div><dt>Latest</dt><dd><a href={to(`/runs/${latest.id}`)}><i style:background={runStatusTone[latest.status]}></i>{runStatusLabel[latest.status]} · {formatAgo(latest.startedAt ?? latest.queuedAt, app.now)}</a></dd></div>{/if}
+									{#if latest}<div><dt>Latest</dt><dd><a href={to(`/runs/${latest.id}`)}><i class="dot" style:background={runStatusTone[latest.status]}></i>{runStatusLabel[latest.status]} · {formatAgo(latest.startedAt ?? latest.queuedAt, app.now)}</a></dd></div>{/if}
 								</dl>
 							{:else if jobRuns.data === undefined && !jobRuns.error}
 								<Loading lines={2} />
@@ -356,6 +356,8 @@
 										</div>
 									{/each}
 								</dl>
+							{:else if def.memberOf?.length}
+								<p class="faint">Manually, or with {#each def.memberOf as g, i (g)}{i ? ', ' : ''}<a href={to(`/jobs/${g}`)}>{g}</a>{/each}</p>
 							{:else}
 								<p class="faint">Manual only</p>
 							{/if}
@@ -480,8 +482,6 @@
 	.chip.off {
 		opacity: 0.7;
 	}
-	.chip i,
-	dd i,
 	.part {
 		margin-left: 8px;
 		color: var(--muted-foreground);
