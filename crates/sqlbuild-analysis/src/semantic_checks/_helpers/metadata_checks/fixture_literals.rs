@@ -18,7 +18,9 @@ static CALENDAR_DATE: LazyLock<Result<Regex, String>> =
 static CLOCK_TIME: LazyLock<Result<Regex, String>> = LazyLock::new(|| compiled(CLOCK_TIME_PATTERN));
 
 /// Strings a boolean column accepts.
-const BOOLEAN_WORDS: [&str; 10] = ["true", "false", "t", "f", "yes", "no", "y", "n", "1", "0"];
+const BOOLEAN_WORDS: [&str; 12] = [
+    "true", "false", "t", "f", "yes", "no", "y", "n", "on", "off", "1", "0",
+];
 /// Temporal words a warehouse reads without digits.
 const TEMPORAL_WORDS: [&str; 7] = [
     "infinity",

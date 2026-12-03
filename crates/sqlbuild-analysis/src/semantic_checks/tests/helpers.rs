@@ -556,7 +556,7 @@ fn metadata_model(name: &str, query_sql: &str, checked: bool) -> MetadataModel {
 }
 
 /// A ref fixture with strings that convert to their contract types and two that don't.
-const FIXTURE_SQL: &str = "SELECT '1' AS order_id, 'abc' AS ordered_on, '2024-02-29' AS shipped_on, 'x1' AS amount, 'yes' AS paid, 7 AS status, '2023-02-29' AS returned_on, '2024-01-05 24:30:00' AS refunded_at, '2000-02-29 24:00:00' AS closed_at";
+const FIXTURE_SQL: &str = "SELECT '1' AS order_id, 'abc' AS ordered_on, '2024-02-29' AS shipped_on, 'x1' AS amount, 'off' AS paid, 7 AS status, '2023-02-29' AS returned_on, '2024-01-05 24:30:00' AS refunded_at, '2000-02-29 24:00:00' AS closed_at";
 
 /// A mart calling declared functions badly, with config, source and SQL test metadata.
 pub(crate) fn metadata_request(test_case: &MetadataTestCase) -> MetadataRequest {

@@ -31,7 +31,7 @@ from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecord
 from sqlbuild.adapter.contract.main.column_name_key import column_name_key
 from sqlbuild.adapter.contract.main.is_quoted_identifier import is_quoted_identifier
 from sqlbuild.adapter.contract.models import ColumnInfo
-from sqlbuild.adapter.contract.types import TablePromotionMode
+from sqlbuild.adapter.contract.types import TablePromotionMode, TypeFamily
 from sqlbuild.adapter.type_system.main.normalize_type import normalize_type
 from sqlbuild.compiler.compile.types import FunctionLanguage
 from sqlbuild.errors.contracts.exceptions import LocalRunRefusedError
@@ -363,18 +363,19 @@ def _create_local_fixtures(
         declared: Mapping[str, str] = conversion.relation_columns.get(
             (fixture_plan.kind, fixture_plan.logical_name), {}
         )
-        _cast_to_declared_types(
-            adapter=adapter,
-            connection=connection,
-            table=table,
-            declared=declared,
-            convert=partial(
-                convert_sql_for_local_duckdb,
-                source_dialect=source_dialect,
-                time_zone=conversion.time_zone,
-                resource=(scenario_plan.name, _FIXTURE_RESOURCE_KIND, fixture_name),
-            ),
-        )
+        if source_dialect == CONVERTED_DIALECT:
+            _cast_to_declared_types(
+                adapter=adapter,
+                connection=connection,
+                table=table,
+                declared=declared,
+                convert=partial(
+                    convert_sql_for_local_duckdb,
+                    source_dialect=source_dialect,
+                    time_zone=conversion.time_zone,
+                    resource=(scenario_plan.name, _FIXTURE_RESOURCE_KIND, fixture_name),
+                ),
+            )
         relations[table.upper()] = _fixture_columns(
             adapter=adapter,
             connection=connection,
@@ -423,28 +424,27 @@ def _cast_to_declared_types(
     declared: Mapping[str, str],
     convert: Callable[..., LocalSql],
 ) -> None:
-    """Cast other-kind columns to their declared types; a value that won't convert stays as is."""
+    """Cast text to declared non-text types and back, as a warehouse does; a failure keeps all."""
 
     import duckdb
 
     listed: list[list[str]] = [
-        [str(row[0]).upper(), snowflake_type(str(row[1])) or ""]
+        [str(row[0]), snowflake_type(str(row[1])) or ""]
         for row in adapter.execute(connection=connection, sql=f'DESCRIBE "{table}"').fetchall()
     ]
-    projection: list[str] = []
-    cast: bool = False
-    name: str
-    own: str
-    for name, own in listed:
-        target: str | None = declared.get(name)
-        identifier: str = '"' + name.replace('"', '""') + '"'
-        if target and own and _fixture_column_type(declared=target, listed=own) != target:
-            projection.append(f"CAST({identifier} AS {target}) AS {identifier}")
-            cast = True
-        else:
-            projection.append(f"{identifier} AS {identifier}")
-    if not cast:
+    targets: list[str | None] = [
+        target
+        if (target := declared.get(name.upper())) and own and _converts_text(own=own, target=target)
+        else None
+        for name, own in listed
+    ]
+    if not any(targets):
         return
+    identifiers: list[str] = ['"' + name.replace('"', '""') + '"' for name, _ in listed]
+    projection: list[str] = [
+        identifier if target is None else f"CAST({identifier} AS {target}) AS {identifier}"
+        for identifier, target in zip(identifiers, targets, strict=True)
+    ]
     staged: str = f"{table}{_CAST_TABLE_SUFFIX}"
     try:
         local_sql: LocalSql = convert(
@@ -456,10 +456,24 @@ def _cast_to_declared_types(
         _ = adapter.execute(
             connection=connection, sql=f'CREATE TABLE "{staged}" AS {local_sql.sql}'
         )
+    except duckdb.InterruptException:
+        raise
     except (LocalSqlRefusedError, duckdb.Error):
         return
     _ = adapter.execute(connection=connection, sql=f'DROP TABLE "{table}"')
     _ = adapter.execute(connection=connection, sql=f'ALTER TABLE "{staged}" RENAME TO "{table}"')
+
+
+def _converts_text(*, own: str, target: str) -> bool:
+    """Whether one of the two types is text and the other isn't, which a warehouse converts."""
+
+    own_text: bool = normalize_type(type_sql=own, dialect=CONVERTED_DIALECT).family == (
+        TypeFamily.STRING
+    )
+    target_text: bool = normalize_type(type_sql=target, dialect=CONVERTED_DIALECT).family == (
+        TypeFamily.STRING
+    )
+    return own_text != target_text
 
 
 def _fixture_column_type(*, declared: str | None, listed: str | None) -> str | None:
