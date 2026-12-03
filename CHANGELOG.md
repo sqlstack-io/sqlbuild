@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.294.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.293.0...v0.294.0) (2026-12-03)
+
+
+### ⚠ BREAKING CHANGES
+
+* a failed critical model no longer stops its job group, and the job detail response no longer has critical_nodes.
+
+### Bug Fixes
+
+* stop cancelling a job group when a critical model fails ([#1860](https://github.com/sqlstack-io/sqlbuild/issues/1860)) ([b74b110](https://github.com/sqlstack-io/sqlbuild/commit/b74b1109d1950dd01f5dcc52ff2d24655f576bae))
+* **ui:** Lineage draws large selections that reach outside whole folders, and lists fit their columns ([#1858](https://github.com/sqlstack-io/sqlbuild/issues/1858)) ([3f4d7eb](https://github.com/sqlstack-io/sqlbuild/commit/3f4d7eb1904670f06a8078bf54216a755e7b0185))
+
 ## [0.293.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.292.0...v0.293.0) (2026-12-03)
 
 
