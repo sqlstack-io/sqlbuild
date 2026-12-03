@@ -18,7 +18,7 @@ use crate::project::constants::{
     ALLOW_MISSING_SECRETS_KEY, CLONE_KEYS, CONCURRENCY_KEY, CONFIRMATION_POLICIES, ENV_FILE_KEY,
     EXECUTION_LIMIT_KEYS, IGNORE_AUDIT_FAILURES_KEY, MAX_FULL_ROWS_KEY, PAUSE_DYNAMIC_KEY,
     PLAN_FROM_KEY, PLAN_FROM_SOURCES, POOLS_KEY, RETENTION_MATERIALIZATIONS, SCENARIO_RUN_ON_KEY,
-    TARGET_KEYS, TEST_RUN_ON_KEY, UNLIMITED_DIFF_FULL_ROWS, WAREHOUSE_GROUPS,
+    TARGET_KEYS, TEST_RUN_ON_KEY, UNLIMITED_DIFF_FULL_ROWS, WAREHOUSE_GROUP_KEYS,
 };
 use crate::project::errors::ConfigFailure;
 use crate::project::models::{Built, ConfigFile};
@@ -309,39 +309,72 @@ fn target_diff(payload: Option<&ConfigValue>, target: TargetPlace<'_>) -> Loaded
     Ok(object("TargetDiffConfig", vec![("max_full_rows", rows)]))
 }
 
-/// `load_target_warehouses`.
+/// `[targets.<t>.warehouses]`: each named warehouse a job, model, command group or `--warehouse` may name, to the real warehouse it means on this target.
 fn target_warehouses(payload: Option<&ConfigValue>, target: TargetPlace<'_>) -> Loaded<Built> {
     let label = format!("targets.{}.warehouses", target.name);
     let entries = match payload {
-        None => return Ok(object("TargetWarehousesConfig", Vec::new())),
+        None => return Ok(Built::Dict(Vec::new())),
         Some(ConfigValue::Map(entries)) => entries,
         Some(_) => {
             return Err(ConfigFailure::at(
                 target.file,
-                format!("{label} must be a mapping"),
+                format!("{label} must be a mapping of names to warehouses"),
             ));
         }
     };
-    let place = Place {
-        file: target.file,
-        label: &label,
-    };
-    reject_unknown_mapping_keys(entries, &WAREHOUSE_GROUPS, place)?;
-    let fields = WAREHOUSE_GROUPS
+    entries
+        .iter()
+        .map(|(key, value)| {
+            let name = key_name(key);
+            if !is_warehouse_name(name) {
+                return Err(ConfigFailure::at(
+                    target.file,
+                    format!("{label} names {name:?}; a warehouse name is a letter or underscore followed by letters, digits or underscores"),
+                ));
+            }
+            match value {
+                ConfigValue::String(text) if !str::trim(text).is_empty() => Ok((
+                    name.to_owned(),
+                    Built::Value(ConfigValue::String(str::trim(text).to_owned())),
+                )),
+                _ => Err(ConfigFailure::at(
+                    target.file,
+                    format!("{label}.{name} must be a non-empty warehouse"),
+                )),
+            }
+        })
+        .collect::<Loaded<Vec<_>>>()
+        .map(Built::Dict)
+}
+
+/// Whether `name` can name a warehouse in `[targets.<t>.warehouses]`: an identifier, so it is never mistaken for a warehouse itself.
+fn is_warehouse_name(name: &str) -> bool {
+    let mut characters = name.chars();
+    characters
+        .next()
+        .is_some_and(|first| first.is_ascii_alphabetic() || first == '_')
+        && characters.all(|character| character.is_ascii_alphanumeric() || character == '_')
+}
+
+/// The target's `build_warehouse`, `query_warehouse` and `sync_warehouse`: names from its `warehouses`, never templates, so compile can check them.
+fn group_warehouses(mapping: &Entries, target: TargetPlace<'_>) -> Loaded<Fields> {
+    WAREHOUSE_GROUP_KEYS
         .into_iter()
-        .map(|group| match get(entries, group) {
-            None => Ok((group, none())),
-            Some(ConfigValue::String(text)) if !str::trim(text).is_empty() => Ok((
-                group,
+        .map(|key| match get(mapping, key) {
+            None => Ok((key, none())),
+            Some(ConfigValue::String(text)) if is_warehouse_name(str::trim(text)) => Ok((
+                key,
                 Built::Value(ConfigValue::String(str::trim(text).to_owned())),
             )),
             Some(_) => Err(ConfigFailure::at(
                 target.file,
-                format!("{label}.{group} must be a non-empty warehouse name"),
+                format!(
+                    "targets.{}.{key} must name a warehouse from [targets.{}.warehouses], such as \"large\"",
+                    target.name, target.name
+                ),
             )),
         })
-        .collect::<Loaded<Fields>>()?;
-    Ok(object("TargetWarehousesConfig", fields))
+        .collect()
 }
 
 fn validate_target_keys(mapping: &Entries, target: TargetPlace<'_>) -> Result<(), ConfigFailure> {
@@ -465,6 +498,7 @@ fn local_target(payload: &ConfigValue, target: TargetPlace<'_>) -> Loaded<Fields
         "warehouses",
         target_warehouses(get(mapping, "warehouses"), target)?,
     ));
+    fields.extend(group_warehouses(mapping, target)?);
     let clone_fields: Fields = CLONE_KEYS
         .into_iter()
         .map(|key| keyed(key, optional_nullable_bool(clone, key).map(bool_or_none)))

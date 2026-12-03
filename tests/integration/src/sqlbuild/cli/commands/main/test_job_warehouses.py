@@ -137,7 +137,7 @@ def test_given_named_jobs_with_warehouses_when_building_then_each_node_runs_on_i
             argv=("build", "--verbose", *_BOTH_JOBS),
             expected_exit_code=0,
             expected_fragment=(
-                "warehouse    BUILD_WH (sqlbuild_project.toml [targets.dev.warehouses] build); "
+                'warehouse    BUILD_WH (sqlbuild_project.toml [targets.dev] build_warehouse = "build"); '
                 "nodes of job orders_wh_job on ORDERS_WH; nodes of job refunds_wh_job on "
                 "REFUNDS_WH"
             ),

@@ -22,8 +22,8 @@ pub(super) struct SnowflakeKeyTestCase {
 
 pub(super) struct ExpandedWarehouseTestCase {
     pub(super) description: &'static str,
-    pub(super) local_value: Option<&'static str>,
-    pub(super) project_value: Option<&'static str>,
+    pub(super) local_name: Option<&'static str>,
+    pub(super) project_name: Option<&'static str>,
     pub(super) expanded: &'static str,
     pub(super) expected_result: Result<(), CommandConnectionError>,
 }

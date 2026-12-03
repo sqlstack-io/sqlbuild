@@ -68,24 +68,55 @@ fn given_cli_warehouse_when_checking_then_matches_python_identifier_rules() {
 }
 
 #[test]
-fn given_expanded_group_warehouse_when_checking_then_invalid_values_show_the_setting() {
+fn given_group_warehouse_name_when_resolving_then_it_maps_through_the_target_and_errors_name_the_setting()
+ {
+    let warehouses: std::collections::BTreeMap<String, (String, &'static str)> = [
+        (
+            "large".to_owned(),
+            ("${wh}".to_owned(), "sqlbuild_project.toml"),
+        ),
+        (
+            "small".to_owned(),
+            ("LOCAL_WH".to_owned(), "sqlbuild_local.toml"),
+        ),
+    ]
+    .into_iter()
+    .collect();
     let test_cases = [
         ExpandedWarehouseTestCase {
-            description: "project value that is not an identifier",
-            local_value: None,
-            project_value: Some("${wh}"),
+            description: "a project name whose warehouse expands to a non-identifier names the warehouses entry",
+            local_name: None,
+            project_name: Some("large"),
             expanded: "bad wh",
             expected_result: Err(CommandConnectionError::User {
                 code: Some("C261"),
-                message: "sqlbuild_project.toml [targets.dev.warehouses] build resolves to 'bad wh', which is not a valid Snowflake warehouse identifier".to_owned(),
-                help: Some("to use an unquoted identifier (or a double-quoted one such as \"Adhoc WH\"), set this in sqlbuild_project.toml:\n            [targets.dev.warehouses]\n            build = \"ADHOC_WH\"".to_owned()),
+                message: "sqlbuild_project.toml [targets.dev.warehouses] large resolves to 'bad wh', which is not a valid Snowflake warehouse identifier".to_owned(),
+                help: Some("to use an unquoted identifier (or a double-quoted one such as \"Adhoc WH\"), set this in sqlbuild_project.toml:\n            [targets.dev.warehouses]\n            large = \"ADHOC_WH\"".to_owned()),
             }),
         },
         ExpandedWarehouseTestCase {
-            description: "local value wins and is valid",
-            local_value: Some("LOCAL_WH"),
-            project_value: Some("bad wh"),
+            description: "the local name wins over the project's, and maps to its own warehouse",
+            local_name: Some("small"),
+            project_name: Some("large"),
             expanded: "LOCAL_WH",
+            expected_result: Ok(()),
+        },
+        ExpandedWarehouseTestCase {
+            description: "a name the target does not define fails, listing the names it does",
+            local_name: None,
+            project_name: Some("medium"),
+            expanded: "",
+            expected_result: Err(CommandConnectionError::User {
+                code: Some("C261"),
+                message: "sqlbuild_project.toml [targets.dev] build_warehouse names warehouse 'medium', which target dev does not define".to_owned(),
+                help: Some("use a name target dev defines (large, small), or add medium under [targets.dev.warehouses]".to_owned()),
+            }),
+        },
+        ExpandedWarehouseTestCase {
+            description: "no group name set resolves to nothing",
+            local_name: None,
+            project_name: None,
+            expanded: "",
             expected_result: Ok(()),
         },
     ];
@@ -93,11 +124,16 @@ fn given_expanded_group_warehouse_when_checking_then_invalid_values_show_the_set
     for test_case in test_cases {
         let result: Result<(), CommandConnectionError> = authored_warehouse(
             ("dev", "build"),
-            test_case.local_value.map(str::to_owned),
-            test_case.project_value.map(str::to_owned),
+            (
+                test_case.local_name.map(str::to_owned),
+                test_case.project_name.map(str::to_owned),
+            ),
+            &warehouses,
         )
-        .map_or(Ok(()), |authored| {
-            check_expanded_warehouse(&authored, test_case.expanded)
+        .and_then(|authored| {
+            authored.map_or(Ok(()), |authored| {
+                check_expanded_warehouse(&authored, test_case.expanded)
+            })
         });
         assert_eq!(
             result, test_case.expected_result,

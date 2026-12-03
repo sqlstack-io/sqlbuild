@@ -215,7 +215,7 @@ pub(crate) const MAX_POOL_LIMIT: i64 = 10_000;
 pub(crate) const PLAN_FROM_KEY: &str = "plan_from";
 /// What `plan_from` may name; `live` is the default.
 pub(crate) const PLAN_FROM_SOURCES: [&str; 2] = ["live", "synced_state"];
-pub(crate) const TARGET_KEYS: [&str; 29] = [
+pub(crate) const TARGET_KEYS: [&str; 32] = [
     "connection",
     "catalog_connection",
     "vars",
@@ -235,6 +235,9 @@ pub(crate) const TARGET_KEYS: [&str; 29] = [
     "execution_limits",
     "diff",
     "warehouses",
+    "build_warehouse",
+    "query_warehouse",
+    "sync_warehouse",
     "recall",
     "concurrency",
     POOLS_KEY,
@@ -312,7 +315,9 @@ pub(crate) const EVENT_EXPORT_SEVERITIES: [&str; 4] = ["debug", "info", "warning
 /// `TIME_TRAVEL_RETENTION_MATERIALIZATIONS` in declared order.
 pub(crate) const RETENTION_MATERIALIZATIONS: [&str; 3] = ["table", "incremental", "snapshot"];
 pub(crate) const MATERIALIZATION_DEFAULT_KEYS: [&str; 2] = ["time_travel_retention", "table_type"];
-pub(crate) const WAREHOUSE_GROUPS: [&str; 3] = ["build", "query", "sync"];
+/// The target keys naming, from `[targets.<t>.warehouses]`, each command group's warehouse.
+pub const WAREHOUSE_GROUP_KEYS: [&str; 3] =
+    ["build_warehouse", "query_warehouse", "sync_warehouse"];
 pub(crate) const SNAPSHOT_FULL_REFRESH_POLICIES: [&str; 3] =
     ["allow", "deny", "require_confirmation"];
 pub(crate) const SNAPSHOT_SCHEMA_CHANGE_POLICIES: [&str; 3] =

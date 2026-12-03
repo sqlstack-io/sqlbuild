@@ -9,7 +9,6 @@ use sqlbuild_config::command_connection::constants::{
     CLI_WAREHOUSE_SOURCE, CONFIGURED_WAREHOUSE_KEY, CONNECTION_DEFAULT_WAREHOUSE_SOURCE,
     CONNECTION_WAREHOUSE_KEY, CONNECTION_WAREHOUSE_SOURCE,
 };
-use sqlbuild_config::command_connection::main::authored_warehouse::authored_warehouse;
 use sqlbuild_config::command_connection::main::check_cli_warehouse::check_cli_warehouse;
 use sqlbuild_config::command_connection::main::check_expanded_warehouse::check_expanded_warehouse;
 use sqlbuild_config::command_connection::main::unsupported_cli_warehouse::unsupported_cli_warehouse;
@@ -35,13 +34,14 @@ use sqlbuild_python_front::compile_driver::main::session_warehouse_support::sess
 use sqlbuild_python_front::contracts::main::connection_setting_source::connection_setting_source;
 use sqlbuild_python_front::contracts::main::resolve_effective_adapter_name::resolve_effective_adapter_name;
 use sqlbuild_python_front::contracts::main::resolve_target_name::resolve_target_name;
+use sqlbuild_python_front::contracts::main::target_group_warehouse::target_group_warehouse;
 use sqlbuild_python_front::discovery::main::project::discover_project_configuration::discover_project_configuration;
 use sqlbuild_python_front::model_config::main::config::expanded_template_data::expanded_template_data;
 
 const BUILD_GROUP: &str = "build";
 const QUERY_GROUP: &str = "query";
 const SYNC_GROUP: &str = "sync";
-/// The target warehouses each group reads, in order, before the connection's own warehouse.
+/// The target `<group>_warehouse` settings each group reads, in order, before the connection's own warehouse.
 const GROUP_WAREHOUSES: [(&str, &[&str]); 3] = [
     (BUILD_GROUP, &[BUILD_GROUP]),
     (QUERY_GROUP, &[QUERY_GROUP]),
@@ -127,16 +127,6 @@ fn resolved_warehouse<'py>(
     )
 }
 
-fn group_value(target: &Bound<'_, PyAny>, attribute: &str) -> PyResult<Option<String>> {
-    if target.is_none() {
-        return Ok(None);
-    }
-    optional_text(&native_field(
-        &native_field(target, "warehouses")?,
-        attribute,
-    )?)
-}
-
 /// The active target's authored, unexpanded warehouse for one command group.
 pub(crate) fn find_authored(
     inputs: WarehouseInputs<'_, '_>,
@@ -193,22 +183,17 @@ fn authored_group<'py>(
     if target_name.is_none() {
         return Ok(None);
     }
-    let local_target: Bound<'py, PyAny> =
-        native_field(&local_config, "targets")?.call_method1("get", (&target_name,))?;
-    let project_target: Bound<'py, PyAny> =
-        native_field(&project_config, "targets")?.call_method1("get", (&target_name,))?;
     let target_name: String = target_name.extract()?;
     let attributes: &[&str] = GROUP_WAREHOUSES
         .iter()
         .find(|(group, _)| *group == group_name)
         .map_or(&[QUERY_GROUP], |(_, attributes)| attributes);
     for attribute in attributes {
-        if let Some(found) = authored_warehouse(
-            (&target_name, attribute),
-            group_value(&local_target, attribute)?,
-            group_value(&project_target, attribute)?,
-        ) {
-            return Ok(Some(found));
+        let found: Option<AuthoredWarehouse> =
+            target_group_warehouse((&project_config, &local_config), (&target_name, attribute))?
+                .map_err(|error| raised(py, error))?;
+        if found.is_some() {
+            return Ok(found);
         }
     }
     Ok(None)

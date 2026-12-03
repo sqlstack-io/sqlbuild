@@ -5,7 +5,6 @@ from sqlbuild._native import (
     LocalConfig,
     LocalTargetConfig,
     ProjectConfig,
-    TargetWarehousesConfig,
     WarehouseGroup,
 )
 
@@ -55,7 +54,7 @@ class CommandWarehouseResolutionTestCase:
     command: str | None
     expected_warehouse: str | None
     expected_source: str
-    project_warehouses: TargetWarehousesConfig = field(default_factory=TargetWarehousesConfig)
+    project_target: dict[str, object] = field(default_factory=dict)
     local_targets: dict[str, LocalTargetConfig] = field(default_factory=dict)
     connection: dict[str, object] = field(
         default_factory=lambda: {"account": "example-account", "warehouse": "ANALYTICS_WH"}

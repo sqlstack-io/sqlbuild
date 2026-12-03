@@ -1,4 +1,4 @@
-"""Loading and validation of per-target command-group warehouses."""
+"""Loading and validation of per-target warehouse names and command-group warehouses."""
 
 from __future__ import annotations
 
@@ -7,15 +7,18 @@ from pathlib import Path
 import pytest
 
 from sqlbuild._native import (
+    CliUserError,
     DiscoveredProjectInputs,
+    LocalTargetConfig,
     ProjectConfigError,
-    TargetWarehousesConfig,
+    TargetConfig,
     discover_project_inputs,
 )
 from tests.unit.src.sqlbuild.compiler.discovery._helpers._test_types import (
-    TargetWarehousesConfigErrorTestCase,
-    TargetWarehousesConfigTestCase,
+    TargetWarehouseNamesErrorTestCase,
+    TargetWarehouseNamesTestCase,
     TargetWarehousesDiscoveryTestCase,
+    UndefinedWarehouseNameTestCase,
 )
 from tests.unit.src.sqlbuild.compiler.discovery._helpers.helpers import (
     load_local_config,
@@ -33,7 +36,10 @@ warehouse = "ANALYTICS_WH"
 connection = "main"
 schema = "DEV"
 """.strip()
-_SHARED_GROUPS: str = '\n\n[targets.dev.warehouses]\nbuild = "BUILD_WH"\nquery = "ADHOC_WH"\n'
+_NAMED_GROUPS: str = (
+    '\nbuild_warehouse = "large"\nquery_warehouse = "small"\n\n'
+    '[targets.dev.warehouses]\nlarge = "BUILD_WH"\nsmall = "ADHOC_WH"\n'
+)
 _LOCAL_DUCKDB_OVERRIDE: str = (
     'adapter = "duckdb"\n\n[connections.local]\ndatabase = "dev.duckdb"\n\n'
     '[targets.dev]\nconnection = "local"\n'
@@ -57,87 +63,94 @@ class DuckDbPlusAdapter(DuckDbAdapter):
 @pytest.mark.parametrize(
     "test_case",
     [
-        TargetWarehousesConfigTestCase(
-            description="project target sets both groups",
+        TargetWarehouseNamesTestCase(
+            description="project target names its warehouses and points groups at them",
+            contents=_SNOWFLAKE_PROJECT + _NAMED_GROUPS,
+            expected_warehouses={"large": "BUILD_WH", "small": "ADHOC_WH"},
+            expected_groups=("large", "small", None),
+        ),
+        TargetWarehouseNamesTestCase(
+            description="project target names a sync warehouse for its location",
             contents=_SNOWFLAKE_PROJECT
-            + '\n\n[targets.dev.warehouses]\nbuild = "BUILD_WH"\nquery = "ADHOC_WH"\n',
-            expected_warehouses=TargetWarehousesConfig(build="BUILD_WH", query="ADHOC_WH"),
+            + '\nsync_warehouse = "tiny"\n\n[targets.dev.warehouses]\ntiny = "SYNC_WH"\n',
+            expected_warehouses={"tiny": "SYNC_WH"},
+            expected_groups=(None, None, "tiny"),
         ),
-        TargetWarehousesConfigTestCase(
-            description="project target sets a sync warehouse for its location",
-            contents=_SNOWFLAKE_PROJECT + '\n\n[targets.dev.warehouses]\nsync = "SYNC_WH"\n',
-            expected_warehouses=TargetWarehousesConfig(sync="SYNC_WH"),
-        ),
-        TargetWarehousesConfigTestCase(
-            description="target without warehouses keeps both groups unset",
+        TargetWarehouseNamesTestCase(
+            description="target without warehouses names none",
             contents=_SNOWFLAKE_PROJECT,
-            expected_warehouses=TargetWarehousesConfig(),
+            expected_warehouses={},
         ),
     ],
     ids=lambda case: case.description,
 )
-def test_given_project_target_warehouses_when_loading_then_groups_are_typed(
-    test_case: TargetWarehousesConfigTestCase, tmp_path: Path
+def test_given_project_target_warehouses_when_loading_then_names_and_groups_are_read(
+    test_case: TargetWarehouseNamesTestCase, tmp_path: Path
 ) -> None:
     (tmp_path / "sqlbuild_project.toml").write_text(test_case.contents, encoding="utf-8")
 
-    config_warehouses: TargetWarehousesConfig = (
-        load_project_config(project_dir=tmp_path).targets["dev"].warehouses
-    )
+    target: TargetConfig = load_project_config(project_dir=tmp_path).targets["dev"]
 
-    assert config_warehouses == test_case.expected_warehouses
+    assert dict(target.warehouses) == test_case.expected_warehouses
+    assert (
+        target.build_warehouse,
+        target.query_warehouse,
+        target.sync_warehouse,
+    ) == test_case.expected_groups
 
 
 @pytest.mark.parametrize(
     "test_case",
     [
-        TargetWarehousesConfigTestCase(
-            description="local target sets only the query group",
-            contents='[targets.dev.warehouses]\nquery = "ADHOC_WH"\n',
-            expected_warehouses=TargetWarehousesConfig(query="ADHOC_WH"),
+        TargetWarehouseNamesTestCase(
+            description="local target names a warehouse and its query group",
+            contents='[targets.dev]\nquery_warehouse = "mine"\n\n[targets.dev.warehouses]\nmine = "ADHOC_WH"\n',
+            expected_warehouses={"mine": "ADHOC_WH"},
+            expected_groups=(None, "mine", None),
         ),
     ],
     ids=lambda case: case.description,
 )
-def test_given_local_target_warehouses_when_loading_then_groups_are_typed(
-    test_case: TargetWarehousesConfigTestCase, tmp_path: Path
+def test_given_local_target_warehouses_when_loading_then_names_and_groups_are_read(
+    test_case: TargetWarehouseNamesTestCase, tmp_path: Path
 ) -> None:
     (tmp_path / "sqlbuild_local.toml").write_text(test_case.contents, encoding="utf-8")
 
-    config_warehouses: TargetWarehousesConfig = (
-        load_local_config(project_dir=tmp_path).targets["dev"].warehouses
-    )
+    target: LocalTargetConfig = load_local_config(project_dir=tmp_path).targets["dev"]
 
-    assert config_warehouses == test_case.expected_warehouses
+    assert dict(target.warehouses) == test_case.expected_warehouses
+    assert (
+        target.build_warehouse,
+        target.query_warehouse,
+        target.sync_warehouse,
+    ) == test_case.expected_groups
 
 
 @pytest.mark.parametrize(
     "test_case",
     [
-        TargetWarehousesConfigErrorTestCase(
-            description="unknown group key is rejected with a suggestion",
+        TargetWarehouseNamesErrorTestCase(
+            description="a name that is not an identifier is rejected",
             project_contents=_SNOWFLAKE_PROJECT
-            + '\n\n[targets.dev.warehouses]\nbiuld = "BUILD_WH"\n',
-            expected_error_fragments=(
-                "targets.dev.warehouses has unknown keys: biuld; allowed keys: build, query",
-            ),
-            expected_help_fragments=("did you mean 'build'?",),
+            + '\n\n[targets.dev.warehouses]\n"x-large" = "BIG_WH"\n',
+            expected_error_fragments=('targets.dev.warehouses names "x-large"',),
         ),
-        TargetWarehousesConfigErrorTestCase(
-            description="unknown group key in the local file is rejected",
-            project_contents=_SNOWFLAKE_PROJECT,
-            local_contents='[targets.dev.warehouses]\nadhoc = "ADHOC_WH"\n',
-            expected_error_fragments=("targets.dev.warehouses has unknown keys: adhoc",),
-        ),
-        TargetWarehousesConfigErrorTestCase(
-            description="blank warehouse name is rejected",
-            project_contents=_SNOWFLAKE_PROJECT + '\n\n[targets.dev.warehouses]\nquery = "  "\n',
+        TargetWarehouseNamesErrorTestCase(
+            description="a blank warehouse is rejected",
+            project_contents=_SNOWFLAKE_PROJECT + '\n\n[targets.dev.warehouses]\nsmall = "  "\n',
             expected_error_fragments=(
-                "targets.dev.warehouses.query must be a non-empty warehouse name",
+                "targets.dev.warehouses.small must be a non-empty warehouse",
             ),
         ),
-        TargetWarehousesConfigErrorTestCase(
-            description="adapter without warehouses rejects project groups",
+        TargetWarehouseNamesErrorTestCase(
+            description="a group setting holding a template rather than a name is rejected",
+            project_contents=_SNOWFLAKE_PROJECT + '\nbuild_warehouse = "${wh}"\n',
+            expected_error_fragments=(
+                "targets.dev.build_warehouse must name a warehouse from [targets.dev.warehouses]",
+            ),
+        ),
+        TargetWarehouseNamesErrorTestCase(
+            description="adapter without warehouses rejects project names",
             project_contents="""
 name = "shop"
 adapter = "duckdb"
@@ -146,49 +159,49 @@ adapter = "duckdb"
 schema = "dev"
 
 [targets.dev.warehouses]
-build = "BUILD_WH"
+large = "BUILD_WH"
 """.strip(),
             expected_error_fragments=(
-                "[targets.dev.warehouses] selects a build warehouse, but the 'duckdb' adapter "
+                "[targets.dev.warehouses] sets large, but the 'duckdb' adapter "
                 "has no warehouse to select",
-                'sqlbuild_project.toml sets [targets.dev.warehouses] build = "BUILD_WH"',
+                'sqlbuild_project.toml sets [targets.dev.warehouses] large = "BUILD_WH"',
             ),
             expected_help_fragments=(
-                "remove the [targets.dev.warehouses] section from sqlbuild_project.toml",
+                "remove large from [targets.dev.warehouses] in sqlbuild_project.toml",
                 "need an adapter with a session warehouse",
             ),
         ),
-        TargetWarehousesConfigErrorTestCase(
-            description="adapter without warehouses rejects local groups",
+        TargetWarehouseNamesErrorTestCase(
+            description="adapter without warehouses rejects a local group setting",
             project_contents=(
                 'name = "shop"\nadapter = "postgres"\n\n[targets.dev]\nschema = "dev"\n'
             ),
-            local_contents='[targets.dev.warehouses]\nquery = "ADHOC_WH"\n',
+            local_contents='[targets.dev]\nquery_warehouse = "small"\n',
             expected_error_fragments=(
                 "the 'postgres' adapter has no warehouse to select",
-                'sqlbuild_local.toml sets [targets.dev.warehouses] query = "ADHOC_WH"',
+                'sqlbuild_local.toml sets [targets.dev] query_warehouse = "small"',
             ),
             expected_help_fragments=(
-                "remove the [targets.dev.warehouses] section from sqlbuild_local.toml",
+                "remove query_warehouse from [targets.dev] in sqlbuild_local.toml",
             ),
         ),
-        TargetWarehousesConfigErrorTestCase(
-            description="local adapter override rejects local groups",
+        TargetWarehouseNamesErrorTestCase(
+            description="local adapter override rejects local names",
             project_contents=_SNOWFLAKE_PROJECT,
             local_contents=_LOCAL_DUCKDB_OVERRIDE
-            + '\n[targets.dev.warehouses]\nquery = "ALICE_WH"\n',
+            + '\n[targets.dev.warehouses]\nmine = "ALICE_WH"\n',
             expected_error_fragments=(
                 "the 'duckdb' adapter has no warehouse to select",
-                'sqlbuild_local.toml sets [targets.dev.warehouses] query = "ALICE_WH"',
+                'sqlbuild_local.toml sets [targets.dev.warehouses] mine = "ALICE_WH"',
             ),
             expected_help_fragments=(
-                "remove the [targets.dev.warehouses] section from sqlbuild_local.toml",
+                "remove mine from [targets.dev.warehouses] in sqlbuild_local.toml",
             ),
         ),
-        TargetWarehousesConfigErrorTestCase(
-            description="custom adapter extending duckdb rejects shared groups",
+        TargetWarehouseNamesErrorTestCase(
+            description="custom adapter extending duckdb rejects shared names",
             project_contents=_SNOWFLAKE_PROJECT.replace('"snowflake"', '"duckdb_plus"')
-            + _SHARED_GROUPS,
+            + _NAMED_GROUPS,
             adapter_file_contents=_DUCKDB_SUBCLASS_ADAPTER,
             expected_error_fragments=("the 'duckdb_plus' adapter has no warehouse to select",),
         ),
@@ -196,7 +209,7 @@ build = "BUILD_WH"
     ids=lambda case: case.description,
 )
 def test_given_invalid_target_warehouses_when_discovering_then_config_error_explains_fix(
-    test_case: TargetWarehousesConfigErrorTestCase, tmp_path: Path
+    test_case: TargetWarehouseNamesErrorTestCase, tmp_path: Path
 ) -> None:
     (tmp_path / "sqlbuild_project.toml").write_text(test_case.project_contents, encoding="utf-8")
     (tmp_path / "sqlbuild_local.toml").write_text(test_case.local_contents, encoding="utf-8")
@@ -217,18 +230,67 @@ def test_given_invalid_target_warehouses_when_discovering_then_config_error_expl
 @pytest.mark.parametrize(
     "test_case",
     [
+        UndefinedWarehouseNameTestCase(
+            description="a project group setting with a typo fails, listing the defined names",
+            project_contents=_SNOWFLAKE_PROJECT
+            + _NAMED_GROUPS.replace('build_warehouse = "large"', 'build_warehouse = "larg"'),
+            local_contents="",
+            expected_message=(
+                "sqlbuild_project.toml [targets.dev] build_warehouse names warehouse 'larg', "
+                "which target dev does not define"
+            ),
+            expected_help=(
+                "use a name target dev defines (large, small), "
+                "or add larg under [targets.dev.warehouses]"
+            ),
+        ),
+        UndefinedWarehouseNameTestCase(
+            description="a local group setting naming a warehouse the target lacks fails",
+            project_contents=_SNOWFLAKE_PROJECT + _NAMED_GROUPS,
+            local_contents='[targets.dev]\nquery_warehouse = "mine"\n',
+            expected_message=(
+                "sqlbuild_local.toml [targets.dev] query_warehouse names warehouse 'mine', "
+                "which target dev does not define"
+            ),
+            expected_help=(
+                "use a name target dev defines (large, small), "
+                "or add mine under [targets.dev.warehouses]"
+            ),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_group_setting_naming_an_undefined_warehouse_when_discovering_then_it_fails_c261(
+    test_case: UndefinedWarehouseNameTestCase, tmp_path: Path
+) -> None:
+    (tmp_path / "sqlbuild_project.toml").write_text(test_case.project_contents, encoding="utf-8")
+    (tmp_path / "sqlbuild_local.toml").write_text(test_case.local_contents, encoding="utf-8")
+
+    with pytest.raises(CliUserError) as error:
+        discover_project_inputs(project_dir=tmp_path)
+
+    assert (str(error.value), error.value.code, error.value.help) == (
+        test_case.expected_message,
+        "C261",
+        test_case.expected_help,
+    )
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
         TargetWarehousesDiscoveryTestCase(
-            description="local duckdb override leaves shared groups unused",
-            project_contents=_SNOWFLAKE_PROJECT + _SHARED_GROUPS,
+            description="local duckdb override leaves shared names unused",
+            project_contents=_SNOWFLAKE_PROJECT + _NAMED_GROUPS,
             local_contents=_LOCAL_DUCKDB_OVERRIDE,
-            expected_build="BUILD_WH",
+            expected_build="large",
         ),
         TargetWarehousesDiscoveryTestCase(
-            description="custom adapter extending snowflake accepts shared groups",
+            description="custom adapter extending snowflake accepts shared names",
             project_contents=_SNOWFLAKE_PROJECT.replace('"snowflake"', '"snowflake_plus"')
-            + _SHARED_GROUPS,
+            + _NAMED_GROUPS,
             adapter_file_contents=_SNOWFLAKE_SUBCLASS_ADAPTER,
-            expected_build="BUILD_WH",
+            expected_build="large",
         ),
     ],
     ids=lambda case: case.description,
@@ -245,7 +307,7 @@ def test_given_adapter_layers_when_discovering_target_warehouses_then_config_is_
 
     discovered: DiscoveredProjectInputs = discover_project_inputs(project_dir=tmp_path)
 
-    assert discovered.project_config.targets["dev"].warehouses.build == test_case.expected_build
+    assert discovered.project_config.targets["dev"].build_warehouse == test_case.expected_build
 
 
 if __name__ == "__main__":

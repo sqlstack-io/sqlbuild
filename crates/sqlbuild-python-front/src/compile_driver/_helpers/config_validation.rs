@@ -4,12 +4,16 @@ use crate::compile_driver::main::session_warehouse_support::session_warehouse_su
 use crate::compile_driver::models::ProjectConfiguration;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult, Python};
 use pyo3::types::{PyBool, PyString, PyTuple};
+use sqlbuild_config::command_connection::errors::CommandConnectionError;
+use sqlbuild_config::project::constants::WAREHOUSE_GROUP_KEYS;
 use sqlbuild_config::project::main::unsupported_target_warehouse::unsupported_target_warehouse;
 use sqlbuild_python_base::records::main::construct::new_error::new_error;
 
+use crate::contracts::main::configured_target_names::configured_target_names;
 use crate::contracts::main::resolve_effective_adapter_name::resolve_effective_adapter_name;
 use crate::contracts::main::resolve_target_config::resolve_target_config;
 use crate::contracts::main::target_connection_problem::target_connection_problem;
+use crate::contracts::main::target_group_warehouse::target_group_warehouse;
 use crate::discovery::main::project::resolve_config_file_path::resolve_config_file_path;
 use crate::discovery::main::project::validate_local_sql_analysis::validate_local_sql_analysis;
 use pyo3::IntoPyObjectExt;
@@ -19,8 +23,6 @@ use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::ErrorId;
 const LOCAL_CONFIG_FILENAME: &str = "sqlbuild_local.toml";
 const SQL_ANALYSIS_KEY: &str = "sql_analysis";
-/// `WarehouseGroup` members in declaration order.
-const WAREHOUSE_GROUPS: [&str; 3] = ["build", "query", "sync"];
 
 fn project_config_error(py: Python<'_>, message: &str, help: Option<&str>) -> PyErr {
     new_error(py, ErrorId::ProjectConfig, message, (None, help))
@@ -53,17 +55,26 @@ pub(crate) fn reject_local_sql_analysis_opt_out(
     validate_local_sql_analysis(py, config.project_dir, flags.extract()?)
 }
 
-/// The first target, by name, that selects a command-group warehouse.
+/// The first target, by name, that names a warehouse or sets a command group's: its section, key and value.
 fn first_configured_group(config: &Bound<'_, PyAny>) -> PyResult<Option<(String, String, String)>> {
     let targets: Bound<'_, PyAny> = native_field(config, "targets")?;
     let mut names: Vec<String> = target_names(config)?;
     names.sort();
     for name in names {
-        let warehouses: Bound<'_, PyAny> = native_field(&targets.get_item(&name)?, "warehouses")?;
-        for group in WAREHOUSE_GROUPS {
-            let value: Bound<'_, PyAny> = native_field(&warehouses, group)?;
+        let target: Bound<'_, PyAny> = targets.get_item(&name)?;
+        let named: std::collections::BTreeMap<String, String> =
+            native_field(&target, "warehouses")?.extract()?;
+        if let Some((key, value)) = named.into_iter().next() {
+            return Ok(Some((format!("targets.{name}.warehouses"), key, value)));
+        }
+        for key in WAREHOUSE_GROUP_KEYS {
+            let value: Bound<'_, PyAny> = native_field(&target, key)?;
             if !value.is_none() {
-                return Ok(Some((name, group.to_owned(), value.extract()?)));
+                return Ok(Some((
+                    format!("targets.{name}"),
+                    key.to_owned(),
+                    value.extract()?,
+                )));
             }
         }
     }
@@ -74,7 +85,7 @@ fn reject_group(
     py: Python<'_>,
     (local, adapter_name): (bool, &Bound<'_, PyAny>),
     project_dir: &Bound<'_, PyAny>,
-    (target, group, value): (String, String, String),
+    (section, key, value): (String, String, String),
 ) -> PyErr {
     let raised = (|| -> PyResult<PyErr> {
         let file_path: String = resolve_config_file_path(py, project_dir, local)?
@@ -88,7 +99,7 @@ fn reject_group(
         let (message, help) = unsupported_target_warehouse(
             (&file_path, file_name),
             &adapter_name.extract::<String>()?,
-            (&target, &group, &value),
+            (&section, &key, &value),
         );
         Ok(project_config_error(py, &message, Some(&help)))
     })();
@@ -128,6 +139,32 @@ pub(crate) fn reject_unsupported_target_warehouses(
         config.project_dir,
         group,
     ))
+}
+
+/// Reject a target `<group>_warehouse` naming a warehouse its `[targets.<target>.warehouses]` does not define (C261).
+pub(crate) fn reject_unknown_group_warehouse_names(
+    config: &ProjectConfiguration<'_, '_>,
+) -> PyResult<()> {
+    let py: Python<'_> = config.project_dir.py();
+    let configs = (config.project_config, config.local_config);
+    for target_name in configured_target_names(config.project_config, config.local_config)? {
+        for key in WAREHOUSE_GROUP_KEYS {
+            let group: &str = key.strip_suffix("_warehouse").unwrap_or(key);
+            if let Err(error) = target_group_warehouse(configs, (&target_name, group))? {
+                let (code, help) = match &error {
+                    CommandConnectionError::User { code, help, .. } => (*code, help.as_deref()),
+                    CommandConnectionError::ProjectConfig(_) => (None, None),
+                };
+                return Err(new_error(
+                    py,
+                    ErrorId::CliUser,
+                    error.message(),
+                    (code, help),
+                ));
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Resolve every configured target so invalid connections fail discovery.

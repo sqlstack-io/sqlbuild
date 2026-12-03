@@ -1801,7 +1801,7 @@ def write_job_warehouse_project(*, project_dir: Path) -> None:
 
     write_snowflake_warehouse_project(
         project_dir=project_dir,
-        warehouses_section='[targets.dev.warehouses]\nbuild = "BUILD_WH"\n',
+        warehouses_section='build_warehouse = "build"\n\n[targets.dev.warehouses]\nbuild = "BUILD_WH"\n',
         local_config="",
     )
     write_project_files(
