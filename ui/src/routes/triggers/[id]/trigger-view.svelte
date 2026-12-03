@@ -238,10 +238,15 @@
 		padding: 3px 0;
 	}
 	dt {
+		flex-shrink: 0;
 		color: var(--muted-foreground);
+		white-space: nowrap;
 	}
+	/* A long value, such as the file it is defined in, wraps rather than running off the rail. */
 	dd {
+		min-width: 0;
 		text-align: right;
+		overflow-wrap: anywhere;
 	}
 	dd.warn {
 		color: var(--sb-warning);
