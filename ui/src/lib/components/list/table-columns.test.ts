@@ -6,7 +6,8 @@ describe('list table columns', () => {
 		expect(tableMinWidth([{ id: 'name', label: 'Name' }, { id: 'kind', label: 'Kind', width: '140px' }])).toBe(TABLE_MIN_WIDTH);
 		const wide = Array.from({ length: 6 }, (_, i) => ({ id: `c${i}`, label: '', width: '200px' }));
 		expect(tableMinWidth(wide)).toBe(1200);
-		expect(tableMinWidth([{ id: 'a', label: '', minWidth: 300 }, { id: 'b', label: '', width: '30%' }], 0)).toBe(420);
+		// A 30% share leaves 70% for the 300 px the other column needs.
+		expect(tableMinWidth([{ id: 'a', label: '', minWidth: 300 }, { id: 'b', label: '', width: '30%' }], 0)).toBe(429);
 	});
 
 	it('windows lists above the threshold only', () => {
