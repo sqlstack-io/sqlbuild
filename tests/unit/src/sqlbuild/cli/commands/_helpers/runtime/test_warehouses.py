@@ -24,6 +24,7 @@ from tests.unit.src.sqlbuild.cli.commands._helpers.runtime._test_types import (
     CommandWarehouseErrorTestCase,
     CommandWarehouseGroupTestCase,
     CommandWarehouseResolutionTestCase,
+    ProjectTargetWarehouses,
     WarehouseFlagParseTestCase,
     WarehouseFlagRejectedTestCase,
 )
@@ -32,7 +33,7 @@ from tests.unit.src.sqlbuild.cli.commands._helpers.runtime.helpers import (
     write_case_adapter_file,
 )
 
-_PROJECT_GROUPS: dict[str, object] = {
+_PROJECT_GROUPS: ProjectTargetWarehouses = {
     "warehouses": {"build": "BUILD_WH", "query": "ADHOC_WH"},
     "build_warehouse": "build",
     "query_warehouse": "query",

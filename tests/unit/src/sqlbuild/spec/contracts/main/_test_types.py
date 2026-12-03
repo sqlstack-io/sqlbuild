@@ -8,6 +8,7 @@ from sqlbuild._native import (
     ExecutionLimitsConfig,
     LoaderDestinationParts,
     LocalConfig,
+    LocalTargetConfig,
     MissingMigrationOriginPolicy,
     ProjectConfig,
     TargetConfig,

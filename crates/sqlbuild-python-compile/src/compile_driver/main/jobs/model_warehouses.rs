@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
 use pyo3::types::PyDict;
 use sqlbuild_analysis::assembly::project::types::ObjectKey;
-use sqlbuild_config::command_connection::main::model_named_warehouse::model_named_warehouse;
+use sqlbuild_config::command_connection::main::setting_named_warehouse::setting_named_warehouse;
 use sqlbuild_model_config::model_validation::constants::MODEL_WAREHOUSE_KEY;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_front::compile_driver::main::session_warehouse_support::session_warehouse_support;
@@ -48,8 +48,9 @@ pub fn model_warehouses(
     let names = target_warehouse_names(configs, &target)?;
     let variables: Bound<'_, PyDict> = native_field(project, "effective_vars")?.cast_into()?;
     for (key, name) in named {
-        let authored = model_named_warehouse(&key.1, &name, (&target, &names))
-            .map_err(|error| raised_connection_error(py, error))?;
+        let authored =
+            setting_named_warehouse(&format!("model {}", key.1), &name, (&target, &names))
+                .map_err(|error| raised_connection_error(py, error))?;
         let warehouse: String = expanded_named_warehouse(&authored, &variables)?
             .map_err(|error| raised_connection_error(py, error))?;
         warehouses.insert(key, warehouse);

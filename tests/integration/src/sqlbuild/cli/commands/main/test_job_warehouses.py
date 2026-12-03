@@ -28,6 +28,14 @@ from tests.integration.src.sqlbuild.cli.commands.main.helpers import (
 _TYPO_JOB: dict[str, str] = {
     "orchestration/jobs/typo_wh_job.toml": job_file("typo_wh_job", "stg", "ordrs")
 }
+_TYPO_MESSAGE: str = (
+    "error[C261]: orchestration/jobs/typo_wh_job.toml:6:13: job typo_wh_job names warehouse "
+    "'ordrs', which target dev does not define"
+)
+_LOCAL_DUCKDB: str = (
+    'adapter = "duckdb"\n\n[connections.local]\ndatabase = "dev.duckdb"\n\n'
+    '[targets.dev]\nconnection = "local"\ndatabase = "dev"\n'
+)
 _BOTH_JOBS: tuple[str, ...] = (
     "--select",
     "stg",
@@ -159,28 +167,48 @@ def test_given_named_jobs_with_warehouses_when_building_then_each_node_runs_on_i
             description="a job naming a warehouse its target does not define fails before planning",
             argv=("plan", *_BOTH_JOBS, "job:typo_wh_job"),
             expected_exit_code=1,
-            expected_fragment=(
-                "error[C261]: job typo_wh_job names warehouse 'ordrs', which target dev does not "
-                "define"
-            ),
+            expected_fragment=_TYPO_MESSAGE,
             extra_files=_TYPO_JOB,
         ),
         JobWarehouseOutputTestCase(
-            description="a single job's unknown warehouse name fails the whole build, not dropped",
+            description="a single job's unknown warehouse name fails the whole build",
             argv=("build", "--select", "job:typo_wh_job"),
             expected_exit_code=1,
-            expected_fragment=(
-                "error[C261]: job typo_wh_job names warehouse 'ordrs', which target dev does not "
-                "define"
-            ),
+            expected_fragment=_TYPO_MESSAGE,
             extra_files=_TYPO_JOB,
         ),
         JobWarehouseOutputTestCase(
-            description="a job's unknown warehouse name offers building without job settings",
-            argv=("build", "--select", "job:typo_wh_job"),
+            description="a job's unknown warehouse name fails compile at its setting",
+            argv=("compile",),
             expected_exit_code=1,
-            expected_fragment="or build with --no-job-settings",
+            expected_fragment="orchestration/jobs/typo_wh_job.toml:6:13: job typo_wh_job names",
             extra_files=_TYPO_JOB,
+        ),
+        JobWarehouseOutputTestCase(
+            description="a job's unknown warehouse name fails even without job settings",
+            argv=("build", "--no-job-settings", "--select", "stg"),
+            expected_exit_code=1,
+            expected_fragment=_TYPO_MESSAGE,
+            extra_files=_TYPO_JOB,
+        ),
+        JobWarehouseOutputTestCase(
+            description="a job's unknown warehouse name fails compile on a DuckDB-only run",
+            argv=("compile",),
+            expected_exit_code=1,
+            expected_fragment=_TYPO_MESSAGE,
+            extra_files={**_TYPO_JOB, "sqlbuild_local.toml": _LOCAL_DUCKDB},
+        ),
+        JobWarehouseOutputTestCase(
+            description="a job running only on a target that defines no names is not checked",
+            argv=("compile",),
+            expected_exit_code=0,
+            expected_fragment="Project compiled",
+            extra_files={
+                "orchestration/jobs/typo_wh_job.toml": (
+                    'targets = ["ci"]\n' + job_file("typo_wh_job", "stg", "ordrs")
+                ),
+                "sqlbuild_local.toml": '[targets.ci]\nschema = "ci"\n',
+            },
         ),
         JobWarehouseOutputTestCase(
             description="a job's name expanding to a non-identifier fails before building",
