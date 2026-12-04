@@ -166,6 +166,8 @@ pub(crate) struct HealthState {
 /// One server's in-memory health, shared by its API, scheduler and control database probe.
 #[derive(Clone, Debug)]
 pub struct ServerHealth {
+    /// This server's ID, shared by its heartbeat and its scheduler lease.
+    pub(crate) server_id: Uuid,
     pub(crate) state: Arc<Mutex<HealthState>>,
     pub(crate) version: String,
     pub(crate) started_at: DateTime<Utc>,
@@ -281,6 +283,7 @@ impl ServerHealth {
     #[must_use]
     pub fn new(version: &str, scheduler: bool) -> Self {
         Self {
+            server_id: Uuid::now_v7(),
             state: Arc::new(Mutex::new(HealthState {
                 scheduler: scheduler.then(ComponentState::default),
                 ..HealthState::default()
@@ -288,6 +291,12 @@ impl ServerHealth {
             version: version.to_owned(),
             started_at: Utc::now(),
         }
+    }
+
+    /// The ID this server checks in and holds the scheduler lease under.
+    #[must_use]
+    pub const fn server_id(&self) -> Uuid {
+        self.server_id
     }
 
     pub(crate) fn state(&self) -> std::sync::MutexGuard<'_, HealthState> {

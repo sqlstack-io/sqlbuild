@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.295.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.295.0...v0.295.1) (2026-12-03)
+
+
+### Bug Fixes
+
+* **ui:** tag a group job's version against the version its run's jobs started from, and test group-run versions on a real server ([#1879](https://github.com/sqlstack-io/sqlbuild/issues/1879)) ([34d22df](https://github.com/sqlstack-io/sqlbuild/commit/34d22df8fdafeeb57ec19e3d252b44fa394c6f76))
+
 ## [0.295.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.294.5...v0.295.0) (2026-12-03)
 
 

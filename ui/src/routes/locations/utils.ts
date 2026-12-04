@@ -1,11 +1,25 @@
 // Server status in plain words for the Locations page. Pure.
 
-import type { HeartbeatStatus, PlatformEvent, PlatformEventRecord, SchedulerStatus, SinkStatus } from '$lib/api';
-import { formatAgo, formatIn, formatStamp } from '$lib/format/time';
+import type { HeartbeatStatus, PlatformEvent, PlatformEventRecord, SchedulerInstance, SchedulerStatus, SinkStatus } from '$lib/api';
+import { plural } from '$lib/format/plural';
+import { formatAgo, formatIn } from '$lib/format/time';
 
 export type StatusWords = { text: string; tone: string; title: string; checkIn?: string };
 
-/** "running (server-2)" while a replica holds the leader lease; the lease details go in the tooltip. */
+/** A server ID short enough to read: the last 8 characters, which differ between servers started together. */
+export function shortServerId(id: string): string {
+	return id.slice(-8);
+}
+
+/** A server's role: the lease holder runs the scheduler, the rest stand by unless started without one. Null when it doesn't say. */
+export function serverRole(instance: SchedulerInstance, holder: string | null): { text: string; title: string } | null {
+	if (instance.instanceId === holder) return { text: 'Scheduler', title: 'Running the scheduler' };
+	if (instance.schedulerEnabled === false) return { text: 'Web only', title: 'Serves the web UI and API only' };
+	if (instance.schedulerEnabled) return { text: 'Standby', title: 'Standing by to take over the scheduler' };
+	return null;
+}
+
+/** "running (a1b2c3d4)" while a server holds the leader lease; the lease details go in the tooltip. */
 export function schedulerWords(scheduler: SchedulerStatus, now: number): StatusWords {
 	const lease = scheduler.lease;
 	if (!lease) {
@@ -15,14 +29,12 @@ export function schedulerWords(scheduler: SchedulerStatus, now: number): StatusW
 			title: 'No server holds the scheduler lease, so schedules and sensors aren’t starting runs. Another server takes over automatically when one is available.'
 		};
 	}
-	if (!lease.holder || !lease.acquiredAt || !lease.renewedAt) {
-		return { text: 'running', tone: 'var(--sb-success)', title: `A server holds the scheduler lease and renews it before it runs out ${formatIn(lease.expiresAt, now)}` };
-	}
+	const seen = scheduler.instances.find((i) => i.instanceId === lease.holder)?.lastSeenAt;
 	return {
-		text: `running (${lease.holder})`,
+		text: `running (${shortServerId(lease.holder)})`,
 		tone: 'var(--sb-success)',
-		checkIn: formatAgo(lease.renewedAt, now),
-		title: `Leader lease held by ${lease.holder} since ${formatStamp(lease.acquiredAt)}; renewed ${formatAgo(lease.renewedAt, now)}, expires ${formatIn(lease.expiresAt, now)}`
+		checkIn: seen ? formatAgo(seen, now) : undefined,
+		title: `Leader lease held by ${lease.holder}, taken ${plural(lease.epoch, 'time')} so far; it renews before it runs out ${formatIn(lease.expiresAt, now)}`
 	};
 }
 
@@ -44,9 +56,9 @@ export function heartbeatLate(heartbeat: HeartbeatStatus, now: number): boolean 
 	return now - Date.parse(heartbeat.lastEmittedAt) > 2 * heartbeat.intervalSeconds * 1000;
 }
 
-/** A server is live while it was seen within the last minute. */
+/** A server is live while it checked in within 90 seconds: check-ins are stamped with the start of their 30-second window and come about every 30 seconds, so a live server's newest can be just over a minute old. */
 export function replicaLive(lastSeenAt: string, now: number): boolean {
-	return now - Date.parse(lastSeenAt) < 60_000;
+	return now - Date.parse(lastSeenAt) < 90_000;
 }
 
 /** A problem the server derives now, as a record without history, links or sensor reactions. */

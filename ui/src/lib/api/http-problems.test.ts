@@ -223,9 +223,29 @@ describe('toPlatformEvents', () => {
 });
 
 describe('toPlatformHealth', () => {
-	it('reports a lease only while a server leads, with the replica and heartbeat left unknown', () => {
-		const leading = toPlatformHealth({ scheduler_leader: true, scheduler_lease_expires_at: '2026-11-08T12:00:10Z', broken_locations: [], overdue_ticks: [] });
-		expect(leading).toEqual({ scheduler: { lease: { holder: null, acquiredAt: null, renewedAt: null, expiresAt: '2026-11-08T12:00:10Z' }, instances: null }, heartbeat: null });
+	it('reports the lease holder and the servers that checked in, keeping a role or version a server leaves out unknown', () => {
+		const leading = toPlatformHealth({
+			scheduler_leader: true,
+			scheduler_lease_expires_at: '2026-11-08T12:00:10Z',
+			scheduler_lease_holder: 'server-b',
+			scheduler_lease_epoch: 4,
+			servers: [
+				{ server_id: 'server-b', last_seen_at: '2026-11-08T12:00:00Z', scheduler: true, version: '1.2.0' },
+				{ server_id: 'server-a', last_seen_at: '2026-11-08T11:59:30Z' }
+			],
+			broken_locations: [],
+			overdue_ticks: []
+		});
+		expect(leading).toEqual({
+			scheduler: {
+				lease: { holder: 'server-b', epoch: 4, expiresAt: '2026-11-08T12:00:10Z' },
+				instances: [
+					{ instanceId: 'server-b', version: '1.2.0', schedulerEnabled: true, lastSeenAt: '2026-11-08T12:00:00Z' },
+					{ instanceId: 'server-a', version: null, schedulerEnabled: null, lastSeenAt: '2026-11-08T11:59:30Z' }
+				]
+			},
+			heartbeat: null
+		});
 		expect('sink' in leading).toBe(false);
 	});
 

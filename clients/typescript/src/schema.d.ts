@@ -4261,13 +4261,20 @@ export interface components {
         PlatformEvent: {
             /** @enum {string} */
             kind: "heartbeat";
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @description This server's ID, which it also holds the scheduler lease under.
+             */
             replica_id: string;
+            /** @description Whether this server runs a scheduler; absent from servers that predate it. */
+            scheduler?: boolean | null;
             /**
              * Format: int64
              * @description The control store's database size on disk when the replica checked in.
              */
             store_bytes: number;
+            /** @description The server's SQLBuild version; absent from servers that predate it. */
+            version?: string | null;
         } | {
             /** @enum {string} */
             kind: "scheduler_no_leader";
@@ -4393,10 +4400,22 @@ export interface components {
             rechecked_sensors?: components["schemas"]["RecheckedSensor"][];
             scheduler_leader: boolean;
             /**
+             * Format: int64
+             * @description How many times a server has taken the lease; absent until a server first leads.
+             */
+            scheduler_lease_epoch?: number | null;
+            /**
              * Format: date-time
              * @description When the last scheduler lease ran out, or will run out; absent until a server first leads.
              */
             scheduler_lease_expires_at?: string | null;
+            /**
+             * Format: uuid
+             * @description The server that holds, or last held, the scheduler lease; absent until a server first leads.
+             */
+            scheduler_lease_holder?: string | null;
+            /** @description Servers that checked in within the last few minutes, newest first. */
+            servers?: components["schemas"]["ServerCheckIn"][];
             /** @description Stored events webhook delivery or a platform sensor skipped because this server can't read them, while they are kept and still can't be read. */
             skipped_events?: components["schemas"]["SkippedEvent"][];
             /** @description Triggers skipped because their stored job or pinned snapshot can't be read, until their location publishes again. */
@@ -5805,6 +5824,20 @@ export interface components {
             /** Format: int32 */
             timeout_seconds: number;
             when?: null | components["schemas"]["SensorCondition"];
+        };
+        /** @description A server as its newest heartbeat describes it. */
+        ServerCheckIn: {
+            /** Format: date-time */
+            last_seen_at: string;
+            /** @description Whether it runs a scheduler; absent for servers that predate reporting it. */
+            scheduler?: boolean | null;
+            /**
+             * Format: uuid
+             * @description The ID it checks in and holds the scheduler lease under.
+             */
+            server_id: string;
+            /** @description Its SQLBuild version; absent for servers that predate reporting it. */
+            version?: string | null;
         };
         /** @description How long the server keeps each kind of record. */
         ServerRetention: {
