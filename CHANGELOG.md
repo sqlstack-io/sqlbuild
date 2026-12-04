@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.297.3](https://github.com/sqlstack-io/sqlbuild/compare/v0.297.2...v0.297.3) (2026-12-04)
+
+
+### Bug Fixes
+
+* **ui:** one folder engine, and a compound fallback that keeps every wait and lays out in a tenth of the time ([#1903](https://github.com/sqlstack-io/sqlbuild/issues/1903)) ([745483f](https://github.com/sqlstack-io/sqlbuild/commit/745483fc2c030c6acd457d2e9cb754503999ec43))
+
+## [0.297.2](https://github.com/sqlstack-io/sqlbuild/compare/v0.297.1...v0.297.2) (2026-12-04)
+
+
+### Bug Fixes
+
+* **ui:** put every source in the first column of node-by-node lineage graphs ([#1900](https://github.com/sqlstack-io/sqlbuild/issues/1900)) ([423438b](https://github.com/sqlstack-io/sqlbuild/commit/423438b84958d2edeaa5446c5ac046277fb0e4d7))
+
+## [0.297.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.297.0...v0.297.1) (2026-12-04)
+
+
+### Bug Fixes
+
+* **benchmarks:** keep the dbt comparison harness running on current releases ([#1893](https://github.com/sqlstack-io/sqlbuild/issues/1893)) ([8b8ec96](https://github.com/sqlstack-io/sqlbuild/commit/8b8ec9658454da3ea042f89d3b9994d715fa28b1))
+
 ## [0.297.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.296.1...v0.297.0) (2026-12-04)
 
 

@@ -70,7 +70,7 @@ Read what that build printed:
 sqb recall output last --tail 5
 ```
 
-```
+```text
   daily_revenue
     audit revenue_is_non_negative returned 1 row
 

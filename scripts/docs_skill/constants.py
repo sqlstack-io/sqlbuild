@@ -1,5 +1,6 @@
 """Stable constants for SQLBuild docs reference generation."""
 
+import re
 from pathlib import Path
 
 DEFAULT_DOCS_ROOT: Path = Path(__file__).resolve().parents[2] / "website/src/content/docs/docs"
@@ -20,3 +21,6 @@ INVESTIGATION_GUIDE: Path = Path(
 )
 SCHEMA_SECTION_START: str = "<!-- recall-schema:start (generated from `sqb recall schema`) -->"
 SCHEMA_SECTION_END: str = "<!-- recall-schema:end -->"
+ANSI_ESCAPE: re.Pattern[str] = re.compile(r"\x1b\[[0-9;]*m")
+ANSI_FENCE: str = "```ansi"
+PLAIN_TEXT_FENCE: str = "```text"

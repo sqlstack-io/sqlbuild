@@ -1,7 +1,7 @@
 import dagre from '@dagrejs/dagre';
 import type { Node, Edge } from '@xyflow/svelte';
 // Before Svelte Flow measures a card, it is the default card's size.
-import { CARD_HEIGHT, CARD_WIDTH } from './geometry';
+import { BOX_HEADER, BOX_PAD, CARD_HEIGHT, CARD_WIDTH, MARGIN } from './geometry';
 
 
 export type LayoutOptions = {
@@ -16,7 +16,7 @@ const recent = new Map<string, Map<string, { x: number; y: number }>>();
 const RECENT_MAX = 8;
 
 /**
- * Layered left-to-right layout via dagre. Uses each node's measured size when
+ * Layered left-to-right layout via dagre, each node in its longest-path column, so sources are on the left. Uses each node's measured size when
  * available (so taller nodes — e.g. with extra Node fields enabled — get the
  * right spacing and the graph reflows cleanly on toggle).
  */
@@ -53,9 +53,9 @@ function dagreLayout(nodes: Node[], edges: Edge[], opts: LayoutOptions, size: (n
 	g.setDefaultEdgeLabel(() => ({}));
 
 	for (const node of nodes) g.setNode(node.id, size(node));
-	for (const edge of edges) {
-		g.setEdge(edge.source, edge.target);
-	}
+	const ids = nodes.map((node) => node.id);
+	const pairs = edges.map((edge) => [edge.source, edge.target] as const);
+	setRankedEdges(g, ids, pairs, longestPaths(ids, pairs));
 
 	dagre.layout(g);
 
@@ -67,4 +67,184 @@ function dagreLayout(nodes: Node[], edges: Edge[], opts: LayoutOptions, size: (n
 			return [node.id, { x: pos.x - width / 2, y: pos.y - height / 2 }];
 		})
 	);
+}
+
+/** Edges as source and target, with the fewest columns between them when not 1; dagre needs at least 1. */
+type Pairs = ReadonlyArray<readonly [string, string] | readonly [string, string, number]>;
+
+/** Each node's longest-path rank: the most columns any path to it spans, so every source ranks 0. */
+export function longestPaths(ids: readonly string[], pairs: Pairs): Map<string, number> {
+	const preds = new Map<string, [string, number][]>();
+	for (const [s, t, len = 1] of pairs) (preds.get(t) ?? preds.set(t, []).get(t)!).push([s, len]);
+	const depth = new Map<string, number>();
+	const depthOf = (id: string): number => {
+		if (depth.has(id)) return depth.get(id)!;
+		depth.set(id, 0); // A cycle ends here rather than looping; dagre breaks it for the drawing.
+		const d = Math.max(0, ...(preds.get(id) ?? []).map(([p, len]) => depthOf(p) + len));
+		depth.set(id, d);
+		return d;
+	};
+	for (const id of ids) depthOf(id);
+	return depth;
+}
+
+/** The hidden node every source hangs off; never drawn, and not one of the graph's nodes. */
+const ROOT = '\u0000root';
+
+/**
+ * Lays `pairs` into `g` so dagre puts each node in its `rank` column: every edge is as long as the ranks
+ * it spans, so dagre cannot shorten one by moving a source right. A hidden root before every node that
+ * waits for nothing puts the sources of separate chains in the first column together.
+ */
+export function setRankedEdges(g: InstanceType<typeof dagre.graphlib.Graph>, ids: readonly string[], pairs: Pairs, rank: ReadonlyMap<string, number>): void {
+	for (const [s, t, len = 1] of pairs) if (!g.hasEdge(s, t)) g.setEdge(s, t, { minlen: Math.max(len, rank.get(t)! - rank.get(s)!) });
+	if (ids.length > 1) {
+		g.setNode(ROOT, { width: 0, height: 0 });
+		for (const id of ids) if (!g.inEdges(id)?.length) g.setEdge(ROOT, id, { minlen: 1 + rank.get(id)! });
+	}
+}
+
+type Rect = { x: number; y: number; width: number; height: number };
+
+/**
+ * Lays boxes and cards out at once, so each box spans the columns its contents need and every edge runs
+ * left to right, even between boxes whose contents interleave: the fallback when boxes can't be placed
+ * one by one. Every card sits in its longest-path column, as on the graphs without boxes. A node with
+ * children is a box, drawn around what it holds and at least `minBoxWidth` wide; `size` gives every
+ * other node's size. An edge that ends at a box puts the whole box on the edge's side (`compoundPairs`). Positions inside a box are
+ * relative to it, as Svelte Flow expects.
+ */
+export function layoutCompound(nodes: Node[], edges: Edge[], { size, nodesep, minBoxWidth = 0 }: { size: (n: Node) => { width: number; height: number }; nodesep: number; minBoxWidth?: number }): Node[] {
+	const children = Map.groupBy(nodes.filter((n) => n.parentId), (n) => n.parentId!);
+	const parentOf = new Map(nodes.map((n) => [n.id, n.parentId ?? null]));
+	const g = new dagre.graphlib.Graph({ compound: true });
+	g.setGraph({ rankdir: 'LR', ranksep: 64 / COMPOUND_STEPS, nodesep, marginx: 0, marginy: 0, ranker: rankLongestPaths });
+	g.setDefaultEdgeLabel(() => ({}));
+	for (const n of nodes) g.setNode(n.id, children.has(n.id) ? {} : size(n));
+	for (const n of nodes) if (n.parentId) g.setParent(n.id, n.parentId);
+	const cards = nodes.filter((n) => !children.has(n.id)).map((n) => n.id);
+	const pairs = compoundPairs(nodes, edges);
+	// Each box end is one hidden, empty node in a column between the drawn ones.
+	const ids = [...cards];
+	for (const end of new Set(pairs.flat().filter((id): id is string => typeof id === 'string' && id.startsWith(BOX_END)))) {
+		g.setNode(end, { width: 0, height: 0 });
+		ids.push(end);
+	}
+	setRankedEdges(g, ids, pairs, longestPaths(ids, pairs));
+	dagre.layout(g);
+
+	const abs = new Map<string, Rect>();
+	const rectOf = (n: Node): Rect => {
+		const had = abs.get(n.id);
+		if (had) return had;
+		const kids = children.get(n.id);
+		let r: Rect;
+		if (kids) {
+			const inner = kids.map(rectOf);
+			const left = Math.min(...inner.map((k) => k.x)) - BOX_PAD;
+			const top = Math.min(...inner.map((k) => k.y)) - BOX_PAD - BOX_HEADER;
+			const right = Math.max(...inner.map((k) => k.x + k.width)) + BOX_PAD;
+			const bottom = Math.max(...inner.map((k) => k.y + k.height)) + BOX_PAD;
+			r = { x: left, y: top, width: Math.max(minBoxWidth, right - left), height: bottom - top };
+		} else {
+			const p = g.node(n.id);
+			const { width, height } = size(n);
+			r = { x: p.x - width / 2, y: p.y - height / 2, width, height };
+		}
+		abs.set(n.id, r);
+		return r;
+	};
+	for (const n of nodes) rectOf(n);
+	const left = Math.min(...[...abs.values()].map((r) => r.x));
+	const top = Math.min(...[...abs.values()].map((r) => r.y));
+	return nodes.map((n) => {
+		const r = abs.get(n.id)!;
+		const parent = n.parentId ? abs.get(n.parentId)! : null;
+		const position = parent ? { x: r.x - parent.x, y: r.y - parent.y } : { x: MARGIN + r.x - left, y: MARGIN + r.y - top };
+		return children.has(n.id) ? { ...n, position, width: r.width, height: r.height } : { ...n, position };
+	});
+}
+
+type DagreGraph = InstanceType<typeof dagre.graphlib.Graph>;
+type RankLabel = { rank?: number; dummy?: string };
+
+/**
+ * dagre's ranking step for `layoutCompound`, in place of network simplex, whose cost grows much faster
+ * than the graph (seconds for two boxes of a few hundred cards) and which narrows a box by moving the
+ * cards in it that wait for nothing out of the first column. `setRankedEdges` makes every edge exactly as
+ * long as the columns it spans, so each card takes its longest path; each box's top and bottom border
+ * (dagre's `border` nodes, inner boxes first) sit as close around what the box holds as their edges
+ * allow; and dagre's nesting root sits as close before everything, which is where dagre counts the
+ * columns it keeps from. `g` is the graph dagre ranks: cycles already reversed, nesting edges added.
+ */
+function rankLongestPaths(g: DagreGraph): void {
+	const label = (v: string) => g.node(v) as RankLabel;
+	const minlen = (e: { v: string; w: string }) => (g.edge(e) as { minlen: number }).minlen;
+	// A box's top border leads to what the box holds, through the tops of boxes inside it; its bottom
+	// border leads only to the bottoms of the boxes around it.
+	const isTop = (v: string): boolean => g.outEdges(v)!.some((e) => !label(e.w).dummy || isTop(e.w));
+	// The first drawn column, one past `setRankedEdges`' hidden root. A card in a loop can lose every edge
+	// into it when dagre turns one round, and it starts there with the sources rather than in the root's column.
+	const fromRoot = g.hasNode(ROOT) ? g.outEdges(ROOT)!.map(minlen) : [];
+	const first = fromRoot.length ? Math.min(...fromRoot) : 0;
+	const done = new Set<string>();
+	const rank = (v: string): number => {
+		const at = label(v);
+		if (done.has(v)) return at.rank!;
+		done.add(v);
+		if (at.dummy !== 'border') at.rank = Math.max(v === ROOT ? 0 : first, ...g.inEdges(v)!.filter((e) => !label(e.v).dummy).map((e) => rank(e.v) + minlen(e)));
+		else if (isTop(v)) at.rank = Math.min(...g.outEdges(v)!.map((e) => rank(e.w) - minlen(e)));
+		else at.rank = Math.max(...g.inEdges(v)!.map((e) => rank(e.v) + minlen(e)));
+		return at.rank;
+	};
+	const roots: string[] = [];
+	for (const v of g.nodes()) if (label(v).dummy === 'root') roots.push(v);
+	else rank(v);
+	for (const v of roots) label(v).rank = Math.min(...g.outEdges(v)!.map((e) => rank(e.w) - minlen(e)));
+}
+
+/** Marks the hidden nodes standing for an edge's end at a box: `<mark>in:<box>` or `<mark>out:<box>`. */
+const BOX_END = '\u0000box';
+
+/**
+ * Columns `layoutCompound` ranks with per column drawn: a box's hidden ends sit in the columns between,
+ * which hold nothing with a width, so the drawn columns are as far apart as on the other graphs.
+ */
+export const COMPOUND_STEPS = 3;
+
+/**
+ * The edges `layoutCompound` lays out, with how many of its columns each spans. Dagre can't route an edge
+ * to a box, so an edge that ends at a box goes through a hidden node for that end: every card in the box
+ * comes after the box's `in` node and before its `out` node, so the whole box sits on the edge's side,
+ * with one pair per card in the box rather than one per pair of cards. Cards sit every
+ * `COMPOUND_STEPS` columns; `out` the column after a box's cards, `in` the column before. An edge between
+ * a box and what it holds orders nothing.
+ */
+export function compoundPairs(nodes: readonly Node[], edges: readonly Edge[]): (readonly [string, string, number])[] {
+	const children = Map.groupBy(nodes.filter((n) => n.parentId), (n) => n.parentId!);
+	const parentOf = new Map(nodes.map((n) => [n.id, n.parentId ?? null]));
+	const cardsIn = (id: string): string[] => (children.has(id) ? children.get(id)!.flatMap((k) => cardsIn(k.id)) : [id]);
+	const holds = (box: string, id: string) => {
+		for (let at = parentOf.get(id) ?? null; at !== null; at = parentOf.get(at) ?? null) if (at === box) return true;
+		return false;
+	};
+	const pairs = new Map<string, readonly [string, string, number]>();
+	const add = (s: string, t: string, len: number) => s !== t && !pairs.has(`${s}>${t}`) && pairs.set(`${s}>${t}`, [s, t, len]);
+	const ends = new Set<string>();
+	const end = (box: string, side: 'in' | 'out') => {
+		const id = `${BOX_END}${side}:${box}`;
+		if (ends.has(id)) return id;
+		ends.add(id);
+		for (const card of cardsIn(box)) if (side === 'in') add(id, card, 1);
+		else add(card, id, 1);
+		return id;
+	};
+	for (const e of edges) {
+		if (e.source === e.target || holds(e.source, e.target) || holds(e.target, e.source)) continue;
+		const [fromBox, toBox] = [children.has(e.source), children.has(e.target)];
+		const from = fromBox ? end(e.source, 'out') : e.source;
+		const to = toBox ? end(e.target, 'in') : e.target;
+		add(from, to, COMPOUND_STEPS - Number(fromBox) - Number(toBox));
+	}
+	return [...pairs.values()];
 }

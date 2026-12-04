@@ -106,10 +106,10 @@ SQLBuild has no inline suppression comment. An `-- sqb: ignore ...` or `/* sqb: 
 comment is a `SQBRSUPPRESSION000` error that suppresses nothing, so the finding it was meant to hide is reported too. The error prints the
 exact entry to add instead:
 
-```text
-error[SQBRSUPPRESSION000]: Inline Rule suppressions are not supported; declare the exception in sqlbuild_project.toml
-  --> sql/models/orders/order_checks.sql:4:1
-  = help: Remove this comment, then fix the SQLCLEAN038 finding, or record it as a reviewed exception in sqlbuild_project.toml:
+```ansi
+[31merror[SQBRSUPPRESSION000]: Inline Rule suppressions are not supported; declare the exception in sqlbuild_project.toml[0m
+  [2m-->[0m sql/models/orders/order_checks.sql:4:1
+  [2m= help:[0m Remove this comment, then fix the SQLCLEAN038 finding, or record it as a reviewed exception in sqlbuild_project.toml:
             [[rules.rule_exceptions]]
             rule = "SQLCLEAN038"
             path = "sql/models/orders/order_checks.sql"

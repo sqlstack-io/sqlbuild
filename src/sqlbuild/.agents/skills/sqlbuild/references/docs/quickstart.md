@@ -46,7 +46,7 @@ Preview what SQLBuild will do:
 sqb plan
 ```
 
-```
+```text
 Plan ready  15 selected, 2 sources to load
 
 Sources to load (2)
@@ -89,7 +89,7 @@ sqb build
 
 SQLBuild materializes all models in DAG order. SQL unit tests run before their target models. Error-severity audits run against a staging table before promotion - if any fail, the production table is untouched:
 
-```
+```text
 Execution  sqb build  (concurrency: 1)
 
    1/17  source    raw__customers                                        OK     0.05s  rows=5
@@ -123,7 +123,7 @@ Run the plan again to see the steady-state:
 sqb plan
 ```
 
-```
+```text
 Plan ready  15 selected, 2 sources to load
 
 Sources to load (2)

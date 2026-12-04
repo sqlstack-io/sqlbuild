@@ -28,10 +28,10 @@ built-in allowance is a view of its own table: `<domain>__mart_v__<entity>[__<qu
 `<domain>__mart__<entity>`, or `<domain>__mart__<entity>__<qualifier>` with the same qualifier. Reading another domain's published models is the point of publishing
 them and is allowed.
 
-```text
-error[SQBRGRAPH103]: sales__mart__orders__finance reads sales__mart__orders; published models must not read published models of their own domain
-  --> sql/models/sales/mart/sales__mart__orders__finance.sql:1:1
-  = help: Move the shared logic into a sales__int_* model that both published models read, or move this model into the domain that consumes it. To move it into intermediate: sqb mv sales__mart__orders__finance sql/models/sales/intermediate/enriched/sales__int_enriched__orders__finance.sql
+```ansi
+[31merror[SQBRGRAPH103]: sales__mart__orders__finance reads sales__mart__orders; published models must not read published models of their own domain[0m
+  [2m-->[0m sql/models/sales/mart/sales__mart__orders__finance.sql:1:1
+  [2m= help:[0m Move the shared logic into a sales__int_* model that both published models read, or move this model into the domain that consumes it. To move it into intermediate: sqb mv sales__mart__orders__finance sql/models/sales/intermediate/enriched/sales__int_enriched__orders__finance.sql
 ```
 
 ## SQBRPROJECT107: one name shape per domain

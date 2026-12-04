@@ -1,11 +1,11 @@
 // The lineage drawn by folder: a closed folder is one card, an open folder a box around what it
 // holds, and boxes nest. Pure; no side effects.
 
-import dagre from '@dagrejs/dagre';
 import type { Edge, Node } from '@xyflow/svelte';
 import type { CatalogNode } from '$lib/api';
 import { GROUPED_ABOVE, catalogGraph, cardData, folderOf, groupCard, type GroupCard } from './catalog-graph';
 import { assertLayoutInput, layoutLayer, loopsOf, type LayoutItem } from './job-graph';
+import { layoutCompound } from './layout';
 import { twoWayEdges, visibleEdges } from './visible-edges';
 import { shortName } from '$lib/build-area/labels';
 import { BOX_HEADER, BOX_PAD, CARD_GAP, CARD_HEIGHT, CARD_WIDTH, MARGIN } from './geometry';
@@ -155,6 +155,29 @@ export function openLoops(
 	}
 }
 
+/**
+ * Draws `folders` and everything inside them, outermost first, as both Lineage's folders and a group's job
+ * folders are drawn: a closed folder through `card`, an open one through `box`, which returns the box's id
+ * (or null to leave the folder out), then its subfolders and its items inside that box. `parent` is the
+ * box a folder or item sits in, null at the top.
+ */
+export function placeFolders(
+	tree: FolderTree,
+	folders: readonly string[],
+	open: ReadonlySet<string>,
+	draw: { card: (folder: Folder, parent: string | null) => void; box: (folder: Folder, parent: string | null) => string | null; item: (key: string, parent: string) => void }
+): void {
+	const place = (folder: string, parent: string | null) => {
+		const f = tree.folders.get(folder)!;
+		if (!open.has(folder)) return draw.card(f, parent);
+		const id = draw.box(f, parent);
+		if (id === null) return;
+		for (const sub of f.folders) place(sub, id);
+		for (const key of f.nodes) draw.item(key, id);
+	};
+	for (const folder of folders) place(folder, null);
+}
+
 export const folderCardId = (folder: string) => `group:${folder}`;
 export const folderBoxId = (folder: string) => `folder:${folder}`;
 
@@ -207,25 +230,22 @@ export function folderGraph(
 	// that would wait in a loop drawn closed opens too, unless a person closed it (`kept`).
 	const waits = new Map(nodes.map((n) => [n.key, n.upstream.filter((up) => byKey.has(up))]));
 	const { open, opened } = openLoops(tree, new Set([...given, ...top.opened]), waits, kept);
+	const labelOf = (x: string) => tree.folders.get(x)?.label ?? shortName(x);
 	const drawn: Node[] = [];
-	const place = (folder: string, box: string | null) => {
-		const inside = box ? { parentId: folderBoxId(box), extent: 'parent' as const } : {};
-		const f = tree.folders.get(folder)!;
-		const card: GroupCard = groupCard(folder, itemsIn(tree, folder).map((k) => byKey.get(k)!));
-		if (!open.has(folder)) {
-			drawn.push({ id: folderCardId(folder), type: 'folder', position: { x: 0, y: 0 }, selectable: false, ...inside, data: { ...card, label: f.label } });
-			return;
-		}
-		const loopedWith = opened.get(folder);
-		const data: FolderBoxData = { folder, label: f.label, nodeCount: card.count, stale: card.stale, failed: card.failed, ontoggle: onclose, ...(loopedWith ? { openedFor: loopedWith.map((x) => tree.folders.get(x)?.label ?? shortName(x)) } : {}) };
-		// Sized before layout, which sizes it around its contents, so cards kept inside it have room.
-		drawn.push({ id: folderBoxId(folder), type: 'folderBox', position: { x: 0, y: 0 }, width: MIN_BOX_WIDTH, height: CARD_HEIGHT + 2 * BOX_PAD + BOX_HEADER, selectable: false, ...inside, data });
-		for (const sub of f.folders) place(sub, folder);
-		for (const key of f.nodes) {
-			drawn.push({ id: key, type: 'asset', position: { x: 0, y: 0 }, parentId: folderBoxId(folder), extent: 'parent', data: cardData(byKey.get(key)!) });
-		}
-	};
-	for (const folder of top.folders) place(folder, null);
+	const inside = (box: string | null) => (box ? { parentId: box, extent: 'parent' as const } : {});
+	const cardOf = (f: Folder): GroupCard => groupCard(f.id, itemsIn(tree, f.id).map((k) => byKey.get(k)!));
+	placeFolders(tree, top.folders, open, {
+		card: (f, box) => void drawn.push({ id: folderCardId(f.id), type: 'folder', position: { x: 0, y: 0 }, selectable: false, ...inside(box), data: { ...cardOf(f), label: f.label } }),
+		box: (f, box) => {
+			const card = cardOf(f);
+			const loopedWith = opened.get(f.id);
+			const data: FolderBoxData = { folder: f.id, label: f.label, nodeCount: card.count, stale: card.stale, failed: card.failed, ontoggle: onclose, ...(loopedWith ? { openedFor: loopedWith.map(labelOf) } : {}) };
+			// Sized before layout, which sizes it around its contents, so cards kept inside it have room.
+			drawn.push({ id: folderBoxId(f.id), type: 'folderBox', position: { x: 0, y: 0 }, width: MIN_BOX_WIDTH, height: CARD_HEIGHT + 2 * BOX_PAD + BOX_HEADER, selectable: false, ...inside(box), data });
+			return folderBoxId(f.id);
+		},
+		item: (key, box) => void drawn.push({ id: key, type: 'asset', position: { x: 0, y: 0 }, parentId: box, extent: 'parent', data: cardData(byKey.get(key)!) })
+	});
 	for (const key of top.nodes) drawn.push({ id: key, type: 'asset', position: { x: 0, y: 0 }, data: cardData(byKey.get(key)!) });
 
 	const standIn = standInOf(tree, open);
@@ -377,64 +397,12 @@ export function layoutFolderGraph(nodes: Node[], edges: Edge[]): Node[] {
 	place('');
 	// Boxes whose contents wait on each other both ways (a folder a person kept closed in a loop, or one
 	// opened to show the order beside another) can't be placed box by box with every edge left to right.
-	if (tangled) return layoutCompoundFolders(nodes, edges, children);
+	if (tangled) return layoutCompound(nodes, edges, { size: (n) => ({ width: n.measured?.width ?? n.width ?? CARD_WIDTH, height: n.measured?.height ?? n.height ?? CARD_HEIGHT }), nodesep: CARD_GAP + BOX_HEADER, minBoxWidth: MIN_BOX_WIDTH });
 	return nodes.map((n) => {
 		const r = rects.get(n.id);
 		if (!r) throw new Error(`${n.id} was not laid out`);
 		const position = n.parentId ? { x: BOX_PAD + r.x, y: BOX_PAD + BOX_HEADER + r.y } : { x: MARGIN + r.x, y: MARGIN + r.y };
 		const size = sizes.get(n.id);
 		return size ? { ...n, position, width: size.width, height: size.height } : { ...n, position };
-	});
-}
-
-/**
- * Lays boxes and cards out at once, so each box spans the columns its contents need and every edge runs
- * left to right, even between boxes whose contents interleave. A box is drawn around what it holds.
- */
-function layoutCompoundFolders(nodes: Node[], edges: Edge[], children: Map<string, Node[]>): Node[] {
-	const isBox = (n: Node) => n.type === 'folderBox' || children.has(n.id);
-	const size = (n: Node) => ({ width: n.measured?.width ?? n.width ?? CARD_WIDTH, height: n.measured?.height ?? n.height ?? CARD_HEIGHT });
-	const g = new dagre.graphlib.Graph({ compound: true });
-	g.setGraph({ rankdir: 'LR', ranksep: 64, nodesep: CARD_GAP + BOX_HEADER, marginx: 0, marginy: 0 });
-	g.setDefaultEdgeLabel(() => ({}));
-	for (const n of nodes) g.setNode(n.id, isBox(n) && children.has(n.id) ? {} : size(n));
-	for (const n of nodes) if (n.parentId) g.setParent(n.id, n.parentId);
-	// Dagre can't route an edge to a box with children, so an edge to a box goes to a card inside it.
-	const leaf = (id: string): string => {
-		const first = children.get(id)?.[0];
-		return first ? leaf(first.id) : id;
-	};
-	for (const e of edges) if (leaf(e.source) !== leaf(e.target)) g.setEdge(leaf(e.source), leaf(e.target));
-	dagre.layout(g);
-
-	const abs = new Map<string, { x: number; y: number; width: number; height: number }>();
-	const rectOf = (n: Node): { x: number; y: number; width: number; height: number } => {
-		const had = abs.get(n.id);
-		if (had) return had;
-		const kids = children.get(n.id);
-		let r;
-		if (kids?.length) {
-			const inner = kids.map(rectOf);
-			const left = Math.min(...inner.map((k) => k.x)) - BOX_PAD;
-			const top = Math.min(...inner.map((k) => k.y)) - BOX_PAD - BOX_HEADER;
-			const right = Math.max(...inner.map((k) => k.x + k.width)) + BOX_PAD;
-			const bottom = Math.max(...inner.map((k) => k.y + k.height)) + BOX_PAD;
-			r = { x: left, y: top, width: Math.max(MIN_BOX_WIDTH, right - left), height: bottom - top };
-		} else {
-			const p = g.node(n.id);
-			const { width, height } = size(n);
-			r = { x: p.x - width / 2, y: p.y - height / 2, width, height };
-		}
-		abs.set(n.id, r);
-		return r;
-	};
-	for (const n of nodes) rectOf(n);
-	const left = Math.min(...[...abs.values()].map((r) => r.x));
-	const top = Math.min(...[...abs.values()].map((r) => r.y));
-	return nodes.map((n) => {
-		const r = abs.get(n.id)!;
-		const parent = n.parentId ? abs.get(n.parentId)! : null;
-		const position = parent ? { x: r.x - parent.x, y: r.y - parent.y } : { x: MARGIN + r.x - left, y: MARGIN + r.y - top };
-		return isBox(n) && children.has(n.id) ? { ...n, position, width: r.width, height: r.height } : { ...n, position };
 	});
 }

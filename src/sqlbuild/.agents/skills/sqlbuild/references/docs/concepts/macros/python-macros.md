@@ -126,7 +126,7 @@ A macro must not produce references on its own. Any `__ref()`, `__source()`, or 
 macro's expanded output fails to compile with `P006`, whether the macro's Python code wrote it or
 it arrived as a quoted string argument such as `@py.wrap('__ref("stg_orders")')`:
 
-```
+```text
 error[P006]: model:order_summary depends on model:stg_orders through macro orders_base()
   model: order_summary
   --> sql/models/marts/_sqlbuild/_macros/python/orders.py

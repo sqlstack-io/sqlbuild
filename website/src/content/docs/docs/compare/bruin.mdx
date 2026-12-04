@@ -1,0 +1,174 @@
+---
+title: "SQLBuild vs Bruin"
+description: "Bruin runs your SQL. SQLBuild reads it as one graph and checks it before anything runs."
+sidebar:
+  label: "vs Bruin"
+---
+
+import ThemedScreenshot from '../../../../components/ThemedScreenshot.astro';
+
+## Errors before anything runs
+
+Bruin checks a query by dry-running it on the warehouse, so every table it reads must already
+exist. `sqb compile` checks columns, types and functions offline, from your project alone, before
+any table is built.
+
+```ansi
+[2m$[0m sqb compile
+[31merror[B002]: Unknown column 'qty' in stg_orders (as o)[0m
+  model: fact_orders
+  [2m-->[0m sql/models/marts/fact_orders.sql:16:5
+[2m     |[0m
+[2m  16 |[0m   o.qty,
+[2m     |[0m     [31m^^^[0m
+  [2m= note:[0m stg_orders has: quantity, status, waffle_type_id, customer_id, order_id, ordered_at
+  [2m= help:[0m did you mean 'quantity'?
+```
+
+See [What sqb compile checks](/docs/concepts/semantic-compilation).
+
+## One graph, every column traced
+
+Bruin splits a project into pipelines, and dependencies between them need Bruin Cloud. Its column
+lineage follows the columns you declare on each asset. SQLBuild compiles the whole project as one
+graph and traces columns from the SQL itself.
+
+```ansi
+[2m$[0m sqb lineage stg_orders.ordered_at --direction downstream
+[34mColumn trace[0m  stg_orders.ordered_at  [2mdownstream[0m
+
+[2m├── [0mdaily_order_partitioned.order_date [2m(cast)[0m
+[2m├── [0mdaily_revenue.revenue_date [2m(cast)[0m
+[2m└── [0mfact_orders.ordered_at [2m(direct)[0m
+    [2m├── [0mcustomer_status_snapshot.last_ordered_at [2m(aggregation)[0m
+    [2m├── [0mhourly_order_activity.activity_hour [2m(expression)[0m
+    │   [2m├── [0mdaily_activity_rollup.activity_day [2m(expression)[0m
+    │   │   [2m└── [0mhourly_activity_with_daily_context.activity_day [2m(from SELECT *)[0m
+    │   [2m└── [0mhourly_activity_with_daily_context.activity_hour [2m(from SELECT *)[0m
+    [2m└── [0morder_status_index.ordered_at [2m(direct)[0m
+```
+
+See [Column lineage](/docs/concepts/column-lineage).
+
+## Run only what changed
+
+The same graph tells `sqb build --changed` what to run: every model whose compiled SQL changed, and
+everything downstream of it. Bruin's `--modified` matches changed files to assets, so an edit to a
+shared macro selects nothing.
+
+Here a macro edit changes `fact_orders`, and the plan picks up the five models that read it:
+
+```ansi
+[2m$[0m sqb plan --changed
+[2m…[0m
+Query changed [2m(1)[0m
+[2m└──[0m fact_orders                        [34mcontinue forward[0m
+    [2m└──[0m [2mquery diff:[0m
+[31m      -  w.price_cents * o.quantity AS line_total_cents,[0m
+[32m      +  CAST(w.price_cents AS BIGINT) * o.quantity AS line_total_cents,[0m
+[2m…[0m
+Downstream of changes [2m(5)[0m
+[2m├──[0m customer_status_snapshot            [2mreads fact_orders[0m
+[2m├──[0m daily_activity_rollup               [2mreads hourly_order_activity[0m
+[2m├──[0m hourly_activity_with_daily_context  [2mreads hourly_order_activity[0m
+[2m├──[0m hourly_order_activity               [2mreads fact_orders[0m
+[2m└──[0m order_status_index                  [2mreads fact_orders[0m
+
+[2mUnchanged (7): skipped by --changed[0m
+```
+
+See [Planning](/docs/concepts/planning).
+
+## Testing
+
+A Bruin unit test checks one asset, with its inputs mocked, on the warehouse. A SQLBuild test mocks
+the sources and runs every model in between, on DuckDB on your laptop or on the warehouse.
+
+| | SQLBuild | Bruin |
+|---|---|---|
+| Tests across several models | Mock the sources, run every model in between | One asset, its inputs mocked |
+| End-to-end scenarios | Source fixtures through the real model graph | No |
+| Warehouse SQL on your laptop | Converted to DuckDB | No; tests run on the asset's connection |
+| Macro, UDF and table function tests | Yes | No |
+| Typed, parameterised cases | Yes | No |
+
+Here the first test runs three real models from mocked sources:
+
+```ansi
+[2m$[0m sqb test
+[34mTests ready[0m  [2m4 selected, 4 local[0m
+
+  1/4  [2mtest[0m  test_daily_revenue_chain      [32mPASS[0m  local  [2m0.02s[0m  3 real models
+  2/4  [2mtest[0m  test_fact_orders              [32mPASS[0m  local  [2m0.01s[0m  1 real model
+  3/4  [2mtest[0m  calculates_line_total_cents   [32mPASS[0m  local  [2m0.01s[0m
+  4/4  [2mtest[0m  test_stg_orders               [32mPASS[0m  local  [2m0.01s[0m  1 real model
+
+[32m✓[0m Completed successfully  [2mPASS=[0m[32m4[0m  [2mFAIL=[0m[31m0[0m  [2mTOTAL=[0m[34m4[0m  [2m(0.43s)[0m
+```
+
+See [Tests](/docs/concepts/testing) and [Scenarios](/docs/concepts/scenarios).
+
+## Your team's rules in the compiler
+
+Bruin's built-in policies check metadata such as owners, descriptions and names. SQLBuild Rules
+read what the compiler knows about your SQL, so a review comment becomes an error that points at the
+line.
+
+| | SQLBuild | Bruin |
+|---|---|---|
+| Built-in rules | 205 | 20, on metadata |
+| What they check | Models, the graph, tests, jobs and sensors, and your Python code | Assets and pipelines |
+| Custom rules | Python functions on the compiler's facts | One-line `expr` expressions over an asset's fields |
+
+Here a team rule stops a mart reading a raw source directly:
+
+```python
+# rules/layers.py
+@rule(
+    code="XSQBRARCH001",
+    message="Marts must read sources through staging",
+    remediation="Reference a staging model with __ref() instead.",
+)
+def marts_use_staging(*, model: Model, ctx: RuleContext) -> list[Finding]:
+    layer = ctx.project.tree.relative_parts(path=model.path, under="models")[0]
+    sql = ctx.sql.for_model(model).authored.source
+    if layer != "marts" or "__source(" not in sql:
+        return []
+    line = sql[: sql.index("__source(")].count("\n") + 1
+    return [ctx.finding(subject=model, line=line)]
+```
+
+```ansi
+[2m$[0m sqb compile
+[31merror[XSQBRARCH001]: Marts must read sources through staging[0m
+  [2m-->[0m models/marts/daily_revenue.sql:24:1
+[2m     |[0m
+[2m  24 |[0m INNER JOIN __source("raw__payments") p ON o.order_id = p.order_id
+[2m     |[0m [31m^[0m
+  [2m= help:[0m Reference a staging model with __ref() instead.
+```
+
+See [Rules](/docs/concepts/rules).
+
+## A free web UI, with SSO
+
+Bruin's open-source CLI comes with a VS Code extension; its web UI, scheduling, roles and SSO are in
+Bruin Cloud. SQLBuild includes all four, self-hosted and free.
+
+| | SQLBuild | Bruin |
+|---|---|---|
+| Web UI | Included, self-hosted | Bruin Cloud |
+| Scheduler | Included, self-hosted | Bruin Cloud, or your own cron or Airflow |
+| Roles | Free, down to the model | Bruin Cloud |
+| SSO | Free | Bruin Cloud's Scale plan |
+
+<ThemedScreenshot
+  dark="/assets/ui/run-graph-dark.webp"
+  light="/assets/ui/run-graph-light.webp"
+  alt="SQLBuild Web UI run graph showing loaded sources, a seed, staging views and marts tables, all succeeded"
+  caption="One job run in the SQLBuild UI: loading, seeds and models in a single graph."
+/>
+
+See the [Web UI](/docs/concepts/ui).
+
+Every feature, side by side, is in the [Feature Comparison](/docs/feature-comparison).
