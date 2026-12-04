@@ -19,6 +19,7 @@
 	import { createResource } from '$lib/state/resource.svelte';
 	import type { RunDetailState } from './state.svelte';
 	import { latestAttempts } from './utils';
+	import { picks } from '$lib/selection/graph-pick';
 
 	// The run's Graph: the Lineage page's own graph, by folder, with each card coloured
 	// by what happened to it in this run. A group run draws the group's lineage instead, its member jobs as
@@ -103,8 +104,9 @@
 			return setOpen(new Set([...(open ?? allFolders(runCatalog)), folder]));
 		}
 		if (node.type !== 'asset') return;
-		void event;
-		view.clickNode(node.id);
+		// Cmd or Ctrl and click ticks the node into the bar, as its tick box does; a plain click opens it.
+		if (picks(event)) view.selectNode(node.id);
+		else view.clickNode(node.id);
 	}
 
 	// ---- a group run: the group's lineage, coloured by this run ----

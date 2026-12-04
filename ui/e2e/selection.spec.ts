@@ -75,9 +75,9 @@ test('a selection is typed, picked, widened, copied, narrowed and built', async 
 	expect(new URL(page.url()).searchParams.get('cmd')).toBe('sqb build -s +tag:finance --exclude tag:revenue');
 });
 
-// What the graph draws, card by card: no folder cards or boxes, as the mock project draws node by node.
+// What the graph draws, card by card: no folder cards, boxes or stubs, as the mock project draws node by node.
 const drawn = async (page: Page) =>
-	(await page.locator('.svelte-flow__node').evaluateAll((els) => els.map((e) => e.getAttribute('data-id') ?? ''))).filter((id) => !id.startsWith('folder:')).sort();
+	(await page.locator('.svelte-flow__node').evaluateAll((els) => els.map((e) => e.getAttribute('data-id') ?? ''))).filter((id) => !id.startsWith('folder:') && !id.startsWith('stub:')).sort();
 /** The bar's count, or NaN while it has none, such as while the selection is read. */
 const counted = async (page: Page) => {
 	const text = (await page.locator('.sb-count').innerText()).match(/^([\d,]+) nodes?$/)?.[1];

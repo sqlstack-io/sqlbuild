@@ -6,7 +6,7 @@
 	import { countBy } from '$lib/list/count-by';
 	import SelectionBar from '$lib/components/selection/selection-bar.svelte';
 	import { createSelection } from '$lib/state/selection.svelte';
-	import { readSelectionParams } from '$lib/selection/command';
+	import { buildHref, readSelectionParams } from '$lib/selection/command';
 	import { isKnownType } from '$lib/selection/syntax';
 	import { plural } from '$lib/format/plural';
 	import Loading from '$lib/components/loading.svelte';
@@ -36,7 +36,7 @@
 	import { tick, untrack } from 'svelte';
 	import { READABLE_ZOOM, anchoredViewport, absolutePosition as positionOn, viewKeeping } from '$lib/lineage/fit';
 	import { CARD_HEIGHT } from '$lib/lineage/geometry';
-	import { CHANGED_PLAN_HREF, changedBuildCounts, changedBuildLabel, planHref } from '$lib/run/command';
+	import { CHANGED_PLAN_HREF, changedBuildCounts, changedBuildLabel } from '$lib/run/command';
 	import { page } from '$app/state';
 	import type { Viewport } from '@xyflow/svelte';
 	import type { CatalogNode } from '$lib/api';
@@ -49,6 +49,7 @@
 	import { MAX_DRAWN, expandAll, folderBoxId, folderCardId, opensByFolder, tooManyToDraw, folderTree, layoutFolderGraph, withFolderClosed, withFoldersOpen, type FolderTree } from '$lib/lineage/folder-graph';
 	import { coveredFolders, folderTerms, holdsTerms, lineageGraph, shownNodes, withTerms } from '$lib/lineage/folder-selection';
 	import JobBoxNode from '$lib/lineage/job-box-node.svelte';
+	import { MULTI_SELECT_KEY, pickNode } from '$lib/selection/graph-pick';
 
 	let browserOpen = $state(false);
 	// Closed until something is selected, then as the person last left it (remembered in this browser).
@@ -107,9 +108,11 @@
 	/** The folders the selection is made of, drawn as boxes as a folder picked in the tree is; none when it holds nodes outside them. */
 	const scopeFolders = $derived(selection.active && selection.keys ? coveredFolders(tree, selection.keys) : []);
 	// A narrowed graph draws a stub per folder and direction for lineage leading off it; a stub's click adds its folder to the selection.
+	// An exclude alone narrows without stubs: what it leaves out is left out on purpose, and a stub would select only its folder.
 	const graphOf = (all: CatalogNode[]) => {
-		const keys = selection.active ? selection.keys : null;
-		return lineageGraph(all, { grouped, open: expanded, scope: scopeFolders, selected: keys ?? undefined, staleOnly, tree: folderTree(all), kept: keptClosed, onclose: closeFolder, onadd: addFolder });
+		const options = { grouped, open: expanded, scope: scopeFolders, staleOnly, kept: keptClosed, onclose: closeFolder, onadd: addFolder };
+		if (!selection.select.trim()) return lineageGraph(selectionNodes(all), options);
+		return lineageGraph(all, { ...options, selected: selection.keys ?? undefined, tree: folderTree(all) });
 	};
 	/** Shows the graph, or the cap's message instead of a graph too large to lay out. */
 	function draw(graph: { nodes: Node[]; edges: Edge[] }, selected: ReadonlySet<string>) {
@@ -236,9 +239,11 @@
 		const shown = shownNodes(selectionNodes(catalogNodes), { staleOnly });
 		return shown.length === catalogNodes.length ? tree : folderTree(shown);
 	}
-	/** A stub's click: adds its folder to the selection. */
+	/** A stub's click: adds its folder to the selection, keeping what it excludes. */
 	function addFolder(folder: string) {
-		void setSelect(withTerms(selection.select, termsOf(folder), true));
+		pickHighlight = false;
+		expandNote = '';
+		selection.select = withTerms(selection.select, termsOf(folder), true);
 	}
 	// The side tree writes the selection: a folder stands for the terms that select exactly its nodes.
 	const termsOf = $derived(folderTerms(catalog.data ?? [], tree));
@@ -318,6 +323,11 @@
 	/** A click on an open box's body selects it; its header opens and closes it, and a node a click just removed is ignored. */
 	function clickNode({ node, event }: { node: Node; event: MouseEvent | TouchEvent }) {
 		if (!nodes.some((n) => n.id === node.id)) return;
+		// A pick goes to the bar only: the card is not selected for its details.
+		if (node.type === 'asset' && pickNode(selection, { node: node.id }, event)) {
+			nodes = nodes.map((n) => (n.id === node.id && n.selected ? { ...n, selected: false } : n));
+			return;
+		}
 		if (node.type === 'folder') {
 			pickedBox = null;
 			openFolder(String(node.data.group));
@@ -410,9 +420,6 @@
 
 	// the inspector reflects the current selection
 	const selectedNodes = $derived(nodes.filter((n) => n.selected));
-	// model names selected in the graph (falls back to the inspector's primary)
-	// realistically nobody hand-picks >50; cap the manual selection (use a query beyond that)
-	const runSelection = $derived(selectedNodes.slice(0, 50).map((n) => n.data.name as string));
 	const primary = $derived(selectedNodes[0]);
 
 	// ---- toolbar filters: non-matching nodes are dimmed ----
@@ -659,7 +666,7 @@
 		{#if changedCounts.changed + changedCounts.neverBuilt}<GatedButton size="bar" requires="run.adhoc" variant="stale" hint={changedLabel.tooltip} onclick={() => goto(to(CHANGED_PLAN_HREF))}
 				><HammerIcon /><span>{changedLabel.label}{#if changedLabel.extra}<span class="label-extra">{changedLabel.extra}</span>{/if}</span></GatedButton
 			>{/if}
-		<GatedButton size="bar" requires="run.adhoc" variant="default" onclick={() => goto(to(planHref(runSelection)))}><PlayIcon class="size-3.5 fill-current stroke-none" />Execute{runSelection.length ? ` ${runSelection.length}` : ''}</GatedButton>
+		<GatedButton size="bar" requires="run.adhoc" variant="default" hint="Open the plan for what the selection bar selects" onclick={() => goto(to(buildHref(selection)))}><PlayIcon class="size-3.5 fill-current stroke-none" />Execute</GatedButton>
 	{/if}
 </AppTopbar>
 
@@ -730,7 +737,7 @@
 			onpaneclick={() => (pickedBox = null)}
 			elementsSelectable
 			nodesDraggable
-			multiSelectionKey={['Shift', 'Meta', 'Control']}
+			multiSelectionKey={MULTI_SELECT_KEY}
 			selectionKey="Shift"
 			onnodeclick={clickNode}
 			onnodepointerenter={({ node }) => enterNode(node)}

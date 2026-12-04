@@ -64,3 +64,71 @@ test('the bar is the only selection: stubs add to it, reloads keep it and cleari
 	await page.getByRole('heading', { name: 'Lineage' }).click();
 	await page.screenshot({ path: test.info().outputPath('cleared.png') });
 });
+
+test('a plain click opens a node; Ctrl-click picks it into the bar, which narrows only once added', async ({ page }) => {
+	const chips = page.locator('.selection-bar .sel-chip');
+	const drafts = page.locator('.selection-bar .draft-chip');
+	const count = page.locator('.sb-count');
+	const card = (name: string) => page.locator('.svelte-flow__node').filter({ hasText: new RegExp(`^\\s*${name}\\b`) });
+
+	await page.goto(`${server.uiUrl}/lineage`);
+	await expect(count).toHaveText(/^All \d+ nodes$/, { timeout: 60_000 });
+	const all = await count.textContent();
+
+	await card('stg_orders').click();
+	await expect(drafts).toHaveCount(0);
+	await expect(chips).toHaveCount(0);
+
+	await card('stg_orders').click({ modifiers: ['Control'] });
+	await card('stg_payments').click({ modifiers: ['Control'] });
+	await expect(drafts).toHaveText(['stg_orders', 'stg_payments']);
+	// A draft selects nothing: the graph stays whole while picking.
+	await expect(count).toHaveText(all!);
+	await expect(card('order_payments')).toHaveCount(1);
+	await page.screenshot({ path: test.info().outputPath('draft.png') });
+
+	// Ctrl-click again takes a pick back out.
+	await card('stg_payments').click({ modifiers: ['Control'] });
+	await expect(drafts).toHaveText(['stg_orders']);
+
+	await page.getByRole('button', { name: 'Add to selection' }).click();
+	await expect(drafts).toHaveCount(0);
+	await expect(chips).toHaveText(['stg_orders']);
+	await expect(count).toHaveText('1 node');
+	await expect(card('stg_orders')).toHaveCount(1);
+	await expect(card('order_payments')).toHaveCount(0);
+	await expect.poll(() => new URL(page.url()).searchParams.get('select')).toBe('stg_orders');
+});
+
+test('a stub keeps what the selection excludes, and an exclude alone draws no stubs', async ({ page }) => {
+	const count = page.locator('.sb-count');
+	const card = (name: string) => page.locator('.svelte-flow__node').filter({ hasText: new RegExp(`^\\s*${name}\\b`) });
+	const stubs = page.locator('.svelte-flow__node[data-id^="stub:"]');
+
+	await page.goto(`${server.uiUrl}/lineage?select=order_payments&exclude=stg_payments`);
+	await expect(count).toHaveText('1 node', { timeout: 60_000 });
+	await stubs.filter({ hasText: 'upstream in staging' }).locator('button.stub').click();
+	await expect(count).toHaveText('2 nodes');
+	await expect(card('stg_orders')).toHaveCount(1);
+	await expect(card('stg_payments')).toHaveCount(0);
+	await expect.poll(() => new URL(page.url()).searchParams.get('exclude')).toBe('stg_payments');
+
+	await page.goto(`${server.uiUrl}/lineage?exclude=stg_payments`);
+	await expect(card('order_payments')).toHaveCount(1, { timeout: 60_000 });
+	await expect(card('stg_payments')).toHaveCount(0);
+	await expect(stubs).toHaveCount(0);
+});
+
+test('on a job, Ctrl-click picks into the bar and Run runs what the bar selects', async ({ page }) => {
+	const card = (name: string) => page.locator('.svelte-flow__node-asset').filter({ hasText: new RegExp(`^\\s*${name}\\b`) });
+	await page.goto(`${server.uiUrl}/jobs/stage_job`);
+	await expect(card('stg_orders')).toHaveCount(1, { timeout: 60_000 });
+	await card('stg_orders').click({ modifiers: ['Control'] });
+	await expect(page.locator('.selection-bar .draft-chip')).toHaveText(['stg_orders']);
+	// Picks select nothing yet, so the job still runs whole.
+	await expect(page.getByRole('button', { name: 'Run', exact: true })).toBeVisible();
+	await page.getByRole('button', { name: 'Add to selection' }).click();
+	await page.getByRole('button', { name: 'Run 1 selected' }).click();
+	await page.waitForURL(/\/plan\?/);
+	expect(new URL(page.url()).searchParams.get('cmd')).toBe('sqb build --select job:stage_job,stg_orders');
+});
