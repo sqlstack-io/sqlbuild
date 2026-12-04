@@ -82,6 +82,45 @@
 				<div class="uil" data-uilive data-label="The SQLBuild UI's Overview page: a click on Rebuild 15 rebuilds the out-of-date models and the attention panel clears."></div>
 			</div>
 
+			<section class="speed" aria-labelledby="speed-title">
+				<div class="wrap">
+					<div class="speed-head">
+						<h2 id="speed-title">10K models, compiled in seconds</h2>
+						<a href="/docs/benchmarks/">How we measured →</a>
+					</div>
+					<div class="speed-rows">
+						<div class="speed-row">
+							<h3>Compile from scratch</h3>
+							<dl>
+								<div class="lead"><dt>sqlbuild</dt><dd><span class="track"><span class="bar" style="width: 25.5%"></span></span><span class="time">26.0 s</span></dd></div>
+								<div><dt>dbt</dt><dd><span class="track"><span class="bar" style="width: 100%"></span></span><span class="time">102.1 s</span></dd></div>
+							</dl>
+						</div>
+						<div class="speed-row">
+							<h3>Nothing changed</h3>
+							<dl>
+								<div class="lead"><dt>sqlbuild</dt><dd><span class="track"><span class="bar" style="width: 0.6%"></span></span><span class="time">0.34 s</span></dd></div>
+								<div><dt>dbt</dt><dd><span class="track"><span class="bar" style="width: 100%"></span><span class="note">1.2 s with --dirty</span></span><span class="time">66.2 s</span></dd></div>
+							</dl>
+						</div>
+						<div class="speed-row">
+							<h3>100 models edited (1%)</h3>
+							<dl>
+								<div class="lead"><dt>sqlbuild</dt><dd><span class="track"><span class="bar" style="width: 2.5%"></span></span><span class="time">2.7 s</span></dd></div>
+								<div><dt>dbt</dt><dd><span class="track"><span class="bar" style="width: 100%"></span></span><span class="time">108.3 s</span></dd></div>
+							</dl>
+						</div>
+						<div class="speed-row">
+							<h3>Peak memory · 100 models edited</h3>
+							<dl>
+								<div class="lead"><dt>sqlbuild</dt><dd><span class="track"><span class="bar" style="width: 11.5%"></span></span><span class="time">0.8 GiB</span></dd></div>
+								<div><dt>dbt</dt><dd><span class="track"><span class="bar" style="width: 100%"></span></span><span class="time">6.9 GiB</span></dd></div>
+							</dl>
+						</div>
+					</div>
+				</div>
+			</section>
+
 			<section id="how">
 				<div class="wrap">
 					<div class="section-head">
