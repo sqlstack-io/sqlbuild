@@ -91,7 +91,7 @@ the sources whose loaders depend on it.
 
 The output is the build's: the plan, then each loading node as it runs, then the summary.
 
-```
+```text
 Plan ready  2 sources to load, 1 load to load
 
 Loaders to load (1)

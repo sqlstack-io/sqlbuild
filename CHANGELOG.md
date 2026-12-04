@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.297.2](https://github.com/sqlstack-io/sqlbuild/compare/v0.297.1...v0.297.2) (2026-12-04)
+
+
+### Bug Fixes
+
+* **ui:** put every source in the first column of node-by-node lineage graphs ([#1900](https://github.com/sqlstack-io/sqlbuild/issues/1900)) ([423438b](https://github.com/sqlstack-io/sqlbuild/commit/423438b84958d2edeaa5446c5ac046277fb0e4d7))
+
 ## [0.297.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.297.0...v0.297.1) (2026-12-04)
 
 

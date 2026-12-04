@@ -63,8 +63,8 @@ UNION ALL
 SELECT order_id, 'COURIER' FROM __ref("stg_partner_orders")
 ```
 
-```
-error[K013]: value 'COURIER' in column 'fulfillment_method' of model 'orders' is not a member of enum fulfillment_method
+```ansi
+[31merror[K013]: value 'COURIER' in column 'fulfillment_method' of model 'orders' is not a member of enum fulfillment_method[0m
 ```
 
 The error points at the literal in the model file. Computed values, such as a `CASE` expression or

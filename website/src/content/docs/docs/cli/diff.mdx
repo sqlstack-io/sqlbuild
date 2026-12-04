@@ -75,8 +75,8 @@ within its limits, the full comparison runs as usual.
 Otherwise, the diff stops before reading any rows and exits with `2`. The error lists each blocked model
 with its row count and limit on both sides, then gives the commands to run instead:
 
-```text
-error[C270]: full diff stopped before reading data: 1 of 1 selected models exceed the full-comparison row limit or have an unknown size
+```ansi
+[31merror[C270]: full diff stopped before reading data: 1 of 1 selected models exceed the full-comparison row limit or have an unknown size[0m
   orders: prod 12,400,000 rows, limit 10,000,000; dev 12,400,000 rows, limit 10,000,000
 Run one of these instead:
   sqb diff prod:dev --full --select orders

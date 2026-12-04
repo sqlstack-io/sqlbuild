@@ -24,7 +24,7 @@ relation slots are read and mapped, what is checked at each call, and the result
 SQL needs a literal in some positions. A parameter without `CONST` there fails with `P023` when the
 macro is checked:
 
-```
+```text
 error[P023]: places is used where a literal is required; declare it places INT CONST
 ```
 
@@ -73,7 +73,7 @@ call fails with `P017` when a relation of an enclosing subquery, other than the 
 for the slot, has one of the group's columns, or when its columns are not known. `LATERAL`
 subqueries in `FROM` or `JOIN` are checked the same way:
 
-```
+```text
 error[P017]: slot weekly.keys column product_id would bind to refunds in this subquery; write alias.@weekly.keys
 ```
 
@@ -128,7 +128,7 @@ names of the passed relation:
 
 Slot errors fail with `P017` and name the slot and the caller's relation:
 
-```
+```text
 error[P017]: slot weekly.order_count needs a BIGINT column; weekly has no column orders_total
 ```
 
@@ -160,7 +160,7 @@ caller's column types, inferred like the rest of the model:
 
 These fail with `P017`, naming the argument, the expected type or column and what the caller has:
 
-```
+```text
 error[P017]: argument src of macro clean_orders() needs column is_deleted BOOLEAN; orders_raw has no column is_deleted
   --> sql/models/marts/orders_clean.sql:2:1
   parameter declared here:
