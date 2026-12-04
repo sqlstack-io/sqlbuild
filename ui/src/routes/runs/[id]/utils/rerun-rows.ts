@@ -3,6 +3,7 @@
 
 import { nodeLabel } from '$lib/operate/labels';
 import type { RunFailure } from './run-failures';
+import { groupedCount } from '$lib/format/plural';
 
 export type RerunRow = {
 	key: string;
@@ -29,7 +30,7 @@ export function presetText(row: RerunRow, runId: string): string {
 	return row.nodes.map((n) => (row.key === 'check' ? `failed:${runId},audit:${n}` : `run:${runId},${n}`)).join(' ');
 }
 
-const count = (n: number, one: string, many: string) => `${n.toLocaleString('en-GB')} ${n === 1 ? one : many}`;
+const count = (n: number, one: string, many: string) => `${groupedCount(n)} ${n === 1 ? one : many}`;
 
 /** A clone run's Rerun menu: what didn't copy, then the whole clone, each the run's own request again so its job's settings hold. */
 export function cloneRerunRows(cloneFrom: string | null, unfinished: number, total: number): RerunRow[] {

@@ -7,6 +7,7 @@ import type { CatalogNode } from '$lib/api';
 import { shortName } from '$lib/build-area/labels';
 import { canSelectByPath } from '$lib/project-layout';
 import { folderTree, scopeGraph, type FolderTree } from './folder-graph';
+import { groupedCount } from '$lib/format/plural';
 
 /** The URL parameter holding nodes picked elsewhere, e.g. a provider's code, comma-separated keys. */
 export const NODES_PARAM = 'nodes';
@@ -120,7 +121,7 @@ export function selectionStubs(nodes: readonly CatalogNode[], tree: FolderTree, 
 }
 
 /** e.g. "+12 upstream in customers". */
-export const stubLabel = (stub: Pick<Stub, 'count' | 'direction' | 'folder'>) => `+${stub.count.toLocaleString('en')} ${stub.direction} in ${stub.folder}`;
+export const stubLabel = (stub: Pick<Stub, 'count' | 'direction' | 'folder'>) => `+${groupedCount(stub.count)} ${stub.direction} in ${stub.folder}`;
 
 export type StubData = { folder: string; label: string; direction: Stub['direction']; onadd?: (folder: string) => void; dimmed?: boolean };
 

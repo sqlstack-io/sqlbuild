@@ -19,6 +19,7 @@
 	import MemberBoxNode from './member-box-node.svelte';
 	import CountEdge from './count-edge.svelte';
 	import { edgeStyle } from '$lib/lineage/visible-edges';
+	import { groupedCount } from '$lib/format/plural';
 
 	// A job group's member jobs, one card each. Clicking a card selects it and opens the member in
 	// place, a box around its nodes, as a folder opens on Lineage; edges follow what is visible at
@@ -143,7 +144,7 @@
 			next = trial;
 			opened++;
 		}
-		expandNote = opened < openable.length ? `Opened ${opened} of ${openable.length} jobs: the graph draws at most ${MAX_DRAWN.toLocaleString('en')} cards` : '';
+		expandNote = opened < openable.length ? `Opened ${opened} of ${openable.length} jobs: the graph draws at most ${groupedCount(MAX_DRAWN)} cards` : '';
 		expanded = next;
 	}
 	function collapseEverything() {

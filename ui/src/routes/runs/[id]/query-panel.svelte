@@ -4,6 +4,7 @@
 	import type { RunStatement } from '$lib/api';
 	import { app } from '$lib/state/app.svelte';
 	import { warehouseQueryUrl } from './utils';
+	import { groupedCount } from '$lib/format/plural';
 
 	// A query, in place: the statement as it ran, its outcome, rows, duration and query ID,
 	// with copy, and for a failure its error. "In Statements" is a small secondary link; only it changes tab.
@@ -24,7 +25,7 @@
 	});
 	const OUTCOME = { completed: 'Finished', failed: 'Failed', running: 'Running', cancelled: 'Cancelled' } as const;
 	const took = $derived(`${(((st.endedAt ? Date.parse(st.endedAt) : app.now) - Date.parse(st.startedAt)) / 1000).toFixed(2)}s${st.endedAt ? '' : ' so far'}`);
-	const rows = $derived(st.rowsAffected != null ? `${st.rowsAffected.toLocaleString('en-GB')} rows` : st.rowsSoFar != null ? `${st.rowsSoFar.toLocaleString('en-GB')} rows so far` : null);
+	const rows = $derived(st.rowsAffected != null ? `${groupedCount(st.rowsAffected)} rows` : st.rowsSoFar != null ? `${groupedCount(st.rowsSoFar)} rows so far` : null);
 	const queryUrl = $derived(st.queryId ? warehouseQueryUrl(app.location?.target.adapter, st.queryId) : null);
 	let fullError = $state(false);
 	const errorLines = $derived(st.error?.split('\n') ?? []);

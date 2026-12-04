@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { plural } from '$lib/format/plural';
+	import { groupedCount, plural } from '$lib/format/plural';
 	import InspectorSection from './inspector-section.svelte';
 	import { nodeKindPlural } from '$lib/build-area/labels';
 	import type { ViewSummary } from '$lib/lineage/view-summary';
@@ -19,17 +19,17 @@
 <InspectorSection {title}>
 	{#snippet meta()}{plural(summary.total, 'node')}{/snippet}
 	<dl class="facts">
-		{#each summary.byKind as k (k.kind)}<div><dt>{nodeKindPlural[k.kind]}</dt><dd>{k.count.toLocaleString('en')}</dd></div>{/each}
+		{#each summary.byKind as k (k.kind)}<div><dt>{nodeKindPlural[k.kind]}</dt><dd>{groupedCount(k.count)}</dd></div>{/each}
 	</dl>
 	<p class="needs">
 		{#if summary.changed || summary.behind}
 			Needs building:
-			{#if summary.changed}<span class="changed">{summary.changed.toLocaleString('en')} changed</span>{/if}
-			{#if summary.behind}<span class="behind">{summary.changed ? '+' : ''}{summary.behind.toLocaleString('en')} behind</span>{/if}
+			{#if summary.changed}<span class="changed">{groupedCount(summary.changed)} changed</span>{/if}
+			{#if summary.behind}<span class="behind">{summary.changed ? '+' : ''}{groupedCount(summary.behind)} behind</span>{/if}
 		{:else}
 			Nothing in view needs building.
 		{/if}
-		{#if summary.failed}<span class="failed">· {summary.failed.toLocaleString('en')} failed</span>{/if}
+		{#if summary.failed}<span class="failed">· {groupedCount(summary.failed)} failed</span>{/if}
 	</p>
 </InspectorSection>
 {#if filters.length}

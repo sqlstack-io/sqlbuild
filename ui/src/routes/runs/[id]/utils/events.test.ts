@@ -197,6 +197,30 @@ describe('a live log', () => {
 	});
 	const lineOf = (entries: ReturnType<typeof logEntries>, key: string) => entries.find((e) => e.nodeKey === key && e.category === 'nodes');
 
+	it("builds a large run's log with no number formatter per node", () => {
+		// `toLocaleString` with a locale builds a formatter on every call: on a 3,570-node group run, the run
+		// page's longest task spent about 68 ms of its 310 ms doing that for each node's rows.
+		const nodes = Array.from({ length: 3_570 }, (_, i) => node(`model:m${i}`, { tableRows: 1_000 + i }));
+		let built = 0;
+		const { NumberFormat } = Intl;
+		const toLocaleString = Number.prototype.toLocaleString;
+		const counted = new Proxy(NumberFormat, { construct: (target, args) => (built++, Reflect.construct(target, args)), apply: (target, self, args) => (built++, Reflect.apply(target, self, args)) });
+		Intl.NumberFormat = counted;
+		Number.prototype.toLocaleString = function (this: number, ...args: Parameters<typeof toLocaleString>) {
+			built++;
+			return toLocaleString.apply(this, args);
+		};
+		let entries: ReturnType<typeof logEntries>;
+		try {
+			entries = logEntries([], [], { nodes, skipCause: () => null });
+		} finally {
+			Intl.NumberFormat = NumberFormat;
+			Number.prototype.toLocaleString = toLocaleString;
+		}
+		expect(lineOf(entries, 'model:m3569')?.text).toContain('4,569 rows');
+		expect(built, 'number formatters built for 3,570 nodes').toBe(0);
+	});
+
 	it("builds a node's line again only when the node, its events or its skip reason changed", () => {
 		const [built, building, skipped] = [node('model:built'), node('model:building', { status: 'running', endedAt: null, rowsSoFar: 5 }), node('model:skipped', { status: 'skipped', startedAt: null })];
 		const checked = event('c1', '2026-11-30T10:00:01Z', { nodeKey: 'model:built', type: 'audit_completed' });

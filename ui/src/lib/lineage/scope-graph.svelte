@@ -15,6 +15,7 @@
 	import { jobGraph, layoutJobGraph, type JobBox } from '$lib/lineage/job-graph';
 	import JobBoxNode from './job-box-node.svelte';
 	import CountEdge from './count-edge.svelte';
+	import { groupedCount } from '$lib/format/plural';
 
 	// Nodes and the lineage between them; each box, such as a group's member job, is drawn around its nodes.
 	// Clicking a node selects it; Shift, Ctrl or Cmd adds to the selection.
@@ -71,7 +72,7 @@
 	function expandEverything() {
 		const result = expandAll(tree, open);
 		open = result.open;
-		expandNote = result.complete ? '' : `Opened ${result.opened} of ${result.total} folders: the graph draws at most ${MAX_DRAWN.toLocaleString('en')} cards`;
+		expandNote = result.complete ? '' : `Opened ${result.opened} of ${result.total} folders: the graph draws at most ${groupedCount(MAX_DRAWN)} cards`;
 	}
 	/** Back to how the graph opened: no focus, folders closed, every box open, laid out and fitted again. */
 	async function reset() {

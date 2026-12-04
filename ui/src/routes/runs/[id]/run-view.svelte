@@ -39,6 +39,7 @@
 	import { page } from '$app/state';
 	import { bottomTabs } from './utils';
 	import { preparingSpan } from './utils/preparing';
+	import { groupedCount } from '$lib/format/plural';
 
 	let { runId }: { runId: string } = $props();
 
@@ -274,7 +275,7 @@
 							{#if !nodes.length}
 								<div class="empty">{detail.children.length ? 'No nodes yet.' : 'Not started.'}</div>
 							{:else if columnMode && topView === 'timeline'}
-								{#if columnNodes.length > COLUMN_ROWS}<div class="capped">The first {COLUMN_ROWS} of {columnNodes.length.toLocaleString('en-GB')} nodes; narrow the tree to see the rest.</div>{/if}
+								{#if columnNodes.length > COLUMN_ROWS}<div class="capped">The first {COLUMN_ROWS} of {groupedCount(columnNodes.length)} nodes; narrow the tree to see the rest.</div>{/if}
 								<RunGantt nodes={columnNodes.slice(0, COLUMN_ROWS)} {origin} focus={jobWindow} {preparing} now={app.now} active={view.active} selected={view.selected} excluded={view.excluded} tag={(n) => memberOf(n.runId)} skipText={causeOf} onselect={(key) => view.selectNode(key)} onopen={(key) => view.clickNode(key)} opened={view.drawer} />
 							{:else if columnMode}
 								<div class="graph"><GraphBoundary><RunLineage bind:this={lineage} {view} {narrowed} /></GraphBoundary></div>

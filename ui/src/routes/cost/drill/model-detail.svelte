@@ -13,6 +13,7 @@
 	import { MANUAL_LABEL, nameOf, type DrillRow, type TreeRow } from '../utils/tree';
 	import DrillTable from './drill-table.svelte';
 	import TrendArea from './trend-area.svelte';
+	import { groupedCount } from '$lib/format/plural';
 
 	// A model in the drawer: its cost per day, the jobs that spent it, and its cost in each build of
 	// the period. Per-statement cost isn't stored, so there is no statement breakdown.
@@ -47,7 +48,7 @@
 	<Panel title="Jobs" note={jobs.length === 1 ? 'one job' : `${jobs.length} jobs`} help="The jobs whose runs built this model, and the part of its cost each spent">
 		<DrillTable {price} rows={jobRows} name="Job" hrefOf={(r) => jobHref(r)} embedded selected={job} narrow />
 	</Panel>
-	<Panel title="Runs" note={runs.data ? `${runs.data.length.toLocaleString('en')} in ${days} days` : undefined} help="The model's cost in each build, most expensive first">
+	<Panel title="Runs" note={runs.data ? `${groupedCount(runs.data.length)} in ${days} days` : undefined} help="The model's cost in each build, most expensive first">
 		<DataTable class="compact static framed" embedded columns={runColumns} rows={allRuns ? sorted.slice(0, 100) : sorted.slice(0, 8)} key={(r) => r.buildRunId} resource={runs} empty="No runs in this period.">
 			{#snippet row(r)}
 				<tr>

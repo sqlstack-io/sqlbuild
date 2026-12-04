@@ -3,6 +3,7 @@
 // store would without holding the output anywhere: the browser only ever sees a page.
 
 import type { NodeOutputIndex, NodeOutputLevel, NodeOutputLine, NodeOutputPage, NodeOutputRow, NodeOutputSearch, RunNode } from '../types';
+import { groupedCount } from '$lib/format/plural';
 
 export const BIG_NODE = 'notebook_runner';
 export const BIG_TOTAL = 2_031_847;
@@ -254,7 +255,7 @@ export function bigSearch(nodeKey: string, available: number, query: string, fro
  * short note in place of the file.
  */
 export function bigDownloadUrl(runId: string, nodeKey: string, available: number): string {
-	const note = `Mock: the server streams ${runId}'s ${nodeKey} output here, ${available.toLocaleString('en-GB')} lines, as a file.\n`;
+	const note = `Mock: the server streams ${runId}'s ${nodeKey} output here, ${groupedCount(available)} lines, as a file.\n`;
 	return URL.createObjectURL(new Blob([note], { type: 'text/plain' }));
 }
 

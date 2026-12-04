@@ -4,6 +4,7 @@
 
 import type { MemberRetryScope, Run, RunNode } from '$lib/api';
 import { latestAttempts } from './members';
+import { groupedCount } from '$lib/format/plural';
 
 export type GroupRetryRow = {
 	scope: MemberRetryScope;
@@ -15,7 +16,7 @@ export type GroupRetryRow = {
 	jobs: string[];
 };
 
-const count = (n: number) => `${n.toLocaleString('en-GB')} ${n === 1 ? 'node' : 'nodes'}`;
+const count = (n: number) => `${groupedCount(n)} ${n === 1 ? 'node' : 'nodes'}`;
 
 /**
  * An automatic retry still waiting out its delay: queued by the server's retry, not yet launched. A member is
