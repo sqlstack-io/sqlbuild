@@ -168,7 +168,9 @@ _READ_SQL: str = "SELECT id, return_rate FROM dev.totals_read WHERE id = 2"
         ExistingNamesTestCase(
             description="a source's table: RAW_SCORES reads the load's existing RAW_SCORES",
             existing=_SCORES,
-            sources_yml=files_load(table_name="RAW_SCORES", source="scores", entry="    table: RAW_SCORES\n"),
+            sources_yml=files_load(
+                table_name="RAW_SCORES", source="scores", entry="    table: RAW_SCORES\n"
+            ),
             landed=(("1.csv", "ID,SCORE\n2,5\n"),),
             args=("load", "--reload"),
             expected_exit=0,
@@ -179,7 +181,9 @@ _READ_SQL: str = "SELECT id, return_rate FROM dev.totals_read WHERE id = 2"
         ExistingNamesTestCase(
             description="control: table: RAW_SCORES with no table yet reads the new raw_scores",
             existing=(),
-            sources_yml=files_load(table_name="RAW_SCORES", source="scores", entry="    table: RAW_SCORES\n"),
+            sources_yml=files_load(
+                table_name="RAW_SCORES", source="scores", entry="    table: RAW_SCORES\n"
+            ),
             landed=(("1.csv", "ID,SCORE\n2,5\n"),),
             args=("load",),
             expected_exit=0,
@@ -190,7 +194,9 @@ _READ_SQL: str = "SELECT id, return_rate FROM dev.totals_read WHERE id = 2"
         ExistingNamesTestCase(
             description="selecting the source whose table: is RAW_SCORES loads the existing RAW_SCORES",
             existing=_SCORES,
-            sources_yml=files_load(table_name="RAW_SCORES", source="scores", entry="    table: RAW_SCORES\n"),
+            sources_yml=files_load(
+                table_name="RAW_SCORES", source="scores", entry="    table: RAW_SCORES\n"
+            ),
             landed=(("1.csv", "ID,SCORE\n2,5\n"),),
             args=("load", "--reload", "--select", "source:scores"),
             expected_exit=0,
@@ -201,7 +207,9 @@ _READ_SQL: str = "SELECT id, return_rate FROM dev.totals_read WHERE id = 2"
         ExistingNamesTestCase(
             description="control: selecting that source with no table yet loads the new raw_scores",
             existing=(),
-            sources_yml=files_load(table_name="RAW_SCORES", source="scores", entry="    table: RAW_SCORES\n"),
+            sources_yml=files_load(
+                table_name="RAW_SCORES", source="scores", entry="    table: RAW_SCORES\n"
+            ),
             landed=(("1.csv", "ID,SCORE\n2,5\n"),),
             args=("load", "--select", "source:scores"),
             expected_exit=0,

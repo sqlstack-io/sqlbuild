@@ -118,7 +118,8 @@ def dagster_dependencies(
 
 
 def files_load(*, table_name: str, source: str, entry: str = "") -> str:
-    """A files load appending `orders/` into `table_name`, filling source `source`, whose entry adds the lines `entry`."""
+    """A files load appending `orders/` into `table_name` and filling `source`, plus the entry lines
+    `entry`."""
 
     return (
         "load:\n  name: shop\n  kind: files\n  connection: landing\n  path: orders/\n"
