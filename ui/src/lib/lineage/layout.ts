@@ -118,7 +118,7 @@ export function layoutCompound(nodes: Node[], edges: Edge[], { size, nodesep, mi
 	const children = Map.groupBy(nodes.filter((n) => n.parentId), (n) => n.parentId!);
 	const parentOf = new Map(nodes.map((n) => [n.id, n.parentId ?? null]));
 	const g = new dagre.graphlib.Graph({ compound: true });
-	g.setGraph({ rankdir: 'LR', ranksep: 64 / COMPOUND_STEPS, nodesep, marginx: 0, marginy: 0 });
+	g.setGraph({ rankdir: 'LR', ranksep: 64 / COMPOUND_STEPS, nodesep, marginx: 0, marginy: 0, ranker: rankLongestPaths });
 	g.setDefaultEdgeLabel(() => ({}));
 	for (const n of nodes) g.setNode(n.id, children.has(n.id) ? {} : size(n));
 	for (const n of nodes) if (n.parentId) g.setParent(n.id, n.parentId);
@@ -163,6 +163,44 @@ export function layoutCompound(nodes: Node[], edges: Edge[], { size, nodesep, mi
 		const position = parent ? { x: r.x - parent.x, y: r.y - parent.y } : { x: MARGIN + r.x - left, y: MARGIN + r.y - top };
 		return children.has(n.id) ? { ...n, position, width: r.width, height: r.height } : { ...n, position };
 	});
+}
+
+type DagreGraph = InstanceType<typeof dagre.graphlib.Graph>;
+type RankLabel = { rank?: number; dummy?: string };
+
+/**
+ * dagre's ranking step for `layoutCompound`, in place of network simplex, whose cost grows much faster
+ * than the graph (seconds for two boxes of a few hundred cards) and which narrows a box by moving the
+ * cards in it that wait for nothing out of the first column. `setRankedEdges` makes every edge exactly as
+ * long as the columns it spans, so each card takes its longest path; each box's top and bottom border
+ * (dagre's `border` nodes, inner boxes first) sit as close around what the box holds as their edges
+ * allow; and dagre's nesting root sits as close before everything, which is where dagre counts the
+ * columns it keeps from. `g` is the graph dagre ranks: cycles already reversed, nesting edges added.
+ */
+function rankLongestPaths(g: DagreGraph): void {
+	const label = (v: string) => g.node(v) as RankLabel;
+	const minlen = (e: { v: string; w: string }) => (g.edge(e) as { minlen: number }).minlen;
+	// A box's top border leads to what the box holds, through the tops of boxes inside it; its bottom
+	// border leads only to the bottoms of the boxes around it.
+	const isTop = (v: string): boolean => g.outEdges(v)!.some((e) => !label(e.w).dummy || isTop(e.w));
+	// The first drawn column, one past `setRankedEdges`' hidden root. A card in a loop can lose every edge
+	// into it when dagre turns one round, and it starts there with the sources rather than in the root's column.
+	const fromRoot = g.hasNode(ROOT) ? g.outEdges(ROOT)!.map(minlen) : [];
+	const first = fromRoot.length ? Math.min(...fromRoot) : 0;
+	const done = new Set<string>();
+	const rank = (v: string): number => {
+		const at = label(v);
+		if (done.has(v)) return at.rank!;
+		done.add(v);
+		if (at.dummy !== 'border') at.rank = Math.max(v === ROOT ? 0 : first, ...g.inEdges(v)!.filter((e) => !label(e.v).dummy).map((e) => rank(e.v) + minlen(e)));
+		else if (isTop(v)) at.rank = Math.min(...g.outEdges(v)!.map((e) => rank(e.w) - minlen(e)));
+		else at.rank = Math.max(...g.inEdges(v)!.map((e) => rank(e.v) + minlen(e)));
+		return at.rank;
+	};
+	const roots: string[] = [];
+	for (const v of g.nodes()) if (label(v).dummy === 'root') roots.push(v);
+	else rank(v);
+	for (const v of roots) label(v).rank = Math.min(...g.outEdges(v)!.map((e) => rank(e.w) - minlen(e)));
 }
 
 /** Marks the hidden nodes standing for an edge's end at a box: `<mark>in:<box>` or `<mark>out:<box>`. */
