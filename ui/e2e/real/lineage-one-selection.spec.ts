@@ -143,3 +143,16 @@ test('on a job, Ctrl-click picks into the bar and Run runs what the bar selects'
 	await page.waitForURL(/\/plan\?/);
 	expect(new URL(page.url()).searchParams.get('cmd')).toBe('sqb build --select job:stage_job,stg_orders');
 });
+
+test("on a group, Ctrl-click picks a member job into the bar, and Run runs that member", async ({ page }) => {
+	const member = (name: string) => page.locator('.svelte-flow__node-member').filter({ hasText: name });
+	await page.goto(`${server.uiUrl}/jobs/nightly_job_group`);
+	await expect(member('stage_job')).toHaveCount(1, { timeout: 60_000 });
+	await member('stage_job').click({ modifiers: ['Control'] });
+	await expect(page.locator('.selection-bar .draft-chip')).toHaveText(['job:stage_job']);
+	await page.keyboard.press('Enter');
+	await expect(page.locator('.selection-bar .sel-chip')).toHaveText(['job:stage_job']);
+	await page.getByRole('button', { name: /^Run \d+ selected$/ }).click();
+	await page.waitForURL(/\/plan\?/);
+	expect(new URL(page.url()).searchParams.get('cmd')).toBe('sqb build --select job:nightly_job_group,job:stage_job');
+});
