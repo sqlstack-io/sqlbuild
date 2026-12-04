@@ -10,9 +10,10 @@ variants are available as a reference but don't run by default. Published result
 | File | Purpose |
 |---|---|
 | `write_dbt_dense.py` | Writes `sqlbuild/`, `sqlbuild-norules/`, `dbt/`, `dbt-remote/`, `warehouse.duckdb` and `profiles/` for N models |
-| `edit_models.py` | Changes one constant in the SQL body of N evenly spaced models, in either project |
+| `write_sqlmesh_bruin.py` | Derives `sqlmesh/` and `bruin-split/` from `dbt/`, for the SQLMesh and Bruin variants |
+| `edit_models.py` | Changes one constant in the SQL body of N evenly spaced models, in any of the projects |
 | `bench.sh` | Times cold, warm, one-model edit and 100-model edit runs per variant, in alternating order |
-| `summarize.py` | Prints median wall time, CPU time and peak RSS per variant and scenario |
+| `summarize.py` | Prints median wall time, CPU time and peak memory per variant and scenario |
 | `correctness.sh` | Runs every tool on 50-model projects: clean, a missing `ref`, and a missing column |
 | `check_strict.py` | Fails unless dbt v2 strict static analysis demonstrably ran (see below) |
 
@@ -70,6 +71,9 @@ gh workflow run benchmark-dbt.yml -f sqlbuild_version=0.164.2 -f rounds=3
 | `dbt_version` | `2.0.9` |
 | `dbt_core_version` | `1.12.6` (only for `core_*` variants) |
 | `dbt_duckdb_version` | `1.11.0` (only for `core_*` variants) |
+| `sqlmesh_version` | `0.236.4` (only for `sqlmesh_plan`) |
+| `bruin_version` | `0.11.846` (only for `bruin_*` variants) |
+| `memory_max` | empty: no limit. With a limit such as `10G`, a run that exceeds it is reported as did not finish |
 | `models` | `10000` |
 | `rounds` | `3` |
 | `variants` | `sqb_norules sqb_norules_full sqb_rules sqb_rules_full v2_compile_cached v2_compile_strict_cached v2_compile_dirty v2_compile_strict_dirty v2_compile v2_compile_strict v2_compile_strict_remote` |
@@ -183,6 +187,32 @@ to a full parse, and dbt v2 prints how many models it processed. For dbt v2 the 
 models it skipped static analysis for. The 1-minute load average before and after each run is
 recorded too.
 
+### SQLMesh and Bruin
+
+`write_sqlmesh_bruin.py` writes the same models, SQL bodies, column types, `not_null` checks, seeds
+and DAG for both tools. References become table names, the Jinja macros become SQLMesh Python
+macros (Bruin keeps Jinja), and each SQL function call is inlined, since neither tool has project
+functions. Unit tests are left out, as `dbt compile` leaves them out.
+
+| Variant | Command |
+|---|---|
+| `sqlmesh_plan` | `sqlmesh plan --skip-tests --no-prompts --explain` in `sqlmesh/`: plans against an empty environment and applies nothing |
+| `bruin_validate` | `bruin validate .` in `bruin-split/`: checks each query with DuckDB's `EXPLAIN` |
+| `bruin_validate_fast` | `bruin validate --fast .`: skips the query and column checks |
+
+`bruin-split/` puts the models in pipelines of at most 500. Bruin dependencies only work within a
+pipeline, so a reference to a model in another pipeline stays a table name without a `depends`
+entry.
+
+```bash
+gh workflow run benchmark-dbt.yml -f memory_max=10G \
+  -f variants="sqb_norules sqlmesh_plan bruin_validate bruin_validate_fast"
+```
+
+With `memory_max` set, `bench.sh` runs each command in its own cgroup with that limit and no swap,
+and a 20-minute timeout. Peak memory then covers every process the tool started. A run that fails
+ends that variant's round, and the summary shows DNF when no round finished.
+
 ## What isn't equivalent
 
 - SQLBuild compile binds every column, infers types and checks contracts. dbt v2 binds columns and
@@ -211,3 +241,8 @@ recorded too.
 - SQLBuild compile also runs configurable Rules (`sqb_rules`). dbt has no built-in counterpart.
 - dbt renders every model through Jinja; SQLBuild expands references and macros in its own compiler.
   That cost is part of each tool and is included.
+- `sqlmesh plan` doesn't report unknown columns, and neither does `bruin validate --fast`.
+  `bruin validate` finds them through `EXPLAIN`, so it needs the source tables in the warehouse.
+- Bruin keeps no cache between runs, so its warm run costs as much as its cold one. The timed
+  `sqlmesh plan` runs against an empty environment; against applied state it also compares the
+  project with that state, which isn't timed here.

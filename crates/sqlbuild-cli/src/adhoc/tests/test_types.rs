@@ -21,6 +21,13 @@ pub(super) struct JobPinTestCase {
     >,
 }
 
+/// A build naming jobs that reach one function, and each job's pinned selection and settings, or the refusal's first clause.
+pub(super) struct FunctionPinTestCase {
+    pub(super) description: &'static str,
+    pub(super) select: &'static [&'static str],
+    pub(super) expected_plan: Result<serde_json::Value, &'static str>,
+}
+
 /// A selection as typed, and the keys it selects or how `sqb` refuses it.
 pub(super) struct SelectionEvaluationTestCase {
     pub(super) description: &'static str,

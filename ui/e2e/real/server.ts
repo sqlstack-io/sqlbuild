@@ -98,6 +98,8 @@ const alive = (c: ChildProcess) => c.exitCode === null && c.signalCode === null;
 export type RealServerOptions = {
 	projectToml?: string;
 	launcherToml?: string;
+	/** How many workers the launcher runs at once. */
+	maxWorkers?: number;
 	env?: Record<string, string>;
 	/** The PostgreSQL server for the control database, such as a `PostgresCluster`'s; by default `SQB_TEST_CONTROL_POSTGRES_URL`'s. */
 	postgres?: string;
@@ -124,6 +126,7 @@ export class RealServer {
 	private control = '';
 	private readonly env: Record<string, string>;
 	private readonly launcherToml: string;
+	private readonly maxWorkers: number;
 	private readonly postgres: string;
 	private serverChild: ChildProcess | null = null;
 	private locationChild: ChildProcess | null = null;
@@ -137,7 +140,7 @@ export class RealServer {
 	/** A second `sqb server` on the same control database, standing by to take over the scheduler; see `addStandby`. */
 	private standby: { config: string; url: string; child: ChildProcess | null } | null = null;
 
-	constructor({ projectToml = '', launcherToml = '', env = {}, postgres = POSTGRES }: RealServerOptions = {}) {
+	constructor({ projectToml = '', launcherToml = '', maxWorkers = 1, env = {}, postgres = POSTGRES }: RealServerOptions = {}) {
 		if (!postgres) throw new Error('SQB_TEST_CONTROL_POSTGRES_URL names no PostgreSQL server for the control database');
 		this.postgres = postgres;
 		this.root = mkdtempSync(join(tmpdir(), 'sqb-real-ui-'));
@@ -147,6 +150,7 @@ export class RealServer {
 		if (projectToml) writeFileSync(join(this.dir, 'sqlbuild_project.toml'), `${readFileSync(join(this.dir, 'sqlbuild_project.toml'), 'utf8')}\n${projectToml}`);
 		this.env = env;
 		this.launcherToml = launcherToml;
+		this.maxWorkers = maxWorkers;
 		const server = new URL(postgres);
 		this.databaseGate = new DatabaseGate({ host: server.hostname, port: Number(server.port || 5432) });
 	}
@@ -200,6 +204,15 @@ export class RealServer {
 		clearTimeout(force);
 	}
 
+	/** Kills one child outright, as a crash or an out-of-memory kill would, and forgets it. */
+	private async kill(child: ChildProcess): Promise<void> {
+		this.children = this.children.filter((c) => c !== child);
+		if (!alive(child)) return;
+		const exited = new Promise<void>((resolve) => child.once('exit', () => resolve()));
+		child.kill('SIGKILL');
+		await exited;
+	}
+
 	private startServer(): void {
 		const { config, env } = this.serverArgs!;
 		this.serverChild = this.start('server', SQB, ['server', '--config', config], this.dir, { ...env, SQLBUILD_CONTROL_DATABASE_URL: this.control });
@@ -209,7 +222,7 @@ export class RealServer {
 	private serverToml(port: number, url: string): string {
 		return (
 			`[server]\nhost = "127.0.0.1"\nport = ${port}\n\n[trusted_proxy]\norigin = "${this.uiUrl}"\n\n[trusted_proxy.identities]\n${USER} = "${this.personId}"\n\n` +
-			`[[launchers.local]]\nlocation = "${LOCATION}"\ntarget = "${TARGET}"\nserver_url = "${url}"\nmax_workers = 1\nproject_dir = "${this.dir}"\nexecutable = "${SQB}"\n\n${this.launcherToml}`
+			`[[launchers.local]]\nlocation = "${LOCATION}"\ntarget = "${TARGET}"\nserver_url = "${url}"\nmax_workers = ${this.maxWorkers}\nproject_dir = "${this.dir}"\nexecutable = "${SQB}"\n\n${this.launcherToml}`
 		);
 	}
 
@@ -247,6 +260,28 @@ export class RealServer {
 		await this.startStandby();
 	}
 
+	/** Starts a standalone `sqb scheduler` on the same control database once the server holds the scheduler's lease; it stands by. */
+	async addScheduler(): Promise<void> {
+		await this.until("the server to take the scheduler's lease", async () => this.lease() !== null);
+		this.start('scheduler', SQB, ['scheduler', '--config', this.serverArgs!.config], this.dir, { ...this.serverArgs!.env, SQLBUILD_CONTROL_DATABASE_URL: this.control });
+	}
+
+	/** Kills `sqb server` outright, as a crash would; `restartServer` brings it back under a new server ID. */
+	async killServer(): Promise<void> {
+		const server = this.serverChild!;
+		this.children = this.children.filter((c) => c !== server);
+		const exited = new Promise<void>((resolve) => server.once('exit', () => resolve()));
+		server.kill('SIGKILL');
+		await exited;
+		this.serverChild = null;
+	}
+
+	/** Starts `sqb server` again and waits until it answers. */
+	async restartServer(): Promise<void> {
+		this.startServer();
+		await this.until('the server to answer again', async () => (await fetch(`${this.serverUrl}/api/health`).catch(() => null)) !== null);
+	}
+
 	private async startStandby(): Promise<void> {
 		const standby = this.standby!;
 		standby.child = this.start('standby', SQB, ['server', '--config', standby.config], this.dir, { ...this.serverArgs!.env, SQLBUILD_CONTROL_DATABASE_URL: this.control });
@@ -277,11 +312,7 @@ export class RealServer {
 		const before = this.lease();
 		if (!before) throw new Error('no server holds the scheduler lease to kill');
 
-		const leader = this.serverChild!;
-		this.children = this.children.filter((c) => c !== leader);
-		const exited = new Promise<void>((resolve) => leader.once('exit', () => resolve()));
-		leader.kill('SIGKILL');
-		await exited;
+		await this.kill(this.serverChild!);
 		await this.until("the standby to take the scheduler's lease", async () => (this.lease()?.epoch ?? 0) > before.epoch, 120_000);
 		const after = this.lease()!;
 
@@ -316,6 +347,12 @@ export class RealServer {
 	/** Stops `sqb server` alone; `startServerAgain` brings it back. */
 	async stopServer(): Promise<void> {
 		await this.stop(this.serverChild);
+		this.serverChild = null;
+	}
+
+	/** Kills `sqb server` alone, with no chance to shut down; `startServerAgain` brings it back. */
+	async killServer(): Promise<void> {
+		await this.kill(this.serverChild!);
 		this.serverChild = null;
 	}
 
@@ -400,6 +437,9 @@ export class RealServer {
 					})
 			)
 		);
+		// Workers run in process groups of their own, so a test that fails mid-build leaves them running after
+		// their server; each runs from this server's project, under its root.
+		spawnSync('pkill', ['-KILL', '-f', this.root]);
 		await this.databaseGate.shut();
 		rmSync(this.root, { recursive: true, force: true });
 		// Roles belong to the whole PostgreSQL server, so the role goes even if its database couldn't.

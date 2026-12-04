@@ -135,3 +135,25 @@ class DeferToMissingUpstreamE2ETestCase:
     expected_fragments: tuple[str, ...]
     report_sql: str
     expected_report_rows: list[tuple[int, ...]]
+
+
+@dataclass(frozen=True)
+class CloneStaleInputE2ETestCase:
+    """A clone into a built destination from an origin at older code: actions and `--changed`."""
+
+    description: str
+    origin_settings: str
+    expected_returncode: int
+    expected_actions: dict[str, str]
+    expected_plan_fragments: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class DeferCloneStaleInputE2ETestCase:
+    """A deferred build over an origin table built at older code, whose views still fit it."""
+
+    description: str
+    changed_models: tuple[str, ...]
+    select: str
+    expected_returncode: int
+    expected_rows: list[tuple[object, ...]]

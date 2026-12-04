@@ -52,6 +52,12 @@ class CloneExecutionInput:
     destination_transient_models: frozenset[str] = frozenset()
     allow_namespace_retention_decrease: bool = False
     on_item: CloneItemCallback | None = None
+    concurrency: int = 1
+    """The most relations cloned at once; each runs on its own destination connection."""
+    skip_stale_inputs: bool = False
+    """Skip views over relations the origin built at older code; a deferred clone keeps them."""
+    connection_config: dict[str, Any] | None = None
+    """The destination's connection settings, opened once per extra worker; none keeps it serial."""
 
 
 @dataclass(frozen=True)

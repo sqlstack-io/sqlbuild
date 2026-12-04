@@ -233,7 +233,7 @@ retries every 5s and marks webhook forwarding degraded). Set
 
 | `kind` | Sent when | Key fields |
 | --- | --- | --- |
-| `heartbeat` | Periodic replica liveness | `replica_id` (also the scheduler lease holder's ID), `store_bytes`, `scheduler`, `version` |
+| `heartbeat` | Every 30s from each server process (`sqb server`, `sqb scheduler`, `sqb dev`) | `replica_id` (also the scheduler lease holder's ID), `store_bytes`, `scheduler`, `version` |
 | `scheduler_no_leader` | No replica holds the scheduler lease | — |
 | `tick_overdue` | Schedule tick is late | `trigger_id`, `scheduled_for` |
 | `calendar_horizon_low` | Running calendar has ≤1 day of dates left | `trigger_id`, `refresh_at`, `horizon_end` |
@@ -338,5 +338,6 @@ first (older releases cannot open a migrated schema):
 5. Upgrade and restart every code location so each republishes on the new release.
 6. Resume schedules and sensors.
 
-Running a worker or location newer than the server fails with an upgrade prompt; running a server
-newer than a worker may fail runs that use newer request fields until the location is upgraded.
+Running a worker or location newer than the server fails with an upgrade prompt. A worker older than
+the server refuses job and group runs, and other runs that use newer request fields, until its
+location is upgraded, so upgrade every code location straight after the server.

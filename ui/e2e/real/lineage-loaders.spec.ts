@@ -26,9 +26,12 @@ test('selecting loaders draws each with the source it fills, and the side list c
 		await expect(card(`loader:${name}`)).toBeVisible({ timeout: 30_000 });
 		await expect(card(`source:${name}`)).toBeVisible();
 	}
-	// Nothing else: the staging models that read the sources are outside the selection.
+	// Nothing else: the models that read the sources are outside the selection, drawn as a stub per folder.
 	await expect(page.locator('.svelte-flow__node[data-id^="model:"]')).toHaveCount(0);
-	await expect(page.locator('.svelte-flow__edge')).toHaveCount(2);
+	await expect(page.locator('.svelte-flow__edge[data-id^="loader:"]')).toHaveCount(2);
+	for (const stub of ['stub:downstream:staging', 'stub:downstream:python']) await expect(card(stub)).toHaveCount(1);
+	// Both sources lead to the staging stub, and raw_orders to the python stub too.
+	await expect(page.locator('.svelte-flow__edge')).toHaveCount(5);
 	// The bar counts what the graph draws: two sources and the two loaders that fill them.
 	await expect(page.locator('.sb-count')).toHaveText('4 nodes');
 
@@ -47,7 +50,9 @@ test("selecting a loader's folder by path draws that loader with its source and 
 	await expect(card('loader:raw_orders')).toBeVisible({ timeout: 30_000 });
 	await expect(card('source:raw_orders')).toBeVisible();
 	await expect(card('loader:raw_payments')).toHaveCount(0);
-	await expect(page.locator('.svelte-flow__edge')).toHaveCount(1);
+	// The loader's edge to its source, and the source's to the staging and python stubs.
+	await expect(page.locator('.svelte-flow__edge[data-id^="loader:"]')).toHaveCount(1);
+	await expect(page.locator('.svelte-flow__edge')).toHaveCount(3);
 	await page.getByRole('button', { name: 'Toggle model list' }).click();
 	await expect(page.locator('.model-browser').getByRole('button', { name: 'python 1', exact: true })).toBeVisible();
 });

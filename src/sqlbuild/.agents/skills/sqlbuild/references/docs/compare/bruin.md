@@ -9,6 +9,7 @@ Online: https://sqlbuild.com/docs/compare/bruin/
 ## Contents
 
 - Errors before anything runs
+- Compile speed
 - One graph, every column traced
 - Run only what changed
 - Testing
@@ -34,6 +35,19 @@ error[B002]: Unknown column 'qty' in stg_orders (as o)
 ```
 
 See [What sqb compile checks](../concepts/semantic-compilation.md).
+
+## Compile speed
+
+On a 10,000-model project:
+
+| Scenario | SQLBuild | Bruin |
+|---|---:|---:|
+| From scratch | **25.9 s** | 79 s |
+| Nothing changed | **0.54 s** | 79 s |
+| One model edited | **2.5 s** | 79 s |
+
+Bruin keeps no cache between runs. Bruin measured with pipelines of ≤500 models.
+See [how we measured](../benchmarks.md#sqlbuild-vs-bruin).
 
 ## One graph, every column traced
 

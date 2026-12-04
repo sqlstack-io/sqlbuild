@@ -102,10 +102,15 @@ fn work(
     match tables {
         (None, None) => Ok(JobWorkFile::Build),
         (Some(clone), None) => {
-            let RawClone { from, hard_copy } = clone.into_inner();
+            let RawClone {
+                from,
+                hard_copy,
+                concurrency,
+            } = clone.into_inner();
             Ok(JobWorkFile::Clone {
                 from: nonblank(text, from, "clone.from")?,
                 hard_copy,
+                concurrency: count(text, (CLONE_TABLE, "concurrency"), 1, concurrency)?,
             })
         }
         (None, Some(janitor)) => {
@@ -125,10 +130,11 @@ fn work(
                 });
             }
             Ok(JobWorkFile::Janitor(JanitorFile {
-                retention_days: count(text, "retention_days", retention_days)?,
+                retention_days: count(text, (JANITOR_TABLE, "retention_days"), 0, retention_days)?,
                 direct_state_history_versions: count(
                     text,
-                    "direct_state_history_versions",
+                    (JANITOR_TABLE, "direct_state_history_versions"),
+                    0,
                     direct_state_history_versions,
                 )?,
                 keep_in_use: keep_in_use.map(Spanned::into_inner),
@@ -142,19 +148,24 @@ fn work(
     }
 }
 
-/// A `[janitor]` count, which may be zero.
-fn count(text: &str, key: &str, value: Option<Spanned<i64>>) -> Result<Option<u32>, FileError> {
-    value
-        .map(|value| {
-            u32::try_from(*value.get_ref()).map_err(|_| {
-                error_at(
-                    text,
-                    value.span().start,
-                    format!("{JANITOR_TABLE}.{key} must be a whole number of 0 or more"),
-                )
-            })
-        })
-        .transpose()
+/// A whole-number `[table]` setting, which must be `minimum` or more.
+fn count(
+    text: &str,
+    (table, key): (&str, &str),
+    minimum: u32,
+    value: Option<Spanned<i64>>,
+) -> Result<Option<u32>, FileError> {
+    let Some(value) = value else {
+        return Ok(None);
+    };
+    match u32::try_from(*value.get_ref()) {
+        Ok(number) if number >= minimum => Ok(Some(number)),
+        Ok(_) | Err(_) => Err(error_at(
+            text,
+            value.span().start,
+            format!("{table}.{key} must be a whole number of {minimum} or more"),
+        )),
+    }
 }
 
 /// A TOML table as JSON, positioned where it is written.

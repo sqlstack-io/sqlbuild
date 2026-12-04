@@ -1,0 +1,6 @@
+name = "banded_refunds_job"
+description = "Build banded refunds."
+select = "refunds"
+
+[settings]
+warehouse = "refunds"

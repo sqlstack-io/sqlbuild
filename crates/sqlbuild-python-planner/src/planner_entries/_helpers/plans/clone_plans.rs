@@ -37,6 +37,7 @@ use sqlbuild_python_front::model_config::main::config::config_node_of::config_no
 use sqlbuild_python_front::model_config::main::config::model_values::model_values;
 use sqlbuild_python_project::compiled_views::main::compiled_models::model_key::model_key;
 use sqlbuild_python_project::compiled_views::main::compiled_models::name_object::name_object;
+use sqlbuild_python_project::compiled_views::main::compiled_models::query_sql::query_sql;
 use sqlbuild_python_project::compiled_views::main::project::compiled_models::compiled_models;
 use sqlbuild_python_project::graph::main::project::edge_dict::edge_dict;
 use sqlbuild_python_project::graph::models::KeyCache;
@@ -251,7 +252,7 @@ fn model_entry<'py>(
                 planner_type(py, RecordId::PlanReason, "NO_CHANGE")?,
             ),
             ("destination", sqlbuild_python_project::compiled_views::main::compiled_models::destination::destination(model)?),
-            ("fingerprint_query_sql", string(py, "")),
+            ("fingerprint_query_sql", query_sql(model)?),
             ("resolved_sql", resolved_sql),
             ("logical_ddl", string(py, "")),
         ],

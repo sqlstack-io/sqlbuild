@@ -17,6 +17,7 @@ from sqlbuild._native import (
     MaterializationType,
     ModelPlanEntry,
     SeedPlanEntry,
+    baselined_model_definition_hash,
     read_latest_fingerprints,
     write_fingerprints,
 )
@@ -271,3 +272,44 @@ def _lookup_origin_fingerprint(
     if fingerprint_set is None:
         return None
     return (fingerprint_set.fingerprints_by_identity or {}).get((node_type, entry.name))
+
+
+def older_origin_tables(
+    *,
+    origin_model_entries: tuple[ModelPlanEntry, ...],
+    destination_model_entries: tuple[ModelPlanEntry, ...],
+    adapter: BaseAdapter,
+    connection: Any,
+) -> frozenset[str]:
+    """Tables whose origin was built at other code, as `--changed` compares; unrecorded are not."""
+
+    current: dict[str, ModelPlanEntry] = {
+        entry.name: entry
+        for entry in destination_model_entries
+        if entry.materialization_type != MaterializationType.VIEW
+    }
+    origins: tuple[ModelPlanEntry, ...] = tuple(
+        entry for entry in origin_model_entries if entry.name in current
+    )
+    if not origins:
+        return frozenset()
+    fingerprint_sets: dict[tuple[str | None, str], FingerprintSet] = _read_origin_fingerprint_sets(
+        origin_entries=origins, adapter=adapter, connection=connection
+    )
+    dialect: str | None = adapter.sql_analysis_dialect()
+    older: set[str] = set()
+    entry: ModelPlanEntry
+    for entry in origins:
+        recorded: Fingerprint | None = _lookup_origin_fingerprint(
+            node_type=NODE_TYPE_MODEL,
+            entry=entry,
+            origin_fingerprint_sets=fingerprint_sets,
+        )
+        if recorded is not None and recorded.definition_hash != baselined_model_definition_hash(
+            model_name=entry.name,
+            query_sql=current[entry.name].fingerprint_query_sql,
+            dialect=dialect,
+            recorded=recorded,
+        ):
+            older.add(entry.name)
+    return frozenset(older)
