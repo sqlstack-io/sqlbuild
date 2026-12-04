@@ -59,6 +59,27 @@ pub(crate) fn named_job_build_settings(
     })
 }
 
+/// A job run's `settings` less its `warehouse` when the project's adapter has no session warehouse, where each node shows the name not applied; any other name stays, so an undefined one fails (`C261`).
+pub(crate) fn job_run_whole_settings(
+    py: Python<'_>,
+    mut settings: BTreeMap<String, Value>,
+    directory: &Path,
+) -> PyResult<BTreeMap<String, Value>> {
+    if !settings.contains_key(WAREHOUSE_SETTING) {
+        return Ok(settings);
+    }
+    let bound: Bound<'_, PyAny> = directory.into_pyobject(py)?.into_any();
+    let discovered: Bound<'_, PyAny> = discover_project_configuration(py, &bound)?;
+    let adapter_name: Bound<'_, PyAny> = resolve_effective_adapter_name(
+        &native_field(&discovered, "project_config")?,
+        &native_field(&discovered, "local_config")?,
+    )?;
+    if !session_warehouse_support(py, &adapter_name, &bound)? {
+        settings.remove(WAREHOUSE_SETTING);
+    }
+    Ok(settings)
+}
+
 /// [`named_job_build_settings`] of the jobs the running command's job scope declares.
 pub(crate) fn scoped_job_build_settings(
     py: Python<'_>,

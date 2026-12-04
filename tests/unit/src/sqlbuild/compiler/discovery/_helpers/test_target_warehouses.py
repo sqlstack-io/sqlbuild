@@ -257,6 +257,29 @@ def test_given_invalid_target_warehouses_when_discovering_then_config_error_expl
                 "or add mine under [targets.dev.warehouses]"
             ),
         ),
+        UndefinedWarehouseNameTestCase(
+            description="a name called build with build_warehouse unset fails rather than going unused",
+            project_contents=_SNOWFLAKE_PROJECT
+            + '\n[targets.dev.warehouses]\nbuild = "BUILD_WH"\n',
+            local_contents="",
+            expected_message="[targets.dev.warehouses] defines `build`, but `build_warehouse` is not set",
+            expected_help='set `build_warehouse = "build"` on [targets.dev] to use it for builds',
+        ),
+        UndefinedWarehouseNameTestCase(
+            description="a name called query with query_warehouse unset fails rather than going unused",
+            project_contents=_SNOWFLAKE_PROJECT
+            + '\n[targets.dev.warehouses]\nquery = "QUERY_WH"\n',
+            local_contents="",
+            expected_message="[targets.dev.warehouses] defines `query`, but `query_warehouse` is not set",
+            expected_help='set `query_warehouse = "query"` on [targets.dev] to use it for queries',
+        ),
+        UndefinedWarehouseNameTestCase(
+            description="a name called sync with sync_warehouse unset fails rather than going unused",
+            project_contents=_SNOWFLAKE_PROJECT + '\n[targets.dev.warehouses]\nsync = "SYNC_WH"\n',
+            local_contents="",
+            expected_message="[targets.dev.warehouses] defines `sync`, but `sync_warehouse` is not set",
+            expected_help='set `sync_warehouse = "sync"` on [targets.dev] to use it for location syncs',
+        ),
     ],
     ids=lambda case: case.description,
 )
@@ -291,6 +314,12 @@ def test_given_a_group_setting_naming_an_undefined_warehouse_when_discovering_th
             + _NAMED_GROUPS,
             adapter_file_contents=_SNOWFLAKE_SUBCLASS_ADAPTER,
             expected_build="large",
+        ),
+        TargetWarehousesDiscoveryTestCase(
+            description="a name called build is accepted once build_warehouse names it",
+            project_contents=_SNOWFLAKE_PROJECT
+            + '\nbuild_warehouse = "build"\n\n[targets.dev.warehouses]\nbuild = "BUILD_WH"\n',
+            expected_build="build",
         ),
     ],
     ids=lambda case: case.description,

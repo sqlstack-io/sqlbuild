@@ -14,6 +14,7 @@ use crate::contracts::main::resolve_effective_adapter_name::resolve_effective_ad
 use crate::contracts::main::resolve_target_config::resolve_target_config;
 use crate::contracts::main::target_connection_problem::target_connection_problem;
 use crate::contracts::main::target_group_warehouse::target_group_warehouse;
+use crate::contracts::main::target_warehouse_names::target_warehouse_names;
 use crate::discovery::main::project::resolve_config_file_path::resolve_config_file_path;
 use crate::discovery::main::project::validate_local_sql_analysis::validate_local_sql_analysis;
 use pyo3::IntoPyObjectExt;
@@ -23,6 +24,13 @@ use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::ErrorId;
 const LOCAL_CONFIG_FILENAME: &str = "sqlbuild_local.toml";
 const SQL_ANALYSIS_KEY: &str = "sql_analysis";
+
+/// What each command group's warehouse runs, as a hint names it.
+const GROUP_WORK: [(&str, &str); 3] = [
+    ("build", "builds"),
+    ("query", "queries"),
+    ("sync", "location syncs"),
+];
 
 fn project_config_error(py: Python<'_>, message: &str, help: Option<&str>) -> PyErr {
     new_error(py, ErrorId::ProjectConfig, message, (None, help))
@@ -141,7 +149,7 @@ pub(crate) fn reject_unsupported_target_warehouses(
     ))
 }
 
-/// Reject a target `<group>_warehouse` naming a warehouse its `[targets.<target>.warehouses]` does not define (C261).
+/// Reject a target `<group>_warehouse` naming a warehouse its `[targets.<target>.warehouses]` does not define, or left unset beside a name called `<group>` (C261).
 pub(crate) fn reject_unknown_group_warehouse_names(
     config: &ProjectConfiguration<'_, '_>,
 ) -> PyResult<()> {
@@ -150,7 +158,28 @@ pub(crate) fn reject_unknown_group_warehouse_names(
     for target_name in configured_target_names(config.project_config, config.local_config)? {
         for key in WAREHOUSE_GROUP_KEYS {
             let group: &str = key.strip_suffix("_warehouse").unwrap_or(key);
-            if let Err(error) = target_group_warehouse(configs, (&target_name, group))? {
+            let chosen = target_group_warehouse(configs, (&target_name, group))?;
+            if matches!(chosen, Ok(None))
+                && target_warehouse_names(configs, &target_name)?.contains_key(group)
+            {
+                let work: &str = GROUP_WORK
+                    .iter()
+                    .find(|(name, _)| *name == group)
+                    .map_or(group, |(_, work)| work);
+                let message: String = format!(
+                    "[targets.{target_name}.warehouses] defines `{group}`, but `{key}` is not set"
+                );
+                let help: String = format!(
+                    "set `{key} = \"{group}\"` on [targets.{target_name}] to use it for {work}"
+                );
+                return Err(new_error(
+                    py,
+                    ErrorId::CliUser,
+                    &message,
+                    (Some("C261"), Some(&help)),
+                ));
+            }
+            if let Err(error) = chosen {
                 let (code, help) = match &error {
                     CommandConnectionError::User { code, help, .. } => (*code, help.as_deref()),
                     CommandConnectionError::ProjectConfig(_) => (None, None),

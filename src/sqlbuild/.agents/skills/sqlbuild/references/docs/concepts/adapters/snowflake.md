@@ -93,10 +93,13 @@ warehouses.
 
 - **Names:** each key under `[targets.<target>.warehouses]` is a name, and its value is the
   warehouse. Values support `${ENV:...}` and `${var}` templates and must be valid Snowflake
-  identifiers (unquoted or double-quoted).
+  identifiers (unquoted or double-quoted). A command that uses a name whose variable is unset
+  fails, naming the name and the variable; it never falls back to another warehouse.
 - **Choosing a name:** `build_warehouse`, `query_warehouse`, `sync_warehouse`, `--warehouse`, a
   job's `warehouse`, and a model's `warehouse` each name a warehouse of the target. A name the
-  target doesn't define fails with `C261`, listing the names it does define.
+  target doesn't define fails with `C261`, listing the names it does define. A name called
+  `build`, `query`, or `sync` is used only when its key names it: defining `build` without
+  setting `build_warehouse` fails with `C261`, so set `build_warehouse = "build"` to use it.
 - **Local overrides:** `sqlbuild_local.toml` can set the same keys for a target. Its names and
   choices override the project's.
 

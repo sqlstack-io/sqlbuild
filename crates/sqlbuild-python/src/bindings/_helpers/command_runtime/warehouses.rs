@@ -400,8 +400,13 @@ pub(crate) fn published_warehouse_names(
     for name in names.keys() {
         let authored: AuthoredWarehouse = cli_named_warehouse(name, Some((&target_name, &names)))
             .map_err(|error| raised_connection_error(py, error))?;
-        if let Ok(warehouse) = expanded_authored(&authored, inputs, &none(py))? {
-            published.insert(name.clone(), warehouse);
+        match expanded_authored(&authored, inputs, &none(py)) {
+            Ok(Ok(warehouse)) => {
+                published.insert(name.clone(), warehouse);
+            }
+            Ok(Err(_)) => {}
+            Err(error) if expected_resolution_error(py, &error)? => {}
+            Err(error) => return Err(error),
         }
     }
     Ok(published)
