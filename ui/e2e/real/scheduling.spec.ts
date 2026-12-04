@@ -149,3 +149,40 @@ test('a failing sensor shows its error, has its event skipped from the UI, and s
 	await page.locator('.confirm').getByRole('button', { name: 'Start over' }).click();
 	await expect(ticks.filter({ hasText: 'Handled' }).first()).toBeVisible({ timeout: 60_000 });
 });
+
+test("a person's own pause or turn-on shows at once on every page, even while the change feed delivers nothing", async ({ page }) => {
+	// The feed is held open and never speaks, as while it reconnects to a server that has just restarted. Each page
+	// still shows the state its own change set, from the server's answer and not from a change signal.
+	await page.route(/\/targets\/[^/]+\/changes$/, () => new Promise<void>(() => {}));
+	const name = 'overnight_orders_job';
+	const turnOn = page.getByRole('button', { name: `Turn on ${name}` });
+	const pause = page.getByRole('button', { name: `Pause ${name}` });
+
+	await page.goto(`${server.uiUrl}/triggers`);
+	await turnOn.click();
+	await expect(pause).toBeVisible();
+	await pause.click();
+	await expect(turnOn).toBeVisible();
+
+	await page.goto(`${server.uiUrl}/jobs`);
+	await turnOn.click();
+	await expect(pause).toBeVisible();
+	await pause.click();
+	await expect(turnOn).toBeVisible();
+
+	await page.goto(`${server.uiUrl}/jobs/${name}`);
+	await turnOn.click();
+	await expect(pause).toBeVisible();
+	await pause.click();
+	await expect(turnOn).toBeVisible();
+
+	await page.goto(`${server.uiUrl}/triggers`);
+	await page.getByRole('row').filter({ hasText: name }).getByRole('link', { name }).first().click();
+	const state = page.locator('.head .sb-status');
+	await expect(state).toHaveText('paused', { timeout: 30_000 });
+	await page.getByRole('button', { name: 'Turn on', exact: true }).click();
+	await expect(state).toHaveText('on');
+	await page.getByRole('button', { name: /Reset to code/ }).click();
+	await expect(state).toHaveText('paused');
+	expect((await server.runs()).some((r) => r.job_key === name)).toBe(false);
+});

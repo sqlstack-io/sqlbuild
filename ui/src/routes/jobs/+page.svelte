@@ -35,6 +35,7 @@
 		actionError = null;
 		try {
 			await app.client.setTriggerStates(scope, [trigger.id], trigger.state === 'running' ? 'paused' : 'running');
+			triggers.refresh();
 		} catch (e) {
 			actionError = e instanceof Error ? e.message : String(e);
 		}
