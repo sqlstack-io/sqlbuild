@@ -12,6 +12,7 @@
 	import { formatAgo, formatStamp } from '$lib/format/time';
 	import { app } from '$lib/state/app.svelte';
 	import { createResource } from '$lib/state/resource.svelte';
+	import { groupedCount } from '$lib/format/plural';
 
 	// Server facts are for administrators; others aren't asked, since each refusal is audited.
 	const admin = $derived(app.can('user.manage'));
@@ -41,7 +42,7 @@
 					<KeyValues
 						rows={[
 							{ label: 'Version', value: s.serverVersion },
-							{ label: 'Storage', value: `${s.storage === 'postgresql' ? 'PostgreSQL' : 'SQLite'} · ${formatBytes(s.storeBytes)}`, title: `${s.storeBytes.toLocaleString('en-US')} bytes on disk` },
+							{ label: 'Storage', value: `${s.storage === 'postgresql' ? 'PostgreSQL' : 'SQLite'} · ${formatBytes(s.storeBytes)}`, title: `${groupedCount(s.storeBytes)} bytes on disk` },
 							{ label: 'Installed', value: formatAgo(s.installedAt, app.now), title: formatStamp(s.installedAt) },
 							{ label: 'Schema', value: `${s.schemaChecksum.slice(0, 12)} · set up ${formatAgo(s.schemaAppliedAt, app.now)}`, title: `${s.schemaChecksum}\n${formatStamp(s.schemaAppliedAt)}`, mono: true },
 							{ label: 'Authentication', value: authLabel[s.authMode] },

@@ -448,16 +448,23 @@ section.speed {
 	font-weight: 600;
 }
 
-/* The note hangs under its bar, so a row with a note lines up with the rows beside it. */
-.speed-row .note {
+/* A footnote marker; on a time it hangs past the column so the numbers stay aligned. */
+.speed-row .mark {
+	margin-left: 2px;
+	font-size: 9px;
+	line-height: 0;
+}
+
+.speed-row .dnf .mark {
+	align-self: flex-start;
+	margin-left: -6px;
+	line-height: 1;
+}
+
+.speed-row .time .mark {
 	position: absolute;
-	top: 100%;
-	left: 0;
-	margin-top: 4px;
-	white-space: nowrap;
-	color: var(--muted-foreground);
-	font-family: var(--font-mono);
-	font-size: 11px;
+	left: 100%;
+	top: 0.35em;
 }
 
 /* A tool that didn't finish: a label and a dashed line where its bar would be. */
@@ -484,6 +491,7 @@ section.speed {
 }
 
 .speed-row .time {
+	position: relative;
 	flex: none;
 	width: 64px;
 	text-align: right;
@@ -496,11 +504,6 @@ section.speed {
 @media (max-width: 1100px) {
 	.speed-rows {
 		grid-template-columns: repeat(2, minmax(0, 1fr));
-	}
-
-	/* Rows wrap here, so leave room for the hanging note before the next row. */
-	.speed-row:has(.note) {
-		padding-bottom: 18px;
 	}
 }
 

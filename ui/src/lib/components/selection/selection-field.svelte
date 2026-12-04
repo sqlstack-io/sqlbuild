@@ -10,6 +10,7 @@
 	import type { RecentSelection } from '$lib/state/selection.svelte';
 	import SelectionChip from './selection-chip.svelte';
 	import SelectorIcon from './selector-icon.svelte';
+	import { groupedCount } from '$lib/format/plural';
 
 	// One row of the selection bar: SQLBuild's selection syntax typed as text, each finished token
 	// drawn as chips in place (comma parts grouped with "and"). Space, Tab or Enter finishes a token,
@@ -237,7 +238,7 @@
 								{#if item.type && item.complete}<span class="t-sel">{item.insert.startsWith('+') ? '+' : ''}{item.type}:</span>{:else if item.insert.startsWith('+') && item.complete}<span class="t-op">+</span>{/if}{a}{#if m}<mark>{m}</mark>{/if}{b}
 							</span>
 							{#if item.hint}<span class="hint">{item.hint}</span>{/if}
-							{#if item.count != null}<span class="tail">{item.count.toLocaleString('en')}</span>{/if}
+							{#if item.count != null}<span class="tail">{groupedCount(item.count)}</span>{/if}
 							{#if i === active && field.text}<span class="tail"><kbd>Tab</kbd></span>{/if}
 						</div>
 					{/each}

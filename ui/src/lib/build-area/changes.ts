@@ -1,7 +1,7 @@
 // Summaries of change-feed entries. Pure; no side effects.
 
 import type { ChangeOp, NodeChange, SnapshotChange } from '$lib/api';
-import { nodeNoun, plural } from '$lib/format/plural';
+import { groupedCount, nodeNoun, plural } from '$lib/format/plural';
 
 
 /** e.g. "3 nodes · 1 trigger · 1 role · dependencies". */
@@ -42,6 +42,6 @@ export function nodeChangeLine(nodes: readonly NodeChange[]): string {
 	if (!nodes.length) return 'No node changes';
 	if (nodes.length <= 3) return nodes.map((n) => `${n.op} ${n.key}`).join(' · ');
 	const groups = nodeChangeGroups(nodes);
-	const shown = groups.slice(0, 3).map((g) => `${g.op} ${g.count.toLocaleString('en')} ${g.noun}`);
+	const shown = groups.slice(0, 3).map((g) => `${g.op} ${groupedCount(g.count)} ${g.noun}`);
 	return groups.length > 3 ? `${shown.join(' · ')} · ${groups.length - 3} more kinds` : shown.join(' · ');
 }

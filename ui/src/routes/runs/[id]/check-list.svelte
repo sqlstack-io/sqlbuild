@@ -4,6 +4,7 @@
 	import type { CheckEvidence, RunStatement } from '$lib/api';
 	import { app } from '$lib/state/app.svelte';
 	import type { CheckResult } from './utils/checks';
+	import { groupedCount } from '$lib/format/plural';
 
 	// A node's checks as a small table: problems first, each with its SQL as it ran and, for
 	// a problem, the rows it found that the run kept. Used in a log line's details and in the drawer.
@@ -57,8 +58,8 @@
 	const cell = (v: unknown) => (v == null ? 'null' : typeof v === 'object' ? JSON.stringify(v) : String(v));
 	/** How many rows are shown of how many the check found, in the server's words for them. */
 	const keptText = (shown: number, c: CheckResult) => {
-		const all = `${(c.count ?? shown).toLocaleString('en-GB')} ${c.noun ?? 'rows'}`;
-		return c.count != null && shown < c.count ? `${shown.toLocaleString('en-GB')} of ${all}` : all;
+		const all = `${groupedCount(c.count ?? shown)} ${c.noun ?? 'rows'}`;
+		return c.count != null && shown < c.count ? `${groupedCount(shown)} of ${all}` : all;
 	};
 	const statementOf = (c: CheckResult) => statements.find((s) => s.id === c.statementId) ?? null;
 	const GLYPH = { failed: '✗', warned: '⚠', passed: '✓', skipped: '–', 'not-run': '○' } as const;
@@ -71,7 +72,7 @@
 		<div class="check {c.outcome}">
 			<span class="glyph">{GLYPH[c.outcome]}</span>
 			<span class="name">{c.name}</span>
-			<span class="what">{c.outcome === 'not-run' ? `not run${c.reason ? ` · ${c.reason}` : ''}` : c.outcome}{#if c.count != null}{` · ${c.count.toLocaleString('en-GB')} ${c.noun} (${SEVERITY[c.outcome]})`}{/if}</span>
+			<span class="what">{c.outcome === 'not-run' ? `not run${c.reason ? ` · ${c.reason}` : ''}` : c.outcome}{#if c.count != null}{` · ${groupedCount(c.count)} ${c.noun} (${SEVERITY[c.outcome]})`}{/if}</span>
 			<span class="acts">
 				{#if c.statementId}<Button variant="link" size="inline" class="text-[12px]" onclick={() => showSql(c)} aria-expanded={openSql.has(c.id)}>SQL {openSql.has(c.id) ? '▾' : '▸'}</Button>{/if}
 				{#if c.keptRows}<Button variant="link" size="inline" class="text-[12px]" onclick={() => showRows(c)} aria-expanded={openRows.has(c.id)}>rows {openRows.has(c.id) ? '▾' : '▸'}</Button>{/if}

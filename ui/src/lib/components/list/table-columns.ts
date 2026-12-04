@@ -1,5 +1,7 @@
 // Column definitions for the shared list table, and the sizing rules every list follows. Pure; no side effects.
 
+import { groupedCount } from '$lib/format/plural';
+
 /** One column of a list table. */
 export type TableColumn = {
 	id: string;
@@ -51,4 +53,4 @@ export function cellClasses(column: TableColumn | undefined): string[] {
 }
 
 /** "12 of 40" for a list's toolbar, or just "40" when nothing is filtered out. */
-export const ofTotal = (shown: number, total: number) => (shown === total ? total.toLocaleString('en') : `${shown.toLocaleString('en')} of ${total.toLocaleString('en')}`);
+export const ofTotal = (shown: number, total: number) => (shown === total ? groupedCount(total) : `${groupedCount(shown)} of ${groupedCount(total)}`);
