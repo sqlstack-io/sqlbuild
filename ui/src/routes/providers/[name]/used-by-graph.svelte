@@ -4,7 +4,8 @@
 	import type { ProviderConnection } from '$lib/api';
 	import DisclosureButton from '$lib/components/disclosure-button.svelte';
 	import Button from '$lib/components/ui/button/button.svelte';
-	import { lineageNodesHref, NODES_PARAM } from '$lib/lineage/folder-selection';
+	import { selectorOf } from '$lib/run/command';
+	import { SELECT_PARAM } from '$lib/selection/command';
 	import { to } from '$lib/paths';
 	import { consumerKindLabel, nodeHref, nodeName, usedByGraph, usedBySentence } from '../utils';
 
@@ -19,8 +20,11 @@
 
 	const graph = $derived(usedByGraph(provider, catalogKind));
 	const allNodes = $derived(graph.groups.flatMap((g) => g.nodes));
+	/** What the Lineage draws of the provider's code: its nodes, not its checks. */
+	const lineageNodes = $derived(graph.groups.filter((g) => g.kind !== 'check').flatMap((g) => g.nodes));
 	const capItems = (keys: string[], max: number) => ({ shown: keys.slice(0, max), hidden: keys.slice(max) });
-	const catalogHref = (keys: readonly string[]) => `/catalog?${NODES_PARAM}=${keys.map(encodeURIComponent).join(',')}`;
+	/** A page with the selection naming exactly these nodes. Checks have no such list: each links to its own row. */
+	const selectHref = (path: string, keys: readonly string[]) => `${path}?${new URLSearchParams({ [SELECT_PARAM]: keys.map(selectorOf).join(' ') })}`;
 	let open = $state<ReadonlySet<string>>(new Set());
 	function toggle(kind: string) {
 		const next = new Set(open);
@@ -67,8 +71,8 @@
 <div class="used-by">
 	<div class="bar">
 		<span>{usedBySentence(provider.name, graph)}</span>
-		{#if allNodes.length}
-			<Button href={to(lineageNodesHref(allNodes))} class="ml-auto" title="Open the Lineage with only this provider's code drawn"><WaypointsIcon />Open in Lineage</Button>
+		{#if lineageNodes.length}
+			<Button href={to(selectHref('/lineage', lineageNodes))} class="ml-auto" title="Open the Lineage with only this provider's code drawn"><WaypointsIcon />Open in Lineage</Button>
 		{/if}
 	</div>
 
@@ -91,13 +95,13 @@
 					<div class="box group" data-id="group:{g.kind}">
 						<div class="title">
 							<DisclosureButton tone="default" open={isOpen} onclick={() => toggle(g.kind)} title={isOpen ? 'Hide the names' : 'List the names'}>{g.label}</DisclosureButton>
-							<a class="count" href={to(catalogHref(g.nodes))} title="Show these {g.nodes.length} in the Catalog">{g.nodes.length}</a>
+							{#if g.kind === 'check'}<span class="count">{g.nodes.length}</span>{:else}<a class="count" href={to(selectHref('/catalog', g.nodes))} title="Show these {g.nodes.length} in the Catalog">{g.nodes.length}</a>{/if}
 						</div>
 						{#if isOpen}
 							{@const members = capItems(g.nodes, MEMBERS_SHOWN)}
 							<div class="members">
 								{#each members.shown as key (key)}<a class="mono" href={to(nodeHref(key, g.kind))} title={key}>{nodeName(key)}</a>{/each}
-								{#if members.hidden.length}<a class="more" href={to(catalogHref(g.nodes))}>+{members.hidden.length} more · show in Catalog</a>{/if}
+								{#if members.hidden.length}{#if g.kind === 'check'}<span class="more">+{members.hidden.length} more</span>{:else}<a class="more" href={to(selectHref('/catalog', g.nodes))}>+{members.hidden.length} more · show in Catalog</a>{/if}{/if}
 							</div>
 						{:else}
 							{@const preview = capItems(g.nodes, PREVIEW)}
@@ -245,7 +249,7 @@
 	}
 	.members a:hover,
 	.sub a:hover,
-	.count:hover {
+	a.count:hover {
 		color: var(--primary);
 		text-decoration: underline;
 	}

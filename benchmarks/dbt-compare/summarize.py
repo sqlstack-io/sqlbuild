@@ -25,6 +25,9 @@ VARIANT_ORDER = (
     "v2_parse",
     "core_parse",
     "core_compile",
+    "sqlmesh_plan",
+    "bruin_validate",
+    "bruin_validate_fast",
 )
 SQB_DEFAULT = "SQLBuild (default: compile with column and type checks)"
 SQB_RULES = "SQLBuild with every built-in rule and a custom Python rule"
@@ -44,6 +47,9 @@ LABELS = {
     "v2_parse": "dbt v2 parse",
     "core_parse": "dbt Core parse",
     "core_compile": "dbt Core compile",
+    "sqlmesh_plan": "SQLMesh plan (empty environment, not applied)",
+    "bruin_validate": "Bruin validate (queries checked with EXPLAIN)",
+    "bruin_validate_fast": "Bruin validate --fast (no query or column checks)",
 }
 # SQLBuild's default warm run replays the stored result of the previous compile.
 REPLAY_VARIANTS = ("sqb_norules", "sqb_rules")
@@ -97,11 +103,22 @@ def main() -> None:
         stem = str(path)[: -len(".time")]
         wall, user, sys_, rss = path.read_text().strip().splitlines()[-1].split()
         rc = int(Path(stem + ".rc").read_text())
-        taken = path_taken(
-            m["variant"],
-            Path(stem + ".out").read_text(errors="replace"),
-            Path(stem + ".err").read_text(errors="replace"),
-        )
+        # With MEMORY_MAX, the cgroup's peak covers every process the tool started, not only the
+        # largest one.
+        peak = Path(stem + ".peak")
+        if peak.exists():
+            rss = str(int(peak.read_text()) * 1024)
+        oom = Path(stem + ".oom")
+        if rc != 0 and oom.exists() and int(oom.read_text() or 0):
+            taken = "did not finish: out of memory"
+        elif rc == 124:
+            taken = "did not finish: time limit"
+        else:
+            taken = path_taken(
+                m["variant"],
+                Path(stem + ".out").read_text(errors="replace"),
+                Path(stem + ".err").read_text(errors="replace"),
+            )
         runs[(m["variant"], m["scenario"])].append(
             (float(wall), float(user) + float(sys_), int(rss), rc, taken)
         )
@@ -114,7 +131,7 @@ def main() -> None:
 
     print(
         "| tool | variant | scenario | runs | wall s (median) | wall s (all) | user+sys s (median) "
-        "| peak RSS MiB (median) | exit codes | what the tool did | 1-min load before/after |"
+        "| peak memory MiB (median) | exit codes | what the tool did | 1-min load before/after |"
     )
     print("|---|---|---|---|---|---|---|---|---|---|---|")
     found = {variant for variant, _ in runs}
@@ -125,16 +142,18 @@ def main() -> None:
             if not cell:
                 continue
             walls = [r[0] for r in cell]
+            # Medians cover finished runs; a cell where no run finished shows DNF.
+            done = [r for r in cell if r[3] == 0]
             scenario_label = scenario
             if scenario == "warm" and variant in REPLAY_VARIANTS:
                 scenario_label = "warm (replay)"
             load = loads.get((variant, scenario), [0.0])
             print(
                 f"| {LABELS.get(variant, variant)} | {variant} | {scenario_label} | {len(cell)} "
-                f"| {statistics.median(walls):.2f} "
+                f"| {f'{statistics.median(r[0] for r in done):.2f}' if done else 'DNF'} "
                 f"| {', '.join(f'{w:.1f}' for w in walls)} "
-                f"| {statistics.median(r[1] for r in cell):.1f} "
-                f"| {statistics.median(r[2] for r in cell) / 1024:.0f} "
+                f"| {statistics.median(r[1] for r in done or cell):.1f} "
+                f"| {statistics.median(r[2] for r in done or cell) / 1024:.0f} "
                 f"| {','.join(sorted({str(r[3]) for r in cell}))} "
                 f"| {','.join(sorted({r[4] for r in cell}))} "
                 f"| {min(load):.2f}-{max(load):.2f} |"

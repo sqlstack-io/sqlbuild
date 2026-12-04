@@ -13,11 +13,12 @@
 	import { GROUPED_ABOVE } from '$lib/lineage/catalog-graph';
 	import { MAX_DRAWN, expandAll, folderGraph, folderTree, layoutFolderGraph, tooManyToDraw, withFolderClosed } from '$lib/lineage/folder-graph';
 	import { jobGraph, layoutJobGraph, type JobBox } from '$lib/lineage/job-graph';
+	import { MULTI_SELECT_KEY } from '$lib/selection/graph-pick';
 	import JobBoxNode from './job-box-node.svelte';
 	import CountEdge from './count-edge.svelte';
 
 	// Nodes and the lineage between them; each box, such as a group's member job, is drawn around its nodes.
-	// Clicking a node selects it; Shift, Ctrl or Cmd adds to the selection.
+	// Clicking a node selects it for its details, and Shift adds to them; `onpick` takes Cmd or Ctrl clicks.
 	// As on Lineage, a large graph opens with each folder as one card, and a graph with more cards than
 	// the browser can lay out shows a message instead, so no page drawing it can hang the browser.
 	let {
@@ -25,8 +26,9 @@
 		catalog,
 		boxes = [],
 		members = [],
-		onselect
-	}: { keys: string[]; catalog: CatalogNode[]; boxes?: JobBox[]; members?: JobGroupMember[]; onselect: (keys: string[]) => void } = $props();
+		onselect,
+		onpick
+	}: { keys: string[]; catalog: CatalogNode[]; boxes?: JobBox[]; members?: JobGroupMember[]; onselect: (keys: string[]) => void; onpick?: (key: string, event: MouseEvent | TouchEvent) => boolean } = $props();
 
 	const nodeTypes = { asset: AssetNode, job: JobBoxNode, folder: FolderNode, folderBox: JobBoxNode };
 	const edgeTypes = { count: CountEdge };
@@ -98,12 +100,6 @@
 	const tooMany = $derived(tooManyToDraw(graph));
 	const folderMode = $derived(canGroup && grouped);
 
-	/** Clears the selection, as clicking the empty canvas does. */
-	export function clear() {
-		flow.nodes = flow.nodes.map((n) => (n.selected ? { ...n, selected: false } : n));
-		onselect([]);
-	}
-
 	$effect(() => {
 		const next = graph;
 		if (tooMany) {
@@ -133,8 +129,12 @@
 		{nodeTypes}
 		{edgeTypes}
 		nodesDraggable={false}
-		multiSelectionKey={['Meta', 'Control', 'Shift']}
-		onnodeclick={({ node }) => node.type === 'folder' && openFolder(String(node.data.group))}
+		multiSelectionKey={MULTI_SELECT_KEY}
+		onnodeclick={({ node, event }) => {
+			if (node.type === 'folder') openFolder(String(node.data.group));
+			// A pick goes to the bar only: the card is not selected.
+			else if (node.type === 'asset' && onpick?.(node.id, event)) flow.nodes = flow.nodes.map((n) => (n.id === node.id && n.selected ? { ...n, selected: false } : n));
+		}}
 		onselectionchange={({ nodes: picked }) => onselect(picked.filter((n) => n.type === 'asset').map((n) => n.id))}
 	/>
 	{#if tooMany}

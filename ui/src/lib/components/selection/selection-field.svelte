@@ -27,7 +27,8 @@
 		runs = [],
 		problem = null,
 		onrecent,
-		onleave
+		onleave,
+		onenter
 	}: {
 		value?: string;
 		tone?: 'select' | 'except';
@@ -42,6 +43,8 @@
 		problem?: { token: number; parts: number[]; fix: string | null } | null;
 		onrecent?: (r: RecentSelection) => void;
 		onleave?: () => void;
+		/** Enter in an empty field, such as adding the bar's picks; true when it was taken. */
+		onenter?: () => boolean;
 	} = $props();
 
 	let field = $state<FieldState>(fieldOf(value));
@@ -130,6 +133,8 @@
 			}
 		} else if (e.key === 'Enter') {
 			e.preventDefault();
+			// A recent selection moved to with the arrows is chosen over the picks.
+			if (!text.trim() && !field.parts.length && !(active > 0 && groups[0]?.name === 'Recent') && onenter?.()) return;
 			const item = items[active];
 			if (isOperatorOnly(text)) return;
 			if (item && text.trim() && text !== item.insert) pick(item);

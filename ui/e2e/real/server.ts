@@ -247,6 +247,28 @@ export class RealServer {
 		await this.startStandby();
 	}
 
+	/** Starts a standalone `sqb scheduler` on the same control database once the server holds the scheduler's lease; it stands by. */
+	async addScheduler(): Promise<void> {
+		await this.until("the server to take the scheduler's lease", async () => this.lease() !== null);
+		this.start('scheduler', SQB, ['scheduler', '--config', this.serverArgs!.config], this.dir, { ...this.serverArgs!.env, SQLBUILD_CONTROL_DATABASE_URL: this.control });
+	}
+
+	/** Kills `sqb server` outright, as a crash would; `restartServer` brings it back under a new server ID. */
+	async killServer(): Promise<void> {
+		const server = this.serverChild!;
+		this.children = this.children.filter((c) => c !== server);
+		const exited = new Promise<void>((resolve) => server.once('exit', () => resolve()));
+		server.kill('SIGKILL');
+		await exited;
+		this.serverChild = null;
+	}
+
+	/** Starts `sqb server` again and waits until it answers. */
+	async restartServer(): Promise<void> {
+		this.startServer();
+		await this.until('the server to answer again', async () => (await fetch(`${this.serverUrl}/api/health`).catch(() => null)) !== null);
+	}
+
 	private async startStandby(): Promise<void> {
 		const standby = this.standby!;
 		standby.child = this.start('standby', SQB, ['server', '--config', standby.config], this.dir, { ...this.serverArgs!.env, SQLBUILD_CONTROL_DATABASE_URL: this.control });

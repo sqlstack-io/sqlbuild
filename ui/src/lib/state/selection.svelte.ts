@@ -6,6 +6,7 @@ import { browser } from '$app/environment';
 import { goto } from '$app/navigation';
 import { page } from '$app/state';
 import type { ApiClient, Scope, SelectionEvaluation, SelectionVocabulary } from '$lib/api';
+import { holdsTerms, withTerms } from '$lib/lineage/folder-selection';
 import { readSelectionParams, writeSelectionParams, type Selection } from '$lib/selection/command';
 import { untrack } from 'svelte';
 import { app } from './app.svelte';
@@ -81,6 +82,8 @@ export function createSelection(options: { url?: boolean; follow?: boolean; init
 	let failed = $state<string | null>(null);
 	let vocabulary = $state.raw<SelectionVocabulary | null>(null);
 	let recent = $state.raw<RecentSelection[]>(readRecent());
+	/** Terms picked on a graph, shown in the bar but selecting nothing until applied, so picking more stays possible. */
+	let draft = $state.raw<string[]>([]);
 	let asked = 0;
 	/** The query of a link `navigate` is taking: the URL effect leaves it to that one navigation. */
 	let following: string | null = null;
@@ -259,6 +262,22 @@ export function createSelection(options: { url?: boolean; follow?: boolean; init
 		},
 		get recent() {
 			return recent;
+		},
+		get draft() {
+			return draft;
+		},
+		/** Adds a term to the draft, or takes it out when it is there already; a term the selection holds is left alone. */
+		toggleDraft(term: string) {
+			if (draft.includes(term)) draft = draft.filter((t) => t !== term);
+			else if (!holdsTerms(select, [term])) draft = [...draft, term];
+		},
+		/** Adds the draft to the selection. */
+		applyDraft() {
+			if (draft.length) select = withTerms(select, draft, true);
+			draft = [];
+		},
+		discardDraft() {
+			draft = [];
 		},
 		/** Whether a node is in the selection: every node is when nothing narrows or the answer is pending. */
 		has(key: string): boolean {

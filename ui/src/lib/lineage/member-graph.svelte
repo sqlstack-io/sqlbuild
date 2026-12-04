@@ -29,6 +29,7 @@
 		catalog = [],
 		links = new Map(),
 		selection = $bindable(null),
+		onpick,
 		details,
 		initialExpanded = [],
 		fitWhole = false,
@@ -39,6 +40,8 @@
 		catalog?: readonly CatalogNode[];
 		links?: ReadonlyMap<string, NodeLink[]>;
 		selection?: MemberSelection | null;
+		/** Takes a click that picks a node or member into the selection bar, such as Cmd-click; true when it did. */
+		onpick?: (pick: MemberSelection, event: MouseEvent | TouchEvent) => boolean;
 		/** The page's details panel, toggled from the toolbar as on Lineage. */
 		details?: { open: boolean; toggle: () => void };
 		/** Members open in place when the graph first shows, such as a run's failed member. */
@@ -217,6 +220,8 @@
 
 	function onnodeclick({ node, event }: { node: Node; event: MouseEvent | TouchEvent }) {
 		if ((event.target as Element | null)?.closest('a, button')) return;
+		const pick = node.type === 'asset' ? { member: String(node.data.member), node: String(node.data.name) } : node.type === 'member' || node.type === 'memberBox' ? { member: String(node.data.jobKey) } : null;
+		if (pick && onpick?.(pick, event)) return;
 		if (node.type === 'member') {
 			if (node.data.expandable) toggle(String(node.data.jobKey));
 			else selection = { member: String(node.data.jobKey) };
