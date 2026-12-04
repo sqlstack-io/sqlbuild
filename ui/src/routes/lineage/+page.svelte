@@ -8,7 +8,7 @@
 	import { createSelection } from '$lib/state/selection.svelte';
 	import { buildHref, readSelectionParams } from '$lib/selection/command';
 	import { isKnownType } from '$lib/selection/syntax';
-	import { plural } from '$lib/format/plural';
+	import { groupedCount, plural } from '$lib/format/plural';
 	import Loading from '$lib/components/loading.svelte';
 	import PlayIcon from '@lucide/svelte/icons/play';
 	import { to } from '$lib/paths';
@@ -230,7 +230,7 @@
 	let expandNote = $state('');
 	function expandEverything() {
 		const result = expandAll(scopeTree(), expanded, scopeFolders);
-		expandNote = result.complete ? '' : `Opened ${result.opened} of ${result.total} folders; opening more would draw over ${MAX_DRAWN.toLocaleString('en')} cards`;
+		expandNote = result.complete ? '' : `Opened ${result.opened} of ${result.total} folders; opening more would draw over ${groupedCount(MAX_DRAWN)} cards`;
 		regroup({ expanded: result.open });
 	}
 	function collapseEverything() {
@@ -464,7 +464,7 @@
 	const changedLabel = $derived(changedBuildLabel(changedCounts, 'bar'));
 	const outOfDateCount = $derived(catalogNodes.filter((c) => (c.stale?.length ?? 0) > 0).length);
 	/** The toolbar chip's text for what narrows the graph besides the selection, e.g. "12 out of date". */
-	const selectionLabel = $derived(staleOnly ? `${outOfDateCount.toLocaleString('en')} out of date` : '');
+	const selectionLabel = $derived(staleOnly ? `${groupedCount(outOfDateCount)} out of date` : '');
 	const statusOptions: { value: StatusFilter; label: string }[] = [
 		{ value: 'stale', label: 'Stale' },
 		{ value: 'changed', label: 'Stale · changed' },
@@ -691,7 +691,7 @@
 <GraphToolbar
 	folders={{ on: grouped, toggle: () => regroup({ grouped: !grouped, expanded: new Set(), fit: true }) }}
 	expand={grouped && !tooMany
-		? { all: expandEverything, collapse: collapseEverything, canCollapse: expanded.size > 0, allTitle: `Open every folder in view, up to ${MAX_DRAWN.toLocaleString('en')} cards`, collapseTitle: 'Close every folder in view', note: expandNote }
+		? { all: expandEverything, collapse: collapseEverything, canCollapse: expanded.size > 0, allTitle: `Open every folder in view, up to ${groupedCount(MAX_DRAWN)} cards`, collapseTitle: 'Close every folder in view', note: expandNote }
 		: undefined}
 	focus={{ on: neighbourhoodOnly, can: selectedNodes.length > 0, toggle: toggleNeighbourhood, title: 'Show only the selected model and its immediate dependencies' }}
 	onreset={resetLayout}
@@ -750,10 +750,10 @@
 			<div class="graph-too-many">
 				<div class="too-many-card" role="status">
 					<strong>Too many nodes to draw at once</strong>
-					<p>{tooManyCount.toLocaleString('en')} cards · limit {MAX_DRAWN.toLocaleString('en')}</p>
+					<p>{groupedCount(tooManyCount)} cards · limit {groupedCount(MAX_DRAWN)}</p>
 					<div class="too-many-actions">
 						{#if !grouped}<Button variant="outline" size="bar" onclick={() => regroup({ grouped: true, expanded: new Set(), fit: true })}><FolderIcon size={13} />Show folders</Button>{/if}
-						{#if !staleOnly && outOfDateCount > 0 && outOfDateCount <= MAX_DRAWN}<Button variant="outline" size="bar" onclick={showOutOfDate}>Show the {outOfDateCount.toLocaleString('en')} out of date</Button>{/if}
+						{#if !staleOnly && outOfDateCount > 0 && outOfDateCount <= MAX_DRAWN}<Button variant="outline" size="bar" onclick={showOutOfDate}>Show the {groupedCount(outOfDateCount)} out of date</Button>{/if}
 						<Button variant="outline" size="bar" onclick={pickFolders}>Pick folders</Button>
 					</div>
 				</div>

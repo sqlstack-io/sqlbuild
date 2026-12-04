@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { latestAttempts } from './utils';
 	import type { RowState } from './utils/run-tree';
-	import { plural } from '$lib/format/plural';
+	import { groupedCount, plural } from '$lib/format/plural';
 	import type { RunDetailState } from './state.svelte';
 	import { QUICK, type QuickFilter } from './utils/log-query';
 	import { JOB_OUTCOMES, memberOutcomes } from './utils/job-outcomes';
@@ -21,7 +21,7 @@
 	const jobTotal = $derived(latestAttempts(members).length);
 	const live = $derived(view.active);
 	const quiet = $derived(members.length > 0);
-	const n = (x: number) => x.toLocaleString('en-GB');
+	const n = (x: number) => groupedCount(x);
 
 	type Fig = { key: string; n: number; word: string; tone?: 'err' | 'warn' | 'run' | 'muted'; colour: string; note?: string; on: boolean; toggle: () => void; title: string };
 	const COLOUR = { err: 'var(--sb-error)', run: 'var(--sb-running)', ok: 'var(--sb-success)', muted: 'var(--sb-text-faint)', warn: 'var(--sb-warning)', none: 'transparent' };

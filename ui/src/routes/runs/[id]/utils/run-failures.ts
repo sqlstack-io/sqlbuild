@@ -3,6 +3,7 @@
 
 import type { RunEvent, RunNode, RunStatement } from '$lib/api';
 import { nodeLabel } from '$lib/operate/labels';
+import { groupedCount } from '$lib/format/plural';
 
 export type RunFailure = {
 	id: string;
@@ -76,7 +77,7 @@ export function runFailures(nodes: readonly RunNode[], events: readonly RunEvent
 				where: e.nodeKey ?? 'after the build',
 				code,
 				message,
-				cause: causeOf(code) ?? (e.check!.rows ? `${e.check!.rows.toLocaleString('en-GB')} ${e.check!.rowsAre ?? 'failing rows'}` : null),
+				cause: causeOf(code) ?? (e.check!.rows ? `${groupedCount(e.check!.rows)} ${e.check!.rowsAre ?? 'failing rows'}` : null),
 				statementId: e.statementId,
 				nodeKey: e.nodeKey,
 				checkId: e.check!.bindingKey,
