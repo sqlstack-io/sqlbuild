@@ -1,0 +1,4 @@
+# Members on different warehouses sharing a function and a seed: one local build, no S027.
+name = "banded_job_group"
+description = "Load the bands, then build banded orders and refunds."
+jobs = ["order_bands_job", "banded_orders_job", "banded_refunds_job"]

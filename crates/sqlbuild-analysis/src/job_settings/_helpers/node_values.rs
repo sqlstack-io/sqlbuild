@@ -37,12 +37,12 @@ fn shown(retry: JobRetry) -> String {
     )
 }
 
-/// The settings `jobs` give `key`; two jobs giving it different values of one setting conflict.
+/// The settings `jobs` give `key`; two jobs giving it different values of one setting conflict, and every such setting is reported.
 pub(crate) fn node_values(
     key: &ObjectKey,
     jobs: &[String],
     declared: &BTreeMap<String, DeclaredRun>,
-) -> Result<NodeValues, JobSettingConflict> {
+) -> Result<NodeValues, Vec<JobSettingConflict>> {
     let python: bool = PYTHON_NODE_KINDS.contains(&key.0.as_str());
     let node_settings: Vec<&str> = JOB_SETTINGS
         .iter()
@@ -51,6 +51,7 @@ pub(crate) fn node_values(
         .collect();
     let mut values: BTreeMap<String, (&String, &Json)> = BTreeMap::new();
     let mut retry: Option<(&String, JobRetry)> = None;
+    let mut conflicts: Vec<JobSettingConflict> = Vec::new();
     for job in jobs {
         let Some(DeclaredRun::Job {
             settings,
@@ -66,7 +67,7 @@ pub(crate) fn node_values(
             match values.get(setting) {
                 Some((other, seen)) if *seen != value => {
                     let shown_values = (seen.to_string(), value.to_string());
-                    return Err(conflict(key, (other, job), setting, shown_values));
+                    conflicts.push(conflict(key, (other, job), setting, shown_values));
                 }
                 Some(_) => {}
                 None => {
@@ -76,7 +77,7 @@ pub(crate) fn node_values(
         }
         match (retry, job_retry.as_ref().filter(|_| !python)) {
             (Some((other, seen)), Some(own)) if seen != *own => {
-                return Err(conflict(
+                conflicts.push(conflict(
                     key,
                     (other, job),
                     RETRY_SETTING,
@@ -86,6 +87,9 @@ pub(crate) fn node_values(
             (None, Some(own)) => retry = Some((job, *own)),
             _ => {}
         }
+    }
+    if !conflicts.is_empty() {
+        return Err(conflicts);
     }
     let values: BTreeMap<String, Json> = values
         .into_iter()

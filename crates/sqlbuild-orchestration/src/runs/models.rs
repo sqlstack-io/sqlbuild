@@ -512,6 +512,8 @@ pub struct PublishedJobs {
     pub selections: BTreeMap<String, BTreeSet<String>>,
     pub groups: BTreeMap<String, Vec<String>>,
     pub settings: BTreeMap<String, BTreeMap<String, serde_json::Value>>,
+    /// Each job's selector and exclude tokens as written, where its snapshot recorded them.
+    pub written: BTreeMap<String, (Vec<String>, Vec<String>)>,
 }
 
 /// The `sqb build` selectors one run of a job was narrowed with.
@@ -926,6 +928,12 @@ pub struct RunExecution {
     /// Nodes other runs still hold, left out when none so older workers still read the execution.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub waiting_nodes: BTreeSet<String>,
+    /// A job run's `select` as the run's snapshot recorded it, which decides the functions that take the job's settings; absent for other runs and older snapshots.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub job_select: Option<String>,
+    /// A job run's `exclude` as the run's snapshot recorded it, if the job has one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub job_exclude: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
