@@ -48,7 +48,7 @@ Positional `SELECTOR` arguments work like `--select`.
 
 ## Output
 
-```
+```text
 Plan ready  15 selected, 2 sources to load
 
 Sources to load (2)
@@ -108,7 +108,7 @@ to run any selection containing them. Pre-plan errors under `--json` print `{"er
 Planning a partial selection whose upstream models, seeds, or audit-read relations do not exist in
 the target fails with `S301` and prints concrete remediation options:
 
-```
+```text
 error[S301]: 3 upstream models and seeds this build reads don't exist in target 'dev'
   stg_orders
   stg_payments

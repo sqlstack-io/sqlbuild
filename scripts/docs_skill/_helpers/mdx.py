@@ -2,10 +2,14 @@
 
 import re
 
-from scripts.docs_skill.constants import COMPONENT_TAG_END, FRONTMATTER_DELIMITER
+from scripts.docs_skill.constants import (
+    ANSI_ESCAPE,
+    ANSI_FENCE,
+    COMPONENT_TAG_END,
+    FRONTMATTER_DELIMITER,
+    PLAIN_TEXT_FENCE,
+)
 from scripts.docs_skill.models import MdxPage
-
-ANSI_ESCAPE = re.compile(r"\x1b\[[0-9;]*m")
 
 
 def parse_mdx_page(contents: str) -> MdxPage:
@@ -49,8 +53,7 @@ def _clean_mdx_body(body: str) -> str:
         line: str = raw_line.rstrip()
         if line.startswith("```"):
             in_code_block = not in_code_block
-            # Colored terminal output becomes plain text for agents reading the skill.
-            cleaned_lines.append("```text" if line == "```ansi" else line)
+            cleaned_lines.append(PLAIN_TEXT_FENCE if line == ANSI_FENCE else line)
             continue
         if in_code_block:
             cleaned_lines.append(ANSI_ESCAPE.sub("", line))

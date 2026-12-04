@@ -24,15 +24,15 @@ sources and runs every model in between, on DuckDB on your laptop or on the ware
 Here the first test runs three real models from mocked sources:
 
 ```ansi
-[2m$[0m sqb test[0m
-Tests ready  4 selected, 4 local
+[2m$[0m sqb test
+[34mTests ready[0m  [2m4 selected, 4 local[0m
 
-  1/4  test  test_daily_revenue_chain      [32mPASS[0m  local  [2m0.02s[0m  3 real models[0m
-  2/4  test  test_fact_orders              [32mPASS[0m  local  [2m0.01s[0m  1 real model
-  3/4  test  calculates_line_total_cents   [32mPASS[0m  local  [2m0.01s[0m
-  4/4  test  test_stg_orders               [32mPASS[0m  local  [2m0.01s[0m  1 real model
+  1/4  [2mtest[0m  test_daily_revenue_chain      [32mPASS[0m  local  [2m0.02s[0m  3 real models
+  2/4  [2mtest[0m  test_fact_orders              [32mPASS[0m  local  [2m0.01s[0m  1 real model
+  3/4  [2mtest[0m  calculates_line_total_cents   [32mPASS[0m  local  [2m0.01s[0m
+  4/4  [2mtest[0m  test_stg_orders               [32mPASS[0m  local  [2m0.01s[0m  1 real model
 
-[32m✓ Completed successfully[0m  PASS=4  FAIL=0  TOTAL=4  [2m(0.43s)[0m
+[32m✓[0m Completed successfully  [2mPASS=[0m[32m4[0m  [2mFAIL=[0m[31m0[0m  [2mTOTAL=[0m[34m4[0m  [2m(0.43s)[0m
 ```
 
 See [Tests](/docs/concepts/testing) and [Scenarios](/docs/concepts/scenarios).
@@ -72,12 +72,12 @@ def marts_use_staging(*, model: Model, ctx: RuleContext) -> list[Finding]:
 ```
 
 ```ansi
-[2m$[0m sqb compile[0m
-[31merror[XSQBRARCH001][0m: Marts must read sources through staging
+[2m$[0m sqb compile
+[31merror[XSQBRARCH001]: Marts must read sources through staging[0m
   [2m-->[0m models/marts/daily_revenue.sql:24:1
-     [2m|[0m
-  [2m24 |[0m INNER JOIN __source("raw__payments") p ON o.order_id = p.order_id
-     [2m|[0m [31m^[0m
+[2m     |[0m
+[2m  24 |[0m INNER JOIN __source("raw__payments") p ON o.order_id = p.order_id
+[2m     |[0m [31m^[0m
   [2m= help:[0m Reference a staging model with __ref() instead.
 ```
 

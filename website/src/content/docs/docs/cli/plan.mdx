@@ -38,24 +38,24 @@ Positional `SELECTOR` arguments work like `--select`.
 
 ## Output
 
-```
-Plan ready  15 selected, 2 sources to load
+```ansi
+[34mPlan ready[0m  [2m15 selected, 2 sources to load[0m
 
-Sources to load (2)
-├── raw__customers                     table
-└── raw__orders                        delete_insert (cursor: ordered_at)
+Sources to load [2m(2)[0m
+[2m├──[0m raw__customers                     [2mtable[0m
+[2m└──[0m raw__orders                        [2mdelete_insert (cursor: ordered_at)[0m
 
-First run (12)
-├── stg_orders                         view
-├── fact_orders                        table
-├── hourly_order_activity              delete_insert (timestamp, microbatch)
-│   ├── cursor  activity_hour (timestamp)
-│   └── mode  microbatch
-...
-Seeds (1)
-└── waffle_types  (first_run)
+First run [2m(12)[0m
+[2m├──[0m stg_orders                         [2mview[0m
+[2m├──[0m fact_orders                        [2mtable[0m
+[2m├──[0m hourly_order_activity              [2mdelete_insert (timestamp, microbatch)[0m
+[2m│   ├──[0m cursor  [2mactivity_hour (timestamp)[0m
+[2m│   └──[0m mode  [2mmicrobatch[0m
+[2m...[0m
+Seeds [2m(1)[0m
+[2m└──[0m waffle_types  [2m(first_run)[0m
 
-✓ Plan complete  15 selected, 2 sources to load
+[32m✓[0m Plan complete  [2m15 selected, 2 sources to load[0m
 ```
 
 - **Changes and migrations:** Lists `Migrations`, `Column migrations` (with rename hints when
@@ -98,8 +98,8 @@ to run any selection containing them. Pre-plan errors under `--json` print `{"er
 Planning a partial selection whose upstream models, seeds, or audit-read relations do not exist in
 the target fails with `S301` and prints concrete remediation options:
 
-```
-error[S301]: 3 upstream models and seeds this build reads don't exist in target 'dev'
+```ansi
+[31merror[S301]: 3 upstream models and seeds this build reads don't exist in target 'dev'[0m
   stg_orders
   stg_payments
   waffle_types

@@ -11,8 +11,8 @@ relation slots are read and mapped, what is checked at each call, and the result
 SQL needs a literal in some positions. A parameter without `CONST` there fails with `P023` when the
 macro is checked:
 
-```
-error[P023]: places is used where a literal is required; declare it places INT CONST
+```ansi
+[31merror[P023]: places is used where a literal is required; declare it places INT CONST[0m
 ```
 
 | Position | Adapters |
@@ -60,8 +60,8 @@ call fails with `P017` when a relation of an enclosing subquery, other than the 
 for the slot, has one of the group's columns, or when its columns are not known. `LATERAL`
 subqueries in `FROM` or `JOIN` are checked the same way:
 
-```
-error[P017]: slot weekly.keys column product_id would bind to refunds in this subquery; write alias.@weekly.keys
+```ansi
+[31merror[P017]: slot weekly.keys column product_id would bind to refunds in this subquery; write alias.@weekly.keys[0m
 ```
 
 Read the group through its alias there. A group read in a CTE, or in a derived table in `FROM`,
@@ -115,8 +115,8 @@ names of the passed relation:
 
 Slot errors fail with `P017` and name the slot and the caller's relation:
 
-```
-error[P017]: slot weekly.order_count needs a BIGINT column; weekly has no column orders_total
+```ansi
+[31merror[P017]: slot weekly.order_count needs a BIGINT column; weekly has no column orders_total[0m
 ```
 
 - Every mapped and grouped column must exist in the passed relation, and a single-column slot needs
@@ -147,12 +147,12 @@ caller's column types, inferred like the rest of the model:
 
 These fail with `P017`, naming the argument, the expected type or column and what the caller has:
 
-```
-error[P017]: argument src of macro clean_orders() needs column is_deleted BOOLEAN; orders_raw has no column is_deleted
-  --> sql/models/marts/orders_clean.sql:2:1
+```ansi
+[31merror[P017]: argument src of macro clean_orders() needs column is_deleted BOOLEAN; orders_raw has no column is_deleted[0m
+  [2m-->[0m sql/models/marts/orders_clean.sql:2:1
   parameter declared here:
-  --> sql/macros/sql/clean_orders.sql:3:14
-  = help: pass a relation with these columns: order_id BIGINT, updated_at TIMESTAMP, is_deleted BOOLEAN
+  [2m-->[0m sql/macros/sql/clean_orders.sql:3:14
+  [2m= help:[0m pass a relation with these columns: order_id BIGINT, updated_at TIMESTAMP, is_deleted BOOLEAN
 ```
 
 An argument whose type the compiler cannot infer passes. So do calls inside a subquery or in a

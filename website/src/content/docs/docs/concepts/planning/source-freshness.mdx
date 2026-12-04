@@ -35,10 +35,10 @@ A source table that a selected model reads must exist before anything runs. If i
 planning fails with `S405`, naming each missing source, its table, and the selected models that
 read it, and pointing at the source declaration:
 
-```
-error[S405]: cannot build selected scope: 1 source table read by selected resources does not exist in the warehouse:
+```ansi
+[31merror[S405]: cannot build selected scope: 1 source table read by selected resources does not exist in the warehouse:[0m
   - source 'raw_payments' (raw.payments), read by payments
-  = help: create or load the table, correct its database, schema, or table in the source declaration, or stop reading it from the selected models; declared 'raw_payments' at sql/sources/raw.yml:16
+  [2m= help:[0m create or load the table, correct its database, schema, or table in the source declaration, or stop reading it from the selected models; declared 'raw_payments' at sql/sources/raw.yml:16
 ```
 
 Create the table, fix the declaration, or leave the reading models out of the selection. Managed
