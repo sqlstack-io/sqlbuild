@@ -1,0 +1,44 @@
+name: Set up Playwright's Chromium
+description: >-
+  Restore Playwright's Chromium from a cache keyed on the installed Playwright version, then install
+  it and its system packages. An install that stalls fails the step within minutes instead of
+  using up the job's time limit. Run after npm ci.
+inputs:
+  working-directory:
+    description: The package whose installed Playwright decides the browser version
+    required: false
+    default: ui
+runs:
+  using: composite
+  steps:
+    - id: key
+      name: Key the browser cache on Playwright's version
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: |
+        version=$(node -p "require('playwright-core/package.json').version")
+        echo "key=playwright-chromium-${ImageOS:-${RUNNER_OS}}-${RUNNER_ARCH}-${version}" >> "${GITHUB_OUTPUT}"
+    # A cache saved by a pull request or merge queue run is visible only to that ref, yet counts
+    # against the repository's cache budget, so only main saves; the nightly Verify run and the
+    # website's deploy keep it current.
+    - if: github.ref == 'refs/heads/main'
+      uses: actions/cache@v4
+      with:
+        path: ~/.cache/ms-playwright
+        key: ${{ steps.key.outputs.key }}
+    - if: github.ref != 'refs/heads/main'
+      uses: actions/cache/restore@v4
+      with:
+        path: ~/.cache/ms-playwright
+        key: ${{ steps.key.outputs.key }}
+    - name: Install Chromium and its system packages
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: |
+        # A normal install takes well under a minute, and a cached browser skips the download.
+        status=0
+        timeout --kill-after=10 180 npx playwright install --with-deps chromium || status=$?
+        if [[ ${status} -eq 124 || ${status} -eq 137 ]]; then
+          echo "::error::Installing Playwright's Chromium took over 3 minutes, so its download or the system packages stalled. Rerun the job."
+        fi
+        exit "${status}"
