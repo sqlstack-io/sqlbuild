@@ -7,6 +7,7 @@ pub mod interrupt_observed;
 pub mod interrupted;
 pub mod log_debug_message;
 pub mod log_warning_message;
+pub mod logging_logger;
 pub mod module_installed;
 pub mod publish_invocation_phase;
 pub mod python_executable;

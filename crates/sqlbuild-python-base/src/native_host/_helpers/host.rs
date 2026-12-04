@@ -2,6 +2,7 @@
 
 use crate::boundary::main::within::within;
 use crate::build_progress::main::progress::write_persistent::write_persistent;
+use crate::native_host::models::ObjectCache;
 use pyo3::PyErr;
 use pyo3::exceptions::PyImportError;
 use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyResult, Python};
@@ -10,13 +11,19 @@ use pyo3::types::{PyDict, PyDictMethods, PyString, PyTuple, PyTupleMethods};
 use sqlbuild_host::entries::constants::{HOST_ENTRIES, HOST_MODULE, HOST_TARGETS_FUNCTION};
 use sqlbuild_host::entries::models::{HostId, UserCodeHost};
 use sqlbuild_host::entries::types::HostEntries;
+use std::collections::HashMap;
+use std::hash::Hash;
 use std::path::PathBuf;
+use std::sync::{Mutex, OnceLock, PoisonError};
 
 /// One entry's target module path and attribute name.
 type Target = (Py<PyString>, Py<PyString>);
 
 /// Every entry's target, grouped and ordered as `HOST_ENTRIES`.
 static TARGETS: PyOnceLock<Vec<Vec<Target>>> = PyOnceLock::new();
+
+/// Loggers by name, looked up once: a lookup takes logging's module lock, which an interrupt can leave held.
+static LOGGERS: ObjectCache<String> = ObjectCache::new();
 
 fn missing(name: &str) -> PyErr {
     PyImportError::new_err(format!("{HOST_MODULE} does not define host entry '{name}'"))
@@ -103,12 +110,7 @@ pub(crate) fn redirect_stdout_to_stderr(py: Python<'_>) -> PyResult<Bound<'_, Py
 /// `log_debug_event(logger=logging.getLogger(logger), message=message)`.
 pub(crate) fn log_debug_message(py: Python<'_>, logger: &str, message: &str) -> PyResult<()> {
     let kwargs: Bound<'_, PyDict> = PyDict::new(py);
-    kwargs.set_item(
-        "logger",
-        py.import("logging")?
-            .getattr("getLogger")?
-            .call1((logger,))?,
-    )?;
+    kwargs.set_item("logger", logging_logger(py, logger)?)?;
     kwargs.set_item("message", message)?;
     entry(
         py,
@@ -120,11 +122,16 @@ pub(crate) fn log_debug_message(py: Python<'_>, logger: &str, message: &str) -> 
 
 /// `logging.getLogger(logger).warning(message)`.
 pub(crate) fn log_warning_message(py: Python<'_>, logger: &str, message: &str) -> PyResult<()> {
-    py.import("logging")?
-        .getattr("getLogger")?
-        .call1((logger,))?
+    logging_logger(py, logger)?
         .call_method1("warning", (message,))
         .map(|_| ())
+}
+
+/// `logging.getLogger(name)`, looked up once per process; Python never replaces a named logger.
+pub(crate) fn logging_logger<'py>(py: Python<'py>, name: &str) -> PyResult<Bound<'py, PyAny>> {
+    LOGGERS.get(py, name.to_owned(), || {
+        py.import("logging")?.getattr("getLogger")?.call1((name,))
+    })
 }
 
 /// Run `body` inside one Python-node identity pass, so the identities it builds share source work.
@@ -134,4 +141,28 @@ pub(crate) fn within_identity_pass<'py, T>(
 ) -> PyResult<T> {
     let identity_pass: Bound<'py, PyAny> = entry(py, UserCodeHost::PythonIdentityPass)?.call0()?;
     within(&identity_pass, |_| body())
+}
+
+/// The object `cache` keeps under `key`, from `lookup` the first time; the lock is not held while Python runs.
+pub(crate) fn cached<'py, K: Eq + Hash>(
+    py: Python<'py>,
+    cache: &OnceLock<Mutex<HashMap<K, Py<PyAny>>>>,
+    key: K,
+    lookup: impl FnOnce() -> PyResult<Bound<'py, PyAny>>,
+) -> PyResult<Bound<'py, PyAny>> {
+    let objects: &Mutex<HashMap<K, Py<PyAny>>> = cache.get_or_init(|| Mutex::new(HashMap::new()));
+    let kept: Option<Py<PyAny>> = objects
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get(&key)
+        .map(|found| found.clone_ref(py));
+    if let Some(found) = kept {
+        return Ok(found.into_bound(py));
+    }
+    let found: Bound<'py, PyAny> = lookup()?;
+    let _ = objects
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .insert(key, found.clone().unbind());
+    Ok(found)
 }
