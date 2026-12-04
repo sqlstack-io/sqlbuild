@@ -4,8 +4,11 @@
 import { selectorOf } from '$lib/run/command';
 import type { SelectionState } from '$lib/state/selection.svelte';
 
-/** The key that adds to the library's own selection of cards: Shift, as Cmd and Ctrl pick into the bar. */
-export const MULTI_SELECT_KEY = 'Shift';
+/**
+ * The keys that add to the graph's own selection of cards. Cmd and Ctrl stay among them although they pick
+ * into the bar, so a pick leaves the card being inspected selected; the pick then unselects the picked card.
+ */
+export const MULTI_SELECT_KEY = ['Shift', 'Meta', 'Control'];
 
 /** Whether a click picks into the bar: Cmd or Ctrl held. */
 export const picks = (event: MouseEvent | TouchEvent): boolean => 'metaKey' in event && (event.metaKey || event.ctrlKey);

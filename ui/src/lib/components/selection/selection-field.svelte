@@ -133,7 +133,8 @@
 			}
 		} else if (e.key === 'Enter') {
 			e.preventDefault();
-			if (!text.trim() && !field.parts.length && onenter?.()) return;
+			// A recent selection moved to with the arrows is chosen over the picks.
+			if (!text.trim() && !field.parts.length && !(active > 0 && groups[0]?.name === 'Recent') && onenter?.()) return;
 			const item = items[active];
 			if (isOperatorOnly(text)) return;
 			if (item && text.trim() && text !== item.insert) pick(item);

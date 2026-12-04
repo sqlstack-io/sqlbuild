@@ -76,13 +76,18 @@ test('a plain click opens a node; Ctrl-click picks it into the bar, which narrow
 	await expect(count).toHaveText(/^All [1-9]\d* nodes$/);
 	const all = await count.textContent();
 
-	await card('stg_orders').click();
+	await card('order_payments').click();
 	await expect(drafts).toHaveCount(0);
 	await expect(chips).toHaveCount(0);
+	const inspected = page.locator('.svelte-flow__node.selected');
+	await expect(inspected).toHaveCount(1);
 
 	await card('stg_orders').click({ modifiers: ['Control'] });
 	await card('stg_payments').click({ modifiers: ['Control'] });
 	await expect(drafts).toHaveText(['stg_orders', 'stg_payments']);
+	// Picking leaves the card being inspected as it was, and selects none of the picked cards.
+	await expect(inspected).toHaveCount(1);
+	await expect(inspected).toContainText('order_payments');
 	// A draft selects nothing: the graph stays whole while picking.
 	await expect(count).toHaveText(all!);
 	await expect(card('order_payments')).toHaveCount(1);
@@ -95,6 +100,7 @@ test('a plain click opens a node; Ctrl-click picks it into the bar, which narrow
 	// Enter, with the graph still focused from the picks, adds them.
 	await page.keyboard.press('Enter');
 	await expect(drafts).toHaveCount(0);
+	await expect(card('stg_orders')).not.toHaveClass(/\bselected\b/);
 	await expect(chips).toHaveText(['stg_orders']);
 	await expect(count).toHaveText('1 node');
 	await expect(card('stg_orders')).toHaveCount(1);

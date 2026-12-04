@@ -83,7 +83,9 @@
 	function onwindowkey(e: KeyboardEvent) {
 		if (e.key !== 'Enter' || e.defaultPrevented || !selection.draft.length) return;
 		if ((e.target as Element | null)?.closest('input, textarea, select, button, a, [contenteditable]')) return;
+		// Before the graph's own Enter, which would select the card just picked.
 		e.preventDefault();
+		e.stopPropagation();
 		applyDraft();
 	}
 	function buildThese() {
@@ -108,7 +110,7 @@
 	}
 </script>
 
-<svelte:window onkeydown={onwindowkey} />
+<svelte:window onkeydowncapture={onwindowkey} />
 
 <div class="selection-bar">
 	<div class="sb-row">
