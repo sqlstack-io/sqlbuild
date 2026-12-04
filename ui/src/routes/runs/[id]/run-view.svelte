@@ -1,7 +1,5 @@
 <script lang="ts" module>
 	const GROUP_SPLIT_KEY = 'sqlbuild.run.groupSplit';
-	/** Rows the timeline beside the tree column draws at most: it is not virtualised. */
-	const COLUMN_ROWS = 300;
 </script>
 
 <script lang="ts">
@@ -274,8 +272,7 @@
 							{#if !nodes.length}
 								<div class="empty">{detail.children.length ? 'No nodes yet.' : 'Not started.'}</div>
 							{:else if columnMode && topView === 'timeline'}
-								{#if columnNodes.length > COLUMN_ROWS}<div class="capped">The first {COLUMN_ROWS} of {columnNodes.length.toLocaleString('en-GB')} nodes; narrow the tree to see the rest.</div>{/if}
-								<RunGantt nodes={columnNodes.slice(0, COLUMN_ROWS)} {origin} focus={jobWindow} {preparing} now={app.now} active={view.active} selected={view.selected} excluded={view.excluded} tag={(n) => memberOf(n.runId)} skipText={causeOf} onselect={(key) => view.selectNode(key)} onopen={(key) => view.clickNode(key)} opened={view.drawer} />
+								<RunGantt nodes={columnNodes} {origin} focus={jobWindow} {preparing} now={app.now} active={view.active} selected={view.selected} excluded={view.excluded} tag={(n) => memberOf(n.runId)} skipText={causeOf} onselect={(key) => view.selectNode(key)} onopen={(key) => view.clickNode(key)} opened={view.drawer} />
 							{:else if columnMode}
 								<div class="graph"><GraphBoundary><RunLineage bind:this={lineage} {view} {narrowed} /></GraphBoundary></div>
 							{:else if isGroup && topView === 'timeline'}
@@ -422,11 +419,6 @@
 		flex: none;
 		flex-direction: column;
 		border-right: 1px solid var(--border-subtle);
-	}
-	.capped {
-		padding: 4px 14px;
-		color: var(--sb-text-faint);
-		font-size: 12px;
 	}
 	.graph-with-tree {
 		display: flex;
