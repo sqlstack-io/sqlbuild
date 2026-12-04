@@ -931,7 +931,7 @@ pub struct RunExecution {
     /// A job run's `select` as the run's snapshot recorded it, which decides the functions that take the job's settings; absent for other runs and older snapshots.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub job_select: Option<String>,
-    /// That job's `exclude` as written, if it has one.
+    /// A job run's `exclude` as the run's snapshot recorded it, if the job has one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub job_exclude: Option<String>,
 }

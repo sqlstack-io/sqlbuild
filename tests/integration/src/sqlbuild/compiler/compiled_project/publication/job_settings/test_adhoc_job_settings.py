@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -43,6 +44,11 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.job_se
     warehouse_switches,
 )
 from tests.integration.src.sqlbuild.compiler.graph.helpers import write_files
+
+# The plan line naming the band function's own reason, not a model's.
+FUNCTION_REFRESHED: re.Pattern[str] = re.compile(
+    r"udf__order_band +sql udf\s*\n[^\n]*reason  full refresh"
+)
 
 
 @pytest.mark.parametrize(
@@ -372,6 +378,13 @@ def test_given_a_published_job_naming_a_warehouse_whose_variable_is_unset_when_i
             worker_select="+stg_orders",
             expected_refreshed=True,
         ),
+        FrozenJobSelectorsTestCase(
+            description="a snapshot select that only reaches the function keeps it unrefreshed",
+            settings="full_refresh = true\n",
+            worker_select="udf__order_band",
+            expected_refreshed=False,
+            published_select="+stg_orders",
+        ),
     ],
     ids=lambda case: case.description,
 )
@@ -380,7 +393,9 @@ def test_given_a_job_edited_after_its_run_froze_when_the_run_builds_then_its_sna
 ) -> None:
     files: dict[str, str] = {
         **BAND_PROJECT_FILES,
-        "orchestration/jobs/band_job.toml": band_job("udf__order_band", test_case.settings),
+        "orchestration/jobs/band_job.toml": band_job(
+            test_case.published_select, test_case.settings
+        ),
     }
     worker_files: dict[str, str] | None = None
     if test_case.worker_select is not None:
@@ -392,5 +407,5 @@ def test_given_a_job_edited_after_its_run_froze_when_the_run_builds_then_its_sna
     location: JobSettingsLocation
     with job_settings_location(tmp_path, monkeypatch, files, worker_files=worker_files) as location:
         run: dict[str, Any] = job_run(location, "band_job")
-        refreshed: bool = "reason  full refresh" in location.scheduler_log.read_text()
+        refreshed: bool = FUNCTION_REFRESHED.search(location.scheduler_log.read_text()) is not None
     assert (run["status"], refreshed) == ("success", test_case.expected_refreshed), run

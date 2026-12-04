@@ -53,6 +53,7 @@ class FrozenJobSelectorsTestCase:
     settings: str
     worker_select: str | None
     expected_refreshed: bool
+    published_select: str = "udf__order_band"
 
 
 @dataclass(frozen=True)

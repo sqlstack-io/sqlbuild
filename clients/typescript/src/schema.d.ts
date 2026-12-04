@@ -5129,7 +5129,7 @@ export interface components {
             /** @description The discovered sets the run's snapshot saved, which the worker compiles from. */
             discovered: Record<string, never>;
             environment_hash: string;
-            /** @description That job's `exclude` as written, if it has one. */
+            /** @description A job run's `exclude` as the run's snapshot recorded it, if the job has one. */
             job_exclude?: string | null;
             /** @description A job run's `select` as the run's snapshot recorded it, which decides the functions that take the job's settings; absent for other runs and older snapshots. */
             job_select?: string | null;
