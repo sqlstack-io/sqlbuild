@@ -3,7 +3,7 @@
 
 import { ApiError, type ApiClient } from '../client';
 import { LocalChangeBus } from '../signals';
-import type { ConnectionTest, LocationDetail, LocationSummary, NavCounts, Overview, PlatformEvent, RepublishResult, Scope, WarehouseSync } from '../types';
+import type { ConnectionTest, LocationDetail, LocationSummary, Overview, PlatformEvent, RepublishResult, Scope, WarehouseSync } from '../types';
 import type { LocationVerdictFact, PlatformEventRecord, WarehouseConnection } from '../types/platform';
 import { LOCATION_SHOP } from './fixtures';
 
@@ -295,11 +295,6 @@ export function syncScenario(client: ApiClient, scenario: SyncScenario): ApiClie
 			const query = args[0] ?? {};
 			if (query.locationId !== undefined && query.locationId !== LOCATION_SHOP) return events;
 			return withEvents(events, (e) => ({ ...e, resolvedAt: null, links: [{ kind: 'location', id: LOCATION_SHOP }], reactions: [], payload: {} }) as PlatformEventRecord);
-		},
-		async navCounts(...args: Parameters<ApiClient['navCounts']>): Promise<NavCounts> {
-			const counts = await client.navCounts(...args);
-			const open = withEvents(await client.listPlatformEvents({ activeOnly: true }), (e) => e).filter((e) => e.active && e.severity !== 'info');
-			return { ...counts, activePlatformEvents: open.length };
 		},
 		async overview(...args: Parameters<ApiClient['overview']>): Promise<Overview | null> {
 			const overview = await client.overview(...args);

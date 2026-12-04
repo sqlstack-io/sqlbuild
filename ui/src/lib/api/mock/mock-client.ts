@@ -189,8 +189,7 @@ export class MockApiClient implements ApiClient {
 			catalogNodes: this.#build.nodeCount(),
 			failingChecks: this.#build.failingCheckCount(scope),
 			activeRuns: this.#operate.activeRunCount(),
-			pausedTriggers: this.#operate.pausedTriggerCount(scope),
-			activePlatformEvents: this.#platformEvents().filter((e) => e.active).length
+			pausedTriggers: this.#operate.pausedTriggerCount(scope)
 		});
 	}
 

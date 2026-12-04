@@ -183,7 +183,6 @@ export type NavCounts = {
 	failingChecks: number;
 	activeRuns: number;
 	pausedTriggers: number;
-	activePlatformEvents: number;
 };
 
 export * from './types/operate';

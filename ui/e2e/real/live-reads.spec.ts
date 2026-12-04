@@ -91,26 +91,39 @@ test('a group page with its run under way reads no run, job or runs listing whil
 test('a group run page reads only its running job run while it is held, then only the job run that ends and the group', async ({ page }) => {
 	test.setTimeout(240_000);
 	const reads = apiReads(page);
+	await page.clock.install();
 	await page.goto(`${server.uiUrl}/runs/${group}`);
 	await expect(page.getByText('hold_job').first()).toBeVisible({ timeout: 30_000 });
 	await quiet(page, reads);
 
 	// Held: the finished jobs and the runs listings are not read again. This page has been seen to read the held run
 	// and the group once more in this window; the group page above reads neither over the same held run, so this is
-	// no repeating signal, and those two reads are bounded rather than barred.
+	// no repeating signal, and those two reads are bounded rather than barred. The group's cost is reread on each
+	// warehouse sync report, and while hold_job holds the DuckDB file the location retries its sync every 30 s, so a
+	// 12 s window has at most one.
 	let from = reads.count();
 	await page.waitForTimeout(12_000);
 	const idle = reads.since(from);
-	expect(runReads(idle).filter((k) => !['runs?run', 'runs/<hold_job>/follow'].includes(k)), JSON.stringify(idle)).toEqual([]);
+	expect(runReads(idle).filter((k) => !['runs?run', 'runs/<hold_job>/follow', 'runs/<group>/cost'].includes(k)), JSON.stringify(idle)).toEqual([]);
+	expect(idle['runs/<group>/cost'] ?? 0, JSON.stringify(idle)).toBeLessThanOrEqual(1);
 	expect(Math.max(0, ...Object.values(idle)), JSON.stringify(idle)).toBeLessThanOrEqual(2);
 
 	// hold_job is released and ends, which ends the group: those two are read again, the finished jobs are not.
+	// The page's clock stands still from here and moves only in the 1 s steps below, 6 s in all, so reads that also
+	// follow time passing (platform problems, server health) count the burst, not however long the machine took.
+	await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
+	await quiet(page, reads);
 	from = reads.count();
 	server.release();
 	await server.until('the group run to end', async () => !['queued', 'running'].includes((await server.status(group)) ?? 'queued'));
-	await expect.poll(() => reads.since(from)['runs/<hold_job>/follow'] ?? 0, { timeout: 30_000 }).toBeGreaterThanOrEqual(1);
-	await page.waitForTimeout(4000);
+	// The change feed delivers the ending in real time; each step lets the reads it started run and answer.
+	for (let step = 0; step < 6; step++) {
+		await page.clock.runFor(1000);
+		await page.waitForTimeout(600);
+	}
+	await quiet(page, reads);
 	const moved = reads.since(from);
+	expect(moved['runs/<hold_job>/follow'] ?? 0, JSON.stringify(moved)).toBeGreaterThanOrEqual(1);
 	expect(Object.keys(moved).filter((k) => /<(load_job|stage_job)>/.test(k)), JSON.stringify(moved)).toEqual([]);
 	// The group ending is a top-level run ending, which the runs listing shows: read once for it.
 	expect(moved['runs?limit'] ?? 0, JSON.stringify(moved)).toBeLessThanOrEqual(1);
