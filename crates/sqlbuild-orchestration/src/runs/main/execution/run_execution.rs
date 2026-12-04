@@ -9,14 +9,14 @@ use crate::discovered_sets::constants::DISCOVERED_DOCUMENT;
 use crate::discovered_sets::types::DiscoveredSets;
 use crate::runs::_helpers::groups::selection::skipped_nodes;
 use crate::runs::_helpers::lifecycle::claims::{group_key, waiting_nodes};
-use crate::runs::models::{ExecutionMetadata, RunClaim, RunExecution, RunKind};
+use crate::runs::models::{ExecutionMetadata, RunClaim, RunExecution, RunKind, RunRequest};
 use crate::snapshots::main::reads::read_snapshot_documents::read_snapshot_documents;
 use crate::store::errors::ControlError;
 use crate::store::main::begin::begin;
 use crate::store::main::commit::commit;
 use crate::store::main::decode_row::decode_row;
 use crate::store::main::query::query;
-use crate::store::models::{ControlStore, Parameter, TransactionMode};
+use crate::store::models::{ControlStore, ControlTransaction, Parameter, TransactionMode};
 
 /// A redeploy cannot change a claimed run's code or environment expectations.
 pub async fn run_execution(
@@ -59,20 +59,8 @@ pub async fn run_execution(
         Some(&[DISCOVERED_DOCUMENT]),
     )
     .await?;
-    let request = &metadata.request_json;
-    let (transaction, (job_select, job_exclude)) = match &request.job_key {
-        Some(job) if request.kind == RunKind::Job => {
-            let (transaction, mut frozen) =
-                frozen_definitions(transaction, [request.snapshot_id]).await?;
-            let definitions = frozen.take(request.snapshot_id)?;
-            let written = definitions
-                .jobs
-                .get(job)
-                .map(|job| (job.select.clone(), job.exclude.clone()));
-            (transaction, written.unwrap_or_default())
-        }
-        _ => (transaction, (None, None)),
-    };
+    let (transaction, (job_select, job_exclude)) =
+        written_job_selectors(transaction, &metadata.request_json).await?;
     commit(transaction).await?;
     let discovered: DiscoveredSets = documents
         .remove(DISCOVERED_DOCUMENT)
@@ -95,4 +83,25 @@ pub async fn run_execution(
         job_select,
         job_exclude,
     }))
+}
+
+/// A job run's `select` and `exclude` as its snapshot recorded them; none for other runs.
+async fn written_job_selectors(
+    transaction: ControlTransaction,
+    request: &RunRequest,
+) -> Result<(ControlTransaction, (Option<String>, Option<String>)), ControlError> {
+    let Some(job) = request
+        .job_key
+        .as_ref()
+        .filter(|_| request.kind == RunKind::Job)
+    else {
+        return Ok((transaction, (None, None)));
+    };
+    let (transaction, mut frozen) = frozen_definitions(transaction, [request.snapshot_id]).await?;
+    let written = frozen
+        .take(request.snapshot_id)?
+        .jobs
+        .get(job)
+        .map(|job| (job.select.clone(), job.exclude.clone()));
+    Ok((transaction, written.unwrap_or_default()))
 }

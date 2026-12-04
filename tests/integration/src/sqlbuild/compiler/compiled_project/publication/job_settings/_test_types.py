@@ -51,7 +51,7 @@ class FrozenJobSelectorsTestCase:
     description: str
     # The published job's settings, and its select in the workers' newer copy of the project.
     settings: str
-    worker_select: str | None
+    worker_select: str
     expected_refreshed: bool
     published_select: str = "udf__order_band"
 

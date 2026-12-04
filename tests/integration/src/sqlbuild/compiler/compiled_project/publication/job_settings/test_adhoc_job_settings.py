@@ -34,6 +34,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.job_se
     adhoc_run,
     band_job,
     cli_plan,
+    edited_worker_location,
     error_code,
     job_keys,
     job_run,
@@ -363,13 +364,13 @@ def test_given_a_published_job_naming_a_warehouse_whose_variable_is_unset_when_i
         FrozenJobSelectorsTestCase(
             description="control: a job naming the function without full_refresh builds it as usual",
             settings="",
-            worker_select=None,
+            worker_select="udf__order_band",
             expected_refreshed=False,
         ),
         FrozenJobSelectorsTestCase(
             description="a job naming the function gives it full_refresh",
             settings="full_refresh = true\n",
-            worker_select=None,
+            worker_select="udf__order_band",
             expected_refreshed=True,
         ),
         FrozenJobSelectorsTestCase(
@@ -397,15 +398,11 @@ def test_given_a_job_edited_after_its_run_froze_when_the_run_builds_then_its_sna
             test_case.published_select, test_case.settings
         ),
     }
-    worker_files: dict[str, str] | None = None
-    if test_case.worker_select is not None:
-        worker_files = {
-            "orchestration/jobs/band_job.toml": band_job(
-                test_case.worker_select, test_case.settings
-            )
-        }
+    worker_files: dict[str, str] = {
+        "orchestration/jobs/band_job.toml": band_job(test_case.worker_select, test_case.settings)
+    }
     location: JobSettingsLocation
-    with job_settings_location(tmp_path, monkeypatch, files, worker_files=worker_files) as location:
+    with edited_worker_location(tmp_path, monkeypatch, files, worker_files) as location:
         run: dict[str, Any] = job_run(location, "band_job")
         refreshed: bool = FUNCTION_REFRESHED.search(location.scheduler_log.read_text()) is not None
     assert (run["status"], refreshed) == ("success", test_case.expected_refreshed), run

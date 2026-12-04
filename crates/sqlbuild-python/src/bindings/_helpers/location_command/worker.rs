@@ -60,8 +60,7 @@ use sqlbuild_python_project::job_settings::main::frozen_selectors::frozen_select
 use sqlbuild_python_project::job_settings::main::with_frozen_job::with_frozen_job;
 use sqlbuild_python_project::job_settings::main::with_given_settings::with_given_settings;
 use sqlbuild_python_project::job_settings::main::within_pinned_build::within_pinned_build;
-use sqlbuild_python_project::job_settings::models::{FrozenRunFlags, PinnedBuild};
-use sqlbuild_python_project::job_settings::types::FrozenJob;
+use sqlbuild_python_project::job_settings::models::{FrozenJob, FrozenRunFlags, PinnedBuild};
 use sqlbuild_python_project::project_snapshot::main::attached_nodes::attached_nodes;
 use sqlbuild_python_project::project_snapshot::main::control_server_lost::control_server_lost;
 use sqlbuild_python_project::project_snapshot::models::NativeOrchestrationSnapshot;
@@ -186,7 +185,12 @@ fn command_request<'py>(
         )?;
     }
     let given: BTreeSet<String> = settings.keys().cloned().collect();
-    let frozen_job: Option<FrozenJob> = job_build.map(|job| (job, selectors, settings, written));
+    let frozen_job: Option<FrozenJob> = job_build.map(|job| FrozenJob {
+        job,
+        selectors,
+        settings,
+        written,
+    });
     Ok((
         request,
         warehouse_scope(&args)?,

@@ -19,7 +19,8 @@ use crate::compiled_project::constants::JOB_SELECTOR_KINDS;
 use crate::compiled_project::constants::SELECTOR_INTERSECTION;
 use crate::compiled_project::constants::SENSOR_RUN_ARGUMENT;
 use crate::job_settings::constants::JANITOR_JOB_SELECTION;
-use crate::job_settings::types::{FrozenJob, PinnedJobs};
+use crate::job_settings::models::FrozenJob;
+use crate::job_settings::types::PinnedJobs;
 use sqlbuild_python_front::discovery::main::sources::orchestration_declarations::orchestration_declarations;
 
 /// Each job and group's selection, and the names of those a schedule or sensor starts.
@@ -81,11 +82,16 @@ pub(crate) fn with_job_scope<T>(
 /// Run one command with only `job` declared, as its frozen run pins it: its nodes and settings, and the selectors its snapshot recorded as written, which decide the functions that take them.
 pub(crate) fn with_frozen_job<T>(
     (project_dir, selected_target): (PathBuf, Option<String>),
-    (job, select, settings, written): FrozenJob,
+    FrozenJob {
+        job,
+        selectors,
+        settings,
+        written,
+    }: FrozenJob,
     run: impl FnOnce() -> T,
 ) -> T {
     let selection = JobSelection::Job {
-        select,
+        select: selectors,
         exclude: Vec::new(),
         written,
     };

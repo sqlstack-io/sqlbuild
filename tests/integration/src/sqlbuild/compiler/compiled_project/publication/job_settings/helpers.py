@@ -242,25 +242,55 @@ class JobSettingsLocation(NamedTuple):
     session: tuple[str, str]
 
 
+def _built_project(tmp_path: Path, files: dict[str, str]) -> Path:
+    """The project of `files`, built once on target development."""
+    project: Path = tmp_path / "project"
+    write_files(project_dir=project, files=files)
+    built: subprocess.CompletedProcess[str] = run_sqb(project, "build", "--target", "development")
+    assert built.returncode == 0, built.stderr
+    return project
+
+
 @contextmanager
 def job_settings_location(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     files: dict[str, str] = JOB_PROJECT_FILES,
     environment: dict[str, str] | None = None,
-    worker_files: dict[str, str] | None = None,
 ) -> Iterator[JobSettingsLocation]:
-    """Build the project, serve it with a scheduler's local workers, and sign an admin in; with
-    `worker_files`, the workers run a copy of the built project with those files rewritten."""
-    project: Path = tmp_path / "project"
-    write_files(project_dir=project, files=files)
-    built: subprocess.CompletedProcess[str] = run_sqb(project, "build", "--target", "development")
-    assert built.returncode == 0, built.stderr
-    worker_project: Path = project
-    if worker_files is not None:
-        worker_project = tmp_path / "worker-project"
-        _ = shutil.copytree(project, worker_project)
-        write_files(project_dir=worker_project, files=worker_files)
+    """Build the project, serve it with a scheduler's local workers, and sign an admin in."""
+    project: Path = _built_project(tmp_path, files)
+    with _served_location(tmp_path, monkeypatch, (project, project), environment) as location:
+        yield location
+
+
+@contextmanager
+def edited_worker_location(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    files: dict[str, str],
+    worker_files: dict[str, str],
+) -> Iterator[JobSettingsLocation]:
+    """[`job_settings_location`] whose workers run a copy of the built project with
+    `worker_files` rewritten, as a checkout edited after the location published."""
+    project: Path = _built_project(tmp_path, files)
+    worker_project: Path = tmp_path / "worker-project"
+    _ = shutil.copytree(project, worker_project)
+    write_files(project_dir=worker_project, files=worker_files)
+    with _served_location(tmp_path, monkeypatch, (project, worker_project), None) as location:
+        yield location
+
+
+@contextmanager
+def _served_location(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    projects: tuple[Path, Path],
+    environment: dict[str, str] | None,
+) -> Iterator[JobSettingsLocation]:
+    """Serve `projects`' first from a location and run its jobs from the second through a
+    scheduler's local workers, with an admin signed in."""
+    project, worker_project = projects
     executable: str = str(Path(sys.executable).with_name("sqb"))
     log: Path = tmp_path / "location.log"
     started: datetime = datetime.now(UTC)
