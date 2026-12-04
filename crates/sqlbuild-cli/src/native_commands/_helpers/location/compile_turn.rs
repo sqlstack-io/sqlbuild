@@ -3,6 +3,8 @@
 use std::future::Future;
 use std::path::Path;
 
+use sqlbuild_orchestration::dev_events::main::dev_event_line::dev_event_line;
+use sqlbuild_orchestration::dev_events::models::DevEvent;
 use sqlbuild_orchestration::store::errors::ControlError;
 use tokio::sync::{mpsc, watch};
 
@@ -18,14 +20,14 @@ use crate::native_commands::models::{
 };
 use crate::native_commands::types::{CompileState, LocationSession};
 
-/// Compile the next generation and settle it, with the generation it published; `None` when stopped. A failed lookup retries in 5 seconds and reports a failed load at the third in a row.
+/// Compile the next generation and settle it, with the generation it published; `None` when stopped. A failed lookup retries in 5 seconds and reports a failed load at the third in a row; it and a failed generation forget the published digest, so the next compile publishes.
 pub(crate) async fn compile_turn(
     ((options, script), (bearer, client, poll), requests): (
         (&LocationServe, &Path),
         LocationSession<'_>,
         &mpsc::Sender<LocationRuntimeRequest>,
     ),
-    ((watch, metadata, deferred_sync), compiled_inputs): CompileState,
+    ((mut watch, metadata, deferred_sync), compiled_inputs): CompileState,
     (controls, stopped): (
         &mut watch::Receiver<DevControlState>,
         impl Future<Output = Result<(), ControlError>>,
@@ -56,6 +58,7 @@ pub(crate) async fn compile_turn(
     let (load, generation) = match next_compile {
         Ok(next) => next,
         Err(error) => {
+            watch.published = None;
             let retried: Option<LocationWatch> =
                 failed_lookup(options, (bearer, poll.session_id), (&error, watch), stopped).await?;
             return Ok(
@@ -63,17 +66,24 @@ pub(crate) async fn compile_turn(
             );
         }
     };
-    let mut watch = watch;
     watch.lookups.answered(generation);
     let Some(load) = load else {
         let current: Option<i64> = watch.published.as_ref().map(|(published, _)| *published);
-        drop(write_output(&[(
-            Stream::Stderr,
-            &format!(
-                "Changed inputs compiled to the published generation {}; nothing was published.\n",
-                current.unwrap_or_default()
-            ),
-        )]));
+        let generation: i64 = current.unwrap_or_default();
+        let (stream, line): (Stream, String) = if options.dev_events {
+            (
+                Stream::Stdout,
+                dev_event_line(&DevEvent::Unchanged { generation }),
+            )
+        } else {
+            (
+                Stream::Stderr,
+                format!(
+                    "Changed inputs compiled to the published generation {generation}; nothing was published.\n"
+                ),
+            )
+        };
+        drop(write_output(&[(stream, &line)]));
         return Ok(Some((
             ((watch, metadata, deferred_sync), compiled_inputs),
             current,
@@ -84,7 +94,10 @@ pub(crate) async fn compile_turn(
             watch.published = Some((generation, loaded.digest.clone()));
             Some(generation)
         }
-        Err(_) => None,
+        Err(_) => {
+            watch.published = None;
+            None
+        }
     };
     let settled = finish_compile(
         (options, script, ((bearer, poll.session_id), client)),

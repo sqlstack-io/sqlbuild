@@ -392,8 +392,14 @@ def test_given_a_location_using_a_local_database_when_it_is_created_and_written_
             store_path="recall-store.sqlite3",
             touched="sql/models/orders.sql",
             quiet_seconds=12,
+            broken_sql="SELECT FROM invalid SQL !\n",
+            edit=("CAST(amount AS BIGINT) AS amount", "CAST(amount AS BIGINT) AS amount, 1 AS rev"),
             expected_compiles_while_quiet=1,
-            expected_restart_generation=2,
+            expected_skips=1,
+            expected_failed_generation=2,
+            expected_reverted_generation=2,
+            expected_edited_generation=3,
+            expected_restart_generation=4,
         ),
     ],
     ids=lambda case: case.description,
@@ -445,6 +451,23 @@ def test_given_a_recall_store_inside_the_project_when_serving_then_only_startup_
             os.utime(touched, ns=(time.time_ns(), time.time_ns() + 1_000_000_000))
             wait_for_log(process, log, "nothing was published")
             after_touch: dict[str, Any] = current_snapshot(api, "development")
+            original: str = touched.read_text()
+            _ = touched.write_text(test_case.broken_sql)
+            _ = wait_for_location_health(
+                api,
+                "development",
+                {"kind": "compile_failed", "generation": test_case.expected_failed_generation},
+                process,
+                log,
+            )
+            _ = touched.write_text(original)
+            reverted: dict[str, Any] = wait_for_generation(
+                api, "development", test_case.expected_reverted_generation, process, log
+            )
+            _ = touched.write_text(original.replace(*test_case.edit))
+            edited: dict[str, Any] = wait_for_generation(
+                api, "development", test_case.expected_edited_generation, process, log
+            )
         first_run: str = log.read_text()
         restart_log: Path = tmp_path / "restarted.log"
         with location_process(arguments, restart_log, tmp_path / "restarted.jsonl") as process:
@@ -462,6 +485,9 @@ def test_given_a_recall_store_inside_the_project_when_serving_then_only_startup_
         kept.is_dir(),
         "could not be kept" in first_run,
         after_touch["record"],
+        first_run.count("nothing was published"),
+        reverted["record"]["manifest_digest"],
+        edited["record"]["manifest_digest"] != baseline["record"]["manifest_digest"],
         restarted["record"]["manifest_digest"],
     ) == (
         True,
@@ -470,5 +496,8 @@ def test_given_a_recall_store_inside_the_project_when_serving_then_only_startup_
         True,
         False,
         baseline["record"],
+        test_case.expected_skips,
         baseline["record"]["manifest_digest"],
+        True,
+        edited["record"]["manifest_digest"],
     ), first_run

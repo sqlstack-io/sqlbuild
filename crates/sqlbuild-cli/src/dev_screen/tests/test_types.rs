@@ -131,6 +131,13 @@ pub(super) struct DiscoveredRowTestCase {
     pub(super) expected_lines: Vec<&'static str>,
 }
 
+/// Saves after the ready box, one compiling to the published snapshot: what the scrollback shows.
+pub(super) struct UnchangedTestCase {
+    pub(super) description: &'static str,
+    pub(super) expected_lines: Vec<&'static str>,
+    pub(super) expected_absent: &'static str,
+}
+
 pub(super) struct ExposureTestCase {
     pub(super) description: &'static str,
     pub(super) size: Option<(usize, usize)>,

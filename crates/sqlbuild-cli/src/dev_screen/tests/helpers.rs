@@ -356,6 +356,27 @@ pub(super) fn opened() -> Vec<ScreenMessage> {
     messages
 }
 
+/// The ready box, then a save that compiles to the published snapshot and a save that publishes a new one.
+pub(super) fn unchanged_then_published() -> Vec<ScreenMessage> {
+    let mut messages: Vec<ScreenMessage> = ready();
+    messages.extend([
+        ScreenMessage::Child(DevEvent::Changed {
+            paths: vec!["sql/models/orders.sql".to_owned()],
+            more: 0,
+        }),
+        ScreenMessage::Child(DevEvent::Unchanged { generation: 1 }),
+        ScreenMessage::Child(DevEvent::Changed {
+            paths: vec!["sql/models/customers.sql".to_owned()],
+            more: 0,
+        }),
+        ScreenMessage::Child(DevEvent::Published {
+            generation: 2,
+            snapshot_id: "c51e0a7d9f3b".to_owned(),
+        }),
+    ]);
+    messages
+}
+
 /// Start-up that publishes discovered sets summarised as `summary`, through the ready box.
 pub(super) fn discovered(summary: &str) -> Vec<ScreenMessage> {
     let mut messages: Vec<ScreenMessage> = signing_in();

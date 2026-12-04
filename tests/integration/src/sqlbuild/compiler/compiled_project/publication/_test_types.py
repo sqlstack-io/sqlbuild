@@ -113,8 +113,17 @@ class LocationRecallStoreTestCase:
     # A watched file whose modification time changes while its content does not.
     touched: str
     quiet_seconds: float
+    # Content that fails to compile, saved over `touched` and then reverted.
+    broken_sql: str
+    # A real edit to `touched` after the revert, as (old, new).
+    edit: tuple[str, str]
     # Only the startup compile runs while recording commands write the store.
     expected_compiles_while_quiet: int
+    # Only the touch is skipped; the revert after a failed compile publishes at once.
+    expected_skips: int
+    expected_failed_generation: int
+    expected_reverted_generation: int
+    expected_edited_generation: int
     # A restart mints the next generation even though its digest is unchanged.
     expected_restart_generation: int
 

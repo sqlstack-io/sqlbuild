@@ -197,6 +197,7 @@ pub(crate) fn child_event(
             (screen, lines)
         }
         DevEvent::Published { snapshot_id, .. } => published(screen, &snapshot_id, now, clock),
+        DevEvent::Unchanged { .. } => unchanged(screen, clock),
         DevEvent::Failed {
             message,
             position,
@@ -306,6 +307,27 @@ fn published(mut screen: DevScreen, snapshot_id: &str, now: Instant, clock: &str
                 detail,
             )
         },
+    );
+    (screen, lines)
+}
+
+/// Changed inputs compiled to the published snapshot: one event line, and those changes no longer count toward the next publication.
+fn unchanged(mut screen: DevScreen, clock: &str) -> Printed {
+    screen.generation_started = None;
+    screen.pending_changes = 0;
+    let detail: String = screen
+        .serving
+        .as_ref()
+        .map(|serving| format!("still serving snapshot {serving}"))
+        .unwrap_or_default();
+    let lines: Vec<String> = event_lines(
+        &screen,
+        event_line(
+            clock,
+            EventMark::Succeeded,
+            "compiled to the published snapshot".to_owned(),
+            detail,
+        ),
     );
     (screen, lines)
 }

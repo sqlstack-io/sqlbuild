@@ -59,6 +59,8 @@ pub enum DevEvent {
         generation: i64,
         snapshot_id: String,
     },
+    /// Changed inputs compiled to the published `generation`, so nothing was published.
+    Unchanged { generation: i64 },
     /// A generation failed; the last good generation keeps serving.
     Failed {
         generation: i64,

@@ -1,9 +1,11 @@
 use crate::dev_screen::models::ScreenAction;
 use crate::dev_screen::tests::helpers::{
     close_interrupted, close_not_started, connecting, failed_compile, interrupted, layout_problems,
-    play, ready, removed_key, signing_in, still_running,
+    play, ready, removed_key, signing_in, still_running, unchanged_then_published,
 };
-use crate::dev_screen::tests::test_types::{KeyTestCase, LayoutTestCase, ScreenTestCase};
+use crate::dev_screen::tests::test_types::{
+    KeyTestCase, LayoutTestCase, ScreenTestCase, UnchangedTestCase,
+};
 
 const SHORT: Option<(usize, usize)> = Some((80, 10));
 const TALL: Option<(usize, usize)> = Some((80, 24));
@@ -320,6 +322,34 @@ fn given_keys_after_ready_when_pressed_then_they_ask_for_actions() {
             transcript.actions[transcript.actions.len() - keys..],
             test_case.expected_actions,
             "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_a_save_that_compiles_to_the_published_snapshot_when_shown_then_only_later_changes_count() {
+    let test_cases = [UnchangedTestCase {
+        description: "an unchanged save, then a save that publishes",
+        expected_lines: vec![
+            "compiled to the published snapshot",
+            "still serving snapshot b429729b",
+            "published snapshot c51e0a7d",
+            "1 file changed",
+        ],
+        expected_absent: "2 files changed",
+    }];
+    for test_case in test_cases {
+        let shown: String = play(TALL, unchanged_then_published(), still_running)
+            .scrollback
+            .join("\n");
+        assert!(
+            test_case
+                .expected_lines
+                .iter()
+                .all(|line| shown.contains(line))
+                && !shown.contains(test_case.expected_absent),
+            "{}: {shown}",
             test_case.description
         );
     }

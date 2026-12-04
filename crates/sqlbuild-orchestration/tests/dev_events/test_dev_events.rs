@@ -44,6 +44,11 @@ fn given_each_event_when_encoding_then_one_prefixed_line_reads_back_unchanged() 
             expected_newlines: 1,
         },
         RoundTripTestCase {
+            description: "an unchanged compile keeps the generation it matched",
+            event: DevEvent::Unchanged { generation: 3 },
+            expected_newlines: 1,
+        },
+        RoundTripTestCase {
             description: "a failure keeps its source position",
             event: DevEvent::Failed {
                 generation: 4,
