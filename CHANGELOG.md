@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.296.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.295.1...v0.296.0) (2026-12-04)
+
+
+### Features
+
+* **ui:** list the servers and the scheduler lease holder on the Locations page ([#1886](https://github.com/sqlstack-io/sqlbuild/issues/1886)) ([eca51db](https://github.com/sqlstack-io/sqlbuild/commit/eca51db93e4ba71e89f7d0bcd1e43f39f52e9a4b))
+
+
+### Bug Fixes
+
+* **ui:** read live problems once per burst of change signals ([#1884](https://github.com/sqlstack-io/sqlbuild/issues/1884)) ([59960f3](https://github.com/sqlstack-io/sqlbuild/commit/59960f3d2382e374ef8b0962c782269a5ef046b9))
+
 ## [0.295.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.295.0...v0.295.1) (2026-12-03)
 
 
