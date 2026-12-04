@@ -11,7 +11,7 @@ Online: https://sqlbuild.com/docs/feature-comparison/
 - Feature comparison
 - Where each tool fits
 
-SQLBuild, dbt, and SQLMesh are all SQL pipeline frameworks. They share common ground but differ in design philosophy and feature focus.
+SQLBuild, dbt, and SQLMesh are all SQL pipeline frameworks. They share common ground but differ in design philosophy and feature focus. The dbt column covers dbt v2 unless it names dbt v1; the SQLMesh column covers SQLMesh 0.236.
 
 ## Feature comparison
 
@@ -19,15 +19,15 @@ SQLBuild, dbt, and SQLMesh are all SQL pipeline frameworks. They share common gr
 
 | Feature | SQLBuild | dbt | SQLMesh |
 |---------|----------|-----|---------|
-| Multi-model tests | Chain across multiple models | YAML-stub, single model | CTE-based, single model |
+| Multi-model tests | Chain across multiple models | Single model; every direct parent mocked | Single model (plus its CTEs); every direct parent mocked |
 | Typed parameterized unit tests | Independent named cases with adapter-rendered scalar values | No | No |
-| Macros as test helpers | Tests are SQL - macros work as reusable fixture generators | No (YAML stubs) | No |
+| Macros as test helpers | Tests are SQL - macros work as reusable fixture generators | No (static dict, CSV or SQL fixtures) | No (static YAML, CSV or SQL fixtures) |
 | E2E scenario tests | Fixture worlds with real graph execution | No | No |
-| Local E2E replay | Capture from warehouse, replay in DuckDB | No | No |
-| Macro / UDF / table function tests | `TEST(mode macro)`, `TEST(mode udf)`, or `TEST(mode table_fn)` | No | No |
-| Zero-row assertions | `__assert__` CTEs in tests and scenarios | No | No |
-| Failure diagnostics | Bounded, redacted unexpected and missing row samples in text and JSON | Adapter/tool dependent | Row diffs |
-| Change-aware tests | `--since <ref>` runs only the unit tests and scenarios a change affects, with the reason for each | `state:modified` selection against a saved manifest | `plan` detects changed models and backfills those affected |
+| Local E2E replay | Capture from warehouse, replay in DuckDB | Single-model local unit tests, experimental | Single-model tests in DuckDB; `create_test` captures one model's inputs |
+| Macro / UDF / table function tests | `TEST(mode macro)`, `TEST(mode udf)`, or `TEST(mode table_fn)` | Only through a model that calls them | No |
+| Zero-row assertions | `__assert__` CTEs in tests and scenarios | Data tests and checks on built tables, not in unit tests | Audits on built tables, not in unit tests |
+| Failure diagnostics | Bounded, redacted unexpected and missing row samples in text and JSON | Unit tests: cell diff; data tests: failing-row count, optional failures table | Missing and unexpected rows, and cell diffs |
+| Change-aware tests | `--since <ref>` runs only the unit tests and scenarios a change affects, with the reason for each | `state:modified` selection against a saved manifest | `plan --test-changed-only` runs tests for models in the plan |
 
 ### Audits
 
@@ -43,9 +43,9 @@ SQLBuild, dbt, and SQLMesh are all SQL pipeline frameworks. They share common gr
 
 | Feature | SQLBuild | dbt | SQLMesh |
 |---------|----------|-----|---------|
-| SQL analysis | Offline syntax, binding, type inference, semantic checks, and lineage | dbt Core: none; dbt Fusion: compile-time | Compile-time |
+| SQL analysis | Offline syntax, binding, type inference, semantic checks, and lineage | dbt v1: none; dbt v2: compile-time (not in `dbt-oss`) | Compile-time |
 | Focused compilation | Full graph integrity; deep analysis on selection and required upstream | Selected compilation | Selected planning |
-| Column-level lineage | Compile-time, fast and rich modes | dbt Core: post-hoc; dbt Fusion: compile-time | Compile-time |
+| Column-level lineage | Compile-time, fast and rich modes | dbt v2 with strict static analysis, or dbt Catalog (Enterprise) | Compile-time |
 | Column contracts | Compile-time inference plus runtime enforcement (`contract enforced`) | Runtime YAML schema contracts | Schema contracts via plan |
 | Existing-schema contracts | Online read-only diff and repository generation | Codegen packages | External tooling |
 | Rules and formatting | Built-in and custom compile-time rules, reasoned suppressions, and formatting | Packages and external tools | Built-in formatter and external linting |
@@ -76,9 +76,9 @@ SQLBuild, dbt, and SQLMesh are all SQL pipeline frameworks. They share common gr
 
 | Feature | SQLBuild | dbt | SQLMesh |
 |---------|----------|-----|---------|
-| Data diffs | Full row-level data comparison across targets | No | Table diff |
+| Data diffs | Full row-level data comparison across targets | Enterprise CI, or one model at a time in the VS Code extension | Table diff |
 | Zero-copy cloning | `sqb clone` | No | No |
-| Safe refactoring | `sqb rename` and `sqb mv` rewrite references and Python imports, verify the result compiles, and keep old-name views | VS Code extension (Fusion) updates `ref()` calls on rename | No |
+| Safe refactoring | `sqb rename` and `sqb mv` rewrite references and Python imports, verify the result compiles, and keep old-name views | VS Code extension (dbt v2) updates `ref()` calls on rename | No |
 | Stale object cleanup | `sqb janitor` archives relations no longer in the project, shows which are still in use, and deletes archives after retention | No | `janitor` removes expired environments and snapshots |
 
 ### Models

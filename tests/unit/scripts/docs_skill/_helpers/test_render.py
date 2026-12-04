@@ -29,7 +29,10 @@ from tests.unit.scripts.docs_skill._helpers._test_types import ReferencePagesTes
                     "Card body.\n</Card>\n</CardGroup>\n<Steps>\nSteps body.\n</Steps>\n"
                     '```python\n<Card\n title="preserved code"\n>\n```\n'
                 ),
-                "concepts/models.mdx": '---\ntitle: "Models"\n---\n\n## Schemas\n\nBody.\n',
+                "concepts/models.mdx": (
+                    '---\ntitle: "Models"\n---\n\n## Schemas\n\nBody.\n\n'
+                    "```ansi\n\x1b[1msqb test\x1b[0m\n  \x1b[32mPASS\x1b[0m  local\n```\n"
+                ),
                 "cli/diff.mdx": '---\ntitle: "diff"\ndescription: "Diff command."\n---\n\nUsage.\n',
             },
             stale_page="concepts/retired.md",
@@ -59,6 +62,7 @@ from tests.unit.scripts.docs_skill._helpers._test_types import ReferencePagesTes
                 ("concepts/diff.md", "Steps body."),
                 ("concepts/diff.md", '```python\n<Card\n title="preserved code"\n>\n```'),
                 ("concepts/diff.md", "kept text"),
+                ("concepts/models.md", "```text\nsqb test\n  PASS  local\n```"),
                 ("CONTENTS.md", "## Concepts"),
                 (
                     "CONTENTS.md",

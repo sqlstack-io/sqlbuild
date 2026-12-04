@@ -5,6 +5,8 @@ import re
 from scripts.docs_skill.constants import COMPONENT_TAG_END, FRONTMATTER_DELIMITER
 from scripts.docs_skill.models import MdxPage
 
+ANSI_ESCAPE = re.compile(r"\x1b\[[0-9;]*m")
+
 
 def parse_mdx_page(contents: str) -> MdxPage:
     """Parse frontmatter and Markdown-compatible content from one MDX page."""
@@ -47,10 +49,11 @@ def _clean_mdx_body(body: str) -> str:
         line: str = raw_line.rstrip()
         if line.startswith("```"):
             in_code_block = not in_code_block
-            cleaned_lines.append(line)
+            # Colored terminal output becomes plain text for agents reading the skill.
+            cleaned_lines.append("```text" if line == "```ansi" else line)
             continue
         if in_code_block:
-            cleaned_lines.append(line)
+            cleaned_lines.append(ANSI_ESCAPE.sub("", line))
             continue
 
         stripped: str = line.strip()
