@@ -11,7 +11,7 @@ use crate::platform::_helpers::health::recall_backlogs::recall_backlogs;
 use crate::platform::_helpers::location::liveness::{
     observe_failing_locations, scan_location_page,
 };
-use crate::platform::constants::STALLED_WORK_PAGE;
+use crate::platform::constants::{RECALL_DELIVERY_REPLY_SECONDS, STALLED_WORK_PAGE};
 use crate::platform::main::work::fail_stalled_work::fail_stalled_work;
 use crate::platform::models::{InstallationHealth, LocationFact, PlatformEvent, WatchdogTrigger};
 use crate::runs::models::RunLogRetention;
@@ -23,6 +23,10 @@ use crate::store::main::query::query;
 use crate::store::models::{
     Connection, ControlStore, ControlTransaction, Parameter, TransactionMode,
 };
+
+/// A prune warning for the target recorded after its oldest waiting run ended, with time to spare for a pass's reply. A delivery report vouches only for runs that ended `RECALL_DELIVERY_REPLY_SECONDS` before it, so while such a warning stands no pass has emptied the backlog it warned about. Only warnings are read, through the events type index.
+const OUTAGE_WARNED: &str = "SELECT 1 AS present FROM recall_events WHERE event_type='platform_recall_prune_soon' \
+    AND occurred_at>$3 AND payload->'platform'->>'location_id'=$1 AND payload->'platform'->>'target'=$2 LIMIT 1";
 
 pub(crate) async fn scan_health(
     store: &ControlStore,
@@ -105,7 +109,7 @@ pub(crate) async fn scan_health(
     Ok(())
 }
 
-/// Each target whose oldest run waiting for its Recall store is halfway to deletion, once per target and that run, so platform sinks hear of it before the run is lost.
+/// Each target whose oldest run waiting for its Recall store is halfway to deletion, once per outage, so platform sinks hear of it before runs are lost. Runs that were already waiting when it warned never warn again, however pruning or a slow recovery moves the oldest; runs that end later warn once they reach halfway themselves.
 async fn observe_prunes_soon(
     transaction: ControlTransaction,
     installation_id: Uuid,
@@ -118,6 +122,23 @@ async fn observe_prunes_soon(
         else {
             continue;
         };
+        let (next, warned) = query(
+            transaction,
+            OUTAGE_WARNED,
+            vec![
+                Parameter::Text(backlog.location_id.to_string()),
+                Parameter::Text(backlog.target.clone()),
+                Parameter::Time(
+                    oldest_missing_at
+                        + TimeDelta::seconds(i64::from(RECALL_DELIVERY_REPLY_SECONDS)),
+                ),
+            ],
+        )
+        .await?;
+        transaction = next;
+        if !warned.is_empty() {
+            continue;
+        }
         let episode = (
             backlog.location_id,
             backlog.target.clone(),

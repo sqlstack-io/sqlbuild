@@ -884,7 +884,7 @@ pub enum PlatformEvent {
         job_key: Option<String>,
         ended_at: DateTime<Utc>,
     },
-    /// The oldest finished run waiting for the target's Recall store is halfway to the date the server deletes its log. Recorded once per oldest waiting run.
+    /// The oldest finished run waiting for the target's Recall store is halfway to the date the server deletes its log. Recorded once per outage: runs already waiting when it was recorded don't record it again.
     RecallPruneSoon {
         location_id: Uuid,
         target: String,
