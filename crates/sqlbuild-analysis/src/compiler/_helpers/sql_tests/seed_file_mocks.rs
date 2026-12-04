@@ -1,0 +1,173 @@
+//! The mock a SQL unit test reads for a seed it does not mock: the seed's CSV file, each value
+//! cast to the column's declared type, as `sqb seed` loads the file into the warehouse.
+
+use std::collections::HashMap;
+use std::sync::OnceLock;
+
+use sqlbuild_discovery::project_validation::main::seed_csv_records::{
+    SeedCsvRecordsError, seed_csv_records,
+};
+use sqlbuild_discovery::project_validation::models::CsvSettings;
+
+use crate::compiler::models::SqlTestPlanSeed;
+use sqlbuild_sqltext::sql_scan::models::LexicalSyntax;
+
+/// The largest seed file a test reads as its mock; a larger seed must be mocked in the test.
+pub(crate) const MAX_SEED_FILE_MOCK_BYTES: u64 = 256 * 1024;
+const UTF8_ENCODINGS: &[&str] = &["utf-8", "utf8", "utf_8"];
+
+/// Each project seed's file mock, rendered once per planning batch when a test first needs it.
+pub(crate) struct SeedFileMocks {
+    /// Whether the dialect's `'...'` strings read a backslash as an escape.
+    backslash_escapes: bool,
+    seeds: HashMap<String, (SqlTestPlanSeed, OnceLock<Result<String, String>>)>,
+}
+
+impl SeedFileMocks {
+    pub(crate) fn new(seeds: Vec<SqlTestPlanSeed>, lexical: &LexicalSyntax) -> Self {
+        Self {
+            backslash_escapes: lexical
+                .backslash_escape_quotes
+                .iter()
+                .any(|quote| quote == "'"),
+            seeds: seeds
+                .into_iter()
+                .map(|seed| (seed.name.clone(), (seed, OnceLock::new())))
+                .collect(),
+        }
+    }
+
+    /// The mock SQL for seed `name` read from its file, or why it can't be; `None` when the
+    /// project has no such seed.
+    pub(crate) fn mock_sql(&self, name: &str) -> Option<Result<String, String>> {
+        let (seed, rendered) = self.seeds.get(name)?;
+        Some(
+            rendered
+                .get_or_init(|| render(seed, self.backslash_escapes))
+                .clone(),
+        )
+    }
+}
+
+fn render(seed: &SqlTestPlanSeed, backslash_escapes: bool) -> Result<String, String> {
+    let fail = |reason: String| {
+        Err(format!(
+            "seed '{}' {reason}; mock it with a `__seed__{}` CTE",
+            seed.name, seed.name
+        ))
+    };
+    if let Some(encoding) = seed
+        .encoding
+        .as_deref()
+        .filter(|encoding| !UTF8_ENCODINGS.contains(&encoding.to_ascii_lowercase().as_str()))
+    {
+        return fail(format!(
+            "file {} is {encoding}, and a test reads only UTF-8 seed files",
+            seed.path
+        ));
+    }
+    let mut columns: Vec<(&str, &str)> = Vec::with_capacity(seed.columns.len());
+    for (name, column_type) in &seed.columns {
+        match column_type.as_deref().filter(|value| !value.trim().is_empty()) {
+            Some(column_type) => columns.push((name, column_type)),
+            None => return fail(format!("column {name} has no declared type")),
+        }
+    }
+    if columns.is_empty() {
+        return fail("declares no columns".to_owned());
+    }
+    let settings: CsvSettings = CsvSettings {
+        delimiter: seed.delimiter.clone(),
+        quotechar: seed.quotechar.clone(),
+        escapechar: seed.escapechar.clone(),
+        doublequote: seed.doublequote,
+        skipinitialspace: seed.skipinitialspace,
+        dialect_error: None,
+    };
+    let records: Vec<Vec<String>> =
+        match seed_csv_records(&seed.file_path, &settings, MAX_SEED_FILE_MOCK_BYTES) {
+            Ok(records) => records,
+            Err(SeedCsvRecordsError::Unreadable(reason)) => {
+                return fail(format!("file {} can't be read: {reason}", seed.path));
+            }
+            Err(SeedCsvRecordsError::TooLarge { bytes, limit }) => {
+                return fail(format!(
+                    "file {} holds {bytes} bytes, more than the {limit} a test reads from a file",
+                    seed.path
+                ));
+            }
+            Err(SeedCsvRecordsError::Invalid(reason)) => {
+                return fail(format!("file {} is not valid CSV: {reason}", seed.path));
+            }
+        };
+    Ok(mock_sql(seed, &columns, &records, backslash_escapes))
+}
+
+/// The rows as a hand-written mock spells them: one `SELECT` of typed values per row, joined by
+/// `UNION ALL`, the first naming the columns; no rows is one typed `SELECT` that returns none.
+fn mock_sql(
+    seed: &SqlTestPlanSeed,
+    columns: &[(&str, &str)],
+    records: &[Vec<String>],
+    backslash_escapes: bool,
+) -> String {
+    let rows: &[Vec<String>] = records.get(1..).unwrap_or_default();
+    let Some(header) = records.first().filter(|_| !rows.is_empty()) else {
+        let projection: Vec<String> = columns
+            .iter()
+            .map(|(name, column_type)| format!("CAST(NULL AS {column_type}) AS {name}"))
+            .collect();
+        return format!("SELECT {} WHERE 1 = 0", projection.join(", "));
+    };
+    // `csv.DictReader` maps a repeated header name to its last field.
+    let positions: HashMap<&str, usize> = header
+        .iter()
+        .enumerate()
+        .map(|(index, name)| (name.as_str(), index))
+        .collect();
+    let null_values: Vec<&[String]> = columns
+        .iter()
+        .map(|(name, _)| {
+            seed.column_null_values
+                .get(*name)
+                .map_or(&[][..], Vec::as_slice)
+        })
+        .collect();
+    let selects: Vec<String> = rows
+        .iter()
+        .enumerate()
+        .map(|(row_index, row)| {
+            let fields: Vec<String> = columns
+                .iter()
+                .zip(&null_values)
+                .map(|((name, column_type), column_nulls)| {
+                    let value: String =
+                        match positions.get(name).and_then(|index| row.get(*index)) {
+                            Some(value)
+                                if !seed.null_values.contains(value)
+                                    && !column_nulls.contains(value) =>
+                            {
+                                literal(value, backslash_escapes)
+                            }
+                            _ => "NULL".to_owned(),
+                        };
+                    if row_index == 0 {
+                        format!("CAST({value} AS {column_type}) AS {name}")
+                    } else {
+                        format!("CAST({value} AS {column_type})")
+                    }
+                })
+                .collect();
+            format!("SELECT {}", fields.join(", "))
+        })
+        .collect();
+    selects.join(" UNION ALL ")
+}
+
+fn literal(value: &str, backslash_escapes: bool) -> String {
+    if backslash_escapes {
+        format!("'{}'", value.replace('\\', "\\\\").replace('\'', "\\'"))
+    } else {
+        format!("'{}'", value.replace('\'', "''"))
+    }
+}

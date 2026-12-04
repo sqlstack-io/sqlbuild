@@ -4,13 +4,14 @@ use crate::sql_test_glue::models::PlanRow;
 use sqlbuild_python_base::positional_record;
 use std::collections::{BTreeMap, HashMap};
 
-use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyDictMethods, PyResult, Python};
+use pyo3::types::{PyDict, PyTuple};
 use sqlbuild_analysis::compiler::main::sql_test_chains::resolve_sql_test_chains;
 use sqlbuild_analysis::compiler::main::sql_test_glue::plan_sql_test_batch;
 use sqlbuild_analysis::compiler::main::sql_test_plan_errors::sql_test_plan_error_messages;
 use sqlbuild_analysis::compiler::models::{
     SqlTestChainBatch, SqlTestChainModel, SqlTestCte, SqlTestPlan, SqlTestPlanBatch,
-    SqlTestPlanFunction, SqlTestPlanModel, SqlTestPlanPayload, SqlTestPlanTest,
+    SqlTestPlanFunction, SqlTestPlanModel, SqlTestPlanPayload, SqlTestPlanSeed, SqlTestPlanTest,
 };
 
 use crate::compiled_views::main::compiled_models::name_object::name_object;
@@ -52,6 +53,8 @@ pub(crate) struct PlanningRequest<'py> {
     pub(crate) render_sql: bool,
     pub(crate) include_plan: bool,
     pub(crate) max_unit_test_real_models: Option<usize>,
+    /// The project's compiled seeds, which a test that does not mock one reads from its file.
+    pub(crate) seeds: Vec<Bound<'py, PyAny>>,
 }
 
 /// The chain request: compiled models and the tests whose chains to resolve.
@@ -130,6 +133,69 @@ fn planning_batch(mut request: PlanningRequest<'_>) -> PyResult<SqlTestPlanBatch
         include_plan: request.include_plan,
         lexical_syntax: request.lexical_syntax.into(),
         max_unit_test_real_models: request.max_unit_test_real_models,
+        seeds: request
+            .seeds
+            .iter()
+            .map(plan_seed)
+            .collect::<PyResult<_>>()?,
+    })
+}
+
+/// A compiled seed with its CSV settings, and the values its loader reads as NULL.
+fn plan_seed(seed: &Bound<'_, PyAny>) -> PyResult<SqlTestPlanSeed> {
+    let seed_file: Bound<'_, PyAny> = native_field(seed, "seed_file")?;
+    let schema_entry: Bound<'_, PyAny> = native_field(seed, "schema_entry")?;
+    let csv: Bound<'_, PyAny> = native_field(&schema_entry, "csv_settings")?;
+    let columns: Vec<(String, Option<String>)> = native_field(&schema_entry, "columns")?
+        .try_iter()?
+        .map(|column| {
+            let column = column?;
+            Ok((
+                native_field(&column, "name")?.extract()?,
+                native_field(&column, "type")?.extract()?,
+            ))
+        })
+        .collect::<PyResult<_>>()?;
+    let na_values: Bound<'_, PyAny> = native_field(&csv, "na_values")?;
+    let mut null_values: Vec<String> = Vec::new();
+    if native_field(&csv, "keep_default_na")?.extract::<Option<bool>>()? != Some(false) {
+        null_values.push(String::new());
+    }
+    let mut column_null_values: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    if na_values.is_instance_of::<PyTuple>() {
+        for value in na_values.try_iter()? {
+            let value: String = value?.str()?.extract()?;
+            if !null_values.contains(&value) {
+                null_values.push(value);
+            }
+        }
+    } else if let Ok(by_column) = na_values.cast::<PyDict>() {
+        for (column, values) in by_column.iter() {
+            column_null_values.insert(
+                column.extract()?,
+                values
+                    .try_iter()?
+                    .map(|value| value?.str()?.extract())
+                    .collect::<PyResult<_>>()?,
+            );
+        }
+    }
+    Ok(SqlTestPlanSeed {
+        name: native_field(seed, "name")?.extract()?,
+        path: native_field(&seed_file, "relative_path")?
+            .str()?
+            .extract::<String>()?
+            .replace('\\', "/"),
+        file_path: native_field(&seed_file, "file_path")?.extract()?,
+        columns,
+        delimiter: native_field(&csv, "delimiter")?.extract()?,
+        quotechar: native_field(&csv, "quotechar")?.extract()?,
+        escapechar: native_field(&csv, "escapechar")?.extract()?,
+        doublequote: native_field(&csv, "doublequote")?.extract()?,
+        skipinitialspace: native_field(&csv, "skipinitialspace")?.extract()?,
+        encoding: native_field(&csv, "encoding")?.extract()?,
+        null_values,
+        column_null_values,
     })
 }
 

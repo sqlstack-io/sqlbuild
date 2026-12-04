@@ -41,6 +41,7 @@ use crate::compiler::_helpers::sql_tests::relation_markers::named_marker_calls;
 use crate::compiler::_helpers::sql_tests::rendering::{
     RenderRequest, render_comparison_sql, rendered_chain_steps, sql_test_parser,
 };
+use crate::compiler::_helpers::sql_tests::seed_file_mocks::SeedFileMocks;
 use crate::compiler::_helpers::sql_tests::simple_template::simple_analysis_template;
 use crate::compiler::models::{
     SqlTestAssertionStep, SqlTestChainBatch, SqlTestChainStep, SqlTestCte, SqlTestPlan,
@@ -105,6 +106,8 @@ struct ProjectContext {
     max_real_models: Option<usize>,
     /// Each model query's reserved CTE name, since every test reading the model checks it.
     reserved_ctes: Arc<Mutex<HashMap<String, Option<String>>>>,
+    /// Each seed's file mock, for a test that reads the seed without mocking it.
+    seed_files: Arc<SeedFileMocks>,
 }
 
 #[derive(Clone, Debug)]
@@ -544,7 +547,9 @@ pub(crate) fn plan_batch(request: SqlTestPlanBatch) -> Result<SqlTestPlanBatchOu
     };
     let rejects_nested_with =
         SliceDialect::new(request.sql_analysis_dialect.as_deref()).rejects_nested_with();
+    let lexical_syntax: LexicalSyntax = request.lexical_syntax.clone();
     let context = ProjectContext {
+        seed_files: Arc::new(SeedFileMocks::new(request.seeds, &lexical_syntax)),
         models: request
             .models
             .into_iter()
@@ -782,16 +787,6 @@ fn plan_model_test(
         &fixtures.mock_table_functions,
         (context.parser, &context.patterns.lexical),
     );
-    fixtures.scope = ScopeGraph::new(&ScopeRequest {
-        fixtures: &fixtures,
-        patterns: &context.patterns,
-        file_label: &plan.file_label,
-        rename_dialect: (context.sql_analysis_enabled || context.rejects_nested_with)
-            .then_some(context.parser),
-        flat_dialect: context.rejects_nested_with,
-        slice_dialect: SliceDialect::new(Some(&context.dialect)),
-        read_helper_names: &plan.reads.read_helper_names,
-    })?;
     let expected_names = chain_root_names(
         plan.expected_model_names,
         &plan.reads,
@@ -844,6 +839,26 @@ fn plan_model_test(
     }
     let mut warnings: Vec<SqlTestPlanWarning> = Vec::new();
     let mut reported_missing_mocks: HashSet<(&'static str, String)> = HashSet::new();
+    mock_seeds_from_files(
+        SeedFileRequest {
+            test_name: &plan.test_name,
+            chain: &ordered_names,
+            overrides: &plan.model_query_overrides,
+            context,
+        },
+        &mut fixtures,
+        (&mut warnings, &mut reported_missing_mocks),
+    );
+    fixtures.scope = ScopeGraph::new(&ScopeRequest {
+        fixtures: &fixtures,
+        patterns: &context.patterns,
+        file_label: &plan.file_label,
+        rename_dialect: (context.sql_analysis_enabled || context.rejects_nested_with)
+            .then_some(context.parser),
+        flat_dialect: context.rejects_nested_with,
+        slice_dialect: SliceDialect::new(Some(&context.dialect)),
+        read_helper_names: &plan.reads.read_helper_names,
+    })?;
     let mut reachable_mocks: HashSet<String> = HashSet::new();
     let mut analysis_resolved: HashMap<String, AnalysisResolvedSql> = HashMap::new();
     let mut textual_chain: TextualChain = TextualChain::default();
@@ -1331,6 +1346,60 @@ fn resolve_assertion_textual_sql(
         },
         reached,
     ))
+}
+
+struct SeedFileRequest<'a> {
+    test_name: &'a str,
+    chain: &'a [String],
+    overrides: &'a BTreeMap<String, String>,
+    context: &'a ProjectContext,
+}
+
+/// Mock each seed the chain reads and the test does not mock with the seed's file; a seed whose
+/// file can't be the mock fails the test with the reason, in place of the missing-mock error.
+fn mock_seeds_from_files(
+    request: SeedFileRequest<'_>,
+    fixtures: &mut TestFixtures,
+    (warnings, reported): (
+        &mut Vec<SqlTestPlanWarning>,
+        &mut HashSet<(&'static str, String)>,
+    ),
+) {
+    let SeedFileRequest {
+        test_name,
+        chain,
+        overrides,
+        context,
+    } = request;
+    for model_name in chain {
+        let Some(sql) = overrides
+            .get(model_name)
+            .map(String::as_str)
+            .or_else(|| context.models.get(model_name).map(|model| model.query_sql.as_str()))
+        else {
+            continue;
+        };
+        for seed in marker_names(&context.patterns.seed, &context.patterns.lexical, sql) {
+            if fixtures.mock_seeds.contains_key(&seed) {
+                continue;
+            }
+            match context.seed_files.mock_sql(&seed) {
+                Some(Ok(mock_sql)) => {
+                    fixtures.mock_seeds.insert(seed, mock_sql);
+                }
+                Some(Err(reason)) => {
+                    if reported.insert((SEED_FUNCTION, seed)) {
+                        warnings.push(SqlTestPlanWarning {
+                            model_name: Some(model_name.clone()),
+                            severity: "error",
+                            message: format!("test '{test_name}': {reason}"),
+                        });
+                    }
+                }
+                None => {}
+            }
+        }
+    }
 }
 
 fn classify_fixtures(

@@ -2907,3 +2907,86 @@ def build_expected_reference_project_files(*, expected_body: str) -> dict[str, s
             f"__expected__orders AS (\n  {expected_body}\n)\nSELECT 1\n"
         ),
     }
+
+
+SEED_FILE_CURRENCIES_CSV: str = (
+    "code,rate,valid_from,active,note\n"
+    "EUR,1.0850,2026-01-01,true,\n"
+    "GBP,1.2700,2026-02-01,false,NA\n"
+    "JPY,0.0067,2026-03-01,,it's a \\ rate\n"
+)
+
+
+def seed_file_mock_files(
+    *, project_toml: str, currencies_csv: str, test_sql: str
+) -> dict[str, str]:
+    """A project whose `order_rates` model joins orders to the `currencies` seed, with one test.
+
+    Nothing loads the seed, so a test that reads it gets its rows from `currencies_csv` or fails.
+    Its types are valid on Snowflake, DuckDB and Postgres alike.
+    """
+
+    return {
+        "sqlbuild_project.toml": project_toml,
+        "sql/sources/raw_orders.yml": (
+            "sources:\n  - name: raw_orders\n    description: Raw orders.\n"
+            "    schema: raw\n    table: orders\n    columns:\n"
+            "      - {name: order_id, type: INTEGER}\n"
+            "      - {name: currency, type: VARCHAR}\n"
+        ),
+        "sql/seeds/currencies.csv": currencies_csv,
+        "sql/seeds/currencies.yml": (
+            "seeds:\n  - name: currencies\n    description: Exchange rates.\n    columns:\n"
+            "      - {name: code, type: VARCHAR}\n"
+            '      - {name: rate, type: "DECIMAL(10,4)"}\n'
+            "      - {name: valid_from, type: DATE}\n"
+            "      - {name: active, type: BOOLEAN}\n"
+            "      - {name: note, type: VARCHAR}\n"
+        ),
+        "sql/models/order_rates.sql": (
+            "MODEL (description 'Orders with their currency rate.');\n\n"
+            "SELECT o.order_id, c.rate, c.valid_from, c.active, c.note\n"
+            'FROM __source("raw_orders") AS o\n'
+            'JOIN __seed("currencies") AS c ON c.code = o.currency\n'
+        ),
+        "tests/unit/test_order_rates.sql": test_sql,
+    }
+
+
+def seed_file_mock_test_sql(*, expected_rows: str, seed_mock: str = "") -> str:
+    """`test_order_rates`: orders 1 to 3 in GBP, EUR and JPY, the rows it expects, and a mock.
+
+    `expected_rows` is the body of `__expected__order_rates`; `seed_mock`, when given, the body
+    of a `__seed__currencies` CTE that replaces the file.
+    """
+
+    mock: str = f"__seed__currencies AS (\n  {seed_mock}\n),\n" if seed_mock else ""
+    return (
+        "TEST();\n\nWITH\n"
+        "__source__raw_orders AS (\n"
+        "  SELECT 1 AS order_id, 'GBP' AS currency\n"
+        "  UNION ALL SELECT 2, 'EUR' UNION ALL SELECT 3, 'JPY'\n"
+        "),\n"
+        f"{mock}"
+        f"__expected__order_rates AS (\n  {expected_rows}\n)\nSELECT 1\n"
+    )
+
+
+def seed_file_rows_expected(*, jpy_note: str) -> str:
+    """The rows `SEED_FILE_CURRENCIES_CSV` gives `order_rates`, JPY's note spelled `jpy_note`.
+
+    EUR's empty note and JPY's empty `active` are NULL; GBP's `NA` stays text, as `sqb seed`
+    loads it.
+    """
+
+    return (
+        "SELECT 1 AS order_id, CAST(1.2700 AS DECIMAL(10,4)) AS rate,\n"
+        "    CAST('2026-02-01' AS DATE) AS valid_from, FALSE AS active,\n"
+        "    CAST('NA' AS VARCHAR) AS note\n"
+        "  UNION ALL SELECT 2 AS order_id, CAST(1.0850 AS DECIMAL(10,4)) AS rate,\n"
+        "    CAST('2026-01-01' AS DATE) AS valid_from, TRUE AS active,\n"
+        "    CAST(NULL AS VARCHAR) AS note\n"
+        "  UNION ALL SELECT 3 AS order_id, CAST(0.0067 AS DECIMAL(10,4)) AS rate,\n"
+        "    CAST('2026-03-01' AS DATE) AS valid_from, CAST(NULL AS BOOLEAN) AS active,\n"
+        f"    {jpy_note} AS note"
+    )

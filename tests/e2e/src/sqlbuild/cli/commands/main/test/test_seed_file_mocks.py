@@ -1,0 +1,145 @@
+"""`sqb test`: a unit test that doesn't mock a seed reads the seed's CSV file as its mock."""
+
+from pathlib import Path
+from subprocess import CompletedProcess
+
+import duckdb
+import pytest
+
+from tests.e2e.src.sqlbuild.cli.commands.main.test._test_types import SeedFileMockE2ETestCase
+from tests.e2e.src.sqlbuild.cli.commands.main.test.helpers import (
+    SEED_FILE_CURRENCIES_CSV,
+    SNOWFLAKE_FILES,
+    seed_file_mock_files,
+    seed_file_mock_test_sql,
+    seed_file_rows_expected,
+)
+from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import prepare_inline_project, run_sqb
+
+_DUCKDB_PROJECT_TOML: str = (
+    'name = "seed_file_mocks"\nadapter = "duckdb"\n\n'
+    '[connection]\ndatabase = "seed_file_mocks.duckdb"\n'
+)
+_COMMANDS: dict[str, tuple[str, ...]] = {
+    "snowflake": ("--no-color", "test", "--sql", "--run-on", "local"),
+    "duckdb": ("--no-color", "test", "--sql"),
+}
+_PROJECT_TOML: dict[str, str] = {
+    "snowflake": SNOWFLAKE_FILES["sqlbuild_project.toml"],
+    "duckdb": _DUCKDB_PROJECT_TOML,
+}
+# Snowflake reads `\\` in a string literal as one backslash; DuckDB reads `\` as itself.
+_SNOWFLAKE_JPY_NOTE: str = "'it''s a \\\\ rate'"
+_DUCKDB_JPY_NOTE: str = "'it''s a \\ rate'"
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    (
+        SeedFileMockE2ETestCase(
+            description="snowflake run locally reads typed rows, nulls and quotes from the file",
+            adapter="snowflake",
+            currencies_csv=SEED_FILE_CURRENCIES_CSV,
+            test_sql=seed_file_mock_test_sql(
+                expected_rows=seed_file_rows_expected(jpy_note=_SNOWFLAKE_JPY_NOTE)
+            ),
+            expected_exit_code=0,
+            expected_text="PASS=1  FAIL=0",
+        ),
+        SeedFileMockE2ETestCase(
+            description="duckdb warehouse reads the file, not a seed table it never loaded",
+            adapter="duckdb",
+            currencies_csv=SEED_FILE_CURRENCIES_CSV,
+            test_sql=seed_file_mock_test_sql(
+                expected_rows=seed_file_rows_expected(jpy_note=_DUCKDB_JPY_NOTE)
+            ),
+            expected_exit_code=0,
+            expected_text="PASS=1  FAIL=0",
+        ),
+        SeedFileMockE2ETestCase(
+            description="a changed value in the file fails the test",
+            adapter="snowflake",
+            currencies_csv=SEED_FILE_CURRENCIES_CSV.replace("GBP,1.2700", "GBP,1.5000"),
+            test_sql=seed_file_mock_test_sql(
+                expected_rows=seed_file_rows_expected(jpy_note=_SNOWFLAKE_JPY_NOTE)
+            ),
+            expected_exit_code=1,
+            expected_text="expected 1.2700, actual 1.5000",
+        ),
+        SeedFileMockE2ETestCase(
+            description="a __seed__ mock replaces the file",
+            adapter="duckdb",
+            currencies_csv=SEED_FILE_CURRENCIES_CSV,
+            test_sql=seed_file_mock_test_sql(
+                seed_mock=(
+                    "SELECT 'GBP' AS code, CAST(2.0 AS DECIMAL(10,4)) AS rate,"
+                    " CAST('2030-01-01' AS DATE) AS valid_from, TRUE AS active,"
+                    " CAST('mocked' AS VARCHAR) AS note"
+                ),
+                expected_rows=(
+                    "SELECT 1 AS order_id, CAST(2.0 AS DECIMAL(10,4)) AS rate,"
+                    " CAST('2030-01-01' AS DATE) AS valid_from, TRUE AS active,"
+                    " CAST('mocked' AS VARCHAR) AS note"
+                ),
+            ),
+            expected_exit_code=0,
+            expected_text="PASS=1  FAIL=0",
+        ),
+        SeedFileMockE2ETestCase(
+            description="a file with only its header is a seed with no rows",
+            adapter="snowflake",
+            currencies_csv="code,rate,valid_from,active,note\n",
+            test_sql=seed_file_mock_test_sql(
+                expected_rows=(
+                    "SELECT CAST(NULL AS INTEGER) AS order_id, CAST(NULL AS DECIMAL(10,4)) AS rate,"
+                    " CAST(NULL AS DATE) AS valid_from, CAST(NULL AS BOOLEAN) AS active,"
+                    " CAST(NULL AS VARCHAR) AS note WHERE 1 = 0"
+                )
+            ),
+            expected_exit_code=0,
+            expected_text="PASS=1  FAIL=0",
+        ),
+        SeedFileMockE2ETestCase(
+            description="a file over 256 KiB fails the test and says to mock the seed",
+            adapter="duckdb",
+            currencies_csv=SEED_FILE_CURRENCIES_CSV
+            + "".join(f"X{row:06d},1.0000,2026-01-01,true,padding\n" for row in range(9000)),
+            test_sql=seed_file_mock_test_sql(
+                expected_rows=seed_file_rows_expected(jpy_note=_DUCKDB_JPY_NOTE)
+            ),
+            expected_exit_code=1,
+            expected_text=(
+                "more than the 262144 a test reads from a file;"
+                " mock it with a `__seed__currencies` CTE"
+            ),
+        ),
+    ),
+    ids=lambda case: case.description,
+)
+def test_given_unit_test_reading_an_unmocked_seed_when_testing_then_the_seed_file_is_its_mock(
+    tmp_path: Path, test_case: SeedFileMockE2ETestCase
+) -> None:
+    project: Path = prepare_inline_project(
+        tmp_path=tmp_path,
+        project_name="seed_file_mocks",
+        repo_files=seed_file_mock_files(
+            project_toml=_PROJECT_TOML[test_case.adapter],
+            currencies_csv=test_case.currencies_csv,
+            test_sql=test_case.test_sql,
+        ),
+    )
+
+    result: CompletedProcess[str] = run_sqb(
+        command=_COMMANDS[test_case.adapter], project_dir=project
+    )
+
+    output: str = result.stdout + result.stderr
+    assert result.returncode == test_case.expected_exit_code, output
+    assert test_case.expected_text in output, output
+    warehouse: Path = project / "seed_file_mocks.duckdb"
+    if warehouse.exists():
+        with duckdb.connect(str(warehouse), read_only=True) as connection:
+            tables: list[tuple[str]] = connection.execute(
+                "SELECT table_name FROM information_schema.tables"
+            ).fetchall()
+        assert ("currencies",) not in tables

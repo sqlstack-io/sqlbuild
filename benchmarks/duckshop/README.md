@@ -118,6 +118,8 @@ project and does not change it:
   `tests/scenarios/edge_cases/`;
 - raw `edge__*` sources in `sql/sources/edge_cases.yml`, loaded by `python/nodes/loaders/edge_cases.py` from
   fixed rows that `data_scale` does not change, so core data and core expectations stay the same;
+- seeds in `sql/seeds/edge_cases/`, tagged `edge_case`, whose CSV files spell values that are easy
+  to read wrongly, such as `yes`/`no` booleans, empty numbers and quoted commas;
 - Python functions in `sql/functions/python/edge_*.py`, tagged `edge_case`, and their tests in
   `tests/unit/functions/python/test_edge_*.sql`;
 - a SQL table function, `sql/functions/sql/edge_basket_lines_for.sql`, and a JavaScript function,

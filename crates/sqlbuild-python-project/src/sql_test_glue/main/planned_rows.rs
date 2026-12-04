@@ -53,6 +53,7 @@ pub fn planned_rows<'py>(
             "unit_test_max_real_models",
         )?
         .extract()?,
+        seeds: native_field(project, "seeds")?.extract()?,
     };
     let (rows, planning_ns, rendering_ns) = match plan_compiled_sql_tests(py, request) {
         Ok(value) => value,

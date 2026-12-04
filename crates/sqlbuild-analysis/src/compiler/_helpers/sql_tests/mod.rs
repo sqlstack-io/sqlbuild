@@ -20,6 +20,7 @@ pub(crate) mod real_model_limit;
 pub mod reference_calls;
 pub mod relation_markers;
 pub mod rendering;
+pub(crate) mod seed_file_mocks;
 pub mod scenario_extraction;
 pub(crate) mod scenario_scope;
 pub(crate) mod simple_template;
