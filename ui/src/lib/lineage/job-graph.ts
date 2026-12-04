@@ -6,7 +6,7 @@ import type { CatalogNode, JobGroupMember, RunRef } from '$lib/api';
 import { shortName } from '$lib/build-area/labels';
 import { cardData } from './catalog-graph';
 import { BOX_HEADER, BOX_PAD, CARD_GAP, CARD_HEIGHT, CARD_WIDTH, MARGIN } from './geometry';
-import { longestPaths, setRankedEdges } from './layout';
+import { layoutCompound, longestPaths, setRankedEdges } from './layout';
 
 const EMPTY_HEIGHT = 44;
 /** A collapsed box shows only its header. */
@@ -231,7 +231,7 @@ export function layoutJobGraph(nodes: Node[], edges: Edge[]): Node[] {
 	const topPairs = pairsAmong(new Set(nodes.filter((n) => !n.parentId).map((n) => n.id)), (id) => parentOf.get(id) ?? id);
 	// Lineage that leaves a box and comes back, as when a narrow job builds a node in the middle of a
 	// broad job's chain, can't be drawn box by box without an edge running backwards.
-	if (loopsOf(topPairs).size) return layoutCompound(nodes, edges, size, children);
+	if (loopsOf(topPairs).size) return layoutCompound(nodes, edges, { size: (n) => (n.type === 'job' ? { width: n.width ?? CARD_WIDTH + 2 * BOX_PAD, height: n.height ?? EMPTY_HEIGHT } : size(n)), nodesep: BOX_GAP });
 
 	const inside = new Map<string, Map<string, Rect>>();
 	const outer: Item[] = [];
@@ -296,54 +296,4 @@ export function loopsOf(pairs: Iterable<readonly [string, string]>): Map<string,
 	};
 	for (const v of out.keys()) if (!index.has(v)) visit(v);
 	return loops;
-}
-
-/**
- * Lays the whole graph out at once, boxes and cards together, so lineage between boxes always runs
- * left to right. Columns don't wrap, so a large job draws taller.
- */
-function layoutCompound(nodes: Node[], edges: Edge[], size: (n: Node) => { width: number; height: number }, children: Map<string, Node[]>): Node[] {
-	const g = new dagre.graphlib.Graph({ compound: true });
-	g.setGraph({ rankdir: 'LR', ranksep: 64, nodesep: BOX_GAP, marginx: MARGIN, marginy: MARGIN });
-	g.setDefaultEdgeLabel(() => ({}));
-	for (const n of nodes) {
-		if (n.type === 'job' && children.has(n.id)) g.setNode(n.id, {});
-		else if (n.type === 'job') g.setNode(n.id, { width: n.width ?? CARD_WIDTH + 2 * BOX_PAD, height: n.height ?? EMPTY_HEIGHT });
-		else g.setNode(n.id, size(n));
-	}
-	for (const n of nodes) if (n.parentId) g.setParent(n.id, n.parentId);
-	// Dagre can't route edges to a box with children, so an edge to a box goes to its first card.
-	const anchor = (id: string) => children.get(id)?.[0]?.id ?? id;
-	for (const e of edges) g.setEdge(anchor(e.source), anchor(e.target));
-	dagre.layout(g);
-
-	const topLeft = (n: Node) => {
-		const p = g.node(n.id);
-		const { width, height } = size(n);
-		return { x: p.x - width / 2, y: p.y - height / 2, width, height };
-	};
-	const boxes = new Map<string, Rect>();
-	for (const n of nodes) {
-		if (n.type !== 'job') continue;
-		const kids = (children.get(n.id) ?? []).map(topLeft);
-		if (!kids.length) {
-			const p = g.node(n.id);
-			const width = n.width ?? CARD_WIDTH + 2 * BOX_PAD;
-			const height = n.height ?? EMPTY_HEIGHT;
-			boxes.set(n.id, { x: p.x - width / 2, y: p.y - height / 2, width, height });
-			continue;
-		}
-		const left = Math.min(...kids.map((k) => k.x)) - BOX_PAD;
-		const top = Math.min(...kids.map((k) => k.y)) - BOX_PAD - BOX_HEADER;
-		const right = Math.max(...kids.map((k) => k.x + k.width)) + BOX_PAD;
-		const bottom = Math.max(...kids.map((k) => k.y + k.height)) + BOX_PAD;
-		boxes.set(n.id, { x: left, y: top, width: right - left, height: bottom - top });
-	}
-	return nodes.map((n) => {
-		const box = boxes.get(n.id);
-		if (box) return { ...n, position: { x: box.x, y: box.y }, width: box.width, height: box.height };
-		const own = topLeft(n);
-		const parent = n.parentId ? boxes.get(n.parentId) : undefined;
-		return { ...n, position: parent ? { x: own.x - parent.x, y: own.y - parent.y } : { x: own.x, y: own.y } };
-	});
 }
