@@ -79,10 +79,13 @@
 		selection.applyDraft();
 		return true;
 	}
-	/** Enter outside a field or button, such as on the graph just picked from, adds the picks too. */
+	/** Enter on the graph just picked from, or with nothing focused, adds the picks too. */
 	function onwindowkey(e: KeyboardEvent) {
-		if (e.key !== 'Enter' || e.defaultPrevented || !selection.draft.length) return;
-		if ((e.target as Element | null)?.closest('input, textarea, select, button, a, [contenteditable]')) return;
+		if (e.key !== 'Enter' || !selection.draft.length) return;
+		// Only from the graph the picks came from, or from nowhere in particular: lists and fields keep their own Enter.
+		const target = e.target as Element | null;
+		if (target !== document.body && !target?.closest('.svelte-flow')) return;
+		if (target?.closest('input, textarea, select, button, a, [contenteditable]')) return;
 		// Before the graph's own Enter, which would select the card just picked.
 		e.preventDefault();
 		e.stopPropagation();
