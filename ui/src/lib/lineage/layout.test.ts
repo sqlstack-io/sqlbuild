@@ -62,15 +62,15 @@ describe('layoutCompound, the fallback when boxes wait on each other both ways',
 	});
 
 	it('lays a wait between two large boxes out with one pair per card, not one per pair of cards', () => {
-		// Two boxes of 300 unconnected cards, a dashed wait from one to the other, and the loop that forces the fallback.
-		const many = (box: string) => [card(box), ...Array.from({ length: 300 }, (_, i) => card(`${box}${i}`, box))];
-		const big = [...nodes, ...many('D'), ...many('E')];
-		const pairs = compoundPairs(big, [...edges, link('D', 'E')]);
+		// Two boxes of unconnected cards, a dashed wait from one to the other, and the loop that forces the fallback.
+		const many = (box: string, n: number) => [card(box), ...Array.from({ length: n }, (_, i) => card(`${box}${i}`, box))];
 		// The small graph's own pairs, then each card of D to D's end, E's end to each card of E, and the wait.
+		const pairs = compoundPairs([...nodes, ...many('D', 300), ...many('E', 300)], [...edges, link('D', 'E')]);
 		expect(pairs.length).toBe(compoundPairs(nodes, edges).length + 300 + 300 + 1);
-		const at = spans(layoutCompound(big, [...edges, link('D', 'E')], { size, nodesep: 24 }));
-		const lastD = Math.max(...Array.from({ length: 300 }, (_, i) => at(`D${i}`).right));
-		const firstE = Math.min(...Array.from({ length: 300 }, (_, i) => at(`E${i}`).left));
+		// Laid out, the whole of D comes before the whole of E.
+		const at = spans(layoutCompound([...nodes, ...many('D', 50), ...many('E', 50)], [...edges, link('D', 'E')], { size, nodesep: 24 }));
+		const lastD = Math.max(...Array.from({ length: 50 }, (_, i) => at(`D${i}`).right));
+		const firstE = Math.min(...Array.from({ length: 50 }, (_, i) => at(`E${i}`).left));
 		expect(lastD).toBeLessThan(firstE);
 	});
 

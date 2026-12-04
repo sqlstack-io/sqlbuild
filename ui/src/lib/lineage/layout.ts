@@ -69,7 +69,7 @@ function dagreLayout(nodes: Node[], edges: Edge[], opts: LayoutOptions, size: (n
 	);
 }
 
-/** Edges as source and target, with the fewest columns between them when not 1: 0 lets both share a column. */
+/** Edges as source and target, with the fewest columns between them when not 1; dagre needs at least 1. */
 type Pairs = ReadonlyArray<readonly [string, string] | readonly [string, string, number]>;
 
 /** Each node's longest-path rank: the most columns any path to it spans, so every source ranks 0. */
