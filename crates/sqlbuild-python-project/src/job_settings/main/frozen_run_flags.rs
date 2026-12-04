@@ -1,13 +1,16 @@
 //! The command-line flags of a frozen run's settings.
 
+use std::path::PathBuf;
+
 use pyo3::exceptions::PyValueError;
-use pyo3::prelude::{Bound, PyAny, PyResult};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
 use sqlbuild_cli::argv::main::command_settings_arguments::command_settings_arguments;
 use sqlbuild_cli::argv::main::job_run_arguments::job_run_arguments;
 use sqlbuild_cli::argv::main::job_settings_arguments::job_settings_arguments;
 use sqlbuild_orchestration::runs::models::{RunCommand, RunRequest, RunWindow};
 
 use crate::job_settings::_helpers::job_run_settings::job_run_settings;
+use crate::job_settings::_helpers::named_job_build_settings::job_run_whole_settings;
 use crate::job_settings::constants::WINDOW_CURSOR_SETTINGS;
 use crate::job_settings::models::FrozenRunFlags;
 
@@ -36,7 +39,14 @@ pub fn frozen_run_flags(
         .clone()
         .filter(|_| frozen.command == RunCommand::Build);
     let flags: Vec<String> = match &job_build {
-        Some(job) => job_run_arguments(job, &settings),
+        Some(job) => job_run_arguments(
+            job,
+            &job_run_whole_settings(
+                project_dir.py(),
+                settings.clone(),
+                &project_dir.extract::<PathBuf>()?,
+            )?,
+        ),
         None if frozen.command == RunCommand::Build => job_settings_arguments(&settings),
         None => command_settings_arguments(frozen.command.as_str(), &settings),
     }

@@ -182,7 +182,7 @@ export type LocationDetail = {
 
 /** A target's worst open fact as the server names it, any of its open problems included, and whether it stops runs. */
 export type LocationVerdictFact = {
-	fact: 'not_checking_in' | 'cant_connect' | 'deploy_failed' | 'deploy_failed_on_previous' | 'sync_failing' | 'sync_stalled' | 'missing_secrets' | 'change_plan_failed' | 'discovery_failed' | 'schedule_overdue' | 'trigger_skipped' | 'sink_failing' | 'recall_backlog' | 'calendar_low' | 'calendar_times_dropped' | 'sensor_rechecked' | 'event_skipped' | 'starting' | 'not_tested' | 'healthy';
+	fact: 'not_checking_in' | 'cant_connect' | 'deploy_failed' | 'deploy_failed_on_previous' | 'sync_failing' | 'sync_stalled' | 'missing_secrets' | 'change_plan_failed' | 'discovery_failed' | 'schedule_overdue' | 'trigger_skipped' | 'sink_failing' | 'recall_prune_soon' | 'recall_runs_lost' | 'recall_backlog' | 'calendar_low' | 'calendar_times_dropped' | 'sensor_rechecked' | 'event_skipped' | 'starting' | 'not_tested' | 'healthy';
 	stopsRuns: boolean;
 };
 
@@ -282,8 +282,10 @@ export type EffectiveWarehouse = {
 	job: string | null;
 	/** Null when nothing sets one, so the user's default warehouse applies. */
 	warehouse: string | null;
+	/** The target's name for it, e.g. `large`; null when the connection sets it. */
+	name: string | null;
 	origin: 'target' | 'connection' | 'job' | 'request' | 'default';
-	/** e.g. `sqlbuild_project.toml [targets.prod.warehouses] build`. */
+	/** e.g. `sqlbuild_project.toml [targets.prod] build_warehouse = "large"`. */
 	setting: string | null;
 	/** The environment variables the setting names directly with `ENV:`, e.g. `SNOWFLAKE_WAREHOUSE`; not through a var. */
 	environment: string[];

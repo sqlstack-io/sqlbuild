@@ -23,7 +23,7 @@ The command reports four groups of checks:
 
 **Runtime** - SQLBuild version, Python version, Python path, OS info.
 
-**Configuration** - Finds and validates `sqlbuild_project.toml`, loads `sqlbuild_local.toml` if present, shows the [env file](../concepts/project-configuration.md#env-file) and how many variables came from it, resolves the adapter, active target, connection, database, and schema. For Snowflake it also shows the warehouse each [command group](../concepts/adapters/snowflake.md#command-group-warehouses) connects with and where that value came from.
+**Configuration** - Finds and validates `sqlbuild_project.toml`, loads `sqlbuild_local.toml` if present, shows the [env file](../concepts/project-configuration.md#env-file) and how many variables came from it, resolves the adapter, active target, connection, database, and schema. For Snowflake it also shows the warehouse each [command group](../concepts/adapters/snowflake.md#command-group-warehouses) connects with and where that value came from. Each job with a `warehouse` that may run on the selected target gets a `job <name> warehouse` row: the warehouse its name means there, an error for a name the target doesn't define, or `not applied` when the adapter has no warehouse. `--warehouse` omits them.
 
 **Providers** - Counts the [providers](../concepts/python-nodes/providers.md) whose [secrets](../concepts/python-nodes/providers.md#secrets) are all set, and lists each missing secret as `WARN`. When every secret is set it prints one line. `--verbose` lists every provider and secret, and marks a secret the env file set as `set from env file`. Values are never shown.
 
@@ -34,7 +34,7 @@ Providers:
   more: sqb debug --verbose lists every provider [SKIP]
 ```
 
-**Connection** - Displays connection settings as `sqb debug` itself uses them, with the `query` warehouse group applied (secrets are masked), attempts to connect to the warehouse, and runs `SELECT 1` to verify query execution.
+**Connection** - Displays connection settings as `sqb debug` itself uses them, with the target's `query_warehouse` applied (secrets are masked), attempts to connect to the warehouse, and runs `SELECT 1` to verify query execution.
 
 ## Flags
 
@@ -43,7 +43,7 @@ Providers:
 | `--no-connection` | Skip the connection and query tests. Useful for validating config without warehouse access. |
 | `--json` | Output results as JSON instead of formatted text, with `missing_secrets` counting the unset provider secrets and `history_reads_wake_compute` saying whether reading warehouse history starts billed compute. |
 | `--verbose` | List every provider and secret setting, set or missing. |
-| `--warehouse <name>` | Snowflake warehouse for this invocation; overrides the target's `query` [warehouse group](../concepts/adapters/snowflake.md#command-group-warehouses) and the connection warehouse |
+| `--warehouse <name>` | Name of a warehouse of the selected target to run on; overrides the target's `query_warehouse` and the connection warehouse ([Command-group warehouses](../concepts/adapters/snowflake.md#command-group-warehouses)) |
 
 ## Example
 
@@ -70,9 +70,10 @@ Configuration:
   connection: snowflake_dev [OK resolved]
   database: ANALYTICS [OK resolved]
   schema: DEV [OK resolved]
-  build warehouse: BUILD_WH [OK sqlbuild_project.toml [targets.dev.warehouses] build]
+  build warehouse: BUILD_WH [OK sqlbuild_project.toml [targets.dev] build_warehouse = "build"]
   query warehouse: TRANSFORM_WH [OK connection warehouse]
   sync warehouse: TRANSFORM_WH [OK connection warehouse]
+  job nightly_orders warehouse: LARGE_WH [OK job nightly_orders warehouse = "large"]
 
 Providers:
   providers: none discovered [OK none discovered]

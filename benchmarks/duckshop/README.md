@@ -122,7 +122,10 @@ project and does not change it:
   `tests/unit/functions/python/test_edge_*.sql`;
 - a SQL table function, `sql/functions/sql/edge_basket_lines_for.sql`, and a JavaScript function,
   `edge_running_peaks`, that a pre-hook of `int_edge_basket_running_peaks` creates
-  (`sql/models/intermediate/edge_cases/_sqlbuild/_hooks/sql/`) and SQLBuild does not declare.
+  (`sql/models/intermediate/edge_cases/_sqlbuild/_hooks/sql/`) and SQLBuild does not declare;
+- jobs, job groups and sensors in `orchestration/*/edge_cases/`, among them
+  `edge_named_warehouse_job`, which names a warehouse only the `edge` target defines and is limited
+  to that target.
 
 It has 179 models (14 staging, 145 intermediate, 20 marts), 5 Python functions, a SQL table
 function, a hook-created JavaScript function, 207 unit tests and 5 scenarios, in nine groups:

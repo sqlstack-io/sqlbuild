@@ -111,15 +111,6 @@ pub(crate) fn unknown_keys(values: &[(String, AuthoredValue)], allowed: &[&str])
     unknown
 }
 
-/// `re.fullmatch(r"^[A-Za-z_][A-Za-z0-9_]*$", text)`.
-pub(crate) fn is_identifier(text: &str) -> bool {
-    let mut characters = text.chars();
-    characters
-        .next()
-        .is_some_and(|first| first.is_ascii_alphabetic() || first == '_')
-        && characters.all(|character| character.is_ascii_alphanumeric() || character == '_')
-}
-
 /// A failure of `kind` with `message` and no help.
 pub(crate) fn failure(kind: FailureKind, message: String) -> ParseStop {
     ParseStop::Failed(DiscoveryFailure::new(kind, message))

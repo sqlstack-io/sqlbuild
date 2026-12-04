@@ -59,6 +59,10 @@ STRICT_JSON_OUTPUT = false
 connection = "edge"
 database = "DUCKSHOP"
 schema = "EDGE"
+
+# Only the edge target defines the warehouse name edge_named_warehouse_job chooses, so that job runs only here.
+[targets.edge.warehouses]
+edge_reports = "EXAMPLE_WH"
 # <<< edge-case area
 
 # >>> edge-case area (scripts/core_project.py leaves this block out of the core copy)

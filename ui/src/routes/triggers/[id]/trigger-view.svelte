@@ -35,6 +35,7 @@
 			error = e instanceof Error ? e.message : String(e);
 		} finally {
 			busy = false;
+			res.refresh();
 		}
 	}
 	function setState(state: TriggerState) {
@@ -86,7 +87,7 @@
 						<TickLog ticks={t.ticks} />
 					</section>
 				{:else}
-					<SensorPanel trigger={t} />
+					<SensorPanel trigger={t} onchange={res.refresh} />
 				{/if}
 				{#if t.declaration}
 					<section>

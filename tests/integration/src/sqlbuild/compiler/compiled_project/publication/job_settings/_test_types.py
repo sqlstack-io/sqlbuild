@@ -33,6 +33,27 @@ class LoaderWarehouseTestCase:
 
 
 @dataclass(frozen=True)
+class LocationWarehouseTestCase:
+    description: str
+    command: tuple[str, ...]
+    expected_switches: set[str]
+
+
+@dataclass(frozen=True)
+class PublishedJobRunTestCase:
+    description: str
+    job_key: str
+    expected_amounts: list[tuple[int]]
+
+
+@dataclass(frozen=True)
+class WarehouseFailureTestCase:
+    description: str
+    job_key: str
+    expected_error: str
+
+
+@dataclass(frozen=True)
 class StalledWorkTestCase:
     description: str
     kind: str

@@ -3,6 +3,7 @@
 use crate::errors::ConfigError;
 use crate::header_metadata::_helpers::text::non_blank_text;
 use crate::types::{AuthoredNode, NodeKind};
+use sqlbuild_core::identifier_text::main::is_ascii_identifier::is_ascii_identifier;
 
 pub(crate) fn factory_references<N: AuthoredNode>(
     raw: &N,
@@ -25,7 +26,7 @@ pub(crate) fn factory_references<N: AuthoredNode>(
                 "{path} model audit_factories entries must be bare identifiers"
             )));
         };
-        if !is_bare_identifier(&value) {
+        if !is_ascii_identifier(&value) {
             return Err(ConfigError::compile(format!(
                 "{path} model audit_factories entry '{value}' must be a bare identifier"
             )));
@@ -74,13 +75,4 @@ pub(crate) fn duplicate_identity(
         seen.push(identity);
     }
     Ok(())
-}
-
-/// Python's `re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", value)`.
-fn is_bare_identifier(value: &str) -> bool {
-    let mut characters = value.chars();
-    characters
-        .next()
-        .is_some_and(|first| first.is_ascii_alphabetic() || first == '_')
-        && characters.all(|character| character.is_ascii_alphanumeric() || character == '_')
 }

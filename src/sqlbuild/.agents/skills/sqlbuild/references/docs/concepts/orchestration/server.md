@@ -258,6 +258,8 @@ retries every 5s and marks webhook forwarding degraded). Set
 | `calendar_times_dropped` | Publish dropped due calendar times | `trigger_id`, `snapshot_id`, `times` |
 | `unreadable_event_skipped` | Webhook or sensor skipped an unreadable stored event | `storage_id`, `event_id`, `event_type`, `location_id`, `target`, `reason` |
 | `control_session_cut_off` | Control DB terminated an overdue/idle session | `idle`, `cut_at`, `error` |
+| `recall_prune_soon` | Oldest run waiting for a target's Recall store is halfway to deletion | `location_id`, `target`, `missing`, `oldest_missing_at`, `prunes_at` |
+| `recall_run_lost` | A run's log was deleted before the target's Recall store held it | `location_id`, `target`, `run_id`, `job_key`, `ended_at` |
 
 #### Fields of `run_failed`
 

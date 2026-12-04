@@ -22,6 +22,8 @@ utoipa.workspace = true
 rustix.workspace = true
 
 [dev-dependencies]
+# The progress handler counts SQLite VM instructions for the lookup guard.
+rusqlite = { workspace = true, features = ["hooks"] }
 tempfile.workspace = true
 
 [lints]

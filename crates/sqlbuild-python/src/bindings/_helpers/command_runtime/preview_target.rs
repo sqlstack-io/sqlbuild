@@ -6,8 +6,8 @@ use pyo3::prelude::{
 use pyo3::{pyfunction, wrap_pyfunction};
 use sqlbuild_config::command_connection::main::check_preview_target::check_preview_target;
 
-use crate::bindings::_helpers::command_runtime::runtime_errors::raised;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
+use sqlbuild_python_front::contracts::main::raised_connection_error::raised_connection_error;
 
 fn target_names(config: &Bound<'_, PyAny>) -> PyResult<Vec<String>> {
     native_field(config, "targets")?
@@ -34,7 +34,8 @@ pub(crate) fn validate_preview_target(
         &discovered_inputs,
         "local_config",
     )?)?);
-    check_preview_target(&as_target, &command_name, &configured).map_err(|error| raised(py, error))
+    check_preview_target(&as_target, &command_name, &configured)
+        .map_err(|error| raised_connection_error(py, error))
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {

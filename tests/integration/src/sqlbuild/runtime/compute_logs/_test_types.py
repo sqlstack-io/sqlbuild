@@ -12,3 +12,14 @@ class StorageLockTestCase:
     description: str
     script: str
     expected_stdout: str
+
+
+@dataclass(frozen=True)
+class InterruptedLoggingTestCase:
+    """The logging routes, the main thread's work when interrupted, then the other thread's."""
+
+    description: str
+    routes: str
+    main_work: str
+    statement_work: str
+    expected_stdout: str

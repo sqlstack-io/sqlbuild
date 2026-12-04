@@ -1,18 +1,24 @@
 //! Run log retention deletes whole worker logs by age or count and keeps runs and their history.
 
+use chrono::{TimeDelta, Utc};
 use serde_json::{Value, json};
 
 use uuid::Uuid;
 
 use crate::credentials::tests::location_helpers::create_location;
+use crate::platform::_helpers::health::problems::location_problems;
 use crate::platform::_helpers::maintenance::retention::prune_run_logs;
 use crate::platform::main::health::report_location_health::report_location_health;
-use crate::platform::models::{LocationHealth, LocationHealthReport};
+use crate::platform::models::{LocationFact, LocationHealth, LocationHealthReport};
 use crate::runs::models::RunLogRetention;
 use crate::runs::tests::helpers::{logged_worker, rows, seed_logged_runs, snapshot};
 use crate::runs::tests::test_types::RunLogRetentionTestCase;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
+use crate::store::main::begin::begin;
+use crate::store::main::commit::commit;
 use crate::store::main::migrate_store::migrate_store;
+use crate::store::main::query::query;
+use crate::store::models::{Parameter, TransactionMode};
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
 
@@ -38,7 +44,7 @@ fn given_finished_runs_past_age_or_count_when_logs_are_pruned_then_whole_logs_go
         RunLogRetentionTestCase {
             description: "SQLite: a target copying Recall to its own store keeps its runs by age alone",
             backend: Backend::Sqlite,
-            delivery_reports: &[1],
+            delivery_reports: &[(0, None, 0, None)],
             expectations: "/delivering",
             expected_artifacts: 4,
             expected_runs: 4,
@@ -46,7 +52,93 @@ fn given_finished_runs_past_age_or_count_when_logs_are_pruned_then_whole_logs_go
         RunLogRetentionTestCase {
             description: "PostgreSQL: a target copying Recall to its own store keeps its runs by age alone",
             backend: Backend::Postgres,
-            delivery_reports: &[1],
+            delivery_reports: &[(0, None, 0, None)],
+            expectations: "/delivering",
+            expected_artifacts: 4,
+            expected_runs: 4,
+        },
+        RunLogRetentionTestCase {
+            description: "SQLite: a run the store still lacked when its log went is recorded as lost once",
+            backend: Backend::Sqlite,
+            delivery_reports: &[(2, Some(480), 0, None)],
+            expectations: "/undelivered",
+            expected_artifacts: 4,
+            expected_runs: 4,
+        },
+        RunLogRetentionTestCase {
+            description: "SQLite: a run of a target whose every pass failed before counting is lost",
+            backend: Backend::Sqlite,
+            delivery_reports: &[(
+                0,
+                None,
+                0,
+                Some("permission denied for SELECT on invocations"),
+            )],
+            expectations: "/undelivered",
+            expected_artifacts: 4,
+            expected_runs: 4,
+        },
+        RunLogRetentionTestCase {
+            description: "SQLite: a pass that reported just after a run ended may not have listed it, so the run is lost when the store breaks",
+            backend: Backend::Sqlite,
+            delivery_reports: &[
+                (0, None, 480 * 60 - 1, None),
+                (3, Some(480), 0, Some("the Recall store is unreachable")),
+            ],
+            expectations: "/undelivered",
+            expected_artifacts: 4,
+            expected_runs: 4,
+        },
+        RunLogRetentionTestCase {
+            description: "SQLite: a run a pass held after it ended is not lost when the store breaks later",
+            backend: Backend::Sqlite,
+            delivery_reports: &[
+                (0, None, 470 * 60, None),
+                (3, Some(480), 0, Some("the Recall store is unreachable")),
+            ],
+            expectations: "/delivering",
+            expected_artifacts: 4,
+            expected_runs: 4,
+        },
+        RunLogRetentionTestCase {
+            description: "PostgreSQL: a run the store still lacked when its log went is recorded as lost once",
+            backend: Backend::Postgres,
+            delivery_reports: &[(2, Some(480), 0, None)],
+            expectations: "/undelivered",
+            expected_artifacts: 4,
+            expected_runs: 4,
+        },
+        RunLogRetentionTestCase {
+            description: "PostgreSQL: a run of a target whose every pass failed before counting is lost",
+            backend: Backend::Postgres,
+            delivery_reports: &[(
+                0,
+                None,
+                0,
+                Some("permission denied for SELECT on invocations"),
+            )],
+            expectations: "/undelivered",
+            expected_artifacts: 4,
+            expected_runs: 4,
+        },
+        RunLogRetentionTestCase {
+            description: "PostgreSQL: a pass that reported just after a run ended may not have listed it, so the run is lost when the store breaks",
+            backend: Backend::Postgres,
+            delivery_reports: &[
+                (0, None, 480 * 60 - 1, None),
+                (3, Some(480), 0, Some("the Recall store is unreachable")),
+            ],
+            expectations: "/undelivered",
+            expected_artifacts: 4,
+            expected_runs: 4,
+        },
+        RunLogRetentionTestCase {
+            description: "PostgreSQL: a run a pass held after it ended is not lost when the store breaks later",
+            backend: Backend::Postgres,
+            delivery_reports: &[
+                (0, None, 470 * 60, None),
+                (3, Some(480), 0, Some("the Recall store is unreachable")),
+            ],
             expectations: "/delivering",
             expected_artifacts: 4,
             expected_runs: 4,
@@ -76,7 +168,8 @@ fn given_finished_runs_past_age_or_count_when_logs_are_pruned_then_whole_logs_go
                 case["ended_hours_ago"].as_array().expect("runs"),
             )
             .await;
-            for missing in test_case.delivery_reports {
+            for (missing, oldest_hours, reported_minutes, error) in test_case.delivery_reports {
+                let now = Utc::now();
                 report_location_health(
                     store,
                     location,
@@ -86,14 +179,25 @@ fn given_finished_runs_past_age_or_count_when_logs_are_pruned_then_whole_logs_go
                         target: "development".into(),
                         health: LocationHealth::RecallDelivery {
                             missing: *missing,
-                            oldest_missing_at: None,
+                            oldest_missing_at: oldest_hours
+                                .map(|hours| now - TimeDelta::hours(hours) - TimeDelta::minutes(1)),
                             delivered: 0,
-                            error: None,
+                            error: error.map(str::to_owned),
                         },
                     },
                 )
                 .await
                 .expect("report Recall delivery");
+                let transaction = begin(store, TransactionMode::Write).await.expect("age");
+                let (transaction, _) = query(
+                    transaction,
+                    "UPDATE recall_events SET occurred_at=$1 WHERE storage_id=\
+                     (SELECT MAX(storage_id) FROM recall_events WHERE event_type='location_health')",
+                    vec![Parameter::Time(now - TimeDelta::minutes(*reported_minutes))],
+                )
+                .await
+                .expect("aged report");
+                commit(transaction).await.expect("commit");
             }
             let expectations: &Value = case
                 .pointer(test_case.expectations)
@@ -171,6 +275,38 @@ fn given_finished_runs_past_age_or_count_when_logs_are_pruned_then_whole_logs_go
                 prune_run_logs(store, retention).await.expect("repeat"),
                 0,
                 "{}: a repeated pass finds nothing",
+                test_case.description
+            );
+            let lost = "SELECT COUNT(*) AS count FROM recall_events WHERE producer='platform' \
+                        AND event_type='platform_recall_run_lost'";
+            assert_eq!(
+                rows(store, lost, Vec::new()).await[0]["count"],
+                expectations["expected_lost_runs"],
+                "{}: each lost run is recorded once, a repeated pass included",
+                test_case.description
+            );
+            let (transaction, problems) = location_problems(
+                begin(store, TransactionMode::Read).await.expect("read"),
+                Some((location, "development")),
+                retention,
+            )
+            .await
+            .expect("problems");
+            commit(transaction).await.expect("commit");
+            assert_eq!(
+                (
+                    problems
+                        .recall_losses
+                        .iter()
+                        .map(|loss| loss.runs)
+                        .sum::<u64>(),
+                    problems.facts().contains(&LocationFact::RecallRunsLost),
+                ),
+                (
+                    expectations["expected_lost_runs"].as_u64().expect("lost"),
+                    expectations["expected_lost_runs"] != json!(0),
+                ),
+                "{}: the problem counts the recorded losses",
                 test_case.description
             );
             assert!(
