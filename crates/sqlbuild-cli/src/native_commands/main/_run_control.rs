@@ -59,7 +59,6 @@ pub(crate) async fn run_control(
             )
             .await?;
         }
-        // Without the API there is no platform maintenance, which checks in for `sqb server`.
         None => start_heartbeat(&mut tasks, (&store, &facts.health), shutdown.clone()),
     }
     if facts.scheduler {
@@ -73,7 +72,7 @@ pub(crate) async fn run_control(
     supervise_control_roles(tasks, stop).await
 }
 
-/// Check in as a server, so the Servers list shows this process and its scheduler lease.
+/// Check in as a server when no API runs, so the Servers list shows this process and its scheduler lease; with the API, platform maintenance checks in instead.
 fn start_heartbeat(
     tasks: &mut JoinSet<Result<(), ControlError>>,
     (store, health): (&ControlStore, &ServerHealth),
