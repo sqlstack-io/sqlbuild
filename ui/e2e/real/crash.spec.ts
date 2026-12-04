@@ -8,7 +8,8 @@ import { RealServer, type RunRecord } from './server';
 // fails, the nodes it never reached read as not run, not skipped; the job that reads them names the job that
 // stopped; the line under the title names that job and why it stopped; and the job's own page and log say
 // the worker was lost, in the server's words. A worker killed while it holds a node's write claim hands the
-// claim to the run waiting for it, which then builds the node. Every wait watches the server's state.
+// claim to the run waiting for it, which then builds the node. A server killed mid-group run takes it back
+// when it starts again. Every wait watches the server's state.
 test.describe.configure({ mode: 'serial' });
 test.use({ viewport: { width: 1440, height: 900 } });
 
@@ -17,6 +18,9 @@ let server: RealServer;
 test.beforeAll(async () => {
 	test.setTimeout(300_000);
 	server = new RealServer();
+	for (const [name, text] of Object.entries(RESTART_NODES)) server.write(`python/nodes/${name}/asset.py`, text);
+	for (const name of ['restart_first', 'restart_hold', 'restart_after']) server.write(`orchestration/jobs/${name}_job.toml`, `name = "${name}_job"\ndescription = "Builds ${name}"\nselect = "${name}"\n`);
+	server.write('orchestration/job_groups/restart_job_group.toml', 'name = "restart_job_group"\ndescription = "Three jobs in a line; the middle one waits for the test"\njobs = ["restart_first_job", "restart_hold_job", "restart_after_job"]\n');
 	await server.up();
 });
 
@@ -43,6 +47,48 @@ def claim_hold(ctx):
         time.sleep(0.2)
     return [{"id": 1}]
 `;
+
+/** Three assets in a line, each its own job; the middle one builds once its own gate file exists. */
+const RESTART_NODES = {
+	restart_first: `from sqlbuild.assets import asset
+
+
+@asset
+def restart_first(ctx):
+    \"\"\"Builds before the server is killed.\"\"\"
+    return ctx.result(metadata={"built": True})
+`,
+	restart_hold: `import os
+import time
+from pathlib import Path
+
+from python.nodes.restart_first.asset import restart_first
+
+from sqlbuild.assets import asset
+
+
+@asset(depends_on=restart_first)
+def restart_hold(ctx):
+    \"\"\"Builds once the test writes its gate, so the server can be killed and started again meanwhile.\"\"\"
+    gate = Path(os.environ["RERUN_FIXTURE_GATE"] + ".restart")
+    deadline = time.monotonic() + 300
+    while not gate.exists():
+        if time.monotonic() > deadline:
+            raise TimeoutError(f"{gate} was never written")
+        time.sleep(0.2)
+    return ctx.result(metadata={"released": True})
+`,
+	restart_after: `from python.nodes.restart_hold.asset import restart_hold
+
+from sqlbuild.assets import asset
+
+
+@asset(depends_on=restart_hold)
+def restart_after(ctx):
+    \"\"\"Builds after the held node, in a job the server launches once it is back.\"\"\"
+    return ctx.result(metadata={"built": True})
+`,
+};
 
 const member = (members: RunRecord[], job: string) => members.filter((m) => m.job_key === job).at(-1);
 
@@ -138,6 +184,52 @@ test('a paused worker reads as quiet, then carries on when it comes back', async
 	await expect(page.locator('tr', { hasText: 'Stopped sending heartbeats' }).first()).toBeVisible({ timeout: 30_000 });
 	await expect(page.locator('tr', { hasText: 'Heartbeats resumed' }).first()).toBeVisible();
 	await expect(page.getByText(/^No heartbeat for /)).toHaveCount(0);
+});
+
+// The server killed outright mid-group run and started again: its workers keep building on their own, the
+// server takes back the run they report to without launching anything twice, and the group carries on to its
+// last job. The page open on the group run says the server can't be reached, then goes on live by itself.
+test('a killed server takes its group run back when it starts again, without launching any job twice', async ({ page }) => {
+	test.setTimeout(300_000);
+	const groupRunId = server.startGroupRun('restart_job_group');
+	let hold = '';
+	await server.until('restart_hold_job to build its held node', async () => {
+		const run = member(await server.members(groupRunId), 'restart_hold_job');
+		if (run?.status !== 'running') return false;
+		hold = run.run_id;
+		return (await server.nodes(hold)).some((n) => n.node_key.endsWith('restart_hold') && n.status === 'running');
+	});
+	await page.goto(`${server.uiUrl}/runs/${groupRunId}`);
+	await expect(page.locator(`.line.job[data-row="j:${hold}"]`)).toBeVisible({ timeout: 30_000 });
+	await page.evaluate(() => Object.assign(window, { stayedLoaded: true }));
+
+	await server.killServer();
+	const killedAt = server.query('SELECT clock_timestamp()').trim();
+	await expect(page.getByTestId('outage-reason')).toHaveText("Can't reach the SQLBuild server", { timeout: 45_000 });
+	server.startServerAgain();
+	await expect(page.getByTestId('outage')).toHaveCount(0, { timeout: 60_000 });
+	expect(await page.evaluate(() => (window as unknown as { stayedLoaded?: boolean }).stayedLoaded), 'the page recovers without a reload').toBe(true);
+
+	writeFileSync(`${server.gate}.restart`, '');
+	await server.until('the group run to end', async () => !['queued', 'running'].includes((await server.status(groupRunId)) ?? 'queued'));
+	expect(await server.status(groupRunId), server.tail()).toBe('success');
+	// One run per job, each claimed and launched once: the server took back the held job's run rather than
+	// relaunching it, and launched the last job only after it was back.
+	const members = await server.members(groupRunId);
+	expect(members.map((m) => [m.job_key, m.status]).sort()).toEqual([
+		['restart_after_job', 'success'],
+		['restart_first_job', 'success'],
+		['restart_hold_job', 'success'],
+	]);
+	expect(member(members, 'restart_hold_job')!.run_id).toBe(hold);
+	for (const m of members) {
+		const types = (await server.events(m.run_id)).map((e) => e.event_type);
+		expect(['run_claimed', 'run_launched'].map((t) => types.filter((x) => x === t).length), m.job_key).toEqual([1, 1]);
+	}
+	const after = member(members, 'restart_after_job')!;
+	expect(server.query(`SELECT launched_at > '${killedAt}' FROM sqb_runs WHERE run_id = '${after.run_id}'`).trim(), 'the restarted server launched the last job').toBe('t');
+	await expect(page.locator(`.line.job[data-row="j:${after.run_id}"]`)).toBeVisible({ timeout: 30_000 });
+	await expect(page.getByTestId('run-summary')).toBeVisible();
 });
 
 test.describe('a write claim', () => {

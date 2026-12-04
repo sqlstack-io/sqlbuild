@@ -204,6 +204,15 @@ export class RealServer {
 		clearTimeout(force);
 	}
 
+	/** Kills one child outright, as a crash or an out-of-memory kill would, and forgets it. */
+	private async kill(child: ChildProcess): Promise<void> {
+		this.children = this.children.filter((c) => c !== child);
+		if (!alive(child)) return;
+		const exited = new Promise<void>((resolve) => child.once('exit', () => resolve()));
+		child.kill('SIGKILL');
+		await exited;
+	}
+
 	private startServer(): void {
 		const { config, env } = this.serverArgs!;
 		this.serverChild = this.start('server', SQB, ['server', '--config', config], this.dir, { ...env, SQLBUILD_CONTROL_DATABASE_URL: this.control });
@@ -281,11 +290,7 @@ export class RealServer {
 		const before = this.lease();
 		if (!before) throw new Error('no server holds the scheduler lease to kill');
 
-		const leader = this.serverChild!;
-		this.children = this.children.filter((c) => c !== leader);
-		const exited = new Promise<void>((resolve) => leader.once('exit', () => resolve()));
-		leader.kill('SIGKILL');
-		await exited;
+		await this.kill(this.serverChild!);
 		await this.until("the standby to take the scheduler's lease", async () => (this.lease()?.epoch ?? 0) > before.epoch, 120_000);
 		const after = this.lease()!;
 
@@ -320,6 +325,12 @@ export class RealServer {
 	/** Stops `sqb server` alone; `startServerAgain` brings it back. */
 	async stopServer(): Promise<void> {
 		await this.stop(this.serverChild);
+		this.serverChild = null;
+	}
+
+	/** Kills `sqb server` alone, with no chance to shut down; `startServerAgain` brings it back. */
+	async killServer(): Promise<void> {
+		await this.kill(this.serverChild!);
 		this.serverChild = null;
 	}
 
