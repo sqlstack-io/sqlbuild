@@ -415,6 +415,9 @@ export class RealServer {
 					})
 			)
 		);
+		// Workers run in process groups of their own, so a test that fails mid-build leaves them running after
+		// their server; each runs from this server's project, under its root.
+		spawnSync('pkill', ['-KILL', '-f', this.root]);
 		await this.databaseGate.shut();
 		rmSync(this.root, { recursive: true, force: true });
 		// Roles belong to the whole PostgreSQL server, so the role goes even if its database couldn't.

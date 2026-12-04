@@ -25,11 +25,6 @@ test.beforeAll(async () => {
 });
 
 test.afterAll(async () => {
-	// A failure while the server was down leaves the held worker without a server: bring it back and release it.
-	if (server) {
-		writeFileSync(`${server.gate}.restart`, '');
-		if (!server.serverRunning()) server.startServerAgain();
-	}
 	await server?.down();
 });
 
