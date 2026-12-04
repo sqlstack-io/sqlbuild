@@ -88,6 +88,7 @@ test('a card in an opened member that waits for nothing starts in the first colu
 	// The fit animates; read the cards in one frame, then once the view has stopped moving.
 	const transform = () => page.locator('.svelte-flow__viewport').evaluate((el) => getComputedStyle(el).transform);
 	await expect.poll(async () => (await transform()) === (await page.waitForTimeout(150), await transform())).toBe(true);
+	await expect(page.locator('.graph-canvas.moving')).toHaveCount(0);
 	const left = await page.evaluate(() => {
 		const x = (selector: string, name: string) => [...document.querySelectorAll(selector)].find((el) => el.textContent?.includes(name))!.getBoundingClientRect().x;
 		return { orders: x('.svelte-flow__node-jobFolder', 'orders'), rates: x('.svelte-flow__node-asset', 'loop_rates'), postA: x('.svelte-flow__node-asset', 'loop_post_a') };
