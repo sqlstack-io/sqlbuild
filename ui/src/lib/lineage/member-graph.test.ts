@@ -345,7 +345,9 @@ describe('folders that would wait in a loop drawn closed', () => {
 		const ids = new Set(nodes.map((n) => n.id));
 		expect([memberFolderBoxId('jobs/orders'), memberFolderBoxId('jobs/billing'), memberFolderCardId('jobs/archive')].map((id) => ids.has(id))).toEqual([true, true, true]);
 		const box = nodes.find((n) => n.id === memberFolderBoxId('jobs/orders'))!;
-		expect((box.data as { openedFor?: string[] }).openedFor).toEqual(['jobs/billing']);
+		// Named as drawn: the billing folder's label, not its id.
+		expect((box.data as { openedFor?: string[] }).openedFor).toEqual([tree.folders.get('jobs/billing')!.label]);
+		expect(tree.folders.get('jobs/billing')!.label).toBe('billing');
 		const laid = layoutMemberGraph(nodes, edges);
 		const x = absolute(laid);
 		for (const e of edges) expect(x(e.source), `${e.source} before ${e.target}`).toBeLessThan(x(e.target));
@@ -374,5 +376,18 @@ describe('folders that would wait in a loop drawn closed', () => {
 		expect(between[0].data).toMatchObject({ back: expect.any(Number) });
 		expect(between[0].data?.title).toMatch(/orders.*billing_post.*;.*billing_post.*orders|billing_post.*orders.*;.*orders.*billing_post/);
 		expect(edges.map((e) => `${e.source}>${e.target}`)).toContain(`${card}>${memberNodeId('billing_close')}`);
+	});
+
+	it('keeps every wait in a loop that runs through an opened member, not only loops between cards', () => {
+		// orders_load feeds billing_post's first two nodes, and billing_post's last node feeds orders_report.
+		// With orders kept closed, its card feeds post_a and post_b, and post_c feeds it back: post_b's link
+		// looks implied by post_a → post_b, but it sits in the loop card → post_b → post_c → card.
+		const lineage = [node('model:load'), node('model:post_a', ['model:load']), node('model:post_b', ['model:post_a', 'model:load']), node('model:post_c', ['model:post_b']), node('model:report', ['model:post_c'])];
+		const own: Record<string, string[]> = { orders_load: ['model:load'], billing_post: ['model:post_a', 'model:post_b', 'model:post_c'], billing_close: [], orders_report: ['model:report'], archive_a: [], archive_b: [] };
+		const facts = new Map<string, MemberInfo>(Object.entries(own).map(([k, nodes]) => [k, { nodeCount: nodes.length, lastRun: null, nodes }]));
+		const { edges } = memberGraph(members, facts, { catalog: lineage, links: memberLinks(members, facts, lineage), expanded: new Set(['billing_post']), folders: { tree, open: new Set(), kept: new Set(['jobs/orders']) } });
+		const card = memberFolderCardId('jobs/orders');
+		const inner = (key: string) => innerId('billing_post', key);
+		expect(pairs(edges)).toEqual(expect.arrayContaining([`${card} > ${inner('model:post_a')}`, `${card} > ${inner('model:post_b')}`, `${inner('model:post_c')} > ${card}`]));
 	});
 });

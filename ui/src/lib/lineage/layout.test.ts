@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Edge, Node } from '@xyflow/svelte';
-import { layoutGraph } from './layout';
+import { layoutCompound, layoutGraph } from './layout';
 
 // A chain a → b → c → d, a source s read only by d, and a separate chain x → y. Plain dagre pulls s
 // next to d, its only reader; on longest-path ranking it starts in the first column with a and x.
@@ -29,5 +29,35 @@ describe('layoutGraph on longest-path ranking', () => {
 
 	it.each(orders)('puts sources in the first column and each node one past the longest path to it, in any input order (%j)', (order, edgeOrder) => {
 		expect(columns(order, edgeOrder)).toEqual(expected);
+	});
+});
+
+describe('layoutCompound, the fallback when boxes wait on each other both ways', () => {
+	// Boxes A and B wait on each other through their cards (a1 → b1, b2 → a2), so neither can be placed
+	// box by box. A card x feeds box B itself. b2 waits for nothing inside B, so anchoring the edge to B's
+	// first card (b1) would leave b2 free to sit in the first column beside x, under x's edge into B.
+	const card = (id: string, parentId?: string): Node => ({ id, position: { x: 0, y: 0 }, data: {}, ...(parentId ? { parentId } : {}) });
+	const nodes = [card('A'), card('a1', 'A'), card('a2', 'A'), card('B'), card('b1', 'B'), card('b2', 'B'), card('x')];
+	const link = (source: string, target: string): Edge => ({ id: `${source}-${target}`, source, target });
+	const edges = [link('a1', 'b1'), link('b2', 'a2'), link('x', 'B')];
+	const size = () => ({ width: 100, height: 40 });
+
+	/** Each node's left and right edge on the canvas, its boxes' positions added in. */
+	function spans(laid: Node[]) {
+		const byId = new Map(laid.map((n) => [n.id, n]));
+		const x = (id: string): number => byId.get(id)!.position.x + (byId.get(id)!.parentId ? x(byId.get(id)!.parentId!) : 0);
+		return (id: string) => ({ left: x(id), right: x(id) + (byId.get(id)!.width ?? 100) });
+	}
+
+	it('puts a box an edge ends at wholly after the edge, not only its first card', () => {
+		const at = spans(layoutCompound(nodes, edges, { size, nodesep: 24 }));
+		for (const inside of ['b1', 'b2']) expect(at('x').right, `x before ${inside}`).toBeLessThan(at(inside).left);
+		expect(at('x').right).toBeLessThan(at('B').left);
+	});
+
+	it('keeps every edge between cards left to right, and the sources in the first column', () => {
+		const at = spans(layoutCompound(nodes, edges, { size, nodesep: 24 }));
+		for (const [s, t] of [['a1', 'b1'], ['b2', 'a2']]) expect(at(s).right, `${s} before ${t}`).toBeLessThan(at(t).left);
+		expect(at('a1').left).toBe(at('x').left);
 	});
 });

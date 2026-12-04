@@ -1,7 +1,7 @@
 import dagre from '@dagrejs/dagre';
 import type { Node, Edge } from '@xyflow/svelte';
 // Before Svelte Flow measures a card, it is the default card's size.
-import { CARD_HEIGHT, CARD_WIDTH } from './geometry';
+import { BOX_HEADER, BOX_PAD, CARD_HEIGHT, CARD_WIDTH, MARGIN } from './geometry';
 
 
 export type LayoutOptions = {
@@ -101,4 +101,77 @@ export function setRankedEdges(g: InstanceType<typeof dagre.graphlib.Graph>, ids
 		g.setNode(ROOT, { width: 0, height: 0 });
 		for (const id of ids) if (!g.inEdges(id)?.length) g.setEdge(ROOT, id, { minlen: 1 + rank.get(id)! });
 	}
+}
+
+type Rect = { x: number; y: number; width: number; height: number };
+
+/**
+ * Lays boxes and cards out at once, so each box spans the columns its contents need and every edge runs
+ * left to right, even between boxes whose contents interleave: the fallback when boxes can't be placed
+ * one by one. Every card sits in its longest-path column, as on the graphs without boxes. A node with
+ * children is a box, drawn around what it holds and at least `minBoxWidth` wide; `size` gives every
+ * other node's size. Dagre can't route an edge to a box, so an edge that ends at a box is laid out as
+ * edges to every card in it, which puts the whole box on the edge's side. Positions inside a box are
+ * relative to it, as Svelte Flow expects.
+ */
+export function layoutCompound(nodes: Node[], edges: Edge[], { size, nodesep, minBoxWidth = 0 }: { size: (n: Node) => { width: number; height: number }; nodesep: number; minBoxWidth?: number }): Node[] {
+	const children = Map.groupBy(nodes.filter((n) => n.parentId), (n) => n.parentId!);
+	const parentOf = new Map(nodes.map((n) => [n.id, n.parentId ?? null]));
+	const g = new dagre.graphlib.Graph({ compound: true });
+	g.setGraph({ rankdir: 'LR', ranksep: 64, nodesep, marginx: 0, marginy: 0 });
+	g.setDefaultEdgeLabel(() => ({}));
+	for (const n of nodes) g.setNode(n.id, children.has(n.id) ? {} : size(n));
+	for (const n of nodes) if (n.parentId) g.setParent(n.id, n.parentId);
+	const cards = nodes.filter((n) => !children.has(n.id)).map((n) => n.id);
+	const cardsIn = (id: string): string[] => (children.has(id) ? children.get(id)!.flatMap((k) => cardsIn(k.id)) : [id]);
+	const holds = (box: string, id: string) => {
+		for (let at = parentOf.get(id) ?? null; at !== null; at = parentOf.get(at) ?? null) if (at === box) return true;
+		return false;
+	};
+	const seen = new Set<string>();
+	const pairs: (readonly [string, string])[] = [];
+	for (const e of edges) {
+		// An edge between a box and what it holds orders nothing.
+		if (e.source === e.target || holds(e.source, e.target) || holds(e.target, e.source)) continue;
+		for (const s of cardsIn(e.source)) {
+			for (const t of cardsIn(e.target)) {
+				if (s === t || seen.has(`${s}>${t}`)) continue;
+				seen.add(`${s}>${t}`);
+				pairs.push([s, t]);
+			}
+		}
+	}
+	setRankedEdges(g, cards, pairs, longestPaths(cards, pairs));
+	dagre.layout(g);
+
+	const abs = new Map<string, Rect>();
+	const rectOf = (n: Node): Rect => {
+		const had = abs.get(n.id);
+		if (had) return had;
+		const kids = children.get(n.id);
+		let r: Rect;
+		if (kids) {
+			const inner = kids.map(rectOf);
+			const left = Math.min(...inner.map((k) => k.x)) - BOX_PAD;
+			const top = Math.min(...inner.map((k) => k.y)) - BOX_PAD - BOX_HEADER;
+			const right = Math.max(...inner.map((k) => k.x + k.width)) + BOX_PAD;
+			const bottom = Math.max(...inner.map((k) => k.y + k.height)) + BOX_PAD;
+			r = { x: left, y: top, width: Math.max(minBoxWidth, right - left), height: bottom - top };
+		} else {
+			const p = g.node(n.id);
+			const { width, height } = size(n);
+			r = { x: p.x - width / 2, y: p.y - height / 2, width, height };
+		}
+		abs.set(n.id, r);
+		return r;
+	};
+	for (const n of nodes) rectOf(n);
+	const left = Math.min(...[...abs.values()].map((r) => r.x));
+	const top = Math.min(...[...abs.values()].map((r) => r.y));
+	return nodes.map((n) => {
+		const r = abs.get(n.id)!;
+		const parent = n.parentId ? abs.get(n.parentId)! : null;
+		const position = parent ? { x: r.x - parent.x, y: r.y - parent.y } : { x: MARGIN + r.x - left, y: MARGIN + r.y - top };
+		return children.has(n.id) ? { ...n, position, width: r.width, height: r.height } : { ...n, position };
+	});
 }
