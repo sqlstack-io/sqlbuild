@@ -1458,9 +1458,6 @@ jobs:
           npm ci
           npm run build
       - uses: ./.github/actions/setup-playwright
-        with:
-          # The tests and setup take about 600 s of the job's 900 s.
-          timeout-seconds: 240
       - name: Start a PostgreSQL server for the control databases
         run: |
           sudo systemctl start postgresql.service

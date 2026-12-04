@@ -1,19 +1,14 @@
 name: Set up Playwright's Chromium
 description: >-
-  Restore Playwright's Chromium from a cache keyed on the installed Playwright version, then install
-  its system packages and, unless cached, the browser. An install past its time limit fails with an
-  error naming the stalled phase. Run after npm ci.
+  Restore Playwright's Chromium from a cache keyed on the installed Playwright version, and download
+  it when the cache misses. A download past four minutes fails with a named error. Run after npm ci.
+  The runner image already has every library Chromium needs, so no system packages are installed;
+  if one goes missing, launching the browser fails with an error naming it.
 inputs:
   working-directory:
     description: The package whose installed Playwright decides the browser version
     required: false
     default: ui
-  timeout-seconds:
-    description: >-
-      The longest the system packages and the browser may take together. Set it below what the job
-      can spare, so a stall fails here with a named error rather than at the job's time limit.
-    required: false
-    default: "600"
 runs:
   using: composite
   steps:
@@ -37,21 +32,13 @@ runs:
       with:
         path: ~/.cache/ms-playwright
         key: ${{ steps.key.outputs.key }}
-    - name: Install Chromium and its system packages
+    - name: Install Chromium
       shell: bash
       working-directory: ${{ inputs.working-directory }}
-      env:
-        LIMIT: ${{ inputs.timeout-seconds }}
       run: |
-        # Each phase gets what is left of one limit; apt runs whether or not the browser is cached.
-        phase() {
-          local what=$1 status=0
-          shift
-          timeout --kill-after=10 $((LIMIT - SECONDS > 1 ? LIMIT - SECONDS : 1)) "$@" || status=$?
-          if [[ ${status} -eq 124 || ${status} -eq 137 ]]; then
-            echo "::error::${what} stalled: Playwright's install ran past its ${LIMIT}s limit. Rerun the job."
-          fi
-          return "${status}"
-        }
-        phase "Installing Chromium's system packages" npx playwright install-deps chromium
-        phase "Downloading Chromium" npx playwright install chromium
+        status=0
+        timeout --kill-after=10 240 npx playwright install chromium || status=$?
+        if [[ ${status} -eq 124 || ${status} -eq 137 ]]; then
+          echo "::error::Downloading Chromium stalled: it ran past its 240s limit. Rerun the job."
+        fi
+        exit "${status}"
