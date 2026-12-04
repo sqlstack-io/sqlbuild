@@ -460,6 +460,29 @@ section.speed {
 	font-size: 11px;
 }
 
+/* A tool that didn't finish: a label and a dashed line where its bar would be. */
+.speed-row .dnf .track {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	color: var(--muted-foreground);
+	font-family: var(--font-mono);
+	font-size: 11px;
+	white-space: nowrap;
+}
+
+.speed-row .dnf .track::after {
+	content: '';
+	flex: 1;
+	border-top: 1px dashed var(--faint);
+}
+
+.speed-foot {
+	margin: 28px 0 0;
+	color: var(--muted-foreground);
+	font-size: 12px;
+}
+
 .speed-row .time {
 	flex: none;
 	width: 64px;
