@@ -309,6 +309,10 @@ pub enum LocationFact {
     TriggerSkipped,
     /// A lifecycle event sink's newest run lost events.
     SinkFailing,
+    /// The oldest finished server run waiting for the target's Recall store is halfway to the date the server deletes its log.
+    RecallPruneSoon,
+    /// The server deleted finished runs' logs before the target's Recall store held them.
+    RecallRunsLost,
     /// Finished server runs have waited over an hour to reach the target's Recall store.
     RecallBacklog,
     /// A running calendar's dates run out within a day.
@@ -342,6 +346,8 @@ impl LocationFact {
             | Self::ScheduleOverdue
             | Self::TriggerSkipped
             | Self::SinkFailing
+            | Self::RecallPruneSoon
+            | Self::RecallRunsLost
             | Self::RecallBacklog
             | Self::CalendarLow
             | Self::CalendarTimesDropped
@@ -758,6 +764,8 @@ pub enum PlatformEventKind {
     CalendarTimesDropped,
     UnreadableEventSkipped,
     ControlSessionCutOff,
+    RecallRunLost,
+    RecallPruneSoon,
 }
 
 impl PlatformEventKind {
@@ -777,6 +785,8 @@ impl PlatformEventKind {
             Self::CalendarTimesDropped => "calendar_times_dropped",
             Self::UnreadableEventSkipped => "unreadable_event_skipped",
             Self::ControlSessionCutOff => "control_session_cut_off",
+            Self::RecallRunLost => "recall_run_lost",
+            Self::RecallPruneSoon => "recall_prune_soon",
         }
     }
 }
@@ -866,6 +876,23 @@ pub enum PlatformEvent {
         cut_at: DateTime<Utc>,
         error: String,
     },
+    /// Retention deleted a finished run's log before the target's Recall store held it, so the store will never have that run. Recorded once per run.
+    RecallRunLost {
+        location_id: Uuid,
+        target: String,
+        run_id: Uuid,
+        job_key: Option<String>,
+        ended_at: DateTime<Utc>,
+    },
+    /// The oldest finished run waiting for the target's Recall store is halfway to the date the server deletes its log. Recorded once per outage: runs already waiting when it was recorded don't record it again.
+    RecallPruneSoon {
+        location_id: Uuid,
+        target: String,
+        /// Run invocations the store lacked when a pass last counted them.
+        missing: Option<u64>,
+        oldest_missing_at: DateTime<Utc>,
+        prunes_at: DateTime<Utc>,
+    },
 }
 
 /// What a `run_failed` event says: the run, what started it, when, what failed and why, with UI links.
@@ -919,6 +946,8 @@ impl PlatformEvent {
             Self::CalendarTimesDropped { .. } => PlatformEventKind::CalendarTimesDropped,
             Self::UnreadableEventSkipped { .. } => PlatformEventKind::UnreadableEventSkipped,
             Self::ControlSessionCutOff { .. } => PlatformEventKind::ControlSessionCutOff,
+            Self::RecallRunLost { .. } => PlatformEventKind::RecallRunLost,
+            Self::RecallPruneSoon { .. } => PlatformEventKind::RecallPruneSoon,
         }
     }
 
@@ -938,6 +967,8 @@ impl PlatformEvent {
             Self::CalendarTimesDropped { .. } => "platform_calendar_times_dropped",
             Self::UnreadableEventSkipped { .. } => "platform_unreadable_event_skipped",
             Self::ControlSessionCutOff { .. } => "platform_control_session_cut_off",
+            Self::RecallRunLost { .. } => "platform_recall_run_lost",
+            Self::RecallPruneSoon { .. } => "platform_recall_prune_soon",
         }
     }
 }
@@ -1087,9 +1118,12 @@ pub struct PlatformProblems {
     /// Lifecycle event sinks whose newest run lost events, until a run delivers all of its events.
     #[serde(default)]
     pub failing_sinks: Vec<FailingSink>,
-    /// Targets whose finished server runs have waited over an hour to reach their Recall store, until a pass copies them.
+    /// Targets whose finished server runs have waited over an hour to reach their Recall store, until a pass copies them; each says when the oldest is deleted, and turns `recall_prune_soon` halfway there.
     #[serde(default)]
     pub recall_backlogs: Vec<RecallBacklog>,
+    /// Targets with finished runs the server deleted before their Recall store held them, while the server keeps the record of each.
+    #[serde(default)]
+    pub recall_losses: Vec<RecallLoss>,
     /// This server's event webhooks that can't deliver, until one delivers again.
     #[serde(default)]
     pub failing_forwarding: Vec<FailingForwarding>,
@@ -1134,6 +1168,7 @@ pub(crate) struct ScopedProblems {
     pub(crate) triggers: TriggerProblems,
     pub(crate) sinks: Vec<FailingSink>,
     pub(crate) recall_backlogs: Vec<RecallBacklog>,
+    pub(crate) recall_losses: Vec<RecallLoss>,
     pub(crate) skipped_events: Vec<SkippedEvent>,
 }
 
@@ -1149,7 +1184,16 @@ impl ScopedProblems {
             ),
             (!self.sinks.is_empty(), LocationFact::SinkFailing),
             (
-                !self.recall_backlogs.is_empty(),
+                self.recall_backlogs
+                    .iter()
+                    .any(|backlog| backlog.fact == LocationFact::RecallPruneSoon),
+                LocationFact::RecallPruneSoon,
+            ),
+            (!self.recall_losses.is_empty(), LocationFact::RecallRunsLost),
+            (
+                self.recall_backlogs
+                    .iter()
+                    .any(|backlog| backlog.fact == LocationFact::RecallBacklog),
                 LocationFact::RecallBacklog,
             ),
             (!self.low_calendars.is_empty(), LocationFact::CalendarLow),
@@ -1389,6 +1433,24 @@ pub struct RecallBacklog {
     pub error: Option<String>,
     /// When the location reported the pass.
     pub reported_at: DateTime<Utc>,
+    /// When the server deletes the oldest waiting run's log, `run_log_days` after it ended; absent when none waited.
+    pub prunes_at: Option<DateTime<Utc>>,
+    /// `recall_prune_soon` once the oldest waiting run is halfway to `prunes_at`, else `recall_backlog`.
+    pub fact: LocationFact,
+    /// Always `needs_attention`, by `LocationFact::problem_tier`.
+    pub tier: ProblemTier,
+}
+
+/// A target's finished runs the server deleted before its Recall store held them, counted from the record of each kept by the server.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct RecallLoss {
+    pub location_id: Uuid,
+    pub location_name: String,
+    pub target: String,
+    /// How many runs were lost.
+    pub runs: u64,
+    /// When the newest of them ended.
+    pub latest_ended_at: DateTime<Utc>,
     /// Always `needs_attention`, by `LocationFact::problem_tier`.
     pub tier: ProblemTier,
 }
@@ -1413,6 +1475,18 @@ pub(crate) struct SinkReportRow {
     pub(crate) location_id: Uuid,
     pub(crate) location_name: String,
     pub(crate) target: String,
+}
+
+/// A finished run's claim whose worker log retention deletes, with the run and whether its target copies Recall to a store of its own (1) or not (0).
+#[derive(Debug, Deserialize)]
+pub(crate) struct ExpiredClaim {
+    pub(crate) claim: String,
+    pub(crate) run_id: Uuid,
+    pub(crate) location_id: Uuid,
+    pub(crate) target: String,
+    pub(crate) job_key: Option<String>,
+    pub(crate) ended_at: DateTime<Utc>,
+    pub(crate) delivering: i64,
 }
 
 /// A location's stored sink delivery report and its location.
@@ -1519,6 +1593,7 @@ pub(crate) struct ProblemScan {
     pub(crate) stalled_syncs: Vec<StalledSync>,
     pub(crate) failing_sinks: Vec<FailingSink>,
     pub(crate) recall_backlogs: Vec<RecallBacklog>,
+    pub(crate) recall_losses: Vec<RecallLoss>,
     pub(crate) late_targets: std::collections::BTreeSet<(Uuid, String)>,
     pub(crate) low_calendars: Vec<LowCalendar>,
     pub(crate) skipped_triggers: Vec<SkippedTrigger>,

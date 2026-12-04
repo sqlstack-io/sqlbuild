@@ -96,15 +96,6 @@ const R_TARGET_DIFF_CONFIG: RecordSpec = RecordSpec {
     doc: "Optional target-scoped data-diff limits.",
     fields: &[FieldSpec::new("max_full_rows", FieldDefault::None)],
 };
-const R_TARGET_WAREHOUSES_CONFIG: RecordSpec = RecordSpec {
-    name: "TargetWarehousesConfig",
-    doc: "Optional per-command-group default warehouses for one target.",
-    fields: &[
-        FieldSpec::new("build", FieldDefault::None),
-        FieldSpec::new("query", FieldDefault::None),
-        FieldSpec::new("sync", FieldDefault::None),
-    ],
-};
 const R_TARGET_CONFIG: RecordSpec = RecordSpec {
     name: "TargetConfig",
     doc: "One named target configuration.",
@@ -143,10 +134,10 @@ const R_TARGET_CONFIG: RecordSpec = RecordSpec {
             FieldDefault::NativeCall(RecordId::ExecutionLimitsConfig),
         ),
         FieldSpec::new("diff", FieldDefault::NativeCall(RecordId::TargetDiffConfig)),
-        FieldSpec::new(
-            "warehouses",
-            FieldDefault::NativeCall(RecordId::TargetWarehousesConfig),
-        ),
+        FieldSpec::new("warehouses", FieldDefault::EmptyDict),
+        FieldSpec::new("build_warehouse", FieldDefault::None),
+        FieldSpec::new("query_warehouse", FieldDefault::None),
+        FieldSpec::new("sync_warehouse", FieldDefault::None),
         FieldSpec::new("concurrency", FieldDefault::None),
         FieldSpec::new("test_run_on", FieldDefault::None),
         FieldSpec::new("scenario_run_on", FieldDefault::None),
@@ -207,10 +198,10 @@ const R_LOCAL_TARGET_CONFIG: RecordSpec = RecordSpec {
             FieldDefault::NativeCall(RecordId::ExecutionLimitsConfig),
         ),
         FieldSpec::new("diff", FieldDefault::NativeCall(RecordId::TargetDiffConfig)),
-        FieldSpec::new(
-            "warehouses",
-            FieldDefault::NativeCall(RecordId::TargetWarehousesConfig),
-        ),
+        FieldSpec::new("warehouses", FieldDefault::EmptyDict),
+        FieldSpec::new("build_warehouse", FieldDefault::None),
+        FieldSpec::new("query_warehouse", FieldDefault::None),
+        FieldSpec::new("sync_warehouse", FieldDefault::None),
         FieldSpec::new("concurrency", FieldDefault::None),
         FieldSpec::new("test_run_on", FieldDefault::None),
         FieldSpec::new("scenario_run_on", FieldDefault::None),
@@ -752,7 +743,6 @@ pub(crate) const CONTRACT_RECORDS: &[RecordSpec] = &[
     R_RESOLVED_TABLE_TYPE,
     R_EXECUTION_LIMITS_CONFIG,
     R_TARGET_DIFF_CONFIG,
-    R_TARGET_WAREHOUSES_CONFIG,
     R_TARGET_CONFIG,
     R_TARGET_SETTINGS,
     R_PROVIDER_SETUP_CONTEXT,

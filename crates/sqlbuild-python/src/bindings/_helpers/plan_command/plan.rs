@@ -2,6 +2,7 @@
 
 use crate::bindings::_helpers::command_runtime::audit_failures::resolve_ignore_audit_failures;
 use sqlbuild_python_compile::compile_driver::main::setup::with_planned_loads::with_planned_loads;
+use sqlbuild_python_front::contracts::main::raised_connection_error::raised_connection_error;
 use sqlbuild_python_front::discovery::models::SecretPolicy;
 use sqlbuild_python_planner::planner_phases::constants::{BUILD_HISTORY, DISCOVERING, WRITING};
 use sqlbuild_python_planner::planner_phases::main::timing::timed::timed;
@@ -25,7 +26,6 @@ use sqlbuild_state::warehouse_state::models::WarehouseState;
 
 use crate::bindings::_helpers::command_runtime::invocation::resolve_adapter_connection_context;
 use crate::bindings::_helpers::command_runtime::preview_target::validate_preview_target;
-use crate::bindings::_helpers::command_runtime::runtime_errors::raised;
 use crate::bindings::_helpers::compile_driver::plan_pipeline::{
     SecretCheck, planned_project, selectors,
 };
@@ -152,7 +152,7 @@ fn preview<'py>(
         return Ok(None);
     };
     if native_field(request, "defer_to")?.is_truthy()? {
-        return Err(raised(
+        return Err(raised_connection_error(
             py,
             CommandConnectionError::User {
                 code: None,

@@ -128,14 +128,20 @@ fn given_two_server_replicas_when_scheduling_is_stalled_then_health_facts_are_du
                 })
                 .collect();
             let observations = wait_for_scans(store, &replicas, &tasks).await;
-            let listed: BTreeSet<_> =
-                read_person_problems(store, Uuid::now_v7(), DefaultRole::None)
-                    .await
-                    .expect("problems")
-                    .servers
-                    .into_iter()
-                    .map(|server| (server.server_id, server.scheduler, server.version))
-                    .collect();
+            let listed: BTreeSet<_> = read_person_problems(
+                store,
+                Uuid::now_v7(),
+                (
+                    DefaultRole::None,
+                    crate::runs::models::RunLogRetention::default(),
+                ),
+            )
+            .await
+            .expect("problems")
+            .servers
+            .into_iter()
+            .map(|server| (server.server_id, server.scheduler, server.version))
+            .collect();
             assert_eq!(
                 listed, expected_servers,
                 "{}: each server is listed once, under the ID it checks in with, with its scheduler role and version",
@@ -233,9 +239,16 @@ fn given_two_server_replicas_when_scheduling_is_stalled_then_health_facts_are_du
                 test_case.description
             );
             let (_running, idle) = tokio::sync::watch::channel(false);
-            scan_health(store, &ServerHealth::new("test", false), &idle)
-                .await
-                .expect("later window scan");
+            scan_health(
+                store,
+                (
+                    &ServerHealth::new("test", false),
+                    crate::runs::models::RunLogRetention::default(),
+                ),
+                &idle,
+            )
+            .await
+            .expect("later window scan");
             let rescanned = retained_platform_facts(store).await;
             let alert_count = |facts: &[Observation]| {
                 facts

@@ -196,14 +196,25 @@ that is forcefully killed keeps only the first half.
 ## Server runs
 
 Runs executed by a SQLBuild server location are copied into that target's Recall store so
-`sqb recall query --target prod` shows scheduled runs alongside local and CI runs:
+`sqb recall query --target prod` shows scheduled runs alongside local and CI runs.
 
-- `sqb location serve` syncs finished runs periodically through the target's `write_connection`
-  (a ClickHouse writer therefore needs `SELECT` as well as `INSERT`).
-- Syncs are idempotent and only copy runs within `retention` (and still within the server's
-  [`run_log_days`](/docs/concepts/orchestration/server#set-retention), default 14 days).
-- Persistent sync failures appear in **Problems** in the UI until a sync succeeds. Targets with
-  Recall disabled sync nothing.
+`sqb location serve` copies finished runs every 5 minutes through the target's `write_connection`.
+The writer needs `SELECT` and `INSERT` on the store: it reads which runs the store already holds
+before it writes the rest. Copies are idempotent and only cover runs within `retention`.
+
+The server deletes a finished run's log
+[`run_log_days`](/docs/concepts/orchestration/server#set-retention) after it ends (14 days by
+default), whether or not the store holds it. **Problems** in the UI warns before that happens and
+counts what was lost:
+
+| Problem | Shows when | [Platform webhook](/docs/concepts/orchestration/server#receive-platform-events) event |
+| --- | --- | --- |
+| Recall copies waiting | A finished run has waited over an hour, or no copy has succeeded for an hour. Names the date the oldest waiting run is deleted, and the last error | No |
+| Recall copies near deletion | The oldest waiting run is halfway to that date | Once per outage, as `recall_prune_soon`. Runs already waiting when it fired don't fire it again |
+| Runs lost before Recall | The server deleted runs the store didn't hold. Counts them | Once per run, as `recall_run_lost` |
+
+A missing grant shows as **Recall copies waiting** with the store's error, for example a refused
+`SELECT`. Targets with Recall disabled copy nothing.
 
 ## Retention
 

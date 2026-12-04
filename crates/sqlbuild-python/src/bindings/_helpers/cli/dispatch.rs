@@ -568,6 +568,9 @@ pub(crate) fn warehouse_scope<'py>(args: &Bound<'py, PyAny>) -> PyResult<Bound<'
             py,
             warehouse.clone().extract::<Option<String>>()?,
             project_dir,
+            attribute(args, "to_target")?
+                .or(attribute(args, "target")?)
+                .map(|target| PyString::new(py, &target).into_any()),
         )
         .and_then(|value| pyo3::IntoPyObjectExt::into_bound_py_any(value, py))?;
     }

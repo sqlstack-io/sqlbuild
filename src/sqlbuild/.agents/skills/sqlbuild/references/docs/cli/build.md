@@ -64,7 +64,7 @@ the subcommand, except before `dbt` so `sqb dbt` forwards trailing `--project-di
 | `--selection-diagnostics` | Warn when selected models depend on unselected changed upstreams ([Selection and staleness](../concepts/planning/selection-and-staleness.md)) |
 | `--manifest`, `--verbose`, `-v`, `--json` | Write `target/manifest.json`; show inline SQL; emit structured JSON |
 | `--server`, `--location-id`, `--ca-cert` | Resolve [`run:` / `failed:` / `skipped:`](../concepts/selectors.md#selecting-from-a-past-run) selectors against a server via [`sqb login`](login.md) |
-| `--warehouse <name>` | Override Snowflake warehouse for this run ([Command-group warehouses](../concepts/adapters/snowflake.md#command-group-warehouses)) |
+| `--warehouse <name>` | Name of a warehouse of the selected target to run this build on; overrides model, job, and `build_warehouse` warehouses and the connection warehouse ([Command-group warehouses](../concepts/adapters/snowflake.md#command-group-warehouses)) |
 
 ## Building only what changed
 

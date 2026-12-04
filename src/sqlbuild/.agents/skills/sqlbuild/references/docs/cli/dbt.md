@@ -93,6 +93,6 @@ sqb dbt build --select path:models/marts --full-refresh -- --log-level debug
 Configure `[dbt]` in `sqlbuild_project.toml` — see
 [Using SQLBuild with dbt](../concepts/dbt-compatibility/overview.md#configuration).
 
-SQLBuild-owned work in `sqb dbt plan`, `run`, and `build` uses the target's `build`
-[warehouse group](../concepts/adapters/snowflake.md#command-group-warehouses); dbt uses the
+SQLBuild-owned work in `sqb dbt plan`, `run`, and `build` uses the target's `build_warehouse`
+([Command-group warehouses](../concepts/adapters/snowflake.md#command-group-warehouses)); dbt uses the
 warehouse from its profile. `sqb dbt` does not accept `--warehouse`.

@@ -7,11 +7,13 @@ on:
       - "website/**"
       - "ui/**"
       - ".github/workflows/website.yml"
+      - ".github/actions/setup-playwright/**"
   pull_request:
     paths:
       - "website/**"
       - "ui/**"
       - ".github/workflows/website.yml"
+      - ".github/actions/setup-playwright/**"
   workflow_dispatch:
 
 permissions:
@@ -59,8 +61,9 @@ jobs:
       - name: Check links
         run: python3 scripts/check_links.py dist
 
-      - name: Install browser
-        run: npx playwright install --with-deps chromium
+      - uses: ./.github/actions/setup-playwright
+        with:
+          working-directory: website
 
       - name: Check branding and responsive navigation
         run: npm test

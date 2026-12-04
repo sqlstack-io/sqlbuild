@@ -174,7 +174,11 @@ fn given_a_location_when_it_is_silent_syncing_stalled_or_disconnected_then_the_s
                     store,
                     (&context, admin),
                     (location, "development"),
-                    (DefaultRole::None, &caps),
+                    (
+                        DefaultRole::None,
+                        &caps,
+                        crate::runs::models::RunLogRetention::default(),
+                    ),
                 )
             };
             let read = health().await.expect("running sync health");
@@ -209,9 +213,16 @@ fn given_a_location_when_it_is_silent_syncing_stalled_or_disconnected_then_the_s
             .expect("stalled progress");
             commit(transaction).await.expect("aged progress");
             let read = health().await.expect("stalled sync health");
-            let problems = read_person_problems(store, admin, DefaultRole::None)
-                .await
-                .expect("stalled problems");
+            let problems = read_person_problems(
+                store,
+                admin,
+                (
+                    DefaultRole::None,
+                    crate::runs::models::RunLogRetention::default(),
+                ),
+            )
+            .await
+            .expect("stalled problems");
             assert_eq!(
                 (
                     read.warehouse_sync.running.map(|running| running.stalled),
@@ -243,9 +254,16 @@ fn given_a_location_when_it_is_silent_syncing_stalled_or_disconnected_then_the_s
             .await
             .expect("failed connection check");
             let read = health().await.expect("disconnected health");
-            let problems = read_person_problems(store, admin, DefaultRole::None)
-                .await
-                .expect("disconnected problems");
+            let problems = read_person_problems(
+                store,
+                admin,
+                (
+                    DefaultRole::None,
+                    crate::runs::models::RunLogRetention::default(),
+                ),
+            )
+            .await
+            .expect("disconnected problems");
             assert_eq!(
                 (
                     read.verdict,
@@ -367,16 +385,27 @@ fn given_a_location_whose_only_open_problem_is_an_overdue_schedule_when_read_the
                         store,
                         (&context, admin),
                         (location, "development"),
-                        (DefaultRole::None, &caps),
+                        (
+                            DefaultRole::None,
+                            &caps,
+                            crate::runs::models::RunLogRetention::default(),
+                        ),
                     )
                     .await
                     .expect("health")
                     .verdict,
                 );
             }
-            let problems = read_person_problems(store, admin, DefaultRole::None)
-                .await
-                .expect("problems");
+            let problems = read_person_problems(
+                store,
+                admin,
+                (
+                    DefaultRole::None,
+                    crate::runs::models::RunLogRetention::default(),
+                ),
+            )
+            .await
+            .expect("problems");
             assert_eq!(
                 (
                     verdicts,
@@ -502,16 +531,27 @@ fn given_long_running_locations_when_their_history_ages_out_then_a_pruned_check_
                         store,
                         (&context, admin),
                         (location, "development"),
-                        (DefaultRole::None, &caps),
+                        (
+                            DefaultRole::None,
+                            &caps,
+                            crate::runs::models::RunLogRetention::default(),
+                        ),
                     )
                     .await
                     .expect("health")
                     .verdict,
                 );
             }
-            let problems = read_person_problems(store, admin, DefaultRole::None)
-                .await
-                .expect("problems");
+            let problems = read_person_problems(
+                store,
+                admin,
+                (
+                    DefaultRole::None,
+                    crate::runs::models::RunLogRetention::default(),
+                ),
+            )
+            .await
+            .expect("problems");
             assert_eq!(
                 (
                     verdicts,

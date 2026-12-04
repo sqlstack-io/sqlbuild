@@ -27,6 +27,9 @@ from tests.integration.src.sqlbuild.cli.recall.helpers import (
     wait_for,
     write_project,
 )
+from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helpers import (
+    RECALL_INVOCATION_TABLES,
+)
 
 CLICKHOUSE_IMAGE: str = "clickhouse/clickhouse-server:26.1"
 _RECALL_SCHEMA_CONSTANTS: Path = REPO_ROOT / "crates/sqlbuild-recall/src/schema/constants.rs"
@@ -1181,3 +1184,20 @@ def plans_model_sql(*, plan: str, updated_at: str) -> str:
         f"SELECT 1 AS customer_id, '{plan}' AS plan, "
         f"CAST('{updated_at}' AS TIMESTAMP) AS updated_at\n"
     )
+
+
+def duplicated_rows(
+    config: dict[str, object], database: str, invocations: set[str]
+) -> dict[str, int]:
+    """Rows of each delivered table beyond one per key: what `FINAL` collapses."""
+    listed: str = ", ".join(repr(invocation) for invocation in sorted(invocations))
+    duplicated: dict[str, int] = {}
+    for table in (*RECALL_INVOCATION_TABLES, "recall_artifacts"):
+        rows: tuple[tuple[object, ...], ...] = fetch_clickhouse_rows(
+            config=config,
+            sql=f"SELECT (SELECT count() FROM {database}.{table} "
+            f"WHERE invocation_id IN ({listed})) "
+            f"- (SELECT count() FROM {database}.{table} FINAL WHERE invocation_id IN ({listed}))",
+        )
+        duplicated[table] = int(str(rows[0][0]))
+    return duplicated

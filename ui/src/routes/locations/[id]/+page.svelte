@@ -13,7 +13,7 @@
 	import ConnectionTest from '$lib/components/platform/connection-test.svelte';
 	import WarehouseSyncNow from '$lib/components/platform/warehouse-sync-now.svelte';
 	import WarehouseList from '$lib/components/platform/warehouse-list.svelte';
-	import { environmentBuild, originWords } from '$lib/platform/warehouses';
+	import { environmentBuild, originWords, warehouseWords } from '$lib/platform/warehouses';
 	import KeyValues from '$lib/components/platform/key-values.svelte';
 	import LocationTokens from '$lib/components/platform/location-tokens.svelte';
 	import Panel from '$lib/components/platform/panel.svelte';
@@ -173,7 +173,7 @@
 			{/snippet}
 			<details class="facts">
 				<!-- Only the host running the location can show an environment variable's value, so where the build warehouse comes from shows without opening Details. -->
-				<summary>Details{#if envBuild}<span class="faint" data-testid="build-warehouse-note" title="Only the host running the location can show this variable's value">&nbsp;·&nbsp;builds on <code>{envBuild.warehouse ?? 'the default warehouse'}</code> from {originWords(envBuild)}</span>{/if}{#if detail.poolCapWarnings.length}<span class="faint">&nbsp;·&nbsp;{plural(detail.poolCapWarnings.length, 'pool cap note')}</span>{/if}</summary>
+				<summary>Details{#if envBuild}<span class="faint" data-testid="build-warehouse-note" title="Only the host running the location can show this variable's value">&nbsp;·&nbsp;builds on <code>{warehouseWords(envBuild) ?? 'the default warehouse'}</code> from {originWords(envBuild)}</span>{/if}{#if detail.poolCapWarnings.length}<span class="faint">&nbsp;·&nbsp;{plural(detail.poolCapWarnings.length, 'pool cap note')}</span>{/if}</summary>
 				<div class="facts-body">
 					<KeyValues
 						rows={[

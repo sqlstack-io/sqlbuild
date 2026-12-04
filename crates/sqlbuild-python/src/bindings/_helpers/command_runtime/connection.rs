@@ -19,7 +19,6 @@ use sqlbuild_config::command_connection::main::snowflake_key_warning::snowflake_
 use sqlbuild_core::constants::PROJECT_CONFIG_FILENAME;
 use sqlbuild_host::entries::models::ThirdPartyHost;
 
-use crate::bindings::_helpers::command_runtime::runtime_errors::raised;
 use crate::bindings::_helpers::command_runtime::warehouses::{WarehouseInputs, apply_warehouse};
 use crate::bindings::_helpers::dbt_interop::profile_connection::resolve_raw_dbt_profile_connection;
 use sqlbuild_python_base::boundary::main::imported::imported;
@@ -28,6 +27,7 @@ use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::command_runtime::main::local_database_path_key::local_database_path_key as resolved_local_database_path_key;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_front::compile_attachment::main::build_effective_connection_config::build_effective_connection_config;
+use sqlbuild_python_front::contracts::main::raised_connection_error::raised_connection_error;
 use sqlbuild_python_front::contracts::main::resolve_effective_adapter_name::resolve_effective_adapter_name;
 use sqlbuild_python_front::contracts::main::resolve_target_config::resolve_target_config;
 use sqlbuild_python_front::contracts::main::resolve_target_name::resolve_target_name;
@@ -353,7 +353,10 @@ fn require_configured_connection(
         .str()?
         .extract()?;
     if target_name.is_none() {
-        return Err(raised(py, missing_connection_error(&project_file, None)));
+        return Err(raised_connection_error(
+            py,
+            missing_connection_error(&project_file, None),
+        ));
     }
     let target_config: Bound<'_, PyAny> =
         resolve_target_config(py, &project_config, &local_config, &target_name.clone())?;
@@ -363,7 +366,7 @@ fn require_configured_connection(
         return Ok(());
     }
     let target_name: String = target_name.str()?.extract()?;
-    Err(raised(
+    Err(raised_connection_error(
         py,
         missing_connection_error(&project_file, Some(&target_name)),
     ))

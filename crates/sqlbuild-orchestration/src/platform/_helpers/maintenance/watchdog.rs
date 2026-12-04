@@ -5,14 +5,16 @@ use tokio::sync::watch;
 use uuid::Uuid;
 
 use crate::health::models::ServerHealth;
-use crate::platform::_helpers::health::observations::observe;
+use crate::platform::_helpers::health::observations::{observe, observe_episode};
 use crate::platform::_helpers::health::problems::calendar_low;
+use crate::platform::_helpers::health::recall_backlogs::recall_backlogs;
 use crate::platform::_helpers::location::liveness::{
     observe_failing_locations, scan_location_page,
 };
-use crate::platform::constants::STALLED_WORK_PAGE;
+use crate::platform::constants::{RECALL_DELIVERY_REPLY_SECONDS, STALLED_WORK_PAGE};
 use crate::platform::main::work::fail_stalled_work::fail_stalled_work;
-use crate::platform::models::{InstallationHealth, PlatformEvent, WatchdogTrigger};
+use crate::platform::models::{InstallationHealth, LocationFact, PlatformEvent, WatchdogTrigger};
+use crate::runs::models::RunLogRetention;
 use crate::store::errors::ControlError;
 use crate::store::main::begin::begin;
 use crate::store::main::commit::commit;
@@ -22,9 +24,13 @@ use crate::store::models::{
     Connection, ControlStore, ControlTransaction, Parameter, TransactionMode,
 };
 
+/// A prune warning for the target recorded after its oldest waiting run ended, with time to spare for a pass's reply. A delivery report vouches only for runs that ended `RECALL_DELIVERY_REPLY_SECONDS` before it, so while such a warning stands no pass has emptied the backlog it warned about. Only warnings are read, through the events type index.
+const OUTAGE_WARNED: &str = "SELECT 1 AS present FROM recall_events WHERE event_type='platform_recall_prune_soon' \
+    AND occurred_at>$3 AND payload->'platform'->>'location_id'=$1 AND payload->'platform'->>'target'=$2 LIMIT 1";
+
 pub(crate) async fn scan_health(
     store: &ControlStore,
-    server: &ServerHealth,
+    (server, retention): (&ServerHealth, RunLogRetention),
     shutdown: &watch::Receiver<bool>,
 ) -> Result<(), ControlError> {
     let transaction = begin(store, TransactionMode::Write).await?;
@@ -80,6 +86,7 @@ pub(crate) async fn scan_health(
         return Ok(());
     }
     let transaction = begin(store, TransactionMode::Write).await?;
+    let transaction = observe_prunes_soon(transaction, health.installation_id, retention).await?;
     commit(heartbeat(transaction, health.installation_id, server).await?).await?;
     Ok(())
 }
@@ -106,6 +113,54 @@ pub(crate) async fn heartbeat(
         ),
     )
     .await
+}
+
+/// Each target whose oldest run waiting for its Recall store is halfway to deletion, once per outage, so platform sinks hear of it before runs are lost. Runs that were already waiting when it warned never warn again, however pruning or a slow recovery moves the oldest; runs that end later warn once they reach halfway themselves.
+async fn observe_prunes_soon(
+    transaction: ControlTransaction,
+    installation_id: Uuid,
+    retention: RunLogRetention,
+) -> Result<ControlTransaction, ControlError> {
+    let (mut transaction, backlogs) = recall_backlogs(transaction, retention).await?;
+    for backlog in backlogs {
+        let (LocationFact::RecallPruneSoon, Some(oldest_missing_at), Some(prunes_at)) =
+            (backlog.fact, backlog.oldest_missing_at, backlog.prunes_at)
+        else {
+            continue;
+        };
+        let (next, warned) = query(
+            transaction,
+            OUTAGE_WARNED,
+            vec![
+                Parameter::Text(backlog.location_id.to_string()),
+                Parameter::Text(backlog.target.clone()),
+                Parameter::Time(
+                    oldest_missing_at
+                        + TimeDelta::seconds(i64::from(RECALL_DELIVERY_REPLY_SECONDS)),
+                ),
+            ],
+        )
+        .await?;
+        transaction = next;
+        if !warned.is_empty() {
+            continue;
+        }
+        let episode = (
+            backlog.location_id,
+            backlog.target.clone(),
+            oldest_missing_at,
+        );
+        let soon = PlatformEvent::RecallPruneSoon {
+            location_id: backlog.location_id,
+            target: backlog.target,
+            missing: backlog.missing,
+            oldest_missing_at,
+            prunes_at,
+        };
+        transaction =
+            observe_episode(transaction, installation_id, (soon, Some(episode), None)).await?;
+    }
+    Ok(transaction)
 }
 
 async fn scan_trigger_page(

@@ -6,7 +6,8 @@ use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
 use crate::declarations::models::JobDefinition;
-use crate::snapshots::constants::{BUILD_WAREHOUSE_GROUP, JOB_WAREHOUSE_SETTING};
+use crate::snapshots::constants::JOB_WAREHOUSE_SETTING;
+use crate::snapshots::main::reads::named_warehouse::named_warehouse;
 use crate::snapshots::models::{
     ConnectionDetails, EffectiveWarehouse, PublishedChange, PublishedSnapshot, WarehouseOrigin,
 };
@@ -44,18 +45,18 @@ pub(crate) fn published_connections(
         .collect()
 }
 
-/// Each connection with its jobs' own warehouses appended, from each publication's jobs document.
+/// Each connection with its jobs' own warehouses appended, from each publication's jobs document; none for an adapter without session warehouses.
 pub(crate) fn job_warehouses(
     mut connections: BTreeMap<Uuid, ConnectionDetails>,
     (documents, bodies): (Vec<Row>, Vec<Row>),
 ) -> Result<BTreeMap<Uuid, ConnectionDetails>, ControlError> {
-    let mut decoded: BTreeMap<String, Vec<EffectiveWarehouse>> = BTreeMap::new();
+    let mut decoded: BTreeMap<String, Vec<(String, String)>> = BTreeMap::new();
     for row in bodies {
         let hash: String = text_of(&row, "document_hash")?;
         let jobs: BTreeMap<String, JobDefinition> =
             serde_json::from_slice(&decompress(&row["body"])?)
                 .map_err(|error| ControlError::Invalid(format!("jobs document: {error}")))?;
-        let own: Vec<EffectiveWarehouse> = jobs
+        let own: Vec<(String, String)> = jobs
             .into_iter()
             .filter_map(|(name, job)| {
                 let warehouse = job
@@ -63,14 +64,7 @@ pub(crate) fn job_warehouses(
                     .get(JOB_WAREHOUSE_SETTING)?
                     .as_str()?
                     .to_owned();
-                Some(EffectiveWarehouse {
-                    group: BUILD_WAREHOUSE_GROUP.to_owned(),
-                    job: Some(name),
-                    warehouse: Some(warehouse),
-                    origin: WarehouseOrigin::Job,
-                    setting: Some(format!("[settings] {JOB_WAREHOUSE_SETTING}")),
-                    environment: Vec::new(),
-                })
+                Some((name, warehouse))
             })
             .collect();
         decoded.insert(hash, own);
@@ -83,7 +77,16 @@ pub(crate) fn job_warehouses(
         let own = decoded.get(&hash).ok_or_else(|| {
             ControlError::Invalid(format!("jobs document {hash} has no stored body"))
         })?;
-        details.warehouses.extend(own.iter().cloned());
+        if details.warehouses.is_empty() {
+            continue;
+        }
+        let rows: Vec<EffectiveWarehouse> = own
+            .iter()
+            .map(|(job, value)| {
+                named_warehouse(value, (Some(job), WarehouseOrigin::Job), Some(details))
+            })
+            .collect();
+        details.warehouses.extend(rows);
     }
     Ok(connections)
 }

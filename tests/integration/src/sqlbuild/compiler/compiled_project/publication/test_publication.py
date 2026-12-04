@@ -156,7 +156,7 @@ def test_given_retained_compiler_data_when_publishing_then_http_updates_atomical
         )
         assert by_name["edge_platform_orders_sensor"]["definition_json"]["when"] == {
             "kind": "platform_event",
-            "kinds": ["tick_overdue", "location_broken", "launch_failed"],
+            "kinds": ["tick_overdue", "location_broken", "launch_failed", "recall_run_lost"],
         }
         assert by_name["edge_job_outcomes_sensor"]["definition_json"]["when"] == {
             "kind": "run_event",

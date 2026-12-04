@@ -11,6 +11,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.clickhouse._test_types import (
     ClickHouseRecallDeliveryTestCase,
 )
 from tests.e2e.src.sqlbuild.cli.commands.main.clickhouse.helpers import (
+    duplicated_rows,
     execute_clickhouse_sql,
     fetch_clickhouse_rows,
     recall_store_toml,
@@ -138,3 +139,6 @@ def test_given_a_store_table_refusing_writes_when_delivering_then_the_invocation
         expected: dict[str, int] = dict.fromkeys(listed, test_case.expected_copies)
         assert target_recall_copies(worker.project, listed) == expected
         assert target_recall_events(worker.project, listed) > 0
+        # The refused pass wrote other tables before the events batch failed; its rerun adds no copies.
+        duplicated: dict[str, int] = duplicated_rows(clickhouse_e2e_config, recall_database, listed)
+        assert duplicated == dict.fromkeys(duplicated, 0), duplicated

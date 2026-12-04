@@ -223,6 +223,9 @@ pub struct ConnectionDetails {
     /// Each command group's effective warehouse and its source, then each job's own; empty without session warehouses.
     #[serde(default)]
     pub warehouses: Vec<EffectiveWarehouse>,
+    /// The target's warehouse names and the warehouse each means, such as `large` for `LARGE_WH`; empty without session warehouses.
+    #[serde(default)]
+    pub names: BTreeMap<String, String>,
 }
 
 /// What set a warehouse: the target, the connection, a job, a run's `--warehouse`, or nothing (the user's default).
@@ -245,8 +248,11 @@ pub struct EffectiveWarehouse {
     pub job: Option<String>,
     /// Null when nothing sets one and the user's default warehouse applies.
     pub warehouse: Option<String>,
+    /// The target's name for it, such as `large`; null when the connection sets it or a publication predates names.
+    #[serde(default)]
+    pub name: Option<String>,
     pub origin: WarehouseOrigin,
-    /// The setting, such as `sqlbuild_project.toml [targets.prod.warehouses] build`.
+    /// The setting, such as `sqlbuild_project.toml [targets.prod] build_warehouse = "transform"`.
     pub setting: Option<String>,
     /// The environment variables the setting names directly with `ENV:`, such as `SNOWFLAKE_WAREHOUSE`; not through a var.
     pub environment: Vec<String>,

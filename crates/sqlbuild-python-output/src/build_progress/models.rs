@@ -95,7 +95,6 @@ use sqlbuild_host::models::{
     AuditExecutionResult, FunctionExecutionResult, LoadExecutionResult, ModelExecutionResult,
     SeedExecutionResult, SqlTestExecutionResult,
 };
-use sqlbuild_python_base::boundary::main::imported::imported;
 use sqlbuild_python_base::boundary::main::within::within;
 use sqlbuild_python_base::boundary::models::{KeywordArguments, Status};
 use sqlbuild_python_base::build_progress::constants::CLEAR_LINE;
@@ -124,6 +123,7 @@ use sqlbuild_python_base::build_progress::models::PhaseProgress;
 use sqlbuild_python_base::build_progress::models::TransientStatusReporter;
 use sqlbuild_python_base::invocation_phases::constants::CONNECTED_PHASE;
 use sqlbuild_python_base::invocation_phases::models::InvocationPhase;
+use sqlbuild_python_base::native_host::main::logging_logger::logging_logger;
 use sqlbuild_python_base::native_host::main::publish_invocation_phase::publish_invocation_phase;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::replaced_keywords::replaced_keywords;
@@ -587,9 +587,7 @@ impl BuildProgressCallbacks {
     }
 
     pub(crate) fn write_runtime_diagnostic(&self, py: Python<'_>, message: &str) -> PyResult<()> {
-        imported(py, "logging", "getLogger")?
-            .call1((RUNTIME_LOGGER,))?
-            .call_method1("debug", (message,))?;
+        logging_logger(py, RUNTIME_LOGGER)?.call_method1("debug", (message,))?;
         if self.debug {
             return Ok(());
         }
@@ -797,6 +795,7 @@ impl BuildProgressCallbacks {
             }
         }
         let lines: Bound<'_, PyAny> = shared_lines(py)?;
+        logging_logger(py, RUNTIME_LOGGER)?;
         Ok(Self {
             worker: None,
             plan: plan.unbind(),

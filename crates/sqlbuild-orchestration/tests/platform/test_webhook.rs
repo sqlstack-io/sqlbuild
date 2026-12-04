@@ -84,13 +84,20 @@ fn given_a_location_outage_when_webhook_delivery_retries_then_all_health_facts_s
                 test_case.description
             );
             publish_platform_impostor(store, (location, published.snapshot_id)).await;
-            let listed: Vec<_> = read_person_problems(store, Uuid::now_v7(), DefaultRole::None)
-                .await
-                .expect("a heartbeat a worker wrote leaves the problems read working")
-                .servers
-                .into_iter()
-                .map(|server| server.server_id)
-                .collect();
+            let listed: Vec<_> = read_person_problems(
+                store,
+                Uuid::now_v7(),
+                (
+                    DefaultRole::None,
+                    crate::runs::models::RunLogRetention::default(),
+                ),
+            )
+            .await
+            .expect("a heartbeat a worker wrote leaves the problems read working")
+            .servers
+            .into_iter()
+            .map(|server| server.server_id)
+            .collect();
             assert_eq!(listed, [replica_id], "only servers are listed as servers");
 
             let state = Arc::new(Mutex::new(WebhookState {

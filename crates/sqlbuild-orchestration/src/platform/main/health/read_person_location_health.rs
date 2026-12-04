@@ -17,6 +17,7 @@ use crate::platform::constants::LOCATION_RETENTION_DAYS;
 use crate::platform::models::{
     LocationState, LocationVerdict, PersonLocationHealth, SyncRequest, TestedAt,
 };
+use crate::runs::models::RunLogRetention;
 use crate::snapshots::main::reads::read_current_record::read_current_record;
 use crate::store::errors::ControlError;
 use crate::store::main::{begin::begin, commit::commit, decode_row::decode_row, query::query};
@@ -27,7 +28,7 @@ pub async fn read_person_location_health(
     store: &ControlStore,
     (context, credentials): (&AuditContext, Uuid),
     (location_id, target): (Uuid, &str),
-    (default_role, caps): (DefaultRole, &ServerPoolCaps),
+    (default_role, caps, retention): (DefaultRole, &ServerPoolCaps, RunLogRetention),
 ) -> Result<PersonLocationHealth, ControlError> {
     let (transaction, _) = authorize_listing(
         begin(store, TransactionMode::Read).await?,
@@ -51,7 +52,7 @@ pub async fn read_person_location_health(
     )
     .await?;
     let (transaction, problems) =
-        location_problems(transaction, Some((location_id, target))).await?;
+        location_problems(transaction, Some((location_id, target)), retention).await?;
     let verdict = LocationVerdict::of(
         (
             state,

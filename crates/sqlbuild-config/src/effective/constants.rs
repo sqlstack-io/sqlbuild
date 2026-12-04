@@ -209,17 +209,29 @@ pub(crate) const TARGET_FIELDS: &[TargetField] = &[
         },
     },
     TargetField {
-        group: Some("warehouses"),
-        name: "build",
+        group: None,
+        name: "warehouses",
+        rule: MergeRule::Union,
+    },
+    TargetField {
+        group: None,
+        name: "build_warehouse",
         rule: MergeRule::Overlay {
-            decided_by: &["build"],
+            decided_by: &["build_warehouse"],
         },
     },
     TargetField {
-        group: Some("warehouses"),
-        name: "query",
+        group: None,
+        name: "query_warehouse",
         rule: MergeRule::Overlay {
-            decided_by: &["query"],
+            decided_by: &["query_warehouse"],
+        },
+    },
+    TargetField {
+        group: None,
+        name: "sync_warehouse",
+        rule: MergeRule::Overlay {
+            decided_by: &["sync_warehouse"],
         },
     },
     TargetField {
