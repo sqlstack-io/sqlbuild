@@ -1,6 +1,8 @@
 //! Native plans of one SQL-test batch, with adapter rendering and timing accounted for.
 
-use crate::sql_test_glue::_helpers::plan::planning::{PlanningRequest, plan_compiled_sql_tests};
+use crate::sql_test_glue::_helpers::plan::planning::{
+    PlanningRequest, plan_compiled_sql_tests, plan_seeds,
+};
 use crate::sql_test_glue::models::PlanRow;
 use crate::sql_test_glue::models::SqlTestPlanOptions;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
@@ -53,7 +55,7 @@ pub fn planned_rows<'py>(
             "unit_test_max_real_models",
         )?
         .extract()?,
-        seeds: native_field(project, "seeds")?.extract()?,
+        seeds: plan_seeds(project, adapter)?,
     };
     let (rows, planning_ns, rendering_ns) = match plan_compiled_sql_tests(py, request) {
         Ok(value) => value,

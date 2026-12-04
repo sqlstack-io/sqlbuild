@@ -420,3 +420,14 @@ class ClickHouseSnapshotFullRefreshE2ETestCase:
     description: str
     expected_live_plans: tuple[tuple[object, ...], ...]
     expected_previous_plans: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
+class ClickHouseSeedFileMockE2ETestCase:
+    """A unit test whose model reads a seed it doesn't mock, the seed's file, and the outcome."""
+
+    description: str
+    currencies_csv: str
+    expected_rows: str
+    expected_exit_code: int
+    expected_text: str

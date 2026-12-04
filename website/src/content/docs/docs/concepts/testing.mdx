@@ -75,8 +75,10 @@ Test names share the project-wide resource namespace (cases of a
 - **Seeds:** A model's unmocked `__seed("<name>")` reads the seed's CSV file with its declared
   column types and null values, as `sqb seed` loads it. The test never reads the seed's table. A
   `__seed__<name>` mock replaces the file.
-- **Large seed files:** A seed file over 256 KiB fails the test, naming the seed. Mock it with a
-  `__seed__<name>` CTE holding the rows the test needs.
+- **Seed files in test CTEs:** Once a model reads a seed from its file, the test's `__expected__`,
+  `__assert__` and helper CTEs read the same rows through `__seed("<name>")`.
+- **Large seed files:** A seed file over 256 KiB or 1,000 rows fails the test, naming the seed.
+  Mock it with a `__seed__<name>` CTE holding the rows the test needs.
 - **Failure output:** Reports missing and unexpected row counts with up to 3 sample rows (lining up
   changed columns when one row differs in each direction) and saves the full comparison SQL under
   `target/run/tests/`.

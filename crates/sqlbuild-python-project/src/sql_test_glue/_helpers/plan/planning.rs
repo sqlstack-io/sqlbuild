@@ -4,7 +4,7 @@ use crate::sql_test_glue::models::PlanRow;
 use sqlbuild_python_base::positional_record;
 use std::collections::{BTreeMap, HashMap};
 
-use pyo3::prelude::{Bound, FromPyObject, PyAny, PyAnyMethods, PyDictMethods, PyResult, Python};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyDictMethods, PyResult, Python};
 use pyo3::types::{PyDict, PyTuple};
 use sqlbuild_analysis::compiler::main::sql_test_chains::resolve_sql_test_chains;
 use sqlbuild_analysis::compiler::main::sql_test_glue::plan_sql_test_batch;
@@ -16,6 +16,7 @@ use sqlbuild_analysis::compiler::models::{
 
 use crate::compiled_views::main::compiled_models::name_object::name_object;
 use crate::compiled_views::main::compiled_models::query_sql::query_sql;
+use crate::native_host::main::seed_column_type::seed_column_type;
 use sqlbuild_python_base::boundary::main::value_error::value_error;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::types::CompilerDetach;
@@ -54,19 +55,7 @@ pub(crate) struct PlanningRequest<'py> {
     pub(crate) include_plan: bool,
     pub(crate) max_unit_test_real_models: Option<usize>,
     /// The project's compiled seeds, which a test that does not mock one reads from its file.
-    pub(crate) seeds: Vec<PlanSeed>,
-}
-
-/// A compiled seed read from Python as the planner's seed.
-pub(crate) struct PlanSeed(SqlTestPlanSeed);
-
-impl<'py> FromPyObject<'_, 'py> for PlanSeed {
-    type Error = pyo3::PyErr;
-
-    fn extract(value: pyo3::Borrowed<'_, 'py, PyAny>) -> PyResult<Self> {
-        let value: &Bound<'py, PyAny> = &value;
-        plan_seed(value).map(Self)
-    }
+    pub(crate) seeds: Vec<SqlTestPlanSeed>,
 }
 
 /// The chain request: compiled models and the tests whose chains to resolve.
@@ -145,12 +134,24 @@ fn planning_batch(mut request: PlanningRequest<'_>) -> PyResult<SqlTestPlanBatch
         include_plan: request.include_plan,
         lexical_syntax: request.lexical_syntax.into(),
         max_unit_test_real_models: request.max_unit_test_real_models,
-        seeds: request.seeds.into_iter().map(|seed| seed.0).collect(),
+        seeds: request.seeds,
     })
 }
 
+/// The project's seeds as the planner reads them, each column typed as the adapter loads it.
+pub(crate) fn plan_seeds(
+    project: &Bound<'_, PyAny>,
+    adapter: &Bound<'_, PyAny>,
+) -> PyResult<Vec<SqlTestPlanSeed>> {
+    let mut seeds: Vec<SqlTestPlanSeed> = Vec::new();
+    for seed in native_field(project, "seeds")?.try_iter()? {
+        seeds.push(plan_seed(&seed?, adapter)?);
+    }
+    Ok(seeds)
+}
+
 /// A compiled seed with its CSV settings, and the values its loader reads as NULL.
-fn plan_seed(seed: &Bound<'_, PyAny>) -> PyResult<SqlTestPlanSeed> {
+fn plan_seed(seed: &Bound<'_, PyAny>, adapter: &Bound<'_, PyAny>) -> PyResult<SqlTestPlanSeed> {
     let seed_file: Bound<'_, PyAny> = native_field(seed, "seed_file")?;
     let schema_entry: Bound<'_, PyAny> = native_field(seed, "schema_entry")?;
     let csv: Bound<'_, PyAny> = native_field(&schema_entry, "csv_settings")?;
@@ -158,10 +159,14 @@ fn plan_seed(seed: &Bound<'_, PyAny>) -> PyResult<SqlTestPlanSeed> {
         .try_iter()?
         .map(|column| {
             let column = column?;
-            Ok((
-                native_field(&column, "name")?.extract()?,
-                native_field(&column, "type")?.extract()?,
-            ))
+            let declared: Option<String> = native_field(&column, "type")?.extract()?;
+            let loaded: Option<String> = match declared {
+                Some(declared) if !declared.trim().is_empty() => {
+                    Some(seed_column_type(adapter, &declared)?)
+                }
+                other => other,
+            };
+            Ok((native_field(&column, "name")?.extract()?, loaded))
         })
         .collect::<PyResult<_>>()?;
     let na_values: Bound<'_, PyAny> = native_field(&csv, "na_values")?;

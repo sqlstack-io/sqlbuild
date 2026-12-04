@@ -14,14 +14,26 @@ use crate::compiler::models::{SqlTestPlanSeed, SqlTestPlanWarning};
 
 /// The largest seed file a test reads as its mock; a larger seed must be mocked in the test.
 pub(crate) const MAX_SEED_FILE_MOCK_BYTES: u64 = 256 * 1024;
+/// The most rows a test reads from a seed file; each row is one `SELECT` the warehouse plans.
+pub(crate) const MAX_SEED_FILE_MOCK_ROWS: usize = 1000;
+/// The SQL analysis dialect whose text literals need an `N` prefix to keep Unicode.
+const NATIONAL_LITERAL_DIALECT: &str = "tsql";
 const UTF8_ENCODINGS: &[&str] = &["utf-8", "utf8", "utf_8"];
 /// The quote of a SQL string literal, which a dialect may escape with a backslash.
 const STRING_QUOTE: &str = "'";
 
+/// How the dialect spells a text literal.
+#[derive(Clone, Copy)]
+struct LiteralStyle {
+    /// Whether `'...'` strings read a backslash as an escape.
+    backslash_escapes: bool,
+    /// Whether a literal takes an `N` prefix so it keeps characters outside the code page.
+    national: bool,
+}
+
 /// Each project seed's file mock, rendered once per planning batch when a test first needs it.
 pub(crate) struct SeedFileMocks {
-    /// Whether the dialect's `'...'` strings read a backslash as an escape.
-    backslash_escapes: bool,
+    style: LiteralStyle,
     seeds: HashMap<String, (SqlTestPlanSeed, OnceLock<Result<String, String>>)>,
 }
 
@@ -41,12 +53,19 @@ pub(crate) struct TestSeedFileMocks {
 }
 
 impl SeedFileMocks {
-    pub(crate) fn new(seeds: Vec<SqlTestPlanSeed>, lexical: &LexicalSyntax) -> Self {
+    pub(crate) fn new(
+        seeds: Vec<SqlTestPlanSeed>,
+        lexical: &LexicalSyntax,
+        dialect: Option<&str>,
+    ) -> Self {
         Self {
-            backslash_escapes: lexical
-                .backslash_escape_quotes
-                .iter()
-                .any(|quote| quote == STRING_QUOTE),
+            style: LiteralStyle {
+                backslash_escapes: lexical
+                    .backslash_escape_quotes
+                    .iter()
+                    .any(|quote| quote == STRING_QUOTE),
+                national: dialect == Some(NATIONAL_LITERAL_DIALECT),
+            },
             seeds: seeds
                 .into_iter()
                 .map(|seed| (seed.name.clone(), (seed, OnceLock::new())))
@@ -57,11 +76,7 @@ impl SeedFileMocks {
     /// Seed `name`'s mock SQL from its file, or why it can't be one; `None` for no such seed.
     pub(crate) fn mock_sql(&self, name: &str) -> Option<Result<String, String>> {
         let (seed, rendered) = self.seeds.get(name)?;
-        Some(
-            rendered
-                .get_or_init(|| render(seed, self.backslash_escapes))
-                .clone(),
-        )
+        Some(rendered.get_or_init(|| render(seed, self.style)).clone())
     }
 
     /// The file mocks for each seed the chain reads and the test doesn't mock, first failure each.
@@ -93,7 +108,7 @@ impl SeedFileMocks {
     }
 }
 
-fn render(seed: &SqlTestPlanSeed, backslash_escapes: bool) -> Result<String, String> {
+fn render(seed: &SqlTestPlanSeed, style: LiteralStyle) -> Result<String, String> {
     let fail = |reason: String| {
         Err(format!(
             "seed '{}' {reason}; mock it with a `__seed__{}` CTE",
@@ -147,7 +162,14 @@ fn render(seed: &SqlTestPlanSeed, backslash_escapes: bool) -> Result<String, Str
                 return fail(format!("file {} is not valid CSV: {reason}", seed.path));
             }
         };
-    Ok(mock_sql(seed, &columns, &records, backslash_escapes))
+    let rows: usize = records.len().saturating_sub(1);
+    if rows > MAX_SEED_FILE_MOCK_ROWS {
+        return fail(format!(
+            "file {} holds {rows} rows, more than the {MAX_SEED_FILE_MOCK_ROWS} a test reads from a file",
+            seed.path
+        ));
+    }
+    Ok(mock_sql(seed, &columns, &records, style))
 }
 
 /// The rows as hand-written mock SQL: typed `SELECT`s joined by `UNION ALL`, or none if empty.
@@ -155,7 +177,7 @@ fn mock_sql(
     seed: &SqlTestPlanSeed,
     columns: &[(&str, &str)],
     records: &[Vec<String>],
-    backslash_escapes: bool,
+    style: LiteralStyle,
 ) -> String {
     let rows: &[Vec<String>] = records.get(1..).unwrap_or_default();
     let Some(header) = records.first().filter(|_| !rows.is_empty()) else {
@@ -163,7 +185,10 @@ fn mock_sql(
             .iter()
             .map(|(name, column_type)| format!("CAST(NULL AS {column_type}) AS {name}"))
             .collect();
-        return format!("SELECT {} WHERE 1 = 0", projection.join(", "));
+        return format!(
+            "SELECT {} FROM (SELECT 1 AS __sqlbuild_one) AS __sqlbuild_no_rows WHERE 1 = 0",
+            projection.join(", ")
+        );
     };
     let mut positions: HashMap<&str, usize> = HashMap::new();
     for (index, name) in header.iter().enumerate() {
@@ -181,7 +206,7 @@ fn mock_sql(
                 Some(value)
                     if !seed.null_values.contains(value) && !column_nulls.contains(value) =>
                 {
-                    literal(value, backslash_escapes)
+                    literal(value, style)
                 }
                 _ => "NULL".to_owned(),
             };
@@ -196,10 +221,17 @@ fn mock_sql(
     selects.join(" UNION ALL ")
 }
 
-fn literal(value: &str, backslash_escapes: bool) -> String {
-    if backslash_escapes {
-        format!("'{}'", value.replace('\\', "\\\\").replace('\'', "\\'"))
+/// `value` as a text literal, with line breaks escaped where BigQuery-style escapes apply.
+fn literal(value: &str, style: LiteralStyle) -> String {
+    let prefix: &str = if style.national { "N" } else { "" };
+    if style.backslash_escapes {
+        let escaped: String = value
+            .replace('\\', "\\\\")
+            .replace('\'', "\\'")
+            .replace('\n', "\\n")
+            .replace('\r', "\\r");
+        format!("{prefix}'{escaped}'")
     } else {
-        format!("'{}'", value.replace('\'', "''"))
+        format!("{prefix}'{}'", value.replace('\'', "''"))
     }
 }

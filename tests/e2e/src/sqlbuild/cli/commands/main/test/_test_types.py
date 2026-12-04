@@ -824,3 +824,4 @@ class SeedFileMockE2ETestCase:
     expected_exit_code: int
     expected_text: str
     note_type: str = "VARCHAR"
+    absent_texts: tuple[str, ...] = ()

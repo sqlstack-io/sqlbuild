@@ -115,6 +115,17 @@ _DUCKDB_JPY_NOTE: str = "'it''s a \\ rate'"
             ),
         ),
         SeedFileMockE2ETestCase(
+            description="a file over 1,000 rows fails the test and says to mock the seed",
+            adapter="duckdb",
+            currencies_csv=SEED_FILE_CURRENCIES_CSV
+            + "".join(f"X{row:04d},1,2026-01-01,true,\n" for row in range(998)),
+            test_sql=seed_file_mock_test_sql(
+                expected_rows=seed_file_rows_expected(jpy_note=_DUCKDB_JPY_NOTE)
+            ),
+            expected_exit_code=1,
+            expected_text="holds 1001 rows, more than the 1000 a test reads from a file",
+        ),
+        SeedFileMockE2ETestCase(
             description="--run-on local refuses a seed column DuckDB can't hold, naming the seed",
             adapter="snowflake",
             currencies_csv=SEED_FILE_CURRENCIES_CSV,
@@ -124,6 +135,7 @@ _DUCKDB_JPY_NOTE: str = "'it''s a \\ rate'"
             ),
             expected_exit_code=2,
             expected_text="seed type: GEOGRAPHY (currencies.NOTE)",
+            absent_texts=("SBL0002",),
         ),
     ),
     ids=lambda case: case.description,
@@ -149,3 +161,4 @@ def test_given_unit_test_reading_an_unmocked_seed_when_testing_then_the_seed_fil
     output: str = result.stdout + result.stderr
     assert result.returncode == test_case.expected_exit_code, output
     assert test_case.expected_text in output, output
+    assert not any(text in output for text in test_case.absent_texts), output

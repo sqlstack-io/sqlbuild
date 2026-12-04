@@ -552,7 +552,11 @@ pub(crate) fn plan_batch(request: SqlTestPlanBatch) -> Result<SqlTestPlanBatchOu
     let rejects_nested_with =
         SliceDialect::new(request.sql_analysis_dialect.as_deref()).rejects_nested_with();
     let context = ProjectContext {
-        seed_files: Arc::new(SeedFileMocks::new(request.seeds, &request.lexical_syntax)),
+        seed_files: Arc::new(SeedFileMocks::new(
+            request.seeds,
+            &request.lexical_syntax,
+            request.sql_analysis_dialect.as_deref(),
+        )),
         models: request
             .models
             .into_iter()

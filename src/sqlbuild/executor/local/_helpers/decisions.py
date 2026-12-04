@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 import json
 import sys
 from collections.abc import Mapping, Sequence
@@ -246,33 +247,51 @@ def _converted_decision(*, entry: SqlTestPlanEntry, context: DecisionContext) ->
             ),
             relied_on=conversion.relied_on,
         )
-    seed_refusals: tuple[LocalRefusal, ...] = _seed_file_refusals(entry=entry, context=context)
-    if seed_refusals:
-        return RunOnDecision(name=entry.name, run_on=RUN_ON_WAREHOUSE, refusals=seed_refusals)
     sources: TestSources = _test_sources(entry=entry, context=context)
+    seed_refusals: dict[str, tuple[LocalRefusal, ...]] = _seed_file_refusals(
+        entry=entry, context=context
+    )
+    refused_origins: frozenset[str] = frozenset(f"seed '{name}'" for name in seed_refusals)
+    refused_mocks: tuple[Segment, ...] = tuple(
+        segment for segment in sources.segments if segment.origin in refused_origins
+    )
     return RunOnDecision(
         name=entry.name,
         run_on=RUN_ON_WAREHOUSE,
-        refusals=tuple(
-            placed_refusal(refusal=refusal, sources=sources) for refusal in conversion.refusals
+        refusals=(
+            *itertools.chain.from_iterable(seed_refusals.values()),
+            *(
+                placed_refusal(refusal=refusal, sources=sources)
+                for refusal in conversion.refusals
+                if not _starts_within(refusal=refusal, segments=refused_mocks)
+            ),
         ),
+    )
+
+
+def _starts_within(*, refusal: Mapping[str, Any], segments: Sequence[Segment]) -> bool:
+    """Whether the refused text starts in one of `segments`, mocks a seed refusal already names."""
+
+    span: Mapping[str, int] | None = refusal.get("span")
+    return span is not None and any(
+        segment.start <= int(span["start"]) < segment.end for segment in segments
     )
 
 
 def _seed_file_refusals(
     *, entry: SqlTestPlanEntry, context: DecisionContext
-) -> tuple[LocalRefusal, ...]:
-    """Why the seeds the test reads from their files, unmocked, can't load into DuckDB, if so."""
+) -> dict[str, tuple[LocalRefusal, ...]]:
+    """Why each seed the test reads from its file, unmocked, can't load into DuckDB, by seed."""
 
     chain: frozenset[str] = frozenset(step.model_name for step in entry.chain)
-    read: set[str] = {
-        dep.name
-        for model in getattr(context.project, "models", ())
-        if model.name in chain
-        for dep in model.deps
-        if dep.resource_type == CompiledResourceType.SEED
-    } - set(entry.mock_seed_names)
-    refusals: list[LocalRefusal] = []
+    read: set[str] = set()
+    for model in getattr(context.project, "models", ()):
+        if model.name in chain:
+            read.update(
+                dep.name for dep in model.deps if dep.resource_type == CompiledResourceType.SEED
+            )
+    read -= set(entry.mock_seed_names)
+    refusals: dict[str, tuple[LocalRefusal, ...]] = {}
     for seed in getattr(context.project, "seeds", ()):
         if seed.name not in read:
             continue
@@ -290,8 +309,8 @@ def _seed_file_refusals(
             help=f"give the test rows for it in a `__seed__{seed.name}` CTE",
         )
         if not isinstance(cast, LocalSeedCast):
-            refusals.extend(cast)
-    return tuple(refusals)
+            refusals[seed.name] = cast
+    return refusals
 
 
 def _test_sources(*, entry: SqlTestPlanEntry, context: DecisionContext) -> TestSources:
