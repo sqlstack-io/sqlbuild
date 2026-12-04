@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.297.4](https://github.com/sqlstack-io/sqlbuild/compare/v0.297.3...v0.297.4) (2026-12-04)
+
+
+### Performance Improvements
+
+* **ui:** draw only the run timeline rows in view, so every node of a large run is reachable ([#1901](https://github.com/sqlstack-io/sqlbuild/issues/1901)) ([5dc704e](https://github.com/sqlstack-io/sqlbuild/commit/5dc704ebc64ca124585666a1cf1b39048294359e))
+
 ## [0.297.3](https://github.com/sqlstack-io/sqlbuild/compare/v0.297.2...v0.297.3) (2026-12-04)
 
 
