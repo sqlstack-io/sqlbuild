@@ -1,13 +1,14 @@
-use crate::models::FailureKind;
+use crate::models::{DiscoveryFailure, FailureKind};
+use crate::project_validation::main::validate_project_inputs::validate_project_inputs;
 use crate::project_validation::models::{
-    NodeKind, ProjectFacts, SeedFileFact, SourceFact, SourceFileFact,
+    NodeKind, ProjectFacts, SeedFileFact, SourceFact, SourceFileFact, ValidationFailure,
 };
 use crate::project_validation::tests::helpers::{
     collision, model, model_at, named, node, on, path_default_facts, seed_header_outcome,
     validation_outcome,
 };
 use crate::project_validation::tests::test_types::{
-    SeedHeaderTestCase, ValidationTestCase, failure,
+    SeedHeaderTestCase, SourceIdentityHelpTestCase, ValidationTestCase, failure,
 };
 
 #[test]
@@ -279,6 +280,49 @@ fn given_seed_csv_headers_when_validating_then_reports_python_tuple_reprs() {
         assert_eq!(
             seed_header_outcome(test_case.csv_text, test_case.declared_columns),
             test_case.expected_failure,
+            "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_a_source_outside_snake_case_when_validating_then_help_names_where_its_lower_case_name_reaches_the_table()
+ {
+    let test_cases = [
+        SourceIdentityHelpTestCase {
+            description: "an upper-case name: Snowflake folds the lower-case name to it too",
+            name: "ORDER_TOTALS",
+            expected_message: "Invalid source identity 'ORDER_TOTALS' in sql/sources/shop.yml; use snake_case 'order_totals'",
+            expected_help: "Rename the authored identity and update its references, selectors, and integration keys. SQLBuild does not silently normalize resource identities. Double underscores remain valid. A source named 'order_totals' still reads, and loads into, an existing table 'ORDER_TOTALS' where the warehouse resolves both names to one table, as DuckDB and Snowflake do.",
+        },
+        SourceIdentityHelpTestCase {
+            description: "a mixed-case name: Snowflake folds the lower-case name to ORDERTOTALS, not to it",
+            name: "OrderTotals",
+            expected_message: "Invalid source identity 'OrderTotals' in sql/sources/shop.yml; use snake_case 'order_totals'",
+            expected_help: "Rename the authored identity and update its references, selectors, and integration keys. SQLBuild does not silently normalize resource identities. Double underscores remain valid. A source named 'ordertotals' still reads, and loads into, an existing table 'OrderTotals' where the warehouse resolves both names to one table, as DuckDB does.",
+        },
+    ];
+    for test_case in test_cases {
+        let facts = ProjectFacts {
+            sources: vec![SourceFileFact {
+                path: "sql/sources/shop.yml".to_owned(),
+                entries: vec![SourceFact {
+                    name: test_case.name.to_owned(),
+                    managed: true,
+                    loader: None,
+                }],
+                load: None,
+            }],
+            ..ProjectFacts::default()
+        };
+        assert_eq!(
+            validate_project_inputs(&facts),
+            Err(ValidationFailure::Discovery(DiscoveryFailure {
+                kind: FailureKind::ResourceIdentity,
+                message: test_case.expected_message.to_owned(),
+                help: Some(test_case.expected_help.to_owned()),
+            })),
             "{}",
             test_case.description
         );

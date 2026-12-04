@@ -117,14 +117,13 @@ def dagster_dependencies(
     return dependencies
 
 
-def files_load(*, table_name: str, source: str, table: str = "", columns: str = "") -> str:
-    """A files load appending `orders/` into `table_name`, filling source `source`."""
+def files_load(*, table_name: str, source: str, entry: str = "") -> str:
+    """A files load appending `orders/` into `table_name`, filling source `source`, whose entry adds the lines `entry`."""
 
-    table_line: str = f"    table: {table}\n" if table else ""
     return (
         "load:\n  name: shop\n  kind: files\n  connection: landing\n  path: orders/\n"
         f"  format: csv\n  write_strategy: append\n  table_name: {table_name}\n"
-        f"sources:\n  - name: {source}\n    description: Order totals\n{table_line}{columns}"
+        f"sources:\n  - name: {source}\n    description: Order totals\n{entry}"
     )
 
 

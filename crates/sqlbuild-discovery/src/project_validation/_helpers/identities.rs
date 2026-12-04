@@ -94,12 +94,17 @@ pub(crate) fn validate_identities(facts: &ProjectFacts) -> Result<(), Validation
     Ok(())
 }
 
-/// `help` for a source named `name` outside snake_case, adding the lower-case spelling that is a valid identity and still reaches a table another tool made as `name`.
+/// `help` for a source named `name` outside snake_case, adding the lower-case spelling that is a valid identity and still reaches a table another tool made as `name`: on DuckDB, and on Snowflake only when `name` is all upper case.
 fn source_identity_help(name: &str, help: String) -> String {
     let lower: String = name.to_lowercase();
+    let warehouses: &str = if name == name.to_uppercase() {
+        "as DuckDB and Snowflake do"
+    } else {
+        "as DuckDB does"
+    };
     match resource_identity_failure(&lower, false) {
         None => format!(
-            "{help} A source named '{lower}' still reads, and loads into, an existing table '{name}' where the warehouse resolves both names to one table, as DuckDB and Snowflake do."
+            "{help} A source named '{lower}' still reads, and loads into, an existing table '{name}' where the warehouse resolves both names to one table, {warehouses}."
         ),
         Some(_) => help,
     }
