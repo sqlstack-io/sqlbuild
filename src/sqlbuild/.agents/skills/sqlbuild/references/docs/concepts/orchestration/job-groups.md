@@ -37,9 +37,13 @@ between members fail `sqb compile` with `D017`.
 
 Give seeds and shared upstream nodes their own job so downstream members wait only on that job.
 
-Each member runs as its own build, so members can differ on node-scoped settings, but all members
-declared together on a target must agree on `vars` and `changed` (which affect compiled SQL);
-otherwise compilation fails with `D017`.
+In a scheduled or triggered group run, each member runs as its own build, so members can differ
+on node-scoped settings such as `warehouse`. All members declared together on a target must agree on `vars` and `changed`
+(which affect compiled SQL); otherwise compilation fails with `D017`.
+
+`sqb build --select job:<group>` and `sqb plan --select job:<group>`, locally or as a server
+ad-hoc build, build every member as one build. There, two members giving one node different values fail with `S027`; give the
+shared node to one member, or build the members one at a time.
 
 ## Failure handling
 

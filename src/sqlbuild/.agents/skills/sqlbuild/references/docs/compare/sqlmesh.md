@@ -9,6 +9,7 @@ Online: https://sqlbuild.com/docs/compare/sqlmesh/
 ## Contents
 
 - No state database to run
+- Compile speed
 - Testing
 - Your team's rules in the compiler
 - Move a model without losing its history
@@ -30,6 +31,19 @@ Inspecting warehouse state...
 ```
 
 See [Planning](../concepts/planning.md#recorded-state).
+
+## Compile speed
+
+SQLBuild compiling and SQLMesh planning the same project, each with 10 GiB of memory:
+
+| Scenario | SQLBuild | SQLMesh |
+|---|---:|---:|
+| 1,000 models, from scratch | **2.4 s** | 143 s |
+| 1,000 models, one model edited | **0.41 s** | 119 s |
+| 3,000 models, from scratch | **8.9 s** | Ran out of memory |
+| 10,000 models, from scratch | **25.9 s** | Ran out of memory |
+
+See [how we measured](../benchmarks.md#sqlbuild-vs-sqlmesh).
 
 ## Testing
 

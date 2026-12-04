@@ -3662,7 +3662,7 @@ export interface components {
          * @description What a clone or janitor run did to one relation, view or function, beside its outcome; build runs have none.
          * @enum {string}
          */
-        NodeAction: "cloned" | "copied" | "recreated_view" | "recreated_function" | "missing_in_origin" | "missing_dependency" | "failed" | "archived" | "deleted" | "dropped" | "recorded" | "pruned";
+        NodeAction: "cloned" | "copied" | "recreated_view" | "recreated_function" | "missing_in_origin" | "missing_dependency" | "stale_input" | "failed" | "archived" | "deleted" | "dropped" | "recorded" | "pruned";
         /**
          * @description Where a node stands: built and current, or why not.
          * @enum {string}
@@ -5129,6 +5129,10 @@ export interface components {
             /** @description The discovered sets the run's snapshot saved, which the worker compiles from. */
             discovered: Record<string, never>;
             environment_hash: string;
+            /** @description A job run's `exclude` as the run's snapshot recorded it, if the job has one. */
+            job_exclude?: string | null;
+            /** @description A job run's `select` as the run's snapshot recorded it, which decides the functions that take the job's settings; absent for other runs and older snapshots. */
+            job_select?: string | null;
             node_hashes: {
                 [key: string]: string;
             };
