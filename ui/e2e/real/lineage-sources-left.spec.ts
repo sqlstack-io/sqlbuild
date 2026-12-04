@@ -92,7 +92,8 @@ test('node-by-node Lineage puts every source in the first column', async ({ page
 	// The orders loader, the source it fills, stg_orders, orders_numbered, regions and orders_by_region.
 	await expect(page.locator('.sb-count')).toHaveText('6 nodes');
 	await page.screenshot({ path: test.info().outputPath('lineage.png') });
-	await expectSourcesLeft(page, 5, [byId('loader:raw_orders'), byId('model:regions')], byId('source:raw_orders'));
+	// Five edges between them, and one to each downstream stub: marts reads stg_orders, python reads raw_orders.
+	await expectSourcesLeft(page, 7, [byId('loader:raw_orders'), byId('model:regions')], byId('source:raw_orders'));
 });
 
 test("a catalog node's lineage puts every source in the first column", async ({ page }) => {

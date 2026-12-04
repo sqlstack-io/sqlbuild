@@ -5,9 +5,7 @@
 	import { folderSelections } from '$lib/selection/folders';
 	import { openRow, to } from '$lib/paths';
 	import PlayIcon from '@lucide/svelte/icons/play';
-	import XIcon from '@lucide/svelte/icons/x';
 	import Button from '$lib/components/ui/button/button.svelte';
-	import { NODES_PARAM } from '$lib/lineage/folder-selection';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import type { CatalogNode } from '$lib/api';
@@ -73,14 +71,6 @@
 		linkedGroups = [];
 	});
 	const selectionNames = $derived(all.map((n) => ({ value: shortName(n.key), hint: folderOf(n) })));
-	// Nodes picked elsewhere, such as a provider's code from its Used by tab.
-	let picked = $state<ReadonlySet<string>>(new Set((params.get(NODES_PARAM) ?? '').split(',').filter(Boolean)));
-	function clearPicked() {
-		picked = new Set();
-		const url = new URL(page.url);
-		url.searchParams.delete(NODES_PARAM);
-		void goto(url, { replaceState: true, noScroll: true, keepFocus: true });
-	}
 
 	const matchesStatus = (n: CatalogNode, f: StatusFilter) =>
 		(f === 'stale' && (n.status === 'changed' || n.status === 'behind')) ||
@@ -98,7 +88,6 @@
 
 	const filtered = $derived(
 		all.filter((n) => {
-			if (picked.size && !picked.has(n.key)) return false;
 			if (!selection.has(n.key)) return false;
 			if (kindFilter !== 'all' && kindTabOf(n.kind) !== kindFilter) return false;
 			// A filter whose control is hidden, for example from a shared link, never narrows the list.
@@ -166,7 +155,6 @@
 >
 	{#snippet filters()}
 		{#if showBuildState}<SegmentedFilter label="Show" value={byFolder ? 'folders' : 'nodes'} options={[{ value: 'nodes', label: 'Nodes' }, { value: 'folders', label: 'By folder' }]} onselect={(v) => showFolders(v === 'folders')} />{/if}
-		{#if picked.size}<Button variant="outline" size="sm" class="mr-1.5" onclick={clearPicked} title="Show every node">{picked.size} picked<XIcon /></Button>{/if}
 		<SegmentedFilter loading={catalog.data === undefined}
 			bind:value={kindFilter}
 			options={[{ value: 'all' as const, label: 'All', count: all.length }, ...kinds.map((k) => ({ value: k, label: kindTabLabel[k], count: byKindTab.get(k) ?? 0 }))]}

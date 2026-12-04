@@ -45,6 +45,9 @@ test('a selection of whole folders and a node outside them draws all of it by fo
 	await expect(page.getByTestId('graph-failed')).toHaveCount(0);
 	for (const folder of FOLDERS) await expect(cards.filter({ hasText: folder })).toHaveCount(1);
 	// The folders wait on each other in a chain: an edge from each folder to the next, the outside node's too.
-	await expect(page.locator('.svelte-flow__edge')).toHaveCount(FOLDERS.length - 1);
+	await expect(page.locator('.svelte-flow__edge[data-id^="group:"][data-id*="-group:"]')).toHaveCount(FOLDERS.length - 1);
+	// A stub at each end stands for what the selection leaves out: staging, which north reads, and the rest of inland.
+	for (const stub of ['stub:upstream:staging', 'stub:downstream:inland']) await expect(page.locator(`.svelte-flow__node[data-id="${stub}"]`)).toHaveCount(1);
+	await expect(page.locator('.svelte-flow__edge')).toHaveCount(FOLDERS.length + 1);
 	await page.screenshot({ path: test.info().outputPath('folders-and-a-node.png') });
 });

@@ -192,7 +192,8 @@ FAILING_TEARDOWN_FILES: dict[str, str] = {
                     "from sqlbuild.orchestration import PlatformEventKind, RunRequest, platform_event, sensor\n"
                     "@sensor(description='Refresh on platform heartbeat.', "
                     "when=platform_event(kinds=[PlatformEventKind.HEARTBEAT]), minimum_interval_seconds=60)\n"
-                    "def health_orders_sensor(ctx):\n    return RunRequest(job='annual_orders_job_group')\n"
+                    "def health_orders_sensor(ctx):\n"
+                    "    return RunRequest(job='annual_orders_job_group', run_key='annual')\n"
                 ),
             },
         ),
