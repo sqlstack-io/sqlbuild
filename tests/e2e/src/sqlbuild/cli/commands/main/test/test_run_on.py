@@ -30,6 +30,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.test.helpers import (
     LOCAL_PYTHON,
     SNOWFLAKE_FILES,
     UNMOCKED_SOURCE_FILES,
+    VARIANT_FILES,
     check_placements,
     python_udf_files,
     refusal_places,
@@ -51,7 +52,7 @@ _UNVERSIONED_PACKAGE: tuple[tuple[str, str], ...] = (
         "Metadata-Version: 2.1\nName: sqlbuild_unversioned\n",
     ),
 )
-_PROJECTS: dict[str, dict[str, str]] = {"snowflake": SNOWFLAKE_FILES}
+_PROJECTS: dict[str, dict[str, str]] = {"snowflake": SNOWFLAKE_FILES, "variant": VARIANT_FILES}
 _ALLOW_HASH: str = "\n[testing.local]\nallow = { hash = true }\n"
 _HASH_OVERRIDE: str = (
     "FUNCTION (\n  arguments (x VARCHAR),\n  returns NUMBER(19,0),\n  replaces HASH,\n"
@@ -602,6 +603,18 @@ def test_given_auto_test_that_falls_back_when_testing_then_only_its_warehouse_at
                 }
             ),
             expected_refused_tests=("test_stg_order_flags", "test_stg_orders"),
+        ),
+        RunOnLocalJsonE2ETestCase(
+            description="a VARIANT compares as Snowflake does: key order is ignored, 2 is not '2'",
+            project="variant",
+            expected_exit_code=1,
+            expected_placements={
+                "test_variant_key_order": ("pass", "local", None),
+                "test_variant_number_vs_string": ("fail", "local", None),
+            },
+            expected_counts=(2, 0),
+            expected_refusal_places=frozenset(),
+            expected_refused_tests=(),
         ),
     ),
     ids=lambda case: case.description,

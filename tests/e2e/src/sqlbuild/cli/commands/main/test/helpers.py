@@ -2627,6 +2627,44 @@ SNOWFLAKE_FILES: dict[str, str] = {
 }
 
 
+# Unit tests comparing VARIANT values: key order is ignored, and the number 2 is not the text "2".
+VARIANT_FILES: dict[str, str] = {
+    "sqlbuild_project.toml": SNOWFLAKE_FILES["sqlbuild_project.toml"],
+    "sql/sources/raw_orders.yml": (
+        "sources:\n"
+        "  - name: raw_orders\n    description: Raw orders.\n"
+        "    database: RAW\n    schema: shop\n    table: orders\n"
+        "    columns:\n"
+        "      - name: order_id\n        type: NUMBER(38,0)\n"
+        "      - name: attributes_json\n        type: VARCHAR\n"
+    ),
+    "sql/models/staging/stg_order_attributes.sql": (
+        "MODEL (description 'Each order with its attributes as one VARIANT.');\n\n"
+        "SELECT\n"
+        "  order_id,\n"
+        "  PARSE_JSON(attributes_json) AS attributes\n"
+        'FROM __source("raw_orders")\n'
+    ),
+    "tests/unit/test_variant_key_order.sql": (
+        "TEST();\n\nWITH\n"
+        "__source__raw_orders AS (SELECT 1 AS order_id,"
+        ' \'{"units": 2, "status": "open", "lines": [{"sku": "A", "qty": 1}]}\''
+        " AS attributes_json),\n"
+        "__expected__stg_order_attributes AS (SELECT 1 AS order_id,"
+        ' PARSE_JSON(\'{"lines": [{"qty": 1, "sku": "A"}], "status": "open", "units": 2}\')'
+        " AS attributes)\n"
+        "SELECT 1\n"
+    ),
+    "tests/unit/test_variant_number_vs_string.sql": (
+        "TEST();\n\nWITH\n"
+        "__source__raw_orders AS (SELECT 1 AS order_id, '{\"units\": 2}' AS attributes_json),\n"
+        "__expected__stg_order_attributes AS (SELECT 1 AS order_id,"
+        ' PARSE_JSON(\'{"units": "2"}\') AS attributes)\n'
+        "SELECT 1\n"
+    ),
+}
+
+
 UNMOCKED_SOURCE_FILES: dict[str, str] = {
     "sql/sources/raw_customers.yml": (
         "sources:\n"
