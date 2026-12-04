@@ -16,7 +16,6 @@ use sqlbuild_orchestration::webhooks::main::run_webhook::run_webhook;
 use sqlbuild_orchestration::webhooks::models::{Webhook, WebhookSource};
 use tokio::sync::watch;
 use tokio::task::JoinSet;
-use uuid::Uuid;
 
 use crate::argv::models::Stream;
 use crate::native_commands::_helpers::command::terminal::write_output;
@@ -57,7 +56,7 @@ pub(crate) async fn start_api(
     end.send(()).unwrap_or_default();
     start_platform_roles(
         &mut tasks,
-        (store, shutdown, Some(&facts.health)),
+        (store, shutdown, &facts.health),
         RetentionPolicies {
             audit: facts.audit,
             statistics: facts.statistics,
@@ -73,7 +72,7 @@ pub(crate) async fn start_api(
 /// Health production and delivery remain native and independent of scheduler leadership.
 pub(crate) fn start_platform_roles(
     tasks: &mut JoinSet<Result<(), ControlError>>,
-    (store, shutdown, health): (&ControlStore, &watch::Receiver<bool>, Option<&ServerHealth>),
+    (store, shutdown, health): (&ControlStore, &watch::Receiver<bool>, &ServerHealth),
     retention: RetentionPolicies,
 ) -> Result<(), ControlError> {
     let mut sinks: Vec<(Webhook, &str)> = Vec::new();
@@ -106,6 +105,7 @@ pub(crate) fn start_platform_roles(
     let maintenance_store = store.clone();
     let maintenance_shutdown = shutdown.clone();
     let audit_sinks: Vec<Webhook> = sinks.iter().map(|(sink, _)| sink.clone()).collect();
+    let server = health.clone();
     tasks.spawn(async move {
         let report = |retained: i64| {
             drop(write_output(&[(
@@ -114,7 +114,7 @@ pub(crate) fn start_platform_roles(
             )]));
         };
         run_maintenance(
-            (&maintenance_store, Uuid::now_v7()),
+            (&maintenance_store, &server),
             (retention, &audit_sinks),
             (report, maintenance_shutdown),
         )
@@ -130,7 +130,7 @@ pub(crate) fn start_platform_roles(
             &format!("Starting {label} webhook...\n"),
         )]));
         tasks.spawn(run_webhook(
-            (store.clone(), health.cloned()),
+            (store.clone(), Some(health.clone())),
             sink,
             shutdown.clone(),
         ));

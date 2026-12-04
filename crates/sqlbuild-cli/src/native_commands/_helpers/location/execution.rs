@@ -220,7 +220,7 @@ pub(crate) async fn run_development_roles(
     );
     start_platform_roles(
         &mut roles.tasks,
-        (&store, &shutdown, Some(&health)),
+        (&store, &shutdown, &health),
         Default::default(),
     )?;
     let (location, pipes) = development_location_role(
@@ -261,7 +261,7 @@ pub(crate) async fn run_development_roles(
         roles.spawn(Some("scheduler"), async move {
             run_scheduler(
                 &scheduler_store,
-                SchedulerState::new(Uuid::now_v7())
+                SchedulerState::new(health.server_id())
                     .with_origin(origin)
                     .with_health(health),
                 shutdown,

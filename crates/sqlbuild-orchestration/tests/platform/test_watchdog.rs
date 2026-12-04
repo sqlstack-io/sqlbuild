@@ -1,9 +1,12 @@
 use std::collections::BTreeSet;
 
+use crate::credentials::models::DefaultRole;
+use crate::health::models::ServerHealth;
 use crate::platform::_helpers::maintenance::retention::retain;
 use crate::platform::_helpers::maintenance::watchdog::scan_health;
 use crate::platform::main::health::report_location_health::report_location_health;
 use crate::platform::main::installation::run_maintenance::run_maintenance;
+use crate::platform::main::person_reads::read_person_problems::read_person_problems;
 use crate::platform::models::{LocationHealth, LocationHealthReport, PlatformEvent};
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
@@ -96,21 +99,48 @@ fn given_two_server_replicas_when_scheduling_is_stalled_then_health_facts_are_du
                     .expect("leader");
             }
             let second = second_store(store).await;
-            let replicas = BTreeSet::from([Uuid::now_v7(), Uuid::now_v7()]);
+            let servers = [
+                ServerHealth::new("test", false),
+                ServerHealth::new("test", true),
+            ];
+            let replicas: BTreeSet<Uuid> = servers.iter().map(ServerHealth::server_id).collect();
+            let expected_servers: BTreeSet<(Uuid, Option<bool>, Option<String>)> = servers
+                .iter()
+                .zip([false, true])
+                .map(|(server, scheduler)| {
+                    (server.server_id(), Some(scheduler), Some("test".into()))
+                })
+                .collect();
             let (stop, shutdown) = tokio::sync::watch::channel(false);
             let tasks: Vec<_> = [store.clone(), second.clone()]
                 .into_iter()
-                .zip(replicas.iter())
-                .map(|(store, id)| {
-                    let id = *id;
+                .zip(servers)
+                .map(|(store, server)| {
                     let shutdown = shutdown.clone();
                     tokio::spawn(async move {
-                        run_maintenance((&store, id), (Default::default(), &[]), (|_| {}, shutdown))
-                            .await
+                        run_maintenance(
+                            (&store, &server),
+                            (Default::default(), &[]),
+                            (|_| {}, shutdown),
+                        )
+                        .await
                     })
                 })
                 .collect();
             let observations = wait_for_scans(store, &replicas, &tasks).await;
+            let listed: BTreeSet<_> =
+                read_person_problems(store, Uuid::now_v7(), DefaultRole::None)
+                    .await
+                    .expect("problems")
+                    .servers
+                    .into_iter()
+                    .map(|server| (server.server_id, server.scheduler, server.version))
+                    .collect();
+            assert_eq!(
+                listed, expected_servers,
+                "{}: each server is listed once, under the ID it checks in with, with its scheduler role and version",
+                test_case.description
+            );
             let overdue: BTreeSet<_> = observations
                 .iter()
                 .filter_map(|row| {
@@ -203,7 +233,7 @@ fn given_two_server_replicas_when_scheduling_is_stalled_then_health_facts_are_du
                 test_case.description
             );
             let (_running, idle) = tokio::sync::watch::channel(false);
-            scan_health(store, Uuid::now_v7(), &idle)
+            scan_health(store, &ServerHealth::new("test", false), &idle)
                 .await
                 .expect("later window scan");
             let rescanned = retained_platform_facts(store).await;
@@ -321,17 +351,24 @@ fn given_stale_location_sessions_when_watchdogs_scan_then_latest_target_liveness
             .expect("two missed heartbeats");
             commit(transaction).await.expect("commit successor time");
             let second = second_store(store).await;
-            let replicas = BTreeSet::from([Uuid::now_v7(), Uuid::now_v7()]);
+            let servers = [
+                ServerHealth::new("test", false),
+                ServerHealth::new("test", true),
+            ];
+            let replicas: BTreeSet<Uuid> = servers.iter().map(ServerHealth::server_id).collect();
             let (stop, shutdown) = tokio::sync::watch::channel(false);
             let tasks: Vec<_> = [store.clone(), second.clone()]
                 .into_iter()
-                .zip(replicas.iter())
-                .map(|(store, id)| {
-                    let id = *id;
+                .zip(servers)
+                .map(|(store, server)| {
                     let shutdown = shutdown.clone();
                     tokio::spawn(async move {
-                        run_maintenance((&store, id), (Default::default(), &[]), (|_| {}, shutdown))
-                            .await
+                        run_maintenance(
+                            (&store, &server),
+                            (Default::default(), &[]),
+                            (|_| {}, shutdown),
+                        )
+                        .await
                     })
                 })
                 .collect();

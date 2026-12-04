@@ -92,7 +92,10 @@ pub async fn read_person_problems(
             .lease
             .as_ref()
             .is_some_and(|lease| lease.expires_at > scan.now),
-        scheduler_lease_expires_at: scan.lease.map(|lease| lease.expires_at),
+        scheduler_lease_expires_at: scan.lease.as_ref().map(|lease| lease.expires_at),
+        scheduler_lease_holder: scan.lease.as_ref().map(|lease| lease.holder),
+        scheduler_lease_epoch: scan.lease.map(|lease| lease.epoch),
+        servers: scan.servers,
         overdue_ticks: late_ticks(store, scan.late_targets.intersection(&listed), scan.now).await?,
         broken_locations: scan
             .broken

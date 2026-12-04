@@ -4,14 +4,17 @@ use std::time::Duration;
 
 use axum::Router;
 use axum::routing::post;
-use uuid::Uuid;
 
+use crate::credentials::models::DefaultRole;
+use crate::health::models::ServerHealth;
 use crate::platform::main::installation::run_maintenance::run_maintenance;
+use crate::platform::main::person_reads::read_person_problems::read_person_problems;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store::main::migrate_store::migrate_store;
 use crate::webhooks::_helpers::delivery::deliver_webhook;
 use crate::webhooks::main::{connect_webhook::connect_webhook, run_webhook::run_webhook};
 use crate::webhooks::models::WebhookSource;
+use uuid::Uuid;
 
 use crate::credentials::tests::location_helpers::create_location;
 use crate::platform::tests::helpers::{
@@ -55,12 +58,13 @@ fn given_a_location_outage_when_webhook_delivery_retries_then_all_health_facts_s
                 .await
                 .expect("publish schedules");
             // No location process and no scheduler are running.
-            let replica_id = Uuid::now_v7();
+            let server = ServerHealth::new("test", false);
+            let replica_id = server.server_id();
             let (stop, shutdown) = tokio::sync::watch::channel(false);
             let watchdog_store = store.clone();
             let tasks = [tokio::spawn(async move {
                 run_maintenance(
-                    (&watchdog_store, replica_id),
+                    (&watchdog_store, &server),
                     (Default::default(), &[]),
                     (|_| {}, shutdown),
                 )
@@ -80,6 +84,14 @@ fn given_a_location_outage_when_webhook_delivery_retries_then_all_health_facts_s
                 test_case.description
             );
             publish_platform_impostor(store, (location, published.snapshot_id)).await;
+            let listed: Vec<_> = read_person_problems(store, Uuid::now_v7(), DefaultRole::None)
+                .await
+                .expect("a heartbeat a worker wrote leaves the problems read working")
+                .servers
+                .into_iter()
+                .map(|server| server.server_id)
+                .collect();
+            assert_eq!(listed, [replica_id], "only servers are listed as servers");
 
             let state = Arc::new(Mutex::new(WebhookState {
                 status: test_case.initial_status,
