@@ -230,6 +230,7 @@ export type NodeAction =
 	| 'recreated_function'
 	| 'missing_in_origin'
 	| 'missing_dependency'
+	| 'stale_input'
 	| 'failed'
 	| 'archived'
 	| 'deleted'

@@ -73,6 +73,7 @@ fn node_result(action: &str) -> PyResult<(NodeOutcome, NodeAction)> {
         "recreated_function" => (NodeOutcome::Success, NodeAction::RecreatedFunction),
         "warning_missing_source" => (NodeOutcome::Warn, NodeAction::MissingInOrigin),
         "skipped_missing_dependency" => (NodeOutcome::Skipped, NodeAction::MissingDependency),
+        "skipped_stale_input" => (NodeOutcome::Warn, NodeAction::StaleInput),
         "failed" => (NodeOutcome::Failed, NodeAction::Failed),
         other => {
             return Err(pyo3::exceptions::PyValueError::new_err(format!(

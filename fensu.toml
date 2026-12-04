@@ -1397,6 +1397,10 @@ path = "src/sqlbuild/adapters/sqlserver/classes/sqlserver_adapter.py"
 reason = "The SQL Server adapter intentionally keeps overrideable backend behavior on one class."
 
 [[dupes.allowlist]]
+paths = ["src/sqlbuild/executor/auditing/_helpers/result_projection.py", "src/sqlbuild/executor/clone/classes/clone_items.py"]
+reason = "The audit result publisher and the clone item runner each store their own keyword inputs and start empty result state; only the constructor shape is alike."
+
+[[dupes.allowlist]]
 paths = ["src/sqlbuild/executor/run/_helpers/execution/results.py", "src/sqlbuild/executor/run/_helpers/materializations/custom.py"]
 reason = "Both finish a lifecycle through write_fingerprint_or_failure; what remains alike is the success ModelExecutionResult, which a table builds with its row counts and a custom materialization without them."
 
@@ -2327,6 +2331,10 @@ reason = "Each lists the fields of its own JSON document, a Python node asset or
 [[dupes.allowlist]]
 paths = ["crates/sqlbuild-discovery/src/models.rs", "crates/sqlbuild-orchestration/src/platform/models.rs"]
 reason = "FailureKind::as_str and PlatformEventKind::as_str each name their own enum's stored strings, one arm per variant; only the variant-to-string match shape is alike."
+
+[[dupes.allowlist]]
+paths = ["crates/sqlbuild-discovery/src/models.rs", "crates/sqlbuild-orchestration/src/runs/models.rs"]
+reason = "FailureKind::as_str and NodeAction::as_str each name their own enum's stored strings, one arm per variant; only the variant-to-string match shape is alike."
 
 [[dupes.contract_exemptions]]
 contract = "src/sqlbuild/adapter/contract/classes/strict_adapter.py:StrictAdapter"

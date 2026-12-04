@@ -97,6 +97,9 @@ pub enum JobWork {
         /// Copies data even where the warehouse could clone without copying.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         hard_copy: bool,
+        /// The most relations a run copies at once; unset leaves it to the target and project.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        concurrency: Option<u32>,
     },
     /// Archives and drops what the target no longer builds and prunes its state history; it has no selection.
     Janitor(JanitorOptions),
@@ -124,10 +127,17 @@ impl JobWork {
         let mut settings: BTreeMap<String, serde_json::Value> = BTreeMap::new();
         match self {
             Self::Build => {}
-            Self::Clone { from, hard_copy } => {
+            Self::Clone {
+                from,
+                hard_copy,
+                concurrency,
+            } => {
                 settings.insert("from_target".into(), serde_json::json!(from));
                 if *hard_copy {
                     settings.insert("hard_copy".into(), serde_json::json!(true));
+                }
+                if let Some(limit) = concurrency {
+                    settings.insert("concurrency".into(), serde_json::json!(limit));
                 }
             }
             Self::Janitor(options) => {

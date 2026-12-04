@@ -538,6 +538,7 @@ const R_PROJECT_CONFIG: RecordSpec = RecordSpec {
         ),
         FieldSpec::new("env_file", FieldDefault::None),
         FieldSpec::new("extra_paths", FieldDefault::EmptyTuple),
+        FieldSpec::new("setting_keys", FieldDefault::EmptyFrozenset),
     ],
 };
 const R_LOCAL_CONFIG: RecordSpec = RecordSpec {
