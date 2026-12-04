@@ -4,7 +4,7 @@ use crate::compile_driver::_helpers::setup::model_free_locations::{
     kept_loader_schema, model_free_locations,
 };
 use crate::compile_driver::_helpers::setup::targets::planner_error;
-use crate::compile_driver::types::OwnTableLocation;
+use crate::compile_driver::types::{NamedWarehouse, OwnTableLocation};
 use pyo3::IntoPyObjectExt;
 use pyo3::prelude::Bound;
 use pyo3::prelude::Py;
@@ -260,8 +260,8 @@ pub struct PlannedJobSettings {
     pub(crate) ignoring_jobs: Vec<String>,
     /// The named jobs that set `full_refresh = true` for models they select.
     pub(crate) refreshing_jobs: Vec<String>,
-    /// Each named job whose `warehouse` its own nodes run on, and that warehouse.
-    pub(crate) job_warehouses: BTreeMap<String, String>,
+    /// Each named job with a `warehouse`: the name, and the warehouse its own nodes run on or why it is not applied.
+    pub(crate) job_warehouses: BTreeMap<String, NamedWarehouse>,
     /// The nodes each audit attached to no node reads, by the audit's key.
     pub(crate) unattached_audit_reads: BTreeMap<ObjectKey, Vec<ObjectKey>>,
 }

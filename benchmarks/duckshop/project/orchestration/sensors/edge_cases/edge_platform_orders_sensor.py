@@ -10,6 +10,7 @@ from sqlbuild.orchestration import PlatformEventKind, RunRequest, platform_event
             PlatformEventKind.TICK_OVERDUE,
             PlatformEventKind.LOCATION_BROKEN,
             PlatformEventKind.LAUNCH_FAILED,
+            PlatformEventKind.RECALL_RUN_LOST,
         ]
     ),
     minimum_interval_seconds=7,

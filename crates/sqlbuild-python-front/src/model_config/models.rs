@@ -3,7 +3,10 @@
 use crate::attachments::main::argument_pairs::argument_pairs;
 use crate::attachments::main::config_argument_value::config_argument_value;
 use crate::authored_values::main::project_var_text::project_var_text;
+use crate::compile_driver::main::session_warehouse_support::session_warehouse_support;
+use crate::contracts::main::configured_target_names::configured_target_names;
 use crate::contracts::main::resolve_effective_adapter_name::resolve_effective_adapter_name;
+use crate::contracts::main::target_warehouse_names::target_warehouse_names;
 use crate::discovery::main::project::each::each;
 use crate::discovery::models::NativeModelFile;
 use crate::model_config::_helpers::config::config_classes::built_config;
@@ -93,6 +96,7 @@ use sqlbuild_model_config::model_config_build::main::model_context_values::model
 use sqlbuild_model_config::model_config_build::models::ConfigBuildInputs;
 use sqlbuild_model_config::model_config_build::models::HeaderEntryFacts;
 use sqlbuild_model_config::model_config_build::models::ModelHeader;
+use sqlbuild_model_config::model_validation::constants::MODEL_WAREHOUSE_KEY;
 use sqlbuild_model_config::model_validation::main::validate_model_config::validate_model_config;
 use sqlbuild_model_config::model_validation::main::validate_model_references::validate_model_references;
 use sqlbuild_model_config::model_validation::models::ModelReference;
@@ -120,9 +124,11 @@ use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_base::result_output::main::json_value::json_value;
 use std::cell::RefCell;
-use std::collections::HashSet;
+use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::Mutex;
+use std::sync::OnceLock;
 
 /// One Python object viewed as an authored value; parsed results keep the object itself.
 #[derive(Clone, Debug)]
@@ -1330,6 +1336,16 @@ impl NativeModelConfigBuilder {
 #[derive(Debug)]
 pub struct NativeModelValidator {
     pub(crate) project: ProjectValidationFacts,
+    /// How to ask whether the adapter can select a warehouse, asked once and only for a model naming one; `None` treats it as unable.
+    session_warehouse: Option<SessionWarehouseQuery>,
+}
+
+/// The adapter and project to ask whether the adapter can select a warehouse, and the answer once asked.
+#[derive(Debug)]
+struct SessionWarehouseQuery {
+    adapter_name: Option<String>,
+    project_dir: Option<PathBuf>,
+    answer: OnceLock<bool>,
 }
 
 impl NativeModelValidator {
@@ -1357,17 +1373,64 @@ impl NativeModelValidator {
             })?
             .into_iter()
             .collect();
-        let adapter: Option<String> = resolve_effective_adapter_name(
+        let configs = (
             &native_field(&inputs, "project_config")?,
             &native_field(&inputs, "local_config")?,
-        )?
-        .extract()?;
-        Self::new(
+        );
+        let adapter: Option<String> =
+            resolve_effective_adapter_name(configs.0, configs.1)?.extract()?;
+        let mut warehouse_names: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+        for target in configured_target_names(configs.0, configs.1)? {
+            let names: BTreeSet<String> = target_warehouse_names(configs, &target)?
+                .into_keys()
+                .collect();
+            warehouse_names.insert(target, names);
+        }
+        let mut validator: Self = Self::new(
             names,
             custom_materializations,
             microbatch_concurrency,
             adapter,
-        )
+        )?;
+        validator.project.warehouse_names = warehouse_names;
+        validator.session_warehouse = Some(SessionWarehouseQuery {
+            adapter_name: resolve_effective_adapter_name(configs.0, configs.1)?.extract()?,
+            project_dir: native_field(&inputs, "project_dir")?.extract()?,
+            answer: OnceLock::new(),
+        });
+        Ok(validator)
+    }
+
+    /// Whether targets defining no warehouse names count for a model with `values`: it names a warehouse, some target defines no names, and the adapter can select a warehouse.
+    fn unnamed_warehouse_targets(&self, values: &Bound<'_, PyDict>) -> PyResult<bool> {
+        let py: Python<'_> = values.py();
+        let Some(query) = &self.session_warehouse else {
+            return Ok(false);
+        };
+        let names_one: bool = values
+            .get_item(MODEL_WAREHOUSE_KEY)?
+            .is_some_and(|value| !value.is_none());
+        if !names_one
+            || !self
+                .project
+                .warehouse_names
+                .values()
+                .any(BTreeSet::is_empty)
+        {
+            return Ok(false);
+        }
+        if let Some(answer) = query.answer.get() {
+            return Ok(*answer);
+        }
+        let Some(adapter_name) = &query.adapter_name else {
+            return Ok(false);
+        };
+        let answer: bool = session_warehouse_support(
+            py,
+            PyString::new(py, adapter_name).as_any(),
+            &query.project_dir.clone().into_bound_py_any(py)?,
+        )?;
+        Ok(*query.answer.get_or_init(|| answer))
     }
 
     /// The discovered model names references resolve against.
@@ -1400,7 +1463,9 @@ impl NativeModelValidator {
                 functions,
                 table_functions,
                 adapter,
+                warehouse_names: BTreeMap::new(),
             },
+            session_warehouse: None,
         })
     }
 
@@ -1428,6 +1493,7 @@ impl NativeModelValidator {
                     externally_rejected,
                 })
                 .collect();
+            let unnamed_warehouse_targets: bool = self.unnamed_warehouse_targets(&values)?;
             let entries: Vec<(PyNode<'_>, PyNode<'_>)> = values
                 .iter()
                 .map(|(key, value)| (PyNode(key), PyNode(value)))
@@ -1440,6 +1506,7 @@ impl NativeModelValidator {
                 query_sql: &query_sql,
                 retention_unmanaged,
                 table_type_declared,
+                unnamed_warehouse_targets,
             };
             match validate_model_config(entries, &self.project, &facts) {
                 Ok(()) => Ok(py.None()),
@@ -1473,6 +1540,7 @@ impl NativeModelValidator {
                 query_sql: "",
                 retention_unmanaged: false,
                 table_type_declared: false,
+                unnamed_warehouse_targets: false,
             };
             match validate_model_references(&self.project, &facts) {
                 Ok(()) => Ok(py.None()),

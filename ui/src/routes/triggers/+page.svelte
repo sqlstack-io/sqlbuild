@@ -76,6 +76,8 @@
 			actionError = error instanceof Error ? error.message : String(error);
 		} finally {
 			busy = false;
+			// A bulk change that fails partway has still changed the triggers before it.
+			triggers.refresh();
 		}
 	}
 	async function bulk(state: TriggerState) {
@@ -89,6 +91,7 @@
 		actionError = null;
 		try {
 			await app.client.resetTriggerToDefault(scope, t.id);
+			triggers.refresh();
 		} catch (error) {
 			actionError = error instanceof Error ? error.message : String(error);
 		}

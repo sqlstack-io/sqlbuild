@@ -9,7 +9,8 @@ pub(super) struct CliWarehouseTestCase {
 pub(super) struct JobWarehouseTestCase {
     pub(super) description: &'static str,
     pub(super) value: Option<&'static str>,
-    pub(super) expected_name: Option<&'static str>,
+    pub(super) target: Option<&'static str>,
+    pub(super) expected_warehouse: Option<&'static str>,
     pub(super) expected_message: Option<&'static str>,
 }
 
@@ -22,8 +23,8 @@ pub(super) struct SnowflakeKeyTestCase {
 
 pub(super) struct ExpandedWarehouseTestCase {
     pub(super) description: &'static str,
-    pub(super) local_value: Option<&'static str>,
-    pub(super) project_value: Option<&'static str>,
+    pub(super) local_name: Option<&'static str>,
+    pub(super) project_name: Option<&'static str>,
     pub(super) expanded: &'static str,
     pub(super) expected_result: Result<(), CommandConnectionError>,
 }

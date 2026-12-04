@@ -8,10 +8,10 @@ from sqlbuild._native import (
     ExecutionLimitsConfig,
     LoaderDestinationParts,
     LocalConfig,
+    LocalTargetConfig,
     MissingMigrationOriginPolicy,
     ProjectConfig,
     TargetConfig,
-    TargetWarehousesConfig,
 )
 
 
@@ -72,9 +72,10 @@ class MissingOriginPolicyResolutionTestCase:
 @dataclass(frozen=True)
 class TargetWarehousesResolutionTestCase:
     description: str
-    project_warehouses: TargetWarehousesConfig
-    local_warehouses: TargetWarehousesConfig
-    expected_warehouses: TargetWarehousesConfig
+    project_target: TargetConfig
+    local_target: LocalTargetConfig
+    expected_warehouses: dict[str, str]
+    expected_groups: tuple[str | None, str | None, str | None]
 
 
 @dataclass(frozen=True)

@@ -2,13 +2,14 @@
 
 use crate::_helpers::locations::header_column_locations;
 use crate::declaration_files::_helpers::checks::python_values::{
-    PythonType, WordRules, failure, get, is_identifier, non_empty_str, python_type, unknown_keys,
+    PythonType, WordRules, failure, get, non_empty_str, python_type, unknown_keys,
 };
 use crate::declaration_files::_helpers::checks::stops::ParseStop;
 use crate::declaration_files::_helpers::parsing::declaration_headers::declaration_headers;
 use crate::declaration_files::_helpers::parsing::enum_files::declaration_name;
 use crate::declaration_files::models::{SchemaDeclaration, SchemaFile};
 use crate::models::FailureKind;
+use sqlbuild_core::identifier_text::main::is_ascii_identifier::is_ascii_identifier;
 use sqlbuild_sqltext::compiler::models::AuthoredValue;
 
 const SCHEMA_KEYS: [&str; 4] = ["name", "description", "extends", "columns"];
@@ -75,7 +76,7 @@ fn parse_schema(
         &format!("schema '{name}' extends"),
     )?;
     if let Some(parent) = &extends
-        && !is_identifier(parent)
+        && !is_ascii_identifier(parent)
     {
         return Err(declaration(format!(
             "{file_path} schema '{name}' extends must be an identifier"

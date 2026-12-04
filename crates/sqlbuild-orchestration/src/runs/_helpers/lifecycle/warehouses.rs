@@ -8,43 +8,26 @@ use crate::runs::models::{RunKind, RunRequest};
 use crate::snapshots::constants::{
     BUILD_WAREHOUSE_GROUP, CONNECTION_DOCUMENT, JOB_WAREHOUSE_SETTING,
 };
+use crate::snapshots::main::reads::named_warehouse::named_warehouse;
 use crate::snapshots::main::reads::read_snapshots_documents::read_snapshots_documents;
 use crate::snapshots::models::{ConnectionDetails, EffectiveWarehouse, WarehouseOrigin};
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
 use crate::store::models::{ControlTransaction, Parameter};
 
-fn own(warehouse: &str, (job, origin): (Option<&str>, WarehouseOrigin)) -> EffectiveWarehouse {
-    EffectiveWarehouse {
-        group: BUILD_WAREHOUSE_GROUP.to_owned(),
-        job: job.map(String::from),
-        warehouse: Some(warehouse.to_owned()),
-        origin,
-        setting: Some(match origin {
-            WarehouseOrigin::Request => "--warehouse".to_owned(),
-            _ => format!("[settings] {JOB_WAREHOUSE_SETTING}"),
-        }),
-        environment: Vec::new(),
-    }
-}
-
-fn setting(settings: &std::collections::BTreeMap<String, serde_json::Value>) -> Option<&str> {
+fn setting(settings: &BTreeMap<String, serde_json::Value>) -> Option<&str> {
     settings.get(JOB_WAREHOUSE_SETTING)?.as_str()
 }
 
-fn job_warehouse(
-    job: &str,
-    settings: &std::collections::BTreeMap<String, serde_json::Value>,
-) -> Option<EffectiveWarehouse> {
-    Some(own(setting(settings)?, (Some(job), WarehouseOrigin::Job)))
-}
-
-/// The warehouses each request runs on, from its own warehouse, its jobs' or its own snapshot's `build`, once per job.
+/// The warehouses each request runs on, from its own warehouse, its jobs' or its own snapshot's `build`, once per job; none for an adapter without session warehouses.
 pub(crate) fn run_warehouses(
     requests: &[(&RunRequest, Option<&ConnectionDetails>)],
 ) -> Vec<EffectiveWarehouse> {
     let mut used: Vec<EffectiveWarehouse> = Vec::new();
     for (request, connection) in requests {
+        if connection.is_some_and(|details| details.warehouses.is_empty()) {
+            continue;
+        }
         let build: Option<&EffectiveWarehouse> = connection.and_then(|details| {
             details.warehouses.iter().find(|warehouse| {
                 warehouse.group == BUILD_WAREHOUSE_GROUP && warehouse.job.is_none()
@@ -53,19 +36,24 @@ pub(crate) fn run_warehouses(
         let mut rows: Vec<EffectiveWarehouse> = Vec::new();
         if let Some(warehouse) = setting(&request.settings) {
             rows.push(match request.kind {
-                RunKind::Adhoc => own(warehouse, (None, WarehouseOrigin::Request)),
-                _ => own(
+                RunKind::Adhoc => {
+                    named_warehouse(warehouse, (None, WarehouseOrigin::Request), *connection)
+                }
+                _ => named_warehouse(
                     warehouse,
                     (request.job_key.as_deref(), WarehouseOrigin::Job),
+                    *connection,
                 ),
             });
         } else {
-            rows.extend(
-                request
-                    .jobs
-                    .iter()
-                    .filter_map(|(job, pinned)| job_warehouse(job, &pinned.settings)),
-            );
+            rows.extend(request.jobs.iter().filter_map(|(job, pinned)| {
+                let value: &str = setting(&pinned.settings)?;
+                Some(named_warehouse(
+                    value,
+                    (Some(job), WarehouseOrigin::Job),
+                    *connection,
+                ))
+            }));
             let one: bool = rows.len() == request.jobs.len()
                 && !rows.is_empty()
                 && rows.iter().all(|row| row.warehouse == rows[0].warehouse);

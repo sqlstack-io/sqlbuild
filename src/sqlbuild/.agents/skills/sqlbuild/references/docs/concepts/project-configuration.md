@@ -159,7 +159,8 @@ Each `[targets.<name>]` table defines a build environment:
 | `defer_sources_to` | Target to read managed sources from ([Source deferral](python-nodes/loaders.md#source-deferral)) |
 | `clone` | Clone origin/destination permissions ([Clone policies](#clone-policies)) |
 | `missing_migration_origin` | `allow` (default), `require_confirmation`, or `deny` ([Migrations](models/migrations.md#missing-migration-origins)) |
-| `warehouses` | Snowflake command-group warehouses: `build`, `query`, `sync` ([Snowflake](adapters/snowflake.md#command-group-warehouses)) |
+| `warehouses` | Snowflake warehouse names, such as `large = "LARGE_WH"` ([Snowflake](adapters/snowflake.md#command-group-warehouses)) |
+| `build_warehouse`, `query_warehouse`, `sync_warehouse` | Name from `warehouses` that each command group runs on ([Snowflake](adapters/snowflake.md#command-group-warehouses)) |
 | `concurrency` | Worker limit overriding `[settings] concurrency` ([Target concurrency](#target-concurrency)) |
 | `test_run_on`, `scenario_run_on` | `auto`, `local`, or `warehouse` (overrides `[settings]`) |
 | `ignore_audit_failures` | Overrides `[settings] ignore_audit_failures` ([Audits](audits.md#ignoring-audit-failures)) |

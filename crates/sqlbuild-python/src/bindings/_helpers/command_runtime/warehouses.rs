@@ -1,29 +1,30 @@
 //! Command-group warehouse selection for CLI warehouse connections.
 
+use std::collections::BTreeMap;
+
 use pyo3::prelude::{
     Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyModuleMethods, PyResult, Python,
 };
 use pyo3::types::{PyDict, PyDictMethods, PyMapping, PyString};
 use pyo3::{pyfunction, wrap_pyfunction};
+
 use sqlbuild_config::command_connection::constants::{
-    CLI_WAREHOUSE_SOURCE, CONFIGURED_WAREHOUSE_KEY, CONNECTION_DEFAULT_WAREHOUSE_SOURCE,
-    CONNECTION_WAREHOUSE_KEY, CONNECTION_WAREHOUSE_SOURCE,
+    CONFIGURED_WAREHOUSE_KEY, CONNECTION_DEFAULT_WAREHOUSE_SOURCE, CONNECTION_WAREHOUSE_KEY,
+    CONNECTION_WAREHOUSE_SOURCE,
 };
-use sqlbuild_config::command_connection::main::authored_warehouse::authored_warehouse;
+use sqlbuild_config::command_connection::errors::CommandConnectionError;
 use sqlbuild_config::command_connection::main::check_cli_warehouse::check_cli_warehouse;
-use sqlbuild_config::command_connection::main::check_expanded_warehouse::check_expanded_warehouse;
+use sqlbuild_config::command_connection::main::cli_named_warehouse::cli_named_warehouse;
 use sqlbuild_config::command_connection::main::unsupported_cli_warehouse::unsupported_cli_warehouse;
 use sqlbuild_config::command_connection::models::AuthoredWarehouse;
 use sqlbuild_core::text::main::python_strip::python_strip;
 
 use sqlbuild_model_config::templates::main::environment_references::environment_references;
-use sqlbuild_model_config::templates::models::TemplateOptions;
 use sqlbuild_orchestration::snapshots::models::{EffectiveWarehouse, WarehouseOrigin};
 
-use crate::bindings::_helpers::command_runtime::runtime_errors::{
-    expected_resolution_error, raised,
-};
+use crate::bindings::_helpers::command_runtime::runtime_errors::expected_resolution_error;
 use crate::bindings::_helpers::command_runtime::warehouse_scope::current_command_warehouse_scope;
+use sqlbuild_config::command_connection::types::WarehouseNames;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
@@ -33,15 +34,19 @@ use sqlbuild_python_front::compile_attachment::main::build_effective_runtime_con
 use sqlbuild_python_front::compile_attachment::main::target_selection::target_selection;
 use sqlbuild_python_front::compile_driver::main::session_warehouse_support::session_warehouse_support;
 use sqlbuild_python_front::contracts::main::connection_setting_source::connection_setting_source;
+use sqlbuild_python_front::contracts::main::expanded_named_warehouse::expanded_named_warehouse;
+use sqlbuild_python_front::contracts::main::job_target_warehouse::job_target_warehouse;
+use sqlbuild_python_front::contracts::main::raised_connection_error::raised_connection_error;
 use sqlbuild_python_front::contracts::main::resolve_effective_adapter_name::resolve_effective_adapter_name;
 use sqlbuild_python_front::contracts::main::resolve_target_name::resolve_target_name;
+use sqlbuild_python_front::contracts::main::target_group_warehouse::target_group_warehouse;
+use sqlbuild_python_front::contracts::main::target_warehouse_names::target_warehouse_names;
 use sqlbuild_python_front::discovery::main::project::discover_project_configuration::discover_project_configuration;
-use sqlbuild_python_front::model_config::main::config::expanded_template_data::expanded_template_data;
 
 const BUILD_GROUP: &str = "build";
 const QUERY_GROUP: &str = "query";
 const SYNC_GROUP: &str = "sync";
-/// The target warehouses each group reads, in order, before the connection's own warehouse.
+/// The target `<group>_warehouse` settings each group reads, in order, before the connection's own warehouse.
 const GROUP_WAREHOUSES: [(&str, &[&str]); 3] = [
     (BUILD_GROUP, &[BUILD_GROUP]),
     (QUERY_GROUP, &[QUERY_GROUP]),
@@ -127,16 +132,6 @@ fn resolved_warehouse<'py>(
     )
 }
 
-fn group_value(target: &Bound<'_, PyAny>, attribute: &str) -> PyResult<Option<String>> {
-    if target.is_none() {
-        return Ok(None);
-    }
-    optional_text(&native_field(
-        &native_field(target, "warehouses")?,
-        attribute,
-    )?)
-}
-
 /// The active target's authored, unexpanded warehouse for one command group.
 pub(crate) fn find_authored(
     inputs: WarehouseInputs<'_, '_>,
@@ -175,51 +170,114 @@ fn named_group_authored(
 }
 
 /// The active target's authored, unexpanded warehouse for the group named `group_name`.
-fn authored_group<'py>(
-    inputs: WarehouseInputs<'_, 'py>,
+fn authored_group(
+    inputs: WarehouseInputs<'_, '_>,
     group_name: &str,
 ) -> PyResult<Option<AuthoredWarehouse>> {
-    let py: Python<'py> = inputs.discovered_inputs.py();
-    let project_config: Bound<'py, PyAny> =
-        native_field(inputs.discovered_inputs, "project_config")?;
-    let local_config: Bound<'py, PyAny> = native_field(inputs.discovered_inputs, "local_config")?;
-    let target_name: Bound<'py, PyAny> = resolve_target_name(
-        py,
-        &project_config.clone(),
-        &local_config.clone(),
-        &inputs.selected_target.clone(),
-    )
-    .and_then(|value| pyo3::IntoPyObjectExt::into_bound_py_any(value, py))?;
-    if target_name.is_none() {
+    let py: Python<'_> = inputs.discovered_inputs.py();
+    let (project_config, local_config) = configs(inputs)?;
+    let Some(target_name) = selected_target_name(inputs)? else {
         return Ok(None);
-    }
-    let local_target: Bound<'py, PyAny> =
-        native_field(&local_config, "targets")?.call_method1("get", (&target_name,))?;
-    let project_target: Bound<'py, PyAny> =
-        native_field(&project_config, "targets")?.call_method1("get", (&target_name,))?;
-    let target_name: String = target_name.extract()?;
+    };
     let attributes: &[&str] = GROUP_WAREHOUSES
         .iter()
         .find(|(group, _)| *group == group_name)
         .map_or(&[QUERY_GROUP], |(_, attributes)| attributes);
     for attribute in attributes {
-        if let Some(found) = authored_warehouse(
-            (&target_name, attribute),
-            group_value(&local_target, attribute)?,
-            group_value(&project_target, attribute)?,
-        ) {
-            return Ok(Some(found));
+        let found: Option<AuthoredWarehouse> =
+            target_group_warehouse((&project_config, &local_config), (&target_name, attribute))?
+                .map_err(|error| raised_connection_error(py, error))?;
+        if found.is_some() {
+            return Ok(found);
         }
     }
     Ok(None)
 }
 
-/// The group warehouse with `${...}` templates expanded, checked as an identifier.
+/// The project and local configs `inputs` were discovered from.
+fn configs<'py>(
+    inputs: WarehouseInputs<'_, 'py>,
+) -> PyResult<(Bound<'py, PyAny>, Bound<'py, PyAny>)> {
+    Ok((
+        native_field(inputs.discovered_inputs, "project_config")?,
+        native_field(inputs.discovered_inputs, "local_config")?,
+    ))
+}
+
+/// The name of the target `inputs` select, explicitly or by default; `None` when the project has none.
+pub(crate) fn selected_target_name(inputs: WarehouseInputs<'_, '_>) -> PyResult<Option<String>> {
+    let py: Python<'_> = inputs.discovered_inputs.py();
+    let (project_config, local_config) = configs(inputs)?;
+    let target_name: Bound<'_, PyAny> = resolve_target_name(
+        py,
+        &project_config,
+        &local_config,
+        &inputs.selected_target.clone(),
+    )
+    .and_then(|value| pyo3::IntoPyObjectExt::into_bound_py_any(value, py))?;
+    optional_text(&target_name)
+}
+
+/// The warehouse `--warehouse name` means on the target `inputs` select (C261 for a name it does not define, or without project inputs or a target).
+fn cli_authored(
+    py: Python<'_>,
+    inputs: Option<WarehouseInputs<'_, '_>>,
+    name: &str,
+) -> PyResult<AuthoredWarehouse> {
+    let mut target: Option<(String, WarehouseNames)> = None;
+    if let Some(inputs) = inputs
+        && let Some(target_name) = selected_target_name(inputs)?
+    {
+        let (project_config, local_config) = configs(inputs)?;
+        let names = target_warehouse_names((&project_config, &local_config), &target_name)?;
+        target = Some((target_name, names));
+    }
+    cli_named_warehouse(
+        name,
+        target
+            .as_ref()
+            .map(|(target_name, names)| (target_name.as_str(), names)),
+    )
+    .map_err(|error| raised_connection_error(py, error))
+}
+
+/// The warehouse job `job`'s `warehouse = "name"` means on the target `inputs` select, expanded, and what chose it; the inner error is the C261 a build raises.
+pub(crate) fn resolve_job_warehouse(
+    inputs: WarehouseInputs<'_, '_>,
+    (job, name): (&str, &str),
+    cli_vars: &Bound<'_, PyAny>,
+) -> PyResult<Result<(String, String), CommandConnectionError>> {
+    let (project_config, local_config) = configs(inputs)?;
+    let target_name: Option<String> = selected_target_name(inputs)?;
+    let authored: AuthoredWarehouse = match job_target_warehouse(
+        (&project_config, &local_config),
+        target_name.as_deref(),
+        (job, Some(name)),
+    )? {
+        Ok(authored) => authored,
+        Err(error) => return Ok(Err(error)),
+    };
+    Ok(expanded_authored(&authored, inputs, cli_vars)?
+        .map(|warehouse| (warehouse, authored.source())))
+}
+
+/// The named warehouse with `${...}` templates expanded, checked as an identifier.
 fn expand_authored(
     authored: &AuthoredWarehouse,
     inputs: WarehouseInputs<'_, '_>,
     cli_vars: &Bound<'_, PyAny>,
 ) -> PyResult<String> {
+    let py: Python<'_> = inputs.discovered_inputs.py();
+    expanded_authored(authored, inputs, cli_vars)?
+        .map_err(|error| raised_connection_error(py, error))
+}
+
+/// [`expand_authored`], with the inner error C261 when the result is not a warehouse identifier.
+fn expanded_authored(
+    authored: &AuthoredWarehouse,
+    inputs: WarehouseInputs<'_, '_>,
+    cli_vars: &Bound<'_, PyAny>,
+) -> PyResult<Result<String, CommandConnectionError>> {
     let py: Python<'_> = inputs.discovered_inputs.py();
     let runtime: Bound<'_, PyAny> = build_effective_runtime_config(
         &inputs.discovered_inputs.clone(),
@@ -227,21 +285,7 @@ fn expand_authored(
         Some(cli_vars.clone()).filter(|value| !value.is_none()),
     )
     .and_then(|value| pyo3::IntoPyObjectExt::into_bound_py_any(value, py))?;
-    let expanded: Bound<'_, PyAny> = expanded_template_data(
-        PyString::new(py, &authored.warehouse).as_any(),
-        (runtime.get_item(1)?.cast()?, &PyDict::new(py)),
-        (
-            TemplateOptions {
-                allow_context: false,
-                preserve_context_tokens: false,
-                preserve_unknown_context: false,
-            },
-            &authored.context_label(),
-        ),
-    )?;
-    let warehouse: String = expanded.str()?.extract()?;
-    check_expanded_warehouse(authored, &warehouse).map_err(|error| raised(py, error))?;
-    Ok(warehouse)
+    expanded_named_warehouse(authored, runtime.get_item(1)?.cast()?)
 }
 
 fn connection_warehouse(connection_config: &Bound<'_, PyAny>) -> PyResult<Option<String>> {
@@ -254,17 +298,17 @@ fn connection_warehouse(connection_config: &Bound<'_, PyAny>) -> PyResult<Option
 }
 
 fn checked_cli_warehouse(py: Python<'_>, cli_warehouse: &str) -> PyResult<()> {
-    check_cli_warehouse(cli_warehouse).map_err(|error| raised(py, error))
+    check_cli_warehouse(cli_warehouse).map_err(|error| raised_connection_error(py, error))
 }
 
 fn unsupported(py: Python<'_>, cli_warehouse: &str, adapter_name: &Bound<'_, PyAny>) -> PyErr {
     match adapter_name.str().and_then(|name| name.extract::<String>()) {
-        Ok(name) => raised(py, unsupported_cli_warehouse(cli_warehouse, &name)),
+        Ok(name) => raised_connection_error(py, unsupported_cli_warehouse(cli_warehouse, &name)),
         Err(error) => error,
     }
 }
 
-/// One group's warehouse and its source: CLI, then target group, then connection, then default.
+/// One group's warehouse and its source: the `--warehouse` name's, then the target group's, then the connection's, then the default.
 pub(crate) fn resolve_warehouse(
     inputs: Option<WarehouseInputs<'_, '_>>,
     (group, cli_warehouse): (&Bound<'_, PyAny>, Option<&str>),
@@ -273,10 +317,12 @@ pub(crate) fn resolve_warehouse(
     let py: Python<'_> = group.py();
     if let Some(cli_warehouse) = cli_warehouse {
         checked_cli_warehouse(py, cli_warehouse)?;
-        return Ok((
-            Some(cli_warehouse.to_owned()),
-            CLI_WAREHOUSE_SOURCE.to_owned(),
-        ));
+        let found: AuthoredWarehouse = cli_authored(py, inputs, cli_warehouse)?;
+        let warehouse: String = match inputs {
+            Some(inputs) => expand_authored(&found, inputs, cli_vars)?,
+            None => found.warehouse.clone(),
+        };
+        return Ok((Some(warehouse), found.source()));
     }
     if let Some(inputs) = inputs
         && !group.is_none()
@@ -305,6 +351,7 @@ pub(crate) fn effective_warehouses(
                     group: group_name.to_owned(),
                     job: None,
                     warehouse: Some(expand_authored(&found, inputs, &none)?),
+                    name: Some(found.name.clone()),
                     origin: WarehouseOrigin::Target,
                     setting: Some(found.source()),
                     environment: environment_references(&found.warehouse),
@@ -316,6 +363,7 @@ pub(crate) fn effective_warehouses(
                             group: group_name.to_owned(),
                             job: None,
                             warehouse: Some(warehouse),
+                            name: None,
                             origin: WarehouseOrigin::Connection,
                             setting,
                             environment,
@@ -325,6 +373,7 @@ pub(crate) fn effective_warehouses(
                         group: group_name.to_owned(),
                         job: None,
                         warehouse: None,
+                        name: None,
                         origin: WarehouseOrigin::Default,
                         setting: None,
                         environment: Vec::new(),
@@ -334,6 +383,33 @@ pub(crate) fn effective_warehouses(
         warehouses.push(warehouse);
     }
     Ok(warehouses)
+}
+
+/// Each warehouse name the target `inputs` select defines and the warehouse it means, expanded; a name whose value cannot expand here is left out.
+pub(crate) fn published_warehouse_names(
+    inputs: WarehouseInputs<'_, '_>,
+) -> PyResult<BTreeMap<String, String>> {
+    let py: Python<'_> = inputs.discovered_inputs.py();
+    let mut published: BTreeMap<String, String> = BTreeMap::new();
+    let Some(target_name) = selected_target_name(inputs)? else {
+        return Ok(published);
+    };
+    let (project_config, local_config) = configs(inputs)?;
+    let names: WarehouseNames =
+        target_warehouse_names((&project_config, &local_config), &target_name)?;
+    for name in names.keys() {
+        let authored: AuthoredWarehouse = cli_named_warehouse(name, Some((&target_name, &names)))
+            .map_err(|error| raised_connection_error(py, error))?;
+        match expanded_authored(&authored, inputs, &none(py)) {
+            Ok(Ok(warehouse)) => {
+                published.insert(name.clone(), warehouse);
+            }
+            Ok(Err(_)) => {}
+            Err(error) if expected_resolution_error(py, &error)? => {}
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(published)
 }
 
 /// The setting the writer connection takes `warehouse` from, and the environment variables it names.
@@ -368,20 +444,16 @@ fn connection_setting(inputs: WarehouseInputs<'_, '_>) -> PyResult<(Option<Strin
     })
 }
 
-/// Every warehouse the target configures: its `build`, `query` and `sync` group warehouses and its connection warehouse.
-pub(crate) fn configured_warehouses(
+/// Whether the target `inputs` select defines the warehouse name `name`.
+pub(crate) fn defines_warehouse_name(
     inputs: WarehouseInputs<'_, '_>,
-    connection_config: &Bound<'_, PyAny>,
-) -> PyResult<std::collections::BTreeSet<String>> {
-    let none: Bound<'_, PyAny> = none(connection_config.py());
-    let mut names: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
-    for group_name in [BUILD_GROUP, QUERY_GROUP, SYNC_GROUP] {
-        if let Some(authored) = authored_group(inputs, group_name)? {
-            names.insert(expand_authored(&authored, inputs, &none)?);
-        }
-    }
-    names.extend(connection_warehouse(connection_config)?);
-    Ok(names)
+    name: &str,
+) -> PyResult<bool> {
+    let Some(target_name) = selected_target_name(inputs)? else {
+        return Ok(false);
+    };
+    let (project_config, local_config) = configs(inputs)?;
+    Ok(target_warehouse_names((&project_config, &local_config), &target_name)?.contains_key(name))
 }
 
 fn optional_inputs<'a, 'py>(
@@ -394,13 +466,14 @@ fn optional_inputs<'a, 'py>(
     })
 }
 
-/// Reject an empty, malformed, or unsupported `--warehouse` before the command runs.
+/// Reject an empty, malformed, unsupported or undefined `--warehouse` name before the command runs.
 #[pyfunction]
-#[pyo3(signature = (*, cli_warehouse, project_dir))]
+#[pyo3(signature = (*, cli_warehouse, project_dir, selected_target = None))]
 pub(crate) fn validate_cli_warehouse(
     py: Python<'_>,
     cli_warehouse: Option<String>,
     project_dir: Bound<'_, PyAny>,
+    selected_target: Option<Bound<'_, PyAny>>,
 ) -> Result<(), PyErr> {
     let Some(cli_warehouse) = cli_warehouse else {
         return Ok(());
@@ -414,7 +487,12 @@ pub(crate) fn validate_cli_warehouse(
     if !session_warehouse_support(py, &adapter_name, &project_dir)? {
         return Err(unsupported(py, &cli_warehouse, &adapter_name));
     }
-    Ok(())
+    let selected_target: Bound<'_, PyAny> = selected_target.unwrap_or_else(|| none(py));
+    let inputs: WarehouseInputs<'_, '_> = WarehouseInputs {
+        discovered_inputs: &discovered,
+        selected_target: &selected_target,
+    };
+    cli_authored(py, Some(inputs), &cli_warehouse).map(|_| ())
 }
 
 /// Resolve one group's warehouse: CLI, then target group, then connection, then default.
@@ -515,14 +593,13 @@ pub(crate) fn describe_connection_warehouse<'py>(
     let Some(warehouse) = connection_warehouse(&connection_config)? else {
         return resolved_warehouse(py, None, CONNECTION_DEFAULT_WAREHOUSE_SOURCE);
     };
-    if scope.cli_warehouse.as_deref() == Some(warehouse.as_str()) {
-        return resolved_warehouse(py, Some(&warehouse), CLI_WAREHOUSE_SOURCE);
-    }
     let inputs: WarehouseInputs<'_, 'py> = WarehouseInputs {
         discovered_inputs: &discovered_inputs,
         selected_target: &selected_target,
     };
-    let found: Option<AuthoredWarehouse> = if scope.group.is_none() {
+    let found: Option<AuthoredWarehouse> = if let Some(cli_warehouse) = &scope.cli_warehouse {
+        Some(cli_authored(py, Some(inputs), cli_warehouse)?)
+    } else if scope.group.is_none() {
         None
     } else {
         match find_authored(inputs, &scope.group)? {

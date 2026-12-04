@@ -37,8 +37,12 @@ use crate::bindings::_helpers::command_runtime::warehouses::apply_warehouse;
 use crate::bindings::_helpers::command_runtime::warehouses::command_scope;
 use crate::bindings::_helpers::command_runtime::warehouses::effective_warehouses;
 use crate::bindings::_helpers::command_runtime::warehouses::find_authored;
+use crate::bindings::_helpers::command_runtime::warehouses::resolve_job_warehouse;
 use crate::bindings::_helpers::command_runtime::warehouses::resolve_warehouse;
+use crate::bindings::_helpers::command_runtime::warehouses::selected_target_name;
 use crate::bindings::_helpers::native_host::warehouse_metadata::history_reads_wake_compute;
+use serde_json::Value;
+use sqlbuild_analysis::job_settings::constants::WAREHOUSE_SETTING;
 use sqlbuild_core::process_environment::main::env_file_marker::env_file_marker;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::imported::imported;
@@ -55,6 +59,7 @@ use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_compile::compile_attachment::main::effective_target_namespace::effective_target_namespace;
 use sqlbuild_python_front::contracts::main::resolve_effective_adapter_name::resolve_effective_adapter_name;
 use sqlbuild_python_front::discovery::main::project::discover_configured_providers::discover_configured_providers;
+use sqlbuild_python_front::discovery::main::sources::orchestration_declarations::orchestration_declarations;
 use sqlbuild_python_front::discovery::models::SecretPolicy;
 
 const DEBUG_OPTIONS: (&[&str], &[&str]) = (
@@ -189,6 +194,69 @@ fn warehouse_checks(
                 error: resolution_message(py, &error)?,
             },
             Err(error) => return Err(error),
+        });
+    }
+    if command_scope.cli_warehouse.is_none() {
+        let unsupported: Option<&str> = (!supports_session_warehouse).then_some(&adapter_name);
+        checks.extend(job_warehouse_checks(
+            inputs,
+            &command_scope.cli_vars,
+            unsupported,
+        )?);
+    }
+    Ok(checks)
+}
+
+/// Each job with a `warehouse` that may run on the selected target: the warehouse its name means there, or not applied when the adapter (`unsupported`) has none.
+fn job_warehouse_checks(
+    inputs: WarehouseInputs<'_, '_>,
+    cli_vars: &Bound<'_, PyAny>,
+    unsupported: Option<&str>,
+) -> PyResult<Vec<WarehouseCheck>> {
+    let py: Python<'_> = inputs.discovered_inputs.py();
+    let project_dir: Bound<'_, PyAny> = native_field(inputs.discovered_inputs, "project_dir")?;
+    if project_dir.is_none() {
+        return Ok(Vec::new());
+    }
+    let target_name: Option<String> = selected_target_name(inputs)?;
+    let mut checks: Vec<WarehouseCheck> = Vec::new();
+    for (_, job) in &orchestration_declarations(&project_dir)?.jobs {
+        let Some(Value::String(name)) = job.settings.get(WAREHOUSE_SETTING) else {
+            continue;
+        };
+        let runs_here: bool = job.run.targets.is_empty()
+            || target_name
+                .as_ref()
+                .is_some_and(|target| job.run.targets.contains(target));
+        if !runs_here {
+            continue;
+        }
+        let job_name: &str = &job.run.name.value;
+        let group: String = format!("job {job_name}");
+        checks.push(match unsupported {
+            Some(adapter_name) => WarehouseCheck::NotApplied {
+                group,
+                adapter_name: adapter_name.to_owned(),
+                source: format!("job {job_name} warehouse = \"{name}\""),
+            },
+            None => match resolve_job_warehouse(inputs, (job_name, name), cli_vars) {
+                Ok(Ok((warehouse, source))) => WarehouseCheck::Resolved {
+                    group,
+                    warehouse: Some(warehouse),
+                    source,
+                },
+                Ok(Err(error)) => WarehouseCheck::Unresolved {
+                    group,
+                    error: error.message().to_owned(),
+                },
+                Err(error) if expected_resolution_error(py, &error)? => {
+                    WarehouseCheck::Unresolved {
+                        group,
+                        error: resolution_message(py, &error)?,
+                    }
+                }
+                Err(error) => return Err(error),
+            },
         });
     }
     Ok(checks)

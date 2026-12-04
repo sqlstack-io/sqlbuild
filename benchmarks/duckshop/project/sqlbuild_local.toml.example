@@ -29,3 +29,6 @@ schema = "<edge-schema>"
 connection = "edge"
 database = "<database>"
 schema = "<edge-schema>"
+
+[targets.edge.warehouses]
+edge_reports = "<warehouse>"

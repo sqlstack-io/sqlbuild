@@ -198,6 +198,19 @@ pub(crate) struct RecallBacklogTestCase {
     pub(crate) expected_backlog: Option<(Option<u64>, Option<i64>, Option<&'static str>)>,
 }
 
+pub(crate) struct RecallPruneTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// Each delivery report as runs missing, minutes since the oldest ended, and whether the pass failed; the watchdog scans after each, twice, as two replicas.
+    pub(crate) reports: Vec<(u64, i64, bool)>,
+    /// Minutes before the first report that each earlier outage recorded its warning.
+    pub(crate) earlier_warnings: Vec<i64>,
+    /// The fact the target's problem shows after the last report; `None` when it shows none.
+    pub(crate) expected_fact: Option<crate::platform::models::LocationFact>,
+    /// `prune_soon` events recorded and delivered to a platform sink.
+    pub(crate) expected_events: usize,
+}
+
 pub(crate) struct StoredSinkTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: crate::store::tests::store_test_types::Backend,

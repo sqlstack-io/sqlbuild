@@ -153,6 +153,8 @@ from sqlbuild.compiler.compile.types import FunctionLanguage
 from sqlbuild.diagnostics.main.log_sql import log_sql
 from sqlbuild.spec.contracts.constants import DEFAULT_SEED_CSV_SETTINGS
 
+_LOGGER: logging.Logger = logging.getLogger("sqlbuild.adapter.clickhouse")
+
 _ERROR_CODE_PATTERN: re.Pattern[str] = re.compile(r"Code: (\d+)\.")
 _BARE_BIGINT_PATTERN: re.Pattern[str] = re.compile(r"(\w+) BIGINT([,)])")
 _NOT_NULL_COLUMN_PATTERN: re.Pattern[str] = re.compile(
@@ -195,7 +197,7 @@ class ClickHouseAdapter(
         return connect_clickhouse(config=config)
 
     def _execute(self, *, connection: _ClickHouseConnection, sql: str) -> Any:
-        log_sql(logger=logging.getLogger("sqlbuild.adapter.clickhouse"), sql=sql)
+        log_sql(logger=_LOGGER, sql=sql)
         try:
             return connection.execute(sql)
         except Exception as error:

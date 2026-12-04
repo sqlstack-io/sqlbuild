@@ -201,6 +201,19 @@ pub(crate) fn job_scope_project_dir() -> Option<PathBuf> {
     })
 }
 
+/// The target the running command's job scope builds for: the selected one, else the project's default; none outside a command.
+pub(crate) fn job_scope_target() -> PyResult<Option<String>> {
+    let Some((project_dir, selected_target)) = JOB_SCOPE.with(|scope| {
+        scope
+            .borrow()
+            .as_ref()
+            .map(|scope| (scope.project_dir.clone(), scope.selected_target.clone()))
+    }) else {
+        return Ok(None);
+    };
+    effective_target(&project_dir, selected_target).map_err(PyValueError::new_err)
+}
+
 /// Each job's `[settings]` and `[retry]` and each group's jobs declared for the command's target; none outside a command.
 pub(crate) fn job_declarations(py: Python<'_>) -> PyResult<Option<BTreeMap<String, DeclaredRun>>> {
     Ok(loaded_jobs(py)?.map(|(_, declared)| declared))

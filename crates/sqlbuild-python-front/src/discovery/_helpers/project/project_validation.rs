@@ -2,6 +2,7 @@
 
 use crate::compile_driver::main::reject_invalid_loaders::reject_invalid_loaders;
 use crate::compile_driver::main::reject_invalid_loads::reject_invalid_loads;
+use crate::compile_driver::main::reject_unknown_job_warehouses::reject_unknown_job_warehouses;
 use crate::compile_driver::models::ProjectConfiguration;
 use crate::discovery::main::project::project_facts::project_facts;
 use crate::discovery::main::project::validation_error::validation_error;
@@ -38,19 +39,24 @@ pub(crate) fn validate_discovered_project_inputs(
 ) -> Result<(), PyErr> {
     let mut facts: ProjectFacts = project_facts(py, &inputs, nodes)?;
     let project_dir: Bound<'_, PyAny> = native_field(&inputs, "project_dir")?;
-    if !project_dir.is_none() {
-        let inventory = orchestration_declarations(&project_dir)?;
+    let inventory = if project_dir.is_none() {
+        None
+    } else {
+        Some(orchestration_declarations(&project_dir)?)
+    };
+    if let Some(inventory) = &inventory {
         facts.orchestration = inventory.names();
     }
     validate_project_inputs(&facts).map_err(|failure| validation_error(py, failure))?;
-    if project_dir.is_none() {
+    let Some(inventory) = inventory else {
         return Ok(());
-    }
+    };
     let config: ProjectConfiguration<'_, '_> = ProjectConfiguration {
         project_dir: &project_dir,
         project_config: &native_field(&inputs, "project_config")?,
         local_config: &native_field(&inputs, "local_config")?,
     };
+    reject_unknown_job_warehouses(&config, &inventory)?;
     reject_invalid_loads(&config, &native_field(&inputs, "source_files")?)?;
     reject_invalid_loaders(&config, &inputs)
 }

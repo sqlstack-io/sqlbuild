@@ -1,11 +1,10 @@
 //! Calling the Python stages the native driver still runs: imports, keyword calls and `with`.
 
-use std::collections::HashMap;
-use std::sync::{Mutex, PoisonError};
-
 use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::sync::PyOnceLock;
 use pyo3::types::{PyDict, PyDictMethods};
+
+use crate::native_host::models::ObjectCache;
 
 /// Standard-library modules whose attributes tests and users never replace, so lookups are kept.
 const STABLE_MODULES: &[&str] = &[
@@ -25,10 +24,8 @@ const STABLE_MODULES: &[&str] = &[
     "uuid",
 ];
 
-type ImportedCache = Mutex<HashMap<(String, String), Py<PyAny>>>;
-
 /// `imported` attributes of `STABLE_MODULES`, looked up once.
-static IMPORTED: PyOnceLock<ImportedCache> = PyOnceLock::new();
+static IMPORTED: ObjectCache<(String, String)> = ObjectCache::new();
 
 /// `module.name`, imported.
 pub(crate) fn imported<'py>(
@@ -39,22 +36,9 @@ pub(crate) fn imported<'py>(
     if !STABLE_MODULES.contains(&module) {
         return py.import(module)?.getattr(name);
     }
-    let cache: &ImportedCache = IMPORTED.get_or_init(py, || Mutex::new(HashMap::new()));
-    let key: (String, String) = (module.to_owned(), name.to_owned());
-    let cached: Option<Py<PyAny>> = cache
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .get(&key)
-        .map(|found| found.clone_ref(py));
-    if let Some(found) = cached {
-        return Ok(found.into_bound(py));
-    }
-    let found: Bound<'py, PyAny> = py.import(module)?.getattr(name)?;
-    let _ = cache
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .insert(key, found.clone().unbind());
-    Ok(found)
+    IMPORTED.get(py, (module.to_owned(), name.to_owned()), || {
+        py.import(module)?.getattr(name)
+    })
 }
 
 /// Keyword arguments built from `(name, value)` pairs, in order.

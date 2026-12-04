@@ -3,7 +3,9 @@
 use std::path::Path;
 use std::time::Duration;
 
-use sqlbuild_orchestration::platform::constants::RECALL_DELIVERY_REQUEST;
+use sqlbuild_orchestration::platform::constants::{
+    RECALL_DELIVERY_REPLY_SECONDS, RECALL_DELIVERY_REQUEST,
+};
 use sqlbuild_orchestration::platform::models::LocationHealth;
 use sqlbuild_orchestration::store::errors::ControlError;
 use sqlbuild_recall::settings::main::resolve_recall_settings::resolve_recall_settings;
@@ -19,7 +21,7 @@ use crate::native_commands::_helpers::location::execution::{
 };
 use crate::native_commands::constants::{
     METADATA_READER_CLOSE_SECONDS, RECALL_DELIVERY_FIRST_PASS, RECALL_DELIVERY_INTERVAL,
-    RECALL_DELIVERY_REPLY_BYTES, RECALL_DELIVERY_REPLY_SECONDS,
+    RECALL_DELIVERY_REPLY_BYTES,
 };
 use crate::native_commands::models::{LocationCompiler, LocationServe};
 
@@ -72,16 +74,17 @@ async fn delivery_pass(
 ) -> Result<Option<LocationHealth>, String> {
     let runtime = open_location_runtime(options, script, Vec::new())
         .map_err(|error| format!("the location interpreter did not start: {error}"))?;
-    let (runtime, reply) =
-        match tokio::time::timeout(RECALL_DELIVERY_REPLY_SECONDS, exchange(runtime)).await {
-            Ok(exchanged) => exchanged,
-            Err(_) => {
-                return Err(format!(
-                    "no reply within {} s",
-                    RECALL_DELIVERY_REPLY_SECONDS.as_secs()
-                ));
-            }
-        };
+    let (runtime, reply) = match tokio::time::timeout(
+        Duration::from_secs(u64::from(RECALL_DELIVERY_REPLY_SECONDS)),
+        exchange(runtime),
+    )
+    .await
+    {
+        Ok(exchanged) => exchanged,
+        Err(_) => {
+            return Err(format!("no reply within {RECALL_DELIVERY_REPLY_SECONDS} s"));
+        }
+    };
     close(runtime).await;
     reply
 }
