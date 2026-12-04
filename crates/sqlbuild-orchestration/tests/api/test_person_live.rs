@@ -189,14 +189,23 @@ fn given_people_with_different_roles_when_they_bootstrap_and_subscribe_then_only
                 ],
             )
             .await;
-            // Progress inside a run, such as a node finishing, reaches the pages that follow that run but
-            // not listings of runs: `runs` sorts first, so it would arrive first if it were sent.
+            // Progress inside a run, such as a node finishing, reaches the pages that follow that run and
+            // the node states, but not listings of runs: `runs` sorts first, so it would arrive first if it
+            // were sent. Its debounced node states event is awaited here; otherwise it is still pending
+            // when a slow runner reaches the logout below.
             let mut transaction = begin(store, TransactionMode::Write).await.expect("write");
             transaction
                 .changes
                 .insert(Change::RunProgress(request.run_id));
             commit(transaction).await.expect("commit progress");
-            expect_topics(&mut feed, &[format!("run:{}", request.run_id)]).await;
+            expect_topics(
+                &mut feed,
+                &[
+                    format!("run:{}", request.run_id),
+                    "node_status:development".into(),
+                ],
+            )
+            .await;
             let mut other = snapshot(inventory);
             other.generation = 2;
             publish_snapshot(store, &other)
