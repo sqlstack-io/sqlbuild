@@ -1,5 +1,5 @@
-// What the lineage draws: the selection's nodes with the folders it holds whole as boxes, or nodes picked
-// elsewhere with stubs for lineage outside them; and the selection terms a side-tree folder stands for.
+// What the lineage draws: the selection's nodes with the folders it holds whole as boxes and stubs for
+// lineage outside them; and the selection terms a side-tree folder stands for.
 // Pure; no side effects.
 
 import type { Edge, Node } from '@xyflow/svelte';
@@ -8,18 +8,6 @@ import { shortName } from '$lib/build-area/labels';
 import { canSelectByPath } from '$lib/project-layout';
 import { folderTree, scopeGraph, type FolderTree } from './folder-graph';
 import { groupedCount } from '$lib/format/plural';
-
-/** The URL parameter holding nodes picked elsewhere, e.g. a provider's code, comma-separated keys. */
-export const NODES_PARAM = 'nodes';
-
-/** The picked node keys the catalog knows, from the URL parameter, in order and without repeats. */
-export function parseNodes(param: string | null, known: ReadonlySet<string>): string[] {
-	if (!param) return [];
-	return [...new Set(param.split(',').map((k) => k.trim()))].filter((k) => k && known.has(k));
-}
-
-/** A link to the Lineage drawing only the given nodes. */
-export const lineageNodesHref = (keys: readonly string[]): string => `/lineage?${NODES_PARAM}=${keys.map(encodeURIComponent).join(',')}`;
 
 /**
  * The folders a selection is made of, outermost only: they draw as boxes, as a folder picked in the
@@ -89,15 +77,15 @@ export type Stub = {
 	folder: string;
 	/** Distinct nodes outside the selection in the folder that feed, or are fed by, the selection directly. */
 	count: number;
-	/** The picked nodes those nodes join. */
+	/** The selected nodes those nodes join. */
 	targets: string[];
 };
 
 export const stubId = (direction: Stub['direction'], folder: string) => `stub:${direction}:${folder}`;
 
-/** Direct lineage between the picked nodes and the rest, one stub per outermost folder and direction. */
-export function selectionStubs(nodes: readonly CatalogNode[], tree: FolderTree, picked: ReadonlySet<string>): Stub[] {
-	if (!picked.size) return [];
+/** Direct lineage between the selected nodes and the rest, one stub per outermost folder and direction. */
+export function selectionStubs(nodes: readonly CatalogNode[], tree: FolderTree, selected: ReadonlySet<string>): Stub[] {
+	if (!selected.size) return [];
 	const keys = new Set(nodes.map((n) => n.key));
 	const stubs = new Map<string, { stub: Stub; members: Set<string>; targets: Set<string> }>();
 	const note = (direction: Stub['direction'], outsider: string, target: string) => {
@@ -111,8 +99,8 @@ export function selectionStubs(nodes: readonly CatalogNode[], tree: FolderTree, 
 	for (const n of nodes) {
 		for (const up of n.upstream) {
 			if (!keys.has(up)) continue;
-			if (picked.has(n.key) && !picked.has(up)) note('upstream', up, n.key);
-			if (!picked.has(n.key) && picked.has(up)) note('downstream', n.key, up);
+			if (selected.has(n.key) && !selected.has(up)) note('upstream', up, n.key);
+			if (!selected.has(n.key) && selected.has(up)) note('downstream', n.key, up);
 		}
 	}
 	return [...stubs.values()]
@@ -131,8 +119,8 @@ export type LineageGraphOptions = {
 	open: ReadonlySet<string>;
 	/** Folders drawn as boxes with their subfolders closed, such as those the selection holds whole. */
 	scope?: readonly string[];
-	/** Picked nodes, drawn on their own with stubs for lineage outside them. */
-	picked?: ReadonlySet<string>;
+	/** The selection's nodes, drawn on their own with stubs for lineage outside them; every node when absent. */
+	selected?: ReadonlySet<string>;
 	/** Only nodes that are out of date. */
 	staleOnly?: boolean;
 	tree?: FolderTree;
@@ -142,29 +130,28 @@ export type LineageGraphOptions = {
 	onadd?: (folder: string) => void;
 };
 
-/** The nodes the lineage draws: the picked nodes, or every node, only those out of date with `staleOnly`. */
-export function shownNodes(data: CatalogNode[], { picked, staleOnly = false }: Pick<LineageGraphOptions, 'picked' | 'staleOnly'>): CatalogNode[] {
+/** The nodes the lineage draws: the selected nodes, or every node, only those out of date with `staleOnly`. */
+export function shownNodes(data: CatalogNode[], { selected, staleOnly = false }: Pick<LineageGraphOptions, 'selected' | 'staleOnly'>): CatalogNode[] {
 	let shown = data;
-	if (picked?.size) shown = shown.filter((n) => picked.has(n.key));
+	if (selected) shown = shown.filter((n) => selected.has(n.key));
 	if (staleOnly) shown = shown.filter((n) => (n.stale?.length ?? 0) > 0);
 	return shown;
 }
 
 /**
- * The lineage to draw: every node given, or the picked nodes with a stub per folder and direction for
+ * The lineage to draw: every node given, or the selected nodes with a stub per folder and direction for
  * lineage outside them; by folder or node by node. `staleOnly` narrows to nodes that are out of
  * date, without stubs.
  */
-export function lineageGraph(data: CatalogNode[], { grouped, open, scope = [], picked, staleOnly = false, tree = folderTree(data), kept, onclose, onadd }: LineageGraphOptions): { nodes: Node[]; edges: Edge[] } {
-	const shown = shownNodes(data, { picked, staleOnly });
-	const picking = !!picked?.size;
+export function lineageGraph(data: CatalogNode[], { grouped, open, scope = [], selected, staleOnly = false, tree = folderTree(data), kept, onclose, onadd }: LineageGraphOptions): { nodes: Node[]; edges: Edge[] } {
+	const shown = shownNodes(data, { selected, staleOnly });
 	const narrowed = shown.length !== data.length;
 	// The same rule as the default view, scoped to the given folders: their subfolders closed, their nodes as cards.
-	const scoped = scopeGraph(shown, { open, scope: picking ? [] : scope, tree: narrowed ? folderTree(shown) : tree, grouped, kept, onclose });
+	const scoped = scopeGraph(shown, { open, scope, tree: narrowed ? folderTree(shown) : tree, grouped, kept, onclose });
 	const graph = { nodes: scoped.nodes, edges: scoped.edges };
 	const standIn = scoped.standIn;
-	if (!picking || staleOnly) return graph;
-	const stubs = selectionStubs(data, tree, picked);
+	if (!selected?.size || staleOnly) return graph;
+	const stubs = selectionStubs(data, tree, selected);
 	const stubNodes: Node[] = stubs.map((s) => ({
 		id: s.id,
 		type: 'stub',

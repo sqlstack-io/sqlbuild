@@ -1,0 +1,148 @@
+---
+title: "SQLBuild vs SQLMesh"
+description: "SQLMesh needs a state database. SQLBuild keeps its state in your warehouse."
+sidebar:
+  label: "vs SQLMesh"
+---
+
+import ThemedScreenshot from '../../../../components/ThemedScreenshot.astro';
+
+## No state database to run
+
+SQLMesh keeps its state in a separate database, and its docs recommend PostgreSQL for production.
+SQLBuild records its state in append-only tables in your warehouse and reads it back when it plans.
+There is nothing else to host, back up or keep in sync.
+
+```ansi
+[2m$[0m sqb plan
+[2mConnecting to duckdb...[0m
+[32m✓[0m Warehouse connected  [2mduckdb  (0.06s)[0m
+[2mInspecting warehouse state...[0m
+[32m✓[0m Warehouse state inspected  [2m(0.03s)[0m
+[2m…[0m
+```
+
+See [Planning](/docs/concepts/planning#recorded-state).
+
+## Testing
+
+A SQLMesh unit test checks one model, with every model it reads mocked. A SQLBuild test mocks the
+sources and runs every model in between, on DuckDB on your laptop or on the warehouse.
+
+| | SQLBuild | SQLMesh |
+|---|---|---|
+| Tests across several models | Mock the sources, run every model in between | One model, every parent mocked |
+| End-to-end scenarios | Source fixtures through the real model graph | No |
+| Whole pipeline on your laptop | Warehouse SQL converted to DuckDB | One model at a time |
+| Macro, UDF and table function tests | Yes | No |
+| Typed, parameterised cases | Yes | No |
+| Assertions inside tests | `__assert__` CTEs | No; audits run on built tables |
+
+Here the first test runs three real models from mocked sources:
+
+```ansi
+[2m$[0m sqb test
+[34mTests ready[0m  [2m4 selected, 4 local[0m
+
+  1/4  [2mtest[0m  test_daily_revenue_chain      [32mPASS[0m  local  [2m0.02s[0m  3 real models
+  2/4  [2mtest[0m  test_fact_orders              [32mPASS[0m  local  [2m0.01s[0m  1 real model
+  3/4  [2mtest[0m  calculates_line_total_cents   [32mPASS[0m  local  [2m0.01s[0m
+  4/4  [2mtest[0m  test_stg_orders               [32mPASS[0m  local  [2m0.01s[0m  1 real model
+
+[32m✓[0m Completed successfully  [2mPASS=[0m[32m4[0m  [2mFAIL=[0m[31m0[0m  [2mTOTAL=[0m[34m4[0m  [2m(0.43s)[0m
+```
+
+See [Tests](/docs/concepts/testing) and [Scenarios](/docs/concepts/scenarios).
+
+## Your team's rules in the compiler
+
+SQLMesh's linter checks models, and only once you turn it on. SQLBuild Rules run in every compile
+and cover the whole project, so a review comment becomes an error that points at the line.
+
+| | SQLBuild | SQLMesh |
+|---|---|---|
+| Built-in rules | 205 | 7 |
+| When they run | Every compile | `sqlmesh plan` and `sqlmesh lint`, once enabled |
+| What they check | Models, the graph, tests, jobs and sensors, and your Python code | Models |
+| Exceptions | In `sqlbuild_project.toml`, each with a reason, flagged once stale | A list of ignored rules |
+
+You write custom rules in Python, and they read the compiler's facts through SQLBuild's Rust API,
+with results cached per model. On the [10,000-model benchmark](/docs/benchmarks), every built-in
+rule plus a custom Python rule adds 6 s to a cold compile, and a one-model edit recompiles in 4.2 s.
+
+Here a team rule stops a mart reading a raw source directly:
+
+```python
+# rules/layers.py
+@rule(
+    code="XSQBRARCH001",
+    message="Marts must read sources through staging",
+    remediation="Reference a staging model with __ref() instead.",
+)
+def marts_use_staging(*, model: Model, ctx: RuleContext) -> list[Finding]:
+    layer = ctx.project.tree.relative_parts(path=model.path, under="models")[0]
+    sql = ctx.sql.for_model(model).authored.source
+    if layer != "marts" or "__source(" not in sql:
+        return []
+    line = sql[: sql.index("__source(")].count("\n") + 1
+    return [ctx.finding(subject=model, line=line)]
+```
+
+```ansi
+[2m$[0m sqb compile
+[31merror[XSQBRARCH001]: Marts must read sources through staging[0m
+  [2m-->[0m models/marts/daily_revenue.sql:24:1
+[2m     |[0m
+[2m  24 |[0m INNER JOIN __source("raw__payments") p ON o.order_id = p.order_id
+[2m     |[0m [31m^[0m
+  [2m= help:[0m Reference a staging model with __ref() instead.
+```
+
+See [Rules](/docs/concepts/rules) and [Findings and exceptions](/docs/concepts/rules/findings-and-exceptions).
+
+## Move a model without losing its history
+
+SQLMesh has no rename command, so a renamed model is a new model, built from scratch. With `sqb mv`,
+the plan moves the existing table to the new name, and the old name keeps working as a view.
+
+```ansi
+[2m$[0m sqb mv hourly_order_activity sql/models/reporting/order_activity_by_hour.sql
+[2m…[0m
+[32mCompiled: ok, 5 files changed[0m
+
+[2m$[0m sqb plan
+Migrations [2m(1)[0m
+[2m└──[0m order_activity_by_hour  [34mmigrate[0m  [2mdev.hourly_order_activity ->[0m dev.order_activity_by_hour
+    [2m├── compatibility[0m  [32mcompatible[0m
+    [2m├── transfer[0m  physical copy, promote by transactional rename
+    [2m└── old name[0m  dev.hourly_order_activity
+        [2m├── view[0m  until 2027-01-03
+        [2m└── old table[0m  archived
+```
+
+See [Refactoring](/docs/concepts/refactoring).
+
+## One tool, from load to schedule
+
+SQLMesh covers the transform. SQLBuild also loads your sources, runs your Python steps and schedules
+your jobs, with a web UI and SSO included.
+
+| | SQLBuild | SQLMesh |
+|---|---|---|
+| Loading sources | A SQLLoad source in your sources file, or a Python `@loader`, loaded inside the build | A separate tool |
+| Python steps | Exports, API calls and checks as `@asset` and `@check` nodes in your build | A separate orchestrator |
+| Scheduler | Included, self-hosted | `sqlmesh run` from your own cron, or Tobiko Cloud |
+| Web UI | Included, self-hosted | Browser UI deprecated in favour of a VS Code extension |
+| SSO and roles | Free, with roles down to the model | Not in open-source SQLMesh |
+
+<ThemedScreenshot
+  dark="/assets/ui/run-graph-dark.webp"
+  light="/assets/ui/run-graph-light.webp"
+  alt="SQLBuild Web UI run graph showing loaded sources, a seed, staging views and marts tables, all succeeded"
+  caption="One job run in the SQLBuild UI: loading, seeds and models in a single graph."
+/>
+
+See [Sources](/docs/concepts/sources), [Python nodes](/docs/concepts/python-nodes/overview) and
+the [Web UI](/docs/concepts/ui).
+
+Every feature, side by side, is in the [Feature Comparison](/docs/feature-comparison).

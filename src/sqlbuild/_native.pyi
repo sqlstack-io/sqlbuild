@@ -6293,6 +6293,9 @@ def origin_reference_names(
 def with_declared_columns_hash(*, metadata_json: str, declared_columns_hash: str) -> str: ...
 def without_declared_columns_hash(metadata_json: str) -> str: ...
 def model_definition_hash(*, model_name: str, query_sql: str, dialect: str | None) -> str: ...
+def baselined_model_definition_hash(
+    *, model_name: str, query_sql: str, dialect: str | None, recorded: Fingerprint
+) -> str: ...
 def build_version_identity_metadata_json(
     *,
     model_name: str,
@@ -6758,6 +6761,7 @@ class CloneCommandRequest(NativeRecord):
     json_output_path: Path | None
     event_output_path: Path | None
     discovered_inputs: DiscoveredProjectInputs | None
+    concurrency: int | None
     def __init__(
         self,
         project_dir: Path | None,
@@ -6773,6 +6777,7 @@ class CloneCommandRequest(NativeRecord):
         json_output_path: Path | None = None,
         event_output_path: Path | None = None,
         discovered_inputs: DiscoveredProjectInputs | None = None,
+        concurrency: int | None = None,
     ) -> None: ...
 
 class PlanSafetyGates(NativeRecord):
@@ -12563,6 +12568,7 @@ class ProjectConfig(NativeRecord):
     event_sinks: SinksConfig
     env_file: str | None
     extra_paths: tuple[str, ...]
+    setting_keys: frozenset[str]
     def __init__(
         self,
         name: str,
@@ -12593,6 +12599,7 @@ class ProjectConfig(NativeRecord):
         event_sinks: SinksConfig = ...,
         env_file: str | None = ...,
         extra_paths: tuple[str, ...] = ...,
+        setting_keys: frozenset[str] = ...,
     ) -> None: ...
 
 class LocalConfig(NativeRecord):

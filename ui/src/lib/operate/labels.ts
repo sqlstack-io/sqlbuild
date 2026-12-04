@@ -50,6 +50,7 @@ export const nodeActionLabel: Record<NodeAction, string | null> = {
 	recreated_function: 'function recreated',
 	missing_in_origin: 'missing in origin',
 	missing_dependency: 'upstream not copied',
+	stale_input: 'origin input older',
 	failed: null,
 	archived: 'archived',
 	deleted: 'deleted',

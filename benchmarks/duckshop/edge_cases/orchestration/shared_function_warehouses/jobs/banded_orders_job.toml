@@ -1,0 +1,7 @@
+# Names only its models: the function it shares with banded_refunds_job takes neither warehouse.
+name = "banded_orders_job"
+description = "Build banded orders."
+select = "stg orders orders_daily"
+
+[settings]
+warehouse = "orders"

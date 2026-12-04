@@ -48,7 +48,7 @@ SQLBuild, dbt, and SQLMesh are all SQL pipeline frameworks. They share common gr
 | Column-level lineage | Compile-time, fast and rich modes | dbt v2 with strict static analysis, or dbt Catalog (Enterprise) | Compile-time |
 | Column contracts | Compile-time inference plus runtime enforcement (`contract enforced`) | Runtime YAML schema contracts | Schema contracts via plan |
 | Existing-schema contracts | Online read-only diff and repository generation | Codegen packages | External tooling |
-| Rules and formatting | Built-in and custom compile-time rules, reasoned suppressions, and formatting | Packages and external tools | Built-in formatter and external linting |
+| Rules and formatting | Built-in and custom compile-time rules, reasoned suppressions, and formatting | Packages and external tools | Built-in formatter, and a linter with custom Python rules (`sqlmesh lint`) |
 | SQL transpilation | For local E2E replay into DuckDB | No | For cross-dialect model execution |
 | Python macros | `@py.name()` syntax | No (Jinja only) | SQLMesh macro syntax |
 | SQL macros | Typed `@sql.name()` macros, each call checked against the caller's column types at compile time | Jinja macros | Typed Python macros (type hints check and convert arguments) |

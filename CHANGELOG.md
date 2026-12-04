@@ -1,5 +1,32 @@
 # Changelog
 
+## [0.298.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.297.4...v0.298.0) (2026-12-04)
+
+
+### ⚠ BREAKING CHANGES
+
+* **ui:** the selection bar is the one selection on Lineage, jobs and graphs ([#1907](https://github.com/sqlstack-io/sqlbuild/issues/1907))
+
+### Features
+
+* **benchmarks:** time SQLMesh and Bruin on the dense compile benchmark ([#1906](https://github.com/sqlstack-io/sqlbuild/issues/1906)) ([defc883](https://github.com/sqlstack-io/sqlbuild/commit/defc883fca81d048739c3836b3762b5fdbae6c4b))
+* **ui:** a standalone scheduler checks in as a server, so the Servers list shows its lease ([#1889](https://github.com/sqlstack-io/sqlbuild/issues/1889)) ([477488a](https://github.com/sqlstack-io/sqlbuild/commit/477488aaa8e251c4165faaf75d4d253bc0ea59be))
+* **ui:** the selection bar is the one selection on Lineage, jobs and graphs ([#1907](https://github.com/sqlstack-io/sqlbuild/issues/1907)) ([0d19cd8](https://github.com/sqlstack-io/sqlbuild/commit/0d19cd8837ae3520bdac3b5e07e439e9c07a881e))
+
+## [0.297.4](https://github.com/sqlstack-io/sqlbuild/compare/v0.297.3...v0.297.4) (2026-12-04)
+
+
+### Performance Improvements
+
+* **ui:** draw only the run timeline rows in view, so every node of a large run is reachable ([#1901](https://github.com/sqlstack-io/sqlbuild/issues/1901)) ([5dc704e](https://github.com/sqlstack-io/sqlbuild/commit/5dc704ebc64ca124585666a1cf1b39048294359e))
+
+## [0.297.3](https://github.com/sqlstack-io/sqlbuild/compare/v0.297.2...v0.297.3) (2026-12-04)
+
+
+### Bug Fixes
+
+* **ui:** one folder engine, and a compound fallback that keeps every wait and lays out in a tenth of the time ([#1903](https://github.com/sqlstack-io/sqlbuild/issues/1903)) ([745483f](https://github.com/sqlstack-io/sqlbuild/commit/745483fc2c030c6acd457d2e9cb754503999ec43))
+
 ## [0.297.2](https://github.com/sqlstack-io/sqlbuild/compare/v0.297.1...v0.297.2) (2026-12-04)
 
 

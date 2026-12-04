@@ -55,13 +55,14 @@ pub(crate) const CHECK_RUN_SCOPE_PHASES: [&str; 2] = ["delta_and_final", "final"
 pub(crate) const EVALUATION_MODES: [&str; 2] = ["violations", "measurement"];
 pub(crate) const BOUND_OPERATORS: [&str; 2] = ["below", "above"];
 pub(crate) const RANGE_OPERATOR: &str = "outside";
-pub(crate) const CLONE_ACTIONS: [&str; 7] = [
+pub(crate) const CLONE_ACTIONS: [&str; 8] = [
     "cloned",
     "copied",
     "recreated_view",
     "recreated_function",
     "warning_missing_source",
     "skipped_missing_dependency",
+    "skipped_stale_input",
     "failed",
 ];
 pub(crate) const SKIP_MODES: [&str; 2] = ["hard", "soft"];

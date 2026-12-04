@@ -92,7 +92,7 @@ pub(crate) fn build_resources(
     expanded
 }
 
-fn is_function(key: &ObjectKey) -> bool {
+pub(crate) fn is_function(key: &ObjectKey) -> bool {
     key.0 == UDF_RESOURCE || key.0 == TABLE_FUNCTION_RESOURCE
 }
 

@@ -73,6 +73,24 @@
 		await copier.copy(command, e.currentTarget as Element);
 		selection.remember();
 	}
+	/** Adds the graph's picks to the selection; false when there are none. */
+	function applyDraft(): boolean {
+		if (!selection.draft.length) return false;
+		selection.applyDraft();
+		return true;
+	}
+	/** Enter on the graph just picked from, or with nothing focused, adds the picks too. */
+	function onwindowkey(e: KeyboardEvent) {
+		if (e.key !== 'Enter' || !selection.draft.length) return;
+		// Only from the graph the picks came from, or from nowhere in particular: lists and fields keep their own Enter.
+		const target = e.target as Element | null;
+		if (target !== document.body && !target?.closest('.svelte-flow')) return;
+		if (target?.closest('input, textarea, select, button, a, [contenteditable]')) return;
+		// Before the graph's own Enter, which would select the card just picked.
+		e.preventDefault();
+		e.stopPropagation();
+		applyDraft();
+	}
 	function buildThese() {
 		selection.remember();
 		void goto(to(buildHref({ select: selection.select, exclude: selection.exclude })));
@@ -95,6 +113,8 @@
 	}
 </script>
 
+<svelte:window onkeydowncapture={onwindowkey} />
+
 <div class="selection-bar">
 	<div class="sb-row">
 		{@render leading?.()}
@@ -112,7 +132,16 @@
 				selection.exclude = r.exclude;
 			}}
 			onleave={() => selection.remember()}
+			onenter={applyDraft}
 		/>
+		{#if selection.draft.length}
+			<!-- Nodes picked on the graph with Cmd or Ctrl: drawn dashed, they select nothing until added. -->
+			<div class="sb-draft" role="group" aria-label="Picked">
+				{#each selection.draft as term (term)}<span class="draft-chip">{term}<Button variant="ghost" size="icon-xs" aria-label="Remove {term}" title="Remove {term}" onclick={() => selection.toggleDraft(term)}><XIcon /></Button></span>{/each}
+				<Button variant="outline" size="bar" onclick={applyDraft} title="Add the picks to the selection (Enter)">Add to selection</Button>
+				<Button variant="ghost" size="icon-sm" onclick={() => selection.discardDraft()} aria-label="Discard the picks" title="Discard the picks"><XIcon /></Button>
+			</div>
+		{/if}
 		{#if !showExcept}<Button variant="ghost" size="sm" onclick={() => (exceptOpen = true)} title="Leave nodes out (--exclude)"><MinusIcon />Exclude</Button>{/if}
 		<span class="sb-count" class:pending={selection.evaluating} aria-live="polite">
 			{#if !selection.active}All <b>{groupedCount(total)}</b> nodes
@@ -183,6 +212,23 @@
 	}
 	.sb-row.second :global(.sel-field) {
 		flex: 0 1 520px;
+	}
+	.sb-draft {
+		display: inline-flex;
+		flex: none;
+		align-items: center;
+		gap: 4px;
+	}
+	.draft-chip {
+		display: inline-flex;
+		align-items: center;
+		gap: 2px;
+		height: 22px;
+		padding: 0 2px 0 6px;
+		border: 1px dashed color-mix(in srgb, var(--primary) 55%, transparent);
+		border-radius: 2px;
+		font: 500 12px var(--font-mono);
+		white-space: nowrap;
 	}
 	.sb-count {
 		flex: none;

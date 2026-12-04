@@ -17,10 +17,19 @@
 #   DBT_CORE  dbt Core executable, for the core_* variants (default: dbt)
 #   PYTHON    Python used for the edit helper (default: python3)
 #   SCENARIOS which of warm, edit1 and edit100 to run after cold (default: all three)
+#   SQLMESH   sqlmesh executable, for sqlmesh_plan (default: sqlmesh)
+#   BRUIN     bruin executable, for the bruin_* variants (default: bruin)
+#   MEMORY_MAX, TIME_LIMIT  when MEMORY_MAX is set (such as 10G), each run gets its own cgroup with
+#             that memory limit and no swap, and a TIME_LIMIT-second timeout (default 1200). The
+#             cgroup's peak memory is written to .peak and its out-of-memory kills to .oom. Needs
+#             passwordless sudo and systemd.
+#
+# A run that exits non-zero ends that variant's round: the later scenarios are skipped.
 #
 # Default variants: sqb_norules sqb_norules_full sqb_rules sqb_rules_full v2_compile_cached
 # v2_compile_strict_cached v2_compile_dirty v2_compile_strict_dirty v2_compile v2_compile_strict
-# v2_compile_strict_remote. Also available: v2_parse core_parse core_compile.
+# v2_compile_strict_remote. Also available: v2_parse core_parse core_compile, and sqlmesh_plan
+# bruin_validate bruin_validate_fast (projects from write_sqlmesh_bruin.py).
 set -u
 ROOT=$(realpath "$1")
 OUT=$(realpath -m "$2")
@@ -32,6 +41,10 @@ SQB=${SQB:-sqb}
 DBT_CORE=${DBT_CORE:-dbt}
 DBT_V2=${DBT_V2:-dbt2}
 PYTHON=${PYTHON:-python3}
+SQLMESH=${SQLMESH:-sqlmesh}
+BRUIN=${BRUIN:-bruin}
+MEMORY_MAX=${MEMORY_MAX:-}
+TIME_LIMIT=${TIME_LIMIT:-1200}
 SCENARIOS=" ${SCENARIOS:-warm edit1 edit100} "
 MODELS=$(find "$ROOT/sqlbuild/sql/models" -name '*.sql' | wc -l)
 export DBT_SEND_ANONYMOUS_USAGE_STATS=false
@@ -74,6 +87,15 @@ CMD[v2_compile_dirty]="$DBT_V2 compile $DBTFLAGS --partial-load --dirty"
 SRC[v2_compile_strict_dirty]=dbt
 CMD_COLD[v2_compile_strict_dirty]="$DBT_V2 compile $DBTFLAGS --static-analysis strict --partial-parse --partial-load"
 CMD[v2_compile_strict_dirty]="$DBT_V2 compile $DBTFLAGS --static-analysis strict --partial-load --dirty"
+# SQLMesh: plan against an empty environment and print it without applying anything or prompting.
+SRC[sqlmesh_plan]=sqlmesh
+CMD[sqlmesh_plan]="$SQLMESH plan --skip-tests --no-prompts --explain"
+# Bruin: validate every pipeline. The default runs each SQL query through DuckDB's EXPLAIN;
+# --fast skips the query and column checks.
+SRC[bruin_validate]=bruin-split
+CMD[bruin_validate]="env TELEMETRY_OPTOUT=1 $BRUIN validate ."
+SRC[bruin_validate_fast]=bruin-split
+CMD[bruin_validate_fast]="env TELEMETRY_OPTOUT=1 $BRUIN validate --fast ."
 
 VARIANTS=("$@")
 if [ ${#VARIANTS[@]} -eq 0 ]; then
@@ -97,16 +119,41 @@ measure() {
   cmd=${CMD[$v]}
   if [ "$scenario" = cold ] && [ -n "${CMD_COLD[$v]+set}" ]; then cmd=${CMD_COLD[$v]}; fi
   echo "$cmd" >"$base.cmd"
-  local before after
+  local before after rc
   before=$(load1)
-  /usr/bin/time -f '%e %U %S %M' -o "$base.time" \
-    bash -c "cd '$WORK/$v' && exec $cmd" >"$base.out" 2>"$base.err"
-  echo $? >"$base.rc"
+  if [ -n "$MEMORY_MAX" ]; then
+    # shellcheck disable=SC2086,SC2024 # $cmd is a word list; the output files belong to this user
+    sudo -nE systemd-run --scope --quiet -p MemoryMax="$MEMORY_MAX" -p MemorySwapMax=0 \
+      -p OOMPolicy=continue --uid="$(id -un)" --gid="$(id -gn)" --same-dir \
+      --setenv=HOME="$HOME" --setenv=PATH="$PATH" \
+      /usr/bin/time -f '%e %U %S %M' -o "$base.time" \
+      bash -c "$CAPPED" capped "$WORK/$v" "$TIME_LIMIT" "$base" $cmd >"$base.out" 2>"$base.err"
+  else
+    /usr/bin/time -f '%e %U %S %M' -o "$base.time" \
+      bash -c "cd '$WORK/$v' && exec $cmd" >"$base.out" 2>"$base.err"
+  fi
+  rc=$?
+  echo $rc >"$base.rc"
   after=$(load1)
   echo "$v $scenario r$round load $before $after" >>"$OUT/uptime.log"
-  echo "$v $scenario r$round rc=$(cat "$base.rc") time=$(tail -1 "$base.time") load=$before/$after" |
+  echo "$v $scenario r$round rc=$rc time=$(tail -1 "$base.time") load=$before/$after" |
     tee -a "$OUT/summary.log"
+  return $rc
 }
+
+# Runs inside the cgroup: the command under a timeout, then the cgroup's peak memory and
+# out-of-memory kills, then stops any process the command left behind (such as worker pools whose
+# parent was killed) so it can't hold memory through the next run.
+# shellcheck disable=SC2016 # expands inside the cgroup
+CAPPED='cd "$1" && shift; limit=$1 base=$2; shift 2
+timeout "$limit" "$@"; rc=$?
+cg=/sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup)
+echo $(( $(cat "$cg/memory.peak") / 1048576 )) >"$base.peak"
+awk "/^oom_kill /{print \$2}" "$cg/memory.events" >"$base.oom"
+for p in $(cat "$cg/cgroup.procs"); do
+  [ "$p" = $$ ] || [ "$p" = "$PPID" ] || kill -9 "$p" 2>/dev/null
+done
+exit $rc'
 
 edit() {
   "$PYTHON" "$HERE/edit_models.py" "$WORK/$1" --models "$MODELS" --count "$2" --value "$3"
@@ -121,15 +168,15 @@ for round in $(seq 1 "$ROUNDS"); do
     sync
     # Let the copy age past file-change heuristics that treat just-written files specially.
     sleep 5
-    measure "$v" cold "$round"
-    [[ $SCENARIOS == *" warm "* ]] && measure "$v" warm "$round"
+    measure "$v" cold "$round" || continue
+    if [[ $SCENARIOS == *" warm "* ]]; then measure "$v" warm "$round" || continue; fi
     if [[ $SCENARIOS == *" edit1 "* ]]; then
       edit "$v" 1 $((round * 10 + 1))
-      measure "$v" edit1 "$round"
+      measure "$v" edit1 "$round" || continue
     fi
     if [[ $SCENARIOS == *" edit100 "* ]]; then
       edit "$v" 100 $((round * 10 + 2))
-      measure "$v" edit100 "$round"
+      measure "$v" edit100 "$round" || continue
     fi
   done
 done

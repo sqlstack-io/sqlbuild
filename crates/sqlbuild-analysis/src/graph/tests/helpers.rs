@@ -247,6 +247,7 @@ fn orders_jobs() -> BTreeMap<String, JobSelection> {
     let job = |select: &[&str], exclude: &[&str]| JobSelection::Job {
         select: select.iter().map(|value| (*value).to_owned()).collect(),
         exclude: exclude.iter().map(|value| (*value).to_owned()).collect(),
+        written: None,
     };
     let group = |members: &[&str]| JobSelection::Group {
         members: members.iter().map(|value| (*value).to_owned()).collect(),

@@ -4,7 +4,12 @@ from dataclasses import replace
 
 import pytest
 
-from sqlbuild._native import FunctionPlanEntry, MaterializationType, ModelPlanEntry
+from sqlbuild._native import (
+    CloneSourcePlanEntry,
+    FunctionPlanEntry,
+    MaterializationType,
+    ModelPlanEntry,
+)
 from sqlbuild.executor.clone.main.execute import execute_clone
 from sqlbuild.executor.clone.models import (
     CloneExecutionInput,
@@ -16,12 +21,18 @@ from sqlbuild.executor.clone.types import CloneAction, CloneStatus
 from sqlbuild.observability import EventDispatcher, LifecycleEvent, dispatcher_scope
 from tests.unit.src.sqlbuild.executor.clone._helpers.helpers import (
     FakeCloneAdapter,
+    GatedCloneAdapter,
     build_clone_function_entry,
     build_clone_model_entry,
+    build_clone_source_entry,
+    event_positions,
 )
 from tests.unit.src.sqlbuild.executor.clone.main._test_types import (
+    CloneConcurrencyTestCase,
     CloneDestinationTableTypeTestCase,
+    CloneFailureTestCase,
     CloneFunctionDependencyTestCase,
+    CloneOrderingTestCase,
     CloneRunIdentityTestCase,
     CloneSchemaPreparationTestCase,
     CloneStreamTestCase,
@@ -437,3 +448,203 @@ def test_given_function_clone_when_dependency_is_missing_then_skips_function_exe
     assert tuple(item.action for item in result.item_results) == test_case.expected_actions
     assert function_statement_count == test_case.expected_function_statement_count
     assert result.item_results[-1].message == test_case.expected_function_message
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    (
+        CloneConcurrencyTestCase(
+            description="a limit of 4 clones four tables at once and never a fifth",
+            table_count=8,
+            concurrency=4,
+            parties=4,
+            expected_peak=4,
+            expected_opened=3,
+        ),
+        CloneConcurrencyTestCase(
+            description="an explicit limit of 1 clones one table at a time on one connection",
+            table_count=3,
+            concurrency=1,
+            parties=1,
+            expected_peak=1,
+            expected_opened=0,
+        ),
+    ),
+    ids=lambda case: case.description,
+)
+def test_given_a_clone_limit_when_executing_then_at_most_that_many_tables_clone_at_once(
+    test_case: CloneConcurrencyTestCase,
+) -> None:
+    names: tuple[str, ...] = tuple(f"orders_{index}" for index in range(test_case.table_count))
+    adapter: GatedCloneAdapter = GatedCloneAdapter(origin_names=names, parties=test_case.parties)
+    destination_entries: tuple[ModelPlanEntry, ...] = tuple(
+        build_clone_model_entry(schema="dev", name=name) for name in names
+    )
+
+    result: CloneExecutionResult = execute_clone(
+        inputs=CloneExecutionInput(
+            source_entries=CloneSourceEntries(),
+            origin_model_entries=tuple(
+                build_clone_model_entry(schema="prod", name=name) for name in names
+            ),
+            destination_model_entries=destination_entries,
+            origin_seed_entries=(),
+            destination_seed_entries=(),
+            destination_function_entries=(),
+            execution_order=tuple(entry.key for entry in destination_entries),
+            adapter=adapter,
+            destination_connection=object(),
+            hard_copy=False,
+            run_id="clone-run",
+            query_change_tracking=False,
+            concurrency=test_case.concurrency,
+            connection_config={},
+        )
+    )
+
+    assert (
+        tuple(item.action for item in result.item_results),
+        adapter.peak,
+        adapter.opened,
+    ) == (
+        (CloneAction.CLONED,) * test_case.table_count,
+        test_case.expected_peak,
+        test_case.expected_opened,
+    )
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    (
+        CloneFailureTestCase(
+            description="tables already cloning when another clone's connection fails are reported",
+            table_count=4,
+            refused_connection=1,
+            expected_reported=3,
+        ),
+    ),
+    ids=lambda case: case.description,
+)
+def test_given_concurrent_clones_when_one_fails_then_the_others_in_flight_are_still_reported(
+    test_case: CloneFailureTestCase,
+) -> None:
+    names: tuple[str, ...] = tuple(f"orders_{index}" for index in range(test_case.table_count))
+    adapter: GatedCloneAdapter = GatedCloneAdapter(
+        origin_names=names,
+        parties=test_case.table_count - 1,
+        refused_connection=test_case.refused_connection,
+    )
+    destination_entries: tuple[ModelPlanEntry, ...] = tuple(
+        build_clone_model_entry(schema="dev", name=name) for name in names
+    )
+    reported: list[CloneItemResult] = []
+
+    with pytest.raises(ConnectionError, match="refused"):
+        _ = execute_clone(
+            inputs=CloneExecutionInput(
+                source_entries=CloneSourceEntries(),
+                origin_model_entries=tuple(
+                    build_clone_model_entry(schema="prod", name=name) for name in names
+                ),
+                destination_model_entries=destination_entries,
+                origin_seed_entries=(),
+                destination_seed_entries=(),
+                destination_function_entries=(),
+                execution_order=tuple(entry.key for entry in destination_entries),
+                adapter=adapter,
+                destination_connection=object(),
+                hard_copy=False,
+                run_id="clone-run",
+                query_change_tracking=False,
+                on_item=lambda **call: reported.append(call["item"]),
+                concurrency=test_case.table_count,
+                connection_config={},
+            )
+        )
+
+    assert (
+        len(reported),
+        {item.action for item in reported},
+    ) == (test_case.expected_reported, {CloneAction.CLONED})
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    (
+        CloneOrderingTestCase(
+            description="sources clone first and a view waits for the table it reads",
+            concurrency=4,
+            expected_before=(
+                (
+                    ("end", "CREATE TABLE dev.raw_orders CLONE prod.raw_orders"),
+                    ("start", "CREATE TABLE dev.orders CLONE prod.orders"),
+                ),
+                (
+                    ("end", "CREATE TABLE dev.raw_orders CLONE prod.raw_orders"),
+                    ("start", "CREATE TABLE dev.customers CLONE prod.customers"),
+                ),
+                (
+                    ("end", "CREATE TABLE dev.orders CLONE prod.orders"),
+                    (
+                        "start",
+                        "CREATE OR REPLACE VIEW dev.order_summary AS SELECT * FROM dev.orders",
+                    ),
+                ),
+            ),
+        ),
+    ),
+    ids=lambda case: case.description,
+)
+def test_given_sources_tables_and_a_view_when_cloning_concurrently_then_each_waits_for_what_it_needs(
+    test_case: CloneOrderingTestCase,
+) -> None:
+    adapter: GatedCloneAdapter = GatedCloneAdapter(
+        origin_names=("raw_orders", "orders", "customers"), parties=1
+    )
+    source: CloneSourcePlanEntry = build_clone_source_entry(schema="dev", name="raw_orders")
+    tables: tuple[ModelPlanEntry, ...] = tuple(
+        build_clone_model_entry(schema="dev", name=name) for name in ("orders", "customers")
+    )
+    view: ModelPlanEntry = replace(
+        build_clone_model_entry(schema="dev", name="order_summary"),
+        materialization_type=MaterializationType.VIEW,
+        resolved_sql="SELECT * FROM dev.orders",
+    )
+
+    result: CloneExecutionResult = execute_clone(
+        inputs=CloneExecutionInput(
+            source_entries=CloneSourceEntries(
+                origin=(build_clone_source_entry(schema="prod", name="raw_orders"),),
+                destination=(source,),
+            ),
+            origin_model_entries=(
+                *(
+                    build_clone_model_entry(schema="prod", name=name)
+                    for name in ("orders", "customers")
+                ),
+                replace(
+                    build_clone_model_entry(schema="prod", name="order_summary"),
+                    materialization_type=MaterializationType.VIEW,
+                ),
+            ),
+            destination_model_entries=(*tables, view),
+            origin_seed_entries=(),
+            destination_seed_entries=(),
+            destination_function_entries=(),
+            execution_order=(source.key, tables[0].key, tables[1].key, view.key),
+            adapter=adapter,
+            destination_connection=object(),
+            hard_copy=False,
+            run_id="clone-run",
+            query_change_tracking=False,
+            upstream_deps={view.key: (tables[0].key,)},
+            dependency_locations={tables[0].key: tables[0].destination},
+            concurrency=test_case.concurrency,
+            connection_config={},
+        )
+    )
+
+    positions: dict[tuple[str, str], int] = event_positions(adapter.events)
+    assert [
+        positions[first] < positions[second] for first, second in test_case.expected_before
+    ] == [True] * len(test_case.expected_before), (adapter.events, result.item_results)

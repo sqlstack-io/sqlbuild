@@ -5,12 +5,12 @@ use std::collections::BTreeMap;
 use crate::graph::models::ProjectGraph;
 use crate::job_settings::_helpers::node_values::node_values;
 use crate::job_settings::_helpers::selection::node_jobs;
-use crate::job_settings::errors::NodeJobSettingsError;
+use crate::job_settings::errors::{JobSettingConflict, NodeJobSettingsError};
 use crate::job_settings::main::setting_scope::setting_scope;
 use crate::job_settings::models::{DeclaredRun, NodeJobSettings, SettingScope};
 use crate::job_settings::types::TokenNodes;
 
-/// Each node's named jobs, the settings they give it, and their limits.
+/// Each node's named jobs, the settings they give it, and their limits; every conflicting node is reported at once.
 pub(crate) fn node_job_settings(
     graph: &ProjectGraph,
     selection: (&[String], &[String]),
@@ -22,9 +22,15 @@ pub(crate) fn node_job_settings(
             .map_err(NodeJobSettingsError::Selector)?,
         ..NodeJobSettings::default()
     };
+    let mut conflicts: Vec<JobSettingConflict> = Vec::new();
     for (key, jobs) in &result.node_jobs {
-        let (values, retry) =
-            node_values(key, jobs, declared).map_err(NodeJobSettingsError::Conflict)?;
+        let (values, retry) = match node_values(key, jobs, declared) {
+            Ok(taken) => taken,
+            Err(found) => {
+                conflicts.extend(found);
+                continue;
+            }
+        };
         if !values.is_empty() {
             result.values.insert(key.clone(), values);
         }
@@ -42,5 +48,26 @@ pub(crate) fn node_job_settings(
             }
         }
     }
+    if !conflicts.is_empty() {
+        return Err(NodeJobSettingsError::Conflict(every_conflict(conflicts)));
+    }
     Ok(result)
+}
+
+/// One conflict naming each of `conflicts` on its own line, with each distinct help once.
+fn every_conflict(conflicts: Vec<JobSettingConflict>) -> JobSettingConflict {
+    let mut helps: Vec<String> = Vec::new();
+    for conflict in &conflicts {
+        if !helps.contains(&conflict.help) {
+            helps.push(conflict.help.clone());
+        }
+    }
+    JobSettingConflict {
+        message: conflicts
+            .into_iter()
+            .map(|conflict| conflict.message)
+            .collect::<Vec<String>>()
+            .join("\n"),
+        help: helps.join("\n"),
+    }
 }

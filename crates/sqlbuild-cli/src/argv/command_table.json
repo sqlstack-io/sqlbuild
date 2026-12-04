@@ -5043,6 +5043,16 @@
         "group": 1
        },
        {
+        "kind": "store",
+        "options": [
+         "--concurrency"
+        ],
+        "dest": "concurrency",
+        "type": "int",
+        "help": "most relations cloned at once (default: the target's or [settings] concurrency, else 8)",
+        "group": 1
+       },
+       {
         "kind": "store_true",
         "options": [
          "--verbose",
