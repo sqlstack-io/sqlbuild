@@ -2,7 +2,7 @@
 
 Usage: python edit_models.py PROJECT_DIR --models TOTAL --count N --value V
 
-Works on both the SQLBuild and the dbt project. Each selected model's last plain
+Works on the SQLBuild, dbt, SQLMesh and Bruin projects. Each selected model's last plain
 `COALESCE(b.amount, <n>)` projection gets the constant V, so the edit changes the query but not the
 model's columns, types, references or header.
 """
@@ -31,14 +31,17 @@ def main() -> None:
         models = args.project / "sql" / "models"
         if not models.is_dir():
             models = args.project / "models"
-        path = (
-            models
-            / f"sales{index // 1000:03d}"
+        relative = (
+            Path(f"sales{index // 1000:03d}")
             / "intermediate"
             / "clean"
             / f"batch{index // 5:05d}"
             / f"{model_name(index)}.sql"
         )
+        path = models / relative
+        if not models.is_dir():
+            # Bruin: <pipeline>/assets/<same relative path>
+            (path,) = args.project.glob(f"*/assets/{relative}")
         text = path.read_text()
         matches = list(PATTERN.finditer(text))
         assert matches, path
