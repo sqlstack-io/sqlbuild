@@ -84,13 +84,13 @@ sqb compile
 
 The selected Rule reports the source location, problem, and remediation:
 
-```text
-error[SQLCLEAN004]: Row selection is nondeterministic
-  --> sql/models/orders.sql:2:36
-    |
-  2 | SELECT order_id FROM orders LIMIT 1
-    |                                    ^
-  = help: Add ORDER BY with a deterministic tie-breaker before LIMIT or OFFSET.
+```ansi
+[31merror[SQLCLEAN004]: Row selection is nondeterministic[0m
+  [2m-->[0m sql/models/orders.sql:2:36
+[2m    |[0m
+[2m  2 |[0m SELECT order_id FROM orders LIMIT 1
+[2m    |[0m                                    [31m^[0m
+  [2m= help:[0m Add ORDER BY with a deterministic tie-breaker before LIMIT or OFFSET.
 ```
 
 Compilation fails before SQLBuild completes artifacts or opens a warehouse connection. Add

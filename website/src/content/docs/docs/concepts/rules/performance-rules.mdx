@@ -35,9 +35,9 @@ SELECT
 FROM __ref("orders") r, LATERAL FLATTEN(input => r.payload:lines) o, LATERAL FLATTEN(o.value:options) l
 ```
 
-```text
-error[SQBRPERFORMANCE101]: line_json copies o.value whole onto every row flattened from o.value:options
-  --> sql/models/line_options.sql:7:3
+```ansi
+[31merror[SQBRPERFORMANCE101]: line_json copies o.value whole onto every row flattened from o.value:options[0m
+  [2m-->[0m sql/models/line_options.sql:7:3
 ```
 
 The parent also counts as copied through a cast, a conversion such as `TO_JSON` or `TO_VARIANT`,
@@ -72,9 +72,9 @@ FROM __ref("order_lines") l
 JOIN __ref("orders") o ON o.order_id = l.order_id
 ```
 
-```text
-error[SQBRPERFORMANCE102]: order_payload copies VARIANT from orders, one row per (order_id), onto rows keyed by (order_id, line_no), so the same value repeats on every row
-  --> sql/models/order_lines_enriched.sql:12:3
+```ansi
+[31merror[SQBRPERFORMANCE102]: order_payload copies VARIANT from orders, one row per (order_id), onto rows keyed by (order_id, line_no), so the same value repeats on every row[0m
+  [2m-->[0m sql/models/order_lines_enriched.sql:12:3
 ```
 
 Read the fields the model needs, such as `o.payload:customer::string`, or leave the payload on the

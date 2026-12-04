@@ -52,12 +52,12 @@ Read what that build printed:
 sqb recall output last --tail 5
 ```
 
-```
+```ansi
   daily_revenue
-    audit revenue_is_non_negative returned 1 row
+    [2maudit[0m revenue_is_non_negative returned 1 row
 
-Checks  PASS=81  WARN=1  FAIL=0  INSUFFICIENT=0  TOTAL=82
-✓ Completed with warnings  PASS=17  WARN=0  FAIL=0  SKIP=0  TOTAL=17  (3.08s)
+[2mChecks[0m  [2mPASS=[0m[32m81[0m  [2mWARN=[0m[33m1[0m  [2mFAIL=[0m[31m0[0m  [2mINSUFFICIENT=[0m[34m0[0m  [2mTOTAL=[0m[34m82[0m
+[32m✓[0m Completed with warnings  [2mPASS=[0m[32m17[0m  [2mWARN=[0m[33m0[0m  [2mFAIL=[0m[31m0[0m  [2mSKIP=[0m[2m0[0m  [2mTOTAL=[0m[34m17[0m  [2m(3.08s)[0m
 ```
 
 Verify the current state in the warehouse:

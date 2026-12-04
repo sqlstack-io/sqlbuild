@@ -49,7 +49,7 @@ Parameterized cases report as `<parent> [<case>]` in text and as separate checks
 
 ## Output
 
-```
+```text
 Tests ready  5 selected, 4 local, 1 on the warehouse
   note: 1 test runs on the warehouse: fn:HASH 1 (--explain for where)
 

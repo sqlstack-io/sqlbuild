@@ -3,9 +3,9 @@ title: "Benchmarks"
 description: "SQLBuild and dbt v2 compiling the same 10,000-model project: cold, unchanged, one-model and 1% edits."
 ---
 
-SQLBuild 0.164.3 and dbt 2.0.9 compiling the same generated [10,000-model DuckDB project](#the-project), on a
+SQLBuild 0.296.1 and dbt 2.0.14 compiling the same generated [10,000-model DuckDB project](#the-project), on a
 GitHub-hosted runner with 4 CPUs and 15 GiB RAM. Each cell is the median of three rounds from
-[run 39543189999](https://github.com/sqlstack-io/sqlbuild/actions/runs/39543189999) (October 21, 2026).
+[run 47285915373](https://github.com/sqlstack-io/sqlbuild/actions/runs/47285915373) (December 4, 2026).
 
 ## SQLBuild vs dbt v2
 
@@ -15,18 +15,18 @@ type checks) with its opt-in cache (`--partial-parse --partial-load`).
 
 | Scenario | SQLBuild | dbt v2 | dbt / SQLBuild |
 |---|---:|---:|---:|
-| Cold (no `target/`, no caches) | **15.7 s** | 64.7 s | 4.1× |
-| Unchanged | **0.46 s** (reused) | 43.8 s | 95× |
-| One model edited | **2.4 s** | 45.9 s | 19× |
-| 100 models edited (1%) | **2.4 s** | 72.9 s | 30× |
+| Cold (no `target/`, no caches) | **26.0 s** | 102.1 s | 3.9× |
+| Unchanged | **0.34 s** (reused) | 66.2 s | 195× |
+| One model edited | **2.9 s** | 68.9 s | 24× |
+| 100 models edited (1%) | **2.7 s** | 108.3 s | 40× |
 
-Cold, SQLBuild used 30 s of CPU and 3.1 GiB at peak; dbt used 167 s and 4.7 GiB.
+Cold, SQLBuild used 65 s of CPU and 3.1 GiB at peak; dbt used 274 s and 6.3 GiB.
 
 - **All rules on.** With every built-in rule and a custom Python rule, SQLBuild compiles cold in
-  19.5 s, 3.3× faster than dbt strict.
+  32.4 s, 3.1× faster than dbt strict.
 - **dbt's changed-models-only mode wins a one-model edit.** `--dirty` compiles only changed models
-  and their descendants: 1.6 s for the edited model and 47 descendants, against SQLBuild's 2.4 s for
-  a report on the whole project. With 100 edited files it falls back to a full parse and takes 60.7 s.
+  and their descendants: 2.4 s for the edited model and 47 descendants, against SQLBuild's 2.9 s for
+  a report on the whole project. With 100 edited files it falls back to a full parse and takes 80.7 s.
 
 ## The project
 
@@ -52,15 +52,15 @@ Wall time in seconds on the same 10,000-model project. CPU and memory for every 
 
 | Variant | Cold | Unchanged | 1 edit | 100 edits |
 |---|---:|---:|---:|---:|
-| SQLBuild | 15.7 | 0.46 | 2.4 | 2.4 |
-| SQLBuild, all rules on | 19.5 | 0.46 | 2.9 | 3.1 |
-| dbt v2 strict, with cache | 64.7 | 43.8 | 45.9 | 72.9 |
-| dbt v2 strict, changed models only (`--dirty`) | 63.3 | 0.86 | 1.6 | 60.7 |
-| dbt v2 strict, no cache | 61.5 | 67.2 | 67.4 | 65.7 |
-| dbt v2 strict, no cache, sources read from the warehouse | 67.4 | 74.3 | 73.9 | 73.5 |
-| dbt v2, with cache | 39.5 | 21.8 | 24.0 | 47.9 |
-| dbt v2, changed models only (`--dirty`) | 40.1 | 0.80 | 1.5 | 48.6 |
-| dbt v2, no cache | 36.9 | 45.9 | 44.8 | 43.4 |
+| SQLBuild | 26.0 | 0.34 | 2.9 | 2.7 |
+| SQLBuild, all rules on | 32.4 | 0.34 | 4.2 | 4.2 |
+| dbt v2 strict, with cache | 102.1 | 66.2 | 68.9 | 108.3 |
+| dbt v2 strict, changed models only (`--dirty`) | 100.3 | 1.20 | 2.4 | 80.7 |
+| dbt v2 strict, no cache | 98.9 | 101.2 | 99.5 | 100.2 |
+| dbt v2 strict, no cache, sources read from the warehouse | 105.9 | 107.2 | 107.7 | 108.7 |
+| dbt v2, with cache | 59.4 | 28.6 | 31.1 | 66.3 |
+| dbt v2, changed models only (`--dirty`) | 60.3 | 1.15 | 2.0 | 62.6 |
+| dbt v2, no cache | 57.6 | 61.1 | 60.9 | 60.6 |
 
 dbt v2 without `--static-analysis strict` doesn't report unknown columns.
 
@@ -112,7 +112,7 @@ The harness and the exact command for every variant are in
 To rerun it on GitHub Actions:
 
 ```bash
-gh workflow run benchmark-dbt.yml -f sqlbuild_version=0.164.3 -f dbt_version=2.0.9 -f rounds=3
+gh workflow run benchmark-dbt.yml -f sqlbuild_version=0.296.1 -f dbt_version=2.0.14 -f rounds=3
 ```
 
 The README also covers running it locally. Use an otherwise idle machine: load changes wall times
