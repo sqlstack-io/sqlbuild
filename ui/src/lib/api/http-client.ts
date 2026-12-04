@@ -393,10 +393,10 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 		return records;
 	}
 	/** One page of a plan section, its rows found by `name` when given, under the plan's authorization. */
-	async function planRows(scope: Scope, requestId: string, section: PlanPageSection, offset: number, limit?: number, name?: string): Promise<PlanPage> {
+	async function planRows(scope: Scope, requestId: string, section: PlanPageSection, offset: number, limit?: number, name?: string, member?: string): Promise<PlanPage> {
 		const { locationId, target } = parseLocationKey(scope.locationId);
 		const { data, error, response } = await http.GET('/api/control/locations/{location_id}/targets/{target}/plans/{request_id}/rows', {
-			params: { path: { location_id: locationId, target, request_id: requestId }, query: { section, offset, limit, ...(name ? { name } : {}) } }
+			params: { path: { location_id: locationId, target, request_id: requestId }, query: { section, offset, limit, ...(name ? { name } : {}), ...(member ? { member } : {}) } }
 		});
 		if (response.status === 401) onUnauthorized();
 		if (!response.ok) throw new ApiError(errorText(error, response), response.status);
@@ -404,10 +404,10 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 		return data as unknown as PlanPage;
 	}
 	/** One planned model's diff text; null without one, or without view.sql on the target. */
-	async function planDiff(scope: Scope, requestId: string, model: string): Promise<PlanDiff | null> {
+	async function planDiff(scope: Scope, requestId: string, model: string, member?: string): Promise<PlanDiff | null> {
 		const { locationId, target } = parseLocationKey(scope.locationId);
 		const { data, error, response } = await http.GET('/api/control/locations/{location_id}/targets/{target}/plans/{request_id}/diff', {
-			params: { path: { location_id: locationId, target, request_id: requestId }, query: { model } }
+			params: { path: { location_id: locationId, target, request_id: requestId }, query: { model, ...(member ? { member } : {}) } }
 		});
 		if (response.status === 401) onUnauthorized();
 		if (response.status === 404) return null;
@@ -825,6 +825,7 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 				const outcome = data.outcome;
 				if (outcome) {
 					const result = planResultOf(outcome);
+					if (result.members) return { ...result, requestId };
 					if (!result.plan) return result;
 					// The summary alone: the plan page loads a large section's rows a page at a time, when it is opened.
 					const plan = data.timings ? { ...result.plan, timings: data.timings } : result.plan;

@@ -491,6 +491,32 @@ describe('planResultOf', () => {
 	});
 });
 
+describe('planResultOf for a job group', () => {
+	const summary = (models: number) => ({ models: [], sections: [{ section: 'first_run', total: models, notes: [] }], migration_steps: 0, selected_count: models, timings: { total_seconds: 1 } });
+
+	it("lists each member with its stage and its own plan, or its failure as sqb plan prints it", () => {
+		const result = planResultOf({
+			kind: 'plan',
+			document: {
+				members: [
+					{ job: 'load_job', stage: 0, summary: summary(3) },
+					{ job: 'mart_job', stage: 1, error: { code: 'S027', message: 'two warehouses', help: 'split the job' } }
+				]
+			}
+		} as never);
+		expect(result.error).toBeNull();
+		expect(result.members?.map((m) => [m.job, m.stage, m.plan?.sections?.[0]?.total ?? null, m.plan?.timings ?? null, m.error])).toEqual([
+			['load_job', 0, 3, { total_seconds: 1 }, null],
+			['mart_job', 1, null, null, 'S027: two warehouses\nhelp: split the job']
+		]);
+	});
+
+	it('refuses a member summary without its section counts, naming the member', () => {
+		const result = planResultOf({ kind: 'plan', document: { members: [{ job: 'load_job', stage: 0, summary: { models: [] } }] } } as never);
+		expect([result.members, result.error]).toEqual([undefined, 'load_job: The server sent a plan without its section counts']);
+	});
+});
+
 describe('planResultOf with renames', () => {
 	it('keeps the migration step count and the rename fields on rows', () => {
 		const plan = planResultOf({
