@@ -47,6 +47,8 @@ const ORIGIN_ENTRY_GROUPS: [&str; 3] = [
 const SUCCESS_STATUS: &str = "success";
 /// Clone actions that replace the destination relation with the origin's data.
 const REPLACING_ACTIONS: [&str; 2] = ["cloned", "copied"];
+/// The action of a view the clone left alone because it reads an origin input older than the destination's.
+const STALE_INPUT_ACTION: &str = "skipped_stale_input";
 /// The materialization of a model the clone recreates as a view rather than replacing.
 const VIEW_MATERIALIZATION: &str = "view";
 
@@ -326,19 +328,23 @@ fn copy_fingerprints<'py>(
     Ok(())
 }
 
-/// Mark each table and seed the clone replaced as having no completed consumption record, so `--changed` rebuilds it once.
+/// Mark each table and seed the clone replaced, and each view it skipped over an older input, as having no completed consumption record, so `--changed` rebuilds it once.
 pub(crate) fn forget_replaced_consumption(
     (adapter, connection): (&Bound<'_, PyAny>, &Bound<'_, PyAny>),
     pipeline: &Bound<'_, PyAny>,
     result: &Bound<'_, PyAny>,
 ) -> PyResult<()> {
     let mut replaced_names: HashSet<String> = HashSet::new();
+    let mut stale_views: HashSet<String> = HashSet::new();
     for item in native_field(result, "item_results")?.try_iter()? {
         let item: Bound<'_, PyAny> = item?;
         let status: String = native_field(&native_field(&item, "status")?, "value")?.extract()?;
         let action: String = native_field(&native_field(&item, "action")?, "value")?.extract()?;
         if status == SUCCESS_STATUS && REPLACING_ACTIONS.contains(&action.as_str()) {
             replaced_names.insert(native_field(&item, "name")?.extract()?);
+        }
+        if action == STALE_INPUT_ACTION {
+            stale_views.insert(native_field(&item, "name")?.extract()?);
         }
     }
     let mut replaced: Vec<(NodeKey, RelationKey)> = Vec::new();
@@ -354,10 +360,12 @@ pub(crate) fn forget_replaced_consumption(
                 && native_field(&native_field(&entry, "materialization_type")?, "value")?
                     .extract::<String>()?
                     == VIEW_MATERIALIZATION;
-            if view
-                || !replaced_names.contains(&name)
-                || native_field(&destination, "schema")?.is_none()
-            {
+            let forgotten: bool = if view {
+                stale_views.contains(&name)
+            } else {
+                replaced_names.contains(&name)
+            };
+            if !forgotten || native_field(&destination, "schema")?.is_none() {
                 continue;
             }
             replaced.push((

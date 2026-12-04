@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import replace
 from typing import Any
 
@@ -132,10 +133,28 @@ def _execute_clone(*, inputs: CloneExecutionInput) -> CloneExecutionResult:
     total: int = len(ordered_destination_entries)
     completed: list[tuple[int, CloneItemResult]] = []
 
+    def recorded(
+        destination_entry: CloneEntry, outcome: Callable[[], CloneItemResult]
+    ) -> CloneItemResult:
+        resource_kind: str = str(destination_entry.key.resource_type)
+        with clone_item_enrichment(
+            resource_name=destination_entry.name, enabled=inputs.on_item is not None
+        ):
+            with ResourceAttemptLifecycle(
+                resource_id=f"{resource_kind}:{destination_entry.name}",
+                resource_kind=resource_kind,
+                resource_name=destination_entry.name,
+                run_id=inputs.run_id,
+            ) as lifecycle:
+                item_result: CloneItemResult = outcome()
+                if item_result.status == CloneStatus.FAILED:
+                    lifecycle.failed(error_code="clone_item_failed")
+        return item_result
+
     def gate(destination_entry: CloneEntry) -> CloneItemResult | None:
         if not reads_inputs(destination_entry):
             return None
-        return stale_input_result(
+        skipped: CloneItemResult | None = stale_input_result(
             destination_entry=destination_entry,
             origin_relation=(
                 origin.destination.qualified_name
@@ -148,28 +167,21 @@ def _execute_clone(*, inputs: CloneExecutionInput) -> CloneExecutionResult:
                 if dependency in stale
             ),
         )
+        if skipped is None:
+            return None
+        return recorded(destination_entry, lambda: skipped)
 
     def execute(destination_entry: CloneEntry, connection: Any) -> CloneItemResult:
-        resource_kind: str = str(destination_entry.key.resource_type)
-        with clone_item_enrichment(
-            resource_name=destination_entry.name, enabled=inputs.on_item is not None
-        ):
-            with ResourceAttemptLifecycle(
-                resource_id=f"{resource_kind}:{destination_entry.name}",
-                resource_kind=resource_kind,
-                resource_name=destination_entry.name,
-                run_id=inputs.run_id,
-            ) as lifecycle:
-                item_result: CloneItemResult = execute_clone_destination_item(
-                    destination_entry=destination_entry,
-                    inputs=replace(inputs, destination_connection=connection),
-                    origins_by_key=origins_by_key,
-                    relation_lookup=relation_lookup,
-                    available_keys=set(available_keys),
-                )
-                if item_result.status == CloneStatus.FAILED:
-                    lifecycle.failed(error_code="clone_item_failed")
-        return item_result
+        return recorded(
+            destination_entry,
+            lambda: execute_clone_destination_item(
+                destination_entry=destination_entry,
+                inputs=replace(inputs, destination_connection=connection),
+                origins_by_key=origins_by_key,
+                relation_lookup=relation_lookup,
+                available_keys=set(available_keys),
+            ),
+        )
 
     def finished(destination_entry: CloneEntry, item_result: CloneItemResult) -> None:
         completed.append((order[destination_entry.key], item_result))

@@ -2328,6 +2328,10 @@ reason = "Each lists the fields of its own JSON document, a Python node asset or
 paths = ["crates/sqlbuild-discovery/src/models.rs", "crates/sqlbuild-orchestration/src/platform/models.rs"]
 reason = "FailureKind::as_str and PlatformEventKind::as_str each name their own enum's stored strings, one arm per variant; only the variant-to-string match shape is alike."
 
+[[dupes.allowlist]]
+paths = ["crates/sqlbuild-discovery/src/models.rs", "crates/sqlbuild-orchestration/src/runs/models.rs"]
+reason = "FailureKind::as_str and NodeAction::as_str each name their own enum's stored strings, one arm per variant; only the variant-to-string match shape is alike."
+
 [[dupes.contract_exemptions]]
 contract = "src/sqlbuild/adapter/contract/classes/strict_adapter.py:StrictAdapter"
 forbidden_owners = ["src/sqlbuild/adapter/contract/classes/base_adapter.py:BaseAdapter"]

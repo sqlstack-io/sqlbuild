@@ -218,7 +218,7 @@ fn sections(payload: &Entries) -> Loaded<Fields> {
             label: "settings",
         },
     )
-    .map(|mapping| setting_overrides(&mapping))
+    .map(setting_overrides)
     .unwrap_or_default();
     Ok(vec![
         ("settings", load_settings(settings, PROJECT_FILE)?),

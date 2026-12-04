@@ -18,6 +18,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.clone._test_types import (
     CloneMissingUpstreamE2ETestCase,
     ClonePolicyErrorTestCase,
     ClonePythonFunctionE2ETestCase,
+    CloneStaleInputE2ETestCase,
     DeferToMissingUpstreamE2ETestCase,
     MissingUpstreamFixesE2ETestCase,
     PartialDeferCloneE2ETestCase,
@@ -38,6 +39,12 @@ from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
 from tests.unit.src.sqlbuild.python_nodes.helpers import node_module_files
 
 _CHANGED_CLONE_FIXTURE: Path = REPO_ROOT / "benchmarks/duckshop/edge_cases/changed_builds_clone"
+_STALE_INPUT_FIXTURE: Path = REPO_ROOT / "benchmarks/duckshop/edge_cases/clone_stale_inputs"
+_CLONE_TARGETS: str = (
+    'adapter = "duckdb"\ndefault_target = "dev"\n\n[connection]\ndatabase = "clone.duckdb"\n\n'
+    '[targets.prod]\nschema = "prod"\n\n[targets.prod.clone]\nallow_as_clone_origin = true\n\n'
+    '[targets.dev]\nschema = "dev"\n\n[targets.dev.clone]\nallow_as_clone_destination = true\n'
+)
 _UPSTREAMS: tuple[str, ...] = (
     "customers",
     "orders",
@@ -1227,3 +1234,100 @@ def test_given_defer_to_when_an_upstream_is_missing_from_the_deferred_target_the
     assert query_duckdb(db_path=database, sql=test_case.report_sql) == (
         test_case.expected_report_rows
     )
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        CloneStaleInputE2ETestCase(
+            description=(
+                "views over a table the origin built at older code are skipped, one level up "
+                "and two, and --changed rebuilds them, while a view over an unchanged table is "
+                "recreated"
+            ),
+            origin_settings="",
+            expected_returncode=0,
+            expected_actions={
+                "orders": "copied",
+                "customers": "copied",
+                "order_amounts": "skipped_stale_input",
+                "order_amount_report": "skipped_stale_input",
+                "customer_ids": "recreated_view",
+            },
+            expected_plan_fragments=("order_amounts", "no completed record"),
+        ),
+        CloneStaleInputE2ETestCase(
+            description=(
+                "with no recorded origin definition the view is attempted, and its SQL failing "
+                "fails the clone rather than skipping"
+            ),
+            origin_settings="\n[settings]\nquery_change_tracking = false\n",
+            expected_returncode=1,
+            expected_actions={
+                "orders": "copied",
+                "customers": "copied",
+                "order_amounts": "failed",
+                "order_amount_report": "skipped_missing_dependency",
+                "customer_ids": "recreated_view",
+            },
+            expected_plan_fragments=("order_amounts",),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_an_origin_built_at_older_code_when_cloning_then_views_over_it_are_skipped(
+    test_case: CloneStaleInputE2ETestCase, tmp_path: Path
+) -> None:
+    project_dir: Path = prepare_inline_project(
+        tmp_path=tmp_path,
+        project_name="clone_stale_inputs",
+        repo_files={
+            "sqlbuild_project.toml": (
+                f'name = "clone_stale_inputs"\n{_CLONE_TARGETS}{test_case.origin_settings}'
+            ),
+            **{
+                str(path.relative_to(_STALE_INPUT_FIXTURE)): path.read_text(encoding="utf-8")
+                for path in sorted(_STALE_INPUT_FIXTURE.glob("sql/models/*.sql"))
+            },
+        },
+    )
+    built: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "build", "--target", "prod"), project_dir=project_dir
+    )
+    assert built.returncode == 0, built.stdout + built.stderr
+    changed: Path
+    for changed in sorted((_STALE_INPUT_FIXTURE / "changed").glob("sql/models/*.sql")):
+        _ = (project_dir / changed.relative_to(_STALE_INPUT_FIXTURE / "changed")).write_text(
+            changed.read_text(encoding="utf-8"), encoding="utf-8"
+        )
+    _ = (project_dir / "sqlbuild_project.toml").write_text(
+        f'name = "clone_stale_inputs"\n{_CLONE_TARGETS}', encoding="utf-8"
+    )
+    rebuilt: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "build", "--target", "dev"), project_dir=project_dir
+    )
+    assert rebuilt.returncode == 0, rebuilt.stdout + rebuilt.stderr
+    json_path: Path = tmp_path / "clone.json"
+
+    cloned: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "clone", "--from", "prod", "--json-output", str(json_path)),
+        project_dir=project_dir,
+    )
+    plan: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "plan", "--changed", "--select", "order_amounts"),
+        project_dir=project_dir,
+    )
+
+    assets: list[dict[str, object]] = json.loads(json_path.read_text(encoding="utf-8"))["assets"]
+    assert (
+        cloned.returncode,
+        {str(asset["name"]): str(asset["action"]) for asset in assets},
+        query_duckdb(db_path=project_dir / "clone.duckdb", sql="SELECT * FROM dev.customer_ids"),
+    ) == (
+        test_case.expected_returncode,
+        test_case.expected_actions,
+        [(101,)],
+    ), cloned.stdout + cloned.stderr
+    assert [
+        fragment for fragment in test_case.expected_plan_fragments if fragment not in plan.stdout
+    ] == [], plan.stdout + plan.stderr

@@ -96,11 +96,12 @@ fn given_job_files_when_reading_then_types_every_field_and_keeps_positions() {
         },
         JobReadTestCase {
             description: "a clone job keeps its selection and names the target it copies from",
-            text: "name = \"a_job\"\ndescription = \"d\"\nselect = \"tag:daily\"\n\n[clone]\nfrom = \"production\"\nhard_copy = true\n",
+            text: "name = \"a_job\"\ndescription = \"d\"\nselect = \"tag:daily\"\n\n[clone]\nfrom = \"production\"\nhard_copy = true\nconcurrency = 4\n",
             expected_name: written("a_job", 1, 8),
             expected_work: JobWorkFile::Clone {
                 from: written("production", 6, 8),
                 hard_copy: true,
+                concurrency: Some(4),
             },
             expected_select: Some(written("tag:daily", 3, 10)),
             expected_exclude: None,
@@ -344,6 +345,13 @@ fn given_invalid_job_files_when_reading_then_reports_message_position_and_help()
             text: "name = \"a_job\"\ndescription = \"d\"\n[janitor]\nretention_days = -1\n",
             expected_message: "janitor.retention_days must be a whole number of 0 or more",
             expected_position: at(4, 18),
+            expected_help: None,
+        },
+        FileErrorTestCase {
+            description: "a clone concurrency of 0",
+            text: "name = \"a_job\"\ndescription = \"d\"\n[clone]\nfrom = \"production\"\nconcurrency = 0\n",
+            expected_message: "clone.concurrency must be a whole number of 1 or more",
+            expected_position: at(5, 15),
             expected_help: None,
         },
         FileErrorTestCase {
