@@ -217,28 +217,12 @@ names, and a source's `table:` reads the same table:
 | Databricks | `raw_scores`, as table names are stored in lower case |
 | BigQuery, ClickHouse | the table of exactly that name |
 
-Name a managed source and its `@loader` with the lower-case spelling of such a table. A source
-named `order_totals` loads into an existing `ORDER_TOTALS` on DuckDB and Snowflake; a source named
-`ORDER_TOTALS` fails `D016`, whose help gives the lower-case spelling:
-
-```yaml
-sources:
-  - name: order_totals
-    description: Order totals
-    managed: true
-```
-
-Declare a source column as the warehouse stores it. On Snowflake, `x_return_rate:mean` and the
-stored `X_RETURN_RATE:MEAN` are different columns, so a model reading the stored name fails
-`B002`, which names both spellings:
-
-```yaml
-columns:
-  - name: "X_RETURN_RATE:MEAN"
-    type: DOUBLE
-```
-
-Details:
+Name a managed source and its `@loader` with the lower-case spelling of such a table: a source
+named `order_totals` loads into an existing `ORDER_TOTALS` on DuckDB and Snowflake, and one named
+`ORDER_TOTALS` fails `D016`, whose help gives the lower-case spelling. Declare a source column as
+the warehouse stores it, such as `name: "X_RETURN_RATE:MEAN"` on Snowflake, where
+`x_return_rate:mean` is a different column. A model reading a stored name the source declares in
+another spelling fails `B002`, which names both spellings.
 
 - Two load columns that differ only in case (`Score` and `SCORE`) and meet a column the table
   already has fail `plan`, naming both, with or without `--reload`; give one of them a name of its
