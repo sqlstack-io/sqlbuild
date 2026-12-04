@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.297.3](https://github.com/sqlstack-io/sqlbuild/compare/v0.297.2...v0.297.3) (2026-12-04)
+
+
+### Bug Fixes
+
+* **ui:** one folder engine, and a compound fallback that keeps every wait and lays out in a tenth of the time ([#1903](https://github.com/sqlstack-io/sqlbuild/issues/1903)) ([745483f](https://github.com/sqlstack-io/sqlbuild/commit/745483fc2c030c6acd457d2e9cb754503999ec43))
+
 ## [0.297.2](https://github.com/sqlstack-io/sqlbuild/compare/v0.297.1...v0.297.2) (2026-12-04)
 
 
