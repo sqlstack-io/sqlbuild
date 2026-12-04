@@ -16,10 +16,11 @@ use crate::store::errors::ControlError;
 use crate::store::main::query::query;
 use crate::store::models::{ControlTransaction, Parameter};
 
+/// `cursor` is the storage ID of the change's own event, which each node row the change writes records.
 pub(crate) async fn project_change(
     transaction: ControlTransaction,
-    request: &RunChangeRequest,
-    state: &ChangingRun,
+    (request, state): (&RunChangeRequest, &ChangingRun),
+    cursor: i64,
 ) -> Result<ControlTransaction, ControlError> {
     if matches!(
         request.change,
@@ -27,7 +28,7 @@ pub(crate) async fn project_change(
     ) {
         return check_execution_history(transaction, request).await;
     }
-    let mut transaction = project_run_state(transaction, request, state).await?;
+    let mut transaction = project_run_state(transaction, (request, state), cursor).await?;
     if let RunChange::Launched { container_id } = &request.change {
         (transaction, _) = query(
             transaction,
@@ -59,8 +60,8 @@ pub(crate) async fn project_change(
 /// Reconstruct derived status only, without releasing or recreating live physical ownership.
 pub(crate) async fn project_run_state(
     mut transaction: ControlTransaction,
-    request: &RunChangeRequest,
-    state: &ChangingRun,
+    (request, state): (&RunChangeRequest, &ChangingRun),
+    cursor: i64,
 ) -> Result<ControlTransaction, ControlError> {
     let now = transaction.now;
     match &request.change {
@@ -71,7 +72,7 @@ pub(crate) async fn project_run_state(
         | RunChange::ClaimsReleased { .. }
         | RunChange::SinkDeliveries { .. } => {}
         RunChange::NodeStarted { .. } | RunChange::NodeFinished { .. } => {
-            return project_node(transaction, request, &state.node_counts_json).await;
+            return project_node(transaction, (request, &state.node_counts_json), cursor).await;
         }
         RunChange::NodeLog {
             node_key,
@@ -104,12 +105,13 @@ pub(crate) async fn project_run_state(
         } => {
             (transaction, _) = query(
                 transaction,
-                "UPDATE sqb_run_nodes SET rows_so_far=$1 WHERE run_id=$2 AND node_key=$3 \
+                "UPDATE sqb_run_nodes SET rows_so_far=$1, changed_storage_id=$4 WHERE run_id=$2 AND node_key=$3 \
                  AND kind='node' AND status='running'",
                 vec![
                     Parameter::Integer(*rows_so_far),
                     Parameter::Id(request.run_id),
                     Parameter::Text(node_key.clone()),
+                    Parameter::Integer(cursor),
                 ],
             )
             .await?;
@@ -162,12 +164,13 @@ pub(crate) async fn project_run_state(
         RunChange::WorkerLost { .. } => {
             (transaction, _) = query(
                 transaction,
-                "UPDATE sqb_run_nodes SET status='failed', error_code=$1, ended_at=$2 \
+                "UPDATE sqb_run_nodes SET status='failed', error_code=$1, ended_at=$2, changed_storage_id=$4 \
                  WHERE run_id=$3 AND kind='node' AND status='running'",
                 vec![
                     Parameter::Text(WORKER_LOST_ERROR_CODE.into()),
                     Parameter::Time(now),
                     Parameter::Id(request.run_id),
+                    Parameter::Integer(cursor),
                 ],
             )
             .await?;
@@ -190,10 +193,11 @@ pub(crate) async fn project_run_state(
         } => {
             let cancelled = *outcome == RunOutcome::Cancelled;
             (transaction, _) = query(transaction,
-                "UPDATE sqb_run_nodes SET status=CASE WHEN status='running' THEN $1 ELSE $2 END, ended_at=$3 \
+                "UPDATE sqb_run_nodes SET status=CASE WHEN status='running' THEN $1 ELSE $2 END, ended_at=$3, changed_storage_id=$5 \
                  WHERE run_id=$4 AND kind='node' AND status IN ('pending','running')",
                 vec![Parameter::Text(if cancelled { "cancelled" } else { "failed" }.into()),
-                    Parameter::Text(if cancelled { "cancelled" } else { "not_run" }.into()), Parameter::Time(now), Parameter::Id(request.run_id)]).await?;
+                    Parameter::Text(if cancelled { "cancelled" } else { "not_run" }.into()), Parameter::Time(now), Parameter::Id(request.run_id),
+                    Parameter::Integer(cursor)]).await?;
             let counts;
             (transaction, counts) = count_nodes(transaction, request.run_id).await?;
             let mut status = *outcome;

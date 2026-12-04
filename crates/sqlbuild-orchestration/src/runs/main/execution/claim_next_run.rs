@@ -104,8 +104,18 @@ async fn claim_once(
                 after = Some(candidate);
                 continue;
             };
+            let refrozen = starting.snapshot_id != candidate.request_json.snapshot_id;
             let claim;
             (transaction, claim) = publish_claim(transaction, starting).await?;
+            if refrozen {
+                // Its node rows were frozen again from a newer version: a run page holding an older version reads them whole.
+                (transaction, _) = query(
+                    transaction,
+                    "UPDATE sqb_runs SET node_set_storage_id=last_event_storage_id WHERE run_id=$1",
+                    vec![Parameter::Id(run_id)],
+                )
+                .await?;
+            }
             (transaction, _) =
                 query(transaction, "RELEASE SAVEPOINT candidate_claim", vec![]).await?;
             commit(check_lease(transaction, lease).await?).await?;

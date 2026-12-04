@@ -898,7 +898,7 @@ test("a job group's History opens a member to its nodes, and says when its runs 
 	await fake.install(page);
 	let refuse = true;
 	// Its nodes come with the group run's when the page reads that, or on their own: both are refused.
-	await page.route(new RegExp(`/runs/(${member.id}/nodes|${run.id}/member-nodes)$`), (route) => (refuse ? route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'the control store is unavailable' }) }) : route.fallback()));
+	await page.route(new RegExp(`/runs/(${member.id}|${run.id})/node-changes$`), (route) => (refuse ? route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'the control store is unavailable' }) }) : route.fallback()));
 	await page.goto(`/jobs/${GROUP}?tab=history`);
 	const grid = page.getByTestId('group-grid');
 	await grid.getByRole('button', { name: 'stage_orders' }).click({ timeout: 20_000 });
@@ -958,7 +958,7 @@ test('a group run taking the newest version says when a newer one is out, and a 
 	// for the versions the run spans, v1 to v2.
 	let release!: () => void;
 	const held = new Promise<void>((resolve) => (release = resolve));
-	await page.route('**/api/**/runs/*/{nodes,member-nodes}', async (route) => (await held, route.fallback()));
+	await page.route('**/api/**/runs/*/node-changes', async (route) => (await held, route.fallback()));
 	const versionReads = () => fake.requested.filter((r) => r.startsWith('snapshots') && r !== 'snapshots?limit=1');
 	await page.goto(`/runs/${run.id}`);
 	await expect.poll(versionReads, { timeout: 20_000 }).toEqual(['snapshots?limit=2']);

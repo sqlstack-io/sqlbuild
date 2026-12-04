@@ -11,7 +11,7 @@ use crate::runs::_helpers::lifecycle::failure_causes::failure_causes;
 use crate::runs::_helpers::lifecycle::missing_secrets::with_missing_secrets;
 use crate::runs::_helpers::lifecycle::waits::{node_waits, queue_states};
 
-use crate::runs::models::{RunEdgeRecord, RunNodeRecord, RunNodesRecord, RunRecord};
+use crate::runs::models::{RunEdgeRecord, RunNodeChanges, RunNodeRecord, RunNodesRecord, RunRecord};
 use crate::runs::types::RunsListing;
 use crate::snapshots::main::reads::read_snapshot_nodes::read_snapshot_nodes;
 use crate::store::errors::ControlError;
@@ -97,47 +97,95 @@ pub(crate) async fn run_nodes_in(
          materialization, action, error_code, skipped_because_of FROM sqb_run_nodes WHERE run_id=$1 AND kind='node' ORDER BY node_key",
         vec![Parameter::Id(run_id)]).await?;
     let (transaction, mut runs) =
-        with_missing_secrets(transaction, vec![RunNodesRecord { run_id, nodes }]).await?;
+        with_missing_secrets(transaction, vec![RunNodesRecord { run_id, whole: true, nodes }]).await?;
     Ok((
         transaction,
         runs.pop().map(|run| run.nodes).unwrap_or_default(),
     ))
 }
 
-/// The nodes of the run and of each of its member runs, by run, oldest run first, in at most three statements however many members it has.
-pub(crate) async fn member_nodes_in(
+/// The nodes of the run and of each of its member runs changed since version `since`, by run, oldest run first, in at most four statements however many members it has. Every node row records the storage ID of the event that last changed it, and every run the one that last set its node rows; writes take storage IDs in commit order, so a page that applies each answer to the last holds what a full read would. A `since` older than the run's own node set or newer than its version gets every node, marked full, rather than a delta the page can't apply.
+pub(crate) async fn node_changes_in(
     transaction: ControlTransaction,
-    run_id: Uuid,
-) -> Result<(ControlTransaction, Vec<RunNodesRecord>), ControlError> {
-    let (transaction, runs) = query(
+    (run_id, since): (Uuid, Option<i64>),
+) -> Result<(ControlTransaction, RunNodeChanges), ControlError> {
+    let (transaction, rows) = query(
         transaction,
-        "SELECT run_id FROM sqb_runs WHERE run_id=$1 OR parent_run_id=$1 ORDER BY queued_at, run_id",
+        "SELECT run_id, last_event_storage_id, node_set_storage_id FROM sqb_runs \
+         WHERE run_id=$1 OR parent_run_id=$1 ORDER BY queued_at, run_id",
         vec![Parameter::Id(run_id)],
     )
     .await?;
-    let (transaction, rows) = query(transaction,
-        "SELECT n.run_id, n.node_key, n.status, n.started_at, n.ended_at, n.rows_affected, n.table_rows, n.rows_so_far, \
-         n.no_change_reason, n.materialization, n.action, n.error_code, n.skipped_because_of FROM sqb_runs r \
-         JOIN sqb_run_nodes n ON n.run_id=r.run_id AND n.kind='node' WHERE r.run_id=$1 OR r.parent_run_id=$1 \
-         ORDER BY n.run_id, n.node_key",
-        vec![Parameter::Id(run_id)]).await?;
-    let mut by_run: BTreeMap<Uuid, Vec<RunNodeRecord>> = BTreeMap::new();
+    let mut runs: Vec<(Uuid, Option<i64>)> = Vec::with_capacity(rows.len());
+    let mut version = 0;
     for row in rows {
         let member: Uuid = serde_json::from_value(row["run_id"].clone())
             .map_err(|error| ControlError::Invalid(error.to_string()))?;
-        by_run.entry(member).or_default().push(decode_row(row)?);
+        let set = row["node_set_storage_id"].as_i64();
+        version = version
+            .max(row["last_event_storage_id"].as_i64().unwrap_or(0))
+            .max(set.unwrap_or(0));
+        runs.push((member, set));
+    }
+    let own_set = runs.iter().find(|(member, _)| *member == run_id).and_then(|(_, set)| *set);
+    let since = since.filter(|since| own_set.is_some_and(|set| set <= *since) && *since <= version);
+    let (whole, changed): (Vec<Uuid>, Vec<Uuid>) = match since {
+        None => (runs.iter().map(|(member, _)| *member).collect(), Vec::new()),
+        Some(since) => {
+            let (whole, changed): (Vec<&(Uuid, Option<i64>)>, Vec<_>) =
+                runs.iter().partition(|(_, set)| set.is_none_or(|set| set > since));
+            (
+                whole.into_iter().map(|run| run.0).collect(),
+                changed.into_iter().map(|run| run.0).collect(),
+            )
+        }
+    };
+    let mut by_run: BTreeMap<Uuid, Vec<RunNodeRecord>> = BTreeMap::new();
+    let mut transaction = transaction;
+    for (members, since) in [(&whole, None), (&changed, since)] {
+        if members.is_empty() {
+            continue;
+        }
+        let count = members.len();
+        let mut parameters: Vec<Parameter> = members.iter().copied().map(Parameter::Id).collect();
+        let changed_since = since.map_or(String::new(), |since| {
+            parameters.push(Parameter::Integer(since));
+            format!(" AND changed_storage_id>${}", count + 1)
+        });
+        let rows;
+        (transaction, rows) = query(transaction,
+            &format!("SELECT run_id, node_key, status, started_at, ended_at, rows_affected, table_rows, rows_so_far, \
+             no_change_reason, materialization, action, error_code, skipped_because_of FROM sqb_run_nodes \
+             WHERE run_id IN ({}) AND kind='node'{changed_since} ORDER BY run_id, node_key",
+             Parameter::placeholders(1..=count)),
+            parameters).await?;
+        for row in rows {
+            let member: Uuid = serde_json::from_value(row["run_id"].clone())
+                .map_err(|error| ControlError::Invalid(error.to_string()))?;
+            by_run.entry(member).or_default().push(decode_row(row)?);
+        }
     }
     let mut records = Vec::with_capacity(runs.len());
-    for row in runs {
-        let member: Uuid = serde_json::from_value(row["run_id"].clone())
-            .map_err(|error| ControlError::Invalid(error.to_string()))?;
-        let nodes = by_run.remove(&member).unwrap_or_default();
-        records.push(RunNodesRecord {
-            run_id: member,
-            nodes,
-        });
+    for (member, _) in &runs {
+        let is_whole = whole.contains(member);
+        let nodes = by_run.remove(member).unwrap_or_default();
+        if is_whole || !nodes.is_empty() {
+            records.push(RunNodesRecord {
+                run_id: *member,
+                whole: is_whole,
+                nodes,
+            });
+        }
     }
-    with_missing_secrets(transaction, records).await
+    let (transaction, runs) = with_missing_secrets(transaction, records).await?;
+    Ok((
+        transaction,
+        RunNodeChanges {
+            version,
+            full: since.is_none(),
+            runs,
+        },
+    ))
 }
 
 /// Edges between the nodes of the run and its member runs, from the snapshot each was pinned to.

@@ -407,7 +407,8 @@ async fn retry_nodes(
     };
     let (retry_run_id, added) = added;
     let failed: BTreeSet<&String> = attempted.intersection(&added).collect();
-    (transaction, _) = append_run_event(
+    let cursor;
+    (transaction, cursor) = append_run_event(
         transaction,
         (
             source.run_id,
@@ -433,6 +434,13 @@ async fn retry_nodes(
                 "not_before": not_before,
             }
         }),
+    )
+    .await?;
+    // The retry's node rows were just queued or extended: a run page holding an older version reads them whole.
+    (transaction, _) = query(
+        transaction,
+        "UPDATE sqb_runs SET node_set_storage_id=$1 WHERE run_id=$2",
+        vec![Parameter::Integer(cursor), Parameter::Id(retry_run_id)],
     )
     .await?;
     Ok((transaction, true))
@@ -531,7 +539,8 @@ pub(crate) async fn replace_queued_retries(
         if !unclaimed {
             continue;
         }
-        (transaction, _) = append_run_event(
+        let cursor;
+        (transaction, cursor) = append_run_event(
             transaction,
             (
                 retry.run_id,
@@ -539,6 +548,12 @@ pub(crate) async fn replace_queued_retries(
             ),
             RETRY_NARROWED_EVENT,
             json!({"nodes": removed, "rerun_run_id": rerun.run_id, "reason": reason}),
+        )
+        .await?;
+        (transaction, _) = query(
+            transaction,
+            "UPDATE sqb_runs SET node_set_storage_id=$1 WHERE run_id=$2",
+            vec![Parameter::Integer(cursor), Parameter::Id(retry.run_id)],
         )
         .await?;
     }

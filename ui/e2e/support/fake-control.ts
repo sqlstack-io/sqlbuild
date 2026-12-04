@@ -343,7 +343,11 @@ export class FakeControl {
 					return (failed.length ? failed : [null]).map((node_key) => ({ job_key: m.jobKey, node_key, blocked_jobs: [], blocked_nodes: [], blocked_node_count: 0 }));
 				})
 				.sort((a, b) => a.job_key.localeCompare(b.job_key) || (a.node_key ?? '').localeCompare(b.node_key ?? ''));
-		if (part === 'member-nodes') return all.filter((r) => r === run || (run === live && r !== live)).map((r) => ({ run_id: r.id, nodes: this.#groupRunRead(`runs/${r.id}/nodes`, query) }));
+		// Always every node, as the server answers a read without `since`, at the newest version of the runs.
+		if (part === 'node-changes') {
+			const runs = all.filter((r) => r === run || (run === live && r !== live));
+			return { version: Math.max(...runs.map((r) => record(r).last_event_storage_id)), full: true, runs: runs.map((r) => ({ run_id: r.id, whole: true, nodes: this.#groupRunRead(`runs/${r.id}/nodes`, query) })) };
+		}
 		if (part === 'nodes') return 'nodes' in run ? Object.entries(run.nodes).map(([node_key, status]) => ({ node_key, status, started_at: status === 'pending' ? null : new Date(Date.now() - (run.nodesStartedAgoMs ?? 60_000)).toISOString(), ended_at: status === 'success' ? new Date().toISOString() : null, rows_so_far: status === 'running' ? (run.rowsSoFar?.[node_key] ?? null) : null })) : [];
 		const output = this.#outputRead(this.outputs[`${run.id}/${query.get('node')}`], part, query);
 		if (output !== undefined) return output;
