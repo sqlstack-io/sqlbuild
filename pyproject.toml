@@ -19,7 +19,7 @@ dependencies = [
   "pydantic-settings>=2,<3",
   "PyYAML>=6.0.2",
   "sqlbuild-cli==0.297.0",  # x-release-please-version
-  "sqlload-api==0.91.0",
+  "sqlload-api==0.91.1",
   "sqlbabel==0.41.0",
 ]
 
