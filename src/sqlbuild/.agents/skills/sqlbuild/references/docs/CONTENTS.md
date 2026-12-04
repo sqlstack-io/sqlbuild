@@ -17,7 +17,7 @@ Bundled copies of every page on the SQLBuild documentation site, matching the in
 - [SQLBuild vs Bruin](compare/bruin.md) (`compare/bruin`) - Bruin runs your SQL. SQLBuild reads it as one graph and checks it before anything runs.
 - [Feature Comparison](feature-comparison.md) (`feature-comparison`) - Feature comparison between SQLBuild, dbt, and SQLMesh.
 - [Roadmap](roadmap.md) (`roadmap`) - What's coming next in SQLBuild.
-- [Benchmarks](benchmarks.md) (`benchmarks`) - SQLBuild and dbt v2 compiling the same 10,000-model project: cold, unchanged, one-model and 1% edits.
+- [Benchmarks](benchmarks.md) (`benchmarks`) - SQLBuild against dbt v2, SQLMesh and Bruin on the same generated project: cold, unchanged and edited.
 
 ## Build models
 

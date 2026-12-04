@@ -1,6 +1,6 @@
 ---
 title: "Benchmarks"
-description: "SQLBuild and dbt v2 compiling the same 10,000-model project: cold, unchanged, one-model and 1% edits."
+description: "SQLBuild against dbt v2, SQLMesh and Bruin on the same generated project: cold, unchanged and edited."
 ---
 
 SQLBuild 0.296.1 and dbt 2.0.14 compiling the same generated [10,000-model DuckDB project](#the-project), on a
@@ -27,6 +27,46 @@ Cold, SQLBuild used 65 s of CPU and 3.1 GiB at peak; dbt used 274 s and 6.3 GiB.
 - **dbt's changed-models-only mode wins a one-model edit.** `--dirty` compiles only changed models
   and their descendants: 2.4 s for the edited model and 47 descendants, against SQLBuild's 2.9 s for
   a report on the whole project. With 100 edited files it falls back to a full parse and takes 80.7 s.
+
+## SQLBuild vs SQLMesh
+
+SQLBuild 0.297.2 and SQLMesh 0.236.4 on the same project, each run limited to 10 GiB of memory and 20
+minutes. SQLMesh runs `sqlmesh plan --skip-tests --no-prompts --explain`, which plans against an empty
+environment and applies nothing. At 1,000 models each cell is the median of three rounds from
+[run 47354020966](https://github.com/sqlstack-io/sqlbuild/actions/runs/47354020966); SQLMesh had one attempt
+at 3,000 and 10,000 models.
+
+| Scenario | SQLBuild | SQLMesh |
+|---|---:|---:|
+| 1,000 models, cold | **2.4 s** | 143 s |
+| 1,000 models, unchanged | **0.21 s** | 113 s |
+| 1,000 models, one model edited | **0.41 s** | 119 s |
+| 1,000 models, 100 models edited | **0.64 s** | 119 s |
+| 3,000 models, cold | **8.9 s** | out of memory after 277 s |
+| 10,000 models, cold | **25.9 s** | out of memory after 245 s |
+
+Cold at 1,000 models, SQLBuild peaked at 0.5 GiB and SQLMesh at 4.7 GiB. The 3,000-model
+runs are [run 47362753921](https://github.com/sqlstack-io/sqlbuild/actions/runs/47362753921), the
+10,000-model SQLMesh run is [run 47377634011](https://github.com/sqlstack-io/sqlbuild/actions/runs/47377634011),
+and SQLBuild's 10,000-model time is from the [Bruin run](#sqlbuild-vs-bruin).
+`sqlmesh plan` doesn't report unknown columns.
+
+## SQLBuild vs Bruin
+
+SQLBuild 0.297.2 and Bruin 0.11.846 on the same 10,000-model project, with the models in Bruin
+pipelines of at most 500. `bruin validate` checks each query with DuckDB's `EXPLAIN`. Each cell is the median of three rounds from
+[run 47354050275](https://github.com/sqlstack-io/sqlbuild/actions/runs/47354050275).
+
+| Scenario | SQLBuild | Bruin |
+|---|---:|---:|
+| Cold | **25.9 s** | 79 s |
+| Unchanged | **0.54 s** | 79 s |
+| One model edited | **2.5 s** | 79 s |
+| 100 models edited (1%) | **2.4 s** | 79 s |
+
+Cold, SQLBuild peaked at 3.0 GiB and Bruin at 2.4 GiB. Bruin keeps no cache between runs.
+`bruin validate --fast` skips the query and column checks; it took 0.8 s at 1,000 models and
+23 s at 10,000.
 
 ## The project
 
