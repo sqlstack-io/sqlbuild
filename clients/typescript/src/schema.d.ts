@@ -2413,9 +2413,9 @@ export interface components {
         };
         /** @description The nodes the default `sqb build --changed` runs, as the location last planned it from the synced copy. */
         ChangedBuild: {
-            /** @description Nodes that run for a change of their own, as `kind:name`. */
+            /** @description Models and seeds that run for a change of their own. */
             changed: string[];
-            /** @description Nodes that run only because an upstream they read runs. */
+            /** @description Models and seeds that run only because an upstream they read runs. */
             downstream: string[];
             /** @description Why the location's plan failed or which models it couldn't plan, with the nodes it did plan; absent when every model planned. */
             failing?: string | null;
@@ -2424,6 +2424,12 @@ export interface components {
              * @description The publication generation it was planned for.
              */
             generation: number;
+            /** @description Loader and source loads and reloads. */
+            loads?: string[];
+            /** @description Models and seeds the warehouse has never built, as `kind:name`; each running node is in exactly one list, the first that applies in field order. */
+            never_built?: string[];
+            /** @description Python nodes. */
+            python_assets?: string[];
             /**
              * Format: date-time
              * @description When the server received it.
@@ -2438,6 +2444,10 @@ export interface components {
             failing?: string | null;
             /** Format: int64 */
             generation: number;
+            loads?: string[];
+            /** @description The running nodes by list, each node in one; a location older than these lists sends none of the first three, which read as empty. */
+            never_built?: string[];
+            python_assets?: string[];
             /** Format: uuid */
             session_id: string;
         };
@@ -4251,13 +4261,20 @@ export interface components {
         PlatformEvent: {
             /** @enum {string} */
             kind: "heartbeat";
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @description This server's ID, which it also holds the scheduler lease under.
+             */
             replica_id: string;
+            /** @description Whether this server runs a scheduler; absent from servers that predate it. */
+            scheduler?: boolean | null;
             /**
              * Format: int64
              * @description The control store's database size on disk when the replica checked in.
              */
             store_bytes: number;
+            /** @description The server's SQLBuild version; absent from servers that predate it. */
+            version?: string | null;
         } | {
             /** @enum {string} */
             kind: "scheduler_no_leader";
@@ -4411,10 +4428,22 @@ export interface components {
             rechecked_sensors?: components["schemas"]["RecheckedSensor"][];
             scheduler_leader: boolean;
             /**
+             * Format: int64
+             * @description How many times a server has taken the lease; absent until a server first leads.
+             */
+            scheduler_lease_epoch?: number | null;
+            /**
              * Format: date-time
              * @description When the last scheduler lease ran out, or will run out; absent until a server first leads.
              */
             scheduler_lease_expires_at?: string | null;
+            /**
+             * Format: uuid
+             * @description The server that holds, or last held, the scheduler lease; absent until a server first leads.
+             */
+            scheduler_lease_holder?: string | null;
+            /** @description Servers that checked in within the last few minutes, newest first. */
+            servers?: components["schemas"]["ServerCheckIn"][];
             /** @description Stored events webhook delivery or a platform sensor skipped because this server can't read them, while they are kept and still can't be read. */
             skipped_events?: components["schemas"]["SkippedEvent"][];
             /** @description Triggers skipped because their stored job or pinned snapshot can't be read, until their location publishes again. */
@@ -5044,12 +5073,13 @@ export interface components {
             /** Format: int64 */
             affected_rows?: number | null;
             check_binding_key?: string | null;
+            check_column?: string | null;
             /**
              * Format: int64
              * @description How many of those rows the run kept, which `view.evidence` reads; absent when it kept none.
              */
             check_evidence_rows?: number | null;
-            /** @description For a check's result: its name as declared, its ID and this result's, and how many rows it found; never its SQL or rows. */
+            /** @description For a check's result: its name as declared, the column it is attached to, its ID and this result's, and how many rows it found; never its SQL or rows. */
             check_name?: string | null;
             check_result_id?: string | null;
             /** Format: int64 */
@@ -5848,6 +5878,20 @@ export interface components {
             /** Format: int32 */
             timeout_seconds: number;
             when?: null | components["schemas"]["SensorCondition"];
+        };
+        /** @description A server as its newest heartbeat describes it. */
+        ServerCheckIn: {
+            /** Format: date-time */
+            last_seen_at: string;
+            /** @description Whether it runs a scheduler; absent for servers that predate reporting it. */
+            scheduler?: boolean | null;
+            /**
+             * Format: uuid
+             * @description The ID it checks in and holds the scheduler lease under.
+             */
+            server_id: string;
+            /** @description Its SQLBuild version; absent for servers that predate reporting it. */
+            version?: string | null;
         };
         /** @description How long the server keeps each kind of record. */
         ServerRetention: {

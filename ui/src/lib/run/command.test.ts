@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SnapshotNode } from '$lib/api';
-import { changedBuildCounts, changedBuildLabel, neverBuiltOf, commandJob, commandTokens, jobBuildTokens, jobRunProblem, parseCommand, planHref, settledJobCommand, suggest, windowOf, withFullRefresh, withVerb, withWindow } from './command';
+import { changedBuildCounts, changedBuildLabel, commandJob, commandTokens, jobBuildTokens, jobRunProblem, parseCommand, planHref, settledJobCommand, suggest, windowOf, withFullRefresh, withVerb, withWindow } from './command';
 
 const node = (key: string, kind: SnapshotNode['kind'], path: string, tags: string[] = []): SnapshotNode => ({ key, kind, group: '', tags, path, cursor: null, upstream: [] });
 
@@ -127,18 +127,8 @@ describe('changed build label', () => {
 });
 
 describe('changed build counts', () => {
-	it('finds the never-built nodes among the plan\'s, and reads no catalog without a plan', () => {
-		const nodes = [
-			{ key: 'model:orders', status: 'changed' },
-			{ key: 'model:payments', status: 'not_built' },
-			{ key: 'model:unplanned', status: 'not_built' }
-		];
-		expect([...neverBuiltOf({ generation: 2, changed: ['model:orders', 'model:payments'], downstream: [], failing: null }, nodes)]).toEqual(['model:payments']);
-		expect(neverBuiltOf(null, nodes).size).toBe(0);
-	});
-
 	it('counts never-built nodes in the plan apart from the changed ones, and labels the button with both', () => {
-		const counts = changedBuildCounts(1, { generation: 2, changed: ['model:orders', 'model:payments', 'model:refunds'], downstream: [], failing: null }, new Set(['model:payments', 'model:refunds']));
+		const counts = changedBuildCounts(1, { generation: 2, neverBuilt: ['model:payments', 'model:refunds'], loads: [], pythonAssets: [], changed: ['model:orders'], downstream: [], failing: null });
 		expect(counts).toEqual({ changed: 1, neverBuilt: 2, downstream: 0, failing: null });
 		expect(changedBuildLabel(counts, 'banner')).toEqual({
 			label: 'Build 3',
@@ -154,19 +144,20 @@ describe('changed build counts', () => {
 	});
 
 	it('shows the location\'s plan when it names a change, else the definition changes with the downstream unknown', () => {
-		expect(changedBuildCounts(4, { generation: 3, changed: ['model:orders', 'model:customers'], downstream: ['model:revenue'], failing: null })).toEqual({ changed: 2, neverBuilt: 0, downstream: 1, failing: null });
-		expect(changedBuildCounts(4, { generation: 3, changed: [], downstream: [], failing: null })).toEqual({ changed: 4, neverBuilt: 0, downstream: null, failing: null });
+		expect(changedBuildCounts(4, { generation: 3, neverBuilt: [], loads: [], pythonAssets: [], changed: ['model:orders', 'model:customers'], downstream: ['model:revenue'], failing: null })).toEqual({ changed: 2, neverBuilt: 0, downstream: 1, failing: null });
+		expect(changedBuildCounts(4, { generation: 3, neverBuilt: [], loads: [], pythonAssets: [], changed: [], downstream: [], failing: null })).toEqual({ changed: 4, neverBuilt: 0, downstream: null, failing: null });
 		expect(changedBuildCounts(4, null)).toEqual({ changed: 4, neverBuilt: 0, downstream: null, failing: null });
+		expect(changedBuildCounts(4, { generation: 3, neverBuilt: ['model:regions'], loads: ['loader:raw_rates'], pythonAssets: [], changed: [], downstream: [], failing: null })).toEqual({ changed: 0, neverBuilt: 1, downstream: 0, failing: null });
 	});
 
 	it('keeps the planned count of a plan with models it couldn\'t plan, with them as the tooltip', () => {
-		const counts = changedBuildCounts(4, { generation: 3, changed: ['model:totals'], downstream: [], failing: "Can't plan 1 model: orders: full_refresh false" });
+		const counts = changedBuildCounts(4, { generation: 3, neverBuilt: [], loads: [], pythonAssets: [], changed: ['model:totals'], downstream: [], failing: "Can't plan 1 model: orders: full_refresh false" });
 		expect(counts).toEqual({ changed: 1, neverBuilt: 0, downstream: 0, failing: "Can't plan 1 model: orders: full_refresh false" });
 		expect(changedBuildLabel(counts, 'bar').tooltip).toBe("Plan failing: Can't plan 1 model: orders: full_refresh false");
 	});
 
 	it('shows no planned count while the location\'s plan is failing, and gives the reason as the tooltip', () => {
-		const counts = changedBuildCounts(4, { generation: 3, changed: [], downstream: [], failing: 'Model orders cannot plan a full rebuild' });
+		const counts = changedBuildCounts(4, { generation: 3, neverBuilt: [], loads: [], pythonAssets: [], changed: [], downstream: [], failing: 'Model orders cannot plan a full rebuild' });
 		expect(counts).toEqual({ changed: 4, neverBuilt: 0, downstream: null, failing: 'Model orders cannot plan a full rebuild' });
 		expect(changedBuildLabel(counts, 'bar')).toEqual({ label: 'Build 4 changed', extra: null, tooltip: 'Plan failing: Model orders cannot plan a full rebuild' });
 	});

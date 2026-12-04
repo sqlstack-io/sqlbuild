@@ -29,7 +29,7 @@ export function checksOf(events: readonly RunEvent[]): CheckResult[] {
 	return events
 		.filter((e) => e.type === 'audit_completed')
 		.map((e): CheckResult => {
-			const check = e.check ?? { name: e.message || 'check', outcome: e.level === 'error' ? 'failed' : e.level === 'warn' ? 'warned' : 'passed', rows: null, rowsAre: null, evidenceRows: null, bindingKey: null, resultId: null };
+			const check = e.check ?? { name: e.message || 'check', outcome: e.level === 'error' ? 'failed' : e.level === 'warn' ? 'warned' : 'passed', rows: null, rowsAre: null, evidenceRows: null, bindingKey: null, resultId: null, audit: null };
 			const problem = check.outcome === 'failed' || check.outcome === 'warned';
 			return {
 				id: e.id,

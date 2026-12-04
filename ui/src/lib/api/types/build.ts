@@ -129,11 +129,11 @@ export type NodeBuildStatus = 'current' | 'changed' | 'behind' | 'failed' | 'not
 
 /** Every node's state at one status version of a snapshot. */
 /**
- * What `sqb build --changed` with default options runs, as the location planned it from the synced copy
- * after its last publication or sync: nodes changed themselves, and nodes downstream of them, as keys.
- * `failing` is why that plan failed (both lists empty) or which models it couldn't plan (the lists name the rest).
+ * What the location's plan of `sqb build --changed` runs from the synced copy, each node once as a key, by why: never built, loads,
+ * Python assets, its own change, or only downstream of one. An older server sends only `changed` and `downstream`; the other lists
+ * are then empty. `failing` is why that plan failed (every list empty) or which models it couldn't plan (the lists name the rest).
  */
-export type ChangedBuild = { generation: number; changed: string[]; downstream: string[]; failing: string | null };
+export type ChangedBuild = { generation: number; neverBuilt: string[]; loads: string[]; pythonAssets: string[]; changed: string[]; downstream: string[]; failing: string | null };
 
 /** `changedBuild` is null until the location plans the current snapshot, and from an older server. */
 export type NodeStates = { snapshotId: string | null; version: number; states: Record<string, NodeState>; changedBuild: ChangedBuild | null };

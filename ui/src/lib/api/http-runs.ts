@@ -524,10 +524,12 @@ export function toRunEvent(wire: Wire['RunEventRecord'], runId: string): RunEven
 
 const CHECK_OUTCOMES: Record<string, RunEventCheck['outcome']> = { pass: 'passed', warn: 'warned', error: 'failed', not_run: 'not-run' };
 
-/** A check result's name, outcome and rows from its event; a result with no name recorded is named by its outcome. */
+/** A check result's name, outcome and rows from its event; a column's check is named with its column as the CLI writes it, `unique (order_id)`, and a result with no name recorded is named by its outcome. */
 export function checkOf(wire: Wire['RunEventRecord']): RunEventCheck {
+	const name = wire.check_name ?? wire.outcome ?? 'check';
 	return {
-		name: wire.check_name ?? wire.outcome ?? 'check',
+		name: wire.check_column ? `${name} (${wire.check_column})` : name,
+		audit: wire.check_name ?? null,
 		outcome: CHECK_OUTCOMES[wire.outcome ?? ''] ?? 'skipped',
 		rows: wire.check_rows ?? null,
 		rowsAre: wire.check_rows_are ?? null,

@@ -11,6 +11,7 @@ pub mod model_execution_annotation;
 pub mod model_materialization_label;
 pub mod model_resource_type;
 pub mod old_name_rows;
+pub mod plan_run_nodes;
 pub mod plan_section_page;
 pub mod plan_summary;
 pub mod plan_summary_parts;

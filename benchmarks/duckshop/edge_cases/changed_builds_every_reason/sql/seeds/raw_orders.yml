@@ -1,0 +1,8 @@
+seeds:
+  - name: raw_orders
+    description: Synthetic orders.
+    columns:
+      - name: order_id
+        type: INTEGER
+      - name: region
+        type: VARCHAR

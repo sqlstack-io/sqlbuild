@@ -923,6 +923,15 @@ class ChangedBuildPublicationTestCase:
 
 
 @dataclass(frozen=True)
+class ChangedBuildEveryReasonTestCase:
+    description: str
+    excluded: str
+    edited_model: str
+    edit: tuple[str, str]
+    expected_published: dict[str, list[str]]
+
+
+@dataclass(frozen=True)
 class NoDynamicAdapterSyncTestCase:
     description: str
     fixture: str

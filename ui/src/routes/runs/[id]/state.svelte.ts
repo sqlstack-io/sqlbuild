@@ -15,7 +15,7 @@ import { holdsText, QUICK, toggleText } from './utils/log-query';
 import { isActiveRun } from '$lib/status';
 import { formatStamp } from '$lib/format/time';
 import type { BottomTab } from './types';
-import { bannersFor, currentNodes, groupNodes, latestAttempts, progressOf, runCostOf, spanVersions } from './utils';
+import { bannersFor, currentNodes, groupNodes, latestAttempts, progressOf, runCostOf, spanVersions, baseVersion } from './utils';
 import type { RowState } from './utils/run-tree';
 import { groupRetryRows } from './utils/group-retry-rows';
 
@@ -140,6 +140,7 @@ export function createRunDetailState(runId: string) {
 	const run = $derived(detail?.run ?? null);
 	// The versions a group run has gone through, when more than one, and when each was published: read only for
 	// such a run, and again only when its versions change.
+	const startedFrom = $derived(baseVersion(run, detail?.children ?? []));
 	const versions = $derived(spanVersions(run, detail?.children ?? [], run && isActiveRun(run.status) ? (app.snapshot?.generation ?? null) : null));
 	/** The newest version the run or any of its started jobs is on, whether or not its jobs differ. */
 	const newestStarted = $derived(Math.max(run?.snapshotGeneration ?? 0, ...(detail?.children ?? []).flatMap((c) => (c.startedAt && c.snapshotGeneration !== null ? [c.snapshotGeneration] : []))));
@@ -466,6 +467,10 @@ export function createRunDetailState(runId: string) {
 		},
 		get run() {
 			return run;
+		},
+		/** The version a group's jobs started from, which a job's row tags its own version against. */
+		get baseVersion() {
+			return startedFrom;
 		},
 		/** The versions a group's members started on, oldest first, when more than one; empty otherwise. */
 		get versions() {

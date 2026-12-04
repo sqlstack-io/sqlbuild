@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Run, RunNode } from '$lib/api';
-import { attemptLabel, currentNodes, memberVersionTag, spanVersions, retriedMembers } from './members';
+import { attemptLabel, baseVersion, currentNodes, memberVersionTag, spanVersions, retriedMembers } from './members';
 
 const member = (id: string, jobKey: string, memberAttempt: number | null, rerunOfRunId: string | null = null) =>
 	({ id, jobKey, memberAttempt, rerunOfRunId, parentRunId: 'group' }) as unknown as Run;
@@ -48,13 +48,19 @@ describe('the versions of a group run', () => {
 		expect(spanVersions(group(42), [run(42), run(null)], null)).toEqual([]);
 	});
 
-	it("tags a member only when its version differs from its group's", () => {
-		const group = run(41);
-		expect(memberVersionTag(run(42), group)).toBe('v42');
-		expect(memberVersionTag(run(41), group)).toBeNull();
-		expect(memberVersionTag(run(null), group)).toBeNull();
+	it("starts a group's jobs from the oldest version one started on, or the run's own until one starts", () => {
+		// Queued on v41, every job started on v42 once it was published.
+		expect(baseVersion(group(41), [run(42), run(43), run(41, null)])).toBe(42);
+		expect(baseVersion(group(41), [run(42, null)])).toBe(41);
+		expect(baseVersion(null, [])).toBeNull();
+	});
+
+	it('tags a member only when its version differs from the one its group started from', () => {
+		expect(memberVersionTag(run(42), 41)).toBe('v42');
+		expect(memberVersionTag(run(41), 41)).toBeNull();
+		expect(memberVersionTag(run(null), 41)).toBeNull();
 		expect(memberVersionTag(run(42), null)).toBeNull();
-		expect(memberVersionTag(run(42, null), group)).toBeNull();
+		expect(memberVersionTag(run(42, null), 41)).toBeNull();
 	});
 });
 

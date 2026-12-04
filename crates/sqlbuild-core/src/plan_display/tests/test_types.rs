@@ -128,3 +128,10 @@ pub(super) struct PlanSummaryTestCase {
     pub(super) counts: crate::plan_display::models::PlanSummaryCounts,
     pub(super) expected_parts: &'static [&'static str],
 }
+
+/// A plan document and the nodes it runs, by list: never built, loads, Python assets, changed and downstream.
+pub(super) struct RunNodesTestCase {
+    pub(super) description: &'static str,
+    pub(super) plan: fn() -> serde_json::Value,
+    pub(super) expected_lists: [&'static [&'static str]; 5],
+}
