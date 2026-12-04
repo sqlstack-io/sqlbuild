@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { MAX_DRAWN } from '$lib/lineage/folder-graph';
+	import { groupedCount } from '$lib/format/plural';
 
 	// Shown over a graph instead of laying out more cards than the browser can, with ways to draw fewer.
 	let { count, actions }: { count: number; actions?: Snippet } = $props();
@@ -9,7 +10,7 @@
 <div class="graph-too-many">
 	<div class="too-many-card" role="status">
 		<strong>Too many nodes to draw at once</strong>
-		<p>{count.toLocaleString('en')} cards · limit {MAX_DRAWN.toLocaleString('en')}</p>
+		<p>{groupedCount(count)} cards · limit {groupedCount(MAX_DRAWN)}</p>
 		{#if actions}<div class="too-many-actions">{@render actions()}</div>{/if}
 	</div>
 </div>

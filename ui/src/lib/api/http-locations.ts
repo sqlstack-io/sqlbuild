@@ -2,6 +2,7 @@ import { shortName } from '$lib/build-area/labels';
 import type { components } from '$control/schema.d.ts';
 import type { Location, LocationHealth, PlatformEvent, Snapshot, WarehouseSync } from './types';
 import type { ConnectionDetails, ConnectionTest, EffectiveWarehouse, LocationDetail, LocationVerdictFact, MissingProviderSecrets, PoolCapWarning, LocationInstance, LocationSummary, WarehouseConnection, WarehouseTableSync } from './types/platform';
+import { groupedCount } from '$lib/format/plural';
 
 type Wire = components['schemas'];
 
@@ -220,7 +221,7 @@ function readCauseOf(health: SyncHealth): string {
 				: health.error
 				? 'the read failed'
 				: 'the read failed; the location’s log has why';
-	const page = health.page_limit ? `, on a page of ${health.page_limit.toLocaleString('en-US')} ${health.table === 'statistics' ? 'relations' : 'rows'}` : '';
+	const page = health.page_limit ? `, on a page of ${groupedCount(health.page_limit)} ${health.table === 'statistics' ? 'relations' : 'rows'}` : '';
 	return `: ${reason}${page}`;
 }
 

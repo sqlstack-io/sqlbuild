@@ -30,6 +30,7 @@
 	import { formatStamp } from '$lib/format/time';
 	import { attemptFailure } from '$lib/run/failure';
 	import { countsText, QUEUED_FOLD, visibleRows, type RowCounts, type RowState, type TreeRow, type VisibleRow } from './utils/run-tree';
+	import { groupedCount } from '$lib/format/plural';
 
 	let {
 		tree,
@@ -302,7 +303,7 @@
 								<button class="caret" aria-label={line.open ? 'Close the queued jobs' : 'Open the queued jobs'} onclick={() => toggleOpen(QUEUED_FOLD, line.open)}><ChevronRightIcon size={13} class={line.open ? 'open' : ''} /></button>
 								<span class="sb-mark" data-state="waiting"></span>
 								<span class="label">{line.jobs} jobs queued</span>
-								<span class="counts"><span class="total">{line.nodes.toLocaleString('en')}</span></span>
+								<span class="counts"><span class="total">{groupedCount(line.nodes)}</span></span>
 							</div>
 							{#if mode === 'timeline'}<div class="track"><span class="note waiting">waiting for a slot or their upstream jobs</span></div>{/if}
 						</div>
@@ -334,7 +335,7 @@
 									{#if r.kind === 'job' && r.run?.staleReads.length}{@const s = r.run.staleReads}<span class="stale" data-testid="stale-mark" title="Read {s.length === 1 ? 'a node' : `${s.length} nodes`} built earlier in this run on an older version and changed since; open the job for which"><TriangleAlertIcon size={12} /></span>{/if}
 									{#if version}{@const at = publishedAt(r.run!.snapshotGeneration)}<span class="version" title="Started on {version}{at ? `, published ${formatStamp(at)}` : ''}; the run's jobs started on v{baseVersion}">{version}</span>{/if}
 								{/if}
-								{#if r.kind !== 'node'}<span class="counts">{#if r.counts.failed}<b>{r.counts.failed} failed</b>{/if}<span class="total">{r.counts.total.toLocaleString('en')}</span></span>{/if}
+								{#if r.kind !== 'node'}<span class="counts">{#if r.counts.failed}<b>{r.counts.failed} failed</b>{/if}<span class="total">{groupedCount(r.counts.total)}</span></span>{/if}
 							</div>
 							{#if mode === 'timeline'}
 								<div class="track">

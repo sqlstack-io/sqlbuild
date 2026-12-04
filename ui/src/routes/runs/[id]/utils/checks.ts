@@ -1,6 +1,7 @@
 // A node's checks from their results in the run, problems first, and the short form a node's one log line uses. Pure.
 
 import type { RunEvent } from '$lib/api';
+import { groupedCount } from '$lib/format/plural';
 
 export type CheckOutcome = 'failed' | 'warned' | 'passed' | 'skipped' | 'not-run';
 export type CheckResult = {
@@ -52,7 +53,7 @@ export function worstCheck(checks: readonly CheckResult[]): CheckOutcome | null 
 	return checks.length ? checks.reduce((w, c) => (RANK[c.outcome] < RANK[w] ? c.outcome : w), 'passed' as CheckOutcome) : null;
 }
 
-const rows = (c: CheckResult) => `${(c.count ?? 0).toLocaleString('en-GB')} ${c.noun ?? (c.count === 1 ? 'row' : 'rows')}`;
+const rows = (c: CheckResult) => `${groupedCount(c.count ?? 0)} ${c.noun ?? (c.count === 1 ? 'row' : 'rows')}`;
 
 /**
  * The checks on a node's one line: all passing is counted ("5 checks passed"); one or two problems are

@@ -2,7 +2,7 @@
 
 import type { ConnectionDetails, ConnectionTest, WarehouseConnection } from '$lib/api';
 import { formatAgo, formatIn } from '$lib/format/time';
-import { plural } from '$lib/format/plural';
+import { groupedCount, plural } from '$lib/format/plural';
 
 const AUTH_LABEL: Record<string, string> = {
 	key_pair: 'Key pair',
@@ -41,7 +41,7 @@ const TRIGGER: Record<ConnectionTest['trigger'], string> = { startup: 'startup',
 export function lastCheckLine(test: ConnectionTest): string {
 	const d = new Date(test.at);
 	const parts = [`${test.outcome === 'ok' ? 'passed' : 'failed'} at ${pad(d.getHours())}:${pad(d.getMinutes())} (${TRIGGER[test.trigger]})`];
-	if (test.durationMs > 0) parts.push(`${test.durationMs.toLocaleString('en')} ms`);
+	if (test.durationMs > 0) parts.push(`${groupedCount(test.durationMs)} ms`);
 	return parts.join(' · ');
 }
 

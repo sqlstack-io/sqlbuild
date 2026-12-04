@@ -8,6 +8,7 @@ import { folderOf } from '$lib/lineage/catalog-graph';
 import { nodeLabel } from '$lib/operate/labels';
 import { canSelectByPath } from '$lib/project-layout';
 import { latestAttempts } from './members';
+import { groupedCount } from '$lib/format/plural';
 
 /**
  * The states a row can be in, the one it shows first: a row takes the first state inside it. Running
@@ -65,7 +66,7 @@ export type TreeRow = {
 /** Jobs smaller than this list their nodes with no folder level. */
 /** A row's counts in a line, problems first: "1 failed · 4 not run · 2 skipped · 93 built"; waiting only while the run is live. */
 export function countsText(c: RowCounts, live: boolean): string {
-	return [c.failed && `${c.failed} failed`, c.running && `${c.running} running`, c.not_run && `${c.not_run} not run`, c.skipped && `${c.skipped} skipped`, live && c.waiting && `${c.waiting.toLocaleString('en')} waiting`, c.built && `${c.built.toLocaleString('en')} built`]
+	return [c.failed && `${c.failed} failed`, c.running && `${c.running} running`, c.not_run && `${c.not_run} not run`, c.skipped && `${c.skipped} skipped`, live && c.waiting && `${groupedCount(c.waiting)} waiting`, c.built && `${groupedCount(c.built)} built`]
 		.filter(Boolean)
 		.join(' · ');
 }

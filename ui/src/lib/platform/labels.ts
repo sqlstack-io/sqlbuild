@@ -2,6 +2,7 @@
 
 import { formatAgo, formatIn, formatStamp } from '$lib/format/time';
 import type { SyncNowState } from './sync-now';
+import { groupedCount } from '$lib/format/plural';
 
 import type {
 	AccountSource,
@@ -285,7 +286,7 @@ export function syncWords(state: SyncNowState, now: number): ActionWords {
 			return { tone: 'running', label: requestedLabel(state.at, now), title };
 		case 'running': {
 			const r = state.running;
-			return { tone: 'running', label: `syncing · ${r.position}/${r.kinds} kinds · ${r.rows.toLocaleString('en-US')} rows${r.startedAt ? ` · ${elapsed(r.startedAt, now)}` : ''}`, title };
+			return { tone: 'running', label: `syncing · ${r.position}/${r.kinds} kinds · ${groupedCount(r.rows)} rows${r.startedAt ? ` · ${elapsed(r.startedAt, now)}` : ''}`, title };
 		}
 		case 'stalled':
 			return { tone: 'warning', label: `sync stalled · ${state.running.position}/${state.running.kinds} · no progress for ${elapsed(state.progressAt, now)}`, title };
