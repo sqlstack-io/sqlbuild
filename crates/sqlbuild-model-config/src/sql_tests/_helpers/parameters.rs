@@ -7,6 +7,7 @@ use crate::sql_tests::models::{SqlTestCase, SqlTestParameter};
 use crate::sql_values::errors::SqlValueFailure;
 use crate::sql_values::main::normalize_sql_value::normalize_sql_value;
 use crate::sql_values::models::{RawKey, RawSqlValue, SqlValueLimits};
+use sqlbuild_core::identifier_text::main::is_ascii_identifier::is_ascii_identifier;
 
 type Entries = [(RawKey, RawSqlValue)];
 type Parsed<T> = Result<T, String>;
@@ -25,18 +26,9 @@ fn key_text(key: &RawKey) -> &str {
     }
 }
 
-/// `^[A-Za-z_][A-Za-z0-9_]*$` under `fullmatch`.
-pub(crate) fn is_identifier(text: &str) -> bool {
-    let mut characters = text.chars();
-    characters
-        .next()
-        .is_some_and(|first| first.is_ascii_alphabetic() || first == '_')
-        && characters.all(|character| character.is_ascii_alphanumeric() || character == '_')
-}
-
 fn identifier(key: &RawKey, label: &str, file_path: &str) -> Parsed<String> {
     match key {
-        RawKey::Str(text) if is_identifier(text) => Ok(text.clone()),
+        RawKey::Str(text) if is_ascii_identifier(text) => Ok(text.clone()),
         _ => Err(format!(
             "TEST() {label} name in '{file_path}' must be a SQL identifier"
         )),

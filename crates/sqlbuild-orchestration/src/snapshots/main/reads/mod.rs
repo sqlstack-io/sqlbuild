@@ -4,6 +4,7 @@ pub mod current_snapshot_record;
 pub(crate) mod decode_published_row;
 pub mod list_person_snapshots;
 pub(crate) mod listing_read;
+pub(crate) mod named_warehouse;
 pub mod node_hashes;
 pub(crate) mod read_current_record;
 pub mod read_person_node_sql;

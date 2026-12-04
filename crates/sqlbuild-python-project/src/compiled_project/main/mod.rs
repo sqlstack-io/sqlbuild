@@ -5,6 +5,7 @@ pub mod family_fact;
 pub mod install;
 pub mod materialization;
 pub mod model_facts;
+pub mod named_warehouses;
 pub mod plain_value;
 pub mod python_column_fact;
 pub mod python_column_facts;

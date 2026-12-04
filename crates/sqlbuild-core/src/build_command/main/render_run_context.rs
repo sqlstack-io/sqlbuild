@@ -3,7 +3,7 @@
 use crate::build_command::_helpers::text::{display_value, sanitize};
 use crate::build_command::constants::{CONTEXT_LABEL_WIDTH, NOT_SET};
 use crate::build_command::models::RunContextFacts;
-use crate::cli_text::models::{CliDocument, CliStyle};
+use crate::cli_text::models::{CliDocument, CliStyle, NamedWarehouseText, WarehousePlacement};
 use crate::number_text::main::format_thousands::format_thousands;
 
 /// `true`, the nodes of the named jobs that rebuild theirs from scratch, or `false`.
@@ -32,12 +32,23 @@ pub fn render_run_context(facts: &RunContextFacts, style: CliStyle) -> String {
         || NOT_SET.to_owned(),
         |(warehouse, source)| format!("{} ({source})", sanitize(warehouse)),
     );
-    for (job, job_warehouse) in &facts.job_warehouses {
-        warehouse.push_str(&format!(
-            "; nodes of job {} on {}",
-            sanitize(job),
-            sanitize(job_warehouse)
-        ));
+    for NamedWarehouseText {
+        owner,
+        name,
+        placement,
+    } in &facts.job_warehouses
+    {
+        let (job, name) = (sanitize(owner), sanitize(name));
+        warehouse.push_str(&match placement {
+            WarehousePlacement::Applied(job_warehouse) => format!(
+                "; nodes of job {job} on {} ({name})",
+                sanitize(job_warehouse)
+            ),
+            WarehousePlacement::NotApplied(reason) => format!(
+                "; warehouse {name} of job {job} not applied: {}",
+                sanitize(reason)
+            ),
+        });
     }
     let rows: Vec<(String, String)> = [
         ("command", sanitize(&facts.command)),

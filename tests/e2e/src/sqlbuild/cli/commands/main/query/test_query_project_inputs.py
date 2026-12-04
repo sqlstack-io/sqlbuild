@@ -199,9 +199,10 @@ def test_given_target_connections_when_running_query_then_selected_target_databa
     (
         QueryConnectionConfigErrorTestCase(
             description="target warehouse under an adapter without warehouses",
-            project_toml=TARGETS_PROJECT_TOML + '\n[targets.dev.warehouses]\nquery = "ORDERS_WH"\n',
+            project_toml=TARGETS_PROJECT_TOML
+            + '\n[targets.dev.warehouses]\norders = "ORDERS_WH"\n',
             expected_stderr_fragment=(
-                "[targets.dev.warehouses] selects a query warehouse, but the 'duckdb' adapter "
+                "[targets.dev.warehouses] sets orders, but the 'duckdb' adapter "
                 "has no warehouse to select"
             ),
         ),

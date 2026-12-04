@@ -1,5 +1,7 @@
 //! A target's publishable connection settings: named fields only, so no secret value can leak.
 
+use std::collections::BTreeMap;
+
 use serde_json::{Map, Value};
 
 use crate::snapshots::_helpers::connection_settings::{auth_method, first};
@@ -29,5 +31,6 @@ pub fn connection_details(adapter: &str, settings: &Map<String, Value>) -> Conne
             .flatten(),
         auth_method: auth_method(settings, file_key.is_some()),
         warehouses: Vec::new(),
+        names: BTreeMap::new(),
     }
 }

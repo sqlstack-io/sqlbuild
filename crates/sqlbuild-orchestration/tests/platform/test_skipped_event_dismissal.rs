@@ -80,10 +80,17 @@ fn given_a_skipped_unreadable_event_when_a_person_dismisses_it_then_it_leaves_pr
             commit(transaction).await.expect("stored");
             skip_unreadable(store).await;
             let skipped = || async {
-                read_person_problems(store, admin, DefaultRole::None)
-                    .await
-                    .expect("problems")
-                    .skipped_events
+                read_person_problems(
+                    store,
+                    admin,
+                    (
+                        DefaultRole::None,
+                        crate::runs::models::RunLogRetention::default(),
+                    ),
+                )
+                .await
+                .expect("problems")
+                .skipped_events
             };
             let listed = skipped().await;
             assert_eq!(

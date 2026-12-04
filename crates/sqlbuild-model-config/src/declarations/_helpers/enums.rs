@@ -1,10 +1,11 @@
 //! `_parse_enum_declaration` for model-header enums.
 
-use crate::declarations::_helpers::names::{declaration_name, identifier, is_identifier};
+use crate::declarations::_helpers::names::{declaration_name, identifier};
 use crate::declarations::constants::{INTEGER_TYPE, VARCHAR_TYPE};
 use crate::declarations::errors::DeclarationFailure;
 use crate::declarations::models::{DeclarationSite, EnumFacts, EnumValue};
 use crate::sql_values::models::{RawKey, RawSqlValue};
+use sqlbuild_core::identifier_text::main::is_ascii_identifier::is_ascii_identifier;
 
 type Members = Result<Vec<(String, EnumValue)>, DeclarationFailure>;
 
@@ -20,7 +21,7 @@ fn shorthand(raw: &[RawSqlValue], file_path: &str, enum_name: &str) -> Members {
                 "{file_path} enum '{enum_name}' shorthand members must be identifiers"
             )));
         };
-        if !is_identifier(name) {
+        if !is_ascii_identifier(name) {
             return Err(parse(format!(
                 "{file_path} enum '{enum_name}' shorthand members must be identifiers"
             )));

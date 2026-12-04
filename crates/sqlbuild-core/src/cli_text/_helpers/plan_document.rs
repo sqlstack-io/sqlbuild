@@ -12,7 +12,9 @@ use crate::cli_text::constants::{
     IGNORED_AUDIT_FAILURES_NOTICE, PLAN_READY_TITLE, PRE_SQL_INGRESS_PHASE, PYTHON_INGRESS_TITLE,
     PYTHON_READ_SIDE_TITLE, READ_SIDE_PHASE,
 };
-use crate::cli_text::models::{CliStyle, ModelPlanText, PlanTextReport};
+use crate::cli_text::models::{
+    CliStyle, ModelPlanText, NamedWarehouseText, PlanTextReport, WarehousePlacement,
+};
 
 /// `job a` or `jobs a, b`.
 fn job_list(jobs: &[String]) -> String {
@@ -38,8 +40,35 @@ fn header_lines(report: &PlanTextReport, full_refresh: bool) -> Vec<String> {
             job_list(&report.ignore_audit_failure_jobs)
         )));
     }
-    for (job, warehouse) in &report.job_warehouses {
-        lines.push(format!("Nodes of job {job} run on warehouse {warehouse}"));
+    for NamedWarehouseText {
+        owner,
+        name,
+        placement,
+    } in &report.job_warehouses
+    {
+        lines.push(match placement {
+            WarehousePlacement::Applied(warehouse) => {
+                format!("Nodes of job {owner} run on warehouse {warehouse} ({name})")
+            }
+            WarehousePlacement::NotApplied(reason) => {
+                format!("Warehouse {name} of job {owner} is not applied: {reason}")
+            }
+        });
+    }
+    for NamedWarehouseText {
+        owner,
+        name,
+        placement,
+    } in &report.model_warehouses
+    {
+        lines.push(match placement {
+            WarehousePlacement::Applied(warehouse) => {
+                format!("Model {owner} runs on warehouse {warehouse} ({name})")
+            }
+            WarehousePlacement::NotApplied(reason) => {
+                format!("Warehouse {name} of model {owner} is not applied: {reason}")
+            }
+        });
     }
     lines
 }

@@ -13,7 +13,6 @@ use sqlbuild_core::cli_text::models::{
     SchemaFindingText, SeedPlanText, SourceFreshnessText, SourceLoadPlanText,
 };
 use sqlbuild_core::plan_display::main::format_query_diff::format_query_diff;
-use std::collections::BTreeMap;
 
 use crate::plan_output::_helpers::cursor_details::CursorDetails;
 use crate::plan_output::_helpers::cursor_details::DEFERRED;
@@ -37,8 +36,9 @@ use sqlbuild_python_base::records::main::fields::mapping_get::mapping_get;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_front::cursor::main::scalars::sentinel_to_token::sentinel_to_token;
 use sqlbuild_python_project::compiled_project::constants::{
-    JOB_IGNORED_AUDIT_FAILURES_KEY, JOB_WAREHOUSES_KEY,
+    JOB_IGNORED_AUDIT_FAILURES_KEY, JOB_WAREHOUSES_KEY, MODEL_WAREHOUSES_KEY,
 };
+use sqlbuild_python_project::compiled_project::main::named_warehouses::named_warehouses;
 
 const SKIP_ACTION: &str = "skip";
 const QUERY_CHANGED: &str = "query_changed";
@@ -449,18 +449,6 @@ fn provider_usages(
     Ok(usages)
 }
 
-/// The plan metadata's named jobs and the warehouses their nodes run on.
-pub(crate) fn job_warehouses(metadata: &Bound<'_, PyAny>) -> PyResult<Vec<(String, String)>> {
-    let value: Bound<'_, PyAny> = mapping_get(metadata, JOB_WAREHOUSES_KEY)?;
-    if value.is_none() {
-        return Ok(Vec::new());
-    }
-    Ok(value
-        .extract::<BTreeMap<String, String>>()?
-        .into_iter()
-        .collect())
-}
-
 /// `str(item)` of a metadata tuple or list, else nothing.
 fn metadata_names(value: Option<Bound<'_, PyAny>>) -> PyResult<Vec<String>> {
     match value {
@@ -622,7 +610,8 @@ pub(crate) fn report(arguments: &KeywordArguments<'_>) -> PyResult<PlanTextRepor
             &metadata,
             JOB_IGNORED_AUDIT_FAILURES_KEY,
         )?))?,
-        job_warehouses: job_warehouses(&metadata)?,
+        job_warehouses: named_warehouses(&metadata, JOB_WAREHOUSES_KEY)?,
+        model_warehouses: named_warehouses(&metadata, MODEL_WAREHOUSES_KEY)?,
         audits: native_field(&plan, "selected_audit_names")?.extract()?,
         audits_not_run: audits_not_run(&plan)?,
     })
