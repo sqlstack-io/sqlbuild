@@ -1,4 +1,5 @@
 import dagre from '@dagrejs/dagre';
+import { stackSafeLayout } from './dagre-layout';
 import type { Node, Edge } from '@xyflow/svelte';
 // Before Svelte Flow measures a card, it is the default card's size.
 import { BOX_HEADER, BOX_PAD, CARD_HEIGHT, CARD_WIDTH, MARGIN } from './geometry';
@@ -117,7 +118,7 @@ type Rect = { x: number; y: number; width: number; height: number };
 export function layoutCompound(nodes: Node[], edges: Edge[], { size, nodesep, minBoxWidth = 0 }: { size: (n: Node) => { width: number; height: number }; nodesep: number; minBoxWidth?: number }): Node[] {
 	const children = Map.groupBy(nodes.filter((n) => n.parentId), (n) => n.parentId!);
 	const parentOf = new Map(nodes.map((n) => [n.id, n.parentId ?? null]));
-	const g = new dagre.graphlib.Graph({ compound: true });
+	const g = new dagre.graphlib.Graph({ compound: true, multigraph: true });
 	g.setGraph({ rankdir: 'LR', ranksep: 64 / COMPOUND_STEPS, nodesep, marginx: 0, marginy: 0, ranker: rankLongestPaths });
 	g.setDefaultEdgeLabel(() => ({}));
 	for (const n of nodes) g.setNode(n.id, children.has(n.id) ? {} : size(n));
@@ -131,7 +132,7 @@ export function layoutCompound(nodes: Node[], edges: Edge[], { size, nodesep, mi
 		ids.push(end);
 	}
 	setRankedEdges(g, ids, pairs, longestPaths(ids, pairs));
-	dagre.layout(g);
+	stackSafeLayout(g);
 
 	const abs = new Map<string, Rect>();
 	const rectOf = (n: Node): Rect => {
