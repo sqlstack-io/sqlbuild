@@ -73,3 +73,28 @@ class CloneDestinationTableTypeTestCase:
     model_names: tuple[str, ...]
     transient_model_names: frozenset[str]
     expected_clone_statements: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class CloneConcurrencyTestCase:
+    description: str
+    table_count: int
+    concurrency: int
+    parties: int
+    expected_peak: int
+    expected_opened: int
+
+
+@dataclass(frozen=True)
+class CloneFailureTestCase:
+    description: str
+    table_count: int
+    refused_connection: int
+    expected_reported: int
+
+
+@dataclass(frozen=True)
+class CloneOrderingTestCase:
+    description: str
+    concurrency: int
+    expected_before: tuple[tuple[tuple[str, str], tuple[str, str]], ...]

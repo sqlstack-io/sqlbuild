@@ -2,6 +2,8 @@
 
 use crate::effective::models::{MergeRule, TargetField};
 
+/// How many relations a clone copies at once when no command, job, target or config file sets a limit.
+pub const DEFAULT_CLONE_CONCURRENCY: i64 = 8;
 /// The connection key naming the system a connection reaches; never passed to a warehouse driver.
 pub const CONNECTION_KIND_KEY: &str = "kind";
 /// Settings only `http` connections take, which a warehouse connection refuses.

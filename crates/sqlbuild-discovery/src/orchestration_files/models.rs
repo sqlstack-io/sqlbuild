@@ -121,6 +121,8 @@ pub enum JobWorkFile {
     Clone {
         from: Positioned<String>,
         hard_copy: bool,
+        /// `clone.concurrency`: the most relations a run copies at once.
+        concurrency: Option<u32>,
     },
     /// `[janitor]`: archive and drop what the target no longer builds; the job has no selection.
     Janitor(JanitorFile),

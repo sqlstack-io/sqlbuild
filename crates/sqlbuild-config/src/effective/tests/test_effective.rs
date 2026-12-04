@@ -1,5 +1,6 @@
 use crate::effective::errors::EffectiveConfigError;
 use crate::effective::main::default_connection_name::default_connection_name;
+use crate::effective::main::effective_clone_concurrency::effective_clone_concurrency;
 use crate::effective::main::effective_concurrency::effective_concurrency;
 use crate::effective::main::effective_connection::effective_connection;
 use crate::effective::main::effective_ignore_audit_failures::effective_ignore_audit_failures;
@@ -13,8 +14,9 @@ use crate::effective::models::{
 };
 use crate::effective::tests::helpers::{entries, field_value, local_layer, project_layer};
 use crate::effective::tests::test_types::{
-    AuditFailureTestCase, ConcurrencyTestCase, ConnectionTestCase, DefaultConnectionTestCase,
-    MergeTestCase, MessageTestCase, Pairs, TargetNameTestCase, UnionTestCase,
+    AuditFailureTestCase, CloneConcurrencyTestCase, ConcurrencyTestCase, ConnectionTestCase,
+    DefaultConnectionTestCase, MergeTestCase, MessageTestCase, Pairs, TargetNameTestCase,
+    UnionTestCase,
 };
 use crate::effective::types::Entries;
 
@@ -331,6 +333,61 @@ fn given_concurrency_layers_when_resolving_then_cli_beats_target_beats_settings(
             target: test_case.target,
             settings: test_case.settings,
         });
+        assert_eq!(
+            resolved.limit, test_case.expected_limit,
+            "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_clone_concurrency_layers_when_resolving_then_only_an_unset_limit_defaults_to_eight() {
+    let test_cases = [
+        CloneConcurrencyTestCase {
+            description: "nothing set clones eight at once",
+            layers: ConcurrencyLayers {
+                requested: None,
+                target: None,
+                settings: 1,
+            },
+            settings_set: false,
+            expected_limit: 8,
+        },
+        CloneConcurrencyTestCase {
+            description: "an explicit [settings] concurrency of 1 keeps the clone serial",
+            layers: ConcurrencyLayers {
+                requested: None,
+                target: None,
+                settings: 1,
+            },
+            settings_set: true,
+            expected_limit: 1,
+        },
+        CloneConcurrencyTestCase {
+            description: "the target beats the settings",
+            layers: ConcurrencyLayers {
+                requested: None,
+                target: Some(3),
+                settings: 6,
+            },
+            settings_set: true,
+            expected_limit: 3,
+        },
+        CloneConcurrencyTestCase {
+            description: "--concurrency, or a job's concurrency, beats the target",
+            layers: ConcurrencyLayers {
+                requested: Some(2),
+                target: Some(3),
+                settings: 6,
+            },
+            settings_set: true,
+            expected_limit: 2,
+        },
+    ];
+
+    for test_case in test_cases {
+        let resolved = effective_clone_concurrency(&test_case.layers, test_case.settings_set);
         assert_eq!(
             resolved.limit, test_case.expected_limit,
             "{}",

@@ -99,6 +99,7 @@ retention_days = 14
 | --- | --- |
 | `clone.from` | Source target to copy from (must be configured and differ from the job's target) |
 | `clone.hard_copy` | `true` to copy data even where zero-copy cloning is available |
+| `clone.concurrency` | Most relations a run copies at once; overrides the target's and project's `concurrency` |
 | `janitor.retention_days` | Overrides project `retention_days` |
 | `janitor.direct_state_history_versions` | Overrides how many state-history versions are kept |
 | `janitor.keep_in_use` | `true` to keep relations read within `in_use_window` |

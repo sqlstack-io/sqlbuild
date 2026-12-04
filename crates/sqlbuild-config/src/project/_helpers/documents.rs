@@ -210,11 +210,19 @@ fn sections(payload: &Entries) -> Loaded<Fields> {
              {ALLOW_MISSING_SECRETS_KEY}"
         )));
     }
+    let settings: Option<&ConfigValue> = get(payload, "settings");
+    let setting_keys: Vec<String> = coerce_mapping(
+        settings,
+        Place {
+            file: PROJECT_FILE,
+            label: "settings",
+        },
+    )
+    .map(setting_overrides)
+    .unwrap_or_default();
     Ok(vec![
-        (
-            "settings",
-            load_settings(get(payload, "settings"), PROJECT_FILE)?,
-        ),
+        ("settings", load_settings(settings, PROJECT_FILE)?),
+        ("setting_keys", Built::FrozenSet(setting_keys)),
         (
             "scopes",
             load_policy_flag(

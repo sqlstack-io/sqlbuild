@@ -3662,7 +3662,7 @@ export interface components {
          * @description What a clone or janitor run did to one relation, view or function, beside its outcome; build runs have none.
          * @enum {string}
          */
-        NodeAction: "cloned" | "copied" | "recreated_view" | "recreated_function" | "missing_in_origin" | "missing_dependency" | "failed" | "archived" | "deleted" | "dropped" | "recorded" | "pruned";
+        NodeAction: "cloned" | "copied" | "recreated_view" | "recreated_function" | "missing_in_origin" | "missing_dependency" | "stale_input" | "failed" | "archived" | "deleted" | "dropped" | "recorded" | "pruned";
         /**
          * @description Where a node stands: built and current, or why not.
          * @enum {string}

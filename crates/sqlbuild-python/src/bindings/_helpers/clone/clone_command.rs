@@ -319,7 +319,8 @@ fn clone<'py>(
             invocation.style,
         ),
     )?;
-    let (result, elapsed) = execute_clone_plan(request, invocation, (&pipeline, connection))?;
+    let (result, elapsed) =
+        execute_clone_plan(request, invocation, (&pipeline, config, connection))?;
     timings.push((EXECUTION_PHASE.to_owned(), elapsed));
     Ok((pipeline, result, timings))
 }

@@ -211,6 +211,9 @@ Worker limit precedence for `build`, `test`, `audit`, `seed`, `load`, and `scena
 4. `[settings] concurrency` in `sqlbuild_local.toml`
 5. `[settings] concurrency` in `sqlbuild_project.toml` (default `1`)
 
+`sqb clone` follows the same order, with a clone job's `clone.concurrency` in place of named
+jobs, but defaults to `8` when no layer sets a value ([clone](../cli/clone.md)).
+
 Values must be integers >= 1 (`D001` otherwise). See [Concurrency](concurrency.md) for
 orchestrated run limits.
 

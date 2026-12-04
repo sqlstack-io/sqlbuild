@@ -59,7 +59,9 @@ _CLONE: WorkerExecutionTestCase = WorkerExecutionTestCase(
     default_job_files={
         "orchestration/jobs/annual_orders_job.toml": (
             'name = "annual_orders_job"\ndescription = "Copy orders from production."\n'
-            'select = "orders order_totals"\n' + _SCHEDULE + '\n[clone]\nfrom = "production"\n'
+            'select = "orders order_totals"\n'
+            + _SCHEDULE
+            + '\n[clone]\nfrom = "production"\nconcurrency = 2\n'
         ),
     },
     warehouse_setup=lambda path: (
