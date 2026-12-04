@@ -16,7 +16,6 @@ from sqlbuild._native import (
     TableTypeDowngradePolicy,
     TargetConfig,
     TargetDiffConfig,
-    TargetWarehousesConfig,
     resolve_target_config,
 )
 from tests.unit.src.sqlbuild.spec.contracts.main._test_types import (
@@ -51,7 +50,9 @@ _FULL_TARGET: TargetConfig = TargetConfig(
         max_models=4, max_duration="1h", max_duration_seconds=3600, remediation="stop"
     ),
     diff=TargetDiffConfig(max_full_rows=10),
-    warehouses=TargetWarehousesConfig(build="build_wh", query="query_wh"),
+    warehouses={"large": "build_wh", "small": "query_wh"},
+    build_warehouse="large",
+    query_warehouse="small",
 )
 
 
@@ -258,36 +259,52 @@ def test_given_missing_origin_policy_when_resolving_then_local_overrides_project
     "test_case",
     [
         TargetWarehousesResolutionTestCase(
-            description="local query group overrides only the query group",
-            project_warehouses=TargetWarehousesConfig(build="BUILD_WH", query="ADHOC_WH"),
-            local_warehouses=TargetWarehousesConfig(query="LOCAL_ADHOC_WH"),
-            expected_warehouses=TargetWarehousesConfig(build="BUILD_WH", query="LOCAL_ADHOC_WH"),
+            description="local names add to and override project names; a local group overrides only its own",
+            project_target=TargetConfig(
+                warehouses={"large": "BUILD_WH", "small": "ADHOC_WH"},
+                build_warehouse="large",
+                query_warehouse="small",
+            ),
+            local_target=LocalTargetConfig(
+                warehouses={"small": "LOCAL_ADHOC_WH", "mine": "ALICE_WH"},
+                query_warehouse="mine",
+            ),
+            expected_warehouses={
+                "large": "BUILD_WH",
+                "small": "LOCAL_ADHOC_WH",
+                "mine": "ALICE_WH",
+            },
+            expected_groups=("large", "mine", None),
         ),
         TargetWarehousesResolutionTestCase(
-            description="local groups apply when the project sets none",
-            project_warehouses=TargetWarehousesConfig(),
-            local_warehouses=TargetWarehousesConfig(build="LOCAL_BUILD_WH"),
-            expected_warehouses=TargetWarehousesConfig(build="LOCAL_BUILD_WH"),
+            description="local names and groups apply when the project sets none",
+            project_target=TargetConfig(),
+            local_target=LocalTargetConfig(
+                warehouses={"mine": "LOCAL_BUILD_WH"}, build_warehouse="mine"
+            ),
+            expected_warehouses={"mine": "LOCAL_BUILD_WH"},
+            expected_groups=("mine", None, None),
         ),
     ],
     ids=lambda case: case.description,
 )
-def test_given_local_target_warehouses_when_resolving_then_each_group_overrides_project(
+def test_given_local_target_warehouses_when_resolving_then_names_merge_and_each_group_overrides(
     test_case: TargetWarehousesResolutionTestCase,
 ) -> None:
     target_config: TargetConfig = resolve_target_config(
         project_config=ProjectConfig(
-            name="shop",
-            adapter="snowflake",
-            targets={"dev": TargetConfig(warehouses=test_case.project_warehouses)},
+            name="shop", adapter="snowflake", targets={"dev": test_case.project_target}
         ),
-        local_config=LocalConfig(
-            targets={"dev": LocalTargetConfig(warehouses=test_case.local_warehouses)}
-        ),
+        local_config=LocalConfig(targets={"dev": test_case.local_target}),
         target_name="dev",
     )
 
-    assert target_config.warehouses == test_case.expected_warehouses
+    assert dict(target_config.warehouses) == test_case.expected_warehouses
+    assert (
+        target_config.build_warehouse,
+        target_config.query_warehouse,
+        target_config.sync_warehouse,
+    ) == test_case.expected_groups
 
 
 @pytest.mark.parametrize(

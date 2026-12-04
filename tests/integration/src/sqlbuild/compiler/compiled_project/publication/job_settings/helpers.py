@@ -84,6 +84,7 @@ LOADER_PROJECT_FILES: dict[str, str] = {
         'name = "orders"\nadapter = "duckdb"\n'
         '[connections.local]\ndatabase = "warehouse.duckdb"\n'
         '[targets.development]\nschema = "main"\n'
+        '[targets.development.warehouses]\nloads = "LOADS_WH"\nstage = "STAGE_WH"\n'
         "[settings]\nconcurrency = 1\n"
     ),
     "sql/sources/loaded.yml": (
@@ -155,15 +156,35 @@ LOADER_PROJECT_FILES: dict[str, str] = {
     "orchestration/jobs/loads_job.toml": (
         'name = "loads_job"\ndescription = "Inventory loads on their own warehouse."\n'
         'select = "source:raw_inventory"\n'
-        '[settings]\nwarehouse = "LOADS_WH"\n'
+        '[settings]\nwarehouse = "loads"\n'
     ),
     "orchestration/jobs/stage_job.toml": (
         'name = "stage_job"\ndescription = "Staged inventory on its own warehouse."\n'
         'select = "loader:stage_inventory"\n'
-        '[settings]\nwarehouse = "STAGE_WH"\n'
+        '[settings]\nwarehouse = "stage"\n'
     ),
     "orchestration/jobs/customers_job.toml": (
         'name = "customers_job"\ndescription = "Customers."\nselect = "customers"\n'
+    ),
+}
+# The loader project with a model that names its own warehouse, which a typed --warehouse replaces.
+STAGED_CUSTOMERS_FILES: dict[str, str] = {
+    **LOADER_PROJECT_FILES,
+    "sql/models/customers.sql": (
+        "MODEL (description 'Loaded customers.', materialized table, warehouse 'stage');\n"
+        'SELECT customer_id FROM __source("raw_customers")\n'
+    ),
+}
+# The job project whose warehouse job rebuilds orders at amount 7 on a warehouse whose
+# variable the location leaves unset.
+REPORTS_PROJECT_FILES: dict[str, str] = {
+    **JOB_PROJECT_FILES,
+    "sqlbuild_project.toml": JOB_PROJECT_FILES["sqlbuild_project.toml"]
+    + '[targets.development.warehouses]\nreports = "${ENV:SQB_EXAMPLE_REPORTS_WH}"\n',
+    "orchestration/jobs/warehouse_job.toml": (
+        'name = "warehouse_job"\ndescription = "Orders on the reports warehouse."\n'
+        'select = "orders"\n'
+        '[settings]\nwarehouse = "reports"\nfull_refresh = true\nvars = { amount = "7" }\n'
     ),
 }
 # DuckDB with a session warehouse that logs each switch, showing the warehouse each node ran on.
@@ -324,6 +345,26 @@ def adhoc_run(location: JobSettingsLocation, command: list[str]) -> dict[str, An
     return wait_for_run(api, location.scheduler, location.scheduler_log, run_id=run_id)
 
 
+def job_run(location: JobSettingsLocation, job_key: str) -> dict[str, Any]:
+    """A person's run of the published job `job_key`, once the scheduler's worker finished it."""
+    api: SnapshotApi = location.api
+    run_id: str = str(uuid4())
+    _ = person_request(
+        api,
+        "/api/control/runs",
+        body={
+            "location_id": api.location_id,
+            "target": "development",
+            "job_key": job_key,
+            "run_id": run_id,
+            "reason": "Run the job now",
+            "priority": 0,
+        },
+        session=location.session,
+    )
+    return wait_for_run(api, location.scheduler, location.scheduler_log, run_id=run_id)
+
+
 def cli_plan(project: Path, command: list[str]) -> dict[str, Any]:
     """`sqb plan --json` of `command`'s selectors, as the command line plans them."""
     planned: subprocess.CompletedProcess[str] = run_sqb(
@@ -348,6 +389,12 @@ def job_keys(document: dict[str, Any]) -> dict[str, Any]:
 def error_code(document: dict[str, Any]) -> str | None:
     """The plan's error code, or None when it planned."""
     return document.get("error", {}).get("code")
+
+
+def warehouse_switches(log: str) -> list[str]:
+    """Each warehouse the warehouse log records a switch to, in order."""
+    used: Iterable[str] = filter(lambda line: line.startswith("USE "), log.splitlines())
+    return [line.removeprefix("USE ") for line in used]
 
 
 def loader_warehouses(log: str, loaders: Iterable[str]) -> dict[str, str]:

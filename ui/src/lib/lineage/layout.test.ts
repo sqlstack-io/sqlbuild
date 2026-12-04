@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import dagre from '@dagrejs/dagre';
 import type { Edge, Node } from '@xyflow/svelte';
 import { compoundPairs, layoutCompound, layoutGraph } from './layout';
 
@@ -61,6 +62,32 @@ describe('layoutCompound, the fallback when boxes wait on each other both ways',
 		expect(at('a1').left).toBe(at('x').left);
 	});
 
+	it('keeps a card that waits for nothing in the first column, even when the rest of its box comes later', () => {
+		// c2 comes after a2; c1 waits for nothing. Drawing C narrow would pull c1 over beside c2.
+		const more = [...nodes, card('C'), card('c1', 'C'), card('c2', 'C')];
+		const at = spans(layoutCompound(more, [...edges, link('a2', 'c2')], { size, nodesep: 24 }));
+		expect(at('c1').left).toBe(at('x').left);
+		expect(at('a2').right).toBeLessThan(at('c2').left);
+	});
+
+	it('starts a card whose every wait dagre turns round to break a loop with the sources', () => {
+		// p1 → q → p2 → p1: to draw the loop dagre reverses one wait, so one of these cards waits for nothing.
+		const loop = [card('P'), card('p1', 'P'), card('p2', 'P'), card('q'), card('x')];
+		const at = spans(layoutCompound(loop, [link('p1', 'q'), link('q', 'p2'), link('p2', 'p1')], { size, nodesep: 24 }));
+		const lefts = ['p1', 'p2', 'q'].map((id) => at(id).left);
+		expect(Math.min(...lefts)).toBe(at('x').left);
+	});
+
+	it('lays out a box holding a chain of 300 cards that waits on another box both ways', () => {
+		// dagre orders its columns by a recursive walk as deep as the longest chain of its hidden nodes, a
+		// few columns per wait here: about 600 cards in a chain exceed the stack. This keeps the limit well above 300.
+		const chain = [card('D'), ...Array.from({ length: 300 }, (_, i) => card(`d${i}`, 'D')), card('E'), card('e', 'E')];
+		const waits = [...Array.from({ length: 299 }, (_, i) => link(`d${i}`, `d${i + 1}`)), link('d0', 'e'), link('e', 'd299')];
+		const at = spans(layoutCompound(chain, waits, { size, nodesep: 24 }));
+		expect(at('d0').right).toBeLessThan(at('e').left);
+		expect(at('e').right).toBeLessThan(at('d299').left);
+	});
+
 	it('lays a wait between two large boxes out with one pair per card, not one per pair of cards', () => {
 		// Two boxes of unconnected cards, a dashed wait from one to the other, and the loop that forces the fallback.
 		const many = (box: string, n: number) => [card(box), ...Array.from({ length: n }, (_, i) => card(`${box}${i}`, box))];
@@ -72,6 +99,37 @@ describe('layoutCompound, the fallback when boxes wait on each other both ways',
 		const lastD = Math.max(...Array.from({ length: 50 }, (_, i) => at(`D${i}`).right));
 		const firstE = Math.min(...Array.from({ length: 50 }, (_, i) => at(`E${i}`).left));
 		expect(lastD).toBeLessThan(firstE);
+	});
+
+	it('lays two large boxes waiting on each other out with work that adds up with their sizes', () => {
+		/** dagre's graph operations laying out boxes D and E of `d` and `e` cards, each call and every item a call hands back. */
+		const work = (d: number, e: number) => {
+			const many = (box: string, n: number) => [card(box), ...Array.from({ length: n }, (_, i) => card(`${box}${i}`, box))];
+			const waits = [link('D0', 'E0'), link(`E${e - 1}`, `D${d - 1}`)];
+			for (let i = 1; i < d; i += 3) waits.push(link(`D${i - 1}`, `D${i}`));
+			for (let i = 1; i < e; i += 3) waits.push(link(`E${i}`, `E${i - 1}`));
+			const graph = dagre.graphlib.Graph.prototype as unknown as Record<string, (...args: unknown[]) => unknown>;
+			const methods = Object.getOwnPropertyNames(graph).filter((m) => m !== 'constructor');
+			const real = Object.fromEntries(methods.map((m) => [m, graph[m]]));
+			let count = 0;
+			for (const m of methods)
+				graph[m] = function (this: unknown, ...args: unknown[]) {
+					const got = real[m].apply(this, args);
+					count += 1 + (Array.isArray(got) ? got.length : 0);
+					return got;
+				};
+			try {
+				layoutCompound([...many('D', d), ...many('E', e)], waits, { size, nodesep: 24 });
+			} finally {
+				Object.assign(graph, real);
+			}
+			return count;
+		};
+		// 2,915,733 today; ranked by dagre's network simplex it was 22,950,583.
+		const both = work(300, 300);
+		expect(both).toBeLessThan(3_000_000);
+		// Each box against a small one: 1,159,769 and 1,158,407, so the two large ones cost 1.26 times their sum (1.59 under network simplex).
+		expect(both).toBeLessThan(1.35 * (work(300, 30) + work(30, 300)));
 	});
 
 	it('spaces its drawn columns as the box-by-box layout does, its finer columns taking no room', () => {

@@ -111,6 +111,12 @@ pub enum WarehouseCheck {
         adapter_name: String,
         source: String,
     },
+    /// The adapter has no warehouse to select, so the name a job gives at `source` is not applied.
+    NotApplied {
+        group: String,
+        adapter_name: String,
+        source: String,
+    },
     Unresolved {
         group: String,
         error: String,

@@ -17,6 +17,7 @@ use crate::sql_macros::errors::SqlMacroError;
 use crate::sql_macros::models::{
     CallArgument, ExpandedText, SqlMacroDefinition, SqlMacroForm, TextSplice,
 };
+use sqlbuild_core::identifier_text::main::is_ascii_identifier::is_ascii_identifier;
 
 /// The query a CTE list is completed with to parse it.
 const CTE_SUFFIX: &str = "\nSELECT 1";
@@ -63,7 +64,7 @@ pub(crate) fn take_cte_argument(
             ));
         }
         let text: &str = argument.text.trim();
-        if !is_bare_identifier(text) {
+        if !is_ascii_identifier(text) {
             return Err(SqlMacroError::new(
                 ARGUMENT_CODE,
                 format!(
@@ -76,15 +77,6 @@ pub(crate) fn take_cte_argument(
         name = Some(text.to_owned());
     }
     Ok((name, kept))
-}
-
-/// Whether `text` is one unquoted identifier.
-fn is_bare_identifier(text: &str) -> bool {
-    let mut characters = text.chars();
-    characters
-        .next()
-        .is_some_and(|first| first.is_ascii_alphabetic() || first == '_')
-        && characters.all(|character| character.is_ascii_alphanumeric() || character == '_')
 }
 
 /// The name each of a body's CTEs takes: the last takes `name`, the others `<name>__<cte>`.

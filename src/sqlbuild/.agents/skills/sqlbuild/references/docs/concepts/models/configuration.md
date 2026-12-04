@@ -57,6 +57,7 @@ which accepts any keys.
 | `dynamic_columns` | Named pivot column families with `pivot_column`, `value_column`, `aggregate`, `type`, and `name_pattern` |
 | `audit_factories` | Audit factories that generate audit cases for this model; see [Audits](../audits.md) |
 | `max_duration` | Time limit for one build attempt of this model, or `"disabled"`; see [Execution time limit](#execution-time-limit) |
+| `warehouse` | Name of a warehouse of the build target, such as `'large'`, to build this model on; see [A model's own warehouse](../adapters/snowflake.md#a-models-own-warehouse) |
 
 ## Descriptions
 

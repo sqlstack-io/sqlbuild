@@ -7,7 +7,6 @@ from sqlbuild._native import (
     CollectionRendering,
     MissingMigrationOriginPolicy,
     RetentionDecreasePolicy,
-    TargetWarehousesConfig,
 )
 
 
@@ -928,20 +927,30 @@ class SnapshotScopeReuseTestCase:
 
 
 @dataclass(frozen=True)
-class TargetWarehousesConfigTestCase:
+class TargetWarehouseNamesTestCase:
     description: str
     contents: str
-    expected_warehouses: TargetWarehousesConfig
+    expected_warehouses: dict[str, str]
+    expected_groups: tuple[str | None, str | None, str | None] = (None, None, None)
 
 
 @dataclass(frozen=True)
-class TargetWarehousesConfigErrorTestCase:
+class TargetWarehouseNamesErrorTestCase:
     description: str
     project_contents: str
     expected_error_fragments: tuple[str, ...]
     local_contents: str = ""
     expected_help_fragments: tuple[str, ...] = ()
     adapter_file_contents: str = ""
+
+
+@dataclass(frozen=True)
+class UndefinedWarehouseNameTestCase:
+    description: str
+    project_contents: str
+    local_contents: str
+    expected_message: str
+    expected_help: str
 
 
 @dataclass(frozen=True)

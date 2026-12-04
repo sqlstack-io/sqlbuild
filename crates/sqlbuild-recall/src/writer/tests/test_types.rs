@@ -431,5 +431,6 @@ pub(crate) struct DeliveredLookupTestCase {
     pub(crate) stored: usize,
     pub(crate) asked: usize,
     pub(crate) expected_held: usize,
-    pub(crate) expected_within: Duration,
+    /// SQLite VM instructions the lookup may take; a scan of the stored rows takes many times more.
+    pub(crate) expected_instructions_at_most: u64,
 }

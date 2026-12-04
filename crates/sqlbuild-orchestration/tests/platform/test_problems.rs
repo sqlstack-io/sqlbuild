@@ -119,7 +119,16 @@ fn given_broken_locations_and_late_ticks_when_people_read_problems_then_only_lis
                     .expect("acquire lease")
                     .expect("leader");
             }
-            let read = |principal: Uuid| read_person_problems(store, principal, DefaultRole::None);
+            let read = |principal: Uuid| {
+                read_person_problems(
+                    store,
+                    principal,
+                    (
+                        DefaultRole::None,
+                        crate::runs::models::RunLogRetention::default(),
+                    ),
+                )
+            };
             let everything = read(admin).await.expect("administrator problems");
             assert_eq!(
                 everything.scheduler_leader, test_case.expected_leader,

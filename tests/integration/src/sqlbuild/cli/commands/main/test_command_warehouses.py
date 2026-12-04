@@ -29,7 +29,12 @@ _RAW_QUERY_DIFF_ARGS: tuple[str, ...] = (
     "--key",
     "order_id",
 )
-_LOCAL_QUERY_OVERRIDE: str = '[targets.dev.warehouses]\nquery = "LOCAL_ADHOC_WH"\n'
+_CLI_NAMES: str = (
+    'build_warehouse = "build"\nquery_warehouse = "query"\n\n'
+    '[targets.dev.warehouses]\nbuild = "BUILD_WH"\nquery = "ADHOC_WH"\n'
+    'cli = "CLI_WH"\nquoted = \'"Adhoc WH"\'\n'
+)
+_LOCAL_QUERY_OVERRIDE: str = '[targets.dev]\nquery_warehouse = "query"\n\n[targets.dev.warehouses]\nquery = "LOCAL_ADHOC_WH"\n'
 _LOCAL_DUCKDB_OVERRIDE: str = (
     'adapter = "duckdb"\n\n'
     "[connections.local]\n"
@@ -38,9 +43,7 @@ _LOCAL_DUCKDB_OVERRIDE: str = (
     'connection = "local"\n'
     'database = "dev"\n'
 )
-_MISSING_ENV_QUERY_GROUP: str = (
-    '[targets.dev.warehouses]\nbuild = "BUILD_WH"\nquery = "${ENV:SQB_EXAMPLE_MISSING_QWH}"\n'
-)
+_MISSING_ENV_QUERY_GROUP: str = 'build_warehouse = "build"\nquery_warehouse = "query"\n\n[targets.dev.warehouses]\nbuild = "BUILD_WH"\nquery = "${ENV:SQB_EXAMPLE_MISSING_QWH}"\n'
 
 
 @pytest.mark.parametrize(
@@ -68,12 +71,14 @@ _MISSING_ENV_QUERY_GROUP: str = (
         ),
         CommandWarehouseCliTestCase(
             description="cli warehouse overrides the build group",
-            argv=("build", "--warehouse", "CLI_WH"),
+            argv=("build", "--warehouse", "cli"),
+            warehouses_section=_CLI_NAMES,
             expected_warehouse="CLI_WH",
         ),
         CommandWarehouseCliTestCase(
             description="cli warehouse overrides the query group",
-            argv=("query", "SELECT 1", "--warehouse", "CLI_WH"),
+            argv=("query", "SELECT 1", "--warehouse", "cli"),
+            warehouses_section=_CLI_NAMES,
             expected_warehouse="CLI_WH",
         ),
         CommandWarehouseCliTestCase(
@@ -89,8 +94,9 @@ _MISSING_ENV_QUERY_GROUP: str = (
             expected_warehouse="BUILD_WH",
         ),
         CommandWarehouseCliTestCase(
-            description="quoted cli warehouse is passed through",
-            argv=("query", "SELECT 1", "--warehouse", '"Adhoc WH"'),
+            description="a cli name mapping to a quoted warehouse passes it through",
+            argv=("query", "SELECT 1", "--warehouse", "quoted"),
+            warehouses_section=_CLI_NAMES,
             expected_warehouse='"Adhoc WH"',
         ),
         CommandWarehouseCliTestCase(
@@ -144,26 +150,26 @@ def test_given_command_group_when_running_cli_then_every_session_uses_one_wareho
             description="verbose build header names the warehouse and its source",
             argv=("build", "--verbose"),
             expected_fragments=(
-                "warehouse    BUILD_WH (sqlbuild_project.toml [targets.dev.warehouses] build)",
+                'warehouse    BUILD_WH (sqlbuild_project.toml [targets.dev] build_warehouse = "build")',
             ),
         ),
         CommandWarehouseOutputTestCase(
             description="debug text reports each group and its fallback",
             argv=("debug", "--no-connection"),
             warehouses_section="",
-            local_config='[targets.dev.warehouses]\nquery = "ADHOC_WH"\n',
+            local_config='[targets.dev]\nquery_warehouse = "query"\n\n[targets.dev.warehouses]\nquery = "ADHOC_WH"\n',
             expected_fragments=(
                 "build warehouse: ANALYTICS_WH [OK connection warehouse]",
-                "query warehouse: ADHOC_WH [OK sqlbuild_local.toml [targets.dev.warehouses] query]",
+                'query warehouse: ADHOC_WH [OK sqlbuild_local.toml [targets.dev] query_warehouse = "query"]',
             ),
         ),
         CommandWarehouseOutputTestCase(
             description="debug text names the environment variable a group's warehouse reads",
             argv=("debug", "--no-connection"),
-            warehouses_section='[targets.dev.warehouses]\nbuild = "${ENV:ORDERS_BUILD_WH}"\n',
+            warehouses_section='build_warehouse = "build"\n\n[targets.dev.warehouses]\nbuild = "${ENV:ORDERS_BUILD_WH}"\n',
             environment=(("ORDERS_BUILD_WH", "NIGHTLY_WH"),),
             expected_fragments=(
-                "build warehouse: NIGHTLY_WH [OK sqlbuild_project.toml [targets.dev.warehouses] build, "
+                'build warehouse: NIGHTLY_WH [OK sqlbuild_project.toml [targets.dev] build_warehouse = "build", '
                 "from $ORDERS_BUILD_WH]",
                 "query warehouse: ANALYTICS_WH [OK connection warehouse]",
             ),
@@ -202,22 +208,22 @@ def test_given_warehouse_groups_when_running_cli_then_output_reports_warehouse_s
                 (
                     "build warehouse",
                     "BUILD_WH",
-                    "sqlbuild_project.toml [targets.dev.warehouses] build",
+                    'sqlbuild_project.toml [targets.dev] build_warehouse = "build"',
                 ),
                 (
                     "query warehouse",
                     "ADHOC_WH",
-                    "sqlbuild_project.toml [targets.dev.warehouses] query",
+                    'sqlbuild_project.toml [targets.dev] query_warehouse = "query"',
                 ),
                 ("warehouse", "ADHOC_WH", ""),
             ),
         ),
         CommandWarehouseDebugJsonTestCase(
             description="cli warehouse reports the flag for both groups",
-            argv=("debug", "--json", "--no-connection", "--warehouse", "CLI_WH"),
+            argv=("debug", "--json", "--no-connection", "--warehouse", "cli"),
             expected_lines=(
-                ("build warehouse", "CLI_WH", "--warehouse"),
-                ("query warehouse", "CLI_WH", "--warehouse"),
+                ("build warehouse", "CLI_WH", "--warehouse cli"),
+                ("query warehouse", "CLI_WH", "--warehouse cli"),
                 ("warehouse", "CLI_WH", ""),
             ),
         ),
@@ -231,7 +237,7 @@ def test_given_warehouse_groups_when_running_debug_json_then_each_group_reports_
 ) -> None:
     write_snowflake_warehouse_project(
         project_dir=tmp_path,
-        warehouses_section='[targets.dev.warehouses]\nbuild = "BUILD_WH"\nquery = "ADHOC_WH"\n',
+        warehouses_section=_CLI_NAMES,
         local_config="",
     )
 
@@ -290,6 +296,16 @@ def test_given_warehouse_groups_when_running_debug_json_then_each_group_reports_
             expected_fragments=("error[C261]: --warehouse requires a warehouse name",),
         ),
         CommandWarehouseExitTestCase(
+            description="a cli name the target does not define is rejected before connecting",
+            argv=("build", "--warehouse", "CLI_WH"),
+            expected_exit_code=1,
+            expected_fragments=(
+                "error[C261]: --warehouse names warehouse 'CLI_WH', which target dev does not define",
+                "use a name target dev defines (build, query), or add CLI_WH under "
+                "[targets.dev.warehouses]",
+            ),
+        ),
+        CommandWarehouseExitTestCase(
             description="injected cli warehouse is rejected before connecting",
             argv=("query", "SELECT 1", "--warehouse", "x; drop table t"),
             expected_exit_code=1,
@@ -300,7 +316,7 @@ def test_given_warehouse_groups_when_running_debug_json_then_each_group_reports_
         CommandWarehouseExitTestCase(
             description="injected group warehouse is rejected before connecting",
             argv=("query", "SELECT 1"),
-            warehouses_section='[targets.dev.warehouses]\nquery = "x; drop table t"\n',
+            warehouses_section='query_warehouse = "query"\n\n[targets.dev.warehouses]\nquery = "x; drop table t"\n',
             expected_exit_code=1,
             expected_fragments=(
                 "error[C261]: sqlbuild_project.toml [targets.dev.warehouses] query resolves to "
@@ -315,8 +331,8 @@ def test_given_warehouse_groups_when_running_debug_json_then_each_group_reports_
             warehouses_section=_MISSING_ENV_QUERY_GROUP,
             expected_exit_code=1,
             expected_fragments=(
-                "build warehouse: BUILD_WH [OK sqlbuild_project.toml [targets.dev.warehouses] "
-                "build]",
+                "build warehouse: BUILD_WH [OK sqlbuild_project.toml [targets.dev] "
+                'build_warehouse = "build"]',
                 "query warehouse: error: targets.dev.warehouses.query references missing ENV "
                 "variable 'SQB_EXAMPLE_MISSING_QWH'",
                 "connection test: [SKIP skipped by --no-connection]",

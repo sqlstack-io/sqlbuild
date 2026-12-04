@@ -559,7 +559,6 @@ pub enum RecordId {
     TargetConfig,
     TargetDiffConfig,
     TargetSettings,
-    TargetWarehousesConfig,
     TestCommandRequest,
     TestInvocation,
     ThresholdOverride,

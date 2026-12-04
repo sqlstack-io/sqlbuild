@@ -83,7 +83,7 @@ runs never auto-retry).
 | --- | --- | --- |
 | `--select`, `-s`, `--exclude` | All | `run.adhoc` (or `run.rerun` for reruns) |
 | `--full-refresh`, `--start-cursor*`, `--end-cursor*`, `--allow-*` | `build` | `run.rewrite_history` |
-| `--warehouse` | All | `run.warehouse` (must be configured for the target on the location) |
+| `--warehouse` | All | `run.warehouse` (the value names a warehouse of the target on the location) |
 | `--vars` | All | `run.vars` |
 | `--load`, `--reload`, `load` verb | `build`, `load` | `run.load` |
 | `clone` verb (`--from`, `--hard-copy`) | `clone` | `run.clone` on written nodes |

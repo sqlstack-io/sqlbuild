@@ -1,5 +1,38 @@
 # Changelog
 
+## [0.297.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.297.0...v0.297.1) (2026-12-04)
+
+
+### Bug Fixes
+
+* **benchmarks:** keep the dbt comparison harness running on current releases ([#1893](https://github.com/sqlstack-io/sqlbuild/issues/1893)) ([8b8ec96](https://github.com/sqlstack-io/sqlbuild/commit/8b8ec9658454da3ea042f89d3b9994d715fa28b1))
+
+## [0.297.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.296.1...v0.297.0) (2026-12-04)
+
+
+### ⚠ BREAKING CHANGES
+
+* name warehouses per target and resolve warehouse settings by name ([#1877](https://github.com/sqlstack-io/sqlbuild/issues/1877))
+* run loads on SQLLoad 0.91.0, which keeps the names a table already has ([#1881](https://github.com/sqlstack-io/sqlbuild/issues/1881))
+
+### Features
+
+* name warehouses per target and resolve warehouse settings by name ([#1877](https://github.com/sqlstack-io/sqlbuild/issues/1877)) ([2f6f90c](https://github.com/sqlstack-io/sqlbuild/commit/2f6f90c7cbaf6c946c08ba0d98dc3f76328b1676))
+* record runs pruned before reaching Recall, and warn halfway to the prune date ([#1873](https://github.com/sqlstack-io/sqlbuild/issues/1873)) ([24f8d01](https://github.com/sqlstack-io/sqlbuild/commit/24f8d017c2611c65aa2c418459b7004be05e602f))
+* run loads on SQLLoad 0.91.0, which keeps the names a table already has ([#1881](https://github.com/sqlstack-io/sqlbuild/issues/1881)) ([657ec2d](https://github.com/sqlstack-io/sqlbuild/commit/657ec2d0ff2958235b2e1b72a8ec995f408111e9))
+
+
+### Bug Fixes
+
+* **ui:** a person's pause or turn-on of a trigger shows at once, without waiting for the change feed ([#1891](https://github.com/sqlstack-io/sqlbuild/issues/1891)) ([c191915](https://github.com/sqlstack-io/sqlbuild/commit/c1919151fa04df418f5ce992b2efced0eddc6ef9))
+
+## [0.296.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.296.0...v0.296.1) (2026-12-04)
+
+
+### Bug Fixes
+
+* an interrupt can no longer leave a logging lock held and hang a stopped build ([#1890](https://github.com/sqlstack-io/sqlbuild/issues/1890)) ([7bd64d2](https://github.com/sqlstack-io/sqlbuild/commit/7bd64d247151f599508424ce6b4be84e9e179ad3))
+
 ## [0.296.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.295.1...v0.296.0) (2026-12-04)
 
 

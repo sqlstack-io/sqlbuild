@@ -12,7 +12,8 @@
 	import { abandonReasonLabel, evaluationHelp, evaluationLabel, evaluationTone, shortRunId } from '$lib/operate/labels';
 	import { plural } from '$lib/format/plural';
 
-	let { trigger }: { trigger: TriggerDetail } = $props();
+	/** `onchange`: reloads the trigger after a skip or a start over, so it shows without waiting for a change signal. */
+	let { trigger, onchange }: { trigger: TriggerDetail; onchange: () => void } = $props();
 	const sensor = $derived(trigger.sensor!);
 
 	let confirmReset = $state(false);
@@ -32,6 +33,7 @@
 			await app.client.skipSensorEvent(scope, trigger.id, eventId, skipReason.trim());
 			confirmSkip = false;
 			skipReason = '';
+			onchange();
 		} catch (e) {
 			error = e instanceof Error ? e.message : String(e);
 		} finally {
@@ -48,6 +50,7 @@
 			await app.client.resetSensorCursor(scope, trigger.id, reason.trim() || null);
 			confirmReset = false;
 			reason = '';
+			onchange();
 		} catch (e) {
 			error = e instanceof Error ? e.message : String(e);
 		} finally {

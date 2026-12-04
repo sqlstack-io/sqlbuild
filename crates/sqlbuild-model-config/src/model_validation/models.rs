@@ -1,6 +1,6 @@
 //! What the model validators read besides the effective config values.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use crate::errors::ConfigError;
 
@@ -23,6 +23,8 @@ pub struct ProjectValidationFacts {
     pub table_functions: HashSet<String>,
     /// The effective adapter name, when the project names one.
     pub adapter: Option<String>,
+    /// Each target with the warehouse names it defines, none for some; a model's `warehouse` must be one of each.
+    pub warehouse_names: BTreeMap<String, BTreeSet<String>>,
 }
 
 /// One extracted SQL reference: its `SqlReferenceKind` value and name.
@@ -50,6 +52,8 @@ pub struct ModelValidationFacts<'a> {
     pub retention_unmanaged: bool,
     /// Whether the resolved table type was declared by any layer.
     pub table_type_declared: bool,
+    /// Whether targets defining no warehouse names count for the model's `warehouse`: false when the adapter has no warehouse to select, where the name is not applied.
+    pub unnamed_warehouse_targets: bool,
 }
 
 /// Why validation stops at the first problem.

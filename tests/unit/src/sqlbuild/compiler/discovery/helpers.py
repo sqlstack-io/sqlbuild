@@ -84,6 +84,7 @@ SQL_MODEL_HEADER_KEYS: frozenset[str] = frozenset(
         "updated_at",
         "valid_from_column",
         "valid_to_column",
+        "warehouse",
     }
 )
 
