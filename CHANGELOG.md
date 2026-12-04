@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.299.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.299.0...v0.299.1) (2026-12-04)
+
+
+### Performance Improvements
+
+* **ui:** format every count with one shared formatter ([#1919](https://github.com/sqlstack-io/sqlbuild/issues/1919)) ([aac9212](https://github.com/sqlstack-io/sqlbuild/commit/aac92127bc5592311ab8b499b6c9fce5c4052b28))
+
 ## [0.299.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.298.0...v0.299.0) (2026-12-04)
 
 
