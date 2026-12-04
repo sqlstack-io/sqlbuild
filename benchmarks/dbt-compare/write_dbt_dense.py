@@ -314,7 +314,9 @@ def write_warehouse(out: Path, n: int, sqb: Path) -> None:
     path = (out / f"{DATABASE}.duckdb").resolve()
     if path.exists():
         path.unlink()
-    con = duckdb.connect(str(path))
+    # Write the oldest storage format, so dbt v2's bundled DuckDB can open the file whichever
+    # DuckDB the generator runs with.
+    con = duckdb.connect(str(path), config={"storage_compatibility_version": "v1.0.0"})
     con.execute(f"create schema {SOURCE_SCHEMA}")
     con.execute("create schema analytics")
     for index in range(max(1, n * 24 // 100)):
