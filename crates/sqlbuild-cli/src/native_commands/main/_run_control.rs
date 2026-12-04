@@ -1,6 +1,7 @@
 //! Supervise native API/scheduler roles together; a failed role stops its siblings.
 
 use sqlbuild_orchestration::health::models::ServerHealth;
+use sqlbuild_orchestration::platform::main::installation::run_heartbeat::run_heartbeat;
 use sqlbuild_orchestration::scheduler::main::run_scheduler::run_scheduler;
 use sqlbuild_orchestration::scheduler::models::SchedulerState;
 use sqlbuild_orchestration::store::errors::ControlError;
@@ -48,14 +49,17 @@ pub(crate) async fn run_control(
     facts.pool_caps = workers.pool_caps();
     let (stop, shutdown) = watch::channel(false);
     let mut tasks = JoinSet::new();
-    if let Some(standby) = standby {
-        tasks = start_api(
-            tasks,
-            (standby, &store, &shutdown),
-            (authentication, handoff, &facts),
-            run_output,
-        )
-        .await?;
+    match standby {
+        Some(standby) => {
+            tasks = start_api(
+                tasks,
+                (standby, &store, &shutdown),
+                (authentication, handoff, &facts),
+                run_output,
+            )
+            .await?;
+        }
+        None => start_heartbeat(&mut tasks, (&store, &facts.health), shutdown.clone()),
     }
     if facts.scheduler {
         start_scheduler(
@@ -66,6 +70,24 @@ pub(crate) async fn run_control(
         );
     }
     supervise_control_roles(tasks, stop).await
+}
+
+/// Check in as a server when no API runs, so the Servers list shows this process and its scheduler lease; with the API, platform maintenance checks in instead.
+fn start_heartbeat(
+    tasks: &mut JoinSet<Result<(), ControlError>>,
+    (store, health): (&ControlStore, &ServerHealth),
+    shutdown: watch::Receiver<bool>,
+) {
+    drop(write_output(&[(
+        Stream::Stderr,
+        "Starting server heartbeat...\n",
+    )]));
+    let (store, health) = (store.clone(), health.clone());
+    tasks.spawn(async move { run_heartbeat(&store, &health, shutdown).await });
+    drop(write_output(&[(
+        Stream::Stderr,
+        "Server heartbeat started\n",
+    )]));
 }
 
 /// Start the scheduler, whose sensor events link runs under `origin`.
