@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.297.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.297.0...v0.297.1) (2026-12-04)
+
+
+### Bug Fixes
+
+* **benchmarks:** keep the dbt comparison harness running on current releases ([#1893](https://github.com/sqlstack-io/sqlbuild/issues/1893)) ([8b8ec96](https://github.com/sqlstack-io/sqlbuild/commit/8b8ec9658454da3ea042f89d3b9994d715fa28b1))
+
 ## [0.297.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.296.1...v0.297.0) (2026-12-04)
 
 
